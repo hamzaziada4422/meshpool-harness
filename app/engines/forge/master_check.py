@@ -30,6 +30,7 @@ from pathlib import Path
 from lxml import etree
 
 from . import master_catalog as MC
+from . import meaning as MG
 from .common import font_file, is_rtl, open_pptx, wrap_lines
 
 A, P = MC.A, MC.P
@@ -304,7 +305,7 @@ def check(deck_path: str, template: str | None = None, rules: dict | str | None 
                 loose += 1
         if loose:
             _f(findings, 8, n, "text in a free text box or a table cell does not name the theme's font, so it can fall back to another font.")
-        if "<a:srgbClr" in xml:
+        if set(re.findall(r'<a:srgbClr val="(\w+)"', xml)) - MG.FIXED:   # green, amber and red of a status mark are no brand's
             _f(findings, 8, n, "a fixed colour is used instead of a theme colour.")
         floor = float(rl.get("min_font") or 12)
         small = [int(x) / 100 for x in re.findall(r'<a:(?:rPr|defRPr|endParaRPr)[^>]* sz="(\d+)"', xml)]
@@ -402,11 +403,14 @@ def _chart_checks(sl, frame, n, rl, findings, floor):
         sp = el.find(f"{{{C}}}spPr")
         if sp is None:
             return None, False
-        if sp.find(f".//{{{A}}}srgbClr") is not None:
-            return None, True
+        own = sp.find(f".//{{{A}}}srgbClr")
+        if own is not None:
+            return None, own.get("val") not in MG.FIXED
         c = sp.find(f".//{{{A}}}schemeClr")
         return (c.get("val") if c is not None else None), False
     names = [(s.find(f".//{{{C}}}tx//{{{C}}}v").text or "") if s.find(f".//{{{C}}}tx//{{{C}}}v") is not None else "" for s in sers]
+    # a status, a loss or a plan is coloured by what it means, not by its place in the template's order
+    meant = any(h.encode() in part.blob for h in MG.FIXED) or len(names) > 1 and any(MG.is_plan(nm) for nm in names)
     waterfall = len(sers) >= 2 and names[0] == "Base" and sers[0].find(f"{{{C}}}spPr/{{{A}}}noFill") is not None
     for i, ser in enumerate(sers):
         vals = [float(v.text) for v in ser.findall(f"{{{C}}}val//{{{C}}}v") if v.text not in (None, "")]
@@ -422,7 +426,7 @@ def _chart_checks(sl, frame, n, rl, findings, floor):
             clr, fixed = scheme(ser)
             if fixed:
                 _f(findings, 9, n, "a chart series uses a fixed colour instead of a theme accent.")
-            elif clr is not None and clr != order[i % len(order)]:
+            elif clr is not None and not meant and clr != order[i % len(order)]:
                 _f(findings, 9, n, f"chart series {i + 1} is {clr}; the template's order gives {order[i % len(order)]}.")
         for d in ser.findall(f"{{{C}}}dPt"):
             idx = int(d.find(f"{{{C}}}idx").get("val"))

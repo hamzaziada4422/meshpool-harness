@@ -319,9 +319,11 @@ def test_stacked_labels_on_a_pale_segment_are_readable_after_the_relayout(tmp_pa
     # is clean and the relayout has nothing to flip (its label_colour step is covered above)
     assert rep["before"] == rep["after"] == 0 and not rep["unresolved"]
     from pptx import Presentation
+    from engines.forge import meaning as MG
     ch = next(sh for sh in Presentation(p).slides[0].shapes if sh.has_chart).chart
     for se in ch.plots[0].series:
-        assert se.format.fill.type == 1 and se.format.fill.fore_color.type == 2     # solid, a theme slot
+        assert se.format.fill.type == 1             # solid, a colour of its own: here the status colours, the same in every
+        assert str(se.format.fill.fore_color.rgb) in {v[0] for v in MG.COLOURS.values()}       # palette (green, amber, red)
 
 
 # ------------------------------------------------------------------ the layout-only look

@@ -1654,6 +1654,9 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         _scale_el(el, scale)
         _set_rect(el, r[0] * scale + dx, r[1] * scale + dy, r[2] * scale, r[3] * scale)
         placed.append((k, el))
+    if s.get("form") == "matrix" and not s.get("own"):
+        from . import library_finish as LFN
+        LFN.fill_box(placed, box)
     if s.get("even"):
         _even(placed, s.get("even"))
         if os.environ.get("MH_LIBRARY_EVEN_TWINS", "1") != "0":
@@ -1668,9 +1671,13 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     if not keep:
         _line_only(placed)                                  # gray decoration becomes thin accent line work
     if not s.get("own"):                                    # (and its cards on any page)
-        _open_panels(placed)                                # panels open on white, as the native slides draw them
+        _open_panels(placed)                                # a sheet behind several parts goes, the parts' own fill stays
+        from . import library_finish as LFN
+        LFN.one_look(placed, s)                             # equals look equal, whatever the template marked
     if not keep and os.environ.get("MH_LIBRARY_VISIBLE_MARKS", "1") != "0":
         _visible_marks([el for _, el in placed])        # 0.0.34: gray and ghost marks take the deck's mid accent
+    if not s.get("own") and not isinstance(s.get("highlight"), int):
+        LFN.one_fill(placed, len(s.get("icon_items") or []))
     if isinstance(s.get("highlight"), int) and units_after:
         import sys as _sys
         from .assets import adapt as AD
@@ -1693,7 +1700,9 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     _same_size(placed, s.get("even"))
     if units_after:
         _same_size(placed, _twins(placed, units_after))
-    _fill_cards(placed)
+    if not s.get("own"):
+        LFN.grow(placed, s)
+    _fill_cards(placed, s.get("form") == "matrix")
     for k, el in placed:                                    # the preparation mark never reaches the deck
         for bp in el.iter(a("bodyPr")):
             bp.attrib.pop(GROW, None)
@@ -1773,8 +1782,9 @@ def _unit_icons(sl, placed, s) -> int:
     items = s.get("icon_items") if isinstance(s, dict) else None
     if not items or os.environ.get("MH_LIBRARY_UNIT_ICONS", "1") == "0":
         return 0
-    if not 2 <= len(items) <= UNIT_ICONS_MAX:
-        return 0
+    if not 2 <= len(items) <= UNIT_ICONS_MAX or s.get("form") == "matrix" and not all(it[0] for it in items):
+        return 0                                           # a quadrant's name (Weaknesses, Low effort) has no picture: a
+                                                           # banknote and a wifi sign stood there. Only the writer's own
     tree = sl.shapes._spTree
     if any(str(c.get("descr") or "").startswith("icon:") or str(c.get("name") or "").startswith("ov_Icon")
            for c in tree.iter(pn("cNvPr"))):
@@ -1816,6 +1826,9 @@ def _unit_icons(sl, placed, s) -> int:
            and p0.find(a("pPr")).get("algn") == "ctr" for nd in heads):
         return 0                    # 0.0.40 spacing: an icon hung at the left edge of a centred label floats away
         # from its words (the icon sat 1 in left of "Q2" under a waffle)
+    rules = [q for _, el in placed if not _has_text(el) and (q := _rect(el)) and q[3] < 0.05 * EMU]
+    if any(q[0] < r[0] + d * EMU and q[0] + q[2] > r[0] and r[1] < q[1] < r[1] + (d + 0.05) * EMU for q in rules for r in rects):
+        return 0                                           # a leader line under the names would run through the icons
     n = 0                                                  # an icon, never some parts with and some without
     for key, node, it, r in zip(keys, heads, items, rects):
         x, y = r[0] / EMU, r[1] / EMU
@@ -1828,6 +1841,7 @@ def _unit_icons(sl, placed, s) -> int:
             continue
         if bp is not None:
             bp.set("lIns", str(int((lins + d + gap) * EMU)))
+            bp.set("anchor", "t")                          # the icon hangs at the top, so the words start there
         n += 1
     return n
 
@@ -1959,18 +1973,21 @@ def _line_only(placed):
 
 
 def _open_panels(placed):
-    """A template's panel fill (the deck's light panel slots bg2 and lt2) is dropped, as the native slides draw their
-    panels open (the user, 13 Dec: white space over grey boxes). A shape's outline and words stay. MH_PANEL_BOXES=1
-    keeps the fills."""
+    """A template's pale panel behind several parts is dropped: words stand on the page, not on a tinted sheet (the user,
+    13 Dec: white space over grey boxes). The parts themselves keep their fill, as the engine's own cards do: without it a
+    wheel lost three of its four segments and a funnel its first two bands. MH_PANEL_BOXES=1 keeps every fill."""
     if os.environ.get("MH_PANEL_BOXES", "0") == "1":
         return
+    rects = [(el, r) for _, el in placed for r in [_rect(el)] if r and _has_text(el)]
     for _, el in placed:
         for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
-            if local(node) != "sp" or _is_icon_slot(node):
+            if local(node) != "sp" or _is_icon_slot(node) or _has_text(node):
                 continue
             r = _rect(node)
-            if not _has_text(node) and (r is None or max(r[2], r[3]) < EMU):
-                continue                                   # a small mark is not a panel (a pale dot is judged as one)
+            if r is None or max(r[2], r[3]) < EMU or sum(
+                    o is not node and r[0] <= q[0] + q[2] / 2 <= r[0] + r[2] and r[1] <= q[1] + q[3] / 2 <= r[1] + r[3]
+                    for o, q in rects) < 3:                # a small mark, a segment, or the card of one part
+                continue
             sp = _spPr(node)
             f = sp.find(a("solidFill")) if sp is not None else None
             c = _first_color(f) if f is not None else None
@@ -2149,15 +2166,16 @@ def _set_fill_role(el, role):
         c.set("val", role)
 
 
-def _fill_cards(placed) -> None:
+def _fill_cards(placed, quadrants: bool = False) -> None:
     """Tall equal cards that hold a few words each: the words grow together, within the deck's scale, and stand in the
-    middle of their card. At the layout's own size two short lines sat at the top of a card three inches tall."""
+    middle of their card. At the layout's own size two short lines sat at the top of a card three inches tall.
+    quadrants: the two rows of a 2x2 are judged as one, else a fuller row starts at its top and the other in its middle."""
     from .libcheck import HOLLOW, scale
     by: dict[tuple, list] = {}
     for _k, el in placed:
         r = _rect(el)
         if r and local(el) == "sp" and _has_text(el) and r[3] >= 1.5 * EMU:
-            by.setdefault(tuple(round(v / EMU, 1) for v in r[1:]), []).append((el, r))
+            by.setdefault(tuple(round(v / EMU, 1) for v in r[2 if quadrants else 1:]), []).append((el, r))
     rects = [(el, _rect(el)) for _k, el in placed]
     cap = scale()["words"]
     for g in by.values():
@@ -2519,9 +2537,10 @@ def below_band(lead: str, bullets: list, w: float, h: float) -> float:
 
 
 def _own(item: str) -> bool:
-    """A layout from the user's own or the firm's library: always kept, it is what they asked decks to look like."""
-    from .library import _in
-    return not _in(kb.builtin_root(), item)
+    """A layout from the user's own or the firm's library: always kept, it is what they asked decks to look like. The two
+    libraries that come with meshpool, in the installer and fetched, are not theirs."""
+    from .client_pages import is_own
+    return is_own(kb.item(item))
 
 
 def a_library(ctx, s, sl, n):
@@ -2531,7 +2550,7 @@ def a_library(ctx, s, sl, n):
         return _draw_fallback(ctx, s, sl, n, "the slide library is off")
     if getattr(ctx, "variant", 0) and s.get("fallback") and not _own(item):   # a built-in layout that leaves the page
         from .library_pick import TRIAL
-        if TRIAL.get("depth"):                             # measured against the native page: as itself, never as that page
+        if TRIAL.get("depth") or s.get("form"):            # measured against the native page and chosen over it: as itself
             raise ValueError("a layout on trial has no other form")
         return _draw_fallback(ctx, s, sl, n, "the built-in layout broke a spacing rule")    # uneven: drawn natively
     info = analyse(item) if item else {"ok": False, "reason": "no item was named", "slots": []}
@@ -2567,6 +2586,11 @@ def a_library(ctx, s, sl, n):
         boxes = [(x0, y0, w0, h0 - band - P.GAP), (x0, y0 + h0 - band, w0, band)]
     else:
         boxes = P.regions("main_side" if side else "full", R.BODY_Y + 0.05, bottom)
+    if s.get("heading"):                                # what the exhibit is, over it, as the native page has it
+        from .library_pick import HEAD_H
+        x0, y0, w0, h0 = boxes[0]
+        P._frame(ctx, sl, n, {"type": "process", "heading": s["heading"]}, (x0, y0, w0, h0), "editorial", 1, s)
+        boxes = [(x0, y0 + HEAD_H, w0, h0 - HEAD_H)] + list(boxes[1:])
     ok = place(sl, item, boxes[0], s.get("slots"), s, ctx, n)
     if not ok:
         why = s.pop("_library_why", "the layout could not be drawn")

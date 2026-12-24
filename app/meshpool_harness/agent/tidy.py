@@ -106,12 +106,27 @@ def _said(agent) -> list[str]:
     return list(getattr(agent, "_user_said", None) or []) or [getattr(agent, "_asked_text", "") or ""]
 
 
+def last_reply(agent) -> str | None:
+    """What the turn told the person at its end: "" when it ended without an answer, None when it cannot be known."""
+    msgs = getattr(agent, "messages", None)
+    if msgs is None:
+        return None
+    for m in reversed(msgs):
+        if m.get("role") == "user":
+            break
+        if m.get("role") == "assistant" and not m.get("tool_calls"):
+            c = m.get("content")
+            return c if isinstance(c, str) else " ".join(str(x.get("text", "")) for x in c or [] if isinstance(x, dict))
+    return ""
+
+
 def _drop_ended(g: dict, but=None) -> None:
     """A turn that ended without end() is not waited for."""
     for i, ref in list(g["at_work"].items()):
         a = ref()
         if a is None or a is but or not getattr(a, "_in_turn", False):
             g["texts"] += _said(a) if a is not None else []
+            g["replies"].append(last_reply(a) if a is not None else None)
             g["leave"] = g["leave"] or a is None           # what it was asked for is not known
             del g["at_work"][i]
 
@@ -124,15 +139,15 @@ def begin(agent, before: set[str] | None, t0: float) -> None:
             _drop_ended(_TOGETHER[k], agent)
             if not _TOGETHER[k]["at_work"]:
                 del _TOGETHER[k]
-        g = _TOGETHER.setdefault(key, {"before": before, "t0": t0, "texts": [], "at_work": {}, "leave": before is None})
+        g = _TOGETHER.setdefault(key, {"before": before, "t0": t0, "texts": [], "replies": [], "at_work": {}, "leave": before is None})
         g["at_work"][id(agent)] = weakref.ref(agent)
         for k, other in _TOGETHER.items():                 # a chat in a folder inside this one, or around it
             if k != key and ((k + os.sep).startswith(key + os.sep) or (key + os.sep).startswith(k + os.sep)):
                 g["leave"] = other["leave"] = True
 
 
-def end(agent) -> tuple[set[str], list[str], float] | None:
-    """The chat's turn ends: (files there before, what the user asked for, since when) for the tidy, over every chat
+def end(agent) -> tuple[set[str], list[str], float, str | None] | None:
+    """The chat's turn ends: (files there before, what the user asked for, since when, what they were told) for the tidy, over every chat
     that was at work in the folder meanwhile. None while another still is, or when the files cannot be told apart."""
     key = os.path.realpath(str(agent.root))
     with _LOCK:
@@ -140,11 +155,13 @@ def end(agent) -> tuple[set[str], list[str], float] | None:
         if g is None or g["at_work"].pop(id(agent), None) is None:
             return None
         g["texts"] += _said(agent)
+        g["replies"].append(last_reply(agent))
         _drop_ended(g)
         if g["at_work"]:
             return None
         del _TOGETHER[key]
-        return None if g["leave"] else (g["before"], g["texts"], g["t0"])
+        told = [r for r in g["replies"] if r is not None]
+        return None if g["leave"] else (g["before"], g["texts"], g["t0"], "\n".join(told) if told else None)
 
 
 def built_for_others(scope: str, since: float) -> set[str]:
@@ -202,9 +219,52 @@ _PICTURE = r"\b(?:images?|pictures?|png|jpe?g|svg|photos?|logos?|icons?|illustra
 _WORKING_COPY = re.compile(r"(?:^|[\W_])(?:backups?|bak|copy|orig(?:inal)?|old|tmp|temp|before|scratch|working|preview|render|snapshot)(?:$|[\W_\d])",
                            re.I)
 
+# A document or a deck drawn only to be looked at: "check.pdf", "check v2.pdf" and "pages.pdf" were handed over beside the memo
+_LOOK_COPY = re.compile(r"(?:check(?:ed|ing)?|pages?|look|view|test|out(?:put)?|verify|proof)(?:[\W_]*v?\d*)*$", re.I)
 
-def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Path]:
-    """The files this turn created under root that the user did not ask for (see the module note)."""
+
+_ARCHIVE = (".zip", ".gz", ".tgz", ".tar", ".7z", ".rar", ".bz2", ".xz")
+_REFERS = (".html", ".htm", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".css", ".json", ".md", ".tex", ".svg", ".py", ".ipynb", ".yaml", ".yml", ".toml", ".xml")
+
+
+def _says(reply: str, p: Path) -> bool:
+    """The reply names the file, or speaks of its kind when it is the finished file in another form ("a PDF too")."""
+    low = reply.lower()
+    if p.name.lower() in low:
+        return True
+    kind = {".pdf": r"\bpdfs?\b", ".csv": r"\bcsvs?\b"}.get(p.suffix.lower())
+    return bool(kind and re.search(kind, low)) and not _LOOK_COPY.match(p.stem)
+
+
+def spoken_for(root, new: set[str], stray: list[Path], reply: str) -> list[Path]:
+    """The strays, less those a fact says are part of the result: the reply names them, they are an archive, or a file
+    that stays uses them (a page's script, its picture). The words of a request alone hid app.js, and the calculator
+    the person asked for opened and did nothing; "bundle these" had its zip hidden (B1, 24 December 2026)."""
+    root, low = Path(root), reply.lower()
+    out = [p for p in stray if not p.name.lower().endswith(_ARCHIVE) and not _says(reply, p)]
+    if not any(rel.rsplit(os.sep, 1)[-1].lower() in low for rel in new):       # "Done.", or no answer: nothing to judge by, so
+        made = any(rel.lower().endswith((".pptx", ".docx", ".xlsx", ".xlsm")) for rel in new)     # only the scripts behind
+        out = [p for p in out if made and (p.suffix.lower() in HELPER or _LOOK_COPY.match(p.stem))]     # an Office file go
+    while out:
+        gone = {str(p) for p in out}
+        words = ""
+        for rel in new:
+            f = root / rel
+            if str(f) not in gone and f.suffix.lower() in _REFERS:
+                try:
+                    words += f.read_text(encoding="utf-8", errors="replace")[:400000]
+                except OSError:
+                    continue
+        used = [p for p in out if p.name in words]
+        if not used:
+            break
+        out = [p for p in out if p not in used]
+    return out
+
+
+def strays(root, before: set[str] | None, texts, since: float = 0.0, reply: str | None = None) -> list[Path]:
+    """The files this turn created under root that the user did not ask for (see the module note). `reply`: what the
+    person was told at the end; what it names is never taken away (spoken_for)."""
     if before is None:
         return []
     root = Path(root)
@@ -214,6 +274,7 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Pat
     # kind asked for, it is the only thing the user got (a slide drawn as a PNG): it stays, and the review says why
     # it is the wrong kind
     made_asked = any(Path(rel).suffix.lower() in exts for rel in now - before)
+    made_office = any(Path(rel).suffix.lower() in (".pptx", ".docx", ".xlsx", ".xlsm") for rel in now)
     movable = HELPER + (MAYBE if exts and made_asked else ())
     out = []
     for rel in sorted(now - before):
@@ -221,7 +282,8 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Pat
         ext = p.suffix.lower()
         if p.name.lower() in names:
             continue
-        copy_ = ext in MAYBE and bool(_WORKING_COPY.search(p.stem))     # "scores_backup.xlsx", "deck copy.pptx"
+        look = ext in (".pdf", ".png", ".jpg") and made_office and bool(_LOOK_COPY.match(p.stem))
+        copy_ = look or ext in MAYBE and bool(_WORKING_COPY.search(p.stem))     # "scores_backup.xlsx", "deck copy.pptx"
         if not copy_ and (ext not in movable or ext in exts):
             continue
         if p.name.startswith(("~$", ".~lock")):
@@ -232,7 +294,7 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Pat
         except OSError:
             continue
         out.append(p)
-    return out
+    return out if reply is None else spoken_for(root, now - before, out, str(reply))
 
 
 _SIDECAR = re.compile(r"^(?P<stem>.+)\.(?:brief|provenance|recompute|storyline|facts|qa|slides)\.json(?:\.sig)?$", re.I)
@@ -303,6 +365,8 @@ def note(root, folder: Path | None, moved) -> str:
         return ""
     root = Path(root)
     names = [os.path.relpath(a, root) for a, _ in moved]
+    if all(re.match(r"te?mp[/\\]", n, re.I) for n in names):
+        return ""                                          # scratch copies in a scratch folder: nothing the user has to know
     shown = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
     where = os.path.relpath(folder, root) if folder else ".meshpool/work"
     return (f"Kept only the files you asked for: {len(moved)} working file{'s' if len(moved) != 1 else ''} this turn "

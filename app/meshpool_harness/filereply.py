@@ -628,7 +628,7 @@ _SAY = {
     "amount": ("An amount in {f} is not the one you gave. Correct it before you send the file.",
                "يوجد مبلغ في «{f}» يختلف عن الذي ذكرته. صحّحه قبل إرسال الملف."),
     "language": ("{f} is not in the language you asked for.", "الملف «{f}» ليس باللغة التي طلبتها."),
-    "settle": ("Something in {f} is still missing or does not agree. Read it through before you send it.",
+    "settle": ("One thing to look at in {f}: something in it is missing or does not agree. Read it through before you send it.",
                "ما زال في «{f}» شيء ناقص أو غير متسق. اقرأه قبل إرساله."),
     "calc": ("I could not recalculate the figures in {f} on this computer. Open it in Excel and look at the totals before you use it.",
              "تعذّر عليّ إعادة حساب الأرقام في «{f}» على هذا الجهاز. افتحه في Excel وراجع المجاميع قبل استخدامه."),
@@ -641,7 +641,7 @@ _BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6":
             **dict.fromkeys(("opens", "zip", "xml_syntax", "schema", "content_type", "broken_relationship", "duplicate_shape_id",
                              "slide_ids", "table_grid", "office_value"), "opens")}
 _UNSETTLED = re.compile(r"(?i)\b(?:missing|never (?:gives?|says?|names?|states?)|not (?:given|stated|supplied|named)|contradict|inconsisten|"
-                        r"does(?:n['’]t| not) (?:match|agree|add up|give|say|name)|wrong|incorrect|placeholder|to an address|left blank)\b")
+                        r"does(?:n['’]t| not) (?:match|agree|add up|give|say|name)|differs?|wrong|incorrect|placeholder|to an address|left blank)\b")
 
 
 _AGAINST = {"name": "name", "date": "date", "weekday": "date", "amount": "amount", "language": "language", "section": "part",
@@ -670,13 +670,26 @@ def _kind(rule: str, message: str) -> str:
     return ""
 
 
+def _remark(name: str, issue: str, ar: bool) -> str:
+    """What the reader of a file found, in its words: what is wrong, not where. "" when they are not for the person's eyes."""
+    said = re.split(r"(?<=[.!?])\s+(?=[A-Z\u0600-\u06ff])", str(issue or "").strip())[0].rstrip(".")
+    if not said or len(said) > 180 or _OURS.search(said) or ar != bool(re.search(r"[\u0600-\u06ff]", said)):
+        return ""
+    if ar:
+        return f"أمر يستحق المراجعة في «{name}»: {said}."
+    return f"One thing to look at in {name}: {said[0].lower() + said[1:] if said[1:2].islower() else said}."
+
+
 def problems(report: dict, lang: str = "en", said: str = "") -> str:
     """The real problems left in the files of a turn, one plain sentence each, in the person's language ("" for none).
     said: the reply; what it says already is not said again."""
     out, i = [], 1 if lang == "ar" else 0
     for f in (report or {}).get("files") or []:
         name = os.path.basename(str(f.get("file") or ""))
-        kinds = [_kind(str(x.get("rule") or ""), str(x.get("message") or "")) for x in f.get("fails") or [] if x.get("scope", "content") == "content"]
+        fails = [x for x in f.get("fails") or [] if x.get("scope", "content") == "content"]
+        told = {id(x): line for x in fails if x.get("rule") == "md:review" and (line := _remark(name, x.get("issue"), bool(i)))}
+        out += [line for line in told.values() if line not in said]
+        kinds = [_kind(str(x.get("rule") or ""), str(x.get("message") or "")) for x in fails if id(x) not in told]
         for u in list(f.get("unchecked") or []) + ([f["error"]] if f.get("error") else []):
             kinds.append("calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")
         if "opens" in kinds:                              # nothing else can be said of a file that does not open

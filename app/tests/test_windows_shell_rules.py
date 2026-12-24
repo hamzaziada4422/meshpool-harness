@@ -146,7 +146,7 @@ NOT_RUN = ["cat > c.py <<'EOF'\nimport subprocess\nsubprocess.run([\"git\", \"pu
            "python -c \"import subprocess; subprocess.run(['grep','rm','notes.md'])\"", "./setup.exe",
            "python - <<'EOF'\nprint \"py2 os.system('rm notes.md')\"\nEOF", "pushd data && ls && popd",
            "iex", "ri --version", "rp list", "clc a", "scoop", "shutdown --help", "node -e \"re.exec('rm notes.md')\"",
-           "bash -c \"npx tsc\"", "/usr/bin/curl --version", "python -c \"import subprocess; subprocess.run(['git', 'push'])\""]
+           "/usr/bin/curl --version", "python -c \"import subprocess; subprocess.run(['git', 'push'])\""]
 
 
 @pytest.mark.parametrize("cmd", DELETES)
@@ -178,6 +178,17 @@ def test_text_that_is_not_run_gets_no_question_on_linux_and_mac(cmd, mode, folde
     monkeypatch.setattr(SB, "available", lambda *a, **k: True)
     git = cmd.startswith("git ")                       # a commit has its own rules: only what this module adds is judged
     assert WC.forms(cmd) == () if git else not asks(folder, cmd, mode), WC.forms(cmd)
+
+
+def test_naming_a_program_is_let_through_only_when_that_is_the_whole_line(folder, monkeypatch):
+    monkeypatch.setattr(SB, "available", lambda *a, **k: True)
+    for cmd in ("$(which rm) notes.md", "`which rm` notes.md", "$(bash -c 'which rm') notes.md", "which rm; rm notes.md",
+                "bash -c 'which rm && rm notes.md'", "which rm | xargs -I{} {} notes.md", "ri --version; ri notes.md",
+                "powershell -c 'ls'; bash -c 'rm notes.md'", "powershell -enc " + enc("Get-Date; ri notes.md"),
+                'powershell -c "$(echo ri) notes.md"', "powershell -enc notbase64!!"):
+        assert asks(folder, cmd), cmd
+    for cmd in ("npx tsc", 'bash -c "npx tsc"'):          # npx fetches what is not there: the same question either way
+        assert asks(folder, cmd), cmd
 
 
 def test_skip_permissions_stops_for_a_folder_delete_outside_the_working_folder(folder, tmp_path, monkeypatch):

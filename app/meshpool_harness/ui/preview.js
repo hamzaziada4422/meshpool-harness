@@ -2,7 +2,7 @@
    Server side: ui/previews.py (GET /api/preview). Loaded before app.js (its helpers are only called later); uses app.js helpers ($, esc, md, api, post, toast, ICON).
    Page images and tables come from the server; HTML runs in a sandboxed frame (scripts and forms yes, same origin no);
    SVG is only ever an <img> from a blob, never markup in the page. */
-const PVX = {open: false, id: 0, root: "", path: "", m: null, page: 0, code: false, sheet: 0, urls: [], opener: null, snippet: null, poll: 0, back: null, backNext: null};
+const PVX = {open: false, id: 0, root: "", path: "", m: null, page: 0, code: false, sheet: 0, urls: [], opener: null, snippet: null, poll: 0, back: null, backNext: null, site: null};
 
 const PV_GROUPS = [
   [/^(pptx|ppt|pptm|ppsx|pps|potx|odp|key)$/, "deck", "PowerPoint"],
@@ -12,6 +12,21 @@ const PV_GROUPS = [
   [/^html?$/, "web", "browser"],
   [/^(md|markdown)$/, "Markdown", "editor"],
   [/^(png|jpe?g|gif|webp|svg|bmp)$/, "image", null],
+];
+// what a file of another kind is called on its card; not a preview of its own
+const PV_WORDS = [
+  [/^(ics)$/, "invite"],
+  [/^(vcf)$/, "contact"],
+  [/^(eml|msg)$/, "email"],
+  [/^(srt|vtt)$/, "subtitles"],
+  [/^(py|js|ts|tsx|jsx|sh|ps1|bat|sql|r|bas|vba)$/, "script"],
+  [/^(ipynb)$/, "notebook"],
+  [/^(txt|log|tex|bib)$/, "text"],
+  [/^(json|xml|ya?ml|toml|ini|parquet|geojson|kml)$/, "data"],
+  [/^(zip|gz|tgz|tar|7z|rar)$/, "archive"],
+  [/^(mp3|wav|m4a|ogg|aac|flac)$/, "audio"],
+  [/^(mp4|mov|webm|avi|mkv)$/, "video"],
+  [/^(stl|obj|dxf|step|3mf)$/, "model3d"],
 ];
 const pvExt = p => (String(p).match(/\.([^./\\]+)$/) || [, ""])[1].toLowerCase();
 // The Office app a made file belongs to: its badge on the card, "Open in Excel" (PowerPoint, Word) under it, and one line
@@ -70,7 +85,7 @@ function pvShortName(nm, max = 40) {
 }
 function pvType(path) {
   const ext = pvExt(path), g = PV_GROUPS.find(x => x[0].test(ext));
-  const k = g?.[1], label = !g ? (ext ? ext.toUpperCase() : T("preview.type_file")) : k === "image" ? T("preview.image") : /^[a-z]/.test(k) ? T("preview.type_" + k) : k;
+  const k = g?.[1], w = PV_WORDS.find(x => x[0].test(ext)), label = !g ? (w ? T("preview.type_" + w[1]) : ext ? ext.toUpperCase() : T("preview.type_file")) : k === "image" ? T("preview.image") : /^[a-z]/.test(k) ? T("preview.type_" + k) : k;
   return {label, ext};
 }
 // chat=: the chat on screen, for a file dropped into it (runs/_uploads/chat-<id>), which only that chat may open; an <img>
@@ -145,7 +160,7 @@ async function pvDownload(root, path, abs) {
 // Downloads or shows it in Finder. It cannot be previewed here; the file is where the reply said.
 function pvExternalCards(add, files) {
   for (const f of files) {
-    const el = add(`<span class="pvwrap"><span class="pvcard"><span class="pvth"><span class="pvi">${pvIcon(pvExt(f.name))}</span></span><span class="pvcm"><b title="${esc(f.abs)}">${esc(pvShortName(f.name))}</b><small>${esc(f.abs.replace(/[^\\/]*$/, ""))}</small></span></span><button class="pvalt" data-xshow="1">${T("preview.show")}</button><button class="pvalt" data-xdl="1">${T("preview.save_downloads")}</button></span>` + bdZipNotes(S.cur?.bd?.zips, [f.abs]), "pvcards");
+    const el = add(`<span class="pvwrap ext"><span class="pvcard"><span class="pvth"><span class="pvi">${pvIcon(pvExt(f.name))}</span></span><span class="pvcm"><b title="${esc(f.abs)}">${esc(pvShortName(f.name))}</b><small class="pvwhere">${esc(f.abs.split(/[\\/]/).slice(-2, -1)[0] || "")}</small></span></span><span class="pvacts"><button class="btn sm" data-xshow="1">${T("preview.show")}</button><button class="btn sm" data-xdl="1">${T("preview.save_downloads")}</button></span></span>` + bdZipNotes(S.cur?.bd?.zips, [f.abs]), "pvcards");
     const root = typeof curRoot === "function" ? curRoot() : "";
     $("[data-xshow]", el)?.addEventListener("click", () => post("/api/fs/reveal", {abs: f.abs}).catch(e => toast(e.message)));
     $("[data-xdl]", el)?.addEventListener("click", () => pvDownload(root, "", f.abs));
@@ -240,10 +255,11 @@ function pvGone(root, path, text) {
 // A file a turn changed while its preview is open: its pages are read again, on the same page (a deck that grew from
 // 6 to 7 slides kept "2 / 6" until it was reopened: Daniel, 0.0.19). app.js calls this with the turn's changed files.
 async function pvRefresh(root, paths) {
-  if (!PVX.open || PVX.snippet || !PVX.path || PVX.root !== root || !(paths || []).includes(PVX.path)) return;
-  if (!PVX.m) return;
+  if (!PVX.open || PVX.snippet || !PVX.path || PVX.root !== root) return;
+  if (pvSiteOn(PVX.site)) return pvSiteCheck(PVX.site);      // a web page: any file it uses may be the one that changed
+  if (!PVX.m || !(paths || []).includes(PVX.path)) return;
   const sheet = PVX.m.kind === "sheet" || !!PVX.m.sheets;
-  if (PVX.m.kind !== "pages" && !sheet && !["html", "md"].includes(PVX.m.kind)) return;
+  if (PVX.m.kind !== "pages" && !sheet && PVX.m.kind !== "md") return;
   const id = PVX.id, keep = PVX.page || 0, was = PVX.m.kind;
   const sc = $(".pv-sheet"), top = sc ? sc.scrollTop : 0, left = sc ? sc.scrollLeft : 0, tab = PVX.sheet;
   let m; try { m = await api(`/api/preview?${pvQuery(root, PVX.path)}&fresh=${Date.now()}`); } catch (e) { return; }
@@ -264,7 +280,7 @@ async function pvRefresh(root, paths) {
     const w = $(".pv-sheet"); if (w) { w.scrollTop = top; w.scrollLeft = left; }
     return;
   }
-  if (m.kind === was) { PVX.m = m; pvBody(); }                  // a page or a note: drawn again
+  if (m.kind === was) { PVX.m = m; pvBody(); }                  // a note: drawn again
 }
 // Code from a reply (no file): html or svg, shown the same way.
 async function openPreviewCode(lang, code) {
@@ -293,9 +309,10 @@ function pvBody() {
     const f = document.createElement("iframe");
     f.className = "pv-frame"; f.title = m.name || T("preview.html_preview");
     f.setAttribute("sandbox", "allow-scripts allow-forms");   // scripts and forms work (a sign-up form can be tried); never allow-same-origin with scripts; no popups, no top navigation
+    st.appendChild(f);
+    if (!m.snippet) return pvSiteOpen(f);
     // The page keeps the HTML on the server and frames the address it gets back: a frame made from srcdoc would take
     // on this page's security policy, which allows no inline script, and the preview's own scripts would stop.
-    st.appendChild(f);
     post("/api/preview/frame", {html: m.text}).then(r => { if (id === PVX.id && f.isConnected) f.src = r.url; }, () => { f.srcdoc = m.text; });
     return;
   }
@@ -336,6 +353,49 @@ function pvBody() {
   }
   if (m.files) return bdZipList(m, PVX.path);
   pvNote(m.note ? errWords(m.note) : T("preview.no_kind"));
+}
+// A web page from a file: the server gives the frame the page's own folder (ui/preview_site.py), so its stylesheets,
+// scripts, pictures and links work. While it is open, the server is asked whether a file the page uses has changed.
+// Each page of the site says its address when it opens. Only the preview's own frame counts, not a frame inside its page, and
+// only an address of this site.
+addEventListener("message", e => {
+  const s = PVX.site, at = e.data && e.data.mpPage;
+  if (typeof at !== "string" || !pvSiteOn(s) || !at.startsWith(`/preview-frame/${s.key}/`) || e.source !== $("#pvStage .pv-frame")?.contentWindow) return;
+  const u = new URL(at, location.href);                         // not one that climbs out with ..
+  if (u.pathname + u.search === at) s.url = at;
+});
+const pvSiteOn = s => !!s && s.id === PVX.id && !!PVX.m && PVX.m.kind === "html";      // still the page on screen (Edit puts the editor there)
+async function pvSiteOpen(f) {
+  const id = PVX.id;
+  try {
+    if (!PVX.site || PVX.site.id !== id) {
+      const r = await post("/api/preview/site", {root: PVX.root, path: PVX.path});
+      if (id !== PVX.id) return;
+      const s = PVX.site = {id, key: r.id, url: r.url};
+      s.timer = setInterval(() => { if (!pvSiteOn(s)) clearInterval(s.timer); else if (!document.hidden) pvSiteCheck(s); }, 2000);
+    }
+    if (f.isConnected) f.src = PVX.site.url;
+  } catch (e) { if (id === PVX.id && f.isConnected) pvNote(e.message); }
+}
+async function pvSiteCheck(s) {
+  let r; try { r = await api(`/api/preview/site?id=${encodeURIComponent(s.key)}&page=${encodeURIComponent(s.url)}`); } catch (e) { return; }
+  if (!pvSiteOn(s)) return;
+  pvSiteKept(r.changed ? [] : r.kept);
+  if (!r.changed) return;
+  const f = $("#pvStage .pv-frame"); if (f) f.src = s.url;
+  let m; try { m = await api(`/api/preview?${pvQuery(PVX.root, PVX.path)}&fresh=${Date.now()}`); } catch (e) { return; }
+  if (!pvSiteOn(s)) return;
+  PVX.m = m;                                                    // the text under Code
+  if (m.kind !== "html") return pvBody();
+  const c = PVX.code && $("#pvStage .pv-code"); if (c && c.textContent !== m.text) c.textContent = m.text;
+}
+// Files with a password or a key inside do not reach the page: without a word the page only looked broken.
+function pvSiteKept(names) {
+  const f = $("#pvStage .pv-frame"), was = $("#pvStage .pv-more");
+  if (!f || !names.length) return was?.remove();
+  const el = was || f.parentNode.appendChild(Object.assign(document.createElement("div"), {className: "pv-more"}));
+  const text = T("preview.site_kept", {names: names.slice(0, 3).map(n => ltr(n)).join(", ") + (names.length > 3 ? " …" : "")});
+  if (el.textContent !== text) el.textContent = text;
 }
 function pvCode(text) {
   const pre = document.createElement("pre"); pre.className = "pv-code"; pre.tabIndex = 0; pre.textContent = text;
@@ -532,7 +592,16 @@ function pvSheets(m) {
   draw();
   const grid = document.createElement("div"); grid.className = "pv-grid"; grid.appendChild(wrap);
   t.appendChild(tb); wrap.appendChild(t); st.append(bar, fbar, grid);
+  // The sheet's charts, under its rows: a budget "with a chart" opened with none in it, and was taken for wrong.
+  if (s.charts?.length) {
+    const box = document.createElement("div"); box.className = "pv-charts"; wrap.appendChild(box);
+    s.charts.forEach(n => { const im = new Image(); im.alt = T("preview.chart_on", {name: s.name}); im.onerror = () => im.remove();
+      im.src = `/api/preview?${pvQuery(PVX.root, PVX.path)}&chart=${n}&v=${m.mtime || 0}&t=${encodeURIComponent(MP.token)}`; box.appendChild(im); });
+  }
   pvFitCols(wrap, t, s.cols, V);
+  // More columns past the edge: a soft shade on that side says so (a scroll bar shows only while it moves)
+  const edge = () => grid.classList.toggle("more", wrap.scrollWidth - wrap.clientWidth - Math.abs(wrap.scrollLeft) > 8);
+  wrap.addEventListener("scroll", edge, {passive: true}); new ResizeObserver(edge).observe(wrap); new ResizeObserver(edge).observe(t);
   const notes = [s.more && SAY([["read.first_rows", {n: s.rows.length}]]), s.wide && T("read.first_columns", {n: 50})].filter(Boolean).join(" ");
   if (notes) st.insertAdjacentHTML("beforeend", `<div class="pv-more">${esc(notes)}${pvOfficeApp(PVX.path) ? " " + T("preview.rest_in_excel") : ""}</div>`);
 }
@@ -553,7 +622,7 @@ function pvFitCols(wrap, t, cols, V) {
   const ths = [...t.querySelectorAll("thead th")];
   const nat = ths.slice(1).map(th => th.getBoundingClientRect().width), rn = ths[0]?.getBoundingClientRect().width || 0;
   if (!nat.length || nat.some(w => !w)) return;
-  const FLOOR = 72, CAP = 280, PAD = 17;
+  const FLOOR = 72, WHOLE = 200, CAP = 280, PAD = 17;       // words up to WHOLE wide are never cut: the sheet scrolls instead
   // What is written takes this much, as drawn: numbers are never cut, and the spare room of a table stretched over the
   // pane goes before any word is cut.
   const nums = nat.map(() => 0), words = nat.map(() => 0), pen = document.createRange();
@@ -568,7 +637,7 @@ function pvFitCols(wrap, t, cols, V) {
     if (room <= 0) return;
     const at = less => {                                     // widths and the least each column can do with, with that much less space in a cell
       const z = x => x ? Math.ceil(x - less) : 0;
-      return {w: nat.map((x, i) => Math.max(FLOOR, Math.min(CAP, z(x)), z(nums[i]))), low: nat.map((x, i) => z(nums[i]) || Math.min(FLOOR, z(x)))};
+      return {w: nat.map((x, i) => Math.max(FLOOR, Math.min(CAP, z(x)), z(nums[i]))), low: nat.map((x, i) => Math.max(z(nums[i]), Math.min(Math.max(FLOOR, Math.min(WHOLE, z(words[i]))), z(x))))};
     };
     const sum = l => l.reduce((a, x) => a + x, 0), need = less => sum(words.map(x => Math.ceil(x - less)));
     // a sheet a little too wide fits with less space in its cells: 8, then 4, then 2 px beside the words
@@ -598,6 +667,9 @@ const PV_THUMB_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|pdf|xlsx|xlsm|xls|ods)
 // when the turn's file list arrives (checkpoint), it fills the same row.
 // A file an engine keeps for its build and checks (qa.json, slides.json, deck.provenance.json...), not the user's
 // deliverable: left out of the cards and the "files changed" count (server side: workbench.is_build_file).
+// A file in a "tmp" folder is a scratch copy of the work (new.pptx had a card beside the deck it was made for), unless the
+// server sent it as a result: then the reply or the user named it.
+const pvScratch = (cur, p) => { p = String(p || "").replace(/\\/g, "/"); return /^te?mp\//i.test(p) && !cur?.sent?.has(p); };
 const pvBuildFile = p => { p = String(p || "").replace(/\\/g, "/"); return /\.provenance\.json$/i.test(p) || /(^|\/)meshpool outputs\/(.+\/)?[^/]+\.(json|jsonl|log|run|py)$/i.test(p); };
 // The same picture in two formats (Maya, round 4: "Bouquet price chart.pdf" and "Bouquet price chart.png" were two cards):
 // one card, shown by its picture, with the other format beside it. {main: path, alts: [paths]} per card, in order.
@@ -653,10 +725,10 @@ function pvTurnCards(cur, foot, turn) {
     if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);   // a full path inside the chat's folder is a file of this chat
     if (typeof deckHasResult010 === "function" && deckHasResult010(foot, p.split("/").pop())) return;     // a deck with its own result card: one card
     if (bdTheirs(cur, foot, p)) return;
-    if (p && PV_CARD_RX.test(p) && !pvBuildFile(p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
+    if (p && (PV_CARD_RX.test(p) || foot._nm?.has(p)) && !pvBuildFile(p) && !pvScratch(cur, p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
   // Drawn again later (a note, a picture that failed) the row keeps its own reply's files: the first reply showed the zip of the second.
   foot._ct ??= cur.turn; const now = foot._ct === cur.turn;
-  if (now) foot._tp = cur.tpaths || [];
+  if (now) { foot._tp = cur.tpaths || []; foot._nm = cur.named || null; }      // _nm: a calendar invite, a script the reply names
   foot._tp.forEach(add);
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
   for (const c of t?.changed || []) if (c.status !== "deleted") add(c.path);
@@ -751,12 +823,23 @@ async function pvThumb(root, path, box) {
     if (m.state === "ready" && m.pages) {
       const im = new Image(); im.alt = ""; im.onload = () => { if (box.isConnected) { box.innerHTML = ""; box.appendChild(im); box.classList.remove("wait"); box.classList.add("page"); box.classList.toggle("wide", im.naturalWidth > im.naturalHeight);
         if (box.dataset.app) box.insertAdjacentHTML("beforeend", `<span class="pvbadge">${pvOfficeLogo(box.dataset.app, 18)}</span>`); } };
-      im.src = pvPage(root, path, 0, 320, m.mtime); return;
+      box.dataset.mt = m.mtime || ""; im.src = pvPage(root, path, 0, 320, m.mtime); return;
     }
     if (m.state !== "working") { box.classList.remove("wait"); return; }
     await new Promise(r => setTimeout(r, 1500));
   }
   box.classList.remove("wait");
+}
+
+// The cards' pictures of a file that was written again after they were drawn: a deck finished in its last checks opened with
+// other titles than its card showed.
+async function pvFreshThumbs() {
+  const cards = [...document.querySelectorAll(".pvcards .pvcard")].filter(b => $(".pvth", b)?.dataset.mt).slice(-8);
+  for (const b of cards) {
+    const box = $(".pvth", b), root = b.closest(".pvcards")?.dataset.root || "";
+    let m; try { m = await api(`/api/preview?${pvQuery(root, b.dataset.pv)}&thumb=1`); } catch (e) { continue; }
+    if (box.isConnected && m.mtime && String(m.mtime) !== box.dataset.mt) pvThumb(root, b.dataset.pv, box);
+  }
 }
 
 // ---- global hooks

@@ -185,7 +185,7 @@ def shaped(v, shape=ANY):
 
 def real(s: str) -> float | None:
     """Text that is one number and at most its unit ("7%", "10 years", "$12.5m") as that number; None for any other."""
-    m = _CLEAN.fullmatch(s)
+    m = _CLEAN.fullmatch(s.strip())
     if not m:
         return None
     n = float(m.group(1).replace(",", ""))

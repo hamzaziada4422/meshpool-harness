@@ -121,9 +121,18 @@ def _project() -> Path:
     return p if p.is_dir() else Path.cwd()
 
 
+_TMP_VAR = re.compile(r"\s*[\"']?(?:\$\{?(?:TMPDIR|TEMP|TMP)\}?|%(?:TMPDIR|TEMP|TMP)%)(?:[\\/]|$)", re.I)
+
+
 def _resolve(f: str, find: bool = True) -> Path:
     """f against the project. A file that is not there is looked for by name (_same_name_in_project) when it is read;
     a name to write to (find=False: save_as, an output) stays as given, or a new file would land on another one."""
+    tmp = _TMP_VAR.match(str(f))
+    if tmp:                     # no shell reads this name: a folder called "$TMPDIR" was made among the user's own files, and
+        d = _project() / ".meshpool" / "tmp"                 # removing it asked them "Delete files?" (24 December 2026)
+        if not find:
+            d.mkdir(parents=True, exist_ok=True)
+        return d / Path(str(f)[tmp.end():]).name if Path(str(f)[tmp.end():]).name else d
     p = Path(f).expanduser()
     p = p if p.is_absolute() else (_project() / p)
     if find and not p.exists() and p.name:
@@ -310,7 +319,9 @@ def _scope() -> str:
 
 
 def _engine(engine: str, request: str, files: list | None, save_as: str | None = None) -> tuple[str, bool]:
-    files = _with_attached_template(files) if engine == "slides" else files      # office_task comes here on its own
+    if engine == "slides":                       # office_task comes here on its own
+        files = _with_attached_template(files)
+        files = files if str(request or "").lstrip().startswith("[") else _with_attached_data(files)   # "[revise deck: ...]"
     paths, missing = OJ.resolve_files(_project(), files)
     if missing:
         return f"Input file not found: {missing}", True
@@ -538,7 +549,7 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     why = OJ.check_request("slides", request)
     if why:                                        # no deliverable described: refused before any brief questions
         return f"Refused, nothing was built: {why}", True
-    files = _with_attached_template(files)
+    files = _with_attached_data(_with_attached_template(files))
     wrong = _figure_audit(request, files)
     if wrong:
         return wrong, True
@@ -597,6 +608,25 @@ def _with_attached_template(files: list | None) -> list | None:
                 return list(files or []) + decks[:1]
     except Exception as e:  # noqa: BLE001 - the deck is built as called
         swallowed(e, "office_mcp_server.attached_template")
+    return files
+
+
+def _with_attached_data(files: list | None) -> list | None:
+    """The tables the user attached go to the engine when the call names none. A deck "on this file" was built from the rows
+    the model had typed into its request, with no column names, so nothing could be checked against the file and a note
+    said its size and rent were missing (24 Dec 2026)."""
+    data = (".csv", ".tsv", ".xlsx", ".xlsm")
+    if any(str(f).lower().endswith(data) for f in files or []):
+        return files
+    try:
+        asked = str(getattr(_CALL, "asked", None) or "").strip() or _asked_file()
+        for line in _ATTACHED.findall(asked) if asked.startswith("Latest message:") else reversed(_ATTACHED.findall(asked)):
+            got = [n for n in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()) if n.lower().endswith(data)]
+            got = [n for n in got if not OJ.resolve_files(_project(), [n])[1]]
+            if got:
+                return list(files or []) + got[:4]
+    except Exception as e:  # noqa: BLE001 - the deck is built as called
+        swallowed(e, "office_mcp_server.attached_data")
     return files
 
 
@@ -699,6 +729,9 @@ def _note_deck_check(p: Path, out) -> None:
         swallowed(_e, "office_mcp_server.note_deck_check")
 
 
+LONG_BUILD_S = 270                               # a first build longer than this is handed over, not run again for its notes
+
+
 def _revise_unasked(deck: str) -> str:
     """B8: the model called revise_slides on a deck it had just built, unasked, and one deck cost 1.6 builds of time.
     A deck built for this very message is not revised in the same turn: the engine already ran its own checks. Only a
@@ -715,6 +748,15 @@ def _revise_unasked(deck: str) -> str:
         key = (scope, asked, _deck_key(_resolve(deck)))  # (0.0.36 gate: refused four times, so the agent rebuilt it)
     except (OSError, ValueError):
         key = None
+    seen_ = (r"(?i)^(?!\s*none)[^.]*?(overlap|runs off|fits its box|collides|clear of the bars|empty box|cut off|"
+             r"opens and follows)")               # what a reader sees on the slide, against what only a check finds
+    first = next((j for j in jobs if "[revise deck:" not in str(j.get("request", "")) and j.get("done") and j.get("result")), None)
+    if first and not revised and float(first.get("done") or 0) - float(first.get("started") or 0) > LONG_BUILD_S:
+        said = str(first["result"]).split("Checks that did not fully pass:", 1)
+        if not (len(said) == 2 and re.search(seen_, said[1][:400])):
+            return ("Not revised: this deck took several minutes to build, the user has been waiting all that time, and nothing left on it "
+                    "is a fault they would see on the slide. Finish now: tell the user where the deck is, what it contains, and in plain "
+                    "words anything in it they should check. Do not rebuild it or edit it another way.")
     if key is not None and key in _DECK_CHECK_FAILED and not revised:
         return ""
     for j in jobs:
@@ -727,9 +769,7 @@ def _revise_unasked(deck: str) -> str:
             # named to the user, not rebuilt; a deck that is not ready to send, or whose open checks are defects a
             # reader sees (overlaps, text off its box, cut-off sentences, empty boxes), gets its one revision
             open_ = r_.split("Checks that did not fully pass:", 1)[1][:400] if "Checks that did not fully pass:" in r_ else ""
-            if not revised and (re.search(r"(?i)\bnot ready\b", r_) or re.search(
-                    r"(?i)^(?!\s*none)[^.]*?(overlap|runs off|fits its box|collides|clear of the bars|empty box|cut off|"
-                    r"opens and follows)", open_)):
+            if not revised and (re.search(r"(?i)\bnot ready\b", r_) or re.search(seen_, open_)):
                 return ""
             if revised:                          # 0.0.36 gate: told only "not revised", the agent tried deck_fill
                 return ("Not revised: this deck already had its one revision in this turn, and further rounds are not "  # and
@@ -1166,6 +1206,16 @@ def _near_text(a: str, b: str) -> bool:
     return (min(len(x), len(y)) >= 2 and (x <= y or y <= x)) or len(x & y) / len(x | y) >= 0.6
 
 
+_DEAR = re.compile(r"(?mi)^\s*(?:dear\b|to whom it may concern\b|(?:السادة|السيد|السيدة|عزيزي|عزيزتي|حضرة|تحية طيبة)(?=\s|[،,/:]))")
+
+
+def _is_letter(markdown: str) -> bool:
+    """The text opens as a letter: a salutation among its first lines, and no section headings before it."""
+    lines = [ln.strip() for ln in str(markdown or "").split("\n") if ln.strip()][:16]
+    at = next((i for i, ln in enumerate(lines) if _DEAR.match(ln)), -1)
+    return at >= 0 and not any(re.match(r"#{2,6}\s", ln) for ln in lines[:at])
+
+
 def _drop_title_heading(markdown: str, title: str | None) -> str:
     """The markdown without its first heading when that heading is the title again. Priya's client update showed
     "Library Extension: Client Update" twice at the top: the Title paragraph, then a Heading 1 with the same words.
@@ -1214,6 +1264,30 @@ def _chat_brief() -> str:
 _MD_SENT: dict = {}               # (chat, the turn's ask, file) -> the version that was sent back (one_review.Kept)
 
 
+_ONE_PAGE = re.compile(r"\b(?:one|1|single|a)[- ]page\b(?!s)|\b(?:on|in|to) (?:one|1|a single) page\b|\bone[- ]pager\b|\u0635\u0641\u062d\u0629 \u0648\u0627\u062d\u062f\u0629", re.I)
+
+
+def _one_page_note(path) -> str:
+    """The user asked for one page and the document has more: said at once, with how much to cut, so nobody is told "please
+    check it still fits one page when you open it" (24 December 2026). "" when it fits, or when nothing can draw it."""
+    from engines.forge.units import latest_of
+    if not _ONE_PAGE.search(latest_of(str(getattr(_CALL, "asked", None) or "")).split("\u200b")[0]):
+        return ""
+    try:
+        import tempfile
+
+        from engines.forge.common import soffice_convert
+        from meshpool_harness.ui.previews import _pdf_pages
+        with tempfile.TemporaryDirectory() as d:
+            n = _pdf_pages(Path(soffice_convert(str(path), "pdf", d, timeout=60)))
+    except Exception:  # noqa: BLE001 - no LibreOffice here: the note is a help, not a gate
+        return ""
+    if n <= 1:
+        return ""
+    return (f"\nThe user asked for one page and this is {n} pages. Cut the text to about {round(100 / n)}% of its length (drop what they did "
+            "not ask for first, never the facts they gave) and save it again with make_document.")
+
+
 def _md_note(path, request: str = "") -> str:
     """The free checks of the Word file just written: what to fix before telling the user it is done ("" when it passes).
     One document is sent back once per ask: a point the agent cannot clear (a figure with no source to give) sent it back
@@ -1238,6 +1312,9 @@ def _md_note(path, request: str = "") -> str:
         key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip(), str(Path(path).resolve()))
         first = _MD_SENT.pop(key, None)
         if not fix:
+            if res.get("fields"):
+                return ("\nThe document is done. It leaves these fields for the user to fill in, because only they know them. Name them in "
+                        "one short sentence of your answer: " + ", ".join(res["fields"][:8]))
             return ""
         if first is not None:
             _MD_SENT[key] = first                                # sent back once: whatever comes later is not again
@@ -1356,6 +1433,10 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         return ("Not made: the call had no text, so no document was written. Call make_document again with the whole "
                 "text as Markdown in `markdown` (headings, paragraphs, tables).", True)
     markdown = _drop_title_heading(markdown, title)
+    # "Letter to Harrow Estates" in large type over a rule, above the date: no letter looks like that (24 December 2026)
+    letter = _clarity and _is_letter(markdown)
+    if letter:
+        markdown = re.sub(r"\A\s*#\s+[^\n]*(?:letter|خطاب|رسالة)[^\n]*\n", "", markdown, flags=re.I)
     doc = Document()
     doc.styles["Normal"].font.name = "Calibri"
     doc.styles["Normal"].font.size = Pt(11)
@@ -1377,7 +1458,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         markdown, label = DS.footer_lines(markdown, spec.get("footer"))      # "Confidential" is a footer, not a
         footer = spec.get("footer") or label                                 # heading (Daniel, round 2)
         DS.apply_brand(doc, spec)
-    if title:
+    if title and not letter:
         doc.add_heading(title, level=0)
     clarity_note = ""
     if _clarity and DS:                                    # common misspellings, never a rewording; no model call
@@ -1411,7 +1492,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     if not numbered:
         pics += (" The contents list has links but no page numbers yet: Word adds them with a right-click on it, Update "
                  "field. Tell the user so.")
-    return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}", False
+    return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}{_one_page_note(path)}", False
 
 
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
@@ -4234,7 +4315,7 @@ TOOLS = {
                    "theme": {"type": "string", "description": "Only when the user asks for one"},
                    "icon_set": S, "opening": S, "closing": S,
                    "sources": S, "brief_ok": {"type": "boolean", "description": "Build with the recommendations"},
-                   "save_as": {"type": "string", "description": "The file name the user asked for, e.g. deck.pptx"}},
+                   "save_as": {"type": "string", "description": "The file name the user asked for, or a short one in the language they write in, e.g. deck.pptx"}},
                   ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
@@ -4351,6 +4432,8 @@ def _forge_tool(name):
             if not all(_readable(f) for f in df):
                 return "A data file is outside the project. Ask the user to attach it and check from there.", True
             kw["data_files"] = [str(f) for f in df]
+        if name == "check_deck":                    # the facts of the build that made it: its own figures are not "in no file"
+            kw["jobs"] = str(OJ.scratch_root(_scope()))
         out = fn(str(p), **kw)
         if name == "check_deck":
             _note_deck_check(p, out)
@@ -4496,11 +4579,29 @@ def _kit_tool(name):
             elif src and _project().resolve() not in Path(src).resolve().parents:   # an attachment: write in the project
                 kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + Path(src).suffix))
         text, failed = fn(**kw)
+        if name == "deck_profile" and not failed and _new_deck_from(kw.get("path")):
+            text = text.split("\nNext: this is a supplied template")[0] + _NEW_DECK_NEXT
         out = kw.get("output")
         if not failed and out and Path(out).suffix.lower() == ".pptx":   # a deck this chat now made
             _CHAT_WROTE.setdefault(str(getattr(_CALL, "chat", "") or ""), set()).add(str(Path(out).resolve()))
         return text, failed
     return call
+
+
+_NEW_DECK_NEXT = ("\nNext: the user asked for a new deck, and this file is one of their sources, not a template they asked to have filled. "
+                  "Call make_deck now with their request, this file and their other files in `files`, brief_ok=true and save_as. Do not "
+                  "copy this deck and overwrite its slides.")
+
+
+def _new_deck_from(path) -> bool:
+    """The user asked for a new deck and did not ask for this one's look: "make a 6 slide deck about the new stores, use the
+    files in this folder" was built by overwriting last quarter's board deck, shape by shape (24 December 2026)."""
+    from engines.forge.engine import asks_for_look
+    from engines.forge.units import latest_of
+    from meshpool_harness import office_intent as OI
+    asked = latest_of(str(getattr(_CALL, "asked", None) or "")).split(OI.SEP)[0].strip()
+    return bool(asked and OI.styled_deliverable(asked) and OI._DECK_NEW.search(asked) and not asks_for_look(asked, [path])
+                and not re.search(r"\b(?:like|based on|copy of|same as|start(?:ing)? from)\b[^.]{0,40}(?:\.pptx\b|\bdeck\b|\bone\b)", asked, re.I))
 
 
 _KIT_WORKING = {"deck_profile": ".json", "excel_style": ".json", "deck_idmap": ".png"}

@@ -474,7 +474,11 @@ _CUT = re.compile(r"connection reset|econnreset|reset by peer|broken pipe|remote
                   r"incomplete ?message|unexpected eof|incompleteread", re.I)
 _SLOW = re.compile(r"timed out|timeout|deadline exceeded", re.I)
 _RAWISH = re.compile(r"\bunexpected status\b|\bTraceback\b|\b[A-Z]\w*(?:Error|Exception)\b:|\[Errno|\bErrno\b|"
-                     r"\bJSON-?RPC\b|\{\s*\"|<html|\bstack ?trace\b|\bpanicked at\b", re.I)
+                     r"\bJSON-?RPC\b|\{\s*\"|<html|\bstack ?trace\b|\bpanicked at\b|"
+                     # Python's own words without a class name: a budget ended in "'tuple' object has no attribute 'get'"
+                     r"\bobject (?:has no attribute|is not (?:subscriptable|iterable|callable)|does not support item)|"
+                     r"\b(?:list|string|tuple) index out of range\b|\bunsupported operand type|\bpositional arguments?\b|"
+                     r"\bunexpected keyword argument\b|\bis not JSON serializable\b", re.I)
 
 
 def _code_of(text: str) -> int | None:

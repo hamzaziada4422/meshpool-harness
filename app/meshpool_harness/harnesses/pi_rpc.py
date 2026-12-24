@@ -701,7 +701,7 @@ class PiAgent:
         if self._skip() and not self.plan:      # Skip permissions: only real destruction (core/dangerous.py) asks
             from meshpool_harness.core import dangerous as DG
             try:
-                why = DG.command_reason(str(inp.get("command") or ""), self.root) if kind == "bash" else \
+                why = DG.skip_reason(str(inp.get("command") or ""), self.root) if kind == "bash" else \
                     DG.tool_reason(name, inp) if kind == "mcp" else ""
             except Exception:  # noqa: BLE001 - a bug in the list never blocks ordinary work
                 why = ""

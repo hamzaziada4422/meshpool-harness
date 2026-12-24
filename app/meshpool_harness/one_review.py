@@ -3,8 +3,9 @@ end-of-turn office check (office_finish.py), the look at what was made (agent/lo
 (agent/office_jobs.py).
 
 - Free checks written in code run every time (office_finish.check_file, engines/review/asked_for.py). They cost no call.
-- A model reads the file only when stakes or size call for it: money, law, a board, a client, more than about three
-  pages, or the person asks for a check. Then one reader, once, with one checklist, and one repair after it.
+- A new letter, memo, plan or other Word document of the person's own is always read once: what a memo invents can only be seen by a reader (24
+  December 2026: a lease date nobody gave). A report, a workbook or a deck only when stakes or size call for it: money, law, a board,
+  a client, more than about three pages, or the person asks for a check. One reader, one checklist, one repair after it.
 - The reader is the person who will really read it, taken from the request: a parent for a school letter, the landlord
   for a rent letter, the investment committee for a deal paper. The banker reads banking work only.
 - A repair never makes a file worse: Kept holds the version before it and puts it back when the checks say so.
@@ -178,6 +179,7 @@ class Read:
     why: str               # "money", "a client", "6 pages", "you asked"; "" when nobody needs to
     who: str               # as whom
     banking: bool = False
+    own: bool = False      # the person's own letter, memo or plan: read as the one who sends it would
 
 
 def _amount(m) -> float:
@@ -220,6 +222,20 @@ def is_change(request: str, there: bool) -> bool:
     return (there or bool(_CHANGE.search(t) and not _NEW.search(t))) and not _REWRITE.search(t)
 
 
+# read for what was asked, not for what a longer paper would hold: a one-page memo about an office move was sent back for a
+# go/no-go date and a contingency section, and came out at 670 words (24 December 2026)
+_OWN_KINDS = {"memo", "plan", "document"}
+
+
+def _own_paper(request: str, path=None) -> bool:
+    """A Word document of the person's own: a letter, memo, plan or the like, not a report or a proposal."""
+    from engines.review import doc_kinds as K
+    kinds = K.OWN_FACTS | _OWN_KINDS
+    if path is None:                                       # nothing made yet: only what the request names
+        return bool(kinds & set(K._named(request, "word")))
+    return Path(path).suffix.lower() == ".docx" and K.classify(request, "word") in kinds
+
+
 _AGAIN = re.compile(r"\b(?:again|same|another|one more|also|too|as well)\b|(?<!\w)(?:مرة|كمان|أخرى|اخرى|تاني|تانية|نفس)(?!\w)", re.I)
 
 
@@ -228,11 +244,12 @@ def decide(request: str, path=None, changed: bool = False) -> Read:
     from meshpool_harness.agent.lookreview import request_scope
     t = _spelled(ask_of(request))
     who, bank = reader(t), banking(t)
-    no = Read(False, "", who, bank)
+    own = not bank and _own_paper(t, path)
+    no = Read(False, "", who, bank, own)
     if _NO_CHECK.search(t) and not (_ROUGH.search(t) and _CHECK.search(t)):      # "a rough draft, but check the numbers"
         return no
     if _CHECK.search(t):
-        return Read(True, "you asked", who, bank)
+        return Read(True, "you asked", who, bank, own)
     again = path is not None and not changed and len(t.split()) <= 12 and bool(_AGAIN.search(t))    # a new file came of it
     if (request_scope(t) != "change" and not again) or is_change(t, changed):
         return no
@@ -251,7 +268,9 @@ def decide(request: str, path=None, changed: bool = False) -> Read:
         n = max(size(path) if path is not None else 0,
                 (int(asked.group(1)) if asked.group(1) else PAGES + 1) if asked else 0)
         why = f"{n} pages" if n > PAGES else ""
-    return Read(True, why, who, bank) if why else no
+    if not why and not fun and own:
+        why = "a document"
+    return Read(True, why, who, bank, own) if why else no
 
 
 # ---- the one checklist ------------------------------------------------------------------------------------------------
@@ -278,8 +297,14 @@ Rules:
 BANKING = """This is banking work, so also check: every input has a source and a date; nothing is typed that should be a formula; the valuation bridge ties and its assumptions would survive a hostile committee; the recommendation and the number behind it can be found in ten seconds."""
 
 
+OWN = """This is the person's own letter, memo or plan, so read it also as the careful person who sends it:
+- It claims nothing they did not say. A date, place, rule, reason or promise the request does not give is a "major" problem: say to take it out.
+- A detail only the sender has (a legal name, an address, a reference number): a field in square brackets is right. Never ask for a detail the request does not have.
+- Do not ask for legal points, sections or details the request did not ask for: the length it asks for (one page) comes first."""
+
+
 def system(read: Read) -> str:
-    return SYSTEM + ("\n\n" + BANKING if read.banking else "")
+    return SYSTEM + ("\n\n" + BANKING if read.banking else "\n\n" + OWN if read.own else "")
 
 
 def lessons(path) -> str:
@@ -306,9 +331,7 @@ def text_of(path, limit: int = 22000) -> str:
             from pptx import Presentation
             rows = []
             for n, s in enumerate(Presentation(str(p)).slides, 1):
-                said = [sh.text_frame.text.replace("\n", " ") for sh in s.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
-                said += [" | ".join(c.text for c in r.cells) for sh in s.shapes if sh.has_table for r in sh.table.rows]
-                rows.append(f"SLIDE {n}: " + " / ".join(said))
+                rows.append(f"SLIDE {n}: " + " / ".join(x for x in _on_slide(s.shapes) if x))
             out = "\n".join(rows)
         else:
             return ""
@@ -317,14 +340,40 @@ def text_of(path, limit: int = 22000) -> str:
     return out if len(out) <= limit else out[:limit] + "\n(the rest is not shown: it is not cut off in the file)"
 
 
-def _docx_lines(p: Path) -> list[str]:
-    from engines.review.doc_md import _blocks
+def _on_slide(shapes) -> list[str]:
+    """What stands on a slide, in words: its text, the cells of its tables, its charts and pictures, groups opened."""
     out = []
-    for b in _blocks(str(p)):
-        if b[0] == "p" and b[2].strip():
-            out.append(("# " if b[1].lower().startswith(("heading", "title")) else "") + b[2])
-        elif b[0] == "t":
-            out += ["TABLE"] + [" | ".join(r) for r in b[1]] + ["END OF TABLE"]
+    for sh in shapes:
+        if sh.shape_type == 6:                              # a group
+            out += _on_slide(sh.shapes)
+        elif getattr(sh, "has_table", False) and sh.has_table:
+            out.append("TABLE: " + " ; ".join(" | ".join(c.text.strip() for c in r.cells) for r in sh.table.rows))
+        elif getattr(sh, "has_chart", False) and sh.has_chart:
+            try:
+                p = sh.chart.plots[0]
+                out.append("CHART: " + "; ".join(f"{x.name}: " + ", ".join(f"{c} {v}" for c, v in zip(p.categories, x.values)) for x in p.series))
+            except Exception:  # noqa: BLE001 - a chart kind python-pptx does not read: it is there
+                out.append("CHART")
+        elif sh.shape_type == 13:
+            out.append("PICTURE")
+        elif sh.has_text_frame:
+            out.append(sh.text_frame.text.strip().replace("\n", " "))
+    return out
+
+
+def _docx_lines(p: Path) -> list[str]:
+    """In the order of the page: with every table at the end, a reader said "nothing appears under When we move" about a memo
+    whose dates stood in a table under that heading, and it was written again (24 December 2026)."""
+    from docx import Document
+    out = []
+    for x in Document(str(p)).iter_inner_content():
+        if hasattr(x, "rows"):
+            out += ["TABLE"] + [" | ".join(c.text.strip() for c in r.cells) for r in x.rows] + ["END OF TABLE"]
+        else:
+            if x.text.strip():
+                out.append(("# " if (x.style.name if x.style is not None else "").lower().startswith(("heading", "title")) else "") + x.text)
+            if x._p.xpath(".//w:drawing | .//w:pict"):
+                out.append("(a picture or chart stands here)")
     return out
 
 

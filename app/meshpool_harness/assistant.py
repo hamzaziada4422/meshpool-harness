@@ -36,7 +36,7 @@ ADDRESS = ("Address the user as \"you\", never in the third person (\"she\", \"h
            "lock file or author field names them.")
 # Phase 3: an English request got its final reply in Chinese (DeepSeek V4.1 Flash). core's finish check
 # (replytext.wrong_language) is the guard behind this line.
-LANGUAGE = "Reply in the language the user writes in."
+LANGUAGE = "Reply, first line included, in the user's language."
 # Sara, round 3: Codex's reply pointed to a backup it had made in a temporary folder outside the project; the link
 # opened "That folder is not one of your projects."
 NO_SCRATCH_COPIES = ("Do not make backup copies of the user's files outside the project folder, and never point the "

@@ -109,7 +109,8 @@ def test_settings_with_keys_and_style_samples_are_owner_only(tmp_path, monkeypat
     real = fsio._replace
 
     def spy(src, dst):
-        seen.append((os.path.basename(dst), stat.S_IMODE(os.stat(src).st_mode)))
+        if os.path.dirname(str(dst)) == str(tmp_path):       # a chat an earlier test left ending may save its state meanwhile
+            seen.append((os.path.basename(dst), stat.S_IMODE(os.stat(src).st_mode)))
         real(src, dst)
     monkeypatch.setattr(fsio, "_replace", spy)
     C._store(tmp_path / "meshpool.config", "MESHPOOL_API_KEY=sk-1\n")

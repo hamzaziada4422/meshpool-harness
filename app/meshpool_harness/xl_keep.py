@@ -213,6 +213,19 @@ def _sentence(name: str, need: dict, held: dict, changed: set) -> str:
     return text + "."
 
 
+def made_this_turn(cp, path) -> bool:
+    """Whether the chat's open turn made this file: its checkpoint says there was none before. False when it is not known."""
+    try:
+        from meshpool_harness import checkpoints as CP
+        turn = cp._open_turn() if cp is not None else None
+        rel = CP._rel_in_root(cp.root, path) if turn else None
+        pre = cp._pre_post(turn, live=True)[0] if rel else {}
+        return rel in pre and not pre[rel]
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "xl_keep.made_this_turn")
+        return False
+
+
 def before_turn(cp, path) -> bytes | None:
     """The bytes `path` had before the chat's open turn, from its checkpoints (what Undo would put back); None for a
     new file, or when they are not kept."""

@@ -895,12 +895,34 @@ def _shell_text(cmd: str) -> str:
     return out + cmd[at:]
 
 
+# A line that only names a program or asks its version, whole: nothing in it runs but the looking up.
+_ONLY_ASKS = re.compile(r"\s*(?:(?:ba|z|da|k)?sh\s+-c\s+(?P<q>['\"]))?\s*(?:(?:which|type|whereis|command\s+-v)\s+[\w.-]+|[\w./-]+\s+--version)\s*(?(q)(?P=q))\s*")
+
+
+def read_as(cmd: str) -> tuple:
+    """What a line that is one call of a Windows shell runs, once wincmd.py has read all of it; () for any other line."""
+    segs = _segments(cmd or "")
+    w = words_of(segs[0]) or [] if len(segs) == 1 and "$(" not in cmd and "`" not in cmd else []
+    if not w or _prog_name(w[0]).lower() not in ("powershell", "pwsh", "cmd"):
+        return ()
+    got = WC.forms(cmd)
+    return () if WC.UNREAD in got or cmd in got else got
+
+
 def deletes(cmd: str) -> bool:
     """Some step of the command deletes, however it is written (/bin/rm, rm.exe, cmd /c del, bash -c 'rm x'): its yes is
     for this once, never for a folder or a chat."""
+    if _ONLY_ASKS.fullmatch((cmd or "").strip()):
+        return False
     if DELETES.search(cmd or ""):
         return True
+    ran = read_as(cmd or "")
+    if ran:                                       # read to the end, -EncodedCommand too: what it runs is what counts
+        return any(deletes(c) for c in ran)
     for seg in _segments(_shell_text(cmd or "")):
+        named = re.match(r"\s*[\"']?(?:`([^`]*)`|\$\(.*\))", seg, re.S)      # `which rm` a.csv, $(which rm) a.csv: the program is what it prints
+        if named and set(re.split(r"[^\w-]+", named.group(0).lower())) & DELETE_PROGS:
+            return True
         w = words_of(seg) or seg.split()
         while w and re.match(r"[A-Za-z_]\w*=|(?:do|then|else|if|while|until|!|\(|\{)$", w[0]):
             w = w[1:]
@@ -933,8 +955,10 @@ def _deletes_unasked_ok(cmd: str, root, cwd=None, made=None) -> bool:
     paths) or that are not there. Omar, 0.0.19: `rm sample.csv` ran without a question while Settings said "asks
     before deleting"."""
     hits = [m.group(0).strip(" ;&|(`\n").lower() for m in DELETES.finditer(cmd)]
+    if re.search(r"\bxargs\s[^;&|\n]*?-I\s*(\S+)\s+\1(?:\s|$)", cmd):
+        return False                          # the program xargs runs is what the step before it printed
     if not hits:
-        return not deletes(cmd)               # bash -c 'rm a.csv', cmd /c del a.csv: a delete this cannot follow
+        return not deletes(cmd) or bool(read_as(cmd))      # read: sandbox_auto_ok judges each thing it runs. Else bash -c 'rm a.csv', cmd /c del a.csv: a delete this cannot follow
     if scratch_delete_ok(cmd, root, cwd, made):
         return True                           # only scratch: temp, this chat's own files and folders, caches
     if any(h != "rm" for h in hits) or re.search(r"(?<![\w-])rm\s+[^;&|\n]*[*?\[]", cmd):
@@ -1221,6 +1245,8 @@ def destructive(cmd: str) -> bool:
 
 
 def _sandbox_auto_ok(cmd: str, root, cwd, made, touched) -> bool:
+    if _ONLY_ASKS.fullmatch((cmd or "").strip()):
+        return True
     if not cmd or not cmd.strip() or NETWORK.search(cmd) or _HOME_REF.search(cmd) or GIT_ASK.search(cmd) or \
             url_argument(cmd):
         return False

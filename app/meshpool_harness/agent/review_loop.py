@@ -578,7 +578,7 @@ class ReviewLoopMixin:
         cap = self._look_cap()
         if not cap or any(seen[k] <= cap for k in at):
             return ""
-        sigs, now = g.get("look_sig") or {}, _sig(path)
+        sigs, now = g.get("office_look_sig") or {}, _sig(path)
         if path and any(sigs.get(k) is None or sigs[k] != now for k in at):
             return ""                              # rebuilt since its last look (or never looked at): one more is allowed
         g["rseq"] = g.get("rseq", 0) + 1           # a refusal like the others: the refused-streak guard counts it
@@ -603,7 +603,7 @@ class ReviewLoopMixin:
                 return out
             path = self._abs(AB.call_path(c))
             if path:
-                g.setdefault("look_sig", {}).update(((short, path, part), _sig(path)) for part in AB.parts(short, c))
+                g.setdefault("office_look_sig", {}).update(((short, path, part), _sig(path)) for part in AB.parts(short, c))
             if short in CHECK_TOOLS:
                 res = checker_result(short, str(out or ""), path)
                 if res:
@@ -666,8 +666,6 @@ class ReviewLoopMixin:
                 vals = ", ".join(f"{k} {v:,.4g}" if isinstance(v, float) else f"{k} {v}" for k, v in shown.items())
                 g["build_stalled"] = {"file": p.name, "rebuilds": same}
                 g["hard_wrap"] = True
-                self.emit({"type": "status", "text": f"The last {same} rebuilds of {p.name} changed nothing: "
-                                                     "stopping the build and reporting what is blocked."})
                 self._trace_note("loop_breaker", f"{p.name}: {same} rebuilds, no change")
                 self.messages.append({"role": "user", "content": STALL_NOTE.format(
                     n=same, file=p.name, values=f" ({vals})" if vals else "",

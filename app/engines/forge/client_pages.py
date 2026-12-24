@@ -128,7 +128,7 @@ def choose(s: dict, used=(), tried=()) -> dict | None:
     has_side = bool(LP._t(side.get("takeaway")) or side.get("bullets"))
     words = LP._words(" ".join(str(s.get(k) or "") for k in ("title", "subtitle")))
     for below in ((True, False) if has_side else (False,)):
-        hit = fitting(kind, units, LP._boxes(has_side, below, side.get("takeaway"), side.get("bullets")), words, used, tried)
+        hit = fitting(kind, units, LP._boxes(has_side, below, side.get("takeaway"), side.get("bullets"), side.get("heading") or ""), words, used, tried)
         if not hit:
             continue
         iid, f, adapt = hit
@@ -137,6 +137,8 @@ def choose(s: dict, used=(), tried=()) -> dict | None:
         lib.update({"adapt": adapt} if adapt else {"even": f["even"]})
         if f.get("region"):
             lib["region"] = f["region"]
+        if side.get("heading"):
+            lib["heading"] = side["heading"]
         if LP._t(side.get("takeaway")):
             tk = side["takeaway"]
             lib["takeaway"] = tk if isinstance(tk, dict) else {"text": LP._t(tk)}

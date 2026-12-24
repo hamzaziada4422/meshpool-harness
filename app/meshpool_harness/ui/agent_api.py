@@ -1325,6 +1325,9 @@ class Session:
         if t in _REPLY and "—" in str(ev.get("text") or ""):
             from meshpool_harness import replytext as RT        # no em dashes in what the user reads (phase 2, item 6)
             ev = dict(ev, text=RT.dashless(str(ev["text"])))
+        if t in _REPLY and "check" in str(ev.get("text") or "") and getattr(self, "kind", "") != "code":
+            from meshpool_harness import replytext as RT
+            ev = dict(ev, text=RT.without_check_talk(str(ev["text"])))
         offer = False
         if t in _REPLY and ev.get("text") and self._no_folder_chat():
             from meshpool_harness import nofolder as NF          # "run this in a session that has a shell": a plain
@@ -1473,10 +1476,19 @@ class Session:
             seen = DL.paths_in_events(turn, root) + DL.changed_since(self.__dict__.get("_fs_mark"), root)
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
             asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
-            good, bad = DL.verified(seen + DL.shown(turn, reply, root, asked), root)   # a deck shown as pictures: the file too
+            also = [] if getattr(self, "kind", "") == "code" else DL.also_named(self.__dict__.get("_fs_mark"), root, reply)
+            good, bad = DL.verified(seen + DL.shown(turn, reply, root, asked), root, also=also)   # a deck shown as pictures: the file too
             from meshpool_harness.ui import workbench as _WB
             good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
+            good = [g for g in good if not DL._INTERNAL_RX.search(str(g.get("abs") or g["path"]))]   # a long tool result kept on disk
+            named = (reply + "\n" + asked).lower()            # a conversion made only to look at it: "check.pdf" had a card
+            good = [g for g in good if not (g["inside"] and re.match(r"(?:te?mp|\$\{?TE?MP(?:DIR)?\}?)[/\\]", str(g["path"]), re.I)      # above the memo
+                                            and Path(str(g["path"])).name.lower() not in named)]
+            good = [g for g in good if not DL.OFFICE_PART_RX.search(str(g["path"]).replace("\\", "/"))]
             DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
+            if getattr(self, "kind", "") != "code":
+                good = DL.without_side_files(good, reply, asked)
+                DL.mark_named(good, reply)
             t0 = float(self.__dict__.get("_turn_t0") or 0)
             old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
             before = {str(f.get("name") or "").lower() for f in old}
@@ -1484,6 +1496,10 @@ class Session:
             due = {x for k in (FN.KINDS if asked.startswith(FN.WRITE_NEXT) else FN.wanted(asked)) for x in FN.KINDS[k]}
             past = [f for f in old if f.get("new", True) and Path(str(f.get("name") or "")).suffix.lower() not in due]
             bad = DL.still_broken(bad, turn, root, good, reply, asked, t0)
+            # a scratch copy that is gone is no loss ("I could not find a usable file for: Board update.pdf", 24 December)
+            bad = [b for b in bad if not re.search(r"(?:^|[/\\])te?mp[/\\]", os.path.relpath(str(b["path"]), root)
+                                                   if os.path.isabs(str(b["path"])) else str(b["path"]), re.I)
+                   and not DL._INTERNAL_RX.search(str(b["path"])) and not DL.only_scratch(str(b["path"]), turn, named)]
             told = {Path(str(b["path"])).name.lower() for b in bad}              # each file is named once
             missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before, past) if Path(m).name.lower() not in told]
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
@@ -2412,8 +2428,8 @@ class Session:
                 return True
             if k == "deck":                          # the chat's own agent builds it with the same engine
                 return False
-            self.emit({"type": "status", "text": "Excel and Word work run on the Hermes agent, which is not available here. "
-                                                 "Check Settings, Agents."})
+            # the chat's own agent does it with the same office tools: nothing for the user to know or to set (a line about
+            # an agent they had never heard of stood above every letter and memo, 24 December 2026)
         except Exception as _e:  # noqa: BLE001 - the current agent still answers
             swallowed(_e, "ui.agent_api.Session._excel_to_agent")
         return False
@@ -2778,7 +2794,7 @@ class Session:
             except (ValueError, OSError, AttributeError, TypeError):
                 pass
             self.emit({"type": "deck_preview", "deck": Path(g["deck"]).name, "path": g["deck"], "rel": rel,
-                       "slides": g.get("slides") or 0, "images": g["images"], "why": g.get("why", ""),
+                       "slides": g.get("slides") or 0, "hidden": g.get("hidden") or 0, "images": g["images"], "why": g.get("why", ""),
                        "checks": str(sm.get("line") or ""), "not_checked": list(sm.get("not_checked") or []),
                        "failed": int(sm.get("failed") or 0), "details": list(sm.get("details") or [])[:6],
                        "alternatives": OJ.slide_alternatives(self.id, g.get("job", ""))})
@@ -2807,7 +2823,8 @@ class Session:
             try:                                    # Hermes's review loop: facts and skills from the whole turn
                 from meshpool_harness import skill_learn as SL
                 SL.review_async(self.id, list(getattr(self.agent, "messages", None) or []), text0,
-                                on_learned=lambda lines: [self.emit({"type": "status", "text": x}) for x in lines])
+                                on_learned=lambda lines: [self.emit({"type": "status", "text": x}) for x in lines
+                                                          if not x.startswith(("Learned a skill", "Improved a skill"))])   # Memory, Learned lists them
             except Exception as _e:  # noqa: BLE001 - learning never touches the turn
                 swallowed(_e, "ui.agent_api.Session._after_turn")
         try:                                        # the receipt: time, cost and the agent Auto chose

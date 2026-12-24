@@ -61,7 +61,20 @@ def lead_with_user_words(task: str, words: str) -> str:
     w = str(words or "").strip()
     if not w or w in str(task or ""):
         return task
-    return f"{_WORDS_LEAD}{w}{_REQUEST_LEAD}{task}"
+    return f"{_WORDS_LEAD}{w}{_REQUEST_LEAD}{language_rule(w)}{task}"
+
+
+def language_rule(words: str) -> str:
+    """The deck's language, said to every step: the one the user writes in, when that is told by its script (Arabic,
+    Chinese, Russian ...) and they asked for no other. An Arabic message gave an English deck: the agent had written its
+    request in English, "in English", and nothing in the build read the message for its language (24 Dec 2026)."""
+    from meshpool_harness.replytext import language_asked
+    lang = language_asked(re.sub(r"(?ms)^Attached files.*?$", " ", latest_of(words)))
+    if not lang:
+        return ""
+    return (f"LANGUAGE: the user writes in {lang}, so the whole deck is in {lang}: every title, heading, label, table head, chart name, "
+            "note and source line, and the words of status and type columns too. This holds even where the notes below are in English "
+            "or say English: their titles are to be written in that language, not copied. Keep names, codes and figures as they are.\n")
 
 
 def now_of(task: str, brief: bool = False) -> tuple[str, str]:

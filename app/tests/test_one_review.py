@@ -63,10 +63,10 @@ def test_a_change_to_a_file_that_was_there_is_not_held_to_the_words_of_the_reque
 
 # ---------- who reads it, and when --------------------------------------------------------------------------------------
 @pytest.mark.parametrize("ask, needed", [
-    ("Write a one page memo about moving the office", False),
+    ("Write a one page memo about moving the office", True),
     ("Rename my holiday photos by date", False),
     ("Make a chart of visitors by month", False),
-    ("Write a letter to parents about the open day", False),
+    ("Write a letter to parents about the open day", True),
     ("change the date to 12 March", False),
     ("Change the payment date in the contract to 12 March", False),
     ("Convert the contract to PDF", False),
@@ -92,7 +92,7 @@ def test_a_long_file_is_read_whatever_it_is_about(tmp_path):
     FF.docx("# Garden", *["We plant beans in rows and water them in the evening. " * 20] * 8)(tmp_path / "long.docx")
     FF.docx("# Garden", "We plant beans.")(tmp_path / "short.docx")
     r = ONE.decide("Write a guide to our garden", tmp_path / "long.docx")
-    assert r.needed and "pages" in r.why and not ONE.decide("Write a guide to our garden", tmp_path / "short.docx").needed
+    assert r.needed and "pages" in r.why and ONE.decide("Write a guide to our garden", tmp_path / "short.docx").why == "a document"
 
 
 @pytest.mark.parametrize("ask, who", [
@@ -159,10 +159,18 @@ def test_one_reader_once_and_one_repair(tmp_path, monkeypatch):
     assert "who hands back the keys" in sent[0] and "Tom Reed will hand you" in ONE.text_of(p)
 
 
-def test_nobody_reads_a_memo_with_nothing_at_stake(tmp_path, monkeypatch):
-    c = _reader(monkeypatch, _objects("x"))
+def test_a_memo_with_nothing_at_stake_is_read_once_for_what_it_invents(tmp_path, monkeypatch):
+    c = _reader(monkeypatch, _objects("the request gives no lease date"), _objects("never asked"))
     FF.docx("# Move", FF.MOVE, FF.NEXT)(tmp_path / "memo.docx")
-    assert _run(tmp_path, FF.ASK_MOVE, lambda n: None) == ([], "") and not c.requests
+    sent, note = _run(tmp_path, FF.ASK_MOVE, lambda n: None)
+    assert len(sent) == 1 and "no lease date" in sent[0] and note == "" and len(c.requests) == 1
+    assert "claims nothing they did not say" in c.requests[0]["messages"][0]["content"]
+
+
+def test_nobody_reads_a_packing_list(tmp_path, monkeypatch):
+    c = _reader(monkeypatch, _objects("x"))
+    FF.docx("# Packing", "Two shirts and a coat.")(tmp_path / "list.docx")
+    assert _run(tmp_path, "Make a packing list for my trip", lambda n: None) == ([], "") and not c.requests
 
 
 def test_a_reader_that_answers_nonsense_changes_nothing(tmp_path, monkeypatch):
@@ -188,7 +196,7 @@ def test_a_repair_that_makes_it_worse_is_put_back(tmp_path, monkeypatch, repair)
          "does not open": FF.broken}[repair](p)
     sent, undone = [], []
     note = OF.run(tmp_path, 0, lambda m: (sent.append(m), fix(1)), request=LETTER, before=set(), undone=undone)
-    assert len(sent) == 1 and p.read_bytes() == first and note == ""
+    assert len(sent) == 1 and p.read_bytes() == first and note == "One thing to look at in letter.docx: the tone is cold."
     assert [Path(u).name for u in undone] == ["letter.docx"]          # so the reply given before the repair stands
 
 
@@ -222,7 +230,7 @@ def test_the_document_tool_sends_back_once_and_keeps_the_better_version(tmp_path
     good = "\n\n".join(FF.LETTER)
     m1, _ = O.make_document(good.replace("Porter", "Portar"), "letter.docx")
     first = ONE.text_of(tmp_path / "letter.docx")
-    m2, _ = O.make_document(good.replace("Porter", "Portar").replace("Sara Haddad", "[Your Name]"), "letter.docx")
+    m2, _ = O.make_document(good.replace("Porter", "Portar").replace("Sara Haddad", "[Insert name]"), "letter.docx")
     assert "Portar" in m1 and "save again with make_document" in m1
     assert "was put back" in m2 and OF.TOLD in m2 and ONE.text_of(tmp_path / "letter.docx") == first
     m3, _ = O.make_document(good, "letter.docx")
@@ -269,8 +277,8 @@ class _Agent:
 
 
 def test_a_turn_with_nothing_at_stake_makes_no_extra_call(tmp_path, monkeypatch):
-    a = _Agent(tmp_path, monkeypatch, [(FF.docx(FF.MOVE), "The memo is in letter.docx.")], _objects("x"))
-    assert a.agent.send(FF.ASK_MOVE).startswith("The memo is in letter.docx.")
+    a = _Agent(tmp_path, monkeypatch, [(FF.docx("Two shirts and a coat."), "The list is in letter.docx.")], _objects("x"))
+    assert a.agent.send("Make a packing list for my trip").startswith("The list is in letter.docx.")
     assert len(a.main) == 1 and not a.reads
 
 
@@ -316,9 +324,9 @@ def test_a_real_fault_in_a_small_change_still_reaches_the_model(tmp_path, monkey
 
 
 @pytest.mark.parametrize("ask, rule, back", [
-    ("Write a letter to parents about the open day", "empty", False),          # a page that is a picture
-    ("Make a task list", "placeholder", False),                                # TBD as a status
-    ("Write a letter to parents about the open day", "layout", True)])
+    ("Write a poem about the open day", "empty", False),          # a page that is a picture
+    ("Make a packing list for the open day", "placeholder", False),                                # TBD as a status
+    ("Write a poem about the open day", "layout", True)])
 def test_only_a_plain_fault_is_sent_back_when_nobody_reads_the_file(tmp_path, monkeypatch, ask, rule, back):
     a = _Agent(tmp_path, monkeypatch, [(FF.docx("The open day is on Thursday."), "Done.")] * 2, _objects("x"))
     monkeypatch.setattr(L, "render_doc", lambda *x, **k: {"findings": [{"rule": rule, "msg": "page 1", "sel": "", "views": []}],
@@ -362,7 +370,7 @@ def test_undo_still_takes_back_a_file_whose_first_version_was_put_back(tmp_path,
 
 # ---------- what a second reviewer broke -----------------------------------------------------------------------------------
 D, X = FF.docx, FF.xlsx
-TWO_LEFT = FF.swap(FF.swap(FF.LETTER, "Sara Haddad", "[Your Name]"), "23 December 2026", "[Date]")
+TWO_LEFT = FF.swap(FF.swap(FF.LETTER, "Sara Haddad", "[Insert name]"), "23 December 2026", "[Date]")
 TWO_NAMES = FF.swap(FF.swap(FF.LETTER, "Porter", "Portar"), "Reed", "Reid")
 SEVEN = [("Item", "Cost", "Source")] + [(f"Item {i}", 100 * i, "") for i in range(1, 8)]
 
@@ -381,7 +389,7 @@ def _typed(*rows):
 
 
 @pytest.mark.parametrize("file, ask, first, fixed, told, kept", [
-    ("letter.docx", LETTER, D(TWO_LEFT), D(FF.swap(TWO_LEFT, "[Date]", "23 December 2026")), ["[Date]", "[Your Name]"], "23 December 2026"),
+    ("letter.docx", LETTER, D(TWO_LEFT), D(FF.swap(TWO_LEFT, "[Date]", "23 December 2026")), ["[Date]", "[Insert name]"], "23 December 2026"),
     ("letter.docx", LETTER, D(TWO_NAMES), D(FF.swap(TWO_NAMES, "Reid", "Reed")), ["Reid", "Portar"], "Harlow & Reed"),
     ("budget.xlsx", "Make an Excel budget model for the office move", _typed(*SEVEN),
      _typed(SEVEN[0], *[(a, b, "Quote" if i < 5 else "") for i, (a, b, _) in enumerate(SEVEN[1:])]), ["7 typed input"], "Quote")],
@@ -543,8 +551,8 @@ def test_a_file_with_something_at_stake_is_read_also_with_a_typing_mistake(ask):
 @pytest.mark.parametrize("ask", [
     "Write a poem on the cost of love", "Write a story about a boy who claims he can fly", "Make a packing list for a client trip",
     "make a flyer for our bake sale, prices from £2", "Write a note with my contact details", "Write a page on the contrast of two paintings",
-    "Write a note on how to extract honey", "Write a memo about the new inventor club", "Don't check it, just write the contract",
-    "Quick draft of the NDA for the client", "Write a letter to Clint about the garden"])
+    "Write a note on how to extract honey", "Write a note about the new inventor club", "Don't check it, just write the contract",
+    "Quick draft of the NDA for the client", "Make a table of Clint's garden visits"])
 def test_a_file_with_nothing_at_stake_is_not(ask):
     assert not ONE.decide(ask).needed, ask
 
@@ -556,7 +564,8 @@ def test_the_same_contract_for_someone_else_is_read_too(tmp_path):
         d.add_paragraph("Between Sara Haddad and the gardener, from 1 March 2027.")
         d.save(tmp_path / name)
     assert ONE.decide("do it again but for the gardener", tmp_path / "g.docx").needed
-    assert not ONE.decide("do it again but for the gardener", tmp_path / "n.docx").needed
+    assert ONE.decide("do it again but for the gardener", tmp_path / "g.docx").why == "legal"
+    assert ONE.decide("do it again but for the gardener", tmp_path / "n.docx").why == "a document"
     assert not ONE.decide("shorter", tmp_path / "g.docx", True).needed
 
 

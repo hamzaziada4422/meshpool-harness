@@ -26,7 +26,7 @@
     const rx = S.en[k].split(/\{(\w+)\}/).map((x, i) => i % 2 ? (names.push(x), x.startsWith("num") ? "([\\d.:-]+)" : "(.+?)") : x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("");
     return [k, new RegExp("^" + rx + "$", "s"), names];
   });
-  const and = s => s.replace(/(\.\w{1,5}) and (?=\S)/g, "$1 " + t("say.and") + " ").replace(/ and more$/, " " + t("say.and_more"));
+  const and = s => s.replace(/(\.\w{1,5}) and (?=\d+ |[^.]*\.\w{1,5}(?:$|[\s,]))/g, "$1 " + t("say.and") + " ").replace(/ and more$/, " " + t("say.and_more"));
   function tw(p, text) {
     const s = String(text ?? "");
     if (lang === "en") return s;

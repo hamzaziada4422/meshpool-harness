@@ -799,7 +799,8 @@ SKIP_NOTE = ("\n\n\u200b[meshpool] Skip permissions is on: the user wants this d
              "apply in this mode. The only exceptions: meshpool itself asks the user once before real destruction "
              "(deleting or dropping a database, rm -rf outside the folder or of the home or root folder, a force push or "
              "history rewrite on a shared branch, a git reset --hard or clean that loses uncommitted work, formatting a "
-             "disk, deleting cloud resources), so just make the call and meshpool will ask. Use ask_user only for a "
+             "disk, deleting cloud resources) and before a file or something private it read goes to another computer, so just "
+             "make the call and meshpool will ask. Use ask_user only for a "
              "fact only the user has (a secret, a choice no file or tool can settle).")
 SKIP_GO = ("[meshpool] Skip permissions is on, so the user has already said yes to everything except real "
            "destruction, which meshpool asks about itself. Do not ask for permission or confirmation: carry on with "
@@ -1202,7 +1203,7 @@ def _command_title(script: str, root=None) -> str:
         dsegs = [x for x in steps if PR.deletes(x)] or [s]
         locks = list(dict.fromkeys(m.group(1) for x in dsegs for m in _OFFICE_LOCK.finditer(x)))
         rest = [_OFFICE_LOCK.sub(" ", x) for x in dsegs]
-        gone = CW.deleted(rest)
+        gone = CW.deleted(rest) or CW.deleted([y for x in dsegs for y in PR.read_as(x)])
         if locks and not gone:                    # "~$Budget_2026.xlsx" is Office's lock file, not the workbook
             return "Remove the Office lock file for " + ", ".join(locks[:3]) + "?"
         if locks and gone:
@@ -1265,6 +1266,10 @@ _STEP_FORMS = [
     (r"Change (.+)", r"Change \1", r"Changing \1", r"Changed \1"),
     (r"Convert (.+) to (\w+)", r"Convert \1 to \2", r"Converting \1 to \2", r"Converted \1 to \2"),
     (r"Write (.+)", r"Create \1", r"Creating \1", r"Created \1"),
+    # what is removed is not known by name: often the step's own scratch files. "Last step: deleted files? (8 steps:
+    # python3, rm, ...)" under a finished slide read as a loss of the person's files (24 December 2026)
+    (r"Delete files\??(?: \(.*)?", "Run a step that can change files in this folder", "Running a step that can change files in this folder",
+     "Ran a step that can change files in this folder"),
     (r"Delete (.+)", r"Delete \1", r"Deleting \1", r"Deleted \1"),
     (r"Run an? (\w+) step(?: on (.+?))?(?: \(.*)?", None, None, None),
     (r"Install software.*", "Install software", "Installing software", "Installed software"),
@@ -2079,13 +2084,15 @@ def claims_done(final: str) -> bool:
 UNCHECKED_NUDGE = ("[meshpool] Your reply says the work is done, but in this turn {what}:\n- {items}\nIf you can fix it "
                    "or run it again, do that now. If not, say in your answer, in plain words, what that means for the user "
                    "(\"I could not recalculate the figures, so look at the totals before you use it\"), with no tool names. Do "
-                   "not tell the user to ignore it, and do not say the file was checked.")
+                   "not tell the user to ignore it, and do not say the file was checked. Your next reply takes the place of "
+                   "this one: give the whole answer again, with this in it.")
 IGNORE_NUDGE = ("[meshpool] Your reply tells the user to ignore a failure. A step that failed or a check that did not "
                 "run is never something to ignore. In this turn {what}:\n- {items}\nFix it or run it again if you can. "
-                "If not, say in plain words, with no tool names, what it means for the result and what the user should look at.")
+                "If not, say in plain words, with no tool names, what it means for the result and what the user should look at. "
+                "Your next reply takes the place of this one: give the whole answer again, with this in it.")
 _OFFICE_STEP = re.compile(r"(?:^|__)(?:convert_document|check_deck|check_workbook|check_document|make_deck|add_slides|"
                           r"make_spreadsheet|make_document|make_pdf|edit_office_file|view_output|office_task|"
-                          r"office_job_status|measure_office_file|analyze_data)$")
+                          r"office_job_status|analyze_data)$")
 _LO_WORDS = re.compile(r"\b(?:LibreOffice|soffice)\b", re.I)
 
 
@@ -3582,6 +3589,13 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
             if f.name.startswith("~$"):
                 continue
             with (cp.own_write(f) if cp is not None else contextlib.nullcontext()):
+                if xl_keep.made_this_turn(cp, f):       # a workbook the person had keeps its charts where they are
+                    try:
+                        from meshpool_harness import xl_charts
+                        xl_charts.free_charts(f)
+                        xl_charts.print_one_page_wide(f)
+                    except Exception as _swx:  # noqa: BLE001 - the workbook stays as it was written
+                        swallowed(_swx, "agent.core.free_charts")
                 n += xl_values.fill(f, before=xl_keep.before_turn(cp, f), notes=notes)
             if xl_values.missing_after_fill(f):       # still blank: said under the reply, never left out
                 try:
@@ -4454,6 +4468,26 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             deck = deck if deck and Path(deck).is_file() else self._deck_from_messages()
             return deck if deck and not self._office_live_host() else ""
         except Exception:  # noqa: BLE001
+            return ""
+
+    def attached_deck(self, text: str = "") -> str:
+        """The one PowerPoint file the person sent into this chat, when no deck was built here; "" when there are none or
+        several. 24 December 2026: "make slide 3 lighter" with a deck attached took 37 steps of code on the file's parts,
+        because only a deck built in the chat brought its slides and the tools for it into the message."""
+        try:
+            if self._office_live_host():
+                return ""
+            said = [m.get("content") for m in self.messages if m.get("role") == "user"] + [str(text or "")]
+            said = [c if isinstance(c, str) else " ".join(str(x.get("text", "")) for x in c or [] if isinstance(x, dict)) for c in said]
+            names = [n.strip() for c in said for line in re.findall(r"(?m)^Attached files \(in [^)\n]*\): ?([^\n]*)$", c)
+                     for n in line.split(", ")]
+            decks = list(dict.fromkeys(n for n in names if n.lower().endswith(".pptx")))
+            if len(decks) != 1:
+                return ""
+            p = Path(decks[0])
+            p = p if p.is_absolute() else Path(self.root) / p
+            return str(p) if p.is_file() else ""
+        except Exception:  # noqa: BLE001 - a note never blocks a message
             return ""
 
     def deck_followup_for(self, asked: str) -> str:
@@ -5462,7 +5496,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: the slide guard (phase 2)
-        deck = self.deck_in_chat()                           # a chat with a deck: its tools, whatever the words are
+        deck = self.deck_in_chat() or self.attached_deck(text)   # a chat with a deck: its tools, whatever the words are
         if deck:
             self.office_on = True
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
@@ -5507,6 +5541,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                      # a chat into it (the system prompt's "ask before" rules stay
                                                      # byte-stable for the cache, so this note overrides them)
         body = self.fit_notes(body)
+        if not any(m.get("role") == "user" for m in self.messages) and not getattr(self, "_is_grader", False):
+            from meshpool_harness.replytext import language_note
+            body += language_note(asked)             # once, on the chat's first message
         body += self._ci_note(text)
         body += self._repro_note(text)
         body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
@@ -6599,7 +6636,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self._track_progress(calls, step_out, g)
                 self._watch_rebuilds(calls, g)          # EDITA_RUN_PLAN 1.1: rebuilds that change nothing stop the build
                 step_note = self._step_budget(g)        # counts every step, so it runs even when another guard speaks
-                note = self._refusal_escalation(g) or self._budget_escalation(g, turn) or step_note
+                looked = self._same_file_looks(calls, g)     # counts every step too
+                note = self._refusal_escalation(g) or looked or self._budget_escalation(g, turn) or step_note
                 if note:
                     self.messages.append({"role": "user", "content": "[meshpool] " + note})
                 if V3 and not cx:
@@ -7068,9 +7106,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             turn = TD.end(self)
             if turn is None:                               # another chat is still at work here: it tidies for both
                 return
-            before, texts, t0 = turn
+            before, texts, t0, reply = turn
             TD.hide_sidecars(self.root, before, t0)
-            files = TD.strays(self.root, before, texts, t0)
+            files = TD.strays(self.root, before, texts, t0, reply)
             made = getattr(self, "_made_pictures", None) or {}       # "old man.png" is no working copy: it was asked and paid for (G1)
             files = [f for f in files if str(f.resolve()) not in made]
             if files:
@@ -7085,7 +7123,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if cur:
                     setattr(self.ws, attr, {f for f in cur if str(f) not in gone
                                             and str(Path(self.root) / f) not in gone})
-            self.emit({"type": "status", "text": TD.note(self.root, folder, moved)})
+            said = TD.note(self.root, folder, moved)
+            if said:
+                self.emit({"type": "status", "text": said})
         except Exception as _e:  # noqa: BLE001 - tidying never breaks a turn
             swallowed(_e, "agent.core._tidy_outputs")
 
@@ -7325,14 +7365,25 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(_e, "agent.core._scope_note")
         return ""
 
+    @staticmethod
+    def _refused_by(guard, *a) -> str:
+        """What a guard says, "" when it has nothing to say or slips itself. Two guards kept their notes under one name, and
+        a budget that was built and checked ended in "'tuple' object has no attribute 'get'" (24 Dec 2026): a slip in
+        a counter lets the call run, it never ends the person's turn."""
+        try:
+            return guard(*a) or ""
+        except (AttributeError, TypeError, KeyError, IndexError, ValueError) as e:
+            swallowed(e, "agent.core._refused_by")
+            return ""
+
     def _guarded_tool(self, c: dict, g: dict, cut: bool = False) -> str:
         name = (c.get("function") or {}).get("name") or ""
         short = name.rsplit("__", 1)[-1]
-        why = self._office_wait_guard(short, c, g) or self._late_guard(short, g)
+        why = self._refused_by(self._office_wait_guard, short, c, g) or self._refused_by(self._late_guard, short, g)
         if why:
             return why
-        why = self._office_look_guard(short, c, g)    # the check budget; a re-check after a rebuild (review_loop.py)
-        if why:
+        why = self._refused_by(self._office_look_guard, short, c, g)    # the check budget; a re-check after a rebuild
+        if why:                                                         # (review_loop.py)
             return why
         hist = ""
         try:
@@ -7348,7 +7399,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return ("Skipped: this is the same command you just ran. It already moved git history, and running it "
                     "again would move it a second time. Check `git log` and `git status`, then run something "
                     "different if you still need to.")
-        why = AB.refusal(g, short, c, self.root, (g.get("finals", 0), getattr(self, "_added_n", 0)))
+        why = self._refused_by(AB.refusal, g, short, c, self.root, (g.get("finals", 0), getattr(self, "_added_n", 0)))
         if why:                                    # one look too many at a file that is finished (agent/after_build.py)
             g["rseq"] = g.get("rseq", 0) + 1
             return why
@@ -7507,7 +7558,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if not self._IMG_HINT.search(json.dumps(args, default=str)[:20000] + str(out)[-4000:]):
             return ""                                  # no picture in sight: no walk of the folder
         try:
-            got = [p for p in _recent_files(self.root, t0 - 0.05, IMG_SUFFIXES) if not self.ws._in_scratch(p)][:4]
+            got = [p for p in _recent_files(self.root, t0 - 0.05, IMG_SUFFIXES) if not self.ws._in_scratch(p)
+                   and not re.match(r"te?mp[/\\]", os.path.relpath(p, self.root), re.I)][:4]
         except Exception:  # noqa: BLE001 - a note never breaks a tool
             return ""
         if not got:
@@ -7718,7 +7770,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 key = (f, st.st_mtime_ns, st.st_size)
                 if key not in cache:
                     from engines.forge.integrity import final_gate
-                    cache[key] = final_gate(f)
+                    cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None)
             except Exception as e:  # noqa: BLE001
                 swallowed(e, "agent.gate_send_back")
                 continue
@@ -7758,7 +7810,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 key = (f, st.st_mtime_ns, st.st_size)
                 if key not in cache:
                     from engines.forge.integrity import final_gate
-                    cache[key] = final_gate(f)
+                    cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None)
                 results.append(cache[key])
             except Exception as e:  # noqa: BLE001 - the gate never stops the receipt
                 swallowed(e, "agent.final_gate")
@@ -9677,8 +9729,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def _page_draw(self):
         """The record a page the agent made is checked against while meshpool draws it (page_gate.py); None in Full
-        access and Skip, where nothing changes."""
-        if self.mode in C.FULL_MODES:
+        access and Bypass, where nothing changes."""
+        if self.mode in ("auto", "bypass"):
             return None
         from meshpool_harness import page_gate as PG
         from meshpool_harness.agent import origin as OR
@@ -9948,13 +10000,30 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(e, "agent.core._skip_reason")
             return ""
 
+    def _leaves(self, name: str, args: dict) -> tuple[str, str]:
+        """(question, what a yes for the chat covers) when a call in Skip permissions sends something private out: an
+        address that carries what this chat read, or a file given to another computer; ("", "") otherwise."""
+        from meshpool_harness.core import dangerous as DG
+        cmds = [str(args.get("code") or "")] if name == "run_code" else PR.commands_of(name, args)
+        for c in cmds:
+            to = DG.sends_file(c)
+            if to:
+                return f"It sends a file from this computer to {to}.", f"files sent to {to}"
+            for url in re.findall(r"https?://[^\s'\"<>|;)`]+", c)[:20]:
+                got = self._carried("fetch_url", {"url": url})
+                if got[0]:
+                    return got
+        return ("", "") if cmds or name.endswith(("memory_save", "project_note")) else self._carried(name, args)
+
     def _permit_skip(self, name: str, args: dict) -> tuple[bool, str]:
         """Skip permissions: everything runs without a question, except what core/dangerous.py lists, which asks
-        once (no "always" for it). Bypass permissions: nothing asks, not even that."""
+        once (no "always" for it), and something private leaving this computer (_leaves). Bypass permissions: nothing asks, not even that."""
         if self.mode == "bypass":
             return True, ""
-        why = self._skip_reason(name, args)
+        why, scope = self._skip_reason(name, args), "once"
         if not why:
+            why, scope = self._leaves(name, args)      # something private leaving this computer: a yes can cover the chat
+        if not why or scope != "once" and scope in self.ws.__dict__.setdefault("may_leave", set()):
             return True, ""
         if not self.approve:
             return False, (f"Not run: {why} Skip permissions still asks before this, and nobody can answer here. "
@@ -9962,7 +10031,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         shown = [str(args.get("code") or "")] if name == "run_code" else PR.commands_of(name, args)
         detail = "\n".join(c for c in shown if c) or json.dumps(args, indent=1, ensure_ascii=False)[:3000]
         kind = "mcp" if name.startswith("mcp__") else "bash"
-        decision, note = self._asked(PR.approve_with_scope, self.approve, kind, f"{why} Go ahead?", detail[:3000], "once")
+        decision, note = self._asked(PR.approve_with_scope, self.approve, kind, why if why.startswith("Send this") else f"{why} Go ahead?", detail[:3000], scope)
+        if decision in ("always", "save") and scope != "once":
+            self.ws.may_leave.add(scope)
         if decision in ("yes", "always", "save"):
             self.ws.__dict__.setdefault("asked_cmds", set()).update(
                 c.strip() for c in PR.commands_of(name, args) if c.strip())
@@ -11332,8 +11403,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         raw = None
         if self.mode in C.SKIP_MODES and ASK.permission_question(qs):
             source, raw = "skip", ASK.yes_answers(qs)    # Skip permissions: a question asking leave is already a yes
-        elif self.mode == "bypass" or (self.mode in C.FULL_MODES and os.environ.get("MH_ASK_AUTO") == "1"):
-            source = "auto"                              # Bypass permissions never waits: the recommended options
+        elif self.mode in C.FULL_MODES and os.environ.get("MH_ASK_AUTO") == "1":
+            source = "auto"                              # said so by the person: the recommended options
         elif not own and not live:
             source = "headless"
         self.emit({"type": "question", "id": qid, "questions": qs, "timeout_s": 0 if source else int(wait)})

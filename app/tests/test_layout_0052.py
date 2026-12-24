@@ -51,6 +51,6 @@ def test_send_looks_ready_only_with_something_to_send(page, app):  # noqa: F811
     look = "() => getComputedStyle($('#sendBtn')).backgroundColor"
     empty = page.evaluate(look)
     page.fill("#input", "hello")
-    page.wait_for_function("c => getComputedStyle($('#sendBtn')).backgroundColor === c", arg=page.evaluate("() => { const d = document.createElement('i'); d.style.color = 'var(--ink)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }"), timeout=3000)
+    page.wait_for_function("c => getComputedStyle($('#sendBtn')).backgroundColor === c", arg=page.evaluate("() => { const d = document.createElement('i'); d.style.color = 'var(--pool)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }"), timeout=3000)
     page.fill("#input", "")
     page.wait_for_function("c => getComputedStyle($('#sendBtn')).backgroundColor === c", arg=empty, timeout=3000)

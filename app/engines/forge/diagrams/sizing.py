@@ -532,7 +532,8 @@ def p_venn(ctx, sl, n, part, box, look, i, s, card):
         regions = [(gx + 0.15 * d, gy + 0.16 * d, off - 0.17 * d, 0.36 * d),
                    (gx + d + 0.02 * d, gy + 0.16 * d, off - 0.17 * d, 0.36 * d),
                    (gx + off / 2 + 0.2 * d, gy + off * 0.87 + d * 0.56, d * 0.6, d * 0.28)]
-        mid = (gx + off / 2 + d * 0.27, gy + d * 0.56, d * 0.46, d * 0.26)
+        mid = (gx + off / 2 + d * 0.35, gy + d * 0.525, d * 0.3, d * 0.27)      # inside all three lines, not across them
+    written = []
     for j, (sd, (cx, cy)) in enumerate(zip(sets, centres)):
         shp = P._shape(sl, MSO_SHAPE.OVAL, cx - d / 2, cy - d / 2, d, d, f"ov_VennSet{i}_{j + 1}",
                        fill=TC.BACKGROUND_2, line=lines[j], weight=2.0)
@@ -550,7 +551,13 @@ def p_venn(ctx, sl, n, part, box, look, i, s, card):
         bl, ok = R._fit(bl, rw, rh, 10)
         if not ok:
             ctx.miss(n, f"set {j + 1} of part {i}", 4)
-        oval_text(ctx, n, shp, bl, (rx, ry, rw, rh))
+        written.append((shp, bl, (rx, ry, rw, rh)))
+    for shp, bl, area in written:                          # one size for the titles, one for the lines under them
+        for q, b in enumerate(bl):
+            b["size"] = min(o[q]["size"] for _, o, _ in written if len(o) > q)
+        if len(bl) > 1:
+            bl[1]["size"] = min(bl[1]["size"], bl[0]["size"] - 1)
+        oval_text(ctx, n, shp, bl, area)
     ov = part.get("overlap")
     if isinstance(ov, dict) and _ttl(ov):
         mx, my, mw, mh = mid

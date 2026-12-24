@@ -65,7 +65,7 @@ function crBuild(src, pics) {
     return Object.assign(document.createElement("img"), {src: at, alt, width: Math.min(shown.naturalWidth, 620)});         // no wider than a page
   };
   // A picture on a web site: its name (or the picture, once the person has loaded it) as a link to it. Its pixels cannot be read.
-  const webPicture = (n, at, inside) => { if (n.closest("a")) return inside; const a = document.createElement("a"); a.href = at; a.append(inside.nodeName === "IMG" || inside.textContent ? inside : at); return a; };
+  const webPicture = (n, at, inside) => { if (n.parentElement?.closest("a")) return inside; const a = document.createElement("a"); a.href = at; a.append(inside.nodeName === "IMG" || inside.textContent ? inside : at); return a; };
   function one(n) {
     if (n.nodeType === 3) return document.createTextNode(n.data);
     if (n.nodeType !== 1) return null;
@@ -78,7 +78,7 @@ function crBuild(src, pics) {
     if (n.matches(".mermaid-box[data-mermaid]")) { const p = document.createElement("pre"); p.textContent = n.dataset.mermaid.replace(/\n+$/, ""); return p; }
     if (n.localName === "input") return n.type === "checkbox" ? document.createTextNode(n.checked || n.hasAttribute("checked") ? "\u2611 " : "\u2610 ") : null;
     if (n.matches("button.fnref")) { const no = n.dataset.fn || n.textContent.trim(); return say(span(no), `[${no}]`); }                        // a note's number: 8% and note 1 is not 8%1
-    if (n.matches("button.mdweb")) return webPicture(n, n.dataset.src, span(n.querySelector("span")?.textContent.trim() || ""));             // not its "Load from" words
+    if (n.matches("a.mdweb")) return webPicture(n, n.href, span(n.querySelector("span")?.textContent.trim() || ""));             // not its "Open on" words
     if (n.matches(CR_SKIP)) return null;
     if (n.matches(".rimgb")) { const i = n.querySelector("img"), p = i && picture(i, baseName(n.dataset.open || "")); return p ? say(p, "") : null; }   // its name is in the button before it
     if (n.localName === "button") return span(n.textContent);                    // a file's name
@@ -178,7 +178,7 @@ document.addEventListener("copy", e => {
   const r = s.getRangeAt(0), up = r.commonAncestorContainer, at = up.nodeType === 1 ? up : up.parentElement, col = at?.closest(".msg-ai") || at;
   if (!col || at.closest("pre") || !(at.closest(".msg-ai") || at.querySelector(".msg-ai"))) return;
   let part = document.createElement("div"); part.append(r.cloneContents());
-  if (!part.querySelector("img, button, .codehd, .katex, .mathsrc, .mermaid-box")) return;
+  if (!part.querySelector("img, button, a.mdweb, .codehd, .katex, .mathsrc, .mermaid-box")) return;
   const real = tag => $$(tag, at).filter(i => r.intersectsNode(i)), drawn = real("img"), pics = new Map($$("img", part).map((c, i) => [c, drawn[i]]));
   // a list cut at its top keeps its numbers: step 3 is not pasted as step 1
   const count = (c, ol) => { const li = c && [...ol.children].find(x => x.nodeName === "LI" && r.intersectsNode(x)); if (li && crNum(li) !== c.start) c.start = crNum(li); }, lists = $$("ol", part);

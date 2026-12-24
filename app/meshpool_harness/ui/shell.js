@@ -30,18 +30,18 @@ const attention = () => { const a = S.acct || {}; return !!(a.chat_unread || a.c
 function shell() {
   $("#root").innerHTML = `
   <div class="app booting" id="app">
-    <aside class="side" id="side" aria-label="Sidebar">
+    <aside class="side" id="side" aria-label="${T("shell.sidebar")}">
      <div class="side-in">
       <div class="side-head">
         <button class="iconbtn" id="hideSide" data-tip="${T("shell.hide_sidebar")}" data-kbd="${MOD}B" data-tip-pos="below" aria-label="${T("shell.hide_sidebar")}">${ICON.side}</button>
         <span class="wm" id="wordmark"><img class="mlogo" src="${logoSrc()}" alt="meshpool" width="102" height="20"><span class="wmode" id="wmode"></span></span>
 
       </div>
-      <span class="modesw" role="tablist" aria-label="Mode">
+      <span class="modesw" role="tablist" aria-label="${T("shell.mode")}">
           <button id="modeChat" role="tab" aria-label="${T("shell.mode_chat")}">${ICON.chat}<span>${T("shell.mode_chat")}</span></button>
           <button id="modeCode" role="tab" aria-label="${T("shell.mode_code")}">${ICON.codebr}<span>${T("shell.mode_code")}</span><i class="odot"></i></button>
         </span>
-      <nav class="side-list" id="sideList" aria-label="Chats and pages"></nav>
+      <nav class="side-list" id="sideList" aria-label="${T("shell.chats_pages")}"></nav>
       <button class="updbar" id="updBar" hidden></button>
       <div class="side-foot">
         <button class="acct" id="acctBtn" aria-label="${T("shell.settings")}" data-tip="${T("shell.settings")}" data-tip-pos="above">${ICON.gear}<span class="an">${T("shell.settings")}</span><span class="ap" id="acctPlan"></span></button>
@@ -57,7 +57,7 @@ function shell() {
         <div class="sugg" id="sugg" hidden></div>
         <div class="composer" id="composer">
           <div class="attach-row" id="attachRow"></div>
-          <label class="sr" for="input">Message</label>
+          <label class="sr" for="input">${T("shell.message")}</label>
           <textarea id="input" dir="auto" rows="1" placeholder="Message meshpool"></textarea>
           <div class="cbar" id="cbar"></div>
           <input type="file" id="fileIn" multiple hidden>
@@ -360,19 +360,19 @@ function renderSide() {
       + secHead("recents", by === "folder" ? T("shell.sessions_by_folder") : T("shell.recents"), tools)
       + (S.codeFind || q ? `<div class="cfind"><input id="codeQ" value="${esc(S.codeQ || "")}" placeholder="Search sessions" aria-label="Search sessions" autocomplete="off" spellcheck="false"></div>` : "");
     if (open("recents")) html += list.length ? (by === "folder" ? codeGroupsHTML(list) : `<ul class="threads">${list.map(t => thHTML(t)).join("")}</ul>`)
-      : `<div class="empty-side">${mine.length ? "Nothing matches." : "Sessions show up here, grouped by folder. Start one with New."}</div>`;
+      : `<div class="empty-side">${mine.length ? T("shell.nothing_matches") : T("shell.no_sessions")}</div>`;
   } else {
-    const pjs = pinnedPj(), inPj = new Set(pjs.map(p => p.id));
-    const underPj = t => !!t.project_id && inPj.has(t.project_id);   // shown under its pinned project: not again in Pinned or Recents
+    const pjs = pinnedPj(), inPj = new Set(pjs.map(p => p.id).filter(id => S.pjOpen.has(id) && open("pinned")));
+    const underPj = t => !!t.project_id && inPj.has(t.project_id);   // in sight under its open project: not again below. Every other chat is in the list, whatever folder it works in
     const pinnedChats = mine.filter(t => t.pinned && !underPj(t)), rest = mine.filter(t => !t.pinned && !underPj(t));
     if (pjs.length || pinnedChats.length) {
       html += secHead("pinned", T("shell.pinned"));
       // a project's row lists all its chats, Code sessions too: a question Auto turned into a Code session stays under it
       if (open("pinned")) html += `<ul class="threads prj">${pjs.map(p => pjRowHTML(p, all)).join("")}${pinnedChats.map(t => thHTML(t, {})).join("")}</ul>`;
     }
-    html += `<button class="linkbtn addfolder" id="sideAddFolder" title="Work in a folder on this computer: it becomes a project here">${ICON.folder}<span>${T("shell.add_a_folder")}</span></button>`;
+    html += `<button class="linkbtn addfolder" id="sideAddFolder" title="${T("shell.folder_tip")}">${ICON.folder}<span>${T("shell.add_a_folder")}</span></button>`;
     html += waitRow(all.filter(t => t.state === "waiting" && !(S.view === "chat" && S.cur?.id === t.id)), "shell.waiting") + secHead("recents", T("shell.recents"));
-    if (open("recents")) html += rest.length ? `<ul class="threads">${recentsHTML(S.allRecents ? rest : rest.slice(0, 40))}</ul>${rest.length > 40 ? `<button class="linkbtn moreproj" id="moreRecents">${S.allRecents ? "Show fewer" : `Show all ${rest.length}`}</button>` : ""}` : `<div class="empty-side">${all.some(t => !isCodeThread(t) || t.project_id) ? "Everything is pinned or inside a project above." : "Your chats show up here. Start one with New."}</div>`;   // the start-one hint only when there are no chats at all (priya018)
+    if (open("recents")) html += rest.length ? `<ul class="threads">${recentsHTML(S.allRecents ? rest : rest.slice(0, 40))}</ul>${rest.length > 40 ? `<button class="linkbtn moreproj" id="moreRecents">${S.allRecents ? T("shell.show_fewer") : T("shell.show_all", {n: rest.length})}</button>` : ""}` : `<div class="empty-side">${all.some(t => !isCodeThread(t) || t.project_id) ? T("shell.all_above") : T("shell.no_chats")}</div>`;   // the start-one hint only when there are no chats at all (priya018)
   }
   const arch = S.threads.filter(t => t.archived && (code ? isCodeThread(t) : !isCodeThread(t)));
   if (arch.length) {

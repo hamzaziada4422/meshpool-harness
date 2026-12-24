@@ -1,5 +1,17 @@
 """A slide drawn from the library that fails a layout check is drawn natively on the next pass (library_pick.regressed)."""
+import pytest
+
 from engines.forge import library_pick as LP
+
+
+@pytest.fixture(autouse=True)
+def _a_new_deck():
+    """What prefer() clears before each deck: a client's page drawn by an earlier test would keep its white space."""
+    for kept in (LP.CHOSEN, LP.OWN, LP.GUARD_SEEN):
+        kept.clear()
+    yield
+    for kept in (LP.CHOSEN, LP.OWN, LP.GUARD_SEEN):
+        kept.clear()
 
 
 def _res(*fails):
@@ -44,8 +56,8 @@ def test_the_slide_itself_is_drawn_once_for_all_the_layouts_tried(monkeypatch):
         "order": [], "missing": 0})
     monkeypatch.setattr(libcheck, "density", lambda p: 0.5)
     monkeypatch.setattr(libcheck, "hollow", lambda p: 0)
-    monkeypatch.setattr(libcheck, "_spacing", lambda *a, **k: [])
+    monkeypatch.setattr(libcheck, "_spacing", lambda *a, **k: (0, 0))
     lib, own, kept = {"archetype": "library", "slots": {}}, {"archetype": "bullets"}, {}
     first = libcheck.compare(lib, own, [], None, kept)
     assert libcheck.compare(lib, own, [], None, kept) == first == libcheck.compare(lib, own, [])
-    assert drawn == ["library", "bullets", "library", "library", "bullets"]      # the last call kept nothing
+    assert drawn == ["bullets", "library", "library", "bullets", "library"]      # the last call kept nothing

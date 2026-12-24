@@ -21,11 +21,11 @@ def test_permissions_is_its_own_page_and_search_finds_it(page):
     opts = page.eval_on_selector_all("#permAuto option", "os => os.map(o => o.value)")
     assert opts == ["ask_all", "ask", "edits", "auto", "skip", "bypass"]
     assert page.eval_on_selector("#permAuto", "s => s.value") == "ask"          # the test run's own setting (conftest.py)
-    # A new installation starts in Bypass (the owner, 24 December), and the page says so. It said "It asks before it
+    # A new installation starts in Skip permissions (the owner, 24 December), and the page says so. It said "It asks before it
     # deletes files" there, because it knew three of the modes.
-    page.evaluate("async () => { await post('/api/settings', {values: {MH_AGENT_PERMISSIONS: 'bypass'}}); await loadSettings(); openSettings('permissions'); }")
-    page.wait_for_function("() => document.querySelector('#permAuto')?.value === 'bypass'")
-    assert page.inner_text("#permSays") == page.evaluate("() => T('access.bypass_desc')")
+    page.evaluate("async () => { await post('/api/settings', {values: {MH_AGENT_PERMISSIONS: 'skip'}}); await loadSettings(); openSettings('permissions'); }")
+    page.wait_for_function("() => document.querySelector('#permAuto')?.value === 'skip'")
+    assert page.inner_text("#permSays") == page.evaluate("() => T('access.skip_desc')")
     assert "It asks before" not in page.inner_text("#mbody")
     assert "works only in the folders" not in page.inner_text("#mbody")          # untrue in this mode
     # the page drew to the end: one rules panel (allow, ask, deny, per-folder) and a working Add a folder button.

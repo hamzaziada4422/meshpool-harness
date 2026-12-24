@@ -275,7 +275,7 @@ def _skip_reason(tc: dict, cmd: str, root) -> str:
         kind = tc.get("kind")
         raw = tc.get("rawInput") if isinstance(tc.get("rawInput"), dict) else {}
         if kind == "execute":
-            return DG.command_reason(cmd, root)
+            return DG.skip_reason(cmd, root)
         if kind == "delete":
             paths = [str(raw.get(k)) for k in ("path", "file_path", "abs_path", "target") if raw.get(k)]
             paths += [str(x.get("path")) for x in tc.get("locations") or [] if isinstance(x, dict) and x.get("path")]

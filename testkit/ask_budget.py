@@ -53,22 +53,22 @@ KEY = "test-key-1234"
 # all_sent. Lowered for Q1 (one set of instructions for Chat) and Q2 (agent/toolset.py lists the tools for the job)
 # and Q3 (one reader, one repair).
 LIMITS = {
-    "first ask": {"calls": 1, "after": 2, "fixed": 3491, "notes": 209, "all_fixed": 3575, "all_sent": 3949, "failing": 0},
-    "question": {"calls": 1, "after": 1, "fixed": 3491, "notes": 209, "all_fixed": 3533, "all_sent": 3937, "failing": 0},
-    "rewrite": {"calls": 1, "after": 1, "fixed": 3491, "notes": 102, "all_fixed": 3533, "all_sent": 3793, "failing": 0},
-    "translation": {"calls": 1, "after": 1, "fixed": 3491, "notes": 102, "all_fixed": 3533, "all_sent": 3765, "failing": 0},
-    "zip": {"calls": 2, "after": 1, "fixed": 3491, "notes": 120, "all_fixed": 7024, "all_sent": 7509, "failing": 0},
-    "rename": {"calls": 2, "after": 1, "fixed": 3491, "notes": 120, "all_fixed": 7514, "all_sent": 8797, "failing": 0},
-    "convert": {"calls": 2, "after": 1, "fixed": 2879, "notes": 51, "all_fixed": 6674, "all_sent": 7566, "failing": 0},
-    "invite": {"calls": 2, "after": 1, "fixed": 3491, "notes": 102, "all_fixed": 7024, "all_sent": 7637, "failing": 0},
-    "chart": {"calls": 2, "after": 1, "fixed": 3491, "notes": 144, "all_fixed": 7514, "all_sent": 9052, "failing": 0},
-    "memo": {"calls": 3, "after": 1, "fixed": 3919, "notes": 125, "all_fixed": 13309, "all_sent": 21354, "failing": 0},
-    "change": {"calls": 2, "after": 1, "fixed": 3919, "notes": 0, "all_fixed": 8754, "all_sent": 14915, "failing": 0},
-    "later question": {"calls": 1, "after": 1, "fixed": 3491, "notes": 107, "all_fixed": 3533, "all_sent": 6629, "failing": 0},
-    "letter": {"calls": 3, "after": 1, "fixed": 2879, "notes": 79, "all_fixed": 6674, "all_sent": 8354, "failing": 0},
-    "workbook": {"calls": 7, "after": 1, "fixed": 3934, "notes": 181, "all_fixed": 24520, "all_sent": 51321, "failing": 2},
-    "report": {"calls": 6, "after": 1, "fixed": 3919, "notes": 125, "all_fixed": 25066, "all_sent": 59417, "failing": 0},
-    "deck": {"calls": 28, "after": 1, "fixed": 4191, "notes": 213, "all_fixed": 254627, "all_sent": 286672, "failing": 3},
+    "first ask": {"calls": 1, "after": 2, "fixed": 3025, "notes": 471, "all_fixed": 3109, "all_sent": 3690, "failing": 0},
+    "question": {"calls": 1, "after": 1, "fixed": 3025, "notes": 471, "all_fixed": 3067, "all_sent": 3678, "failing": 0},
+    "rewrite": {"calls": 1, "after": 1, "fixed": 3025, "notes": 364, "all_fixed": 3067, "all_sent": 3534, "failing": 0},
+    "translation": {"calls": 1, "after": 1, "fixed": 3025, "notes": 364, "all_fixed": 3067, "all_sent": 3506, "failing": 0},
+    "zip": {"calls": 2, "after": 1, "fixed": 3025, "notes": 382, "all_fixed": 6092, "all_sent": 6991, "failing": 0},
+    "rename": {"calls": 2, "after": 1, "fixed": 3333, "notes": 382, "all_fixed": 6708, "all_sent": 7636, "failing": 0},
+    "convert": {"calls": 2, "after": 1, "fixed": 3134, "notes": 413, "all_fixed": 6310, "all_sent": 7299, "failing": 0},
+    "invite": {"calls": 2, "after": 1, "fixed": 3025, "notes": 364, "all_fixed": 6092, "all_sent": 7119, "failing": 0},
+    "chart": {"calls": 2, "after": 1, "fixed": 3025, "notes": 406, "all_fixed": 6092, "all_sent": 7289, "failing": 0},
+    "memo": {"calls": 3, "after": 1, "fixed": 3595, "notes": 387, "all_fixed": 7761, "all_sent": 9536, "failing": 0},
+    "change": {"calls": 2, "after": 1, "fixed": 3595, "notes": 0, "all_fixed": 7232, "all_sent": 9161, "failing": 0},
+    "later question": {"calls": 1, "after": 1, "fixed": 3025, "notes": 107, "all_fixed": 3067, "all_sent": 4344, "failing": 0},
+    "letter": {"calls": 3, "after": 1, "fixed": 3595, "notes": 387, "all_fixed": 7761, "all_sent": 9598, "failing": 0},
+    "workbook": {"calls": 7, "after": 1, "fixed": 3609, "notes": 481, "all_fixed": 22090, "all_sent": 41030, "failing": 1},
+    "report": {"calls": 4, "after": 1, "fixed": 3595, "notes": 387, "all_fixed": 11221, "all_sent": 19787, "failing": 0},
+    "deck": {"calls": 28, "after": 1, "fixed": 3737, "notes": 475, "all_fixed": 254311, "all_sent": 280911, "failing": 0},
 }
 SPARE = 1.02          # tool descriptions name counts of this install (layouts, icons), so a few characters may differ
 

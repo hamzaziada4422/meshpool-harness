@@ -46,10 +46,16 @@ Every user can have a slide library of their own, and every deck meshpool builds
 
 How a build uses it:
 
-- The planner (`library_pick.py`, called from `render.plan_forms`) draws a funnel, pyramid, cycle or numbered process
-  slide from a library layout when one fits: series of text shapes with as many members as the slide has items, every
-  text fitting its shape at the size the layout gets, the layout's own words naming the kind. The slide as written is
-  the fallback. `MH_LIBRARY_PICK=0` turns it off.
+- The planner (`library_pick.py`, called from `render.plan_forms`) looks for a layout with as many parts as the slide has,
+  or one that can be re-counted and grown to the page (`library_fit.py`), whose shapes hold every word. The slide as
+  written is the fallback. `MH_LIBRARY_PICK=0` turns it off.
+- A layout from the user's or the client's own library is used whenever it passes the checks (`libcheck.py`). A built-in
+  layout is used only for a SWOT or a 2x2, in quadrants. On the test decks and on texts, processes, timelines, cycles,
+  funnels, pyramids and Venn diagrams of 3 to 8 parts, the engine's own page was the better one every time
+  (`libcheck.FORMS`). To add a kind there, first draw its layouts beside the native page and look at them.
+- A built-in layout is finished like the deck's own pages (`library_finish.py`): equal parts look equal, the words grow to
+  the room the shapes have.
+- `testkit/deck_library_audit.py` counts the slides drawn from a layout. A native chart or table in a preset's colours is not one.
 - A chart preset of the same kind styles a native chart filled with the deck's own numbers: series colours as theme
   slots, gap width and overlap (`library.style_chart`). The values, number format and labels stay the deck's.
   `MH_LIBRARY_CHARTS=0` turns it off.

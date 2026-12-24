@@ -444,7 +444,10 @@ def _unfinished(req: str, paras: list[str], tables: list[list[list[str]]]) -> li
     out = []
     if not _TEMPLATE.search(req):
         cells = [c for t in tables for r in t for c in r]
-        left = [m.group(0) for x in paras + cells for m in _LEFT.finditer(x)]
+        from engines.review import doc_kinds as K
+        from engines.review.doc_md import OWN_FIELD
+        own = K.classify(req, "word", "\n".join(paras[:12])) in K.OWN_FACTS       # a letter's [Your name] is the person's to fill in
+        left = [m.group(0) for x in paras + cells for m in _LEFT.finditer(x) if not (own and OWN_FIELD.fullmatch(m.group(0)))]
         if left:
             out.append(_fail("placeholder", ("A placeholder is" if len(set(left)) == 1 else "Placeholders are") + " left in the file: "
                              + _some([f"'{x}'" for x in left], 8) + ". Write the real words, or leave the line out and say in your "

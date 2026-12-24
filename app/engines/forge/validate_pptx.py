@@ -26,7 +26,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from .common import load_rules, soffice_convert, summarize
+from .common import ARABIC, AR_WORDS, load_rules, soffice_convert, summarize
 from .common import candidates as _candidates, numbers as _numbers  # one extractor (render records with it)
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
@@ -301,6 +301,15 @@ def _with_unit(s: dict) -> list:
     return out
 
 
+def know(rules: dict, facts: list) -> dict:
+    """`rules` with every figure the facts state, so that the check of a slide's words against its chart can tell a figure of the
+    user's file from one that is in neither."""
+    said = {float(n.replace(",", "")) for f in facts or [] if isinstance(f, dict) and not f.get("agent_asserted")
+            for n in re.findall(r"(?<![\w.])\d[\d,]*(?:\.\d+)?", str(f.get("text") or ""))}
+    rules.setdefault("pptx", {}).setdefault("agreement", {})["known"] = sorted(said)
+    return rules
+
+
 def unplotted(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[str]:
     """The figures quoted in texts (a slide's title and body) that its charts do not hold (P14): not a value, not a
     figure read off the chart (_chart_holds), and not a quote of another measure (a "+$3.4B" beside a chart of shares is not a
@@ -403,7 +412,13 @@ def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | 
                                            for c in _candidates(abs(q[1]), q[2]))}
     quoted = [q for _, q in allq if q[0] not in bench | other | inside]
     held = {abs(x) for x in derived}
-    return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u)
+    known = A.get("known") or ()
+    bars = [abs(d) for c in charts for se in c.get("series") or [] for d in se.get("values") or [] if isinstance(d, (int, float)) and d] if known else []
+
+    def stated(v):                             # a figure of the user's own file, said beside a chart of another column: "14,200 homes" beside
+        x = abs(v)                             # the scores. Near a bar's value it may still be that bar misread (24 Dec 2026)
+        return any(abs(k - x) <= 1e-9 * max(1.0, x) for k in known) and not any(abs(d - x) <= 0.15 * max(d, x) for d in bars)
+    return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u) and not stated(v)
             and not any(agree(raw, abs(v), u, c, d) for c in _candidates(abs(v), u) for d in held)]
 
 
@@ -445,7 +460,7 @@ def nearest_plotted(charts: list, v: float, u: str) -> str | None:
 
 
 _CELL_BOX = re.compile(r"(?:Column|Action|Detail|When)(\d+)$")   # text boxes the grids draw one per row or column
-_WHEN_HEAD = re.compile(r"(?i)^(?:owner|timing|owner and timing)$")
+_WHEN_HEAD = re.compile("(?i)^(?:owner|timing|owner and timing|" + "|".join(AR_WORDS[k] for k in ("Owner", "Timing", "Owner and timing")) + ")$")
 
 
 def _key(t) -> str:
@@ -517,7 +532,7 @@ def plan_cell_gaps(path: str, plan: dict) -> list[dict]:
                 if len(row) > 2 and row[2] and any(_WHEN_HEAD.match(x) for x in heads) and not boxes.get(f"When{i + 1}"):
                     gaps.append(f"step {i + 1} ('{row[0][:40]}') has no owner or timing under that column and the "
                                 f"plan gives '{row[2][:40]}'")
-                if len(row) > 1 and row[1] and "What it involves" in heads and not boxes.get(f"Detail{i + 1}"):
+                if len(row) > 1 and row[1] and heads & {"What it involves", AR_WORDS["What it involves"]} and not boxes.get(f"Detail{i + 1}"):
                     gaps.append(f"step {i + 1} ('{row[0][:40]}') has nothing under 'What it involves' and the plan "
                                 f"gives '{row[1][:40]}'")
         rows = [r for t in tabs for r in t.get("rows") or []]
@@ -775,12 +790,22 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                     iy = min(a[3], b[3]) - max(a[1], b[1])
                     if ix > 0.03 and iy > 0.04:
                         collide.append(f"'{a[4][:20]}' x table '{b[4][:20]}'")
+            def one_text(a, b):
+                """Two runs of one Arabic text: its letters come back from the drawn page in pieces whose frames cross, and a
+                sound deck was built a second time for it (24 December 2026). Text of two boxes is still measured."""
+                if not (ARABIC.search(a[4]) or ARABIC.search(b[4])):
+                    return False
+                if not (re.search(r"\w", a[4]) and re.search(r"\w", b[4])):      # the "/" of a unit comes back as a piece of its own
+                    return True
+                held = [[i for i, sh in enumerate(texts) if sh["x"] <= (t[0] + t[2]) / 2 <= sh["x"] + sh["w"]
+                         and sh["y"] <= (t[1] + t[3]) / 2 <= sh["y"] + sh["h"]] for t in (a, b)]
+                return len(held[0]) == 1 and held[0] == held[1]
             for i in range(len(boxes)):
                 a = boxes[i]
                 for b in boxes[i + 1:]:
                     ix = min(a[2], b[2]) - max(a[0], b[0])
                     iy = min(a[3], b[3]) - max(a[1], b[1])
-                    if ix > 0.03 and iy > 0.04:
+                    if ix > 0.03 and iy > 0.04 and not one_text(a, b):
                         collide.append(f"'{a[4][:20]}' x '{b[4][:20]}'")
             if outside:
                 failures.append(F("P1", "render_outside_box",
@@ -822,6 +847,8 @@ def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict
                    if sh["x"] is not None and sh["role"] in ("chart", "table")] for s in m["slides"]]
         pills = {render_qa.label_key(sh["text"]) for s in m["slides"] for sh in s["shapes"]
                  if sh["text"] and sh["name"].startswith(_PILL)} | {""}
+        pills |= {render_qa.label_key(w) for s in m["slides"] for sh in s["shapes"]     # an Arabic label is drawn word by word
+                  if sh["text"] and sh["name"].startswith(_PILL) and ARABIC.search(sh["text"]) for w in sh["text"].split()}
         found = render_qa.analyse(pdf, frames, m["slide_size_in"][0], master_text, pills)
     except Exception as e:  # noqa: BLE001 - a check that could not run is said, never a pass
         failures.append(_unchecked(F("P1", "render_pixels", "Not checked: the drawn pages could not be measured for "
@@ -1188,10 +1215,11 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                                   slide=n, shape=sh["name"], measured=min(small), limit=floor))
 
         # ---------------- P6 colours
-        bad = [v for v in s["srgb_values"] if v.upper() not in {e.upper() for e in R["colors"]["srgb_exceptions"]}]
+        from .meaning import FIXED                         # green, amber and red of a status: the same in every palette
+        known = {e.upper() for e in R["colors"]["srgb_exceptions"]} | FIXED
+        bad = [v for v in s["srgb_values"] if v.upper() not in known]
         if R["colors"]["check_charts"]:
-            bad += [v for c in s["charts"] for v in c["srgb_values"]
-                    if v.upper() not in {e.upper() for e in R["colors"]["srgb_exceptions"]}]
+            bad += [v for c in s["charts"] for v in c["srgb_values"] if v.upper() not in known]
         if bad:
             failures.append(F("P6", "hardcoded_color", f"Slide {n}: {len(bad)} hardcoded colours "
                               f"({', '.join(sorted(set(bad))[:5])}); use theme colour slots.", slide=n,
@@ -1206,7 +1234,10 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         edges, (cl, cr) = _grid(m, R)
         tol = R["layout"]["snap_tolerance_in"]
         on_grid = lambda v: min(abs(v - e) for e in edges) <= tol                        # noqa: E731
-        cards = [c for c in s["shapes"] if c.get("filled") and not (c.get("text") or "").strip() and c["x"] is not None
+        shapes = s["shapes"]
+        if any(str(c.get("name") or "").startswith("rtl:mirrored") for c in shapes):    # a page turned for Arabic: measured as it was laid out
+            shapes = [c if c["x"] is None or c["w"] is None else dict(c, x=m["slide_size_in"][0] - c["x"] - c["w"]) for c in shapes]
+        cards = [c for c in shapes if c.get("filled") and not (c.get("text") or "").strip() and c["x"] is not None
                  and c["w"] and on_grid(c["x"]) and on_grid(c["x"] + c["w"])]          # filled, text-free, on grid
 
         def in_card(sh, v, left):
@@ -1218,14 +1249,19 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                 if (left and 0 <= v - c["x"] <= 0.3 + tol) or (not left and 0 <= c["x"] + c["w"] - v <= 0.3 + tol):
                     return True
             return False
-        for sh in s["shapes"]:
+
+        def by_icon(sh):
+            """Words that stand beside an icon or a number which is on the grid itself: a step and its mark."""
+            return any(str(c["name"]).startswith(("ov_Icon", "role_numeral_")) and c["x"] is not None and on_grid(c["x"]) and -tol <= sh["x"] - c["x"] - c["w"] <= 0.25
+                       and c["y"] < sh["y"] + sh["h"] and sh["y"] < c["y"] + c["h"] for c in shapes)
+        for sh in shapes:
             if sh["depth"] or sh["x"] is None or sh["role"] in ("footer", "line") or \
                     sh["name"].startswith(R["layout"]["overlap_declare_prefix"]):
                 continue                      # declared overlays (labels, icons, callouts) sit where the data puts them
             if sh["ph_type"] is not None and not sh.get("own_xfrm"):
                 continue                      # geometry inherited from the layout: on the template by definition
             off = []
-            if "left" in R["layout"]["edge_check"] and not on_grid(sh["x"]) and not in_card(sh, sh["x"], True):
+            if "left" in R["layout"]["edge_check"] and not on_grid(sh["x"]) and not in_card(sh, sh["x"], True) and not by_icon(sh):
                 off.append(f"left {sh['x']:.2f}in")
             if "right" in R["layout"]["edge_check"] and not on_grid(sh["x"] + sh["w"]) and \
                     not in_card(sh, sh["x"] + sh["w"], False):

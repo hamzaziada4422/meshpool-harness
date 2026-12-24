@@ -126,8 +126,8 @@ def test_fetch_financials_writes_every_report(monkeypatch, tmp_path):
 
 
 def test_a_deck_moves_to_hermes_and_stays_when_hermes_cannot_run(monkeypatch):
-    """A deck goes to Hermes like Excel and Word; with no Hermes it stays on the chat's agent (same slides engine),
-    while Excel without Hermes says so."""
+    """A deck goes to Hermes like Excel and Word; with no Hermes it stays on the chat's agent, and so does Excel. No
+    line about Hermes is shown: test users met it above every letter and memo and had never heard of it."""
     from meshpool_harness import harness_router as HRT
     from meshpool_harness.ui import agent_api as AA
     monkeypatch.setenv("MH_DCF_AGENT", "hermes")
@@ -157,7 +157,7 @@ def test_a_deck_moves_to_hermes_and_stays_when_hermes_cannot_run(monkeypatch):
     assert AA.Session._excel_to_agent(s, "make a deck about water", ["presentation"]) is False
     assert not s.moved and not s.said
     assert AA.Session._excel_to_agent(s, "build an LBO", ["spreadsheet"]) is False
-    assert s.said and "Hermes" in s.said[0]
+    assert not s.moved and not s.said
 
 
 def test_an_office_panel_chat_stays_on_meshpool_to_edit_the_open_file(monkeypatch):

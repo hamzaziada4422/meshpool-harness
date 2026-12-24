@@ -22,7 +22,7 @@ from meshpool_harness.core.swallowed import swallowed
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from engines.forge.common import a_check, load_rules  # noqa: E402
+from engines.forge.common import a_check, load_rules, rate_years  # noqa: E402
 from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE, normalize as _density  # noqa: E402
 from engines.forge.render import _PERIOD, ARCHETYPES, firm_mode, render  # noqa: E402
 from engines.forge.common import numbers as _numbers  # noqa: E402
@@ -1001,6 +1001,36 @@ def told_facts(text: str, head: bool = True) -> list[str]:
     return list(dict.fromkeys(out))                        # the user's words and the agent's request often say the same
 
 
+MAX_NAMED_ROWS = 60        # of one table; a longer one keeps its bare rows, under a line that names the columns
+
+
+def _named_cells(lines: list[str]) -> list[str]:
+    """The rows of an attached table with each cell under its column's name: "| SR-01 | 580 | 690 | 74 | Visited |" alone told the
+    writer nothing, and a deck called 870 the lowest rent of a list that held 650 (24 December 2026)."""
+    def cells(x):
+        return [c.strip() for c in x.strip().strip("|").split("|")]
+    out, i = [], 0
+    while i < len(lines):
+        head = lines[i]
+        if not (head.strip().startswith("|") and i + 1 < len(lines) and re.match(r"^\|[\s:|-]+\|$", lines[i + 1].strip())):
+            out.append(head)
+            i += 1
+            continue
+        names, rows, i = cells(head), [], i + 2
+        while i < len(lines) and lines[i].strip().startswith("|"):
+            rows.append(lines[i])
+            i += 1
+        if not any(re.search(r"[^\W\d_]", n) for n in names):       # no names to give
+            out += [head, *rows]
+        elif len(rows) > MAX_NAMED_ROWS:
+            out += [f"{len(rows)} rows with the columns: " + " | ".join(names), *rows]
+        else:
+            for r in rows:
+                cs = cells(r)
+                out.append("; ".join(f"{n}: {c}" if n else c for n, c in zip(names, cs) if c) if len(cs) == len(names) else r)
+    return out
+
+
 def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
     """Every '- <what> = <value> (...)' line under a Facts heading becomes F1..Fn; without one, what the request tells
     (told_facts); then the numeric lines of the attached files.
@@ -1019,9 +1049,9 @@ def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
     body = part[1] if len(part) > 1 else text
     told, rest = body.split("\n--- ", 1)[0], "\n--- ".join([""] + body.split("\n--- ", 1)[1:])
     lines = [(x, True) for x in told_facts(told, head=len(part) == 1)] + [
-        (x.strip().lstrip("-*• ").strip(), False) for x in rest.splitlines() if re.search(r"\d", x)]
+        (x.strip().lstrip("-*• ").strip(), False) for x in _named_cells(rest.splitlines()) if re.search(r"\d", x)]
     for line, of_request in lines:
-        if not line:
+        if not line or re.fullmatch(r"\d+ rows x \d+ columns", line):      # the reader's own note on a table
             continue
         f = {"id": f"F{len(facts) + 1}", "text": line}
         if known and of_request and not _in_sources(line, pool):
@@ -2014,10 +2044,10 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
                         cats = [str(x) for x in v.get("categories") or []]
                         ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
                         vals = (ser[0].get("values") or []) if ser else []
-                        periods = len(cats) >= 3 and all(re.match(r"^(?:FY|CY)?\s?'?\d{2,4}[A-Z]?$", c) for c in cats)
-                        if v.get("cagr") is not False and periods and len(ser) == 1 and len(vals) > 1 and v.get("kind", "column") in (
+                        yrs = rate_years(cats, vals)       # the renderer draws the arrow by the same rule
+                        if v.get("cagr") is not False and yrs and len(ser) == 1 and v.get("kind", "column") in (
                                 "column", "line") and all(isinstance(x, (int, float)) and x > 0 for x in (vals[0], vals[-1])):
-                            g = (vals[-1] / vals[0]) ** (1 / (len(vals) - 1)) - 1
+                            g = (vals[-1] / vals[0]) ** (1 / yrs) - 1
                             texts.append(("the CAGR arrow", f"{g * 100:.1f}%"))
                         continue
                     walk(v, "the title" if k == "title" and where == "slide" else where if where != "slide" else k)
@@ -4209,9 +4239,14 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         fact_notes, answer_hyp = list(kept_f.get("fact_notes") or []), str(kept_f.get("answer_hyp") or "")
         dossier, calls = kept_f.get("dossier", dossier), int(kept_f.get("calls") or 0)
     else:                                         # the facts as the slides will use them, on disk from here on
+        if not any(str(f.get("id") or "").startswith("W") and f.get("calc") for f in facts):
+            from engines.forge.data_claims import derived_facts     # size x rate for every row: a true 456,000 was "in no fact",
+            facts.extend(derived_facts(facts))                      # and three slides were written again for it
         (out / "facts.json").write_text(json.dumps(facts, indent=1))
         ck("facts", {"facts": facts, "findings": findings, "sizing_method": sizing_method, "fact_notes": fact_notes,
                      "answer_hyp": answer_hyp, "dossier": dossier, "calls": calls}, files=[out / "facts.json"])
+    from engines.forge.validate_pptx import know as _know
+    _know(rules, facts)                           # which figures are the user's own: the check of words against charts needs them
     # ---- stage 1c: synthesis. The analysis the deck argues, before any slide is planned (engines/forge/synthesis.py):
     # the question, the governing thought, 3-5 arguments with evidence, reasoning and implication, the drivers,
     # causes, risks, scenarios and surprises, the counter-argument and the recommendation
@@ -5052,7 +5087,18 @@ built by the engine: do not write them.""",
             at_state, at_rank = (s_, p_), rk_
             break
     from engines.forge import clarity                          # a second, smaller model reads every line once
+    from engines.forge import data_claims                      # and what the lines say about the user's table, against it
     clear = []
+
+    def true_to_table(only, tag):
+        """The lines read against the user's table (nothing to do, and no call, when the files hold none)."""
+        nonlocal calls
+        got_ = data_claims.review(slides, facts, client, only=only, main_model=MODEL, task_id=f"{task_id}-claims{tag}")
+        if got_["checked"]:
+            clear.append(got_)
+            calls += 1
+        if got_.get("status") == "not_run":
+            TLN.lost("The check of the slides' sentences against the table", "; ".join(got_["errors"][:2]))
     kept_cl = cp.get("clarity") if at_state is None else None
     if isinstance(kept_cl, dict) and isinstance(kept_cl.get("slides"), list) and len(kept_cl["slides"]) == len(slides):
         slides[:] = kept_cl["slides"]                          # resumed: the lines as the clarity read left them
@@ -5062,8 +5108,9 @@ built by the engine: do not write them.""",
         consistency_checks(slides, client, critics.text_models(critics.settings(rules)), f"{task_id}-consistency", wait=0)
         clear.append(clarity.review(slides, client, main_model=MODEL, task_id=task_id + "-clarity"))
         calls += 1
-        ck("clarity", {"slides": slides, "report": clear[-1]})
         _cl = clear[-1] or {}
+        true_to_table(None, "")
+        ck("clarity", {"slides": slides, "report": _cl})
         if _cl.get("status") == "not_run" and not any("no reviewer model" in str(e) for e in _cl.get("errors") or []):
             TLN.lost("The clarity read of every line", "; ".join(str(e) for e in (_cl.get("errors") or [])[:2]))
     gate_tries: dict[int, int] = {}                        # slide -> rework attempts by the quality gate (Q1)
@@ -5081,6 +5128,8 @@ built by the engine: do not write them.""",
             fails.setdefault(n, []).extend(f"[fill] {m}" for m in msgs)
         for n, msgs in chart_checks(slides).items():
             fails.setdefault(n, []).extend(f"[chart] {m}" for m in msgs)
+        for n, msgs in data_claims.not_the_top(slides, facts).items():      # "the five best" that are not, a row left out unsaid
+            fails.setdefault(n, []).extend(f"[P14] {m}" if m.startswith("the slide says") else f"[chart] {m}" for m in msgs)
         for n, msgs in restated_figures(slides).items():
             fails.setdefault(n, []).extend(f"[restated] {m}" for m in msgs)
         for n, msgs in lone_exhibits(slides).items():
@@ -5439,6 +5488,7 @@ choice or the number of items; never layout. Keep node and keep the point of the
             clear.append(clarity.review(slides, client, only=repaired, main_model=MODEL,
                                         task_id=f"{task_id}-clarity-{tag}"))
             calls += 1
+            true_to_table(repaired, f"-{tag}")
         return repaired
 
     def user_revise(asks):                                   # the user's own words on a slide of a built deck
@@ -5509,6 +5559,7 @@ slide JSON.
         if done:
             clear.append(clarity.review(slides, client, only=done, main_model=MODEL, task_id=f"{task_id}-clarity-rev"))
             calls += 1
+            true_to_table(done, "-rev")
         return done
 
     if revise and start:
@@ -5848,6 +5899,7 @@ slide JSON.
                 clear.append(clarity.review(slides, client, only={c - 1 for c in changed}, main_model=MODEL,
                                             task_id=f"{task_id}-clarity-{tag}"))
                 calls += 1
+                true_to_table({c - 1 for c in changed}, f"-{tag}")
             return changed
 
         best = None

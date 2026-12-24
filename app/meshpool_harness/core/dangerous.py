@@ -349,6 +349,34 @@ def _segment_reason(seg: str, root: Path | None, here: Path, depth: int) -> str:
     return _rm_reason(prog, here, root, fed, seg)
 
 
+_SENDS = re.compile(
+    r"\bcurl(?:\.exe)?\b[^;&|\n]*?\s(?:-T|--upload-file)[=\s]*\S"
+    r"|\bcurl(?:\.exe)?\b[^;&|\n]*?\s(?:-F|--form)[=\s]*['\"]?[^\s=]+=[@<]"
+    r"|\bcurl(?:\.exe)?\b[^;&|\n]*?\s(?:-d|--data(?:-binary|-ascii|-urlencode)?|--json)[=\s]*['\"]?(?:[\w.\[\]-]*=?)@"
+    r"|\bwget\b[^;&|\n]*?\s--(?:post|body)-file\b")
+_COPIES = re.compile(r"(?:^|[;&|\n(]\s*)(?:sudo\s+)?(?:scp|rsync)\s[^;&|\n]*?\s['\"]?(?:rsync://)?(?:[\w.-]+@)?([\w.-]{2,}):[^\s;&|]*\s*(?=$|[;&|\n)])")
+_HERE = re.compile(r"^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|::1|host\.docker\.internal)$", re.I)
+
+
+def sends_file(cmd: str) -> str:
+    """The other computer this shell command sends a file from here to (curl -F f=@a, wget --post-file, scp a host:),
+    or "". A server on this computer is not another one."""
+    for m in _SENDS.finditer(str(cmd or "")):
+        at = re.search(r"https?://(?:[^\s/@'\"]*@)?(\[[^\]]+\]|[^\s/:'\"?#]+)", re.split(r"[;|\n]|&&", cmd[m.start():], maxsplit=1)[0], re.I)
+        host = at.group(1).strip("[]") if at else "another computer"
+        if not _HERE.match(host):
+            return host if re.fullmatch(r"[\w.:-]+", host) or not at else "another computer"
+    m = _COPIES.search(str(cmd or ""))
+    return m.group(1) if m and not _HERE.match(m.group(1)) else ""
+
+
+def skip_reason(cmd: str, root=None, cwd=None) -> str:
+    """What stops for one yes in Skip permissions: real destruction, and a file leaving this computer."""
+    why = command_reason(cmd, root, cwd)
+    to = "" if why else sends_file(cmd)
+    return why or (f"It sends a file from this computer to {to}." if to else "")
+
+
 def command_reason(cmd: str, root=None, cwd=None, depth: int = 0) -> str:
     """Why this shell command stops for one yes in Skip permissions (a short sentence), or "" when it just runs.
     `root` is the working folder; None means paths cannot be judged (another computer)."""

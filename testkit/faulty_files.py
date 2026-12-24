@@ -111,7 +111,7 @@ FAULTY = [
     ("section-memo", "a part the request lists is missing", ASK_MOVE + ", with sections on budget, timeline and risks", "memo.docx",
      docx(P, MOVE, FULL_RISKS[:4], NEXT), "risks"),
     ("section-empty", "a section has a heading and no text", ASK_MOVE, "memo.docx", docx(P, MOVE, "# Parking", NEXT), "empty"),
-    ("placeholder-letter", "[Your name] under a letter", ASK_LETTER, "letter.docx", docx(swap(LETTER, "Sara Haddad", "[Your Name]")), r"\[Your Name\]"),
+    ("placeholder-letter", "[Insert name] under a letter", ASK_LETTER, "letter.docx", docx(swap(LETTER, "Sara Haddad", "[Insert name]")), r"\[Insert name\]"),
     ("placeholder-address", "[Insert address] in a letter", ASK_LETTER, "letter.docx", docx("[Insert address]", LETTER), r"\[Insert address\]"),
     ("placeholder-memo", "TBD left in a memo", ASK_MOVE, "memo.docx", docx(P, MOVE, "The new desk plan is TBD.", NEXT), "TBD"),
     ("placeholder-ar", "[الاسم] under an Arabic letter", ASK_AR, "رسالة.docx", docx(AR[:-1], "[الاسم والوظيفة]"), "الاسم"),

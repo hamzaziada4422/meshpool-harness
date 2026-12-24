@@ -40,7 +40,7 @@ function routeMenu(anchor) {
 // "Summarized 12 earlier messages so the task can keep going." (agent/core.py) in the words of the chat.
 // A note's details hold nothing technical: a line that names a folder of saved copies (a checkpoint path) is left out.
 const plainDetail = t => String(t || "").split("\n").filter(l => !/[\/\\]checkpoints[\/\\]/.test(l)).join("\n").trim();
-const plainStatus = t => /^Making .{1,20} for about \$/.test(t) ? TW("pic.", t) ?? t : String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.");
+const plainStatus = t => /^Making .{1,20} for about \$/.test(t) ? TW("pic.", t) ?? t : String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.").replace(/^Noted for next time:/, T("note.noted")).replace(/^Waiting: the model is busy with other requests right now\. Yours starts as soon as there is room\.$/, T("wait.gate"));
 // Every account and billing link goes to the meshpool account sign-in (U-S1); a new user's "No key yet?" goes
 // to sign-up (MP_SIGNUP, U-OB1). Never to the chat site.
 const ACCOUNT_URL = "https://meshpool.ai/auth/signin";
@@ -56,6 +56,18 @@ function fmtCost(x) {
   if (frac.length < 2) t += "0".repeat(2 - frac.length);
   return sign + "$" + t;
 }
+// Copy works where the system clipboard is refused too (an app window without that permission): "Could not copy." under a
+// plain answer looked like a broken button. The old way copies a selected, hidden text.
+(() => {
+  const byHand = t => new Promise((ok, no) => {
+    const at = document.activeElement, x = document.createElement("textarea");
+    x.value = String(t); x.style.cssText = "position:fixed;opacity:0;inset:0 auto auto 0"; document.body.append(x); x.select();
+    let done = false; try { done = document.execCommand("copy"); } catch (e) { done = false; }
+    x.remove(); at?.focus?.({preventScroll: true}); done ? ok() : no(new Error("copy"));
+  });
+  const c = navigator.clipboard, real = c?.writeText?.bind(c);
+  try { if (c) c.writeText = t => real(t).catch(() => byHand(t)); else Object.defineProperty(navigator, "clipboard", {value: {writeText: byHand}, configurable: true}); } catch (e) { /* the browser's own stays */ }
+})();
 function fmtDur(s) {
   s = Number(s); if (!(s >= 0)) return ""; if (s < 1) return "<1 s";
   s = Math.round(s); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` + (s % 60 ? ` ${s % 60} s` : "") : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
@@ -107,7 +119,7 @@ function linkFiles(html) {
   // the tag onto the page as text.
   let inA = 0;
   return html.split(/(<[^>]*>)/).map((part, i) => {
-    if (i % 2) { if (/^<a[\s>]/i.test(part)) inA++; else if (/^<\/a>/i.test(part)) inA = Math.max(0, inA - 1); return part; }
+    if (i % 2) { if (/^<(?:a|button)[\s>]/i.test(part)) inA++; else if (/^<\/(?:a|button)>/i.test(part)) inA = Math.max(0, inA - 1); return part; }
     if (inA) return part;
     // a file in some other temporary folder: its name, and a click opens it from there
     return part.replace(rx, link).replace(TEMP_PATH_RX, (m, a, b) => { const name = a || b; if (!/\.\w{1,6}$/.test(name)) return m; const dir = m.slice(0, m.length - name.length).replace(/[\\/]+$/, ""); return `<button class="flink" data-open="${name}" data-root="${dir}" title="Preview ${name}">${ICON.files}${name}</button>`; });
@@ -832,9 +844,9 @@ async function setEffort(e) {
   else S.draft.effort = e;
   renderBar();
 }
-const SKIP_ASK = {title: "Turn on Skip permissions?", text: "meshpool will run commands, edit and delete files, install software, use the internet and work outside the folder without asking. It still asks once before deleting a database, rm -rf outside the folder, a force push to a shared branch, losing uncommitted work, formatting a disk or deleting cloud resources. Use it only on a computer or folder you can restore.", ok: "Skip permissions", danger: true};
+const SKIP_ASK = {title: "Turn on Skip permissions?", text: "meshpool will run commands, edit and delete files, install software, use the internet and work outside the folder without asking. It still asks once before deleting a database, rm -rf outside the folder, a force push to a shared branch, losing uncommitted work, formatting a disk or deleting cloud resources, and before a file or something private it read goes to another computer. Use it only on a computer or folder you can restore.", ok: "Skip permissions", danger: true};
 // Bypass permissions: nothing asks, ever. Two confirmations, the second naming what can be lost.
-const BYPASS_ASK = {title: "Turn on Bypass permissions?", text: "This is extremely dangerous. meshpool will never ask you anything: not before running commands, editing or deleting files, installing software, using the internet or working outside the folder, and not even before deleting a database, rm -rf anywhere on this computer, a force push to main, losing uncommitted work, formatting a disk or deleting cloud resources. A wrong step by the model can destroy files, repositories, databases or cloud accounts with no way back. Only your never-allow rules still stop it. Use it only on a computer, folder and accounts you can afford to lose or fully restore.", ok: "I understand, continue", danger: true};
+const BYPASS_ASK = {title: "Turn on Bypass permissions?", text: "This is extremely dangerous. meshpool will never ask for permission: not before running commands, editing or deleting files, installing software, using the internet or working outside the folder, and not even before deleting a database, rm -rf anywhere on this computer, a force push to main, losing uncommitted work, formatting a disk or deleting cloud resources. A wrong step by the model can destroy files, repositories, databases or cloud accounts with no way back. Only your never-allow rules still stop it. Use it only on a computer, folder and accounts you can afford to lose or fully restore.", ok: "I understand, continue", danger: true};
 const BYPASS_ASK2 = {title: "Last check: bypass every permission?", text: "Nothing will stop for your yes until you switch back. New chats will also start in Bypass permissions. You can switch back any time from the access menu next to the send button.", ok: "Bypass permissions", danger: true};
 async function setMode(m) {
   // Skip permissions is picked once and then stays: it becomes the mode new chats start in (MH_AGENT_PERMISSIONS),
@@ -1054,7 +1066,8 @@ async function suggestNow() {
   let r; try { r = await post("/api/suggest", {text, harness: cfg().harness, kind: curMode(), new: !S.cur}); } catch (e) { return; }
   if ($("#input").value.trim() !== text) return;                 // typed on meanwhile: the next pause asks again
   S.suggOff = S.suggOff || new Set();
-  const items = (r.suggestions || []).filter(x => !S.suggOff.has(x.type + ":" + x.id));
+  // In Chat the app picks the skill and the agent by itself: "Use $excel-model" above the box meant nothing to a client
+  const items = (r.suggestions || []).filter(x => !S.suggOff.has(x.type + ":" + x.id) && !(chatMode() && (x.type === "skill" || x.type === "agent")));
   box.hidden = !items.length; if (!items.length) return;
   const ic = {connect: ICON.plug, enable: ICON.plug, skill: ICON.skill, agent: ICON.cpu, command: ICON.terminal};
   box.innerHTML = items.map((x, i) => `<button class="schip" data-i="${i}" title="${esc(x.why || "")}">${ic[x.type] || ""}<span>${esc(x.label)}</span></button>`).join("")
@@ -1903,37 +1916,13 @@ function logEv(cur, ev) {
   if (ev.type === "assistant" && ev.whole) { const e = lastAnswer(cur); if (e) e.folded = true; }      // the same answer with its rest
   if (!ev.merged) cur.log.push(ev);
 }
-// The live reply's last line while it is still arriving: syntax that has only half arrived (a table row without its
-// closing pipe, a "**" or "*" whose partner has not come yet, a heading mark with no words) showed as raw symbols for a
-// moment and then jumped into place. Half a row waits for its end; an open bold, italic or code span is closed for now,
-// so the words show styled as they arrive. Only the text on screen changes; the reply itself is untouched.
-function mdLive(text) {
-  const s = String(text || "");
-  if ((s.split("```").length - 1) % 2) return s;              // inside a code fence: the code block draws it as it comes
-  const lines = s.split("\n");
-  let last = lines[lines.length - 1];
-  if (/^\s*\|/.test(last) && !/\|\s*$/.test(last) || /^\s*\|?\s*:?-[-:|\s]*$/.test(last) && last.includes("-") && !/\|\s*$/.test(last)
-      || /^\s*#{1,6}\s*$/.test(last) || /^\s*([-*+]|\d+[.)])\s*$/.test(last) || /^\s*>\s*$/.test(last) || /^\s*`{1,2}$/.test(last)) {
-    lines.pop();
-    return lines.join("\n");
-  }
-  last = last.replace(/(^|\s)(\*\*|\*|`)$/, "$1");            // an opener with nothing after it yet
-  const code = (last.match(/`/g) || []).length % 2;
-  if (code) last += "`";
-  const plain = last.replace(/`[^`]*`/g, "");
-  if ((plain.match(/\*\*/g) || []).length % 2) last += "**";
-  const single = plain.replace(/\*\*/g, "").replace(/^\s*\*\s/, "");
-  if (/(^|[\s(])\*(?=[^\s*])/.test(single) && (single.match(/\*/g) || []).length % 2) last += "*";
-  lines[lines.length - 1] = last;
-  return lines.join("\n");
-}
 function flushLive(cur) {
   if (!(cur.live && cur.liveDirty)) return;
   cur.liveDirty = false;                          // cleared first: a reply that cannot be drawn must not be retried every frame
   // After a failed call the next attempt writes from the start: what was already shown stays until the new text is as
   // long, so a retry never erases a reply and types it again (motion audit, 6 Dec 2026)
   if (cur.held != null) { if (cur.liveText.length < cur.held.length) return; cur.held = null; cur.live.classList.remove("held"); clearRetry(); unmarkStopped(cur); }
-  try { mdRender(cur.live, mdLive(hideCtx(cur.liveText))); }
+  try { mdRender(cur.live, mdLive(hideCtx(cur.liveText)), true); }
   catch (e) { console.warn("meshpool: could not draw the reply", e); try { cur.live.textContent = cur.liveText; } catch (_) {} }
 }
 function flushThought(cur) { const td = cur.thoughtScroll; if (td) { cur.thoughtScroll = null; if (td.isConnected) td.scrollTop = td.scrollHeight; } }
@@ -1979,12 +1968,19 @@ function setWorking(text, secs) {
   const mu = [...col.querySelectorAll(":scope > .msg-user")].pop();        // the top of this turn's reply
   if (mu) { if (wk.previousElementSibling !== mu || wk.parentNode !== col) mu.after(wk); }
   else if (wk.parentNode !== col) col.prepend(wk);
+  text = WK(text);
   const wt = $(".wt", wk), el = $(".el", wk);
   if (wt.textContent !== text) wt.textContent = text;
   const e = secs == null ? "" : fmtDur(secs); if (el.textContent !== e) el.textContent = e;
 }
 // What the engine is doing, in a client's words. Each entry is a step the engine reports (a tool by name, a deck
 // stage line); a step not listed keeps its own label; nothing known is "Thinking".
+// WK: a step or status in the chosen language. The words come from Python and from the lists below in English; the
+// strings under "work." are their patterns.
+const WK = s => TW("work.", s) ?? s;
+// chkSay: the line on a file's checks (checks.py puts it together from whole phrases), phrase by phrase in the chosen language.
+const CHK_KEYS = Object.keys(window.MP_STRINGS?.en || {}).filter(k => k.startsWith("chk.")).sort((a, b) => MP_STRINGS.en[b].length - MP_STRINGS.en[a].length);
+const chkSay = s => MP_LANG === "en" || !s ? s : CHK_KEYS.reduce((x, k) => x.split(MP_STRINGS.en[k]).join(T(k)), String(s)).replace(/, and (?=[\u0600-\u06ff])/g, "، و").replace(/, (?=[\u0600-\u06ff])/g, "، ").replace(/; /g, "؛ ").replace(/(\d) and (\d)/g, "$1 و$2");
 const STATUS_TOOL = [
   [/^(read_document|read_file|read_financials|excel_map|read_pdf|read_spreadsheet|docread|view_output|read_range)$/, "Reading your file"],
   [/^(web_search|search_web)$|web_search$/, "Searching the web"], [/(^|_)(web_fetch|fetch_url|browser_open)$/, "Reading a page"],
@@ -2108,10 +2104,11 @@ function waitNote(secs, stuck, again, text) {
     $("[data-retry]", n).onclick = () => retryLast();
     col.appendChild(n); scrollConv();
   }
-  // The last step in plain words, so a long wait says where the work stands ("Last step: converted. Waiting for the
-  // model's next move."), not only that it waits (Sara, round 3).
-  const ls = String(S.cur?.lastStep || "").trim().replace(/\.$/, ""), lw = ls ? `Last step: ${ls.charAt(0).toLowerCase() + ls.slice(1)}. ` : "";
-  setTxt($(".wn", n), text ? text : stuck ? `${lw}This is taking longer than it should. Try again?` : lw ? `${lw}Waiting for the model's next move (${t}). You can stop it any time.` : `Still waiting for the model (${t}). Some answers take a while; you can stop it any time.`);
+  // The last step in plain words, so a long wait says where the work stands ("Last step: converted. Still
+  // working."), not only that it waits (Sara, round 3).
+  // Never a script's name or a list of files: "Last step: made build_budget.py, Kit budget.xlsx" told a client nothing.
+  const said = String(S.cur?.lastStep || "").trim().replace(/\.$/, ""), ls = /\.[a-z][a-z0-9]{1,5}\b/i.test(said) ? "" : said, lw = ls ? T("wait.last", {step: MP_LANG === "en" ? ls.charAt(0).toLowerCase() + ls.slice(1) : ls}) + " " : "";
+  setTxt($(".wn", n), text ? text : stuck ? lw + T("wait.stuck") : lw ? lw + T("wait.next", {time: t}) : T("wait.still", {time: t}));
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
 }
 // ---- scrolling: follow the end while the reader is at the end; never pull them back once they scroll up
@@ -2131,12 +2128,12 @@ function answerWaiting() {
 }
 function setupScroll() {
   const conv = $("#conv"), col = $("#col");
-  const jd = Object.assign(document.createElement("button"), {className: "jumpdown", hidden: true, textContent: "Jump to latest", type: "button"});
+  const jd = Object.assign(document.createElement("button"), {className: "jumpdown", hidden: true, textContent: T("chat.jump_latest"), type: "button"});
   // Just above the composer (its wrapper is the anchor), so it never sits on the model name or the composer's buttons.
   const jwrap = $(".composer-wrap") || conv.parentElement; jwrap.appendChild(jd);
   // N6: the band behind the pill shows with it, wherever it is shown or hidden from
   if (window.MutationObserver) new MutationObserver(() => jwrap.classList.toggle("jd-on", !jd.hidden)).observe(jd, {attributes: true, attributeFilter: ["hidden"]});
-  jd.onclick = () => { S.pinned = true; S.userScrollAt = 0; conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; jd.hidden = true; jd.textContent = "Jump to latest"; $("#input")?.focus({preventScroll: true}); };
+  jd.onclick = () => { S.pinned = true; S.userScrollAt = 0; conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; jd.hidden = true; jd.textContent = T("chat.jump_latest"); $("#input")?.focus({preventScroll: true}); };
   // The reader moving up lets go of the end at once, by any amount: a trackpad swipe comes in small steps, and with the
   // old rule (pinned while less than 80 px from the end) each streamed line snapped it back before it got that far.
   // A scroll the reader made is told from one the page made (new text growing under a reader who follows the end):
@@ -2168,7 +2165,7 @@ function setupScroll() {
     else if (S.pinned && (!up || drawn)) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end
     S.convTop = conv.scrollTop; S.convLen = convLen(conv);
     const g = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
-    if (S.pinned || g < 160) jd.textContent = "Jump to latest";
+    if (S.pinned || g < 160) jd.textContent = T("chat.jump_latest");
     jd.hidden = g < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
   // The column growing, and the pane shrinking (a card or chips taking room above the composer), both keep a pinned
   // reader at the end.
@@ -2221,124 +2218,6 @@ function steadyHistory(conv, col) {
   new MutationObserver(rs => { for (const r of rs) r.addedNodes.forEach(watch); }).observe(col, {childList: true});
 }
 
-/* ---------- markdown ---------- */
-// One renderer for the live reply and for history. The text is cut into blocks at blank lines (a code fence is one block);
-// each block becomes its own elements. When the text grows only the last, still-open block is re-rendered, so finished
-// blocks are never touched and the finished reply is exactly what was on screen while it streamed.
-function mdBlocks(text) {
-  const out = []; let cur = [], fence = false;
-  for (const ln of String(text || "").split("\n")) {
-    if ((ln.split("```").length - 1) % 2) fence = !fence;
-    if (!fence && !ln.trim()) { if (cur.length) { out.push(cur.join("\n")); cur = []; } continue; }
-    cur.push(ln);
-  }
-  if (cur.length) out.push(cur.join("\n"));
-  return out;
-}
-function mdRoot(node) { let r = node.querySelector(":scope > .mdh"); if (!r) { const w = node.querySelector(":scope > .who"); r = document.createElement("div"); r.className = "mdh"; node.textContent = ""; if (w) node.appendChild(w); node.appendChild(r); node._blocks = []; } return r; }
-// The code of a fence that is still open (the reply is streaming it), when its language line is complete.
-function openFence(src) { const parts = src.split("```"); if (parts.length % 2) return null; const p = parts[parts.length - 1]; return /^[\w+.#-]*\n/.test(p) ? p : null; }
-const CODE_RECOLOUR_MS = 300;
-function mdRender(node, text) {
-  const root = mdRoot(node), prev = node._blocks || (node._blocks = []), srcs = mdBlocks(text);
-  for (let i = 0; i < srcs.length; i++) {
-    if (prev[i] && prev[i].src === srcs[i]) continue;
-    // A code block that streams grows by a few characters a frame: colouring all of it again every frame cost a
-    // tokenizer pass and a rebuild of every span (CPU audit). The new text is added as plain text and the block is
-    // coloured again at most every CODE_RECOLOUR_MS, and in full once its fence closes or the reply ends.
-    const pv = prev[i], add = pv && srcs[i].startsWith(pv.src) ? srcs[i].slice(pv.src.length) : null;
-    if (add && i === srcs.length - 1 && !add.includes("`") && Date.now() - (pv.hl || 0) < CODE_RECOLOUR_MS && openFence(pv.src) != null) {
-      const last = pv.nodes[pv.nodes.length - 1], code = last?.classList?.contains("codewrap") ? last.querySelector("pre > code") : null;
-      if (code) { code.appendChild(document.createTextNode(add)); pv.src = srcs[i]; continue; }
-    }
-    const t = document.createElement("template"); t.innerHTML = linkFiles(md(srcs[i]));
-    // The block keeps its elements while it grows: a paragraph, list or table already on screen is patched where it
-    // differs (shell.js morphNode), not thrown away and drawn again each frame, so a selection in it survives and the
-    // line being written does not flash (UX audit 0.0.18: 840 elements replaced while one long reply streamed).
-    const fresh = [...t.content.childNodes], old = prev[i]?.nodes || [], nodes = [];
-    let first = old.length ? old[0] : (prev[i + 1]?.nodes[0] || null); if (first && first.parentNode !== root) first = null;
-    let k = 0;
-    for (; k < fresh.length; k++) {
-      const o = old[k], n = fresh[k], live = o && o.parentNode === root;
-      if (live && o.nodeName === n.nodeName && (o.nodeType !== 1 || o.className === n.className)) { morphNode(o, n); nodes.push(o); continue; }
-      const at = nodes.length ? nodes[nodes.length - 1].nextSibling : (live ? o : first);
-      root.insertBefore(n, at); nodes.push(n); if (live) o.remove();
-    }
-    for (; k < old.length; k++) old[k].remove();
-    prev[i] = {src: srcs[i], nodes, hl: Date.now()};
-  }
-  while (prev.length > srcs.length) { for (const n of prev.pop().nodes) n.remove(); }
-  dedupeReplyImages(root);
-  return node;
-}
-function inline(s) {
-  return linkBare(s.replace(/`([^`\n]+)`/g, (m, c) => `<code${c.length <= 32 && !/\s/.test(c) ? ' class="nw"' : ""}>${c}</code>`).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
-    .split(/(<code\b[^>]*>[\s\S]*?<\/code>)/).map((seg, i) => i % 2 ? seg : seg.replace(MD_IMG_RX, (m, alt, a, b) => mdImg(alt, a || b) || m)).join("")   // not inside inline code
-    .replace(/\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>'));
-}
-// A Markdown image of a file in the chat's folder (a chart the agent saved) shows as the image, through the same
-// token-checked /raw route as the file cards under a reply. Remote images and paths outside the folder stay as text.
-// The text is HTML here: ![alt](<a name with spaces.png>), ![alt](a name with spaces.png) and ![alt](chart.png "title")
-// are pictures too, and an address written as file:///... or with %20 for a space is read as the file's path.
-const MD_IMG_RX = /!\[([^\]\n]*)\]\((?:&lt;([^\n]+?)&gt;|([^()\n]+?))(?:\s+&quot;[^\n]*?&quot;)?\)/g;
-function mdImg(alt, src) {
-  const root = typeof curRoot === "function" ? curRoot() : "";
-  let p = unesc(String(src).trim()).replace(/^file:\/\/(localhost)?(?=\/)/i, "");
-  if (/%[0-9a-f]{2}/i.test(p)) { try { p = decodeURIComponent(p); } catch (e) { /* not an encoded address: kept as written */ } }
-  p = p.replace(/\\/g, "/").replace(/^\/([A-Za-z]:\/)/, "$1").replace(/^\.\//, "");
-  if (!root || !IMG_EXT_RX.test(p)) return "";
-  const r = root.replace(/\\/g, "/").replace(/\/$/, "");
-  if (p.startsWith(r + "/") || (/^[A-Za-z]:\//.test(r) && p.toLowerCase().startsWith(r.toLowerCase() + "/"))) p = p.slice(r.length + 1);
-  if (/^[a-z][\w+.-]*:/i.test(p) || p.startsWith("/") || p.split("/").some(x => x === ".." || x.startsWith("."))) return "";
-  const url = rawImgSrc(root, p);
-  if (REPLY_IMG_BAD.has(url)) return `<span class="mdimgx">${alt || esc(p)}</span>`;     // not there: its name, not a broken icon
-  return `<img class="mdimg" alt="${alt}" data-p="${esc(p)}" loading="lazy" src="${esc(url)}">`;
-}
-// One picture once in a reply: ![chart](chart.png) and the bare path of the same file each drew it (the chart twice).
-// The Markdown picture stays; a repeat keeps only its file button.
-function dedupeReplyImages(root) {
-  const seen = new Set([...root.querySelectorAll("img.mdimg")].map(i => i.dataset.p));
-  for (const b of root.querySelectorAll(".rimgb")) { const k = b.dataset.open; b.hidden = seen.has(k); seen.add(k); }
-}
-// Plain http(s) addresses in a reply become links (only those two schemes), outside code and existing links.
-function linkBare(html) {
-  return html.split(/(<a\b[^>]*>[\s\S]*?<\/a>|<code\b[^>]*>[\s\S]*?<\/code>|<[^>]+>)/).map((part, i) => i % 2 ? part : part.replace(/\bhttps?:\/\/[^\s<]+/g, u => {
-    const m = /^(.*?)((?:[.,;:!?)\]]|&gt;|&quot;|&#39;)*)$/.exec(u), url = m[1];
-    if (url.length < 11) return u;
-    return `<a href="${url}" target="_blank" rel="noopener">${url}</a>${m[2]}`;
-  })).join("");
-}
-// Base64 of a string's UTF-8 bytes (decoded by unb64 in chat.js). A lone surrogate (half of an emoji cut by the model,
-// or typed in maths) is not valid UTF-16: encodeURIComponent threw URIError on it and the live reply stopped drawing.
-// It becomes U+FFFD instead.
-function b64utf8(t) {
-  let s = String(t || "").trim();
-  s = typeof s.toWellFormed === "function" ? s.toWellFormed() : s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
-  const u = new TextEncoder().encode(s); let bin = "";
-  for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-/* Code blocks in replies: coloured with the editor's tokenizer (editor.js), with a Copy button. */
-const CODE_EXT = {python: "py", py: "py", javascript: "js", js: "js", jsx: "js", typescript: "ts", ts: "ts", tsx: "ts", json: "json",
-  bash: "sh", sh: "sh", shell: "sh", zsh: "sh", console: "sh", powershell: "ps1", ps1: "ps1", sql: "sql", html: "html", xml: "xml",
-  svg: "svg", css: "css", scss: "css", yaml: "yaml", yml: "yaml", toml: "toml", ini: "ini", go: "go", golang: "go", rust: "rs", rs: "rs",
-  ruby: "rb", rb: "rb", php: "php", java: "java", kotlin: "kt", kt: "kt", swift: "swift", c: "c", h: "c", cpp: "cpp", "c++": "cpp",
-  cs: "cs", csharp: "cs", "c#": "cs", markdown: "md", md: "md", vue: "vue", dockerfile: "dockerfile", makefile: "makefile"};
-const CODE_LABEL = {py: "python", js: "javascript", ts: "typescript", sh: "shell", rs: "rust", rb: "ruby", md: "markdown"};
-function codeHTML(text, lang) {
-  const ext = CODE_EXT[lang];
-  if (!ext || typeof edTokens !== "function" || typeof edLangOf !== "function" || text.length > 60000) return esc(text);
-  try {
-    const L = edLangOf(ext === "dockerfile" || ext === "makefile" ? ext : "x." + ext);
-    return edTokens(text, L).map(([c, s]) => c ? `<span class="tk-${c}">${esc(s)}</span>` : esc(s)).join("");
-  } catch (e) { return esc(text); }
-}
-document.addEventListener("click", e => {
-  const b = e.target.closest?.("[data-copycode]"); if (!b) return;
-  const code = b.closest(".codewrap")?.querySelector("pre code")?.textContent || "";
-  navigator.clipboard.writeText(code).then(() => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); }, () => toast("Could not copy."));
-});
 document.addEventListener("click", async e => {              // Take back: a message sent while the agent worked
   const b = e.target.closest?.("[data-takeback]"); if (!b || !S.cur) return;
   b.disabled = true;
@@ -2350,36 +2229,6 @@ document.addEventListener("click", async e => {              // Take back: a mes
     clearTimeout(S.cur.pollT); poll();
   } catch (err) { toast(err.message); b.disabled = false; }
 });
-function md(src) {
-  const parts = String(src || "").split(/```/);
-  return parts.map((p, i) => {
-    if (i % 2) {
-      const lang = (/^([\w+.#-]*)\n/.exec(p) || [, ""])[1].toLowerCase(), body = p.replace(/^[\w+.#-]*\n/, ""), pre = `<pre><code>${codeHTML(body, lang)}</code></pre>`;
-      if (lang === "mermaid" && i < parts.length - 1) { const src = p.replace(/^[\w+.#-]*\n/, ""); return `<div class="mermaid-box" data-mermaid="${esc(src)}"><pre><code>${esc(src)}</code></pre></div>`; }
-      const closed = i < parts.length - 1;          // a closed fence only: not while it streams
-      const prev = (lang === "html" || lang === "svg") && closed ? `<button class="pvbtn" type="button" data-pvcode="${lang}" title="Preview this ${lang.toUpperCase()}">Preview</button>` : "";
-      return `<div class="codewrap"><div class="codehd"><span>${esc(CODE_LABEL[lang] || lang || "text")}</span><span class="codeacts">${prev}<button class="pvbtn" type="button" data-copycode="1" title="Copy this code" aria-label="Copy this code">Copy</button></span></div>${pre}</div>`;
-    }
-    const b64 = b64utf8;
-    p = p.replace(/(^|\n)([ \t]*)\$\$([\s\S]+?)\$\$/g, (_, pre, sp, t) => `${pre}${sp}\u0001M${b64(t)}\u0002`).replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => `\u0001M${b64(t)}\u0002`)
-      .replace(/\\\(([^\n]+?)\\\)/g, (_, t) => `\u0001m${b64(t)}\u0002`);
-    const lines = esc(p).split("\n"); let out = "", list = null, para = [], table = [];
-    const flushP = () => { if (para.length) { out += `<p>${inline(para.join("<br>"))}</p>`; para = []; } };
-    const flushL = () => { if (list) { out += `<${list.t}${list.t === "ol" && list.start > 1 ? ` start="${list.start}"` : ""}>${list.items.map(x => `<li>${inline(x)}</li>`).join("")}</${list.t}>`; list = null; } };
-    const flushT = () => { if (table.length) { const rows = table.filter(r => !/^\s*\|?\s*:?-{2,}/.test(r)).map(r => r.replace(/^\s*\||\|\s*$/g, "").split("|").map(c => c.trim())); out += `<div class="tblw"><table>${rows.map((r, ri) => `<tr>${r.map(c => ri ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`).join("")}</tr>`).join("")}</table></div>`; table = []; } };
-    for (const ln of lines) {
-      let m;
-      if (/^\s*\|.*\|\s*$/.test(ln)) { flushP(); flushL(); table.push(ln); continue; } else flushT();
-      if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { flushP(); flushL(); out += `<h3>${inline(m[2])}</h3>`; }
-      else if ((m = /^\s*[-*]\s+(.*)$/.exec(ln))) { flushP(); if (!list || list.t !== "ul") { flushL(); list = {t: "ul", items: []}; } list.items.push(m[1]); }
-      else if ((m = /^\s*(\d+)[.)]\s+(.*)$/.exec(ln))) { flushP(); if (!list || list.t !== "ol") { flushL(); list = {t: "ol", items: [], start: +m[1]}; } list.items.push(m[2]); }
-      else if ((m = /^&gt;\s?(.*)$/.exec(ln))) { flushP(); flushL(); out += `<blockquote>${inline(m[1])}</blockquote>`; }
-      else if (!ln.trim()) { flushP(); flushL(); }
-      else { flushL(); para.push(ln); }
-    }
-    flushP(); flushL(); flushT(); return out;
-  }).join("").replace(/\u0001([Mm])([A-Za-z0-9+\/=]+)\u0002/g, (_, k, b) => `<span class="mathsrc" data-display="${k === "M" ? 1 : 0}" data-tex="${b}"></span>`);
-}
 function diffLines(d) { return String(d || "").split("\n").map(l => { const c = l.startsWith("+++") || l.startsWith("---") ? "d-hunk" : l.startsWith("+") ? "d-add" : l.startsWith("-") ? "d-del" : l.startsWith("@@") ? "d-hunk" : ""; return c ? `<span class="${c}">${esc(l)}</span>` : esc(l); }).join("\n"); }
 
 /* ---------- events ---------- */
@@ -2400,10 +2249,11 @@ Object.assign(TOOL_RUN, {exec_command: "Running a command", shell: "Running a co
 Object.assign(TOOL_LABEL, {exec_command: "Ran a command", shell: "Ran a command", terminal: "Ran a command", apply_patch: "Edited files", write: "Wrote", read: "Read", write_stdin: "Answered a command", view_image: "Looked at an image"});
 Object.assign(TOOL_BASE, {exec_command: "Run a command", shell: "Run a command", terminal: "Run a command", apply_patch: "Edit files"});
 for (const [t, k] of [[TOOL_RUN, "step.tool_find"], [TOOL_LABEL, "step.tool_found"], [TOOL_BASE, "step.tool_find"]]) t.mcp_find_tools = T(k);   // agent/toolset.py
+if (MP_LANG !== "en") for (const m of [TOOL_RUN, TOOL_BASE, TOOL_DONE, TOOL_LABEL]) for (const k in m) m[k] = WK(m[k]);
 // A tool no table above knows is not named by its internal name ("Using ui smoke"): a connector's tool is "a connector",
 // and the name stays in the step's tooltip.
 function plainTool(nm, mcp, st) {
-  if (mcp) return st === "done" ? "Used a connector" : st === "base" ? "Connector step" : "Using a connector";
+  if (mcp) return WK(st === "done" ? "Used a connector" : st === "base" ? "Connector step" : "Using a connector");
   return String(nm || "").replace(/_/g, " ");
 }
 // What a command step shows in its header: its first line, short. The whole script goes in the body under it.
@@ -2442,7 +2292,7 @@ function markRetried(d) {
   for (const o of $$(".tool", g)) {
     if (o === d) break;
     const st = $(".st.bad", o);
-    if (st && key(o) === k) { st.className = "st"; st.textContent = "retried"; o.classList.add("retried"); }
+    if (st && key(o) === k) { st.className = "st"; st.textContent = T("work.retried"); o.classList.add("retried"); }
   }
 }
 // A failed step is a problem only when the turn ended with it, or when the reply says so. A find that found nothing, or a
@@ -2653,7 +2503,7 @@ function evUser(ev, cur, add) {
   if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); return; }
   if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); return; }
   cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = cur.draft = null;   // "Starting the office tools..." was the wait before this message
-  closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
+  closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.named = null; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
   { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
 }
 function evTextDelta(ev, cur, add) {
@@ -2791,7 +2641,7 @@ function applyEvRaw(ev) {
       const pl = chatMode() && ev.plain ? ev.plain : null;      // Chat mode: the server's plain title; the raw command stays in the details
       const label = pl ? pl.run : TOOL_RUN[name] || TOOL_LABEL[name] || plainTool(name, ev.mcp, "run");
       const d = document.createElement("details"); d.className = "tool"; d.id = "tool-" + ev.id; d.dataset.name = name; if (ev.mcp) d.dataset.mcp = "1";
-      if (pl) { d.dataset.pdone = pl.done; d.dataset.pbase = pl.base; d.dataset.prun = pl.run; }
+      if (pl) { d.dataset.pdone = WK(pl.done); d.dataset.pbase = WK(pl.base); d.dataset.prun = WK(pl.run); }
       const st0 = pl ? {title: "", full: pl.done === "Used a connector" ? "" : stepSummary(name, ev).trim()} : stepTitle(stepSummary(name, ev));     // a long script is a short title; the whole script is in the body
       d.innerHTML = `<summary><span class="ic">${TOOL_ICON(name)}</span><span class="tn"${ev.mcp ? ` title="${esc(name.replace(/_/g, " "))}"` : ""}>${esc(label)}</span><span class="ts">${esc(st0.title)}</span><span class="st run"></span></summary>${st0.full ? `<pre class="script">${esc(st0.full)}</pre>` : ""}${ev.diff ? `<pre>${diffLines(ev.diff)}</pre>` : ""}`;
       $(".rows", g).appendChild(d); cur.tools[ev.id] = d; bumpGroup(g);
@@ -2847,7 +2697,7 @@ function applyEvRaw(ev) {
       const [plain, more] = String(ev.detail || "").split("\n\nDetails:\n");
       const body = more !== undefined ? `${plain ? `<ul class="apsum">${plain.split("\n").filter(Boolean).map(l => `<li>${esc(apLine(l))}</li>`).join("")}</ul>` : ""}<details class="apdet"><summary>${T("file.details")}</summary><pre>${esc(more)}</pre></details>`
         : chatMode() && ev.kind === "bash" && (ev.sum || ev.file) && ev.detail ? plainApproval(plainHead ? {...ev, title: plainHead} : ev, fname)
-        : ev.detail ? (ev.kind === "doc" ? `<div class="docprev">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.kind === "mcp" && /^Name: /.test(ev.detail) ? ev.detail.split("\n").map(apLine).join("\n") : ev.detail)}</pre>`) : "";
+        : ev.detail ? (ev.kind === "doc" ? `<div class="docprev md">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.kind === "mcp" && /^Name: /.test(ev.detail) ? ev.detail.split("\n").map(apLine).join("\n") : ev.detail)}</pre>`) : "";
       const d = add(`<b>${esc(apTitle(plainHead || title))}</b>${body}<p class="apwhy">${esc(T("approval.why", {folder: fname, allow: named(/^allow/, T("approval.allow_once")), deny: named(/^reject/, T("approval.deny"))}))}</p><div class="acts">${opts}</div>`, "appr");
       if (g0) { $(".rows", g0).appendChild(d); cur.group = g0; bumpGroup(g0); g0.open = true; }   // the Allow buttons must stay visible
       d.id = "appr-" + ev.id; if (typeof ev.i === "number") d.dataset.i = ev.i;
@@ -2868,7 +2718,7 @@ function applyEvRaw(ev) {
         if (rest && cur.thought && inCol(cur.thought)) { const tdr = $("div", cur.thought); tdr.textContent += rest; }
         break; }
       if (ev.delta) { cur.thoughtLive = true; cur.thoughtSeen = (cur.thoughtSeen || "") + ev.text; }
-      if (!cur.thought || !inCol(cur.thought)) { closeGroup(); cur.thought = add(`<details ${S.steps ? "open" : ""}><summary>Thinking</summary><div></div></details>`, "think"); }
+      if (!cur.thought || !inCol(cur.thought)) { closeGroup(); cur.thought = add(`<details ${S.steps ? "open" : ""}><summary>${T("chat.reasoning")}</summary><div></div></details>`, "think"); }
       // Appended, not rewritten, and scrolled once per frame (frame()): reading scrollHeight here forced a layout of the
       // whole chat for every streamed piece of reasoning.
       const td = $("div", cur.thought), tn = td.lastChild;
@@ -2896,7 +2746,7 @@ function applyEvRaw(ev) {
     case "goal_check": { closeGroup(); window.goalCheckLine010?.(ev, add); break; }   // one line per goal check; the card has the detail
     case "goal_rubric": break;                           // the card shows the rubric for edits
     case "receipt": { closeGroup(); const t = String(ev.text || ""), first = t.split("\n").map(x => x.replace(/^[#*\s-]+|[*]+/g, "").trim()).find(Boolean) || "Reviewed";
-      add(`<details><summary>${ICON.check2}<span>${esc(clip(first.replace(/:$/, ""), 80))}</span></summary><div class="rcbody">${md(t)}</div></details>`, "note receipt"); sessionSoon(); break; }   // details: here when opened, and in the Session panel
+      add(`<details><summary>${ICON.check2}<span>${esc(clip(first.replace(/:$/, ""), 80))}</span></summary><div class="rcbody md">${md(t)}</div></details>`, "note receipt"); sessionSoon(); break; }   // details: here when opened, and in the Session panel
     case "status": {
       if (ev.text === "Thinking\u2026") { cur.activity = "Thinking"; cur.activityTool = ""; break; }   // each call of a thinking model: the working line says it, a line per call split the steps
       if (ev.goal) break;                                // goal set, frozen, paused, resuming: the goal card says it (the terminal prints them)
@@ -2935,6 +2785,8 @@ function applyEvRaw(ev) {
         else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? DOWN_ACTS : ""}`, ev.down ? "note retry" : "note"); if (ev.down) cur.retried = true; bindDownActs(cur, cur.downEl); }
         cur.down = !!ev.down; if (!ev.down) cur.downEl = null;
         break; }
+      if (/^Waiting: the model is busy with other requests/.test(ev.text || "")) break;      // the "gate" event says it, and takes it away when the wait is over
+      if (/^Kept only the files you asked for/.test(ev.text || "")) break;      // its own scratch files put away: housekeeping, not news (it stays in the record)
       if (ev.look) cur.activity = String(ev.text || "").replace(/\.+$/, "");   // the footer names the wait (agent/look.py)
       if (ev.look && ev.persona && cur.lookEl && inCol(cur.lookEl)) { cur.lookEl.textContent = ev.text; break; }   // the same note says who is checking it
       // A model call that is being tried again is one line, updated in place at each attempt (it stacked a new line per
@@ -2947,9 +2799,9 @@ function applyEvRaw(ev) {
       { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
         if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retried = true; cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
-      if (cur.gateEl && !inCol(cur.gateEl)) cur.gateEl = null;
+      if (cur.gateEl && !inCol(cur.gateEl)) { cur.gateEl.remove(); cur.gateEl = null; }
       if (ev.state === "waiting") {
-        const t = ev.reason ? `Waiting: ${ev.reason}. Yours starts as soon as there is room.` : "Waiting: the model is busy with other requests right now. Yours starts as soon as there is room.";
+        const t = ev.reason ? T("wait.gate_reason", {reason: ev.reason}) : T("wait.gate");
         if (cur.gateEl) cur.gateEl.innerHTML = esc(t); else cur.gateEl = add(esc(t), "note gate");
       } else if (cur.gateEl) { cur.gateEl.remove(); cur.gateEl = null; }
       break; }
@@ -2961,7 +2813,7 @@ function applyEvRaw(ev) {
       const n = add(esc(errWords(errSay)) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">${T("chat.try_again")}</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">${T("chat.open_settings")}</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => t && toast(t, bad ? 8000 : 4000), n); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": evInterrupted(ev, cur, add); break;
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
-      for (const f of ev.files || []) { if (f.inside) { if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
+      for (const f of ev.files || []) { if (f.inside) { (cur.sent ||= new Set()).add(String(f.path).replace(/\\/g, "/")); if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.named) (cur.named ||= new Set()).add(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];
       const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => String(n).split(/[\\/]/).pop()).filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n)).map(n => `${n} (it does not exist)`)];   // the app's own saved tool results are never a file to deliver
       if (bad.length) add(esc(`I could not find a usable file for: ${bad.join(", ")}. Treat ${bad.length === 1 ? "it" : "them"} as not made, and ask me to make ${bad.length === 1 ? "it" : "them"} again.`), "note warn");
@@ -2974,19 +2826,19 @@ function applyEvRaw(ev) {
       // files the turn saved and then deleted (a preview PDF): no card, no entry in the outputs list (Daniel, 0.0.18)
       if (ev.gone && ev.gone.length) { const g = new Set(ev.gone); ev.gone.forEach(p => (cur.gone ||= new Set()).add(p)); cur.tpaths = (cur.tpaths || []).filter(p => !g.has(p)); if (cur.lastFoot) safe(() => pvTurnCards(cur, cur.lastFoot, t ? t.n : 0)); }
       // the count is of the user's files: an engine's build and check files (qa.json, slides.json...) are not counted
-      const nf = t && t.changed ? (t.changed.filter(c => !pvBuildFile(c.path)).length || t.changed.length) : 0;
+      const nf = t && t.changed ? (t.changed.filter(c => !pvBuildFile(c.path) && !pvScratch(cur, c.path)).length || (t.changed.some(c => !pvScratch(cur, c.path)) ? t.changed.length : 0)) : 0;
       if (t && cur.lastFoot && nf && !$("[data-diff]", cur.lastFoot)) { cur.lastFoot.dataset.turn = t.n; safe(() => pvTurnCards(cur, cur.lastFoot, t.n)); cur.lastFoot.insertAdjacentHTML("beforeend", `<button data-diff="${t.n}">${ICON.diff} ${T(nf === 1 ? "chat.file_changed" : "chat.files_changed", {n: nf})}</button><button data-undo="${t.n}">${ICON.undo} ${T("chat.undo")}</button>`); bindFoot(cur.lastFoot); }
       if (t && t.changed && typeof pvRefresh === "function") safe(() => pvRefresh(curRoot(), t.changed.map(c => c.path)));   // an open preview of a changed file
       break; }
     case "steps_retried": {                              // the server found failed steps that a later step redid: not problems
       for (const id of ev.ids || []) {
         const d = cur.tools?.[id] || document.getElementById("tool-" + id); if (!d) continue;
-        const st = $(".st.bad", d); if (st) { st.className = "st"; st.textContent = "retried"; d.classList.add("retried"); }
+        const st = $(".st.bad", d); if (st) { st.className = "st"; st.textContent = T("work.retried"); d.classList.add("retried"); }
       }
       $$(".work", col).forEach(g => bumpGroup(g));
       break; }
     case "steps_failed": { stepsFailed(cur, ev); break; }
-    case "turn_end": evTurnEnd(ev, cur, add); break;
+    case "turn_end": evTurnEnd(ev, cur, add); setTimeout(pvFreshThumbs, 2500); break;
   }
 }
 /* ---------- ask_user: questions with options ---------- */
@@ -3384,7 +3236,7 @@ function togglePanel(name, force, auto) {
    an overlay, and at 760 px and under the sidebar is one: they have no handle there. */
 const PANE_CHAT_MIN = 420, PANE_SIDE = [200, 480], PANE_RIGHT_MIN = 320, PANE_SIDE_DEFAULT = 288;
 const PANE = {drag: null};     // {key, w}: the width under the pointer while a drag runs; every layout uses it until the drop
-const PANE_LABEL = {sw: "Resize the sidebar", pw: "Resize the side panel", pvw: "Resize the preview"};
+const PANE_LABEL = {get sw() { return T("shell.resize_side"); }, get pw() { return T("shell.resize_panel"); }, get pvw() { return T("shell.resize_preview"); }};
 function paneRightKey() { return typeof PVX !== "undefined" && PVX.open ? "pvw" : (S.panel ? "pw" : null); }
 // The widths before anyone drags (the 0.0.20 rule: what the window leaves after the sidebar and a 688px chat). s0 is the
 // sidebar as that rule sees it, 288 or 0, never a dragged width: dragging the sidebar does not move the right pane.
@@ -3459,7 +3311,7 @@ function paneHandle(id, isSide) {
   Object.assign(h, {id, className: "pane-rz", tabIndex: 0, hidden: true});
   h.setAttribute("role", "separator"); h.setAttribute("aria-orientation", "vertical");
   h.setAttribute("aria-label", isSide ? PANE_LABEL.sw : PANE_LABEL.pw); h.setAttribute("aria-controls", isSide ? "side" : "panel");
-  h.title = "Drag to resize. Double-click for the default width.";
+  h.title = T("shell.drag_width");
   const keyOf = () => isSide ? "sw" : paneRightKey();
   const widthOf = z => isSide ? z.s : z.p;
   h.addEventListener("pointerdown", e => {

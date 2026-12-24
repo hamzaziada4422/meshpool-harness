@@ -32,7 +32,7 @@ import sys
 import time
 from pathlib import Path
 
-READ_WAIT_S = 120.0               # the reader of a finished file may take this long; later the turn ends without it
+READ_WAIT_S = 45.0                # the reader of a finished file may take this long; later the turn ends without it
 PER_FILE = 8                       # failures listed per file in one fix message (the rest are counted)
 OFFICE = (".pptx", ".xlsx", ".xlsm", ".docx")
 TOOL = {".pptx": "check_deck", ".xlsx": "check_workbook", ".xlsm": "check_workbook", ".docx": "check_document"}
@@ -418,6 +418,7 @@ class Gate:
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
         self.read = read
+        self.remarks: dict = {}  # file -> what the one reader found wrong with it, for a repair that is put back
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
         self.own = own           # the chat's checkpoints.own_write: a version put back is this turn's work, for Undo
         from meshpool_harness.filereply import language
@@ -491,6 +492,7 @@ class Gate:
                                   [f"[{x['rule']}] {x['message']}" for x in f["fails"]])
                 bad = [p for p in (v or {}).get("problems") or [] if p["severity"] in ("blocker", "major")]
                 if bad:
+                    self.remarks[f["file"]] = bad[0]
                     lines.append(f"[meshpool] This is what is wrong with {f['file']} for {r.who}. Fix it in the file and save "
                                  "it under the same name. Change nothing else. If a point is mistaken, leave that part as it "
                                  "is. Then answer as you would have.")
@@ -532,6 +534,10 @@ class Gate:
                 self.rounds += 1
                 return msg
         self.done = True
+        for f in self.report["files"]:                  # the repair the reader asked for did not help: its point still stands
+            p = self.remarks.get(f["file"])
+            if p and str(self.root / f["file"]) in self.report.get("kept", ()):
+                f["fails"].append(dict(_fail("md:review", (f"{p['where']}: " if p["where"] else "") + p["what"]), issue=p["what"]))
         self.note = answer_note(self.report, self.lang)
         to_footer(self.report)
         if self.session_dir:

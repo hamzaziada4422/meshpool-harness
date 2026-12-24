@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 
 from engines.forge.common import a_check
+from engines.forge.meaning import unmarked
 
 _SKIP_KINDS = {"waterfall", "marimekko", "mekko", "range", "scatter", "bubble", "pct_stacked_column",
                "pct_stacked_bar", "tornado", "football_field", "combo", "stats"}
@@ -106,8 +107,10 @@ def title_issues(title: str, chart: dict) -> list[str]:
     unit = str(chart.get("unit") or "")
     if "%" in unit and str(chart.get("kind") or "") not in ("pie", "doughnut"):
         return []                                     # rates and shares per category do not add up to a whole
-    cats = [str(c) for c in chart.get("categories") or []]
-    names = [str(s.get("name") or "") for s in chart.get("series") or [] if isinstance(s, dict)] + \
+    chart = dict(chart, categories=[unmarked(c) for c in chart.get("categories") or []],     # "● Green" in a built deck is Green
+                 series=[dict(s, name=unmarked(s.get("name") or "")) for s in chart.get("series") or [] if isinstance(s, dict)])
+    cats = chart["categories"]
+    names = [s["name"] for s in chart["series"]] + \
         [c for c in cats if not _PERIOD.match(c)]          # a period is when, not who
     out = []
     for clause in _clauses(re.sub(r"\*\*|\^\w+", "", str(title or ""))):
@@ -161,8 +164,8 @@ def _deck_chart(gf) -> dict | None:
     try:
         ch = gf.chart
         plot = ch.plots[0]
-        cats = [str(c) for c in plot.categories]
-        series = [{"name": str(s.name), "values": list(s.values)} for p in ch.plots for s in p.series]
+        cats = [unmarked(c) for c in plot.categories]
+        series = [{"name": unmarked(s.name), "values": list(s.values)} for p in ch.plots for s in p.series]
     except Exception:  # noqa: BLE001
         return None
     xml = ch.part.blob.decode("utf-8", "replace") if hasattr(ch, "part") else ""

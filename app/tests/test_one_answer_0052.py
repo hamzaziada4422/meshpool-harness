@@ -94,10 +94,10 @@ def test_a_replaced_answer_comes_back_when_no_other_one_follows(page, after):  #
 
 
 def test_the_corrected_answer_takes_the_place_of_its_words(page):  # noqa: F811
-    full = "The deck is ready.\n\nOffice checks: a.pptx still fails 1 of meshpool's checks."
+    full = "The deck is ready.\n\nOne thing to look at in a.pptx: Slide 1."
     got = _both(page, [ASK, _reply("The deck is ready. I will also do more."), {"type": "reply_trim", "text": full}, END])
     assert got == ["msg-user: Now tell me about lakes",
-                   "msg-ai: The deck is ready.Office checks: a.pptx still fails 1 of meshpool's checks."]
+                   "msg-ai: The deck is ready. One thing to look at in a.pptx: Slide 1."]
     assert page.evaluate("[S.cur.lastText, S.cur.log.filter(e => e.type === 'assistant').map(e => e.text)]") == [full, [full]]
 
 

@@ -66,18 +66,24 @@ def _fill(el, val):
     return sp
 
 
-def test_open_panels_drop_the_grey_fill_but_keep_small_marks(monkeypatch):
+def test_open_panels_drop_the_sheet_behind_several_parts_and_keep_each_parts_own_fill(monkeypatch):
+    """Every pale fill used to go, the segments of a wheel and the bands of a funnel too (0.0.53): a cycle was drawn with
+    one of its six wedges. Only a sheet laid under several parts is open now, as on the engine's own pages."""
     monkeypatch.delenv("MH_PANEL_BOXES", raising=False)
     prs = Presentation()
     sl = prs.slides.add_slide(prs.slide_layouts[6])
-    panel = sl.shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(3))
-    panel.text_frame.text = "A panel with words"
-    dot = sl.shapes.add_shape(9, Inches(6), Inches(1), Inches(0.3), Inches(0.3))
-    for shp in (panel, dot):
+    sheet = sl.shapes.add_shape(1, Inches(0.5), Inches(0.5), Inches(9), Inches(4))
+    words = [sl.shapes.add_textbox(Inches(1 + 2.5 * i), Inches(1), Inches(2), Inches(1)) for i in range(3)]
+    for w in words:
+        w.text_frame.text = "A part with words"
+    segment = sl.shapes.add_shape(1, Inches(1), Inches(5), Inches(3), Inches(2))
+    dot = sl.shapes.add_shape(9, Inches(6), Inches(5), Inches(0.3), Inches(0.3))
+    for shp in (sheet, segment, dot, words[0]):
         _fill(shp._element, "bg2")
-    CP._open_panels([(None, panel._element), (None, dot._element)])
-    assert panel._element.spPr.find(f"{A}noFill") is not None
-    assert dot._element.spPr.find(f"{A}solidFill") is not None
+    CP._open_panels([(None, x._element) for x in (sheet, segment, dot, *words)])
+    assert sheet._element.spPr.find(f"{A}noFill") is not None
+    for kept in (segment, dot, words[0]):
+        assert kept._element.spPr.find(f"{A}solidFill") is not None
 
 
 def test_panel_boxes_setting_keeps_the_fill(monkeypatch):

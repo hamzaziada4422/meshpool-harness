@@ -194,7 +194,7 @@ def test_the_native_agent_turn_ends_quietly_when_the_file_passes(tmp_path, monke
     a._post = fake
     a.emit = lambda e: None
     final = a.send("Write a short report as report.docx")
-    assert "Office checks" not in final
+    assert "to look at in" not in final
     assert not any(str(m.get("content", "")).startswith("[meshpool] Before you finish") for m in a.messages)
 
 

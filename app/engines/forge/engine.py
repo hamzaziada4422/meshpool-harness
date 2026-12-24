@@ -58,7 +58,7 @@ def _brief(task: str, workdir: str, files: list[str] | None) -> str:
     for f in _inputs(workdir, files):
         p = Path(f)
         try:
-            if p.suffix.lower() in (".md", ".txt", ".csv"):
+            if p.suffix.lower() in (".md", ".txt"):          # a CSV goes to the reader: "580,690,13900" was read as 580,690
                 text = p.read_text(errors="replace")
             else:
                 from meshpool_harness import docread
@@ -793,7 +793,8 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     added = next((a for a in (added_run(d, j) for j in jobs_dirs for d in (user_deck, src)) if a is not None), None)
     if added is not None:                           # slides add_slides put into this deck: revised in their place
         which_deck = _asked_slides(task, slides_given, added[1]["slides"], int(added[1].get("total") or 0))
-        if which_deck and set(which_deck) <= set(added[1]["slides"]):
+        from engines.forge import lighten as _LT
+        if which_deck and set(which_deck) <= set(added[1]["slides"]) and not (added[1].get("redrawn") and _LT.asked(task)):
             return _revise_added(task, user_deck if user_deck.is_file() else src, added[0], added[1], which_deck,
                                  workdir=workdir, task_id=task_id, client=client, model=model, density=density,
                                  root=root)
@@ -1084,6 +1085,9 @@ def redraw_slides(task: str, deck, given: str = "", *, workdir: str, task_id: st
     if model:
         os.environ.setdefault("FORGE_MODEL", model)
     _learn_comment(task, client, model, str(deck))
+    from engines.forge import lighten as _LT
+    if client is not None and _LT.asked(task):
+        return _lighter(task, deck, prs, which, client=client, task_id=task_id, model=model, root=root)
     k = len(which)
     asks = slide_asks(task, which)
     guide = (f"Draw {k} slide{'s' if k != 1 else ''} of {deck.name} again, one new slide for each slide below, in that "
@@ -1143,6 +1147,40 @@ def redraw_slides(task: str, deck, given: str = "", *, workdir: str, task_id: st
                        + (f" {slides_phrase(missed).capitalize()} did not get a new version, so ask for "
                           f"{'it' if len(missed) == 1 else 'them'} again." if missed else "")
                        + lost + figures_sentence(res))}
+
+
+def _lighter(task: str, deck: Path, prs, which: list[int], *, client, task_id: str, model: str | None, root) -> dict:
+    """Less on the slides named, on the slides themselves (lighten.py): nothing is drawn again and nothing is added."""
+    from engines.forge import lighten as LT
+    from engines.forge.units import now_of
+    said = " ".join(x for x in now_of(task, brief=True) if x)
+    done = {n: LT.lighten(prs, n, said, client, model or os.environ.get("FORGE_MODEL") or "", f"{task_id}-lighter") for n in which}
+    changed = [n for n, d in done.items() if d["removed"] or d["shortened"]]
+    if not changed:
+        return {"ok": True, "artifacts": [], "evidence": [], "turns": len(which), "reason": "done",
+                "answer": f"Nothing on {slides_phrase(which)} of {deck.name} can come off without losing its message, so the deck is "
+                          "unchanged. Tell the user, and ask which part feels like too much."}
+    out, why = deck_target(deck, task, root)
+    part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
+    try:
+        prs.save(str(part))
+        asked, out = out, put_deck(part, out)
+    finally:
+        if part.exists():
+            part.unlink()
+    what = []
+    for n in changed:
+        d = done[n]
+        bits = ([f"took off {', '.join(d['removed'][:6])}"] if d["removed"] else []) + (
+            [f"shortened {d['shortened']} line{'s' if d['shortened'] != 1 else ''}"] if d["shortened"] else [])
+        b, a = d["words"]
+        what.append(f"slide {n}: {' and '.join(bits)}" + (f" ({b} words, now {a})" if a < b else ""))
+    saved = (f"saved in place as {out.name} (Undo puts the earlier version back)" if why == "in_place" and out == asked
+             else f"saved as {out.name}; {deck.name} is unchanged" + beside_note(asked, out))
+    return {"ok": True, "artifacts": [str(out)], "evidence": [], "turns": len(which), "reason": "done",
+            "answer": f"Made {slides_phrase(changed)} lighter by taking things off, nothing added: {'; '.join(what)}. Any words that came "
+                      f"off are in the speaker notes. Every other slide is untouched. The deck was {saved}. This is what was asked: tell the "
+                      "user what came off, and change nothing more."}
 
 
 def _whole_deck_run(deck, jobs) -> Path | None:

@@ -137,6 +137,9 @@ _OUT_FILE = re.compile(r"\b(?:make|create|build|write|produce|generate|prepare|d
 
 _DECK_OUT = re.compile(r"\b(?:make|create|build|write|produce|generate|prepare|draft|output|save(?:\s+it)?\s+as|named|called)"
                        r"\s+(?:a\s+|an\s+|the\s+|me\s+|new\s+)?[\"'`]?[\w][\w.()-]*\.pptx?\b", re.I)
+# a deck that does not exist yet, in the user's words ("a 6 slide deck", "a new presentation", "\u0639\u0631\u0636 \u0645\u0646 3 \u0634\u0631\u0627\u0626\u062d")
+_DECK_NEW = re.compile(r"\b(?:a|an|new|another)\s+(?:[\w&-]+\s+){0,4}?(?:decks?|presentations?|slideshows?|power ?points?|pptx?)\b"
+                       r"|\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve)[- ]slides?\b|\u0639\u0631\u0636", re.I)
 _DECK_ASK = re.compile(r"\b(?:decks?|presentations?|slides?|slideshows?|power ?points?|pptx|ppts?)\b", re.I)
 
 
@@ -542,7 +545,8 @@ def deck_followup(text: str, deck) -> bool:
 
 
 # A command that draws a picture with code (PIL, matplotlib, cairo, an HTML-to-image tool) and saves it.
-PICTURE_DRAW = re.compile(r"\bImageDraw\b|\bfrom PIL\b|\bimport PIL\b|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
+# opening a picture to read its size draws nothing (24 December 2026: refused three times in one turn)
+PICTURE_DRAW = re.compile(r"\bImageDraw\b|\.new\(\s*['\"](?:RGBA?|L|P|CMYK)['\"]|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
                           r"\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
 PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
 

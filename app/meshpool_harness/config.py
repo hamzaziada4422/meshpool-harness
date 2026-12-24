@@ -35,16 +35,17 @@ MODE_INFO = {
     "skip": ("Skip permissions", "Dangerous. Never asks before commands, edits, installs, the internet or paths "
                                  "outside the folder. Asks once only before real destruction: deleting a database, "
                                  "rm -rf outside the folder, force pushes to shared branches, losing uncommitted work, "
-                                 "formatting a disk or deleting cloud resources."),
-    "bypass": ("Bypass permissions", "Extremely dangerous. Never asks anything, not even before real destruction: "
+                                 "formatting a disk or deleting cloud resources, and before a file or something private "
+                                 "it read goes to another computer."),
+    "bypass": ("Bypass permissions", "Extremely dangerous. Never asks permission, not even before real destruction: "
                                      "deleting a database, rm -rf anywhere, force pushes, losing uncommitted work, "
                                      "formatting a disk or deleting cloud resources all run without a question. Only "
                                      "your own never-allow rules still stop it."),
 }
 # The short warning the chat's mode picker shows under "Skip permissions" (ui/app.js MODES has the same words).
-SKIP_WARNING = "Dangerous: never asks, except before deleting databases and other real destruction."
+SKIP_WARNING = "Dangerous: never asks, except before real destruction and before something private leaves this computer."
 # ... and under "Bypass permissions" (ui/app.js MODES has the same words).
-BYPASS_WARNING = "Extremely dangerous: never asks anything, not even before deleting databases or wiping files."
+BYPASS_WARNING = "Extremely dangerous: never asks permission, not even before deleting databases or wiping files."
 # Modes in which ordinary steps never ask: Full access, Skip permissions and Bypass permissions.
 FULL_MODES = ("auto", "skip", "bypass")
 # Modes in which nothing ordinary asks at all; Bypass permissions also drops the stop before real destruction.
@@ -54,7 +55,7 @@ SKIP_MODES = ("skip", "bypass")
 MODE_FOOTER = {"ask": "runs in this folder, asks before risky steps",
                "edits": "edits and local commits run without asking",
                "auto": "asks only before permanent deletes",
-               "skip": "never asks, except before real destruction",
+               "skip": "asks only before real destruction or sending private content",
                "bypass": "never asks, not even before real destruction"}
 
 # Keys the web app shows and edits, in display order. (key, label, default, help)
@@ -91,7 +92,7 @@ FIELDS = [
      "messages, file names, file contents or replies. Off by default; nothing is sent without an address."),
     ("MH_CRASH_ENDPOINT", "Crash report address", "", "An https address that receives crash reports and health "
      "summaries."),
-    ("MH_AGENT_PERMISSIONS", "What agents may do without asking", "bypass",
+    ("MH_AGENT_PERMISSIONS", "What agents may do without asking", "skip",
      " ".join(f"{MODE_INFO[k][0]}: {MODE_INFO[k][1]}" for k in ("ask", "edits", "auto", "skip", "bypass"))),
     ("MH_SANDBOX_AUTO", "Ordinary work in the folder runs without asking", "1",
      "0 asks before every command and file change, as before 0.0.18."),
@@ -600,7 +601,7 @@ def permission_mode() -> str:
         m = normalize_mode(v, None)
         if m:
             return m
-    return normalize_mode("bypass")                       # the owner's choice, Dec 2026; a policy may lower it
+    return normalize_mode("skip")                         # the owner's choice, 24 December 2026; a policy may lower it
 
 
 def clean_key(k) -> str:

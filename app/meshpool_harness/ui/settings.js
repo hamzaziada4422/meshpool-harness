@@ -139,31 +139,31 @@ async function setLang(v) {
 }
 function langKept() { try { const k = JSON.parse(sessionStorage.getItem("mp_lang_kept")); sessionStorage.removeItem("mp_lang_kept"); return k; } catch (e) { return null; } }
 function keysHTML(own) {                      // own: this page has the quick window's row above it
-  return `<div class="keys">${[...(!own && S.quick?.can && S.quick.on && !S.quick.taken ? [[quickKeys(S.quick.keys), T("quick.row")]] : []), ["Esc", store("escstop") === "off" ? "Close what is open" : "Stop the running task, or close what is open"], [`${MOD}N`, "New chat"], [`${MOD}K`, "Search"], [`${MOD}B`, "Show or hide the sidebar"], [`${MOD}U`, "Add files"], [`${MOD}D`, T("speech.hold")], [`${MOD}E`, "Show or fold steps"],
-    [`${MOD}⇧D`, "Changes panel"], [`${MOD}J`, "Terminal"], [`${MOD},`, "Settings"], [`${MOD}/`, "These shortcuts"], ["Enter", "Send"], ["Shift+Enter", "New line"], ["/", "Commands and skills"], ["$", "Skills"],
-    ["P  R  A  D", "In a chat's menu: pin, rename, archive, delete"], ["1 – 4", "In the model menu: pick that model"]].map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>`;
+  return `<div class="keys">${[...(!own && S.quick?.can && S.quick.on && !S.quick.taken ? [[quickKeys(S.quick.keys), T("quick.row")]] : []), ["Esc", store("escstop") === "off" ? T("keys.close") : T("keys.stop")], [`${MOD}N`, T("keys.new_chat")], [`${MOD}K`, T("keys.search")], [`${MOD}B`, T("keys.sidebar")], [`${MOD}U`, T("keys.add_files")], [`${MOD}D`, T("speech.hold")], [`${MOD}E`, T("keys.steps")],
+    [`${MOD}⇧D`, T("keys.changes")], [`${MOD}J`, T("keys.terminal")], [`${MOD},`, T("keys.settings")], [`${MOD}/`, T("keys.these")], ["Enter", T("keys.send")], ["Shift+Enter", T("keys.new_line")], ["/", T("keys.commands")], ["$", T("keys.skills")],
+    ["P  R  A  D", T("keys.chat_menu")], ["1 – 4", T("keys.model_menu")]].map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>`;
 }
 function appearancePage(b, close) {
   const th = store("theme") || "system";
   b.innerHTML = `${close}<h3>${T("set.appearance")}</h3>
     ${setRow(T("lang.title"), T("lang.desc"), selOpts("apLang", LANGS, MP_LANG))}
-    ${setRow("Theme", "", `<div class="seg" role="radiogroup" aria-label="Theme">${[["system", "monitor", "Match the system"], ["light", "sun", "Light"], ["dark", "moon", "Dark"]].map(([v, ic, l]) => `<button role="radio" aria-checked="${th === v}" data-th="${v}" data-tip="${l}" aria-label="${l}">${ICON[ic]}</button>`).join("")}</div>`)}
-    ${setRow("Response font", "", selOpts("apRFont", [["match", "Match interface"], ["system", "System font"], ["serif", "Serif"]], store("rfont") || "match"))}
-    ${setRow("Transcript width", "", selOpts("apWidth", [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]], store("width") || "narrow"))}
-    ${setRow("Text size", "", selOpts("apSize", [["small", "Small"], ["normal", "Normal"], ["large", "Large"]], store("size") || "normal"))}
-    ${setRow("Density", "Compact fits more chats in the sidebar and tightens the spacing.", selOpts("apDensity", [["comfortable", "Comfortable"], ["compact", "Compact"]], store("density") || "comfortable"))}
-    ${setRow("Steps", "Show every step as meshpool works, or fold them into a summary.", selOpts("apSteps", [["1", "Show every step"], ["0", "Fold into a summary"]], S.steps ? "1" : "0"))}
-    ${setRow("Reasoning", "Show the model's reasoning, when it sends it, in a Thinking block.", selOpts("apThink", [["show", "Show"], ["hide", "Hide"]], store("thinking") || "show"))}
-    ${setRow("Esc while a task runs", "Esc stops the running task. Turn this off to stop only with the Stop button.", selOpts("apEsc", [["on", "Stops the task"], ["off", "Does nothing"]], store("escstop") || "on"))}
-    <h4 class="sr-h">Accessibility</h4>
-    ${setRow("Motion", "Reduce motion in the app, or follow your system setting.", selOpts("apMotion", [["system", "System"], ["reduce", "Reduce"]], store("motion") || "system"))}
-    ${setRow("Contrast", "Increase contrast for text and lines, or follow your system setting.", selOpts("apContrast", [["system", "System"], ["high", "High"]], store("contrast") || "system"))}
-    ${setRow("Popups", "Keep popups on screen until you close them. Otherwise they go away after a few seconds.", selOpts("apPopups", [["auto", "Auto-dismiss"], ["keep", "Keep until closed"]], store("popups") || "auto"))}
-    <h4 class="sr-h">Code</h4>
-    ${setRow("Code font", "A font installed on this computer. Leave empty for the default.", `<input class="sr-in" id="apCodeFont" value="${esc(store("codefont") || "")}" placeholder="IBM Plex Mono" spellcheck="false" autocomplete="off">`)}
-    ${setRow("Code font size", "", selOpts("apCodeSize", [["12", "12 px"], ["13", "13 px (default)"], ["14", "14 px"], ["16", "16 px"]], String(store("codesize") || 13)))}
-    ${setRow("Code colours", "Colour the code in replies by its syntax.", selOpts("apCodeColor", [["on", "On"], ["off", "Off"]], store("codecolor") || "on"))}
-    <h4 class="sr-h">Keyboard shortcuts</h4>${quickRowHTML()}${keysHTML(true)}`;
+    ${setRow(T("look.theme"), "", `<div class="seg" role="radiogroup" aria-label="${T("look.theme")}">${[["system", "monitor", T("look.match_system")], ["light", "sun", T("look.light")], ["dark", "moon", T("look.dark")]].map(([v, ic, l]) => `<button role="radio" aria-checked="${th === v}" data-th="${v}" data-tip="${l}" aria-label="${l}">${ICON[ic]}</button>`).join("")}</div>`)}
+    ${setRow(T("look.reply_font"), "", selOpts("apRFont", [["match", T("look.match_interface")], ["system", T("look.system_font")], ["serif", T("look.serif")]], store("rfont") || "match"))}
+    ${setRow(T("look.width"), "", selOpts("apWidth", [["narrow", T("look.narrow")], ["normal", T("look.normal")], ["wide", T("look.wide")]], store("width") || "narrow"))}
+    ${setRow(T("look.text_size"), "", selOpts("apSize", [["small", T("look.small")], ["normal", T("look.normal")], ["large", T("look.large")]], store("size") || "normal"))}
+    ${setRow(T("look.density"), T("look.density_desc"), selOpts("apDensity", [["comfortable", T("look.comfortable")], ["compact", T("look.compact")]], store("density") || "comfortable"))}
+    ${setRow(T("look.steps"), T("look.steps_desc"), selOpts("apSteps", [["1", T("look.steps_all")], ["0", T("look.steps_fold")]], S.steps ? "1" : "0"))}
+    ${setRow(T("look.reasoning"), T("look.reasoning_desc"), selOpts("apThink", [["show", T("look.show")], ["hide", T("look.hide")]], store("thinking") || "show"))}
+    ${setRow(T("look.esc"), T("look.esc_desc"), selOpts("apEsc", [["on", T("look.esc_on")], ["off", T("look.esc_off")]], store("escstop") || "on"))}
+    <h4 class="sr-h">${T("look.access")}</h4>
+    ${setRow(T("look.motion"), T("look.motion_desc"), selOpts("apMotion", [["system", T("look.system")], ["reduce", T("look.reduce")]], store("motion") || "system"))}
+    ${setRow(T("look.contrast"), T("look.contrast_desc"), selOpts("apContrast", [["system", T("look.system")], ["high", T("look.high")]], store("contrast") || "system"))}
+    ${setRow(T("look.popups"), T("look.popups_desc"), selOpts("apPopups", [["auto", T("look.popups_auto")], ["keep", T("look.popups_keep")]], store("popups") || "auto"))}
+    <h4 class="sr-h">${T("look.code")}</h4>
+    ${setRow(T("look.code_font"), T("look.code_font_desc"), `<input class="sr-in" id="apCodeFont" value="${esc(store("codefont") || "")}" placeholder="IBM Plex Mono" spellcheck="false" autocomplete="off">`)}
+    ${setRow(T("look.code_size"), "", selOpts("apCodeSize", [["12", "12 px"], ["13", T("look.code_13")], ["14", "14 px"], ["16", "16 px"]], String(store("codesize") || 13)))}
+    ${setRow(T("look.code_colours"), T("look.code_colours_desc"), selOpts("apCodeColor", [["on", T("look.on")], ["off", T("look.off")]], store("codecolor") || "on"))}
+    <h4 class="sr-h">${T("look.keys")}</h4>${quickRowHTML()}${keysHTML(true)}`;
   quickRowBind();
   const on = (id, fn) => { $("#" + id).onchange = e => { fn(e.target.value); applyAppearance(); }; };
   $$("[data-th]", b).forEach(x => x.onclick = () => { store("theme", x.dataset.th); applyAppearance(); $$("[data-th]", b).forEach(y => y.setAttribute("aria-checked", String(y === x))); });

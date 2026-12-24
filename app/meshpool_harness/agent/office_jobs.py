@@ -1398,6 +1398,8 @@ def _as_is(jid: str) -> bool:
     j = JOBS[jid]
     if not (j.get("stopped") and j.get("done")) or j.get("as_is"):
         return bool(j.get("as_is"))
+    if str(j.get("request") or "").startswith("[revise deck:"):   # the deck it was changing is still there, whole: a half-made
+        return False                                            # "deck v2" next to it was one deck too many (24 December 2026)
     got = _partial(j, 0, "The build was stopped by the user before it was finished")
     if not got:
         return False
@@ -2022,7 +2024,9 @@ def previews(j: dict) -> list[str]:
     idx = {"deck": str(decks[0]), "t": time.time(), "images": [], "slides": 0}
     try:
         from pptx import Presentation
-        idx["slides"] = len(Presentation(str(decks[0])).slides)
+        every = list(Presentation(str(decks[0])).slides)
+        idx["hidden"] = sum(s._element.get("show") in ("0", "false") for s in every)     # the pictures leave these out too: "7 slides"
+        idx["slides"] = len(every) - idx["hidden"]                                         # stood over a strip and a viewer of 6
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "agent.office_jobs.previews")
     try:
@@ -2064,7 +2068,7 @@ def turn_previews(scope: str, since: float) -> list[dict]:
                              if str(f).lower().endswith(".pptx")), deck)
             except (OSError, ValueError):
                 pass
-        out.append({"job": d.name, "deck": deck, "slides": idx.get("slides", 0),
+        out.append({"job": d.name, "deck": deck, "slides": idx.get("slides", 0), "hidden": idx.get("hidden", 0),
                     "images": [f"{d.name}/preview/{n}" for n in idx.get("images") or []],
                     **({"why": idx["why"]} if idx.get("why") else {})})
     return out
@@ -2266,6 +2270,8 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
             return str(p.relative_to(rel_to)) if rel_to else str(p)
         except ValueError:
             return str(p)
+    if j.get("engine") == "slides" and made and not res.get("ok") and str(res.get("reason") or "") == "":
+        checks = "built and saved the deck; what is left is told to the user, not rebuilt"
     lines = [f"The {j['engine']} engine {checks}.", "Files:"] + [f"- {show(m)}" for m in made]
     steps = res.get("steps") or []
     why = (" ".join(str(s.get("reason") or "") for s in steps if not s.get("ok")).strip()

@@ -35,13 +35,45 @@ The rule behind both: a wrong guess may cost a click or one more call, never a l
 ## 24 December, morning: the owner's new direction
 
 - Token use goes down a lot. No workflows, no review rounds, one agent at a time at most, in every session. No new items or bug hunts.
-- Bypass permissions is the mode a new installation starts in (config.py, onboard.py). A saved choice and a machine policy still win. The app never writes a message as the person: the "go ahead" follow-up is gone, and a choice between options goes to the person in every mode.
-- Because of that default, INTENT may not go in with its rule that runs a command found in the reply's text (`block_meant`): in Bypass it would run without a question.
+- A new installation starts in Skip permissions (config.py, onboard.py; the owner approved this on the 24th, in place of Bypass). It asks before real destruction (databases, whole folders outside the chat's folder, disks, cloud resources, uncommitted work) and, once for each destination, before something private is sent out. Correction, 15:30 UTC: this line said "asks before deletes"; deleting one file in the chat's folder does not ask, and Undo brings it back. A saved choice and a machine policy still win. The app never writes a message as the person, and a real question goes to the person in every mode, Bypass too.
+- Because of that default, INTENT may not go in with its rule that runs a command found in the reply's text (`block_meant`): it would run without a question.
 - Look: the work log, the calendar and the icon tiles are dropped. Chat list on the left, chat in the middle, preview beside it, two or three deck examples on the home page, one set of buttons, one icon family, new question cards. The owner sees four frames before anything is built.
 - For the release: what is reviewed or fixed and tested goes in, one at a time. Dropped until later: LIBRARY, MASTERS, NEATFILE, STORY2, G4, G5, G6, ENCSHELL, P-long, P-mac, RIGHTCHART, CHARTCRAFT, ASKBANK, and UX items that were not started, except UXSTEPS (the repeated "Thinking" lines the owner's pictures show) and UXCARD (question cards), which follow the new look.
 - A deck from an earlier chat could not be revised (77 steps, no file): B6, being built.
 - 10:35 full suite on the sixth train (c7d8c49e0): 19,057 passed, 19 failed, 217 skipped. All 19 looked at: real faults repaired (zip preview, misspelt functions in a workbook, an Arabic sentence, a slow style rule), seven expectations changed because the behaviour was changed on purpose. test_memtrim test_start_is_once and one test of test_speech_ui fail now and then.
 - Found while landing: chat search left out how a chat ended when only its title matched. Repaired.
 - This release: UXPREVIEW, UXREPLY, D2 and B7 when they are close, UXSTEPS (repeated "Thinking"), and the new look with UXCARD after the owner's word. Next release: CORRECT, INTENT (without block_meant), EDITS, REVIEWEDITS, B1B2, D1D3, D5, B5, T3. They are thousands of lines each with open findings, and finishing them costs what the owner asked us to stop spending.
-- Open for the owner: Skip permissions or Bypass for new customers. Neither asks before private content leaves with an address; only Ask and Accept edits do.
+- Limits of the new question in Skip permissions: email and connector sends are not covered, and outside agents ask only for a file that is sent.
+- The look session was closed after the owner approved the design; its branch design/integration went in with TRAIN12.
+- D1, the clear part of D3 and D4 were small once read, so they went in after all, with fixes of their own and not the large paused branches.
+- main (0.0.52) was one squashed commit with the same files as f73ca47e4, so only its history was joined (merge with our files kept).
+- First full run of TRAIN12: 20,205 passed, 14 failed. 8 were needless questions about Windows commands in Ask mode (repaired), 3 described the old look, 3 pass alone and fail under load.
 - Known risk in this release (ENCSHELL dropped): a shell step can ruin a file in an old Arabic encoding, and Undo does not bring it back outside the chat's folder.
+
+## 24 December, afternoon: usability with test users
+
+- The owner: "the test should be for usability and how good it actually is". Four test users (small models that see the screen and click) used the app with the real model; what they hit is repaired before the merge. Results and marks are in the report.
+- A deck already in the folder is a source for a new deck, not a template to write over.
+- Recents lists every chat, whatever its folder; a chat already visible under an open pinned folder is not listed twice.
+- A memo, a plan or a document is read once by a second reader like a letter, because the first memo held invented facts.
+- Nothing about the app's own checks, tools or scratch files is said in the chat. "Kept only the files you asked for" stays in the record and is not drawn.
+- On Arabic slides the columns of a table change places in the file itself: PowerPoint's own right-to-left mark is ignored by other programs and by the preview.
+- A CSV reaches the deck writer with each figure under its column's name; bare rows made it claim a wrong lowest rent.
+- Stopping a change to a deck leaves the deck as it was and hands over no half-made copy.
+- The Arabic settings pages are still partly in English. Arabic stays marked a draft.
+- The full run of 74c48713e was stopped at 20% because the code had moved on; the final code gets the full run.
+- B1 and B2 go into this version after all, in a small form: what a file is kept for is decided by what the reply says, by what another kept file uses, and by its being an archive. When the reply names no file, only the scripts behind an Office file go. This can only take away less than before. The larger design on `swarm/B1B2` (a folded row with "Put back") stays for later.
+- A chart that covers filled cells is moved to free columns only in a workbook the chat made in that turn; a workbook the person brought keeps its charts where they are.
+- An attached deck, when it is the only one, brings its slides and the slide tools into the message, like a deck built in the chat.
+- Chat shows no suggestions of skills or agents by name above the box; the app picks them itself.
+- The allowed live spending is used up by its own cautious count, so the last repairs are checked on saved chats and files, not with the model. The cap was not raised.
+- Later on the 24th the owner allowed up to 5 USD more for a last live round, so the guard stops at 14.47 by its own cautious count.
+- "Make this slide lighter" works on the slide itself, not through a new build.
+- The truth check of a deck changes a sentence only when a second reading agrees. Alone it changed a right site code to a wrong one in an Arabic deck.
+- Rents and other products of two columns are worked out by the program and given to the writer and the checks as facts, so that a true figure is not sent back as unsourced.
+- The owner's word on the 24th, about 17:15 UTC: merge and make the new release once testing is done. The release rule needs GitHub's own test run on the release commit, so Actions minutes are used for that run, for the builds and for nothing else.
+- B5, B8 and D5 were complete on their branches and small once read, so they went in. D6, D7, T2 and T3 stay out: their branches are unfinished or conflict.
+- An Arabic deck marked 1 of 10 held the release back. What it met is repaired: the chart of an Arabic slide reads from the right, and time charts keep their direction; the order of every column is a fact the writer gets; "the five best" is checked against the table; a figure of the user's own file is not called unsourced; a deck that took more than four and a half minutes is not built a second time for something nobody would see.
+- When a table and the request are the only sources, a line that tells something neither says is corrected, still only when the second reader agrees.
+- The waiting note in a chat was sent twice and one of the two stayed for ever. It is drawn once and goes when the wait is over. No stage of a deck build is shown, as the owner asked for 0.0.37.
+- A chat that starts in a script other than Latin gets one hidden note about the language, so that the first line and the file name are in it too.

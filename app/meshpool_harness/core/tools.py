@@ -138,7 +138,7 @@ _RO_PROGS = {"cat", "head", "tail", "ls", "find", "grep", "egrep", "fgrep", "rg"
              "cut", "tr", "diff", "cmp", "md5sum", "sha256sum", "sha1sum", "xxd", "od", "hexdump", "strings", "jq",
              "readlink", "realpath", "basename", "dirname", "id", "whoami", "date", "ps", "true", "column", "less",
              "awk", "sed", "git", "pip", "pip3", "python", "python3", "node", "npm", "cargo", "go", "java", "gcc",
-             "rustc", "ldd", "nproc", "free", "hostname", "lsb_release", "getconf", "test", "["}
+             "unzip", "zipinfo", "rustc", "ldd", "nproc", "free", "hostname", "lsb_release", "getconf", "test", "["}
 _RO_GIT = {"log", "show", "diff", "status", "grep", "ls-files", "blame", "rev-parse", "branch", "remote", "describe",
            "shortlog", "cat-file", "ls-tree", "tag"}
 
@@ -305,6 +305,8 @@ def read_only(cmd: str) -> bool:
             return False                                   # it writes a file, or starts the program that is named
         if prog == "jq" and any(re.match(r"-[A-Za-z]*[fL]", a) or _long(a, "--from-file", "--library-path") for a in rest):
             return False                                   # its program is in a file, or comes from the step before it
+        if prog == "unzip" and not (rest and re.fullmatch(r"-[lvq]*[lv][lvq]*", rest[0]) and not any(a.startswith("-") for a in rest[1:])):
+            return False                                   # it may only list what is in the file, never take it out
         if prog == "find" and any(a in ("-fprint", "-fprint0", "-fprintf", "-fls") for a in rest):
             return False
         if prog == "sed" and not _sed_reads(rest):

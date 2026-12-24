@@ -340,7 +340,7 @@ REPORT = {"files": [{"file": MADE, "tool": "check_deck", "unchecked": [], "error
 
 def test_the_office_check_line_names_no_rule_code():
     assert OF.answer_note(REPORT) == ""                                # small points: under "Checked" in the footer (item QR)
-    msg = OF.fix_message({"files": [dict(f, engine_built=False) for f in REPORT["files"]]}, 1)
+    msg = OF.fix_message({"files": [dict(f, engine_built=False) for f in REPORT["files"]]})
     assert "the title wraps to three lines" in msg and not CODE.search(msg), msg
 
 

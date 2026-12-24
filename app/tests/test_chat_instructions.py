@@ -123,7 +123,7 @@ def test_a_text_that_keeps_to_the_writing_rules_passes_the_apps_own_check(tmp_pa
     from docx import Document
 
     from engines.review import doc_md
-    assert "leave one [" not in TEXT and "Leave no [name] or other gap" in TEXT
+    assert "leave one [" not in TEXT and "Leave no [name] or other gap" in TEXT and "Only a letter or contract may hold a field" in TEXT
 
     def fails(md):
         d = Document()
@@ -132,7 +132,7 @@ def test_a_text_that_keeps_to_the_writing_rules_passes_the_apps_own_check(tmp_pa
         d.save(tmp_path / "x.docx")
         return doc_md.fix_text(doc_md.grade(str(tmp_path / "x.docx"), request=ask))
     assert not fails(PIECES[ask])
-    assert "[W3]" in fails(PIECES[ask] + "\n\nQuestions go to [name].")       # what the old rule led to
+    assert "Placeholder or error left" in fails(PIECES[ask] + "\n\nQuestions go to [insert name].")       # what the old rule led to
 
 
 # ---------------------------------------------------------------- what a chat sends
@@ -210,7 +210,7 @@ def test_code_chats_keep_their_instructions_byte_for_byte():
             "notes": _sha(AS._notes("all", True, True, False)), "edit": _sha(CAP.note(["edit"])),
             "files": _sha("".join(CAP.note([c]) for c in ("document", "presentation", "spreadsheet", "pdf")))} == {
         "codex171": "fb28f72633f86d72", "lean": "32eaf53cdb502add", "full": "948ad2c487f4548b",
-        "system": "17138b54b17feacd", "rules": "900e84af24711bf9", "notes": "c3e126f6c1ccb229",
+        "system": "17138b54b17feacd", "rules": "3de207e921651bb4", "notes": "c3e126f6c1ccb229",
         "edit": "4e6b4069c45adbd2", "files": "0ba78f41bbf3ce73"}
 
 
