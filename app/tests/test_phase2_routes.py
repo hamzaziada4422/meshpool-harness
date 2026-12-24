@@ -443,8 +443,10 @@ def test_outside_agents_get_revise_slides_and_the_note(tmp_path, monkeypatch):
     Presentation().save(str(deck))
     monkeypatch.setattr(OJ, "chat_deck", lambda scope: str(deck))
     note = s._deck_followup(FOLLOW)
-    assert "revise_slides" in note and "deck.pptx" in note and ready == [True]
-    assert s._deck_followup("thanks, that's great") == ""
+    assert "revise_slides" in note and "deck.pptx" in note and ready
+    from meshpool_harness.deck_state import says_change
+    thanks = s._deck_followup("thanks, that's great")      # the state goes with every message; no word list decides
+    assert says_change(note) and not says_change(thanks), "only a change to the slides turns the slide guard on"
     s.harness = {"type": "x", "id": "meshpool-work"}
     assert s._deck_followup(FOLLOW) == "" and s.agent.chat_deck == str(deck), "own agents add the note themselves"
 

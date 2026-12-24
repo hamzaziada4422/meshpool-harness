@@ -10,7 +10,7 @@ Each rule below is marked **Checked** (the deck check fails the deck and names t
 ## Table, chart or text
 
 - Use a table when the reader looks up exact values, compares items on two or more measures, or needs the figures behind a recommendation, such as a benchmark, a peer set, financial lines by year, a scorecard or a sensitivity grid. **Guidance.**
-- Use a chart when one measure is ranked or moves over time: a bar for a ranking, a line or column for a trend, a waterfall for a bridge. **Guidance.** The engine draws a small table as a chart (2 to 6 rows, 2 to 4 columns, every value a figure in one unit, bullets beside it, no heat shading) unless the table has `"keep_table": true`. The chart rules then apply, and the text may quote only what the chart plots (P14). **Fixed in code.**
+- Use a chart when one measure is ranked or moves over time: a bar for a ranking, a line or column for a trend, a waterfall for a bridge. **Guidance.** The engine draws a small table as a chart (2 to 6 rows, 2 to 4 columns, bullets beside it) only when every value column measures the same thing: one column to rank, or headings that differ only by period, scenario or number ("2024", "2025"; "Plan", "Actual"; "Margin 2023 (%)", "Margin 2025 (%)"). Different measures or units in the headings, rows that are measures ("Managers", "Days to approve a hire") under headings such as "Before" and "After", a first heading that is empty, vague ("Area") or names measures ("Key metrics", "KPIs") over such columns, years ("Founded": 1788) or ranks as figures, a total or average row, headings over the columns and heat shading keep it a table, and so does `"keep_table": true`. Over the chart, the subtitle line also says the heading and unit of the column; when they do not fit beside your subtitle on that one line, the table is kept, so keep the subtitle short. The chart rules then apply, and the text may quote only what the chart plots (P14). **Fixed in code.**
 - Use text when there are fewer than three rows or the cells are sentences. A table with fewer than three rows is rejected. **Checked** (the slide is drawn as text).
 
 ## One message per table
@@ -36,7 +36,7 @@ Each rule below is marked **Checked** (the deck check fails the deck and names t
 ## Totals
 
 - A total row is the last row, labelled "Total", "Subtotal" or "Grand total" (a qualifier is fine: "Total (three regions)", "Total, 2025"). On a slide JSON, also set `"total_row": true`. **Checked** (P38): the total must equal the sum of the rows it totals, within the rounding shown. A subtotal totals the rows since the previous subtotal. A total totals the subtotals and the rows after them.
-- What P38 leaves out: rows labelled average, median or benchmark, and italic rows (`italic_rows`); "Less:" rows are subtracted. It does not check rate, margin, growth, multiple or price columns, a share column unless its total is 100%, or a column where any figure is missing or in another unit. A label such as "Total revenue" is not read as a total (a summary table lists "Total assets" under lines it does not add), so use plain "Total" or `total_row` for a row that sums the rows above.
+- What P38 leaves out: rows labelled average, median or benchmark, and italic rows (`italic_rows`); "Less:" rows are subtracted. It does not check rate, margin, growth, multiple or price columns, a share column unless its total is 100%, or a column where any figure is missing or in another unit. Under a heading such as layers, levels or span, the total may be the whole company's own figure (7 layers, not 26). A label such as "Total revenue" is not read as a total (a summary table lists "Total assets" under lines it does not add), so use plain "Total" or `total_row` for a row that sums the rows above.
 - A share column adds to 100% within rounding. **Checked** when the total shows 100%.
 
 ## Periods
@@ -53,8 +53,9 @@ Each rule below is marked **Checked** (the deck check fails the deck and names t
 <!-- writer:start -->
 TABLE RULES (skill deck-tables; the checker fails P38-P41 and names the slide, table, row and column):
 - One message: the title states what the table shows, with its number; "highlight_rows" marks the 1-2 rows it is
-  about. A ranking or trend of one measure in <= 6 rows is a chart (such a table with bullets is drawn as one unless
-  "keep_table": true). Fewer than 3 rows is not a table.
+  about. A ranking or trend of one measure in <= 6 rows is a chart: with bullets it is drawn as one when its headings
+  differ only by period or scenario (2024, 2025; Plan, Actual), its first heading says what the rows are ("Region") and it has no total or average row. A table of several
+  measures, or with "keep_table": true, stays a table. Fewer than 3 rows is not a table.
 - Units in the headings ("Revenue 2025 ($m)", "Margin (%)"), plain figures in the cells ("1,240"). [P39] one
   currency, scale and unit per column (per row when the columns are periods); the same decimals down a column
   (12.0% beside 8.5%); negatives one way, (4.2) in a financial table, -4.2 elsewhere.

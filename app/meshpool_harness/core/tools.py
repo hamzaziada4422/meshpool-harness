@@ -220,6 +220,66 @@ def failed_test_ids(out: str) -> list:
     return seen
 
 
+_SED_ADDR = r"(?:\d+|\$|/(?:[^/\\\n]|\\.)*/I?)"
+_SED_STEP = re.compile(r"\s*(?:" + _SED_ADDR + r"(?:,\+?" + _SED_ADDR + r")?\s*)?!?\s*(?:[pdqnNPDGHhgx=]\s*(?=[;}]|$)|"
+                       r"(?:s|y)(?P<d>[^\w\s\\;])(?:(?!(?P=d))[^\\\n]|\\.)*(?P=d)(?:(?!(?P=d))[^\\\n]|\\.)*(?P=d)[gIipm0-9]*\s*(?=[;}]|$)"
+                       r"|[{}]\s*;?|$)\s*;?")
+
+
+def _sed_reads(rest: list) -> bool:
+    """Every sed command only prints or changes what goes to the screen. sed's own e runs a program, r reads another
+    file and w writes one ("sed '1e id' a.csv" ran a command with no question): none of these, and no script file."""
+    scripts, i, got = [], 0, False
+    while i < len(rest):
+        a = rest[i]
+        if a in ("-e", "--expression"):
+            scripts.append(rest[i + 1] if i + 1 < len(rest) else "w")
+            got, i = True, i + 1
+        elif a.startswith("--expression="):
+            scripts.append(a.split("=", 1)[1])
+            got = True
+        elif a.startswith("-") and a != "-" and not re.fullmatch(r"-[nErsuz]+|--(?:quiet|silent|regexp-extended|separate|posix|debug|version|help)", a):
+            return False                                   # -i, -f FILE, -ne SCRIPT: not judged here
+        elif not a.startswith("-") and not got and not scripts:
+            scripts.append(a)
+        i += 1
+    for s in scripts:
+        at = 0
+        while at < len(s):
+            m = _SED_STEP.match(s, at)
+            if not m or m.end() == at:
+                return False
+            at = m.end()
+    return True
+
+
+def _awk_reads(rest: list) -> bool:
+    """awk with its program written in the command, which only prints what it was given: no program from a file or from
+    the step before it (`echo 'BEGIN{system("rm a.csv")}' | awk -f -` ran with no question), no library or in-place
+    edit (-i, -l), and nothing in the program that runs a command, opens a file by a name it works out, or looks at
+    the settings of this computer."""
+    i = 0
+    while i < len(rest) and rest[i].startswith("-") and rest[i] != "-":
+        a = rest[i]
+        if a == "--":
+            i += 1
+            break
+        if a in ("-F", "-v", "--field-separator", "--assign"):
+            i += 1
+        elif not re.match(r"-[Fv].|--(?:field-separator|assign)=|--(?:version|posix|traditional|re-interval)$", a):
+            return False
+        i += 1
+    if i >= len(rest):
+        return "--version" in rest
+    return not re.search(r"system|getline|ARG[VC]|ENVIRON|PROCINFO|@", rest[i]) and not any(a.startswith("-") and a != "-" for a in rest[i + 1:])
+
+
+def _long(a: str, *names: str) -> bool:
+    """a is one of these long options, written out or shortened as GNU programs take them (--outp=x is --output=x)."""
+    k = a.split("=", 1)[0]
+    return len(k) > 3 and k.startswith("--") and any(n.startswith(k) for n in names)
+
+
 def read_only(cmd: str) -> bool:
     """Conservative check that a shell command only reads (safe to run beside others). Unknown means False."""
     import re
@@ -237,27 +297,26 @@ def read_only(cmd: str) -> bool:
         if not w:
             continue
         prog, rest = w[0].rsplit("/", 1)[-1], w[1:]
-        if prog not in _RO_PROGS:
+        if prog not in _RO_PROGS or "/" in w[0] and not re.match(r"/(?:usr/(?:local/)?|opt/homebrew/)?s?bin/", w[0]):
+            return False                                   # ./ls is the folder's own program, whatever it is called
+        if prog == "awk" and not _awk_reads(rest):
             return False
-        if prog == "sed" and any(a.startswith("-i") or a == "--in-place" for a in rest):
-            return False
-        if prog == "awk" and ("system" in seg or "getline" in seg):
-            return False
-        if prog == "sort" and any(a == "-o" or a.startswith(("--output", "-o")) for a in rest):
-            return False
+        if prog == "sort" and any(re.match(r"-[A-Za-z]*o", a) or _long(a, "--output", "--compress-program") for a in rest):
+            return False                                   # it writes a file, or starts the program that is named
+        if prog == "jq" and any(re.match(r"-[A-Za-z]*[fL]", a) or _long(a, "--from-file", "--library-path") for a in rest):
+            return False                                   # its program is in a file, or comes from the step before it
         if prog == "find" and any(a in ("-fprint", "-fprint0", "-fprintf", "-fls") for a in rest):
             return False
-        if prog == "sed" and any(re.search(r"(^|[;\s{])[wWeE]\s*\S|^s(.).*?\1.*?\1[gIpm0-9]*[we]", a)
-                                 for a in rest if not a.startswith("-")):
+        if prog == "sed" and not _sed_reads(rest):
             return False
-        if prog in ("rg", "grep", "egrep", "fgrep") and any(a in ("-z", "--search-zip", "--pre") or a.startswith("--pre=")
+        if prog in ("rg", "grep", "egrep", "fgrep") and any(a in ("-z", "--search-zip", "--pre", "--hostname-bin") or a.startswith(("--pre=", "--hostname-bin="))
                                                            for a in rest):
             return False
         if prog == "git":
             rest = _git_subcommand(rest)
             if not (rest and rest[0] in _RO_GIT):
                 return False
-            if any(a.startswith(("--output", "--ext-diff", "--textconv", "-O", "--open-files-in-pager")) for a in rest):
+            if any(a.startswith("-O") or a != "--text" and _long(a, "--output", "--ext-diff", "--textconv", "--open-files-in-pager") for a in rest):
                 return False
             if rest[0] in ("branch", "tag", "remote"):
                 pos = [a for a in rest[1:] if not a.startswith("-")]
@@ -547,7 +606,9 @@ def shell_script(argv) -> str:
     import shlex
     if isinstance(argv, str):
         return argv
-    argv = [str(a) for a in argv or []]
+    if not isinstance(argv, (list, tuple)):             # a number, true, an object: no script; validate() tells the model
+        return ""
+    argv = [str(a) for a in argv]
     if len(argv) >= 3 and os.path.basename(argv[0]) in ("bash", "sh", "zsh") and argv[1] in ("-c", "-lc"):
         return argv[2]
     if not argv:

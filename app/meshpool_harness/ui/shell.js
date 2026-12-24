@@ -212,13 +212,13 @@ async function addFolderProject() {
   toast(`${p ? p.name : "The folder"} is in the sidebar. New chats work in it.`, 4000);
 }
 async function loadThreads() {
-  const was = new Map((S.threads || []).map(t => [t.id, t.state]));
   const pg = await api(`/api/agent?limit=${S.threadLimit || 300}`);        // P-07: the newest chats; "Load more" widens the window
+  const was = new Map((S.threads || []).map(t => [t.id, t.state]));        // read after the wait: two lists asked for at once would both say "Finished"
   S.threads = pg.sessions; S.threadsMore = !!pg.more; S.threadsTotal = pg.total || S.threads.length;
   for (const t of S.threads) {
     const w = was.get(t.id);
-    if (w === "working" && t.state === "waiting") window.notifyEvent?.("wait", t.title);
-    else if (["working", "waiting"].includes(w) && !["working", "waiting"].includes(t.state)) window.notifyEvent?.("done", t.title);
+    if (w === "working" && t.state === "waiting") window.notifyEvent?.("wait", t);
+    else if (["working", "waiting"].includes(w) && !["working", "waiting"].includes(t.state)) window.notifyEvent?.("done", t);
     if (t.unread && S.cur?.id === t.id && S.view === "chat") { t.unread = false; post(`/api/threads/${t.id}`, {action: "seen"}).catch(() => {}); }   // the chat in front of you is read
   }
   renderSide();
@@ -769,7 +769,7 @@ function chatMarkdown() {
   const out = [`# ${S.cur?.view?.title || "Chat"}`];
   for (const e of S.cur?.log || []) {
     if (e.type === "user" && !e.steer && !e.own && !/^Continue (working|where)/.test(e.text || "")) out.push(`**You**\n\n${e.text}`);
-    else if (e.type === "assistant" && e.text) out.push(`**meshpool**\n\n${stripGoal(e.text)}`);
+    else if (e.type === "assistant" && e.text && !e.folded) out.push(`**meshpool**\n\n${stripGoal(e.text)}`);
   }
   return out.join("\n\n---\n\n") + "\n";
 }

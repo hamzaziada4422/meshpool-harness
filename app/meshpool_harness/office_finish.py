@@ -123,16 +123,17 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                             storyline=_sidecar(p, "storyline"), render=render), out)
         elif ext in (".xlsx", ".xlsm"):
             from engines.forge.tools import _sidecar
+            from engines.forge.plain_budget import wants_sources
             from engines.forge.validate_xlsx import is_model, validate
             _forge(validate(str(p), recompute=_sidecar(p, "recompute")), out)
             from openpyxl import load_workbook
             wb = load_workbook(str(p), read_only=True)
             try:
-                model = is_model(wb.sheetnames)
+                model, sourced = is_model(wb.sheetnames), wants_sources(wb)
             finally:
                 wb.close()
-            # (any workbook, by any harness: typed inputs carry a Source)
-            if os.environ.get("MH_DOC_MD", "1") != "0":
+            # (by any harness; a list of guests or hours needs none)
+            if sourced and os.environ.get("MH_DOC_MD", "1") != "0":
                 from engines.sheets import qa as _qa
                 gaps = _qa.missing_sources(str(p))
                 if gaps:
@@ -291,7 +292,8 @@ def fix_message(report: dict, round_no: int, stage: str = "") -> str:
         lines += [f"- [{x['rule']}] {x['message']}" for x in f["fails"][:PER_FILE]]
         if len(f["fails"]) > PER_FILE:
             lines.append(f"- and {len(f['fails']) - PER_FILE} more ({f['tool']} lists them all)")
-    return "\n".join(lines)
+    from meshpool_harness.agent.sendback import WHOLE
+    return "\n".join(lines + [WHOLE.strip()])
 
 
 def plain(line: str, rule: str = "") -> str:
@@ -307,19 +309,24 @@ def plain(line: str, rule: str = "") -> str:
 
 
 def answer_note(report: dict) -> str:
-    """What the user is told at the end of the answer: what still fails, and what could not be checked and why
-    ("" when everything checked passed)."""
+    """What the user is told at the end of the answer, in one short line: what still fails, and what could not be checked
+    and why ("" when everything checked passed). The full list is under "Checked" in the turn's footer."""
     from meshpool_harness import office_runtime
     parts = []
     for f in fixable(report, all_files=True):
         n = len(f["fails"])
-        first = plain(f["fails"][0]["message"], f["fails"][0]["rule"]).split(". ")[0].rstrip(".")
-        first = first if len(first) <= 140 else first[:137].rstrip() + "..."
+        first = plain(f["fails"][0]["message"], f["fails"][0]["rule"]).split(". ")[0].split("; ")[0].rstrip(".")
+        first = ": ".join(first.replace("after rendering, ", "").split(": ")[:2])       # where and what, not the text it quotes
+        first = first if len(first) <= 100 else first[:97].rsplit(" ", 1)[0].rstrip(" ,:") + "..."
         parts.append(f"{f['file']} still fails {n} of meshpool's checks, for example: {first}.")
     unchecked = [(f["file"], u) for f in report.get("files") or [] for u in f["unchecked"]]
     errors = [(f["file"], f["error"]) for f in report.get("files") or [] if f["error"]]
-    for name, why in unchecked[:4] + errors[:2]:
-        parts.append(f"Not checked in {name}: {why.rstrip('.')}.")
+    if len(parts) > 2:
+        parts = parts[:2] + [f"{len(parts) - 2} more file{'s' if len(parts) > 3 else ''} also failed a check."]
+    gaps = unchecked + errors
+    if gaps:
+        more = f", and {len(gaps) - 1} more" if len(gaps) > 1 else ""
+        parts.append(f"Not checked in {gaps[0][0]}: {gaps[0][1].rstrip('.')}{more}.")
     if unchecked and not office_runtime.find_soffice():
         parts.append(f"To check values, LibreOffice is needed, and {office_runtime.plain_reason()}.")
     return ("Office checks: " + " ".join(parts)) if parts else ""

@@ -47,7 +47,7 @@ UPLOADS = RUNS / "_uploads"
 EXTRA_PREFIXES = ("/api/speech", "/api/memory", "/api/xray", "/api/insights", "/api/work", "/api/summaries", "/api/receipt",
                   "/api/checks", "/api/firstrun", "/api/away", "/api/scheduler", "/api/fs", "/api/browser/",
                   "/api/worktree", "/api/trust", "/api/office", "/api/rules", "/api/deckbar",
-                  "/api/support")
+                  "/api/support", "/api/quick", "/api/bundle")
 
 TOKEN = secrets.token_urlsafe(24)
 OF_DIR = HERE.parent / "office"
@@ -984,7 +984,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
         if m:
             return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
-        m = re.fullmatch(r"/ui/(speech\.js|icons\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|pictures\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
+        m = re.fullmatch(r"/ui/(speech\.js|icons\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|bundle\.js|preview\.js|pictures\.js|quick\.js|quick\.css|deckview\.js|fullview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -1113,7 +1113,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if "page" in q:
                     png = PV.page_png(q.get("root", [""])[0], q.get("path", [""])[0], int(q["page"][0] or 0),
-                                      int(q.get("w", [PV.MAX_WIDTH])[0] or PV.MAX_WIDTH))
+                                      int(q.get("w", [PV.PAGE_WIDTH])[0] or PV.PAGE_WIDTH))
                     return self._send(200, png, "image/png")
                 return self._send(200, PV.meta(q.get("root", [""])[0], q.get("path", [""])[0],
                                                thumb=q.get("thumb", [""])[0] == "1"))
@@ -1680,8 +1680,8 @@ class Handler(BaseHTTPRequestHandler):
                 kind, rule = b.get("kind"), str(b.get("rule") or "")
                 if kind not in ("allow", "deny") or b.get("action") not in ("add", "remove"):
                     return self._send(400, {"error": "action is add or remove, kind is allow or deny"})
-                if b["action"] == "add" and PR.check_rule(rule):
-                    return self._send(400, {"error": PR.check_rule(rule)})
+                if b["action"] == "add" and PR.check_rule(rule, kind):
+                    return self._send(400, {"error": PR.check_rule(rule, kind)})
                 fn = PR.add_rule if b["action"] == "add" else PR.remove_rule
                 return self._send(200, {**fn(PR.user_path(), kind, rule), "path": str(PR.user_path())})
             if u.path == "/api/permissions":

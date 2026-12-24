@@ -32,9 +32,11 @@ from meshpool_harness import pdfium_lock as _PL
 from meshpool_harness.core.swallowed import swallowed
 from meshpool_harness.docread import ole_kind
 from meshpool_harness.said import fields, say
+from meshpool_harness.xl_dates import show_date
 
 MAX_PAGES = 60              # pages offered for one file
-MAX_WIDTH = 1600            # px of a full page image
+PAGE_WIDTH = 1600           # px of a page image in the pane
+MAX_WIDTH = 3200            # px at full size over the whole window, on a sharp screen (fullview.js)
 MIN_WIDTH = 120
 MAX_ROWS, MAX_COLS, MAX_SHEETS = 500, 50, 30
 MAX_TEXT = 2_000_000        # bytes of text sent for html, markdown and code
@@ -110,7 +112,7 @@ def resolve(root: str, rel: str) -> Path:
     from meshpool_harness.ui import files_api as FA
     p = FA.safe(root, rel)[1]
     if not p.is_file():
-        raise ValueError(say("read.gone", "That file is gone."))
+        raise ValueError(say("read.gone", f"{p.name} was moved, renamed or deleted.", name=p.name))
     return p
 
 
@@ -205,6 +207,15 @@ def friendly_error(p: Path, e: BaseException) -> str:
 def _fail(key: str, msg: str) -> None:
     with _JOBS_LOCK:
         _JOBS[key] = {"state": "error", "error": msg, "t": time.time()}
+
+
+def _page_words(p: Path, st: dict, pdf: Path | None = None) -> dict:
+    """The title and the text of each page that is ready to show, for a screen reader (page_words.py)."""
+    if st.get("state") != "ready":
+        return st
+    from meshpool_harness.ui import page_words as PW
+    d = _dir() / (st.get("key") or _key(p))
+    return st | {"words": PW.words(p, pdf or d / "doc.pdf", st["pages"], d / "words.json")}
 
 
 def _office_state(p: Path) -> dict:
@@ -414,6 +425,17 @@ def _active_sheet(p: Path) -> int:
         return 0
 
 
+def _right_to_left(wb, ws) -> bool:
+    """Whether a sheet of a workbook opened read-only reads from the right (openpyxl does not say): its view comes
+    before its cells."""
+    try:
+        with wb._archive.open(ws._worksheet_path) as fh:
+            top = fh.read(8192).split(b"<sheetData", 1)[0]
+        return bool(re.search(rb"<(?:\w+:)?sheetView\b[^>]*\brightToLeft=\"(?:1|true)\"", top))
+    except Exception:  # noqa: BLE001 - shown from the left then
+        return False
+
+
 def _xlsx_sheets(p: Path) -> list[dict]:
     """Each sheet's rows as text, as Excel shows them: the cached value of a formula (the formula itself when the file
     was never calculated), numbers in the cell's number format. A sheet also lists its formulas by "row:col" for
@@ -421,6 +443,8 @@ def _xlsx_sheets(p: Path) -> list[dict]:
     import openpyxl
     wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
     wf = openpyxl.load_workbook(p, read_only=True, data_only=False)     # F-24: formulas with no cached value show as text
+    from meshpool_harness import xl_open
+    xl_open.real_sizes(wb, wf)                                          # never the size the file states (reset_dimensions)
     out = []
     try:
         try:
@@ -431,6 +455,7 @@ def _xlsx_sheets(p: Path) -> list[dict]:
         for ws in wb.worksheets[:MAX_SHEETS]:
             rows, cols, more, forms, unc = [], 0, False, {}, []
             cand, nums_col, nums_row, text = {}, {}, {}, {}
+            days: dict = {}                        # what a date shown as "5 Jan 2026" sorts by
             try:
                 frows = wf[ws.title].iter_rows(max_col=MAX_COLS, values_only=True)
             except Exception:  # noqa: BLE001
@@ -467,7 +492,10 @@ def _xlsx_sheets(p: Path) -> list[dict]:
                     elif isinstance(v, str) and v.strip():
                         text[(i, j)] = v
                     try:
-                        cells.append(_number(v, getattr(c, "number_format", None)))
+                        day = show_date(v, getattr(c, "number_format", None))
+                        cells.append(_number(v, getattr(c, "number_format", None)) if day is None else day)
+                        if day is not None and hasattr(v, "isoformat"):
+                            days[f"{i}:{j}"] = v.isoformat()
                     except (ValueError, TypeError, OverflowError):
                         cells.append(_cell(v))
                 while cells and cells[-1] == "" and f"{i}:{len(cells) - 1}" not in unc:
@@ -487,6 +515,10 @@ def _xlsx_sheets(p: Path) -> list[dict]:
                 sheet["uncalc"] = [k for k in unc if int(k.split(":")[0]) < len(rows)]
             if getattr(ws, "sheet_state", "visible") != "visible":
                 sheet["hidden"] = True
+            if days:
+                sheet["days"] = days
+            if _right_to_left(wb, ws):
+                sheet["rtl"] = True
             out.append(sheet)
         extra = len(wb.worksheets) - MAX_SHEETS
     finally:
@@ -498,6 +530,7 @@ def _xlsx_sheets(p: Path) -> list[dict]:
 
 
 def _csv_sheet(p: Path) -> list[dict]:
+    from meshpool_harness.csv_shape import without_sep_line
     from meshpool_harness.docread import decode_text, sniff_delimiter
     with open(p, "rb") as fh:
         raw = fh.read(SHEET_MAX_BYTES)
@@ -508,7 +541,7 @@ def _csv_sheet(p: Path) -> list[dict]:
     except (OverflowError, ValueError):
         pass
     rows, cols, more = [], 0, False
-    for i, row in enumerate(csv.reader(io.StringIO(text), delimiter=delim)):
+    for i, row in enumerate(csv.reader(io.StringIO(without_sep_line(text)), delimiter=delim)):
         if i >= MAX_ROWS:
             more = True
             break
@@ -547,7 +580,8 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
         except Exception:  # noqa: BLE001
             raise ValueError(say("read.no_view_pdf", "This PDF is damaged or protected, so it cannot be previewed here. Open it in "
                                  "its app.")) from None
-        return base | {"kind": "pages", "state": "ready", "pages": min(n, MAX_PAGES), "total": n}
+        st = {"state": "ready", "pages": min(n, MAX_PAGES), "total": n}
+        return base | {"kind": "pages"} | (st if thumb else _page_words(p, st, p))
     if k == "office":
         if p.suffix.lower() in (".docx", ".docm", ".dotx", ".pptx", ".pptm", ".ppsx", ".potx"):
             import zipfile
@@ -557,14 +591,17 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
                                      "its app."))
             if not kind:                                # B6: not even a package: say so before LibreOffice is asked
                 raise ValueError(friendly_error(p, ValueError("not a package")))
-        return base | {"kind": "pages"} | _office_state(p)
+        return base | {"kind": "pages"} | (_office_state(p) if thumb else _page_words(p, _office_state(p)))
     if k == "sheet":
         if st.st_size > SHEET_MAX_BYTES:
             return base | {"kind": "none"} | fields("note", say("read.too_large", "This file is too large to preview. meshpool cannot show it "
                                                                        "here."))
         if p.suffix.lower() in (".xlsx", ".xlsm"):
             try:
-                return base | {"state": "ready", "sheets": _xlsx_sheets(p), "active": _active_sheet(p)}
+                sheets = _xlsx_sheets(p)
+                if not sheets:                     # "Strict Open XML": not empty, LibreOffice draws it below
+                    raise LookupError("no sheet found")
+                return base | {"state": "ready", "sheets": sheets, "active": _active_sheet(p)}
             except Exception:  # noqa: BLE001 - a workbook openpyxl cannot read: let LibreOffice draw it
                 import zipfile
                 kind = "zip" if zipfile.is_zipfile(p) else ole_kind(p)
@@ -573,12 +610,23 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
                                          "Open it in its app.")) from None
                 if not kind:
                     raise ValueError(say("read.no_view_book", "This workbook is damaged, so it cannot be previewed. Open it in its app.")) from None
-                return base | {"kind": "pages"} | _office_state(p)
+                return base | {"kind": "pages"} | _page_words(p, _office_state(p))
         return base | {"state": "ready", "sheets": _csv_sheet(p)}
     if k == "image":
         return base | {"state": "ready", "mime": "image/svg+xml" if p.suffix.lower() == ".svg" else None}
     if k in ("audio", "video"):
         return base | {"state": "ready"}
+    if k == "none" and p.suffix.lower() == ".zip":              # what is in it, by name (never unpacked)
+        import zipfile
+        from meshpool_harness.ui.bundle_held import name_of
+        try:
+            with zipfile.ZipFile(p) as z:
+                rows = [{"name": name_of(i), "size": i.file_size} for i in z.infolist() if not i.is_dir()]
+        except (OSError, ValueError, zipfile.BadZipFile, NotImplementedError):
+            rows = []                                          # damaged, or one part of several: _words says which
+        said = base | {"state": "ready"} | _words(p, thumb)
+        warns = any(k in json.dumps(said, default=str) for k in ('"read.unsafe"', '"read.huge"'))     # its warning comes first
+        return said | {"kind": "none", "files": rows[:500], "total": len(rows)} if rows and not warns else said
     if k == "none":
         return base | {"state": "ready"} | _words(p, thumb)
     if st.st_size > MAX_TEXT:
@@ -643,7 +691,7 @@ def _keep_page(f: Path, data: bytes) -> None:
         tmp.replace(f)
 
 
-def page_png(root: str, rel: str, page: int, width: int = MAX_WIDTH) -> bytes:
+def page_png(root: str, rel: str, page: int, width: int = PAGE_WIDTH) -> bytes:
     """PNG of one page (0-based `page`), at most MAX_WIDTH wide. Cached by file path, mtime and size."""
     p = resolve(root, rel)
     k = kind_of(p)

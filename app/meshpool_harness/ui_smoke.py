@@ -398,12 +398,14 @@ class _Shared:
         return getattr(self._b, name)
 
 
-def smoke_many(pages: list[str], launch=None) -> str:
+def smoke_many(pages: list[str], launch=None, gate: dict | None = None) -> str:
     """The click-through of several pages with one browser (not one start per page). The text of each, in order."""
     from playwright.sync_api import sync_playwright
+
+    from meshpool_harness import page_gate as PG
     texts = []
     with sync_playwright() as pw:
-        browser = (launch or UA.launcher(pw))()
+        browser = PG.wrap(launch or UA.launcher(pw, PG.launch_args() if gate else None), gate)()
         shared = _Shared(browser)
         try:
             for p in pages:
@@ -414,8 +416,11 @@ def smoke_many(pages: list[str], launch=None) -> str:
 
 
 if __name__ == "__main__":       # python -m meshpool_harness.ui_smoke PAGE... (the grader runs it in its own process)
+    import json
+    import os
     import sys
     try:
-        sys.stdout.write(smoke_many(sys.argv[1:]))
+        gate = json.loads(os.environ.pop("MESHPOOL_PAGE_GATE", "") or "null")     # page_gate.spec, from the grader
+        sys.stdout.write(smoke_many(sys.argv[1:], gate=gate))
     except Exception as e:  # noqa: BLE001 - evidence is optional
         sys.stdout.write(f"(automatic click-through could not run: {str(e)[:100]})")

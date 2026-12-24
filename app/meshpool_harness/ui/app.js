@@ -416,12 +416,13 @@ async function officePairs() {
 }
 
 /* ================================== state ================================== */
+const QUICK = document.documentElement.dataset.quick !== undefined;      // this page is the small window (quick.js): it leaves what the main one remembers alone
 const S = {
   settings: null, models: null, projects: [], pj: [], threads: [], skills: [], harnesses: [], defaults: {},
   cur: null,                         // the open chat: {id, total, view, epoch, ...}
   view: "chat",                      // "chat" (a chat or the new-chat home), "project" (a project's page) or "page" (a gallery)
   pjId: "",                          // the project page that is open
-  mode: store("appmode") === "code" ? "code" : "chat",   // the sidebar mode: Chat or Code
+  mode: !QUICK && store("appmode") === "code" ? "code" : "chat",   // the sidebar mode: Chat or Code
   page: "",                          // the open gallery page when view is "page" (projects, artifacts, scheduled, plugins)
   // draft: what the next new chat will use. project is a folder the user picked for this chat (usually none: a chat
   // gets its own private folder), pid a Meshpool project, harness "meshpool-auto" (Meshpool picks the agent).
@@ -784,7 +785,12 @@ function setupComposer() {
   const c = $("#composer");
   c.addEventListener("dragover", e => { e.preventDefault(); c.classList.add("drag"); });
   c.addEventListener("dragleave", () => c.classList.remove("drag"));
-  c.addEventListener("drop", e => { e.preventDefault(); c.classList.remove("drag"); addAttachments([...e.dataTransfer.files]); });
+  c.addEventListener("drop", e => { e.preventDefault(); c.classList.remove("drag");
+    const files = [...e.dataTransfer.files], text = files.length ? "" : e.dataTransfer.getData("text/plain");
+    if (!text) return addAttachments(files);
+    const at = inp.selectionEnd, gap = at && !/\s$/.test(inp.value.slice(0, at)) ? " " : "";     // words dragged from another app: into the box, at the cursor
+    inp.setRangeText(gap + text, at, at, "end"); inp.focus({preventScroll: true}); inp.dispatchEvent(new Event("input"));
+  });
   // The whole chat pane takes a dropped file the way the box does (same highlight, same chip). Elsewhere a dropped file
   // is ignored: the browser used to open it in place of the app. A project page has its own drop (projects.js).
   const pane = $("#conv"), hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
@@ -1640,13 +1646,13 @@ function openThread(id, fresh, find) {
   const from = S.view !== "chat" ? "page" : S.cur ? "chat" : "home";
   const seen = S.threads.find(t => t.id === id);
   if (seen?.unread) { seen.unread = false; post(`/api/threads/${id}`, {action: "seen"}).catch(() => {}); }
-  store("last_chat", id);
+  if (!QUICK) store("last_chat", id);
   S.view = "chat"; S.pjId = ""; S.draft.pid = "";
   $("#app").classList.remove("sideopen");
   leaveChat(S.cur);
   const back = !S.panel && S.panelWas; if (back) S.panel = back; S.panelWas = null;      // shut by a page or a project (panelAway)
   const known = S.threads.find(t => t.id === id);
-  if (known) { const m = isCodeThread(known) ? "code" : "chat"; if (S.mode !== m) { S.mode = m; store("appmode", m); syncMode(); } }
+  if (known) { const m = isCodeThread(known) ? "code" : "chat"; if (S.mode !== m) { S.mode = m; if (!QUICK) store("appmode", m); syncMode(); } }
   const hit = !fresh && CACHE.get(id);
   S.cur = {id, total: 0, view: fresh ? {id, state: "starting", harness: {id: S.draft.harness}, model: S.draft.model || S.models?.default, mode: S.draft.mode || defaultMode(), events: []} : null, epoch: -1, groups: null, live: null, tools: {}, pollT: null, turn: 0, log: [], q: [], find: find || ""};
   if (!fresh && known) S.cur.view = {id, title: known.title, state: known.state, kind: known.kind, workdir: known.workdir, scratch: known.scratch, project_id: known.project_id || "", pinned: known.pinned, harness: harness(known.harness), events: [], prefill: true};
@@ -1892,6 +1898,7 @@ function logEv(cur, ev) {
       if (e.type === "assistant" && !e.folded && (e.text || "").trim()) { e.text = e.text.replace(/\s+$/, "") + "\n\n" + ev.text; ev.merged = true; break; }
     }
   }
+  if (ev.type === "assistant" && ev.whole) { const e = lastAnswer(cur); if (e) e.folded = true; }      // the same answer with its rest
   if (!ev.merged) cur.log.push(ev);
 }
 // The live reply's last line while it is still arriving: syntax that has only half arrived (a table row without its
@@ -1923,7 +1930,7 @@ function flushLive(cur) {
   cur.liveDirty = false;                          // cleared first: a reply that cannot be drawn must not be retried every frame
   // After a failed call the next attempt writes from the start: what was already shown stays until the new text is as
   // long, so a retry never erases a reply and types it again (motion audit, 6 Dec 2026)
-  if (cur.held != null) { if (cur.liveText.length < cur.held.length) return; cur.held = null; cur.live.classList.remove("held"); clearRetry(); }
+  if (cur.held != null) { if (cur.liveText.length < cur.held.length) return; cur.held = null; cur.live.classList.remove("held"); clearRetry(); unmarkStopped(cur); }
   try { mdRender(cur.live, mdLive(hideCtx(cur.liveText))); }
   catch (e) { console.warn("meshpool: could not draw the reply", e); try { cur.live.textContent = cur.liveText; } catch (_) {} }
 }
@@ -1948,12 +1955,12 @@ function frame() {
 const EASE = new Set();
 // With reduced motion asked for, the reply simply grows: no eased height, and no frames spent easing it (UX audit 0.0.18).
 const lessMotion = () => document.documentElement.dataset.motion === "reduce" || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-function easeStart(node) { wakeFrame(); if (!node || EASE.has(node) || lessMotion()) return; node.classList.add("rv"); if (!node.style.height) node.style.height = Math.round(node.firstElementChild?.offsetHeight || 0) + "px"; EASE.add(node); }
+function easeStart(node) { wakeFrame(); if (!node || EASE.has(node) || lessMotion()) return; node.classList.add("rv"); if (!node.style.height) node.style.height = Math.round($(":scope > .mdh", node)?.offsetHeight || 0) + "px"; EASE.add(node); }
 function easeEnd(node) { if (node) node.dataset.done = "1"; }
 function easeAll() {
   for (const n of EASE) {
     if (!n.isConnected) { EASE.delete(n); n.style.height = ""; n.classList.remove("rv"); continue; }
-    const inner = n.firstElementChild, target = inner ? inner.offsetHeight : 0, h = parseFloat(n.style.height) || 0, done = n.dataset.done === "1";
+    const inner = $(":scope > .mdh", n), target = inner ? inner.offsetHeight : 0, h = parseFloat(n.style.height) || 0, done = n.dataset.done === "1";
     if (target > h + 0.5) n.style.height = Math.min(target, h + Math.max(1, (target - h) * (target - h > 70 ? 0.25 : 0.11))).toFixed(1) + "px";
     else if (done) { n.style.height = ""; n.classList.remove("rv"); EASE.delete(n); }
   }
@@ -2226,7 +2233,7 @@ function mdBlocks(text) {
   if (cur.length) out.push(cur.join("\n"));
   return out;
 }
-function mdRoot(node) { let r = node.firstElementChild; if (!r || !r.classList.contains("mdh")) { r = document.createElement("div"); r.className = "mdh"; node.textContent = ""; node.appendChild(r); node._blocks = []; } return r; }
+function mdRoot(node) { let r = node.querySelector(":scope > .mdh"); if (!r) { const w = node.querySelector(":scope > .who"); r = document.createElement("div"); r.className = "mdh"; node.textContent = ""; if (w) node.appendChild(w); node.appendChild(r); node._blocks = []; } return r; }
 // The code of a fence that is still open (the reply is streaming it), when its language line is complete.
 function openFence(src) { const parts = src.split("```"); if (parts.length % 2) return null; const p = parts[parts.length - 1]; return /^[\w+.#-]*\n/.test(p) ? p : null; }
 const CODE_RECOLOUR_MS = 300;
@@ -2513,42 +2520,78 @@ function retryLine(el, text, ev) {
 function markStopped(cur) {
   const el = cur.live && inCol(cur.live) ? cur.live : cur.lastAi && inCol(cur.lastAi) ? cur.lastAi : null;
   if (!el || !(cur.liveText || cur.held || el.textContent.trim()) || el.querySelector(":scope > .stopmark")) return;
-  const m = document.createElement("div"); m.className = "stopmark"; m.textContent = T("retry.stopped"); el.appendChild(m);
+  const m = document.createElement("div"); m.className = "stopmark"; m.textContent = T("retry.stopped"); el.appendChild(m); cur.stopEl = m;
 }
+const unmarkStopped = cur => { cur.stopEl?.remove(); cur.stopEl = null; };      // the new try came: the answer did not stop there
 const clearBusy = () => $$(".note.retry[data-busy]", colEl()).forEach(n => n.remove());   // the turn ended: its error line says it was busy
 // The call went through: the "trying again" notes are history. Looked for only when one was made: every message asks, and
 // a search through a long chat for each took a tenth of the time it needs to open.
 const clearRetry = () => { const cur = S.cur; if (!cur?.retried) return; cur.retried = false; $$(".note.retry", colEl()).forEach(n => n.remove()); };
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
 function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpool: could not draw part of this chat", e); } catch (_) {} } }
-// The checked answer is the one to read. The first answer stays under a fold only when it says something the final one
-// does not; when the two are nearly the same words (same figures, same files), the first goes (qa1-006).
+const CUT_LINE = /\(This reply was cut off[^)]*\)\s*$/;                       // the line that says a piece was cut off is not part of the answer
+// The words of an answer, to tell a repeat from a new one.
+const wordsOf = t => new Set(String(t || "").replace(CUT_LINE, "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
+function sharedWords(a, b) { let n = 0; for (const w of a) if (b.has(w)) n++; return n; }
+// Is every sentence of t in other too, word for word? Only then can t go and nothing is lost: a share of the words is
+// not enough, a warning or a "not" is a few words in a long answer. Marks, bullets and capitals do not count; a sign or a
+// currency does. piece: t may stop in the middle of a word.
+function saidIn(t, other, piece) {
+  const plain = x => " " + x.toLowerCase().replace(/(?<![\p{L}\p{N}])[-−–](?=\p{N})/gu, "−").replace(/(?<=\p{N})[.,:/٫٬](?=\p{N})/gu, "¦").replace(/[^\p{L}\p{M}\p{N}\p{S}%]+|[|`^~]+/gu, " ").trim() + " ";
+  const lines = x => String(x || "").replace(CUT_LINE, "").replace(/^\s*(?:>\s*)*(?:[-*+•]|\d{1,2}[.)])\s+/gm, "").trim();
+  const all = plain(lines(other)), parts = lines(t).split(/[.!?؟…]+(?=\s|$)|[。！？]|\n/);
+  return parts.every((x, i) => { const p = plain(x); return !p.trim() || all.includes(piece && i === parts.length - 1 ? p.trimEnd() : p); });
+}
+const LONG_ANSWER = 80;
+// The next answer is in: does it stand in for the one before it? It does when that one was sent back to be written again
+// or says the same (qa1-006). A long answer is never swapped for a line: it stays one click away. An answer that was only
+// asked to go on stays as it is, with the rest under it, unless the new one says all of it.
 function dropRepeatedFold(cur, finalText) {
-  const d = cur.foldEl; cur.foldEl = null;
-  if (!d || !d.isConnected) return;
-  const words = t => new Set(String(t || "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
-  const a = words(cur.foldText), b = words(finalText);
-  if (!a.size || !b.size) return;
-  let same = 0; for (const w of a) if (b.has(w)) same++;
-  if (same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5) d.remove();
+  const d = cur.foldEl, first = cur.foldText, how = cur.foldHow, e = cur.foldLog; cur.foldEl = null;
+  if (!inCol(d)) return;
+  const a = wordsOf(first), b = wordsOf(finalText), same = sharedWords(a, b);
+  const repeat = how === "more" ? saidIn(first, finalText) : a.size && b.size && (same / a.size >= 0.8 || same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5);
+  if (repeat || how === "again" && (first.length < LONG_ANSWER || finalText.length * 2 >= first.length)) { dropReply(d); if (e) e.folded = true; }
+  else if (how === "again") { hideReply(d, false); foldUp(d, "keep"); }
+  else if (how === "more" && e) e.kept = true;
 }
 /* A reply that is being checked stays on the screen until the next one begins (0.0.52). It went the moment a check was
-   announced, and when no other reply came the turn ended without its answer. */
+   announced, and when no other reply came the turn ended without its answer.
+   how: "again" (to be written again), "more" (it stands, more was asked for) or "" (a look at the result is running). */
 function foldDraft(cur) {
-  const w = cur.draft; cur.draft = null; if (!w || !w.el.isConnected) return;
-  const d = document.createElement("details"); d.className = "notedet fold";
-  d.innerHTML = `<summary>Draft before meshpool checked it</summary>`; w.el.replaceWith(d); d.appendChild(w.el);
-  cur.foldEl = d; cur.foldText = w.text; cur.foldAi = w.el;
+  const w = cur.draft; cur.draft = null; if (!w || !inCol(w.el)) return;
+  cur.foldAi = cur.foldEl = w.el; cur.foldText = w.text; cur.foldHow = w.how; cur.foldLog = w.e;
+  if (w.how === "again") hideReply(w.el, true);                 // out of the way, not one more answer
+  else if (!w.how) cur.foldEl = foldUp(w.el);
 }
+function foldUp(el, cls) {                       // under "Draft before meshpool checked it", with the warning it had. keep: in Chat mode too
+  const d = document.createElement("details"), warn = el.previousElementSibling; d.className = "notedet fold" + (cls ? " " + cls : "");
+  d.innerHTML = `<summary>${esc(T("chat.draft"))}</summary>`; el.replaceWith(d);
+  if (warn?.classList.contains("stepwarn")) d.appendChild(warn);
+  d.appendChild(el); return d;
+}
+// The warning above an answer ("None of the steps worked") belongs to it: both go, both come back.
+function hideReply(el, on) { const w = el.previousElementSibling; el.hidden = on; if (w?.classList.contains("stepwarn")) w.hidden = on; }
+function dropReply(el) { const w = el.previousElementSibling; if (w?.classList.contains("stepwarn")) w.remove(); el.remove(); }
 function keepDraft(cur) {                        // the turn is over, or its reply is being corrected: the draft is the answer
-  const w = cur.draft || (cur.foldEl?.isConnected && cur.foldAi ? {el: cur.foldAi, text: cur.foldText} : null);
-  if (cur.foldEl?.isConnected && cur.foldAi && !cur.draft) cur.foldEl.replaceWith(cur.foldAi);
-  cur.draft = cur.foldEl = cur.foldAi = null; if (!w || !w.el.isConnected) return;
-  cur.lastAi = w.el; cur.lastText = w.text;
-  for (let i = cur.log.length - 1; i >= 0; i--) {
-    const e = cur.log[i]; if (e.type === "user" && !e.steer) break;
-    if (e.folded) { e.folded = false; break; }
-  }
+  const d = cur.foldEl, w = cur.draft || (inCol(d) && cur.foldAi ? {el: cur.foldAi, text: cur.foldText, e: cur.foldLog} : null);
+  if (inCol(d) && cur.foldAi && !cur.draft) { if (d === cur.foldAi) hideReply(d, false); else d.replaceWith(...[...d.children].slice(1)); }
+  cur.draft = cur.foldEl = cur.foldAi = null; if (!w || !inCol(w.el)) return;
+  cur.lastAi = w.el; cur.lastText = w.text; if (w.e) w.e.folded = false;
+}
+// The new try stopped half way (Stop, a lost connection): a piece never takes the place of a finished answer. That one
+// comes back, and the piece stays under it when it says something of its own.
+function pieceEnds(cur, el, txt, e) {
+  if (!inCol(cur.foldEl) || cur.draft) return;
+  const first = cur.foldLog; keepDraft(cur);
+  if (saidIn(txt, cur.lastText, true)) { el.remove(); if (e) e.folded = true; return; }
+  cur.lastAi = el; cur.lastText = txt; if (first) first.kept = true;
+}
+// What Copy takes: the last answer, after the ones of this turn that stand above it.
+function answerText(cur) {
+  const out = [cur.lastText || ""];
+  for (let i = cur.log.length - 1; i >= 0; i--) { const e = cur.log[i]; if (e.type === "user" && !e.steer) break; if (e.kept && !e.folded) out.unshift(stripGoal(e.text)); }
+  return out.filter(Boolean).join("\n\n");
 }
 function applyEv(ev) {
   try { return applyEvRaw(ev); }
@@ -2564,9 +2607,153 @@ function endLook(cur, why) {
   if (!n) return;
   if (why) { n.textContent = "Could not finish the check: " + why; n.removeAttribute("data-look"); } else n.remove();   // settled: it stays as history
 }
+/* ---------- the reply of a turn: one function for each event that writes, replaces or ends it (called by applyEvRaw) ---------- */
+function evUnsteer(col) {                                    // a message added while working, taken back before it was read
+  const b = [...col.querySelectorAll(".msg-user.steer:not(.taken)")].pop();
+  if (b) { b.classList.add("taken"); const t = b.querySelector(".tag"); if (t) t.textContent = "Taken back"; b.querySelector("[data-takeback]")?.remove(); }
+}
+// A screen reader jumps from message to message by these headings. The words come from the stylesheet (attr), so they
+// are never part of what is copied, searched or read back from the page.
+function whoSaid(cls) {
+  const h = document.createElement("div"); h.className = "sr who"; h.setAttribute("role", "heading"); h.setAttribute("aria-level", "2");
+  h.dataset.who = T(cls.startsWith("msg-user") ? "chat.you_said" : "chat.meshpool_said"); return h;
+}
+// The answer that was being written ends here. What is on the screen stays, and nothing that comes later is written
+// into it: after a Stop the next answer landed in the stopped one, and its own question stood there with none.
+function settleLive(cur) {
+  const el = cur.live, held = cur.held || "", now = cur.liveText || "";
+  cur.live = null; cur.liveText = ""; cur.held = cur.join = null; cur.liveDirty = false;
+  if (!el) return;
+  const txt = stripGoal(now.length >= held.length ? now : held);
+  if (!txt.trim()) { el.remove(); return; }
+  el.classList.remove("held"); mdRender(el, txt); easeEnd(el); cur.lastAi = el; cur.lastText = txt; pieceEnds(cur, el, txt);
+}
+// The answer was cut at the model's output limit and goes on: the rest is written into the same bubble.
+function evReplyContinues(ev, cur) {
+  settleLive(cur);
+  const el = cur.lastAi; if (!inCol(el) || !cur.lastText) return;
+  cur.live = el; cur.liveText = cur.join = cur.lastText; delete el.dataset.done; if (!cur.stage) easeStart(el);
+}
+// The same rule as agent/sendback.glue: the space a model leaves out when it goes on after a cut.
+const cutGap = (a, b) => /(?:[\p{L},;:!?،؛؟]|(?:^|[^\p{N}])\.)$/u.test(a) && /^\p{L}/u.test(b) && b[0] < "\u0e00" && !/[\u0e00-\uffff]$/.test(a) && a.split("```").length % 2 ? " " : "";
+// Continue, Put it back and Try again belong to the turn that stopped: pressed once, or once another message is sent, they go.
+const dropStopLinks = col => col.querySelectorAll(".note [data-cont], .note [data-resend], .note [data-again], .note [data-conthint]").forEach(x => x.remove());
+function evUser(ev, cur, add) {
+  const col = colEl();
+  if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; return; }   // the app's own next step: never shown as the person's words, nor as a second "Thinking"
+  if (!ev.steer) {
+    settleLive(cur); keepDraft(cur); dropStopLinks(col); cur.askT = ev.t || 0;
+    for (const x of col.querySelectorAll(".after010 .chips010")) x.remove();      // next steps are for the last answer only
+  }
+  if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
+  if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); return; }
+  if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); return; }
+  if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); return; }
+  cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = cur.draft = null;   // "Starting the office tools..." was the wait before this message
+  closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
+  { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
+}
+function evTextDelta(ev, cur, add) {
+  if (!cur.live) { foldDraft(cur); closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
+  if (cur.join != null && cur.liveText === cur.join) cur.liveText += cutGap(cur.join, ev.text);
+  cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; cur.activityTool = "";
+}
+function evStreamReset(cur) { if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = cur.join || ""; cur.liveDirty = false; cur.live.classList.add("held"); } }
+function evAssistant(ev, cur, add) {
+  if (ev.look) endLook(cur, "");                  // the line under the reply says what the look saw: the wait is over
+  if (ev.append && cur.draft) { keepDraft(cur); ev.merged = true; }      // a line for the reply that was being checked
+  if (ev.append && ev.merged && cur.lastAi && inCol(cur.lastAi) && cur.lastText) {
+    const full = cur.lastText.replace(/\s+$/, "") + "\n\n" + stripGoal(ev.text); mdRender(cur.lastAi, full); cur.lastText = full;
+    cur.lookEl?.remove(); cur.lookEl = null;       // "Looking at the result..." is over: the line under the reply says what it saw
+    return; }
+  if (cur.join != null && !ev.whole) { const t = cur.join; cur.liveText = t; cur.held = null; settleLive(cur); cur.lastText = t; }   // not the rest after all: a new answer
+  cur.join = null;
+  { const txt = stripGoal(ev.text); if (txt) { clearRetry(); if (!ev.partial) unmarkStopped(cur); foldDraft(cur); }
+  S.sendHold = 0;
+  if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
+  else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
+  cur.lastText = stripGoal(ev.text || "") || cur.lastText;
+  if (stripGoal(ev.text || "")) cur.lastTools = !!ev.has_tools;
+  if (cur.foldEl && !ev.append && !ev.has_tools && stripGoal(ev.text || "")) { if (ev.partial) pieceEnds(cur, cur.lastAi, stripGoal(ev.text), ev); else dropRepeatedFold(cur, stripGoal(ev.text)); }
+}
+function evReviewRound(ev, cur) {                               // the reply above was written before the check: fold it away
+  endLook(cur, "");                                  // this look is over: a second round writes its own line
+  const el = cur.lastAi;
+  if (ev.malformed) { if (el && el.isConnected) el.remove(); cur.lastAi = null; cur.lastText = ""; return; }   // a command, not an answer: it goes
+  if (el && inCol(el) && !el.closest("details")) { foldDraft(cur); cur.draft = {el, text: cur.lastText || el.textContent || "", how: "", e: lastAnswer(cur, true)}; }
+  cur.lastAi = null; cur.lastText = "";
+}
+// The answer above did not end the turn. kind "again": the next one takes its place. "more": it stands, and more was asked
+// for (so in chats saved before the kind was). Until the next one begins it stays on the screen, and when no other comes
+// it is the answer (keepDraft).
+function evReplySuperseded(ev, cur) {
+  settleLive(cur);
+  if (cur.draft) { cur.draft.how = ev.kind || ""; return; }
+  const el = cur.lastAi; if (!inCol(el) || cur.lastTools || el.closest("details")) return;
+  foldDraft(cur);
+  const e = lastAnswer(cur), how = ev.kind === "again" ? "again" : "more"; if (e && how === "again") e.folded = true;      // Copy and Export read the one that stays
+  cur.draft = {el, text: cur.lastText || "", how, e}; cur.lastAi = null; cur.lastText = "";
+}
+// The answer as it reads now (a line added, a promise taken out): the same bubble with the corrected words.
+function evReplyTrim(ev, cur) {
+  settleLive(cur);
+  const el = cur.draft ? cur.draft.el : cur.lastAi, txt = stripGoal(ev.text || ""); if (!txt || !inCol(el)) return;
+  mdRender(el, txt); if (cur.draft) cur.draft.text = txt; else cur.lastText = txt;
+  const e = lastAnswer(cur); if (e) e.text = txt;
+}
+function lastAnswer(cur, any) {                     // this turn's last answer in the log (any: words beside a step too)
+  for (let i = cur.log.length - 1; i >= 0; i--) {
+    const e = cur.log[i]; if (e.type === "user" && !e.steer) return null;
+    if (e.type === "assistant" && (any || !e.has_tools) && (e.text || "").trim()) return e;
+  }
+  return null;
+}
+function evInterrupted(ev, cur, add) {
+  settleLive(cur); clearBusy(); clearRetry(); endLook(cur, "it was stopped");
+  cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
+  settleSteps("stopped"); closeGroup(); keepDraft(cur);
+  if (inCol(cur.lastAi)) cur.lastAi.querySelector(":scope > .stopmark")?.remove();      // "Stopped." under it says it
+  const raw = String(ev.text || ""), next = /^Stopped the previous request/.test(raw), added = /What you added/.test(raw);
+  const words = /^Stopped(?: before it started)?\. (?:Send a message to continue\.|Your message is kept)/.test(raw) ? T("chat.stopped") : errWords(raw);
+  const closed = `${esc(T("chat.closed_working"))} ${/reply so far/.test(raw) ? esc(T("chat.reply_above")) + " " : ""}<span data-conthint>${esc(T("chat.closed_next"))}</span>`;
+  const btn = (k, t) => ` <button class="linkbtn" data-${k}="1">${T(t)}</button>`;
+  const n = add((ev.restarted ? closed : esc(words))
+    + (ev.restarted ? btn("cont", "chat.continue") : "") + (ev.resend ? btn("resend", "chat.put_back") : "")
+    + (ev.restarted || ev.resend || next || added ? "" : btn("again", "chat.try_again")), "note warn");
+  n.dataset.stopped = "1";
+  const on = (k, fn) => $(`[data-${k}]`, n)?.addEventListener("click", e => { if (!e.currentTarget.isConnected || k !== "resend" && cfg().busy) return; dropStopLinks(n); fn(); });
+  const fill = t => { const inp = $("#input"); inp.value = t; inp.dispatchEvent(new Event("input")); return inp; };
+  on("cont", () => { fill(RESUME_NEXT); sendNow(false); });
+  on("resend", () => fill(ev.resend).focus());
+  on("again", () => retryLast());
+}
+function evTurnEnd(ev, cur, add) {
+  const col = colEl();
+  S.sendHold = 0;                                 // the turn is over: "Writing" must not outlast the reply (motion audit)
+  endLook(cur, "");
+  if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = ""; cur.activityTool = "";      // the check is over: the status line does not keep its words
+  cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
+  settleSteps(""); settleLive(cur);
+  closeGroup(); keepDraft(cur); joinSteps();
+  // the reply is in: count the problems it reports, in the steps of this turn (all of the chat's, at every turn, was
+  // most of the time a long chat took to open)
+  for (let g = col.lastElementChild; g && !(g.classList.contains("msg-user") && !g.classList.contains("steer")); g = g.previousElementSibling) if (g.matches(".work[data-done]")) bumpGroup(g);
+  if (ev.synthetic) return;                  // a turn that never ran (or one cut short by a restart): no footer, no Build this plan
+  if (ev.session && cur.view) cur.view.usage = ev.session;          // the chat's running total (U-C3)
+  loadToday();
+  const u = ev.turn || {};
+  const foot = add("", "turnfoot"); if (u.calls) foot.title = `${u.calls} model call${u.calls === 1 ? "" : "s"} · ${fmt(u.in)} tokens in · ${fmt(u.out)} out`;
+  cur.lastFoot = foot; foot.dataset.ask = cur.askT || ""; foot.dataset.turn = cur.turn;
+  safe(() => pvTurnCards(cur, foot, 0));                     // the files it changed arrive with its checkpoint event
+  if (cur.turnPlan && cur.lastText) {
+    const b = add(`<button class="btn primary">${T("chat.build_plan")}</button><button class="btn">${T("chat.keep_planning")}</button>`, "buildplan");
+    $$("button", b)[0].onclick = async () => { b.remove(); await setPlan(false); $("#input").value = "Go ahead and implement the plan above."; sendNow(); };
+    $$("button", b)[1].onclick = () => { b.remove(); $("#input").focus(); };
+  }
+}
 function applyEvRaw(ev) {
   const cur = S.cur, col = colEl();
-  const add = (html, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (cls === "msg-ai" || cls === "msg-user") d.dir = "auto"; d.innerHTML = html; col.appendChild(d); return d; };
+  const add = (html, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (cls === "msg-ai" || cls === "msg-user") d.dir = "auto"; d.innerHTML = html; if (/^msg-(ai|user)\b/.test(cls || "")) d.prepend(whoSaid(cls)); col.appendChild(d); return d; };
   if (ev.type === "turn_end") cur.overAt = Date.now(); else if (/^(user|text_delta|assistant|tool_start|thought|review_round|approval)$/.test(ev.type)) cur.overAt = 0;
   if (questionEv(ev, add)) return;
   switch (ev.type) {
@@ -2574,52 +2761,24 @@ function applyEvRaw(ev) {
       const box = $("#attachRow"); $("#queuedChip")?.remove();
       if (ev.n) box.insertAdjacentHTML("afterbegin", `<span class="att-chip" id="queuedChip">${ICON.list}<span>${ev.after_stop ? "Runs after the stop: " : "Queued: "}${esc(ev.text.slice(0, 60))}${ev.n > 1 ? ` and ${ev.n - 1} more` : ""}</span><button class="linkbtn" data-takeback title="Put it back in the message box">Take back</button></span>`);
       break; }
-    case "unsteer": {                                    // a message added while working, taken back before it was read
-      const b = [...col.querySelectorAll(".msg-user.steer:not(.taken)")].pop();
-      if (b) { b.classList.add("taken"); const t = b.querySelector(".tag"); if (t) t.textContent = "Taken back"; b.querySelector("[data-takeback]")?.remove(); }
-      break; }
+    case "unsteer": evUnsteer(col); break;
     case "steer_read": { col.querySelectorAll(".msg-user.steer [data-takeback]").forEach(x => x.remove()); break; }
-    case "user": {
-      if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; break; }   // the app's own next step: never shown as the person's words
-      if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
-      if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); break; }
-      if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
-      if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); break; }
-      cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = cur.draft = null;   // "Starting the office tools..." was the wait before this message
-      closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
-      { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
-      break; }
-    case "text_delta":
-      if (!cur.live) { foldDraft(cur); closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
-      cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; cur.activityTool = ""; break;
-    // The half reply of a call that failed stays on screen, dimmed, while the next attempt catches up with it.
-    case "stream_reset": if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = ""; cur.liveDirty = false; cur.live.classList.add("held"); } break;
+    case "user": evUser(ev, cur, add); break;
+    case "text_delta": evTextDelta(ev, cur, add); break;
+      // The half reply of a call that failed stays on screen, dimmed, while the next attempt catches up with it.
+    case "stream_reset": evStreamReset(cur); break;
     case "retry_ok": if (cur.held == null) clearRetry(); break;   // a held reply keeps the line until the new attempt catches up: no jump between attempts
     case "offer": {                                   // a reply that offers a folder: the action is under it
       closeGroup();
       const n = add(`<button class="btn" data-addfolder="1">${esc(ev.label || "Add a folder")}</button>`, "note");
       $("[data-addfolder]", n)?.addEventListener("click", () => { if (typeof addFolderProject === "function") addFolderProject(); });
       break; }
-    case "assistant":
-      if (ev.look) endLook(cur, "");                  // the line under the reply says what the look saw: the wait is over
-      if (ev.append && cur.draft) { keepDraft(cur); ev.merged = true; }      // a line for the reply that was being checked
-      if (ev.append && ev.merged && cur.lastAi && inCol(cur.lastAi) && cur.lastText) {
-        const full = cur.lastText.replace(/\s+$/, "") + "\n\n" + stripGoal(ev.text); mdRender(cur.lastAi, full); cur.lastText = full;
-        cur.lookEl?.remove(); cur.lookEl = null;       // "Looking at the result..." is over: the line under the reply says what it saw
-        break; }
-      { const txt = stripGoal(ev.text); if (txt) { clearRetry(); foldDraft(cur); }
-      S.sendHold = 0;
-      if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
-      else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
-      cur.lastText = stripGoal(ev.text || "") || cur.lastText;
-      if (cur.foldEl && !ev.append && !ev.has_tools && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
-      break;
-    case "review_round": {                               // the reply above was written before the check: fold it away
-      endLook(cur, "");                                  // this look is over: a second round writes its own line
-      const el = cur.lastAi;
-      if (ev.malformed) { if (el && el.isConnected) el.remove(); cur.lastAi = null; cur.lastText = ""; break; }   // a command, not an answer: it goes
-      if (el && inCol(el) && !el.closest("details")) { foldDraft(cur); cur.draft = {el, text: cur.lastText || el.textContent || ""}; }
-      cur.lastAi = null; cur.lastText = ""; break; }
+    case "assistant": evAssistant(ev, cur, add); break;
+    case "review_round": evReviewRound(ev, cur); break;
+    case "reply_superseded": evReplySuperseded(ev, cur); break;
+    case "reply_continues": evReplyContinues(ev, cur); break;
+    case "reply_trim": evReplyTrim(ev, cur); break;
+    case "review_start": window.checkStart010?.(ev.ask); break;       // "Check this" is running (chat.js)
     case "tool_start": {
       clearRetry();
       const g = workGroup();
@@ -2673,7 +2832,7 @@ function applyEvRaw(ev) {
         : ltr(ev.folder_name || String(cur.view?.workdir || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop()) || T("approval.this_folder");
       const named = (rx, d) => { const o = (ev.options || []).find(o => rx.test(o.kind)); return o ? OPT[o.kind] || o.label : d; };       // the buttons, by the names they carry
       const opts = ev.options && ev.options.length ? ev.options.map(o => `<button class="btn ${o.kind === "allow_once" ? "primary" : String(o.kind).startsWith("reject") ? "danger" : ""}" data-d="${esc(o.id)}">${esc(OPT[o.kind] || o.label)}</button>`).join("")
-        : `<button class="btn primary" data-d="yes">${T("approval.allow_once")}</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="${esc(T("approval.chat_tip", {scope: apLine(ev.scope || (ev.kind === "edit" ? "edits in this folder" : ev.kind === "bash" ? "commands like this one" : "this tool"))}))}">${T("approval.allow_chat")}</button>`}${ev.scope !== "once" && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="${esc(T("approval.folder_tip"))}">${esc(T("approval.allow_folder", {folder: fname}))}</button>` : ""}<button class="btn danger" data-d="no">${T("approval.deny")}</button><input class="apnote" placeholder="${T('approval.note_ph')}" aria-label="${T('approval.note_label')}">`;
+        : `<button class="btn primary" data-d="yes">${T("approval.allow_once")}</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="${esc(T("approval.chat_tip", {scope: apLine(ev.scope || (ev.kind === "edit" ? "edits in this folder" : ev.kind === "bash" ? "commands like this one" : "this tool"))}))}">${T("approval.allow_chat")}</button>`}${ev.scope !== "once" && ev.save !== false && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="${esc(T("approval.folder_tip"))}">${esc(T("approval.allow_folder", {folder: fname}))}</button>` : ""}<button class="btn danger" data-d="no">${T("approval.deny")}</button><input class="apnote" placeholder="${T('approval.note_ph')}" aria-label="${T('approval.note_label')}">`;
       const title = String(ev.title || "").replace(/^(run a command|execute terminal|terminal)\s*:.*$/is, "Run this command?").replace(/^Approve edit:\s*(.+)$/i, "Change $1?");
       const g0 = gKeep;
       // Work: the plain line is the question ("Read a.csv and calculate the margins?"), not the program's name and its
@@ -2796,23 +2955,18 @@ function applyEvRaw(ev) {
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
       const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
       const n = add(esc(errWords(errSay)) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">${T("chat.try_again")}</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">${T("chat.open_settings")}</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => t && toast(t, bad ? 8000 : 4000), n); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
-    case "interrupted": {
-      clearBusy(); endLook(cur, "it was stopped");
-      cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
-      settleSteps("stopped"); closeGroup(); keepDraft(cur);
-      const n = add(esc(errWords(ev.text)) + (ev.restarted ? ` <button class="linkbtn" data-cont="1">${T("chat.continue")}</button>` : "") + (ev.resend ? ` <button class="linkbtn" data-resend="1">${T("chat.put_back")}</button>` : ""), "note warn");
-      $("[data-cont]", n)?.addEventListener("click", () => { if (cfg().busy) return; const inp = $("#input"); inp.value = RESUME_NEXT; inp.dispatchEvent(new Event("input")); sendNow(false); });
-      $("[data-resend]", n)?.addEventListener("click", () => { const inp = $("#input"); inp.value = ev.resend; inp.dispatchEvent(new Event("input")); inp.focus(); });
-      break; }
+    case "interrupted": evInterrupted(ev, cur, add); break;
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
       for (const f of ev.files || []) { if (f.inside) { if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];
       const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => String(n).split(/[\\/]/).pop()).filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n)).map(n => `${n} (it does not exist)`)];   // the app's own saved tool results are never a file to deliver
       if (bad.length) add(esc(`I could not find a usable file for: ${bad.join(", ")}. Treat ${bad.length === 1 ? "it" : "them"} as not made, and ask me to make ${bad.length === 1 ? "it" : "them"} again.`), "note warn");
+      safe(() => bdEvent(cur, ev, add));
       if (cur.xfiles?.length) safe(() => pvExternalCards(add, cur.xfiles.splice(0)));
       break; }
     case "checkpoint": {
       const t = (ev.turns || [])[0];
+      if (t && cur.lastFoot) cur.lastFoot._cp = t;                 // this reply's own record, for its "Download all" (bundle.js)
       // files the turn saved and then deleted (a preview PDF): no card, no entry in the outputs list (Daniel, 0.0.18)
       if (ev.gone && ev.gone.length) { const g = new Set(ev.gone); ev.gone.forEach(p => (cur.gone ||= new Set()).add(p)); cur.tpaths = (cur.tpaths || []).filter(p => !g.has(p)); if (cur.lastFoot) safe(() => pvTurnCards(cur, cur.lastFoot, t ? t.n : 0)); }
       // the count is of the user's files: an engine's build and check files (qa.json, slides.json...) are not counted
@@ -2828,29 +2982,7 @@ function applyEvRaw(ev) {
       $$(".work", col).forEach(g => bumpGroup(g));
       break; }
     case "steps_failed": { stepsFailed(cur, ev); break; }
-    case "turn_end": {
-      S.sendHold = 0;                                 // the turn is over: "Writing" must not outlast the reply (motion audit)
-      endLook(cur, "");
-      if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = ""; cur.activityTool = "";      // the check is over: the status line does not keep its words
-      cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
-      settleSteps("");
-      closeGroup(); keepDraft(cur); joinSteps();
-      // the reply is in: count the problems it reports, in the steps of this turn (all of the chat's, at every turn, was
-      // most of the time a long chat took to open)
-      for (let g = col.lastElementChild; g && !(g.classList.contains("msg-user") && !g.classList.contains("steer")); g = g.previousElementSibling) if (g.matches(".work[data-done]")) bumpGroup(g);
-      if (ev.synthetic) break;                  // a turn that never ran (or one cut short by a restart): no footer, no Build this plan
-      if (ev.session && cur.view) cur.view.usage = ev.session;          // the chat's running total (U-C3)
-      loadToday();
-      const u = ev.turn || {};
-      const foot = add("", "turnfoot"); if (u.calls) foot.title = `${u.calls} model call${u.calls === 1 ? "" : "s"} · ${fmt(u.in)} tokens in · ${fmt(u.out)} out`;
-      cur.lastFoot = foot;
-      safe(() => pvTurnCards(cur, foot, 0));                     // the files it changed arrive with its checkpoint event
-      if (cur.turnPlan && cur.lastText) {
-        const b = add(`<button class="btn primary">${T("chat.build_plan")}</button><button class="btn">${T("chat.keep_planning")}</button>`, "buildplan");
-        $$("button", b)[0].onclick = async () => { b.remove(); await setPlan(false); $("#input").value = "Go ahead and implement the plan above."; sendNow(); };
-        $$("button", b)[1].onclick = () => { b.remove(); $("#input").focus(); };
-      }
-      break; }
+    case "turn_end": evTurnEnd(ev, cur, add); break;
   }
 }
 /* ---------- ask_user: questions with options ---------- */
@@ -3542,7 +3674,7 @@ function panelProgress(body) {
 function panelOutputs(body) {
   const outs = S.cur ? outputFiles() : [];
   const own = !!S.cur?.view?.scratch;
-  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}${esc(rootLabel())}</span><span style="flex:1"></span><button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
+  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}<bdi class="bdcut">${esc(rootLabel())}</bdi></span><span style="flex:1"></span>${outs.length > 1 ? `<button class="btn" id="oAll" data-bd="{}"><span>${T("bundle.download_all")}</span></button>` : ""}<button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
     ${own && outs.length ? `<div class="pnote" id="oCopyNote">These files are in this chat's own folder. A file you attached is a copy here: your original is unchanged. Use Download to keep one.</div>` : ""}
     ${outs.length ? `<ul class="outs" style="padding:12px">${outs.map(o => `<li><button data-open="${esc(o.path)}"><span class="fi">${fileIcon(o.path)}</span><span class="fp">${esc(o.path.split("/").pop())}${o.path.includes("/") ? `<small>${esc(o.path)}</small>` : ""}</span></button></li>`).join("")}</ul>` : `<div class="pnote">Files this chat makes or changes show here. Click one to preview it.</div>`}
     <div style="border-top:1px solid var(--line-2);flex:1;min-height:160px;display:flex;flex-direction:column"><div class="pnote" style="padding:8px 12px 0">All files in the folder</div><div style="flex:1;overflow:auto" id="tree"></div></div></div>`;
@@ -5157,6 +5289,7 @@ async function restartApp(bootBefore) {
   if (!here) newThread();
   if (early && !here) { S.attachments = early; renderAttach(); }
   const kept = langKept() || (early ? {chat: ""} : null);        // the language was changed: back to the chat, or the new chat, that was open
+  if (QUICK) booting = quickBack();
   if (!S.settings.ready) showOnboarding();
   else {
     S.modelsP = loadModels().then(renderBar);
@@ -5167,7 +5300,8 @@ async function restartApp(bootBefore) {
     // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
     const at = store("last_chat"), last = S.threads.some(t => t.id === at && !t.archived) ? at : "";
-    if (here) booting = null;
+    if (QUICK) { /* its own chat, above */ }
+    else if (here) booting = null;
     else if (kept) booting = kept.pj ? openProject(kept.pj) : kept.chat ? openThread(kept.chat) : null;
     else if (waiting && !(reloaded && last)) booting = openThread(waiting.id);
     else if (last) booting = openThread(last);
@@ -5195,6 +5329,7 @@ async function restartApp(bootBefore) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) return; S.spTick?.(); thT = Date.now(); Promise.resolve(loadThreads()).catch(() => {}); wakeFrame(); const c = S.cur; if (c && !c.stage) { clearTimeout(c.pollT); c.quiet = 0; poll(); } });
   loadToday();          // the running total under the message box (U-C3)
   S.booted = true;      // start-up is over: the first chat (or a new one) is open; the UI tests wait for this
+  window.quickTake?.();                                // a chat the small window handed over while this one started
   if (S.sendEarly) sendNow(false);
 })();
 

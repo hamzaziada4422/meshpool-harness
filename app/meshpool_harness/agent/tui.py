@@ -177,7 +177,7 @@ def _tilde(path: str) -> str:
 
 # events that may arrive between a final answer and the review round that replaces it (print mode holds the answer)
 _HOLD_THROUGH = ("model_wait", "assistant", "review_round", "status", "usage", "model_start", "model_end", "text_delta", "thought",
-                 "stream_reset", "reply_trim", "reply_superseded")
+                 "stream_reset", "reply_trim", "reply_superseded", "reply_continues")
 
 def _set_text(b, text: str) -> None:
     """Put text in the input line (a prompt_toolkit Buffer) with the cursor at its end."""
@@ -620,10 +620,15 @@ class Terminal:
             # terminal already streamed stays on screen
             if self.print_mode and getattr(self, "_held", None) is not None:
                 self._held = str(ev.get("text") or "")
+            elif not self.print_mode and ev.get("note"):       # a line added at the end: the answer above is on screen
+                self._text(str(ev["note"]).strip() + "\n")
+                self._flush_text()
         elif t == "assistant" and self.print_mode and not ev.get("has_tools"):
             if ev.get("append") and getattr(self, "_held", None) is not None:
                 self._held += "\n\n" + str(ev.get("text") or "")      # the Checked line joins the answer it ends
             else:
+                if ev.get("whole"):
+                    self._held = None                  # the same answer with its rest: only the whole one is written
                 self._release_held()
                 from meshpool_harness.replytext import dashless
                 text = dashless(str(ev.get("text") or "") or getattr(self, "_pbuf", ""))
@@ -635,7 +640,7 @@ class Terminal:
             if not ev.get("streamed") and ev.get("text"):
                 if self.interactive:
                     self.scroll([""])
-                self._text(ev["text"] + "\n")
+                self._text((ev.get("part") or ev["text"]) + "\n")
             self._flush_text()
         elif t == "tool_start":
             self._flush_text()
@@ -1324,7 +1329,7 @@ class Terminal:
         finally:
             self.set_live(prev)
 
-    def approve(self, kind: str, title: str, detail: str, options=None, scope: str = ""):
+    def approve(self, kind: str, title: str, detail: str, options=None, scope: str = "", save: bool = True):
         if not (sys.stdin.isatty() or self.keys_factory):
             return "no", ("No terminal to ask in, so this was not allowed. Re-run with --auto, --permission-mode edits, or "
                           "--allowed-tools.")
@@ -1338,7 +1343,8 @@ class Terminal:
             self._hold_keys(1.0)                        # the Esc watcher lets go of the keyboard first
             try:
                 extra = (scope,) if scope else ()
-                choice, note = self._approve_raw(kind, title, detail, *extra) if self.raw_ok() else self._approve(kind, title, detail, *extra)
+                more = {} if save else {"save": False}
+                choice, note = self._approve_raw(kind, title, detail, *extra, **more) if self.raw_ok() else self._approve(kind, title, detail, *extra)
             finally:
                 self.idle.set()
         if self.stopping:                 # Ctrl+C while the question was open: the turn is over
@@ -1348,7 +1354,7 @@ class Terminal:
             return next((o["id"] for o in options if o.get("kind") == "allow_always"), "yes"), note
         return choice, note
 
-    def _approve_raw(self, kind: str, title: str, detail: str, scope: str = ""):
+    def _approve_raw(self, kind: str, title: str, detail: str, scope: str = "", save: bool = True):
         st = self.st
         rows = detail.splitlines()
 
@@ -1374,7 +1380,7 @@ class Terminal:
                             hint="↑↓ or 1-2 · enter to confirm · esc: no")
             return ("yes" if i == 0 else "no"), ""
         opts = ["Yes", f"Yes, and don't ask again for {what} in this session"]
-        if kind in ("bash", "edit", "mcp"):
+        if save and kind in ("bash", "edit", "mcp"):
             opts.append("Yes, and always allow this in this folder")
         i = self.choose(title, shown, opts + ["No"], hotkeys={"y": 0, "a": 1, "n": len(opts), **({"f": 2} if len(opts) > 2 else {})},
                         hint=f"↑↓ or 1-{len(opts) + 1} · enter to confirm · esc: no")

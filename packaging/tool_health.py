@@ -185,7 +185,7 @@ class Health:
         # a past chat for search_chats to find
         ses = C.runs_dir() / "sessions" / "health-old-chat"
         ses.mkdir(parents=True)
-        (ses / "session.json").write_text(json.dumps({"messages": [
+        (ses / "session.json").write_text(json.dumps({"id": "health-old-chat", "messages": [
             {"role": "user", "content": "Plan the zebrafish aquarium budget"},
             {"role": "assistant", "content": "The zebrafish aquarium budget is 300 euros."}]}), encoding="utf-8")
         # sample files for the read tools
@@ -399,6 +399,8 @@ def core_tools(h: Health):
                                 "files": ["data.csv"]}, want_ok=False)
         return engine_result(h, out, n)
     h.check("office_task", office_task)
+    # the stand-in account has no image model: the tool runs and says so in its own words
+    h.check("make_image", lambda: expect(c("make_image", {"prompt": "a red circle on white"}, want_ok=False), "no image model"))
     for n in ("finish", "need_context"):
         h.checked.add(n)
         line(n, "skip", "a signal to the one-shot engine loop (engines/code), not a call that does work")

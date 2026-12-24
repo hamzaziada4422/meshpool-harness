@@ -367,6 +367,7 @@ const CARDS = () => [
   {id: "key", show: S.settings && !S.settings.has_key && !S.settings.ready, title: T('signin.title'), text: T('signin.card_text'), cta: T('onb.sign_in'), fn: () => openSettings("general")},
   {id: "github", show: draftIsRepo() && (S.connCache || []).some(c => /github/i.test(c.id || c.name) && !c.connected), title: T('composer.connect_github'), text: T('composer.let_meshpool_work_on_your'), cta: T('onb.connect'), fn: () => openSettings("connectors")},
   {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: T('composer.keep_related_work_together'), text: T('composer.a_project_gives_its_chats'), cta: T("pages.new_project"), fn: () => newProjectFlow()},
+  quickCard(),       // a shortcut over other apps (quick.js), said once
 ];
 // Whether the slide library is empty (asked once per page; the hero is drawn again when the answer comes)
 function slideLibEmpty() {
@@ -409,7 +410,7 @@ function renderHero() {
   $("#heroProj")?.addEventListener("click", chooseDraftFolder);
   $("#heroNoProj")?.addEventListener("click", () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); });
   $("#cardGo")?.addEventListener("click", () => card.fn());
-  $("#cardX")?.addEventListener("click", () => { store("cards_off", [...dismissed, card.id]); renderHero(); });
+  $("#cardX")?.addEventListener("click", () => { store("cards_off", [...dismissed, card.id]); if (card.id === "quick") quickTold(); renderHero(); });
 }
 /* M31: a starter that says "I attach" must not go out with nothing attached. A chosen folder counts as the files. */
 function needsFile(text) { return /\b(I attach|I have attached|I've attached|attached (file|report|statements?))\b/i.test(text || ""); }

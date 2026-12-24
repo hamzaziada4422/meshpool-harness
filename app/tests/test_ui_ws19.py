@@ -209,7 +209,8 @@ def test_b4_an_empty_jpg_never_gets_a_save_button(make_page, app):
 
 def test_b2_a_broken_image_shows_a_note_not_a_blank_pane():
     js = (UI / "preview.js").read_text(encoding="utf-8")
-    assert re.search(r'img\.onerror = \(\) => \{ if \(id === PVX\.id\) pvNote\("This image could not be drawn\."\)', js)
+    assert re.search(r'img\.onerror = \(\) => \{ if \(id === PVX\.id\) pvNote\(T\("preview\.image_not_drawn"\)\)', js)
+    assert '"preview.image_not_drawn": "This image could not be drawn."' in (UI / "strings" / "en.json").read_text(encoding="utf-8")
 
 
 def test_h24_enter_in_an_input_method_composition_does_not_send():

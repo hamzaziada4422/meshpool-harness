@@ -87,9 +87,20 @@ _AR_ASK = re.compile(r"(?:اعمل|اعملي|اعملوا|إعمل|اصنع|إ�
                      r"(?:\s+\S+){0,6}?\s+" + _AR_NOUN)
 _AR_LEAD = re.compile(r"(?:^|[.؟?!:]\s+)" + _AR_NOUN + r"\s+(?:عن|حول|ل|لـ|في|من)\s")
 
+# A letter or a CV to write: a making verb and its object, with nothing but adjectives between ("a formal letter", "my
+# résumé"), so that a letter of the alphabet, a letter to explain and a CV parser stay out.
+_LETTER = re.compile(
+    r"\b(?:make|create|build|prepare|draft|write|produce|design|generate|put together|give me|need|want|into)(?:\s+(?:me|us|up))?"
+    r"\s+(?:(?:a|an|one|another|my|our|two|three|(?<=write )the|(?<=draft )the)\s+|(?=letters? to\b))"
+    r"(?:(?!(?:that|which|to|for|of|in|on|from|with|each|every|first|last|capital|single|random|\d+|\w*function|script)\b)[\w'-]+\s+){0,3}?"
+    r"(?:letters?|cvs?|curriculum vitae|r[eé]sum[eé]s?)\b(?!-)"
+    r"(?!\s+(?:of (?:the|each|every)|parser|builder|scanner|button|function|script|model|pipeline|class|app|website|page|grades?|"
+    r"count\w*|size|words?|frequenc\w+|opener|shorter|longer|better|clearer|look|sound|fit)\b)", re.I)
+_AR_LETTER = re.compile(_AR_ASK.pattern[:-len(_AR_NOUN)] + r"(?:ال)?(?:خطاب|سيرة\s+(?:ال)?ذاتية|سيرتي\s+الذاتية|رسالة\s+رسمية)")
+
 
 def styled_deliverable(text: str) -> bool:
-    """True when the message asks for a new deck or slide, report or memo, financial model or dashboard.
+    """True when the message asks for a new deck or slide, report, memo, letter or CV, financial model or dashboard.
 
     styled_deliverable("Make a 10-slide pitch deck for investors")            -> True
     styled_deliverable("Make a slide that shows the TAM, SAM and SOM")         -> True
@@ -103,7 +114,9 @@ def styled_deliverable(text: str) -> bool:
     t = _FILE.sub(" ", t)                     # "report.docx", "deck.pptx" are files, not deliverables
     if _ONE_SLIDE.search(t) and not code_first(t):
         return True
-    if _AR_ASK.search(t) or _AR_LEAD.search(t):
+    if _LETTER.search(t) and not code_first(t):
+        return True
+    if _AR_ASK.search(t) or _AR_LEAD.search(t) or _AR_LETTER.search(t):
         return True
     # "Value Apple with a DCF in Excel" has no build verb, so the chat was told to write the model by hand: 317 calls,
     # 17 minutes and the $5 limit in the stress run "dcf". A valuation in a workbook is always a new model.
@@ -474,7 +487,8 @@ def office_work(text: str, files=()) -> bool:
 # make the funnel look better", "the numbers don't add up" and "make it look like think-cell" were done by patching
 # shapes with python-pptx (or redrawing a picture) and the slide broke a little more each round. A follow-up like that,
 # in a chat whose deck the slides engine built, is a revision of that deck: revise_slides rebuilds the slides with the
-# engine and reruns its checks.
+# engine and reruns its checks. These words are a hint: what the model is told and offered in a chat with a deck does not
+# depend on them (deck_state.py).
 _REVISE_ASK = re.compile(
     r"\b(?:fix|change|edit|redo|re-?do|rework|rebuild|re-?build|improve|update|adjust|tweak|move|resize|re-?size|align|"
     r"recolou?r|swap|replace|remove|drop|shorten|simplify|clean ?up|tidy|polish|restyle|correct|"
@@ -513,7 +527,8 @@ def adds_slides(text: str) -> bool:
 def deck_followup(text: str, deck) -> bool:
     """True when a message in a chat with a built deck asks to change that deck ("fix the funnel", "no gray text",
     "the numbers don't add up", "make it look like think-cell"), not for a new deliverable, not about code, and not
-    only a question. The chat's deck is passed in (deck: a path, or "" when the chat has none)."""
+    only a question. The chat's deck is passed in (deck: a path, or "" when the chat has none). False says nothing:
+    "less text" and every Arabic ask is one too. Never decide from it what the model may do (deck_state.note)."""
     if not deck:
         return False
     t = str(text or "").split(SEP)[0].strip()
@@ -524,21 +539,6 @@ def deck_followup(text: str, deck) -> bool:
     if _ADD_SLIDES.search(t) and not re.search(r"\b(?:to|on|in) (?:the |this |that )?slides?\b", t, re.I):
         return False
     return bool(_REVISE_ASK.search(t) and _REVISE_THING.search(t))
-
-
-def deck_note(deck: str, root=None) -> str:
-    """The hidden note that goes with a deck follow-up: the engine rebuilds the slides, nothing is patched by hand."""
-    p = Path(str(deck))
-    try:
-        shown = str(p.relative_to(Path(root))) if root else str(p)
-    except ValueError:
-        shown = str(p)
-    return (SEP + f"[meshpool] This message asks to change {p.name}, the deck the slides engine built in this chat. "
-            f"Call revise_slides with deck \"{shown}\", the user's words as the request, and the slide numbers if the "
-            "user named them. The engine rebuilds those slides in the same layout family, keeps this chat's style "
-            "rules and runs its checks again. Do not move or recolour shapes with python-pptx or edit_office_file, "
-            "and do not draw a picture of the slide; only a plain typo fix may use edit_office_file. Then say what "
-            "changed and what the checks found.")
 
 
 # A command that draws a picture with code (PIL, matplotlib, cairo, an HTML-to-image tool) and saves it.

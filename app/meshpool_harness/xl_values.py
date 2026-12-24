@@ -476,9 +476,11 @@ def _unescape(s: str) -> str:
     return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&apos;", "'").replace("&amp;", "&")
 
 
-def fill(path, timeout: float = 25) -> int:
+def fill(path, timeout: float = 25, before: bytes | None = None, notes: list | None = None) -> int:
     """Write the computed results into the formula cells of path that have none. Returns how many cells were filled;
-    0 when nothing needed it or it could not be done (the file is then left as it was)."""
+    0 when nothing needed it or it could not be done (the file is then left as it was). before: the workbook as it was
+    before the change; a result LibreOffice cannot calculate keeps its value from there, and `notes` gets the sentence
+    that says so (xl_keep.py)."""
     path = Path(path)
     # a workbook open in Excel or LibreOffice is never rewritten under it (its lock file sits next to it)
     if _open_elsewhere(path):
@@ -489,6 +491,11 @@ def fill(path, timeout: float = 25) -> int:
     vals = _compute(path, timeout)
     if not vals:
         return 0
+    if before:
+        from meshpool_harness import xl_keep
+        vals, said = xl_keep.keep(path, _uncached(path) or {}, vals, before, timeout)
+        if said and notes is not None:
+            notes.append(said)
     by_sheet: dict = {}
     for (sheet, cell), v in vals.items():
         by_sheet.setdefault(sheet, {})[cell] = v

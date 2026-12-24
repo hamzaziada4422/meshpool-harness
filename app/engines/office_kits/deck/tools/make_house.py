@@ -558,18 +558,6 @@ def rehue(path, target, source=None, span=0.11):
     return changed
 
 
-def _hsl(h):
-    import colorsys
-    r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
-    return colorsys.rgb_to_hls(r, g, b)
-
-
-def _hex(hls):
-    import colorsys
-    r, g, b = colorsys.hls_to_rgb(*hls)
-    return "%02X%02X%02X" % (round(r * 255), round(g * 255), round(b * 255))
-
-
 def recolor_image(p, near_deg, src_h, dst_h):
     """Rotate the source hue family to the target hue in one picture, if the picture is single-hue.
 

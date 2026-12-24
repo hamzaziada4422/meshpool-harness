@@ -185,15 +185,20 @@
 .rev010 .rv-t{color:var(--ink-2);font-weight:500;flex:1 1 12ch;min-width:0}
 .rev010 .rv-m{color:var(--ink-3)}
 .rev010 summary:focus-visible{outline:2px solid var(--pool-text);outline-offset:2px;border-radius:4px}
-.rev010 .rv-body{margin:4px 0 2px 24px;max-width:60ch}
-.rev010 p{margin:0 0 4px}
+:is(.rev010,.check010) .rv-body{margin:4px 0 2px 24px;max-width:60ch}
+:is(.rev010,.check010) p{margin:0 0 4px}
 .rev010 .rv-acc{color:var(--ink-2)}
-.rev010 .rv-list{list-style:none;margin:4px 0;padding:0;display:flex;flex-direction:column;gap:8px}
-.rev010 .rv-list li{line-height:1.4;overflow-wrap:anywhere}
-.rev010 .rv-list small{display:block;color:var(--ink-3);margin-top:0}
-.rev010 .rv-s{display:inline-block;min-width:8em;font-weight:600;color:var(--ink-2)}
-.rev010 li.not_met .rv-s{color:var(--warn)}
-@media (max-width:520px){.rev010 .rv-s{display:block}}
+:is(.rev010,.check010) .rv-list{list-style:none;margin:4px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+:is(.rev010,.check010) .rv-list li{line-height:1.4;overflow-wrap:anywhere}
+:is(.rev010,.check010) .rv-list small{display:block;color:var(--ink-3);margin-top:0}
+:is(.rev010,.check010) .rv-s{display:inline-block;min-width:8em;font-weight:600;color:var(--ink-2)}
+:is(.rev010,.check010) li.not_met .rv-s{color:var(--warn)}
+@media (max-width:520px){:is(.rev010,.check010) .rv-s{display:block}}
+.check010 .ck-l{display:inline-flex;gap:8px;align-items:center;min-height:24px;color:var(--ink-2);font-size:var(--fs-xs)}
+.check010 .ck-l svg{width:16px;height:16px;flex:none;color:var(--ink-3)}
+.check010:is([data-state=open],[data-state=error]) .ck-l svg{color:var(--warn)}
+.check010 summary:focus-visible{outline:2px solid var(--pool-text);outline-offset:2px;border-radius:4px}
+.check010 .rv-body{font-size:var(--fs-xs);color:var(--ink-3)}
 
 /* Goal mode (goal.js): a compact card above the thread. One surface, one hairline, the score in tabular figures. */
 .goalcard{flex:none;box-sizing:border-box;width:calc(100% - 32px);max-width:var(--colw,656px);margin:12px auto 0;padding:12px 16px;
@@ -294,10 +299,6 @@
 .deckres010 .dr-det p,.deckres010 .dr-det ul{margin:4px 0 0}
 .deckres010 .dr-det ul{padding-left:20px}
 
-.pv-alts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:48px;padding:8px 12px;border-top:1px solid var(--line-2);background:var(--surface);box-sizing:border-box}
-.pv-alts[hidden]{display:none}
-.pv-alts .pv-alt-l{font-size:var(--fs-xs);font-weight:500;color:var(--ink-3);margin-right:4px}
-
 /* ---------- the deck viewer: a deck's slides, large, one under the other, in the preview pane (deckview.js) ---------- */
 .pvp.dv-on .pv-stage{background:var(--fill)}
 .dv{flex:1;min-height:0;display:flex;container:dv/inline-size;--ar:1.7778;--z:1}
@@ -325,7 +326,7 @@
 .dv-fr:hover{border-color:var(--line-3)}.dv-s.on .dv-fr:hover{border-color:var(--pool)}
 .dv-retry{display:none;position:absolute;inset:0;width:100%;margin:0;border:0;background:var(--surface);color:var(--ink-3);font:inherit;font-size:var(--fs-s);cursor:pointer}
 .dv-fr.bad .dv-retry{display:block}
-.dv-fr.new::after{content:"Updated";position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:10px;background:var(--pool);color:#fff;font-size:var(--fs-xs);line-height:16px;animation:dvnew 4s var(--ease) both}
+.dv-fr.new::after{content:attr(data-new);position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:10px;background:var(--pool);color:#fff;font-size:var(--fs-xs);line-height:16px;animation:dvnew 4s var(--ease) both}
 .dv-fr.new,.dv-s.on .dv-fr.new{border-color:var(--pool);box-shadow:0 0 0 2px var(--pool)}
 .dv-jump{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:3;height:32px;padding:0 16px;border:0;border-radius:16px;background:var(--pool);color:#fff;font:inherit;font-size:var(--fs-s);font-weight:500;white-space:nowrap;box-shadow:var(--shadow);cursor:pointer;animation:mp-fade var(--t-menu) var(--ease) both}
 @keyframes dvnew{0%{opacity:0}5%,90%{opacity:1}100%{opacity:0}}
@@ -392,7 +393,7 @@
 .firstcards .fcacts{display:flex;gap:8px;margin-top:8px}
 .pvmiss{margin:8px 0;font-size:13px}.pvmiss + .pvcards{margin-top:0}   /* the cards go up under a footer, not over this line */
 
-body.calm .chkwrap,body.calm .chk010,body.calm .goalcheck,body.calm .rev010,body.calm details.notedet.fold,body.calm .note.receipt{display:none}
+body.calm .chkwrap,body.calm .chk010,body.calm .goalcheck,body.calm .rev010,body.calm details.notedet.fold:not(.keep),body.calm .note.receipt{display:none}
 .dropzone{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:640px;margin:16px auto;padding:32px 24px;border:2px dashed var(--line);border-radius:var(--r-l);background:var(--surface);color:var(--ink-2);text-align:center;cursor:pointer}
 .dropzone b{color:var(--ink);font-size:var(--fs-l)}
 .dropzone:hover,.dropzone:focus-visible,.dropzone.over{border-color:var(--pool);background:var(--hover)}

@@ -724,12 +724,20 @@ def _shape_text1(sh, title: str) -> list[str]:
 # ---------- Excel and CSV -----------------------------------------------------------------------------------------
 
 def _xlsx(p: Path, sheet: str | None = None, rows: int = 200) -> str:
-    import openpyxl
-    vals = openpyxl.load_workbook(str(p), data_only=True, read_only=True)
+    from meshpool_harness import odd_sheets, xl_open
+    if what := odd_sheets.kind(p):
+        return odd_sheets.read(p, what, rows)
+    vals = xl_open.open_rows(p, data_only=True)
+    if not vals.sheetnames:                        # "Strict Open XML": openpyxl finds no sheet, and it is not empty
+        vals.close()
+        with odd_sheets.through_libreoffice(p) as made:
+            text = _xlsx(made, sheet, rows)
+        return f"# {p.name}\n{NOT_EMPTY}\n{text.partition(chr(10))[2]}"
     forms = None
     try:
         try:
-            forms = openpyxl.load_workbook(str(p), data_only=False, read_only=True)
+            forms = xl_open.open_rows(p, sized=False)
+            xl_open.same_sizes(forms, vals)
         except Exception:  # noqa: BLE001
             forms = None
         return _xlsx_text(p, vals, forms, sheet, rows)
@@ -742,12 +750,18 @@ def _xlsx(p: Path, sheet: str | None = None, rows: int = 200) -> str:
                     swallowed(_e, "docread._xlsx")
 
 
+NOT_EMPTY = ("[This workbook is in a form meshpool's reader does not know (Strict Open XML), so it was read through "
+             "LibreOffice.]")
+
+
 def _sheet_state(ws) -> str:
     st = getattr(ws, "sheet_state", "visible") or "visible"
     return {"hidden": "hidden", "veryHidden": "very hidden"}.get(st, "")
 
 
 def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
+    from meshpool_harness import xl_notes
+    notes = _comments(p)
     names = vals.sheetnames
     listed = [n + (f" ({_sheet_state(vals[n])})" if _sheet_state(vals[n]) else "") for n in names]
     out = [f"# {p.name}\nSheets: " + ", ".join(listed)]
@@ -769,17 +783,19 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
         size = f" ({ws.max_row} rows x {ws.max_column} columns)" if ws.max_row and ws.max_column else ""
         state = _sheet_state(ws)
         out.append(f"\n## Sheet: {name}{size}" + (f" [{state} sheet: not shown in Excel]" if state else ""))
-        table, nform, more = [], 0, False
+        table, nform, more, seen = [], 0, False, xl_notes.Shown()
         frows = fws.iter_rows(max_row=rows) if fws is not None else None
-        for r_i, row in enumerate(ws.iter_rows(values_only=True)):
+        for r_i, row in enumerate(ws.iter_rows()):
             if r_i >= rows:
                 more = True
                 break
             frow = next(frows, None) if frows is not None else None
             cells = []
-            for c_i, v in enumerate(row):
+            for c_i, c in enumerate(row):
                 f = frow[c_i].value if frow is not None and c_i < len(frow) else None
-                s = _num(v)
+                s = _num(c.value)
+                if s:
+                    s = seen.text(c, s)
                 if isinstance(f, str) and f.startswith("="):
                     nform += 1
                     s = f"{s} [{f}]" if s else f"[{f}]"
@@ -793,7 +809,17 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
             out.append(f"[first {rows}{total} rows; ask for a sheet or use analyze_data for the rest]")
         if nform:
             out.append(f"[{nform} formulas shown in brackets after their values]")
+        out += [x for x in (seen.line(), xl_notes.comment_lines(notes.get(name, []))) if x]
     return "\n".join(out)
+
+
+def _comments(p: Path) -> dict:
+    from meshpool_harness import xl_notes
+    try:
+        return xl_notes.comments(p)
+    except Exception as e:  # noqa: BLE001 - the cells stand without them
+        swallowed(e, "docread._comments")
+        return {}
 
 
 def split_refs(text: str) -> list[str]:
@@ -810,8 +836,14 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
     import openpyxl
     from meshpool_harness import xl_cells as XC
     forms = openpyxl.load_workbook(str(p), data_only=False)
+    if not forms.sheetnames:
+        from meshpool_harness import odd_sheets
+        with odd_sheets.through_libreoffice(p) as made:
+            return xlsx_range(made, ref, sheet)
     vals = openpyxl.load_workbook(str(p), data_only=True)
     try:
+        from meshpool_harness import xl_notes
+        notes = _comments(p)
         out = [f"# {p.name}"]
         uncached = 0
         for one in split_refs(ref):
@@ -836,6 +868,12 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
             label = f"{XC.quote_sheet(name)}!{XC.col_letter(c0)}{r0}:{XC.col_letter(c1)}{r1}"
             out.append(f"\n## {label} ({r1 - r0 + 1} rows x {c1 - c0 + 1} columns), values as saved in the file")
             out.append(XC.range_text(fws, vws, rng))
+            seen = xl_notes.Shown()
+            for row in vws.iter_rows(min_row=r0, max_row=r1, min_col=c0, max_col=c1):
+                for c in row:
+                    if c.value is not None:
+                        seen.text(c, _num(c.value))
+            out += [x for x in (seen.line(), xl_notes.comment_lines(notes.get(name, []), (c0, r0, c1, r1))) if x]
         if uncached:
             out.append(f"\n[{uncached} formula cell(s) have no value saved in the file (written by code, not yet "
                        "calculated): recalc_and_read calculates them without changing the file]")
@@ -852,9 +890,8 @@ def xlsx_sheet_ranges(p: Path, sheet: str) -> tuple[str, str]:
     """(the whole sheet as xlsx_range gives it, the sheet's sections): for a sheet too long for one tool result.
     A section starts at a row whose only text is a title in the first columns (e.g. "B. GROSS IRR: EXIT MULTIPLE vs
     ENTRY PRICE"); each is named with the range that holds it, to ask read_document or recalc_and_read for."""
-    import openpyxl
-    from meshpool_harness import xl_cells as XC
-    wb = openpyxl.load_workbook(str(p), data_only=False, read_only=True)
+    from meshpool_harness import xl_cells as XC, xl_open
+    wb = xl_open.open_rows(p, sized=False)
     try:
         name = XC.match_sheet(wb.sheetnames, sheet)
         if name is None:
@@ -884,6 +921,16 @@ def xlsx_sheet_ranges(p: Path, sheet: str) -> tuple[str, str]:
 
 
 def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:
+    from meshpool_harness import odd_sheets
+    what = odd_sheets.kind(p)
+    if what == "zip":
+        import shutil
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="meshpool-sheets-") as tmp:
+            text = _xlsx(Path(shutil.copy(p, Path(tmp) / (p.stem + ".xlsx"))), sheet, rows)
+        return f"# {p.name}\n[This .xls file is really {odd_sheets.WORDS[what]}.]\n{text.partition(chr(10))[2]}"
+    if what:
+        return odd_sheets.read(p, what, rows)
     import xlrd
     wb = xlrd.open_workbook(str(p))
     hidden = {s.name: {1: "hidden", 2: "very hidden"}.get(s.visibility, "") for s in wb.sheets()}
@@ -980,21 +1027,18 @@ def decode_text(raw: bytes, cut: bool = False) -> str:
 
 def sniff_delimiter(text: str, default: str = ",") -> str:
     """The delimiter of a CSV sample (comma, semicolon, tab or bar), else default."""
-    if not text.strip():
-        return default
-    try:
-        return csv.Sniffer().sniff(text[:8000], delimiters=",;\t|").delimiter
-    except csv.Error:                              # one column, or no consistent delimiter
-        return default
+    from meshpool_harness import csv_shape
+    return csv_shape.separator(text)[0] if text.strip() else default
 
 
 def _csv(p: Path, rows: int = 300) -> str:
+    from meshpool_harness import csv_shape
     size = p.stat().st_size
     with open(p, "rb") as fh:                      # only the start of a big file, never all of it
         raw = decode_text(fh.read(5_000_000), cut=size > 5_000_000)
     delim = "\t" if p.suffix.lower() == ".tsv" else sniff_delimiter(raw)
     csv.field_size_limit(min(sys.maxsize, 2**31 - 1))     # a huge cell must not fail the whole file
-    data = list(csv.reader(io.StringIO(raw), delimiter=delim))
+    data = list(csv.reader(io.StringIO(csv_shape.without_sep_line(raw)), delimiter=delim))
     cut = p.stat().st_size > 5_000_000
     out = f"# {p.name}\n{'at least ' if cut else ''}{len(data)} rows x {max((len(r) for r in data), default=0)} columns\n\n" + _md_table(data[:rows])
     if len(data) > rows:

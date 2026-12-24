@@ -55,14 +55,14 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | P-shut, P-empty | F2, F3 | Nothing in a reply contacts another site by itself; an empty first reply is asked for again | merged cae831ba3 | platform session |
 | INTENT2 | A1 | In Bypass permissions a finished email with "please send me everything" is taken for a question and written twice more; a two-part question answered by half | after INTENT | |
 | UX study | lead | 162 reports, 155 stand, 14 items in `ux/` | done | |
-| UXALLOW | UX | One 'Always allow in this folder' on a small edit saves the bare tool exec_command and switches off nearly every later question (and 8 more) | running or queued | |
+| UXALLOW | UX | One 'Always allow in this folder' on a small edit saves the bare tool exec_command and switches off nearly every later question (and 8 more) | merged aa364ea8b | |
 | UXREPLY | UX | After Stop, the next answer is written into the stopped one and the old text is lost (and 9 more) | running or queued | |
 | UXCARD | UX | Typing while meshpool waits for permission leads nowhere (and 8 more) | running or queued | |
 | UXFILES | UX | The first letter in a new folder is called v5, then v7, then v9 (and 11 more) | running or queued | |
 | UXCONNECT | UX | Connect Outlook never shows the code Microsoft asks for, nor any progress or error (and 6 more) | running or queued | |
 | UXATTACH | UX | Saving a change to my own attached file fails with 'That file belongs to another chat.' (and 7 more) | merged 97098ac83 | |
 | UXFAIL | UX | One dropped connection is explained three times and the chat is named after the broken reply (and 12 more) | running or queued | |
-| UXKEYS | UX | Esc stops the job when I only want to close the side panel, even with 'Does nothing' set (and 12 more) | running or queued | |
+| UXKEYS | UX | Esc stops the job when I only want to close the side panel, even with 'Does nothing' set (and 12 more) | merged a391d5008 | |
 | UXSIDEBAR | UX | Deleting a chat silently deletes the files it made (and 8 more) | running or queued | |
 | UXSTEPS | UX | 'None of the steps worked' appears after I press Stop and above every paragraph (and 7 more) | running or queued | |
 | UXSETTINGS | UX | Taking a folder away in Settings changes nothing, asks nothing and has no Undo (and 11 more) | running or queued | |
@@ -73,3 +73,12 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 The run goes on until everything here is done (owner, 23 December); the user's experience comes first.
 
 Next: wave 2 (section 7.1 G1 to G12, 7.2, DK11 icons and pictures, DK12 library, DK14 story, DK16 templates and Arabic, T2 second half, O1 to O3), then hunt rounds and the deck tournament.
+
+## Merged on 24 December
+
+| what | commit |
+|---|---|
+| ARFILES (file messages in Arabic) | ff5bed8be |
+| NOPROMPT (never writes as the person, Bypass answers permissions only) | 81257b7c6 |
+| UXKEYS | a391d5008 |
+| B6 (slide edits in any deck), EXCEL, DOCRULES, P-net, P-flow, P-office, G3, G3B, F2, G1B, UXALLOW | aa364ea8b |

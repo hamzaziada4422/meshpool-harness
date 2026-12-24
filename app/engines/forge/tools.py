@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import warnings
 import zipfile
 from pathlib import Path
@@ -153,7 +154,10 @@ def _source_note(path: str) -> str:
         return ""
     try:
         from engines.sheets.qa import missing_sources
-        gaps = missing_sources(path)
+
+        from openpyxl import load_workbook
+        from .plain_budget import wants_sources
+        gaps = missing_sources(path) if wants_sources(load_workbook(path)) else []   # a list (guests, stock, hours) needs none
     except Exception as e:  # noqa: BLE001 - the source check never stops the workbook check
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "forge.tools.source_note")

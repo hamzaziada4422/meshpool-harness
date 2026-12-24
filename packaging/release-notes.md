@@ -10,6 +10,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
 **New in 0.0.52**
+- **Ask from any app.** Press Ctrl+Alt+M (Control, Option and M on a Mac) and a small window opens over what you are doing, as long as meshpool is open. Type or drop something there, add a screenshot or the text you selected, and read the answer. "Open in meshpool" moves the chat to the main window. Change the shortcut or switch it off in Settings, Appearance. Linux does not have it.
 - **A calmer, tidier app.** Text, message box, cards and buttons share the same edges on every page. We opened every screen, menu and window at several sizes and fixed what overlapped, what was cut off and what was too small to click. Your chats are grouped by day, and New and Search stay in view while the list scrolls. Steps that follow each other are one line until you open them. Windows close softly, and a chat that takes a moment to open shows its shape instead of an empty page.
 - **A clearer start.** The start screen suggests two first steps: connect your email, then add meshpool to PowerPoint or Excel. Each one goes away when it is done or when you close it. meshpool no longer suggests tasks from notes and readme files in a folder you did not choose.
 - **Adding meshpool to PowerPoint, Excel and Word is easier to follow.** The page shows one step at a time. You can open it from the start screen, the Plugins page or Settings.

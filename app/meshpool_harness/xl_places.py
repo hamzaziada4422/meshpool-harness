@@ -1,0 +1,274 @@
+"""Where the cells a step names are now, after the rows an earlier step of the same edit added.
+
+All steps of one edit are written from the sheet as it was read, and add_row puts a line above the total, so "A4", the
+total, is in row 5 when the next step is done. Each sheet has a view here: the rows as whoever wrote the steps counts
+them (the sheet as it was, then the new lines at its end) and the row each of them is in now. Rows that the steps
+themselves insert or delete move in both. When the steps show that the new line was already counted above the total
+(they would write over the line they have just added, or add the total up with its own lines), they are taken as given."""
+from __future__ import annotations
+
+import re
+
+from meshpool_harness import xl_edit as XE
+from meshpool_harness import xl_refs as R
+
+_REF = re.compile(r"(\$?[A-Za-z]{1,3})?(\$?)([1-9]\d*)?(?::(\$?[A-Za-z]{1,3})?(\$?)([1-9]\d*)?)?")
+
+
+class _View:
+    """One sheet: rows[v - 1] is the row that row v of the view is in now; past its end the two are the same."""
+
+    def __init__(self, ws):
+        self.old = set(XE._values_by_row(ws))             # rows that held something, where they are now
+        self.new = set()                                  # the lines this edit added, where they are now
+        self.within = set()                               # those of them that went into the list, above its total
+        self.rows = list(range(1, max(self.old, default=0) + 1))
+        self.next = 0                                     # the view's row for the next new line; 0: right after the last
+
+    def moved(self) -> bool:
+        return any(r != v for v, r in enumerate(self.rows, 1))
+
+    def row(self, v: int) -> int:
+        r = self.rows[v - 1] if v <= len(self.rows) else v
+        return v if v in self.new and r not in self.old and r not in self.new else r      # an empty row, taken by a new line
+
+    def upto(self, v: int) -> None:
+        self.rows += range(len(self.rows) + 1, v + 1)
+
+    def shift(self, at: int, n: int) -> None:
+        """Rows went in before row `at` (n > 0), or -n rows from it went out."""
+        def to(r):
+            return r if r < at else r + n if r >= at - min(n, 0) else None
+        self.rows = [to(r) or at for r in self.rows]
+        self.old, self.new, self.within = ({x for r in s if (x := to(r))} for s in (self.old, self.new, self.within))
+
+    def as_given(self) -> None:
+        self.rows, self.next = list(range(1, max(self.old | self.new | {0}) + 1)), 0
+
+
+class Places:
+    def __init__(self, wb, steps: list, op_of):
+        self.wb, self.steps, self.op_of, self.views, self.settled = wb, steps, op_of, {}, set()
+
+    def view(self, ws) -> _View:
+        if id(ws) not in self.views:
+            self.views[id(ws)] = _View(ws)
+        return self.views[id(ws)]
+
+    # ------------------------------------------------------------------ rows that go in and out
+    def landed(self, ws, at: int, shifted: int, within: bool, base: int = 0) -> None:
+        """A new line went into row `at`. shifted: how far what was under it moved. within: it is a line of the list.
+        base: the row the lines are counted from when their formulas show it."""
+        view = self.view(ws)
+        if not view.next:
+            view.next = base or max((v for v, r in enumerate(view.rows, 1) if r in view.old or r in view.new), default=0) + 1
+        v, view.next = view.next, view.next + 1
+        view.upto(v)
+        free = view.rows[v - 1] not in view.old | view.new
+        if shifted:
+            view.shift(at, shifted)
+        view.new.add(at)
+        if within:
+            view.within.add(at)
+        if free:
+            view.rows[v - 1] = at
+            for i in range(v, len(view.rows)):            # empty rows after it are where they were
+                if view.rows[i] not in view.old | view.new:
+                    view.rows[i] = i + 1
+        self.settled.discard(id(ws))
+
+    def skipped(self, ws) -> None:
+        """An empty row was left at the end: the next line is counted after it."""
+        view = self.view(ws)
+        view.next = (view.next or max(view.old | view.new | {0}) + 1) + 1
+
+    def insert(self, ws, row: int, n: int) -> int:
+        """The row above which n rows asked for above `row` go."""
+        view = self.view(ws)
+        at = view.row(row)
+        view.upto(row - 1)
+        view.shift(at, n)
+        view.rows[row - 1:row - 1] = range(at, at + n)
+        view.next = 0
+        return at
+
+    def delete(self, ws, row: int, n: int) -> list[tuple[int, int]]:
+        """(first row, how many) of each run of rows that goes, the lowest on the sheet first. An empty row that a new
+        line has taken is gone already: the line stays."""
+        view = self.view(ws)
+        end = min(row + n, len(view.rows) + 1)
+        later = set(view.rows[end - 1:]) & view.new
+        inside = sorted({r for v in range(row, end) if (r := view.row(v)) not in later})
+        runs = [[r, 1] for r in inside]
+        if row + n - 1 > len(view.rows):
+            first = max(row, len(view.rows) + 1)
+            runs.append([first, row + n - first])
+        out: list = []
+        for r, k in sorted(runs):
+            if out and out[-1][0] + out[-1][1] == r:
+                out[-1][1] += k
+            else:
+                out.append([r, k])
+        del view.rows[row - 1:row - 1 + n]
+        for r, k in reversed(out):
+            view.shift(r, -k)
+        view.next = 0
+        return [(r, k) for r, k in reversed(out)]
+
+    # ------------------------------------------------------------------ what a step names
+    def now(self, ws, step: dict, op: str) -> tuple[dict, str]:
+        """(the step with its cells and formulas where they are now, a note for the reply or "")."""
+        i = next((i for i, s in enumerate(self.steps) if s is step), len(self.steps))
+        for w in self.wb.worksheets:
+            view = self.views.get(id(w))
+            if view and id(w) not in self.settled and view.moved():
+                self.settled.add(id(w))
+                if self._counted(w, view, self.steps[i:]):
+                    view.as_given()
+        if op == "add_row" or not any(v.moved() for v in self.views.values()):
+            return step, ""
+        o, view, was = dict(step), self.view(ws), []
+        for k in ("value", "formula"):
+            if isinstance(o.get(k), str) and (k == "formula" or o[k].startswith("=")):
+                o[k] = self.formula(o[k], ws)
+        if op == "set_range":
+            o["values"] = [[self.formula(v, ws) if R._is_formula(v) else v for v in row] if isinstance(row, list) else
+                           self.formula(row, ws) if R._is_formula(row) else row for row in o.get("values") or []]
+        elif op == "clear_cell":
+            refs = [str(r) for r in (o.get("cells") or [o.get("cell") or o.get("range")]) if r]
+            new = [p for r in refs for p in self._pieces(view, r)]
+            if new != refs:
+                o["cells"], was = new, refs
+        elif op in ("set_cell", "add_comment", "freeze_panes", "set_format"):
+            for k in ("cell", "range", "start"):
+                if isinstance(o.get(k), str) and o[k]:
+                    new = self._whole(view, o[k])
+                    if new != o[k]:
+                        was, o[k] = [o[k]], new
+        return o, f" ({', '.join(was[:4])} before the new row{'' if len(view.new) == 1 else 's'})" if was else ""
+
+    def _whole(self, view, ref: str) -> str:
+        """A cell, or a range from its first row to its last."""
+        a = _REF.fullmatch(ref.strip())
+        if not a or not a.group(3):
+            return ref
+        r0, r1 = int(a.group(3)), int(a.group(6) or 0)
+        if ":" not in ref:
+            return f"{a.group(1) or ''}{a.group(2)}{view.row(r0)}"
+        rows = [view.row(v) for v in {r0, *range(r0, min(r1, len(view.rows)) + 1), r1} if v]
+        return f"{a.group(1) or ''}{a.group(2)}{min(rows)}:{a.group(4) or ''}{a.group(5)}{max(rows)}" if r1 else ref
+
+    def _pieces(self, view, ref: str) -> list[str]:
+        """A range as the runs of rows it is in now, none of another line between them."""
+        a = _REF.fullmatch(ref.strip())
+        if ":" not in ref or not a or not a.group(3) or not a.group(6):
+            return [self._whole(view, ref)]
+        r0, r1 = sorted((int(a.group(3)), int(a.group(6))))
+        rows, runs = sorted({view.row(v) for v in range(r0, min(r1, len(view.rows)) + 1)} | ({r1} if r1 > len(view.rows) else set())), []
+        for r in rows:
+            if runs and (runs[-1][1] + 1 == r or runs[-1][1] >= len(view.rows)):
+                runs[-1][1] = r
+            else:
+                runs.append([r, r])
+        if [r0, r1] in runs:
+            return [ref]
+        return [f"{a.group(1) or ''}{x}" + (f":{a.group(4) or ''}{y}" if x != y or a.group(1) != a.group(4) or not a.group(1) else "") for x, y in runs]
+
+    def formula(self, text: str, ws, own: bool | None = None) -> str:
+        """The formula with its references where those cells are now. own: only those to the
+        sheet it is on (True), or only those to others (False)."""
+        views = {w.title.casefold(): (w, v) for w in self.wb.worksheets if (v := self.views.get(id(w))) and v.moved() and
+                 own in (None, w is ws)}
+
+        def of(sheet):
+            return views.get((sheet or ws.title).casefold())
+        alone = {(sheet or "").casefold() for sheet, _, r1, _, r2, _ in R.refs(text)          # it reads a new line by itself
+                 if (got := of(sheet)) and any(got[1].row(r) in got[1].new for r in (r1, r2) if r)}
+
+        def sub(m):
+            got = None if m.group("skip") or m.group("cols") else of(R._sheet_of(m))
+            if not got:
+                return m.group(0)
+            (w, view), pre = got, m.group("sheet") or ""
+            if m.group("r1") and not m.group("r2"):
+                return f"{pre}{m.group('c1')}{m.group('a1')}{view.row(int(m.group('r1')))}"
+            a, b = (int(m.group(k)) for k in (("r1", "r2") if m.group("r1") else ("w1", "w2")))
+            x, y = view.row(a), view.row(b)
+            if x > y:
+                rows = [view.row(v) for v in range(min(a, b), max(a, b) + 1)] if abs(b - a) < 100000 else [x, y]
+                x, y = min(rows), max(rows)
+            elif m.group("r1") and (R._sheet_of(m) or "").casefold() not in alone and self._begins(w, x, m.group("c1")):
+                while y + 1 in view.within:        # all of the list: with its new lines
+                    y += 1
+            if m.group("w1"):
+                return f"{pre}{m.group('b1')}{x}:{m.group('b2')}{y}"
+            return f"{pre}{m.group('c1')}{m.group('a1')}{x}:{m.group('c2')}{m.group('a2')}{y}"
+        return R._REFS.sub(sub, text) if views else text
+
+    @staticmethod
+    def _begins(ws, row: int, letters: str) -> bool:
+        """No line of the list is above this row: its first, or its header."""
+        from openpyxl.utils import column_index_from_string as N
+        c = N(letters.replace("$", ""))
+        up = getattr(ws._cells.get((row - 1, c)), "value", None) if row > 1 else None
+        return up is None or isinstance(up, str) and not R._is_formula(up) or XE._is_total(ws, row - 1, XE._row_values(ws, row - 1, range(1, ws.max_column + 1)))
+
+    # ------------------------------------------------------------------ how the steps were counted
+    def _counted(self, ws, view, steps: list) -> bool:
+        """The steps up to the next that moves rows were counted with the new lines above the total."""
+        yes = no = False
+        for s in steps:
+            op = self.op_of(s)
+            name, here = str(s.get("sheet") or ""), s.get("sheet")
+            for k in ("cell", "range", "start"):
+                if isinstance(s.get(k), str) and "!" in s[k]:
+                    name = here = s[k].rsplit("!", 1)[0].strip().strip("'")
+            here = here is None and ws is self.wb.active or name == ws.title
+            if here and op in ("add_row", "insert_rows"):
+                break
+            for r, c, v, wipe in self._writes(s, op, view) if here else ():
+                if view.row(r) == r:
+                    continue
+                over, given = self._holds(ws, view.row(r), c), self._holds(ws, r, c)
+                mine, that = over and view.row(r) in view.new, given and r in view.new
+                fits = wipe or not R._is_formula(getattr(ws._cells.get((r, c)), "value", None)) or R._is_formula(v) or bool(s.get("replace_formula"))
+                yes, no = yes or bool(mine and given and not that and fits), no or bool(that and not mine)
+            vals = [s.get("value"), s.get("formula"), *(v for row in s.get("values") or [] for v in (row if isinstance(row, list) else [row]))]
+            for v in vals if op in ("set_cell", "set_range", "add_row") else ():
+                yes = yes or R._is_formula(v) and any(
+                    (sh or name or self.wb.active.title).casefold() == ws.title.casefold() and r2 and r1 < r2 and view.row(r2) != r2
+                    and self._total(ws, view.row(r2)) and not self._total(ws, view.row(r1)) for sh, _, r1, _, r2, _ in R.refs(v))
+            if here and op == "delete_rows":
+                break
+        return yes and not no
+
+    @staticmethod
+    def _holds(ws, r: int, c) -> bool:
+        cols = [c] if c else range(1, ws.max_column + 1)
+        return any(getattr(ws._cells.get((r, x)), "value", None) not in (None, "") for x in cols)
+
+    @staticmethod
+    def _total(ws, r: int) -> bool:
+        row = XE._row_values(ws, r, range(1, ws.max_column + 1))
+        return bool(row) and XE._is_total(ws, r, row)
+
+    @staticmethod
+    def _writes(s: dict, op: str, view):
+        """(row, column or None for all of it, value, whether it is only taken out) of what a step writes or takes out."""
+        from openpyxl.utils import column_index_from_string as N
+        if op == "delete_rows":
+            r, n = int(s.get("row") or s.get("start") or s.get("idx") or 0), int(s.get("count") or s.get("amount") or 1)
+            yield from ((x, None, None, True) for x in range(max(r, 1), min(r + n, len(view.rows) + 1)))
+        elif op in ("set_cell", "set_range", "clear_cell"):
+            for ref in s.get("cells") or [s.get("cell") or s.get("start") or s.get("range") or "A1"]:
+                a = _REF.fullmatch(str(ref).rsplit("!", 1)[-1].strip())
+                if not a or not a.group(1) or not a.group(3):
+                    continue
+                r, c = int(a.group(3)), N(a.group(1).replace("$", "").upper())
+                if op == "set_range":
+                    yield from ((r + i, c + j, v, False) for i, row in enumerate(s.get("values") or [])
+                                for j, v in enumerate(row if isinstance(row, list) else [row]) if v is not None)
+                elif op == "set_cell":
+                    yield r, c, s.get("value", s.get("formula")), False
+                elif not a.group(6):
+                    yield r, c, None, True

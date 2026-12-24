@@ -84,8 +84,8 @@ def _rules_post(b: dict) -> tuple[int, dict]:
     rule = raw.strip()
     if lst not in RULE_LISTS or act not in ("add", "remove") or not rule:
         raise ValueError("Give an action (add or remove), a list (allow, ask or deny) and a rule.")
-    if act == "add" and PR.check_rule(raw):
-        raise ValueError(PR.check_rule(raw))
+    if act == "add" and PR.check_rule(raw, lst):
+        raise ValueError(PR.check_rule(raw, lst))
     d = _rules_read()
     if b.get("folder"):
         layer = ((d.get("projects") or {}).get(str(b["folder"])) or {})

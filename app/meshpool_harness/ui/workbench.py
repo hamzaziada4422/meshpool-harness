@@ -378,7 +378,7 @@ def read_file(root: str, rel: str) -> dict:
     r = check_root(root)
     p = _inside(r, rel)
     if not p.is_file():
-        raise ValueError(say("read.gone", "That file is gone."))
+        raise ValueError(say("read.gone", f"{p.name} was moved, renamed or deleted.", name=p.name))
     size = p.stat().st_size
     from meshpool_harness import docread
     if docread.opens_as_text(p):
