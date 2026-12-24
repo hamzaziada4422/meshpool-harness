@@ -34,6 +34,15 @@ def bank_tabs(names) -> bool:
     return any(_BANK_TABS.search(n) for n in names) or sum(any(p.search(n) for n in names) for p in _STATEMENTS) >= 2
 
 
+def wants_sources(wb) -> bool:
+    """Its typed inputs carry a Source: a model, a statement, or any workbook with a Source column of its own. A list of
+    guests, stock or hours has none and needs none."""
+    from .validate_xlsx import is_model
+    return is_model(wb.sheetnames) or bank_tabs(wb.sheetnames) or any(
+        isinstance(v, str) and v.strip().lower() in ("source", "sources", "المصدر")
+        for ws in wb.worksheets for row in ws.iter_rows(max_row=30, max_col=30, values_only=True) for v in row)
+
+
 def _title(ws) -> str:
     """The first words of a sheet, wherever in its corner they stand."""
     return next((str(v).strip() for row in ws.iter_rows(min_row=1, max_row=3, max_col=3, values_only=True) for v in row

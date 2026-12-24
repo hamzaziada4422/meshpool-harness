@@ -123,17 +123,17 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                             storyline=_sidecar(p, "storyline"), render=render), out)
         elif ext in (".xlsx", ".xlsm"):
             from engines.forge.tools import _sidecar
-            from engines.forge.plain_budget import bank_tabs
+            from engines.forge.plain_budget import wants_sources
             from engines.forge.validate_xlsx import is_model, validate
             _forge(validate(str(p), recompute=_sidecar(p, "recompute")), out)
             from openpyxl import load_workbook
             wb = load_workbook(str(p), read_only=True)
             try:
-                model, sourced = is_model(wb.sheetnames), bank_tabs(wb.sheetnames)
+                model, sourced = is_model(wb.sheetnames), wants_sources(wb)
             finally:
                 wb.close()
-            # (a model or a budget, by any harness: typed inputs carry a Source; a list of guests or hours needs none)
-            if (model or sourced) and os.environ.get("MH_DOC_MD", "1") != "0":
+            # (by any harness; a list of guests or hours needs none)
+            if sourced and os.environ.get("MH_DOC_MD", "1") != "0":
                 from engines.sheets import qa as _qa
                 gaps = _qa.missing_sources(str(p))
                 if gaps:
