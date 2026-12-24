@@ -198,7 +198,7 @@ def test_a_lock_left_by_a_crash_is_taken_over(tmp_path):
     try:
         assert _up(port), (tmp_path / "takeover.log").read_text()
         lock = json.loads((tmp_path / "mh" / "ui.lock").read_text())
-        assert lock == {"pid": p.pid, "port": port}, lock
+        assert (lock["pid"], lock["port"]) == (p.pid, port), lock
     finally:
         _stop(p)
     assert not (tmp_path / "mh" / "ui.lock").exists() or p.returncode is not None

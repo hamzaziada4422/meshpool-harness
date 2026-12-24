@@ -552,6 +552,8 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .fblist{list-style:none;margin:0 0 12px;padding:0;height:300px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-m)}
 .fblist button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:8px 12px;text-align:start;color:var(--ink);cursor:pointer}
 .fblist button.act{background:var(--sel)}
+#fbList button:hover:not(.act){background:var(--hover)}#fbList button:focus-visible{outline-offset:-2px}
+.fbgone{margin:0 0 8px;font-size:var(--fs-s);color:var(--ink)}
 .fblist svg{width:16px;height:16px;flex:none;color:var(--ink-3)}
 .fblist button[data-up] svg{transform:rotate(90deg)}
 .fbsel{margin-right:auto;font-size:var(--fs-xs);color:var(--ink-3);align-self:center}
@@ -610,7 +612,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 /* one width rule for Progress and the preview: what is left of the window after the sidebar and a 672px chat (340px at the least).
    app.js (paneLayout) works it out, with the width a person dragged to, and sets --rw; this is the first paint before that. */
 @media (max-width:1439px) and (min-width:981px){.panel{width:var(--rw,min(var(--pw,460px),max(340px,calc(100vw - var(--sw,288px) - 672px))))}}
-@media (max-width:980px){.panel{position:fixed;right:0;top:0;bottom:0;z-index:30;box-shadow:var(--shadow);width:min(var(--pw,460px),100vw)}}
+@media (max-width:980px){.panel{position:fixed;inset-inline-end:0;top:0;bottom:0;z-index:30;box-shadow:var(--shadow);width:min(var(--pw,460px),100vw)}}
 @media (max-width:760px){.chg ul{max-height:none;overflow:visible}.app.sideopen::after{content:"";position:fixed;inset:0;background:var(--scrim);z-index:34}.app{--sw:0px}.side{display:none}.app.sideopen .side{display:flex;position:fixed;inset:0 auto 0 0;width:264px;z-index:35;box-shadow:var(--shadow)}.col{padding:16px}.composer-wrap{padding:0 12px 12px}
   /* settings on a phone: full screen, sections in a scrolling row on top */
   .scrim:not(.dlg-scrim){padding:0}.modal{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100%;border-radius:0;border:0}
@@ -690,8 +692,6 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .cnchips .btn{min-height:0;height:28px;padding:0 12px;border-radius:999px;font-size:var(--fs-s);font-weight:500;line-height:26px}
 .cnchips .btn:not(.primary){background:var(--surface);color:var(--ink-2)}
 .cnchips .btn:not(.primary):hover{background:var(--hover);color:var(--ink)}
-.ownclient{display:flex;flex-direction:column;gap:4px;margin-top:8px}
-.ownclient .keyrow{flex-wrap:wrap}.ownclient .keyrow input{min-width:136px}
 
 /* Import chats and context: one card per way in */
 .ctx-steps{list-style:none;padding:0;margin:16px 0 0;display:flex;flex-direction:column;gap:12px}
@@ -1005,6 +1005,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .klist .ki{color:var(--ink-3);display:inline-grid}
 .klist .kn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .klist .kn small{display:block;color:var(--ink-3);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis}
+.klist .kn .kwhy{white-space:normal;overflow-wrap:anywhere}
 .mem li{padding:4px 0 4px 12px;position:relative;color:var(--ink-2);line-height:1.45}
 .mem li::before{content:"";position:absolute;left:0;top:10px;width:4px;height:4px;border-radius:50%;background:var(--ink-3)}
 .col.drag{outline:2px dashed var(--pool);outline-offset:-8px;background:var(--pool-soft)}
@@ -1075,7 +1076,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-count{font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap;min-width:48px;text-align:right;padding-right:4px}
 .pv-frame{flex:1;width:100%;border:0;background:#fff;color-scheme:light}
 .pv-md{flex:1;overflow:auto;padding:20px 24px;font-size:var(--fs-m);line-height:1.6;color:var(--ink)}
-.pv-md h3{margin:1.2em 0 .5em}.pv-md table{border-collapse:collapse}.pv-md th,.pv-md td{border:1px solid var(--line);padding:4px 12px}
+.pv-md h3{margin:1.2em 0 .5em}.pv-md table{border-collapse:collapse}.pv-md th,.pv-md td{border:1px solid var(--line);padding:4px 12px;unicode-bidi:plaintext}
 .pv-md pre{background:var(--fill);border-radius:var(--r-m);padding:12px 16px;overflow:auto;font:var(--fs-s)/1.55 var(--mono)}
 .pv-code{flex:1;margin:0;overflow:auto;padding:16px;font:var(--fs-s)/1.55 var(--mono);color:var(--ink);background:var(--bg);white-space:pre;tab-size:2;outline:none}
 .pv-img{flex:1;min-height:0;overflow:auto;padding:16px;display:flex;justify-content:center;align-items:flex-start;background:var(--fill)}
@@ -1083,9 +1084,9 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-img img{max-width:100%;height:auto;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:var(--r-s)}
 .pv-sheet{flex:1;min-height:0;overflow:auto;background:var(--surface);outline:none}
 .pv-sheet table{border-collapse:separate;border-spacing:0;font-size:var(--fs-s);min-width:100%}
-.pv-sheet th,.pv-sheet td{border-right:1px solid var(--line-2);border-bottom:1px solid var(--line-2);padding:4px 8px;text-align:left;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--ink)}
+.pv-sheet th,.pv-sheet td{border-inline-end:1px solid var(--line-2);border-bottom:1px solid var(--line-2);padding:4px 8px;text-align:start;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--ink)}
 .pv-sheet thead th{position:sticky;top:0;z-index:2;background:var(--fill);color:var(--ink-3);font-size:var(--fs-xs);text-align:center}
-.pv-sheet th.rn{position:sticky;left:0;z-index:1;background:var(--fill);color:var(--ink-3);font-size:var(--fs-xs);text-align:right;min-width:28px;padding-inline:4px 8px}
+.pv-sheet th.rn{position:sticky;inset-inline-start:0;z-index:1;background:var(--fill);color:var(--ink-3);font-size:var(--fs-xs);text-align:right;min-width:28px;padding-inline:4px 8px}
 .pv-sheet thead th.rn{z-index:3}
 .pv-sheet table.tight td{padding-inline:4px}
 .pv-sheet td.spill{overflow:visible;position:relative}.pv-sheet td.spill>span{position:absolute;top:4px;overflow:hidden;text-overflow:ellipsis}.pv-sheet tr.run td.spill,.pv-sheet tr.run td.spill~td{border-inline-end-color:transparent}
@@ -1093,7 +1094,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-sheet tbody tr.hd td{font-weight:500}
 .pv-sheet thead th.sortable{cursor:pointer;user-select:none}
 .pv-sheet thead th.sortable:hover{color:var(--ink)}
-.pv-grip{position:absolute;top:0;right:0;width:7px;height:100%;cursor:col-resize}
+.pv-grip{position:absolute;top:0;inset-inline-end:0;width:7px;height:100%;cursor:col-resize}
 .pv-grip:hover{background:var(--pool);opacity:.35}
 .pv-sheet td.sel{outline:2px solid var(--pool);outline-offset:-2px}
 .pv-sheet td.unc::after{content:"?";color:var(--ink-3);font-size:var(--fs-xs);font-style:italic}
@@ -1132,6 +1133,13 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pvalt{position:absolute;bottom:6px;right:4px;padding:0 4px;height:18px;border:1px solid var(--line-2);border-radius:4px;background:var(--bg);color:var(--ink-3);font-size:var(--fs-xs);font-weight:600;letter-spacing:0;cursor:pointer}
 .pvalt:hover,.pvalt:focus-visible{color:var(--ink)}
 .pvcm .pvwhere{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.bdall{grid-column:1/-1;display:flex}.bdall .linkbtn{display:inline-flex;align-items:center;gap:8px;min-height:28px}.bdall svg{width:16px;height:16px}
+.pbar:has(#oAll){flex-wrap:nowrap}.pbar:has(#oAll) .chip{min-width:0}.pbar:has(#oAll) .btn{flex:none}.bdcut{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bdnotes{grid-column:1/-1;font-size:var(--fs-s);color:var(--ink-2);overflow-wrap:anywhere}.bdnotes p{margin:0 0 4px}.bdnotes .linkbtn,.bdnone .linkbtn{min-height:24px}
+[data-bd][aria-disabled=true]{opacity:.6;cursor:default}
+.bdlist{padding:16px;overflow:auto;height:100%}.bdlist p{margin:0 0 8px;color:var(--ink-3);font-size:var(--fs-s)}.bdlist ul{list-style:none;margin:0 0 8px;padding:0}
+.bdlist li{display:flex;align-items:center;gap:8px;min-height:36px;border-bottom:1px solid var(--line-2);font-size:var(--fs-s)}.bdlist li .fi{flex:none;color:var(--ink-3)}.bdlist li svg{width:16px;height:16px;display:block}
+.bdlist .nm{flex:1;min-width:0;overflow-wrap:anywhere}.bdlist em{display:block;font-style:normal;color:var(--warn)}.bdlist small{flex:none;color:var(--ink-3)}
 .pvmore{align-self:center;font-size:var(--fs-xs);color:var(--ink-3)}
 /* Office files: the app's badge, "Open in Excel" under the card, and the line saying meshpool works in that app */
 .pvwrap.office{flex-direction:column;align-items:stretch}
@@ -1151,7 +1159,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 /* Preview button on html and svg code blocks */
 /* a header row above the code (language, Preview), so the button never sits on the code */
 .codewrap{margin:12px 0 8px;background:var(--fill);border-radius:var(--r-m);overflow:hidden}
-.codehd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 0 16px;font:var(--fs-xs)/1.4 var(--mono);color:var(--ink-3)}
+.codehd{user-select:none;-webkit-user-select:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 0 16px;font:var(--fs-xs)/1.4 var(--mono);color:var(--ink-3)}
 .msg-ai .codewrap pre{margin:0;border-radius:0}
 .msg-ai .codewrap:last-child{margin-bottom:0}
 .codeacts{display:flex;gap:8px}
@@ -1238,7 +1246,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 :root[data-codecolor="off"] [class^="tk-"],:root[data-codecolor="off"] [class*=" tk-"]{color:inherit;font-style:inherit}
 pre.live{max-height:180px;overflow:auto;opacity:.85}
 .dlgck{display:flex;align-items:center;gap:8px;margin:0 0 16px;font-size:var(--fs-s);color:var(--ink-2)}
-.dlg .dlgck input{width:auto;margin:0}
+.dlg .dlgck input{margin:0}
 
 /* Settings > Permissions: the new-rule field is as tall as its Allow and Deny buttons and fills the row */
 .rulerow{display:flex;align-items:stretch;gap:8px}
@@ -1251,7 +1259,7 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 /* the new-rule row on the Permissions page: the rule field takes the room, the kind menu and Add stay their own size */
 #ruleText{flex:3 1 240px;min-width:0}#ruleList,#ruleAdd{flex:0 0 auto}
 
-.findhit{background:var(--pool-soft);color:inherit;border-radius:var(--r-s);box-shadow:0 0 0 2px var(--pool-soft)}
+.findhit,.findline{background:var(--pool-soft);color:inherit;border-radius:var(--r-s);box-shadow:0 0 0 2px var(--pool-soft)}
 .apone{margin:4px 0 8px}
 .apfile{margin:0 0 8px}
 .apfile .apfn{display:block;font-size:var(--fs-xs);color:var(--ink-3);margin-bottom:4px}
@@ -1313,3 +1321,29 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .acct-card .btn{flex:none}
 @media (max-width:560px){.acct-card{flex-wrap:wrap}.acct-card .btn{width:100%}}
 .field.field-narrow input{max-width:160px}
+#cnRes:not(:empty) { position: sticky; top: -20px; z-index: 2; margin-top: -8px; padding: 20px 0 8px; background: var(--bg); }   /* seen from any card in a long list */
+/* the set-up guide on a card in the Directory (connectors.js) */
+#cnl > li:has(.cguide:not([hidden])) { align-items: flex-start; }
+#cnl > li:has(.cguide:not([hidden])) > .btn { align-self: flex-start; }
+.cguide { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 12px; font-size: var(--fs-s); }
+.cguide[hidden] { display: none; }
+.cguide a.btn { text-decoration: none; }
+.cguide p { margin: 0; max-width: 62ch; color: var(--ink-2); }
+.cguide .res:empty { display: none; }
+.cguide ol { list-style: none; counter-reset: cg; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+#cnl .cguide li { counter-increment: cg; display: grid; grid-template-columns: 20px 176px minmax(0, 46ch); gap: 12px; align-items: center; padding: 0; border: 0; line-height: 1.5; }
+.cguide li::before { content: counter(cg); font-weight: 600; color: var(--ink-3); }
+.cgpic { display: block; font: 500 11px var(--body); }
+.cgpic text { fill: var(--ink-2); } .cgpic text.on { fill: var(--bg); }
+.cgpic .w, .cgpic .f { fill: var(--surface); stroke: var(--line-3); } .cgpic .b { stroke: var(--line-3); }
+.cgpic .l { fill: var(--line-2); } .cgpic .d { fill: var(--line-3); } .cgpic .h { fill: var(--ink); } .cgpic .k { fill: var(--bg); }
+.cgpic .c { fill: var(--focus); } .cgpic .p { fill: var(--surface); stroke: var(--ink-3); }
+.cgaddr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.cgaddr code { user-select: all; }
+.cgfields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.cgfields label { display: flex; flex-direction: column; gap: 4px; }
+.cgfields label > span { font-weight: 500; color: var(--ink-2); }
+.cgfields input { width: 232px; max-width: 100%; border: 1px solid var(--line-3); border-radius: var(--r-s); padding: 8px 12px; background: var(--surface); color: var(--ink); }
+.cgfields input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--pool-soft); }
+.cgfields input[aria-invalid] { border-color: var(--del); }
+@media (max-width: 720px) { #cnl .cguide li { grid-template-columns: 20px minmax(0, 1fr); } .cgpic { display: none; } }

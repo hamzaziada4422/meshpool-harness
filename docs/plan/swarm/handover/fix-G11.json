@@ -1,0 +1,35 @@
+{
+ "done": true,
+ "summary": "G11 is built and committed on swarm/G11 (bb222dc7, ce240011), and git status is clean. No real service was contacted, and no id or secret was added.\n\nShared clients:\n- Google, Slack, HubSpot, Box, Docusign, Mailchimp, Crunchbase and Salesforce each have an empty `<key>_client_id` in app/defaults/build.json, so all are off until the owner fills one in.\n- The customer's own client always wins over the shared one, and one Google client serves Gmail, Calendar and Drive.\n- If the owner replaces an id, meshpool uses the new one. The secret is sent the way each service asks.\n- Only http://127.0.0.1:8765/oauth/callback has to be registered. When the app runs on another port, meshpool listens on the registered one for the sign-in, or names the busy port before the browser opens.\n\nGuide on the card:\n- Set up opens numbered steps with drawn pictures, a link to the service's page, the redirect address with a Copy button, a switch to the localhost spelling, and the fields to fill in. It is in English and Arabic.\n- A failed sign-in is now said in the app. Before, it was only on the browser tab.\n- Disconnecting keeps the customer's own client, which can be removed separately.\n- The terminal sign-in prints the same steps.\n\nNew services: Salesforce (remote), and Odoo and Shopify (customer's own address and key, run locally). Tools that change data are marked so that they ask first.\n\nOWNER_ACTIONS.md has the registration steps per service, with every point I could not confirm marked \"check\". README, docs/DATA.md and the release notes are updated.\n\nTesting: the two failing test files now pass, as do the new Odoo and Shopify tests and the nearby connector, plugin, i18n and lint files. Every sign-in ran against stand-ins on this computer. I looked at the screens in English, Arabic, dark and narrow. The nearby tests ran one file at a time because the shared heavy.sh queue was full.\n\nTests rewritten because behaviour changed on purpose:\n- test_custom_connectors.py: the one-sentence help became steps.\n- test_ms365_connector.py: the list of local connectors grew.\n- The reproducer's copy-button test now presses Set up first.",
+ "tests": [
+  "app/tests/test_shared_clients_0052.py",
+  "app/tests/test_client_guide_ui_0052.py",
+  "app/tests/test_site_apps_0052.py",
+  "app/tests/test_custom_connectors.py",
+  "app/tests/test_ms365_connector.py",
+  "app/tests/test_plugins_page_0043.py",
+  "app/tests/test_i18n.py",
+  "app/tests/test_ui_lint.py"
+ ],
+ "left_open": [
+  "Owner: register meshpool with each service and put its id in app/defaults/build.json; the steps are in OWNER_ACTIONS.md. Google also needs its verification and a yearly security assessment, Slack a Marketplace listing (not confirmed), and Docusign a go-live review.",
+  "Not confirmed: whether HubSpot, Box, Mailchimp and Crunchbase accept a shared client without a secret. The repository is public, so a secret must not ship. If they insist on one, customers keep using their own client, or the owner runs a small server for the secret (not built).",
+  "The Salesforce MCP address was never tried live. Run `python testkit/connectors_live.py --connectors` before announcing it.",
+  "Odoo and Shopify were tested against stand-ins only. Connect one real Odoo version 19 or later, one older Odoo, and one real Shopify store before announcing them.",
+  "The guide steps were written without opening the services' pages, so page and button names may have moved.",
+  "Slack and Docusign still show letters instead of a logo in the list, because brand/connectors.json has no icon for them."
+ ],
+ "requests_to_other_owners": [
+  "Whoever owns Arabic: the Directory page outside the new guide is still mostly English (intro, service descriptions, Connect and Turn on buttons, Add another app).",
+  "Merge: testkit/ui_budget.json will conflict with other interface branches. After merging, run `python testkit/ui_lint.py --update`.",
+  "Merge: ui/app.js (connectors section), ui/app.css (end of file), both strings files (end of file) and packaging/release-notes.md were also changed here."
+ ],
+ "new_defects_found": [
+  "Fixed: a failed or abandoned connector sign-in was never said in the app; the card waited and then went silent after five minutes.",
+  "Fixed: the result message at the top of the Directory was off screen when you connected something further down the list.",
+  "Fixed: disconnecting deleted the customer's own client id, so they had to find and paste it again.",
+  "Fixed: the page shown after a sign-in said \"1 tools\".",
+  "Not fixed: on a computer with no default browser, Settings closes when the sign-in opens in meshpool's Browser panel. Afterwards only that panel says the service is connected, and Settings does not come back.",
+  "Not fixed: tests/test_start_and_plugins_0052.py skips all 11 of its tests in this environment unless MH_TEST_CHROMIUM is set (I used /opt/pw-browsers/chromium). With it set, all 11 passed."
+ ]
+}

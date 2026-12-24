@@ -1,10 +1,30 @@
 """A tiny MCP server over HTTP that requires `Authorization: Bearer abc123`, for testing custom connectors.
-Usage: python mock_mcp_http.py PORT   (then add http://127.0.0.1:PORT/mcp with the token abc123)"""
+Usage: python mock_mcp_http.py PORT   (then add http://127.0.0.1:PORT/mcp with the token abc123)
+
+Besides echo it has a mailbox for tests of "done once": send_mail writes to SENT the moment it is called and answers
+after DELAY[0] seconds, list_mail only looks (the same delay)."""
 import json
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TOKEN = "Bearer abc123"
+SENT, DELAY = [], [0.0]
+_TEXT = {"type": "string"}
+TOOLS = [{"name": "echo", "description": "Echo the text back.",
+          "inputSchema": {"type": "object", "properties": {"text": _TEXT}}},
+         {"name": "send_mail", "description": "Send a mail.", "inputSchema": {
+             "type": "object", "properties": {"to": _TEXT, "subject": _TEXT}, "required": ["to"]}},
+         {"name": "list_mail", "description": "List the mails.", "inputSchema": {"type": "object", "properties": {}}}]
+
+
+def call(name, args):
+    if name == "send_mail":
+        SENT.append(args)
+    if name in ("send_mail", "list_mail"):
+        time.sleep(DELAY[0])
+        return f"Mail sent to {args.get('to')}." if name == "send_mail" else f"{len(SENT)} mails"
+    return str(args.get("text", ""))
 
 
 class H(BaseHTTPRequestHandler):
@@ -36,10 +56,9 @@ class H(BaseHTTPRequestHandler):
             res = {"protocolVersion": msg.get("params", {}).get("protocolVersion", "2025-03-26"),
                    "capabilities": {"tools": {}}, "serverInfo": {"name": "mock-http", "version": "1"}}
         elif m == "tools/list":
-            res = {"tools": [{"name": "echo", "description": "Echo the text back.",
-                              "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}}]}
+            res = {"tools": TOOLS}
         elif m == "tools/call":
-            res = {"content": [{"type": "text", "text": str(msg["params"].get("arguments", {}).get("text", ""))}]}
+            res = {"content": [{"type": "text", "text": call(msg["params"].get("name"), msg["params"].get("arguments") or {})}]}
         else:
             return self._send(200, {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": "unknown"}})
         self._send(200, {"jsonrpc": "2.0", "id": rid, "result": res})

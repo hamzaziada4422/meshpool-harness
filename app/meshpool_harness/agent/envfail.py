@@ -74,7 +74,7 @@ def _project_files(root: Path, pattern: str) -> list[Path]:
 
 def _read(p: Path) -> str:
     try:
-        return p.read_text(errors="replace")[:400_000]
+        return p.read_text(errors="replace", encoding="utf-8")[:400_000]
     except OSError:
         return ""
 

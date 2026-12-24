@@ -495,9 +495,56 @@ def error_cells(values_wb) -> dict:
     return out
 
 
-def error_report(errs: dict, cap: int = 40) -> str:
+def unknown_functions(formula) -> list[str]:
+    """The functions of a formula that a calculator other than Excel may not know: an add-in's or a company's own (BDP),
+    the data model's (CUBEVALUE), and those newer than the 2007 list ("_xlfn.": XLOOKUP, STOCKHISTORY)."""
+    from openpyxl.formula import Tokenizer
+    from openpyxl.utils import FORMULAE
+    f = str(getattr(formula, "text", formula) or "")
+    if not f.startswith("="):
+        return []
+    try:
+        got = [t.value[:-1].upper() for t in Tokenizer(f).items if t.type == "FUNC" and t.subtype == "OPEN"]
+    except Exception:  # noqa: BLE001 - a formula it cannot take apart
+        return []
+    return list(dict.fromkeys(n.replace("_XLFN.", "").replace("_XLWS.", "") for n in got
+                              if n not in FORMULAE or n.startswith("CUBE")))
+
+
+def cells_text(keys, cap: int = 6) -> str:
+    """"Data!C22:C23, C27" for {(sheet, cell)}."""
+    by: dict = {}
+    for sh, c in sorted(keys):
+        by.setdefault(sh, []).append(c)
+    return "; ".join(f"{quote_sheet(sh)}!{cell_list(cs, cap)}" for sh, cs in list(by.items())[:4])
+
+
+def _unknown_note(errs: dict, forms) -> tuple[dict, str]:
+    """(errs without the cells whose #NAME? comes from a function only Excel knows, the line about those cells)."""
+    rest, cells, fns = {}, set(), []
+    for sh, rows in errs.items():
+        for c, e in rows:
+            fn = unknown_functions(forms[sh][c].value) if e == "#NAME?" and sh in forms.sheetnames else []
+            if fn:
+                cells.add((sh, c))
+                fns += fn
+            else:
+                rest.setdefault(sh, []).append((c, e))
+    if not cells:
+        return errs, ""
+    return rest, (f"Not calculated here: {cells_text(cells)} use{'s' if len(cells) == 1 else ''} "
+                  f"{', '.join(dict.fromkeys(fns))}, which LibreOffice does not know. If the name is spelled right (an "
+                  "add-in, a company's own function, a newer Excel function), leave the formula as it is: Excel "
+                  "calculates it. Cells that read it show an error here for the same reason.")
+
+
+def error_report(errs: dict, cap: int = 40, forms=None) -> str:
     """"Error cells after recalculation: 37 in 2 sheets" and, per sheet, each error with its cells as ranges. The
     count is always the full count; at most `cap` ranges are listed in all."""
+    if forms is not None:
+        errs, note = _unknown_note(errs, forms)
+        if note:
+            return (error_report(errs, cap) + "\n" if errs else "") + note
     total = sum(len(v) for v in errs.values())
     if not total:
         return "Error cells after recalculation: none."

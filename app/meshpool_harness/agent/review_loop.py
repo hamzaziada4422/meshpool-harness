@@ -27,6 +27,7 @@ import os
 import re
 from pathlib import Path
 
+from meshpool_harness.agent import after_build as AB
 from meshpool_harness.core.swallowed import swallowed
 
 STAGES = ("substance", "integrity", "hygiene", "presentation")
@@ -378,24 +379,7 @@ _WRITERS = frozenset({"shell", "bash", "bash_many", "exec_command", "run_code", 
                       "add_slides", "office_task", "office_job_status", "convert_document", "write_stdin"})
 
 
-def _sig(p) -> tuple | None:
-    try:
-        st = os.stat(p)
-        return (st.st_mtime_ns, st.st_size)
-    except OSError:
-        return None
-
-
-def _call_path(c: dict) -> str:
-    import json
-    try:
-        a = json.loads((c.get("function") or {}).get("arguments") or "{}")
-    except (ValueError, TypeError):
-        return ""
-    a = a if isinstance(a, dict) else {}
-    return str(a.get("path") or a.get("file") or a.get("file_path") or "")
-
-
+_sig = AB.sig
 _ASK_POLISH = "Shall I keep polishing these?"
 
 
@@ -574,7 +558,9 @@ class ReviewLoopMixin:
         """A send-back of a reply that asked the user to choose or offered a next step: say not to take the offer up."""
         try:
             prev, note = self.messages[-2], self.messages[-1]
-            if os.environ.get("MH_OFFER_ENDS_TURN", "1") == "0" or not hands_back(str(prev.get("content") or "")):
+            from meshpool_harness.agent.picture_rule import BACK
+            if os.environ.get("MH_OFFER_ENDS_TURN", "1") == "0" or note.get("content") == BACK or \
+                    not hands_back(str(prev.get("content") or "")):      # "I'll draw it now. Let me know what you think!" is told to draw it
                 return
             c = note.get("content")
             if isinstance(c, str) and CONSENT_NOTE not in c:
@@ -593,24 +579,29 @@ class ReviewLoopMixin:
             return 2
 
     def _office_look_guard(self, short: str, c: dict, g: dict) -> str:
-        """Office looks per request on the office route: MH_OFFICE_LOOK_CAP runs of each (Office-7: check_deck 3-5
-        times a run), and for the three checkers one more after each rebuild that changed the file since its last
-        check (the loop breaker bounds the rebuilds). A refused run says what the last result was."""
+        """Office looks per request on the office route: MH_OFFICE_LOOK_CAP runs of each on one file (Office-7: check_deck
+        3-5 times a run), and one more after each rebuild that changed the file since that look (the loop breaker
+        bounds the rebuilds). A refused run says what the last result was. Counted per file, and per page of it for
+        the tools that take pages, since 0.0.52: the first view_output of a third file, and of pages 17 to 20 of a
+        report, was refused as "already ran 2 times"."""
         if short not in self._OFFICE_LOOKS or not self._office_direct():
             return ""
         seen = g.setdefault("office_looks", {})
-        seen[short] = seen.get(short, 0) + 1
+        path = self._abs(AB.call_path(c))
+        at = [(short, path, part) for part in AB.parts(short, c)]
+        for k in at:
+            seen[k] = seen.get(k, 0) + 1
         cap = self._look_cap()
-        if not cap or seen[short] <= cap:
+        if not cap or any(seen[k] <= cap for k in at):
             return ""
-        path = self._abs(_call_path(c))
-        prev = (g.get("look_sig") or {}).get((short, path))
-        if short in CHECK_TOOLS and path and (prev is None or _sig(path) != prev):
-            return ""                              # rebuilt since its last check (or never checked): a re-check is allowed
+        sigs, now = g.get("look_sig") or {}, _sig(path)
+        if path and any(sigs.get(k) is None or sigs[k] != now for k in at):
+            return ""                              # rebuilt since its last look (or never looked at): one more is allowed
         g["rseq"] = g.get("rseq", 0) + 1           # a refusal like the others: the refused-streak guard counts it
         last = g.get("checker_last")
         said = f" Its last result: {result_words(last)}." if last and last.get("tool") == short else ""
-        return (f"[meshpool] Not run: {short} already ran {cap} times for this request and the file has not changed "
+        what = "this file" if at[0][2] == "" else "these pages of this file"
+        return (f"[meshpool] Not run: {short} already ran {cap} times on {what} and the file has not changed "
                 f"since its last check.{said} Fix what it reported and rebuild, then check again; or answer now and "
                 "report that last result as it is.")
 
@@ -626,9 +617,9 @@ class ReviewLoopMixin:
         try:
             if short not in self._OFFICE_LOOKS:
                 return out
-            path = self._abs(_call_path(c))
+            path = self._abs(AB.call_path(c))
             if path:
-                g.setdefault("look_sig", {})[(short, path)] = _sig(path)
+                g.setdefault("look_sig", {}).update(((short, path, part), _sig(path)) for part in AB.parts(short, c))
             if short in CHECK_TOOLS:
                 res = checker_result(short, str(out or ""), path)
                 if res:
@@ -636,7 +627,7 @@ class ReviewLoopMixin:
                     g["checker_last"] = self._checker_last = res
             cap = self._look_cap()
             if self._office_direct() and cap and short in CHECK_TOOLS and not str(out).startswith("[meshpool] Not run"):
-                n = (g.get("office_looks") or {}).get(short, 0)
+                n = (g.get("office_looks") or {}).get((short, path, ""), 0)
                 left = max(0, cap - n)
                 out = (str(out) + f"\n[meshpool] Check budget: {short} has run {n} time{'s' if n != 1 else ''} this "
                        f"reply; {left} more run{'s' if left != 1 else ''} now, and one more after each rebuild that "
@@ -664,7 +655,7 @@ class ReviewLoopMixin:
                     self._asks_styled_file() or self._valuation_chat()):
                 return
             note = (f"\n\n​[meshpool] Check budget for this reply: check_workbook, check_deck and check_document "
-                    f"each run up to {cap} times, and once more after each rebuild that changes the file. In your "
+                    f"each run up to {cap} times on one file, and once more after each rebuild that changes it. In your "
                     "answer, report the last check result as it is (for example \"4 of 12 checks fail: ...\"); a "
                     "Checks sheet you wrote yourself does not replace it.")
             last = self.messages[-1]

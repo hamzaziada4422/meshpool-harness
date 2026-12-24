@@ -51,17 +51,23 @@ def test_a_deck_the_engine_did_not_build_is_redesigned_in_place(tmp_path, monkey
     assert not (fake.kw.get("brand") or {}).get("template_file")   # never the old deck's look: that is what changes
 
 
-def test_a_fix_to_one_slide_of_a_foreign_deck_still_says_how(tmp_path, monkeypatch):
+def test_a_fix_to_one_slide_of_a_foreign_deck_redraws_that_slide(tmp_path, monkeypatch):
+    """It was refused ("was not built by meshpool's slides engine") until B6; pictures that go are said."""
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     proj, jobs = tmp_path / "proj", tmp_path / "jobs"
-    for d in (proj, jobs / "j1-slides"):
+    for d in (proj, jobs / "j1-slides", jobs / "j2-slides"):
         d.mkdir(parents=True)
     deck = _deck(proj / "Board.pptx", ["Acme one", "Acme two"])
-    monkeypatch.setattr("engines.forge.build.build", _fake_build("never"))
+    monkeypatch.setattr("engines.forge.build.build", _fake_build("Redrawn"))
     r = E.revise_deck("Fix slide 1", str(deck), workdir=str(jobs / "j1-slides"), task_id="t", root=str(proj),
                       slides_given="1")
-    assert not r["ok"] and "was not built by meshpool's slides engine" in r["answer"]
-    assert _texts(deck) == ["Acme one", "Acme two"]
+    assert r["ok"] and "pictures" not in r["answer"], r["answer"]
+    now = _texts(deck)
+    assert len(now) == 2 and "Acme one" not in now[0] and now[1] == "Acme two"
+    import foreign_decks as F
+    r = E.revise_deck("Fix slide 3", str(F.board(proj / "Photo.pptx")), workdir=str(jobs / "j2-slides"), task_id="t",
+                      root=str(proj), slides_given="3")
+    assert r["ok"] and "The pictures that were on slide 3 are not on the new version" in r["answer"], r["answer"]
 
 
 def test_a_deck_outside_the_chat_folder_gets_a_redesigned_copy(tmp_path, monkeypatch):

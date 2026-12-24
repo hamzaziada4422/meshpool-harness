@@ -12,7 +12,7 @@ const res = []; const ck = (n, ok, d = "") => { res.push(!!ok); console.log((ok 
   await p.evaluate(() => newThread());
   const send = async t => { await p.fill("#input", t); await p.keyboard.press("Enter"); await p.waitForFunction(() => S.cur && !S.cur.busy && document.querySelectorAll(".turnfoot").length >= 1, null, {timeout: 40000}); await p.waitForTimeout(1500); };
   await send("Make a one slide summary of our Q3 results");
-  ck("copy, retry and thumbs appear under the reply", (await p.$$(".racts010 [data-ra]")).length === 4);
+  ck("copy, check, retry, thumbs and more appear under the reply", (await p.$$eval(".racts010 [data-ra]", bs => bs.map(b => b.dataset.ra).join(" "))) === "copy check retry up down more");
   await p.hover(".turnfoot"); await p.click('[data-ra="copy"]'); await p.waitForTimeout(300);
   ck("copy puts the reply on the clipboard", /mock model/i.test(await p.evaluate(() => navigator.clipboard.readText())));
   await p.click('[data-ra="up"]'); await p.waitForTimeout(300);

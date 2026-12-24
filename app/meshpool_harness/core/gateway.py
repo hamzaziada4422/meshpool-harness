@@ -476,8 +476,8 @@ class Health:
         got = None                                  # stays None when the probe raised (Stop): record nothing
         try:
             res = probe()
-            if str(res).startswith("tls"):          # an untrusted certificate is final: no waiting (S-11)
-                raise RuntimeError(_tls_text(res))
+            if _final_text(res):                    # an untrusted certificate is final: no waiting (S-11)
+                raise RuntimeError(_final_text(res))
             got = "up" if res == "ok" else "auth" if res == "auth" else "down"
             if got == "down":
                 self.last_why = str(res or "")
@@ -568,7 +568,8 @@ class Health:
                                                                   "is already checking it; this one carries on when it is back."})
                 elif not told:
                     told = said_down = True
-                    emit({"type": "status", "down": True, "text": "The model endpoint isn't answering. Checking again "
+                    why = f" ({_reason(self.last_why)})" if self.last_why else ""
+                    emit({"type": "status", "down": True, "text": f"The model endpoint isn't answering{why}. Checking again "
                                                                   f"in {max(1, int(self.next_probe - time.time()))} s."})
                 sleep(min(1.0, max(0.05, budget_s - (time.time() - t0))))
                 continue
@@ -576,8 +577,8 @@ class Health:
             tries += 1
             try:
                 got = probe()
-                if str(got).startswith("tls"):
-                    raise RuntimeError(_tls_text(got))
+                if _final_text(got):
+                    raise RuntimeError(_final_text(got))
                 if got == "auth":
                     raise RuntimeError("HTTP 401: the endpoint stopped accepting the API key while the task ran.")
                 with self.cond:
@@ -605,6 +606,17 @@ class Health:
                 emit({"type": "status", "down": True, "attempt": tries,
                       "text": f"The model endpoint isn't answering ({_ET.reason(got)}). Checking again in {wait:.0f} s, "
                               f"attempt {tries + 1}, for up to {max(1, int(budget_s // 60))} min. Press Stop to end."})
+
+
+def _reason(res: str) -> str:
+    from meshpool_harness.core import errtext as ET
+    return ET.reason(res)
+
+
+def _final_text(res) -> str:
+    """The error for a probe result that waiting cannot change (core/nocure.py), else ""."""
+    from meshpool_harness.core import nocure as NC
+    return _tls_text(res) if str(res).startswith("tls") else str(res) if NC.cause(res) == "proxy" else ""
 
 
 def _tls_text(res: str) -> str:

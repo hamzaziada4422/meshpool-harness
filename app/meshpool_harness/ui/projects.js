@@ -69,6 +69,7 @@
     try { d = await api(`/api/pj/${pid}`); }
     catch (e) { if (S.view === "project" && S.pjId === pid) $("#col").innerHTML = `<div class="hero"><h1>This project can’t be opened</h1><p class="sub">${esc(e.message)}</p></div>`; return; }
     if (S.view !== "project" || S.pjId !== pid) return;
+    (d.knowledge || []).forEach(SAID);
     const idx = S.pj.findIndex(p => p.id === pid); if (idx >= 0) S.pj[idx] = Object.assign(S.pj[idx], d);
     const chats = S.threads.filter(t => t.project_id === pid && !t.archived).sort((a, z) => (Number(z.updated) || 0) - (Number(a.updated) || 0));
     const link = d.link;
@@ -88,11 +89,11 @@
           <section class="card" aria-label="Instructions"><div class="chd"><span class="ci">${ICON.pencil}</span><h3>Instructions</h3><button class="linkbtn" id="pjInsEdit">${d.instructions ? "Edit" : "Add"}</button></div>
             ${d.instructions ? `<p class="clamp">${esc(d.instructions)}</p>` : `<p class="muted">Tell meshpool how to work here: the tone, the format, what to avoid. Every chat in this project follows it.</p>`}</section>
           <section class="card" aria-label="Internet"><label class="switchrow"><input type="checkbox" id="pjNoNet" ${d.no_internet ? "checked" : ""}> No internet in this project</label><p class="muted">New chats here never search the web or open web pages.</p></section>
-          <section class="card" aria-label="Files"><div class="chd"><span class="ci">${ICON.book}</span><h3>Files</h3><span class="cnt">${d.knowledge.length || ""}</span><button class="linkbtn" id="pjAddFiles">Add files</button></div>
+          <section class="card" aria-label="Files"><div class="chd"><span class="ci">${ICON.book}</span><h3>Files</h3><span class="cnt">${d.knowledge.length || ""}</span>${chats.length || d.knowledge.length ? `<button class="linkbtn" id="pjAll" data-bd="${bdBody({project: pid})}" data-tip="${T("bundle.project_tip")}">${T("bundle.download_all")}</button>` : ""}<button class="linkbtn" id="pjAddFiles">Add files</button></div>
             <input type="file" id="pjFileIn" multiple hidden>
             ${link && !link.missing ? `<div class="pjgrp" id="pjFolderGrp"><h4>In this folder</h4><ul class="pjfiles" id="pjFiles" aria-label="Files in this folder"><li class="muted">Looking at the folder...</li></ul></div>` : ""}
             ${link && !link.missing ? `<h4 class="pjgh">Reference files you added</h4>` : ""}
-            ${d.knowledge.length ? `<ul class="klist">${d.knowledge.map(k => `<li><span class="ki">${ICON.file}</span><span class="kn" title="${esc(k.name)}">${esc(k.name)}<small>${fmtSize(k.size)}${k.readable ? "" : " · meshpool can’t read the text in this file"}</small></span><button class="iconbtn" data-kdel="${esc(k.name)}" data-tip="Remove" aria-label="Remove ${esc(k.name)}">${ICON.x}</button></li>`).join("")}</ul>`
+            ${d.knowledge.length ? `<ul class="klist">${d.knowledge.map(k => `<li><span class="ki">${ICON.file}</span><span class="kn" title="${esc(k.name)}">${esc(k.name)}<small>${fmtSize(k.size)}${k.readable || k.why ? "" : " · " + esc(T("read.project_no_text"))}</small>${k.why ? `<small class="kwhy">${esc(k.why)}</small>` : ""}</span><button class="iconbtn" data-kdel="${esc(k.name)}" data-tip="Remove" aria-label="Remove ${esc(k.name)}">${ICON.x}</button></li>`).join("")}</ul>`
               : `<p class="muted">${link && !link.missing ? "Nothing added. Add briefs, style guides or data that every chat here should know, or drop files on this page." : "Add briefs, style guides or data that every chat here should know. You can also drop files on this page."}</p>`}</section>
           <section class="card" aria-label="Memory"><div class="chd"><span class="ci">${ICON.brain}</span><h3>Memory</h3>${d.memory ? `<button class="linkbtn" id="pjMemEdit">Edit</button>` : ""}</div>
             ${d.memory ? `<ul class="mem">${d.memory.split("\n").map(l => `<li>${esc(l)}</li>`).join("")}</ul><button class="linkbtn danger" id="pjMemClear">Clear memory</button>`
@@ -154,7 +155,7 @@
     const upload = async files => {
       let ok = 0;
       for (const f of files) {
-        if (f.size > 25 * 1024 * 1024) { toast(`${f.name} is over 25 MB. Add a smaller file, or link its folder instead.`, 5000); continue; }
+        if (f.size > 25 * 1024 * 1024) { toast(T("read.project_over", {name: ltr(f.name), n: 25}), 5000); continue; }
         const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.readAsDataURL(f); });
         try { await post(`/api/pj/${pid}`, {action: "knowledge_add", name: f.name, data}); ok++; } catch (e) { toast(e.message, 5000); }
       }

@@ -40,7 +40,7 @@ function routeMenu(anchor) {
 // "Summarized 12 earlier messages so the task can keep going." (agent/core.py) in the words of the chat.
 // A note's details hold nothing technical: a line that names a folder of saved copies (a checkpoint path) is left out.
 const plainDetail = t => String(t || "").split("\n").filter(l => !/[\/\\]checkpoints[\/\\]/.test(l)).join("\n").trim();
-const plainStatus = t => String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.");
+const plainStatus = t => /^Making .{1,20} for about \$/.test(t) ? TW("pic.", t) ?? t : String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.");
 // Every account and billing link goes to the meshpool account sign-in (U-S1); a new user's "No key yet?" goes
 // to sign-up (MP_SIGNUP, U-OB1). Never to the chat site.
 const ACCOUNT_URL = "https://meshpool.ai/auth/signin";
@@ -265,11 +265,11 @@ async function api(path, opts = {}, again) {
   const chat = (typeof S !== "undefined" && S.cur && S.cur.id) ? {"x-meshpool-chat": String(S.cur.id)} : {};
   try { r = await fetch(path, {...opts, headers: {"X-Meshpool-Token": MP.token, ...chat, ...(opts.body ? {"Content-Type": "application/json"} : {}), ...(opts.headers || {})}}); }
   catch (e) { const er = new Error(T('net.no_answer')); er.down = true; throw er; }
-  let j = null, unread = false; try { const t = await r.text(); if (t) j = JSON.parse(t); else unread = r.status !== 204; } catch (e) { unread = true; }   /* not JSON */
+  let j = null, unread = false; try { const t = await r.text(); if (t) j = SAID(JSON.parse(t)); else unread = r.status !== 204; } catch (e) { unread = true; }   /* not JSON */
   if (j && j.inapp && r.ok && typeof showSignIn === "function") { try { showSignIn(); } catch (e) { /* the page still opened */ } }   // a sign-in page opened inside Meshpool
   if (!r.ok) {
     if (r.status === 403 && (!j || j.error === "forbidden")) { if (!again && await newKey()) return api(path, opts, true); throw new Error(T('net.lost')); }
-    if (j && typeof j.error === "string" && j.error.trim()) { const er = new Error(j.error); if (typeof j.detail === "string" && j.detail.trim()) er.detail = j.detail; throw er; }   // the server's own plain words; its technical text for a Details toggle
+    if (j && typeof j.error === "string" && j.error.trim()) { const er = new Error(j.error); er.status = r.status; er.data = j; if (typeof j.detail === "string" && j.detail.trim()) er.detail = j.detail; throw er; }   // the server's own plain words; its technical text for a Details toggle
     if (r.status === 404) throw new Error(T('net.unknown_request'));
     throw new Error(T('net.failed', {status: r.status}));
   }
@@ -389,12 +389,12 @@ function askList(list) {
   if (!seen.length) return "";
   return `<ul class="asklist" aria-label="Files">${seen.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${seen.length > 8 ? `<li class="more">and ${seen.length - 8} more</li>` : ""}</ul>`;
 }
-function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = [], required = ""}) {
+function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = [], required = "", draw, onCancel}) {       // draw(el) fills the text's place; onCancel: only the button itself, not Esc or a click outside
   return new Promise(res => {
     const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
     const input = value !== undefined;
-    sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}${askList(list)}${input ? `<input id="dlgIn" value="${esc(value)}" spellcheck="false">` : ""}${check ? `<label class="dlgck"><input type="checkbox" id="dlgCk" checked> ${esc(check)}</label>` : ""}<div class="row"><button class="btn" data-a="0">${esc(cancel)}</button><button class="btn ${danger ? "danger" : "primary"}" data-a="1">${esc(ok)}</button></div></div>`;
-    document.body.appendChild(sc);
+    sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${draw ? `<div class="msg-ai" dir="auto"></div>` : text ? `<p>${esc(text)}</p>` : ""}${askList(list)}${input ? `<input id="dlgIn" value="${esc(value)}" spellcheck="false">` : ""}${check ? `<label class="dlgck"><input type="checkbox" id="dlgCk" checked> ${esc(check)}</label>` : ""}<div class="row"><button class="btn" data-a="0">${esc(cancel)}</button><button class="btn ${danger ? "danger" : "primary"}" data-a="1">${esc(ok)}</button></div></div>`;
+    document.body.appendChild(sc); draw?.($(".msg-ai", sc));
     const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); res(v); };
     const val = () => check ? {checked: $("#dlgCk", sc).checked} : input ? ($("#dlgIn", sc).value.trim() || (allowEmpty ? "" : null)) : true;
     // required: an empty box says what is missing, inside the dialog, and the dialog stays (qa1-002)
@@ -406,10 +406,10 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
       }
       done(v);
     };
-    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); if (document.activeElement?.dataset?.a === "0") done(input ? null : false); else submit(); } };
+    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); if (document.activeElement?.dataset?.a === "0") document.activeElement.click(); else submit(); } };
     document.addEventListener("keydown", key, true);
     sc.addEventListener("mousedown", e => { if (e.target === sc) done(input ? null : false); });
-    $$("[data-a]", sc).forEach(b => b.onclick = () => { if (b.dataset.a === "1") submit(); else done(input ? null : false); });
+    $$("[data-a]", sc).forEach(b => b.onclick = () => { if (b.dataset.a === "1") submit(); else { onCancel?.(); done(input ? null : false); } });
     const f = input ? $("#dlgIn", sc) : $("[data-a='1']", sc); f.focus(); if (input) f.select();
   });
 }
@@ -486,12 +486,13 @@ async function officePairs() {
 }
 
 /* ================================== state ================================== */
+const QUICK = document.documentElement.dataset.quick !== undefined;      // this page is the small window (quick.js): it leaves what the main one remembers alone
 const S = {
   settings: null, models: null, projects: [], pj: [], threads: [], skills: [], harnesses: [], defaults: {},
   cur: null,                         // the open chat: {id, total, view, epoch, ...}
   view: "chat",                      // "chat" (a chat or the new-chat home), "project" (a project's page) or "page" (a gallery)
   pjId: "",                          // the project page that is open
-  mode: store("appmode") === "code" ? "code" : "chat",   // the sidebar mode: Chat or Code
+  mode: !QUICK && store("appmode") === "code" ? "code" : "chat",   // the sidebar mode: Chat or Code
   page: "",                          // the open gallery page when view is "page" (projects, artifacts, scheduled, plugins)
   // draft: what the next new chat will use. project is a folder the user picked for this chat (usually none: a chat
   // gets its own private folder), pid a Meshpool project, harness "meshpool-auto" (Meshpool picks the agent).
@@ -529,41 +530,89 @@ applyAppearance();
 
 /* ---------- tooltips: a name and its shortcut, after a short pause; never while the pointer is moving through ---------- */
 function initTips() {
-  let tip = null, timer = null, on = null;
+  let tip = null, timer = null, on = null, used = null;       // used: the one just pressed; it stays quiet until the pointer has left it
   const hide = () => { clearTimeout(timer); timer = null; on = null; if (tip) { tip.remove(); tip = null; } };
   const show = el => {
-    const text = el.dataset.tip; if (!text) return;
+    const text = el.dataset.tip, r = el.getBoundingClientRect(); if (!text || !el.isConnected || !r.width || !r.height) return;
     hide(); on = el;
     tip = document.createElement("div"); tip.className = "tip"; tip.setAttribute("role", "tooltip");
     tip.innerHTML = esc(text) + (el.dataset.kbd ? `<kbd>${esc(el.dataset.kbd)}</kbd>` : "");
     document.body.appendChild(tip);
-    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
     const below = r.top < h + 16 || el.dataset.tipPos === "below";
     tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
     tip.style.top = (below ? Math.min(innerHeight - h - 8, r.bottom + 6) : r.top - h - 6) + "px";
     requestAnimationFrame(() => tip && tip.classList.add("on"));
   };
-  document.addEventListener("mouseover", e => { const el = e.target.closest?.("[data-tip]"); if (el === on) return; hide(); if (el) timer = setTimeout(() => show(el), 450); });
+  document.addEventListener("mouseover", e => { const el = e.target.closest?.("[data-tip]"); if (el !== used) used = null; if (el === on || el && el === used) return; hide(); if (el) timer = setTimeout(() => show(el), 450); });
   document.addEventListener("focusin", e => { const el = e.target.closest?.("[data-tip]"); if (el && el.matches(":focus-visible")) show(el); });
-  for (const t of ["focusout", "mousedown", "keydown", "scroll", "wheel"]) document.addEventListener(t, hide, true);
+  for (const t of ["focusout", "mousedown", "click", "keydown", "scroll", "wheel"]) document.addEventListener(t, hide, true);
+  document.addEventListener("mousedown", e => { used = e.target.closest?.("[data-tip]") || null; }, true);
 }
 initTips();
 
+/* ---------- keys: what menus, lists and tabs share ---------- */
+// The letter or sign a key stands for in a shortcut. An Arabic keyboard sends its own letter (Ctrl+K arrives as "\u0646"), so
+// there the place of the key counts. With Alt the key writes a character of its own (AltGr+E on a Polish keyboard).
+function keyOf(e) {
+  const k = String(e.key || ""), own = /[^\x00-\x7f]/.test(k);
+  if (e.altKey || !(own || (k.length === 1 && !/[a-z0-9,./]/i.test(k)))) return k.toLowerCase();
+  const m = /^Key([A-Z])$/.exec(e.code || "") || (own && /^Digit(\d)$/.exec(e.code || ""));
+  return m ? m[1].toLowerCase() : (own && {Comma: ",", Period: ".", Slash: "/"}[e.code]) || k.toLowerCase();
+}
+const rtl = () => document.documentElement.dir === "rtl";
+// A list worked from a text box (Search, the / and @ lists): the focus stays in the box, and the box says which row is
+// marked, so a screen reader reads it. No list: the box is a plain text box again.
+function comboList(inp, list, rows = [], act = 0, name = "") {
+  if (!inp) return;
+  if (!list) { for (const a of ["role", "aria-autocomplete", "aria-expanded", "aria-controls", "aria-activedescendant"]) inp.removeAttribute(a); return; }
+  list.id ||= "popList"; list.setAttribute("role", "listbox"); if (name) list.setAttribute("aria-label", name);
+  rows.forEach((r, i) => { r.id = list.id + i; r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(i === act)); });
+  for (const [a, v] of [["role", "combobox"], ["aria-autocomplete", "list"], ["aria-expanded", String(!!rows.length)], ["aria-controls", list.id]]) inp.setAttribute(a, v);
+  if (rows[act]) inp.setAttribute("aria-activedescendant", rows[act].id); else inp.removeAttribute("aria-activedescendant");
+}
+// Tabs and one-of-many choices: the arrow keys go to the next one and choose it. A choice of what meshpool may open
+// (.scope) is only gone to: Space or Enter chooses it. A question in a chat has its own keys (qKeys).
+document.addEventListener("keydown", e => {
+  const it = e.target.closest?.("[role=tab], [role=radio]"), box = it?.closest("[role=tablist], [role=radiogroup]");
+  if (!box || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || box.closest(".qcard")) return;
+  const role = it.getAttribute("role"), side = {ArrowRight: 1, ArrowLeft: -1}[e.key], d = side ? (rtl() ? -side : side) : role === "radio" ? {ArrowDown: 1, ArrowUp: -1}[e.key] : 0;
+  if (!d) return;
+  e.preventDefault();
+  const all = $$(`[role=${role}]`, box).filter(x => !x.disabled && x.getClientRects().length), n = all[(all.indexOf(it) + d + all.length) % all.length];
+  n.focus();
+  if (n === it || box.matches(".scope")) return;
+  // Choosing may draw the row again: the same tab in the new row takes the focus, unless the person has gone elsewhere.
+  const sign = x => x.id + JSON.stringify(x.dataset) + x.textContent, was = sign(n);
+  const stay = first => { const a = document.activeElement; if (!first && a && a !== document.body) return; const t = n.isConnected ? n : $$(`[role=${role}]`).find(x => sign(x) === was); if (t && t !== a) t.focus({preventScroll: true}); };
+  n.click(); stay(true); for (const ms of [30, 150, 500]) setTimeout(stay, ms);
+});
+
 /* ---------- menus: one component for every "more options" button and right-click ---------- */
 // items: {label, icon, kbd, danger, checked, sub: [items], fn} or {sep: true}. Arrow keys move, Enter picks, Right opens a
-// submenu, Left or Esc goes back, and focus returns to what opened the menu.
+// submenu and Left goes back to its row (the other way round in Arabic), Esc closes, Tab goes on from what opened the menu.
 function ctxMenu(e, items, opts = {}) {
   closeCtx();
-  const opener = document.activeElement;
   const m = document.createElement("div"); m.className = "ctx" + (opts.cls ? " " + opts.cls : ""); m.id = "ctx"; m.setAttribute("role", "menu");
   document.body.appendChild(m);
   const point = e.type === "contextmenu" ? {x: e.clientX, y: e.clientY} : null;
   const anchor = (e.currentTarget && e.currentTarget.getBoundingClientRect) ? e.currentTarget : e.target;
+  m._opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : anchor;      // Safari: a clicked button has no focus
+  // The first list decides where the menu stands: under the button, or over it when there is more room. A sub-menu keeps
+  // that place, no taller than the first list (or 280px), and scrolls.
+  let at = null;
   const place = () => {
-    const r = anchor?.getBoundingClientRect?.() || {left: e.clientX || 0, bottom: e.clientY || 0, right: e.clientX || 0, top: e.clientY || 0};
-    const x = point ? point.x : r.left, y = point ? point.y : r.bottom + 4;
-    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, x)) + "px";
-    m.style.top = Math.max(8, Math.min(innerHeight - m.offsetHeight - 8, (y + m.offsetHeight > innerHeight - 8 && !point) ? r.top - m.offsetHeight - 4 : y)) + "px";
+    m.style.maxHeight = ""; m.scrollTop = 0;
+    const h = m.offsetHeight;
+    if (!at) {
+      const r = anchor?.getBoundingClientRect?.() || {left: e.clientX || 0, bottom: e.clientY || 0, top: e.clientY || 0};
+      const up = !point && r.bottom + 4 + h > innerHeight - 8 && r.top > innerHeight - r.bottom;
+      at = {up, x: point ? point.x : r.left, y: point ? point.y : up ? r.top - 4 : r.bottom + 4, h: Math.max(h, 280)};
+    }
+    const max = Math.min(h, at.h, point ? innerHeight - 16 : at.up ? at.y - 8 : innerHeight - 8 - at.y);
+    m.style.maxHeight = max + "px";
+    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, at.x)) + "px";
+    m.style.top = (at.up ? at.y - max : Math.max(8, Math.min(innerHeight - max - 8, at.y))) + "px";
   };
   const stack = []; let curList = items;
   const draw = (list, title) => {
@@ -573,27 +622,26 @@ function ctxMenu(e, items, opts = {}) {
     place();
     $$(".mi", m).forEach(b => {
       b.onclick = () => {
-        if (b.dataset.back) { const prev = stack.pop(); draw(prev.list, prev.title); $(".mi", m)?.focus(); return; }
+        if (b.dataset.back) { const prev = stack.pop(); draw(prev.list, prev.title); $(`.mi[data-i="${prev.i}"]`, m)?.focus(); return; }
         const it = list[+b.dataset.i];
-        if (it.sub) { stack.push({list, title}); draw(it.sub, it.label); $(".mi:not([data-back])", m)?.focus(); return; }
-        closeCtx(true); it.fn?.();
+        if (it.sub) { stack.push({list, title, i: b.dataset.i}); draw(it.sub, it.label); $(".mi:not([data-back])", m)?.focus(); return; }
+        closeCtx(); it.fn?.();
       };
       b.onmousemove = () => { if (document.activeElement !== b) b.focus({preventScroll: true}); };
     });
   };
   draw(items);
   m.addEventListener("keydown", ev => {
-    const bs = $$(".mi", m), i = bs.indexOf(document.activeElement);
+    const bs = $$(".mi", m), i = bs.indexOf(document.activeElement), into = rtl() ? "ArrowLeft" : "ArrowRight", back = rtl() ? "ArrowRight" : "ArrowLeft";
     if (ev.key === "ArrowDown") { ev.preventDefault(); bs[(i + 1) % bs.length].focus(); }
     else if (ev.key === "ArrowUp") { ev.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); }
     else if (ev.key === "Home") { ev.preventDefault(); bs[0].focus(); }
     else if (ev.key === "End") { ev.preventDefault(); bs[bs.length - 1].focus(); }
-    else if (ev.key === "ArrowRight") { const b = bs[i]; if (b && b.querySelector(".mi-s")) { ev.preventDefault(); b.click(); } }
-    else if (ev.key === "ArrowLeft" || ev.key === "Backspace") { if (stack.length) { ev.preventDefault(); $("[data-back]", m)?.click(); } else if (ev.key === "ArrowLeft") { closeCtx(); opener?.focus?.(); } }
-    else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); closeCtx(); opener?.focus?.({preventScroll: true}); }
-    else if (ev.key === "Tab") { closeCtx(); }
-    else if (!ev.metaKey && !ev.ctrlKey && !ev.altKey && ev.key.length === 1) {          // a single letter picks the item that names it (P, R, A, D; 1 to 4)
-      const hit = $$(".mi", m).find(b => { const it = curList[+b.dataset.i]; return it && it.key === ev.key.toLowerCase(); });
+    else if (ev.key === into) { const b = bs[i]; if (b && b.querySelector(".mi-s")) { ev.preventDefault(); b.click(); } }
+    else if (ev.key === back || ev.key === "Backspace") { if (stack.length) { ev.preventDefault(); $("[data-back]", m)?.click(); } else if (ev.key === back) closeCtx(); }
+    else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); closeCtx(); }
+    else if (!ev.metaKey && !ev.ctrlKey && !ev.altKey) {          // a single letter picks the item that names it (P, R, A, D; 1 to 4)
+      const k = keyOf(ev), hit = k.length === 1 && bs.find(b => curList[+b.dataset.i]?.key === k);
       if (hit) { ev.preventDefault(); hit.click(); }
     }
   });
@@ -602,7 +650,9 @@ function ctxMenu(e, items, opts = {}) {
   window.addEventListener("blur", closeCtx, {once: true});
 }
 function ctxAway(e) { if (!e.target.closest("#ctx")) closeCtx(); }
-function closeCtx() { $("#ctx")?.remove(); document.removeEventListener("mousedown", ctxAway); }
+// A menu that closes gives the keyboard back to what opened it.
+function shutMenu(m) { if (!m) return; const o = m.contains(document.activeElement) && m._opener; m.remove(); if (o && o.isConnected) o.focus?.({preventScroll: true}); }
+function closeCtx() { shutMenu($("#ctx")); document.removeEventListener("mousedown", ctxAway); }
 function threadMenu(e, id) {
   const t = S.threads.find(x => x.id === id) || (S.cur?.id === id ? {id, ...S.cur.view} : {});
   const inPj = t.project_id && S.pj.find(p => p.id === t.project_id);
@@ -702,28 +752,31 @@ async function renameThread(id) { startRename(id); }
 function browseFolder(start, opts = {}) {
   return new Promise(resolve => {
     const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
-    sc.innerHTML = `<div class="dlg fb" role="dialog" aria-modal="true" aria-label="Choose a folder"><h3>Choose a folder</h3>
+    sc.innerHTML = `<div class="dlg fb" role="dialog" aria-modal="true" aria-labelledby="fbH"><h3 id="fbH">${T("composer.choose_a_folder")}</h3>
       <div class="fbcrumbs" id="fbCrumbs"></div>
-      <input id="fbIn" spellcheck="false" aria-label="Folder path" placeholder="Or type a folder path and press Enter">
-      <ul class="fblist" id="fbList" role="listbox" tabindex="0"></ul>
-      <div class="row"><button class="btn" id="fbNew">New folder</button><span class="fbsel" id="fbSel"></span><input id="fbNewIn" placeholder="Folder name" aria-label="Name of the new folder" spellcheck="false" autocomplete="off" hidden><button class="btn" data-a="0">Cancel</button><button class="btn primary" data-a="1">Use this folder</button></div></div>`;
+      <input id="fbIn" spellcheck="false" aria-label="${T("folder.path")}" placeholder="${T("folder.type_path")}">
+      <p class="fbgone" id="fbGone" role="alert" hidden></p>
+      <ul class="fblist" id="fbList" role="listbox" aria-label="${T("folder.list")}" tabindex="0"></ul>
+      <div class="row"><button class="btn" id="fbNew">${T("folder.new")}</button><span class="fbsel" id="fbSel"></span><input id="fbNewIn" placeholder="${T("folder.name")}" aria-label="${T("folder.new_name")}" spellcheck="false" autocomplete="off" hidden><button class="btn" data-a="0">${T("common.cancel")}</button><button class="btn primary" data-a="1">${T("folder.use_this")}</button></div></div>`;
     document.body.appendChild(sc);
-    let cur = "", home = "", act = -1, chosen = "";
+    let cur = "", home = "", chosen = "";
     const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); if (v) store("fb_last", v); resolve(v); };
     const items = () => $$("#fbList [data-p]", sc);
-    // The folder the button uses: one clicked in the list, else the folder shown. Arrow keys only move the highlight.
+    // The folder the button uses: the one marked in the list, else the folder shown.
     const target = () => chosen || cur;
     const label = () => {
-      const t = target(), isHome = t === home, nm = isHome ? "your whole home folder" : (t.split(/[\\/]/).filter(Boolean).pop() || t);
+      const t = target(), isHome = t === home, nm = isHome ? T("folder.home_name") : (t.split(/[\\/]/).filter(Boolean).pop() || t);
       const b = $("[data-a='1']", sc), off = !!opts.noHome && isHome;
-      $("#fbSel", sc).textContent = off ? "Click a folder to choose it" : `Selected: ${nm}`;
-      b.disabled = off; b.textContent = off ? "Choose a folder" : isHome ? "Use the whole home folder" : `Use ${nm}`;
+      $("#fbSel", sc).textContent = off ? T("folder.click_one") : T("folder.selected", {name: isHome ? nm : ltr(nm)});
+      b.disabled = off; b.textContent = off ? T("composer.choose_a_folder") : isHome ? T("folder.use_home") : T("folder.use", {name: ltr(nm)});
     };
-    const mark = (n, quiet) => { const it = items(); if (!it.length) return; act = Math.max(0, Math.min(it.length - 1, n)); it.forEach((b, k) => b.classList.toggle("act", k === act)); if (!quiet) it[act].scrollIntoView({block: "nearest"}); };
-    $("#fbList", sc)?.addEventListener("mousemove", e => { const b = e.target.closest("button"); const i = b ? items().indexOf(b) : -1; if (i >= 0 && i !== act) mark(i, true); });
+    // One place in the list: the row with the focus is the one marked, the one the button names and the one Enter opens.
+    const mark = b => { chosen = b.dataset.up ? "" : b.dataset.p; items().forEach(x => { x.classList.toggle("act", x === b); x.setAttribute("aria-selected", String(x === b)); x.tabIndex = x === b ? 0 : -1; }); $("#fbList", sc).tabIndex = -1; label(); };
+    $("#fbList", sc).addEventListener("focusin", e => { const b = e.target.closest("[data-p]"); if (b) mark(b); });
     // New folder: the name is typed in the row at the bottom (same size as before, so the dialog does not change shape);
     // Enter makes the folder in the folder shown and goes into it, Esc puts the row back.
-    const newMode = on => { $("#fbNewIn", sc).hidden = !on; $("#fbSel", sc).hidden = on; $("[data-a='1']", sc).hidden = on; $("#fbNew", sc).textContent = on ? "Create" : "New folder"; if (on) { $("#fbNewIn", sc).value = ""; $("#fbNewIn", sc).focus(); } else $("#fbList", sc).focus(); };
+    const newMode = on => { $("#fbNewIn", sc).hidden = !on; $("#fbSel", sc).hidden = on; $("[data-a='1']", sc).hidden = on; $("#fbNew", sc).textContent = on ? T("folder.create") : T("folder.new"); if (on) { $("#fbNewIn", sc).value = ""; $("#fbNewIn", sc).focus(); } else inList(); };
+    const inList = () => ($("#fbList .act", sc) || $("#fbList", sc)).focus();
     const make = async () => {
       const name = $("#fbNewIn", sc).value.trim(); if (!name) { $("#fbNewIn", sc).focus(); return; }
       try { const r = await post("/api/projects", {action: "mkdir", path: cur, name}); newMode(false); await go(r.path); }
@@ -736,38 +789,40 @@ function browseFolder(start, opts = {}) {
       if (e.target.id === "fbIn") { if (e.key === "Enter") { e.preventDefault(); go(e.target.value.trim()); } return; }
       // Enter on Cancel or "Use this folder" is that button's own click; the list's keys work only in the list.
       if (!e.target.closest?.("#fbList")) return;
-      if (e.key === "ArrowDown") { e.preventDefault(); mark(act + 1); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); mark(act - 1); }
-      else if (e.key === "Enter" && act >= 0) { e.preventDefault(); go(items()[act].dataset.p); }
+      const it = items(), i = it.indexOf(document.activeElement), to = {ArrowDown: Math.min(it.length - 1, i + 1), ArrowUp: Math.max(0, i - 1), Home: 0, End: it.length - 1}[e.key];
+      if (to !== undefined) { e.preventDefault(); it[to]?.focus(); }
+      else if (e.key === "Enter") { e.preventDefault(); if (i >= 0) go(it[i].dataset.p); }
       else if (e.key === "Backspace") { e.preventDefault(); const up = $("#fbList [data-up]", sc); if (up) go(up.dataset.p); }
     };
     document.addEventListener("keydown", key, true);
     const go = async path => {
       try {
         const r = await post("/api/projects", {action: "dirs", path});
-        cur = r.path; home = r.home; act = -1; chosen = "";
+        cur = r.path; home = r.home; chosen = "";
+        $("#fbGone", sc).hidden = !r.missing; $("#fbGone", sc).textContent = r.missing ? T("folder.gone") : "";
         const sep = r.path.includes("\\") ? "\\" : "/";
         const parts = r.path.split(/[\\/]/).filter(Boolean);
         let acc = r.path.startsWith("/") ? "" : "";
         let crumbs = parts.map((p, k) => {
           acc = (k === 0 && !r.path.startsWith("/")) ? p + sep : acc + (acc.endsWith(sep) || acc === "" ? "" : sep) + p;
           const full = r.path.startsWith("/") ? "/" + parts.slice(0, k + 1).join("/") : acc;
-          return {full, label: full === home ? "Home" : p, here: k === parts.length - 1};
+          return {full, label: full === home ? T("folder.home") : p, here: k === parts.length - 1};
         });
         const hi = crumbs.findIndex(c => c.full === home);
         if (hi > 0) crumbs = crumbs.slice(hi);          // inside Home the trail starts at Home: no system folders before it
         // a long path shows its last three parts, with an ellipsis that goes up to the part before them
         const shownC = crumbs.length > 3 ? crumbs.slice(-3) : crumbs, up = crumbs.length > 3 ? crumbs[crumbs.length - 4] : null;
-        $("#fbCrumbs", sc).innerHTML = (up ? `<button data-c="${esc(up.full)}" class="more" title="${esc(up.full)}" aria-label="Up to ${esc(up.label)}">…</button><span class="sep">›</span>` : r.path.startsWith("/") && hi <= 0 ? `<button data-c="/">/</button>` : "")
+        $("#fbCrumbs", sc).innerHTML = (up ? `<button data-c="${esc(up.full)}" class="more" title="${esc(up.full)}" aria-label="${esc(T("folder.up_to", {name: ltr(up.label)}))}">…</button><span class="sep">›</span>` : r.path.startsWith("/") && hi <= 0 ? `<button data-c="/">/</button>` : "")
           + shownC.map(c => `<button data-c="${esc(c.full)}" class="${c.here ? "here" : ""}">${esc(c.label)}</button>`).join(`<span class="sep">›</span>`);
         $$("#fbCrumbs [data-c]", sc).forEach(b => b.onclick = () => go(b.dataset.c));
         $("#fbCrumbs", sc).scrollLeft = $("#fbCrumbs", sc).scrollWidth;       // one row: a long path scrolls, it does not wrap
         $("#fbIn", sc).value = "";
-        $("#fbList", sc).innerHTML = (r.parent ? `<li><button data-p="${esc(r.parent)}" data-up="1">${ICON.chev}<span>Up one level</span></button></li>` : "") +
-          (r.dirs.length ? r.dirs.map(d => `<li><button data-p="${esc(r.path.replace(/[\\/]$/, "") + sep + d)}">${ICON.dir}<span>${esc(d)}</span></button></li>`).join("") : `<li class="pnote">No folders inside.</li>`);
-        items().forEach((b, k) => { b.onclick = () => { mark(k); chosen = b.dataset.up ? "" : b.dataset.p; label(); }; b.ondblclick = () => go(b.dataset.p); });
+        const row = (p, name, up) => `<li role="presentation"><button role="option" aria-selected="false" tabindex="-1" data-p="${esc(p)}" ${up ? `data-up="1"` : ""}>${up ? ICON.chev : ICON.dir}<span>${esc(name)}</span></button></li>`;
+        $("#fbList", sc).innerHTML = (r.parent ? row(r.parent, T("folder.up"), true) : "") +
+          (r.dirs.length ? r.dirs.map(d => row(r.path.replace(/[\\/]$/, "") + sep + d, d)).join("") : `<li class="pnote" role="presentation">${T("folder.none")}</li>`);
+        items().forEach(b => { b.onclick = () => b.focus(); b.ondblclick = () => go(b.dataset.p); });
         label();
-        $("#fbList", sc).focus();
+        $("#fbList", sc).tabIndex = 0; $("#fbList", sc).focus();
       } catch (e) { toast(e.message); }
     };
     $$("[data-a]", sc).forEach(b => b.onclick = () => done(b.dataset.a === "1" ? target() : ""));
@@ -787,7 +842,6 @@ function setupComposer() {
     if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey &&
         !inp.value.slice(0, inp.selectionStart).includes("\n") && recallSent(inp, e.key === "ArrowUp" ? -1 : 1)) { e.preventDefault(); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendNow((isMac ? e.metaKey : e.ctrlKey) && cfg().busy); }
-    if (e.key === "Escape" && !pop && cfg().busy && !$(".scrim") && store("escstop") !== "off") { e.preventDefault(); stopNow(); }
   });
   inp.addEventListener("paste", e => {
     const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); addAttachments(files); return; }
@@ -802,7 +856,12 @@ function setupComposer() {
   const c = $("#composer");
   c.addEventListener("dragover", e => { e.preventDefault(); c.classList.add("drag"); });
   c.addEventListener("dragleave", () => c.classList.remove("drag"));
-  c.addEventListener("drop", e => { e.preventDefault(); c.classList.remove("drag"); addAttachments([...e.dataTransfer.files]); });
+  c.addEventListener("drop", e => { e.preventDefault(); c.classList.remove("drag");
+    const files = [...e.dataTransfer.files], text = files.length ? "" : e.dataTransfer.getData("text/plain");
+    if (!text) return addAttachments(files);
+    const at = inp.selectionEnd, gap = at && !/\s$/.test(inp.value.slice(0, at)) ? " " : "";     // words dragged from another app: into the box, at the cursor
+    inp.setRangeText(gap + text, at, at, "end"); inp.focus({preventScroll: true}); inp.dispatchEvent(new Event("input"));
+  });
   // The whole chat pane takes a dropped file the way the box does (same highlight, same chip). Elsewhere a dropped file
   // is ignored: the browser used to open it in place of the app. A project page has its own drop (projects.js).
   const pane = $("#conv"), hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
@@ -874,7 +933,7 @@ window.mhDropPaths = paths => {
 };
 async function addAttachments(files) {
   for (const f of files) {
-    if (f.size > 150 * 1024 * 1024) { toast(`${f.name} is larger than 150 MB. Put it in the project folder instead.`); continue; }
+    if (f.size > 150 * 1024 * 1024) { toast(T("attach.too_big", {name: ltr(f.name)})); continue; }
     const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.readAsDataURL(f); });
     // Any file goes (the Hermes way, see attach_notes.py): pictures as pictures, everything else saved for the agent
     // with a note saying what it is; a video shows its first frame here.
@@ -887,22 +946,17 @@ async function addAttachments(files) {
 }
 function renderAttach() {
   if (S.attachments.length) clearFileHint();
-  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : a.video && a.url ? `<video src="${esc(a.url)}#t=0.1" muted preload="metadata" aria-hidden="true"></video>` : a.audio ? ICON.audio : a.video ? ICON.film : ICON.file}<span title="${esc(a.name)}${a.size ? ` (${a.size >= 1048576 ? (a.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(a.size / 1024)) + " KB"})` : ""}">${esc(a.name)}</span><button data-i="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
+  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : a.video && a.url ? `<video src="${esc(a.url)}#t=0.1" muted preload="metadata" aria-hidden="true"></video>` : a.audio ? ICON.audio : a.video ? ICON.film : ICON.file}<span title="${esc(a.name)}${a.size ? ` (${a.size >= 1048576 ? (a.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(a.size / 1024)) + " KB"})` : ""}">${esc(a.name)}</span><button data-i="${i}" aria-label="${esc(T("attach.remove", {name: ltr(a.name)}))}">×</button></span>`).join("");
   $$("#attachRow [data-paste] > span").forEach(x => x.onclick = () => {     // put a pasted block back in the box
     const i = +x.parentElement.dataset.paste, a = S.attachments[i], inp = $("#input");
     S.attachments.splice(i, 1); inp.value += (inp.value ? "\n" : "") + a.text; inp.dispatchEvent(new Event("input")); renderAttach();
   });
   $$("#attachRow button").forEach(b => b.onclick = () => { const [a] = S.attachments.splice(+b.dataset.i, 1); if (a?.url) URL.revokeObjectURL(a.url); renderAttach(); });
 }
-// Where each attached file went: one that already lives in the chat's folder is used where it is; any other is a copy,
-// and the note names the copy and the folder it is in.
-function attachNote(list, cur) {
-  if (!list || !list.length) return;
-  const v = cur?.view || {}, where = v.scratch ? "this chat's own folder" : projName(v.workdir || "");
-  const said = list.map(a => a.reused ? `${a.name} is already in ${where} (${a.path}), so it was used there.`
-    : a.attached ? `Attached ${a.name}`          // kept with this chat, not copied into the folder
-    : `A copy of ${a.name} was saved in ${where} as ${a.path}. Your original is unchanged.`);
-  toast(said.join(" "), 7000);
+// The files now kept with this chat. One that was already in the folder needs no word: it is on the message like the others.
+function attachNote(list) {
+  const kept = (list || []).filter(a => a.attached).map(a => ltr(a.name));
+  if (kept.length) toast(T("attach.added", {names: kept.join(T("common.comma"))}), 4000);
 }
 async function stopNow() {
   if (!S.cur || S.stopping) return;
@@ -968,7 +1022,7 @@ async function sendNow(interrupt) {
       return;
     }
     const r = await post(`/api/agent/${cur.id}/send`, {text, images, files, since: 1e9, interrupt: !!interrupt});
-    attachNote(r.attached, cur);
+    attachNote(r.attached);
     if (interrupt && !wasStopping) S.stopping = false;
     if (S.cur !== cur) { setTimeout(loadThreads, 500); return; }        // the user moved on: the sent chat keeps running
     if (!interrupt && (r.sent?.after_stop || wasStopping)) toast("Sent. It runs as soon as the current request stops.");
@@ -1013,7 +1067,7 @@ const SLASH = [
     if (!S.cur) return toast("Open a chat first.");
     if (!arg) return toast("Type your question after /btw.");
     toast("Asking on the side…", 2500);
-    try { const r = await post(`/api/agent/${S.cur.id}/btw`, {question: arg}); await ask({title: "By the way", text: r.answer, ok: "Close", cancel: "Copy"}) === false && navigator.clipboard?.writeText(r.answer); }
+    try { const r = await post(`/api/agent/${S.cur.id}/btw`, {question: arg}); let el; await ask({title: "By the way", draw: x => { el = x; mdRender(x, r.answer); }, ok: "Close", cancel: T("chat.copy"), onCancel: () => copyReply(el)}); }
     catch (e) { toast(e.message, 6000); }
   }],
   ["/compact", "Summarize the earlier steps to free up room (/compact what to keep in full)", async arg => {
@@ -1155,7 +1209,7 @@ function mentionPop(inp, v, pos, q) {
     const syms = (s.results || []).slice(0, 5);          // functions and classes: @path:line (name)
     if (!hits.length && !syms.length) { if ($("#pop.inline")) closePop(); return; }
     inlinePop([...hits.map(h => ({label: "@" + h.path, desc: h.dir ? "folder" : "", fn: () => put("@" + h.path)})),
-      ...syms.map(x => ({label: `${x.name}`, desc: `${x.kind} · ${x.path}:${x.line}`, fn: () => put(`@${x.path}:${x.line} (${x.kind} ${x.name})`)}))]);
+      ...syms.map(x => ({label: `${x.name}`, desc: `${x.kind} · ${x.path}:${x.line}`, fn: () => put(`@${x.path}:${x.line} (${x.kind} ${x.name})`)}))], T("composer.files_list"));
   }, 120);
 }
 /* Up and Down in an empty composer walk back through the messages you sent (newest first), as in a terminal. */
@@ -1177,32 +1231,57 @@ function recallSent(inp, dir) {
   return true;
 }
 /* ================================== popovers ================================== */
-function closePop() { $("#pop")?.remove(); document.removeEventListener("mousedown", popAway); }
+function closePop() { const p = $("#pop"); if (p?.classList.contains("inline")) comboList($("#input"), null); shutMenu(p); document.removeEventListener("mousedown", popAway); }
+// Esc closes one thing, the top-most: a menu, search, a window, a sidebar over the chat, then the side panel.
+function escClose() {
+  if ($("#ctx")) return closeCtx(), true;
+  if ($("#pop")) return closePop(), true;
+  if ($("#srch")) return closeSearch(), true;
+  const sc = $(".scrim:not(.dlg-scrim)");
+  if ($("#onb:not([hidden]), .dlg-scrim")) return true;      // these close with keys of their own
+  if (sc) return byeScrim(sc), true;
+  const mp = $(".mem-pop, .routemenu");                      // what a chat remembers, where a memory comes from, the kind of task
+  if (mp) return mp.close ? mp.close(true) : mp._close(), true;
+  if (narrow() && $("#app").classList.contains("sideopen")) return toggleSide(), true;
+  if (S.panel && !$("#panel").hidden && !$("#app").classList.contains("pvopen")) return togglePanel(S.panel), true;
+  return false;
+}
 function popAway(e) { if (!e.target.closest("#pop") && !e.target.closest(".pill") && !e.target.closest(".chip")) closePop(); }
 function openPop(anchor, html, {above = true, width} = {}) {
   closePop();
-  const p = document.createElement("div"); p.className = "pop"; p.id = "pop"; p.innerHTML = html; if (width) p.style.width = Math.min(width, innerWidth - 16) + "px";
+  const p = document.createElement("div"); p.className = "pop"; p.id = "pop"; p._opener = anchor; p.innerHTML = html; if (width) p.style.width = Math.min(width, innerWidth - 16) + "px";
   document.body.appendChild(p);
   // One highlighted row: the pointer moves the same .act the arrow keys move, so a hovered row and a keyboard row are
   // never shaded together.
   p.addEventListener("mousemove", e => {
     const b = e.target.closest(".opt"); if (!b || b.classList.contains("act") || b.disabled) return;
     $$(".opt.act", p).forEach(x => x.classList.toggle("act", false)); b.classList.add("act");
-    if (p.classList.contains("inline")) S.popAct = $$(".opt", p).indexOf(b);
+    if (p.classList.contains("inline")) { S.popAct = $$(".opt", p).indexOf(b); comboList($("#input"), $(".pl", p), $$(".opt", p), S.popAct); }
   });
+  // Over or under the anchor, never on it: the side it is on while it fits there, else the one with more room, and there it
+  // scrolls. The / and @ lists keep off the line being typed when a small window has no room beside the whole box.
   p._place = () => {
-    const r = anchor.getBoundingClientRect();
-    p.style.left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, r.left)) + "px";
-    if (above && r.top > p.offsetHeight + 16) p.style.top = (r.top - p.offsetHeight - 6) + "px"; else p.style.top = Math.max(8, Math.min(innerHeight - p.offsetHeight - 8, r.bottom + 6)) + "px";
+    p.style.maxHeight = "";
+    let r = anchor.getBoundingClientRect(); const h = p.offsetHeight, x = r.left;
+    if (p.classList.contains("inline") && Math.max(r.top, innerHeight - r.bottom) < 174) r = $("#input").getBoundingClientRect();
+    const room = up => (up ? r.top : innerHeight - r.bottom) - 14;
+    if (p._up === undefined || h > room(p._up)) p._up = h <= room(above) ? above : h <= room(!above) ? !above : room(true) >= room(false);
+    const max = Math.max(72, Math.min(h, room(p._up)));
+    p.style.maxHeight = max + "px";
+    p.style.left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, x)) + "px";
+    p.style.top = Math.max(8, p._up ? r.top - max - 6 : r.bottom + 6) + "px";
   };
   p._place();
   setTimeout(() => document.addEventListener("mousedown", popAway), 0);
   return p;
 }
-function inlinePop(items) {
-  const anchor = $("#composer");
-  const p = openPop(anchor, `<div class="pl">${items.map((it, i) => `<button class="opt ${i === 0 ? "act" : ""}" data-i="${i}"><span class="ol"><b>${esc(it.label)}</b><span class="od">${esc(it.desc || "")}</span></span></button>`).join("")}</div>`, {width: 420});
-  p.classList.add("inline"); S.popItems = items; S.popAct = 0;
+function inlinePop(items, name = T("composer.commands_list")) {
+  const rows = items.map((it, i) => `<button class="opt ${i === 0 ? "act" : ""}" data-i="${i}" tabindex="-1"><span class="ol"><b>${esc(it.label)}</b><span class="od">${esc(it.desc || "")}</span></span></button>`).join("");
+  let p = $("#pop.inline");      // while you type the open list only changes its rows
+  if (p) $(".pl", p).innerHTML = rows; else { p = openPop($("#composer"), `<div class="pl">${rows}</div>`, {width: 420}); p.classList.add("inline"); }
+  $(".pl", p).scrollTop = 0; p._place();
+  S.popItems = items; S.popAct = 0;
+  comboList($("#input"), $(".pl", p), $$(".opt", p), 0, name);
   $$(".opt", p).forEach(b => b.onmousedown = e => { e.preventDefault(); closePop(); items[+b.dataset.i].fn(); });
 }
 function popKey(k) {
@@ -1210,6 +1289,7 @@ function popKey(k) {
   if (k === "ArrowDown") S.popAct = (S.popAct + 1) % opts.length; else if (k === "ArrowUp") S.popAct = (S.popAct - 1 + opts.length) % opts.length;
   else { const it = S.popItems[S.popAct]; closePop(); it.fn(); return; }
   opts.forEach((o, i) => o.classList.toggle("act", i === S.popAct)); opts[S.popAct].scrollIntoView({block: "nearest"});
+  comboList($("#input"), $(".pl", p), opts, S.popAct);
 }
 // The Claude Code agent may run on the user's own Claude plan (docs/PROVIDERS.md). Said wherever that sign-in is offered.
 const CLAUDE_TERMS = "Only the Claude Code agent uses this sign-in, on this computer, for you alone. meshpool never reads it. Your own agreement with Anthropic applies to this usage; meshpool does not check it, and Anthropic has not confirmed that a Claude plan may be used this way and can limit an account. An Anthropic API key is the recommended way.";
@@ -1491,6 +1571,15 @@ function findInChat(q) {
   if (!el) { S.pinned = true; scrollConv(true); return false; }
   const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let hit = null;
   for (const w of [phrase, ...words]) { tw.currentNode = el; for (let t; (t = tw.nextNode());) { const i = t.data.toLowerCase().indexOf(w); if (i >= 0) { hit = [t, i, w.length]; break; } } if (hit) break; }
+  if (words.length > 3 && !(hit && hit[2] === phrase.length)) {      // a passage with bold words or links in it: its paragraph is marked, not its first "the"
+    const box = $$("p, li, td, tr, h1, h2, h3, h4, blockquote", el).filter(n => text(n).includes(phrase)).pop();
+    if (box) {
+      const go = () => { const b = box.getBoundingClientRect(), cb = conv.getBoundingClientRect(); conv.scrollTop += b.top - cb.top - cb.height / 3; };
+      S.pinned = false; box.classList.add("findline"); go(); setTimeout(go, 250);
+      setTimeout(() => box.classList.remove("findline"), 3500);
+      return true;
+    }
+  }
   S.pinned = false;
   let mk = null;
   if (hit) { const r = document.createRange(); r.setStart(hit[0], hit[1]); r.setEnd(hit[0], hit[1] + hit[2]); mk = document.createElement("mark"); mk.className = "findhit"; r.surroundContents(mk); }
@@ -1628,13 +1717,13 @@ function openThread(id, fresh, find) {
   const from = S.view !== "chat" ? "page" : S.cur ? "chat" : "home";
   const seen = S.threads.find(t => t.id === id);
   if (seen?.unread) { seen.unread = false; post(`/api/threads/${id}`, {action: "seen"}).catch(() => {}); }
-  store("last_chat", id);
+  if (!QUICK) store("last_chat", id);
   S.view = "chat"; S.pjId = ""; S.draft.pid = "";
   $("#app").classList.remove("sideopen");
   leaveChat(S.cur);
   const back = !S.panel && S.panelWas; if (back) S.panel = back; S.panelWas = null;      // shut by a page or a project (panelAway)
   const known = S.threads.find(t => t.id === id);
-  if (known) { const m = isCodeThread(known) ? "code" : "chat"; if (S.mode !== m) { S.mode = m; store("appmode", m); syncMode(); } }
+  if (known) { const m = isCodeThread(known) ? "code" : "chat"; if (S.mode !== m) { S.mode = m; if (!QUICK) store("appmode", m); syncMode(); } }
   const hit = !fresh && CACHE.get(id);
   S.cur = {id, total: 0, view: fresh ? {id, state: "starting", harness: {id: S.draft.harness}, model: S.draft.model || S.models?.default, mode: S.draft.mode || defaultMode(), events: []} : null, epoch: -1, groups: null, live: null, tools: {}, pollT: null, turn: 0, log: [], q: [], find: find || ""};
   if (!fresh && known) S.cur.view = {id, title: known.title, state: known.state, kind: known.kind, workdir: known.workdir, scratch: known.scratch, project_id: known.project_id || "", pinned: known.pinned, harness: harness(known.harness), events: [], prefill: true};
@@ -1967,7 +2056,7 @@ function setWorking(text, secs) {
 const STATUS_TOOL = [
   [/^(read_document|read_file|read_financials|excel_map|read_pdf|read_spreadsheet|docread|view_output|read_range)$/, "Reading your file"],
   [/^(web_search|search_web)$|web_search$/, "Searching the web"], [/(^|_)(web_fetch|fetch_url|browser_open)$/, "Reading a page"],
-  [/^(web_research)$|web_research$/, "Researching"],
+  [/^(web_research)$|web_research$/, "Researching"], [/^make_image$/, T("pic.making")],
   [/^(fetch_financials|research_pack|market_data|peers|get_quote)$/, "Pulling company data"],
   [/^(recalc_and_read|excel_audit|check_workbook|excel_whatif|excel_diff)$/, "Checking the numbers"],
   [/^(check_deck|deck_check)$/, "Checking the slides"], [/^(check_document)$/, "Checking the document"],
@@ -1984,6 +2073,7 @@ const STATUS_DECK = [[/research/i, "Researching"], [/what the facts mean/i, "Wor
 // slides) are never shown. STATUS_DECK stays for old callers but the working line no longer reads it.
 function jobWords(cur) {
   const raw = String(cur.jobStageRaw || cur.jobStage || ""), t = String(cur.activityTool || "");
+  if (t === "make_image") return /^Making picture \d/.test(raw) && TW("pic.", raw) || T("pic.making");           // "Making picture 2 of 4"
   if (/(^|_)(add_slides|revise_slides)$/.test(t)) return "Updating your deck";
   if (/^deck\b|slide|storyline/i.test(raw) || /(^|_)make_deck$/.test(t)) return "Making your deck";
   if (/^(report|document)\b/i.test(raw) || /(^|_)(make_document|make_pdf)$/.test(t)) return "Writing the document";
@@ -2142,7 +2232,7 @@ function setupScroll() {
     // line being read), when that leaves it far from the end, as before
     const drawn = S.view === "chat" && !!S.cur && (S.drew || convLen(conv) !== S.convLen);
     if (up && gap > 2 && (reader || gap >= 80 && !drawn)) away();
-    if (gap < 8) S.pinned = true;                       // at the very end: follow it
+    if (gap < 8 && !$(".msg-user.editing")) S.pinned = true;      // at the very end: follow it, unless a message is being changed
     else if (S.pinned && (!up || drawn)) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end
     S.convTop = conv.scrollTop; S.convLen = convLen(conv);
     const g = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
@@ -2567,6 +2657,7 @@ function applyEvRaw(ev) {
       break; }
     case "steer_read": { col.querySelectorAll(".msg-user.steer [data-takeback]").forEach(x => x.remove()); break; }
     case "user": {
+      if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; break; }   // the app's own next step: never shown as the person's words
       if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
       if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); break; }
       if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
@@ -2791,14 +2882,16 @@ function applyEvRaw(ev) {
       $("[data-resend]", n)?.addEventListener("click", () => { const inp = $("#input"); inp.value = ev.resend; inp.dispatchEvent(new Event("input")); inp.focus(); });
       break; }
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
-      for (const f of ev.files || []) { if (f.inside) { if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
+      for (const f of ev.files || []) { if (f.inside) { if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];
       const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => String(n).split(/[\\/]/).pop()).filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n)).map(n => `${n} (it does not exist)`)];   // the app's own saved tool results are never a file to deliver
       if (bad.length) add(esc(`I could not find a usable file for: ${bad.join(", ")}. Treat ${bad.length === 1 ? "it" : "them"} as not made, and ask me to make ${bad.length === 1 ? "it" : "them"} again.`), "note warn");
+      safe(() => bdEvent(cur, ev, add));
       if (cur.xfiles?.length) safe(() => pvExternalCards(add, cur.xfiles.splice(0)));
       break; }
     case "checkpoint": {
       const t = (ev.turns || [])[0];
+      if (t && cur.lastFoot) cur.lastFoot._cp = t;                 // this reply's own record, for its "Download all" (bundle.js)
       // files the turn saved and then deleted (a preview PDF): no card, no entry in the outputs list (Daniel, 0.0.18)
       if (ev.gone && ev.gone.length) { const g = new Set(ev.gone); ev.gone.forEach(p => (cur.gone ||= new Set()).add(p)); cur.tpaths = (cur.tpaths || []).filter(p => !g.has(p)); if (cur.lastFoot) safe(() => pvTurnCards(cur, cur.lastFoot, t ? t.n : 0)); }
       // the count is of the user's files: an engine's build and check files (qa.json, slides.json...) are not counted
@@ -2991,13 +3084,14 @@ function userText(mu) {
 // fill put there is replaced, not added to: undoing two replies in a row ran both messages together.
 // A message can carry two such lines (files used where they are, and files kept with the chat): all of them go.
 const ATT_LINE = /\n*Attached files \((in [^)\n]*)\): ([^\n]*)/g;
+const OWN_LINE = /\n*The user's own files? (?:is|are) at: [^\n]*do not search for it\./g;      // for the agent; chats saved before 0.0.52 show it
 function splitAtt(text) {
   text = String(text ?? "");
   const files = [], wheres = [];
   const rest = text.replace(ATT_LINE, (m, where, list) => {
     for (const f of list.split(", ").map(x => x.trim()).filter(Boolean)) { files.push(f); wheres.push(where); }
     return "";
-  });
+  }).replace(OWN_LINE, "");
   if (!files.length) return {text, where: "", files: [], wheres: []};
   return {text: rest.replace(/\s+$/, ""), where: wheres[0], files, wheres};
 }
@@ -3031,7 +3125,8 @@ function userBody(text) {
 // opts.back: Undo or Rewind put the message back. The box is focused with the caret at the end, so Enter sends it again
 // (Daniel, round 3: Enter did nothing because the box was not focused), and a note says so.
 function fillInput(text, opts = {}) {
-  const inp = $("#input"); if (!inp || !text) return;
+  const pics = (opts.images || []).filter(p => !p.gone), noPic = (opts.images || []).filter(p => p.gone).map(p => p.name);
+  const inp = $("#input"); if (!inp || !text && !(opts.images || []).length) return;
   const sp = splitAtt(text);
   text = sp.text;
   const norm = x => String(x).replace(/^\.\//, "");
@@ -3044,16 +3139,21 @@ function fillInput(text, opts = {}) {
   if (!draft.trim() || ours) inp.value = text;
   else if (text.trim() && draft.trim() !== text.trim()) inp.value = draft.replace(/\s+$/, "") + "\n\n" + text;
   for (const r of refs) if (!S.attachments.some(a => a.ref && a.path === r)) S.attachments.push({name: baseName(r), path: r, ref: true, where: whereOf.get(r), filled: true});
-  if (refs.length || ours) renderAttach();
+  for (const p of pics) S.attachments.push({...picAtt(p), filled: true});
+  if (refs.length || pics.length || ours) renderAttach();
   S.filled = inp.value; resetInput(inp);
   S.suggSkip = inp.value.trim();        // put back by Undo or Rewind, not typed: no "Use $skill" chips for it
   inp.dispatchEvent(new Event("input"));
   inp.focus();
   if (!opts.back) return;
   try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { /* a box that takes no caret */ }
-  toast("Your message is back in the box. Press Enter to send it again, or edit it first.", 6000, null, "undo");
-  if (lost.length) toast(lost.length === 1 ? `${lost[0]} was removed with the undo. Attach it again if you need it.` : `${lost.join(", ")} were removed with the undo. Attach them again if you need them.`, 8000, null, "undo");
+  toast(T("chat.back_in_box"), 6000, null, "undo");
+  if (lost.length) toast(T(lost.length === 1 ? "attach.undone_one" : "attach.undone", {names: nameList(lost)}), 8000, null, "undo");
+  if (noPic.length) toast(T("attach.gone", {names: nameList(noPic)}), 8000);
 }
+const nameList = xs => xs.map(ltr).join(T("common.comma"));
+// A picture of a message that is sent again (the server reads it back from the chat), as a new attachment.
+const picAtt = p => ({name: p.name, mime: p.mime, data: p.data, size: Math.round((p.data || "").length * .75), image: true});
 async function undoTurn(n) {
   // the files this undo touches: what this reply changed, and every later reply (they are undone too), each once with its folder
   const gone = [...new Set((S.cur.view?.turns || []).filter(x => x.n >= n).flatMap(x => (x.changed || []).map(c => String(c.path || "").replace(/\\/g, "/").replace(/^\.\//, ""))).filter(p => p && !pvBuildFile(p)))];
@@ -3106,18 +3206,18 @@ function afterUndo(root, u) {
 async function rewindFork(kind, el) {
   const cur = S.cur, ei = el && el.dataset.ei !== undefined ? +el.dataset.ei : -1;
   if (!cur || ei < 0) return;
-  if (["working", "waiting"].includes(cur.view?.state)) { toast(kind === "rewind" ? "Stop the agent before rewinding." : "Wait for the reply, or stop it, then fork."); return; }
+  if (["working", "waiting"].includes(cur.view?.state)) { toast(T(kind === "rewind" ? "chat.stop_first" : "chat.fork_wait")); return; }
   try {
     if (kind === "fork") {
       const r = await post(`/api/agent/${cur.id}/fork`, {event_index: ei});
-      await loadThreads(); openThread(r.id); toast("Forked into a new chat. Nothing changed in your files.", 4000); return;
+      await loadThreads(); openThread(r.id); toast(T("chat.forked"), 4000); return;
     }
-    const a = await ask({title: "Rewind to here?", text: "The conversation goes back to just before this message, and the reply and everything after it are removed. The message goes back into the box so you can change it.",
-      ok: "Rewind", danger: true, check: "Also undo the file changes meshpool made from here on"});
+    const a = await ask({title: T("chat.rewind_q"), text: T("chat.rewind_text"),
+      ok: T("chat.rewind_ok"), cancel: T("common.cancel"), danger: true, check: T("chat.rewind_files")});
     if (!a) return;
     const r = await post(`/api/agent/${cur.id}/rewind`, {event_index: ei, files: a.checked, since: 1e9});
-    if (r.forked) { await loadThreads(); openThread(r.forked); toast("This agent cannot go back in place, so the conversation up to there is a new chat.", 5000); return; }
-    if (r.text) fillInput(r.text, {back: true, removed: r.undo?.deleted});
+    if (r.forked) { await loadThreads(); openThread(r.forked); toast(T("chat.rewind_forked"), 5000); return; }
+    if (r.text || r.note || r.images) fillInput((r.text || "") + (r.note || ""), {back: true, removed: r.undo?.deleted, images: r.images});
     if (a.checked) diffTurnGone(null);
     renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); poll(); if (S.panel === "diff") renderPanel();
     afterUndo(cur.view?.workdir || curRoot(), r.undo);
@@ -3197,7 +3297,9 @@ function flipLayout(change) {
     }
   } finally { flipBusy = false; }
 }
-function togglePanel(name, force) {
+// auto: meshpool opens it, not the person: it does not take the keyboard.
+function togglePanel(name, force, auto) {
+  const from = document.activeElement, inTabs = !!from?.closest?.("#ptabs"), was = S.panel;
   // The preview and the side panel take the same place (app.css .app.pvopen>.panel hides the panel). Asking for the panel
   // while a file is open closes the file's preview: the first click used to mark the button and show nothing, because the
   // panel was open in the state but hidden under the preview. (A file with unsaved edits asks first, as it does on Close.)
@@ -3206,7 +3308,13 @@ function togglePanel(name, force) {
   if (S.panel === name && !force && curMode() === "cowork") store("cw_panel_closed", true);
   if (force) store("cw_panel_closed", false);
   S.panel = (S.panel === name && !force) ? null : name; store("panel", S.panel);
+  if (!S.panel) S.panelWas = null;      // closed by the person: the next chat does not bring it back
+  else { S.panelOver = !auto || !!(was && S.panelOver); if (!auto && from && from !== document.body && !from.closest("#panel")) S.panelFrom = from; }
   flipLayout(() => { renderPanel(); renderTop(); });
+  if (S.panel && !was && !auto) panelHides();
+  if (inTabs && S.panel) $(`#ptabs [data-t="${S.panel}"]`)?.focus({preventScroll: true});      // the row of tabs was drawn again
+  syncOver(!S.panel);
+  if (!S.panel && was === "browser" && typeof endSignIn === "function" && BRW.src === "signin") endSignIn();
 }
 /* ---------- pane widths: the sidebar, the side panel and the preview, each resized by a handle on its edge ----------
    paneSizes works out the widths and paneLayout puts them on the page. The drag, the arrow keys, a window resize and a
@@ -3513,7 +3621,7 @@ function panelProgress(body) {
 function panelOutputs(body) {
   const outs = S.cur ? outputFiles() : [];
   const own = !!S.cur?.view?.scratch;
-  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}${esc(rootLabel())}</span><span style="flex:1"></span><button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
+  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}<bdi class="bdcut">${esc(rootLabel())}</bdi></span><span style="flex:1"></span>${outs.length > 1 ? `<button class="btn" id="oAll" data-bd="{}"><span>${T("bundle.download_all")}</span></button>` : ""}<button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
     ${own && outs.length ? `<div class="pnote" id="oCopyNote">These files are in this chat's own folder. A file you attached is a copy here: your original is unchanged. Use Download to keep one.</div>` : ""}
     ${outs.length ? `<ul class="outs" style="padding:12px">${outs.map(o => `<li><button data-open="${esc(o.path)}"><span class="fi">${fileIcon(o.path)}</span><span class="fp">${esc(o.path.split("/").pop())}${o.path.includes("/") ? `<small>${esc(o.path)}</small>` : ""}</span></button></li>`).join("")}</ul>` : `<div class="pnote">Files this chat makes or changes show here. Click one to preview it.</div>`}
     <div style="border-top:1px solid var(--line-2);flex:1;min-height:160px;display:flex;flex-direction:column"><div class="pnote" style="padding:8px 12px 0">All files in the folder</div><div style="flex:1;overflow:auto" id="tree"></div></div></div>`;
@@ -4182,21 +4290,18 @@ async function renderSection(sec) {
       "Automation", "Developer tools", "Cloud and databases", "Yours"];
     const redirect = `${location.origin}/oauth/callback`;
     const say = (t, cls = "") => { RES("cnRes").className = "res " + cls; RES("cnRes").textContent = t; };
-    const clientForm = c => `<span class="ownclient" data-cf="${esc(c.id)}"><small>${esc(c.client_help || "This app only signs in apps it knows. Create an OAuth app in its developer settings with the redirect URL below, then paste its client ID (and secret, if it gives you one).")}</small>
-      <small>Redirect URL: <code>${esc(redirect)}</code></small>
-      <span class="keyrow" style="margin-top:4px"><input data-cid="${esc(c.id)}" placeholder="Client ID" autocomplete="off" spellcheck="false"><input type="password" data-csec="${esc(c.id)}" placeholder="${T('settings.secret_optional')}" title="${T('settings.client_secret')}" aria-label="${T('settings.client_secret')}" autocomplete="off" spellcheck="false"><button class="btn primary" data-client="${esc(c.id)}">Connect</button></span></span>`;
     const row = c => {
       const cat = c.connected ? "Connected" : c.custom ? "Yours" : c.category || "Yours";
-      const own = c.needs_client && !c.own_client && !c.connected;
       const btn = c.connected ? `<label class="chk" title="Chats can read from it but not change anything: its create, update, delete and send tools are left out"><input type="checkbox" data-ro="${esc(c.id)}" ${c.read_only ? "checked" : ""}> Read only</label><label class="switch" title="Use in new chats"><input type="checkbox" data-on="${esc(c.id)}" ${c.enabled ? "checked" : ""} aria-label="Use ${esc(c.name)}"><span></span></label><button class="btn" data-test="${esc(c.id)}">Test</button><button class="btn" data-off="${esc(c.id)}">${c.auth === "none" ? "Turn off" : "Disconnect"}</button>`
         : c.auth === "none" ? `<button class="btn primary" data-turnon="${esc(c.id)}">Turn on</button>`
-        : c.auth === "oauth" && !own ? `<button class="btn primary" data-go="${esc(c.id)}">${c.expired ? "Sign in again" : "Connect"}</button>`
+        : cgAsks(c) ? cgButton(c)
+        : c.auth === "oauth" ? `<button class="btn primary" data-go="${esc(c.id)}">${c.expired ? "Sign in again" : "Connect"}</button>`
         : c.auth === "device" ? `<button class="btn primary" data-msdev="${esc(c.id)}">Connect</button>`
         : c.auth === "terminal" ? `<button class="btn primary" data-terminal="${esc(c.id)}">Connect</button>` : "";
       return `<li data-id="${esc(c.id)}" data-cat="${esc(cat)}" data-text="${esc((c.name + " " + c.description + " " + (c.category || "") + " " + (c.keywords || "")).toLowerCase())}" data-name="${esc(c.name.toLowerCase())}">${connLogo(c)}<span class="tg"><b>${esc(c.name)}</b>${c.connected ? ` <span class="badge added">${c.auth === "none" ? "On" : "Connected"}</span>` : c.expired ? ` <span class="badge deleted">Sign in again</span>` : c.auth === "none" ? ` <span class="badge">No sign-in</span>` : ""}<small>${esc(c.description)}</small>
         ${c.id === "github" && !c.connected ? `<span class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${c.can_sign_in ? `<button class="btn primary" data-ghdev="1">Sign in with GitHub</button>` : ""}<button class="btn ${c.can_sign_in ? "" : "primary"}" data-ghfound="1">Use the GitHub login on this computer</button><a class="btn" href="https://github.com/settings/tokens/new?scopes=repo,workflow,read:org&amp;description=meshpool" target="_blank" rel="noopener">Create a token</a></span>` : ""}
         ${c.auth === "token" && !c.connected ? `<span class="keyrow" style="margin-top:4px"><input type="password" data-tok="${esc(c.id)}" placeholder="Paste a token" autocomplete="off" spellcheck="false"><button class="btn" data-save="${esc(c.id)}">Save</button></span><small>${esc(c.token_help)}</small>` : ""}
-        ${own || S.cnNeedClient === c.id ? clientForm(c) : ""}</span>${btn}</li>`;
+        ${cgPanel(c)}</span>${btn}</li>`;
     };
     const filter = () => {
       const q = ($("#cnq")?.value || "").trim().toLowerCase(), cat = S.cnCat || "";
@@ -4210,14 +4315,16 @@ async function renderSection(sec) {
       $$("[data-cncat]", b).forEach(x => x.classList.toggle("primary", x.dataset.cncat === cat));
     };
     const signIn = (r, id) => {                       // poll until the browser sign-in finished
-      if (r.needs_client) { S.cnNeedClient = r.needs_client; draw(r.connectors); say(r.message); return; }
+      if (r.needs_client) { S.cgOpen = r.needs_client; draw(r.connectors); $(`#cnl form[data-cg="${CSS.escape(r.needs_client)}"]`)?.scrollIntoView({block: "nearest"}); return; }
       RES("cnRes").className = "res"; RES("cnRes").innerHTML = `Finish signing in in the ${r.inapp ? "Browser panel" : "browser window"}. <a href="${esc(r.url)}" target="_blank" rel="noopener">Open the sign-in page again</a>`;
-      const t0 = Date.now();
+      const t0 = Date.now(), again = () => { const x = $(`[data-go="${CSS.escape(id)}"]`, b); if (x) { x.disabled = false; x.textContent = "Connect"; } };
       const tick = async () => {
         if (!$("#cnl")) return;
-        const l = (await api("/api/connectors")).connectors;
-        if (l.find(c => c.id === id)?.connected) { S.cnNeedClient = ""; S.connCache = l; draw(l); say(`${l.find(c => c.id === id).name} is connected. New chats can use it.`, "ok"); return; }
-        if (Date.now() - t0 < 300000) setTimeout(tick, 2000);
+        const l = (await api("/api/connectors")).connectors, c = l.find(x => x.id === id);
+        if (!c) return;
+        if (c.connected) { S.cgOpen = ""; S.connCache = l; draw(l); say(T("cg.connected", {name: c.name}), "ok"); return; }
+        if (c.signin_error) { again(); say(cgSaid(c.signin_error), "bad"); return; }
+        if (Date.now() - t0 < 900000) setTimeout(tick, 2000); else { again(); say(T("cg.too_long", {name: c.name}), "bad"); }
       };
       setTimeout(tick, 2000);
     };
@@ -4242,18 +4349,13 @@ async function renderSection(sec) {
         S.connCache = r.connectors; S.cnCat = ""; draw(r.connectors);
         if (r.url || r.needs_client) signIn(r, r.id); else say(r.message || "Added. New chats can use it.", "ok");
       };
-      const act = async body => { try { const r = await post("/api/connectors", body); return r; } catch (e) { say(e.message, "bad"); return null; } };
+      const act = async body => { try { const r = await post("/api/connectors", body); return r; } catch (e) { say(cgSaid(e.message), "bad"); return null; } };
+      cgBind(b, {act: body => post("/api/connectors", body), signIn, draw, say});
       $$("[data-go]", b).forEach(x => x.onclick = async () => {
         x.disabled = true; x.textContent = "Opening sign-in...";
         const r = await act({action: "connect", id: x.dataset.go});
         if (!r) { x.disabled = false; x.textContent = "Connect"; return; }
         signIn(r, x.dataset.go);
-      });
-      $$("[data-client]", b).forEach(x => x.onclick = async () => {
-        const id = x.dataset.client, cid = $(`[data-cid="${id}"]`, b).value.trim();
-        if (!cid) { $(`[data-cid="${id}"]`, b).focus(); return; }
-        const r = await act({action: "client", id, client_id: cid, client_secret: $(`[data-csec="${id}"]`, b).value.trim()});
-        if (r) signIn(r, id);
       });
       $$("[data-turnon]", b).forEach(x => x.onclick = async () => {
         x.disabled = true;
@@ -4307,7 +4409,7 @@ async function renderSection(sec) {
       $$("[data-save]", b).forEach(x => x.onclick = async () => { const v = $(`[data-tok="${x.dataset.save}"]`, b).value.trim(); if (!v) return; const r = await act({action: "token", id: x.dataset.save, token: v}); if (r) { S.connCache = r.connectors; draw(r.connectors); const t = await act({action: "check", id: x.dataset.save}); if (t) say(t.ok ? `Connected: ${t.tools.length} tools.` : t.error, t.ok ? "ok" : "bad"); } });
       $$("[data-on]", b).forEach(x => x.onchange = async () => { const r = await act({action: "enable", id: x.dataset.on, on: x.checked}); if (r) draw(r.connectors); });
       $$("[data-ro]", b).forEach(x => x.onchange = async () => { const r = await act({action: "read_only", id: x.dataset.ro, on: x.checked}); if (r) { draw(r.connectors); say(x.checked ? "Read only: new chats get only its read tools." : "New chats get all its tools again.", "ok"); } });
-      $$("[data-off]", b).forEach(x => x.onclick = async () => { if (!await ask({title: "Disconnect this app?", text: "Chats stop using it. You can connect it again any time.", ok: "Disconnect", danger: true})) return; const r = await act({action: "disconnect", id: x.dataset.off}); if (r) draw(r.connectors); });
+      $$("[data-off]", b).forEach(x => x.onclick = async () => { if (!await ask({title: "Disconnect this app?", text: rows.find(c => c.id === x.dataset.off)?.own_client ? T("cg.keeps_client") : "Chats stop using it. You can connect it again any time.", ok: "Disconnect", danger: true})) return; const r = await act({action: "disconnect", id: x.dataset.off}); if (r) draw(r.connectors); });
     };
     draw((await api("/api/connectors")).connectors);
     return;
@@ -5107,7 +5209,7 @@ async function restartApp(bootBefore) {
   document.addEventListener("click", e => {          // the buttons that appear on hover under a message of yours
     const ma = e.target.closest("[data-ma]"); if (!ma || !ma.closest(".msg-user")) return;   // the MCP library's Add button also has data-ma
     const text = userText(ma.closest(".msg-user"));
-    if (ma.dataset.ma === "copy") navigator.clipboard.writeText(splitAtt(text).text).then(() => toast("Copied"), () => toast("Could not copy."));   // your words, not the files note
+    if (ma.dataset.ma === "copy") copyMarkdown(splitAtt(text).text);   // your words, not the files note
     else if (ma.dataset.ma === "rewind" || ma.dataset.ma === "fork") rewindFork(ma.dataset.ma, ma.closest(".msg-user"));
     else { const i = $("#input"); i.value = text; i.focus(); i.dispatchEvent(new Event("input")); toast("Edit it and send to ask again.", 3500); }
   });
@@ -5119,7 +5221,8 @@ async function restartApp(bootBefore) {
   try { await Promise.all([loadSettings(), loadProjects(), loadHarnesses(), loadSkills(), loadPj()]); }
   catch (e) { reveal(); $("#col").innerHTML = `<div class="hero"><h1>meshpool could not start</h1><p class="sub">${esc(e.message)}</p></div>`; return; }
   applyProfile();                                      // MH_PROFILE=teams: no Code tab, Auto only, Fast or Best (composer.js)
-  await loadThreads();
+  // One failed request must not end start-up here: try again, then go on without the list (its timer below fetches it).
+  await loadThreads().catch(() => new Promise(r => setTimeout(r, 400)).then(loadThreads)).catch(() => {});
   await loadPj();
   // The same window (sessionStorage) on the same server process: the page was reloaded, not the app opened again.
   let reloaded = false;
@@ -5133,6 +5236,7 @@ async function restartApp(bootBefore) {
   if (!here) newThread();
   if (early && !here) { S.attachments = early; renderAttach(); }
   const kept = langKept() || (early ? {chat: ""} : null);        // the language was changed: back to the chat, or the new chat, that was open
+  if (QUICK) booting = quickBack();
   if (!S.settings.ready) showOnboarding();
   else {
     S.modelsP = loadModels().then(renderBar);
@@ -5143,7 +5247,8 @@ async function restartApp(bootBefore) {
     // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
     const at = store("last_chat"), last = S.threads.some(t => t.id === at && !t.archived) ? at : "";
-    if (here) booting = null;
+    if (QUICK) { /* its own chat, above */ }
+    else if (here) booting = null;
     else if (kept) booting = kept.pj ? openProject(kept.pj) : kept.chat ? openThread(kept.chat) : null;
     else if (waiting && !(reloaded && last)) booting = openThread(waiting.id);
     else if (last) booting = openThread(last);
@@ -5171,6 +5276,7 @@ async function restartApp(bootBefore) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) return; S.spTick?.(); thT = Date.now(); Promise.resolve(loadThreads()).catch(() => {}); wakeFrame(); const c = S.cur; if (c && !c.stage) { clearTimeout(c.pollT); c.quiet = 0; poll(); } });
   loadToday();          // the running total under the message box (U-C3)
   S.booted = true;      // start-up is over: the first chat (or a new one) is open; the UI tests wait for this
+  window.quickTake?.();                                // a chat the small window handed over while this one started
   if (S.sendEarly) sendNow(false);
 })();
 

@@ -125,6 +125,7 @@ function pvEnsure() {
 // toast with "Show". The window's own download was the only way before and macOS sometimes ignored it; it stays as the
 // fallback, and the reason is shown when the server could not save (a privacy block, a full disk).
 async function pvDownload(root, path, abs) {
+  if (bdHeld(path || abs)) return;                                   // a zip with a key in it: without the key (bundle.js)
   const name = String(path || abs).split(/[\\/]/).pop();
   const fallback = () => { if (abs) return; const a = document.createElement("a");
     a.href = `/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, path)}&dl=1`; a.download = name;
@@ -141,7 +142,7 @@ async function pvDownload(root, path, abs) {
 // Downloads or shows it in Finder. It cannot be previewed here; the file is where the reply said.
 function pvExternalCards(add, files) {
   for (const f of files) {
-    const el = add(`<span class="pvwrap"><span class="pvcard"><span class="pvth"><span class="pvi">${pvIcon(pvExt(f.name))}</span></span><span class="pvcm"><b title="${esc(f.abs)}">${esc(pvShortName(f.name))}</b><small>${esc(f.abs.replace(/[^\\/]*$/, ""))}</small></span></span><button class="pvalt" data-xshow="1">Show</button><button class="pvalt" data-xdl="1">Save to Downloads</button></span>`, "pvcards");
+    const el = add(`<span class="pvwrap"><span class="pvcard"><span class="pvth"><span class="pvi">${pvIcon(pvExt(f.name))}</span></span><span class="pvcm"><b title="${esc(f.abs)}">${esc(pvShortName(f.name))}</b><small>${esc(f.abs.replace(/[^\\/]*$/, ""))}</small></span></span><button class="pvalt" data-xshow="1">Show</button><button class="pvalt" data-xdl="1">Save to Downloads</button></span>` + bdZipNotes(S.cur?.bd?.zips, [f.abs]), "pvcards");
     const root = typeof curRoot === "function" ? curRoot() : "";
     $("[data-xshow]", el)?.addEventListener("click", () => post("/api/fs/reveal", {abs: f.abs}).catch(e => toast(e.message)));
     $("[data-xdl]", el)?.addEventListener("click", () => pvDownload(root, "", f.abs));
@@ -199,7 +200,7 @@ async function openPreview(root, path, quiet, at) {
   PVX.root = root; PVX.path = path; PVX.snippet = null;
   const t = pvType(path), name = path.split("/").pop();
   const id = pvShell(name, t.label, null); PVX.quiet = false;
-  pvNote("Loading the preview...", true);
+  pvNote(T("read.wait"), true);
   let tries = 0;
   const load = async () => {
     let m;
@@ -207,11 +208,11 @@ async function openPreview(root, path, quiet, at) {
     catch (e) { if (id === PVX.id) pvNote(e.message); return; }
     if (id !== PVX.id) return;
     if (m.state === "working") {
-      if (++tries > 150) { pvNote("Preparing the preview is taking too long. Close it and try again in a moment."); return; }
-      pvNote(tries > 3 ? "Preparing the pages. The first time takes a few seconds..." : "Loading the preview...", true);
+      if (++tries > 150) { pvNote(T("read.wait_long")); return; }
+      pvNote(T(tries > 3 ? "read.wait_pages" : "read.wait"), true);
       PVX.poll = setTimeout(load, 1000); return;
     }
-    if (m.kind === "text" || m.kind === "md") return edLoad(root, path, id);      // text and code open in the editor
+    if (m.kind === "text" || (m.kind === "md" && !m.read)) return edLoad(root, path, id);      // text and code open in the editor; words read from a document are only shown
     PVX.m = m; PVX.page = 0;
     if (m.sheets && Number.isInteger(m.active)) PVX.sheet = Math.min(m.active, m.sheets.length - 1);   // the tab Excel opens on
     pvBody();
@@ -230,6 +231,11 @@ async function pvRefresh(root, paths) {
   let m; try { m = await api(`/api/preview?${pvQuery(root, PVX.path)}&fresh=${Date.now()}`); } catch (e) { return; }
   if (id !== PVX.id) return;
   if (m.state === "working") { clearTimeout(PVX.poll); PVX.poll = setTimeout(() => pvRefresh(root, paths), 1000); return; }
+  if (m.state === "error" || PVX.m.state === "error") {         // it can no longer be drawn, or it can again: the pane starts over
+    if (typeof dvFree === "function") dvFree();
+    clearTimeout(PVX.qT); PVX.q = null; $("#pvQ").hidden = true; $("#pvDl").hidden = false; $("#pvType").textContent = pvType(PVX.path).label;
+    PVX.m = m; PVX.page = 0; pvBody(); return;
+  }
   if (m.kind === "pages" && was === "pages") {
     if (typeof DV !== "undefined" && DV.on) { PVX.m = m; dvRefresh(m, id); return; }      // only the slides that changed are drawn again
     PVX.m = m; pvPages(m); pvGo(keep); return;
@@ -254,12 +260,13 @@ function pvBody() {
   const m = PVX.m, st = $("#pvStage"), id = PVX.id;
   if (!m) return;
   $("#pvTabs").hidden = true; $("#pvStrip").hidden = true; $("#pvAlts").hidden = true;
-  const textual = m.kind === "html" || m.kind === "md" || (m.kind === "image" && m.snippet);
+  const textual = m.kind === "html" || (m.kind === "md" && !m.read) || (m.kind === "image" && m.snippet);
   $("#pvSeg").hidden = !textual;
   const alt = $("#pvAlt"), editable = !m.snippet && /^(html?|svg|csv|tsv)$/.test(m.ext || "");   // these open as a preview; Edit shows their text
   alt.hidden = !editable; alt.textContent = "Edit"; alt.onclick = () => edLoad(PVX.root, PVX.path, PVX.id, "src");
   if (textual) { $$("#pvSeg button").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.v === "code") === PVX.code))); $("#pvSeg [data-v=code]").textContent = m.kind === "md" ? "Source" : "Code"; }
   st.innerHTML = "";
+  if (m.state === "error") return pvNote(m.error);         // LibreOffice could not draw it, or is not there: the server's own reason
   if (m.kind === "pages") return pvPages(m);
   if (m.kind === "sheet" || m.sheets) return pvSheets(m);
   if (m.kind === "html") {
@@ -274,7 +281,7 @@ function pvBody() {
     return;
   }
   if (m.kind === "md") {
-    if (PVX.code) return pvCode(m.text);
+    if (PVX.code && !m.read) return pvCode(m.text);
     st.innerHTML = `<div class="pv-md md"></div>`; $(".pv-md", st).innerHTML = md(m.text); return;
   }
   if (m.kind === "image") {
@@ -308,6 +315,7 @@ function pvBody() {
     b.setAttribute("data-reveal", "1"); b.onclick = () => edReveal(PVX.root, PVX.path);
     wrap.appendChild(b); st.appendChild(wrap); return;
   }
+  if (m.files) return bdZipList(m, PVX.path);
   pvNote(m.note || "meshpool cannot show this kind of file yet.");
 }
 function pvCode(text) {
@@ -318,10 +326,10 @@ function pvCode(text) {
 // ---- pages (decks, documents, PDFs)
 function pvPages(m) {
   const n = m.pages || 0, st = $("#pvStage");
-  if (!n) return pvNote("This file has no pages to show.");
+  if (!n) return pvNote(T("read.no_pages"));
   const deck = /^(pptx|ppt|pptm|ppsx|pps|potx|odp|key)$/.test(m.ext);
   if (deck && typeof dvOpen === "function") { $("#pvType").textContent = `Deck, ${n} slide${n === 1 ? "" : "s"}`; return dvOpen(m); }   // the slides, one under the other (deckview.js)
-  st.innerHTML = `<div class="pv-pagewrap"><img class="pv-pg" alt=""></div>${m.total > n ? `<div class="pv-more">Showing the first ${n} of ${m.total} pages.</div>` : ""}`;
+  st.innerHTML = `<div class="pv-pagewrap"><img class="pv-pg" alt=""></div>${m.total > n ? `<div class="pv-more">${esc(T("read.first_pages", {n, total: m.total}))}</div>` : ""}`;
   const img = $(".pv-pg", st);
   img.onload = () => img.classList.remove("loading");
   img.onerror = () => { img.classList.remove("loading"); };
@@ -407,6 +415,7 @@ function pvAlts(i) {
 function pvSheets(m) {
   const sheets = m.sheets || [], st = $("#pvStage"), tabs = $("#pvTabs");
   if (!sheets.length) return pvNote("This file is empty.");
+  sheets.forEach(SAID);
   tabs.hidden = sheets.length < 2;
   if (sheets.length > 1) {
     tabs.innerHTML = "";
@@ -421,6 +430,7 @@ function pvSheets(m) {
   // numbers as the cell's format shows them: 1,234  -1,234.50  (1,234)  $1,234  3.1%
   const isNum = v => v !== "" && /^\(?-?[$\u20ac\u00a3\u00a5]?-?[\d,]*\.?\d+%?\)?$/.test(String(v).trim());
   const num = v => { const t = String(v).trim(), n = parseFloat(t.replace(/[^\d.-]/g, "")); return /^\(.*\)$/.test(t) ? -n : n; };
+  const days = s.days || {}, by = (r, c) => days[r + ":" + c] ?? s.rows[r][c] ?? "";     // a date sorts by its day, however it is shown
   const fx = s.formulas || {}, unc = new Set(s.uncalc || []);
   // a first row of labels stays on top when sorting or filtering
   const headRow = s.rows.length > 1 && s.rows[0].some(v => v !== "") && s.rows[0].every(v => v === "" || !isNum(v));
@@ -430,7 +440,7 @@ function pvSheets(m) {
   const count = document.createElement("span"); count.className = "pv-count";
   bar.append(q, count);
   const fbar = document.createElement("div"); fbar.className = "pv-fxbar"; fbar.setAttribute("aria-live", "polite");
-  const wrap = document.createElement("div"); wrap.className = "pv-sheet"; wrap.tabIndex = 0;
+  const wrap = document.createElement("div"); wrap.className = "pv-sheet"; wrap.tabIndex = 0; wrap.dir = s.rtl ? "rtl" : "ltr";   // the sheet's own direction, not the app's
   const t = document.createElement("table"), tb = document.createElement("tbody");
   const colName = i => { let n = "", k = i + 1; while (k > 0) { n = String.fromCharCode(65 + (k - 1) % 26) + n; k = Math.floor((k - 1) / 26); } return n; };
   const head = document.createElement("thead"), hr = document.createElement("tr");
@@ -444,7 +454,7 @@ function pvSheets(m) {
     grip.onclick = e => e.stopPropagation();
     grip.onpointerdown = e => { e.preventDefault(); e.stopPropagation();
       const x0 = e.clientX, w0 = th.getBoundingClientRect().width; grip.setPointerCapture(e.pointerId);
-      const mv = ev => { V.w[c] = Math.max(48, Math.round(w0 + ev.clientX - x0)); pvSetWidths(t, V, s.cols); };
+      const mv = ev => { V.w[c] = Math.max(48, Math.round(w0 + (ev.clientX - x0) * (s.rtl ? -1 : 1))); pvSetWidths(t, V, s.cols); };
       const up = () => { grip.removeEventListener("pointermove", mv); grip.removeEventListener("pointerup", up); };
       grip.addEventListener("pointermove", mv); grip.addEventListener("pointerup", up); };
     grip.ondblclick = e => { e.stopPropagation(); V.w[c] = Math.min(480, Math.ceil((t._pvNat || [])[c] || 0)) || undefined; if (!V.w[c]) delete V.w[c]; pvSetWidths(t, V, s.cols); };
@@ -460,7 +470,7 @@ function pvSheets(m) {
     if (needle) idx = idx.filter(i => s.rows[i].some(v => String(v).toLowerCase().includes(needle)));
     if (V.col >= 0 && V.dir) {
       const c = V.col;
-      idx.sort((a, b) => { const x = s.rows[a][c] ?? "", y = s.rows[b][c] ?? "";
+      idx.sort((a, b) => { const x = by(a, c), y = by(b, c);
         if (x === "" || y === "") return x === y ? a - b : x === "" ? 1 : -1;                       // blanks last
         const r = isNum(x) && isNum(y) ? num(x) - num(y) : String(x).localeCompare(String(y), undefined, {numeric: true, sensitivity: "base"});
         return (r * V.dir) || a - b; });
@@ -471,7 +481,7 @@ function pvSheets(m) {
       const r = s.rows[ri];
       const tr = document.createElement("tr"); if (headRow && ri === 0) tr.className = "hd";
       const rn = document.createElement("th"); rn.className = "rn"; rn.textContent = ri + 1; tr.appendChild(rn);
-      r.forEach((v, ci) => { const td = document.createElement("td"); td.textContent = v; if (isNum(v)) td.className = "num";
+      r.forEach((v, ci) => { const td = document.createElement("td"); td.textContent = v; if (isNum(v) || days[ri + ":" + ci]) td.className = "num";
         td.dataset.r = ri; td.dataset.c = ci;
         const f = fx[ri + ":" + ci];
         if (unc.has(ri + ":" + ci)) { td.classList.add("unc"); td.title = "meshpool could not work this one out here. Open the file in Excel to see it."; }
@@ -502,8 +512,8 @@ function pvSheets(m) {
   draw();
   t.appendChild(tb); wrap.appendChild(t); st.appendChild(bar); st.appendChild(fbar); st.appendChild(wrap);
   pvFitCols(wrap, t, s.cols, V);
-  const notes = [s.more ? `Showing the first ${s.rows.length} rows.` : "", s.wide ? "Showing the first 50 columns." : ""].filter(Boolean).join(" ");
-  if (notes) st.insertAdjacentHTML("beforeend", `<div class="pv-more">${esc(notes)} Use Open to see the rest.</div>`);
+  const notes = [s.more && SAY([["read.first_rows", {n: s.rows.length}]]), s.wide && T("read.first_columns", {n: 50})].filter(Boolean).join(" ");
+  if (notes) st.insertAdjacentHTML("beforeend", `<div class="pv-more">${esc(notes)} ${esc(T("read.see_rest"))}</div>`);
 }
 
 // Column widths: each column is as wide as its content (up to 280 px) while the sheet fits the pane; a sheet too wide for
@@ -555,7 +565,7 @@ function pvFitCols(wrap, t, cols, V) {
 }
 
 // ---- cards under a reply
-const PV_CARD_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|xlsx?|xlsm|ods|csv|tsv|pdf|html?|md|markdown|svg|png|jpe?g|gif|webp)$/i;
+const PV_CARD_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|xlsx?|xlsm|ods|csv|tsv|pdf|html?|md|markdown|svg|png|jpe?g|gif|webp|zip)$/i;
 // Workbooks too: the card asks for thumb=1, and the server draws the first sheet as a page (previews.meta).
 const PV_THUMB_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|pdf|xlsx|xlsm|xls|ods)$/i;
 // One card per file for the turn, newest version (the thumbnail carries the file's modified time). Idempotent: called again
@@ -616,43 +626,51 @@ function pvTurnCards(cur, foot, turn) {
   const add = p => { p = String(p || "").replace(/\\/g, "/");
     if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);   // a full path inside the chat's folder is a file of this chat
     if (typeof deckHasResult010 === "function" && deckHasResult010(foot, p.split("/").pop())) return;     // a deck with its own result card: one card
+    if (bdTheirs(cur, foot, p)) return;
     if (p && PV_CARD_RX.test(p) && !pvBuildFile(p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
-  (cur.tpaths || []).forEach(add);
+  // Drawn again later (a note, a picture that failed) the row keeps its own reply's files: the first reply showed the zip of the second.
+  foot._ct ??= cur.turn; const now = foot._ct === cur.turn;
+  if (now) foot._tp = cur.tpaths || [];
+  foot._tp.forEach(add);
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
   for (const c of t?.changed || []) if (c.status !== "deleted") add(c.path);
-  // Always the same order, live and after a reload: the document first, then pages and data, then pictures, each by name.
-  const rank = p => /\.(pptx?|docx?|xlsx?|pdf)$/i.test(p) ? 0 : /\.(png|jpe?g|gif|webp|svg)$/i.test(p) ? 2 : 1;
+  // Always the same order, live and after a reload: a zip (its card says what is in it), the document, then pages and data, then pictures, each by name.
+  const rank = p => /\.zip$/i.test(p) ? -1 : /\.(pptx?|docx?|xlsx?|pdf)$/i.test(p) ? 0 : /\.(png|jpe?g|gif|webp|svg)$/i.test(p) ? 2 : 1;
   const inOrder = [...seen].sort((a, z) => rank(a) - rank(z) || a.localeCompare(z, undefined, {numeric: true}));
-  const groups = pvGroupFormats(inOrder), alts = new Map(groups.map(g => [g.main, g.alts]));
+  const pack = bdGroup(cur, foot, t, base, inOrder), {packs} = pack;         // a folder or a website is one card (bundle.js)
+  const groups = pvGroupFormats(pack.rest), alts = new Map(groups.map(g => [g.main, g.alts]));
   const paths = groups.map(g => g.main);
-  pvExpectNote(cur, foot, turn, paths);
+  if (now) pvExpectNote(cur, foot, turn, inOrder);
   // The turn's row, wherever it is under its footer: the receipt line and the chips (.after010) go in right after the
   // footer, so the row drawn at turn end was no longer next to it when the checkpoint came, and a second row was
   // added (Sara: the PDF card twice). One turn, one row.
   let row = null;
   for (let n = foot.nextElementSibling; n && !n.classList.contains("turnfoot"); n = n.nextElementSibling) if (n.classList.contains("pvcards")) { row = n; break; }
-  if (!paths.length || !root) { if (row?.nextElementSibling?.classList.contains("pvbigs")) row.nextElementSibling.remove(); row?.remove(); return; }
+  if (!(paths.length || packs.length || pack.all) || !root) {      // code and settings have no card, but they are downloaded too
+    if (row?.nextElementSibling?.classList.contains("pvbigs")) row.nextElementSibling.remove(); row?.remove(); return; }
   if (!row) { row = document.createElement("div"); row.className = "pvcards"; foot.after(row); }
   row._redraw = () => { if (row.isConnected) pvTurnCards(cur, foot, turn); };   // a large picture that did not load: its card
   // A picture shown large in the reply is not also a card in the row under it (the chart was there twice).
-  const bigs = pvBigImages(row, root, paths);
-  const shown = paths.filter(p => !bigs.has(p)).slice(0, 6), key = shown.join("|") + "#" + [...bigs].join("|");
-  row.hidden = !shown.length;
+  const bigs = pvBigImages(row, root, paths, cur.pics || {});
+  const shown = paths.filter(p => !bigs.has(p)).slice(0, Math.max(0, 6 - packs.length)), key = shown.join("|") + "#" + [...bigs].join("|") + "#" + pack.key;
+  row.hidden = !(shown.length || packs.length || pack.all);
   if (row.dataset.k === key) return;
   row.dataset.k = key; row.dataset.root = root;
   // In a chat with its own folder, every file is in that folder, and a file you attached is a copy of yours there:
   // the card says so, so "I fixed Budget.xlsx" is not read as a change to your own file. Download gets it back.
   const own = !!cur.view?.scratch, att = pvAttached(cur);
-  row.innerHTML = shown.map(p => { const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop(), app = pvOfficeApp(p);
+  const cards = shown.map(p => { const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop(), app = pvOfficeApp(p);
     const also = alts.get(p) || [], exts = [ty.ext, ...also.map(pvExt)].filter(Boolean);
     const where = own ? (att.has(p) || att.has(nm) ? T("file.copy_in_this_chat") : T("file.in_this_chat")) : "";
-    return `<span class="pvwrap${app ? " office" : ""}"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}"${app ? ` data-app="${app}"` : ""}>${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : app ? `<span class="pvi">${pvOfficeLogo(app, 30)}</span>` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="${esc(T("file.download_named", {name: ltr(nm)}))}" data-tip="${T("file.download")}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="${esc(T("file.show_named", {name: ltr(nm)}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}${app ? `<button type="button" class="pvnative" data-pvnative="${esc(p)}" aria-label="${esc(T("file.open_named_in", {name: ltr(nm), app: ltr(app)}))}">${pvOfficeLogo(app, 16)}<span>${T("file.open_in", {app: ltr(app)})}</span></button>` : ""}</span>`; }).join("")
-    + (paths.length - bigs.size > shown.length ? `<span class="pvmore">+${paths.length - bigs.size - shown.length} more under Artifacts</span>` : "");
+    return `<span class="pvwrap${app ? " office" : ""}"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}"${app ? ` data-app="${app}"` : ""}>${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : app ? `<span class="pvi">${pvOfficeLogo(app, 30)}</span>` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${bdZipLabel(foot, p) || esc(ty.label) + (exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : "")}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button>${bdDead(foot, p) ? "" : `<button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="${esc(T("file.download_named", {name: ltr(nm)}))}" data-tip="${T("file.download")}" data-tip-pos="above">${ICON.dl}</button>`}<button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="${esc(T("file.show_named", {name: ltr(nm)}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}${app ? `<button type="button" class="pvnative" data-pvnative="${esc(p)}" aria-label="${esc(T("file.open_named_in", {name: ltr(nm), app: ltr(app)}))}">${pvOfficeLogo(app, 16)}<span>${T("file.open_in", {app: ltr(app)})}</span></button>` : ""}</span>`; });
+  cards.splice(shown.filter(p => rank(p) <= 0).length, 0, ...packs.map(k => bdCard(k, own ? T("file.in_this_chat") : "")));      // after the documents
+  row.innerHTML = cards.join("")
+    + (paths.length - bigs.size > shown.length ? `<span class="pvmore">+${paths.length - bigs.size - shown.length} more under Artifacts</span>` : "") + bdZipNotes(foot._bd?.zips, shown) + pack.all;
   $$(".pvcard", row).forEach(b => {
     // opening is delegated (the click listener below), so a card whose handlers were lost in a rebuild still opens
     if (PV_THUMB_RX.test(b.dataset.pv)) pvThumb(root, b.dataset.pv, $(".pvth", b));
   });
-  $$("[data-pvdl]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvDownload(root, b.dataset.pvdl); });
+  $$("[data-pvdl]:not([data-bd])", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvDownload(root, b.dataset.pvdl); });
   $$("[data-pvshow]", row).forEach(b => b.onclick = e => { e.stopPropagation(); post("/api/fs/reveal", {root, path: b.dataset.pvshow}).catch(err => toast(err.message || "Could not open the folder.")); });
   $$("[data-pvnative]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvOpenInOffice(root, b.dataset.pvnative, b); });
   pvOfficeNote(row, [...new Set(shown.map(pvOfficeApp).filter(Boolean))], () => { row.dataset.k = ""; row._redraw(); });
@@ -663,7 +681,7 @@ function pvTurnCards(cur, foot, turn) {
 const PV_IMG_RX = /\.(png|jpe?g|gif|webp|svg)$/i;
 const PV_BAD = new Set();       // root + "\n" + path of each large picture that did not load: shown as a file card instead
 const PV_ASKED_RX = /\b(show|display|see|view|put|include|embed|attach|let me see)\b[^.?!]*\b(chat|here|inline|reply|below|me|this)\b|\b(in|into|inside) (the |this )?(chat|reply|conversation)\b|\bright here\b|\binline\b/i;
-function pvBigImages(row, root, paths) {
+function pvBigImages(row, root, paths, pics) {       // pics: the ones make_image made, each with its own buttons (pictures.js)
   const old = row.nextElementSibling?.classList.contains("pvbigs") ? row.nextElementSibling : null;
   const imgs = paths.filter(p => PV_IMG_RX.test(p) && !PV_BAD.has(root + "\n" + p));
   let mu = row.previousElementSibling; while (mu && !mu.classList?.contains("msg-user")) mu = mu.previousElementSibling;
@@ -673,17 +691,18 @@ function pvBigImages(row, root, paths) {
   // Only this turn's replies count: an earlier reply that showed chart.png hid the new chart.png this turn saved.
   const named = new Set();
   for (let n = mu ? mu.nextElementSibling : row.parentElement?.firstElementChild; n && n !== row; n = n.nextElementSibling) {
-    $$(".rimg", n).forEach(i => named.add(i.getAttribute("alt"))); $$("img.mdimg", n).forEach(i => named.add(i.dataset.p));
+    for (const i of $$(".rimg, img.mdimg", n)) { const p = i.dataset.p || i.getAttribute("alt"); named.add(p); if (pics[p]) picInReply(i, p); }
   }
-  const list = imgs.filter(p => !named.has(p)).slice(0, 3);
+  const rest = imgs.filter(p => !named.has(p)), made = rest.filter(p => pics[p]);
+  const list = [...made, ...(asked || main ? rest.filter(p => !pics[p]).slice(0, 3) : [])];   // a made picture is what was asked for: always shown
   const big = new Set(imgs.filter(p => named.has(p)));                    // drawn large by the reply's own text
-  if (!(asked || main) || !list.length) { if (old) old.remove(); return big; }
+  if (!list.length) { if (old) old.remove(); return big; }
   list.forEach(p => big.add(p));
-  const k = list.join("|");
+  const k = list.map(p => p + (pics[p] ? "*" : "")).join("|");
   if (old && old.dataset.k === k) return big;                             // already drawn: leave the loaded pictures alone
-  const box = old || document.createElement("div"); box.className = "pvbigs"; box.dataset.root = root; box.dataset.k = k;
-  box.innerHTML = list.map(p => `<button type="button" class="pvbig wait" data-pvbig="${esc(p)}" title="Open ${esc(p.split("/").pop())}"><img alt="${esc(p.split("/").pop())}" loading="lazy" decoding="async" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}"></button>`).join("");
-  $$("img", box).forEach(im => { const b = im.parentNode; im.onload = () => b.classList.remove("wait"); im.onerror = () => { PV_BAD.add(root + "\n" + b.dataset.pvbig); b.remove(); if (row._redraw) row._redraw(); }; });   // its card comes back
+  const box = old || document.createElement("div"); box.className = "pvbigs" + (made.length > 1 ? " many" : ""); box.dataset.root = root; box.dataset.k = k;
+  box.innerHTML = list.map(p => `<div class="picbox"><button type="button" class="pvbig wait${pics[p]?.background ? " clear" : ""}" data-pvbig="${esc(p)}" title="Open ${esc(p.split("/").pop())}"><img alt="${esc(p.split("/").pop())}" loading="lazy" decoding="async" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}"></button>${pics[p] ? picActs(p) : ""}</div>`).join("");
+  $$("img", box).forEach(im => { const b = im.parentNode; im.onload = () => b.classList.remove("wait"); im.onerror = () => { PV_BAD.add(root + "\n" + b.dataset.pvbig); b.parentNode.remove(); if (row._redraw) row._redraw(); }; });   // its card comes back
   if (!old) row.after(box);
   return big;
 }
@@ -720,7 +739,9 @@ async function pvThumb(root, path, box) {
 document.addEventListener("click", e => {
   const b = e.target.closest?.(".pvcards .pvcard"); if (!b || e.target.closest("[data-pvdl]")) return;
   const row = b.closest(".pvcards");
-  openPreview(row?.dataset.root || (typeof curRoot === "function" ? curRoot() : ""), b.dataset.pv);
+  const root = row?.dataset.root || (typeof curRoot === "function" ? curRoot() : "");
+  if (b.dataset.pvdir) return edFolderPane(root, b.dataset.pv);
+  openPreview(root, b.dataset.pv);
 });
 document.addEventListener("click", e => {
   const b = e.target.closest?.(".pvbtn[data-pvcode]"); if (!b) return;
@@ -729,7 +750,7 @@ document.addEventListener("click", e => {
   PVX.opener = b; openPreviewCode(b.dataset.pvcode, code);
 });
 window.addEventListener("keydown", e => {            // Esc closes the pane first, unless a menu or dialog is open over it
-  if (e.key !== "Escape" || !PVX.open || $("#pop, #ctx, .scrim, #srch, #onb") || e.target.closest?.("#edTa, #edFq, .fs-q")) return;
+  if (e.key !== "Escape" || !PVX.open || $("#pop, #ctx, .mem-pop, .scrim, #srch, #onb, .app.sideopen") || e.target.closest?.("#edTa, #edFq, .fs-q")) return;
   e.preventDefault(); e.stopPropagation(); closePreview();
 }, true);
 
@@ -752,7 +773,7 @@ function browserAutoOpen(chat) {
   if (!chat || BRW.opened[chat.id]) return;
   BRW.opened[chat.id] = true;
   if (S.cur !== chat || S.panel === "browser") return;
-  BRW.src = "chat"; BRW.known = ""; togglePanel("browser", true);
+  BRW.src = "chat"; BRW.known = ""; togglePanel("browser", true, true);
 }
 async function brwSend(body) {
   BRW.fast = Date.now() + 4000;

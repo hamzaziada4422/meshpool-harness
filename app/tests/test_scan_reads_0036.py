@@ -143,7 +143,7 @@ def test_a_dcf_message_starts_reading_its_reports(tmp_path, monkeypatch):
     got = []
     monkeypatch.setattr(PW, "start", lambda paths: got.extend(paths) or len(paths))
     s = A.Session.__new__(A.Session)
-    s.workdir, s._attached, s.events, s.lock = str(tmp_path), [{"name": f.name, "path": str(f)}], [], threading.Lock()
+    s.workdir, s._attached, s.events, s.lock = str(tmp_path), [{"name": f.name, "path": str(f)}], [], threading.RLock()
     s._read_ahead("make a DCF of this company from the attached statements")
     assert got == [f]
     got.clear()

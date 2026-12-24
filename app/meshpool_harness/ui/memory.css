@@ -160,6 +160,7 @@
 /* reply actions */
 .racts010{display:inline-flex;gap:2px;margin-left:-8px;opacity:.55;transition:opacity var(--t-hover) var(--ease)}
 .turnfoot:hover .racts010,.racts010:focus-within{opacity:1}
+.racts010:has([data-ra=read].on){opacity:1}
 .racts010 .iconbtn{min-width:28px;min-height:28px}.racts010 .iconbtn.on{color:var(--pool-text)}
 
 /* phones and touch screens: controls big enough to hit (44px) */

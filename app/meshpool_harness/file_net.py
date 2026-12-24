@@ -16,8 +16,8 @@ import re
 import time
 from pathlib import Path
 
-WRITE_NEXT = ("You have not saved the file I asked for. Save it now in this chat's folder (not just in your reply), "
-              "then tell me its name.")
+WRITE_NEXT = ("[meshpool, not the person] The file this request asks for has not been saved. Save it now in this chat's "
+              "folder (not just in your reply), then give its name.")
 
 KINDS = {   # capability -> the file types that satisfy it
     "spreadsheet": (".xlsx", ".xlsm", ".xls", ".ods", ".csv"),
@@ -69,9 +69,7 @@ def written_since(folder: Path, since: float) -> list[str]:
     return out
 
 
-GO_ON = ("Go ahead, do not wait for me. This chat is in Bypass permissions: do not ask me to confirm or choose. Pick "
-         "the sensible option, say in one line what you assumed, and finish the whole task, files included.")
-GO_ON_MAX = 2                                     # go-aheads in a row for one message; then the question is the user's
+GO_ON = "Go ahead, do not wait for me. This chat is in Bypass"    # sent up to 0.0.53: kept to know it in saved chats
 
 
 def asks_back(reply: str) -> bool:

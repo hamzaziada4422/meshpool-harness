@@ -791,9 +791,18 @@ jobs:
       # run that is missing, still going, cancelled or failed stops the release before anything is uploaded.
       - name: The tests passed on this commit
         run: python3 packaging/tests_gate.py "$GITHUB_SHA" "$GITHUB_REPOSITORY"
-      - uses: actions/download-artifact@v4
-        with:
-          path: built          # one folder per artifact: windows/, mac-x64-macos-26-intel/, mac-arm64-macos-26-intel/ ...
+      # Not actions/download-artifact: on 23 Dec 2026 it ended before the whole Intel installer was there and reported
+      # success, and the checksums below are made from what arrives here. gh checks every file as it unpacks it and
+      # fails on one that is cut off or damaged; nothing is published then.
+      - name: Get the builds, whole
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |          # one folder per artifact: windows/, mac-x64-macos-26-intel/, mac-arm64-macos-26-intel/ ...
+          for i in 1 2 3; do
+            rm -rf built
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir built; then exit 0; fi
+            echo "::warning::try $i: the builds did not arrive whole"; sleep 20
+          done
+          echo "::error::the builds did not arrive whole, so nothing is published"; exit 1
       - name: Check the builds
         run: |
           set -euo pipefail

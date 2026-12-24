@@ -264,7 +264,7 @@ def test_the_converge_note_comes_once_at_80_percent():
 
 def test_session_sends_the_converge_note_on_one_turn_only(monkeypatch):
     s = A.Session.__new__(A.Session)
-    s.id, s.goal, s.events, s.lock = "conv-test", "x", [], threading.Lock()
+    s.id, s.goal, s.events, s.lock = "conv-test", "x", [], threading.RLock()
     s.emit = lambda ev: s.events.append(ev)
     s.gs = _st()
     s.gs["budgets"]["turns"], s.gs["turns"] = 10, 8

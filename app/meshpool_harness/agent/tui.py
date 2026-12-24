@@ -116,6 +116,7 @@ def _enable_ansi() -> int:
 def _git_branch(cwd: str) -> str:
     try:
         r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=cwd, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace",
                            timeout=2)
         return r.stdout.strip() if r.returncode == 0 else ""
     except Exception:  # noqa: BLE001

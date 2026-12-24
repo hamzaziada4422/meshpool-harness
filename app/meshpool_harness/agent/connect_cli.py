@@ -19,6 +19,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from meshpool_harness import mcp_apps as CN
+from meshpool_harness import connector_clients as CC
+from meshpool_harness.signin_port import page
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -29,15 +31,11 @@ def swallowed(exc, where):                 # one debug-log line for an error car
     _note(exc, where)
 
 
-PAGE = ("<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,Segoe UI,"
-        "sans-serif;display:grid;place-items:center;height:90vh\"><div style=\"max-width:460px\"><h2>{title}</h2>"
-        "<p>{msg}</p></div>")
-
-
 class _Callback:
-    """A one-shot local page for the OAuth redirect: /oauth/callback on 127.0.0.1, port 8765 if it is free."""
+    """A one-shot local page for the OAuth redirect: /oauth/callback on 127.0.0.1, on the port the connector's client is
+    registered with (`first`), else 8765, else the next free one."""
 
-    def __init__(self):
+    def __init__(self, first: int = 8765):
         self.done = threading.Event()
         self.result: dict = {}
         outer = self
@@ -60,7 +58,7 @@ class _Callback:
                 except Exception as e:  # noqa: BLE001
                     outer.result = {"ok": False, "error": str(e)}
                     title, msg = "Sign-in did not finish", str(e)
-                body = PAGE.format(title=title, msg=msg.replace("<", "&lt;")).encode()
+                body = page(title, msg)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.end_headers()
@@ -68,7 +66,7 @@ class _Callback:
                 outer.done.set()
 
         self.httpd = None
-        for port in range(8765, 8785):
+        for port in dict.fromkeys([first, *range(8765, 8785)]):
             try:
                 self.httpd = ThreadingHTTPServer(("127.0.0.1", port), H)
                 break
@@ -110,6 +108,8 @@ def listing(st=None) -> int:
                    "device": "sign-in code", "terminal": "Terminal on this computer"}.get(r["auth"], r["auth"])
             if r["needs_client"] and not r["own_client"]:
                 how = "your own client ID"
+            elif r["auth"] == "site":
+                how = "your address and a key"
             mark = st.green("on ") if r["connected"] and r["enabled"] else st.dim("off") if r["connected"] else "   "
             _p(f"    {mark} {r['id']:<18} {r['name']:<22} {st.dim(how)}")
     _p(st.dim("\n  meshpool connect <name>   connect one   ·   meshpool connect <https://...>   add any MCP server"))
@@ -118,11 +118,8 @@ def listing(st=None) -> int:
 
 def _ask_client(st, cid: str, redirect: str) -> bool:
     c = CN.get(cid)
-    _p()
-    _p("  " + (c.get("client_help") or "This app only signs in apps it knows. Create an OAuth app in its developer "
-                                       "settings with the redirect URL below, then paste its client ID and secret."))
-    _p(f"  Redirect URL: {st.blue(redirect)}")
-    _p()
+    _p(f"\n  {c['name']} only signs in apps it knows, so it needs a client of your own, one time.")
+    _guide(st, cid, redirect)
     try:
         cid_v = input(f"  {st.blue('›')} Client ID: ").strip()
         if not cid_v:
@@ -131,12 +128,44 @@ def _ask_client(st, cid: str, redirect: str) -> bool:
     except (EOFError, KeyboardInterrupt):
         _p()
         return False
-    CN.set_client(cid, cid_v, sec)
+    CN.set_client(cid, cid_v, sec, redirect)
+    return True
+
+
+def _guide(st, cid: str, redirect: str = "") -> None:
+    """The steps on the service's card in the app, as text."""
+    g = CC.guide(cid)
+    _p()
+    for i, line in enumerate(CC.guide_text(cid), 1):
+        _p(f"  {i}. {line}" if i <= len(g["steps"]) else f"     {line}")
+    if g["console"]:
+        _p(f"\n  Where: {st.blue(g['console'])}")
+    if redirect and g["redirect"]:
+        _p(f"  Redirect address: {st.blue(redirect)}")
+    _p()
+
+
+def _site_sign_in(st, cid: str) -> bool:
+    """Odoo and Shopify: ask for the user's own address and a key for it."""
+    from meshpool_harness import site_apps as SA
+    names = CC.words()
+    _guide(st, cid)
+    try:
+        was = CN.site(cid)
+        where = input(f"  {st.blue('›')} Address {st.dim('(Enter for ' + was + ')' if was else '(' + SA.EXAMPLE[cid] + ')')}: ").strip()
+        got = {}
+        for f in SA.FIELDS[cid]:
+            ask = f"  {st.blue('›')} {names[f['label']]}{st.dim(' (hidden)') if f.get('secret') else ''}: "
+            got[f["name"]] = (getpass.getpass(ask) if f.get("secret") else input(ask)).strip()
+    except (EOFError, KeyboardInterrupt):
+        _p()
+        return False
+    CN.site_connect(cid, where or was, got)
     return True
 
 
 def _browser_sign_in(st, cid: str) -> bool:
-    cb = _Callback()
+    cb = _Callback(CN.registered_port(cid) or 8765)
     try:
         for _ in range(2):
             try:
@@ -231,6 +260,9 @@ def _connect(target: str, name: str, token: str, st) -> tuple[bool, str]:
         CN.set_token(cid, tok)
     elif hit["auth"] == "device":
         if not _device_sign_in(st, cid):
+            return False, cid
+    elif hit["auth"] == "site":
+        if not _site_sign_in(st, cid):
             return False, cid
     elif hit["auth"] == "terminal":
         r = CN.terminal_connect(install=True)

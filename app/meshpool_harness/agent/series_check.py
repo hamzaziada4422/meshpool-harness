@@ -39,8 +39,8 @@ def rows_of(path: Path) -> list[dict]:
     """Rows of a workbook with 4 or more numeric cells: {sheet, label, nums, names} (names: the words of the sheet's
     first 40 rows, lowercase, for telling which company a sheet is about)."""
     try:
-        import openpyxl
-        wb = openpyxl.load_workbook(str(path), data_only=True, read_only=True)
+        from meshpool_harness import xl_open
+        wb = xl_open.open_rows(path, data_only=True, sized=False)
     except Exception:  # noqa: BLE001 - an unreadable file is simply not audited
         return []
     out, seen = [], 0

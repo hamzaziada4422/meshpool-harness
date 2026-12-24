@@ -217,7 +217,9 @@ def _changed(agent, g: dict) -> list[Path]:
                     seen.setdefault(str(q), q)
         except Exception as _e:  # noqa: BLE001 - a damaged journal: the file tools' own record still counts
             swallowed(_e, "agent.look._changed")
-    return [q for q in seen.values() if not _skipped(q, root)][:200]
+    made = getattr(agent, "_made_pictures", None) or {}    # make_image's: the person judges those (Try again, Edit); a
+    return [q for q in seen.values() if not _skipped(q, root)      # look sent the agent back to pay for another one
+            and not (made and str(q.resolve()) in made)][:200]
 
 
 def _root_for(agent, page: Path) -> Path | None:
@@ -821,14 +823,15 @@ def _dismiss(d) -> None:
 
 
 def render_web(url: str, out_dir, tag: str = "r1", request: str = "", launch=None, timeout: float | None = None,
-               hold=None, root: str | None = None, allow=(), stop=None) -> dict:
+               hold=None, root: str | None = None, allow=(), stop=None, watch=None) -> dict:
     """Render at desktop and phone width in a fresh headless Chromium and try the page, then close it. A file:// page
     is served from `root` (the project folder; default the page's own folder) on 127.0.0.1 for the length of the look;
     an http page must be on this computer. Only the page's own origin and `allow` (the other servers this chat
     started) can be reached. The whole look runs on a worker (review_interact.Worker) with a hard deadline (`timeout`,
     MH_LOOK_TIMEOUT_S, 90 s): past it, or when stop() is true, the driver and every Chromium under it are killed by
     pid and the result says why. With a `hold` (lookreview.Hold) it returns as soon as the pictures are taken and
-    leaves the browser open for the reviewer's actions until hold.close()."""
+    leaves the browser open for the reviewer's actions until hold.close(). `watch` (page_gate.Draw) is told of each
+    stopped request, so that one that carried what the chat read is named."""
     from meshpool_harness import review_interact as RI
     t = time.time()
     timeout = timeout or _secs("MH_LOOK_TIMEOUT_S", 90)
@@ -858,6 +861,7 @@ def render_web(url: str, out_dir, tag: str = "r1", request: str = "", launch=Non
     worker = RI.Worker("meshpool-look")
 
     def work(pw):
+        RI.WATCH.draw = watch
         try:
             browser = (launch or _launch)(pw)
         except Exception as e:
@@ -1163,6 +1167,7 @@ def message(kind: str, target: dict, res: dict, request: str, blind: bool, verdi
         data += ["", "The text on those pages:", res["text"]]
     if res.get("blocked"):
         data += ["", blocked_line(res["blocked"])]
+    data += [x for line in res.get("stopped") or [] for x in ("", line)]
     text += fence(data, "the page and the reviewer" if verdict else "the page and the checks")
     shots = res.get("shots") or []
     if blind or not shots:
@@ -1494,7 +1499,8 @@ def _added(agent) -> list[Path]:
                    if c.get("status") == "added" and not c.get("ambiguous")]
     except Exception:  # noqa: BLE001
         return []
-    return out
+    made = getattr(agent, "_made_pictures", None) or {}         # asked for and paid for: never work files to tidy away
+    return [p for p in out if str(p.resolve()) not in made]
 
 
 def _tidy_scratch(agent, final: str) -> list[Path]:
@@ -1515,7 +1521,9 @@ def _tidy_scratch(agent, final: str) -> list[Path]:
     moved = []
     dest = out_dir(agent) / "scratch"
     stamp = int(time.time())
-    picked = list(dict.fromkeys(CL.scratch_pictures(added, final, changed) + CL.stray_files(added, final, root)))
+    results = getattr(agent, "_result_files", None) or ()          # made from the person's own files (claims.note_result)
+    strays = [p for p in CL.stray_files(added, final, root) if str(Path(p).resolve()) not in results]
+    picked = list(dict.fromkeys(CL.scratch_pictures(added, final, changed) + strays))
     for p in picked:
         try:
             rel = Path(p).resolve().relative_to(root.resolve())
@@ -1643,6 +1651,9 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         stop = (lambda: bool(getattr(agent, "_stop", False)))
         if kind == "web":
             kw = {"stop": stop, "allow": dev_origins(agent)}
+            watch_draw = agent._page_draw() if hasattr(agent, "_page_draw") else None
+            if watch_draw is not None:
+                kw["watch"] = watch_draw
             if target.get("root"):
                 kw["root"] = target["root"]
             if asking and not st.get("persona"):
@@ -1650,6 +1661,10 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
                 hold = LR.Hold()                       # the first look of a page: the reviewer may ask for actions
                 kw["hold"] = hold
             res = (render_web_fn or render_web)(target["url"], out_dir(agent), tag, req, **kw)
+            if watch_draw is not None and watch_draw.stopped:       # meshpool drew it by itself: the person is told too
+                res["stopped"] = list(watch_draw.stopped)
+                for line in res["stopped"]:
+                    agent.emit({"type": "status", "text": line})
         else:
             st["label"] = target["label"]
             fn = render_doc_fn or render_doc

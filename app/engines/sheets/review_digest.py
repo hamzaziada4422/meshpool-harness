@@ -325,7 +325,7 @@ def _allowed_literals() -> set:
 
 
 def literals_section(wf) -> list[str]:
-    from engines.forge.validate_xlsx import _literals
+    from engines.forge.plain_budget import literals
     allowed = _allowed_literals()
     out = []
     for ws in wf.worksheets:
@@ -335,7 +335,7 @@ def literals_section(wf) -> list[str]:
             for c in row:
                 f = c.value
                 if isinstance(f, str) and f.startswith("="):
-                    bad = [x for x in _literals(f) if x not in allowed]
+                    bad = [x for x in literals(f) if x not in allowed]
                     if bad:
                         out.append(f"- {ws.title}!{c.coordinate}: {', '.join(f'{x:g}' for x in bad)} in {f[:90]}")
     return out or ["- none"]

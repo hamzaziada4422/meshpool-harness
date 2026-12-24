@@ -186,7 +186,7 @@ def test_values_left_blank_at_the_end_of_the_turn_are_said_under_the_reply(tmp_p
     import openpyxl
     from meshpool_harness import office_runtime, xl_values
     monkeypatch.setattr(office_runtime, "unavailable_reason", lambda: "LibreOffice is not installed")
-    monkeypatch.setattr(xl_values, "fill", lambda f, timeout=25: 0)    # LibreOffice could not calculate them
+    monkeypatch.setattr(xl_values, "fill", lambda f, timeout=25, **kw: 0)    # LibreOffice could not calculate them
     wb = openpyxl.Workbook()
     wb.active.append(["Total", "=1+1"])
     wb.save(tmp_path / "t.xlsx")

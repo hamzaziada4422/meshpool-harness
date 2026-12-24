@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -51,17 +52,31 @@ def test_a_search_snippet_is_plain_text_that_starts_and_ends_at_a_word():
     assert "seasonal" in s
 
 
-def test_search_finds_a_file_by_its_name_with_spaces_hyphens_and_underscores_alike(monkeypatch):
-    """A search for "open house" did not list open-house.html."""
+def test_search_finds_a_file_by_its_name_with_spaces_hyphens_and_underscores_alike(monkeypatch, tmp_path):
+    """A search for "open house" did not list open-house.html. (With real files since G12: the search reads its own
+    index of them, no longer the list of the Artifacts page this test used to replace.)"""
+    from meshpool_harness.ui import agent_api as A
     from meshpool_harness.ui import hub as H
-    rows = [{"id": "a1", "name": n, "path": n, "root": "/w", "type": "Web page", "session_id": "s", "session_title": "Chat",
-             "ext": "html"} for n in ("open-house.html", "open_house_flyer.pdf", "Open House.docx", "annual-report.pdf")]
-    monkeypatch.setattr(H, "artifacts", lambda limit=300, listing=None: {"artifacts": rows, "types": {}})
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(A, "SESSIONS", tmp_path / "sessions")
+    names = ("open-house.html", "open_house_flyer.pdf", "Open House.docx", "annual-report.pdf")
+    work, d = tmp_path / "w", tmp_path / "sessions" / "s1"
+    for p in (work, d, tmp_path / "home"):
+        p.mkdir(parents=True)
+    for n in names:
+        (work / n).write_bytes(b"x")
+    calls = [{"id": f"c{i}", "type": "function", "function": {"name": "write_file", "arguments": json.dumps({"path": n})}} for i, n in enumerate(names)]
+    (d / "session.json").write_text(json.dumps({"id": "s1", "title": "Chat", "workdir": str(work), "updated": 1, "kind": "cowork", "messages": [
+        {"role": "user", "content": "go"}, {"role": "assistant", "content": "", "tool_calls": calls},
+        *({"role": "tool", "tool_call_id": c["id"], "content": "Saved"} for c in calls)]}))
     for q, want in (("open house", {"open-house.html", "open_house_flyer.pdf", "Open House.docx"}),
                     ("open-house", {"open-house.html", "open_house_flyer.pdf", "Open House.docx"}),
                     ("open_house", {"open-house.html", "open_house_flyer.pdf", "Open House.docx"}),
                     ("annual report", {"annual-report.pdf"})):
-        r = H.search(q, "artifacts")
+        r, end = H.search(q, "artifacts"), time.monotonic() + 60
+        while r.get("left") and time.monotonic() < end:     # a busy computer reads the files in more than one go
+            time.sleep(0.2)
+            r = H.search(q, "artifacts")
         got = {i["title"] for g in r["groups"] for i in g["items"]}
         assert got == want, (q, got)
 

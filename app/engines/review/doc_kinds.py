@@ -44,10 +44,13 @@ KINDS: dict[str, dict] = {
                  "demands": [("Scope, price and timeline each have their own section.", "doc_md:W14"),
                              ("Opens with the client's problem and our answer, not our history.", "doc_md:W2"),
                              ("Closes with acceptance steps.", "doc_md:W13")]},
-    "letter": {"office": "word", "label": "letter", "match": r"\b(letter|cover letter|email draft|notice)\b",
-               "sections": [("salutation", r"\b(dear|to whom)\b"), ("closing", r"\b(regards|sincerely|yours|best wishes|thank you)\b")],
+    "letter": {"office": "word", "label": "letter", "match": r"\b(letter|cover letter|email draft)\b",
+               "sections": [("salutation", r"\b(dear|to whom)\b|(?:^|\n)\s*(?:hello|hi|good (?:morning|afternoon|evening)|greetings)\b"), ("closing", r"\b(regards|sincerely|faithfully|yours|(?:best|warm|kind) wishes|all the best|many thanks|thank you)\b")],
                "answer_first": True, "dated": True, "next_steps": False,
                "demands": [("Date, salutation and closing present.", "doc_md:W14"), ("The purpose is in the first paragraph.", "doc_md:W2")]},
+    "notice": {"office": "word", "label": "notice", "match": r"\b(?:notice|poster|announcement)\b(?! board| period)",
+               "sections": [], "answer_first": False, "dated": False, "next_steps": False,
+               "demands": [("What happens, where and when, in the first lines; whom to ask.", "judge")]},
     "minutes": {"office": "word", "label": "meeting minutes", "match": r"\b(minutes|meeting notes|action items)\b",
                 "sections": [("attendees", r"\battendees?|present|participants?\b"), ("actions", r"\b(actions?|next steps|decisions?)\b")],
                 "answer_first": False, "dated": True, "next_steps": True,
@@ -56,9 +59,20 @@ KINDS: dict[str, dict] = {
              "sections": [("purpose", r"\b(purpose|objective|goal|scope|overview)\b")], "answer_first": True, "dated": False,
              "next_steps": False, "demands": [("Purpose and scope first, owners named, steps numbered.", "doc_md:W14")]},
     "contract": {"office": "word", "label": "agreement", "match": r"\b(agreement|contract|nda|terms (?:and|&) conditions|terms of service)\b",
-                 "sections": [("parties", r"\b(parties|between|party)\b"), ("signature", r"\b(signature|signed|executed|witness)\b")],
+                 "sections": [("parties", r"\b(parties|between|party)\b"), ("signature", r"\b(signatures?|signed|executed|witness)\b")],
                  "answer_first": False, "dated": True, "next_steps": False,
                  "demands": [("Parties, date, definitions and signature block.", "doc_md:W14"), ("A lawyer must review it before use.", "judge")]},
+    "invoice": {"office": "word", "label": "invoice", "match": r"\b(invoice|receipt|purchase order|credit note)\b",
+                "sections": [], "answer_first": False, "dated": True, "next_steps": False,
+                "demands": [("Number, date, both parties, the items, the total and how to pay.", "judge")]},
+    "form": {"office": "word", "label": "form",
+             "match": r"\b((?:request|application|registration|consent|feedback|order|claim|entry|booking|intake|leave|sign-?up) form|"
+                      r"questionnaire|checklist)\b",
+             "sections": [], "answer_first": False, "dated": False, "next_steps": False,
+             "demands": [("Every field is named and has room to write in.", "judge")]},
+    "cv": {"office": "word", "label": "CV", "match": r"\b(cv|curriculum vitae|r\u00e9sum\u00e9|(?:a|my|his|her|their|new|one-page) resume)\b",
+           "sections": [], "answer_first": False, "dated": False, "next_steps": False,
+           "demands": [("One or two pages: contact details, then the newest work first.", "judge")]},
     "brief": {"office": "word", "label": "one-pager / brief", "match": r"\b(one[- ]pager|summary|brief|overview|fact ?sheet|profile)\b",
               "sections": [], "answer_first": True, "dated": False, "next_steps": False,
               "demands": [("One page of conclusions with the figures behind them.", "doc_md:W2")]},
@@ -92,7 +106,10 @@ KINDS: dict[str, dict] = {
     "deck": {"office": "deck", "label": "deck", "match": r".", "demands": [("Action titles, dense but readable slides, sourced figures.", "forge")]},
 }
 
-_ORDER = {"word": ["contract", "minutes", "memo", "proposal", "letter", "plan", "report", "brief", "document"],
+# The figures in these are the writer's own (a fee, a date, a salary): no source is asked for beside each.
+OWN_FACTS = frozenset({"letter", "contract", "minutes", "invoice", "form", "cv", "notice"})
+
+_ORDER = {"word": ["contract", "minutes", "invoice", "form", "cv", "memo", "proposal", "letter", "notice", "plan", "report", "brief", "document"],
           "excel": ["model", "comps", "budget", "tracker", "schedule", "dataset"],
           "deck": ["board", "pitch", "training", "deck"]}
 _DEFAULT = {"word": "document", "excel": "dataset", "deck": "deck"}
@@ -106,19 +123,42 @@ def office_of(path_or_ext: str) -> str:
     return ""
 
 
+# The same kinds in Arabic, with the prefixes a word can carry ("الخطاب", "بتقرير").
+_AR_PRE = r"\b(?:و|ب|ل)?(?:ال|لل)?"
+_AR = {"memo": "مذكرة", "report": "تقرير|دراسة|تحليل", "proposal": r"عرض\s+(?:ال)?(?:سعر|أسعار)|مقترح", "letter": "خطاب|رسالة",
+       "notice": "إعلان|اعلان|إشعار", "minutes": "محضر", "plan": "خطة|سياسة", "contract": "عقد|اتفاقية", "invoice": "فاتورة",
+       "form": "نموذج|استمارة", "cv": r"سيرة\s+(?:ال)?ذاتية|سيرتي\s+الذاتية|سيرته\s+الذاتية|سيرتها\s+الذاتية"}
+_AR_MAKE = re.compile(r"\b(?:اكتب|اكتبي|اعمل|اعملي|جهز|جهّز|حضر|حضّر|أنشئ|انشئ|صمم|أعد|اعد|أريد|اريد|عايز|عايزة|محتاج|محتاجة)"
+                      r"(?:\s+(?:لي|لنا))?\s+$")
+_AR_INTO = re.compile(r"\b(?:في|إلى|الى)\s+$")              # "summarize the contract in a memo"
+# A length of time is no meeting ("four minutes from the station"), and a verb in the text of a document does not name
+# it ("Plan desks, moves and small repairs", "report on it each month", "what we offer").
+_DURATION = re.compile(r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty|sixty|"
+                       r"few|several|some|many|extra|more)[ -]minutes\b|\bminutes (?:from|away|later|ago|on foot|walk)\b")
+_VERB_USE = re.compile(r"\b(?:and|to|will|you|we|they|please|then|can|must) (?:plan|report|review|quote|offer|bid|study)\b|"
+                       r"(?:^|\n)\W*(?:plan|review|report|offer|quote) (?!(?:for|of|on|to|no|number|and|by|from|in)\b)[a-z]")
+
 _MAKE_BEFORE = re.compile(r"(?:\b(?:write|draft|make|create|prepare|produce|build|turn (?:it|this|that) into|"
                           r"in|as|into)\b(?:\s+(?:a|an|the|my|our|me|us))?(?:\s+[\w-]+){0,3}\s*)$")
 
 
+def _found(k: str, low: str):
+    """Every place where a text names kind k."""
+    out = list(re.finditer(KINDS[k]["match"], low))
+    if k in _AR and KINDS[k]["office"] == "word":
+        out += re.finditer(_AR_PRE + f"(?:{_AR[k]})\\b", low)
+    return sorted(out, key=lambda m: m.start())
+
+
 def _named(text: str, office: str) -> list[str]:
     """The kinds a text names, in the order they appear."""
-    low, hits = (text or "").lower(), []
+    low, hits = _DURATION.sub(" ", (text or "").lower()), []
     for k in _ORDER.get(office, []):
         if k in ("document", "deck"):
             continue
-        m = re.search(KINDS[k]["match"], low)
-        if m:
-            hits.append((m.start(), k))
+        found = _found(k, low)
+        if found:
+            hits.append((found[0].start(), k))
     return [k for _, k in sorted(hits)]
 
 
@@ -129,12 +169,13 @@ def classify(text: str, office: str = "word", head: str = "") -> str:
     opening "Dear"; the one kind a making verb or "in a" points at; the document's own kind when the request names it
     too; the one kind the request names; the document's own kind; the first kind the request names."""
     try:
-        if office == "word" and re.match(r"\s*(?:dear|to whom it may concern)\b", (head or "").lower()):
-            return "letter"                             # a document that opens "Dear ..." is a letter
-        asked, own = _named(text, office), _named(head, office)
+        if office == "word" and re.search(r"(?m)^\s*(?:dear|to whom it may concern|تحية طيبة)\b", (head or "").lower()):
+            return "letter"                             # "Dear ..." opens a letter, under its letterhead
+        asked, own = _named(text, office), _named(_VERB_USE.sub(" ", (head or "").lower()), office)
         low = (text or "").lower()
         made = [k for k in asked
-                if any(_MAKE_BEFORE.search(low[:m.start()]) for m in re.finditer(KINDS[k]["match"], low))]
+                if any(_MAKE_BEFORE.search(low[:m.start()]) or _AR_MAKE.search(low[:m.start()])
+                      or m[0][:2] not in ("ال", "لل") and _AR_INTO.search(low[:m.start()]) for m in _found(k, low))]
         if len(made) == 1:
             return made[0]
         both = [k for k in own if k in asked]
@@ -153,7 +194,10 @@ def classify(text: str, office: str = "word", head: str = "") -> str:
 
 def demands(kind: str) -> list[tuple[str, str]]:
     k = KINDS.get(kind) or KINDS["document"]
-    return list(UNIVERSAL if k["office"] == "word" else UNIVERSAL[1:4]) + list(k.get("demands") or [])
+    base = list(UNIVERSAL if k["office"] == "word" else UNIVERSAL[1:4])
+    if k["office"] == "word":
+        base = [d for d in base if not (d[1] == "doc_md:W5" and kind in OWN_FACTS) and not (d[1] == "doc_md:W2" and not k.get("answer_first"))]
+    return base + list(k.get("demands") or [])
 
 
 def open_gaps(kind: str) -> list[str]:
@@ -166,7 +210,9 @@ def brief(kind: str) -> str:
     k = KINDS.get(kind) or KINDS["document"]
     lines = "\n".join(f"- {d}" for d, _ in demands(kind))
     out = (f"MD standard for a {k['label']} (the user's own instructions override any line):\n{lines}\n"
-           "Every number has its source beside it; if you do not have one, say so in the text, never invent it.")
+           + ("Use the figures, names and dates the user gave; leave a blank line for one you do not have, never invent it."
+              if kind in OWN_FACTS else
+              "Every number has its source beside it; if you do not have one, say so in the text, never invent it."))
     try:                                    # what this user's earlier reviews and comments taught (the memory page)
         from engines.review.memory import lessons_block
         les = lessons_block("docs")
@@ -206,11 +252,19 @@ FRAMEWORK = {
     "proposal": "Opens with the client's problem and our answer. Scope and deliverables, approach, team, timeline with milestones, price "
                 "with what is and is not included, assumptions, terms, acceptance steps. Every claim of experience carries a reference.",
     "letter": "Date, addressee, salutation, first paragraph states the purpose, body, the ask or next step, closing and signature.",
+    "notice": "Title that says what happens and when; one or two short paragraphs or a list: where, from when to when, what to do; "
+              "whom to ask.",
     "minutes": "Meeting title, date, attendees, apologies; decisions first; action items as a table (action, owner, due date); "
                "discussion notes by agenda item; date of next meeting.",
     "plan": "Purpose and scope, owner and audience, numbered steps or phases with owners and dates, risks, exceptions, review date.",
     "contract": "Parties, date, definitions, obligations of each party, term and termination, payment, liability, governing law, "
                 "signature block. State plainly that a lawyer must review it before use.",
+    "invoice": "Title, invoice number, date and due date; seller and buyer with addresses and tax numbers; items with quantity, unit "
+               "price and amount; subtotal, tax, total due; how to pay.",
+    "form": "Title, one line on how to use it, a two-column table with a blank cell for each field, tick boxes for choices, a line to "
+            "sign and date.",
+    "cv": "Name and contact line, a two-line profile, work with the newest first (role, employer, dates, results), education, skills. "
+          "One or two pages.",
     "brief": "One page: the conclusion in the first line, three to five key figures with sources, what it means, what to do.",
     "document": "Title, date, the answer or purpose in the first lines, sections with headings, sourced figures, next steps.",
     "board": "Decision and recommendation first; situation; options with the numbers; risks; financial impact; next steps. Full-sentence "

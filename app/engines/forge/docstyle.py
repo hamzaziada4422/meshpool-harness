@@ -43,6 +43,7 @@ def style(doc, heading_font: str | None = None, font: str | None = None, color: 
         if c:
             st.font.color.rgb = RGBColor.from_string(c.group(1).upper())
         st.font.size = Pt(size)
+        _cs_size(st.element.get_or_add_rPr())
         pf = st.paragraph_format
         pf.space_before = Pt(10 if name != "Title" else 0)
         pf.space_after = Pt(4)
@@ -122,8 +123,9 @@ def first_heading(md: str) -> str | None:
     return None
 
 
-def table(t, top_bottom_twips: int = 60, sides_twips: int = 110) -> None:
-    """Padding inside every cell (Word's default grid has none above and below the text), header row repeated."""
+def table(t, top_bottom_twips: int = 60, sides_twips: int = 110, header: bool = True) -> None:
+    """Padding inside every cell (Word's default grid has none above and below the text), header row repeated, no row
+    cut in two by the end of a page."""
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
     tblPr = t._tbl.tblPr
@@ -137,7 +139,17 @@ def table(t, top_bottom_twips: int = 60, sides_twips: int = 110) -> None:
         el.set(qn("w:w"), str(v))
         el.set(qn("w:type"), "dxa")
         mar.append(el)
-    tblPr.append(mar)
+    look = tblPr.find(qn("w:tblLook"))                     # the schema's order: the margins come before the look
+    if look is not None:
+        look.addprevious(mar)
+    else:
+        tblPr.append(mar)
+    for row in t.rows:
+        trPr = row._tr.get_or_add_trPr()
+        if trPr.find(qn("w:cantSplit")) is None:
+            trPr.append(OxmlElement("w:cantSplit"))
+    if not header:
+        return
     try:
         trPr = t.rows[0]._tr.get_or_add_trPr()
         h = OxmlElement("w:tblHeader")
@@ -145,6 +157,32 @@ def table(t, top_bottom_twips: int = 60, sides_twips: int = 110) -> None:
         trPr.append(h)
     except Exception as _swx:  # noqa: BLE001
         swallowed(_swx, "forge.docstyle.table")
+
+
+def table_look(t, header: bool = True, sides_twips: int = 110) -> None:
+    """Our own documents' tables: the edge in line with the text above (Word hangs it out by the cell's padding) and a
+    light band behind the column names, as in make_pdf."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    pr = t._tbl.tblPr
+    ind = pr.find(qn("w:tblInd"))
+    if ind is None:
+        ind = OxmlElement("w:tblInd")
+        before = next((x for x in pr if x.tag in tuple(qn(f"w:{n}") for n in (
+            "tblBorders", "shd", "tblLayout", "tblCellMar", "tblLook"))), None)
+        if before is not None:
+            before.addprevious(ind)
+        else:
+            pr.append(ind)
+    ind.set(qn("w:w"), str(sides_twips))
+    ind.set(qn("w:type"), "dxa")
+    for cell in t.rows[0].cells if header else ():
+        tcPr = cell._tc.get_or_add_tcPr()
+        if tcPr.find(qn("w:shd")) is None:
+            shd = OxmlElement("w:shd")
+            for k, v in (("w:val", "clear"), ("w:color", "auto"), ("w:fill", "EEF3FA")):
+                shd.set(qn(k), v)
+            tcPr.append(shd)
 
 
 _PPR_AFTER_BIDI = ("w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind", "w:contextualSpacing", "w:mirrorIndents",
@@ -165,14 +203,32 @@ def rtl_paragraph(p) -> None:
     jc = pPr.find(qn("w:jc"))
     if jc is not None and jc.get(qn("w:val")) in ("left", "start", "both", "right", "end"):
         pPr.remove(jc)          # a bidi paragraph starts on the right by itself; "left" there means the far side
+    if p.style is not None and p.style.name == "Quote" and pPr.find(qn("w:pBdr")) is None:
+        bdr, side = OxmlElement("w:pBdr"), OxmlElement("w:left")        # the line beside a quotation would stand on the far side
+        side.set(qn("w:val"), "nil")
+        bdr.append(side)
+        pPr.insert_element_before(bdr, "w:shd", "w:tabs", "w:suppressAutoHyphens", "w:kinsoku", "w:wordWrap", "w:bidi", *_PPR_AFTER_BIDI)
     for r in p.runs:
         if RTL.has_rtl(r.text):
             rtl_run(r)
 
 
+def _cs_size(rPr) -> None:
+    """Arabic and Hebrew text takes its size from w:szCs: without it a caption or small table stayed at 11 points."""
+    from docx.oxml.ns import qn
+    sz, cs = rPr.find(qn("w:sz")), rPr.find(qn("w:szCs"))
+    if sz is None:
+        return
+    if cs is None:
+        cs = sz.makeelement(qn("w:szCs"), {})
+        sz.addnext(cs)
+    cs.set(qn("w:val"), sz.get(qn("w:val")))
+
+
 def rtl_run(r) -> None:
     rPr = r._r.get_or_add_rPr()
     rPr.get_or_add_rtl()
+    _cs_size(rPr)
     if r.bold:
         rPr.get_or_add_bCs()
     if r.italic:
