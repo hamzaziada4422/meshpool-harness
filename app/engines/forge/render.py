@@ -1446,6 +1446,19 @@ def _short_title(text: str, width: float) -> str:
     return best
 
 
+def _whole_words(blocks, w, least=9.0):
+    """No block at a size where one of its words is wider than the box: "Sustainability" was written "Sustainabilit" over
+    "y" in a circle (24 December 2026). The size goes down for that block, never under `least`."""
+    for b in blocks:
+        if isinstance(b.get("text"), str):
+            word = max((_need_w(x, 10, bool(b.get("bold"))) for x in re.split(r"[\s\-\u2010-\u2015/]+", b["text"]) if x), default=0) / 10
+            size = b.get("size", T["body"])
+            room = w * 0.9 - 0.02                          # a computer without the font draws letters up to 8% wider
+            if word * size > room:
+                b["size"] = min(size, max(least, int(room / word * 2) / 2))
+    return blocks
+
+
 def _fit(blocks, w, h, floor):
     """Shrink every block by 0.5 pt steps (keeping relative sizes) until it fits or reaches `floor`.
     Returns (blocks, fits). The renderer never lets text run past its box silently: a miss is reported."""
@@ -1454,7 +1467,7 @@ def _fit(blocks, w, h, floor):
         bl = copy.deepcopy(blocks)
         for b in bl:
             b["size"] = max(floor, b.get("size", T["body"]) - step)
-        if _need(bl, w) <= h:
+        if _need(_whole_words(bl, w), w) <= h:
             return bl, True
     return bl, False
 
