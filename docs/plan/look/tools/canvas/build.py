@@ -10,6 +10,8 @@ PAGES=[('core','Core screens','system','',[
  ('Dark and Arabic',[('ChatDark','A finished memo, dark'),('HomeArabic','Home in Arabic'),('ChatArabic','A finished summary in Arabic'),('PermissionArabic','Before an email goes out, in Arabic'),('ArtifactsArabic','Your files in Arabic')]),
  ('Narrow and large text',[('Home760','Home in a narrow window'),('Chat200','A finished memo, text twice as large'),('Permission200','Before an email goes out, text twice as large'),('Artifacts200','Your files, text twice as large')]),
  ('Parts',[('Parts','Every button, field and card'),('PartsDark','Every button, field and card, dark')])])]
+from areas import AREAS
+PAGES+=[a[:5] for a in AREAS]
 boards,order,notes={},[],{}
 for pid,pname,area,pre,rows in PAGES:
     y=0
@@ -25,13 +27,16 @@ for pid,pname,area,pre,rows in PAGES:
             open('project/'+fn,'w').write(s)
             boards[fn]={'x':x,'y':y,'w':w,'h':hh,'title':t,'page':pid}; order.append(fn)
             x+=w+80; h=max(h,hh)
-        notes[f'{pid}-row{r+1}']={'x':0,'y':y-240,'text':rt,'kind':'title1','maxW':x-80,'page':pid}
+        notes[f'{pid}-row{r+1}']={'x':0,'y':y-240,'text':rt,'kind':'title1','maxW':max(x-80,1440),'page':pid}
         y+=h+420
 notes['core-passed']={'x':-760,'y':0,'w':640,'fill':'green','size':'l','page':'core','text':'Passed: six new reviewers scored these about 8.7 out of 10, none under 7, and finished every task. Say what you would change: comments here are read first.'}
+for a in AREAS: notes[a[0]+'-passed']={'x':-760,'y':0,'w':640,'fill':'green','size':'l','page':a[0],'text':a[5]}
 new={'v':3,'createdOnFiles':{'v':1,'at':datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')},'title':'meshpool look: the screens','launch':{'view':'canvas','page':'core'},'pages':[{'id':p[0],'name':p[1]} for p in PAGES],'boards':boards,'order':order,'notes':notes,'designSystems':[]}
 if os.path.exists('canvas-live.json'):
     old=json.load(open('canvas-live.json'))
     for k in ('boards','notes'): old[k]={**new[k],**old.get(k,{})}
+    n=old['notes'].get('core-passed')
+    if n and 'about 8.7 out of 10' in n['text']: n['text']=n['text'].replace('about 8.7 out of 10','8.76 out of 10')
     old['order']=old['order']+[f for f in order if f not in old['order']]
     have=[p['id'] for p in old['pages']]; old['pages']+= [p for p in new['pages'] if p['id'] not in have]
     new=old

@@ -27,6 +27,16 @@ Time as the spine: a margin column with the time and a state in words, days as h
 - **Busy days:** a day shows its first eight chats and "12 more"; running, waiting and failed ones are always among those shown.
 - **Judging:** each round of review uses fresh reviewers who see no earlier scores. Only what passes is built; an exception is written down with its reason.
 
+## One way of saying and showing things
+
+The areas were drawn by different hands. Where they differ, the code follows this:
+
+- Permission control: "Asks before risky steps"; where there is no room, "Asks first". Not "Asks if risky".
+- Settings: the gear. A chat that waits for an answer: the round question mark (two bars read as "paused").
+- Going back: "Go back to version 1", never "Undo version 2".
+- The line under the message box names who receives the text, from the provider setting ("to DeepSeek, through meshpool"). "To the model" only when the receiver is not known, and then it says so.
+- Sara's weekly summary is on Fridays at 16:00 in every language.
+
 ## Type
 
 Archivo for Latin (open licence), if its files fit the interface budget once Plex is removed; the design lead measures it before anything is drawn with it. Arabic: the lightest face that matches it.
