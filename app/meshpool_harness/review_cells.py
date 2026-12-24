@@ -699,7 +699,7 @@ class Workbook:
             if notes.els or ST.Comments(o).els:
                 self._notes_again(now, o, s, shift, notes, isback, was)
             ours = [name for name, same in (
-                ("cols", _norm(sh.child("cols")) in (_norm(s.child("cols")), _norm(o.child("cols")))),
+                ("cols", _same_cols(sh, s) or _same_cols(sh, o)),
                 ("merges", _merged(o, sh, shift) or _refs_of(sh) == _refs_of(s)),
                 ("heights", _same_heights(self.old, o, now.book, sh, shift) or _same_heights(self.new, s, now.book, sh, None))) if same]
             if shift.axis and "cols" not in ours:
@@ -819,7 +819,7 @@ class Workbook:
     def _sheet_looks(self, o, s, pairs, shift) -> None:
         sa, sb = self.old.styles, self.new.styles
         cells = [(rc, p) for rc, p in pairs if p in o.cells and rc in s.cells and sa.look(o.cells[p].style) != sb.look(s.cells[rc].style)]
-        parts = [n for n, same in (("cols", _norm(o.child("cols")) == _norm(s.child("cols"))), ("mergeCells", _merged(o, s, shift)),
+        parts = [n for n, same in (("cols", _same_cols(o, s)), ("mergeCells", _merged(o, s, shift)),
                                    ("heights", _same_heights(self.old, o, self.new, s, shift))) if not same]
         if not cells and not parts:
             return
@@ -834,7 +834,7 @@ class Workbook:
             if parts and s.name in self._since(now):
                 raise Conflict()
             through = shift if undone else None
-            if ("cols" in parts and _norm(sh.child("cols")) != _norm(s.child("cols")) or "mergeCells" in parts and _refs_of(sh) != _refs_of(s, ST.Refs(through))
+            if ("cols" in parts and not _same_cols(sh, s) or "mergeCells" in parts and _refs_of(sh) != _refs_of(s, ST.Refs(through))
                     or "heights" in parts and not (_same_heights(now.book, sh, self.new, s, through) if undone else _same_heights(self.new, s, now.book, sh, None))):
                 raise Conflict()                                  # somebody set them again since
             for here, rc, _p in spots:
@@ -1183,14 +1183,20 @@ def _line(s: Sheet, n: int, kind: str) -> str:
     return " | ".join([s.show(rc) for rc in sorted(s.values) if rc[axis] == n] + [notes[rc] for rc in sorted(notes) if rc[axis] == n])
 
 
-def _norm(el) -> list:
-    """Column widths someone set, and hidden columns."""
-    out = []
-    for x in el if el is not None else ():
+def _cols(sh) -> dict:
+    """Column widths and hidden columns: {column: (width, hidden, whether somebody set it)}."""
+    out: dict = {}
+    for x in sh.child("cols") if sh.child("cols") is not None else ():
         for n in range(int(x.get("min")), min(int(x.get("max")), int(x.get("min")) + 200) + 1):
-            if x.get("customWidth") in ("1", "true") or x.get("hidden") in ("1", "true"):
-                out.append((n, round(float(x.get("width") or 0), 1), x.get("hidden") in ("1", "true")))
+            hidden = x.get("hidden") in ("1", "true")
+            out[n] = round(float(x.get("width") or 0), 1), hidden, hidden or x.get("customWidth") in ("1", "true")
     return out
+
+
+def _same_cols(a, b) -> bool:
+    """A width another program only wrote down, or marked as set at the same number, is not a change."""
+    x, y = _cols(a), _cols(b)
+    return all((n in x and n in y and x[n][:2] == y[n][:2]) or not (n in x and x[n][2] or n in y and y[n][2]) for n in x.keys() | y.keys())
 
 
 def _swap_child(sh: Sheet, o: Sheet, name: str) -> None:
