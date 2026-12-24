@@ -24,6 +24,7 @@ from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent.core import SESSIONS, Agent
 from meshpool_harness.agent import goal as GL
 from meshpool_harness import harnesses as HR
+from meshpool_harness.agent import started as STARTED
 from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
@@ -1045,7 +1046,7 @@ class Session:
                 done["question"].add(str(e.get("id")))
             elif t == "tool_end":
                 done["tool"].add(str(e.get("id")))
-        out, seen = [], set()
+        out, seen, began = [], set(), STARTED.read(SESSIONS / self.id)[1]
         last_end = max((n for n, e in enumerate(evs) if e.get("type") == "turn_end"), default=-1)
         for n, e in enumerate(evs):
             t, i = e.get("type"), str(e.get("id"))
@@ -1058,7 +1059,8 @@ class Session:
                             "text": "meshpool closed before you answered.", "closed": True})
             elif t == "tool_start" and i not in done["tool"] and n > last_end:   # steps of finished turns stay as they were
                 out.append({"type": "tool_end", "id": e["id"], "name": e.get("name", ""), "ok": False,
-                            "stopped": True, "output": "Not run: meshpool closed before this step finished."})
+                            "stopped": True, "output": "meshpool closed while this ran. It may or may not have gone through."
+                            if i in began else "Not run: meshpool closed before this step finished."})
             else:
                 continue
             seen.add((t, i))

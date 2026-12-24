@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pytest  # noqa: E402
 
 from meshpool_harness.agent import core  # noqa: E402
+from meshpool_harness.agent import started as STARTED
 from meshpool_harness.agent.core import Agent  # noqa: E402
 from meshpool_harness.core import context as CTX  # noqa: E402
 
@@ -275,6 +276,7 @@ def test_a_crash_during_a_write_is_resumed_as_uncertain_not_as_not_run(tmp_path)
         {"choices": [{"message": replies.pop(0), "finish_reason": "stop"}], "usage": {}}, False)
 
     def dies(self, c, g, cut=False):
+        STARTED.begin(self, c["id"], "write_file", {})   # it had started ...
         (tmp_path / "ledger.txt").write_text("MARK\n")   # the write reached the disk ...
         raise _Crash()                                 # ... and the app died before its result was recorded
     Agent._guarded_tool, real = dies, Agent._guarded_tool

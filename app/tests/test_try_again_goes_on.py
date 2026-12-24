@@ -1,6 +1,7 @@
 """Try again on a reply that hangs: what is finished stays finished. A mail went out twice and a message added meanwhile
 was lost, because the whole request ran once more. Real chat, scripted model, a mailbox over MCP (testkit/mock_mcp_http)."""
 import json
+import shutil
 import sys
 import threading
 import time
@@ -36,7 +37,7 @@ def _call(name, args):
         {"id": f"c{time.time_ns()}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
 
 
-def _open(chat, monkeypatch, model, mode, mailbox=None):
+def _open(chat, monkeypatch, model, mode, mailbox=None, cards=True):
     """A chat whose model is `model(n, messages)`: a message, or None for a reply that never comes. Permission cards are
     answered with yes, as a person would."""
     A, proj, made = chat
@@ -63,7 +64,8 @@ def _open(chat, monkeypatch, model, mode, mailbox=None):
             for aid in list(s.pendings):
                 s.answer(aid, "yes")
             time.sleep(0.05)
-    threading.Thread(target=yes, daemon=True).start()
+    if cards:
+        threading.Thread(target=yes, daemon=True).start()
     return A, s, seen
 
 
@@ -209,6 +211,78 @@ def test_after_a_crash_the_question_comes_too(tmp_path):
     assert OUT.unsure([*ms, {"role": "user", "content": "Continue"}], tmp_path) == []            # asked and answered before
     look = _call("mcp__mailbox__list_mail", {})
     assert OUT.unsure([ms[0], look, {**lost, "tool_call_id": look["tool_calls"][0]["id"]}], tmp_path) == []
+
+
+def _opened_after_a_kill(s, monkeypatch, tmp_path):
+    """The chat as a new start of meshpool finds it, had it been killed at this moment."""
+    from meshpool_harness.agent import outside as OUT
+    shutil.copytree(core.SESSIONS, tmp_path / "killed")
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "killed")
+    b = core.Agent.resume(str(s.workdir), s.id, mode="auto")
+    return [m["content"] for m in b.messages if m["role"] == "tool"], OUT.unsure(b.messages, s.workdir)
+
+
+def test_killed_with_the_permission_card_open_nothing_is_asked_and_nothing_ran(chat, monkeypatch, mailbox, tmp_path):
+    A, s, seen = _open(chat, monkeypatch, lambda n, ms: _call(SEND, {"to": "Ann"}), "ask", mailbox, cards=False)
+    s.send("Send it")
+    assert _until(lambda: s.pendings, 30)
+    said, asked = _opened_after_a_kill(s, monkeypatch, tmp_path)
+    assert asked == [] and MB.SENT == [] and len(said) == 1 and said[0].startswith("Not run: meshpool closed before this call started")
+    s.stop()
+
+
+def test_killed_in_the_first_of_three_mails_only_that_one_is_asked_about(chat, monkeypatch, mailbox, tmp_path):
+    MB.DELAY[0] = 60.0
+    three = {"role": "assistant", "content": "", "tool_calls": [
+        {"id": f"m{x}", "type": "function", "function": {"name": SEND, "arguments": json.dumps({"to": x})}} for x in ("Ann", "Bob", "Cy")]}
+    A, s, seen = _open(chat, monkeypatch, lambda n, ms: three, "auto", mailbox)
+    s.send("Send them")
+    assert _until(lambda: len(MB.SENT) == 1, 30)
+    said, asked = _opened_after_a_kill(s, monkeypatch, tmp_path)
+    assert asked == [(SEND, {"to": "Ann"})] and said[0] == core.RESUMED_UNKNOWN
+    assert [x[:8] for x in said[1:]] == ["Not run:", "Not run:"]
+    s.stop()
+
+
+def test_the_start_is_on_disk_before_the_call_goes_out(chat, monkeypatch, mailbox):
+    from meshpool_harness.agent import started as STARTED
+    then = []
+    real = MB.call
+    monkeypatch.setattr(MB, "call", lambda name, args: then.append(STARTED.read(s.agent.dir)) or real(name, args))
+    A, s, seen = _open(chat, monkeypatch, lambda n, ms: _call(SEND, {"to": "Ann"}) if n == 0 else {"role": "assistant", "content": "Done."},
+                       "auto", mailbox)
+    s.send("Send it")
+    _idle(s)
+    assert len(then) == 1 and then[0][0] == set() and len(then[0][1]) == 1
+
+
+def test_a_start_that_cannot_be_written_is_not_called_not_run(tmp_path, monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from meshpool_harness.agent import started as STARTED
+    a = NS(dir=tmp_path, root=tmp_path, mcp=None)
+    call = _call(SEND, {"to": "Ann"})
+    cid = call["tool_calls"][0]["id"]
+    STARTED.expect(a, call["tool_calls"])
+    assert STARTED.after_crash(tmp_path, [call], "?")[1]["content"] == STARTED.NOT_STARTED
+    monkeypatch.setattr(STARTED.os, "fsync", lambda fd: (_ for _ in ()).throw(OSError(28, "disk full")))
+    STARTED.begin(a, cid, SEND, {"to": "Ann"})
+    assert STARTED.after_crash(tmp_path, [call], "?") == [call]          # nobody knows: the careful words, as before
+    (tmp_path / STARTED.NAME).write_text('{"calls": ["' + cid + '"]}\n{"id": "c1')          # a line cut in half
+    assert STARTED.after_crash(tmp_path, [call], "?") == [call]
+
+
+def test_after_a_no_a_model_that_hangs_is_not_a_reason_to_ask_again(chat, monkeypatch, mailbox):
+    A, s, seen = _hangs_in_the_mail(chat, monkeypatch, mailbox, later=lambda n, ms: None if n == 1 else {"role": "assistant", "content": "Done."})
+    A.session_action(s.id, "retry", {})
+    q = _question(s)
+    s.reply(q["id"], [{"selected": [q["questions"][0]["options"][0]["label"]], "other": ""}])
+    assert _until(lambda: len(seen) == 2, 20)
+    A.session_action(s.id, "retry", {})                 # the model hung before it said a word
+    assert _until(lambda: len(seen) == 3, 20), [(e.get("type"), e.get("text")) for e in s.events[-6:]]
+    _idle(s)
+    assert sum(e.get("type") == "question" for e in s.events) == 1 and len(MB.SENT) == 1
+    assert "said no. Do not do it again" in _said(seen[2])               # and the model still knows
 
 
 def test_another_message_after_stop_gets_no_question(chat, monkeypatch, mailbox):

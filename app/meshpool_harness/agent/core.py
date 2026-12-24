@@ -37,6 +37,7 @@ from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import after_build as AB
 from meshpool_harness.agent import ask as ASK
 from meshpool_harness.agent import outside as OUT
+from meshpool_harness.agent import started as STARTED
 from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import nocure as NC
@@ -6447,6 +6448,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 step_out = []
                 edit_failed = False
                 held = False
+                STARTED.expect(self, calls)
                 for batch in _batches(calls):
                     self._check_stop()
                     if edit_failed:                  # an edit in this turn failed: what was meant to follow it is moot
@@ -10847,6 +10849,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 steer, ci_note = self._ci_gate(name, args)
             if allowed and not steer and name != "ask_user":   # an open question is not a step that ran
                 self._begun[cid] = (name, args, is_mcp)    # from here on it may have gone through (agent/outside.py)
+                STARTED.begin(self, cid, name, args)     # on disk before it runs
             if cp_ctx and allowed and not steer:
                 cp_ctx.__enter__()
                 cp_on = True
@@ -11436,6 +11439,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             except TypeError:
                 a.route = None
         saved = SS.resolve_refs(best_dir, best.get("messages", []))      # images back from their blob files
+        saved = STARTED.after_crash(best_dir, saved, RESUMED_UNKNOWN)
         a.messages = [a.messages[0]] + repair_tool_pairs(saved, RESUMED_UNKNOWN)[0]
         a.usage = best.get("usage") or a.usage
         a.title = best.get("title", "")
