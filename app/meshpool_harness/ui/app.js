@@ -2711,7 +2711,7 @@ const cutGap = (a, b) => /(?:[\p{L},;:!?،؛؟]|(?:^|[^\p{N}])\.)$/u.test(a) && 
 const dropStopLinks = col => col.querySelectorAll(".note [data-cont], .note [data-resend], .note [data-again], .note [data-conthint]").forEach(x => x.remove());
 function evUser(ev, cur, add) {
   const col = colEl();
-  if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; return; }   // the app's own next step: never shown as the person's words
+  if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; return; }   // the app's own next step: never shown as the person's words, nor as a second "Thinking"
   if (!ev.steer) {
     settleLive(cur); keepDraft(cur); dropStopLinks(col); cur.askT = ev.t || 0;
     for (const x of col.querySelectorAll(".after010 .chips010")) x.remove();      // next steps are for the last answer only

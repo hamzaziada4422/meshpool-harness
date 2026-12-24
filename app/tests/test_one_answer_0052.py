@@ -325,3 +325,19 @@ def test_each_message_starts_with_a_heading_that_is_not_part_of_its_text(page): 
     assert page.evaluate("$$('#col .who').every(h => h === h.parentElement.firstElementChild && h.offsetWidth <= 1)")
     text = page.evaluate("() => { const r = document.createRange(); r.selectNodeContents($('#col')); getSelection().removeAllRanges(); getSelection().addRange(r); return String(getSelection()) + $('#col').textContent; }")
     assert "said" not in text, text
+
+
+def test_the_apps_own_follow_ups_do_not_repeat_the_thinking_line(page):  # noqa: F811
+    """The owner's chat showed "Thinking" again after each message the app had sent to the model by itself."""
+    def think(t):
+        return {"type": "thought", "text": t}
+    old = "Go ahead, do not wait for me. This chat is in Bypass permissions, so carry on."
+    evs = [ASK, think("First. "), _reply("Lakes are still water."), {"type": "user", "text": old}, think("Second. "),
+           {"type": "user", "text": "[meshpool, not the person] Save the file.", "own": True}, think("Third."), _reply("The file is saved."), END,
+           NEXT, think("Oceans."), _reply("Oceans are salt water."), END]
+    count = "() => [...document.querySelectorAll('#col .think')].map(e => e.querySelector('div').textContent)"
+    for draw in (_live, _reopened):
+        said = draw(page, evs)
+        assert page.evaluate(count) == ["First. Second. Third.", "Oceans."]
+        assert len([x for x in said if x.startswith("msg-user")]) == 2 and "Go ahead" not in " ".join(said) and "[meshpool" not in " ".join(said)
+    assert page.errors == []
