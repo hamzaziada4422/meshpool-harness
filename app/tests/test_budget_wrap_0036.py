@@ -75,3 +75,27 @@ def test_off_switch_and_one_note_per_stage(tmp_path, monkeypatch):
     a._budget_wrap(g)
     a._budget_wrap(g)
     assert g["budget_wrap"] == 1 and len(a.messages) == n0 + 1
+
+
+@pytest.mark.parametrize("budget", [0.6, 1.0, 5.0])
+def test_the_closing_reply_is_let_through_by_the_real_limit(tmp_path, monkeypatch, budget):
+    """The real ledger and the real usage.reserve(): the turn ends with the reply, not with "Spending limit reached"."""
+    monkeypatch.setenv("MH_PRICES", '{"*": {"in": 5, "out": 25, "cached": 0.5}}')
+    monkeypatch.setenv("MH_ENDPOINT_PRICES", "0")
+    monkeypatch.setenv("MH_BUDGET_USD", str(budget))
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    seen, n = [], [0]
+    (tmp_path / "w").mkdir()
+    a = Agent(str(tmp_path / "w"), mode="bypass", emit=seen.append)
+
+    def post(base, key, body, stream):
+        n[0] += 1
+        u = {"prompt_tokens": sum(len(str(m.get("content") or "")) for m in body["messages"]) // 4 + 6000, "completion_tokens": 300}
+        if not body.get("tools") or body.get("tool_choice") == "none":
+            return {"choices": [{"message": {"role": "assistant", "content": "plan.md is saved; two parts are open."}, "finish_reason": "stop"}], "usage": u}, False
+        return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": f"c{n[0]}", "type": "function", "function": {
+            "name": "bash", "arguments": json.dumps({"command": f"seq {n[0]}000 {n[0]}999 | head -c 9000"})}}]}, "finish_reason": "tool_calls"}], "usage": u}, False
+    a._post = post
+    assert "two parts are open" in a.send("Build it") and n[0] > 2
+    assert not [e for e in seen if e["type"] == "error"]
+    assert a._task is None or a._budget_frac() <= 1.0

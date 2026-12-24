@@ -10,7 +10,7 @@ from meshpool_harness.ui import workbench as W
 
 def session(goal="ship it"):
     s = A.Session.__new__(A.Session)
-    s.events, s.lock, s.goal, s._goal_idle, s.id = [], threading.Lock(), goal, 0, "test-goal"
+    s.events, s.lock, s.goal, s._goal_idle, s.id = [], threading.RLock(), goal, 0, "test-goal"
     s.emit = lambda ev: s.events.append(ev)
     return s
 
