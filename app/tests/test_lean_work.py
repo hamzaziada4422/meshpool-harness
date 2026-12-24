@@ -195,28 +195,26 @@ class _OfficeMcp(_Mcp):
                 mk("mcp__meshpool_office__make_spreadsheet"), mk("mcp__meshpool_office__add_slides")]
 
 
-def test_office_direct_offers_the_engines_only_for_a_new_deck_report_or_model(tmp_path, monkeypatch):
-    """MH_OFFICE_DIRECT=1: an edit of an existing file gets no office_task and no make_* tools (the model uses
-    openpyxl / python-pptx through the shell, like Codex); a message asking for a deck adds them at the end of the
-    list, so the earlier tools keep their order, and they stay for the rest of the chat."""
+def test_office_direct_offers_each_message_the_tools_of_its_job(tmp_path, monkeypatch):
+    """MH_OFFICE_DIRECT=1: the tools of the job in front of the chat join after the part every request has, and leave
+    again with the next message that does not need them (agent/toolset.py; before, a deck once asked for left every office
+    tool in the list for the rest of the chat). The editor is offered for an edit: a person's file is changed with it."""
     monkeypatch.setenv("MH_LEAN_WORK", "1")
     monkeypatch.setenv("MH_OFFICE_DIRECT", "1")
     a = _work(tmp_path)
     a.mcp = _OfficeMcp()
     assert a._tool_names() == CODEX3 + ["web_research", "fetch_url", "make_image"]
+    always = CODEX3 + ["web_research", "fetch_url", "make_image", "mcp__demo__calculate", "mcp__meshpool_office__read_document",
+                       "mcp_find_tools"]
     edit = _send(a, "Sort score.xlsx descending by midterm1 into sorted_score.xlsx")
     assert a.office_on and not a.office_engines
-    assert edit == CODEX3 + ["web_research", "fetch_url", "make_image", "mcp__demo__calculate",
-                             "mcp__meshpool_office__read_document"]       # office3: the editor duplicated openpyxl
+    assert edit == always + ["mcp__meshpool_office__edit_office_file"]
     assert a._engine_only("shell", {"command": "python3 -c 'from openpyxl import Workbook; Workbook()'"}) == ""
     deck = _send(a, "Now make a 6-slide deck for the board from the sorted scores")
     assert a.office_engines
-    assert deck[:len(edit)] == edit                                    # appended, never reordered
-    assert deck[len(edit):] == ["office_task", "mcp__meshpool_office__make_deck",
-                                "mcp__meshpool_office__make_spreadsheet", "mcp__meshpool_office__add_slides",
-                                "mcp__meshpool_office__edit_office_file"]
-    assert _send(a, "Rename Sheet1 in sorted_score.xlsx to Scores") == deck   # stays for the chat
-
+    assert deck == always + ["mcp__meshpool_office__make_deck"]
+    assert _send(a, "Rename Sheet1 in sorted_score.xlsx to Scores") == edit
+    assert _send(a, "What is 12 times 9?") == always
 
 def test_office_direct_refuses_office_task_while_it_is_not_offered(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_LEAN_WORK", "1")

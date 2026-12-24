@@ -1994,7 +1994,7 @@ const STATUS_TOOL = [
   [/^(check_deck|deck_check)$/, "Checking the slides"], [/^(check_document)$/, "Checking the document"],
   [/^(make_deck)$/, "Drafting slides"], [/^(add_slides|revise_slides)$/, "Updating the slides"], [/^find_icon$/, "Choosing icons"],
   [/^(make_pdf)$/, "Making the PDF"], [/^(make_document|word_edit)$/, "Writing the document"],
-  [/^(use_skill|skill_view)$/, "Getting ready"], [/^(todo_write)$/, "Planning the work"], [/^(delegate_task)$/, "Handing off to sub-agents"]];
+  [/^mcp_find_tools$/, T("step.tool_find")], [/^(use_skill|skill_view)$/, "Getting ready"], [/^(todo_write)$/, "Planning the work"], [/^(delegate_task)$/, "Handing off to sub-agents"]];
 const STATUS_DECK = [[/research/i, "Researching"], [/what the facts mean/i, "Working out the story"], [/storyline|planning/i, "Planning the story"],
   [/writing (\d+) slides?/i, m => `Drafting ${m[1]} slide${m[1] === "1" ? "" : "s"}`], [/writing the deck/i, "Drafting slides"],
   [/drawing|laying|overlap|labels and lines/i, "Laying out the slides"], [/fitting the text/i, "Fitting the text"],
@@ -2399,6 +2399,7 @@ const TOOL_LABEL = {bash: "Ran", read_file: "Read", write_file: "Wrote", edit: "
 Object.assign(TOOL_RUN, {exec_command: "Running a command", shell: "Running a command", terminal: "Running a command", apply_patch: "Editing files", write: "Writing", read: "Reading", write_stdin: "Answering a command", view_image: "Looking at an image"});
 Object.assign(TOOL_LABEL, {exec_command: "Ran a command", shell: "Ran a command", terminal: "Ran a command", apply_patch: "Edited files", write: "Wrote", read: "Read", write_stdin: "Answered a command", view_image: "Looked at an image"});
 Object.assign(TOOL_BASE, {exec_command: "Run a command", shell: "Run a command", terminal: "Run a command", apply_patch: "Edit files"});
+for (const [t, k] of [[TOOL_RUN, "step.tool_find"], [TOOL_LABEL, "step.tool_found"], [TOOL_BASE, "step.tool_find"]]) t.mcp_find_tools = T(k);   // agent/toolset.py
 // A tool no table above knows is not named by its internal name ("Using ui smoke"): a connector's tool is "a connector",
 // and the name stays in the step's tooltip.
 function plainTool(nm, mcp, st) {

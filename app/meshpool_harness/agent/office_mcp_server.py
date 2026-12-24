@@ -919,6 +919,7 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
 
 
 _WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
+_RENAMED: dict = {}    # (that key, the path asked for) -> the path it got, when the name was taken (outname.choose)
 
 
 _COPY_ASKED = re.compile(r"\b(?:a |as a |separate |new )?cop(?:y|ies)\b|keep (?:the )?(?:original|old)|"
@@ -952,7 +953,7 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
             proj = _project().resolve()
             rel = Path(given).expanduser()
             d = (rel.parent if rel.is_absolute() else proj / rel.parent).resolve()
-            p = (d / name).resolve()
+            p = _RENAMED.get((key, str((d / name).resolve()))) or (d / name).resolve()     # saved as "v2": still this file
             if (d == proj or proj in d.parents) and str(p) in mine and p.is_file():
                 return p
     except (OSError, ValueError):
@@ -961,10 +962,14 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
     if key[1]:
         try:
             mine.add(str(Path(path).resolve()))
+            if str(filename or "").strip() and Path(path).name != _safe_name(str(filename), default, ext):
+                _RENAMED[(key, str(Path(path).resolve().with_name(_safe_name(str(filename), default, ext))))] = Path(path).resolve()
         except OSError:
             pass
         while len(_WROTE) > 200:
             _WROTE.pop(next(iter(_WROTE)))
+        while len(_RENAMED) > 200:
+            _RENAMED.pop(next(iter(_RENAMED)))
     return path
 
 

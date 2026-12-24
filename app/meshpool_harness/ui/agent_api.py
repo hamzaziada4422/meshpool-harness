@@ -3011,6 +3011,10 @@ class Session:
                         self.emit({"type": "status", "text": f"Could not record a checkpoint: {e}"})
                 if images:                              # reading a scan takes seconds: the message shows first (qa1-001)
                     self._pre_user(text, images)
+                try:                                 # Chat mode, not the Code tab: the agent reads office files with
+                    self.agent.chat_mode = read_meta(self.id).get("code_mode") is not True   # read_document
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 body = self._body(text, images) + asked
                 from meshpool_harness.ui import bundle_api as BA
                 body += BA.note(self, text)             # "zip these": hidden, the app makes the zip
@@ -3021,7 +3025,8 @@ class Session:
                 agent_own = self.harness.get("id") == DCFA.agent() and DCFA.wants(asked_for, caps or [])
                 if caps and own_text:                   # a file is asked for: what is special about this kind
                     from meshpool_harness import chat_text as CHAT
-                    body += CHAT.file_note(caps, asked_for)
+                    from meshpool_harness.agent import toolset as TS
+                    body += TS.note(text) or CHAT.file_note(caps, asked_for)      # another format of a file that is there
                 elif caps and not agent_own:            # a file the agent can make: say so, with the tools
                     from meshpool_harness import capabilities as CAP
                     body += CAP.note(caps, self.harness, asked=text)
@@ -3062,10 +3067,6 @@ class Session:
                 elif hasattr(self.agent, "pace_deadline"):
                     self.agent.pace_deadline = 0
                 commits: list = []                   # what this turn used up: spent only once it really starts (M20-03)
-                try:                                 # Chat mode, not the Code tab: the agent reads office files with
-                    self.agent.chat_mode = read_meta(self.id).get("code_mode") is not True   # read_document
-                except Exception as _e:  # noqa: BLE001
-                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 if self.ctx_pending:
                     try:
                         from meshpool_harness import assistant as AS

@@ -158,7 +158,7 @@ class GuardsMixin:
             done["_turn"] = self._turn_no
         if not ok or MA.read_like(name):
             return ""
-        key = name + ":" + json.dumps(args, sort_keys=True, default=str)[:600]
+        key = name + ":" + json.dumps(args, sort_keys=True, default=str)     # all of it: a correction may stand far down
         if key in done:
             return MA.REPEAT
         done[key] = True
