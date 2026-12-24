@@ -397,7 +397,7 @@ T.SCHEMAS.setdefault("use_skill", T._fn(
 CAP_TOOLS = ["get_capability", "save_tool"]
 # G1: make_image, a picture made or changed in the chat (Agent._with_pictures says when it is offered).
 from meshpool_harness.agent import make_image as MI  # noqa: E402
-from meshpool_harness.agent import picture_turn as PT  # noqa: E402
+from meshpool_harness.agent import picture_call as PCALL, picture_rule as PRULE  # noqa: E402
 T.SCHEMAS.setdefault(MI.NAME, MI.SCHEMA)
 T.SCHEMAS.setdefault("get_capability", T._fn(
     "get_capability", "When the task needs a tool or skill you do not have: search for one. The search looks at what "
@@ -5763,11 +5763,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     except Exception:  # noqa: BLE001
                         offered = []
                     found = _TC.recover(msg, offered)
-                    if (PT.receive(self, g, msg) or found) and streamed:
+                    if (PCALL.receive(self, msg) or found) and streamed:
                         self.emit({"type": "stream_reset"})   # the raw call text was shown as it streamed: drop it
                         streamed = False
                 elif not tools_off:
-                    PT.receive(self, g, msg)            # a picture call with a wrong name or arguments is put right (G1)
+                    PCALL.receive(self, msg)            # a picture call with a wrong name or arguments is put right (G1)
                 elif isinstance(msg.get("content"), str):
                     from meshpool_harness.core import textcalls as _TC
                     _plain = _TC.strip_markup(msg["content"])   # calls written as text cannot run now: not for the user
@@ -5856,6 +5856,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self.messages.append({"role": "assistant", "content": done})
                         self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                         return done
+                if not calls and not content.strip() and not said and PRULE.send_back(self, g, "", tools_off):
+                    continue
                 if not calls and not content.strip() and not said and g.get("empty_retry", 0) < 2 and \
                         any(m_.get("role") == "tool" for m_ in self.messages[self._last_user_index():]):
                     # Edita on Sonnet, Dec 2026: one empty reply after 8 minutes of research ended the chat with no file.
@@ -5884,7 +5886,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         keep["reasoning_content"] = msg["reasoning_content"]   # thinking models want it back in the turn
                 self.messages.append(keep)
                 self.emit({"type": "assistant", "text": content, "streamed": streamed, "has_tools": bool(calls)})
-                PT.drop_text(self, calls, content)
                 if calls and self._pace_wrapped:
                     done = self._refuse_wrapped_calls(calls, g)
                     if done:
@@ -5926,11 +5927,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self.emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
                     if self.has_steers():           # the user added something while this reply was written
                         continue
-                    again, final = PT.gate(self, g, final, tools_off)   # the picture that was asked for is there (G1)
-                    if again == "again":
+                    if PRULE.send_back(self, g, final, tools_off):   # a picture was asked for and make_image was not called (G1)
                         continue
-                    if again:
-                        break
                     if os.environ.get("MH_FILE_CLAIM_CHECK", "1") != "0" and not tools_off and content.strip():  # 0 lets a reply name a file that is not on disk
                         # A reply may call a file made only if it is on disk (core/deliver.py). Twice the model is sent
                         # back to make it or correct itself; after that the reply gets a plain note instead.
@@ -5940,6 +5938,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         wrote = sorted(getattr(self.ws, "turn_files", None) or set())
                         wrote += Agent._office_made_by_script(self, wrote, Agent._GATE_EXT + (".pdf",))
                         gone = _DL.claims_missing(content, self.root, _DL.verified(wrote, self.root)[0], asked)
+                        if PRULE.said(self, g, final, gone):
+                            gone = []                  # "fox.png" that was never made: it was sent back for that, and the line says it
                         if gone and g.get("file_claim_nudges", 0) < 2:
                             g["file_claim_nudges"] = g.get("file_claim_nudges", 0) + 1
                             self.messages.append({"role": "user", "content": (
@@ -6425,8 +6425,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if again:
                         continue
                     self._cap_signal(final, "reply")          # "I don't have a tool for that": offered next step
-                    final = self._without_trailing_promise(final)
-                    final = self._without_trailing_offer(final, g)
+                    if not PRULE.line(self, g, final):        # with a line below it the reply stays word for word (G1)
+                        final = self._without_trailing_promise(final)
+                        final = self._without_trailing_offer(final, g)
                     final = self._without_false_sourcing(final, g)
                     final = self._review_closing(g, final)    # the last check as it is; held findings; polish question
                     break
@@ -6532,6 +6533,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     f"Stopped after {cap} steps in one turn. What was done so far is kept. Send a message (for example "
                     "\"continue\") to carry on. The limit is \"Max steps per reply\" in Settings (MH_MAX_STEPS; 0 = no "
                     "limit).")})
+            final = PRULE.close(self, g, final)          # no picture was made: said below the reply, in one true line (G1)
         except (Interrupted, KeyboardInterrupt):
             n0 = len(self.messages)
             self._repair()

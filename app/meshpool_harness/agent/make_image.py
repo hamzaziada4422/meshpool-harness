@@ -35,7 +35,7 @@ NAME = "make_image"
 
 class NoPicture(ToolError):
     """Why no picture was made: words for the model, and `key`, the sentence for the person (ui/strings), which
-    agent/picture_turn.py gives them when the model says something else."""
+    agent/picture_rule.py puts below the reply."""
 
     def __init__(self, text: str, key: str, **kw):
         super().__init__(text)
@@ -105,13 +105,13 @@ _CAN = r"(?:(?:please|kindly|just)\s+)?(?:(?:can|could|will|would) you\s+(?:plea
 _MAKE = re.compile(
     rf"(?i){_START}{_CAN}(?:"
     # make (me) (a|three) (small red) picture
-    rf"(?:make|create|generate|design|draw|paint|sketch|do|give|get)\s+(?:(?:me|us)\s+)?(?:(?:an?|another|some|one|our|my)\s+)?"
+    rf"(?:make|create|generate|design|draw|paint|sketch|do(?!\s+you\b)|give|get)\s+(?:(?:me|us)\s+)?(?:(?:an?|another|some|one|our|my)\s+)?"
     rf"(?:{_NOT_ADJ}[\w'-]+,?\s+){{0,5}}{_NOUN}"
     rf"|(?:create|generate|design|draw|paint|sketch)\s+(?:me\s+|us\s+)?the\s+(?:{_NOT_ADJ}[\w'-]+\s+){{0,3}}{_NOUN}\s+(?:of|for)\b"
     rf"|(?:make|create|draw|generate)\s+(?:me\s+)?(?:another|a new|one more)\s+version\s+of\s+(?:this|that|the)\s+{_NOUN}"
     # draw (me) a cat: the thing itself, with no word for a picture
     r"|(?:draw|paint|illustrate|sketch)\s+(?:(?:me|us)\s+)?(?:an?|my|our|some|two|three|four)\s+\w"
-    r"|(?:draw|paint|sketch)\s+(?:me|us)\s+\w"
+    r"|(?:draw|paint|sketch)\s+(?:me|us)\s+(?!up\b)\w"      # "draw me up a contract" is no picture
     # I need a picture of the sea
     rf"|(?:i|we)(?:'d| would)?\s+(?:also\s+|really\s+)?(?:need|want|like)\s+(?:to have\s+)?(?:an?|another|some|\d+|two|three|four)\s+"
     rf"(?:{_NOT_ADJ}[\w'-]+,?\s+){{0,5}}{_NOUN})"
@@ -212,7 +212,7 @@ def asks(text: str, code: bool = False) -> bool:
     take the chat from the agent that is doing the work, for good. code: it is a Code chat, where only _plain counts."""
     from meshpool_harness import office_intent as OI
     own = str(text or "").split(OI.SEP)[0][:4000]
-    if code:
+    if code or _AGAIN.match(own.strip()):                  # Try again: what follows is the picture's description, whatever it says
         return _plain(own)
     asked = any(not (m["after"] and _CLAUSE.search(re.split(r"[.!?\n;]", own[:m.start()])[-1])) for m in _MAKE.finditer(own))
     if not asked or _IN_CODE.search(own) or _DATA.search(own):
@@ -412,11 +412,16 @@ def prepare(agent, args: dict) -> dict:
     c = _count(agent)
     try:
         job = _prepare(agent, args, c)
-    except NoPicture as e:
-        c["why"] = (e.key, e.kw)
+    except ToolError as e:
+        c["why"] = (getattr(e, "key", "pic.none"), getattr(e, "kw", {}))
         raise
     c.pop("why", None)
     return job
+
+
+def _same(args: dict, image: str) -> tuple:
+    """What makes two calls the very same one: the prompt, the picture, the size and the background."""
+    return " ".join(str(args.get("prompt") or "").lower().split()), image, _size(args.get("size")), _clear(args.get("background"))
 
 
 def _prepare(agent, args: dict, c: dict) -> dict:
@@ -424,17 +429,14 @@ def _prepare(agent, args: dict, c: dict) -> dict:
     prompt = str(args.get("prompt") or "").strip()
     if not prompt:
         raise ToolError("make_image needs a prompt: what the picture shows.")
-    _can_save(Path(agent.ws.root))
-    src = _source(agent, args["image"]) if str(args.get("image") or "").strip() else None
-    base, key = TR._endpoint()
-    size, clear = _size(args.get("size")), _clear(args.get("background"))
     want = max(1, int(args.get("n") or 1))
-    n, left = min(want, MOST), max((c["asked"] or MOST) - c["made"], 1)
-    n = min(n, left)                                       # never more than the message asks for, when it says how many
-    same = (" ".join(prompt.lower().split()), hashlib.sha256(src["data"]).hexdigest() if src else "", size, clear)
+    src = _source(agent, args["image"]) if str(args.get("image") or "").strip() else None
+    same = _same(args, hashlib.sha256(src["data"]).hexdigest() if src else "")
     have = [p for p in c["sent"].get(same, []) if p.is_file()]
-    if have and c["made"] >= (c["asked"] or 1) and not (c["several"] and c["asked"] is None):
-        return {"have": have, "n": 0}
+    if have and want == 1:
+        return {"have": have}
+    _can_save(Path(agent.ws.root))
+    base, key = TR._endpoint()
     if not base:
         raise NoPicture(NO_MODEL, "pic.no_model")
     try:
@@ -445,46 +447,42 @@ def _prepare(agent, args: dict, c: dict) -> dict:
                         "pic.no_account" if e.bad_key else "pic.no_answer") from e
     if not found:
         raise NoPicture(NO_MODEL, "pic.no_model")
-    return {"prompt": prompt[:30000], "src": src, "models": found, "base": base.rstrip("/"), "key": key,
-            "n": n, "size": size, "same": same, "too_many": max(want, c["asked"] or 0) if n == MOST else 0, "want": want,
-            "background": _clear(args.get("background")),
-            "name": str(args.get("name") or "")}
+    return {"prompt": prompt[:30000], "src": src, "models": found, "base": base.rstrip("/"), "key": key, "want": want,
+            "n": min(want, MOST), "size": same[2], "background": same[3], "same": same, "name": str(args.get("name") or "")}
 
 
 # ------------------------------------------------------------------------------------------------ the price
 def _count(agent) -> dict:
-    """The pictures of this message so far; starts again with each message. asked: how many it plainly asks for, or None
-    (`several`: it wants more than one, or does not say). agreed: how many may be made with no question. sent: what was made
-    for which request."""
-    from meshpool_harness.agent import picture_ask as PA
-    from meshpool_harness.agent import picture_turn as PT
+    """The pictures of this message so far; starts again with each message. agreed: how many may be made with no question.
+    sent: the pictures of each call (_same). why: the reason the last call made none. called, back: agent/picture_rule.py."""
     c = agent.__dict__.setdefault("_pictures", {})
     if c.get("turn") != getattr(agent, "_turn_no", 0):
         c.clear()
-        words = PT.own(agent)
-        n = PA.asked(words)
-        c.update(turn=getattr(agent, "_turn_no", 0), made=0, asked=n, agreed=min(n or FREE, FREE), sent={}, prompts=set(),
-                 several=bool(PA.SEVERAL.search(words)))
-    if c["asked"] and PT.steered(agent):
-        c.update(asked=None, several=True, agreed=max(c["agreed"], FREE))
+        c.update(turn=getattr(agent, "_turn_no", 0), made=0, agreed=FREE, sent={})
     return c
 
 
 def _coming(agent, call_id: str, n: int) -> int:
-    """This call's pictures and those of the make_image calls after it in the same step: one question for them all."""
+    """This call's pictures and those of the make_image calls after it in the same step: one question for them all. The
+    very same call again makes none."""
     calls = next((m.get("tool_calls") for m in reversed(getattr(agent, "messages", None) or [])
                   if m.get("role") == "assistant"), None) or []
     at = next((i for i, c in enumerate(calls) if call_id and c.get("id") == call_id), None)
     if at is None:
         return n
-    for c in calls[at + 1:]:
+    seen = set()
+    for c in calls[at:]:
         f = c.get("function") or {}
         if f.get("name") == NAME:
             try:
-                n += max(1, min(int((json.loads(f.get("arguments") or "{}") or {}).get("n") or 1), MOST))
+                a = json.loads(f.get("arguments") or "{}")
+                more, same = max(1, min(int(a.get("n") or 1), MOST)), _same(a, str(a.get("image") or ""))
             except (ValueError, TypeError, AttributeError):
-                n += 1
-    return n
+                more, same = 1, None
+            if c is not calls[at] and (more > 1 or same is None or same not in seen):
+                n += more
+            seen.add(same)
+    return min(n, MOST)
 
 
 def agree(agent, job: dict, call_id: str = "") -> tuple[bool, str]:
@@ -497,9 +495,9 @@ def agree(agent, job: dict, call_id: str = "") -> tuple[bool, str]:
     if job.get("have"):                                    # it is there already: nothing to pay
         return True, ""
     if c.get("no"):
+        c["why"] = ("pic.no_agreed", {})
         return False, ""                                   # one no is enough for one message
-    # What the message plainly asks for is made; a call beyond it (the model asks again in other words) is a question.
-    n = job["n"] if c["asked"] and c["asked"] <= FREE else min(_coming(agent, call_id, job["n"]), MOST)
+    n = _coming(agent, call_id, job["n"])
     each = price_of(job["models"][0])
     over = c["made"] + n > c["agreed"]
     skip = agent.mode in C.SKIP_MODES
@@ -517,12 +515,12 @@ def agree(agent, job: dict, call_id: str = "") -> tuple[bool, str]:
     lines = [f"Each picture costs about ${each:.2f}."]
     if c["made"]:
         lines.append(f"{c['made']} already made for this message.")
-    if job["too_many"] > MOST:
-        lines.append(f"{MOST} is the most for one message, not {job['too_many']}.")
+    if job["want"] > MOST:
+        lines.append(f"{MOST} is the most for one message, not {job['want']}.")
     decision, note = PR.approve_with_scope(agent.approve, "mcp", f"Make {what} for about {cost}?",
                                            "\n".join(lines) + "\n\nDetails:\n" + job["prompt"][:3000], "once")
     if decision not in ("yes", "always", "save"):
-        c["no"] = not note                                 # with a note the model may put it right and ask again
+        c["no"], c["why"] = not note, ("pic.no_agreed", {})       # with a note the model may put it right and ask again
         return False, note or ""
     c["agreed"] = max(c["agreed"], c["made"] + n)
     return True, note or ""
@@ -584,7 +582,7 @@ def _pictures(d: dict) -> list[bytes]:
         try:
             if str(b).startswith("http"):
                 from engines.forge.design import _get_bytes
-                data = _get_bytes(b, 120) or b""
+                data = next((got for _ in range(3) if (got := _get_bytes(b, 120))), b"")      # it is paid for: not lost to one slow answer
             else:
                 data = base64.b64decode(str(b).split(",", 1)[-1])
         except ValueError:
@@ -652,11 +650,11 @@ def _why(st: int, d: dict, base: str) -> str:
 
 
 def _batch(agent, job: dict, left: int) -> tuple[list[bytes], str]:
-    """One successful call's pictures, or ([], the plain reason; job["key"] is its sentence for the person). What a model does not take (a size, several at once, a
-    clear background) is asked for the way it does, and the next of the account's image models is tried when one cannot."""
+    """One successful call's pictures, or ([], the plain reason), with job["why"] its sentence for the person. What a model
+    does not take (a size, several at once, a clear background) is asked for the way it does, and the next of the account's image models is tried when one cannot."""
     job.setdefault("per", PER_CALL)
     why, clear = NO_MODEL, False
-    job["key"] = "pic.no_model"
+    job["why"] = "pic.no_model"
     while job["models"]:
         model = job["models"][0]
         f = {"model": model, "prompt": job["prompt"], "n": min(left, job["per"])}
@@ -682,10 +680,10 @@ def _batch(agent, job: dict, left: int) -> tuple[list[bytes], str]:
             job["per"] = 1
             continue
         else:
-            job["key"] = _why_key(st, d)
+            job["why"] = _why_key(st, d)
             return [], _why(st, d, job["base"])
         job["models"] = job["models"][1:]
-    job["key"] = "pic.no_clear" if clear else job["key"]
+    job["why"] = "pic.no_clear" if clear else job["why"]
     return [], ("The image model on this account cannot make a clear background, so nothing was made. Ask the user if a "
                 "plain white one will do." if clear else why)
 
@@ -719,7 +717,25 @@ def _save(root: Path, stem: str, data: bytes) -> Path:
             return p
         except FileExistsError:
             continue
-    raise ToolError("The picture could not be saved in this folder.")
+        except OSError:
+            if p.is_file() and p.stat().st_size < len(data):
+                p.unlink(missing_ok=True)                  # half a picture, on a full disk
+            raise
+    raise OSError("no free name")
+
+
+def _keep(stem: str, data: bytes) -> Path:
+    """A picture that is paid for and that the chat's folder does not take (it was there a moment ago): in meshpool's own
+    folder, else in the computer's folder for temporary files."""
+    from meshpool_harness import config as C
+    for root in (C.home() / "pictures", Path(tempfile.gettempdir()) / "meshpool pictures"):
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+            return _save(root, stem, data)
+        except OSError as e:
+            why = e
+    raise NoPicture(f"The picture was made and could not be saved anywhere: {why.strerror or 'it did not work'}. Tell the user.",
+                    "pic.not_saved")
 
 
 def run(agent, job: dict) -> str:
@@ -727,8 +743,9 @@ def run(agent, job: dict) -> str:
     from PIL import Image
     c, root = _count(agent), Path(agent.ws.root)
     if job.get("have"):
-        return ("Already made for this message: " + ", ".join(p.name for p in job["have"]) + ". It was not made or paid for again. "
-                "The user sees it in the chat. Answer in one short sentence.")
+        return ("Already made for this message: " + ", ".join(p.name for p in job["have"]) + ". The very same call makes and "
+                "costs nothing more. The user sees it in the chat. If they asked for more pictures, call again with another "
+                "prompt or with `n`; if not, answer in one short sentence.")
     made, why, stem = [], "", _stem(job)
     ask = {"prompt": job["prompt"], **{k: job[k] for k in ("size", "background") if job[k]},
            **({"from": job["src"]["name"]} if job["src"] else {})}
@@ -740,32 +757,32 @@ def run(agent, job: dict) -> str:
         for data in pics[:job["n"] - len(made)]:
             try:
                 p = _save(root, stem, data)
-            except OSError as e:
-                raise ToolError(f"The picture could not be saved in this folder: {e.strerror or 'it did not work'}.")
+            except OSError:
+                c["why"] = ("pic.not_saved", {})
+                p = _keep(stem, data)
+                c.setdefault("kept", []).append(p)
             made.append((p, data))
             c["made"] += 1
             c["sent"].setdefault(job["same"], []).append(p)
             agent.__dict__.setdefault("_made_pictures", {})[str(p.resolve())] = ask
         if not why and time.time() > t_end:
             why = "The image service is very slow now, so the rest were left out. Try again later."
-    c["prompts"].add(job["same"])
-    if why:
-        c["why"] = (job["key"], {})
     if not made:
+        c["why"] = (job["why"], {})
         raise ToolError(why)
     lines, filled = [], False
     for p, data in made:
         with Image.open(io.BytesIO(data)) as im:
-            lines.append(f"Saved {p.name} ({im.width}x{im.height})")
+            lines.append(f"Saved {p.name if p.parent == root else p} ({im.width}x{im.height})")
             filled |= bool(job["background"]) and im.convert("RGBA").getextrema()[3][0] == 255
     if filled:
         lines.append("The image model did not give a clear background. Tell the user so.")
+    if any(p.parent != root for p, _ in made):
+        lines.append("This chat's folder could not be written to, so that is where they were saved. Tell the user so.")
     if len(made) < job["n"]:
-        lines.append(f"Only {len(made)} of {job['n']} were made. {why}")
-    if job["too_many"] > MOST:
-        lines.append(f"{MOST} is the most for one message, so {MOST} were made, not {job['too_many']}. Tell the user so.")
-    elif job["want"] > job["n"]:
-        lines.append(f"The user asked for {c['asked']}, so no more than that were made.")
+        lines.append(f"Only {len(made)} of {job['n']} were made. {why} Tell the user how many there are.")
+    if job["want"] > MOST:
+        lines.append(f"{MOST} is the most for one message, not {job['want']}. Tell the user so.")
     lines.append("The user already sees every picture in the chat, with Download, Edit and Try again under it. Answer in "
                  "one short sentence; do not show, link or describe the pictures again.")
     return "\n".join(lines)

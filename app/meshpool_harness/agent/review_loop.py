@@ -558,7 +558,9 @@ class ReviewLoopMixin:
         """A send-back of a reply that asked the user to choose or offered a next step: say not to take the offer up."""
         try:
             prev, note = self.messages[-2], self.messages[-1]
-            if os.environ.get("MH_OFFER_ENDS_TURN", "1") == "0" or not hands_back(str(prev.get("content") or "")):
+            from meshpool_harness.agent.picture_rule import BACK
+            if os.environ.get("MH_OFFER_ENDS_TURN", "1") == "0" or note.get("content") == BACK or \
+                    not hands_back(str(prev.get("content") or "")):      # "I'll draw it now. Let me know what you think!" is told to draw it
                 return
             c = note.get("content")
             if isinstance(c, str) and CONSENT_NOTE not in c:
