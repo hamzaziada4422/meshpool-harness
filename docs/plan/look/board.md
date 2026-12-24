@@ -17,7 +17,7 @@ Working rules from now on: no workflows, no subagents, no review rounds, one thi
 | Q3 reviews | built; 6 faults from the check are open | `design/Q3` |
 | QR replies without check talk | built; repair of 9 faults half done; waits for UXREPLY | `design/QR` |
 | Live runs | "before" done, 5.69 of 10 USD counted; "after" once Q1 to Q3 and QR are in | `live/`, `decisions.md` |
-| Ask set | 120 of 300 drafted, not merged | `design/ASKSET` |
+| Ask set | 116 of 300, finished with a check, not merged | `design/ASKSET` |
 
 ## Canvases
 
