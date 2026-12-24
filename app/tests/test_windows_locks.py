@@ -235,7 +235,7 @@ def test_a_patch_on_linux_and_mac_writes_in_place_as_an_ordinary_user(tmp_path):
     with tempfile.TemporaryDirectory(dir="/tmp") as top:
         t = Path(top)
         (t / "rd").mkdir()
-        for n, m in (("ro", 0o444), ("rd/f", 0o666), ("other", 0o666)):
+        for n, m in (("ro", 0o444), ("rd/f", 0o666), ("other", 0o666), ("first", 0o666)):
             (t / n).write_bytes(b"one\ntwo\n")
             os.chmod(t / n, m)
         os.chown(t / "ro", 65534, 65534)
@@ -246,7 +246,8 @@ sys.path.insert(0, {str(app)!r})
 from meshpool_harness.core.tools import Workspace
 import meshpool_harness.core.applypatch
 ws = Workspace({top!r}, {top + "/out"!r})
-os.setgroups([]); os.setgid(65534); os.setuid(65534)
+ws.apply_patch("*** Begin Patch\\n*** Update File: first\\n@@\\n-one\\n+ONE\\n*** End Patch")     # every module is read while
+os.setgroups([]); os.setgid(65534); os.setuid(65534)                                        # still root: the checkout may be private
 for f in ("ro", "rd/f", "other"):
     try:
         ws.apply_patch(f"*** Begin Patch\\n*** Update File: {{f}}\\n@@\\n-one\\n+ONE\\n*** End Patch"); print(f, "ok")

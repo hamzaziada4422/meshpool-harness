@@ -257,6 +257,12 @@ def test_libreoffice_gets_an_old_text_file_as_utf8(proj, convert, monkeypatch, e
     fed, real = [], lo_session.convert
     monkeypatch.setattr(lo_session, "convert", lambda exe, src, *a, **k: fed.append((src, Path(src).read_bytes()))
                         or real(exe, src, *a, **k))
+
+    def one_off(cmd, timeout):                                              # a CSV goes with options of its own (0.0.53)
+        real("", cmd[-1], cmd[cmd.index("--convert-to") + 1], cmd[cmd.index("--outdir") + 1], timeout)
+        fed.append((cmd[-1], Path(cmd[-1]).read_bytes()))
+        return type("R", (), {"returncode": 0, "stderr": "", "stdout": ""})()
+    monkeypatch.setattr(O, "_run_soffice", one_off)
     raw = ARABIC.encode(enc)
     (proj / name).write_bytes(raw)
     text, failed = O.convert_document(name, "ods")
@@ -269,3 +275,16 @@ def test_figures_are_matched_in_an_old_arabic_csv(tmp_path):
     from meshpool_harness import figures_match as FM
     (tmp_path / "rents.csv").write_bytes(ARABIC.encode("cp1256"))
     assert FM._tables(tmp_path / "rents.csv")[0][1][0] == "المدينة"
+
+
+def test_a_pdf_that_fails_the_second_time_leaves_the_first_conversion(tmp_path, monkeypatch):
+    """Converted again after a small change of the source, the name of the first PDF is used; a failure must not remove it."""
+    from meshpool_harness.agent import doc_pdf, office_mcp_server as OMS
+    have = tmp_path / "notes.pdf"
+    have.write_bytes(b"%PDF earlier")
+
+    def broken(self, target, refit=None):
+        raise ValueError("no page takes this")
+    monkeypatch.setattr(doc_pdf.Pages, "build", broken)
+    said, bad = OMS.make_pdf("# Notes\n\nText.", "notes.pdf", brand="", _path=have)
+    assert bad and "could not be made" in said and have.read_bytes() == b"%PDF earlier"

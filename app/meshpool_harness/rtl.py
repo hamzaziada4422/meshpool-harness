@@ -67,6 +67,11 @@ def shape(text: str) -> str:
         return arabic_reshaper.reshape(text)
     except Exception:  # noqa: BLE001, S110 - not installed (the app does not ship it): the table above
         pass
+    return "".join(c for c, _ in _shape_from(text))
+
+
+def _shape_from(text: str) -> list[tuple[str, int]]:
+    """shape() by the table above, each drawn character with the place in `text` it came from."""
     chars = list(text)
     n = len(chars)
 
@@ -79,7 +84,7 @@ def shape(text: str) -> str:
     def joins_next(i: int | None) -> bool:          # letter i connects to the letter after it
         return i is not None and len(_FORMS.get(ord(chars[i]), ())) == 4
 
-    out: list[str] = []
+    out: list[tuple[str, int]] = []
     skip = set()
     for i, c in enumerate(chars):
         if i in skip:
@@ -87,29 +92,29 @@ def shape(text: str) -> str:
         o = ord(c)
         forms = _FORMS.get(o)
         if not forms:
-            out.append(c)
+            out.append((c, i))
             continue
         prev = neighbour(i, -1)
         nxt = neighbour(i, 1)
         after_join = joins_next(prev) and prev is not None and prev not in skip
         if o == 0x0644 and nxt is not None and ord(chars[nxt]) in _LAM_ALEF:      # lam + alef: one ligature
             lig = _LAM_ALEF[ord(chars[nxt])]
-            out.append(chr(lig[1] if after_join else lig[0]))
-            out.extend(chars[i + 1:nxt])            # marks between them stay
+            out.append((chr(lig[1] if after_join else lig[0]), i))
+            out.extend((chars[k], k) for k in range(i + 1, nxt))            # marks between them stay
             skip.add(nxt)
             continue
         before_join = len(forms) == 4 and nxt is not None and len(_FORMS.get(ord(chars[nxt]), ())) >= 2
         if len(forms) == 1:
-            out.append(chr(forms[0]))
+            out.append((chr(forms[0]), i))
         elif after_join and before_join:
-            out.append(chr(forms[3]))
+            out.append((chr(forms[3]), i))
         elif after_join:
-            out.append(chr(forms[1]))
+            out.append((chr(forms[1]), i))
         elif before_join:
-            out.append(chr(forms[2]))
+            out.append((chr(forms[2]), i))
         else:
-            out.append(chr(forms[0]))
-    return "".join(out)
+            out.append((chr(forms[0]), i))
+    return out
 
 
 # ---------- reordering a line for display ----------------------------------------------------------------------------
@@ -167,8 +172,18 @@ def _levels(text: str, rtl: bool) -> list[int]:
 
 
 def _reorder(text: str, rtl: bool) -> str:
+    return "".join(c for c, _ in _reorder_from(text, rtl))
+
+
+def visual_from(line: str, rtl: bool) -> list[tuple[str, int]]:
+    """visual() with each drawn character's place in `line`, for a line whose words have different looks (bold)."""
+    shaped = _shape_from(line)
+    return [(c, shaped[k][1]) for c, k in _reorder_from("".join(c for c, _ in shaped), rtl)]
+
+
+def _reorder_from(text: str, rtl: bool) -> list[tuple[str, int]]:
     lv = _levels(text, rtl)
-    chars = [(_MIRROR.get(c, c) if lv[i] % 2 else c) for i, c in enumerate(text)]
+    chars = [((_MIRROR.get(c, c) if lv[i] % 2 else c), i) for i, c in enumerate(text)]
     top = max(lv, default=0)
     low = min([v for v in lv if v % 2] or [top + 1])
     for level in range(top, low - 1, -1):       # rule L2: reverse each run at this level or above
@@ -183,7 +198,7 @@ def _reorder(text: str, rtl: bool) -> str:
                 i = j
             else:
                 i += 1
-    return "".join(chars)
+    return chars
 
 
 def visual(line: str, rtl: bool | None = None) -> str:

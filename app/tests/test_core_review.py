@@ -323,7 +323,7 @@ def test_undo_never_leaves_a_file_cut_short_when_the_disk_fills(tmp_path, monkey
     monkeypatch.setattr(io, "open", fake_open)
     try:
         cp.revert_to_before(1)
-    except OSError:
+    except (OSError, ValueError):                             # it stopped, and says which file did not go back
         pass
     monkeypatch.setattr(io, "open", real_open)
     assert hit["n"] == 1

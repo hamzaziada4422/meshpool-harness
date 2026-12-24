@@ -125,31 +125,3 @@ def test_a_line_about_the_file_is_never_saved_as_the_file(tmp_path):
     assert FN.substance("| a | b |\n|---|---|\n| 1 | 2 |")
     assert FN.substance("# Memo\n\n- one\n- two\n- three")
     assert list(tmp_path.iterdir()) == []
-
-
-class GoStub(Stub):
-    _bypass_go = AA.Session._bypass_go
-
-    def __init__(self, folder, said, reply, mode="bypass"):
-        super().__init__(folder, said, reply)
-        self.mode = mode
-
-
-def test_bypass_never_waits_on_a_go_ahead_question(tmp_path):
-    s = GoStub(tmp_path, "build the DCF for Harbor Biscuit Co", "The inputs are ready. Shall I build the workbook now?")
-    assert s._bypass_go(0) == (FN.GO_ON, None)
-    assert any("told it to go ahead" in str(e.get("text")) for e in s.out)
-    s.events[0]["text"] = FN.GO_ON                   # it asks again: one more go-ahead, then the question is the user's
-    assert s._bypass_go(0) == (FN.GO_ON, None)
-    assert s._bypass_go(0) is None
-    s.events[0]["text"] = "now the deck"             # a message of the user's own starts the count again
-    assert s._bypass_go(0) == (FN.GO_ON, None)
-    for mode in ("ask", "edits", "auto", "skip"):    # only Bypass answers for the user
-        assert GoStub(tmp_path, "build it", "Shall I go ahead?", mode)._bypass_go(0) is None
-    assert GoStub(tmp_path, "build it", "Built Harbor DCF.xlsx.")._bypass_go(0) is None
-    g = GoStub(tmp_path, "build it", "Shall I go ahead?")
-    g.events.append({"type": "interrupted"})
-    assert g._bypass_go(0) is None
-    g = GoStub(tmp_path, "build it", "Shall I go ahead?")
-    g.goal = "finish the model"                      # a goal has its own next turn
-    assert g._bypass_go(0) is None

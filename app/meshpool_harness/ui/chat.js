@@ -373,7 +373,7 @@ function acts010(n, text, ei) {
   // A turn that ended in an error, with no reply: Try again is the one useful action (nothing to copy, check or rate).
   let bad = false; for (let x = f.previousElementSibling; x && !x.classList.contains("msg-user"); x = x.previousElementSibling) if (x.matches(".note.bad")) bad = true;
   if (bad && !text) w.innerHTML = `<button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button>`;
-  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="${T("chat.copy_reply")}" data-tip-pos="above" aria-label="${T("chat.copy_reply")}">${ICON.copy}</button><button class="iconbtn" data-ra="check" data-tip="${T("chat.check_this")}" data-tip-pos="above" aria-label="${T("chat.check_this_label")}">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="${T("chat.good")}" data-tip-pos="above" aria-label="${T("chat.good")}" aria-pressed="false">${UP}</button><button class="iconbtn" data-ra="down" data-tip="${T("chat.not_good")}" data-tip-pos="above" aria-label="${T("chat.not_good")}" aria-pressed="false">${DOWN}</button><button class="iconbtn" data-ra="more" data-tip="${T("shell.more")}" data-tip-pos="above" aria-label="${T("shell.more")}" aria-haspopup="menu">${ICON.more}</button>`;
+  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="${T("chat.copy_reply")}" data-tip-pos="above" aria-label="${T("chat.copy_reply")}">${ICON.copy}</button>${readHTML()}<button class="iconbtn" data-ra="check" data-tip="${T("chat.check_this")}" data-tip-pos="above" aria-label="${T("chat.check_this_label")}">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="${T("chat.good")}" data-tip-pos="above" aria-label="${T("chat.good")}" aria-pressed="false">${UP}</button><button class="iconbtn" data-ra="down" data-tip="${T("chat.not_good")}" data-tip-pos="above" aria-label="${T("chat.not_good")}" aria-pressed="false">${DOWN}</button><button class="iconbtn" data-ra="more" data-tip="${T("shell.more")}" data-tip-pos="above" aria-label="${T("shell.more")}" aria-haspopup="menu">${ICON.more}</button>`;
   f.appendChild(w);
   const older = (S.cur?.view?.versions || {})[String(n)] || [];
   const body = S.cur?.lastAi;
@@ -381,7 +381,7 @@ function acts010(n, text, ei) {
   if (older.length && body && text) {                // Try again kept the earlier answers: page through them
     const all = [...older, text]; let at = all.length - 1;
     const v = document.createElement("span"); v.className = "ver010";
-    v.innerHTML = `<button class="iconbtn" data-vv="-1" aria-label="Earlier answer">‹</button><span class="vn" title="Earlier answers to this message. The chat goes on from the newest."></span><button class="iconbtn" data-vv="1" aria-label="Later answer">›</button>`;
+    v.innerHTML = `<button class="iconbtn" data-vv="-1" aria-label="${T("chat.answer_before")}">‹</button><span class="vn" title="${T("chat.answers_tip")}"></span><button class="iconbtn" data-vv="1" aria-label="${T("chat.answer_after")}">›</button>`;
     const show = () => { $(".vn", v).textContent = `${at + 1}/${all.length}`; mdRender(body, all[at]); body.classList.toggle("oldver", at < all.length - 1); };
     v.onclick = e => { const b = e.target.closest("[data-vv]"); if (!b) return; at = Math.max(0, Math.min(all.length - 1, at + +b.dataset.vv)); show(); };
     const newest = source; source = () => at < all.length - 1 ? all[at] : newest();
@@ -390,6 +390,7 @@ function acts010(n, text, ei) {
   w.onclick = async e => {
     const b = e.target.closest("[data-ra]"); if (!b) return;
     if (b.dataset.ra === "copy") return copyReply(body, source());
+    if (b.dataset.ra === "read") return readAloud(b, text);
     if (b.dataset.ra === "more") return ctxMenu({type: "click", currentTarget: b}, [
       {label: T("chat.copy_reply"), icon: ICON.copy, fn: () => copyReply(body, source())},
       {label: T("shell.copy_markdown"), icon: ICON.codebr, fn: () => copyMarkdown(source())}]);
@@ -397,7 +398,10 @@ function acts010(n, text, ei) {
     if (b.dataset.ra === "check") return checkThis010(b);
     const on = b.getAttribute("aria-pressed") !== "true";
     $$("[data-ra=up],[data-ra=down]", w).forEach(x => { x.setAttribute("aria-pressed", "false"); x.classList.remove("on"); });
-    if (on) { b.setAttribute("aria-pressed", "true"); b.classList.add("on"); feedback010(b.dataset.ra, n); toast(b.dataset.ra === "up" ? "Thanks." : "Thanks. meshpool will use agents like this less for this kind of task.", 3500); }
+    if (!on) return;
+    b.setAttribute("aria-pressed", "true"); b.classList.add("on"); feedback010(b.dataset.ra, n);
+    if (b.dataset.ra === "up") return toast(T("chat.thanks"), 2500);
+    toast(T("chat.thanks_down"), 3500); $("#input")?.focus({preventScroll: true});       // what to change is typed here; a draft stays
   };
 }
 // Edit and Try again go back to just before one of your messages, found by its event number (the server maps it to the
@@ -407,21 +411,51 @@ async function rewind010(ei) {
   const cur = S.cur;
   const r = await post(`/api/agent/${cur.id}/rewind`, {event_index: ei, files: true, since: 1e9});
   if (r.forked) { await loadThreads(); openThread(r.forked); return r; }
+  S.pinned = true;                              // the chat ends here now
   renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); await poll(); if (S.panel === "diff") renderPanel();
   return r;
 }
+const userEv010 = ei => typeof ei === "number" && threadLog().find(e => e.type === "user" && !e.steer && e.i === ei) || null;
+// The message goes again in place of the old one, with its files and pictures. What is typed or attached in the box
+// below stays there. A picture the chat no longer has: nothing is sent, and the message waits in the box.
+async function again010(text, files, pics) {
+  const inp = $("#input"), gone = pics.filter(p => p.gone).map(p => p.name);
+  const mine = [...files, ...pics.filter(p => !p.gone).map(picAtt)];
+  const draft = inp.value, atts = S.attachments;
+  S.attachments = mine; inp.value = text;
+  if (gone.length) { renderAttach(); inp.dispatchEvent(new Event("input")); inp.focus(); toast(T("attach.gone_not_sent", {names: nameList(gone)}), 9000); }
+  else await sendNow(false);
+  const left = inp.value.trim();                                                       // it was not sent: it waits after the draft
+  if (draft.trim()) { inp.value = left && left !== draft.trim() ? `${draft.trimEnd()}\n\n${left}` : draft; inp.dispatchEvent(new Event("input")); }
+  if (atts.length) { S.attachments = [...atts, ...S.attachments]; renderAttach(); }
+}
+// r.note: files a message of an older chat was sent with and never showed. They go again too, and show from then on.
+const refs010 = sp => sp.files.map((f, k) => ({name: baseName(f), path: f, ref: true, where: sp.wheres[k]}));
+// The pictures of a message by name, each with its place in it. A photo attached as a file (HEIC, TIFF) is also there as
+// the picture made of it for the model: that one goes with its file and is not listed twice.
+function pics010(names, refs) {
+  const list = (names || []).map((name, at) => ({name, at})), stem = s => s.replace(/\.\w+$/, "");
+  for (const r of refs) {
+    if (!/\.(bmp|tiff?|hei[cf]|avif|ico|jfif|png|jpe?g|gif|webp)$/i.test(r.name)) continue;
+    const i = list.map(p => stem(p.name)).lastIndexOf(stem(r.name));
+    if (i >= 0) r.pic = list.splice(i, 1)[0];
+  }
+  return list;
+}
+// What rewind() read back for them; without an answer the picture is gone, unless its file still goes.
+const read010 = (r, pics, refs) => [...pics.map(p => r.images?.[p.at] || {name: p.name, gone: true}),
+  ...refs.map(f => f.pic && r.images?.[f.pic.at]).filter(p => p && !p.gone)];
 async function retry010(ei, n) {
-  if (!S.cur || S.cur.busy) return toast("Wait for it to finish, or stop it first.");
-  const ue = typeof ei === "number" && threadLog().find(e => e.type === "user" && !e.steer && e.i === ei);
-  if (!ue || !ue.text) return toast("Could not find the message to send again.");
+  if (!S.cur || S.cur.busy) return toast(T("chat.wait_first"));
+  const ue = userEv010(ei);
+  if (!ue || !(ue.text || ue.images?.length)) return toast(T("chat.no_message"));
   const log = threadLog(), at = log.indexOf(ue), nextU = log.findIndex((e, i) => i > at && e.type === "user" && !e.steer);
   const reply = log.slice(at, nextU < 0 ? log.length : nextU).filter(e => e.type === "assistant" && (e.text || "").trim()).pop()?.text || "";
   if (reply && n) { try { await post(`/api/threads/${S.cur.id}`, {action: "keep_version", turn: n, text: reply}); } catch (e) { /* the retry still runs */ } }
   try {
-    const r = await rewind010(ei); feedback010("retry", n);
-    const inp = $("#input"), draft = inp.value;     // a draft in the box is kept: the message is sent, then it comes back
-    inp.value = ue.text || r.text; sendNow(false);
-    if (draft.trim() && !inp.value.trim()) { inp.value = draft; inp.dispatchEvent(new Event("input")); }
+    const r = await rewind010(ei), sp = splitAtt(ue.text || r.text || ""); feedback010("retry", n);
+    const refs = refs010(sp), pics = pics010(ue.images, refs);
+    await again010(sp.text, [...refs, ...refs010(splitAtt(r.note))], read010(r, pics, refs));
   } catch (e) { toast(e.message); }
 }
 /* Your own message is edited where it stands (0.0.52): Cancel or Esc leaves everything as it was, and the old reply and
@@ -431,35 +465,49 @@ document.addEventListener("click", e => {
   const msgs = $$(".msg-user").filter(m => $(".macts", m)), mine = b.closest(".msg-user"), idx = msgs.indexOf(mine) + 1;
   const ei = mine && mine.dataset.ei !== undefined && mine.dataset.ei !== "" ? +mine.dataset.ei : NaN;
   e.stopImmediatePropagation();
-  if (S.cur.busy || idx < 1 || isNaN(ei)) { fillInput(userText(mine)); return toast("Edit it and send to ask again.", 3500); }
+  if (S.cur.busy || idx < 1 || isNaN(ei)) {
+    const pics = userEv010(ei)?.images || []; fillInput(userText(mine));
+    return toast(pics.length ? T("attach.again", {names: nameList(pics)}) : T("chat.edit_box"), pics.length ? 7000 : 3500);
+  }
   editHere(mine, ei, idx < msgs.length);
 }, true);
 function editHere(mine, ei, later) {
   $$(".msg-user.editing").forEach(m => m !== mine && m._endEdit?.());
   if (mine.classList.contains("editing")) return $("textarea", mine)?.focus();
   const cur = S.cur, was = splitAtt(userText(mine)), box = document.createElement("div"); box.className = "medit";
-  const files = was.files.map(baseName).join(", ");
-  box.innerHTML = `<textarea dir="auto" rows="1" aria-label="${T("chat.edit_resend")}"></textarea>${files ? `<div class="mfiles">${esc(files)}</div>` : ""}
+  const refs = refs010(was), pics = pics010(userEv010(ei)?.images || [], refs);      // what it was sent with; × takes one off
+  box.innerHTML = `<textarea dir="auto" rows="1" aria-label="${T("chat.edit_resend")}"></textarea><div class="mfiles"></div>
     <div class="mrow"><span class="msay">${T(later ? "chat.edit_say_later" : "chat.edit_say")}</span><button class="btn" data-me="no" type="button">${T("common.cancel")}</button><button class="btn primary" data-me="send" type="button">${T("composer.send")}</button></div>`;
-  const ta = $("textarea", box), go = $('[data-me="send"]', box);
-  const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.round(innerHeight * .4)) + "px"; go.disabled = !ta.value.trim() && !was.files.length; };
+  const ta = $("textarea", box), go = $('[data-me="send"]', box), mf = $(".mfiles", box);
+  const drawFiles = () => {
+    const all = [...pics, ...refs], pic = a => pics.includes(a); mf.hidden = !all.length;
+    mf.innerHTML = all.map(a => `<span class="att-chip">${pic(a) ? ICON.fimg : ICON.file}<span title="${esc(a.name)}">${esc(a.name)}</span><button type="button" aria-label="${esc(T("attach.remove", {name: ltr(a.name)}))}">×</button></span>`).join("");
+    $$("button", mf).forEach((b, i) => b.onclick = () => {
+      const from = pic(all[i]) ? pics : refs; from.splice(from.indexOf(all[i]), 1); drawFiles(); fit();
+      ($$("button", mf)[Math.min(i, all.length - 2)] || ta).focus({preventScroll: true});
+    });
+  };
+  const fit = () => {
+    const y = c.scrollTop;            // measuring shortens the page
+    ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.round(innerHeight * .4)) + "px"; c.scrollTop = y;
+    go.disabled = !ta.value.trim() && !refs.length && !pics.length;
+  };
   const end = () => { box.remove(); mine.classList.remove("editing"); mine._endEdit = null; };
+  // The box is taller than the message: a chat that follows its end would scroll the field away.
+  const followed = S.pinned, c = $("#conv"); S.pinned = false;
   mine._endEdit = end; mine.classList.add("editing"); mine.appendChild(box);
-  ta.value = was.text; fit(); ta.focus({preventScroll: true}); ta.setSelectionRange(ta.value.length, ta.value.length);
-  bringUp(box);
-  const cancel = () => { end(); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
+  drawFiles(); ta.value = was.text; fit(); ta.focus({preventScroll: true}); ta.setSelectionRange(ta.value.length, ta.value.length);
+  bringUp(box); bringUp(ta);                    // all of it, and the field in any case
+  const at = c.scrollTop;
+  const cancel = () => { const back = followed && Math.abs(c.scrollTop - at) < 2; end(); if (back || convLen(c) - c.scrollTop < 8) scrollConv(true); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
   const send = async () => {
     if (go.disabled || S.cur !== cur) return;
-    if (cur.busy) return toast("Wait for it to finish, or stop it first.");
+    if (cur.busy) return toast(T("chat.wait_first"));
     go.disabled = ta.readOnly = true;
-    const text = ta.value.trim(), inp = $("#input");
-    try { await rewind010(ei); }
+    let r;
+    try { r = await rewind010(ei); }
     catch (err) { ta.readOnly = false; fit(); return toast(err.message); }          // nothing was taken away: the words stay
-    const draft = inp.value, atts = S.attachments;                                      // what is in the box below is kept
-    S.attachments = was.files.map((f, k) => ({name: baseName(f), path: f, ref: true, where: was.wheres[k]}));
-    inp.value = text; await sendNow(false);
-    if (!inp.value.trim() && draft.trim()) { inp.value = draft; inp.dispatchEvent(new Event("input")); }
-    if (!S.attachments.length && atts.length) { S.attachments = atts; renderAttach(); }
+    await again010(ta.value.trim(), [...refs, ...refs010(splitAtt(r.note))], read010(r, pics, refs));
   };
   ta.oninput = fit;
   box.onkeydown = e => {

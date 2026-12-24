@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from meshpool_harness import config as C
 from meshpool_harness import harnesses as HR
+from meshpool_harness import said as SD
 from meshpool_harness.ui import agent_api as A
 from meshpool_harness.ui import instance as INST
 from meshpool_harness.ui import office_pair as OP
@@ -43,7 +44,7 @@ APP = C.APP
 HERE = Path(__file__).resolve().parent
 RUNS = C.runs_dir()
 UPLOADS = RUNS / "_uploads"
-EXTRA_PREFIXES = ("/api/memory", "/api/xray", "/api/insights", "/api/work", "/api/summaries", "/api/receipt",
+EXTRA_PREFIXES = ("/api/speech", "/api/memory", "/api/xray", "/api/insights", "/api/work", "/api/summaries", "/api/receipt",
                   "/api/checks", "/api/firstrun", "/api/away", "/api/scheduler", "/api/fs", "/api/browser/",
                   "/api/worktree", "/api/trust", "/api/office", "/api/rules", "/api/deckbar",
                   "/api/support")
@@ -861,7 +862,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             return self._send(*RX.handle(self.command, u, self._body() if self.command == "POST" else b""))
         except (ValueError, KeyError, TypeError, AttributeError, zipfile.BadZipFile) as e:
-            return self._send(400, {"error": _client_error(e)})
+            return self._send(400, SD.fields("error", _client_error(e)))
         except (BrokenPipeError, ConnectionResetError):
             return None
         except Exception as e:  # noqa: BLE001 - keep the app alive, show the cause
@@ -983,7 +984,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
         if m:
             return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
-        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|pictures\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
+        m = re.fullmatch(r"/ui/(speech\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|pictures\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -1117,11 +1118,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, PV.meta(q.get("root", [""])[0], q.get("path", [""])[0],
                                                thumb=q.get("thumb", [""])[0] == "1"))
             except (ValueError, OSError, KeyError) as e:
-                return self._send(400, {"error": str(e).strip("'\"") or "Could not preview this file."})
+                return self._send(400, SD.error(e) if isinstance(e, ValueError) and str(e) else
+                                  {"error": str(e).strip("'\"") or "Could not preview this file."})
             except (BrokenPipeError, ConnectionResetError):
                 return None
             except Exception as e:  # noqa: BLE001 - a damaged file must not take the app down
-                return self._send(500, {"error": _preview_error(q, e)})
+                return self._send(500, SD.fields("error", _preview_error(q, e)))
         if self.headers.get("X-Meshpool-Token") != TOKEN:
             return self._send(403, {"error": "forbidden"})
         if u.path == "/api/deck-info":                # the deck viewer: slide signatures, other ways to show, sources
@@ -1336,7 +1338,7 @@ class Handler(BaseHTTPRequestHandler):
         except KeyError:
             return self._send(404, {"error": "Not found."})
         except ValueError as e:
-            return self._send(400, {"error": str(e)})
+            return self._send(400, SD.error(e))
         except (BrokenPipeError, ConnectionResetError):
             return None                    # the page went away mid-answer; nothing left to tell it
         except Exception as e:  # keep the app alive, show the cause
@@ -1979,7 +1981,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"id": s_.fork(int(b.get("event_index", -1)))})
                 r = s_.rewind(int(b.get("event_index", -1)), files=b.get("files") is not False)
                 return self._send(200, dict(s_.view(int(b.get("since", 10**9))), text=r.get("text", ""),
-                                            forked=r.get("forked"), undo=r.get("undo")))
+                                            forked=r.get("forked"), undo=r.get("undo"), images=r.get("images") or [],
+                                            note=r.get("note") or ""))
             m = re.fullmatch(r"/api/agent/([\w-]+)/office", u.path)    # the Office panel ran a document step
             if m:
                 s, b = A.get(m.group(1)), self._json()
@@ -2004,7 +2007,7 @@ class Handler(BaseHTTPRequestHandler):
                 msg = f"Not found: {msg}."
             return self._send(404, {"error": msg})
         except ValueError as e:
-            return self._send(400, {"error": str(e)})
+            return self._send(400, SD.error(e))
         except zipfile.BadZipFile:
             return self._send(400, {"error": "That file is not a valid zip file."})
         except (TypeError, AttributeError) as e:      # a field of the wrong type in the request body
@@ -2187,6 +2190,8 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         from meshpool_harness import lo_shared as _LS
         threading.Thread(target=lambda: (_LS.reap(), _LS.reap_forever()), daemon=True, name="meshpool-lo-reap").start()
     threading.Thread(target=A.scheduler_loop, daemon=True).start()
+    from meshpool_harness.finder import index as FI
+    FI.later(20)                                    # what changed since the last run, for search, once the window is up
     try:
         from meshpool_harness.agent import mcp as _M
         _M.raise_file_limit()                       # 30 chats = hundreds of pipes; macOS allows 256 by default

@@ -650,6 +650,8 @@ def plan(messages, tools):
         return ("text", "Read: " + " || ".join(m["content"][:120].replace("\n", " ") for m in done))
     if "markdown demo" in u:                              # a rich reply streamed slowly: headings, lists, a table, code
         return ("text", MARKDOWN_DEMO)
+    if "arabic demo" in u:                                # a reply in Arabic (read aloud picks an Arabic voice)
+        return ("text", "الإيرادات زادت **12%** هذا الربع.")
     if "error demo" in u:                                 # the model fails half way through its reply
         return ("text", "FAILMID:Here is the start of the answer. The first point is that")
     if "show python code" in u:                           # a fenced code block (copy button, colours in the app)

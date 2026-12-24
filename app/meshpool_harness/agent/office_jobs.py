@@ -774,8 +774,8 @@ def hollow_workbook(p: Path) -> tuple[int, int] | None:
     if Path(p).suffix.lower() not in (".xlsx", ".xlsm"):
         return None
     try:
-        import openpyxl
-        wb = openpyxl.load_workbook(str(p), read_only=True)
+        from meshpool_harness import xl_open
+        wb = xl_open.open_rows(p, sized=False)
     except Exception as _e:  # noqa: BLE001 - not readable: judged elsewhere
         swallowed(_e, "agent.office_jobs.hollow")
         return None

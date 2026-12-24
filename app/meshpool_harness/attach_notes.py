@@ -44,11 +44,13 @@ def kind(name: str, data: bytes = b"") -> str:
         return "audio"
     if ext in VIDEO_EXT:
         return "video"
+    from meshpool_harness.docread_more import IWORK, is_binary
+    if ext in IWORK and data and not is_binary(data[:8192], name):
+        return "text"                                  # an answer key named .key is no Keynote file
     if ext in DOC_EXT:
         return "document"
     if ext in TEXT_EXT:
         return "text"
-    from meshpool_harness.docread_more import is_binary
     return "text" if data and not is_binary(data[:8192], name) else "binary"
 
 
@@ -101,6 +103,29 @@ def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
             "text. Read it with read_document first: it reads databases, Parquet files, archives and more, and for a kind it "
             "cannot read it says in one sentence what to save the file as. Or work on it with your other tools; do not "
             "tell the user the file type is unsupported: give them what you read, or that sentence.]")
+
+
+# What the notes say about read_document -> what they say in a chat that does not offer it (an ordinary Work chat about
+# an office file has its command tool only; the note named a tool that was not there, hunt X11).
+_WITHOUT = (
+    ("Read it with read_document (it reads the text in it and describes it) or work on it with your tools, instead",
+     "Work on it with your tools, instead"),
+    ("read it with read_document, which transcribes the speech with times and speakers, instead",
+     "transcribe it with what this computer has (ffmpeg, a speech-to-text package), instead"),
+    ("Read it with read_document, which extracts the text, tables and slides of these files, before",
+     "Read it with a short Python script (openpyxl, python-docx, python-pptx, pypdf) before"),
+    ("Read it with read_document first: it reads databases, Parquet files, archives and more, and for a kind it cannot read "
+     "it says in one sentence what to save the file as. Or work on it with your other tools; do not tell the user the file "
+     "type is unsupported: give them what you read, or that sentence.",
+     "Look into it with a short Python script; do not tell the user the file type is unsupported: give them what you read, "
+     "or say in one sentence what to save the file as."))
+
+
+def without_reader(text: str) -> str:
+    """The notes for a chat that does not offer read_document."""
+    for a, b in _WITHOUT:
+        text = text.replace(a, b)
+    return text
 
 
 def as_png(data: bytes) -> bytes | None:

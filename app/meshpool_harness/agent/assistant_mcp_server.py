@@ -89,8 +89,8 @@ def delete_scheduled_task(id: str) -> str:
         return str(e)
 
 
-def search_chats(query: str) -> str:
-    return A.search_chats(query)
+def search_chats(query: str = "") -> str:
+    return A.search_chats(query, this_chat=_chat())
 
 
 def run_subtasks(tasks: list, max_parallel: int = 0) -> str:
@@ -146,9 +146,9 @@ TOOLS = {
     "list_scheduled_tasks": Tool(list_scheduled_tasks, "List the scheduled tasks."),
     "delete_scheduled_task": Tool(_wrap(delete_scheduled_task), "Delete a scheduled task by id or name.",
                                   {"id": {"type": "string"}}, ["id"]),
-    "search_chats": Tool(_wrap(search_chats), "Search the user's earlier meshpool chats for a topic, and get matching "
-                         "chats with a snippet. Use it when the user refers to something from a past chat.",
-                         {"query": {"type": "string"}}, ["query"]),
+    "search_chats": Tool(_wrap(search_chats), "Search the user's earlier meshpool chats for a topic, by meaning and in "
+                         "English or Arabic, and get the chats with the passage that matched. Use it when the user refers to something from a past chat.",
+                         {"query": {"type": "string"}}, ["query"], words="query"),
     "run_subtasks": Tool(_wrap(run_subtasks), "Run independent parts of a big job in parallel with sub-agents. Each "
                          "part gets its own agent that can search and read the web and read files (it changes files only "
                          "when Settings allow sub-agents to edit) and returns a sourced report. Use it to research many companies or people, "

@@ -200,13 +200,14 @@ def chat_record(sid: str, meta: dict | None = None, sess: dict | None = None) ->
     if not sess:
         return None
     meta = meta if meta is not None else _jread(d / "meta.json", {})
+    from meshpool_harness.ui import message_files as MF
     texts, tools, outs, ins = [], [], [], []
     reply = ""
     for m in sess.get("messages") or []:
         if m.get("role") == "assistant" and _text_of(m.get("content")):
             reply = _text_of(m.get("content"))                 # the last thing said: what a next-step chip must relate to
         if m.get("role") == "user":
-            t = _text_of(m.get("content"))
+            t = MF.words(_text_of(m.get("content")))         # without the note naming the files that came with it
             if t and not AUTO_TEXT.match(t) and not t.startswith(("[meshpool]", "[Meshpool]")):
                 texts.append(t)
         elif m.get("role") == "assistant":
@@ -341,8 +342,8 @@ def _header(path: str):
             with open(path, encoding="utf-8", errors="replace") as f:
                 return tuple(x.strip().lower() for x in f.readline().split(","))
         if path.lower().endswith(".xlsx"):
-            import openpyxl
-            wb = openpyxl.load_workbook(path, read_only=True)
+            from meshpool_harness import xl_open
+            wb = xl_open.open_rows(path, sized=False)
             ws = wb.worksheets[0]
             row = next(ws.iter_rows(min_row=1, max_row=1, values_only=True), ())
             wb.close()
@@ -796,8 +797,8 @@ def _workbook_over_time(chat: dict) -> bool | None:
             with p.open(newline="", encoding="utf-8", errors="replace") as f:
                 rows = [r for _, r in zip(range(40), csv.reader(f))]
         else:
-            import openpyxl
-            wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+            from meshpool_harness import xl_open
+            wb = xl_open.open_rows(p, data_only=True, sized=False)
             rows = []
             for ws in wb.worksheets[:4]:
                 rows += [list(r) for _, r in zip(range(40), ws.iter_rows(values_only=True))]

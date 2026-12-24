@@ -28,6 +28,7 @@ from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
 from meshpool_harness.ui import carry_on as CARRY
+from meshpool_harness.ui import message_files as MF
 from meshpool_harness.ui import waiting as WAIT
 
 
@@ -589,15 +590,21 @@ def work_title(paths: list, ask: str = "", shown: str | None = None) -> str:
     return (" ".join(common) + ": " + tail)[:80]
 
 
+def _apps_own(text) -> bool:
+    """A follow-up the app itself sends to the agent (save the file, fill the DCF's open points). GO_ON: chats saved up to
+    0.0.53, where Bypass permissions answered a question for the person."""
+    from meshpool_harness import dcf_net as NET
+    from meshpool_harness import file_net as FN
+    return str(text or "").strip().startswith((FN.WRITE_NEXT[:40], FN.GO_ON, NET.FILL_TAG))
+
+
 def _carries_on(text: str) -> bool:
     """A message that only goes on with the one before it: "Continue where you left off." (Try again, a resume), the
     goal's next step, meshpool's own follow-ups (file_net, dcf_net), or a typed "resume" or "go on" (0.0.36 DCF: "resume"
     lost the DCF note and the net)."""
-    from meshpool_harness import dcf_net as NET
-    from meshpool_harness import file_net as FN
     t = str(text or "").strip()
     return (t in (RESUME_NEXT, GOAL_NEXT) or bool(_TYPED_RESUME.fullmatch(t))
-            or t.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)))
+            or _apps_own(t))
 
 
 def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "",
@@ -654,6 +661,11 @@ def nice_title(text: str) -> str:
     notes meshpool adds, capitalised and cut at a word under 48 characters. A path is never cut: it becomes its file
     name, and a link becomes its site ("Download the logo from acme.com and save it")."""
     t = str(text or "").split("\n\n\u200b")[0].replace("\u200b", "").strip()   # notes start with this separator
+    files = MF.names(t)
+    if files:                                          # the files sent with it are not the person's words
+        t = MF.without_note(t).strip()
+        if not t:                                      # sent without a word: the chat is about the files
+            return files[0] + (f" (+{len(files) - 1})" if len(files) > 1 else "")
     if not t or t in ("New thread", "New chat", "Session"):
         return "New chat" if t in ("", "New thread") else t
     lines = CT.ask_lines(t)
@@ -1186,6 +1198,8 @@ class Session:
     def emit(self, ev: dict):
         self._question_state(ev)
         t = ev.get("type")
+        if t == "user" and _apps_own(ev.get("text")):
+            ev["own"] = True                         # a next step of the app's: the page never shows it as the person's words
         if "down" not in ev:
             self._last_ev_at = time.time()           # what the outside agent's endpoint watch counts quiet from
         if t == "model_wait":                        # a note for the terminal (waiting for the model): not part of the chat,
@@ -1632,8 +1646,9 @@ class Session:
         return "acp:" + str(kind) + ":" + str(title or "").strip()[:200]
 
     def _bypass_pick(self, options):
-        """Bypass permissions: no card ever, for any agent (Codex, Claude Code, Hermes, OpenCode, Pi, a sub-agent). The
-        answer is the agent's own allow option (allow once first), else the first choice it offered, else yes. Deny
+        """Bypass permissions: no permission card ever, for any agent (Codex, Claude Code, Hermes, OpenCode, Pi, a
+        sub-agent). The answer is the agent's own allow option (allow once first), else yes. A choice between things
+        (options that neither allow nor reject) is a question, not a permission: it goes to the person. Deny
         rules are the agents' own and meshpool's (core._permit) and run before any ask. Owner, Dec 2026: "absolutely
         zero permission on one mode". None in every other mode."""
         try:
@@ -1646,8 +1661,7 @@ class Session:
         if not opts:
             return "yes"
         pick = (next((o for o in opts if o.get("kind") == "allow_once"), None)
-                or next((o for o in opts if str(o.get("kind") or "").startswith("allow")), None)
-                or next((o for o in opts if not str(o.get("kind") or "").startswith("reject")), None))
+                or next((o for o in opts if str(o.get("kind") or "").startswith("allow")), None))
         return pick["id"] if pick else None
 
     def _acp_always_pick(self, kind, detail, options, title=""):
@@ -1930,6 +1944,8 @@ class Session:
             text = self._save_images(text, images)
         if files:                                    # saved first: if it fails, nothing was emitted or started
             text = self._save_files(text, files, shown_before=len(images or []))
+            if getattr(self, "state", "idle") in _BUSY and hasattr(self.agent, "fit_notes"):
+                text = self.agent.fit_notes(text)    # added to a running turn: its tools are known
             images = [*(images or []), *getattr(self, "_file_images", [])] or None   # BMP, TIFF, HEIC...: as PNG
             with contextlib.suppress(AttributeError):             # the run trace lists the attachments (core/runtrace.py)
                 self.agent._trace_files = [n.get("path") for n in (getattr(self, "_attached", None) or []) if n.get("path")]
@@ -2090,16 +2106,19 @@ class Session:
             items.append((name, p, data))
         self._attached = notes                       # the app says where each one is (session_action "attached")
         where = "this chat's folder" if PS.is_scratch(self.workdir) else "the project folder"
+        # The line naming the files stands before the notes only the model reads (_save_images may have added some):
+        # what comes after that mark is not shown, so the files of a message with a picture disappeared from it.
+        text, _, hidden = text.partition("\n\n\u200b")
         out = text.rstrip()
         if here:
             out += f"\n\nAttached files (in {where}): {', '.join(here)}"
         if kept:
             out += f"\n\nAttached files (in meshpool's attachments for this chat): {', '.join(kept)}"
-        if origs:
-            out += (f"\n\nThe user's own file{'s are' if len(origs) > 1 else ' is'} at: {', '.join(origs)}. Read the "
-                    "attached copy; do not search for it.")
         self._file_images = []
-        said = []
+        said = [hidden] if hidden else []
+        if origs:
+            said.append(f"[meshpool] The user's own file{'s are' if len(origs) > 1 else ' is'} at: {', '.join(origs)}. "
+                        "Read the attached copy; do not search for it.")
         for name, path, data in items:
             img = AN.shown_image(name, data)
             shown = bool(img) and shown_before + len(self._file_images) < AN.SHOWN_IMAGES
@@ -2129,6 +2148,7 @@ class Session:
                 box.mkdir(parents=True, exist_ok=True)
                 r = W.attach_to(box, name, data, reuse=True)
                 im["kept"] = path = str(box / r["path"])
+                name = im["name"] = Path(path).name       # two pasted "image.png": each is shown, and found again, by its own name
             except (ValueError, TypeError, OSError):
                 data, path = b"", ""
             if path:
@@ -2922,7 +2942,7 @@ class Session:
                     body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
                 if caps:                                # every agent, every office turn: the owner's working rules
                     from meshpool_harness import capabilities as CAP
-                    body += CAP.WORK_RULES
+                    body += CAP.work_rules(own_tools=not codex_office)
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work
@@ -3106,7 +3126,6 @@ class Session:
         again = guard(self._dcf_net, ev0) or None    # a DCF asked for and no workbook written: meshpool builds it,
         # then the agent gets one short turn to research the open inputs and rebuild (dcf_net.fill_next)
         again = again or guard(self._file_net, ev0)  # a file asked for and none saved: once more, then meshpool saves it
-        again = again or guard(self._bypass_go, ev0)    # Bypass: a turn that stops to ask for a go-ahead carries on
         if not again:
             guard(self._job_failed, ev0)             # a deck or workbook build that ended without its file says so
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn
@@ -3314,31 +3333,6 @@ class Session:
             if r["job"] not in shown:
                 self.emit({"type": "error", "text": r["error"], "job": r["job"]})
 
-    def _bypass_go(self, ev0: int):
-        """Bypass permissions means nothing waits for the user: a turn that ends asking "shall I go ahead?" or for a
-        choice is told to carry on with the sensible option (file_net.GO_ON), at most GO_ON_MAX times in a row for one
-        message. Any other mode, a goal (it has its own next turn), Stop, an interrupted or failed turn: None."""
-        from meshpool_harness import file_net as FN
-        if C.effective_mode(getattr(self.agent, "mode", None) or self.mode) != "bypass":
-            return None
-        if getattr(self.agent, "_stop", False) or self._stop_req or self.goal or (
-                self.gs is not None and self.gs.get("status") in ("working", "checking")):
-            return None
-        with self.lock:
-            evs = list(self.events[ev0:])
-        out = _turn_outcome(evs)
-        if out["interrupted"] or out["error"]:
-            return None
-        said = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0].strip()
-        if said not in (FN.GO_ON, FN.WRITE_NEXT):
-            self._go_count = 0                       # a message of the user's own: the count starts again
-        if not FN.asks_back(out["reply"]) or getattr(self, "_go_count", 0) >= FN.GO_ON_MAX:
-            return None
-        self._go_count = getattr(self, "_go_count", 0) + 1
-        self.emit({"type": "status", "text": "Bypass permissions: the agent stopped to ask, so meshpool told it to go "
-                                             "ahead with the sensible option."})
-        return (FN.GO_ON, None)
-
     def _dcf_net(self, ev0: int):
         """A turn that asked for a DCF and ended without a DCF workbook gets one built by meshpool with the DCF kit
         (dcf_net.py), booked to this turn. 0.0.35: a 2h45 run ended with "So no file exists yet." Returns the follow-up
@@ -3393,7 +3387,7 @@ class Session:
         wrote = self.cp.turn_written()
         if not wrote:
             return 0
-        from meshpool_harness import xl_values
+        from meshpool_harness import xl_keep, xl_values
         n = 0
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
@@ -3404,7 +3398,10 @@ class Session:
                     xl_values.link_text_refs(p)
                 except Exception as _e:  # noqa: BLE001 - the fill still runs
                     swallowed(_e, "ui.agent_api.Session._finish_values.link")
-                n += xl_values.fill(p)
+                kept: list = []
+                n += xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
+            for text in kept:
+                self.emit({"type": "status", "text": text})
         return n
 
     def _end_cp_turn(self):
@@ -4451,15 +4448,24 @@ class Session:
 
     def rewind(self, event_index: int, files: bool = True) -> dict:
         """Go back to just before one of the user's messages (the event at `event_index`): the conversation, the
-        transcript and, with `files`, the file changes made from there on. Returns {text, undo[, forked]}."""
+        transcript and, with `files`, the file changes made from there on. Returns {text, undo[, forked][, images][, note]}:
+        images are the pictures that message had (message_files.pictures), to be sent again with it, note names
+        files the message was sent with and never showed (message_files.unseen_note). The chat says
+        something only when files went back, or could not."""
         from meshpool_harness import chat_rewind as CR
         token = self._hold_turn("Stop the agent before rewinding.")      # as revert(): a message sent meanwhile waits
         try:
-            r = CR.rewind(self.id, CR.message_for_event(self, int(event_index)), files=bool(files), session=self,
-                          held=True)
-            if r.get("undo"):
-                msg, detail = undo_message(r["undo"])
-                u = r["undo"]
+            pos = int(event_index)
+            images, note = MF.pictures(self, pos), MF.unseen_note(self, pos)      # read first: the message leaves the chat
+            r = CR.rewind(self.id, CR.message_for_event(self, pos), files=bool(files), session=self, held=True,
+                          event_index=pos)
+            if images:
+                r["images"] = images
+            if note:
+                r["note"] = note
+            u = r.get("undo") or {}
+            if any(u.get(k) for k in ("restored", "deleted", "kept", "outside")):
+                msg, detail = undo_message(u)
                 self.emit({"type": "status", "text": "Rewound. " + msg[len("Undone. "):],
                            **({"detail": detail} if detail else {}),
                            "undo_files": {"deleted": list(u.get("deleted") or []), "restored": list(u.get("restored") or [])}})
@@ -4482,7 +4488,8 @@ class Session:
             return {"retrying": False, "question": q["id"]}
         with self.lock:
             pos = next((i for i in range(len(self.events) - 1, -1, -1) if self.events[i].get("type") == "user"
-                        and not self.events[i].get("steer") and str(self.events[i].get("text") or "").strip()), None)
+                        and not self.events[i].get("steer")
+                        and (str(self.events[i].get("text") or "").strip() or self.events[i].get("images"))), None)
         if pos is None:
             raise ValueError("There is no message to send again.")
         if self._ended_on_outage(pos):                 # nothing wrong with the request: carry on, never start over
@@ -4564,7 +4571,7 @@ class Session:
             text = str(self.events[pos].get("text") or "")
         images = self._retry_images(pos)
         from meshpool_harness import chat_rewind as CR
-        r = CR.rewind(self.id, CR.message_for_event(self, pos), files=False, session=self)
+        r = CR.rewind(self.id, CR.message_for_event(self, pos), files=False, session=self, event_index=pos)
         if r.get("forked"):                           # an outside agent that cannot drop the attempt: send it as is
             text = r.get("text") or text
         self._was_stopped = False                    # the message itself runs again: no "I stopped" note with it
@@ -5436,6 +5443,7 @@ def _disk_rows() -> tuple:
         if hit is not None and time.monotonic() - t < _LIST_TTL and _LIST_CACHE[2:] == [str(SESSIONS)]:
             return hit
         rows = {}
+        from meshpool_harness import project_store as PS
         if SESSIONS.exists():
             for p in SESSIONS.glob("*/session.json"):
                 if p.parent.name.startswith("sub-"):
@@ -5451,7 +5459,8 @@ def _disk_rows() -> tuple:
                     continue
                 if not isinstance(d, dict) or not isinstance(d.get("id"), str) or not d["id"]:
                     continue
-                row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"), "workdir": d.get("workdir"),
+                row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"),
+                       "workdir": PS.moved_home(d.get("workdir")) if d.get("workdir") else d.get("workdir"),
                        "updated": d.get("updated", 0), "created": d.get("created") or 0, "state": "saved",
                        "kind": d.get("kind") or "code",
                        "harness": HR.retired(d.get("harness") or "") or d.get("harness") or "meshpool-code",
@@ -5609,6 +5618,11 @@ def _purge(sid: str, force: bool = False) -> None:
     if scratch_dir:                                   # the chat's private folder goes with it
         from meshpool_harness import project_store as PS
         PS.remove_scratch(scratch_dir)
+    try:                                              # and its words in the search on this computer
+        from meshpool_harness.finder import index as FI
+        FI.forget_chat(sid)
+    except Exception as _e:  # noqa: BLE001 - the next search drops it too
+        swallowed(_e, "ui.agent_api._purge")
     try:                                              # and its isolated copy (unmerged work stays on its branch)
         from meshpool_harness import worktrees as WT
         WT.prune_owner("chat", sid)
@@ -5733,8 +5747,11 @@ def plain_markdown(text: str) -> str:
 
 
 def _plain_snippet(text: str, q: str, words: list) -> str:
-    """About 160 characters of plain text around the first match, starting and ending at a whole word."""
-    plain = plain_markdown(text)
+    """About 160 characters of plain text around the first match, starting and ending at a whole word. The note that
+    lists a message's files is left out; when a word is only in it (a file's name), the names follow the text."""
+    plain = plain_markdown(MF.without_note(text))
+    if not all(w in plain.lower() for w in words):
+        plain = " ".join([plain, *MF.names(text)]).strip()
     lo = plain.lower()
     j = lo.find(q) if q in lo else min((lo.find(w) for w in words if w in lo), default=0)
     a, b = max(0, j - 60), min(len(plain), j + 100)
@@ -5757,8 +5774,8 @@ def search(q: str) -> list:
     hits = []
     quick = all(32 <= ord(c) < 127 for c in q) and not any(c in q for c in '"\\')     # plain ASCII text is never escaped in the saved JSON
     for p in SESSIONS.glob("*/session.json") if SESSIONS.exists() else []:
-        if p.parent.name.startswith("sub-"):             # a sub-agent's session, not a chat
-            continue
+        if p.parent.name.startswith("sub-") or read_meta(p.parent.name).get("incognito"):
+            continue                                     # a sub-agent's session, or a chat that leaves no trace
         try:
             key = SS.stamp(p.parent)
             hit = _RAW.get(str(p))
@@ -6173,10 +6190,13 @@ def scheduler_loop():
 
 
 def _saved(sid: str) -> dict | None:
+    from meshpool_harness import project_store as PS
     try:
         d = SS.read(SESSIONS / sid)
         if d and isinstance(d.get("messages"), list):
             d["messages"] = repair_tool_pairs(d["messages"])[0]       # a saved chat never loads with an orphan
+        if d and d.get("workdir"):
+            d["workdir"] = PS.moved_home(d["workdir"])
         return d
     except OSError:
         return None
