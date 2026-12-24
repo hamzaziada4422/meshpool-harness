@@ -1,3 +1,5 @@
+**Replaced on 24 December.** The owner does not want the work log. The new direction is in `boards/new` and on the first page of the canvas; its rules follow once the owner has approved the frames. What stays from below: file cards with real pages, the consent rules, the cost and model shown once.
+
 # The direction: the work log
 
 Chosen blind by six reviewers on 23 December (`panel_directions.json`): the work log 7.97, the desk 7.27, the workbench 6.70. Sources in `boards/dir-B`, `dir-A`, `dir-C`. 7.97 is under the bar of 8.5, so the points below are part of the design and not options.
