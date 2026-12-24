@@ -93,7 +93,8 @@ PLAIN_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'
 # HTML a preview shows in a frame (a page the agent made, or a code block from a reply). It runs in an opaque origin:
 # its scripts and forms work, but it cannot reach the app's page, token or cookies. A frame made from srcdoc would
 # inherit the app's policy and lose its scripts, so the page hands the HTML here and frames the address it gets back.
-PREVIEW_FRAME_CSP = "sandbox allow-scripts allow-forms; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
+PREVIEW_SITE_CSP = "sandbox allow-scripts allow-forms; object-src 'none'; base-uri 'none'"      # a site's pages may frame each other
+PREVIEW_FRAME_CSP = PREVIEW_SITE_CSP + "; frame-ancestors 'self'"
 PREVIEW_FRAMES: "dict[str, bytes]" = {}
 PREVIEW_FRAME_MAX = 24
 PREVIEW_FRAME_BYTES = 8_000_000
@@ -1029,6 +1030,12 @@ class Handler(BaseHTTPRequestHandler):
             if page is None:
                 return self._send(404, {"error": "not found"})
             return self._send(200, page, "text/html; charset=utf-8", {"Content-Security-Policy": PREVIEW_FRAME_CSP})
+        path, _, query = self.path.split("#")[0].partition("?")
+        m = re.fullmatch(r"/preview-frame/([\w-]{20,64})/(.*)", path)
+        if m:                                         # one file of the folder a previewed page is in: the same secret address
+            from meshpool_harness.ui import preview_site as PSITE
+            return self._send(*PSITE.serve(m.group(1), m.group(2), query, self.headers, PREVIEW_SITE_CSP,
+                                           lambda: _strings(ui_lang())["preview.site_missing"]))
         if u.path == "/healthz":
             return self._send(200, {"ok": True, "app": "meshpool", "pid": os.getpid(), "boot": BOOT})
         if u.path == "/favicon.svg":
@@ -1129,6 +1136,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(500, SD.fields("error", _preview_error(q, e)))
         if self.headers.get("X-Meshpool-Token") != TOKEN:
             return self._send(403, {"error": "forbidden"})
+        if u.path == "/api/preview/site":             # has a file of the web page in the preview changed on disk?
+            from meshpool_harness.ui import preview_site as PSITE
+            try:
+                q = parse_qs(u.query)
+                return self._send(200, PSITE.changed(q.get("id", [""])[0], q.get("page", [""])[0]))
+            except (ValueError, OSError) as e:
+                return self._send(400, {"error": str(e)})
         if u.path == "/api/deck-info":                # the deck viewer: slide signatures, other ways to show, sources
             q = parse_qs(u.query)
             from meshpool_harness.ui import deck_info as DI
@@ -1398,6 +1412,13 @@ class Handler(BaseHTTPRequestHandler):
             while len(PREVIEW_FRAMES) > PREVIEW_FRAME_MAX:
                 PREVIEW_FRAMES.pop(next(iter(PREVIEW_FRAMES)), None)
             return self._send(200, {"url": f"/preview-frame/{fid}"})
+        if u.path == "/api/preview/site":            # a page from a file: its folder is served to the frame (preview_site.py)
+            from meshpool_harness.ui import preview_site as PSITE
+            try:
+                b = self._json()
+                return self._send(200, PSITE.open_site(str(b.get("root") or ""), str(b.get("path") or "")))
+            except (ValueError, OSError) as e:
+                return self._send(400, {"error": str(e) or "Could not preview this file."})
         if u.path.startswith("/api/company"):        # Settings > Company, the company look for decks
             return self._company(u)
         if u.path.startswith(EXTRA_PREFIXES):        # 0.0.10: memory page, insights, summaries, receipts

@@ -1913,5 +1913,7 @@
  "chk.bad_file": "the file may not open cleanly",
  "chk.on_slides": "on slides",
  "chk.on_slide": "on slide",
- "file.n_hidden": ", and {n} hidden"
+ "file.n_hidden": ", and {n} hidden",
+  "preview.site_missing": "meshpool cannot show this file here. Check that it is in the same folder as the page you opened.",
+  "preview.site_kept": "This website did not get these files, because they may hold a password or a key: {names}"
 }
