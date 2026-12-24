@@ -2,7 +2,7 @@
 (SpreadsheetBench sb-39515, f133d912: 3 of 6 reps wrote YEAR(TODAY())-1 for "the previous year (2022)" and failed)."""
 import openpyxl
 
-from meshpool_harness import capabilities as CAP
+from meshpool_harness import chat_text as CHAT
 from meshpool_harness.agent import core as C
 
 ASK = ("The current formula only extracts the value for the current year (2023), but I need it to extract the value "
@@ -49,5 +49,5 @@ def test_each_sheet_with_a_volatile_formula_is_named(tmp_path):
 
 
 def test_the_notes_say_to_keep_named_years_literal():
-    assert "TODAY()" in CAP.EDIT_NOTE_DIRECT and "literal" in CAP.EDIT_NOTE_DIRECT
-    assert "TODAY()" in C.OFFICE_DIRECT_RULE
+    note = CHAT.file_note(["edit"])
+    assert "TODAY()" in note and "stays as written" in note

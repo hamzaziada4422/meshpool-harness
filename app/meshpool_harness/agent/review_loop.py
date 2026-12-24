@@ -644,7 +644,7 @@ class ReviewLoopMixin:
                 left = max(0, cap - n)
                 out = (str(out) + f"\n[meshpool] Check budget: {short} has run {n} time{'s' if n != 1 else ''} this "
                        f"reply; {left} more run{'s' if left != 1 else ''} now, and one more after each rebuild that "
-                       "changes the file. Report its last result as it is in your answer.")
+                       "changes the file. In your answer, say what it still finds, never that all is fine when it is not.")
         except Exception as e:  # noqa: BLE001 - the tool's own reply stands
             swallowed(e, "agent.review_loop._check_ran")
         return out
@@ -658,28 +658,6 @@ class ReviewLoopMixin:
         if old and old.get("path") and _sig(old["path"]) == old.get("sig"):
             return old
         return None
-
-    def _announce_check_budget(self, g: dict) -> None:
-        """At the start of a deliverable turn on the office route: the check budget, before the first check, not only
-        when it is spent (the Edita run learned it at the end and reported its own Checks sheet instead)."""
-        try:
-            cap = self._look_cap()
-            if not cap or not self._office_direct() or not self.messages or not (
-                    self._asks_styled_file() or self._valuation_chat()):
-                return
-            note = (f"\n\n​[meshpool] Check budget for this reply: check_workbook, check_deck and check_document "
-                    f"each run up to {cap} times on one file, and once more after each rebuild that changes it. In your "
-                    "answer, report the last check result as it is (for example \"4 of 12 checks fail: ...\"); a "
-                    "Checks sheet you wrote yourself does not replace it.")
-            last = self.messages[-1]
-            if last.get("role") != "user":
-                return
-            if isinstance(last.get("content"), str):
-                last["content"] += note
-            elif isinstance(last.get("content"), list):
-                last["content"] = last["content"] + [{"type": "text", "text": note.strip()}]
-        except Exception as e:  # noqa: BLE001 - a note never blocks a turn
-            swallowed(e, "agent.review_loop._announce_check_budget")
 
     # ---- the loop breaker ------------------------------------------------------------------------------------------------
     def _deliverables_changed(self, g: dict) -> list:

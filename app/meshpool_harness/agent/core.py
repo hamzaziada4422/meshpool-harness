@@ -78,6 +78,7 @@ WRITES_FILES = {"office_task", "make_image"}
 # and never ask here (_permit): the panel asks before a delete or code, keeps every change in its list with Undo, and
 # refuses to overwrite cells unasked. They still count as changes (held for a steer, saved before they run).
 from meshpool_harness.agent.office_live import ALL as _OL_ALL, READS as _OL_READS  # noqa: E402
+from meshpool_harness import chat_text as CHAT  # noqa: E402
 READ_ONLY |= _OL_READS
 # MCP tools that change nothing: the only ones plan mode runs (SAFE_MCP, which skips the approval prompt, also has
 # tools that save or schedule things).
@@ -114,8 +115,8 @@ SCRATCH_RULE = ("\n\nPut scratch files (check scripts, check pictures and crops,
 
 def _lean_work_on() -> bool:
     """Work chats run as lean core too (on by default since work1: 45/54 at 0.61x Codex's cost per solved task, against
-    43/54 at 1.08x for the full Cowork lane; MH_LEAN_WORK=0 restores the full lane; docs/design/lean-core.md), with the
-    Work section of prompt-work.md and the office and web tools in LEAN_WORK_TOOLS."""
+    43/54 at 1.08x for the full Cowork lane; MH_LEAN_WORK=0 restores the full lane; docs/design/lean-core.md), with
+    their own instructions (chat_text.py) and the office and web tools in LEAN_WORK_TOOLS."""
     return os.environ.get("MH_LEAN_WORK", "1") != "0"
 
 
@@ -153,24 +154,6 @@ def _system_office_held(agent, name: str, args) -> str:
             return held
     return ""
 
-
-# SpreadsheetBench, frozen round on 1c0b6df5: all three losses had a last check that showed the defect (the same
-# SUMPRODUCT total for two criteria, a totals row the delete rule matched left in, its own failed assertion), and the
-# agent explained the check away; Codex applied the rule to every matching row.
-OFFICE_DIRECT_RULE = ("- For an office-file job (edit or derive from an existing .docx, .xlsx or .pptx: sort, filter, "
-                      "fill, add a column, a chart or a slide, convert, extract; or a small new file), write it "
-                      "yourself in one Python script with python-docx, openpyxl or python-pptx, keeping the source's "
-                      "sheets, layout and styles unless asked otherwise; save it, then reopen the file to check what "
-                      "the request asks for (a formula change is checked by reading the formula text, not by recalculating; "
-                      "a year, date or label the request names stays a literal value in the formula, never TODAY(), "
-                      "NOW() or YEAR(TODAY()); "
-                      "recalculate through LibreOffice only when the request asks for computed values: "
-                      "recalc_and_read when listed, else `soffice --convert-to xlsx --outdir <folder> <file>`, the "
-                      "`soffice` on PATH, never a LibreOffice by its full path). When that check disagrees with the request (a failed "
-                      "assertion, the same result for different inputs, a row the rule matches still there), the file "
-                      "is wrong: fix the file, not the check, and apply the user's rule to every row it matches. "
-                      "office_task is listed only when a request asks for a new deck, "
-                      "report or financial model; use it then for that deliverable.")
 
 LEAN_WORK_TOOLS = ["office_task", "web_research", "fetch_url", "make_image"]   # a lean Work chat's tools beyond Codex's three
 # MH_OFFICE_DIRECT=1: the tools that run an office engine's own model loop (office_task, and the office server's
@@ -253,21 +236,11 @@ def _made_summary(path: str) -> str:
     return f"Made {p.name}{extra}."
 
 
-def _codex_prompt(lean: bool = False, work: bool = False) -> str:
-    """Codex's base instructions (app/defaults/engines/codex/prompt.md, Apache-2.0, see its NOTICE comment, which is
-    for readers of the file and is not sent to the model). lean: the short codex-tuned prompt (prompt-core.md).
-    work: plus the Work section (prompt-work.md: data answers, office files, web lookups)."""
-    text = _codex_base(lean)
-    if work:
-        try:
-            add = (C.APP / "defaults" / "engines" / "codex" / "prompt-work.md").read_text(encoding="utf-8")
-            add = re.sub(r"\A\s*<!--.*?-->\s*", "", add, count=1, flags=re.S).rstrip()
-            if _office_direct_on():
-                add = re.sub(r"^- To make a \.docx.*$", lambda _m: OFFICE_DIRECT_RULE, add, count=1, flags=re.M)
-            text += "\n\n" + add
-        except OSError:
-            pass
-    return text
+def _codex_prompt(lean: bool = False) -> str:
+    """Codex's base instructions for Code chats (app/defaults/engines/codex/prompt.md, Apache-2.0, see its NOTICE
+    comment, which is for readers of the file and is not sent to the model). lean: the short codex-tuned prompt
+    (prompt-core.md). Chats of the Chat tab have their own text (chat_text.py)."""
+    return _codex_base(lean)
 
 
 def _licensed_data() -> str:
@@ -4334,6 +4307,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001
             return False
 
+    def chat_text(self) -> bool:
+        """This chat runs on meshpool's instructions for the Chat tab (chat_text.py), whatever tools its job gets."""
+        return self.profile == "work" and self._style()
+
     def _text_visible(self, text: str) -> bool:
         """Is this file's text still in the conversation? Compaction and observation trimming drop old tool output, so
         a "you already have it" pointer must only answer a re-read while the text is really there. Checked on the
@@ -4432,11 +4409,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         return self.profile == "work" and _office_direct_on() and self._codex()
 
     def office_c171_for(self, asked: str) -> bool:
-        """MH_WORK_OFFICE_STYLE=c171: whether this message's office job runs on Codex CLI 0.171's request (its prompt and
-        its one command tool, the way Codex itself edits a workbook, document or deck with openpyxl, python-docx or
+        """MH_WORK_OFFICE_STYLE=c171: whether this message's office job gets Codex CLI 0.171's tools (one
+        command tool and its environment block; the instructions are the Chat tab's, chat_text.py), the way Codex itself edits a workbook, document or deck with openpyxl, python-docx or
         python-pptx). A message about an office file (or an earlier one in the chat) does; a new deck, report or model
-        (the engines) and Word tracked changes or comments (edit_office_file) keep the Work route. The session asks
-        before it builds the message, so the office notes stay off a Codex request (ui.agent_api)."""
+        (the engines) and Word tracked changes or comments (edit_office_file) keep the Work route."""
         try:
             if not (self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171"):
                 return False
@@ -4552,7 +4528,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         bash = find_bash()
         if self._style():
             c171 = self._c171()
-            text = _c171_prompt() if c171 else _codex_prompt(lean=self._lean(), work=self.profile == "work")
+            text = CHAT.instructions() if self.chat_text() else _c171_prompt() if c171 else _codex_prompt(lean=self._lean())
             for name in PROJECT_FILES:
                 pf = self.root / name
                 if pf.is_file():
@@ -4560,7 +4536,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     text = (text.rstrip("\n") if c171 else text) + \
                         f"\n\n# {name} instructions for {self.root}\n\n<INSTRUCTIONS>\n{body}\n</INSTRUCTIONS>"
                     break
-            return text                        # Codex's own text, unchanged: the data rule rides on the first message
+            return text                        # Code: Codex's own text, unchanged, the data rule rides on the first message
         if os.name == "nt":
             shell = (("Git Bash (Windows tools: powershell -NoProfile -Command \"...\")") if bash else
                      "PowerShell (no bash on this computer: write PowerShell commands; cmd /c \"...\" also works)")
@@ -5508,10 +5484,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     self.office_on = True
         if self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171":
             want = self.office_c171_for(asked)
-            if want != bool(self.office_c171):
-                self.office_c171 = want
-                if self.messages and self.messages[0].get("role") == "system":
-                    self.messages[0] = {"role": "system", "content": self.system_prompt()}
+            self.office_c171 = want                      # another tool list, the same instructions
+        if self.chat_text() and self.messages and str(self.messages[0].get("content") or "").startswith("You are a coding agent"):
+            self.messages[0] = {"role": "system", "content": self.system_prompt()}   # a chat from before 0.0.53
         if not self.title:
             # the first line (with the next one when it is only "Hi!"), never cut inside a word: a path cut at 80
             # characters made the title name a different folder
@@ -5563,9 +5538,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             body += "\n\n" + fig_note
         try:                                               # a file asked for in a chat with no folder of its own
             from meshpool_harness import nofolder as NF
-            nf_note = NF.note(self.root, asked)
-            if not any(m.get("role") == "user" for m in self.messages):   # once, on the chat's first message
-                nf_note = "\n\n".join(x for x in (NF.own_note(self.root), nf_note) if x)
+            first = not any(m.get("role") == "user" for m in self.messages)   # once, on the chat's first message
+            if self.chat_text():
+                nf_note = CHAT.folder_note(self.root) if first else ""
+            else:
+                nf_note = "\n\n".join(x for x in (NF.own_note(self.root) if first else "", NF.note(self.root, asked)) if x)
         except Exception:  # noqa: BLE001
             nf_note = ""
         if nf_note:
@@ -5766,7 +5743,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 try:                                 # the files, git state and source up front (agent/preload.py)
                     from meshpool_harness.agent import preload as _PL
                     first = self.messages[-1].get("content")
-                    pre = _PL.build(self.root, first if isinstance(first, str) else "",
+                    pre = _PL.build(self.root, first if isinstance(first, str) else "", code=not self.chat_text(),
                                     seen=lambda fp, t: self.ws.remember_text(fp, t, "the <workspace> block at the start"))
                 except Exception:  # noqa: BLE001 - a preload problem never blocks the task
                     pre = ""
@@ -5815,7 +5792,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             snap = _env_snapshot(self.root)
             if snap and isinstance(self.messages[-1].get("content"), str):
                 self.messages[-1]["content"] += "\n\n<environment_snapshot>\n" + snap + "\n</environment_snapshot>"
-        self._announce_check_budget(g)              # the check budget up front (EDITA_RUN_PLAN 2.4, agent/review_loop.py)
         try:
             cap = self._turn_cap
             for step in (range(cap) if cap else itertools.count()):

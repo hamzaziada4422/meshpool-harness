@@ -84,8 +84,8 @@ def test_capabilities_and_the_note_say_a_slide_is_a_pptx():
     assert CAP.needs("Make an exhibit showing market share by competitor") == ["presentation"]
     assert CAP.needs("Write a one-page summary of the market for the board") == ["document"]
     assert CAP.needs("Draft Exhibit B to the agreement") == []
-    for direct in (False, True):
-        note = CAP.note(["presentation"], direct=direct)
+    from meshpool_harness import chat_text as CHAT
+    for note in (CAP.note(["presentation"]), CHAT.file_note(["presentation"])):
         assert "never a picture drawn with code" in note and "convert_document" in note
         assert "—" not in note
     assert "never a picture" not in CAP.note(["spreadsheet"])

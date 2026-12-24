@@ -1,5 +1,5 @@
-"""MH_WORK_OFFICE_STYLE=c171 (the default; =lean keeps the lean Work route): a Work chat's office edit, or a file the user names, sends the request Codex CLI 0.171
-sends (its prompt, its one command tool), with none of Meshpool's office notes, checks or caps. A new deck, report or
+"""MH_WORK_OFFICE_STYLE=c171 (the default; =lean keeps the lean Work route): a Work chat's office edit, or a file the user names, gets Codex CLI
+0.171's tools (one command tool, its environment block) with the Chat tab's instructions and none of the office checks or caps. A new deck, report or
 model and Word tracked changes keep the Work route. No network and no model calls (the transport is scripted)."""
 import json
 import sys
@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest  # noqa: E402
 
+from meshpool_harness import chat_text as CHAT  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
 from meshpool_harness.hrouter import profiles as PR  # noqa: E402
@@ -53,7 +54,7 @@ def test_an_office_edit_sends_codex_171s_request(tmp_path):
     body = _turn(a, "Sort data.xlsx by date and save it as out.xlsx")
     assert [t["function"]["name"] for t in body["tools"]][0] == "exec_command"
     assert not any(t["function"]["name"].startswith("mcp__meshpool_office__") for t in body["tools"])
-    assert body["messages"][0]["content"] == core._c171_prompt()                    # Codex's own instructions
+    assert body["messages"][0]["content"] == CHAT.instructions()       # Codex's tools, the Chat tab's instructions (Q1)
     assert "<environment_context>" in body["messages"][1]["content"]
     assert a._c171() and not a._office_direct() and not a._lean()                # no office notes, checks or caps
 
@@ -62,7 +63,7 @@ def test_a_data_question_keeps_the_lean_work_route(tmp_path):
     a = _work(tmp_path)
     assert not a.office_c171_for("What is the total amount in orders.csv?")
     body = _turn(a, "What is the total amount in orders.csv?")
-    assert body["messages"][0]["content"] != core._c171_prompt() and not a._c171()
+    assert body["messages"][0]["content"] == CHAT.instructions() and not a._c171()
 
 
 def test_a_new_deck_or_tracked_changes_keep_the_work_route(tmp_path):
@@ -83,23 +84,24 @@ def test_on_by_default_and_lean_turns_it_off(tmp_path, monkeypatch):
     assert not a._c171() and a._office_direct()
 
 
-def test_switching_routes_rewrites_the_system_prompt(tmp_path):
+def test_switching_routes_keeps_the_instructions(tmp_path):
+    """The start of every request stays the same through the chat, so a provider can reuse it."""
     a = _work(tmp_path)
-    lean = a.messages[0]["content"]
+    text = a.messages[0]["content"]
     _turn(a, "Sort data.xlsx by date")
-    assert a.messages[0]["content"] == core._c171_prompt() != lean
+    assert a.office_c171 and a.messages[0]["content"] == text
     _turn(a, "Now make a 10-slide pitch deck for investors from it")     # the engines: the Work route again
-    assert not a.office_c171 and a.messages[0]["content"] != core._c171_prompt()
+    assert not a.office_c171 and a.messages[0]["content"] == text
 
 
-def test_the_session_adds_no_office_notes_to_a_codex_request():
+def test_the_session_knows_which_agent_has_its_own_instructions():
     from meshpool_harness.ui.agent_api import Session
-    agent = SimpleNamespace(office_c171_for=lambda t: "xlsx" in t)
-    s = SimpleNamespace(harness={"type": "meshpool"}, agent=agent)
-    assert Session._codex_office(s, "Sort data.xlsx") is True
-    assert Session._codex_office(s, "Summarise notes.txt") is False
+    s = SimpleNamespace(harness={"type": "meshpool"}, agent=SimpleNamespace(chat_text=lambda: True))
+    assert Session._chat_text(s) is True
     s.harness = {"type": "pi"}
-    assert Session._codex_office(s, "Sort data.xlsx") is False
+    assert Session._chat_text(s) is False
+    s.harness, s.agent = {"type": "meshpool"}, SimpleNamespace()
+    assert Session._chat_text(s) is False
 
 
 def test_an_office_panel_chat_keeps_the_work_route_and_ask_user(tmp_path):
@@ -113,7 +115,7 @@ def test_an_office_panel_chat_keeps_the_work_route_and_ask_user(tmp_path):
              "Selected range Sheet1!A1:B2:\n<selection>\nName\tQty\napple\t3\n</selection>\nSort this by Qty")
     assert not a.office_c171_for(first)
     body = _turn(a, first)
-    assert body["messages"][0]["content"] != core._c171_prompt() and not a._c171()
+    assert body["messages"][0]["content"] == CHAT.instructions() and not a._c171()
     assert not a.office_c171_for("Now make it an xlsx table")           # a later message in the same panel chat
     names = [t["function"]["name"] for t in body["tools"]]
     assert names.count("ask_user") == 1                                 # the panel shows its questions

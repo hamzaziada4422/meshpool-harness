@@ -1967,30 +1967,10 @@ class Session:
         except Exception:  # noqa: BLE001 - a note never blocks a message
             return ""
 
-    def _codex_office(self, text: str) -> bool:
-        """This message's office job runs on Codex 0.171's request (core.Agent.office_c171_for)."""
-        try:
-            f = getattr(self.agent, "office_c171_for", None)
-            return bool(f and self.harness.get("type") not in ("acp", "pi") and f(text))
-        except Exception:  # noqa: BLE001
-            return False
-
-    def _office_direct(self, text: str = "") -> bool:
-        """The agent writes office files itself (core.Agent._office_direct: a lean Work chat, MH_OFFICE_DIRECT on), so
-        the notes name the libraries, not engine tools. Not once the engines are offered: a message asking for a new
-        deck, report or model (office_intent.engines_wanted, the same test Agent.send makes for this message after
-        these notes are built), or an earlier one did, or the chat has a deck. MH_OFFICE_DIRECT_NOTE=0 keeps the engine
-        notes."""
-        if os.environ.get("MH_OFFICE_DIRECT_NOTE", "1") == "0" or self.harness.get("type") in ("acp", "pi"):
-            return False
-        try:
-            if not self.agent._office_direct() or getattr(self.agent, "office_engines", False):
-                return False
-            from meshpool_harness.office_intent import engines_wanted
-            deck = getattr(self.agent, "deck_in_chat", lambda: "")()
-            return not (deck or (text and engines_wanted(text)))
-        except Exception:  # noqa: BLE001
-            return False
+    def _chat_text(self) -> bool:
+        """The agent runs on meshpool's Chat instructions (chat_text.py): its messages carry only what is about them."""
+        f = getattr(self.agent, "chat_text", None)
+        return bool(f and self.harness.get("type") not in ("acp", "pi") and f())
 
     def _body(self, text: str, images: list | None) -> str:
         body = text
@@ -3035,18 +3015,21 @@ class Session:
                 from meshpool_harness.ui import bundle_api as BA
                 body += BA.note(self, text)             # "zip these": hidden, the app makes the zip
                 body += self._deck_followup(text)       # the chat's deck as it is now, and its tools
-                codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
+                own_text = self._chat_text()
                 from meshpool_harness import dcf_agent as DCFA
                 asked_for = self._ask_behind(text)      # "resume" keeps the request's own notes
                 agent_own = self.harness.get("id") == DCFA.agent() and DCFA.wants(asked_for, caps or [])
-                if caps and not codex_office and not agent_own:   # a file the agent can make: say so, with the tools
+                if caps and own_text:                   # a file is asked for: what is special about this kind
+                    from meshpool_harness import chat_text as CHAT
+                    body += CHAT.file_note(caps, asked_for)
+                elif caps and not agent_own:            # a file the agent can make: say so, with the tools
                     from meshpool_harness import capabilities as CAP
-                    body += CAP.note(caps, self.harness, direct=self._office_direct(text), asked=text)
+                    body += CAP.note(caps, self.harness, asked=text)
                 if agent_own:                           # hidden: the DCF, deck, Word or Excel checklist for Hermes
                     body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
-                if caps:                                # every agent, every office turn: the owner's working rules
+                if caps and not own_text:               # every other agent, every office turn: the owner's working rules
                     from meshpool_harness import capabilities as CAP
-                    body += CAP.work_rules(own_tools=not codex_office)
+                    body += CAP.work_rules(chat=self._goal_mode() != "code")   # an imported Code chat has no code_mode mark
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work
@@ -3094,19 +3077,16 @@ class Session:
                         if outside:
                             tools = "deferred" if self.harness.get("type") == "pi" else (
                                 "all" if not self.harness.get("lean") else "none")
-                        elif codex_office:             # Codex's request has one command tool: name no Meshpool tool
-                            tools = "none"             # (pdf_report: told to check with view_output, it searched the
-                                                       # disk for it and re-rendered the PDF, 42 calls vs Codex's 10)
+                        elif own_text:                 # a tool named that is not there gets searched for on the disk
+                            tools = "chat"             # (pdf_report: view_output, 42 calls against Codex's 10)
                         body += "\n\n\u200b" + AS.context_block(
                             text, self.workdir, pid, chat_id=self.id, incognito=self.incognito, exclude=ex,
                             lookup=not m0.get("project_unbound"), rules=outside, tools=tools,
                             chat=m0.get("code_mode") is not True,     # Chat mode: plain outcomes, not code
-                            data_rule=outside or bool(getattr(self.agent, "_style", lambda: False)()),
+                            data_rule=outside or not own_text and bool(getattr(self.agent, "_style", lambda: False)()),
                             # Pi: the office rules ride on the message that asks for a file (capabilities.note),
                             # not on every chat's first message
-                            office=False if codex_office else ("direct" if self._office_direct(text) else True) if (
-                                tools != "none" and tools != "deferred") or (
-                                bool(getattr(self.agent, "office_on", False)) and not caps) else False)
+                            office=tools == "all" or (bool(getattr(self.agent, "office_on", False)) and not caps))
 
                         def spend_ctx(pid=pid, ex=ex):
                             self.ctx_pending = False

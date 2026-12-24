@@ -229,7 +229,6 @@
   "MH_OFFICE": "0: the local HTTPS listener for the Excel, PowerPoint and Word panel is not started.",
   "MH_OFFICE_C171_CHECKS": "1 keeps meshpool's office notes, checks and caps while an office job runs on the Codex 0.171 request.",
   "MH_OFFICE_DIRECT_CONVERT": "0: a request for a PDF of one office file goes to the outside agent instead of meshpool's own converter.",
-  "MH_OFFICE_DIRECT_NOTE": "0 keeps the office engine notes when the agent writes office files itself.",
   "MH_OFFICE_FINISH_GATE": "0: no office finish gate. Default: at turn end every deck, workbook and document written in the turn is checked with meshpool's validators; failures go back to the agent for up to two rounds (office_finish.py).",
   "MH_OFFICE_GATE_RENDER": "0: the office finish gate checks deck structure only, without rendering the deck.",
   "MH_OFFICE_LIVE": "0 turns off live editing in the Office panel: no document tools, and answers go back to Insert buttons.",
