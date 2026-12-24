@@ -97,3 +97,12 @@ def test_the_reply_of_every_chat_in_the_folder_counts():
     assert tidy.last_reply(A(user, call, {"role": "assistant", "content": "Here is a.zip"})) == "Here is a.zip"
     assert tidy.last_reply(A({"role": "assistant", "content": "old"}, user, call)) == ""
     assert tidy.last_reply(object()) is None
+
+
+def test_the_page_draws_a_card_for_what_the_reply_names():
+    rows = [{"name": n} for n in ("Deck.pptx", "speaker-notes.txt", "facts.json")]
+    DL.mark_named(rows, "I made Deck.pptx and speaker-notes.txt.")
+    assert [r["name"] for r in rows if r.get("named")] == ["Deck.pptx", "speaker-notes.txt"]
+    only = [{"name": "schema.json"}]
+    DL.mark_named(only, "Done.")
+    assert only[0].get("named")

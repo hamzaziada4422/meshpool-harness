@@ -203,7 +203,8 @@ def verified(raw_paths, root, since: float = 0.0, also=()) -> tuple[list[dict], 
             inside = True
         except ValueError:
             rel, inside = str(rp), False
-        good.append({"path": rel, "abs": str(rp), "name": rp.name, "size": r["size"], "inside": inside})
+        good.append({"path": rel, "abs": str(rp), "name": rp.name, "size": r["size"], "inside": inside,
+                     **({"named": True} if raw in also else {})})
     return good, bad
 
 
@@ -267,6 +268,21 @@ SNAP_CAP = 6000
 def _shown_kind(name: str) -> bool:
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     return ext in DELIVERABLE or ext in NAMED_ONLY or name.lower() in _NO_EXT
+
+
+_ALWAYS_A_CARD = (".pptx", ".docx", ".xlsx", ".xlsm", ".pdf", ".csv", ".tsv", ".md", ".html", ".htm", ".svg", ".png", ".jpg", ".jpeg", ".gif",
+                  ".webp", ".zip", ".odt", ".ods", ".odp", ".rtf")
+
+
+def mark_named(rows: list[dict], reply: str) -> None:
+    """named: True on the rows the page draws a card for though their kind has none by itself (preview.js PV_CARD_RX): the
+    notes in notes.txt, an audio file, a schema.json, when the reply speaks of them or they are all there is."""
+    low = reply.lower()
+    said = [r for r in rows if str(r["name"]).lower() in low]
+    if not said and not any(str(r["name"]).lower().endswith(_ALWAYS_A_CARD) for r in rows) and len(rows) <= 10:
+        said = rows
+    for r in said:
+        r["named"] = True
 
 
 def also_named(before: dict | None, root, reply: str) -> list[str]:

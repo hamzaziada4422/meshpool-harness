@@ -200,6 +200,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .buildplan{display:flex;gap:8px;margin:4px 0 16px}
 .flink{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--pool-text);border-radius:var(--r-s);padding:0 8px;font:inherit;font-size:.95em;cursor:pointer;vertical-align:baseline}
 .flink:hover{text-decoration:underline}
+.msg-ai code:has(>.flink){background:none;padding:0;font:inherit}.msg-ai .flink{align-items:baseline;padding:0}.msg-ai .flink svg{align-self:center}
 .flink svg{width:16px;height:16px}
 .jumpdown{position:absolute;right:24px;bottom:12px;z-index:5;border:1px solid var(--line);background:var(--raise);color:var(--ink-2);border-radius:var(--r-m);padding:4px 12px;font-size:var(--fs-s);box-shadow:var(--shadow);cursor:pointer}
 .jumpdown[hidden]{display:none}

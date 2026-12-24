@@ -13,6 +13,21 @@ const PV_GROUPS = [
   [/^(md|markdown)$/, "Markdown", "editor"],
   [/^(png|jpe?g|gif|webp|svg|bmp)$/, "image", null],
 ];
+// what a file of another kind is called on its card; not a preview of its own
+const PV_WORDS = [
+  [/^(ics)$/, "invite"],
+  [/^(vcf)$/, "contact"],
+  [/^(eml|msg)$/, "email"],
+  [/^(srt|vtt)$/, "subtitles"],
+  [/^(py|js|ts|tsx|jsx|sh|ps1|bat|sql|r|bas|vba)$/, "script"],
+  [/^(ipynb)$/, "notebook"],
+  [/^(txt|log|tex|bib)$/, "text"],
+  [/^(json|xml|ya?ml|toml|ini|parquet|geojson|kml)$/, "data"],
+  [/^(zip|gz|tgz|tar|7z|rar)$/, "archive"],
+  [/^(mp3|wav|m4a|ogg|aac|flac)$/, "audio"],
+  [/^(mp4|mov|webm|avi|mkv)$/, "video"],
+  [/^(stl|obj|dxf|step|3mf)$/, "model3d"],
+];
 const pvExt = p => (String(p).match(/\.([^./\\]+)$/) || [, ""])[1].toLowerCase();
 // The Office app a made file belongs to: its badge on the card, "Open in Excel" (PowerPoint, Word) under it, and one line
 // saying meshpool works inside that app too. The badges are drawn here (a coloured tile and its letter), not Microsoft's artwork.
@@ -70,7 +85,7 @@ function pvShortName(nm, max = 40) {
 }
 function pvType(path) {
   const ext = pvExt(path), g = PV_GROUPS.find(x => x[0].test(ext));
-  const k = g?.[1], label = !g ? (ext ? ext.toUpperCase() : T("preview.type_file")) : k === "image" ? T("preview.image") : /^[a-z]/.test(k) ? T("preview.type_" + k) : k;
+  const k = g?.[1], w = PV_WORDS.find(x => x[0].test(ext)), label = !g ? (w ? T("preview.type_" + w[1]) : ext ? ext.toUpperCase() : T("preview.type_file")) : k === "image" ? T("preview.image") : /^[a-z]/.test(k) ? T("preview.type_" + k) : k;
   return {label, ext};
 }
 // chat=: the chat on screen, for a file dropped into it (runs/_uploads/chat-<id>), which only that chat may open; an <img>
@@ -656,10 +671,10 @@ function pvTurnCards(cur, foot, turn) {
     if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);   // a full path inside the chat's folder is a file of this chat
     if (typeof deckHasResult010 === "function" && deckHasResult010(foot, p.split("/").pop())) return;     // a deck with its own result card: one card
     if (bdTheirs(cur, foot, p)) return;
-    if (p && PV_CARD_RX.test(p) && !pvBuildFile(p) && !pvScratch(cur, p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
+    if (p && (PV_CARD_RX.test(p) || foot._nm?.has(p)) && !pvBuildFile(p) && !pvScratch(cur, p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
   // Drawn again later (a note, a picture that failed) the row keeps its own reply's files: the first reply showed the zip of the second.
   foot._ct ??= cur.turn; const now = foot._ct === cur.turn;
-  if (now) foot._tp = cur.tpaths || [];
+  if (now) { foot._tp = cur.tpaths || []; foot._nm = cur.named || null; }      // _nm: a calendar invite, a script the reply names
   foot._tp.forEach(add);
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
   for (const c of t?.changed || []) if (c.status !== "deleted") add(c.path);
