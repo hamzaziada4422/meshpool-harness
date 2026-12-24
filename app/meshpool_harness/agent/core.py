@@ -4245,7 +4245,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     capability_on = False  # a message or a goal check needs a missing capability: get_capability and save_tool join
     cap_pending = ""       # a get_capability card the user has not answered (the goal loop pauses on it)
     office_engines = False  # MH_OFFICE_DIRECT=1: a message asked for a new deck, report or model (engine tools shown)
-    deck_followup = ""      # phase 2: the chat's built deck when this message asks to change it (revise_slides)
+    deck_followup = ""      # phase 2: the chat's built deck when this message's words ask to change it (_slide_by_hand)
     office_c171 = False  # MH_WORK_OFFICE_STYLE=c171: this Work chat's office job sends Codex 0.171's request
     office_revisions = False  # MH_OFFICE_DIRECT=1: a message asked for tracked changes or comments (edit_office_file shown)
     chat_mode = False      # the web UI's Chat mode (not the Code tab): read_document is offered for office files
@@ -4451,8 +4451,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             own = str(asked or "").split(CAP.SEP)[0]
             if statements_job(own):
                 return False                         # fetch_financials and read_financials read the statements
-            if self.office_engines or engines_wanted(own) or wants_revisions(own) or self.deck_followup_for(own):
-                return False                         # a built deck's follow-up goes through revise_slides (phase 2)
+            if self.office_engines or engines_wanted(own) or wants_revisions(own) or self.deck_in_chat():
+                return False                         # a chat with a built deck keeps the tools that work on it
             if self._office_panel_chat(own):
                 return False
             # A PDF is read, not edited in place: a question about one (an attached contract) on Codex's one-tool request
@@ -4470,13 +4470,23 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001
             return False
 
+    def deck_in_chat(self) -> str:
+        """The deck this chat's slides engine built, while its file is there, else "". The session names it (chat_deck,
+        from its job folders); without one, the last deck an engine call in this chat reported. Not in a chat about a
+        document open in Office (office_live), which works in that document."""
+        try:
+            deck = str(getattr(self, "chat_deck", "") or "")
+            deck = deck if deck and Path(deck).is_file() else self._deck_from_messages()
+            return deck if deck and not self._office_live_host() else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
     def deck_followup_for(self, asked: str) -> str:
-        """The deck this chat's slides engine built when the message asks to change it ("fix the funnel", "no gray
-        text", "the numbers don't add up"), else "". The session names the chat's deck (chat_deck, from its job
-        folders); without one, the last deck an engine call in this chat reported."""
+        """That deck when the message's words ask to change it ("fix the funnel", "no gray text"), else "". Only the
+        slide guard reads it (_slide_by_hand): the model hears of the deck and gets its tools with every message."""
         try:
             from meshpool_harness.office_intent import deck_followup
-            deck = getattr(self, "chat_deck", "") or self._deck_from_messages()
+            deck = self.deck_in_chat()
             return deck if deck and deck_followup(asked, deck) else ""
         except Exception:  # noqa: BLE001
             return ""
@@ -5490,10 +5500,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     MI.in_chat(self.messages)
         except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
-        self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: revise_slides (phase 2)
+        self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: the slide guard (phase 2)
+        deck = self.deck_in_chat()                           # a chat with a deck: its tools, whatever the words are
+        if deck:
+            self.office_on = True
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
             from meshpool_harness.office_intent import adds_slides, engines_wanted, wants_revisions
-            if engines_wanted(asked) or self.deck_followup or adds_slides(asked):  # a new deck, report or model: the engines join, and stay
+            if engines_wanted(asked) or deck or adds_slides(asked):  # a new deck, report or model: the engines join, and stay
                 self.office_engines = self.office_on = True
             else:                                            # Word tracked changes or comments: edit_office_file joins
                 self.office_revisions = wants_revisions(asked)   # for this message only
@@ -5539,9 +5552,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if getattr(self, "unfinished", False):
             self.unfinished = False
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
-        if self.deck_followup and "revise_slides" not in body:
-            from meshpool_harness.office_intent import deck_note
-            body += deck_note(self.deck_followup, self.root)   # phase 2: the engine rebuilds the slide, no hand edits
+        if deck:
+            from meshpool_harness import deck_state as DS
+            body += DS.note(deck, self.root, asked)  # the deck as it is now; the model chooses the tool
         lean = self._lean() or self._bare_codex()
         if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_KEEP_NOTE", "1") != "0" \
                 and _KEEP.search(text):

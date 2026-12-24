@@ -1950,20 +1950,20 @@ class Session:
         self.agent.reply(str(question_id or ""), answers)
 
     def _deck_followup(self, text: str) -> str:
-        """A message that asks to change the deck the slides engine built in this chat: every agent gets the office
-        tools for it (revise_slides) and, an outside agent (Codex, Pi, Hermes), the note that says to use it. Meshpool's
-        own agents add the note themselves (core.Agent.send). Returns the note for an outside agent, else ""."""
+        """A chat with a deck the slides engine built: every agent gets, with every message, the deck's state and the
+        office tools for it, and chooses the tool (deck_state.note). Meshpool's own agents add the note themselves
+        (core.Agent.send). Returns the note for an outside agent (Codex, Pi, Hermes), else ""."""
         try:
             from meshpool_harness.agent import office_jobs as OJ
-            from meshpool_harness.office_intent import deck_followup, deck_note
             deck = OJ.chat_deck(self.id)
             if self.harness.get("type") not in ("acp", "pi"):
                 self.agent.chat_deck = deck            # core reads it for its route and its note
                 return ""
-            if not deck_followup(text, deck):
+            if not deck:
                 return ""
-            self._office_ready(edit_only=True)         # revise_slides is one of the edit tools
-            return deck_note(deck, self.workdir)
+            self._office_ready()                       # every one of them, as in the turn that built the deck
+            from meshpool_harness import deck_state as DS
+            return DS.note(deck, self.workdir, text)
         except Exception:  # noqa: BLE001 - a note never blocks a message
             return ""
 
@@ -1979,14 +1979,16 @@ class Session:
         """The agent writes office files itself (core.Agent._office_direct: a lean Work chat, MH_OFFICE_DIRECT on), so
         the notes name the libraries, not engine tools. Not once the engines are offered: a message asking for a new
         deck, report or model (office_intent.engines_wanted, the same test Agent.send makes for this message after
-        these notes are built), or an earlier one did. MH_OFFICE_DIRECT_NOTE=0 keeps the engine notes."""
+        these notes are built), or an earlier one did, or the chat has a deck. MH_OFFICE_DIRECT_NOTE=0 keeps the engine
+        notes."""
         if os.environ.get("MH_OFFICE_DIRECT_NOTE", "1") == "0" or self.harness.get("type") in ("acp", "pi"):
             return False
         try:
             if not self.agent._office_direct() or getattr(self.agent, "office_engines", False):
                 return False
             from meshpool_harness.office_intent import engines_wanted
-            return not (text and engines_wanted(text))
+            deck = getattr(self.agent, "deck_in_chat", lambda: "")()
+            return not (deck or (text and engines_wanted(text)))
         except Exception:  # noqa: BLE001
             return False
 
@@ -3032,7 +3034,7 @@ class Session:
                 body = self._body(text, images) + asked
                 from meshpool_harness.ui import bundle_api as BA
                 body += BA.note(self, text)             # "zip these": hidden, the app makes the zip
-                body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
+                body += self._deck_followup(text)       # the chat's deck as it is now, and its tools
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 from meshpool_harness import dcf_agent as DCFA
                 asked_for = self._ask_behind(text)      # "resume" keeps the request's own notes

@@ -1584,7 +1584,8 @@ class ACPAgent:
         if not self.title:
             self.title = (CT.ask_lines(text) or ["Session"])[0][:80]  # first line only, links as their site
         shown = text.split("\n\n\u200b")[0]          # attached skill text and image OCR go to the agent only
-        self._asked_text, self._deck_turn = shown, "revise_slides" in text   # the slide guard reads them (_permission)
+        from meshpool_harness.deck_state import says_change
+        self._asked_text, self._deck_turn = shown, says_change(text)   # the slide guard reads them (_permission)
         try:                                             # the user's own words for the office server (asked_file)
             from engines.forge.units import latest_first
             from meshpool_harness import fsio

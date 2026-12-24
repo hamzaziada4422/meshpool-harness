@@ -134,3 +134,15 @@ def test_a_rework_that_drops_most_of_the_slide_is_not_kept():
             "parts": [{"type": "text", "heading": f"Risk {k}", "lead": "One line"} for k in range(4)]}
     assert B.slide_words(rich) >= 40 and B.slide_words(thin) < 0.6 * B.slide_words(rich)
     assert "notes" in B._NOT_WORDS
+
+
+def test_a_redesign_says_when_it_drew_a_slide_the_user_wanted_kept(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    proj, jobs = tmp_path / "proj", tmp_path / "jobs"
+    for d in (proj, jobs / "j1-slides"):
+        d.mkdir(parents=True)
+    deck = _deck(proj / "Board.pptx", ["Acme one", "Acme two", "Acme three"])
+    monkeypatch.setattr("engines.forge.build.build", _fake_build("Redrawn"))
+    r = E.revise_deck("Redesign this deck in McKinsey style, keep the last slide as it is", str(deck),
+                      workdir=str(jobs / "j1-slides"), task_id="t", root=str(proj))
+    assert r["ok"] and "leave slide 3 as before" in r["answer"]
