@@ -51,7 +51,8 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | STORY | D1 | A wedding, a class or a training deck is planned as what it is | merged d9088fcc4 | documents session; STORY2 (Arabic) open |
 | P1, P2, P-files | F4, F5 | Kill and restart, Windows, documents of the same name | merged 7c2a54b98 | platform session; Windows only simulated |
 | G2, G8B, G12 | C2, C5 | Speak and read aloud; files opened the wrong way; search by meaning | merged 7c2a54b98 | features session; no real microphone tried |
-| WORD | D9 | Letters, contracts and forms keep their lines and numbers | ready, train 3 | documents session; only LibreOffice |
+| WORD | D9 | Letters, contracts and forms keep their lines and numbers | merged cae831ba3 | documents session; only LibreOffice |
+| P-shut, P-empty | F2, F3 | Nothing in a reply contacts another site by itself; an empty first reply is asked for again | merged cae831ba3 | platform session |
 | INTENT2 | A1 | In Bypass permissions a finished email with "please send me everything" is taken for a question and written twice more; a two-part question answered by half | after INTENT | |
 | UX study | lead | 162 reports, 155 stand, 14 items in `ux/` | done | |
 | UXALLOW | UX | One 'Always allow in this folder' on a small edit saves the bare tool exec_command and switches off nearly every later question (and 8 more) | running or queued | |
