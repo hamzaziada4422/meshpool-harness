@@ -204,11 +204,16 @@ ALSO_CODE = [
     "Draw me an overview of our architecture", "Draw me a ball bouncing off walls", "Draw a picture of a sunset with shaders",
     "Create a photo of a product with a zoom effect", "Generate a photo of a cat as a test fixture",
     "Make me an image of a minimal alpine install", "Generate an image of a Raspberry Pi card", "ارسم لي هيكل قاعدة بيانات",
-    "ارسم لي دائرة عند المؤشر", "أنشئ صورة مصغرة لكل فيديو", "اعمل لي صورة لصفحة الدخول"]
+    "ارسم لي دائرة عند المؤشر", "أنشئ صورة مصغرة لكل فيديو", "اعمل لي صورة لصفحة الدخول",
+    # what it is drawn with or when, and pictures of things only a program has
+    "Draw me a fish in OpenGL", "Draw me a house in Unity", "Generate a picture of a random cat on click",
+    "Draw a picture of a binary tree", "ارسم لي وردة في بايثون", "ارسم لي بيت باستخدام بايثون", "Draw me a cat with canvas",
+    "Draw me a flower in Processing", "Draw a picture of a linked list", "Draw me a robot with three.js", "Make a picture of a hash table"]
 PLAIN = [
     "Draw me a cat", "Can you draw me a cat, please?", "draw us a dragon in the snow", "Make a picture of a fox in the snow",
     "Hi, could you please generate a photo of a mountain at night?", "Make 3 pictures of a red fox, watercolor style",
-    "Make me an image of a fox", "draw a picture of a cat and a dog", "ارسم لي قطة", "ممكن ترسم لي ثعلب",
+    "Make me an image of a fox", "draw a picture of a cat and a dog", "Draw me a cat in watercolor", "Paint us a house on a beach",
+    "Make a picture of a city at night", "ارسم لي قطة في حديقة", "ارسم لي قطة", "ممكن ترسم لي ثعلب",
     "أنشئ لي صورة قطة نائمة", "أنشئ لي صورة مدينة قديمة", "Generate an image of a fox", "Make a picture of a robot in a forest", "اعمل لي صورة لقطة نايمة",
     "Make another version of this picture: the sea at night, 3 boats. Calm water", "أنشئ نسخة أخرى من هذه الصورة: البحر ليلاً"]
 
@@ -241,7 +246,7 @@ def code_chat(chat, engine, monkeypatch):  # noqa: F811
     monkeypatch.setattr(HRT, "route", lambda text, kind, **k: {"harness": "fakecodex", "name": "Codex", "category": "code",
                                                                "reason": "x"})
     monkeypatch.setattr(core.Agent, "_post", lambda *a, **k: ({"choices": [{"message": {
-        "role": "assistant", "content": "own"}, "finish_reason": "stop"}], "usage": {}}, False))
+        "role": "assistant", "content": "Sorry, I cannot do that."}, "finish_reason": "stop"}], "usage": {}}, False))
     v = A.create({"kind": "code", "harness": "meshpool-auto", "task": "fix the parser", "workdir": str(proj)})
     made.append(v["id"])
     s = A.LIVE[v["id"]]

@@ -233,7 +233,7 @@ def test_several_versions_are_several_pictures(turn, most):
 
 
 def test_a_second_picture_does_not_replace_the_first(turn):
-    turn.run("Two pictures of a fox", {"prompt": "a fox"}, {"prompt": "a fox"})
+    turn.run("Two pictures of a fox", {"prompt": "a fox", "name": "fox"}, {"prompt": "a fox at night", "name": "fox"})
     assert len(set(turn.pictures)) == 2, (turn.pictures, turn.result)
 
 
