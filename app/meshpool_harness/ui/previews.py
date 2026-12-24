@@ -579,6 +579,15 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
         return base | {"state": "ready", "mime": "image/svg+xml" if p.suffix.lower() == ".svg" else None}
     if k in ("audio", "video"):
         return base | {"state": "ready"}
+    if k == "none" and p.suffix.lower() == ".zip":              # what is in it, by name (never unpacked)
+        import zipfile
+        from meshpool_harness.ui.bundle_held import name_of
+        try:
+            with zipfile.ZipFile(p) as z:
+                rows = [{"name": name_of(i), "size": i.file_size} for i in z.infolist() if not i.is_dir()]
+            return base | {"state": "ready", "files": rows[:500], "total": len(rows)}
+        except (OSError, ValueError, zipfile.BadZipFile, NotImplementedError):
+            return base | {"state": "ready", "note": "This zip is damaged, so it cannot be opened. Ask for it again."}
     if k == "none":
         return base | {"state": "ready"} | _words(p, thumb)
     if st.st_size > MAX_TEXT:

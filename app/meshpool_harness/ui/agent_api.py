@@ -1397,10 +1397,12 @@ class Session:
                 swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")
             from meshpool_harness.agent import make_image as MI
             MI.mark(good, getattr(self, "agent", None))
+            from meshpool_harness.ui import bundle_api as BA    # "zip these": the app makes the zip when the model did not
+            more = BA.for_event(self, turn, good, missing, bad)
             if good:
                 DL.register([g for g in good if not g["inside"]])
-            if good or bad or missing:
-                self.emit({"type": "files", "files": good[:50], "broken": bad[:10], "missing": missing[:10]})
+            if good or bad or missing or more:         # 300: a folder of 60 letters is one card, and all of it is downloaded
+                self.emit({"type": "files", "files": good[:300], "broken": bad[:10], "missing": missing[:10], **more})
         except Exception as _e:  # noqa: BLE001 - a check must never break a turn
             swallowed(_e, "ui.agent_api.Session._deliver_files")
 
@@ -2907,6 +2909,8 @@ class Session:
                 if images:                              # reading a scan takes seconds: the message shows first (qa1-001)
                     self._pre_user(text, images)
                 body = self._body(text, images)
+                from meshpool_harness.ui import bundle_api as BA
+                body += BA.note(self, text)             # "zip these": hidden, the app makes the zip
                 body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 from meshpool_harness import dcf_agent as DCFA
@@ -3480,7 +3484,10 @@ class Session:
                         made.setdefault(str(c["path"]), {"path": str(c["path"])})
             for o in W.outputs_from(evs or [], [], root):
                 made.setdefault(o["path"], o)
+            from meshpool_harness.ui import bundle_whose as BW
             with self.lock:                        # a file the user attached is theirs, not something this chat made
+                for p in BW.strangers(self.events, turns):      # nor is one that another chat in this folder wrote
+                    made.pop(p, None)
                 said = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
             attached = {x.strip() for t in said for line in re.findall(r"Attached files \(in [^)]*\): ([^\n]+)", t)
                         for x in line.split(", ")}
