@@ -44,10 +44,13 @@ KINDS: dict[str, dict] = {
                  "demands": [("Scope, price and timeline each have their own section.", "doc_md:W14"),
                              ("Opens with the client's problem and our answer, not our history.", "doc_md:W2"),
                              ("Closes with acceptance steps.", "doc_md:W13")]},
-    "letter": {"office": "word", "label": "letter", "match": r"\b(letter|cover letter|email draft|notice)\b",
-               "sections": [("salutation", r"\b(dear|to whom)\b"), ("closing", r"\b(regards|sincerely|yours|best wishes|thank you)\b")],
+    "letter": {"office": "word", "label": "letter", "match": r"\b(letter|cover letter|email draft)\b",
+               "sections": [("salutation", r"\b(dear|to whom)\b|(?:^|\n)\s*(?:hello|hi|good (?:morning|afternoon|evening)|greetings)\b"), ("closing", r"\b(regards|sincerely|faithfully|yours|(?:best|warm|kind) wishes|all the best|many thanks|thank you)\b")],
                "answer_first": True, "dated": True, "next_steps": False,
                "demands": [("Date, salutation and closing present.", "doc_md:W14"), ("The purpose is in the first paragraph.", "doc_md:W2")]},
+    "notice": {"office": "word", "label": "notice", "match": r"\b(?:notice|poster|announcement)\b(?! board| period)",
+               "sections": [], "answer_first": False, "dated": False, "next_steps": False,
+               "demands": [("What happens, where and when, in the first lines; whom to ask.", "judge")]},
     "minutes": {"office": "word", "label": "meeting minutes", "match": r"\b(minutes|meeting notes|action items)\b",
                 "sections": [("attendees", r"\battendees?|present|participants?\b"), ("actions", r"\b(actions?|next steps|decisions?)\b")],
                 "answer_first": False, "dated": True, "next_steps": True,
@@ -104,9 +107,9 @@ KINDS: dict[str, dict] = {
 }
 
 # The figures in these are the writer's own (a fee, a date, a salary): no source is asked for beside each.
-OWN_FACTS = frozenset({"letter", "contract", "minutes", "invoice", "form", "cv"})
+OWN_FACTS = frozenset({"letter", "contract", "minutes", "invoice", "form", "cv", "notice"})
 
-_ORDER = {"word": ["contract", "minutes", "invoice", "form", "cv", "memo", "proposal", "letter", "plan", "report", "brief", "document"],
+_ORDER = {"word": ["contract", "minutes", "invoice", "form", "cv", "memo", "proposal", "letter", "notice", "plan", "report", "brief", "document"],
           "excel": ["model", "comps", "budget", "tracker", "schedule", "dataset"],
           "deck": ["board", "pitch", "training", "deck"]}
 _DEFAULT = {"word": "document", "excel": "dataset", "deck": "deck"}
@@ -120,19 +123,42 @@ def office_of(path_or_ext: str) -> str:
     return ""
 
 
+# The same kinds in Arabic, with the prefixes a word can carry ("الخطاب", "بتقرير").
+_AR_PRE = r"\b(?:و|ب|ل)?(?:ال|لل)?"
+_AR = {"memo": "مذكرة", "report": "تقرير|دراسة|تحليل", "proposal": r"عرض\s+(?:ال)?(?:سعر|أسعار)|مقترح", "letter": "خطاب|رسالة",
+       "notice": "إعلان|اعلان|إشعار", "minutes": "محضر", "plan": "خطة|سياسة", "contract": "عقد|اتفاقية", "invoice": "فاتورة",
+       "form": "نموذج|استمارة", "cv": r"سيرة\s+(?:ال)?ذاتية|سيرتي\s+الذاتية|سيرته\s+الذاتية|سيرتها\s+الذاتية"}
+_AR_MAKE = re.compile(r"\b(?:اكتب|اكتبي|اعمل|اعملي|جهز|جهّز|حضر|حضّر|أنشئ|انشئ|صمم|أعد|اعد|أريد|اريد|عايز|عايزة|محتاج|محتاجة)"
+                      r"(?:\s+(?:لي|لنا))?\s+$")
+_AR_INTO = re.compile(r"\b(?:في|إلى|الى)\s+$")              # "summarize the contract in a memo"
+# A length of time is no meeting ("four minutes from the station"), and a verb in the text of a document does not name
+# it ("Plan desks, moves and small repairs", "report on it each month", "what we offer").
+_DURATION = re.compile(r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty|sixty|"
+                       r"few|several|some|many|extra|more)[ -]minutes\b|\bminutes (?:from|away|later|ago|on foot|walk)\b")
+_VERB_USE = re.compile(r"\b(?:and|to|will|you|we|they|please|then|can|must) (?:plan|report|review|quote|offer|bid|study)\b|"
+                       r"(?:^|\n)\W*(?:plan|review|report|offer|quote) (?!(?:for|of|on|to|no|number|and|by|from|in)\b)[a-z]")
+
 _MAKE_BEFORE = re.compile(r"(?:\b(?:write|draft|make|create|prepare|produce|build|turn (?:it|this|that) into|"
                           r"in|as|into)\b(?:\s+(?:a|an|the|my|our|me|us))?(?:\s+[\w-]+){0,3}\s*)$")
 
 
+def _found(k: str, low: str):
+    """Every place where a text names kind k."""
+    out = list(re.finditer(KINDS[k]["match"], low))
+    if k in _AR and KINDS[k]["office"] == "word":
+        out += re.finditer(_AR_PRE + f"(?:{_AR[k]})\\b", low)
+    return sorted(out, key=lambda m: m.start())
+
+
 def _named(text: str, office: str) -> list[str]:
     """The kinds a text names, in the order they appear."""
-    low, hits = (text or "").lower(), []
+    low, hits = _DURATION.sub(" ", (text or "").lower()), []
     for k in _ORDER.get(office, []):
         if k in ("document", "deck"):
             continue
-        m = re.search(KINDS[k]["match"], low)
-        if m:
-            hits.append((m.start(), k))
+        found = _found(k, low)
+        if found:
+            hits.append((found[0].start(), k))
     return [k for _, k in sorted(hits)]
 
 
@@ -143,12 +169,13 @@ def classify(text: str, office: str = "word", head: str = "") -> str:
     opening "Dear"; the one kind a making verb or "in a" points at; the document's own kind when the request names it
     too; the one kind the request names; the document's own kind; the first kind the request names."""
     try:
-        if office == "word" and re.search(r"(?m)^\s*(?:dear|to whom it may concern)\b", (head or "").lower()):
+        if office == "word" and re.search(r"(?m)^\s*(?:dear|to whom it may concern|تحية طيبة)\b", (head or "").lower()):
             return "letter"                             # "Dear ..." opens a letter, under its letterhead
-        asked, own = _named(text, office), _named(head, office)
+        asked, own = _named(text, office), _named(_VERB_USE.sub(" ", (head or "").lower()), office)
         low = (text or "").lower()
         made = [k for k in asked
-                if any(_MAKE_BEFORE.search(low[:m.start()]) for m in re.finditer(KINDS[k]["match"], low))]
+                if any(_MAKE_BEFORE.search(low[:m.start()]) or _AR_MAKE.search(low[:m.start()])
+                      or m[0][:2] not in ("ال", "لل") and _AR_INTO.search(low[:m.start()]) for m in _found(k, low))]
         if len(made) == 1:
             return made[0]
         both = [k for k in own if k in asked]
@@ -225,6 +252,8 @@ FRAMEWORK = {
     "proposal": "Opens with the client's problem and our answer. Scope and deliverables, approach, team, timeline with milestones, price "
                 "with what is and is not included, assumptions, terms, acceptance steps. Every claim of experience carries a reference.",
     "letter": "Date, addressee, salutation, first paragraph states the purpose, body, the ask or next step, closing and signature.",
+    "notice": "Title that says what happens and when; one or two short paragraphs or a list: where, from when to when, what to do; "
+              "whom to ask.",
     "minutes": "Meeting title, date, attendees, apologies; decisions first; action items as a table (action, owner, due date); "
                "discussion notes by agenda item; date of next meeting.",
     "plan": "Purpose and scope, owner and audience, numbered steps or phases with owners and dates, risks, exceptions, review date.",

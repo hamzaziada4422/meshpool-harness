@@ -131,8 +131,8 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                 model = is_model(wb.sheetnames)
             finally:
                 wb.close()
-            # (any workbook, by any harness: typed inputs carry a Source)
-            if os.environ.get("MH_DOC_MD", "1") != "0":
+            # (a model or a budget, by any harness: typed inputs carry a Source; a list of guests or hours needs none)
+            if model and os.environ.get("MH_DOC_MD", "1") != "0":
                 from engines.sheets import qa as _qa
                 gaps = _qa.missing_sources(str(p))
                 if gaps:

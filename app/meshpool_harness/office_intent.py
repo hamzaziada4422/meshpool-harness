@@ -87,9 +87,20 @@ _AR_ASK = re.compile(r"(?:اعمل|اعملي|اعملوا|إعمل|اصنع|إ�
                      r"(?:\s+\S+){0,6}?\s+" + _AR_NOUN)
 _AR_LEAD = re.compile(r"(?:^|[.؟?!:]\s+)" + _AR_NOUN + r"\s+(?:عن|حول|ل|لـ|في|من)\s")
 
+# A letter or a CV to write: a making verb and its object, with nothing but adjectives between ("a formal letter", "my
+# résumé"), so that a letter of the alphabet, a letter to explain and a CV parser stay out.
+_LETTER = re.compile(
+    r"\b(?:make|create|build|prepare|draft|write|produce|design|generate|put together|give me|need|want|into)(?:\s+(?:me|us|up))?"
+    r"\s+(?:(?:a|an|one|another|my|our|two|three|(?<=write )the|(?<=draft )the)\s+|(?=letters? to\b))"
+    r"(?:(?!(?:that|which|to|for|of|in|on|from|with|each|every|first|last|capital|single|random|\d+|\w*function|script)\b)[\w'-]+\s+){0,3}?"
+    r"(?:letters?|cvs?|curriculum vitae|r[eé]sum[eé]s?)\b(?!-)"
+    r"(?!\s+(?:of (?:the|each|every)|parser|builder|scanner|button|function|script|model|pipeline|class|app|website|page|grades?|"
+    r"count\w*|size|words?|frequenc\w+|opener|shorter|longer|better|clearer|look|sound|fit)\b)", re.I)
+_AR_LETTER = re.compile(_AR_ASK.pattern[:-len(_AR_NOUN)] + r"(?:ال)?(?:خطاب|سيرة\s+(?:ال)?ذاتية|سيرتي\s+الذاتية|رسالة\s+رسمية)")
+
 
 def styled_deliverable(text: str) -> bool:
-    """True when the message asks for a new deck or slide, report or memo, financial model or dashboard.
+    """True when the message asks for a new deck or slide, report, memo, letter or CV, financial model or dashboard.
 
     styled_deliverable("Make a 10-slide pitch deck for investors")            -> True
     styled_deliverable("Make a slide that shows the TAM, SAM and SOM")         -> True
@@ -103,7 +114,9 @@ def styled_deliverable(text: str) -> bool:
     t = _FILE.sub(" ", t)                     # "report.docx", "deck.pptx" are files, not deliverables
     if _ONE_SLIDE.search(t) and not code_first(t):
         return True
-    if _AR_ASK.search(t) or _AR_LEAD.search(t):
+    if _LETTER.search(t) and not code_first(t):
+        return True
+    if _AR_ASK.search(t) or _AR_LEAD.search(t) or _AR_LETTER.search(t):
         return True
     # "Value Apple with a DCF in Excel" has no build verb, so the chat was told to write the model by hand: 317 calls,
     # 17 minutes and the $5 limit in the stress run "dcf". A valuation in a workbook is always a new model.

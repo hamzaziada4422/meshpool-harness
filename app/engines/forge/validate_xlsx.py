@@ -79,6 +79,20 @@ def is_model(sheetnames, roles: dict | None = None) -> bool:
     return any(r == "checks" for r in (roles or {}).values()) or any(_MODEL_TABS.search(str(n)) for n in sheetnames)
 
 
+# A household, trip or office budget has a tab or a heading that says budget and none of the tabs a bank's model has.
+_BUDGET = re.compile(r"(?i)\bbudgets?\b|\bexpenses\b|ميزانية(?!\s+(?:ال)?عمومية)")
+_BANK_TABS = re.compile(r"(?i)calc|model|driver|forecast|scenario|valuation|\bdcf\b|\blbo\b|\bwacc\b|p&l|pnl|balance ?sheet|"
+                        r"cash ?flow|historical|\bcomps\b|precedent|statement|\bdebt\b|sensitivit")
+
+
+def is_plain_budget(wb) -> bool:
+    """A budget somebody keeps to spend by, not a financial model: it needs no checks tab and no master flag (X12), and
+    its checks may allow a cent (X2). The other rules hold for it, and a check of its own that fails is reported."""
+    heads = [str(ws.cell(1, 1).value or "") for ws in wb.worksheets]
+    return any(_BUDGET.search(t) for t in list(wb.sheetnames) + [h for h in heads if len(h) <= 80]) \
+        and not any(_BANK_TABS.search(n) for n in wb.sheetnames)
+
+
 def _is_num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
@@ -185,18 +199,35 @@ def _r1c1(formula: str, row: int, col: int) -> str:
     return "".join(out)
 
 
-def _literals(formula: str) -> list[float]:
+def _literals(formula: str, cents: bool = False) -> list[float]:
+    """The numbers typed in a formula. Not the parts of a DATE(2026,12,31), which are one date; with `cents`, not the
+    tolerance of a check either (ABS(a-b)<0.01)."""
     try:
         toks = Tokenizer(formula).items
     except Exception:
         return []
-    out = []
+    out, funcs = [], []
+    closed = compared = ""                           # the function just closed, and the one now compared with a number
     for t in toks:
-        if t.type == Token.OPERAND and t.subtype == Token.NUMBER:
+        if t.type == Token.WSPACE:
+            continue
+        if t.type in (Token.FUNC, Token.PAREN):
+            if t.subtype == Token.OPEN:
+                funcs.append(t.value.upper().rstrip("("))
+            else:
+                closed, compared = funcs.pop() if funcs else "", ""
+                continue
+        elif t.type == Token.OP_IN and t.value in ("<", "<="):
+            compared, closed = closed, ""
+            continue
+        elif t.type == Token.OPERAND and t.subtype == Token.NUMBER:
             try:
-                out.append(float(t.value))
+                x = float(t.value)
             except ValueError:
-                pass
+                x = None
+            if x is not None and not (funcs and funcs[-1] == "DATE") and not (cents and compared == "ABS" and x <= 1):
+                out.append(x)
+        closed = compared = ""
     return out
 
 
@@ -317,6 +348,33 @@ def _opens_cleanly(path, failures):
                           severity="info", fix_scope="renderer"))
 
 
+_HOLDS = re.compile(r"(?i)\b(?:ok|pass(?:ed|es)?|true)\b")
+_FAILS = re.compile(r"(?i)\b(?:fail(?:s|ed|ure)?|errors?|false|not|wrong|check|review)\b")
+
+
+def _verdict(value, formula=None):
+    """What a check cell says: True, False, or None for a cell that is no verdict. The words of an IF count too, when
+    one of them says it holds (=IF(...,"OK","CHECK"), "ALL CHECKS PASS")."""
+    if isinstance(value, bool):
+        return value
+    if not isinstance(value, str):
+        return None
+    w = value.strip().upper()
+    if w in ("OK", "PASS", "ERROR", "FAIL"):
+        return w in ("OK", "PASS")
+    if isinstance(formula, str) and re.match(r"(?i)=\s*if\(", formula) and len(w) <= 40 \
+            and any(_HOLDS.search(x) for x in re.findall(r'"([^"]*)"', formula)):
+        return False if _FAILS.search(w) else True if _HOLDS.search(w) else None
+    return None
+
+
+def _formula_at(wb, loc):
+    try:
+        return wb[loc[0]][loc[1]].value
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
 def _master_cells(wb, loc, depth: int = 0) -> set:
     """The (sheet, cell) pairs the master flag's own formula reads (=AND(B5:B12), =AND(Checks!B2:B3)), or an empty
     set when its formula names none (a typed value, a name): the caller then takes every flag but the judgement ones."""
@@ -409,6 +467,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             return None
 
     roles = {ws.title: _role(ws.title, wb, R) for ws in wb.worksheets}
+    plain_budget = is_plain_budget(wb)
     allowed_lit = {float(x) for x in R["literals"]["allowed"]}
     in_colors = {str(c).upper()[-6:] for c in R["formatting"]["input_font_colors"] if c}
     link_colors = {str(c).upper()[-6:] for c in R["formatting"]["link_font_colors"] if c}
@@ -444,7 +503,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     if "[" in val and re.search(r"\[[^\]]+\.(xls|xlsx|xlsm)\]|\[\d+\]", val):
                         st["external_refs"] += 1
                         ext_cells.append(c.coordinate)
-                    bad = [x for x in _literals(val) if x not in allowed_lit]
+                    bad = [x for x in _literals(val, cents=plain_budget) if x not in allowed_lit]
                     if bad:
                         literal_cells.append((c.coordinate, val, bad))
                     if c.column in pcols and c.row != hdr_row:
@@ -831,7 +890,10 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
 
     # X12 checks sheet and master flag
     chk_sheets = [s for s, r in roles.items() if r == "checks"]
-    if not chk_sheets:
+    if not chk_sheets and plain_budget:
+        failures.append(F("X12", "not_applicable", "Not run: a budget needs no checks sheet.", status="not_run",
+                          severity="info", fix_scope="renderer"))
+    elif not chk_sheets:
         failures.append(F("X12", "no_checks_sheet", "No checks sheet. Add one row per integrity check and a master "
                           "flag on the cover sheet.", fix_scope="renderer"))
     else:
@@ -847,10 +909,9 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         for s in chk_sheets:
             for row in vals[s].iter_rows():
                 for c in row:
-                    if isinstance(c.value, bool):
-                        flags.append(((s, c.coordinate), c.value))
-                    elif isinstance(c.value, str) and c.value.strip().upper() in ("OK", "ERROR", "PASS", "FAIL"):
-                        flags.append(((s, c.coordinate), c.value.strip().upper() in ("OK", "PASS")))
+                    said = _verdict(c.value, wb[s][c.coordinate].value)
+                    if said is not None:
+                        flags.append(((s, c.coordinate), said))
         master = None
         for n, dest in names_raw:
             if n in R["checks"]["master_flag_names"] and dest and "!" in str(dest):
@@ -858,14 +919,18 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 master = ((sh.strip("'"), coord.replace("$", "")), v(sh.strip("'"), coord.replace("$", "")))
         if master is not None and not have_values:
             no_values("X12", "The check rows and the master flag")
-        elif master is None:
+        elif master is None and not plain_budget:
             failures.append(F("X12", "no_master_flag", f"No master check flag (define one of "
                               f"{', '.join(R['checks']['master_flag_names'])}).", fix_scope="renderer"))
         else:
             # the checks the master itself covers: the cells its formula reads (=AND(B5:B12)), never the judgement
             # flags below it, which are FALSE by design and explained on the Cover (0.0.36: "Master flag is True but
             # the AND of 10 checks is False" on a workbook whose eight checks all held)
-            covered = _master_cells(wb, master[0])
+            covered = _master_cells(wb, master[0]) if master else set()
+            held = {loc for loc, _ in flags}
+            for _ in range(2):                       # a master that counts reads the counts, and they read the checks
+                if covered and not covered & held:
+                    covered = set().union(*(_master_cells(wb, loc) for loc in covered)) or covered
             judged: set = set()
             try:
                 from engines.sheets.qa import judgement_rows
@@ -874,19 +939,22 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             except Exception as _swx:  # noqa: BLE001 - the guard must never stop the other workbook rules
                 swallowed(_swx, "forge.validate_xlsx.judgement_rows")
             flags = [(loc, val) for loc, val in flags if (loc in covered if covered else loc not in judged)
-                     or loc == master[0]]
-            others = [val for loc, val in flags if loc != master[0]]
+                     or master and loc == master[0]]
+            others = [val for loc, val in flags if not master or loc != master[0]]
             expect = all(others) if others else None
-            mv = master[1]
-            mv_b = mv if isinstance(mv, bool) else (bool(mv) if _is_num(mv) else (str(mv).upper() in ("OK", "PASS", "TRUE")))
-            if expect is None:
+            mv = master[1] if master else expect
+            mv_b = mv if isinstance(mv, bool) else (bool(mv) if _is_num(mv) else str(mv).upper() == "TRUE"
+                                                    or bool(master and _verdict(mv, _formula_at(wb, master[0]))))
+            if expect is None and master is None:
+                pass                                 # a budget with a checks tab of figures to read
+            elif expect is None:
                 failures.append(F("X12", "no_check_rows", "The checks sheet has no TRUE/FALSE check cells.",
                                   fix_scope="renderer"))
             elif mv_b != expect:
                 failures.append(F("X12", "master_flag_wrong", f"Master flag {master[0][0]}!{master[0][1]} is {mv} but the "
                                   f"AND of {len(others)} checks is {expect}.", cell=master[0][1]))
             elif not expect:
-                bad = [loc for loc, val in flags if loc != master[0] and not val]
+                bad = [loc for loc, val in flags if not (master and loc == master[0]) and not val]
                 where = "; ".join(f"{XC.quote_sheet(sh)}!{XC.cell_list([c for s_, c in bad if s_ == sh], 12)}"
                                   for sh in dict.fromkeys(s_ for s_, _ in bad))
                 failures.append(F("X12", "checks_failing", f"{len(bad)} integrity checks are FALSE: {where}.",

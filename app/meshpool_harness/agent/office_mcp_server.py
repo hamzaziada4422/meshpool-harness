@@ -1162,16 +1162,18 @@ def _near_text(a: str, b: str) -> bool:
 def _drop_title_heading(markdown: str, title: str | None) -> str:
     """The markdown without its first heading when that heading is the title again. Priya's client update showed
     "Library Extension: Client Update" twice at the top: the Title paragraph, then a Heading 1 with the same words.
-    A level-1 heading that is the title in other words (_near_text) goes too; a section heading under it stays."""
+    A level-1 heading that is the title in other words (_near_text) goes too, and so does one that is only the kind of
+    document the title names ("Memorandum" under "Memorandum: Office move"); a section heading under it stays."""
     if not title:
         return markdown
+    from engines.review.doc_words import kind_said_in
     lines = markdown.split("\n")
     for i, ln in enumerate(lines):
         s = ln.strip()
         if not s:
             continue
         m = re.match(r"^(#{1,6})\s+(.*)$", s)
-        if m and (_same_text(m.group(2), title) or (len(m.group(1)) == 1 and _near_text(m.group(2), title))):
+        if m and (_same_text(m.group(2), title) or kind_said_in(m.group(2), title) or (len(m.group(1)) == 1 and _near_text(m.group(2), title))):
             del lines[i]
             while i < len(lines) and not lines[i].strip() and (i == 0 or not lines[i - 1].strip()):
                 del lines[i]
