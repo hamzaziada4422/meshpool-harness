@@ -70,7 +70,8 @@ class Quick:
 
     def state(self) -> dict:
         return {"can": self.system.can, "reason": self.system.reason, "on": self.system.can and self.kept["on"],
-                "keys": self.kept["keys"], "taken": self.taken, "told": self.kept["told"]}
+                "keys": self.kept["keys"], "taken": self.taken, "told": self.kept["told"],
+                "shown": self.window is not None and bool(self.window.visible())}
 
     def set(self, keys) -> dict:
         """Other keys. When they cannot be had the ones before stay, and "error" says why."""

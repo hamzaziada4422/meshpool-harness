@@ -1,6 +1,6 @@
 """The quick window's page and the settings row ask here (quick.py).
 
-    GET  /api/quick                      {can, reason, on, keys, taken, told}
+    GET  /api/quick                      {can, reason, on, keys, taken, told, shown}
     POST /api/quick {action: "hide" | "open" | "told"}             {ok}
                     {action: "set", keys} | {action: "turn", on}   the state, with error "taken" | "bare" | "system"
                     {action: "picture"}      {name, mime, data} | {cancelled} | {need} | {error}

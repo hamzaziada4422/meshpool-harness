@@ -264,6 +264,8 @@ function quickStart() {
   const free = () => lang && !holds && !taking && !moving && !cfg().busy && !cfg().starting && !MIC.going.size && !MIC.lost.length && !$(".scrim");
   const follow = async () => { if (free() && await kept && free()) location.reload(); };
   setInterval(() => { if (!quickHere()) follow(); }, 2000);
+  // Put away with the key, the page may not be told that it is hidden, and the microphone must not stay open: so it asks.
+  setInterval(async () => { if (MIC.run && !document.hasFocus()) { const q = await api("/api/quick").catch(() => null); if (q?.shown === false) deaf(); } }, 1000);
   addEventListener("storage", e => {
     if (e.key === "mp_ui_lang") { lang = !!e.newValue && JSON.parse(e.newValue) !== MP_LANG; follow(); }
     else if (/^mp_(theme|font|rfont|size|contrast|motion|density)$/.test(e.key || "")) applyAppearance();
