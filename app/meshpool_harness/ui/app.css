@@ -153,7 +153,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .appr .btn.danger:hover{background:var(--btn-hi)}
 .appr b{display:block;margin-bottom:8px;font-size:var(--fs-l);font-weight:600}
 .appr pre{unicode-bidi:plaintext;text-align:start;background:var(--fill);border:0;border-radius:4px;padding:8px 12px;max-height:280px;overflow:auto;font:var(--fs-xs)/1.5 var(--mono);margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
-.appr .acts{display:flex;flex-flow:row-reverse wrap;gap:8px;margin-top:16px}.appr .acts .btn{min-height:36px;padding:6px 16px}      /* buttons in a row, the one that goes on at the end */
+.appr .acts{display:flex;flex-flow:row-reverse wrap;gap:8px;margin-top:16px}.appr .acts .btn{min-height:36px;padding:8px 16px}      /* buttons in a row, the one that goes on at the end */
 .appr .apsum{margin:0 0 8px;padding-left:20px;color:var(--ink-2)}
 .appr .apdet{margin:0 0 12px;color:var(--ink-2);font-size:var(--fs-xs)}
 .appr .apdet summary{cursor:pointer}
