@@ -22,6 +22,10 @@ Wave 2: every screen drawn in the chosen direction (`direction.md`) and reviewed
 | Q1, Q2, Q3 | instructions with Q6, tools with Q5, reviews | running | |
 | Q4, Q7, Q8 | models, personal, odd asks | later | |
 
+## Order of the screens in code
+
+After TOKENS: shared parts, then V1 Home (no UX item owns `home.js`). The others follow the UX merges, as the lead foresees them at 00:14: UXATTACH (in), UXKEYS, UXREPLY, UXALLOW, UXPREVIEW, UXCONNECT, UXCARD, UXFAIL, UXFILES, UXSTEPS, UXSETTINGS, UXSIDEBAR, UXARABIC, UXCOMPOSER. So: V6 cards after UXALLOW and UXCARD, V5 viewer after UXPREVIEW, V9 connect after UXCONNECT, V4 and V7 files after UXFILES, V3 replies after UXSTEPS, V9 settings after UXSETTINGS, V8 sidebar after UXSIDEBAR, V2 message box last.
+
 ## Canvases
 
 - The screens: https://claude.ai/artifact/4x5MUtViVpGNBjyJXxrqVC
