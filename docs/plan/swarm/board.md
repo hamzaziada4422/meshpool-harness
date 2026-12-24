@@ -11,7 +11,7 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 
 | Id | Owner | Item | State | Commit |
 |---|---|---|---|---|
-| B1B2 | F1 | Finished files hidden; files with no card | third design running | first two broke in review: they guessed from words |
+| B1B2 | F1 | Finished files hidden; files with no card | next release, on its branch | first two broke in review: they guessed from words |
 | B3 | A1 | Next steps after a deck refused | merged 21:15 (e1ac5ee0) | |
 | T2A | A2 | Refusal rules in core.py | wave 1 | |
 | B4 | C5 | Chat titles | merged 21:02 (26decf2e) | |
@@ -40,10 +40,10 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | LIBRARY, STORY, MASTERS | DK12, DK14, DK16 | Slide library; story; templates and Arabic | moved to the documents session | |
 | EXCEL, WORD | O1, O2 | Excel; Word and PDF | moved to the documents session | |
 | G11 | A4 | Connector clients | merged 20:46 (c88d2a71), by the features session | nothing tried on a real service; the owner must register the clients (OWNER_ACTIONS.md) |
-| INTENT | A1 | Understands what is meant with any model; list of things asked for (G9) | owner's priority, running | |
-| EDITS | E1 | Edits done exactly as asked | second design running (wf_32277edc) | two parts guessed from words and broke in three reviews; X5 of the bug hunt is in it |
-| REVIEWEDITS | E2 | See, keep or put back changes | owner's priority, in fix round | |
-| CORRECT | Q1 | Replies and files are right, no false alarms | owner's priority, in review | swarm/CORRECT-YEAR (one commit, 377 tests pass) goes in right after it |
+| INTENT | A1 | Understands what is meant with any model; list of things asked for (G9) | next release, on its branch | |
+| EDITS | E1 | Edits done exactly as asked | next release, on its branch | two parts guessed from words and broke in three reviews; X5 of the bug hunt is in it |
+| REVIEWEDITS | E2 | See, keep or put back changes | next release, on its branch | |
+| CORRECT | Q1 | Replies and files are right, no false alarms | next release, on its branch | swarm/CORRECT-YEAR (one commit, 377 tests pass) goes in right after it |
 | MADEUP | Q2 | No invented addresses, names, prices or attachments in new files | after CORRECT | |
 | DATESHIFT | E2 | Dates that depend on a changed date are moved or named | after EDITS | |
 | NEATFILE | D9 | New Word and Excel files are put in order without a model call | documents session, after WORD | |
@@ -56,23 +56,21 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | INTENT2 | A1 | In Bypass permissions a finished email with "please send me everything" is taken for a question and written twice more; a two-part question answered by half | after INTENT | |
 | UX study | lead | 162 reports, 155 stand, 14 items in `ux/` | done | |
 | UXALLOW | UX | One 'Always allow in this folder' on a small edit saves the bare tool exec_command and switches off nearly every later question (and 8 more) | merged aa364ea8b | |
-| UXREPLY | UX | After Stop, the next answer is written into the stopped one and the old text is lost (and 9 more) | running or queued | |
-| UXCARD | UX | Typing while meshpool waits for permission leads nowhere (and 8 more) | running or queued | |
-| UXFILES | UX | The first letter in a new folder is called v5, then v7, then v9 (and 11 more) | running or queued | |
-| UXCONNECT | UX | Connect Outlook never shows the code Microsoft asks for, nor any progress or error (and 6 more) | running or queued | |
+| UXREPLY | UX | After Stop, the next answer is written into the stopped one and the old text is lost (and 9 more) | merged 8edd0b946 | |
+| UXCARD | UX | Typing while meshpool waits for permission leads nowhere (and 8 more) | the new question cards came with the look, TRAIN12; the rest dropped | |
+| UXFILES | UX | The first letter in a new folder is called v5, then v7, then v9 (and 11 more) | dropped for this release | |
+| UXCONNECT | UX | Connect Outlook never shows the code Microsoft asks for, nor any progress or error (and 6 more) | dropped for this release | |
 | UXATTACH | UX | Saving a change to my own attached file fails with 'That file belongs to another chat.' (and 7 more) | merged 97098ac83 | |
-| UXFAIL | UX | One dropped connection is explained three times and the chat is named after the broken reply (and 12 more) | running or queued | |
+| UXFAIL | UX | One dropped connection is explained three times and the chat is named after the broken reply (and 12 more) | dropped for this release | |
 | UXKEYS | UX | Esc stops the job when I only want to close the side panel, even with 'Does nothing' set (and 12 more) | merged a391d5008 | |
-| UXSIDEBAR | UX | Deleting a chat silently deletes the files it made (and 8 more) | running or queued | |
-| UXSTEPS | UX | 'None of the steps worked' appears after I press Stop and above every paragraph (and 7 more) | running or queued | |
-| UXSETTINGS | UX | Taking a folder away in Settings changes nothing, asks nothing and has no Undo (and 11 more) | running or queued | |
-| UXPREVIEW | UX | 'Change this slide' on the Artifacts page does nothing, then its words leak into the next new chat (and 11 more) | running or queued | |
-| UXARABIC | UX | The resize handles lie in the middle of the chat, block buttons and drag backwards (and 7 more) | running or queued | |
-| UXCOMPOSER | UX | After choosing a folder, a project or 'Plan first', typing goes nowhere (and 8 more) | running or queued | |
+| UXSIDEBAR | UX | Deleting a chat silently deletes the files it made (and 8 more) | dropped for this release | |
+| UXSTEPS | UX | 'None of the steps worked' appears after I press Stop and above every paragraph (and 7 more) | the repeated "Thinking" merged cd48980a9; the rest dropped | |
+| UXSETTINGS | UX | Taking a folder away in Settings changes nothing, asks nothing and has no Undo (and 11 more) | dropped for this release | |
+| UXPREVIEW | UX | 'Change this slide' on the Artifacts page does nothing, then its words leak into the next new chat (and 11 more) | merged f28e4987b | |
+| UXARABIC | UX | The resize handles lie in the middle of the chat, block buttons and drag backwards (and 7 more) | dropped for this release | |
+| UXCOMPOSER | UX | After choosing a folder, a project or 'Plan first', typing goes nowhere (and 8 more) | dropped for this release | |
 
-The run goes on until everything here is done (owner, 23 December); the user's experience comes first.
-
-Next: wave 2 (section 7.1 G1 to G12, 7.2, DK11 icons and pictures, DK12 library, DK14 story, DK16 templates and Arabic, T2 second half, O1 to O3), then hunt rounds and the deck tournament.
+The run was cut short on 24 December (owner: less token use, launch once ready).
 
 ## Merged on 24 December
 
@@ -82,3 +80,10 @@ Next: wave 2 (section 7.1 G1 to G12, 7.2, DK11 icons and pictures, DK12 library,
 | NOPROMPT (never writes as the person, Bypass answers permissions only) | 81257b7c6 |
 | UXKEYS | a391d5008 |
 | B6 (slide edits in any deck), EXCEL, DOCRULES, P-net, P-flow, P-office, G3, G3B, F2, G1B, UXALLOW | aa364ea8b |
+| UXREPLY, D2 | 8edd0b946 |
+| B7, UXSTEPS (repeated "Thinking") | cd48980a9 |
+| UXPREVIEW | f28e4987b |
+| TRAIN12: the new look, fewer refusals, Skip permissions at the start, questions go to the person, D1 and part of D3, main joined | @@TRAIN@@ |
+| D4, the report | after TRAIN12 |
+
+The run ended here. What is left is in `report.md` under "Next release".

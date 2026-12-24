@@ -339,13 +339,21 @@ class _HTTP:
         raise urllib.error.HTTPError(req.full_url, code, "x", {}, None)
 
 
+def _own_sleeps(monkeypatch, clock, sleeps):
+    """The sleeps of this thread, not taken; a thread another test left running keeps its real sleep (its 60 seconds
+    were counted here on main, 24 December)."""
+    import threading
+    me, real = threading.get_ident(), clock.sleep
+    monkeypatch.setattr(clock, "sleep", lambda s: sleeps.append(s) if threading.get_ident() == me else real(s))
+
+
 def test_sec_lookup_does_not_retry_a_404(monkeypatch):
     """PA-engines-09: fetch_companyfacts("9999999999") gets 404 from the SEC. A 4xx other than 429 will not change on
     retry: one request, no sleeps."""
     from engines.sheets import spreading as SP
     http, sleeps = _HTTP([404, 404, 404]), []
     monkeypatch.setattr(SP.urllib.request, "urlopen", http)
-    monkeypatch.setattr(SP.time, "sleep", sleeps.append)
+    _own_sleeps(monkeypatch, SP.time, sleeps)
     with pytest.raises(RuntimeError, match="SEC request failed"):
         SP.fetch_companyfacts("9999999999", user_agent="Test analyst@example.com")
     assert http.calls == 1 and sleeps == []
@@ -356,7 +364,7 @@ def test_sec_lookup_still_retries_429_and_network_errors(monkeypatch):
     from engines.sheets import spreading as SP
     http, sleeps = _HTTP([429, 0, 403]), []
     monkeypatch.setattr(SP.urllib.request, "urlopen", http)
-    monkeypatch.setattr(SP.time, "sleep", sleeps.append)
+    _own_sleeps(monkeypatch, SP.time, sleeps)
     with pytest.raises(RuntimeError):
         SP.fetch_companyfacts("320193", user_agent="Test analyst@example.com")
     assert http.calls == 3 and len(sleeps) == 2

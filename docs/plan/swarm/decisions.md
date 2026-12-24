@@ -35,13 +35,17 @@ The rule behind both: a wrong guess may cost a click or one more call, never a l
 ## 24 December, morning: the owner's new direction
 
 - Token use goes down a lot. No workflows, no review rounds, one agent at a time at most, in every session. No new items or bug hunts.
-- Bypass permissions is the mode a new installation starts in (config.py, onboard.py). A saved choice and a machine policy still win. The app never writes a message as the person: the "go ahead" follow-up is gone, and a choice between options goes to the person in every mode.
-- Because of that default, INTENT may not go in with its rule that runs a command found in the reply's text (`block_meant`): in Bypass it would run without a question.
+- A new installation starts in Skip permissions (config.py, onboard.py; the owner approved this on the 24th, in place of Bypass). It asks before deletes and, once for each destination, before something private is sent out. A saved choice and a machine policy still win. The app never writes a message as the person, and a real question goes to the person in every mode, Bypass too.
+- Because of that default, INTENT may not go in with its rule that runs a command found in the reply's text (`block_meant`): it would run without a question.
 - Look: the work log, the calendar and the icon tiles are dropped. Chat list on the left, chat in the middle, preview beside it, two or three deck examples on the home page, one set of buttons, one icon family, new question cards. The owner sees four frames before anything is built.
 - For the release: what is reviewed or fixed and tested goes in, one at a time. Dropped until later: LIBRARY, MASTERS, NEATFILE, STORY2, G4, G5, G6, ENCSHELL, P-long, P-mac, RIGHTCHART, CHARTCRAFT, ASKBANK, and UX items that were not started, except UXSTEPS (the repeated "Thinking" lines the owner's pictures show) and UXCARD (question cards), which follow the new look.
 - A deck from an earlier chat could not be revised (77 steps, no file): B6, being built.
 - 10:35 full suite on the sixth train (c7d8c49e0): 19,057 passed, 19 failed, 217 skipped. All 19 looked at: real faults repaired (zip preview, misspelt functions in a workbook, an Arabic sentence, a slow style rule), seven expectations changed because the behaviour was changed on purpose. test_memtrim test_start_is_once and one test of test_speech_ui fail now and then.
 - Found while landing: chat search left out how a chat ended when only its title matched. Repaired.
 - This release: UXPREVIEW, UXREPLY, D2 and B7 when they are close, UXSTEPS (repeated "Thinking"), and the new look with UXCARD after the owner's word. Next release: CORRECT, INTENT (without block_meant), EDITS, REVIEWEDITS, B1B2, D1D3, D5, B5, T3. They are thousands of lines each with open findings, and finishing them costs what the owner asked us to stop spending.
-- Open for the owner: Skip permissions or Bypass for new customers. Neither asks before private content leaves with an address; only Ask and Accept edits do.
+- Limits of the new question in Skip permissions: email and connector sends are not covered, and outside agents ask only for a file that is sent.
+- The look session was closed after the owner approved the design; its branch design/integration went in with TRAIN12.
+- D1, the clear part of D3 and D4 were small once read, so they went in after all, with fixes of their own and not the large paused branches.
+- main (0.0.52) was one squashed commit with the same files as f73ca47e4, so only its history was joined (merge with our files kept).
+- First full run of TRAIN12: 20,205 passed, 14 failed. 8 were needless questions about Windows commands in Ask mode (repaired), 3 described the old look, 3 pass alone and fail under load.
 - Known risk in this release (ENCSHELL dropped): a shell step can ruin a file in an old Arabic encoding, and Undo does not bring it back outside the chat's folder.
