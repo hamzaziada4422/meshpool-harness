@@ -33,13 +33,13 @@ def test_edit_slide_3_is_an_edit_of_that_slide_not_a_new_deck(proj, monkeypatch,
     from meshpool_harness import office_intent as OI
     titles = _five_slide_deck(proj / "Board.pptx")
     built = []
-    monkeypatch.setattr("engines.forge.build.build", lambda *a, **k: built.append(a) or {"ok": False})
+    monkeypatch.setattr("engines.forge.build.build", lambda *a, **k: built.append((a[2], k.get("insert"))) or {"ok": False})
     assert OI.deck_followup(ask, str(proj / "Board.pptx")), "the ask is not recognised as a change to the named deck"
     try:
         E.solve(ask, workdir=str(proj), task_id="corpus-edit3", files=[str(proj / "Board.pptx")])
     except Exception:  # noqa: BLE001 - what matters is below: no new deck was started
         pass
-    assert not built, "a new deck was built for an edit request"
+    assert all(b == (1, True) for b in built), "a new deck was built for an edit request"     # that one slide, drawn again (B6)
     now = titles_of(proj / "Board.pptx")
     assert len(now) == 5 and [t for i, t in enumerate(now) if i != 2] == [t for i, t in enumerate(titles) if i != 2]
 

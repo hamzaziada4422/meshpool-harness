@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import io
 import re
+import zipfile
 from pathlib import Path
 
 from pptx import Presentation
@@ -29,9 +30,58 @@ def _layout(prs, name: str):
     return prs.slide_layouts[len(prs.slide_layouts) - 1]
 
 
-def append(target: str, source: str, out: str) -> int:
-    """Write `out`: every slide of `target`, then every slide of `source`. Returns how many slides were added."""
-    dst, src = Presentation(target), Presentation(source)
+def open_deck(path):
+    """(the presentation, save(out)). python-pptx writes every part of a package again; save() puts back the file's
+    own bytes for every part nobody changed, so slides that were not touched stay byte for byte the same."""
+    data = Path(path).read_bytes()
+    prs = Presentation(io.BytesIO(data))
+    pkg = prs.part.package
+    with zipfile.ZipFile(io.BytesIO(data)) as z:        # before prs.slides, which renames the slide parts
+        was = {p: (z.read(str(p.partname)[1:]), p.blob) for p in pkg.iter_parts()
+               if str(p.partname)[1:] in z.namelist()}
+
+    def save(out):
+        buf = io.BytesIO()
+        prs.save(buf)
+        kept = {str(p.partname)[1:]: was[p][0] for p in pkg.iter_parts() if p in was and p.blob == was[p][1]}
+        with zipfile.ZipFile(buf) as new, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            for info in new.infolist():
+                z.writestr(info.filename, kept[info.filename] if info.filename in kept else new.read(info))
+    return prs, save
+
+
+_P14 = "{http://schemas.microsoft.com/office/powerpoint/2010/main}"
+
+
+def resection(prs, moved=(), renamed=None):
+    """Make the deck's sections list exactly its slides, in order: a new or `moved` slide (ids of p:sldId) joins the
+    section of the slide before it; `renamed` {old id: new id} keeps a swapped slide where it was."""
+    sections = list(prs.part._element.iter(f"{_P14}section"))
+    if not sections:
+        return
+    owner = {(renamed or {}).get(e.get("id"), e.get("id")): k
+             for k, sec in enumerate(sections) for e in sec.iter(f"{_P14}sldId")}
+    for i in moved:
+        owner.pop(i, None)
+    ids = [e.get("id") for e in prs.slides._sldIdLst]
+    last, at = next((owner[i] for i in ids if i in owner), 0), {}
+    for i in ids:
+        last = max(last, owner.get(i, last))
+        at.setdefault(last, []).append(i)
+    for k, sec in enumerate(sections):
+        lst = sec.find(f"{_P14}sldIdLst")
+        if lst is None:
+            continue
+        for e in list(lst):
+            lst.remove(e)
+        for i in at.get(k, []):
+            lst.append(lst.makeelement(f"{_P14}sldId", {"id": i}))
+
+
+def append(target: str, source: str, out: str, like: dict | None = None) -> int:
+    """Write `out`: every slide of `target`, then every slide of `source`. Returns how many slides were added.
+    `like` {source slide number: target slide number}: that new slide takes that slide's own layout."""
+    (dst, save), src = open_deck(target), Presentation(source)
     pkg = dst.part.package
     pin = _pinner(src)       # theme colours and fonts as the source drew them, whatever the target deck's theme
     # A deck of another shape (4:3): the new slides are scaled evenly to fit and centred, text included
@@ -40,7 +90,12 @@ def append(target: str, source: str, out: str) -> int:
     dy = (dst.slide_height - src.slide_height * f) / 2
     added, base = 0, len(dst.slides)
     olds = list(src.slides)
+    layouts = {int(k): dst.slides[int(t) - 1].slide_layout for k, t in (like or {}).items()
+               if 0 < int(t) <= base}
     news = [dst.slides.add_slide(_layout(dst, s.slide_layout.name)) for s in olds]   # first, so links can find them
+    for k, lay in layouts.items():
+        if 0 < k <= len(news):
+            next(r for r in news[k - 1].part.rels.values() if r.reltype == RT.SLIDE_LAYOUT)._target = lay.part
     as_new = {id(s.part): n.part for s, n in zip(olds, news)}
     copied: dict = {}                                            # a part two slides share is copied once
     for s, new in zip(olds, news):
@@ -89,7 +144,8 @@ def append(target: str, source: str, out: str) -> int:
             from .notes import write as _write_notes          # presenter prose only (notes.py)
             _write_notes(new, s.notes_slide.notes_text_frame.text, None)   # the render already kept their length
         added += 1
-    dst.save(out)
+    resection(dst)
+    save(out)
     return added
 
 
@@ -333,7 +389,7 @@ def insert(target: str, source: str, out: str, at: int) -> int:
     with tempfile.TemporaryDirectory() as d:
         tmp = str(Path(d) / "appended.pptx")
         added = append(target, source, tmp)
-        prs = Presentation(tmp)
+        prs, save = open_deck(tmp)
         lst = prs.slides._sldIdLst
         ids = list(lst)
         new = ids[len(ids) - added:]
@@ -343,37 +399,62 @@ def insert(target: str, source: str, out: str, at: int) -> int:
         for k, el in enumerate(new):
             lst.insert(pos + k, el)
         renumber(prs)
-        prs.save(out)
+        resection(prs, moved=[el.get("id") for el in new])
+        save(out)
     return added
 
 
-def replace(target: str, source: str, out: str, pairs: dict) -> int:
+def replace(target: str, source: str, out: str, pairs: dict, keep: bool = False) -> int:
     """Write `out`: `target` with some of its slides swapped for slides of `source`, each in the same place.
     pairs: {target slide number: source slide number} (1-based). Every other slide of `target` stays exactly as it was;
     the new slides take the target's look as in append(), and forge page numbers are renumbered. A revision of a slide
     that add_slides put into the user's deck goes back into that place (engine.revise_deck). Returns how many slides
-    were replaced."""
+    were replaced. `keep`: the slide is the person's own drawn again, so it keeps its layout and notes."""
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         tmp = str(Path(d) / "appended.pptx")
         n_target = len(Presentation(target).slides)
-        added = append(target, source, tmp)
-        prs = Presentation(tmp)
+        added = append(target, source, tmp, like={k: t for t, k in pairs.items()} if keep else None)
+        prs, save = open_deck(tmp)
         lst = prs.slides._sldIdLst
         ids = list(lst)
         old, new = ids[:n_target], ids[n_target:]
         use = {int(t): int(k) for t, k in (pairs or {}).items() if 0 < int(t) <= n_target and 0 < int(k) <= added}
         for el in ids:
             lst.remove(el)
-        keep = [new[use[i] - 1] if i in use else el for i, el in enumerate(old, 1)]
-        for el in keep:
+        order = [new[use[i] - 1] if i in use else el for i, el in enumerate(old, 1)]
+        for el in order:
             lst.append(el)
+        part_of = lambda el: prs.part.related_part(el.get(_R + "id"))    # noqa: E731
+        swapped = {part_of(old[t - 1]): part_of(new[k - 1]) for t, k in use.items()}
+        for was, now in swapped.items():
+            _take_over(was.slide, now.slide, keep)
+        for el in order:                                         # other slides' links go to the new version
+            part = part_of(el)
+            for rel in part.rels.values():
+                if not rel.is_external and rel.reltype == RT.SLIDE and rel.target_part in swapped:
+                    rel._target = swapped[rel.target_part]
         for el in ids:                                           # the slides left out: their parts go with them
-            if el not in keep:
-                prs.part.drop_rel(el.get(_R + "id"))
+            if el not in order:
+                prs.part.rels.pop(el.get(_R + "id"))
         renumber(prs)
-        prs.save(out)
+        resection(prs, renamed={old[t - 1].get("id"): new[k - 1].get("id") for t, k in use.items()})
+        save(out)
     return len(use)
+
+
+def _take_over(old, new, keep: bool):
+    """What stays with a place in the deck when its slide is swapped: hidden, the transition and the notes."""
+    if old._element.get("show") is not None:
+        new._element.set("show", old._element.get("show"))
+    move = old._element.find(f"{_P}transition")
+    if move is not None and new._element.find(f"{_P}transition") is None:
+        after = new._element.find(f"{_P}clrMapOvr")
+        (after if after is not None else new._element.cSld).addnext(copy.deepcopy(move))
+    if old.has_notes_slide and old.notes_slide.notes_text_frame is not None:
+        text = old.notes_slide.notes_text_frame.text
+        if text.strip() and (keep or not (new.has_notes_slide and new.notes_slide.notes_text_frame.text.strip())):
+            new.notes_slide.notes_text_frame.text = text
 
 
 def consolidate(decks: list[str], out: str) -> int:
@@ -488,7 +569,7 @@ def match_title_size(path: str, slides: list[int], pt: float | None, bold: bool 
     from pptx.util import Pt
     if not pt and bold is None:
         return 0
-    prs = Presentation(path)
+    prs, save = open_deck(path)
     n = 0
     for i in slides:
         if not 1 <= i <= len(prs.slides):
@@ -508,7 +589,7 @@ def match_title_size(path: str, slides: list[int], pt: float | None, bold: bool 
             changed = True
         n += changed
     if n:
-        prs.save(path)
+        save(path)
     return n
 
 
@@ -559,7 +640,7 @@ def carry_chrome(path: str, slides: list[int]) -> int:
     meshpool deck, 15 Dec 2026). A piece the added slide already has at that spot is not added twice. Returns the
     number of pieces added."""
     from collections import Counter
-    prs = Presentation(path)
+    prs, save = open_deck(path)
     sw, sh = prs.slide_width, prs.slide_height
     allsl = list(prs.slides)
     content = [s for i, s in enumerate(allsl, 1) if i not in slides][1:-1]
@@ -627,7 +708,7 @@ def carry_chrome(path: str, slides: list[int]) -> int:
             added += 1
         removed += _drop_second_logo(new, [k for k in chrome if k[0] == "pic"], first, sw, sh)
     if added or removed:                                # a removal alone is a change too (0.0.36 review)
-        prs.save(path)
+        save(path)
     return added
 
 

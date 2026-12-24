@@ -275,7 +275,7 @@
 .sres:has(.sbody){height:auto;min-height:52px;padding-top:8px;padding-bottom:8px}
 .sbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ssn{color:var(--ink-3);font-size:var(--fs-s);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-.sdate{margin-left:8px;color:var(--ink-3);font-size:var(--fs-xs);font-weight:400}
+.sdate{margin-inline:8px;color:var(--ink-3);font-size:var(--fs-xs);font-weight:400}
 .ssn[dir]{text-align:start}.sleft{margin:8px 16px;color:var(--ink-3);font-size:var(--fs-s)}
 .ssn mark{background:none;color:var(--ink);font-weight:500}
 .sempty{padding:36px 16px;text-align:center;color:var(--ink-3)}
@@ -284,6 +284,8 @@
 .srch-keys{display:flex;align-items:center;gap:16px;padding:12px 24px;border-top:1px solid var(--line-2);font-size:var(--fs-s);color:var(--ink-2);flex-wrap:wrap}
 .srch-keys .sp{flex:1}
 .srch-keys kbd{display:inline-block;min-width:20px;padding:2px 4px;margin-left:4px;border-radius:5px;background:var(--hover);color:var(--ink-2);font:inherit;font-size:var(--fs-xs);text-align:center}
+
+@media (max-height:520px){.srch-scrim{padding-top:12px}.srch{max-height:calc(100vh - 24px)}.srch-list{min-height:0}}      /* a low window: the box and the key hints stay in view, the list scrolls */
 
 /* ---------- gallery pages ---------- */
 .gal{max-width:960px;margin:0 auto;padding:36px 32px 48px}

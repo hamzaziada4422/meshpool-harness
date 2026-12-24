@@ -31,6 +31,8 @@ from meshpool_harness import config as C
 from meshpool_harness import pdfium_lock as _PL
 from meshpool_harness.core.swallowed import swallowed
 from meshpool_harness.docread import ole_kind
+from meshpool_harness.said import fields, say
+from meshpool_harness.xl_dates import show_date
 
 MAX_PAGES = 60              # pages offered for one file
 PAGE_WIDTH = 1600           # px of a page image in the pane
@@ -110,7 +112,7 @@ def resolve(root: str, rel: str) -> Path:
     from meshpool_harness.ui import files_api as FA
     p = FA.safe(root, rel)[1]
     if not p.is_file():
-        raise ValueError(f"{p.name} was moved, renamed or deleted.")
+        raise ValueError(say("read.gone", f"{p.name} was moved, renamed or deleted.", name=p.name))
     return p
 
 
@@ -183,7 +185,8 @@ def _convert_job(src: Path, key: str) -> None:
         with _JOBS_LOCK:
             _JOBS.pop(key, None)
     except subprocess.TimeoutExpired:
-        _fail(key, f"Converting {src.name} took longer than {CONVERT_TIMEOUT} seconds. Try again in a moment.")
+        _fail(key, say("read.convert_long", f"Converting {src.name} took longer than {CONVERT_TIMEOUT} seconds. Try again in a moment.",
+                       name=src.name, n=CONVERT_TIMEOUT))
     except Exception as e:  # noqa: BLE001 - shown in the pane, in plain words (B6: no paths, no parser errors)
         _fail(key, friendly_error(src, e))
 
@@ -192,11 +195,13 @@ def friendly_error(p: Path, e: BaseException) -> str:
     """A parser or converter failure as one plain sentence: no paths, no exception names, no tool output."""
     what = {".docx": "Word document", ".doc": "Word document", ".docm": "Word document", ".dotx": "Word document",
             ".odt": "document", ".rtf": "document", ".pdf": "PDF"}.get(p.suffix.lower(), "file")
+    kind = say("read.a." + what.split()[0].lower(), what)
     if isinstance(e, subprocess.TimeoutExpired):
-        return f"Converting this {what} took too long. Try again in a moment."
+        return say("read.convert_slow", f"Converting this {what} took too long. Try again in a moment.", what=kind)
     if isinstance(e, (OSError, MemoryError)) and not isinstance(e, (ValueError, RuntimeError)) and getattr(e, "errno", None) in (13, 1):
-        return f"meshpool is not allowed to read this {what}."
-    return f"This {what} is damaged or is not what its name says, so it cannot be previewed here. Open it in its app."
+        return say("read.not_allowed", f"meshpool is not allowed to read this {what}.", what=kind)
+    return say("read.no_view_damaged", f"This {what} is damaged or is not what its name says, so it cannot be previewed here. Open it in its app.",
+               what=kind)
 
 
 def _fail(key: str, msg: str) -> None:
@@ -224,14 +229,15 @@ def _office_state(p: Path) -> dict:
         return {"state": "ready", "pages": min(total, MAX_PAGES), "total": total, "key": key}
     from meshpool_harness import office_runtime
     if not office_runtime.find_soffice():
-        return {"state": "error", "error": f"Previewing {p.suffix} files needs LibreOffice, which is not available "
-                                           f"({office_runtime.plain_reason()}). meshpool cannot show it here."}
+        return {"state": "error"} | fields("error", say(
+            "read.no_office", f"Previewing {p.suffix} files needs LibreOffice, which is not available ({office_runtime.plain_reason()}). "
+            "meshpool cannot show it here.", ext=p.suffix, why=office_runtime.plain_reason()))
     with _JOBS_LOCK:
         job = _JOBS.get(key)
         if job and job["state"] == "working":
             return {"state": "working"}
         if job and job["state"] == "error" and time.time() - job["t"] < 10:
-            return {"state": "error", "error": job["error"]}
+            return {"state": "error"} | fields("error", job["error"])
         _JOBS[key] = {"state": "working", "t": time.time()}
     threading.Thread(target=_convert_job, args=(p, key), daemon=True, name="preview-convert").start()
     return {"state": "working"}
@@ -419,6 +425,17 @@ def _active_sheet(p: Path) -> int:
         return 0
 
 
+def _right_to_left(wb, ws) -> bool:
+    """Whether a sheet of a workbook opened read-only reads from the right (openpyxl does not say): its view comes
+    before its cells."""
+    try:
+        with wb._archive.open(ws._worksheet_path) as fh:
+            top = fh.read(8192).split(b"<sheetData", 1)[0]
+        return bool(re.search(rb"<(?:\w+:)?sheetView\b[^>]*\brightToLeft=\"(?:1|true)\"", top))
+    except Exception:  # noqa: BLE001 - shown from the left then
+        return False
+
+
 def _xlsx_sheets(p: Path) -> list[dict]:
     """Each sheet's rows as text, as Excel shows them: the cached value of a formula (the formula itself when the file
     was never calculated), numbers in the cell's number format. A sheet also lists its formulas by "row:col" for
@@ -426,6 +443,8 @@ def _xlsx_sheets(p: Path) -> list[dict]:
     import openpyxl
     wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
     wf = openpyxl.load_workbook(p, read_only=True, data_only=False)     # F-24: formulas with no cached value show as text
+    from meshpool_harness import xl_open
+    xl_open.real_sizes(wb, wf)                                          # never the size the file states (reset_dimensions)
     out = []
     try:
         try:
@@ -436,6 +455,7 @@ def _xlsx_sheets(p: Path) -> list[dict]:
         for ws in wb.worksheets[:MAX_SHEETS]:
             rows, cols, more, forms, unc = [], 0, False, {}, []
             cand, nums_col, nums_row, text = {}, {}, {}, {}
+            days: dict = {}                        # what a date shown as "5 Jan 2026" sorts by
             try:
                 frows = wf[ws.title].iter_rows(max_col=MAX_COLS, values_only=True)
             except Exception:  # noqa: BLE001
@@ -472,7 +492,10 @@ def _xlsx_sheets(p: Path) -> list[dict]:
                     elif isinstance(v, str) and v.strip():
                         text[(i, j)] = v
                     try:
-                        cells.append(_number(v, getattr(c, "number_format", None)))
+                        day = show_date(v, getattr(c, "number_format", None))
+                        cells.append(_number(v, getattr(c, "number_format", None)) if day is None else day)
+                        if day is not None and hasattr(v, "isoformat"):
+                            days[f"{i}:{j}"] = v.isoformat()
                     except (ValueError, TypeError, OverflowError):
                         cells.append(_cell(v))
                 while cells and cells[-1] == "" and f"{i}:{len(cells) - 1}" not in unc:
@@ -492,17 +515,22 @@ def _xlsx_sheets(p: Path) -> list[dict]:
                 sheet["uncalc"] = [k for k in unc if int(k.split(":")[0]) < len(rows)]
             if getattr(ws, "sheet_state", "visible") != "visible":
                 sheet["hidden"] = True
+            if days:
+                sheet["days"] = days
+            if _right_to_left(wb, ws):
+                sheet["rtl"] = True
             out.append(sheet)
         extra = len(wb.worksheets) - MAX_SHEETS
     finally:
         wb.close()
         wf.close()
     if extra > 0:
-        out.append({"name": f"+{extra} more", "rows": [], "cols": 0, "more": False, "wide": False})
+        out.append(fields("name", say("read.more_sheets", f"+{extra} more", n=extra)) | {"rows": [], "cols": 0, "more": False, "wide": False})
     return out
 
 
 def _csv_sheet(p: Path) -> list[dict]:
+    from meshpool_harness.csv_shape import without_sep_line
     from meshpool_harness.docread import decode_text, sniff_delimiter
     with open(p, "rb") as fh:
         raw = fh.read(SHEET_MAX_BYTES)
@@ -513,7 +541,7 @@ def _csv_sheet(p: Path) -> list[dict]:
     except (OverflowError, ValueError):
         pass
     rows, cols, more = [], 0, False
-    for i, row in enumerate(csv.reader(io.StringIO(text), delimiter=delim)):
+    for i, row in enumerate(csv.reader(io.StringIO(without_sep_line(text)), delimiter=delim)):
         if i >= MAX_ROWS:
             more = True
             break
@@ -537,11 +565,11 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
             "kind": k}
     from meshpool_harness.docread import MORE, opens_as_text
     if not st.st_size and (k not in ("text", "md", "html") or opens_as_text(p)):
-        return base | {"kind": "none", "state": "ready", "note": str(MORE.nothing(p))}
+        return base | {"kind": "none", "state": "ready"} | fields("note", MORE.nothing(p))
     if k in ("office", "sheet"):
         bomb = MORE.bomb(p)
         if bomb:                                       # before LibreOffice or openpyxl unpacks it
-            raise ValueError(str(bomb))
+            raise ValueError(bomb)
     if thumb and k == "sheet" and p.suffix.lower() in (".xlsx", ".xlsm") and st.st_size <= SHEET_MAX_BYTES:
         import zipfile
         if zipfile.is_zipfile(p):
@@ -550,7 +578,8 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
         try:
             n = _page_count(p, _key(p))
         except Exception:  # noqa: BLE001
-            raise ValueError("This PDF is damaged or protected, so it cannot be previewed here. Open it in its app.") from None
+            raise ValueError(say("read.no_view_pdf", "This PDF is damaged or protected, so it cannot be previewed here. Open it in "
+                                 "its app.")) from None
         st = {"state": "ready", "pages": min(n, MAX_PAGES), "total": n}
         return base | {"kind": "pages"} | (st if thumb else _page_words(p, st, p))
     if k == "office":
@@ -558,34 +587,51 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
             import zipfile
             kind = "zip" if zipfile.is_zipfile(p) else ole_kind(p)     # an old binary file ("ole"): LibreOffice reads it
             if kind == "encrypted":
-                raise ValueError("This file is password-protected, so it cannot be previewed here. Open it in its app.")
+                raise ValueError(say("read.no_view_locked", "This file is password-protected, so it cannot be previewed here. Open it in "
+                                     "its app."))
             if not kind:                                # B6: not even a package: say so before LibreOffice is asked
                 raise ValueError(friendly_error(p, ValueError("not a package")))
         return base | {"kind": "pages"} | (_office_state(p) if thumb else _page_words(p, _office_state(p)))
     if k == "sheet":
         if st.st_size > SHEET_MAX_BYTES:
-            return base | {"kind": "none", "note": "This file is too large to preview. meshpool cannot show it here."}
+            return base | {"kind": "none"} | fields("note", say("read.too_large", "This file is too large to preview. meshpool cannot show it "
+                                                                       "here."))
         if p.suffix.lower() in (".xlsx", ".xlsm"):
             try:
-                return base | {"state": "ready", "sheets": _xlsx_sheets(p), "active": _active_sheet(p)}
+                sheets = _xlsx_sheets(p)
+                if not sheets:                     # "Strict Open XML": not empty, LibreOffice draws it below
+                    raise LookupError("no sheet found")
+                return base | {"state": "ready", "sheets": sheets, "active": _active_sheet(p)}
             except Exception:  # noqa: BLE001 - a workbook openpyxl cannot read: let LibreOffice draw it
                 import zipfile
                 kind = "zip" if zipfile.is_zipfile(p) else ole_kind(p)
                 if kind == "encrypted":
-                    raise ValueError("This workbook is password-protected, so it cannot be previewed here. Open it in "
-                                     "its app.") from None
+                    raise ValueError(say("read.no_view_book_locked", "This workbook is password-protected, so it cannot be previewed here. "
+                                         "Open it in its app.")) from None
                 if not kind:
-                    raise ValueError("This workbook is damaged, so it cannot be previewed. Open it in its app.") from None
+                    raise ValueError(say("read.no_view_book", "This workbook is damaged, so it cannot be previewed. Open it in its app.")) from None
                 return base | {"kind": "pages"} | _page_words(p, _office_state(p))
         return base | {"state": "ready", "sheets": _csv_sheet(p)}
     if k == "image":
         return base | {"state": "ready", "mime": "image/svg+xml" if p.suffix.lower() == ".svg" else None}
     if k in ("audio", "video"):
         return base | {"state": "ready"}
+    if k == "none" and p.suffix.lower() == ".zip":              # what is in it, by name (never unpacked)
+        import zipfile
+        from meshpool_harness.ui.bundle_held import name_of
+        try:
+            with zipfile.ZipFile(p) as z:
+                rows = [{"name": name_of(i), "size": i.file_size} for i in z.infolist() if not i.is_dir()]
+        except (OSError, ValueError, zipfile.BadZipFile, NotImplementedError):
+            rows = []                                          # damaged, or one part of several: _words says which
+        said = base | {"state": "ready"} | _words(p, thumb)
+        warns = any(k in json.dumps(said, default=str) for k in ('"read.unsafe"', '"read.huge"'))     # its warning comes first
+        return said | {"kind": "none", "files": rows[:500], "total": len(rows)} if rows and not warns else said
     if k == "none":
         return base | {"state": "ready"} | _words(p, thumb)
     if st.st_size > MAX_TEXT:
-        return base | {"kind": "none", "state": "ready", "note": "This file is larger than 2 MB. meshpool cannot show it here."}
+        return base | {"kind": "none", "state": "ready"} | fields("note", say("read.over_2mb", "This file is larger than 2 MB. meshpool cannot "
+                                                                                         "show it here."))
     data = p.read_bytes()
     from meshpool_harness.docread import decode_text
     if MORE.is_binary(data[:8000], p.name):
@@ -593,30 +639,37 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
     return base | {"state": "ready", "text": decode_text(data).replace("\0", "")}
 
 
-NO_PREVIEW = "There is no preview for this kind of file."
-
-
-def _words(p: Path, thumb: bool = False) -> dict:
+def words(p: Path, thumb: bool = False) -> dict:
     """A file with no picture to show: its words when the app can read them (a Pages or Numbers document, a database, a
-    Parquet table, the list of what an archive holds), read only, else a note with what to save it as."""
-    note = NO_PREVIEW
+    Parquet table, the list of what an archive holds), {"kind": "md", "said"}, else what to save it as, {"kind": "none",
+    "said"}."""
+    cannot = {"kind": "none", "said": say("read.not_here", "meshpool cannot show it here.")}
     ext = p.suffix.lower()
     if thumb or (p.stat().st_size > SHEET_MAX_BYTES and ext != ".zip"):
-        return {"note": note + " meshpool cannot show it here."}
+        return cannot
     from meshpool_harness.docread import MORE
     if ext == ".psd":                                       # the model reads it as a picture; the browser cannot draw it
-        return {"note": f"{note} {MORE.cannot(p)}"}
+        return {"kind": "none", "said": MORE.cannot(p)}
     try:
         text = MORE.read(p, 60_000, person=True)
     except Exception as e:  # noqa: BLE001 - a missing library, a file that went away
-        swallowed(e, "previews._words")
+        swallowed(e, "previews.words")
         text = None
     if not text:
-        return {"note": note + " meshpool cannot show it here."}
+        return cannot
     if isinstance(text, MORE.Unread):
-        return {"note": f"{note} {text}"}
+        return {"kind": "none", "said": text}
     text = text.removeprefix(f"# {p.name}\n").lstrip("\n")      # the pane already shows the name
-    return {"kind": "md", "read": True, "text": text[:60_000] + ("\n\n[the rest is not shown here]" if len(text) > 60_000 else "")}
+    if len(text) > 60_000:
+        text = text[:60_000] + "\n\n" + say("read.rest", "[the rest is not shown here]")
+    return {"kind": "md", "said": text}
+
+
+def _words(p: Path, thumb: bool = False) -> dict:
+    m = words(p, thumb)
+    if m["kind"] == "md":
+        return {"kind": "md", "read": True} | fields("text", m["said"])
+    return fields("note", say("read.no_preview", "There is no preview for this kind of file.") + " " + m["said"])
 
 
 def _keep_page(f: Path, data: bytes) -> None:

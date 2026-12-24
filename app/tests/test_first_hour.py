@@ -254,7 +254,7 @@ def test_scheduling_a_task_asks_in_plain_words(tmp_path):
     a = Agent(str(tmp_path), mode="ask", emit=lambda e: None,
               approve=lambda kind, title, detail, *x, **k: seen.append(title) or ("yes", ""))
     a._permit("mcp__meshpool-assistant__schedule_task", {"name": "Monday summary", "prompt": "x", "when": "weekly"})
-    assert seen and seen[0] == 'Schedule a task "Monday summary"?', seen
+    assert seen and seen[0] == f"Every Monday at 09:00 in {tmp_path.name}: x?", seen       # 0.0.52: when, where and what, not its name
     assert "meshpool-assistant" not in seen[0]
 
 
@@ -264,7 +264,9 @@ def test_chat_search_shows_how_the_chat_ended(tmp_path, monkeypatch):
     could not see any decision."""
     from meshpool_harness import assistant as AS
     from meshpool_harness.agent import core
-    monkeypatch.setattr(core, "SESSIONS", tmp_path / "sessions")
+    from meshpool_harness.ui import agent_api
+    for mod in (core, agent_api):                    # both, else it depends on what ran before which search is tried
+        monkeypatch.setattr(mod, "SESSIONS", tmp_path / "sessions")
     d = tmp_path / "sessions" / "20261127-131641-cce1"
     d.mkdir(parents=True)
     (d / "session.json").write_text(json.dumps({"id": d.name, "updated": 1795785401, "workdir": "/home/u/Q4work",

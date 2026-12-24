@@ -44,10 +44,10 @@ function popAt(anchor, html, cls = "") {
   const below = r.bottom + p.offsetHeight + 8 < innerHeight;
   p.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - p.offsetHeight - 6)) + "px";
   const off = ev => { if (!p.contains(ev.target) && ev.target !== anchor && !anchor.contains(ev.target)) close(); };
-  const key = ev => { if (ev.key === "Escape") close(); };
-  const close = () => { p.remove(); document.removeEventListener("mousedown", off, true); document.removeEventListener("keydown", key, true); };
+  // Esc closes it from escClose (app.js), with everything else that Esc closes: one press, one thing. back: the keyboard goes to what opened it.
+  const close = back => { const o = back && p.contains(document.activeElement) && (anchor.isConnected ? anchor : $("#input")); p.remove(); document.removeEventListener("mousedown", off, true); o?.focus?.({preventScroll: true}); };
   // only while still open: a popover replaced in the same tick is closed before this runs and must add nothing
-  setTimeout(() => { if (p.isConnected) { document.addEventListener("mousedown", off, true); document.addEventListener("keydown", key, true); } }, 0);
+  setTimeout(() => { if (p.isConnected) document.addEventListener("mousedown", off, true); }, 0);
   p.close = close; return p;
 }
 async function xray010(anchor) {

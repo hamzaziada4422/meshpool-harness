@@ -1,6 +1,6 @@
 """G12: search by meaning over chats and files, on this computer, with the matching passage shown.
 
-The searches, their right answers and the scoring are in testkit/search_bench (set.yaml, bench.py). At 73fb768e the
+The searches, their right answers and the scoring are in testkit/search_bench (set.yaml, search_set.py). At 73fb768e the
 search window answers 7 of the 50 with the passage shown: a chat must hold every word as typed, a file is matched by
 its name only and a project's own files are not searched at all. No model and no network here: see _no_network."""
 from __future__ import annotations

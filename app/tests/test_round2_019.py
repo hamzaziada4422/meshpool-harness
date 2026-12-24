@@ -409,10 +409,11 @@ def test_search_shows_a_snippet_and_no_developer_key_hints_for_chat_users(app, p
     assert got["act"], "the snippet stays on the marked row"
     assert "Compose" not in got["keys"] and "Actions" not in got["keys"] and "Alt" not in got["keys"], got
     assert "Open" in got["keys"] and "Close" in got["keys"]
-    # a Code user keeps the hints
+    # a Code user keeps the hint for Actions; Tab moves the focus as in every window, so it has no hint (UXKEYS)
     page.evaluate("() => { closeSearch(); S.mode = 'code'; openSearch('all', ''); }")
     page.wait_for_selector(".srch-keys")
-    assert "Compose" in page.inner_text(".srch-keys")
+    keys = page.inner_text(".srch-keys")
+    assert "Actions" in keys and "Compose" not in keys and "Tab" not in keys
     assert page.errors == [], page.errors
 
 

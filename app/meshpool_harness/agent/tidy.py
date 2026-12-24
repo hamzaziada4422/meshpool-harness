@@ -274,7 +274,8 @@ def put_away(root, files, stamp: str | None = None) -> tuple[Path | None, list[t
     if not files:
         return None, []
     stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
-    dest_root = root.joinpath(*WORK_DIR, stamp)
+    used = root.joinpath(*WORK_DIR)                             # the name of a second that is taken gets a number
+    dest_root = next(d for n in range(1, 10_000) if not (d := used / (stamp if n == 1 else f"{stamp}-{n}")).exists())
     moved = []
     dirs = set()
     for f in files:

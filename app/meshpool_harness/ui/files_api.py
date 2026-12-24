@@ -29,6 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from meshpool_harness import config as C
+from meshpool_harness.said import error, fields, say
 from meshpool_harness.ui import workbench as W
 
 
@@ -100,7 +101,7 @@ def _uploads_ok(p: Path) -> None:
     if p != ups and ups not in p.parents:
         return
     if not any(p == r or r in p.parents for r in C.upload_roots(CHAT.get() or None)):
-        raise ValueError("That file belongs to another chat.")
+        raise ValueError(say("read.other_chat", "That file belongs to another chat."))
 
 
 def _other_upload(p: Path) -> bool:
@@ -123,12 +124,12 @@ def safe(root_s: str, rel: str) -> tuple[Path, Path]:
     root = fs_root(root_s)
     rel = str(rel or "").replace("\\", "/").strip()
     if "\0" in rel or rel.startswith("/") or re.match(r"^[A-Za-z]:", rel):
-        raise ValueError("Path is outside the project.")
+        raise ValueError(say("read.off_project", "Path is outside the project."))
     p = (root / rel).resolve()
     if p != root and root not in p.parents:
-        raise ValueError("Path is outside the project.")
+        raise ValueError(say("read.off_project", "Path is outside the project."))
     if any(_hidden_name(root, part) for part in p.relative_to(root).parts):
-        raise ValueError("meshpool keeps that file private.")
+        raise ValueError(say("read.private", "meshpool keeps that file private."))
     if p != root:
         _uploads_ok(p)
     return root, p
@@ -146,7 +147,7 @@ def _sha(data: bytes) -> str:
 def list_dir(root_s: str, rel: str = "") -> dict:
     root, d = safe(root_s, rel)
     if not d.is_dir():
-        raise ValueError("That is not a folder.")
+        raise ValueError(say("read.no_folder", "That is not a folder."))
     rows, total = [], 0
     try:
         with os.scandir(d) as it:
@@ -389,16 +390,17 @@ def _words(p: Path, base: dict) -> dict:
     from meshpool_harness.ui import previews as P
     if base["size"] <= MAX_TEXT:
         base["sha"] = _file_sha(p)
-    m = P._words(p)
-    if "text" in m:
-        return base | {"kind": "text", "eol": "lf", "readonly": True, "text": m["text"], "note": "These are the words meshpool reads in this file, so it is read only here."}
-    return base | {"kind": "binary", "note": m["note"].removeprefix(P.NO_PREVIEW + " ")}
+    m = P.words(p)
+    if m["kind"] == "md":
+        return base | {"kind": "text", "eol": "lf", "readonly": True} | fields("text", m["said"]) | fields("note", say(
+            "read.words_only", "These are the words meshpool reads in this file, so it is read only here."))
+    return base | {"kind": "binary"} | fields("note", m["said"])
 
 
 def read(root_s: str, rel: str) -> dict:
     root, p = safe(root_s, rel)
     if not p.is_file():
-        raise ValueError(f"{p.name} was moved, renamed or deleted.")
+        raise ValueError(say("read.gone", f"{p.name} was moved, renamed or deleted.", name=p.name))
     st = p.stat()
     ext = p.suffix.lower()
     base = {"path": _rel(root, p), "name": p.name, "ext": ext.lstrip("."), "size": st.st_size, "mtime_ns": st.st_mtime_ns}
@@ -408,24 +410,24 @@ def read(root_s: str, rel: str) -> dict:
     if st.st_size and ext not in PREVIEW_EXT and (ext == ".zip" or (docread.MORE.is_document(p) and docread.opens_as_text(p))):
         return _words(p, base)
     if st.st_size > MAX_TEXT:
-        return base | {"kind": "large", "note": "This file is larger than 2 MB, so it is not opened for editing."}
+        return base | {"kind": "large"} | fields("note", say("read.no_edit_2mb", "This file is larger than 2 MB, so it is not opened for editing."))
     try:
         data = p.read_bytes()
     except PermissionError:
         raise ValueError(W._perm_hint(p))
     base["sha"] = _sha(data)
     if not data and docread.opens_as_text(p):
-        return base | {"kind": "binary", "note": str(docread.MORE.nothing(p))}
+        return base | {"kind": "binary"} | fields("note", docread.MORE.nothing(p))
     if docread.MORE.is_binary(data[:8000], p.name):
-        return base | {"kind": "binary", "note": str(docread.MORE.cannot(p))}
+        return base | {"kind": "binary"} | fields("note", docread.MORE.cannot(p))
     eol = "crlf" if b"\r\n" in data[:65536] else "lf"
     try:
         text = data.decode("utf-8")
         if "\0" in text[:8000]:                    # UTF-16 without its mark is valid UTF-8
             raise UnicodeDecodeError("utf-8", data[:1], 0, 1, "UTF-16")
     except UnicodeDecodeError:
-        return base | {"kind": "text", "eol": eol, "readonly": True, "text": docread.decode_text(data).replace("\0", "").replace("\r\n", "\n"),
-                       "note": "This file is not UTF-8, so it is read only here."}
+        return base | {"kind": "text", "eol": eol, "readonly": True, "text": docread.decode_text(data).replace("\0", "").replace("\r\n", "\n")} | fields(
+            "note", say("read.not_utf8", "This file is not UTF-8, so it is read only here."))
     return base | {"kind": "text", "eol": eol, "readonly": False, "text": text.replace("\r\n", "\n")}
 
 
@@ -482,25 +484,25 @@ def save(body: dict) -> dict:
     root, p = safe(root_s, rel)
     lexical = root / str(rel).replace("\\", "/")
     if lexical.is_symlink():                                 # never write through a link, even one that stays inside
-        raise ValueError("That file is a link, so meshpool will not write to it.")
+        raise ValueError(say("save.link", "That file is a link, so meshpool will not write to it."))
     text = body.get("text")
     if not isinstance(text, str):
         raise ValueError("Nothing to save.")
     if len(text.encode("utf-8")) > MAX_SAVE:
-        raise ValueError("That is too much text to save here (4 MB at most).")
+        raise ValueError(say("save.too_much", "That is too much text to save here (4 MB at most)."))
     if not p.is_file():
-        raise Conflict("This file is gone from the folder. Nothing was saved.")
+        raise Conflict(say("save.gone", "This file is gone from the folder. Nothing was saved."))
     try:
         cur = p.read_bytes()
     except PermissionError:
         raise ValueError(W._perm_hint(p))
     base_sha = str(body.get("base_sha") or "")
     if not body.get("overwrite") and base_sha and _sha(cur) != base_sha:
-        raise Conflict("This file changed on disk since you opened it. Nothing was saved.")
+        raise Conflict(say("save.changed", "This file changed on disk since you opened it. Nothing was saved."))
     try:
         cur.decode("utf-8")
     except UnicodeDecodeError:
-        raise ValueError("This file is not UTF-8 text, so it cannot be saved here.")
+        raise ValueError(say("save.not_utf8", "This file is not UTF-8 text, so it cannot be saved here."))
     text = text.replace("\r\n", "\n")
     if b"\r\n" in cur[:65536]:                               # keep the file's line endings: a one-line edit stays one line
         text = text.replace("\n", "\r\n")
@@ -522,11 +524,11 @@ def save(body: dict) -> dict:
                 pass
             os.replace(tmp, p)
         except PermissionError:                  # Windows refuses the rename while Excel or Word has the file open
-            raise ValueError(f"meshpool could not save {p.name}: it is read-only, or another app has it open. Close "
-                             "it there and save again.") from None
+            raise ValueError(say("save.busy", f"meshpool could not save {p.name}: it is read-only, or another app has it open. Close "
+                                 "it there and save again.", name=p.name)) from None
         except OSError as e:                     # a full disk, a folder that went away
-            raise ValueError(f"meshpool could not save {p.name} ({e.strerror or 'the disk refused it'}). Nothing "
-                             "was changed.") from None
+            why = e.strerror or "the disk refused it"
+            raise ValueError(say("save.failed", f"meshpool could not save {p.name} ({why}). Nothing was changed.", name=p.name, why=why)) from None
         finally:
             try:
                 tmp.unlink()
@@ -550,14 +552,15 @@ def reveal(body: dict) -> dict:
     Explorer" from a context menu. It shows the folder (the file selected where the system can); it never opens the file."""
     p = _deliverable(body)
     if not p.exists():
-        raise ValueError(f"{p.name} was moved, renamed or deleted.")
+        raise ValueError(say("read.gone", f"{p.name} was moved, renamed or deleted.", name=p.name))
     from meshpool_harness.ui.desktop import show_in_folder
     try:
         show_in_folder(p)
     except FileNotFoundError as e:           # no xdg-open (a server or a bare Linux): no error name, just where it is
-        raise ValueError(f"This computer has no file manager meshpool can open. The file is at: {p}") from e
+        raise ValueError(say("read.no_manager", f"This computer has no file manager meshpool can open. The file is at: {p}", path=p)) from e
     except OSError as e:
-        raise ValueError(f"The file manager did not open ({e.strerror or e}). The file is at: {p}") from e
+        why = e.strerror or e
+        raise ValueError(say("read.manager_failed", f"The file manager did not open ({why}). The file is at: {p}", why=why, path=p)) from e
     return {"ok": True}
 
 
@@ -566,7 +569,7 @@ def open_in_office(body: dict) -> dict:
     Only Office files, only files of this chat (or that a turn reported making); see desktop.open_in_office."""
     p = _deliverable(body)
     if not p.is_file():
-        raise ValueError(f"{p.name} was moved, renamed or deleted.")
+        raise ValueError(say("read.gone", f"{p.name} was moved, renamed or deleted.", name=p.name))
     from meshpool_harness.ui.desktop import open_in_office as _open
     return {"ok": True, "app": _open(p)}
 
@@ -577,7 +580,7 @@ def _deliverable(body: dict) -> Path:
     ab = str(body.get("abs") or "")
     if ab:
         if not DL.is_delivered(ab):
-            raise ValueError("That file is not one this chat made.")
+            raise ValueError(say("read.not_delivered", "That file is not one this chat made."))
         return Path(ab).resolve()
     return safe(body.get("root", ""), body.get("path", ""))[1]
 
@@ -634,7 +637,7 @@ def handle(method: str, u, body: bytes = b""):
                 cur = stat(b.get("root", ""), b.get("path", ""))
             except (ValueError, OSError):
                 pass
-            return 409, {"error": str(e), "conflict": True, "current": cur}
+            return 409, error(e) | {"conflict": True, "current": cur}
     if p == "/api/fs/reveal":
         return 200, reveal(b)
     if p == "/api/fs/open_in_office":

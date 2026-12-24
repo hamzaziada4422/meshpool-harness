@@ -31,3 +31,12 @@ Three reviews broke the same two parts. The lead decided:
 - A whole-file write with a part left out ("... existing rows ...") is put back only where one place is possible; otherwise the file stays as it was and the model is asked for the exact change. The remark is never written into a file.
 - A document made again replaces the earlier one of the chat only when most of the text and its opening lines are the same; otherwise both are kept. One click on the card turns either choice round. No word lists.
 The rule behind both: a wrong guess may cost a click or one more call, never a line and never a file.
+
+## 24 December, morning: the owner's new direction
+
+- Token use goes down a lot. No workflows, no review rounds, one agent at a time at most, in every session. No new items or bug hunts.
+- Bypass permissions is the mode a new installation starts in (config.py, onboard.py). A saved choice and a machine policy still win. The app never writes a message as the person: the "go ahead" follow-up is gone, and a choice between options goes to the person in every mode.
+- Because of that default, INTENT may not go in with its rule that runs a command found in the reply's text (`block_meant`): in Bypass it would run without a question.
+- Look: the work log, the calendar and the icon tiles are dropped. Chat list on the left, chat in the middle, preview beside it, two or three deck examples on the home page, one set of buttons, one icon family, new question cards. The owner sees four frames before anything is built.
+- For the release: what is reviewed or fixed and tested goes in, one at a time. Dropped until later: LIBRARY, MASTERS, NEATFILE, STORY2, G4, G5, G6, ENCSHELL, P-long, P-mac, RIGHTCHART, CHARTCRAFT, ASKBANK, and UX items that were not started, except UXSTEPS (the repeated "Thinking" lines the owner's pictures show) and UXCARD (question cards), which follow the new look.
+- A deck from an earlier chat could not be revised (77 steps, no file): B6, being built.

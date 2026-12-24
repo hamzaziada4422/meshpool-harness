@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from meshpool_harness import config as C
 from meshpool_harness import harnesses as HR
+from meshpool_harness import said as SD
 from meshpool_harness.ui import agent_api as A
 from meshpool_harness.ui import instance as INST
 from meshpool_harness.ui import office_pair as OP
@@ -46,7 +47,7 @@ UPLOADS = RUNS / "_uploads"
 EXTRA_PREFIXES = ("/api/speech", "/api/memory", "/api/xray", "/api/insights", "/api/work", "/api/summaries", "/api/receipt",
                   "/api/checks", "/api/firstrun", "/api/away", "/api/scheduler", "/api/fs", "/api/browser/",
                   "/api/worktree", "/api/trust", "/api/office", "/api/rules", "/api/deckbar",
-                  "/api/support")
+                  "/api/support", "/api/quick", "/api/bundle")
 
 TOKEN = secrets.token_urlsafe(24)
 OF_DIR = HERE.parent / "office"
@@ -861,7 +862,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             return self._send(*RX.handle(self.command, u, self._body() if self.command == "POST" else b""))
         except (ValueError, KeyError, TypeError, AttributeError, zipfile.BadZipFile) as e:
-            return self._send(400, {"error": _client_error(e)})
+            return self._send(400, SD.fields("error", _client_error(e)))
         except (BrokenPipeError, ConnectionResetError):
             return None
         except Exception as e:  # noqa: BLE001 - keep the app alive, show the cause
@@ -983,7 +984,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
         if m:
             return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
-        m = re.fullmatch(r"/ui/(speech\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|pictures\.js|deckview\.js|fullview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
+        m = re.fullmatch(r"/ui/(speech\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|bundle\.js|preview\.js|pictures\.js|quick\.js|quick\.css|deckview\.js|fullview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -1117,11 +1118,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, PV.meta(q.get("root", [""])[0], q.get("path", [""])[0],
                                                thumb=q.get("thumb", [""])[0] == "1"))
             except (ValueError, OSError, KeyError) as e:
-                return self._send(400, {"error": str(e).strip("'\"") or "Could not preview this file."})
+                return self._send(400, SD.error(e) if isinstance(e, ValueError) and str(e) else
+                                  {"error": str(e).strip("'\"") or "Could not preview this file."})
             except (BrokenPipeError, ConnectionResetError):
                 return None
             except Exception as e:  # noqa: BLE001 - a damaged file must not take the app down
-                return self._send(500, {"error": _preview_error(q, e)})
+                return self._send(500, SD.fields("error", _preview_error(q, e)))
         if self.headers.get("X-Meshpool-Token") != TOKEN:
             return self._send(403, {"error": "forbidden"})
         if u.path == "/api/deck-info":                # the deck viewer: slide signatures, other ways to show, sources
@@ -1336,7 +1338,7 @@ class Handler(BaseHTTPRequestHandler):
         except KeyError:
             return self._send(404, {"error": "Not found."})
         except ValueError as e:
-            return self._send(400, {"error": str(e)})
+            return self._send(400, SD.error(e))
         except (BrokenPipeError, ConnectionResetError):
             return None                    # the page went away mid-answer; nothing left to tell it
         except Exception as e:  # keep the app alive, show the cause
@@ -1678,8 +1680,8 @@ class Handler(BaseHTTPRequestHandler):
                 kind, rule = b.get("kind"), str(b.get("rule") or "")
                 if kind not in ("allow", "deny") or b.get("action") not in ("add", "remove"):
                     return self._send(400, {"error": "action is add or remove, kind is allow or deny"})
-                if b["action"] == "add" and PR.check_rule(rule):
-                    return self._send(400, {"error": PR.check_rule(rule)})
+                if b["action"] == "add" and PR.check_rule(rule, kind):
+                    return self._send(400, {"error": PR.check_rule(rule, kind)})
                 fn = PR.add_rule if b["action"] == "add" else PR.remove_rule
                 return self._send(200, {**fn(PR.user_path(), kind, rule), "path": str(PR.user_path())})
             if u.path == "/api/permissions":
@@ -2005,7 +2007,7 @@ class Handler(BaseHTTPRequestHandler):
                 msg = f"Not found: {msg}."
             return self._send(404, {"error": msg})
         except ValueError as e:
-            return self._send(400, {"error": str(e)})
+            return self._send(400, SD.error(e))
         except zipfile.BadZipFile:
             return self._send(400, {"error": "That file is not a valid zip file."})
         except (TypeError, AttributeError) as e:      # a field of the wrong type in the request body

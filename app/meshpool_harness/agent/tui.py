@@ -1324,7 +1324,7 @@ class Terminal:
         finally:
             self.set_live(prev)
 
-    def approve(self, kind: str, title: str, detail: str, options=None, scope: str = ""):
+    def approve(self, kind: str, title: str, detail: str, options=None, scope: str = "", save: bool = True):
         if not (sys.stdin.isatty() or self.keys_factory):
             return "no", ("No terminal to ask in, so this was not allowed. Re-run with --auto, --permission-mode edits, or "
                           "--allowed-tools.")
@@ -1338,7 +1338,8 @@ class Terminal:
             self._hold_keys(1.0)                        # the Esc watcher lets go of the keyboard first
             try:
                 extra = (scope,) if scope else ()
-                choice, note = self._approve_raw(kind, title, detail, *extra) if self.raw_ok() else self._approve(kind, title, detail, *extra)
+                more = {} if save else {"save": False}
+                choice, note = self._approve_raw(kind, title, detail, *extra, **more) if self.raw_ok() else self._approve(kind, title, detail, *extra)
             finally:
                 self.idle.set()
         if self.stopping:                 # Ctrl+C while the question was open: the turn is over
@@ -1348,7 +1349,7 @@ class Terminal:
             return next((o["id"] for o in options if o.get("kind") == "allow_always"), "yes"), note
         return choice, note
 
-    def _approve_raw(self, kind: str, title: str, detail: str, scope: str = ""):
+    def _approve_raw(self, kind: str, title: str, detail: str, scope: str = "", save: bool = True):
         st = self.st
         rows = detail.splitlines()
 
@@ -1374,7 +1375,7 @@ class Terminal:
                             hint="↑↓ or 1-2 · enter to confirm · esc: no")
             return ("yes" if i == 0 else "no"), ""
         opts = ["Yes", f"Yes, and don't ask again for {what} in this session"]
-        if kind in ("bash", "edit", "mcp"):
+        if save and kind in ("bash", "edit", "mcp"):
             opts.append("Yes, and always allow this in this folder")
         i = self.choose(title, shown, opts + ["No"], hotkeys={"y": 0, "a": 1, "n": len(opts), **({"f": 2} if len(opts) > 2 else {})},
                         hint=f"↑↓ or 1-{len(opts) + 1} · enter to confirm · esc: no")

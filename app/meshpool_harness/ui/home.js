@@ -19,14 +19,15 @@ async function setupCards(my) {
   if (!S.settings?.ready || $(".setup2")) return;
   const icons = S.brandIcons || fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {}).then(j => { S.brandIcons = j.icons || {}; }).catch(() => { S.brandIcons = {}; });
   const tips = () => $$("#homeBelow > .setupcard:not([data-card=key])");               // an older tip waits its turn: one thing at a time
-  if (!S.connCache || !S.officeSt) tips().forEach(x => x.hidden = true);               // (and never shows for a moment first)
-  if (!S.connCache || !S.officeSt || !S.brandIcons) await Promise.all([S.connCache || loadConnectors(), S.officeSt || api("/api/office").then(r => { S.officeSt = r; }, () => {}), icons]);
+  if (!S.connCache || !S.officeSt || !S.quick) tips().forEach(x => x.hidden = true);               // (and never shows for a moment first)
+  if (!S.connCache || !S.officeSt || !S.brandIcons || !S.quick) await Promise.all([S.quick || quickLoad(), S.connCache || loadConnectors(), S.officeSt || api("/api/office").then(r => { S.officeSt = r; }, () => {}), icons]);
   if (my !== hero010Token || !$(".hero") || $(".setup2")) return;
   const off = store("cards_off") || [], rows = S.connCache || [], mail = mailApp(rows), out = [];
   if (mail && !off.includes("mail") && !rows.some(c => c.connected && c.auth !== "none"))
     out.push(["mail", mail.id === "microsoft-365" ? `<span class="clogo mono outlook" aria-hidden="true" style="background:#0f6cbd;color:#fff">O</span>` : connLogo(mail), T("home.connect_mail", {app: mail.id === "microsoft-365" ? "Outlook" : mail.name}), T("home.connect_mail_text"), T("onb.connect"), () => connectApp(mail.id)]);
   if (S.officeSt && !S.officeSt.manifest && !off.includes("office"))
     out.push(["office", `<span class="clogo mono" aria-hidden="true">${ICON.deck || ICON.stack}</span>`, T("home.add_office"), T("home.add_office_text"), T("home.add"), () => openSettings("office")]);
+  const quick = !off.includes("quick") && quickCard(); if (quick) out.push(quick);      // a shortcut over other apps (quick.js)
   tips().forEach(x => out.length ? x.remove() : x.hidden = false);
   if (!out.length) return;
   const el = document.createElement("section"); el.className = "setup2"; el.setAttribute("aria-label", T("composer.first_cards_label"));
@@ -34,7 +35,7 @@ async function setupCards(my) {
   $("#homeBelow").prepend(el);
   out.forEach(([id, , , , , go]) => { const c = $(`[data-card=${id}]`, el);
     $("[data-do]", c).onclick = go;
-    $("[data-x]", c).onclick = () => { store("cards_off", [...(store("cards_off") || []), id]); renderHero(); }; });
+    $("[data-x]", c).onclick = () => { store("cards_off", [...(store("cards_off") || []), id]); if (id === "quick") quickTold(); renderHero(); }; });
   const other = $("[data-other]", el); if (other) other.onclick = () => { G.tab.plugins = "connectors"; goPage("plugins"); };
 }
 const _closeSettings010 = closeSettings;

@@ -27,6 +27,7 @@ from meshpool_harness import harnesses as HR
 from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
+from meshpool_harness.ui import carry_on as CARRY
 from meshpool_harness.ui import message_files as MF
 from meshpool_harness.ui import waiting as WAIT
 
@@ -153,8 +154,9 @@ def _turn_outcome(evs: list) -> dict:
             acted = True
         if t == "assistant":
             reply = e.get("text") or ""
-    return {"error": err, "interrupted": any(e.get("type") == "interrupted" for e in evs),
-            "net": bool(err and _NET_RE.search(err.get("text") or "")), "acted": acted, "reply": reply}
+    return {"error": err, "silent": bool(err and err.get("silent")), "interrupted": any(e.get("type") == "interrupted" for e in evs),
+            # "resume": False: the service was reached, and only a person can go on (core/nocure.py)
+            "net": bool(err and err.get("resume") is not False and _NET_RE.search(err.get("text") or "")), "acted": acted, "reply": reply}
 # A turn cut off by a rate limit or an outage (no goal set) in an unattended run (a scheduled task): the chat waits,
 # then picks the task up by itself, up to RESUME_TRIES times in a row (30 s, 1, 2, 4, 5 min). Typing a message or
 # pressing Stop takes over at once. A chat someone is in stops at the error, which has Try again (audit 0.0.23, N2: the
@@ -244,24 +246,25 @@ def _messages_from_events(events: list) -> list:
     return out
 
 
-def _with_plain(e: dict, root=None) -> dict:
+def _with_plain(e: dict, root=None, before: bool = False) -> dict:
     """A step event with its plain title for Chat mode (core.plain_step, built on the approval cards' own titles), so the
-    page shows "Created open-house.html" and keeps the command itself in the step's details."""
+    page shows "Created open-house.html" and keeps the command itself in the step's details. `before`: the step has not
+    run yet (Session.emit), the only time to tell a file it makes from one it changes."""
     if e.get("type") != "tool_start" or "plain" in e:
         return e
     try:
         from meshpool_harness.agent.core import plain_step
-        p = plain_step(e.get("name") or "", e.get("summary") or "", bool(e.get("mcp")), root)
+        p = plain_step(e.get("name") or "", e.get("summary") or "", bool(e.get("mcp")), root, before)
     except Exception:  # noqa: BLE001 - a title is a help, never a second failure
         p = None
     return dict(e, plain=p) if p else e
 
 
-def _approval_view(kind, title, detail, clean=None) -> dict:
+def _approval_view(kind, title, detail, clean=None, root=None) -> dict:
     """The plain line and file preview of an approval card (core.approval_view), redacted like the card's detail."""
     try:
         from meshpool_harness.agent.core import approval_view
-        v = approval_view(kind, title, detail)
+        v = approval_view(kind, title, detail, root)
         if clean and v.get("file"):
             v["file"] = dict(v["file"], text=clean(v["file"]["text"]))
         return v
@@ -588,15 +591,21 @@ def work_title(paths: list, ask: str = "", shown: str | None = None) -> str:
     return (" ".join(common) + ": " + tail)[:80]
 
 
+def _apps_own(text) -> bool:
+    """A follow-up the app itself sends to the agent (save the file, fill the DCF's open points). GO_ON: chats saved up to
+    0.0.53, where Bypass permissions answered a question for the person."""
+    from meshpool_harness import dcf_net as NET
+    from meshpool_harness import file_net as FN
+    return str(text or "").strip().startswith((FN.WRITE_NEXT[:40], FN.GO_ON, NET.FILL_TAG))
+
+
 def _carries_on(text: str) -> bool:
     """A message that only goes on with the one before it: "Continue where you left off." (Try again, a resume), the
     goal's next step, meshpool's own follow-ups (file_net, dcf_net), or a typed "resume" or "go on" (0.0.36 DCF: "resume"
     lost the DCF note and the net)."""
-    from meshpool_harness import dcf_net as NET
-    from meshpool_harness import file_net as FN
     t = str(text or "").strip()
     return (t in (RESUME_NEXT, GOAL_NEXT) or bool(_TYPED_RESUME.fullmatch(t))
-            or t.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)))
+            or _apps_own(t))
 
 
 def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "",
@@ -1190,6 +1199,8 @@ class Session:
     def emit(self, ev: dict):
         self._question_state(ev)
         t = ev.get("type")
+        if t == "user" and _apps_own(ev.get("text")):
+            ev["own"] = True                         # a next step of the app's: the page never shows it as the person's words
         if "down" not in ev:
             self._last_ev_at = time.time()           # what the outside agent's endpoint watch counts quiet from
         if t == "model_wait":                        # a note for the terminal (waiting for the model): not part of the chat,
@@ -1203,6 +1214,8 @@ class Session:
                 and getattr(self, "state", None) in _BUSY):
             self._interrupting = None                # the new message is being answered: do not say "send a message"
             ev = dict(ev, text="Stopped the previous request.")
+        elif t == "interrupted" and getattr(self, "_going_on", None) == self._turn_id:
+            ev = dict(ev, text=CARRY.GOES_ON)        # Try again: it goes on by itself, nothing to send
         if t == "error" and not ev.get("detail") and (getattr(self, "harness", None) or {}).get("type") in ("acp", "pi"):
             # An outside engine's own error ("unexpected status 404 Not Found: ..., url: http://...") in plain words;
             # its raw text goes in the Details fold (core/errtext.outside).
@@ -1246,6 +1259,8 @@ class Session:
                         e["text"] = str(ev.get("text") or "")
                         break
             return
+        if t == "tool_start":                        # its words, while the folder is as it was before the step
+            ev = _with_plain(ev, getattr(self, "workdir", None), before=True)
         if t == "turn_end":
             self._deliver_files()                    # the files this turn really made, as cards; claims about missing ones
             self._mark_retried_steps()               # failed steps a later step redid: not problems in the count
@@ -1289,14 +1304,7 @@ class Session:
             elif self._open_thoughts and t == "turn_end":
                 self._open_thoughts = []             # no saved copy came (a stop, or a harness that sends none): kept
             self.changed.notify_all()
-        lease = getattr(self, "_lease", None)
-        if lease and time.time() - getattr(self, "_lease_beat", 0) > 60:      # a working run keeps its task claimed
-            self._lease_beat = time.time()
-
-            def beat(tid=lease[0], tok=lease[1]):
-                from meshpool_harness import assistant as AS
-                AS.renew(tid, tok)
-            threading.Thread(target=beat, daemon=True).start()
+        self._keep_lease()
         if ev.get("type") == "user" and not ev.get("steer"):
             try:
                 from meshpool_harness.core import deliver as _DL
@@ -1324,6 +1332,17 @@ class Session:
                 self.emit(after)
         if offer:                                    # the reply offered a folder: the app shows the button under it
             self.emit({"type": "offer", "action": "add_folder", "label": "Add a folder"})
+
+    def _keep_lease(self) -> None:
+        """A run that works, or waits to go on, keeps its scheduled task claimed: another process must not start it too."""
+        lease = getattr(self, "_lease", None)
+        if lease and time.time() - getattr(self, "_lease_beat", 0) > 60:
+            self._lease_beat = time.time()
+
+            def beat(tid=lease[0], tok=lease[1]):
+                from meshpool_harness import assistant as AS
+                AS.renew(tid, tok)
+            threading.Thread(target=beat, daemon=True).start()
 
     def _box(self) -> WAIT.Box:
         """The messages taken but not yet saved as part of the chat (ui/waiting.py)."""
@@ -1397,10 +1416,12 @@ class Session:
                 swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")
             from meshpool_harness.agent import make_image as MI
             MI.mark(good, getattr(self, "agent", None))
+            from meshpool_harness.ui import bundle_api as BA    # "zip these": the app makes the zip when the model did not
+            more = BA.for_event(self, turn, good, missing, bad)
             if good:
                 DL.register([g for g in good if not g["inside"]])
-            if good or bad or missing:
-                self.emit({"type": "files", "files": good[:50], "broken": bad[:10], "missing": missing[:10]})
+            if good or bad or missing or more:         # 300: a folder of 60 letters is one card, and all of it is downloaded
+                self.emit({"type": "files", "files": good[:300], "broken": bad[:10], "missing": missing[:10], **more})
         except Exception as _e:  # noqa: BLE001 - a check must never break a turn
             swallowed(_e, "ui.agent_api.Session._deliver_files")
 
@@ -1630,8 +1651,9 @@ class Session:
         return "acp:" + str(kind) + ":" + str(title or "").strip()[:200]
 
     def _bypass_pick(self, options):
-        """Bypass permissions: no card ever, for any agent (Codex, Claude Code, Hermes, OpenCode, Pi, a sub-agent). The
-        answer is the agent's own allow option (allow once first), else the first choice it offered, else yes. Deny
+        """Bypass permissions: no permission card ever, for any agent (Codex, Claude Code, Hermes, OpenCode, Pi, a
+        sub-agent). The answer is the agent's own allow option (allow once first), else yes. A choice between things
+        (options that neither allow nor reject) is a question, not a permission: it goes to the person. Deny
         rules are the agents' own and meshpool's (core._permit) and run before any ask. Owner, Dec 2026: "absolutely
         zero permission on one mode". None in every other mode."""
         try:
@@ -1644,8 +1666,7 @@ class Session:
         if not opts:
             return "yes"
         pick = (next((o for o in opts if o.get("kind") == "allow_once"), None)
-                or next((o for o in opts if str(o.get("kind") or "").startswith("allow")), None)
-                or next((o for o in opts if not str(o.get("kind") or "").startswith("reject")), None))
+                or next((o for o in opts if str(o.get("kind") or "").startswith("allow")), None))
         return pick["id"] if pick else None
 
     def _acp_always_pick(self, kind, detail, options, title=""):
@@ -1699,7 +1720,7 @@ class Session:
         except Exception as _e:  # noqa: BLE001 - the choice just stays in memory
             swallowed(_e, "ui.agent_api.Session._bind_always")
 
-    def approve(self, kind, title, detail, options=None, scope=""):
+    def approve(self, kind, title, detail, options=None, scope="", save=True):
         sid = getattr(self, "id", None)
         gone = bool(getattr(self, "deleted", False) or getattr(getattr(self, "agent", None), "deleted", False) or (sid and sid in DELETED))
         if not gone:                          # Bypass permissions: no card in any case, an unattended run too
@@ -1714,7 +1735,8 @@ class Session:
             if hasattr(self, "lock") and hasattr(self, "events"):   # a live chat: the card shows it, already closed
                 aid = "ap-" + uuid.uuid4().hex[:10]
                 self.emit({"type": "approval", "id": aid, "kind": kind, "title": title, "detail": detail,
-                           "options": options, "scope": scope, **_approval_view(kind, title, detail)})
+                           "options": options, "scope": scope,
+                           **_approval_view(kind, title, detail, root=getattr(self, "workdir", None))})
                 self.emit({"type": "approval_done", "id": aid, "decision": "no", "reason": note})
             return "no", note
         auto = self._bypass_pick(options) or self._acp_always_pick(kind, detail, options, title)
@@ -1736,7 +1758,7 @@ class Session:
         except Exception:  # noqa: BLE001
             folder = True
         self.emit({"type": "approval", "id": aid, "kind": kind, "title": title, "detail": redact(detail),
-                   "options": options, "scope": scope, "folder": folder, **_approval_view(kind, title, detail, redact),
+                   "options": options, "scope": scope, "folder": folder, "save": bool(save), **_approval_view(kind, title, detail, redact, getattr(self, "workdir", None)),
                    "folder_name": os.path.basename(str(getattr(self, "workdir", "") or "").rstrip("/\\")) if folder else ""})
         if time.time() - getattr(self, "t_turn", time.time()) > 60:
             _notify(f"{self.agent.title or 'A task'} needs your approval", title)
@@ -1928,6 +1950,8 @@ class Session:
             text = self._save_images(text, images)
         if files:                                    # saved first: if it fails, nothing was emitted or started
             text = self._save_files(text, files, shown_before=len(images or []))
+            if getattr(self, "state", "idle") in _BUSY and hasattr(self.agent, "fit_notes"):
+                text = self.agent.fit_notes(text)    # added to a running turn: its tools are known
             images = [*(images or []), *getattr(self, "_file_images", [])] or None   # BMP, TIFF, HEIC...: as PNG
             with contextlib.suppress(AttributeError):             # the run trace lists the attachments (core/runtrace.py)
                 self.agent._trace_files = [n.get("path") for n in (getattr(self, "_attached", None) or []) if n.get("path")]
@@ -2862,12 +2886,16 @@ class Session:
         def stopped_before_start():                  # Stop pressed before the agent started: never start it
             if not self._stop_req:
                 return False
+            if text in (RESUME_NEXT, GOAL_NEXT):         # meshpool's own words to go on: the person never wrote them
+                self.emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
+                return True
             self.emit({"type": "user", "text": text.split("\u200b")[0].strip(), "images": []})
             self.emit({"type": "interrupted", "text": "Stopped before it started. Your message is kept "
                                                       "above; send it again to run it."})
             return True
 
         def go():
+            nonlocal text
             synthetic, cp_begun, nxt = False, False, None
             try:
                 try:
@@ -2880,6 +2908,7 @@ class Session:
                     self.emit({"type": "error", "text": bad})
                     synthetic = True
                     return
+                text, asked = CARRY.settle(self, text, token)     # a step nobody is sure of: the person is asked first
                 caps = self._capability_turn(text)
                 self._read_ahead(text)
                 self._wait_mcp(token)
@@ -2906,7 +2935,9 @@ class Session:
                         self.emit({"type": "status", "text": f"Could not record a checkpoint: {e}"})
                 if images:                              # reading a scan takes seconds: the message shows first (qa1-001)
                     self._pre_user(text, images)
-                body = self._body(text, images)
+                body = self._body(text, images) + asked
+                from meshpool_harness.ui import bundle_api as BA
+                body += BA.note(self, text)             # "zip these": hidden, the app makes the zip
                 body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 from meshpool_harness import dcf_agent as DCFA
@@ -2919,7 +2950,7 @@ class Session:
                     body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
                 if caps:                                # every agent, every office turn: the owner's working rules
                     from meshpool_harness import capabilities as CAP
-                    body += CAP.WORK_RULES
+                    body += CAP.work_rules(own_tools=not codex_office)
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work
@@ -3103,7 +3134,6 @@ class Session:
         again = guard(self._dcf_net, ev0) or None    # a DCF asked for and no workbook written: meshpool builds it,
         # then the agent gets one short turn to research the open inputs and rebuild (dcf_net.fill_next)
         again = again or guard(self._file_net, ev0)  # a file asked for and none saved: once more, then meshpool saves it
-        again = again or guard(self._bypass_go, ev0)    # Bypass: a turn that stops to ask for a go-ahead carries on
         if not again:
             guard(self._job_failed, ev0)             # a deck or workbook build that ended without its file says so
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn
@@ -3311,31 +3341,6 @@ class Session:
             if r["job"] not in shown:
                 self.emit({"type": "error", "text": r["error"], "job": r["job"]})
 
-    def _bypass_go(self, ev0: int):
-        """Bypass permissions means nothing waits for the user: a turn that ends asking "shall I go ahead?" or for a
-        choice is told to carry on with the sensible option (file_net.GO_ON), at most GO_ON_MAX times in a row for one
-        message. Any other mode, a goal (it has its own next turn), Stop, an interrupted or failed turn: None."""
-        from meshpool_harness import file_net as FN
-        if C.effective_mode(getattr(self.agent, "mode", None) or self.mode) != "bypass":
-            return None
-        if getattr(self.agent, "_stop", False) or self._stop_req or self.goal or (
-                self.gs is not None and self.gs.get("status") in ("working", "checking")):
-            return None
-        with self.lock:
-            evs = list(self.events[ev0:])
-        out = _turn_outcome(evs)
-        if out["interrupted"] or out["error"]:
-            return None
-        said = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0].strip()
-        if said not in (FN.GO_ON, FN.WRITE_NEXT):
-            self._go_count = 0                       # a message of the user's own: the count starts again
-        if not FN.asks_back(out["reply"]) or getattr(self, "_go_count", 0) >= FN.GO_ON_MAX:
-            return None
-        self._go_count = getattr(self, "_go_count", 0) + 1
-        self.emit({"type": "status", "text": "Bypass permissions: the agent stopped to ask, so meshpool told it to go "
-                                             "ahead with the sensible option."})
-        return (FN.GO_ON, None)
-
     def _dcf_net(self, ev0: int):
         """A turn that asked for a DCF and ended without a DCF workbook gets one built by meshpool with the DCF kit
         (dcf_net.py), booked to this turn. 0.0.35: a 2h45 run ended with "So no file exists yet." Returns the follow-up
@@ -3390,7 +3395,7 @@ class Session:
         wrote = self.cp.turn_written()
         if not wrote:
             return 0
-        from meshpool_harness import xl_values
+        from meshpool_harness import xl_keep, xl_values
         n = 0
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
@@ -3401,7 +3406,10 @@ class Session:
                     xl_values.link_text_refs(p)
                 except Exception as _e:  # noqa: BLE001 - the fill still runs
                     swallowed(_e, "ui.agent_api.Session._finish_values.link")
-                n += xl_values.fill(p)
+                kept: list = []
+                n += xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
+            for text in kept:
+                self.emit({"type": "status", "text": text})
         return n
 
     def _end_cp_turn(self):
@@ -3480,7 +3488,10 @@ class Session:
                         made.setdefault(str(c["path"]), {"path": str(c["path"])})
             for o in W.outputs_from(evs or [], [], root):
                 made.setdefault(o["path"], o)
+            from meshpool_harness.ui import bundle_whose as BW
             with self.lock:                        # a file the user attached is theirs, not something this chat made
+                for p in BW.strangers(self.events, turns):      # nor is one that another chat in this folder wrote
+                    made.pop(p, None)
                 said = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
             attached = {x.strip() for t in said for line in re.findall(r"Attached files \(in [^)]*\): ([^\n]+)", t)
                         for x in line.split(", ")}
@@ -4028,7 +4039,7 @@ class Session:
                 needs = tail[-400:]
         blocker = rest if word == GL.BLOCKED else ((out["error"] or {}).get("text") or "") if err == "other" else ""
         pending = str(getattr(getattr(self, "agent", None), "cap_pending", "") or "")
-        return {"interrupted": out["interrupted"], "error": err, "acted": out["acted"],
+        return {"interrupted": out["interrupted"], "silent": out["silent"], "error": err, "acted": out["acted"],
                 "ready": word == GL.READY and not err and not out["interrupted"], "needs": needs, "blocker": blocker,
                 "loop": loop, "changed": self._goal_files_changed(out["acted"]), "word": word,
                 "approval_pending": pending}
@@ -4091,6 +4102,18 @@ class Session:
                                                  f"{wait:.0f} s (try {n}). Press Stop or clear the goal to end it."})
             return self._pause(wait, GOAL_NEXT, lambda: bool(self.goal) and self.gs is st
                                and st.get("status") == "working")
+        if out["silent"] and not out["interrupted"] and not GL.exhausted(st) and not st.get("tampered"):
+            st["silent_n"] = int(st.get("silent_n") or 0) + 1      # kept with the goal: a restart does not start the count again
+            self._goal_save()
+            again = CARRY.after_silence(self, st["silent_n"], GOAL_NEXT, lambda: bool(self.goal) and self.gs is st
+                                        and st.get("status") == "working")
+            if again or st["silent_n"] <= CARRY.SILENT_TRIES or st.get("status") != "working":
+                return again
+            st.pop("silent_n", None)                 # Resume starts a new count; quiet turns are not "stuck"
+            st["idle"] = 0
+            return self._goal_apply({"action": "paused", "reason": "the model is not answering", "question": "", "findings": {}}, None)
+        elif not out["silent"]:
+            st.pop("silent_n", None)
         if not out["error"]:
             self._goal_net = 0
         check = None
@@ -4230,6 +4253,7 @@ class Session:
         when the wait runs out, or what the user wrote meanwhile; None when Stop is pressed or keep() turns false."""
         end = time.time() + wait
         while time.time() < end:
+            self._keep_lease()                       # a long wait (15 min after a silent model) outlives the claim
             if not keep() or getattr(self, "_stop_req", False) or getattr(self.agent, "_stop", False):
                 return None
             if hasattr(self.agent, "has_steers") and self.agent.has_steers():
@@ -4252,8 +4276,14 @@ class Session:
             evs = self.events[ev0:]
         out = _turn_outcome(evs)
         if out["interrupted"]:
-            self._resume_n = 0
+            self._resume_n = self._silent_n = 0
             return None
+        if out["silent"] and self._unattended():     # nobody is there to press Try again: twice more, then it ends
+            self._silent_n = getattr(self, "_silent_n", 0) + 1
+            again = CARRY.after_silence(self, self._silent_n, RESUME_NEXT)
+            self._silent_n = self._silent_n if again else 0
+            return again
+        self._silent_n = 0
         if not out["net"]:
             self._resume_n = 0                       # a good turn (or another kind of error): start the count again
             return None
@@ -4458,11 +4488,15 @@ class Session:
         """Try again (the page's line under a long wait): stop the turn if one runs, wait for it to end, then run the
         user's last message again in place of that attempt, with the images it had. The attempt leaves the chat, so
         the message shows once and no "Stopped. Send a message to continue." line is left behind (Maya: Try again
-        posted the message twice under "Stopped."). Files stay as they are.
+        posted the message twice under "Stopped."). Files stay as they are. An attempt that has already done something is not run
+        again: it stops and goes on from there (ui/carry_on.py).
 
         A turn that is still running is waited for in the background: the request returns at once ({"retrying":
         True}) and the new attempt streams in like any turn; a failure shows as an error line in the chat. Otherwise
         returns what send returns."""
+        q = self.agent.pending_question() if hasattr(self.agent, "pending_question") else None
+        if q:                                          # it waits for the person's answer, not for the model
+            return {"retrying": False, "question": q["id"]}
         with self.lock:
             pos = next((i for i in range(len(self.events) - 1, -1, -1) if self.events[i].get("type") == "user"
                         and not self.events[i].get("steer")
@@ -4471,18 +4505,24 @@ class Session:
             raise ValueError("There is no message to send again.")
         if self._ended_on_outage(pos):                 # nothing wrong with the request: carry on, never start over
             return self._resume_in_place()
+        was = CARRY.Attempt(self, pos)
         if getattr(self, "state", "idle") not in _BUSY:
-            return self._retry_from(pos)
-        self.stop()
+            if was.happened and was.finished:          # it came to its end just as the button was pressed
+                return {"retrying": False, "finished": True}
+            return CARRY.go_on(self, was) or {"retrying": True, "resumed": True} if was.happened else self._retry_from(pos)
+        self.stop(going_on=was.turn)
 
         def later():
             try:
                 end = time.time() + float(os.environ.get("MH_RETRY_STOP_S", "25"))
-                while getattr(self, "state", "idle") in _BUSY and time.time() < end:
+                while getattr(self, "state", "idle") in _BUSY and self._turn_id == was.turn and time.time() < end:
                     time.sleep(0.1)
+                if self._turn_id != was.turn or self._going_on != was.turn:
+                    return                           # a message sent meanwhile took over, or Stop was pressed
                 if getattr(self, "state", "idle") in _BUSY:
                     raise ValueError("It is still stopping. Press Try again in a moment.")
-                self._retry_from(pos)
+                self._going_on = None
+                CARRY.go_on(self, was) if was.happened else self._retry_from(pos)
             except Exception as e:  # noqa: BLE001 - shown in the chat: the request has already returned
                 self.emit({"type": "error", "text": str(e) or "Try again did not work. Send the message again."})
         threading.Thread(target=later, daemon=True, name=f"retry-{self.id}").start()
@@ -4553,7 +4593,9 @@ class Session:
         from meshpool_harness import chat_rewind as CR
         return CR.fork(self.id, CR.message_for_event(self, int(event_index)), session=self)
 
-    def stop(self):
+    def stop(self, going_on=None):
+        """Stop the turn. going_on: the turn Try again stops to carry on from it (ui/carry_on.py)."""
+        self._going_on = going_on
         gs = self.gs
         if gs and gs.get("auto") and gs.get("status") in ("drafting", "review") and not gs.get("turns"):
             self.set_goal("", resend=False)          # Stop before an automatic goal started: it does not start
@@ -5412,6 +5454,7 @@ def _disk_rows() -> tuple:
         if hit is not None and time.monotonic() - t < _LIST_TTL and _LIST_CACHE[2:] == [str(SESSIONS)]:
             return hit
         rows = {}
+        from meshpool_harness import project_store as PS
         if SESSIONS.exists():
             for p in SESSIONS.glob("*/session.json"):
                 if p.parent.name.startswith("sub-"):
@@ -5427,7 +5470,8 @@ def _disk_rows() -> tuple:
                     continue
                 if not isinstance(d, dict) or not isinstance(d.get("id"), str) or not d["id"]:
                     continue
-                row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"), "workdir": d.get("workdir"),
+                row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"),
+                       "workdir": PS.moved_home(d.get("workdir")) if d.get("workdir") else d.get("workdir"),
                        "updated": d.get("updated", 0), "created": d.get("created") or 0, "state": "saved",
                        "kind": d.get("kind") or "code",
                        "harness": HR.retired(d.get("harness") or "") or d.get("harness") or "meshpool-code",
@@ -6157,10 +6201,13 @@ def scheduler_loop():
 
 
 def _saved(sid: str) -> dict | None:
+    from meshpool_harness import project_store as PS
     try:
         d = SS.read(SESSIONS / sid)
         if d and isinstance(d.get("messages"), list):
             d["messages"] = repair_tool_pairs(d["messages"])[0]       # a saved chat never loads with an orphan
+        if d and d.get("workdir"):
+            d["workdir"] = PS.moved_home(d["workdir"])
         return d
     except OSError:
         return None

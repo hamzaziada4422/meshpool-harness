@@ -225,7 +225,7 @@ def test_an_added_slide_is_numbered_by_its_place_and_can_be_revised_in_place(tmp
     assert used.kw["insert"] is True and list(used.kw["revise"]) == [1]       # slide 1 of the add run's own plan
 
 
-def test_a_slide_the_add_run_did_not_make_is_not_swapped(tmp_path, monkeypatch):
+def test_a_slide_the_add_run_did_not_make_is_drawn_from_its_own_words(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     proj, jobs = tmp_path / "proj", tmp_path / "jobs"
     for d in (proj, jobs / "j1-slides", jobs / "j2-slides"):
@@ -234,10 +234,11 @@ def test_a_slide_the_add_run_did_not_make_is_not_swapped(tmp_path, monkeypatch):
     monkeypatch.setattr(E, "_plain_office", lambda d: True)
     monkeypatch.setattr("engines.forge.build.build", _fake_build("Acme three"))
     E.add_to_deck("Add 1 slide", str(deck), workdir=str(jobs / "j1-slides"), task_id="t", root=str(proj))
+    monkeypatch.setattr("engines.forge.build.build", _fake_build("Redrawn"))
     r = E.revise_deck("Fix slide 1", str(deck), workdir=str(jobs / "j2-slides"), task_id="t2", root=str(proj),
                       slides_given="1")
-    assert not r["ok"] and "was not built by meshpool's slides engine" in r["answer"]
-    assert _texts(deck) == ["Acme one", "Acme two", "Acme three"]           # never the add run's plan over the deck
+    assert r["ok"], r["answer"]
+    assert _texts(deck) == ["Redrawn", "Acme two", "Acme three"]            # never the add run's plan over the deck
 
 
 def test_merge_replace_swaps_one_slide_in_place(tmp_path):

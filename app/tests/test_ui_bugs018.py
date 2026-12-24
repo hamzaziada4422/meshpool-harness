@@ -321,15 +321,18 @@ def test_enter_on_the_folder_pickers_buttons_does_what_the_button_says(page):
     page.wait_for_function("() => window._fb !== 'pending'", timeout=5000)
     assert page.evaluate("window._fb") == ""
     assert not page.query_selector(".dlg.fb")
-    # "Use this folder" by Enter uses the folder shown, not the one highlighted in the list
+    # The button names the folder marked in the list, and Enter on it uses that one (UXKEYS: the mark, the focus and the
+    # button were three different folders)
     page.evaluate("f => { window._fb = 'pending'; browseFolder(f).then(v => { window._fb = v; }); }", work)
     page.wait_for_selector("#fbList [data-p]")
     page.keyboard.press("ArrowDown")
     page.keyboard.press("ArrowDown")
+    marked = page.inner_text("#fbList .act").strip()
+    assert page.inner_text(".dlg.fb [data-a='1']") == f"Use {marked}"
     page.focus(".dlg.fb [data-a='1']")
     page.keyboard.press("Enter")
     page.wait_for_function("() => window._fb !== 'pending'", timeout=5000)
-    assert os.path.realpath(page.evaluate("window._fb")) == os.path.realpath(work)
+    assert os.path.realpath(page.evaluate("window._fb")) == os.path.realpath(os.path.join(work, marked))
     # arrows and Enter in the list still open a folder
     page.evaluate("f => { window._fb = 'pending'; browseFolder(f).then(v => { window._fb = v; }); }", work)
     page.wait_for_selector("#fbList [data-p]")
