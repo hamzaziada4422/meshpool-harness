@@ -383,6 +383,61 @@ def test_a_line_is_not_held_where_it_does_not_end_if_that_costs_a_line_or_leaves
                 continue
             for x in (1.0, 1.01):
                 a, b = L._lines(old, room * x), L._lines(new, room * x)
-                assert len(b) <= len(a) and (len(b[-1][0]) > 1 or len(a[-1][0]) == 1 or b[-1][1] >= L.SHORT * room), (box.width / 914400, b)
+                said = [" ".join(q[-1][0]).split() for q in (a, b)]         # "12\u00a0towns", held, is two words to a reader
+                assert len(b) <= len(a) and (len(said[1]) > 1 or len(said[0]) == 1 or b[-1][1] >= L.SHORT * room), (box.width / 914400, b)
             left += any(e in glue for e in K._ends(new, room))
     assert held and left                                     # both kinds were met
+
+
+def test_a_hyphenated_word_in_a_title_is_held_at_a_place_the_line_nearly_ends(tmp_path):
+    """"Entering Vietnam plant-based" measures 0.8% too wide for its line and is drawn split: here the third line is cheap."""
+    from engines.forge import keep_together as K
+    from engines.forge import last_line as L
+    from engines.forge import unit_words as UW
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[5])
+    title = sl.shapes.title
+    title.text_frame.text = text = "Entering Vietnam plant-based dairy in two stages"
+    title.left, title.top, title.width, title.height = 914400, 914400, 6 * 914400, 2 * 914400
+    title.text_frame.margin_left = title.text_frame.margin_right = 0
+    at = text.index("-")
+    need = L._lines(next(iter(L.blocks(sl)))[2][0][0][:4], 99)[0][1]          # of "Entering Vietnam plant-based"
+    title.width = int((next(iter(L.blocks(sl)))[2][0][1] + need / 1.008) * 914400)
+    words, room = (lambda b: (b[2][0][0], b[3]))(next(iter(L.blocks(sl))))
+    assert at in UW.glued(text) and at in K._ends(words, room) and at not in K._ends(words, room * 1.01)
+    assert K.settle(sl) and "plant\u2011based" in title.text_frame.text
+
+
+def test_a_unit_that_starts_the_last_line_is_held_so_that_the_lines_can_be_evened(tmp_path):
+    """Held, "year 1" is one word, and last_line.settle takes "in" down to it: "with $14M / in year 1". Its two words were
+    counted as one left alone, and the join refused."""
+    from engines.forge import keep_together as K
+    from engines.forge import last_line as L
+    from pptx.util import Inches, Pt
+    prs, seen = Presentation(), 0
+    for k in range(80):
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        box = sl.shapes.add_textbox(Inches(1), Inches(1), Inches(3 + 0.02 * k), Inches(2))
+        box.text_frame.word_wrap = True
+        r = box.text_frame.paragraphs[0].add_run()
+        r.text, r.font.size, r.font.name = "Gains of $48M by year 3, with $14M in year 1", Pt(16), "Arial"
+        words, room = (lambda b: (b[2][0][0], b[3]))(next(iter(L.blocks(sl))))
+        if L._lines(words, room)[-1][0] == ["year", "1"] and any(L._lines(words, room * x)[-1][0] == ["1"] for x in K.EDGE):
+            seen += 1
+            assert K.settle(sl) and box.text_frame.text.endswith("in year\u00a01"), box.width / 914400
+    assert seen
+
+
+def test_a_held_space_keeps_its_place_and_its_width():
+    """"year 1", held, was read as "year1": too narrow, and every place after it in the paragraph one too low."""
+    from engines.forge import last_line as L
+    from pptx.util import Inches
+    read = []
+    for text in ("In year 1 costs fall by 38-40% in 12 towns", "In year\u00a01 costs fall by 38-40% in 12 towns"):
+        sl = (prs := Presentation()).slides.add_slide(prs.slide_layouts[6])
+        box = sl.shapes.add_textbox(Inches(1), Inches(1), Inches(9), Inches(1))
+        box.text_frame.text, box.text_frame.word_wrap = text, True
+        read.append(next(iter(L.blocks(sl)))[2][0][0])
+    plain, held = read
+    assert held[1][0] == "year\u00a01" and [w[3] for w in held[1:]] == [w[3] for w in plain[2:]]
+    assert abs(L._lines(plain, 99)[0][1] - L._lines(held, 99)[0][1]) < 0.01

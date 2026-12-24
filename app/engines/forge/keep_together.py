@@ -109,8 +109,9 @@ def _fits(sh, cell, paras: list, room: float, title: bool) -> bool:
 def _worse(old: list, new: list, wide: float) -> bool:
     """Would these words, held, take a line more on the page, or end on one short word where they did not? Asked for a break
     that is only nearly there: "Data platform, self-service" measures a hair wider than its line and is drawn on it, so its
-    three even lines stay three, no word alone on a fourth."""
-    alone = lambda n, x: len(n) > 1 and len(n[-1][0]) == 1 and n[-1][1] < L.SHORT * wide * x             # noqa: E731
+    three even lines stay three, no word alone on a fourth.
+    Not asked for a title: there the split word is what is seen, and last_line.settle evens the lines out after."""
+    alone = lambda n, x: len(n) > 1 and len(" ".join(n[-1][0]).split()) == 1 and n[-1][1] < L.SHORT * wide * x     # noqa: E731
     for x in HERE:
         a, b = L._lines(old, wide * x), L._lines(new, wide * x)
         if len(b) > len(a) or alone(b, x) and not alone(a, x):
@@ -147,7 +148,7 @@ def settle(slide) -> int:
                     new = (L._words(p, faces, base), ind)
                     now = paras[:j] + [new] + paras[j + 1:]
                     before, after = (sum(len(L._lines(w, (room - i_) * 0.97)) for w, i_ in q) for q in (paras, now))
-                    if after > before and not _fits(sh, cell, now, room, title) if sure else _worse(words, new[0], wide):
+                    if after > before and not _fits(sh, cell, now, room, title) or not (sure or title) and _worse(words, new[0], wide):
                         for t, old in was:
                             t.text = old
                         continue

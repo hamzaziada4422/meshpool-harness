@@ -90,7 +90,7 @@ def _words(p, faces: dict, base: dict) -> list:
         pt = int((rp.get("sz") if rp is not None else None) or base.get("sz") or 1400) / 100
         path = _file(faces.get(face, face), bold)
         space = _w("a a", pt, path) - _w("aa", pt, path)
-        for piece in re.findall(rf"\S+?{_HYPHEN}|\S+|[^\S\u00a0]+", text):
+        for piece in re.findall(rf"[\S\u00a0]+?{_HYPHEN}|[\S\u00a0]+|[^\S\u00a0]+", text):
             at += len(piece)
             if piece.isspace():
                 open_ = False
