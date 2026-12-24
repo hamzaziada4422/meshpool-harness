@@ -679,7 +679,10 @@ def _arabic_font(bold: bool, size_pt: float):
 def text_width_in(text: str, size_pt: float, path: str | None) -> float:
     """Width in inches of one line of text. The answer depends only on the text, the size and the font file path
     (the file itself is chosen by the caller, so a different font file on another computer is a different key), so
-    it is remembered: the check and the renderer ask for the same few thousand strings again and again."""
+    it is remembered: the check and the renderer ask for the same few thousand strings again and again. Text with line
+    breaks is as wide as its widest line: the font library refuses to measure a break, and the slide was lost."""
+    if text and (rows := text.splitlines()) != [text]:
+        return max(text_width_in(t, size_pt, path) for t in rows)
     if text and ARABIC.search(text):                 # Arabic is measured shaped (joined letters), right to left, with
         bold = bool(path) and "bold" in path.lower()  # the bundled Noto Sans Arabic: Latin fonts have no Arabic glyphs
         f = _arabic_font(bold, size_pt)
