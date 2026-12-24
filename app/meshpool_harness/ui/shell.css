@@ -136,12 +136,9 @@
 .setupcard{display:flex;align-items:center;gap:12px;width:100%;margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);text-align:start}
 .setupcard .sci{width:36px;height:36px;border-radius:var(--r-m);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink-3);flex:none}
 .setupcard .sct{flex:1;min-width:0;display:flex;flex-direction:column}.setupcard .sct b{font-weight:500}.setupcard .sct span{color:var(--ink-3);font-size:var(--fs-s);text-wrap:balance}
-.setup2{display:flex;flex-direction:column}.setupcard[hidden]{display:none}.setup2 .clogo{width:36px;height:36px;flex:none}.setup2 .clogo.mono svg{width:16px;height:16px}
-.setup2 .clogo.outlook{font-size:var(--fs-l)}
-.setup2 .sct b{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.setup2 .sct .linkbtn{padding:0;font-size:inherit;margin-block:-4px}.setup2 .btn{flex:none}
 .starters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px;width:100%}
-.starters button{border:1px solid var(--line-3);background:none;border-radius:var(--r-m);padding:8px 12px;color:var(--ink-2);font-size:var(--fs-s);transition:background-color var(--t-hover) var(--ease),color var(--t-hover) var(--ease)}
-.starters button:hover{background:var(--hover);color:var(--ink);transform:none;box-shadow:none}
+.starters button{border:0;background:var(--btn);border-radius:var(--r-m);padding:8px 12px;color:var(--ink-2);font-size:var(--fs-s);transition:background-color var(--t-hover) var(--ease),color var(--t-hover) var(--ease)}
+.starters button:hover{background:var(--btn-hi);color:var(--ink);transform:none;box-shadow:none}
 .hero.code .chome{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%}
 .hero.code h1{margin:0;font-size:var(--fs-2xl)}
 .waitcard{display:flex;flex-direction:column;border:1px solid var(--line);background:var(--fill);border-radius:var(--r-l);padding:4px;min-width:320px;max-width:100%}
@@ -153,19 +150,22 @@
    moves (a card used to push the heading, and the whole page hung from the bottom edge). */
 .homebelow{display:none}
 .homeview #statusSlot{display:none}      /* what today cost is read under a chat, not on an empty page */
-.homeview .conv{flex:0 1 36%;min-height:132px}
+.homeview .conv{flex:0 1 27%;min-height:132px}
 .homeview .col>.hero{padding-bottom:20px}
 .homeview .hero p.sub{margin-bottom:0}.homeview .hero h1{margin-bottom:12px}.homeview .hero h1:last-child{margin-bottom:0}
 .homeview .homebelow{display:block;flex:1 1 0;min-height:0;overflow-y:auto;padding:0 24px 24px}
 .homebelow>*{max-width:var(--colw,656px);margin-inline:auto}
 .homebelow .setupcard,.homebelow .firstcards,.homebelow .away010,.homebelow .tipbar{box-sizing:border-box;width:100%;margin-block:12px 0}
 .homebelow .starters{margin-block:12px 0}.homebelow .starters:empty{display:none}
+.examples{padding-top:32px;text-align:start}.examples h2{font-size:var(--fs-m);font-weight:600;margin:0 0 16px}.examples>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.examples button{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;border:0;background:none;padding:0;text-align:start;color:var(--ink);border-radius:var(--r-m)}.examples img{display:block;width:100%;height:auto;border-radius:var(--r-m);box-shadow:var(--page);filter:brightness(var(--dim));transition:transform var(--t-med) var(--ease)}.examples button:hover img{transform:translateY(-2px)}
+.examples b{display:block;font-weight:500;margin-top:12px}.examples span{color:var(--ink-3);font-size:var(--fs-xs)}
+@media (max-width:620px){.examples>div{grid-template-columns:repeat(2,minmax(0,1fr))}.examples button:last-child{display:none}}
 @media (max-height:620px){.homeview .conv{flex-basis:26%;min-height:88px}}
 
 /* ---------- composer ---------- */
 .composer-wrap{padding:0 16px 8px}
-.composer{max-width:var(--colw,656px);border-radius:var(--r-l);background:var(--surface);border:1px solid var(--line-3);box-shadow:var(--shadow-s)}
-.composer:focus-within{border-color:var(--ink-3)}
+.composer{max-width:var(--colw,656px)}
 /* Reached with the keyboard (html.kbdnav, set on Tab in shell.js), the message box shows the same focus ring as the other
    fields: its border alone went from #E0E0E0 to #CBCBCB, a 1.2:1 change nobody can see (UX audit 0.0.18). A click
    into the box keeps the quiet border. */
@@ -179,12 +179,7 @@
 .micsay{display:flex;align-items:center;gap:8px;min-width:0;margin-inline-end:8px;color:var(--ink-2);font-size:var(--fs-s);white-space:nowrap;overflow:hidden}
 .micsay i{width:8px;height:8px;border-radius:50%;background:var(--pool);flex:none}.micsay b{font-weight:500;font-variant-numeric:tabular-nums;flex:none}.micsay span{overflow:hidden;text-overflow:ellipsis}
 .pill.planchip{color:var(--pool-text);background:var(--pool-soft);padding:0 12px;height:28px;margin-inline-start:4px}
-.send{width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--bg)}
-.send:hover{filter:none;background:var(--ink-2)}
-.send:disabled{background:var(--sel);color:var(--ink-3)}
-.composer:has(textarea:placeholder-shown):not(:has(.att-chip)) .send:not(.stop){background:var(--sel);color:var(--ink-3)}
-.send.stop{background:var(--ink);color:var(--bg);margin-inline-end:4px}
-.send.add{background:var(--hover);color:var(--ink);border:0}
+.composer:has(textarea:placeholder-shown):not(:has(.att-chip)) .send:not(.stop){background:var(--btn);color:var(--ink-3)}
 .send:active{transform:scale(.98)}
 .selrow{max-width:var(--colw,656px);margin:4px auto 0;height:36px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px;color:var(--ink-3);font-size:var(--fs-s)}
 .selrow .sl,.selrow .sr2{display:flex;align-items:center;gap:2px;min-width:0}
@@ -304,9 +299,6 @@
 .gfind input:focus,.gsearch input:focus{border-color:var(--focus)}
 .gsearch{display:flex;align-items:center;gap:8px;width:300px;max-width:40%;color:var(--ink-3)}.gsearch input{border-radius:var(--r-m);padding:8px 12px}.gsearch svg{display:none}
 .gbtn svg,.btn.split .sd svg{width:16px;height:16px}
-.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.btn.primary:hover{filter:none;background:var(--ink-2);border-color:var(--ink-2)}
-.btn{border-radius:var(--r-m);box-shadow:none;padding:8px 16px;font-size:var(--fs-m);min-height:32px}
 .btn.split{display:inline-flex;align-items:center;gap:8px}.btn.split .sd{display:inline-grid;opacity:.8}
 .gbanner>.iconbtn{margin-block:-8px;translate:0 2px;margin-inline-end:-8px}
 .gbanner{display:flex;align-items:flex-start;gap:12px;padding:20px;border-radius:var(--r-l);background:var(--fill);margin-bottom:24px}
@@ -436,7 +428,7 @@
 .of-txt p{margin:4px 0 0;color:var(--ink-2);font-size:var(--fs-m);line-height:1.5}
 .of-txt a{color:var(--pool-text)}.of-txt code{font-size:var(--fs-xs)}
 .of-act{display:flex;align-items:center;gap:12px;margin-top:12px}
-.btn.big{height:40px;padding:0 20px;font-size:var(--fs-m)}
+
 .of-ok{display:inline-flex;align-items:center;gap:8px;color:var(--add);font-weight:500}.of-ok::before{content:"";width:8px;height:4px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);margin-top:-2px}
 .mbody p.of-note{margin:8px 0 0;font-size:var(--fs-xs);color:var(--ink-3)}
 .of-file{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.of-file small{color:var(--ink-3)}
@@ -659,9 +651,9 @@
 
 /* Dropdowns (native select): one look everywhere, the same thin chevron as the menus (in the muted ink of each theme),
    a hover border and the keyboard focus ring. The list itself stays the system's own. */
-select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2355616E' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");background-position:right 12px center;background-size:16px 16px;background-repeat:no-repeat;transition:border-color var(--t-hover) var(--ease)}
-:root[data-theme="dark"] select:not([multiple]):not([size]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23A9B4C0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) select:not([multiple]):not([size]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23A9B4C0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")}}
+select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235C5F67' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");background-position:right 12px center;background-size:16px 16px;background-repeat:no-repeat;transition:border-color var(--t-hover) var(--ease)}
+:root[data-theme="dark"] select:not([multiple]):not([size]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23B0B3BA' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) select:not([multiple]):not([size]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23B0B3BA' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")}}
 select:not([multiple]):not([size]):hover{border-color:var(--ink-3)}
 select:not([multiple]):not([size]):focus{outline:none;border-color:var(--focus)}
 .kbdnav select:not([multiple]):not([size]):focus{box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--pool-soft)}

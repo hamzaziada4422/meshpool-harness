@@ -1,104 +1,102 @@
 "use strict";
-/* meshpool icons: one set, one drawing for each meaning (V14). ICON.name is the drawing as text, 16 px unless the style
-   says otherwise; it takes the colour of the words beside it. The set was approved with the work log system
-   (docs/plan/look/boards/screens/system/icons.html); the second part is drawn in the same hand (18 grid, 1.6 line,
-   square ends) for what only the app needs. The second value of a drawing with a direction turns it round in Arabic
-   (.flip, shell.css). Loaded before every script that draws one. */
-const I = (d, flip, dots) => `<svg${flip ? ' class="flip"' : ""} viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="${dots ? 2.6 : 1.6}" stroke-linecap="${dots ? "round" : "square"}" stroke-linejoin="miter" aria-hidden="true"><path d="${d}"/></svg>`;
+/* meshpool icons: Lucide 1.96 (https://lucide.dev, ISC licence, see THIRD_PARTY_NOTICES.md), one drawing for each
+   meaning, one line width. ICON.name is the drawing as text, 16 px unless the style says otherwise; it takes the colour
+   of the words beside it. The second value of a drawing with a direction turns it round in Arabic (.flip, shell.css).
+   A new icon comes from Lucide too: never draw one by hand. Loaded before every script that uses one. */
+const I = (d, flip) => `<svg${flip ? ' class="flip"' : ""} viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICON = {
-  home: I("M2.5 8 9 2.5 15.5 8M4 7v8.5h10V7M7.5 15.5v-5h3v5"),   // Home
-  projects: I("M2.5 3h4v12.5h-4zM6.5 3h4v12.5h-4zM11.3 4.2l3-.8 2.2 11.3-3 .8z", 1),   // Projects
-  folder: I("M2 14.5v-11h5l1.5 2H16v9z"),   // Folder on this computer
-  artifacts: I("M5.5 2.5h7.5v10.5H5.5zM5.5 5H3v10.5h7.5V13M8 5.5h2.5M8 8h2.5"),   // Files, everything made here
-  scheduled: I("M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM9 5.5V9l2.5 2"),   // Scheduled
-  memory: I("M4.5 2.5h9v13L9 12l-4.5 3.5z"),   // Memory
-  recap: I("M9 4.5C7.5 3.3 5 3 2.5 3.2v11C5 14 7.5 14.3 9 15.5c1.5-1.2 4-1.5 6.5-1.3v-11C13 3 10.5 3.3 9 4.5zM9 4.5v11"),   // Recap
-  plugins: I("M6.5 2.5v3.5M11.5 2.5v3.5M4 6h10v2.5a5 5 0 0 1-10 0zM9 13.5v2.5"),   // Plugins
-  bundles: I("M2.5 6 9 2.5 15.5 6v6.5L9 15.5l-6.5-3zM2.5 6 9 9l6.5-3M9 9v6.5"),   // Bundles of skills
-  office: I("M2.5 3.5h13v11h-13zM10.5 3.5v11M12.5 6.5h1M12.5 9h1M5 6.5h3M5 9h3"),   // Office panel in Word, Excel and PowerPoint
-  connect: I("M6.5 5.5H5a3.5 3.5 0 0 0 0 7h1.5M11.5 5.5H13a3.5 3.5 0 0 1 0 7h-1.5M6 9h6"),   // Connected apps
-  settings: I("M2 5h7M13 5h3M2 13h3M9 13h7M11 3v4M7 11v4"),   // Settings
-  month: I("M2.5 4h13v11.5h-13zM2.5 7.5h13M6 2.5V5M12 2.5V5"),   // Show the month
-  code: I("M6 5 2 9l4 4M12 5l4 4-4 4"),   // Code
-  menu: I("M2.5 4.5h13M2.5 9h13M2.5 13.5h13"),   // Pages and chats
-  chat: I("M2.5 3.5h13v9H8l-3.5 3v-3h-2z"),   // Chat, an answer
-  document: I("M4 2.5h7l3 3v10H4zM6.5 8h5M6.5 11h5"),   // Document
-  workbook: I("M2.5 3.5h13v11h-13zM2.5 7.2h13M2.5 10.9h13M7 3.5v11"),   // Workbook
-  slides: I("M2.5 3h13v8.5h-13zM9 11.5v2M5.5 15.5 9 13l3.5 2.5"),   // Slides
-  pdf: I("M4 2.5h7l3 3v10H4zM11 2.5v3h3M4 9.5h10"),   // PDF
-  webpage: I("M2.5 3.5h13v11h-13zM2.5 6.5h13M4.5 5h.01M6.5 5h.01"),   // Web page or tool
-  picture: I("M2.5 3.5h13v11h-13zM2.5 12l4-4 3.5 3.5L12 9.5l3.5 3M12 6.5h.01"),   // Picture
-  data: I("M3 4.5c0-2.7 12-2.7 12 0v9c0 2.7-12 2.7-12 0zM3 4.5c0 2.7 12 2.7 12 0M3 9c0 2.7 12 2.7 12 0"),   // Data file
-  archive: I("M3 6h12v9.5H3zM2 2.5h14V6H2zM7.5 9h3"),   // Several files in one
-  meeting: I("M2.5 4h13v11.5h-13zM6 2.5V5M12 2.5V5M6 10.5l2 2 4-4"),   // Calendar invitation
-  email: I("M2 4h14v10.5H2zM2 5l7 5.5L16 5"),   // Email
-  new: I("M9 3v12M3 9h12"),   // New
-  search: I("M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3zM12 12l4 4"),   // Search
-  attach: I("M14 8.5 8.6 14a3.2 3.2 0 0 1-4.6-4.6L10 3.5a2.1 2.1 0 0 1 3 3L7.3 12.2a1 1 0 0 1-1.5-1.5L11 5.6"),   // Add a file
-  send: I("M9 15V3M4 8l5-5 5 5"),   // Send
-  stop: I("M5 5h8v8H5z"),   // Stop
-  mark: I("M3 15l.7-3.5L12 3.2l2.8 2.8-8.3 8.3zM10.5 15.5h5"),   // Mark a change
-  rename: I("M9 3v12M6.5 2.5H8l1 1 1-1h1.5M6.5 15.5H8l1-1 1 1h1.5M5.5 6h-3v6h3M12.5 6h3v6h-3"),   // Rename
-  undo: I("M7 4 3 8l4 4M3 8h8a4 4 0 0 1 0 8H8", 1),   // Undo
-  retry: I("M15 9a6 6 0 1 1-2-4.5M15.5 2v4h-4"),   // Try again
-  copy: I("M6.5 6.5h9v9h-9zM11.5 6.5v-4h-9v9h4"),   // Copy
-  save: I("M9 2.5v8M5.5 7.5 9 11l3.5-3.5M3 12v3.5h12V12"),   // Save a copy
-  export: I("M9 11V2.5M5.5 6 9 2.5 12.5 6M3 10v5.5h12V10"),   // Export or share
-  openin: I("M8 3.5H3v11.5h11.5V10M10.5 2.5h5v5M15.5 2.5 8.5 9.5", 1),   // Open in its own app
-  full: I("M3 7V3h4M11 3h4v4M15 11v4h-4M7 15H3v-4"),   // Full view
-  delete: I("M3 5h12M7 5V2.5h4V5M4.5 5l.7 10.5h7.6L13.5 5M7.5 8v4.5M10.5 8v4.5"),   // Delete
-  move: I("M2 14.5v-11h5l1.5 2H16v9zM6 10h5M9 7.8l2.2 2.2L9 12.2", 1),   // Move to a project
-  pin: I("M6 2.5h6M7 2.5v5L4.5 11h9L11 7.5v-5M9 11v5"),   // Pin
-  filter: I("M2.5 4.5h13M5 9h8M7.5 13.5h3"),   // Filter
-  sort: I("M5.5 3v12M2.5 12l3 3 3-3M12.5 15V3M9.5 6l3-3 3 3"),   // Sort
-  grid: I("M3 3h4.5v4.5H3zM10.5 3H15v4.5h-4.5zM3 10.5h4.5V15H3zM10.5 10.5H15V15h-4.5z"),   // Show pictures
-  list: I("M6.5 4.5H16M6.5 9H16M6.5 13.5H16M2.5 4.5h.8M2.5 9h.8M2.5 13.5h.8", 1),   // Show a list
-  versions: I("M3.5 5.5A6.5 6.5 0 1 1 2.5 9M3 2v4h4M9 5.5V9l2.5 1.5"),   // Versions
-  compare: I("M2.5 3h5v12h-5zM10.5 3h5v12h-5zM12 7h2M12 10h2"),   // Compare two versions
-  translate: I("M2 4.5h8M6 2.5v2M8.5 4.5C8 8 5.5 10.5 2.5 11.5M4 7c1 2 3 3.5 5 4M9.5 15.5 12.5 8l3 7.5M10.5 13h4"),   // Make it in another language
-  speak: I("M7 2.5h4v7H7zM4 8.5a5 5 0 0 0 10 0M9 13.5v2.5"),   // Speak
-  plan: I("M2.5 4.5 4 6l2.5-3M2.5 12 4 13.5l2.5-3M9 5h7M9 12.5h7", 1),   // Plan first
-  style: I("M2 14.5 6 3.5l4 11M3.5 11h5M11.5 14.5v-7M11.5 11a2.3 2.3 0 1 1 0 .5"),   // Writing style
-  good: I("M2.5 8h3v7.5h-3zM5.5 8 9 2.5c1.5 0 2 1 1.7 2.5L10.2 7.5h5l-1.5 8H5.5"),   // Good answer
-  poor: I("M2.5 10h3V2.5h-3zM5.5 10 9 15.5c1.5 0 2-1 1.7-2.5l-.5-2.5h5l-1.5-8H5.5"),   // Not good
-  person: I("M9 2.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM3 15.5c.5-6 11.5-6 12 0z"),   // Person
-  people: I("M6.5 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM1.5 15c.4-5 9.6-5 10 0zM12 3.5a2.5 2.5 0 0 1 0 5M13.5 10.5c2 .5 3 2 3 4.5"),   // People
-  asks: I("M9 2l6 2.5v4c0 4-2.5 6.3-6 7.5-3.5-1.2-6-3.5-6-7.5v-4z"),   // What it may do without asking
-  private: I("M4 8h10v7.5H4zM6 8V5.5a3 3 0 0 1 6 0V8"),   // Private
-  online: I("M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM2.5 9h13M9 2.5c-4 4-4 9 0 13M9 2.5c4 4 4 9 0 13"),   // On the internet
-  running: I("M9 2.5a6.5 6.5 0 1 1-6.5 6.5M8 6.5 10.8 9 8 11.5"),   // Running
-  waiting: I("M6 3v12M12 3v12"),   // Waiting for you
-  failed: I("M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM9 5.5v4M9 12.3v.2"),   // Did not finish
-  warning: I("M9 2.5 16.5 15.5h-15zM9 7v4M9 13v.2"),   // Take care
-  info: I("M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM9 8.5v4M9 5.5v.2"),   // About this
-  done: I("M3 9.5 7 13.5 15 4.5"),   // Done
-  close: I("M4 4l10 10M14 4 4 14"),   // Close
-  more: I("M3 9h.01M9 9h.01M15 9h.01", 0, 1), // More
-  down: I("M4.5 7 9 11.5 13.5 7"),   // Opens a menu
-  up: I("M4.5 11.5 9 7 13.5 11.5"),   // Up, the one before
-  next: I("M7 4.5 11.5 9 7 13.5", 1),   // Next
-  back: I("M11 4.5 6.5 9 11 13.5", 1),   // Back
-
-  // what only the app needs, in the same hand
-  file: I("M4 2.5h7l3 3v10H4zM11 2.5v3h3"),   // A file of any other kind
-  video: I("M2.5 3.5h13v11h-13zM7.5 6.5v5l4-2.5z"),   // Video
-  sound: I("M7 13V4l7.5-1.5v9M7 13a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM14.5 11.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"),   // Sound
-  look: I("M1.5 9C4.5 3.5 13.5 3.5 16.5 9 13.5 14.5 4.5 14.5 1.5 9zM9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"),   // Reading, looking
-  tool: I("M11.5 2.5a4 4 0 0 0-3.6 5.7L2.5 13.5l2 2 5.3-5.4a4 4 0 0 0 5.3-5.3L12.8 7 11 5.2l2.3-2.3a4 4 0 0 0-1.8-.4z"),   // Another tool at work
-  skill: I("M9 2.5 16 6 9 9.5 2 6zM2 9.5 9 13l7-3.5M2 13l7 3.5L16 13"),   // Skill
-  agent: I("M4.5 4.5h9v9h-9zM7 2v2.5M11 2v2.5M7 13.5V16M11 13.5V16M2 7h2.5M2 11h2.5M13.5 7H16M13.5 11H16"),   // Agent, the model at work
-  terminal: I("M3 4.5 7.5 9 3 13.5M9 14h6.5"),   // Terminal, a command
-  branch: I("M4.5 2.5v13M4.5 11.5c5 0 9-1 9-4.5M13.5 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"),   // Branch
-  pullrequest: I("M4.5 6.5v5M4.5 2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM4.5 11.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM13.5 11.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM13.5 11.5V4.5H9M11 2.5l-2 2 2 2"),   // Pull request
-  favourite: I("M9 2.5l2 4.3 4.7.6-3.4 3.2.9 4.7L9 13l-4.2 2.3.9-4.7L2.3 7.4 7 6.8z"),   // Favourite
-  checked: I("M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 9.2l2.2 2.2L12 7"),   // Checked, a finished step
-  todo: I("M9 2.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z"),   // A step not started
-  computer: I("M2.5 3h13v9h-13zM9 12v3M5.5 15.5h7"),   // This computer
-  light: I("M9 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM9 1.8v1.2M9 15v1.2M1.8 9H3M15 9h1.2M3.9 3.9l.9.9M13.2 13.2l.9.9M3.9 14.1l.9-.9M13.2 4.8l.9-.9"),   // Light
-  dark: I("M15 10.8A6.3 6.3 0 0 1 7.2 3 6.3 6.3 0 1 0 15 10.8z"),   // Dark
-  theme: I("M9 2.5a6.5 6.5 0 1 0 0 13zM9 2.5a6.5 6.5 0 0 1 0 13M11.5 5.5v7"),   // Appearance
-  leave: I("M7.5 2.5h-5v13h5M7 9h9M12.5 5.5 16 9l-3.5 3.5", 1),   // Quit, sign out
-  less: I("M3 9h12"),   // Less, zoom out
+  home: I('<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),   // Home
+// Projects
+  folder: I('<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'),   // Folder on this computer
+  artifacts: I('<path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/><path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z"/><path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"/>'),   // Files, everything made here
+  scheduled: I('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'),   // Scheduled
+  memory: I('<path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"/>'),   // Memory
+  recap: I('<path d="M15 18h-5"/><path d="M18 14h-8"/><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="10" y="6" rx="1"/>'),   // Recap
+  plugins: I('<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>'),   // Plugins
+  bundles: I('<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/>'),   // Bundles of skills
+  office: I('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>'),   // Office panel in Word, Excel and PowerPoint
+  connect: I('<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/>'),   // Connected apps
+  settings: I('<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>'),   // Settings
+  month: I('<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>'),   // Show the month
+  code: I('<path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/>'),   // Code
+  menu: I('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>', 1),   // Pages and chats
+  chat: I('<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>'),   // Chat, an answer
+  document: I('<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>'),   // Document
+  workbook: I('<path d="M3 9h18"/><path d="M9 3v18"/><rect x="3" y="3" width="18" height="18" rx="2"/>'),   // Workbook
+  slides: I('<path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/>'),   // Slides
+  pdf: I('<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M11 18h2"/><path d="M12 12v6"/><path d="M9 13v-.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5v.5"/>'),   // PDF
+  webpage: I('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M14 4v4"/><path d="M18 4v4"/><path d="M2 8h20"/>'),   // Web page or tool
+  picture: I('<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>'),   // Picture
+  data: I('<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>'),   // Data file
+  archive: I('<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>'),   // Several files in one
+  meeting: I('<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="m9 15 2 2 4-4"/>'),   // Calendar invitation
+  email: I('<path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/>'),   // Email
+  new: I('<path d="M5 12h14"/><path d="M12 5v14"/>'),   // New
+  compose: I('<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>'),   // New chat
+  search: I('<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>'),   // Search
+  attach: I('<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/>'),   // Add a file
+  send: I('<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>'),   // Send
+  stop: I('<rect width="18" height="18" x="3" y="3" rx="2"/>'),   // Stop
+  mark: I('<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>'),   // Mark a change
+  rename: I('<path d="M12 20h-1a2 2 0 0 1-2-2 2 2 0 0 1-2 2H6"/><path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7"/><path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1"/><path d="M6 4h1a2 2 0 0 1 2 2 2 2 0 0 1 2-2h1"/><path d="M9 6v12"/>'),   // Rename
+  undo: I('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/>', 1),   // Undo
+  retry: I('<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>'),   // Try again
+  copy: I('<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'),   // Copy
+  save: I('<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>'),   // Save a copy
+  export: I('<path d="M12 2v13"/><path d="m16 6-4-4-4 4"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>'),   // Export or share
+  openin: I('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>', 1),   // Open in its own app
+  full: I('<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>'),   // Full view
+  delete: I('<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),   // Delete
+  move: I('<path d="M2 13h8"/><path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="m7 16 3-3-3-3"/>', 1),   // Move to a project
+  pin: I('<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>'),   // Pin
+  filter: I('<path d="M2 5h20"/><path d="M6 12h12"/><path d="M9 19h6"/>'),   // Filter
+  sort: I('<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>'),   // Sort
+  grid: I('<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>'),   // Show pictures
+  list: I('<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>', 1),   // Show a list
+  versions: I('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>'),   // Versions
+  compare: I('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>'),   // Compare two versions
+  translate: I('<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>'),   // Make it in another language
+  speak: I('<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>'),   // Speak
+  plan: I('<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>', 1),   // Plan first
+  style: I('<path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/>'),   // Writing style
+  good: I('<path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88"/><path d="M7 10v12"/>'),   // Good answer
+  poor: I('<path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88"/><path d="M17 14V2"/>'),   // Not good
+  person: I('<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),   // Person
+  people: I('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>'),   // People
+  asks: I('<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>'),   // What it may do without asking
+  private: I('<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),   // Private
+  online: I('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>'),   // On the internet
+  running: I('<path d="M21 12a9 9 0 1 1-6.219-8.56"/>'),   // Running
+  waiting: I('<circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/>'),   // Waiting for you
+  failed: I('<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>'),   // Did not finish
+  warning: I('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'),   // Take care
+  info: I('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'),   // About this
+  done: I('<path d="M20 6 9 17l-5-5"/>'),   // Done
+  close: I('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),   // Close
+  more: I('<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>'),   // More
+  down: I('<path d="m6 9 6 6 6-6"/>'),   // Opens a menu
+  up: I('<path d="m18 15-6-6-6 6"/>'),   // Up, the one before
+  next: I('<path d="m9 18 6-6-6-6"/>', 1),   // Next
+  back: I('<path d="m15 18-6-6 6-6"/>', 1),   // Back
+  file: I('<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/>'),   // A file of any other kind
+  video: I('<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>'),   // Video
+  sound: I('<path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19"/><circle cx="18" cy="16" r="3"/><circle cx="6" cy="19" r="3"/>'),   // Sound
+  look: I('<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>'),   // Reading, looking
+  tool: I('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/>'),   // Another tool at work
+  skill: I('<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>'),   // Skill
+  agent: I('<path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/>'),   // Agent, the model at work
+  terminal: I('<path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>'),   // Terminal, a command
+  branch: I('<path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>'),   // Branch
+  pullrequest: I('<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/>'),   // Pull request
+  favourite: I('<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"/>'),   // Favourite
+  checked: I('<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>'),   // Checked, a finished step
+  todo: I('<circle cx="12" cy="12" r="10"/>'),   // A step not started
+  computer: I('<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>'),   // This computer
+  light: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'),   // Light
+  dark: I('<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>'),   // Dark
+  theme: I('<circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12z"/>'),   // Appearance
+  leave: I('<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>', 1),   // Quit, sign out
+  less: I('<path d="M5 12h14"/>'),   // Less, zoom out
 };
 /* The names the older screens call. A new screen uses the names above. */
 for (const [was, now] of Object.entries({trash: "delete", pencil: "mark", edit: "mark", plus: "new", chev: "down", chevR: "next", gear: "settings", clip: "attach",
@@ -106,5 +104,5 @@ for (const [was, now] of Object.entries({trash: "delete", pencil: "mark", edit: 
   fdoc: "document", fdeck: "slides", fimg: "picture", film: "video", audio: "sound", files: "file", diff: "compare",
   term: "terminal", run: "terminal", read: "look", eye: "look", side: "menu", star: "favourite", check: "done", check2: "checked",
   ring: "todo", x: "close", cpu: "agent", user: "person", refresh: "retry", pr: "pullrequest", plug: "plugins",
-  stack: "projects", clock: "scheduled", codebr: "code", monitor: "computer", warn: "warning", lock: "private", folderopen: "folder",
+  projects: "folder", stack: "folder", clock: "scheduled", codebr: "code", monitor: "computer", warn: "warning", lock: "private", folderopen: "folder",
   dir: "folder", ext: "folder", help: "info", logout: "leave", share: "export", dl: "save", bolt: "running", sun: "light", moon: "dark"})) ICON[was] = ICON[now];

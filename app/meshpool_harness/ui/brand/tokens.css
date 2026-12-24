@@ -1,72 +1,64 @@
 /* meshpool design tokens: the one place for colour, type, space, radius, shadow and motion. Every page loads it before
-   app.css; components use these variables, never raw values. The system and its rules: the work log, in
-   docs/plan/look/boards/screens/system/SYSTEM.md. */
-@font-face{font-family:"Archivo";font-weight:400 600;font-display:swap;src:url(/brand/fonts/archivo-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:"Archivo";font-weight:400 600;font-display:swap;src:url(/brand/fonts/archivo-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C1,U+2113}
-@font-face{font-family:"Archivo Display";font-weight:600;font-display:swap;src:url(/brand/fonts/archivo-display-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:"Archivo Display";font-weight:600;font-display:swap;src:url(/brand/fonts/archivo-display-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C1,U+2113}
-@font-face{font-family:"Archivo";font-weight:400;font-style:italic;font-display:swap;src:url(/brand/fonts/archivo-italic-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:"Noto Kufi Arabic";font-weight:400 600;font-display:swap;src:url(/brand/fonts/noto-kufi-arabic.woff2) format("woff2");unicode-range:U+060C,U+0615,U+061B-061C,U+061F,U+0621-063A,U+0640-0656,U+0660-066C,U+0670-0671,U+067E,U+0686,U+0698,U+06A4,U+06A9,U+06AF,U+06CC,U+06D4,U+06F0-06F9,U+200C-200D,U+20C1}
-@font-face{font-family:"IBM Plex Mono";font-display:swap;src:url(/brand/fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2")}
+   app.css; components use these variables, never raw values. The approved frames: docs/plan/look/boards/new.
 
-/* ---------- tokens ----------
-   Depth, from the back: --side (the frame: sidebar), --bg (the page), --surface (a card, a field), --raise (a button, a
-   menu, a dialog). --mat lies under a file's page, --track under a two-way switch. In light the raised level has a
-   shadow, in dark each level is lighter than the one below it. Fills: --hover (pointed at), --sel (chosen, a clear step
-   past hover), --fill (code, quiet wells). --sel-ring is the edge a chosen row needs in dark only.
+   Calm and exact, like a good desktop app: neutral greys, one blue for the one main action, the system's own font.
+   Depth, from the back: --side (the sidebar), --bg (the page), --surface (a card, a field), --raise (a menu, a dialog).
+   --mat lies under a file's page, --track under a two-way switch. Fills: --hover (pointed at), --sel (chosen),
+   --fill (code, quiet wells). Buttons: --btn, --btn-hi (pointed at), --btn-lo (pressed) lie over any level.
    Text: --ink, --ink-2 (second), --ink-3 (quiet), each 4.5:1 or more on every surface and fill here. Lines: --line and
-   --line-2 divide, --line-3 is the edge of a control, 3:1 or more.
-   Blue: --pool is a fill with --pool-ink on it (--pool-hi pointed at, --pool-lo pressed); words, dots and bars that mean
-   "running" or "new" take --pool-text, which reads on every level. --warn waits for you, --del did not finish or does
-   harm, --add is done or added.
-   Type: 13 notes, 14 second lines, 15 the interface, 17 what was asked and answered, 20, 28 and 40 titles; nothing under
-   13. --display is only for page titles, day numbers and the big question. --mono is for code.
+   --line-2 divide, --line-3 is the edge of a field, 3:1 or more. A button has no edge.
+   Blue: --pool is a fill with --pool-ink on it (--pool-hi pointed at, --pool-lo pressed); words, dots and bars take
+   --pool-text, which reads on every level. --warn waits for you, --del did not finish or does harm, --add is done.
+   Type: 13 notes, 14 controls and second lines, 15 the interface and answers, 16, 20, 28 and 32 titles; nothing under 13.
    app/tests/test_look_tokens.py holds the contrast, and that both dark blocks are the same. */
 :root{
-  --side:#E9EDF1; --bg:#FFFFFF; --mat:#F0F3F6; --surface:var(--bg); --raise:var(--bg);
-  --hover:#DDE4EA; --track:var(--hover); --sel:#D2DBE3; --sel-ring:transparent; --fill:#EDF1F4;
-  --ink:#0F1720; --ink-2:#3E4A57; --ink-3:#55616E;
-  --line:#D9DFE5; --line-2:#E6EAEE; --line-3:#707C89;
-  --pool:#1A62C6; --pool-hi:#1553AA; --pool-lo:#0E3F85; --pool-ink:#FFFFFF; --pool-text:#1556B2; --pool-soft:#E4EDFA; --focus:var(--pool);
-  --add:#17693D; --add-bg:#E4F2EA; --del:#B3261E; --del-bg:#FBE9E7; --warn:#8A5300; --warn-bg:#FBF0DC;
-  --shadow-s:0 1px 2px rgba(15,23,32,.14);
-  --shadow:0 0 0 1px rgba(15,23,32,.08),0 12px 32px -8px rgba(15,23,32,.26);
-  --page:0 0 0 1px rgba(15,23,32,.12),0 1px 2px rgba(15,23,32,.10),0 10px 24px -8px rgba(15,23,32,.22); --dim:1;   /* a file's page: its shadow and brightness */
-  --scrim:rgba(15,23,32,.45);
-  --r-s:4px; --r-m:6px; --r-l:10px;      /* small marks, controls, cards; a file's page has square corners */
-  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --gut:120px;      /* --gut: the margin column */
-  --fs-xs:13px; --fs-s:14px; --fs-m:15px; --fs-l:17px; --fs-xl:20px; --fs-2xl:28px; --fs-3xl:40px;
-  --body:"Archivo","Noto Kufi Arabic","Segoe UI",system-ui,sans-serif;
-  --display:"Archivo Display",var(--body);      /* weight 600 only */
-  --mono:"IBM Plex Mono","Noto Kufi Arabic",ui-monospace,Consolas,"SFMono-Regular",monospace;
+  --side:#F6F6F7; --bg:#FFFFFF; --mat:#F1F1F3; --surface:var(--bg); --raise:var(--bg);
+  --hover:#EDEDF0; --track:var(--hover); --sel:#E0E0E5; --sel-ring:transparent; --fill:#F1F1F3;
+  --btn:rgba(20,22,28,.07); --btn-hi:rgba(20,22,28,.11); --btn-lo:rgba(20,22,28,.16);
+  --ink:#1B1C1F; --ink-2:#4A4D55; --ink-3:#5C5F67;
+  --line:#E6E6E9; --line-2:#EFEFF1; --line-3:#7A7D85;
+  --pool:#0B66D8; --pool-hi:#0957B9; --pool-lo:#074896; --pool-ink:#FFFFFF; --pool-text:#0A58BC; --pool-soft:#E9F2FE; --focus:var(--pool);
+  --add:#17693D; --add-bg:#E6F4EC; --del:#B3261E; --del-bg:#FCEBE9; --warn:#835000; --warn-bg:#FCF2DF;
+  --shadow-s:0 1px 2px rgba(20,22,28,.10);
+  --shadow:0 0 0 1px rgba(20,22,28,.07),0 2px 6px rgba(20,22,28,.05),0 12px 32px rgba(20,22,28,.08);
+  --page:0 0 0 1px rgba(20,22,28,.08),0 6px 20px rgba(20,22,28,.10); --dim:1;   /* a file's page: its shadow and brightness */
+  --scrim:rgba(20,22,28,.32);
+  --r-s:6px; --r-m:8px; --r-l:12px; --r-xl:16px;      /* marks and small rows, controls, cards, the message box and dialogs */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px;
+  --fs-xs:13px; --fs-s:14px; --fs-m:15px; --fs-l:16px; --fs-xl:20px; --fs-2xl:28px; --fs-3xl:32px;
+  --body:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --display:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,Menlo,monospace;
   --ease:cubic-bezier(.22,1,.36,1);      /* the one easing curve, for everything that moves or fades */
   --t-fast:120ms; --t-menu:160ms; --t-med:200ms;      /* hover and press, menus, panels */
   --t-hover:var(--t-fast); --t-side:var(--t-med);      /* older names for the same two */
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --side:#0A0E13; --bg:#151C24; --mat:#0F151B; --surface:#1B242E; --raise:#26313D;
-  --hover:#33404E; --track:#10171E; --sel:#394754; --sel-ring:var(--line-3); --fill:#1F2934;
-  --ink:#E8ECF1; --ink-2:#B7C0CA; --ink-3:#A9B4C0;
-  --line:#2A3540; --line-2:#222C36; --line-3:#8593A1;
-  --pool:#2A6DCE; --pool-hi:#1F5AB0; --pool-lo:#184A94; --pool-text:#86B7F6; --pool-soft:#1A2C45; --focus:#6FA8F5;
-  --add:#74C796; --add-bg:#17301F; --del:#F49E96; --del-bg:#3A201E; --warn:#EDB45C; --warn-bg:#33291A;
-  --shadow-s:0 1px 2px rgba(0,0,0,.4);
-  --shadow:0 0 0 1px rgba(255,255,255,.07),0 16px 40px -8px rgba(0,0,0,.7);
-  --page:0 0 0 1px rgba(0,0,0,.5),0 16px 32px -8px rgba(0,0,0,.6); --dim:.93;
-  --scrim:rgba(0,0,0,.6);
+  --side:#111214; --bg:#1C1D20; --mat:#0F1012; --surface:#26272B; --raise:#303137;
+  --hover:#383A41; --track:#0F1012; --sel:#43454C; --sel-ring:transparent; --fill:#2A2B30;
+  --btn:rgba(255,255,255,.10); --btn-hi:rgba(255,255,255,.15); --btn-lo:rgba(255,255,255,.20);
+  --ink:#F3F3F5; --ink-2:#C6C8CE; --ink-3:#B0B3BA;
+  --line:#34363B; --line-2:#2B2D31; --line-3:#94979F;
+  --pool:#2370DB; --pool-hi:#1E63C4; --pool-lo:#1955AA; --pool-text:#8EBCF9; --pool-soft:#22344D; --focus:#6FA8F5;
+  --add:#78CB9A; --add-bg:#1C3326; --del:#F7A59D; --del-bg:#3D2422; --warn:#EDB962; --warn-bg:#362C1C;
+  --shadow-s:0 1px 2px rgba(0,0,0,.35);
+  --shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 32px rgba(0,0,0,.4);
+  --page:0 0 0 1px rgba(255,255,255,.06),0 8px 24px rgba(0,0,0,.45); --dim:.96;
+  --scrim:rgba(0,0,0,.55);
   color-scheme:dark;
 }}
 :root[data-theme="dark"]{
-  --side:#0A0E13; --bg:#151C24; --mat:#0F151B; --surface:#1B242E; --raise:#26313D;
-  --hover:#33404E; --track:#10171E; --sel:#394754; --sel-ring:var(--line-3); --fill:#1F2934;
-  --ink:#E8ECF1; --ink-2:#B7C0CA; --ink-3:#A9B4C0;
-  --line:#2A3540; --line-2:#222C36; --line-3:#8593A1;
-  --pool:#2A6DCE; --pool-hi:#1F5AB0; --pool-lo:#184A94; --pool-text:#86B7F6; --pool-soft:#1A2C45; --focus:#6FA8F5;
-  --add:#74C796; --add-bg:#17301F; --del:#F49E96; --del-bg:#3A201E; --warn:#EDB45C; --warn-bg:#33291A;
-  --shadow-s:0 1px 2px rgba(0,0,0,.4);
-  --shadow:0 0 0 1px rgba(255,255,255,.07),0 16px 40px -8px rgba(0,0,0,.7);
-  --page:0 0 0 1px rgba(0,0,0,.5),0 16px 32px -8px rgba(0,0,0,.6); --dim:.93;
-  --scrim:rgba(0,0,0,.6);
+  --side:#111214; --bg:#1C1D20; --mat:#0F1012; --surface:#26272B; --raise:#303137;
+  --hover:#383A41; --track:#0F1012; --sel:#43454C; --sel-ring:transparent; --fill:#2A2B30;
+  --btn:rgba(255,255,255,.10); --btn-hi:rgba(255,255,255,.15); --btn-lo:rgba(255,255,255,.20);
+  --ink:#F3F3F5; --ink-2:#C6C8CE; --ink-3:#B0B3BA;
+  --line:#34363B; --line-2:#2B2D31; --line-3:#94979F;
+  --pool:#2370DB; --pool-hi:#1E63C4; --pool-lo:#1955AA; --pool-text:#8EBCF9; --pool-soft:#22344D; --focus:#6FA8F5;
+  --add:#78CB9A; --add-bg:#1C3326; --del:#F7A59D; --del-bg:#3D2422; --warn:#EDB962; --warn-bg:#362C1C;
+  --shadow-s:0 1px 2px rgba(0,0,0,.35);
+  --shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 32px rgba(0,0,0,.4);
+  --page:0 0 0 1px rgba(255,255,255,.06),0 8px 24px rgba(0,0,0,.45); --dim:.96;
+  --scrim:rgba(0,0,0,.55);
   color-scheme:dark;
 }

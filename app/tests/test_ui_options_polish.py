@@ -22,10 +22,10 @@ def test_each_answer_has_a_choice_mark_and_its_number_key():
 
 
 def test_the_answers_are_one_list_not_a_stack_of_boxes():
-    assert "border:1px solid var(--line)" in _block(r"\.qopts", _css("app.css"))
+    assert "border" not in _block(r"\.qopts", _css("app.css"))                    # rows on the card, no box in a box
     opt = _block(r"\.qopt", _css("app.css"))
-    assert "border:0" in opt and "border-radius:0" in opt
-    assert "border-radius:50%" in _block(r"\.qopt \.qind", _css("app.css"))                        # a radio
+    assert "border:0" in opt and "width:100%" in opt
+    assert "display:none" in _block(r'\.qq\[data-multi="0"\] \.qopt \.qind', _css("app.css"))    # one answer: the row is the choice
     assert "border-radius:4px" in _block(r'\.qq\[data-multi="1"\] \.qopt \.qind', _css("app.css"))  # a checkbox
     assert "outline:2px" not in _block(r"\.qopt:focus-visible", _css("app.css"))     # an inset ring, not a box around a box
 

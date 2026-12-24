@@ -55,16 +55,15 @@ def test_every_variable_a_rule_reads_exists():
     assert not read - known
 
 
-def test_the_fonts_are_here_with_their_licences_and_plex_sans_is_gone():
-    fonts = UI / "brand" / "fonts"
-    named = set(re.findall(r"/brand/fonts/([\w.-]+)", TOKENS))
-    assert named == {p.name for p in fonts.glob("*.woff2")}                       # none missing, none left over
-    assert set(re.findall(r"/brand/fonts/([\w.-]+)", (UI / "index.html").read_text())) <= named
-    assert "http" not in TOKENS and not list(fonts.glob("ibm-plex-sans*"))
-    notices = (UI.parents[2] / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
-    for f in ("OFL-archivo.txt", "OFL-noto-kufi-arabic.txt", "OFL-ibm-plex.txt"):
-        assert "SIL OPEN FONT LICENSE" in (fonts / f).read_text(encoding="utf-8") and f in notices, f
-    assert not [p.name for p in UI.glob("*.js") if "Plex Sans" in p.read_text(encoding="utf-8")]
+def test_the_type_is_the_computers_own_and_the_icons_carry_their_licence():
+    """The owner asked for an app that feels at home on the computer (24 December 2026): the system font, no font files.
+    What does ship, the Lucide drawings, comes with its licence."""
+    body = re.search(r"--body:([^;]*);", TOKENS).group(1)
+    assert body.startswith("-apple-system") or body.startswith("system-ui"), body
+    assert "@font-face" not in TOKENS and "http" not in TOKENS and not list((UI / "brand").rglob("*.woff*"))      # vendor/ has KaTeX's own
+    assert "/brand/fonts/" not in (UI / "index.html").read_text(encoding="utf-8")
+    assert "ISC" in (UI / "brand" / "LICENSE-lucide.txt").read_text(encoding="utf-8")
+    assert "Lucide" in (UI.parents[2] / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
 
 
 def test_every_icon_is_its_own_drawing_and_every_call_finds_one():

@@ -446,7 +446,6 @@ function applyAppearance() {
   if (d === "compact") document.documentElement.dataset.density = "compact"; else document.documentElement.removeAttribute("data-density");
   document.querySelectorAll(".mlogo").forEach(i => i.src = logoSrc());
   const R = document.documentElement, rf = store("rfont") || "match";
-  if (store("font") === "system") R.style.setProperty("--body", 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'); else R.style.removeProperty("--body");
   R.style.setProperty("--resp", rf === "serif" ? 'Georgia,"Times New Roman",serif' : rf === "system" ? 'system-ui,-apple-system,"Segoe UI",sans-serif' : "inherit");
   if (store("codefont")) R.style.setProperty("--mono", `${store("codefont")},"IBM Plex Mono",ui-monospace,Consolas,monospace`); else R.style.removeProperty("--mono");
   R.style.setProperty("--code-fs", (store("codesize") || 13) + "px");

@@ -246,7 +246,9 @@ async function loadToday() {
 
 /* ---------- the row under the composer ---------- */
 // The home title names the context: the project the next chat goes into, else T('composer.new_chat'). No greeting.
-const heroTitle = () => (S.pj || []).find(p => p.id === S.draft?.pid)?.name || T("shell.new_chat");
+const heroTitle = () => { const pj = (S.pj || []).find(p => p.id === S.draft?.pid)?.name; if (pj) return pj;
+  const h = new Date().getHours(), t = h < 5 || h > 17 ? "evening" : h < 12 ? "morning" : "afternoon", n = firstName();
+  return n ? T("home.good_" + t + "_name", {name: n}) : T("home.good_" + t); };
 function renderSel() {
   const c = cfg(), code = S.mode === "code", home = !S.cur && S.view === "chat";
   // the model's own name in every mode, never the word "Model" when a model is known (user report, 0.0.24)
@@ -365,8 +367,6 @@ const CARDS = () => [
   {id: "key", show: S.settings && !S.settings.has_key && !S.settings.ready, title: T('signin.title'), text: T('signin.card_text'), cta: T('onb.sign_in'), fn: () => openSettings("general")},
   {id: "github", show: draftIsRepo() && (S.connCache || []).some(c => /github/i.test(c.id || c.name) && !c.connected), title: T('composer.connect_github'), text: T('composer.let_meshpool_work_on_your'), cta: T('onb.connect'), fn: () => openSettings("connectors")},
   {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: T('composer.keep_related_work_together'), text: T('composer.a_project_gives_its_chats'), cta: T("pages.new_project"), fn: () => newProjectFlow()},
-  // phase 2: no slide library yet. Shown in Chat (not the Code tab) after the first chat, until dismissed or opened
-  {id: "slidelib", show: S.mode !== "code" && chatCount() >= 1 && slideLibEmpty(),   title: T('composer.use_your_own_slide_templates'), text: S.libBuiltin ? T('composer.slidelib_desc') : "Add your slide templates in Settings, Slide library. New decks then use your layouts where they fit.", cta: T('composer.open_slide_library'), fn: () => { store("cards_off", [...(store("cards_off") || []), "slidelib"]); openSettings("library"); }},
 ];
 // Whether the slide library is empty (asked once per page; the hero is drawn again when the answer comes)
 function slideLibEmpty() {
@@ -402,7 +402,7 @@ function renderHero() {
     $$(".wrow", col).forEach(b => b.onclick = () => openThread(b.dataset.open));
     return;
   }
-  col.innerHTML = `<div class="hero"><h1><img class="mlogo-mark" src="/brand/mark.png" alt="" width="28" height="28">${esc(heroTitle())}</h1>${f ? `<p class="sub">${T('composer.working_in')}<button class="linkbtn" id="heroProj" data-tip="Change folder">${esc(projName(f))}</button>. <button class="linkbtn" id="heroNoProj">${T('composer.dont_use_a_folder')}</button></p>` : ""}
+  col.innerHTML = `<div class="hero"><h1>${esc(heroTitle())}</h1>${f ? `<p class="sub">${T('composer.working_in')}<button class="linkbtn" id="heroProj" data-tip="Change folder">${esc(projName(f))}</button>. <button class="linkbtn" id="heroNoProj">${T('composer.dont_use_a_folder')}</button></p>` : ""}
     </div>`;
   below.innerHTML = `${cardHTML}<div class="starters"></div>`;   /* just the prompt bar: no company box, no preset buttons (owner, Dec 2026).
     The empty .starters is filled only on a first run (home.js: the sample cards and starters from the user's files). */
@@ -426,5 +426,5 @@ function clearFileHint() { $("#attachHint")?.remove(); }
 // The deck starter with no slide library: one hint, once (phase 2)
 function deckStarterHint(text) {
   if (!/\b(deck|slides?|presentation)\b/i.test(text || "") || !slideLibEmpty() || store("slidelib_hint")) return;
-  store("slidelib_hint", 1);        // the home card already says it; a toast over the first message hid it (qa1-014)
+  store("slidelib_hint", 1);        // Settings, Slide library says it; a toast over the first message hid it (qa1-014)
 }

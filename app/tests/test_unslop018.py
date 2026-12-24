@@ -242,8 +242,8 @@ def test_the_panel_slides_once_and_its_bar_scales_instead_of_growing():
 
 # ================================================================================================ US-05 type
 def test_no_700_weights_and_no_bricolage():
-    """US-05: display headings were 700 in Bricolage Grotesque with -0.02em tracking. One family now (Archivo since the
-    work log look, IBM Plex before), page titles in its wider 600 cut, and bold defaults to 600."""
+    """US-05: display headings were 700 in Bricolage Grotesque with -0.02em tracking. One family now, the
+    computer's own (24 December 2026), titles at 600, and bold defaults to 600."""
     sources = [ALL_CSS] + [s for n, src in JS.items() for s in js_strings(src) if n != "company.js"]
     for s in sources:
         assert not re.search(r"font-weight\s*:\s*(700|800|900|bold)\b", s), s[:200]
@@ -252,22 +252,21 @@ def test_no_700_weights_and_no_bricolage():
             assert False, f"negative tracking {v}em: {s[:120]}"
     assert re.search(r"b,strong,th,h1,h2,h3,h4,h5,h6\{font-weight:600\}", ALL_CSS)
     assert "Bricolage" not in ALL_CSS and "bricolage" not in (UI / "index.html").read_text()
-    assert not list((UI / "brand" / "fonts").glob("bricolage*"))
-    assert ROOT["--display"].startswith('"Archivo Display","Archivo"')
+    assert not list(UI.rglob("bricolage*")) and ROOT["--display"].startswith("-apple-system")
     for sel in (r"\.hero h1", r"\.gh h1", r"\.onb-card h1"):
         assert re.search(sel + r"\{font:600 var\(--fs-2xl\)", ALL_CSS), sel
 
 
 def test_sizes_are_on_the_scale_and_the_receipt_is_the_signature():
-    """US-06: a size is one of the type steps (13, 14, 15, 17, 20, 28, 40) and nothing is under 13px; the receipt line has
+    """US-06: a size is one of the type steps (13, 14, 15, 16, 20, 28, 32) and nothing is under 13px; the receipt line has
     tabular figures."""
     steps = [ROOT[f"--fs-{k}"] for k in ("xs", "s", "m", "l", "xl", "2xl", "3xl")]
-    assert steps == ["13px", "14px", "15px", "17px", "20px", "28px", "40px"], steps
+    assert steps == ["13px", "14px", "15px", "16px", "20px", "28px", "32px"], steps
     for v in re.findall(r"font-size\s*:\s*([\d.]+)px", ALL_CSS):
         assert f"{v}px" in steps, v
     assert "15.5px" not in ALL_CSS
     rc = _block(r"\.rcpt010")
-    assert "font:var(--fs-xs)/16px var(--mono)" in rc and "font-variant-numeric:tabular-nums" in rc
+    assert "font:var(--fs-xs)/16px var(--body)" in rc and "font-variant-numeric:tabular-nums" in rc
 
 
 # ================================================================================================ US-07 spacing
@@ -412,16 +411,16 @@ def test_the_update_toast_is_lowercase_even_from_an_older_helper(tmp_path, monke
                                                                           "/A/m.app.previous", "/l", "/r", False)
 
 
-def test_copy_has_no_greeting_and_one_cost_and_duration_format():
-    """US-10: the home said "Good morning", the first run "Welcome to meshpool", costs read $0.0005 beside $0.0020 and
-    durations 0.6 s beside 3 min 45 s. The receipt names the model as the composer does."""
+def test_copy_greets_on_home_only_and_has_one_cost_and_duration_format():
+    """US-10: the first run said "Welcome to meshpool", costs read $0.0005 beside $0.0020 and
+    durations 0.6 s beside 3 min 45 s. The receipt names the model as the composer does.
+    The greeting by time of day is back, on Home only (approved by the owner, 24 December 2026)."""
     from meshpool_harness import receipts as RC
-    comp = JS["composer.js"]
-    assert "Good morning" not in comp and "greet()" not in comp and 'T("shell.new_chat")' in comp
+    assert [n for n, s in JS.items() if "Good morning" in s or "home.good_" in s] == ["composer.js"]
     en = json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))
     head = re.findall(r"<h1>\$\{T\('([a-z_.]+)'\)\}</h1>", JS["app.js"])
     assert "Sign in to meshpool" in [en[k] for k in head]                                        # 0.0.47: sign-in only
-    assert "Welcome to" not in JS["app.js"] and not any("Welcome to" in v or "Good morning" in v for v in en.values())
+    assert "Welcome to" not in JS["app.js"] and not any("Welcome to" in v for v in en.values())
     # CXO C-copy-1: the price line matches meshpool's stated pricing (it said "20% cheaper")
     assert sum(len(re.findall("at the prices on meshpool.ai/pricing", s)) for s in js_strings(JS["app.js"])) <= 1   # M10: no list-price claim (0.0.47: the provider list that held it is gone)
     assert not any("20% cheaper" in s for src in JS.values() for s in js_strings(src))
@@ -512,7 +511,7 @@ def test_one_icon_size_and_stroke_in_the_chrome():
         sel, body = m.group(1).strip(), m.group(2)
         for w in re.findall(r"(?<![\w-])width:(\d+)px", body):
             assert w == "16" or any(sel.endswith(b) for b in big_ok), (sel, w)
-    assert 'width="16" height="16"' in JS["icons.js"] and "${dots ? 2.6 : 1.6}" in JS["icons.js"]
+    assert 'width="16" height="16"' in JS["icons.js"] and set(re.findall(r'stroke-width="([\d.]+)"', JS["icons.js"])) == {"1.75"}
     for name, src in JS.items():                            # no drawing of its own in another script
         if name != "icons.js":
             assert "stroke-linecap" not in src, name
@@ -598,8 +597,8 @@ def test_the_preview_at_1280_keeps_the_chat_560px_wide(ui_page):
     assert pg.errors == [], pg.errors
 
 
-def test_home_has_no_greeting_new_is_not_selected_and_composer_buttons_are_labelled(ui_page):
-    """US-17: the home title is the context, "New" is an action and is not drawn as the current page, and the
+def test_home_greets_new_is_not_selected_and_composer_buttons_are_labelled(ui_page):
+    """US-17: the home title greets by the time of day, "New" is an action and is not drawn as the current page, and the
     composer's model, permission, eye and lock buttons say what they are."""
     pg = ui_page
     pg.evaluate("() => { S.mode = 'chat'; syncMode?.(); newThread(); }")
@@ -610,7 +609,7 @@ def test_home_has_no_greeting_new_is_not_selected_and_composer_buttons_are_label
             return b ? [b.getAttribute('aria-label') || '', b.dataset.tip || ''] : null; }),
         gone: ['#aPill', '#xrayBtn', '#incogBtn'].filter(s => document.querySelector(s)),
         weights: [...document.querySelectorAll('body *')].filter(e => e.offsetParent && +getComputedStyle(e).fontWeight >= 700).length})""")
-    assert got["h1"] == "New chat" and not got["newOn"], got
+    assert got["h1"].startswith("Good ") and not got["newOn"], got
     assert all(lab and lab[0] and lab[1] for lab in got["labels"]), got["labels"]
     assert got["gone"] == [], got["gone"]           # polish 2026-12: Work's composer is +, send and the model chip
     assert got["weights"] == 0, got

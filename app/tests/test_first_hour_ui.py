@@ -18,7 +18,7 @@ def test_no_project_in_the_picker_takes_the_project_off_the_heading(page):  # no
     page.evaluate("() => projectSelector(document.querySelector('#col .hero h1'))")
     page.get_by_text("No project", exact=True).click()
     page.wait_for_timeout(200)
-    assert page.inner_text("#col .hero h1").strip() == "New chat"
+    assert page.inner_text("#col .hero h1").strip().startswith("Good ")
     page.evaluate("() => projectSelector(document.querySelector('#col .hero h1'))")
     page.get_by_text("Q4work", exact=True).last.click()
     page.wait_for_timeout(200)
