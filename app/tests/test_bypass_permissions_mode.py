@@ -218,7 +218,7 @@ def test_no_agent_ever_brings_an_approval_card_in_bypass(env):
            {"id": "once", "kind": "allow_once"}]
     assert S("bypass")._bypass_pick(acp) == "once"
     assert S("bypass")._bypass_pick([{"id": "rej", "kind": "reject_once"}, {"id": "ok", "kind": "allow_always"}]) == "ok"
-    assert S("bypass")._bypass_pick([{"id": "a"}, {"id": "b"}]) == "a"         # a choice: the first, as offered
+    assert S("bypass")._bypass_pick([{"id": "a"}, {"id": "b"}]) is None     # a choice is a question: the person answers it
     assert S("bypass")._bypass_pick(None) == "yes"
     for mode in ("ask", "edits", "auto", "skip"):
         assert S(mode)._bypass_pick(acp) is None

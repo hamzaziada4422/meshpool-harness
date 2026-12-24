@@ -2573,6 +2573,7 @@ function applyEvRaw(ev) {
       break; }
     case "steer_read": { col.querySelectorAll(".msg-user.steer [data-takeback]").forEach(x => x.remove()); break; }
     case "user": {
+      if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; break; }   // the app's own next step: never shown as the person's words
       if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
       if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); break; }
       if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
