@@ -285,10 +285,11 @@ def _lines(g: Grid):
     figs = [j for j in vals if any(parse(r[j]) for r in g.rows if j < len(r))]   # a "Source" column holds no figure
     if len(figs) == 1 and (_VALUE_HEAD.match(g.header[figs[0]]) or rows_are_measures(g.header[0])):
         cols = []                                          # deal terms, key figures: one measure per row
-    elif not by_row and rows_are_measures(g.header[0]) and len(vals) >= 2 and g.header[0] != "":
+    elif not by_row and _MEASURE_HEAD.match(g.header[0]) and len(vals) >= 2 and g.header[0] != "":
         by_row, cols = vals, []                            # "Metric | Gordon growth | Exit multiple"
-    elif not by_row and g.header[0] == "" and len(vals) >= 2:
-        # an unlabelled first column: the rows are measures when the columns disagree more often than the rows
+    elif not by_row and len(vals) >= 2 and rows_are_measures(g.header[0]):
+        # no heading, or one that may mean either ("Key figures by unit"): the figures decide. The rows are measures when
+        # the columns disagree more often than the rows
         bad_c = sum(1 for j in vals if len({p["key"] for p in (parse(r[j]) for r in g.rows if j < len(r)) if p}) > 1)
         bad_r = sum(1 for r in g.rows if len({p["key"] for p in (parse(r[j]) for j in vals if j < len(r)) if p}) > 1)
         if bad_c > bad_r:

@@ -300,3 +300,13 @@ def test_a_table_of_key_metrics_may_mix_units_down_its_column():
     g = {"archetype": "table_focus", "title": "t", "table": {"columns": ["Key metrics", "Halden", "Norvik"], "rows": [
         ["Revenue", "$120m", "$140m"], ["Margin", "12%", "14%"], ["Debt / EBITDA", "2.1x", "3.4x"]]}}
     assert not [m for _w, grid, _p in TC.slide_grids(g) for m in TC.formats(grid)]
+
+
+def test_a_heading_that_may_name_measures_leaves_the_direction_to_the_figures():
+    """"Key figures by unit" heads a table of units: a head count beside a cost with one decimal is no fault. "Key metrics"
+    over two regions is one measure per row: there one decimal beside none is."""
+    from engines.forge import table_check as TC
+    units = TC.Grid(["Key figures by unit", "People", "Cost ($m)"], [["North", "120", "8.5"], ["South", "90", "6.2"], ["East", "45", "3.1"]])
+    assert TC.formats(units) == []
+    regions = TC.Grid(["Key metrics", "North", "South"], [["Revenue", "$12.5m", "$9m"], ["Margin", "21%", "18%"], ["Staff", "120", "90"]])
+    assert len(TC.formats(regions)) == 1
