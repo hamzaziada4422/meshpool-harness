@@ -139,9 +139,9 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .tool>summary::-webkit-details-marker{display:none}
 .tool>summary:hover{background:var(--hover)}
 .tool .ic{width:16px;height:16px;color:var(--ink-3);flex:none}
-.tool .tn{color:var(--ink-3);font-weight:400;white-space:nowrap}
+.tool .tn{color:var(--ink-3);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .tool .ts{font-family:var(--mono);font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
-.tool .st{font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap}
+.tool .st{font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap;flex:none}
 .tool .st:empty{display:none}
 .tool .st.bad{color:var(--del)} .tool .st.run{color:var(--ink-3)}
 .tool pre{margin:2px 12px 8px 36px;background:var(--fill);border-radius:var(--r-s);padding:8px 12px;max-height:300px;overflow:auto;font:var(--fs-xs)/1.5 var(--mono);white-space:pre}
@@ -153,13 +153,13 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .appr .btn.danger:hover{background:var(--btn-hi)}
 .appr b{display:block;margin-bottom:8px;font-size:var(--fs-l);font-weight:600}
 .appr pre{unicode-bidi:plaintext;text-align:start;background:var(--fill);border:0;border-radius:4px;padding:8px 12px;max-height:280px;overflow:auto;font:var(--fs-xs)/1.5 var(--mono);margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
-.appr .acts{display:flex;flex-direction:column;gap:4px;margin-inline:-8px}.appr .acts .btn{justify-content:flex-start;text-align:start;min-height:40px;padding:8px 12px}      /* one answer on a row */
+.appr .acts{display:flex;flex-flow:row-reverse wrap;gap:8px;margin-top:16px}.appr .acts .btn{min-height:36px;padding:6px 16px}      /* buttons in a row, the one that goes on at the end */
 .appr .apsum{margin:0 0 8px;padding-left:20px;color:var(--ink-2)}
 .appr .apdet{margin:0 0 12px;color:var(--ink-2);font-size:var(--fs-xs)}
 .appr .apdet summary{cursor:pointer}
 .appr .apdet pre{margin:8px 0 0}
 .appr .apwhy{margin:8px 0;font-size:13px;color:var(--ink-2)}
-.appr input.apnote{flex:1 0 100%;width:100%;order:9;min-width:0;box-sizing:border-box;text-overflow:ellipsis;}
+.appr input.apnote{flex:1 0 100%;width:100%;order:-1;min-width:0;box-sizing:border-box;text-overflow:ellipsis;}
 .appr input{flex:1;min-width:150px;min-height:40px;border:0;border-radius:var(--r-m);padding:8px 12px;background:none}
 .appr input:focus{background:var(--fill)}
 .appr.done{box-shadow:none;background:none;padding:8px 12px;display:flex;gap:8px;align-items:baseline;color:var(--ink-2)}

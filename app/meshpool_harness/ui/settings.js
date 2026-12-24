@@ -488,7 +488,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       // A machine-wide policy (policy.py) can fix settings: they show "Set by your organization" and cannot be changed here.
       const pol = S.settings?.policy || {}, rank = {ask: 0, edits: 1, auto: 2, skip: 3, bypass: 4}, over = k => !!pol.max_mode && rank[k] > rank[pol.max_mode];
       const lockNote = `<small class="why lockd">Set by your organization</small>`;
-      let mode = normMode(get0("MH_AGENT_PERMISSIONS")); if (over(mode)) mode = pol.max_mode;
+      let mode = defaultMode(); if (over(mode)) mode = pol.max_mode;
       const bu = (feat.features.find(f => f.id === "browser") || {}).browser_use;
       const row = f => toggleRow(f.id, f.name, f.desc, f.on && f.available, (f.locked ? lockNote : "") + (f.id === "memory" ? `<button class="linkbtn" data-go="personal" style="padding:0;text-align:left">${T('settings.manage_memory')}</button>` : f.reason ? `<small class="why" style="color:var(--del)">Not available here: ${esc(f.reason)}</small>` : f.note ? `<small class="why">${esc(f.note)}</small>` : ""), !f.available || !!f.locked);
       b.innerHTML = `${close}<h3>${T("set.caps")}</h3><p class="lead">What meshpool can do for you. Changes apply to new chats; chats already open keep what they started with.</p>

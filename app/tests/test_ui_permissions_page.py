@@ -18,9 +18,16 @@ def _vals(page):
 def test_permissions_is_its_own_page_and_search_finds_it(page):
     page.evaluate("() => openSettings('permissions')")
     page.wait_for_selector("#permAuto")
-    opts = page.eval_on_selector_all("#permAuto option", "os => os.map(o => o.textContent)")
-    assert opts == ["Only for risky actions (recommended)", "Before every command and change", "Almost never (Full access)"]
-    assert page.eval_on_selector("#permAuto", "s => s.value") == "1"            # the default: ask only for risky ones
+    opts = page.eval_on_selector_all("#permAuto option", "os => os.map(o => o.value)")
+    assert opts == ["ask_all", "ask", "edits", "auto", "skip", "bypass"]
+    assert page.eval_on_selector("#permAuto", "s => s.value") == "ask"          # the test run's own setting (conftest.py)
+    # A new installation starts in Bypass (the owner, 24 December), and the page says so. It said "It asks before it
+    # deletes files" there, because it knew three of the modes.
+    page.evaluate("async () => { await post('/api/settings', {values: {MH_AGENT_PERMISSIONS: 'bypass'}}); await loadSettings(); openSettings('permissions'); }")
+    page.wait_for_function("() => document.querySelector('#permAuto')?.value === 'bypass'")
+    assert page.inner_text("#permSays") == page.evaluate("() => T('access.bypass_desc')")
+    assert "It asks before" not in page.inner_text("#mbody")
+    assert "works only in the folders" not in page.inner_text("#mbody")          # untrue in this mode
     # the page drew to the end: one rules panel (allow, ask, deny, per-folder) and a working Add a folder button.
     # Before, a leftover second rules box threw on every open and the folder button never got its handler.
     page.wait_for_selector("#rulesBox :text('Saved rules')")
@@ -33,23 +40,37 @@ def test_permissions_is_its_own_page_and_search_finds_it(page):
         assert page.eval_on_selector("[data-g='permissions']", "b => !b.hidden"), q
 
 
-def test_the_three_choices_save_what_they_say(page):
+def test_every_choice_saves_what_it_says(page):
     page.evaluate("() => openSettings('permissions')")
     page.wait_for_selector("#permAuto")
 
-    page.select_option("#permAuto", "full")
-    page.wait_for_selector(".toast:has-text('Full access')")
-    page.wait_for_selector("#mbody :text('New chats start in Full access')")
-    assert _vals(page)["MH_AGENT_PERMISSIONS"] == "auto"
-    assert "works on its own" in page.inner_text("#mbody")
+    def choose(mode):
+        page.select_option("#permAuto", mode)
+        page.wait_for_function("m => document.querySelector('#permSays')?.textContent === T('access.' + m + '_desc')", arg=mode)
+        assert page.eval_on_selector("#permAuto", "s => s.value") == mode
+        return _vals(page)
 
-    page.select_option("#permAuto", "0")                                        # leaving Full access sets Ask again
-    page.wait_for_selector("#mbody :text('asks before every command')")
-    v = _vals(page)
+    assert choose("auto")["MH_AGENT_PERMISSIONS"] == "auto"
+    v = choose("ask_all")
     assert v["MH_AGENT_PERMISSIONS"] == "ask" and v["MH_SANDBOX_AUTO"] == "0"
-    assert "asks before every command" in page.inner_text("#mbody")
-
-    page.select_option("#permAuto", "1")
-    page.wait_for_selector("#mbody :text('goes outside the folder')")
-    assert _vals(page)["MH_SANDBOX_AUTO"] == "1"
+    v = choose("ask")
+    assert v["MH_AGENT_PERMISSIONS"] == "ask" and v["MH_SANDBOX_AUTO"] == "1"
+    assert choose("edits")["MH_AGENT_PERMISSIONS"] == "edits"
+    page.evaluate("() => { window.__asked = []; window.__ask = ask; ask = async q => { __asked.push(q.title); return __asked.length > 1; }; }")
+    page.select_option("#permAuto", "skip")                                      # "no" to the question: nothing changes
+    page.wait_for_function("() => __asked.length === 1 && document.querySelector('#permAuto').value === 'edits'")
+    assert _vals(page)["MH_AGENT_PERMISSIONS"] == "edits"
+    assert choose("skip")["MH_AGENT_PERMISSIONS"] == "skip"
+    assert choose("bypass")["MH_AGENT_PERMISSIONS"] == "bypass" and page.evaluate("() => __asked.length") == 4     # two questions, as in the chat's picker
     assert page.errors == [], page.errors
+
+
+def test_the_switch_for_every_chat_shows_only_while_it_is_on(page):
+    page.evaluate("() => openSettings('permissions')")
+    page.wait_for_selector("#permAuto")
+    assert page.query_selector("#permSkipAll") is None
+    page.evaluate("async () => { await post('/api/settings', {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: '1'}}); await loadSettings(); openSettings('permissions'); }")
+    page.wait_for_selector("#permSkipAll")
+    page.click("#permSkipAll")
+    page.wait_for_function("() => !document.querySelector('#permSkipAll')")
+    assert page.evaluate("() => String(get0('MH_DANGEROUSLY_SKIP_PERMISSIONS'))") == "0" and page.errors == []

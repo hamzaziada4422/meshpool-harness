@@ -189,7 +189,7 @@
 .sel em{font-style:normal;color:var(--ink-3)}
 .sel.hot{color:var(--warn)}
 .sel .lbl{overflow:hidden;text-overflow:ellipsis;max-width:320px}
-.disc{padding:0 12px;color:var(--ink-3);font-size:var(--fs-s);height:20px;line-height:20px;overflow:hidden;text-wrap:balance}      /* with no room for both sentences the first one stays, whole */
+.disc{padding:0 12px;color:var(--ink-3);font-size:var(--fs-s);height:20px;line-height:20px;overflow:hidden}.disc span{display:inline-block;white-space:nowrap}      /* with no room for both sentences the first one stays, whole */
 .hintline{max-width:var(--colw,656px);margin:2px auto 0;height:20px}
 .app.pageview .composer-wrap{display:none}
 .app.pageview .jumpdown{display:none}
@@ -548,7 +548,7 @@
 .topbar .stepbtn #stepLbl{display:inline}
 #mPill .lbl{display:inline!important}
 .gcard .gchip{position:absolute;right:14px;bottom:12px;max-width:50%}
-.selrow .sl{flex:1 1 auto;min-width:0;overflow:hidden}.selrow .sr2{flex:none}
+.selrow .sl{flex:1 1 auto;min-width:0;overflow:hidden}.selrow .sr2{flex:none}.selrow:has(#aPill) .rectag{display:none}      /* two chips: the tag gives its room to the sentence beside them */
 .sel>span{overflow:hidden;text-overflow:ellipsis}
 /* "Auto" and the full model name stay while the side panel is open (a 580 px column at 1280 px); they give way only
    on a column under 520 px */

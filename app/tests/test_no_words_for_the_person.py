@@ -1,5 +1,7 @@
 """The app never writes as the person (owner, 24 December 2026): a reply that ends in a question ends the turn, in every mode,
 and Bypass permissions, the mode a new installation starts in, answers permissions only."""
+from pathlib import Path
+
 import pytest
 
 from meshpool_harness import config as C
@@ -40,3 +42,21 @@ def test_a_machine_policy_still_lowers_the_default(monkeypatch):
     monkeypatch.setattr(C, "read", lambda *a, **k: {})
     monkeypatch.setattr(POL, "clamp_mode", lambda m: "ask" if m else m)
     assert C.permission_mode() == "ask"
+
+
+def test_the_app_starts_a_new_chat_in_the_mode_the_server_says(tmp_path, monkeypatch):
+    """With nothing saved the page read the empty field as "ask" and sent that with every new chat: a new installation
+    asked, although the server and the terminal start in Bypass."""
+    import re
+    from meshpool_harness.ui import server as SV
+    for k in ("MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
+    assert SV.get_settings()["new_chat_mode"] == "bypass"
+    (C.config_path()).write_text("MH_AGENT_PERMISSIONS=edits\n", encoding="utf-8")
+    assert SV.get_settings()["new_chat_mode"] == "edits"
+    ui = Path(SV.__file__).parent
+    one = re.search(r"function defaultMode\(\) \{(.+)\}", (ui / "app.js").read_text(encoding="utf-8")).group(1)
+    assert "new_chat_mode" in one
+    for f in ui.glob("*.js"):                         # nobody else turns the raw field into a mode
+        assert len(re.findall(r'normMode\(get0\("MH_AGENT_PERMISSIONS"\)\)', f.read_text(encoding="utf-8"))) == 0, f.name

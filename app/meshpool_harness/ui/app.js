@@ -436,7 +436,9 @@ const MODES = Object.fromEntries(ACCESS.map(k => [k, [T("access." + k), T(`acces
 const MODE_ALIAS = {manual: "ask", supervised: "ask", ask: "ask", edits: "edits", "accept edits": "edits", "accept-edits": "edits", "auto-accept edits": "edits", full: "auto", "full access": "auto", "full-access": "auto", auto: "auto", skip: "skip", "skip permissions": "skip", "skip-permissions": "skip", "skip_permissions": "skip", bypass: "bypass", "bypass permissions": "bypass", "bypass-permissions": "bypass", "bypass_permissions": "bypass"};
 function normMode(v) { return MODE_ALIAS[String(v || "").trim().toLowerCase()] || "ask"; }
 // New chats start from the saved setting (Settings, Features). Changing the access for one chat never changes it.
-function defaultMode() { return normMode(get0("MH_AGENT_PERMISSIONS")); }
+// The server says which it is: with nothing saved the field is empty, the page read that as "ask" and sent it with every
+// new chat, so a new installation never started in the mode it ships with.
+function defaultMode() { return normMode(S.settings?.new_chat_mode || get0("MH_AGENT_PERMISSIONS")); }
 
 function isDark() { const t = store("theme") || "system"; return t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches); }
 function logoSrc() { return isDark() ? "/brand/logo-dark.png" : "/brand/logo-light.png"; }
@@ -4580,13 +4582,14 @@ async function renderSection(sec) {
     const draw = async () => {
       const r = await post("/api/permissions", {});
       const autoOn = !["0", "off", "false", "no"].includes(String(get0("MH_SANDBOX_AUTO") ?? "1").toLowerCase());
-      const fullOn = normMode(get0("MH_AGENT_PERMISSIONS")) === "auto";   // Full access: new chats never ask
+      const saved = defaultMode(), mode = saved === "ask" && !autoOn ? "ask_all" : saved;      // what a new chat starts in, said as the picker by the send button says it
+      const fullOn = ["auto", "skip", "bypass"].includes(saved), skipAll = ["1", "true", "yes", "on"].includes(String(get0("MH_DANGEROUSLY_SKIP_PERMISSIONS") ?? "0").toLowerCase());
       b.innerHTML = `${close}<h3>Permissions</h3>
-        <p class="lead">${fullOn ? "New chats start in Full access: meshpool works on its own until the task is done, including using the internet and installing. It stops only to ask you a question, or before deleting something Undo cannot bring back." : autoOn ? "meshpool reads, runs and writes files in the chat's folder on its own (Undo keeps every change). It asks before it deletes files, uses the internet, installs something, or goes outside the folder." : "meshpool asks before every command and every file change."}</p>
-        <div class="row" style="gap:8px;margin-bottom:4px"><select class="sr-sel" id="permAuto" aria-label="When meshpool asks you"><option value="1" ${!fullOn && autoOn ? "selected" : ""}>Only for risky actions (recommended)</option><option value="0" ${!fullOn && !autoOn ? "selected" : ""}>Before every command and change</option><option value="full" ${fullOn ? "selected" : ""}>Almost never (Full access)</option></select><span class="res" id="permAutoRes"></span></div>
-        <label class="chk" style="margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="permSkipAll" ${["1", "true", "yes", "on"].includes(String(get0("MH_DANGEROUSLY_SKIP_PERMISSIONS") ?? "0").toLowerCase()) ? "checked" : ""}><span><b>Skip permissions in every chat (dangerous)</b><br><small>Commands, edits, installs, the internet and work outside the folder run without a question. It still asks once before deleting a database, rm -rf outside the folder, a force push to a shared branch, losing uncommitted work, formatting a disk or deleting cloud resources. For long unattended tasks on a computer you can restore.</small></span></label>
+        <label class="field"><span>${T("set.new_chats_start")}</span><select class="sr-sel" id="permAuto">${["ask_all", ...ACCESS].map(k => `<option value="${k}" ${k === mode ? "selected" : ""}>${T("access." + k)}</option>`).join("")}</select></label>
+        <p class="lead" id="permSays">${T(`access.${mode}_desc`)}</p><span class="res" id="permAutoRes"></span>
+        ${skipAll ? `<label class="chk" style="margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="permSkipAll" checked><span><b>${T("set.skip_every_chat")}</b><br><small>${T("set.skip_every_chat_desc")}</small></span></label>` : ""}
         ${fullOn && homeScoped() ? `<div class="riskbox" id="permRisk" role="alert">${ICON.warn}<span>${esc(HOME_FULL_WARN)} <button class="linkbtn" id="permRiskAsk">Ask only for risky actions</button></span></div>` : ""}
-        <p class="lead">${esc(r.note || "")} meshpool works only in the folders you add.${r.platform === "darwin" ? " When an agent opens a protected folder such as Desktop, Documents or Downloads for the first time, your Mac asks you to allow it." : ""}</p>
+        <p class="lead">${esc(r.note || "")}${fullOn ? "" : " meshpool works only in the folders you add."}${r.platform === "darwin" ? " When an agent opens a protected folder such as Desktop, Documents or Downloads for the first time, your Mac asks you to allow it." : ""}</p>
         ${r.platform === "darwin" ? `<button class="btn primary" id="permAll" style="margin-bottom:8px">Allow all</button>` : ""}
         <ul class="rows2" id="permRows"></ul>
         <h3 style="font-size:16px;margin:16px 0 8px">Folders meshpool works in</h3>
@@ -4599,24 +4602,22 @@ async function renderSection(sec) {
       done();
       permRows($("#permRows", b), r);
       $("#permAuto", b).onchange = async e => {
-        const v = e.target.value, cur = normMode(get0("MH_AGENT_PERMISSIONS"));
-        const values = v === "full" ? {MH_AGENT_PERMISSIONS: "auto"} : {MH_SANDBOX_AUTO: v, ...(cur === "auto" || (v === "0" && cur !== "ask") ? {MH_AGENT_PERMISSIONS: "ask"} : {})};   // "before every change" also ends Accept edits
-        try { await post("/api/settings", {values}); await loadSettings(); S.draft.mode = ""; renderBar(); draw();
-              toast(v === "full" ? "Saved. New chats start in Full access; an open chat keeps its mode (change it next to the send button)." : "Saved. It applies to your chats from their next step."); }
+        const v = e.target.value, sure = {skip: [SKIP_ASK], bypass: [BYPASS_ASK, BYPASS_ASK2]}[v] || [];
+        for (const q of sure) if (!await ask(q)) { e.target.value = mode; return; }
+        const values = v === "ask" || v === "ask_all" ? {MH_AGENT_PERMISSIONS: "ask", MH_SANDBOX_AUTO: v === "ask" ? "1" : "0"} : {MH_AGENT_PERMISSIONS: v};
+        try { await post("/api/settings", {values}); await loadSettings(); S.draft.mode = ""; renderBar(); draw(); toast(T("set.new_chats_saved", {mode: T("access." + v)})); }
         catch (err) { $("#permAutoRes", b).className = "res bad"; $("#permAutoRes", b).textContent = err.message; }
       };
-      $("#permSkipAll", b).onchange = async e => {
-        const on = e.target.checked;
-        if (on && !await ask({...SKIP_ASK, title: "Skip permissions in every chat?"})) { e.target.checked = false; return; }
-        try { await post("/api/settings", {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: on ? "1" : "0"}}); await loadSettings(); toast(on ? "Every chat now runs in Skip permissions. It asks only before real destruction." : "Chats use their own access mode again."); }
-        catch (err) { e.target.checked = !on; toast(err.message, 5000); }
-      };
+      $("#permSkipAll", b)?.addEventListener("change", async e => {
+        try { await post("/api/settings", {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: "0"}}); await loadSettings(); toast(T("set.skip_every_chat_off")); draw(); }
+        catch (err) { e.target.checked = true; toast(err.message, 5000); }
+      });
       $("#permAll", b)?.addEventListener("click", () => permAsk($("#permRows", b), "all"));
       $$("[data-rmp]", b).forEach(x => x.onclick = async () => { await post("/api/projects", {action: "remove", path: x.dataset.rmp}); await loadProjects(); renderSide(); draw(); });
       drawRules($("#rulesBox", b));                    // the one rules panel: allow, ask, deny and per-folder rules
       $("#addP").onclick = async () => { await pickProject(); await loadProjects(); draw(); };
       $("#permChatsOpen", b).onclick = () => { closeSettings(); openHomeFolder("chats"); };
-      $("#permRiskAsk", b)?.addEventListener("click", () => { $("#permAuto", b).value = "1"; $("#permAuto", b).dispatchEvent(new Event("change")); });
+      $("#permRiskAsk", b)?.addEventListener("click", () => { $("#permAuto", b).value = "ask"; $("#permAuto", b).dispatchEvent(new Event("change")); });
     };
     await draw(); return;
   } else if (sec === "usage") {
@@ -4749,7 +4750,7 @@ async function renderSection(sec) {
         : `<label class="field"><span>${esc(x.label)}</span><input id="ad_${x.key}" ${x.key === "GITHUB_TOKEN" ? `type="password" placeholder="${x.set ? "Saved, " + esc(x.hint) : "ghp_... or github_pat_..."}"` : `value="${esc(x.value)}" placeholder="${esc(x.default)}"`} spellcheck="false"><small>${esc(x.help)}</small></label>`).join("")}
       <div style="display:flex;gap:8px"><button class="btn primary" id="adSave">Save</button><button class="btn" id="adData">Browse the data folder</button></div><div class="res" id="adRes"></div>`;
     $("#adSave").onclick = async () => { const values = {}; keys.forEach(x => { values[x.key] = $("#ad_" + x.key).value; });
-      if (values.MH_AGENT_PERMISSIONS === "bypass" && normMode(get0("MH_AGENT_PERMISSIONS")) !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return; try { await post("/api/settings", {values}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } };
+      if (values.MH_AGENT_PERMISSIONS === "bypass" && defaultMode() !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return; try { await post("/api/settings", {values}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } };
     $("#adData").onclick = () => openHomeFolder("");
   }
   done();
