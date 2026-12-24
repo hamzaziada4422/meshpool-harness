@@ -12,7 +12,13 @@ One place decides it: `app/meshpool_harness/one_review.py`. The document tool (`
    (`SYSTEM`) and the whole text of the file. meshpool's own agent has it in the look, with pictures of the pages; an outside
    agent's file is read by `office_finish.Gate` from its text. It reads once, and at most one repair follows.
 3. **A repair never makes a file worse.** `Kept` holds the version before the repair. When the checks say it is not better, or
-   a large part of the content is gone, that version goes back and the person is told.
+   a large part of the content is gone, that version goes back and the person is told. A repair of some of the faults is
+   better: each finding says in how many places it stands (`n`), and a finding that only came to light because the one before
+   it is gone is not a new fault. When the reader asked for a shorter file, it may lose most of its words, but no name or date of
+   the request.
+
+A check against the request leaves alone what it cannot decide: `test_an_ordinary_right_file_passes_the_checks_against_the_request`
+holds files that are right and look wrong (a subtotal above a total, a meeting that moved, a sign-in sheet). Add to it first.
 
 The banker (`BANKER`, `BANKING`) reads banking work only: deals, valuations and models for them. For a banking workbook the MD
 also writes the build brief first (`engines/review/maker_md.py`, `plan`), from the framework of its kind

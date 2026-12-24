@@ -312,7 +312,7 @@ def read_file(client, model: str, path, request: str, read: Read, found: list | 
 # ---- a repair never makes it worse ------------------------------------------------------------------------------------
 KEEP_BYTES = 60_000_000
 LOST = 0.6                # a repair that leaves less than this share of the content has lost some of it,
-CUT = 0.1                 # unless it was asked to cut: then this much, with every name and date of the request in it
+CUT = 0.05                # unless it was asked to cut: then this much, with every name and date of the request in it
 _SHORTER = re.compile(
     r"\btoo (?:long|wordy|much text|many (?:words|pages|slides|sections))\b|\bshort(?:er|en\w*)\b|\btrim\b|\bcondens\w+|\bconcise\b|"
     r"\bwordy\b|\bverbose\b|\bpadding\b|\bpadded\b|\bfiller\b|\brambl\w+|\blong-winded\b|\brepetiti\w+|\brepeat(?:s|ed|ing)?\b|"

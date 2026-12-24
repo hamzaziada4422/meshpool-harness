@@ -397,9 +397,11 @@ LONG = [*FF.LETTER[:4], *["We have been very happy here and we remember the many
 
 @pytest.mark.parametrize("what, short, stays", [
     ("The letter is far too long: cut the repeated thanks so that it fits half a page", FF.LETTER, True),
+    ("The letter is far too long: cut the repeated thanks so that it fits half a page",
+     ["Dear Mr Porter,", "Harlow & Reed will leave 18 Farringdon Lane when the lease ends on 31 March 2027.", "Yours sincerely,", "Sara Haddad"], True),
     ("The letter is far too long: cut the repeated thanks so that it fits half a page", FF.LETTER[:2], False),
     ("The letter is far too long: cut the repeated thanks so that it fits half a page", FF.swap(FF.LETTER, "31 March 2027", "spring"), False),
-    ("The tone is cold", FF.LETTER, False)], ids=["asked", "nothing left", "the date is gone", "not asked"])
+    ("The tone is cold", FF.LETTER, False)], ids=["asked", "asked, very short", "nothing left", "the date is gone", "not asked"])
 def test_a_shorter_file_is_kept_when_the_reader_asked_for_it(tmp_path, monkeypatch, what, short, stays):
     _reader(monkeypatch, _objects(what))
     p = tmp_path / "letter.docx"
