@@ -34,7 +34,8 @@ def _st(**kw):
 
 
 def _out(**kw):
-    base = {"interrupted": False, "error": "", "acted": True, "ready": False, "needs": "", "blocker": "", "loop": False}
+    base = {"interrupted": False, "error": "", "acted": True, "ready": False, "needs": "", "blocker": "", "loop": False,
+            "silent": False}
     base.update(kw)
     return base
 

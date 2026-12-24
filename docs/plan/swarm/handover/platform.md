@@ -22,6 +22,8 @@ Six fail alone too, all because of the test, fixed here: undo on a full disk (80
 Three pass alone and failed only among the others: one process per built-in server, test_start_is_once, browsers that closed normally.
 The release check packaging/tool_health.py also failed on search_chats (its saved chat had no id, c9179da3a); fixed, now 115 ok, 0 fail.
 
+Second full suite, on swarm/cloud-platform 5119b17a0: 17,719 passed, 9 failed, 211 skipped. One fault in the app: the end-of-turn check let a misspelled function in a new formula pass (from P-office, e1ea515a9); now only functions that Excel has, that the workbook used before or that the request names pass. It failed two tests. Five tests were behind the app (goal outcome without "silent" twice, Stop gives the place back at once, the hidden browser's launcher, an error text in previews.py that nobody sees), two depended on the order of the tests (test_start_is_once, the logo in a revision). All fixed; the changed areas were run again, the whole suite was not.
+
 For whoever merges B8: its "load this picture" button puts a web address in the page, and the page's rule (ui/server.py app_csp, a260beca7) loads no picture from another site. The picture has to come through meshpool's own server, or the button does nothing.
 
 ## Notes

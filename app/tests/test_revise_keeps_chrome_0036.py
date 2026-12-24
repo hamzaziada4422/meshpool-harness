@@ -5,7 +5,7 @@ import json
 import shutil
 from pathlib import Path
 
-from engines.forge import engine as E
+from engines.forge import engine as E, units
 from engines.forge.chrome import chrome_look
 
 
@@ -19,6 +19,7 @@ def _deck(p: Path):
 
 def test_the_first_request_s_logo_and_cover_survive_a_revision(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(units._LOCAL, "words", "", raising=False)       # no message of an earlier test in this thread
     run, work, proj = tmp_path / "run1", tmp_path / "jobs" / "run2", tmp_path / "proj"
     for d in (run, work, proj):
         d.mkdir(parents=True)

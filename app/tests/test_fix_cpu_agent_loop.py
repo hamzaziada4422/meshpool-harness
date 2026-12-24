@@ -413,7 +413,7 @@ def test_renders_share_one_headless_browser_and_it_closes_when_idle(monkeypatch)
         return started[-1]
     monkeypatch.setattr(BM, "RENDER_IDLE_S", 0.3)
     monkeypatch.setattr(BM, "B", BM.Browser())
-    monkeypatch.setattr(UA, "launcher", lambda pw: launch)
+    monkeypatch.setattr(UA, "launcher", lambda pw, args=None: launch)
 
     def one_render():                                   # what view.py, ui_audit and ui_smoke do with launch()
         b = BM._launcher()()

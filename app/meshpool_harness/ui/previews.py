@@ -569,7 +569,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
             try:
                 sheets = _xlsx_sheets(p)
                 if not sheets:                     # "Strict Open XML": not empty, LibreOffice draws it below
-                    raise ValueError("no sheet found")
+                    raise LookupError("no sheet found")
                 return base | {"state": "ready", "sheets": sheets, "active": _active_sheet(p)}
             except Exception:  # noqa: BLE001 - a workbook openpyxl cannot read: let LibreOffice draw it
                 import zipfile

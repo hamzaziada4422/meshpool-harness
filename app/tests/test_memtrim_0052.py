@@ -86,11 +86,15 @@ def test_what_one_check_of_a_deck_takes_is_given_back_soon(monkeypatch):
 def test_start_is_once(monkeypatch):
     monkeypatch.setattr(MT, "_STARTED", [])
     monkeypatch.setattr(MT, "tune", lambda: True)
+
+    def running():
+        return {t for t in threading.enumerate() if t.name == "meshpool-memtrim"}
+    others = running()                                     # an app another test started in this process has its own
     a = MT.start()
     try:
         assert MT.start() is a
         time.sleep(0.05)
-        assert sum(t.name == "meshpool-memtrim" for t in threading.enumerate()) == 1
+        assert len(running() - others) == 1
     finally:
         a.set()
 

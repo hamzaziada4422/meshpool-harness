@@ -133,4 +133,5 @@ def test_the_edit_tool_says_what_was_kept_and_asks_for_no_fix(proj):
 def test_unknown_functions():
     assert XC.unknown_functions('=IFERROR(BDP("x"),SUM(A1))+_xlfn.XLOOKUP(1,A:A,B:B)') == ["BDP", "XLOOKUP"]
     assert XC.unknown_functions('=CUBEVALUE("m","x")') == ["CUBEVALUE"] and XC.unknown_functions("=SUM(A1)") == []
+    assert XC.own_functions('=BDP("x")+_xlfn.XLOOKUP(1,A:A,B:B)+CUBEVALUE("m","x")+SUMM(A1)') == ["BDP", "SUMM"]
     assert XC.unknown_functions("BDP(1)") == [] and XC.unknown_functions(None) == []

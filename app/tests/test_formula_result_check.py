@@ -80,3 +80,33 @@ def test_every_error_type_in_a_code_built_workbook_is_caught(tmp_path, formula, 
     C._recent_office.__dict__.pop("cache", None)
     msg = C._formula_result_miss("Build me a small model in Excel", tmp_path, t0)
     assert "D4" in msg and "come out as errors" in msg, msg   # LibreOffice names some of these its own way
+
+
+def test_a_name_error_is_let_through_only_for_a_function_somebody_has(tmp_path, monkeypatch):
+    """LibreOffice says #NAME? for a misspelled function, for the person's add-in and for Excel's newest ones alike."""
+    from meshpool_harness.checkpoints import Checkpoints
+    root = tmp_path / "proj"
+    root.mkdir()
+
+    def book(*formulas):
+        wb = openpyxl.Workbook()
+        wb.active["A1"] = 3
+        for i, f in enumerate(formulas, 1):
+            wb.active[f"B{i}"] = f
+        wb.save(root / "m.xlsx")
+    book("=MyRate(A1)")
+    cp = Checkpoints(str(root), tmp_path / "store")
+    cp.begin_turn("edit")
+    t0 = time.time() - 1
+
+    def check(ask="Add a row to m.xlsx"):
+        C._recent_office.__dict__.pop("cache", None)
+        return C._formula_result_miss(ask, root, t0, cp)
+    book("=MyRate(A1)", "=MyRate(A1)*2", '=_xlfn.STOCKHISTORY("X",A1)')
+    assert check() == ""                                        # used before the turn, or Excel's own
+    book("=MyRate(A1)", "=SUMM(A1)")
+    msg = check()
+    assert "B2" in msg and "no function SUMM" in msg and "MYRATE" not in msg, msg
+    book("=MyRate(A1)", '=BDP("X","PX_LAST")')
+    assert "no function BDP" in check()
+    assert check("Add the BDP price to m.xlsx") == ""           # the person asked for it by name

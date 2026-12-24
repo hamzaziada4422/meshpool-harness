@@ -3570,11 +3570,22 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
     return n
 
 
-def _formula_result_miss(asked: str, root, since: float) -> str:
+def _used_before(cp, path) -> set:
+    """The names of functions that are not Excel's own in a workbook as it was before the turn."""
+    import io
+
+    from meshpool_harness import xl_cells as XC, xl_keep
+    was = xl_keep.before_turn(cp, path)
+    return {n for v in _formulas(io.BytesIO(was)).values() for n in XC.own_functions(v)} if was else set()
+
+
+def _formula_result_miss(asked: str, root, since: float, cp=None) -> str:
     """Workbooks written this turn, recalculated through LibreOffice: a formula the turn wrote or changed that comes
     out as an Excel error, or (when the request says its formula is wrong) a changed formula whose result is the same
     as the original's; as a note, else "". SpreadsheetBench sb-56921: the direct route checks formulas by their text,
-    and 3 of 6 runs handed back a fix that gave #VALUE! or the same 511 the user called wrong."""
+    and 3 of 6 runs handed back a fix that gave #VALUE! or the same 511 the user called wrong. A #NAME? is let through
+    for a function that Excel has and LibreOffice does not, and for one the workbook used before the turn (`cp`) or the
+    request names; any other name is a spelling mistake as far as anyone can tell."""
     from meshpool_harness import xl_cells as XC
     from meshpool_harness.capabilities import SEP as _SEP
     import tempfile
@@ -3586,7 +3597,7 @@ def _formula_result_miss(asked: str, root, since: float) -> str:
         inputs = [Path(root) / n for n in re.findall(_names_re("xlsx"), text)
                   if (Path(root) / n).is_file() and (Path(root) / n).stat().st_mtime < since]
         says_wrong = bool(re.search(_SAYS_WRONG, text, re.I))
-        errors, same = [], []
+        errors, same, seen = [], [], set()
         old_forms = {}
         for f in inputs[:2]:
             old_forms.update(_formulas(f))
@@ -3599,6 +3610,7 @@ def _formula_result_miss(asked: str, root, since: float) -> str:
                 changed.append((f, fo))
         if not changed:
             return ""
+        used = {n for v in old_forms.values() for n in XC.own_functions(v)}
         deadline = time.time() + 60                       # the whole check, however many workbooks: one minute
         with tempfile.TemporaryDirectory(prefix="meshpool-lo-check-") as tmp:   # meshpool's: lo_run.meshpool_profile
             base = {}
@@ -3616,9 +3628,17 @@ def _formula_result_miss(asked: str, root, since: float) -> str:
                         continue                          # a formula the turn left alone is not its doing
                     old = base.get(k)
                     if isinstance(val, str) and (val.strip() in _XL_ERRORS or val.strip().startswith("Err:")):
+                        why = ""
                         if val.strip() == "#NAME?" and XC.unknown_functions(form):
-                            continue                      # XLOOKUP, an add-in: LibreOffice does not know it, Excel does
-                        errors.append(f"{f.name} {k[0]}!{k[1]} = {val.strip()}")
+                            if f not in seen:
+                                seen.add(f)
+                                used |= _used_before(cp, f)
+                            new = [n for n in XC.own_functions(form)
+                                   if n not in used and not re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text, re.I)]
+                            if not new:
+                                continue                  # Excel knows it, or the person's own add-in does
+                            why = f" (Excel has no function {', '.join(new)} under that name in a file)"
+                        errors.append(f"{f.name} {k[0]}!{k[1]} = {val.strip()}{why}")
                     elif says_wrong and old is not None and val is not None and val == old[1]:
                         same.append(f"{f.name} {k[0]}!{k[1]} = {val!r}")
     except Exception:  # noqa: BLE001
@@ -6080,7 +6100,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         # zero Excel errors on every route (Hamza, 9 Dec 2026): a workbook any route wrote this turn is
                         # recalculated and sent back while a formula comes out as an error value
                         g["xl_scan"] = g.get("xl_scan", 0) + 1       # up to three send-backs, then it is delivered with the note
-                        miss = _formula_result_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0))
+                        miss = _formula_result_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0),
+                                                    getattr(self, "checkpoint", None))
                         if miss:
                             self.messages.append({"role": "user", "content": "[meshpool] " + miss})
                             continue
@@ -6097,7 +6118,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                                   or "") or str(getattr(self, "id", "") or ""))),
                                            ("unchanged", lambda: _unchanged_output_miss(ask, self.root, t0)),
                                            ("volatile", lambda: _volatile_date_miss(ask, self.root, t0)),
-                                           ("formula", lambda: _formula_result_miss(ask, self.root, t0))):
+                                           ("formula", lambda: _formula_result_miss(ask, self.root, t0, getattr(self, "checkpoint", None)))):
                             if key not in done:
                                 miss = check()
                                 if miss:
