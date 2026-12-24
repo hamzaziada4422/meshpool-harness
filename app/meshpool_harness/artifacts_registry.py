@@ -52,7 +52,7 @@ def _key(p: str | Path) -> str:
 def _rows() -> list[dict]:
     out = []
     try:
-        for line in path().read_text(encoding="utf-8").splitlines():
+        for line in path().read_text(encoding="utf-8", errors="replace").splitlines():
             with contextlib.suppress(ValueError):
                 out.append(json.loads(line))
     except OSError:

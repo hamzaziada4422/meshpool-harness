@@ -12,8 +12,11 @@ amounts, or a turn with no workbook, records nothing: no check ran, so none is c
 """
 from __future__ import annotations
 
+import io
 import re
 from pathlib import Path
+
+from meshpool_harness.docread import decode_text
 
 DOC_EXT = (".docx", ".pptx", ".md", ".txt", ".csv", ".pdf", ".html")
 _AMOUNT = re.compile(
@@ -91,7 +94,7 @@ def text_of(path: Path) -> str:
         from meshpool_harness import pdfium_lock as PL
         with PL.reader(path) as r:
             return "\n".join((p.extract_text() or "") for p in r.pages[:40])
-    return path.read_text(encoding="utf-8", errors="replace")[:400_000]
+    return decode_text(path.read_bytes())[:400_000]
 
 
 def _matches(val: float, pct: bool, pool: set[float]) -> bool:
@@ -150,8 +153,7 @@ def _tables(path: Path) -> list[tuple[str, list, list]]:
     out = []
     if path.suffix.lower() == ".csv":
         import csv
-        with path.open(encoding="utf-8-sig", errors="replace", newline="") as f:
-            rows = [r for r in csv.reader(f)][:20000]
+        rows = list(csv.reader(io.StringIO(decode_text(path.read_bytes()), newline="")))[:20000]
         sheets = [(path.name, rows)]
     else:
         from openpyxl import load_workbook

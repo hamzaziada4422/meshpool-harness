@@ -73,7 +73,7 @@ def install_blpapi(timeout: int = 300) -> str:
     cmd = [sys.executable, "-m", "pip", "install", "--quiet", "--target", str(libs_dir()), "--index-url", BLPAPI_INDEX,
            "blpapi"]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as e:
         return f"Could not run the installer: {e}"
     if r.returncode != 0:

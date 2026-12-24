@@ -877,43 +877,6 @@ def office_job_status(job_id: str):
 
 # ---------- Markdown -> .docx ------------------------------------------------------------------------------------
 
-_LINK = r"\[[^\[\]]+\]\((?:https?://|mailto:)[^\s()]+(?:\([^\s()]*\)[^\s()]*)*\)"   # [words](address), one pair of brackets in it
-_MARKS = re.compile(rf"(\*\*[^*]+\*\*|{_LINK}|\*[^*]+\*|`[^`]+`)")
-
-
-def _link(par, text: str, url: str, bold: bool | None = None):
-    """A Word link on the words; "[terms](https://...)" was printed as typed."""
-    from docx.opc.constants import RELATIONSHIP_TYPE as RT
-    from docx.oxml import OxmlElement
-    from docx.oxml.ns import qn
-    from docx.shared import RGBColor
-    run = par.add_run(text.replace("*", "").replace("`", ""))
-    run.bold, run.font.underline, run.font.color.rgb = bold, True, RGBColor(0x05, 0x63, 0xC1)
-    link = OxmlElement("w:hyperlink")
-    link.set(qn("r:id"), par.part.relate_to(url, RT.HYPERLINK, is_external=True))
-    par._p.append(link)
-    link.append(run._r)
-
-
-def _runs(par, text: str, bold: bool | None = None):
-    for part in _MARKS.split(text):
-        if not part:
-            continue
-        if part.startswith("**") and part.endswith("**") and len(part) > 4:
-            _runs(par, part[2:-2], True)
-        elif re.fullmatch(_LINK, part):
-            words, _, url = part[1:-1].partition("](")
-            _link(par, words, url, bold)
-        elif part.startswith("`") and part.endswith("`"):
-            r = par.add_run(part[1:-1])
-            r.bold, r.font.name = bold, "Consolas"
-        elif part.startswith("*") and part.endswith("*") and len(part) > 2:
-            r = par.add_run(part[1:-1])
-            r.bold, r.italic = bold, True
-        else:
-            par.add_run(part).bold = bold
-
-
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f]")
 
 
@@ -950,7 +913,8 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
     stem = name[:-len(ext)] if name.lower().endswith(ext) else name
     while len(stem.encode("utf-8")) > 150:
         stem = stem[:-1]
-    return (stem.strip() or Path(default).stem) + ext
+    from meshpool_harness.winpath import usable_name
+    return usable_name(stem.strip() or Path(default).stem) + ext
 
 
 _WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
@@ -972,16 +936,17 @@ def _mine_this_ask(p) -> bool:
 
 
 def _dest(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
-          hint: str = "") -> Path:
+          hint: str = "", exact: bool = False) -> Path:
     """_dest_new, except that a second save under the same name for the same ask replaces the file this server wrote a
     moment ago: the memo the MD sent back to be fixed was saved as "Memo (2).docx" beside the first one (stress run
     "memo"), and the user got two memos for one ask. A file of the user's, or one from an earlier message, is never
-    replaced."""
+    replaced. exact (a conversion): the name is the source's or the one the call gave, never reworded, and always a
+    new file: 2026/Budget.docx is not a second save of 2025/Budget.docx."""
     key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip())
     mine = _WROTE.setdefault(key, set()) if key[1] else set()
     try:
         given = str(filename or "").strip()
-        if mine and given:
+        if mine and given and not exact:
             name = _safe_name(given, default, ext)
             proj = _project().resolve()
             rel = Path(given).expanduser()
@@ -991,7 +956,7 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
                 return p
     except (OSError, ValueError):
         pass
-    path = _dest_new(filename, default, ext, named, subject, hint)
+    path = _dest_new(filename, default, ext, named, subject, hint, exact)
     if key[1]:
         try:
             mine.add(str(Path(path).resolve()))
@@ -1003,7 +968,7 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
 
 
 def _dest_new(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
-              hint: str = "") -> Path:
+              hint: str = "", exact: bool = False) -> Path:
     """Where a file made for `filename` goes. A name the user gave (not the tool's default) is written exactly there
     when it is a plain name or a path inside the project folder, so "make report.pdf" gives ./report.pdf; with no
     name (or one outside the project) it goes to the top of the project folder under that name, never into a
@@ -1023,7 +988,7 @@ def _dest_new(filename: str | None, default: str, ext: str, named: bool | None =
             if not (d == proj or proj in d.parents):
                 d = proj
             d.mkdir(parents=True, exist_ok=True)
-            path, _note = ON.choose(d, name, ext, subject or asked, hint)
+            path, _note = ON.choose(d, name, ext, subject or asked, hint, exact=exact)
             ON.remember(path)
             return path
         except OSError:
@@ -1135,32 +1100,6 @@ def _free(p: Path, limit: int | None = None) -> Path:
     return p
 
 
-def _new_number_list(doc) -> int:
-    """A new numbering instance (starting at 1) of the "List Number" style, so a second numbered list restarts."""
-    from docx.oxml import parse_xml
-    from docx.oxml.ns import nsdecls, qn
-    numbering = doc.part.numbering_part.element
-    ppr = doc.styles["List Number"].element.pPr
-    base = ppr.numPr.numId.val if ppr is not None and ppr.numPr is not None and ppr.numPr.numId is not None else None
-    if base is None:
-        return 0
-    abstract = next(n for n in numbering.findall(qn("w:num")) if int(n.get(qn("w:numId"))) == int(base)
-                    ).find(qn("w:abstractNumId")).get(qn("w:val"))
-    new = max(int(n.get(qn("w:numId"))) for n in numbering.findall(qn("w:num"))) + 1
-    numbering.append(parse_xml(
-        f'<w:num {nsdecls("w")} w:numId="{new}"><w:abstractNumId w:val="{abstract}"/>'
-        '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>'))
-    return new
-
-
-def _set_num(par, num_id: int):
-    if not num_id:
-        return
-    ppr = par._p.get_or_add_pPr()
-    ppr.get_or_add_numPr().get_or_add_numId().val = num_id
-    ppr.numPr.get_or_add_ilvl().val = 0
-
-
 LETTER_REGIONS = {"US", "CA"}      # where Letter paper is the norm (and a few others that rarely ask)
 
 
@@ -1177,6 +1116,7 @@ def _locale_region() -> str:
     if sys.platform == "darwin":
         try:
             names.append(subprocess.run(["defaults", "read", "-g", "AppleLocale"], capture_output=True, text=True,
+                                        encoding="utf-8", errors="replace",
                                         timeout=2).stdout.strip())
         except (OSError, subprocess.SubprocessError):
             pass
@@ -1323,24 +1263,19 @@ def _clarity_cached(markdown: str):
     return out, rep
 
 
-_MD_IMAGE = re.compile(r'^!\[([^\]]*)\]\(\s*<?([^)>]+?)>?(?:\s+"[^"]*")?\s*\)\s*$')
-
-
-def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> str:
-    """A Markdown image line as a picture in the Word file, sized to the page; "" when added, else why it was left
-    out (a missing picture is skipped and said, the rest of the document is still made)."""
+def _picture(src: str) -> tuple:
+    """(why it cannot be used or "", what to read it from, width and height in pixels, dots per inch) of a picture a
+    document names: a file in the project folder, turned into PNG when it is of a kind Word and PDF do not take."""
     import io
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
-    from docx.shared import Mm
     name = Path(src).name or src
     if re.match(r"^(?:https?|data):", src, re.I):
-        return f"{name} (a web address; only pictures in the project folder are added)"
+        return (f"{name} (a web address; only pictures in the project folder are added)", None, 0, 0, 96.0)
     p = _resolve(src.replace("%20", " "))
     if not p.is_file():
-        return f"{name} (not found)"
+        return f"{name} (not found)", None, 0, 0, 96.0
     if not _readable(p):
-        return f"{name} (outside the project folder)"
-    data, w_px, h_px, dpi = None, 0, 0, 96.0
+        return f"{name} (outside the project folder)", None, 0, 0, 96.0
+    data = None
     try:
         if p.suffix.lower() == ".svg":
             import cairosvg
@@ -1355,15 +1290,24 @@ def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> st
                 data = buf
     except Exception as e:  # noqa: BLE001 - an unreadable picture is skipped, not the whole document
         swallowed(e, "office.picture.read")
-        return f"{name} (could not be read: {type(e).__name__})"
+        return f"{name} (could not be read: {type(e).__name__})", None, 0, 0, 96.0
     if not w_px or not h_px:
-        return f"{name} (could not be read)"
-    w_mm = w_px / max(dpi, 1.0) * 25.4
-    w_mm = min(w_mm, max_w_mm, max_h_mm * w_px / h_px)
+        return f"{name} (could not be read)", None, 0, 0, 96.0
+    if data is not None:
+        data.seek(0)
+    return "", data if data is not None else str(p), w_px, h_px, max(dpi, 1.0)
+
+
+def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> str:
+    """A picture in the Word file, sized to the page; "" when added, else why it was left out (a missing picture is
+    skipped and said, the rest of the document is still made)."""
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Mm
+    why, data, w_px, h_px, dpi = _picture(src)
+    if why:
+        return why
     try:
-        if data is not None:
-            data.seek(0)
-        doc.add_picture(data if data is not None else str(p), width=Mm(w_mm))
+        doc.add_picture(data, width=Mm(min(w_px / dpi * 25.4, max_w_mm, max_h_mm * w_px / h_px)))
         par = doc.paragraphs[-1]
         par.alignment = WD_ALIGN_PARAGRAPH.CENTER
         if alt:
@@ -1372,16 +1316,47 @@ def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> st
                     el.set("descr", alt)        # what a screen reader says for it
     except Exception as e:  # noqa: BLE001
         swallowed(e, "office.picture.add")
-        return f"{name} (could not be added: {type(e).__name__})"
+        return f"{Path(src).name or src} (could not be added: {type(e).__name__})"
     return ""
 
 
+def _number_contents(doc, room: float) -> bool:
+    """Write the page numbers of the contents list. Only a program that lays the pages out knows them, so LibreOffice
+    prints the document once; without it Word adds them (Update field) and the reply says so."""
+    import tempfile
+    from meshpool_harness import lo_session
+    from meshpool_harness.agent import doc_word as DW
+    exe = _soffice()
+    names = len(DW.contents_entries(doc))
+    if not exe or not names:
+        return not names
+    try:
+        with tempfile.TemporaryDirectory(prefix="meshpool-contents-", ignore_cleanup_errors=True) as tmp:
+            src = Path(tmp) / "contents.docx"
+            doc.save(str(src))
+            made = lo_session.convert(exe, str(src), "pdf", tmp, 40)
+            if made is None:
+                _run_soffice([exe, f"-env:UserInstallation={(Path(tmp) / 'profile').as_uri()}", "--headless", "--convert-to",
+                              "pdf", "--outdir", tmp, str(src)], 40)
+                made = src.with_suffix(".pdf")
+            pages = DW.contents_pages(made, names) if Path(made).is_file() else []
+        if pages:
+            DW.number_contents(doc, pages, room)
+        return bool(pages)
+    except Exception as e:  # noqa: BLE001 - the list is there and works either way
+        swallowed(e, "agent.office_mcp_server._number_contents")
+        return False
+
+
 def make_document(markdown: str, filename: str = "document.docx", title: str | None = None, _clarity: bool = True,
-                  _named: bool | None = None, paper: str | None = None, brand: str | None = None):
+                  _named: bool | None = None, paper: str | None = None, brand: str | None = None,
+                  _path: Path | None = None):
     """brand: the colours, fonts and footer the user asked for, in their words ("navy #14304F, amber #E8A33D,
     Georgia headings, footer 'Ridgeway Advisory | Confidential'"); without it, this chat's deck request is read."""
     from docx import Document
     from docx.shared import Mm, Pt
+    from meshpool_harness import mdblocks as MB
+    from meshpool_harness.agent import doc_word as DW
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():                               # golden flows: an empty call wrote a blank .docx and the chat called it done
         return ("Not made: the call had no text, so no document was written. Call make_document again with the whole "
@@ -1420,94 +1395,33 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
                 clarity_note = typo_note(rep)
         except Exception as _e:
             swallowed(_e, "agent.office_mcp_server.make_document")
-    lines = markdown.replace("\r\n", "\n").split("\n")
-    i = 0
-    left_out: list[str] = []                               # pictures that could not be added, said in the reply
-    num_id = None                                          # numbering instance of the numbered list being written
-    while i < len(lines):
-        ln = lines[i]
-        s = ln.strip()
-        if s and not re.match(r"^\d+[.)]\s+", s):
-            num_id = None                                  # the next "1." starts a new list
-        if s.startswith("```"):
-            block = []
-            i += 1
-            while i < len(lines) and not lines[i].strip().startswith("```"):
-                block.append(lines[i])
-                i += 1
-            p = doc.add_paragraph()
-            r = p.add_run("\n".join(block))
-            r.font.name = "Consolas"
-            r.font.size = Pt(9.5)
-        elif s.startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|?\s*:?-{3,}", lines[i + 1]):
-            rows = []
-            while i < len(lines) and lines[i].strip().startswith("|"):
-                if not re.match(r"^\s*\|?\s*:?-{3,}", lines[i]):
-                    rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
-                i += 1
-            i -= 1
-            cols = max(len(r) for r in rows)
-            t = doc.add_table(rows=len(rows), cols=cols)
-            t.style = "Table Grid"
-            # numbers line up on the right, as in a spreadsheet: a column whose body cells are mostly numbers
-            num = re.compile(r"^[-+(]?\s*[$€£¥]?\s*[\d.,]+\s*(%|x|bn|m|k|mm|b)?\)?$|^(n/?a|nm|-|—)$", re.I)
-            right = set()
-            for ci in range(cols):
-                body = [r[ci].replace("*", "").strip() for r in rows[1:] if ci < len(r) and r[ci].strip()]
-                if body and sum(bool(num.match(b)) for b in body) * 2 > len(body):
-                    right.add(ci)
-            from docx.enum.text import WD_ALIGN_PARAGRAPH
-            for ri, row in enumerate(rows):
-                for ci in range(cols):
-                    cell = t.cell(ri, ci)
-                    cell.text = ""
-                    _runs(cell.paragraphs[0], row[ci] if ci < len(row) else "")
-                    if ci in right:
-                        cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
-                    if ri == 0:
-                        for r in cell.paragraphs[0].runs:
-                            r.bold = True
-            if DS:
-                DS.table(t)
-        elif m := _MD_IMAGE.match(s):
-            why = _docx_image(doc, m.group(1).strip(), m.group(2).strip(), (210 if size == "A4" else 215.9) - 50.8,
-                              (297 if size == "A4" else 279.4) - 80)
-            if why:
-                left_out.append(why)
-        elif m := re.match(r"^(#{1,6})\s+(.*)", s):
-            _runs(doc.add_heading("", level=min(len(m.group(1)), 4)), m.group(2).strip())
-        elif DS and (h := DS.bold_heading(s)):          # a line that is only a bold label: a Heading 2, not Normal
-            doc.add_heading(h, level=2)
-        elif m := re.match(r"^(?:[-*+]|[\u2022\u00b7\u25aa\u25e6\u2023])\s+(.*)", s):   # typed bullets too ("• ")
-            nested = len(ln) - len(ln.lstrip()) >= 2 and "List Bullet 2" in [st.name for st in doc.styles]
-            _runs(doc.add_paragraph(style="List Bullet 2" if nested else "List Bullet"), m.group(1))
-        elif m := re.match(r"^\d+[.)]\s+(.*)", s):
-            if num_id is None:
-                num_id = _new_number_list(doc)
-            par = doc.add_paragraph(style="List Number")
-            _set_num(par, num_id)
-            _runs(par, m.group(1))
-        elif s.startswith(">"):
-            _runs(doc.add_paragraph(style="Quote"), s.lstrip("> "))
-        elif s in ("---", "***"):
-            doc.add_paragraph()
-        elif s:
-            _runs(doc.add_paragraph(), s)
-        i += 1
+    blocks, refs = MB.read(markdown)
+    wide, high = (210, 297) if size == "A4" else (215.9, 279.4)
+    if DW.needs_landscape(blocks, (wide - 50.8) / 25.4 * 72, doc.styles["Normal"].font.name):
+        from docx.enum.section import WD_ORIENT
+        wide, high = high, wide
+        for sec in doc.sections:
+            sec.orientation, sec.page_width, sec.page_height = WD_ORIENT.LANDSCAPE, Mm(wide), Mm(high)
+    out = DW.Writer(doc, refs, lambda d, alt, src: _docx_image(d, alt, src, wide - 50.8, high - 80), (wide - 50.8) / 25.4 * 72, DS)
+    out.write(blocks)
+    out.finish()
     if DS:
         try:                                               # Arabic and Hebrew read from the right (w:bidi, w:rtl)
             DS.rtl_document(doc)
         except Exception as _e:  # noqa: BLE001 - the text is all there either way
             swallowed(_e, "agent.office_mcp_server.make_document.rtl")
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
-    path = _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
+    numbered = out.toc is None or _number_contents(doc, (wide - 50.8) / 25.4 * 72)
+    path = _path or _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
     from meshpool_harness import fsio as _FS
     wanted = path
     path = _FS.save_office(doc, path, beside_if_locked=True)   # never a half-written file under the user's name
     moved = (f" {Path(wanted).name} is open in another program, so this version was saved beside it as {path.name}: "
              "tell the user to close the old one.") if Path(path) != Path(wanted) else ""
-    pics = (f" Pictures left out: {'; '.join(left_out)}. Tell the user which, and why, in one sentence."
-            if left_out else "")
+    pics = _pictures_note(out.left_out)
+    if not numbered:
+        pics += (" The contents list has links but no page numbers yet: Word adds them with a right-click on it, Update "
+                 "field. Tell the user so.")
     return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}", False
 
 
@@ -1597,12 +1511,14 @@ def _memo_file(key) -> Path | None:
     return reads / "_same" / f"{key[0]}-{h}.txt"
 
 
+_OWN_COPY = re.compile(r"-[0-9a-f]{8}\.md$")         # the end of a name _overflow_file gives
+
+
 def _memo_valid(text: str) -> bool:
-    """A kept read that points at its whole text in the read cache is good only while that file is still there."""
-    for f in re.findall(r"in this chat's folder \(([^()\n]+?\.md)\)", text):
-        if not Path(f).exists():
-            return False
-    return True
+    """A kept read that points at its whole text in the read cache is good only while that file is still there, under
+    a name no other read shares: a copy from before 0.0.53 (report.md) may hold another document of that name."""
+    return all(_OWN_COPY.search(f) and Path(f).exists()
+               for f in re.findall(r"in this chat's folder \((.+?\.md)\)", text))
 
 
 def _memo_get(key) -> str | None:
@@ -1635,7 +1551,7 @@ def _memo_put(key, out) -> None:
     text = out[0]
     if not text.strip() or text.startswith((STILL_READING, "Stop polling", "File not found", "Could not",
                                             "meshpool cannot read", "[meshpool] ", "[Meshpool] ")) \
-            or "OCR did not run" in text:             # a failure or a partial read is tried again, not kept
+            or "OCR did not run" in text or " It could not be transcribed: " in text[:500]:             # a failure or a partial read is tried again, not kept
         return
     with _MEMO_LOCK:
         if len(_MEMO) >= _MEMO_MAX:
@@ -1673,7 +1589,7 @@ def _read_document_now(path: str, sheet: str | None = None, pages: str | None = 
                        ocr: str | None = None):
     from meshpool_harness import docread
     p = Path(path)
-    text = docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto")
+    text = docread.MORE.for_model(docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto"))
     if sheet and len(text) > READ_CHARS and p.suffix.lower() in (".xlsx", ".xlsm"):
         try:                    # a long sheet: its file holds one formula a line, and the result names its sections
             whole, sections = docread.xlsx_sheet_ranges(p, sheet)
@@ -1686,11 +1602,15 @@ def _read_document_now(path: str, sheet: str | None = None, pages: str | None = 
 READ_CHARS = int(os.environ.get("MH_READ_CHARS", "7000") or 7000)   # under the agent's own cut (8000 a tool result)
 
 
-def _overflow_file(src: Path, what: str) -> Path:
+def _overflow_file(src: Path, what: str, text: str) -> Path:
     """Where the whole text of a long read goes: .meshpool/reads/ inside this chat's folder, which the agent reads
     with read_file. The app's own tool-output folder is outside the agent's folder: in the Edita run the agent was
-    pointed there and could not open it."""
-    tag = re.sub(r"[^A-Za-z0-9._-]+", "_", f"{src.stem} {what}".strip())[:80].strip("_") or "read"
+    pointed there and could not open it. The name says which document it is (its folder and name), and a hash of the
+    whole path, the part and the text keeps it this read's own: 2025/report.docx and 2026/report.docx, two Arabic
+    names, or one scan read in two ways each wrote over the other's copy."""
+    from meshpool_harness.fsio import own_name
+    folder = src.parent.name if src.parent != _project() else ""
+    tag = own_name(f"{folder} {src.stem} {what}".strip(), str(src), what, text)
     d = _project() / ".meshpool" / "reads"
     d.mkdir(parents=True, exist_ok=True)
     return d / f"{tag}.md"
@@ -1703,7 +1623,7 @@ def _capped(text: str, src: Path, what: str = "", guide: str = "") -> str:
     if len(text) <= READ_CHARS:
         return text
     try:
-        f = _overflow_file(src, what)
+        f = _overflow_file(src, what, text)
         f.write_text(text, encoding="utf-8")
     except (OSError, ValueError) as e:
         swallowed(e, "agent.office_mcp_server._capped")
@@ -2469,7 +2389,8 @@ def _dcf_first_locked(proj: Path, spread: Path, company: str, NET) -> str:
             return ""
 
     def run(*args):
-        return subprocess.run([py, str(NET.KIT), *args], capture_output=True, text=True, timeout=180, cwd=str(proj))
+        return subprocess.run([py, str(NET.KIT), *args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=180, cwd=str(proj))
     try:
         build.mkdir(parents=True, exist_ok=True)
         try:
@@ -2773,9 +2694,10 @@ _T, _I, _N, _V = {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"
 # The fields of one edit_office_file step, by type. A step is a plain object in the tool's schema (every op's fields
 # spelled out there cost each request tokens), so its fields are checked here, all of them before the first step runs.
 _STEP = {**{k: _T for k in ("op find replace text author style sheet cell range name title new_sheet column col formula "
-                            "source reason basis fcf_sheet wacc growth shares per_share ev equity").split()},
+                            "source reason basis fcf_sheet wacc growth shares per_share ev equity path color font align").split()},
          "start": _V, "value": _V, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
-         "wacc_step": _N, "g_step": _N, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
+         "wacc_step": _N, "g_step": _N, "table": _V, "size": _N, **{k: _V for k in ("bold", "italic", "underline", "strike", "highlight", "checked")},
+         "fields": {"type": "object"}, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
 _CELL = {"ref": _T, "value": _V, "role": _T, "format": _T}          # one of write_cells' cells
 def _in_sheet(ref: str) -> tuple:
     """(first column, first row, last column, last row) of a reference, None where it is open; ValueError when it is no
@@ -2885,6 +2807,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     Bouquet Price List.xlsx?", and a stray "(edited)" copy appeared while the file the user asked about stayed as it
     was."""
     import shutil
+    from meshpool_harness.agent import word_edit as WE
     p = _resolve(path)
     if in_place is None:
         in_place = not output and _in_project(p)
@@ -2895,12 +2818,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     if not p.exists():
         return f"File not found: {p}", True
     ext = p.suffix.lower()
-    if ext not in (".docx", ".xlsx", ".pptx"):
-        return "This edits .docx, .xlsx and .pptx files.", True
+    if ext not in (".docx", ".xlsx", ".pptx", ".pdf"):
+        return "This edits .docx, .xlsx and .pptx files, and fills the form fields of a .pdf.", True
     if not isinstance(operations, list) or not operations:
-        return ("Give `operations`: a list of {op, ...} steps. Word: replace_text{find,replace,whole_word?}, "
-                "tracked_replace{find,replace}, tracked_delete{find}, tracked_insert_after{find,text}, "
-                "append_paragraph{text}, add_comment{find,text}. Excel: set_cell{sheet,cell,value or =formula}, "
+        return ("Give `operations`: a list of {op, ...} steps. Word: " + WE.OPS + ". PDF: fill_form{fields}. "
+                "Excel: set_cell{sheet,cell,value or =formula}, "
                 "add_row{values}, add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
                 "delete_rows{sheet,row,count}, add_sheet{name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace,whole_word?}, "
@@ -2929,45 +2851,9 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         if ext == ".docx":
             from docx import Document
             doc = Document(str(p))
-            for o in operations:
-                op = {"replace": "replace_text", "find_replace": "replace_text"}.get(o.get("op"), o.get("op"))
-                if op == "replace_text" and o.get("tracked") in (True, "true", "yes", 1):
-                    op = "tracked_replace"                  # replace_text{tracked: true} asks for a tracked change
-                if op == "replace_text":
-                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(_docx_paragraphs(doc), o.get("find", ""))
-                    if cut:
-                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word "
-                                      f"{cut!r}. Use the whole word, or whole_word=false to change part of a word")
-                        continue
-                    n = _replace_in_paragraphs(_docx_paragraphs(doc), o.get("find", ""), o.get("replace", ""))
-                    (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
-                elif op in ("tracked_replace", "tracked_delete", "tracked_insert_after"):
-                    n, mine = 0, set()                      # every place, like replace_text (insert_after: the first)
-                    while n < 1000 and _tracked(_docx_paragraphs(doc), op, o.get("find", ""),
-                                                o.get("replace", o.get("text", "")), o.get("author") or "meshpool", mine):
-                        n += 1
-                        if op == "tracked_insert_after":
-                            break
-                    (done if n else errors).append(f"{op} {o.get('find', '')[:30]!r}: tracked change in {n} place(s)" if n else
-                                                   f"{op}: {o.get('find', '')[:40]!r} not found inside one piece of formatted text (use a shorter phrase)")
-                elif op == "append_paragraph":
-                    if o.get("style") and o["style"] not in [s.name for s in doc.styles if s.type == 1]:
-                        errors.append(f"append_paragraph: the document has no paragraph style {o['style'][:40]!r}; leave "
-                                      "style out or use one it has, e.g. "
-                                      + ", ".join([s.name for s in doc.styles if s.type == 1][:8]))
-                        continue
-                    doc.add_paragraph(o.get("text", ""), style=o.get("style") or None)
-                    done.append("appended a paragraph")
-                elif op == "add_comment":
-                    hit = next((pp for pp in _docx_paragraphs(doc) if o.get("find", "") in pp.text and pp.runs), None)
-                    if not hit:
-                        errors.append(f"comment anchor not found: {o.get('find', '')[:40]!r}")
-                        continue
-                    doc.add_comment(hit.runs, text=o.get("text", ""), author=o.get("author") or "meshpool")
-                    done.append("added a comment")
-                else:
-                    errors.append(f"unknown op {op!r} (replace_text, tracked_replace, tracked_delete, "
-                                  "tracked_insert_after, append_paragraph, add_comment)")
+            step = WE.Editor(doc, _docx_paragraphs, _docx_image, _docstyle())
+            step.run(operations)
+            done, errors = done + step.done, errors + step.errors
             doc.save(str(part))
         elif ext == ".xlsx":
             import openpyxl
@@ -3100,20 +2986,25 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
             broken = _broken_formulas(wb)
             wb.save(str(part))
+        elif ext == ".pdf":
+            from meshpool_harness.agent import pdf_form
+            did, not_did = pdf_form.fill(p, part, operations)
+            done, errors = done + did, errors + not_did
         else:
             from pptx import Presentation
+
+            from meshpool_harness.agent import word_edit
             prs = Presentation(str(p))
             for o in operations:
                 op = {"replace": "replace_text", "find_replace": "replace_text"}.get(o.get("op"), o.get("op"))
                 if op == "replace_text":
                     paras = [pp for sl in prs.slides for pp in _pptx_paragraphs(sl.shapes)]
-                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(paras, o.get("find", ""))
-                    if cut:
-                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word "
-                                      f"{cut!r}. Use the whole word, or whole_word=false to change part of a word")
+                    cut = None if o.get("whole_word") in word_edit.FALSE else []
+                    n = _replace_in_paragraphs(paras, o.get("find", ""), o.get("replace", ""), cut)
+                    if cut and not n:
+                        errors.append(word_edit.in_longer("replace_text", str(o.get("find", "")), cut))
                         continue
-                    n = _replace_in_paragraphs(paras, o.get("find", ""), o.get("replace", ""))
-                    (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
+                    (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s){word_edit.left_alone(cut)}" if n else f"text not found: {o.get('find', '')[:40]!r}")
                 elif op == "set_notes":
                     i = int(o.get("slide", 1)) - 1
                     if not 0 <= i < len(prs.slides):
@@ -3458,136 +3349,6 @@ def _docx_words(path) -> int | None:
     return n
 
 
-_REV_ID = [0]
-
-
-def _tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | None = None) -> bool:
-    """A real Word revision (w:del and w:ins), so Word shows it as a tracked change to accept or reject. The text may
-    lie in plain runs and in runs of an earlier insertion (w:ins), across several runs: a policy with tracked changes
-    already in it failed step after step ("not found inside one piece of formatted text"), as only plain runs were
-    searched. Text inside an earlier insertion is deleted inside that insertion (w:ins > w:del, as Word writes it), so
-    the earlier revision stays as it was; deleted text (w:del) is never matched. `mine`: insertions this edit made,
-    which later rounds of the same edit skip."""
-    import copy
-    import datetime as _dt
-
-    from docx.oxml import OxmlElement
-    from docx.oxml.ns import qn
-    from docx.text.run import Run
-    if not find:
-        return False
-    mine = mine if mine is not None else set()
-    stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    _REV_ID[0] += 10                                 # unique revision ids across calls in the same millisecond
-    rid = [(int(_dt.datetime.now().timestamp() * 1000) % 100000000) + _REV_ID[0]]
-    R, INS, DEL = qn("w:r"), qn("w:ins"), qn("w:del")
-    QUIET = {qn("w:proofErr"), qn("w:bookmarkStart"), qn("w:bookmarkEnd"), qn("w:commentRangeStart"),
-             qn("w:commentRangeEnd"), qn("w:pPr")}
-
-    def next_id():
-        rid[0] += 1
-        return str(rid[0])
-
-    def run_like(base, text, deleted=False):
-        el = copy.deepcopy(base)
-        for ch in list(el):
-            if ch.tag != qn("w:rPr"):
-                el.remove(ch)
-        t = OxmlElement("w:delText" if deleted else "w:t")
-        t.set(qn("xml:space"), "preserve")
-        t.text = text
-        el.append(t)
-        return el
-
-    def wrap(tag, child):
-        w = OxmlElement(tag)
-        w.set(qn("w:id"), next_id())
-        w.set(qn("w:author"), author)
-        w.set(qn("w:date"), stamp)
-        w.append(child)
-        return w
-
-    def groups(p):
-        """Runs that read as one stretch of text: plain runs and runs of earlier insertions, in order. Deleted text
-        and bookmarks are skipped; anything else (a hyperlink, a field, an insertion this edit made) ends a stretch."""
-        out, cur = [], []
-
-        def walk(container, box):
-            nonlocal cur
-            for ch in container:
-                if ch.tag == R:
-                    cur.append((ch, box))
-                elif ch.tag == INS and box is None and ch not in mine:
-                    walk(ch, ch)
-                elif ch.tag == DEL or ch.tag in QUIET:
-                    continue
-                elif cur:
-                    out.append(cur)
-                    cur = []
-        walk(p, None)
-        if cur:
-            out.append(cur)
-        return out
-
-    for pp in paragraphs:
-        for segs in groups(pp._p):
-            texts = [Run(r, pp).text for r, _ in segs]
-            whole = "".join(texts)
-            if find not in whole:
-                continue
-            s = whole.index(find)
-            e = s + len(find)
-            pos, hit = 0, []
-            for (r, box), t in zip(segs, texts):
-                a, b = max(s, pos), min(e, pos + len(t))
-                if a < b:
-                    hit.append((r, box, t, a - pos, b - pos))
-                pos += len(t)
-            if not hit:
-                continue
-            first, last = hit[0][0], hit[-1][0]
-            after_el = None                          # where the new text goes: after the last matched piece
-            for r, box, t, a, b in hit:
-                before, mid, rest = t[:a], t[a:b], t[b:]
-                pieces = []
-                if before:
-                    pieces.append(run_like(r, before))
-                if op == "tracked_insert_after":
-                    pieces.append(run_like(r, mid))
-                else:
-                    pieces.append(wrap("w:del", run_like(r, mid, deleted=True)))
-                end = pieces[-1]
-                if rest:
-                    pieces.append(run_like(r, rest))
-                parent = r.getparent()
-                at = parent.index(r)
-                parent.remove(r)
-                for k, el in enumerate(pieces):
-                    parent.insert(at + k, el)
-                if r is last:
-                    after_el = end
-            if op in ("tracked_replace", "tracked_insert_after") and new:
-                ins = wrap("w:ins", run_like(first if op == "tracked_replace" else last, new))
-                mine.add(ins)
-                box = after_el.getparent()
-                if box.tag == INS:                   # inside an earlier insertion: split it, ours goes between
-                    k = box.index(after_el)
-                    tail = list(box)[k + 1:]
-                    box.addnext(ins)
-                    if tail:
-                        twin = copy.deepcopy(box)
-                        for ch in list(twin):
-                            twin.remove(ch)
-                        twin.set(qn("w:id"), next_id())
-                        for ch in tail:
-                            twin.append(ch)
-                        ins.addnext(twin)
-                else:
-                    after_el.addnext(ins)
-            return True
-    return False
-
-
 _QA_LINE = re.compile(r"(?im)^[ \t]*\[QA\b[^\]\n]*\].*(?:\n|$)")
 
 
@@ -3633,84 +3394,21 @@ def _pptx_paragraphs(shapes) -> list:
     return out
 
 
-def _para_runs(pp) -> list:
-    """The runs whose text makes up the paragraph, in order: Word runs inside a hyperlink count too (python-docx's
-    .runs leaves them out while .text keeps their text, so offsets from .text pointed at the wrong run)."""
+def _replace_in_paragraphs(paragraphs, find: str, replace: str, cut: list | None = None) -> int:
+    from meshpool_harness.agent import word_edit
+    return word_edit.replace(paragraphs, find, replace, cut)
+
+
+def _docstyle():
+    """engines/forge/docstyle.py, or None where the engines are not shipped."""
     try:
-        from docx.text.paragraph import Paragraph
-        from docx.text.run import Run
-    except ImportError:
-        return list(pp.runs)
-    if isinstance(pp, Paragraph):
-        return [Run(r, pp) for r in pp._p.xpath("./w:r | ./w:hyperlink/w:r")]
-    return list(pp.runs)                                     # PowerPoint: a:r runs (a:br and a:fld hold no run)
-
-
-def _inside_words(paragraphs, find: str) -> str:
-    """Edita, 0.0.29: replace_text 'EBITD' -> 'EBITA' changed 'EBITDA' in 43 places and cost a 15-minute rebuild.
-    A find that starts or ends inside a longer word is refused unless the operation says whole_word=false: returns the
-    longer word it would cut, or ''."""
-    if not find or not (find[0].isalnum() or find[-1].isalnum()):
-        return ""
-    for pp in paragraphs:
-        t = "".join(r.text for r in _para_runs(pp))
-        i = t.find(find)
-        while i >= 0:
-            a, b = i, i + len(find)
-            cut_l = find[0].isalnum() and a > 0 and t[a - 1].isalnum()
-            cut_r = find[-1].isalnum() and b < len(t) and t[b].isalnum()
-            if cut_l or cut_r:
-                lo, hi = a, b
-                while lo > 0 and t[lo - 1].isalnum():
-                    lo -= 1
-                while hi < len(t) and t[hi].isalnum():
-                    hi += 1
-                return t[lo:hi]
-            i = t.find(find, i + 1)
-    return ""
-
-
-def _replace_in_paragraphs(paragraphs, find: str, replace: str) -> int:
-    """Replace text keeping the formatting of the run where the match starts (matches may span runs)."""
-    if not find:
-        return 0
-    n = 0
-    for pp in paragraphs:
-        search = 0                                           # continue after the last replacement: a replacement
-        while True:                                          # that contains `find` must not be matched again
-            runs = _para_runs(pp)                            # offsets come from the runs themselves: a line break or
-            start = "".join(r.text for r in runs).find(find, search)   # field in .text is in no run
-            if start < 0:
-                break
-            pos = 0
-            first = None
-            for r in runs:
-                a, b = pos, pos + len(r.text)
-                if first is None and a <= start < b:
-                    first, off = r, start - a
-                    rest = find
-                    take = min(len(rest), b - start)
-                    r.text = r.text[:off] + replace + r.text[off + take:]
-                    rest = rest[take:]
-                elif first is not None and rest:
-                    take = min(len(rest), len(r.text))
-                    r.text = r.text[take:]
-                    rest = rest[take:]
-                pos = b
-            if first is None:
-                break
-            n += 1
-            search = start + len(replace)
-    return n
-
-
-def _md_inline(s: str) -> str:
-    from xml.sax.saxutils import escape
-    s = escape(s)
-    s = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
-    s = re.sub(r"(?<![*\w])\*([^*\n]+)\*(?!\*)", r"<i>\1</i>", s)
-    s = re.sub(r"`([^`]+)`", r"<font face='Courier'>\1</font>", s)
-    return re.sub(r"\[([^\]]+)\]\((https?://[^)]+)\)", r"<link href='\2' color='#1A56DB'>\1</link>", s)
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.forge import docstyle
+        return docstyle
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "agent.office_mcp_server.docstyle")
+        return None
 
 
 def _pdf_chart(spec_text: str, font: str):
@@ -3781,23 +3479,15 @@ def _pdf_chart(spec_text: str, font: str):
     return d
 
 
-def _pdf_image(src: str, max_w: float, max_h: float | None = None):
-    from reportlab.lib.utils import ImageReader
+def _pdf_image(src: str, max_w: float, max_h: float) -> tuple:
+    """(the picture sized to the page, "") or (None, why it was left out)."""
     from reportlab.platypus import Image
-    path = _resolve(src)
-    if not path.exists():
-        raise ValueError(f"image not found: {src}")
-    if not _readable(path):
-        raise ValueError(f"{src} is outside the project folder")
-    iw, ih = ImageReader(str(path)).getSize()
-    scale = min(1.0, max_w / iw, (max_h / ih) if max_h else 1.0)   # a tall picture fits the page's height too
-    return Image(str(path), width=iw * scale, height=ih * scale)
-
-
-def _pdf_plain(s: str) -> str:
-    """Markdown inline text with its markers taken out: what a paragraph shows when its formatting cannot be read."""
-    s = re.sub(r"\[([^\]]+)\]\((?:https?://[^)]+)\)", r"\1", s)
-    return re.sub(r"\*\*|(?<![*\w])\*|\*(?![*\w])|`", "", s)
+    why, data, w_px, h_px, dpi = _picture(src)
+    if why:
+        return None, why
+    iw, ih = w_px / dpi * 72, h_px / dpi * 72
+    scale = min(1.0, max_w / iw, max_h / ih)              # a tall picture fits the page's height too
+    return Image(data, width=iw * scale, height=ih * scale), ""
 
 
 def _pdf_reason(e: BaseException) -> str:
@@ -3816,6 +3506,9 @@ def _pdf_fit(flow: list, aw: float, ah: float, style) -> tuple[list, int]:
     from reportlab.platypus import Paragraph
     out, n = [], 0
     for f in flow:
+        if type(f).__name__ not in ("Table", "Image", "Drawing", "Paragraph", "RTLParagraph", "KeepTogether"):
+            out.append(f)                                # a space, a page break, an indent
+            continue
         try:
             w, h = f.wrap(aw, ah)
             fits = w <= aw + 1 and (h <= ah or bool(f.split(aw, ah)))
@@ -3829,190 +3522,68 @@ def _pdf_fit(flow: list, aw: float, ah: float, style) -> tuple[list, int]:
     return out, n
 
 
-def _rtl_para_class():
-    from reportlab.pdfbase.pdfmetrics import stringWidth
-    from reportlab.platypus import Paragraph
-    from xml.sax.saxutils import escape
-    from meshpool_harness import rtl as RTL
-
-    class RTLParagraph(Paragraph):
-        """A paragraph with Arabic or Hebrew in it, broken into lines at the width it is given and each line drawn in
-        its visual order (meshpool_harness/rtl.py): ReportLab has no right-to-left layout of its own without rlbidi
-        and uharfbuzz. Bold and italic inside such a paragraph are not kept."""
-
-        def __init__(self, text, style, bulletText=None, frags=None, **kw):
-            if frags is not None or text is None:     # a part made by split(): its lines are already laid out
-                self._logical = None
-                Paragraph.__init__(self, text, style, bulletText=bulletText, frags=frags, **kw)
-                return
-            self._logical = re.sub(r"\s+", " ", text).strip()
-            Paragraph.__init__(self, escape(RTL.visual(self._logical)), style)
-
-        def wrap(self, availWidth, availHeight):
-            if self._logical is None:
-                return Paragraph.wrap(self, availWidth, availHeight)
-            st = self.style
-            room = max(20.0, availWidth - st.leftIndent - st.rightIndent)
-            lines = RTL.wrap(self._logical, lambda t: stringWidth(t, st.fontName, st.fontSize), room)
-            Paragraph.__init__(self, "<br/>".join(escape(x) for x in lines), st)
-            return Paragraph.wrap(self, availWidth, availHeight)
-
-    return RTLParagraph
-
-
 def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = None, _named: bool | None = None,
-             paper: str | None = None):
-    from reportlab.lib import colors
-    from reportlab.lib.enums import TA_RIGHT
+             paper: str | None = None, brand: str | None = None, _path: Path | None = None):
+    """The pages are laid out in agent/doc_pdf.py. brand: as in make_document."""
     from reportlab.lib.pagesizes import A4, LETTER
-    from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.lib.units import cm
-    from reportlab.platypus import ListFlowable, ListItem, Paragraph, Preformatted, SimpleDocTemplate, Spacer, Table, TableStyle
-    from xml.sax.saxutils import escape
-    from meshpool_harness import rtl as RTL
-    name = _safe_name(filename, "document.pdf", ".pdf")
+    from meshpool_harness.agent import doc_pdf as DP
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():
         return ("Not made: the call had no text, so no PDF was written. Call make_pdf again with the whole text as "
                 "Markdown in `markdown`.", True)
     markdown = _drop_title_heading(markdown, title)
-    page = LETTER if page_size(paper) == "Letter" else A4
-    st = getSampleStyleSheet()
-    reg, bold = _pdf_font(markdown + (title or ""))
-    for k in ("Title", "BodyText", "Heading1", "Heading2", "Heading3", "Heading4", "Code"):
-        st[k].fontName = bold if k.startswith(("Title", "Heading")) else reg
-    RTLParagraph = _rtl_para_class() if RTL.has_rtl(markdown + (title or "")) else None
-    lost = {"markup": 0}
-
-    def para(text: str, style, wrap_tag: str = ""):
-        """One paragraph of Markdown inline text. Right-to-left text is laid out by RTLParagraph; formatting that
-        ReportLab cannot read (unbalanced ** and *) is dropped from that paragraph instead of failing the PDF."""
-        if RTLParagraph is not None and RTL.has_rtl(text):
-            if RTL.is_rtl(text):
-                style = style.clone(style.name + "-rtl", alignment=TA_RIGHT)
-            return RTLParagraph(_pdf_plain(text), style)
+    spec, footer = {}, None
+    if brand != "":                                       # "" is a conversion: the text as written
         try:
-            inner = _md_inline(text)
-            return Paragraph(f"<{wrap_tag}>{inner}</{wrap_tag}>" if wrap_tag else inner, style)
-        except ValueError:
-            lost["markup"] += 1
-            return Paragraph(escape(_pdf_plain(text)), style)
-
-    def compose():
-        """The PDF's parts, or (message, True) when a chart or picture block cannot be made at all."""
-        flow = [para(title, st["Title"])] if title else []
-        lines = markdown.replace("\r\n", "\n").split("\n")
-        i, bullets, numbered = 0, [], [False]
-
-        def flush():
-            if bullets:
-                flow.append(ListFlowable([ListItem(para(b, st["BodyText"])) for b in bullets],
-                                         bulletType="1" if numbered[0] else "bullet", leftIndent=14,
-                                         bulletFontName=reg))
-                bullets.clear()
-        while i < len(lines):
-            s = lines[i].strip()
-            if s.startswith("```"):
-                flush()
-                block = []
-                i += 1
-                while i < len(lines) and not lines[i].strip().startswith("```"):
-                    block.append(lines[i])
-                    i += 1
-                lang = s[3:].strip().lower()
-                if lang == "chart":
-                    try:
-                        flow += [_pdf_chart("\n".join(block), reg), Spacer(1, 8)]
-                    except (ValueError, KeyError, TypeError) as e:
-                        return _err(e, "add_chart", "Could not draw the chart: ") + ". Nothing was saved.", True
-                else:
-                    flow.append(Preformatted("\n".join(block), st["Code"]))
-            elif s.startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|?\s*:?-{3,}", lines[i + 1]):
-                flush()
-                raw = []
-                while i < len(lines) and lines[i].strip().startswith("|"):
-                    if not re.match(r"^\s*\|?\s*:?-{3,}", lines[i]):
-                        raw.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
-                    i += 1
-                w = max(len(r) for r in raw)
-                raw = [r + [""] * (w - len(r)) for r in raw]
-                if RTLParagraph is not None and RTL.is_rtl(" ".join(c for r in raw for c in r)):
-                    raw = [r[::-1] for r in raw]             # a right-to-left table starts on the right
-                rows = [[para(c, st["BodyText"]) if c else "" for c in r] for r in raw]
-                t = Table(rows, repeatRows=1, hAlign="LEFT")
-                t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#C9D3E0")),
-                                       ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEF3FA")),
-                                       ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-                flow += [t, Spacer(1, 8)]
-                continue
-            elif re.match(r"^!\[[^\]]*\]\([^)]+\)\s*$", s):
-                flush()
-                src = re.match(r"^!\[[^\]]*\]\(([^)]+)\)", s).group(1).strip()
-                try:
-                    flow += [_pdf_image(src, page[0] - 4 * cm, page[1] - 5 * cm), Spacer(1, 8)]
-                except ValueError as e:
-                    return _err(e, "add_image", "Could not add the image: ") + ". Nothing was saved.", True
-            elif re.match(r"^#{1,6}\s", s):
-                flush()
-                lvl = len(s) - len(s.lstrip("#"))
-                flow.append(para(s[lvl:].strip(), st["Heading%d" % min(lvl, 4)]))
-            elif re.match(r"^([-*+]|\d+[.)])\s", s):
-                num = bool(re.match(r"^\d+[.)]\s", s))
-                if bullets and num != numbered[0]:
-                    flush()                                  # a numbered list after a bulleted one starts a new list
-                numbered[0] = num
-                bullets.append(re.sub(r"^([-*+]|\d+[.)])\s+", "", s))
-            elif s.startswith(">"):
-                flush()
-                flow.append(para(s.lstrip("> "), st["BodyText"], wrap_tag="i"))
-            elif s:
-                flush()
-                lines_ = [s]
-                while i + 1 < len(lines) and lines[i + 1].strip() and not re.match(r"^(#|[-*+]\s|\d+[.)]\s|\||```|>)", lines[i + 1].strip()):
-                    i += 1
-                    lines_.append(lines[i].strip())
-                flow.append(para(" ".join(lines_), st["BodyText"]))
-            else:
-                flush()
-            i += 1
-        flush()
-        return flow
-
-    flow = compose()
-    if isinstance(flow, tuple):
-        return flow
-    path = _dest(filename, "document.pdf", ".pdf", _named, subject=title or markdown[:160])
-
-    def build(parts):
-        SimpleDocTemplate(str(path), pagesize=page, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=2 * cm,
-                          bottomMargin=2 * cm, title=title or name).build(parts)
-
-    note = ""
+            if str(APP) not in sys.path:
+                sys.path.insert(0, str(APP))
+            from engines.forge import docstyle as DS
+            spec = DS.brand_for(brand if brand is not None else _chat_brief())
+            markdown, label = DS.footer_lines(markdown, spec.get("footer"))
+            footer = spec.get("footer") or label
+        except Exception as _e:  # noqa: BLE001 - engines not shipped: no brand
+            swallowed(_e, "agent.office_mcp_server.make_pdf.brand")
+    fonts = _pdf_font(DP.base_text(markdown + (title or "") + (footer or "")))
     try:
-        build(flow)
+        pages = DP.Pages(markdown, title, LETTER if page_size(paper) == "Letter" else A4, fonts, _pdf_image,
+                         lambda text: _pdf_chart(text, fonts[0]), spec, footer)
+        pages.compose()
+    except (ValueError, KeyError, TypeError) as e:
+        if "chart" not in str(e) and "label" not in str(e) and "```chart" not in markdown:
+            return _err(e, "make_pdf", "The PDF could not be made: ") + ". Nothing was saved.", True
+        return _err(e, "add_chart", "Could not draw the chart: ") + ". Nothing was saved.", True
+    path = _path or _dest(filename, "document.pdf", ".pdf", _named, subject=title or markdown[:160])
+    note, left = "", [0]
+
+    def refit(flow):
+        flow, left[0] = _pdf_fit(flow, pages.width, pages.height, pages.body)
+        return flow
+    try:
+        pages.build(path)
     except Exception as e:  # noqa: BLE001 - ReportLab's LayoutError and markup errors: said plainly, then one retry
         why = _pdf_reason(e)
         swallowed(e, "agent.office_mcp_server.make_pdf")
-        # once more, without the parts that fit on no page (a fresh flow: the failed build used the first one up)
-        fitted, n = _pdf_fit(compose(), page[0] - 4 * cm - 12, page[1] - 4 * cm - 12, st["BodyText"])
         try:
-            build(fitted)
+            pages.build(path, refit)                      # once more, without the parts that fit on no page
         except Exception as e2:  # noqa: BLE001
             swallowed(e2, "agent.office_mcp_server.make_pdf.retry")
             try:
-                Path(path).unlink(missing_ok=True)       # a free name from _dest: only ours to remove
+                if not _path:                            # a free name from _dest is ours to remove, an earlier conversion is not
+                    Path(path).unlink(missing_ok=True)
             except OSError:
                 pass
             return (f"The PDF could not be made: {_pdf_reason(e2)}. Nothing was saved. Make that part smaller (fewer "
                     "columns, shorter cells, a smaller picture) and call make_pdf again.", True)
+        n = left[0]
         note = (f" The first try failed because {why}, so it was made again with {n} part{'s' if n != 1 else ''} "
                 "left out; tell the user which part is missing and offer to add it in a smaller form.") if n else \
             f" The first try failed because {why}; the second try worked."
-    if lost["markup"]:
-        k = lost["markup"]
-        note += (f" {k} paragraph{'s' if k != 1 else ''} had formatting the PDF maker could not read (unbalanced ** or "
-                 f"*, or a link with a quote mark in it), so {'they show' if k != 1 else 'it shows'} as plain text.")
-    return f"Saved the PDF: {path}{note}", False
+    return f"Saved the PDF: {path}{_pictures_note(pages.left_out)}{note}", False
+
+
+def _pictures_note(left_out: list) -> str:
+    return (f" Pictures left out: {'; '.join(dict.fromkeys(left_out))}. Tell the user which, and why, in one sentence."
+            if left_out else "")
 
 
 # Seconds for a whole convert_document call, every LibreOffice attempt together. The kept LibreOffice and then a
@@ -4040,18 +3611,38 @@ _CONVERT_NEXT = ("Run convert_document once more: LibreOffice is often slow the 
                  "the user plainly that the file was not converted and why.")
 
 
+def _as_utf8(src: Path, into: Path) -> Path:
+    """src, or for a text or CSV file in an older encoding (Arabic Windows, Excel's "Unicode text") a copy of it in
+    UTF-8 under the same name: LibreOffice reads every text file as UTF-8, and the letters came out as noise."""
+    from meshpool_harness.docread import decode_text, encoding_of
+    if src.suffix.lower() not in (".txt", ".md", ".csv", ".tsv"):
+        return src
+    with open(src, "rb") as fh:
+        head = fh.read(1_000_000)
+        if encoding_of(head, cut=len(head) == 1_000_000)[0] == "utf-8":
+            return src
+        text = decode_text(head + fh.read())
+    into.mkdir()
+    (into / src.name).write_text(text, encoding="utf-8-sig", newline="")
+    return into / src.name
+
+
 def convert_document(path: str, to: str = "pdf", output: str | None = None):
     src = _resolve(path)
     if not src.exists():
         return f"File not found: {src}", True
     to = to.lower().lstrip(".")
+    from meshpool_harness.docread import decode_text
     if src.suffix.lower() in (".md", ".txt") and to in ("pdf", "docx"):
-        text = src.read_text(encoding="utf-8", errors="replace")      # a conversion keeps the words as they are:
-        if to == "pdf":                                                # no clarity rewrite
-            return make_pdf(text, output, _named=True) if output else make_pdf(text, src.stem + ".pdf", _named=False)
-        if output:
-            return make_document(text, output, _clarity=False, _named=True, brand="")
-        return make_document(text, src.stem + ".docx", _clarity=False, _named=False, brand="")
+        text = decode_text(src.read_bytes()).replace("\r\n", "\n").replace("\r", "\n")
+        key = _conversion_key(src, to, output)         # a conversion keeps the words as they are: no clarity rewrite
+        with _convert_lock(key):
+            dst = _own_conversion(key) or _dest(output, f"{src.stem}.{to}", "." + to, bool(output), exact=True)
+            res = (make_pdf(text, dst.name, brand="", _path=dst) if to == "pdf" else
+                   make_document(text, dst.name, _clarity=False, brand="", _path=dst))
+            if not res[1]:
+                _remember_conversion(key, dst)
+        return res
     infilter: list[str] = []
     if src.suffix.lower() == ".pdf":
         # LibreOffice opens a PDF in Draw, which has no Word export ("no export filter"). Opened as a text document
@@ -4080,7 +3671,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         # the kept LibreOffice first (no new process); a one-off run with its own profile when it is not available:
         # without one, a LibreOffice the user has open took the job over and then quit
         ends = time.monotonic() + CONVERT_TIMEOUT
-        made = lo_session.convert(exe, str(src), to, tmp, CONVERT_TIMEOUT,
+        feed = _as_utf8(src, Path(tmp) / "utf8")
+        made = lo_session.convert(exe, str(feed), to, tmp, CONVERT_TIMEOUT,
                                   infilter=infilter[0].split("=", 1)[1] if infilter else "")
         if made is None:
             left = ends - time.monotonic()
@@ -4089,7 +3681,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                         f"not converted. {_CONVERT_NEXT}"), True
             try:
                 r = _run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", *infilter,
-                                  "--convert-to", to, "--outdir", tmp, str(src)], left)
+                                  "--convert-to", to, "--outdir", tmp, str(feed)], left)
             except subprocess.TimeoutExpired:
                 # LibreOffice that hangs (a slow first start, a Mac) is as likely as a damaged file: neither is
                 # guessed, and the agent is told what to do next, never that it can be ignored (0.0.23)
@@ -4100,9 +3692,9 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                 from meshpool_harness import lo_run
                 why = lo_run.failure_reason(r.returncode, r.stderr or r.stdout or "", exe)
                 return f"LibreOffice could not convert {src.name}: {why}\nIt was not converted. {_CONVERT_NEXT}", True
-        key = (_scope(), str(src.resolve()), to)
+        key = _conversion_key(src, to, output)
         with _convert_lock(key):
-            dst = _own_conversion(key, output) or _dest(output, made.name, "." + to, bool(output))
+            dst = _own_conversion(key) or _dest(output, made.name, "." + to, bool(output), exact=True)
             shutil.move(str(made), str(dst))
             _remember_conversion(key, dst)
     if src.suffix.lower() in (".xlsx", ".xlsm") and to == "csv":
@@ -4112,7 +3704,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     return f"Saved: {dst}", False
 
 
-# The file each conversion made, per (chat, source, format): a conversion of the same source in the same chat replaces
+# The file each conversion made, per (chat, source, format, name asked for): a conversion of the same source in the same chat replaces
 # its own earlier output instead of adding "name (2).pdf" (Sara: two identical calls made Board_Update_Q3.pdf and
 # Board_Update_Q3 (2).pdf). Only while that file still holds what the conversion wrote: one the user changed stays.
 CONVERTED: dict = {}
@@ -4140,6 +3732,10 @@ def _convert_lock(key):
                 del _CONVERT_LOCKS[key]
 
 
+def _conversion_key(src: Path, to: str, output: str | None) -> tuple:
+    return (_scope(), str(src.resolve()), to, str(_resolve(output or f"{src.stem}.{to}", find=False)))
+
+
 def _remember_conversion(key, dst: Path) -> None:
     sha = _sha_of(dst)
     with _CONVERT_GUARD:
@@ -4157,13 +3753,11 @@ def _sha_of(p: Path) -> str:
         return ""
 
 
-def _own_conversion(key, output: str | None) -> Path | None:
+def _own_conversion(key) -> Path | None:
     prev = CONVERTED.get(key)
     if not prev:
         return None
     old = Path(prev[0])
-    if output and Path(str(output)).name != old.name:
-        return None                                  # a different name was asked for: a file of its own
     if old.is_file() and _sha_of(old) == prev[1]:
         return old
     return None
@@ -4619,15 +4213,15 @@ TOOLS = {
     "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
                       "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
-    "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
-                         "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "
-                         "add_comment. Excel: set_cell{sheet,cell,value; =formula}, set_range, clear_cell, "
-                         "add_row, delete_rows, add_sheet, delete_sheet, freeze_panes, "
-                         "set_column_width{column,width}, add_sensitivity{name}. replace_formula=true overwrites a formula.",
+    "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx, .pptx, or a PDF form. operations: [{op,...}]; [] lists their fields. "
+                         "Word: replace_text, insert_after, append_paragraph, delete_paragraph, format_text, "
+                         "set_table_cell, add_row, check_box, fill_form, add_comment, tracked_replace. "
+                         "Excel: set_cell{sheet,cell,value; =formula}, set_range, clear_cell, add_row, "
+                         "delete_rows, add_sheet, set_column_width, add_sensitivity{name}.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}}, "output": S,
                           "in_place": {"type": "boolean"}}, ["path", "operations"]),
     "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
-                 {"markdown": S, "filename": S, "title": S, "paper": PAPER}, ["markdown"]),
+                 {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
                          "docx). `to` is the target extension; `output` names the result.",
                          {"path": S, "to": S, "output": S}, ["path", "to"]),
@@ -4851,7 +4445,8 @@ def _kit_tool(name):
             if src and ext:            # a working file the agent reads (a profile, an id map): kept out of the user's
                 d = _project() / ".meshpool" / "kits"      # folder (0.0.36 client run left "..._profile.json" beside the deck)
                 d.mkdir(parents=True, exist_ok=True)
-                kw["output"] = str(d / (Path(src).stem + "_" + name.split("_", 1)[1] + ext))
+                from meshpool_harness import fsio as FS
+                kw["output"] = str(d / (FS.own_name(Path(src).stem, str(src)) + "_" + name.split("_", 1)[1] + ext))
             elif src and _project().resolve() not in Path(src).resolve().parents:   # an attachment: write in the project
                 kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + Path(src).suffix))
         text, failed = fn(**kw)

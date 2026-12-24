@@ -139,7 +139,7 @@ def test_a_plan_limit_that_resets_soon_is_waited_for(tmp_path, monkeypatch):
 
 def _session(scheduled=True):
     s = A.Session.__new__(A.Session)
-    s.events, s.lock, s.goal, s.id, s.queue, s._stop_req = [], threading.Lock(), "", "test-resume", [], False
+    s.events, s.lock, s.goal, s.id, s.queue, s._stop_req = [], threading.RLock(), "", "test-resume", [], False
     s.emit = lambda ev: s.events.append(ev)
     s.agent = type("Ag", (), {"_stop": False})()
     s.scheduled = {"id": "task-1"} if scheduled else None

@@ -6,11 +6,11 @@ from __future__ import annotations
 import hashlib
 import mimetypes
 import platform
-import re
 import time
 from pathlib import Path
 
 from meshpool_harness import assistant as AS
+from meshpool_harness.finder import index as I
 from meshpool_harness.ui import agent_api as A
 from meshpool_harness.ui import account_api as SV
 from meshpool_harness.ui import workbench as W
@@ -175,21 +175,74 @@ def _thread_item(r: dict, sub: str = "") -> dict:
                  waiting=r.get("state") == "waiting", updated=r.get("updated", 0), project_id=r.get("project_id") or "")
 
 
-def _fold(s: str) -> str:
-    """Lowercase with spaces, hyphens, underscores and dots alike, so "open house" finds open-house.html."""
-    return " ".join(re.sub(r"[\s_\-.]+", " ", str(s or "").lower()).split())
+def _by_meaning(q: str, rows: list[dict], want: str, hide: set) -> dict:
+    """{"c": chats, "f": files, "left": not read yet, "cut": files read in part}, best first. Word for word when the
+    index cannot be used. `hide`: keys of chats this window does not list."""
+    out = {"c": [], "f": [], "left": 0, "cut": []}
+    if not want:
+        return out
+    from meshpool_harness.finder import exact as E
+    from meshpool_harness.finder import search as FS
+    got = FS.search(q, rows, A.SESSIONS, want, hide=hide)
+    ids = {r["id"] for r in rows if "c:" + r["id"] not in hide}
+    if got is None:
+        hits = [h | {"key": "c:" + h["id"]} for h in A.search(q) if h["id"] in ids]
+        got = {"c": [h | {"id": h["key"][2:]} for h in E.first(hits, q, [("c:" + r["id"], r["title"]) for r in rows if r["id"] in ids])]}
+    else:
+        for h in got.get("c", []):
+            h["id"] = h["key"][2:]
+        if got["left"] > 20 and "c" in want:        # the first minutes after an update: older chats by their exact words, as before
+            have = {h["id"] for h in got["c"]}
+            got["c"] += [h for h in A.search(q) if h["id"] in ids and h["id"] not in have]
+    return out | got
 
 
-def _name_has(name: str, q: str) -> bool:
-    n = _fold(name)
-    return all(w in n for w in _fold(q).split())
+def _found_item(r: dict, h: dict) -> dict:
+    it = _thread_item(r) | ({"exact": True} if h.get("exact") else {})
+    if h.get("snippet") and h["snippet"].strip("… ").lower() != r["title"].strip("… ").lower():      # the title again says nothing new
+        it |= {"snippet": h["snippet"], "find": h.get("find", ""), "marks": h.get("marks", [])}
+    elif not it["sub"]:
+        from meshpool_harness import summaries as SU
+        it["sub"] = SU.summary_for(r["id"])
+    return it
+
+
+def _file_item(h: dict, chats: dict) -> dict | None:
+    """A file found by its name or its text. `where` says whose it is: its chat's name or its project's."""
+    name, ext = h["title"], h["title"].rpartition(".")[2].lower()
+    if h.get("project"):
+        from meshpool_harness import project_store as PS
+        root, path = str(PS.root() / h["project"] / "knowledge"), name
+        try:
+            where, more = PS.get_meta(h["project"]).get("name", ""), {"project_id": h["project"]}
+        except (KeyError, ValueError):
+            return None
+    elif h.get("chat") in chats:
+        root, path, where, more = h["root"], h["path"], chats[h["chat"]]["title"], {"session_id": h["chat"]}
+    else:
+        return None
+    it = _item("artifact", hashlib.sha1(h["key"].encode()).hexdigest()[:12], name,
+               KINDS.get(ext, ("File",))[0] + " · " + where, root=root, path=path, where=where, **more, **({"exact": True} if h.get("exact") else {}))
+    if h.get("snippet"):
+        it |= {"snippet": h["snippet"], "marks": h.get("marks", [])}
+    return it
+
+
+def _named(items: list[dict], typed: str) -> list[dict]:
+    """Projects and tasks, those with the typed name first."""
+    from meshpool_harness.finder import exact as E
+    items = [it | ({"exact": True} if E.same(it["title"], typed) else {}) for it in items]
+    return sorted(items, key=lambda it: not it.get("exact"))
 
 
 def search(q: str, tab: str = "all") -> dict:
-    """Search results as groups. An empty query gives what needs attention, recent items and actions."""
-    q = (q or "").strip().lower()
+    """Search results as groups. An empty query gives what needs attention, recent items and actions. Chats and files
+    are found by meaning (finder/), with the passage that answers; an incognito chat and its files are never listed. What
+    has the very name that was typed is the first row, whatever it is: Enter opens the first row."""
+    typed = " ".join(str(q or "").split())[:400]
+    q = typed.lower()
     tab = tab if tab in TABS else "all"
-    every = A.listing()                             # once: artifacts and scheduled below use it too
+    every = I.listing()                             # once: artifacts and scheduled below use it too
     rows = [r for r in every if not r.get("archived")]
     chats = [r for r in rows if not is_code_session(r)]
     codes = [r for r in rows if is_code_session(r)]
@@ -201,6 +254,7 @@ def search(q: str, tab: str = "all") -> dict:
             groups.append({"key": key, "label": label, "items": items})
 
     if not q:
+        I.later(1.0, every)                                # the window was opened: read what changed while the person types
         att = [r for r in rows if r.get("state") == "waiting" or r.get("unread")]
         att = [r for r in att if (tab == "all" or (tab == "code" and is_code_session(r)) or (tab == "sessions" and not is_code_session(r)))]
         add("attention", "Needs attention", [_thread_item(r) for r in att[:6]])
@@ -227,43 +281,24 @@ def search(q: str, tab: str = "all") -> dict:
                                        _item("action", "settings", "Open settings")])
         return {"q": "", "tab": tab, "groups": groups}
 
-    if want("sessions") or want("code"):
-        full = {h["id"]: h for h in A.search(q)}
-        try:
-            from meshpool_harness import summaries as SU
-            boost = SU.search_boost(q)                       # a chat is also found by its one-line summary
-        except Exception:  # noqa: BLE001
-            SU, boost = None, {}
-        seen = set()
-        for key, label, pool, on in (("sessions", "Chats", chats, want("sessions")), ("code", "Code sessions", codes, want("code"))):
-            if not on:
-                continue
-            items = []
-            for r in pool:
-                hit = full.get(r["id"])
-                in_title = all(w in r["title"].lower() for w in q.split())     # every word, in any order
-                if in_title or hit or r["id"] in boost:
-                    seen.add(r["id"])
-                    snip = (hit or {}).get("snippet", "")
-                    if snip.strip("… ").lower() == r["title"].strip().lower():
-                        snip = ""                          # the title again says nothing new
-                    sub = ""
-                    if not snip and SU is not None:
-                        sub = SU.summary_for(r["id"])
-                    it = _thread_item(r, sub)
-                    if snip:
-                        it["snippet"] = snip              # a short piece of the chat around the match
-                    items.append(it)
-            add(key, label, items[:12])
+    from meshpool_harness.finder import exact as E
+    q = E.plain(typed)                                  # projects and tasks: Arabic letter variants do not matter there either
+
+    listed = [r for r in rows if want("code" if is_code_session(r) else "sessions")]
+    found = _by_meaning(typed, every, ("c" if listed else "") + ("f" if want("artifacts") else ""),
+                        {"c:" + r["id"] for r in every} - {"c:" + r["id"] for r in listed})
+    for key, label, pool, on in (("sessions", "Chats", chats, want("sessions")), ("code", "Code sessions", codes, want("code"))):
+        if on:
+            by = {r["id"]: r for r in pool}
+            add(key, label, [_found_item(by[h["id"]], h) for h in found["c"] if h["id"] in by][:12])
     if want("projects"):
         from meshpool_harness import project_store as PS
-        add("projects", "Projects", [_item("project", p["id"], p["name"], p.get("description", ""), pinned=bool(p.get("pinned")))
-                                     for p in PS.list_projects() if q in p["name"].lower() or q in (p.get("description") or "").lower()][:8])
+        add("projects", "Projects", _named([_item("project", p["id"], p["name"], p.get("description", ""), pinned=bool(p.get("pinned")))
+                                            for p in PS.list_projects() if q in E.plain(p["name"]) or q in E.plain(p.get("description"))], typed)[:8])
     if want("artifacts"):
-        add("artifacts", "Artifacts", [_item("artifact", a["id"], a["name"], a["type"] + " · " + a["session_title"], session_id=a["session_id"],
-                                             root=a["root"], path=a["path"])
-                                       for a in artifacts(listing=every)["artifacts"] if _name_has(a["name"], q)][:8])
+        add("artifacts", "Artifacts", [it for h in found["f"] if (it := _file_item(h, {r["id"]: r for r in every}))][:12])
     if want("scheduled"):
-        add("scheduled", "Scheduled", [_item("scheduled", t["id"], t["name"], t["schedule"], unread=t["unread"])
-                                       for t in scheduled(every)["tasks"] if q in t["name"].lower() or q in t["prompt"].lower()][:8])
-    return {"q": q, "tab": tab, "groups": groups, "now": time.time()}
+        add("scheduled", "Scheduled", _named([_item("scheduled", t["id"], t["name"], t["schedule"], unread=t["unread"])
+                                              for t in scheduled(every)["tasks"] if q in E.plain(t["name"]) or q in E.plain(t["prompt"])], typed)[:8])
+    groups.sort(key=lambda g: not g["items"][0].get("exact"))
+    return {"q": q, "tab": tab, "groups": groups, "now": time.time(), "left": found["left"], "cut": found["cut"] if not groups else []}

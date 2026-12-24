@@ -122,7 +122,7 @@ def test_read_document_transcribes_and_keeps_the_whole_of_a_long_one(monkeypatch
     text = docread._extract(f, 500, None, None, "auto", "auto")
     assert text.startswith("# meeting.mp4\nVideo, 00:02 long")
     assert "The whole transcript is saved at" in text
-    saved = (tmp_path / "home" / "transcripts" / "meeting.transcript.md")
+    saved, = (tmp_path / "home" / "transcripts").glob("meeting-*.transcript.md")   # a name of its own (0.0.53)
     assert saved.is_file() and saved.read_text().count("word") == 400
 
 

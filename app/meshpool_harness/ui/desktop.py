@@ -14,11 +14,13 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 import webbrowser
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness.said import say
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -129,6 +131,28 @@ def _running_instance() -> str | None:
     return None
 
 
+def _wait_for_other(wait_s: float = 60.0) -> str | None:
+    """Take the lock (ui/instance.py). None: it is ours, start. Else the address of the copy that runs. One that was
+    started a moment ago cannot answer yet, so a second click on the icon used to start a second app on the same
+    chats: wait for it, or for its end. TimeoutError: it neither answered nor ended."""
+    from meshpool_harness.ui import instance as INST
+    end, serves = time.monotonic() + wait_s, 0.0
+    while True:
+        held = INST.claim(wait_s=0)
+        if held is None:
+            return None
+        url = _running_instance()
+        if url:
+            return url
+        if held.get("port") and INST._answers(held["port"]):   # a server with no .app.json: one run from a terminal
+            serves = serves or time.monotonic()
+            if time.monotonic() - serves > 3:
+                return f"http://127.0.0.1:{int(held['port'])}/"
+        if time.monotonic() > end:
+            raise TimeoutError("another copy of meshpool is starting or closing and does not answer")
+        time.sleep(0.3)
+
+
 def _background_launch() -> bool:
     """True when something other than the person started this copy: a script, a bench run, a tool. A terminal has a tty
     and a click in Finder or the Dock comes from launchd (parent 1); anything else must not pull the running app to the
@@ -230,6 +254,7 @@ def _mac_environment() -> None:
         shell = os.environ.get("SHELL") or "/bin/zsh"
         from meshpool_harness import proctree   # its own session (never the terminal's, mcp.py); a timeout ends it whole
         r = proctree.run([shell, "-ilc", 'printf "__MP__%s" "$PATH"'], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace",
                          timeout=6, stdin=subprocess.DEVNULL, start_new_session=True)
         login = r.stdout.rsplit("__MP__", 1)[-1].strip() if "__MP__" in r.stdout else ""
     except (OSError, subprocess.TimeoutExpired):
@@ -321,7 +346,7 @@ def _native_window(url: str) -> bool:
 
 def run_in_page(win, script: str):
     """Run a script in the window's page. Never pywebview's evaluate_js: it wraps the script in eval(), which the page's
-    content security policy refuses, so the Mac's Settings, Reload and Report a problem did nothing and a dropped file
+    content security policy refuses, so the Mac's Settings and Reload did nothing and a dropped file
     lost its path (found on a real Mac window, Dec 2026). run_js hands the script over as it is; its last value comes back."""
     return win.run_js(script)
 
@@ -366,7 +391,7 @@ def _drop_paths(win) -> None:
 SETUP_GUIDE = "https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md"
 # N7 (0.0.23 audit): the Mac menu bar had only meshpool, Edit and View. A Mac app also has a Window menu and a Help menu.
 MAC_MENUS = (("Window", (("Minimize", "minimize"), ("Zoom", "zoom"), None, ("Bring All to Front", "front"))),
-             ("Help", (("Report a problem", "report"), ("Setup guide", "guide"))))
+             ("Help", (("Copy diagnostics", "diagnostics"), ("Setup guide", "guide"))))
 # What a Mac app has in the menus pywebview makes itself, and pywebview does not (stress test of 0.0.47): (the menu,
 # known by an item it has, because titles are translated; where; title; Cmd+ this key; Shift too; what it does).
 # "undo:" and "redo:" go to whatever has the cursor, as Cut and Copy do; the other two are _mac_action's.
@@ -394,12 +419,14 @@ def _mac_action(what: str) -> None:
             if target is not None:                 # AppKit acts on the main thread
                 target.performSelectorOnMainThread_withObject_waitUntilDone_(
                     "arrangeInFront:" if what == "front" else "performZoom:", None, False)
-        elif what == "report" and win is not None:
-            run_in_page(win, "typeof reportProblem === 'function' && reportProblem()")
+        elif what == "diagnostics" and win is not None:
+            run_in_page(win, "typeof showDiagnostics === 'function' && void showDiagnostics()")
         elif what == "settings" and win is not None:
             run_in_page(win, "typeof openSettings === 'function' && openSettings()")
         elif what == "reload" and win is not None:
             run_in_page(win, MAC_RELOAD)
+        elif what == "about" and win is not None:
+            run_in_page(win, "typeof openSettings === 'function' && openSettings('about')")
         elif what == "guide":
             import webbrowser
             webbrowser.open(SETUP_GUIDE)
@@ -466,6 +493,21 @@ def _add_mac_items(view, bar, AppKit) -> None:
         if key:
             item.setKeyEquivalentModifierMask_(cmd | shift if with_shift else cmd)
         add.append((menu, item, at))
+    # About opens the app's own About page. macOS's About box loads the app's icon from the system's icon service on the
+    # main thread, whatever icon it is given: a service that did not answer held the whole window for minutes (an Intel
+    # Mac, 23 Dec 2026).
+    about = []
+    for menu in menus:
+        at = menu.indexOfItemWithTarget_andAction_(None, "orderFrontStandardAboutPanel:")
+        if at >= 0:
+            made = AppKit.NSMenu.alloc().init()
+            view._process_menu_items([MenuAction(menu.itemAtIndex_(at).title(), functools.partial(_mac_action, "about"))], made)
+            item = made.itemAtIndex_(0)
+            made.removeItemAtIndex_(0)
+            about.append((menu, item, at))
+    for menu, item, at in about:
+        menu.removeItemAtIndex_(at)
+        menu.insertItem_atIndex_(item, at)
     for menu, item, at in add:                         # all of them, or none when this pywebview cannot make one
         menu.insertItem_atIndex_(item, at)
 
@@ -474,6 +516,7 @@ def _prefers_dark() -> bool:
     try:
         if sys.platform == "darwin":
             r = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace",
                                timeout=3)
             return "Dark" in r.stdout
         if os.name == "nt":
@@ -578,7 +621,6 @@ def run() -> int:
     C.load_into_env()
     _bundled_tools()
     ensure_cli()
-    import time
     url = _running_instance()
     restarted = os.environ.pop("MESHPOOL_RESTARTED", None)
     if url and restarted:                                      # started by an update restart: the old app is closing
@@ -586,6 +628,14 @@ def run() -> int:
         while url and time.time() < end:
             time.sleep(0.5)
             url = _running_instance()
+    from meshpool_harness.ui import instance as INST
+    try:
+        url = url or _wait_for_other()                         # two clicks on the icon: the first copy is still starting
+    except OSError as e:                                       # TimeoutError too: never a second app on the same chats
+        text = INST.cannot_start_text(e)
+        print(text)
+        notify("meshpool could not start", text)
+        return 1
     if url:
         if not _show_running(url) and not _background_launch():
             open_window(url)
@@ -596,7 +646,11 @@ def run() -> int:
     box: dict = {}
 
     def on_ready(port: int):
-        (C.runs_dir() / ".app.json").write_text(json.dumps({"port": port, "pid": os.getpid()}), encoding="utf-8")
+        try:
+            (C.runs_dir() / ".app.json").write_text(json.dumps({"port": port, "pid": os.getpid()}), encoding="utf-8")
+        except OSError as e:                      # a full disk: the window opens all the same
+            swallowed(e, "ui.desktop.run")
+        INST.set_port(port)
         box["port"] = port
         ready.set()
 
@@ -625,10 +679,13 @@ def run() -> int:
             t.join()
         return 0
     finally:
-        try:
-            (C.runs_dir() / ".app.json").unlink()
-        except OSError:
+        try:                                      # only its own: a copy started by an update may have written it since
+            p = C.runs_dir() / ".app.json"
+            if json.loads(p.read_text(encoding="utf-8")).get("pid") == os.getpid():
+                p.unlink()
+        except (OSError, ValueError, AttributeError):
             pass
+        INST.release()
 
 
 # ---------- helpers the page calls ------------------------------------------------------------------------------
@@ -658,21 +715,24 @@ def choose_folder(start: str = "") -> str:
             script = (f'POSIX path of (choose folder with prompt "Choose a project folder for meshpool" '
                       f'default location (POSIX file "{q}"))')
             r = subprocess.run(["osascript", "-e", "activate", "-e", script], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace",
                                timeout=600)
             return r.stdout.strip().rstrip("/") if r.returncode == 0 else ""
         if os.name == "nt":
-            ps = ("Add-Type -AssemblyName System.Windows.Forms;"
+            # its output is the console's old code page otherwise: a folder with an Arabic name came back as "?????"
+            ps = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;"
                   "$f = New-Object System.Windows.Forms.FolderBrowserDialog;"
                   "$f.Description = 'Choose a project folder for meshpool';"
                   "$f.SelectedPath = $env:MESHPOOL_PICK_START;"
                   "$owner = New-Object System.Windows.Forms.Form -Property @{TopMost = $true};"
                   "if ($f.ShowDialog($owner) -eq 'OK') { Write-Output $f.SelectedPath }")
             r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace",
                                timeout=600, creationflags=NO_WINDOW, env=dict(os.environ, MESHPOOL_PICK_START=str(start)))
             return r.stdout.strip()
         if shutil.which("zenity"):
             r = subprocess.run(["zenity", "--file-selection", "--directory", f"--filename={start}/"],
-                               capture_output=True, text=True, timeout=600)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
             if r.returncode != 0 and r.stderr.strip() and not r.stdout.strip():     # a cancel prints nothing
                 raise PickerUnavailable(r.stderr.strip()[:200])
             return r.stdout.strip()
@@ -725,7 +785,7 @@ def open_in_office(path: Path) -> str:
     if not app:
         raise ValueError("Only Excel, PowerPoint and Word files open in Office from here.")
     if not path.is_file():
-        raise ValueError("That file is gone.")
+        raise ValueError(say("read.gone", "That file is gone."))
     try:
         if sys.platform == "darwin":
             have = any(Path(d, _MAC_APPS[app] + ".app").exists() for d in ("/Applications", str(Path.home() / "Applications")))
@@ -735,7 +795,9 @@ def open_in_office(path: Path) -> str:
         else:
             subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as e:
-        raise ValueError(f"No app here opens {path.suffix} files ({e.strerror or e}). The file is at: {path}") from None
+        why = e.strerror or e
+        raise ValueError(say("read.no_app", f"No app here opens {path.suffix} files ({why}). The file is at: {path}", ext=path.suffix,
+                             why=why, path=path)) from None
     return app
 
 
@@ -840,7 +902,7 @@ def install_cli(admin: bool = False) -> dict:
         sh = f"mkdir -p /usr/local/bin && ln -sf '{q}' /usr/local/bin/meshpool"
         sh = sh.replace("\\", "\\\\").replace('"', '\\"')          # ...then for the AppleScript string
         r = subprocess.run(["osascript", "-e", f'do shell script "{sh}" with administrator privileges'],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode == 0:
             return {"ok": True, "message": "Done. In any terminal window, go to a project folder and type: meshpool"}
     # 3. ~/.local/bin, added to PATH in the shell start-up files; new terminal windows pick it up.

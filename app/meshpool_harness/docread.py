@@ -17,6 +17,7 @@ import zipfile
 from pathlib import Path
 
 from meshpool_harness import docread_more as MORE
+from meshpool_harness.said import say
 
 Unread = MORE.Unread                     # a sentence instead of the file's text: shown, never kept or stored as its text
 
@@ -60,7 +61,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 21
+READER_VERSION = 22
 
 
 def _cache_dir() -> Path:
@@ -168,11 +169,11 @@ def _protected(p: Path) -> str | None:
     """A plain sentence for a password-protected or misnamed Office file (the parsers said "Package not found")."""
     kind = ole_kind(p) if p.suffix.lower() in OOXML else ""
     if kind == "encrypted":
-        return Unread(f"{p.name} is password-protected (encrypted), so its text cannot be read. Ask the user to remove the "
-                      "password (in Office: File, Info, Protect) and save it again, or to share a copy without one.")
+        return Unread(say("read.office_locked", f"{p.name} is password-protected (encrypted), so its text cannot be read. Ask the user to "
+                          "remove the password (in Office: File, Info, Protect) and save it again, or to share a copy without one.", name=p.name))
     if kind == "ole":
-        return Unread(f"{p.name} is an old binary Office file saved with a {p.suffix} name. Open it in Office and save it as "
-                      f"{p.suffix}, or convert it with LibreOffice, then read that.")
+        return Unread(say("read.office_renamed", f"{p.name} is an old binary Office file saved with a {p.suffix} name. Open it in Office and "
+                          f"save it as {p.suffix}, or convert it with LibreOffice, then read that.", name=p.name, ext=p.suffix))
     return None
 
 
@@ -189,13 +190,13 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     fn = {".pdf": _pdf, ".docx": _docx, ".docm": _docx, ".pptx": _pptx, ".pptm": _pptx, ".xlsx": _xlsx,
           ".xlsm": _xlsx, ".xls": _xls, ".csv": _csv, ".tsv": _csv, ".pbix": _pbix, ".pbit": _pbix,
           ".odt": _odf, ".ods": _odf, ".odp": _odf, ".rtf": _rtf, ".ipynb": _ipynb, ".eml": _eml,
-          ".html": _html, ".htm": _html, ".epub": _epub, ".msg": _msg, ".zip": MORE.read_zip,
+          ".html": _html, ".htm": _html, ".epub": _epub, ".msg": _msg,
           ".dotx": _docx, ".ppsx": _pptx, ".potx": _pptx, ".xltx": _xlsx}.get(ext)
     if ext in (".doc", ".ppt"):
-        return Unread(f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert it "
-                      f"with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.")
+        return Unread(say("read.office_old", f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert "
+                          f"it with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.", name=p.name, ext=ext, new=ext + "x"))
     from meshpool_harness import transcribe as TX
-    if ext in TX.MEDIA_EXT:                      # 0.0.39: speech to text is back, through the model service (transcribe.py)
+    if TX.is_media(p):                           # 0.0.39: speech to text is back, through the model service (transcribe.py)
         try:
             text = TX.transcribe(p, language=lang if lang and lang not in ("auto", "eng+ara") else "")
         except RuntimeError as e:
@@ -227,7 +228,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             fn = _pdf
     if not fn:
         try:
-            out = MORE.read(p, max_chars, raw)
+            out = MORE.read(p, max_chars, raw, pages)
         except ImportError as e:
             return f"meshpool cannot read {ext} files in this install ({e})."
         if out is not None:
@@ -260,7 +261,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             return (f"meshpool's reader could not read part of {p.name} ({type(e).__name__}: {e}). The file itself "  # parse it")
                     "opens: this is a limit of the reader, not a damaged file. Do not tell the user the file is "
                     "broken; read it another way (python-pptx, python-docx or openpyxl in a command).")
-        return Unread(f"Could not read {p.name}: {type(e).__name__}: {e}")
+        return Unread(say("read.damaged", f"Could not read {p.name}: {type(e).__name__}: {e}", name=p.name))
     if len(out) > max_chars:
         out = out[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(out)}. Ask for specific pages or sheets.]"
     if ext in (".pdf", ".docx", ".pptx"):
@@ -503,8 +504,16 @@ def _paras_text(root) -> str:
                                 if next(x.iterancestors(_W + "p"), None) is None) if t)
 
 
-def _docx_blocks(parent, d, out: list) -> None:
-    """Paragraphs and tables of a body (or a content control inside it) in order, as Markdown."""
+def _docx_blocks(parent, d, out: list, numbers=None) -> None:
+    """Paragraphs and tables of a body (or a content control inside it) in order, as Markdown. The numbers Word draws
+    (a clause's "4.2", "(b)") are read too."""
+    from meshpool_harness.word_numbers import Numbers
+    if numbers is None:
+        try:
+            numbers = Numbers(d)
+        except Exception as e:  # noqa: BLE001 - the text is read without them
+            swallowed(e, "docread.numbers")
+            numbers = False
     from docx.table import Table
     from docx.text.paragraph import Paragraph
     for child in parent.iterchildren():
@@ -513,6 +522,7 @@ def _docx_blocks(parent, d, out: list) -> None:
             t = _w_text(child).strip()
             if not t:
                 continue
+            mark = numbers.of(child) if numbers else None
             para = Paragraph(child, d)
             try:
                 st = (para.style.name if para.style is not None else "") or ""
@@ -520,7 +530,9 @@ def _docx_blocks(parent, d, out: list) -> None:
                 st = ""
             if st.startswith("Heading"):
                 lvl = re.sub(r"\D", "", st) or "1"
-                out.append("#" * min(6, int(lvl) + 1) + " " + t)
+                out.append("#" * min(6, int(lvl) + 1) + " " + (f"{mark[0]} " if mark and mark[0] != "-" else "") + t)
+            elif mark:
+                out.append(f"{'   ' * mark[1]}{mark[0]} {t}")
             elif st.startswith("List") or st.startswith("Bullet"):
                 out.append("- " + t)
             else:
@@ -530,7 +542,7 @@ def _docx_blocks(parent, d, out: list) -> None:
         elif tag in (_W + "sdt", _W + "customXml"):          # content controls: a table of contents, a form field
             content = child.find(_W + "sdtContent") if tag == _W + "sdt" else child
             if content is not None:
-                _docx_blocks(content, d, out)
+                _docx_blocks(content, d, out, numbers)
 
 
 def _docx_notes(p: Path) -> list[str]:
@@ -894,7 +906,7 @@ _DECLARED = re.compile(rb"""^\s*<\?xml[^>]{0,200}?encoding\s*=\s*["']([\w.:-]+)|
 
 def encoding_of(raw: bytes, cut: bool = False) -> tuple[str, bytes]:
     """(encoding, byte-order mark) of a text file, whatever program wrote it: a BOM names the encoding (Excel's
-    "Unicode text" is UTF-16), else UTF-8, else UTF-16 without a BOM, else the one an XML or HTML file declares, else
+    "Unicode text" is UTF-16), else UTF-8, else UTF-16 without a BOM, else the one an XML or HTML file or a script declares, else
     Windows-1256 when the letters read as Arabic words, else UTF-8 again when only some bytes are damaged (_utf8_mostly),
     else Windows-1252 (Excel on Windows: euro sign, curly quotes, accents). That last one is a guess: Russian, Czech or
     Japanese text in an old encoding ends there too, so nothing may be rewritten on the strength of it."""
@@ -911,20 +923,25 @@ def encoding_of(raw: bytes, cut: bool = False) -> tuple[str, bytes]:
     try:
         raw.decode("utf-8")
         return "utf-8", b""
-    except UnicodeDecodeError as e:
+    except UnicodeDecodeError as err:
+        e = err
         if cut and e.start >= len(raw) - 3 and e.reason == "unexpected end of data":
             return "utf-8", b""
         near = raw[max(0, e.start - 200_000):e.start + 200_000]          # a long log is judged around its first bad byte
-    said = None if _utf8_mostly(near, 10) else _DECLARED.search(raw[:2048])     # a page can say one thing and be another
+    from meshpool_harness import text_guess as TG
+    mostly = _utf8_mostly(near, 10)                                      # a page can say one thing and be another
+    line = None if mostly else TG.coding_line(raw[:2048].decode("latin-1"))
+    if line:                                                             # a script names it in a comment: used where it fits
+        name = TG.fits(line, raw, e.start)
+        if name:
+            return name, b""
+    said = None if mostly or line else _DECLARED.search(raw[:2048])
     if said:
-        import codecs
-        try:
-            name = codecs.lookup((said.group(1) or said.group(2)).decode("ascii")).name
-            if not name.startswith(("utf", "base64", "hex", "rot", "quopri", "uu", "zlib", "bz2")):
-                raw[:200].decode(name, errors="replace")
-                return name, b""
-        except (LookupError, UnicodeError):
-            pass
+        name = TG.codec(next(g for g in said.groups() if g).decode("ascii", "replace"), page=bool(said.group(2)))
+        if name == "cp1252" and set(raw) & {0x81, 0x8D, 0x8F, 0x90, 0x9D}:        # bytes that encoding has no sign for
+            name = "iso8859-1"
+        if name and not name.startswith("utf") and name not in TG.NOT_TEXT:
+            return name, b""
     return ("cp1256" if _arabic(near) else "utf-8" if _utf8_mostly(near) else "cp1252"), b""
 
 

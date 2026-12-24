@@ -127,3 +127,30 @@ def test_catch_me_up_covers_the_time_since_the_last_visit(home):
     again = S.catch_me_up(pid)
     assert again["items"] == [] and again["text"] == "Nothing new since you last looked."
     assert [i["chat_id"] for i in S.catch_me_up(pid, since_ts=now - 6000, touch=False)["items"]] == ["r2", "r1"]
+
+
+NOTE = "\n\nAttached files (in meshpool's attachments for this chat): /u/runs/_uploads/chat-1/lease.txt"
+
+
+def test_the_note_naming_the_files_is_not_in_the_line_nor_in_what_the_model_reads(home):
+    chat(home, "c6", ["Can you check my lease for the rent" + NOTE + "\n\n\u200b[an image]", "And the deposit" + NOTE], ["900."])
+    assert S.summarise_chat("c6") == "Can you check my lease for the rent"
+    c = _client({"summary": "Asked about the rent in a lease."})
+    S.summarise_chat("c6", client=c, force=True)
+    assert "Attached files" not in json.dumps(c.requests) and "And the deposit" in json.dumps(c.requests)
+    chat(home, "c7", [NOTE.strip()], ["A lease."])
+    assert S.summarise_chat("c7") == "lease.txt"                # sent without a word: the chat is about the file
+
+
+def test_a_line_stored_with_the_note_is_cleaned_when_it_is_read(home):
+    from meshpool_harness.ui import work_api as W
+    chat(home, "c8", ["Can you check my lease for the rent" + NOTE], ["900."])
+    S.summarise_chat("c8")
+    f = home / "home" / "summaries" / "chats.json"
+    rows = json.loads(f.read_text())
+    rows["c8"]["summary"] = "Can you check my lease for the rent Attached files (in meshpool's attachments for this chat)…"
+    f.write_text(json.dumps(rows))
+    assert S.summary_for("c8") == "Can you check my lease for the rent"
+    assert W.handle_get("/api/summaries/chats", {})[1]["summaries"]["c8"] == "Can you check my lease for the rent"
+    assert S.search_boost("attachments meshpool") == {}
+    assert S.summarise_chat("c8", client=MockClient([])) == "Can you check my lease for the rent"   # not made again

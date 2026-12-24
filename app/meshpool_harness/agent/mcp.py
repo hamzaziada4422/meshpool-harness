@@ -658,6 +658,9 @@ class _Stdio:
                            + (" (install Node.js from nodejs.org)" if spec["command"] in ("npx", "node") else "")
                            + (" (install uv from docs.astral.sh/uv)" if spec["command"] in ("uvx", "uv") else ""))
         self.err.release()
+        if not any("meshpool_harness" in str(a) for a in args):      # meshpool's own end by themselves when the app is
+            from meshpool_harness import leftovers                    # gone (after a build they still run); the user's
+            leftovers.note(self.p.pid)                                # may never look: ended at the next start
         _LIVE.add(self)
         self.roots = roots
         # time to exit on EOF before it is stopped: the browser closes its window (which saves sign-ins); the others
@@ -833,6 +836,8 @@ class _Stdio:
             self.p.wait(timeout=3)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.mcp._Stdio.close")
+        from meshpool_harness import leftovers
+        leftovers.done(self.p.pid)
         self._rt.join(2.0)
         for f in (self.p.stdout, self.p.stderr):
             try:
@@ -2243,7 +2248,13 @@ class Manager:
     def close(self):
         """Close every server, including ones whose start has not returned yet: they stop what they started."""
         self.closed = True
-        for s in list(self.servers.values()):
+        ths = [threading.Thread(target=s.close, daemon=True) for s in list(self.servers.values()) if s.t is not None
+               or s._entry is not None]            # at once: each may take seconds to end, and closing waits for all
+        for th in ths:
+            th.start()
+        for th in ths:
+            th.join(15)
+        for s in list(self.servers.values()):      # those that held nothing, or did not end in time
             s.close()
         for th in list(self._threads):
             if th is not threading.current_thread():

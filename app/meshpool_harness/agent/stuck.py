@@ -187,7 +187,8 @@ def diff_context(root, files: list, cap: int = 6000) -> str:
     import subprocess
 
     def run(*args):
-        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=10)
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=10)
         return r.stdout if r.returncode == 0 else ""
     try:
         stat = run("diff", "--stat", "HEAD")

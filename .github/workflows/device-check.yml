@@ -4,29 +4,19 @@ name: device-check
 on:
   push:
     branches: [claude/admiring-wozniak-qnod9a]
-    paths: [.github/workflows/device-check.yml, testkit/device_check.py, testkit/win_diag.py]
+    paths: [.github/workflows/device-check.yml, testkit/device_check.py]
 permissions:
   contents: read
   actions: read
 env:
-  WINDOWS_RUN: "51396089745"
-  MAC_RUN: "51396094372"
+  WINDOWS_RUN: "51426073699"
+  MAC_RUN: "51426097276"
   MINUTES: "10"       # 10 for the check that counts
   QUICK: ""           # 1: a probe, for work on the check itself: a few minutes, never red; empty: the check that counts
-  OVERLAY: ""         # 1: this commit's app code goes into the installed app first; empty: the installer as it is
+  OVERLAY: "1"        # 1: this commit's app code goes into the installed app first; empty: the installer as it is
 jobs:
-  why:                           # temporary: what is left running after Stop, with the installed app's own Git
-    runs-on: windows-2025
-    timeout-minutes: 30
-    defaults: {run: {shell: bash}}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: windows, path: out, run-id: "${{ env.WINDOWS_RUN }}", github-token: "${{ github.token }}"}
-      - run: MSYS2_ARG_CONV_EXCL="*" out/Meshpool-Setup.exe /S "/D=$(cygpath -w "$PWD/installed")"
-      - run: installed/runtime/python.exe testkit/win_diag.py installed || true
   windows:
-    if: false                    # when the cause is known
+    if: false                    # passed on this installer: run 51431149575
     runs-on: windows-2025
     timeout-minutes: 75
     defaults: {run: {shell: bash}}
@@ -49,20 +39,40 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: device-windows, path: "${{ runner.temp }}/shots"}
+  about:                         # About with macOS's icon service frozen: the installer as it is, then with this commit's code
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - env: {GH_TOKEN: "${{ github.token }}"}      # download-artifact ended without the whole file once and said it was fine
+        run: |
+          for i in 1 2 3; do
+            rm -rf out; gh run download "$MAC_RUN" -R "$GITHUB_REPOSITORY" -n mac-x64-macos-26-intel -D out && hdiutil verify -quiet out/Meshpool-Intel.dmg && break
+          done
+          MNT=$(hdiutil attach -nobrowse -readonly out/Meshpool-Intel.dmg | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')
+          APP="$HOME/Applications/meshpool.app"; ditto "$MNT/meshpool.app" "$APP"
+      - run: |
+          APP="$HOME/Applications/meshpool.app"; cp -R app/meshpool_harness "$APP/Contents/Resources/app/"
+          find "$APP/Contents/Resources/app" -name __pycache__ -type d -prune -exec rm -rf {} +
+      - {timeout-minutes: 4, run: bash testkit/mac_about.sh own-page frozen}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: about, path: "*-*.*"}
   mac:
-    if: false                    # when its build is ready
     strategy:
       fail-fast: false
       matrix:
         include:
           - {runner: macos-26-intel, artifact: mac-x64-macos-26-intel, dmg: Meshpool-Intel}
-          - {runner: macos-26, artifact: mac-arm64-macos-26-intel, dmg: Meshpool}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: "${{ matrix.artifact }}", path: out, run-id: "${{ env.MAC_RUN }}", github-token: "${{ github.token }}"}
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          for i in 1 2 3; do
+            rm -rf out; gh run download "$MAC_RUN" -R "$GITHUB_REPOSITORY" -n "${{ matrix.artifact }}" -D out && hdiutil verify -quiet "out/${{ matrix.dmg }}.dmg" && break
+          done
       - name: Install it the way a user gets it
         run: |
           MNT=$(hdiutil attach -nobrowse -readonly "out/${{ matrix.dmg }}.dmg" | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')

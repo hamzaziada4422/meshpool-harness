@@ -73,6 +73,10 @@ def _patched(folder: str) -> str:
         t = f.read_text(encoding="utf-8")
         t = re.sub(r'<xsd:import\s+namespace="http://www.w3.org/XML/1998/namespace"\s*/>',
                    '<xsd:import namespace="http://www.w3.org/XML/1998/namespace" schemaLocation="xml.xsd"/>', t)
+        # one published copy of wml.xsd points at ../mce/mc.xsd, which does not come with it: every Word check then
+        # stopped with "could not run". _resolve_mc takes mc:Ignorable out before the check, so nothing is lost
+        t = re.sub(r'<xsd:import\s+namespace="http://schemas.openxmlformats.org/markup-compatibility/2006"[^>]*/>|'
+                   r'<xsd:attribute\s+ref="mc:Ignorable"[^>]*/>', "", t)
         (out / f.name).write_text(t, encoding="utf-8")
     return str(out)
 

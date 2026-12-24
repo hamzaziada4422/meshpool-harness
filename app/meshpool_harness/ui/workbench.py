@@ -2,6 +2,7 @@
 browser, Git, a terminal, and usage totals. server.py exposes them as /api/... routes."""
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -18,8 +19,11 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import fsio
+from meshpool_harness import leftovers as LEFT
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.errors import why as _why
+from meshpool_harness.said import fields, say
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -142,17 +146,17 @@ def check_root(root: str) -> Path:
         raise ValueError("Choose a folder first.")
     p = Path(root).expanduser().resolve()
     from meshpool_harness import project_store as PS
-    if PS.is_scratch(str(p)):                      # a chat's own private folder
+    if PS.is_scratch(str(p)) or PS.of_knowledge(str(p)):       # a chat's own private folder, a project's own files
         return p
     if not any(p == r.resolve() for r in known_roots()):
-        raise ValueError("That folder is not one of your projects.")
+        raise ValueError(say("read.not_project", "That folder is not one of your projects."))
     return p
 
 
 def _inside(root: Path, rel: str) -> Path:
     p = (root / rel).resolve()
     if p != root and root not in p.parents:
-        raise ValueError("Path is outside the project.")
+        raise ValueError(say("read.off_project", "Path is outside the project."))
     return p
 
 
@@ -341,7 +345,7 @@ def list_dir(root: str, rel: str = "") -> dict:
     r = check_root(root)
     d = _inside(r, rel)
     if not d.is_dir():
-        raise ValueError("Not a folder.")
+        raise ValueError(say("read.no_folder", "That is not a folder."))
     rows = []
     try:
         for p in sorted(d.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
@@ -359,9 +363,9 @@ def list_dir(root: str, rel: str = "") -> dict:
 
 def _perm_hint(p: Path) -> str:
     if sys.platform == "darwin":
-        return (f"macOS did not let meshpool read {p}. Allow it when macOS asks, or turn on Full Disk Access for "
-                "meshpool in Settings, Permissions.")
-    return f"meshpool cannot read {p}: permission denied."
+        return say("read.mac_denied", f"macOS did not let meshpool read {p}. Allow it when macOS asks, or turn on Full Disk Access for "
+                   "meshpool in Settings, Permissions.", path=p)
+    return say("read.denied", f"meshpool cannot read {p}: permission denied.", path=p)
 
 
 # B4: decided by name first, so an empty or odd-looking .jpg is never opened as text with a Save button.
@@ -374,40 +378,40 @@ def read_file(root: str, rel: str) -> dict:
     r = check_root(root)
     p = _inside(r, rel)
     if not p.is_file():
-        raise ValueError("Not a file.")
+        raise ValueError(say("read.gone", "That file is gone."))
     size = p.stat().st_size
     from meshpool_harness import docread
     if docread.opens_as_text(p):
         if size > 60_000_000:
-            return {"path": rel, "binary": True, "size": size, "text": "", "note": "File is larger than 60 MB."}
+            return {"path": rel, "binary": True, "size": size, "text": ""} | fields("note", say("read.over_60mb", "File is larger than 60 MB."))
         try:
             text = docread.extract(p, max_chars=400_000)
             if isinstance(text, docread.Unread) and not text.startswith("Could not read "):
-                return {"path": rel, "binary": True, "readonly": True, "size": size, "text": "", "note": str(text)}
+                return {"path": rel, "binary": True, "readonly": True, "size": size, "text": ""} | fields("note", text)
             if text.startswith("Could not read "):         # docread reports a parser failure as text: "Could not read x: PackageNotFoundError ..."
                 raise ValueError(text)
         except Exception as e:  # noqa: BLE001 - B6: a damaged document is a plain sentence, not a parser traceback
             from meshpool_harness.ui.previews import friendly_error
             raise ValueError(friendly_error(p, e)) from None
-        return {"path": rel, "binary": False, "readonly": True, "size": size, "text": text,
-                "note": "Preview of the document's text"}
+        return {"path": rel, "binary": False, "readonly": True, "size": size, "text": text} | fields(
+            "note", say("read.doc_text", "Preview of the document's text"))
     if p.suffix.lower() in BINARY_EXT:
-        return {"path": rel, "binary": True, "readonly": True, "size": size, "text": "", "note": "This is not a text file."}
+        return {"path": rel, "binary": True, "readonly": True, "size": size, "text": ""} | fields("note", say("read.not_text", "This is not a text file."))
     if size > 2_000_000:
-        return {"path": rel, "binary": True, "size": size, "text": "", "note": "File is larger than 2 MB."}
+        return {"path": rel, "binary": True, "size": size, "text": ""} | fields("note", say("read.file_over_2mb", "File is larger than 2 MB."))
     try:
         data = p.read_bytes()
     except PermissionError:
         raise ValueError(_perm_hint(p))
     if docread.MORE.is_binary(data[:8000], p.name):
-        return {"path": rel, "binary": True, "readonly": True, "size": size, "text": "", "note": str(docread.MORE.cannot(p))}
+        return {"path": rel, "binary": True, "readonly": True, "size": size, "text": ""} | fields("note", docread.MORE.cannot(p))
     try:
         text = data.decode("utf-8")
         if "\0" in text[:8000]:                   # UTF-16 without its mark is valid UTF-8
             raise UnicodeDecodeError("utf-8", data[:1], 0, 1, "UTF-16")
     except UnicodeDecodeError:                   # editing would rewrite every non-UTF-8 byte: show it read-only
-        return {"path": rel, "binary": False, "readonly": True, "size": size, "text": docread.decode_text(data).replace("\0", ""),
-                "note": "Not UTF-8 text, so it is read-only here. Open it in your editor to change it."}
+        return {"path": rel, "binary": False, "readonly": True, "size": size, "text": docread.decode_text(data).replace("\0", "")} | fields(
+            "note", say("read.not_utf8_editor", "Not UTF-8 text, so it is read-only here. Open it in your editor to change it."))
     return {"path": rel, "binary": False, "size": size, "text": text}
 
 
@@ -423,7 +427,7 @@ def write_file(root: str, rel: str, text: str) -> dict:
             text = text.replace("\n", "\r\n")
     except OSError:
         pass
-    p.write_bytes(text.encode("utf-8"))
+    fsio.atomic_write_bytes(p, text.encode("utf-8"), keep_links=True)    # a full disk left the user's file cut or empty
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(root, str(p), "workbench")
@@ -464,20 +468,17 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", Path(name or "file").name).strip().rstrip(". ") or "file"
     if name.strip(".") == "":
         name = "file"
-    stem, dot, suf = name.rpartition(".")
-    if dot and stem and len(suf) <= 20 and len(name) > 200:    # keep the extension, cut the rest (255-byte limit)
-        name = stem[:200 - len(suf) - 1] + "." + suf
-    name = name[:200]
-    while len(name.encode("utf-8")) > 200:
-        name = name[:-1]
+    from meshpool_harness.fsio import cut_name
+    from meshpool_harness.winpath import usable_name
+    name = cut_name(usable_name(name))
     if len(data) > 150 * 1024 * 1024:
-        raise ValueError("Attachments can be up to 150 MB. Put bigger files in the project folder instead.")
+        raise ValueError(say("read.attach_size", "Attachments can be up to 150 MB. Put bigger files in the project folder instead."))
     if reuse:
         same = find_same(r, name, data)
         if same:
             return {"path": same, "reused": True}
     sub = ""                                     # at the folder's root, so an edit in place lands where the file is
-    base = r / sub if sub else r
+    base, made = r / sub if sub else r, None
     try:
         base.mkdir(exist_ok=True)
         p = base / name
@@ -486,11 +487,16 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
             p = base / f"{stem} ({i}){suf}"
             i += 1
         with open(p, "xb") as f:                 # x: never through a link or over a file made meanwhile
+            made = p
             f.write(data)
     except PermissionError:
-        raise ValueError(f"meshpool can't save files in {r}: it is read-only. Choose another folder or change its permissions.")
+        raise ValueError(say("read.attach_folder", f"meshpool can't save files in {r}: it is read-only. Choose another folder or change its "
+                             "permissions.", path=r))
     except OSError as e:
-        raise ValueError(f"Couldn't save {name}: {e.strerror or e}")
+        if made:                                 # half a file on a full disk: no use, and it holds the last space
+            with contextlib.suppress(OSError):
+                made.unlink()
+        raise ValueError(say("read.attach_failed", f"Couldn't save {name}: {e.strerror or e}", name=name, why=e.strerror or e))
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(str(r), str(p), "attach")
@@ -872,7 +878,8 @@ def _open_pr(r: Path, body: dict) -> dict:
         try:
             out = proctree.run([gh, "pr", "create", "--title", title, "--body", desc or title,
                                 *(["--draft"] if body.get("draft") else [])], cwd=str(r),
-                               capture_output=True, text=True, timeout=120, creationflags=NO_WINDOW)
+                               capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=120, creationflags=NO_WINDOW)
         except subprocess.TimeoutExpired:
             raise ValueError("GitHub's command line tool did not answer in 2 minutes. Try again.") from None
         if out.returncode != 0:
@@ -934,10 +941,16 @@ def term_run(root: str, command: str, shell: str = "", owner: str = "") -> dict:
     argv = _shell_cmd(command, shell)
     if argv[0] == os.environ.get("MH_BASH"):    # Git Bash on Windows (config.msys_lang)
         C.msys_lang(env)
-    p = subprocess.Popen(argv, cwd=str(r), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         stdin=subprocess.DEVNULL, env=env, creationflags=NO_WINDOW,
-                         **({} if os.name == "nt" else {"start_new_session": True}))
+    try:
+        p = subprocess.Popen(argv, cwd=str(r), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, env=env, creationflags=NO_WINDOW,
+                             **({} if os.name == "nt" else {"start_new_session": True}))
+    except BaseException:
+        with _TERMS_LOCK:                        # never started: listed as running, it kept its chat open for good
+            TERMS.pop(tid, None)
+        raise
     t["p"] = p
+    LEFT.note(p.pid)
 
     def pump():
         for line in iter(p.stdout.readline, b""):
@@ -946,7 +959,9 @@ def term_run(root: str, command: str, shell: str = "", owner: str = "") -> dict:
                 if len(t["out"]) > 5000:             # keep the last lines; "base" keeps every line's number stable
                     del t["out"][:1000]
                     t["base"] += 1000
+        p.stdout.close()                         # the last 20 finished commands are kept: not their pipes
         rc = p.wait()
+        LEFT.done(p.pid)
         with t["lock"]:
             t["rc"] = rc
     threading.Thread(target=pump, daemon=True).start()

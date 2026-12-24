@@ -20,7 +20,7 @@ def test_session_take_back_from_the_queue():
     from meshpool_harness.ui import agent_api as A
     s = A.Session.__new__(A.Session)
     import threading
-    s.lock, s.queue, events = threading.Lock(), [("first", None), ("second", None)], []
+    s.lock, s.queue, events = threading.RLock(), [("first", None), ("second", None)], []
     s.emit = events.append
     s.agent = object()
     assert s.take_back() == {"text": "second"} and events[-1] == {"type": "queued", "text": "first", "n": 1}

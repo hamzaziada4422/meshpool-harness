@@ -87,6 +87,7 @@ def agent_name(hid: str) -> str:
 # ---------- reading what Meshpool keeps ---------------------------------------------------------------------------------
 def _chats(cutoff: float) -> list[dict]:
     """Saved chats updated since `cutoff`, incognito ones left out."""
+    from meshpool_harness.ui import message_files as MF
     A = _A()
     out = []
     try:
@@ -113,7 +114,7 @@ def _chats(cutoff: float) -> list[dict]:
             if m.get("role") == "user" and isinstance(c, str):
                 t = c.split("\n\n​")[0].strip()
                 if t:
-                    users.append(t)
+                    users.append(MF.words(t) or t)     # not the note naming the files that came with it
             for tc in m.get("tool_calls") or []:
                 n = (tc.get("function") or {}).get("name")
                 if n:
@@ -133,7 +134,7 @@ def _chats(cutoff: float) -> list[dict]:
 def _outcomes(cutoff: float, allowed: set, until: float) -> list[dict]:
     try:
         from meshpool_harness.hrouter import outcomes as OUT
-        lines = OUT.path().read_text(encoding="utf-8").splitlines()
+        lines = OUT.path().read_text(encoding="utf-8", errors="replace").splitlines()
     except (OSError, ImportError):
         return []
     rows = []
