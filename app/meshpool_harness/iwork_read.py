@@ -18,6 +18,8 @@ from datetime import datetime, timedelta
 from decimal import Context, Decimal
 from pathlib import Path
 
+from meshpool_harness.said import join, say
+
 EXT = {".pages", ".key", ".numbers"}
 LIMIT = 80_000_000               # bytes unpacked from one document, all parts together
 ROWS = 300                       # rows shown of one table
@@ -60,7 +62,7 @@ class _Package:
     def take(self, n: int) -> None:
         self.left -= n
         if self.left < 0:
-            raise NotReadable("it unpacks to far more than a document holds")
+            raise NotReadable(say("read.why.big", "it unpacks to far more than a document holds"))
 
     def close(self) -> None:
         for z in self._zips:
@@ -74,19 +76,38 @@ def _clean(s: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", s).strip()
 
 
-def _table(rows: dict[int, dict[int, str]], title: str) -> str:
+def _heading(name: str) -> str:
+    return "### " + (say("read.table", f"Table: {name}", name=name) if name else say("read.table_unnamed", "Table: Table")) + "\n"
+
+
+def _sheet(name: str) -> str:
+    return "## " + say("read.sheet", f"Sheet: {name}", name=name)
+
+
+def _slide(n: int, body: list[str], notes: list[str], hidden: bool = False) -> str:
+    head = say("read.slide_hidden", f"Slide {n} [skipped in the slide show]", n=n) if hidden else say("read.slide", f"Slide {n}", n=n)
+    return "## " + head + "\n" + join("\n", body + [say("read.notes", "[notes]") + f" {x}" for x in notes])
+
+
+def _table(rows: dict[int, dict[int, str]], title: str, part: tuple = (None, False)) -> str:
     """{row: {column: text}} as a Markdown table under its name. Empty rows and columns around the values are left
-    out; an empty row between them stays, so the rows keep their order and distance."""
+    out; an empty row between them stays, so the rows keep their order and distance. part: the rows asked for of a long
+    table, and whether a person reads this (docread_more.read)."""
     from meshpool_harness.docread import _md_table
+    from meshpool_harness.docread_more import _window, part_line
     rows = {r: c for r, c in rows.items() if any(c.values())}
     if not rows:
         return ""
     lo, hi = min(rows), max(rows)
     cols = [c for r in rows.values() for c, v in r.items() if v]
     a, b = min(cols), max(cols)
-    shown = range(lo, min(hi + 1, lo + ROWS))
-    out = f"### Table: {title or 'Table'}\n" + _md_table([[rows.get(r, {}).get(c, "") for c in range(a, b + 1)] for r in shown])
-    return out + (f"\n[first {ROWS} of {hi - lo + 1} rows]" if hi - lo >= ROWS else "")
+    n = hi - lo + 1
+    first, many = _window(part[0], ROWS) if n > ROWS else (1, ROWS)         # a table that is shown whole is never cut
+    shown = range(lo + first - 1, min(hi + 1, lo + first - 1 + many))
+    if first > 1 and shown:                                                 # its headings stay above the later rows
+        shown = [lo, *shown]
+    out = _heading(title) + part_line(first, max(0, min(many, n - first + 1)), n, ROWS, part[1])
+    return out + (_md_table([[rows.get(r, {}).get(c, "") for c in range(a, b + 1)] for r in shown]) if shown else "")
 
 
 def _date(seconds: float) -> str:
@@ -155,7 +176,7 @@ def _cell09(c, ids: dict) -> str:
     return _paras(c)
 
 
-def _table09(m, ids: dict) -> str:
+def _table09(m, ids: dict, part: tuple) -> str:
     """One table. Cells come row by row; ct is the step to a cell's column from the one before it (a signed byte, 1
     when absent), and each grid row says how many cells it holds."""
     grid, data = m.find(_SF + "grid"), next(m.iter(_SF + "datasource"), None)
@@ -179,18 +200,18 @@ def _table09(m, ids: dict) -> str:
             step = step - 256 if step > 127 else step
             r, col = (r + 1, max(0, col + step)) if step <= 0 or r < 0 else (r, col + step)
         rows.setdefault(r, {})[col] = _cell09(c, ids).replace("\n", " ")
-    return _table(rows, m.get(_SF + "name") or "")
+    return _table(rows, m.get(_SF + "name") or "", part)
 
 
-def _read09(data: bytes) -> list[str]:
+def _read09(data: bytes, part: tuple) -> list[str]:
     from lxml import etree
     root = etree.fromstring(data, etree.XMLParser(resolve_entities=False, no_network=True, recover=True))
     if root is None:
-        raise NotReadable("its text could not be found")
+        raise NotReadable(say("read.why.no_words", "its text could not be found"))
     ids = {e.get(_SFA + "ID"): e for e in root.iter(_SF + "t") if e.get(_SFA + "ID")}
 
     def tables(e) -> list[str]:
-        return [t for t in (_table09(m, ids) for m in e.iter(_SF + "tabular-model")) if t]
+        return [t for t in (_table09(m, ids, part) for m in e.iter(_SF + "tabular-model")) if t]
     slides = [s for li in root.iter() if _tag(li) == "slide-list" for s in li if _tag(s) == "slide"]
     out = []
     if slides:
@@ -198,8 +219,7 @@ def _read09(data: bytes) -> list[str]:
             body, notes = [], []
             for st in s.iter(_SF + "text-storage"):
                 (notes if st.get(_SF + "kind") == "note" else body).append(_paras(st))
-            out.append(f"## Slide {i}\n" + "\n".join([b for b in body if b] + tables(s)
-                                                       + [f"[notes] {n}" for n in notes if n]))
+            out.append(_slide(i, [b for b in body if b] + tables(s), [n for n in notes if n]))
         return out
     sheets = [w for w in root.iter() if _tag(w) == "workspace" and any(k.endswith("workspace-name") for k in w.attrib)]
     if sheets:
@@ -207,7 +227,7 @@ def _read09(data: bytes) -> list[str]:
             name = next(v for k, v in w.attrib.items() if k.endswith("workspace-name"))
             used = {id(x) for m in w.iter(_SF + "tabular-model") for x in m.iter(_SF + "text-storage")}
             text = [_paras(st) for st in w.iter(_SF + "text-storage") if id(st) not in used]
-            out.append("\n\n".join([f"## Sheet: {name}"] + tables(w) + [t for t in text if t]))
+            out.append(join("\n\n", [_sheet(name)] + tables(w) + [t for t in text if t]))
         return out
     skip = {"section-prototypes", "stylesheet", "master-slides", "theme-list"}      # the template's sample text
     stores = [st for st in root.iter(_SF + "text-storage") if not any(_tag(a) in skip for a in st.iterancestors())]
@@ -217,7 +237,10 @@ def _read09(data: bytes) -> list[str]:
         t = _paras(st)
         if t and t not in seen:                                 # the same header is stored for each kind of page
             seen.add(t)
-            out.append(f"[{st.getparent().tag.rsplit('}', 1)[-1]}] {t}" if st.get(_SF + "kind") == "header" else t)
+            if st.get(_SF + "kind") == "header":                 # on the top or at the foot of every page
+                where = _tag(st.getparent())
+                t = (say("read." + where, f"[{where}]") if where in ("header", "footer") else f"[{where}]") + f" {t}"
+            out.append(t)
     if not stores:
         out.append(_paras(root))
     return out + tables(root)
@@ -409,7 +432,7 @@ def _entries(doc: _Iwa, ref) -> list[dict]:
     return [_fields(r) for r in rows]
 
 
-def _table13(doc: _Iwa, ref: int, used: set) -> str:
+def _table13(doc: _Iwa, ref: int, used: set, part: tuple) -> str:
     m = doc.get(ref, _MODEL)
     data = _fields((m.get(4) or [b""])[0])
     strings = {(e.get(1) or [0])[0]: _clean(_text((e.get(3) or [b""])[0])) for r in data.get(4) or [] for e in _entries(doc, r)}
@@ -440,17 +463,17 @@ def _table13(doc: _Iwa, ref: int, used: set) -> str:
     name = _clean(_text((m.get(8) or [b""])[0]))
     if old and not rows:                                       # saved before 2017: the numbers are stored another way
         words = [s for _, s in sorted(strings.items()) if s]
-        return (f"### Table: {name or 'Table'}\n[meshpool reads only the words of this table, because an older version of "
-                "the app saved it. Export the file as Excel or PDF to read its numbers.]\n" + "\n".join(f"- {w}" for w in words))
-    return _table(rows, name)
+        return (_heading(name) + say("read.table_words", "[meshpool reads only the words of this table, because an older version of the app "
+                                     "saved it. Export the file as Excel or PDF to read its numbers.]") + "\n" + "\n".join(f"- {w}" for w in words))
+    return _table(rows, name, part)
 
 
-def _read13(pkg: _Package) -> list[str]:
+def _read13(pkg: _Package, part: tuple) -> list[str]:
     doc = _Iwa(pkg)
     used: set = set()
 
     def tables(refs) -> list[str]:
-        return [t for t in (_table13(doc, r, used) for r in refs) if t]
+        return [t for t in (_table13(doc, r, used, part) for r in refs) if t]
 
     def words(refs) -> list[str]:
         return [t for t in (doc.storage(r) for r in refs if r not in used) if t]
@@ -489,10 +512,9 @@ def _read13(pkg: _Package) -> list[str]:
             notes = [_ref((doc.get(n).get(1) or [b""])[0]) for n in doc.all(_NOTE, file=file)]
             slide = doc.get((f.get(2) or [b""])[0])
             tabs = tables(placed((slide.get(7) or []) + (slide.get(42) or [])))
-            hidden = " [skipped in the slide show]" if (f.get(4) or [0])[0] else ""
             title = doc.points_at((slide.get(5) or [b""])[0])            # its title comes first
             body = words(sorted((r for r in doc.all(*_STORE, file=file) if r not in notes), key=lambda r: r not in title))
-            out.append(f"## Slide {i}{hidden}\n" + "\n".join(body + tabs + [f"[notes] {n}" for n in words(notes)]))
+            out.append(_slide(i, body + tabs, words(notes), bool((f.get(4) or [0])[0])))
         rest = tables(m for m in doc.all(_MODEL) if m not in used)
         if rest or any("\n" in s.strip() for s in out):
             return out + rest
@@ -501,11 +523,11 @@ def _read13(pkg: _Package) -> list[str]:
         f = doc.get(s, _SECOND) or doc.get(s, 3)
         if not f.get(1) or not isinstance(f[1][0], bytes):
             continue
-        out.append("\n\n".join([f"## Sheet: {_clean(_text(f[1][0]))}"] + tables(placed(f.get(2) or []))))
+        out.append(join("\n\n", [_sheet(_clean(_text(f[1][0])))] + tables(placed(f.get(2) or []))))
     rest = tables(m for m in doc.all(_MODEL) if m not in used)
     stores = sorted(doc.all(*_STORE), key=lambda n: doc.get(n).get(1) != [0])       # kind 0: the pages' own text
     text = [t for t in dict.fromkeys(words(stores)) if t != "Caption"]        # the hint in a caption nobody wrote
-    return out + text + rest if not out else out + (["## Other text\n" + "\n".join(text)] if text else []) + rest
+    return out + text + rest if not out else out + (["## " + say("read.other_text", "Other text") + "\n" + "\n".join(text)] if text else []) + rest
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -522,13 +544,13 @@ def is_iwork(p: Path) -> bool:
         return False
 
 
-def read(p: Path) -> str:
+def read(p: Path, pages: str | None = None, person: bool = False) -> str:
     pkg = None
     try:
         pkg = _Package(p)
         names = pkg.names()
         if any(n.rsplit("/", 1)[-1] in (".iwpv2", ".iwph") for n in names):
-            raise NotReadable("it is protected with a password")
+            raise NotReadable(say("read.why.password", "it is protected with a password"))
         xml = next((n for n in names if re.fullmatch(r"index\.(xml|apxl)(\.gz)?", n)), None)
         if xml:
             data = pkg.read(xml)
@@ -537,19 +559,19 @@ def read(p: Path) -> str:
                 d = zlib.decompressobj(31)
                 data = d.decompress(data, LIMIT)
                 if d.unconsumed_tail:
-                    raise NotReadable("it unpacks to far more than a document holds")
-            parts = _read09(data)
+                    raise NotReadable(say("read.why.big", "it unpacks to far more than a document holds"))
+            parts = _read09(data, (pages, person))
         else:
-            parts = _read13(pkg)
+            parts = _read13(pkg, (pages, person))
     except NotReadable:
         raise
     except (OSError, ValueError, IndexError, KeyError, ArithmeticError, struct.error, RuntimeError, RecursionError,
             NotImplementedError, zipfile.BadZipFile) as e:
-        raise NotReadable("it is damaged or was saved in a way meshpool does not know") from e
+        raise NotReadable(say("read.why.damaged", "it is damaged or was saved in a way meshpool does not know")) from e
     finally:
         if pkg is not None:
             pkg.close()
-    text = "\n\n".join(x.strip() for x in parts if x.strip())
+    text = join("\n\n", [x.strip() for x in parts if x.strip()])
     if not re.sub(r"(?m)^#.*$", "", text).strip():
-        raise NotReadable("no text was found in it")
+        raise NotReadable(say("read.why.no_text", "no text was found in it"))
     return text

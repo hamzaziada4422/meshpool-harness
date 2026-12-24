@@ -52,6 +52,9 @@ SCHEMA = T._fn(
      "size": {"type": "string", "description": "Optional: 1024x1024 (square), 1536x1024 (wide) or 1024x1536 (tall)"},
      "background": {"type": "string", "description": "Optional: transparent, for a clear background"},
      "name": {"type": "string", "description": "Optional: a short file name, without the ending"}}, ["prompt"])
+# Offered until a message is about a picture: enough to know the tool is there, at a fifth of the size on every call.
+SHORT = {"type": "function", "function": {"name": NAME, "description": "Draw a picture.",
+                                          "parameters": {"type": "object", "properties": {"prompt": T.S}}}}
 
 
 # ------------------------------------------------------------------------------------------------ is it asked for
@@ -356,8 +359,11 @@ def prepare(agent, args: dict) -> dict:
     base, key = TR._endpoint()
     if not base:
         raise ToolError(NO_MODEL)
-    found = models(agent._wait(TR.endpoint_models, base, key), edit=bool(src)) or \
-        models(agent._wait(TR.endpoint_models, base, key, True), edit=bool(src))      # a new key or plan since the last look
+    try:
+        found = models(agent._wait(TR.endpoint_models, base, key), edit=bool(src)) or \
+            models(agent._wait(TR.endpoint_models, base, key, True), edit=bool(src))  # a new key or plan since the last look
+    except TR.NoList as e:                   # nobody knows what the account has: not the same as having no image model
+        raise ToolError(f"No picture was made: {e}. Tell the user that in one sentence.") from e
     if not found:
         raise ToolError(NO_MODEL)
     bg = str(args.get("background") or "").strip().lower()

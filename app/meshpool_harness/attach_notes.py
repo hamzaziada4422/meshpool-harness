@@ -44,11 +44,13 @@ def kind(name: str, data: bytes = b"") -> str:
         return "audio"
     if ext in VIDEO_EXT:
         return "video"
+    from meshpool_harness.docread_more import IWORK, is_binary
+    if ext in IWORK and data and not is_binary(data[:8192], name):
+        return "text"                                  # an answer key named .key is no Keynote file
     if ext in DOC_EXT:
         return "document"
     if ext in TEXT_EXT:
         return "text"
-    from meshpool_harness.docread_more import is_binary
     return "text" if data and not is_binary(data[:8192], name) else "binary"
 
 

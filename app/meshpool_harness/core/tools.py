@@ -19,6 +19,7 @@ from pathlib import Path
 from meshpool_harness import fsio
 from meshpool_harness import leftovers as _leftovers
 from meshpool_harness import proctree as _proctree
+from meshpool_harness.core import doc_hints
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -546,7 +547,9 @@ def shell_script(argv) -> str:
     import shlex
     if isinstance(argv, str):
         return argv
-    argv = [str(a) for a in argv or []]
+    if not isinstance(argv, (list, tuple)):             # a number, true, an object: no script; validate() tells the model
+        return ""
+    argv = [str(a) for a in argv]
     if len(argv) >= 3 and os.path.basename(argv[0]) in ("bash", "sh", "zsh") and argv[1] in ("-c", "-lc"):
         return argv[2]
     if not argv:
@@ -1249,6 +1252,12 @@ def _encode_as(text: str, enc: str, bom: bytes, name: str, before: str | None = 
     before = before or ""
     if TG.to_utf8(enc, before, text, name, part=keep):
         return text.encode("utf-8", "surrogateescape")
+    other = TG.renamed(enc, before, text, name)           # it names another old encoding now: saved in that one
+    if other and TG.reads_right(enc, before):
+        try:
+            return _fit(text, (other, b""), name).encode(other)
+        except UnicodeEncodeError:                         # a script with a letter it has no sign for: _saved_as says so
+            pass
     try:
         return bom + _fit(text, (enc, bom), name).encode(enc)
     except UnicodeEncodeError:
@@ -1259,14 +1268,32 @@ def _encode_as(text: str, enc: str, bom: bytes, name: str, before: str | None = 
 
 
 def _saved_as(p: Path, text: str, bom, before: str = "", whole: bool = False) -> str:
+    """What the model must know after writing over a file in an old encoding: what the text lost, and how it is saved."""
+    from meshpool_harness import text_guess as TG
+    lost = TG.lost(before, text, p.name) if whole and isinstance(bom, tuple) else ""
+    return lost + _encoding_now(p, text, bom, before, whole)
+
+
+def _encoding_now(p: Path, text: str, bom, before: str, whole: bool) -> str:
     """What the model must know when a file in an old encoding could not keep it, holds two now, or kept it where UTF-8
     may be meant. text: what was written (whole: all of the file); before: what was there; bom: the file's encoding
     then, as read_src gave it."""
     if not isinstance(bom, tuple):
         return ""
     from meshpool_harness import text_guess as TG
-    old = {"cp1252": "Windows-1252", "cp1256": "Windows-1256"}.get(bom[0], bom[0].upper().replace("ISO8859", "ISO-8859"))
-    raw = p.read_bytes()
+    old, raw = TG.called(bom[0]), p.read_bytes()
+    other = TG.renamed(bom[0], before, text, p.name)
+    if other and not raw.isascii():
+        new = TG.called(other)
+        if not TG.reads_right(bom[0], before):
+            return (f"\n{p.name} is read as {new} from now on, the encoding it names now, and no other byte was changed. Read it "
+                    "again to see that its words are right.")
+        try:
+            _fit(text, (other, b""), p.name).encode(other)
+            return f"\n{p.name} was in {old} and is saved as {new}, the encoding it names now."
+        except UnicodeEncodeError:
+            return (f"\nWarning: {p.name} names {new} now, which has no sign for some of its characters, so it is still in {old}. "
+                    "Name UTF-8 instead.")
     try:
         utf8 = "\0" not in raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -1648,15 +1675,15 @@ class Workspace:
         if p.is_dir() and not docread.is_document(p):       # a Pages or Keynote document can be a folder
             raise ToolError(f"{path} is a directory; use glob")
         if docread.is_image(p):
-            return self._cap(docread.extract(p), "read")
+            return self._cap(docread.MORE.for_model(docread.extract(p)), "read")
         if docread.opens_as_text(p):
             pages = f"{start or 1}-{end or ''}" if (start or end) else None
-            return self._cap(docread.extract(p, pages=pages), "read")
+            return self._cap(docread.MORE.for_model(docread.extract(p, pages=pages)), "read")
         with p.open("rb") as _f:
             head = _f.read(8192)
-        if docread.MORE.is_binary(head, p.name) and (b"\0" in head or head.startswith(docread.MORE.MAGIC)):
+        if docread.MORE.is_binary(head, p.name):
             raise ToolError(f"{path} is a binary file ({p.stat().st_size:,} bytes); read_file shows text only. "
-                            f"{docread.MORE.cannot(p)} If a tool here is made for its format, use that instead.")
+                            f"{docread.MORE.for_model(docread.MORE.cannot(p))} If a tool here is made for its format, use that instead.")
         text = read_src(p)[0]
         self.seen[str(p)] = self._hash(text)
         self.original.setdefault(str(p), self.seen[str(p)])
@@ -1768,9 +1795,12 @@ class Workspace:
                 raw = f.read_bytes()
             except OSError:
                 continue
-            if b"\0" in raw[:8192]:                               # a binary file: never matched as text
+            if b"\0" in raw[:8192] and not raw.startswith((b"\xff\xfe", b"\xfe\xff")):      # a binary file: never matched as text
                 continue
-            text = raw.decode("utf-8", errors="ignore")
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:                            # an old encoding: its accents are matched as read_file shows them
+                text = clean(_src_text(raw)[0])
             lines = text_lines(text)
             hits: list[int] = []                                   # 1-based line numbers that start a match
             need = head - len(out) + 1                             # enough to know the list is full; no more
@@ -1817,7 +1847,7 @@ class Workspace:
                 break
         if truncated:
             out.append("... more results truncated; narrow the pattern or raise head_limit")
-        return self._cap("\n".join(out) or "no matches", "grep")
+        return self._cap("\n".join(out) or doc_hints.of_search(base, path) or "no matches", "grep")
 
     def glob(self, pattern, inside_only=False):
         """inside_only: leave out what resolves outside the project (through a symlinked folder or file)."""
@@ -2174,7 +2204,10 @@ class Workspace:
             unread = key not in self.seen
             if not unread and self.seen[key] != self._hash(text):
                 raise ToolError(f"{pth} changed since you last read it (stale edit). Read it again, then edit.")
-            after, notes = self._plan_many(text, items, pth, unread)
+            try:
+                after, notes = self._plan_many(text, items, pth, unread)
+            except ToolError as e:
+                raise ToolError(doc_hints.of_edit(p, pth) or str(e)) from None
             after = _fit(after, fmt[1], pth)
             if p is not None:
                 bad = self._syntax_error(p, after) if not self._syntax_error(p, text) else None
@@ -2190,12 +2223,13 @@ class Workspace:
                 if p is None:
                     self._cwrite(pth, after)
                 else:
+                    kept = doc_hints.keep_original(p, self.run_dir)
                     data = write_src(p, after, *fmt, keep=True)
                     now = p.read_bytes()
                     if now != data:                       # OSS-14: success only if the file changed
                         raise OSError(f"{pth} does not hold the new text after writing (another program changed it?)")
                     read_as[key] = self._hash(_src_text(now)[0])         # a letter its encoding lacks reads another way
-                    saved[pth] = _saved_as(p, after, fmt[1], before)
+                    saved[pth] = _saved_as(p, after, fmt[1], before) + kept
         except Exception as e:  # noqa: BLE001
             for pth, p, before, fmt in done:
                 try:
@@ -2289,6 +2323,7 @@ class Workspace:
             raw = p.read_bytes() if same else b""
             if str(p) not in self.original:
                 self.original[str(p)] = self._hash(text)
+        kept = doc_hints.keep_original(p, self.run_dir)
         p.parent.mkdir(parents=True, exist_ok=True)
         if append and p.exists():
             write_src(p, content, *fmt, append=True)
@@ -2304,7 +2339,7 @@ class Workspace:
                 self.turn_files.add(str(p))
         bad = self._syntax_error(p, after) if p.is_file() else None
         return f"wrote {path} ({len(content)} chars{', appended' if append else ''})" + (
-            f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "") + (_saved_as(p, content, fmt[1], text, whole=not append) if p.is_file() else "")
+            f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "") + (_saved_as(p, content, fmt[1], text, whole=not append) if p.is_file() else "") + kept
 
     should_stop = None          # set by the agent: a callable that says the user pressed Stop
     on_output = None            # set by the agent: on_output(call id, text) while a command runs (live output)
@@ -2573,6 +2608,8 @@ class Workspace:
                 f"\n[timed out after {timeout_s}s]" + (f"\n{e.hang_note}" if getattr(e, "hang_note", "") else "")
         if not record:
             return self._cap(out or "no matches", kind), code
+        if not self.container:
+            out += doc_hints.of_command(command, code, out, cwd or self.root, self.root)
         self._log_command(command, code, kind, self.edits, time.time() - t0, out, cwd)
         if raw:                                  # probe/trace post-process the full text themselves
             return f"[exit {code}]\n{out}", code
@@ -3169,6 +3206,7 @@ class Workspace:
                 return _encode_as(text, *encs[key], key, changed.get(key, files[key][1]), key in changed or text == files[key][1])
             return (("\ufeff" if key in boms else "") + text).encode("utf-8", "surrogateescape")
 
+        kept = [doc_hints.keep_original(files[k][0], self.run_dir) for k in order if files[k][2] not in (None, files[k][1])]
         done: list = []                               # write, restoring everything if one write fails
         try:
             for key in order:
@@ -3221,7 +3259,7 @@ class Workspace:
         lines = ["Success. Updated the following files:"]
         lines += [f"A {x}" for x in added] + [f"M {x}" for x in modified] + [f"D {x}" for x in deleted]
         said = [_saved_as(files[k][0], files[k][2], encs[k], changed.get(k, ""), whole=k not in changed) for k in done if k in encs and files[k][0] and files[k][2] is not None]
-        return "\n".join(lines) + "".join(said) + self._recheck(added + modified)
+        return "\n".join(lines) + "".join(said) + "".join(kept) + self._recheck(added + modified)
 
     # -- re-check on edit: after a successful patch to project code, the model's most recent check command is run again
     # and its result rides on the patch result. The edit-then-run-the-same-check loop is the largest remaining gap to

@@ -252,11 +252,11 @@ def test_another_drive_or_a_network_share_is_outside_the_folder():
 
 def test_a_line_that_cannot_be_read_asks_and_a_very_long_one_is_quick(monkeypatch):
     import time
-    t = time.monotonic()
+    t = time.process_time()                             # its own work, however busy the computer is
     for s in ("subprocess.run([" * 8000, "cat <<A " * 25000, "cat <<A\n" * 25000, "powershell -c '" + '@"\n' * 60000, "$(" * 90000,
               "powershell -c '" + "$a.Delete()\n" * 15000 + "'", "powershell -c '" + "::SetEnvironmentVariable(\"a\" " * 7000 + "'", "setup-" * 30000, "`a" * 20000, "cat > a.py <<'EOF'\n" + "x = f('a')\n" * 20000 + "EOF\npython a.py"):
         WC.forms(s)
-    assert time.monotonic() - t < 5
+    assert time.process_time() - t < 5
     monkeypatch.setattr(WC, "_Lexer", lambda *a: 1 / 0)
     assert WC.forms("never seen before 71") == ("rm -r $UNNAMED",)
 

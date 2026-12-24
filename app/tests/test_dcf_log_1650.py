@@ -83,7 +83,7 @@ ASK = "Build a DCF on Acme Foods with the reports in this folder"
 def test_a_typed_resume_carries_the_dcf_request_on(typed):
     from meshpool_harness.ui.agent_api import Session
     s = Session.__new__(Session)
-    s.lock = threading.Lock()
+    s.lock = threading.RLock()
     s.events = [{"type": "user", "text": ASK}, {"type": "assistant", "text": ""}, {"type": "user", "text": typed}]
     assert s._ask_behind(typed) == ASK
 
@@ -91,7 +91,7 @@ def test_a_typed_resume_carries_the_dcf_request_on(typed):
 def test_a_new_request_is_not_a_resume():
     from meshpool_harness.ui.agent_api import Session
     s = Session.__new__(Session)
-    s.lock = threading.Lock()
+    s.lock = threading.RLock()
     s.events = [{"type": "user", "text": ASK}]
     for t in ("continue the deck with a slide on margins", "resume writing the memo on Q3 results"):
         assert s._ask_behind(t) == t
@@ -143,7 +143,7 @@ def test_a_dcf_turn_that_ended_in_silence_gets_the_safety_net(tmp_path, monkeypa
     seen = {}
     monkeypatch.setattr(NET, "needed", lambda folder, asked, took: seen.setdefault("took", took) and False)
     s = Session.__new__(Session)
-    s.lock = threading.Lock()
+    s.lock = threading.RLock()
     s.agent, s._stop_req, s.cp, s.workdir, s.t_turn = object(), False, None, str(tmp_path), time.time() - 10
     s.events = [{"type": "user", "text": ASK}, {"type": "assistant", "text": ""}]
     s._dcf_net(0)
@@ -260,7 +260,7 @@ def test_limits_in_column_c_are_not_a_flag_but_a_last_true_false_is(tmp_path):
 def _sess(events):
     from meshpool_harness.ui.agent_api import Session
     s = Session.__new__(Session)
-    s.lock = threading.Lock()
+    s.lock = threading.RLock()
     s.events = events
     return s
 

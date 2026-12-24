@@ -36,8 +36,10 @@ from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import after_build as AB
 from meshpool_harness.agent import ask as ASK
+from meshpool_harness.agent import outside as OUT
 from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
+from meshpool_harness.core import nocure as NC
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.core import permrules as PR
 from meshpool_harness.core import wincmd as WC
@@ -676,6 +678,7 @@ class _TrackHTTPS(_Track, urllib.request.HTTPSHandler):
     pass
 
 
+_GIVEN = object()                  # this call's place in the queue is given back already (Agent._post_slotted)
 _ABORT: contextvars.ContextVar = contextvars.ContextVar("meshpool_abort", default=None)   # see _post_slotted
 
 
@@ -3710,6 +3713,10 @@ def _cache_hints_ok(base: str) -> bool:
         return False
 
 
+# Finish reasons that mean the provider declined: the same request again gets the same answer, and costs again.
+_DECLINED = {"content_filter", "refusal", "safety", "prohibited_content", "blocked", "blocklist", "sensitive", "recitation", "spii"}
+
+
 def _bad_reply(resp) -> str:
     """Why a successful HTTP reply is not a model reply (an error body, no choices, a null message, a content filter
     with nothing in it), or "" when it is one."""
@@ -4227,6 +4234,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self.trace: list = []                  # every tool call: name, seconds, ok, argument summary (benchmarks)
         self._trace_lock = threading.Lock()
         self._open_calls: dict = {}                    # tool_start sent, tool_end not yet: id -> name
+        self._begun: dict = {}                         # allowed and running, no result yet: id -> (name, args, mcp)
         self.route = None                      # hrouter.Route: the specialised harness this chat runs as
         self.effort = ""                       # this chat's reasoning effort (/effort, --effort); "" = the setting
         self._effort_noted = ""
@@ -4578,6 +4586,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def tool_schemas(self) -> list:
         out = self._tool_schemas()
+        if not self.picture_on:              # every call carries the list: the picture tool in short until it is needed
+            out = [MI.SHORT if x["function"]["name"] == MI.NAME else x for x in out]
         if not self.plan and not self._codex() and not getattr(self, "_is_grader", False) and not getattr(self, "_delegate_depth", 0) \
                 and not any(x["function"]["name"] == "report_blocker" for x in out) \
                 and os.environ.get("MH_REPORT_BLOCKER", "1") != "0" and "report_blocker" in T.SCHEMAS \
@@ -5776,7 +5786,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.emit({"type": "stream_reset"})
                             streamed = False
                 cut_off = self._finish == "length"     # the reply hit the output limit (max_tokens)
-                refused = msg.get("refusal") or (self._finish in ("content_filter", "refusal") and not msg.get("tool_calls"))
+                refused = msg.get("refusal") or (str(self._finish or "").lower() in _DECLINED and not msg.get("tool_calls"))
                 if (refused and not tools_off and g.get("refusal_retry", 0) < 2
                         and any(m_.get("role") == "tool" for m_ in self.messages[self._last_user_index():])):
                     # 0.0.32 live run: DeepSeek's filter stopped one reply mid-way through "a DCF and an investment
@@ -5869,6 +5879,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     self.messages.append({"role": "user", "content": (
                         "[meshpool] Your last reply was empty. Carry on with the task from where you were: call the next tool, "
                         "or say in a sentence what is done and what is not.")})
+                    continue
+                if (not calls and not content.strip() and not said and self._finish in (None, "stop") and not tools_off and not g.get("empty_first")
+                        and self.messages[-1].get("role") == "user" and self._last_user_index() == len(self.messages) - 1):
+                    g["empty_first"] = True             # the first reply of a turn: the same request once more, before the person has to
                     continue
                 if not calls and not content.strip() and not said:
                     # nothing said and nothing asked for: not a reply to keep in the history
@@ -6531,6 +6545,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except (Interrupted, KeyboardInterrupt):
             n0 = len(self.messages)
             self._repair()
+            self._begun.clear()
             self._mark_stopped(n0)
             for cid, nm in list(self._open_calls.items()):       # no card stays "running" after a Stop
                 self._open_calls.pop(cid, None)
@@ -6548,10 +6563,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception as e:
             self._repair("Not run: the turn ended on an error before this call ran. Run it again if still needed.")
             self.unfinished = True                   # the next message picks the task up where it stopped
-            msg = raw = str(e)
+            msg = raw = str(e.args[0]) if isinstance(e, NC.Silent) else str(e)
             down_err = False
             quota = False
-            if "endpoint could not take this request" in msg:
+            no_cure = NC.sentence(e, **self._error_where())
+            if no_cure:                              # reached, and waiting cannot help: the reason, once (core/nocure.py)
+                msg = no_cure
+            elif "endpoint could not take this request" in msg:
                 head = msg.split(" (HTTP", 1)[0]         # already says what to do; keep only the status
                 code = re.search(r"HTTP \d+", msg)
                 msg = raw = head + (f" ({code.group(0)})" if code else "")
@@ -6582,6 +6600,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 _h = "the model service" if (not _h or re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|localhost(?::\d+)?|\[.*\](?::\d+)?|.*:\d+", _h)) else _h
                 msg = (f"Can't reach {_h}. It did not answer for {waited} min, so meshpool stopped waiting. Press Try again, "
                        "or check the connection in Settings.")
+                from meshpool_harness.core import errtext as _ETr
+                why = _ETr.reason(raw)
+                if "name could not be found" in why:     # "did not answer" was untrue: the address was never found
+                    msg = (f"Can't reach {_h}: {why}. meshpool tried for {waited} min, then stopped waiting. Press Try again, "
+                           "or check the connection in Settings.")
                 down_err = True
             elif re.search(r"HTTP 0|connection problem|timed out|urlopen error", msg, re.I) and \
                     "answers small requests" not in msg and self._recover_off():
@@ -6608,7 +6631,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self.rotate_route()
             where = self._error_where()
             from meshpool_harness.core import errtext as ET
-            if quota or down_err:                      # short and plain; the service's words go under Details, scrubbed
+            if quota or down_err or no_cure:           # short and plain; the service's words go under Details, scrubbed
                 pass
             elif msg == raw:                           # no plain sentence above: say what the reply itself said
                 msg = ET.explain(raw, **where)
@@ -6617,7 +6640,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             else:                                      # the detail, for support and the command line: the status,
                 msg += f" ({_clip(ET.detail(raw, **where), 220)})"   # where, and the service's words, never a raw body
             rid = getattr(self, "last_request_id", "")
-            if rid and rid not in msg and not quota:
+            if rid and rid not in msg and not quota and not no_cure:
                 msg += f" Request id: {rid}."
             cut = getattr(self, "_partial_text", "") or ""
             if cut.strip():                            # what arrived before the connection dropped: kept, marked
@@ -6631,6 +6654,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if quota:
                 self.emit({"type": "error", "text": msg, "again": True, "settings": "billing", "quota": True,
                            "detail": ET.scrub(ET.detail(raw[len("QUOTA: "):], **where), where.get("key", ""))})
+            elif no_cure:
+                self.emit({"type": "error", "text": msg, "again": True, "resume": False, "host": self._endpoint_host(),
+                           **({"silent": True} if isinstance(e, NC.Silent) else {"settings": True}),
+                           "detail": ET.scrub(ET.detail(raw, **where), where.get("key", ""))})
             elif msg.startswith("Your meshpool sign-in on this computer has ended"):
                 self.emit({"type": "error", "text": msg, "signin": True, "again": True})
             else:
@@ -7324,8 +7351,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         30-50 near-identical inspection commands (byte dumps of an unchanged file) that a note alone never stopped;
         refusing the repeat, with the reason, is what breaks the loop. An edit in between resets the count, so
         rerunning a check after changing code is never refused."""
-        try:
-            f = c.get("function", {})
+        run = self._repeat_guard
+        try:                                       # decides only: the call runs below. Run in here, a Stop during a mail or
+            f = c.get("function", {})              # a payment was swallowed with the guard's own errors and it ran once more
             name, args = f.get("name", ""), str(f.get("arguments", ""))
             if _ELIDED.search(args):
                 # the model copied a past call whose long text compaction shortened (_shrink_args): run, it writes the
@@ -7335,12 +7363,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "compaction]\", copied from an earlier call that was shortened to save space. That text is not "
                         "the content. Write the full content again (or edit only the part to change) and call again.")
             if name == "write_stdin":                  # a poll of a running command: its output changes with no edit,
-                return self._run_tool(c, cut=cut)      # so the same call again is not a repeat
+                run = self._run_tool                  # so the same call again is not a repeat
             bg = self.ws.__dict__.get("_bg") or {}
-            if any(e["p"].poll() is None for e in list(bg.values())) or not self._inspection(name, args):
-                # a background command is running (its output changes with no edit), or the call is not a read-only
-                # look: a flaky check or an MCP call can rightly repeat with no edit
-                return self._repeat_guard(c, g, cut)
+            # a background command is running (its output changes with no edit), or the call is not a read-only
+            # look: a flaky check or an MCP call can rightly repeat with no edit
+            count = name != "write_stdin" and not any(e["p"].poll() is None for e in list(bg.values())) \
+                and self._inspection(name, args)
             exact = name + ":" + args[:2000]
             # numbers-only variation (od -c | sed -n '8,9p', '9,10p') is a loop for shell commands only: read_file on
             # other line ranges or files numbered chunk_01, chunk_02 is real progress through a file
@@ -7348,7 +7376,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                      if name in ("bash", "bash_many", "shell", "exec_command") else exact)
             book = g.setdefault("loop", {})
             edits = self.ws.edits
-            for key, limit in ((exact, self._LOOP_EXACT), (shape, self._LOOP_SHAPE)):
+            for key, limit in ((exact, self._LOOP_EXACT), (shape, self._LOOP_SHAPE)) if count else ():
                 runs = [e for e in book.get(key, []) if e == edits]
                 if len(runs) + 1 >= limit and name not in ("todo_write", "update_plan", "ask_user", "finish"):
                     g["refused"] = g.get("refused", 0) + 1
@@ -7359,11 +7387,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             f"same. The file contents are exactly {shown} (plain text, no hidden "
                             "characters unless a tool says so). Act on what you have: make the change, run your "
                             "check, or answer.")
-            for key in {exact, shape}:                 # one count per run, also when the two keys are equal
+            for key in {exact, shape} if count else ():   # one count per run, also when the two keys are equal
                 book.setdefault(key, []).append(edits)
         except Exception:  # noqa: BLE001, S110 - the guard must never break a turn
             pass
-        return self._repeat_guard(c, g, cut)
+        return run(c, cut=cut) if run == self._run_tool else run(c, g, cut)
 
     _POLL = re.compile(r"\b(gh\s+(run|pr|workflow)|curl|wget|kubectl\s+\w+|docker\s+(ps|logs|inspect|compose\s+ps)|systemctl\s+"
                        r"status|squeue|tail\s+-f|sleep|ping|watch|aws|gcloud|az|ssh|nslookup|dig|pgrep|ps|lsof|netstat|ss|"
@@ -7850,6 +7878,27 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 f = max(f, x.spent() / x.budget)
         return f
 
+    CLOSING = 400                                    # tokens the closing reply is priced with: a few sentences
+    _closing = False                                 # the next call is that reply
+
+    def _closing_fits(self, step: float) -> bool:
+        """Whether, after one more step like the last one (step: its share of the limit), the closing reply is still let
+        through by the spending limit. usage.reserve() prices every call before it goes out, and high: at $1 the limit
+        refused the very reply this rule exists for, and the turn ended on "Spending limit reached"."""
+        from meshpool_harness import providers as PV
+        prov, model = PV.split(self.current_model())
+        base = PV.endpoint(prov)[0] if prov != "chatgpt" else ""
+        chars, t = _context_size(self.messages), getattr(self, "_task", None)
+
+        def price(out: int) -> float:
+            return usage.budget_cost(model, usage.estimate(chars, out * 3), base)
+        for x in (t.chain() if t else []):
+            if x.budget > 0:
+                left = x.budget - x.spent()
+                if left < price(4096) or left - 1.3 * step * x.budget < price(self.CLOSING):
+                    return False
+        return True
+
     def _budget_wrap(self, g: dict) -> None:
         """A long build ran into the spending limit and stopped mid-file (0.0.36 gate: three DCFs out of four stopped at
         the $5 limit, on 0.0.35 too). At 80% of the limit the model is told to finish with what it has; at 93% the
@@ -7858,6 +7907,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if os.environ.get("MH_BUDGET_WRAP", "1") == "0":
             return
         stage = g.get("budget_wrap", 0)
+        self._closing = stage >= 2
         if stage >= 2:
             self._no_tools = True
             return
@@ -7867,8 +7917,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(e, "agent.core._budget_wrap")
             return
         inc, g["budget_f"] = max(0.0, f - g.get("budget_f", f)), f     # what the last step cost, as a share
-        if f >= self.BUDGET_LAST or (f >= self.BUDGET_SOON and f + 2 * inc >= 1.0):   # the answer must still fit
-            g["budget_wrap"] = 2
+        if f >= self.BUDGET_LAST or (f >= self.BUDGET_SOON and f + 2 * inc >= 1.0) or f > 0 and not self._closing_fits(inc):
+            g["budget_wrap"], self._closing = 2, True
             self.messages.append({"role": "user", "content": (
                 "[meshpool] This task has almost reached its spending limit. Do not call more tools. Reply now: what "
                 "is done, where the file is, what is still open, and that sending \"carry on\" finishes it.")})
@@ -8268,8 +8318,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         rl_waited, rl_budget, rl_told = 0.0, self._rate_budget(), -1e9
         rl_long = max(rl_budget, _rate_limit_budget())     # a wait the service states itself may take this long
         self._first_scale = 1.0
+        proxy_tries = 0
         silent, silent_budget = 0.0, None                  # seconds spent on requests that ended in silence
         fixed: set = set()                                 # (action, field) refusals already fixed in this call
+        filtered = False                                   # a reply a content filter emptied is asked for once more, not nine times
         cut_resent = False                                 # a silently cut prompt is resent once per call (H-02)
         task = self._ensure_task()
         while True:
@@ -8287,13 +8339,15 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             try:
                 # the spending limit: refuse before the call; the call that crosses it is still used
                 res = usage.reserve(body["model"], request_chars=_context_size(body["messages"]),
-                                    max_tokens=body.get("max_tokens") or 0, base=base, task=task)
+                                    max_tokens=self.CLOSING if self._closing else body.get("max_tokens") or 0, base=base, task=task)
                 if wire == "chatgpt":                  # the user's ChatGPT sign-in (core/chatgpt.py)
                     from meshpool_harness.core import chatgpt as CG
                     from meshpool_harness.core.wire import from_responses
 
-                    def on_text(t):
+                    def on_text(t, gen=getattr(self, "_gen", 0)):
                         nonlocal streamed
+                        if self._stop or getattr(self, "_gen", 0) != gen:      # abandoned: it says nothing more, and ends
+                            raise Interrupted()
                         streamed = True
                         self._delta(t)
                     resp = from_responses(self._wait(CG.chat, body, task_id=self.id, on_text=on_text,
@@ -8313,10 +8367,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         why = getattr(h, "last_why", "")         # what its last probe said (DNS, refused ...)
                         raise _EndpointDown("HTTP 0: the model endpoint did not come back" + (f" ({why})" if why else ""))
                     slot = h.acquire(self._check_stop, self.emit)
-                    tok: dict = {}                         # the worker gives the slot back when the request ends
                     sent = True
-                    resp, streamed = self._wait(self._post_slotted, h, slot, base, key, body, stream, tok,
-                                                on_abandon=lambda: tok.__setitem__("abort", True))
+                    resp, streamed = self._post_slotted(h, slot, base, key, body, stream)
                 sent = False
                 usage.record(body["model"], (resp or {}).get("usage"), base="" if wire == "chatgpt" else base,
                              source=self._src(), task=task, reservation=res,
@@ -8334,6 +8386,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     body = self._body()
                     body["model"] = PV.split(body["model"])[1]
                     continue
+                self._partial_text = ""                    # a retry that worked: what the dropped try said is not the reply
                 self._ok_len = len(self.messages)          # the gateway took all of this: no later 400 is its fault
                 break
             except (Interrupted, KeyboardInterrupt):
@@ -8363,6 +8416,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self._sleep(wait)
                         continue
                     raise
+                if "blocked by a content filter" in msg:
+                    if filtered:
+                        raise
+                    filtered = True
                 if type(e).__name__ == "NotSignedIn":     # no sign-in: retrying cannot help
                     raise
                 kind = classify_error(msg)                 # the same reading as LiveClient.chat (core/client.py)
@@ -8370,13 +8427,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     # QA report: a connection that sends nothing (no first byte, or text then silence) stayed open
                     # 555 to 600+ s over a dozen retries. Silence has one budget per call: past it the turn ends
                     # with what happened, instead of waiting on a provider that does not answer.
-                    silent += max(0.0, time.time() - t_try)
+                    silent += min(max(0.0, time.time() - t_try),       # a laptop asleep is not a silent model: a try adds
+                                  max(self._quiet_limits(base, body.get("model", ""))))      # at most its own timeout
                     if silent_budget is None:
                         silent_budget = _silence_budget(base, body.get("model", ""))
                     if silent_budget and silent >= silent_budget:
-                        raise RuntimeError(f"HTTP 0: {PV.host(base) or 'the provider'} sent nothing back for "
-                                           f"{_dur(silent)} over {attempt} tries, so this step was stopped. Send "
-                                           "the message again, or pick another model. (" + msg[:120] + ")") from e
+                        raise NC.Silent(f"HTTP 0: {PV.host(base) or 'the provider'} sent nothing back for "
+                                        f"{_dur(silent)} over {attempt} tries, so this step was stopped. Send "
+                                        "the message again, or pick another model. (" + msg[:120] + ")", _dur(silent)) from e
                 if self._model_switched() and kind not in ("tls", "auth", "quota"):
                     # MP-00: the error belongs to the model the request went to, not to the one picked since. Nothing
                     # is learned about the new model (no window, no throttle) and nothing is shortened: the top of the
@@ -8398,6 +8456,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     #                                        a resend gets the same answer, so say it now
                 if kind == "tls":                          # an untrusted certificate: no probe, no waiting (S-11)
                     raise RuntimeError(self._tls_text(base, msg))
+                if NC.cause(msg) == "proxy":           # the proxy wants a sign-in: a few short tries, then the same
+                    if proxy_tries >= len(NC.PROXY_WAITS_S):
+                        raise
+                    proxy_tries += 1
+                    self._sleep(NC.PROXY_WAITS_S[proxy_tries - 1])
+                    continue
                 fix = self._diagnose(kind, msg, body)
                 if fix:
                     if not self._apply_fix(fix, fixed, base, body):
@@ -8804,9 +8868,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             res = usage.reserve(model, request_chars=len(system) + ulen, max_tokens=max_tokens, base=base, task=task)
             try:
                 slot = h.acquire(self._check_stop, self.emit)
-                tok: dict = {}
-                resp, _s = self._wait(self._post_slotted, h, slot, base, key, body, False, tok,
-                                      on_abandon=lambda: tok.__setitem__("abort", True))
+                resp, _s = self._post_slotted(h, slot, base, key, body, False)
                 usage.record(model, resp.get("usage"), base=base, source=source, task=task, reservation=res,
                              request_chars=len(system) + ulen, reply_chars=_reply_chars(resp),
                              extra=usage.key_spend_extra(resp, key))
@@ -8936,7 +8998,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         c, self._live = getattr(self, "_live", None), None
         if c is not None:
             c._mh_abort = True                           # still connecting: checked_connect closes it (_post)
-        sock = getattr(c, "sock", None)
+        sock = getattr(c, "_mh_sock", None) or getattr(c, "sock", None)     # urllib drops c.sock once the headers are in
         if sock is not None:
             try:
                 import socket
@@ -9073,17 +9135,45 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 return                             # another model was picked: stop waiting for this one
             time.sleep(0.25)
 
-    def _post_slotted(self, h, slot, base: str, key: str, body: dict, stream: bool, tok: dict):
-        """_post, then give the gate slot back when the request really ends. It runs in _wait's worker, so a Stop
-        that abandons the call does not free the slot while the request is still on its way (MH_MAX_INFLIGHT)."""
-        ok = False
-        _ABORT.set(tok)                                    # _post reads it (it keeps its four-argument calls)
-        try:
-            out = self._post(base, key, body, stream)
-            ok = True
-            return out
-        finally:
-            h.release(ok, slot)
+    def _post_slotted(self, h, slot, base: str, key: str, body: dict, stream: bool) -> tuple[dict, bool]:
+        """_post in _wait's worker, then the call's place in the queue given back: by the worker when the request ends,
+        or by Stop, which shuts the request's socket (_abort_live) and does not wait for the worker to see it. Two chats
+        stopped on a silent model kept both places of a model on this computer for minutes."""
+        tok: dict = {"slot": slot}
+
+        def give_back(ok: bool):
+            s = tok.pop("slot", _GIVEN)                    # whoever is first
+            if s is not _GIVEN:
+                h.release(ok, s)
+
+        def run():
+            ok = False
+            _ABORT.set(tok)                                # _post reads it (it keeps its four-argument calls)
+            try:
+                out = self._post(base, key, body, stream)
+                ok = True
+                return out
+            finally:
+                give_back(ok)
+
+        def hang_up():
+            tok["abort"] = True
+            give_back(False)
+        return self._wait(run, on_abandon=hang_up)
+
+    def _quiet_limits(self, base: str, model: str) -> tuple[float, float]:
+        """How long one try may be quiet: (before its first byte, between two bytes), in seconds."""
+        from meshpool_harness import providers as PV
+        from meshpool_harness.core import modelcaps as MC
+        # Two clocks: a large context can take minutes before the first byte (prefill, a queue upstream), while a
+        # stream that goes quiet mid-reply is stuck. Waiting only 120 s for the first byte failed every retry of a
+        # long task the same way ("The read operation timed out").
+        idle = float(os.environ.get("MH_AGENT_IDLE_S", "120"))
+        first = max(idle, float(os.environ.get("MH_AGENT_FIRST_BYTE_S", "120"))) * getattr(self, "_first_scale", 1.0)
+        first = MC.first_byte_timeout(base, PV.split(model or "")[1], first)     # a local server loads the model first (H-06)
+        if MC.is_local(base):
+            idle = max(idle, float(os.environ.get("MH_LOCAL_IDLE_S", "300")))
+        return first, idle
 
     def _post(self, base: str, key: str, body: dict, stream: bool, tok: dict | None = None) -> tuple[dict, bool]:
         tok = tok if tok is not None else _ABORT.get()    # Stop's token: set when the call was abandoned
@@ -9118,19 +9208,15 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         hdrs = {**hdrs, "Content-Type": "application/json", **({"Accept": "text/event-stream"} if stream else {})}
         req = urllib.request.Request(url, data=ST.encode_body(b), method="POST",
                                      headers={**hdrs, "X-Harness-Task-Id": self.route_id(), "session_id": self.route_id()})
-        # Two clocks: a large context can take minutes before the first byte (prefill, a queue upstream), while a
-        # stream that goes quiet mid-reply is stuck. Waiting only 120 s for the first byte failed every retry of a
-        # long task the same way ("The read operation timed out").
-        idle = float(os.environ.get("MH_AGENT_IDLE_S", "120"))
-        first = max(idle, float(os.environ.get("MH_AGENT_FIRST_BYTE_S", "120"))) * getattr(self, "_first_scale", 1.0)
         _bare = _PV.split(b.get("model", ""))[1]
-        first = _MC.first_byte_timeout(base, _bare, first)     # a local server loads the model first (H-06)
-        if _MC.is_local(base):
-            idle = max(idle, float(os.environ.get("MH_LOCAL_IDLE_S", "300")))
+        first, idle = self._quiet_limits(base, _bare)
         t_sent = time.time()
         got_text = False
         gen = getattr(self, "_gen", 0)
         live = []
+
+        def left() -> bool:                              # Stop abandoned this call: from now on it says and keeps nothing,
+            return self._stop or getattr(self, "_gen", 0) != gen or bool(tok and tok.get("abort"))   # in the next turn either
         aux = getattr(_AUX, "on", False)                 # a /btw side question: not the turn's own request
 
         def sink(c):
@@ -9144,6 +9230,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     c.close()
                     raise ConnectionAbortedError("stopped before connecting")
                 connect()
+                c._mh_sock = getattr(c, "sock", None)    # for Stop (_abort_live), after the headers too
                 if getattr(c, "_mh_abort", False) or (tok and tok.get("abort")):
                     c.close()
                     raise ConnectionAbortedError("stopped while connecting")
@@ -9175,6 +9262,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
                 def on_text(t):
                     nonlocal got_text
+                    check()
                     if not got_text:
                         flush_thought()
                     got_text = True
@@ -9182,6 +9270,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     self._delta(t)
 
                 def on_reasoning(t):
+                    check()
                     if not thinking and not got_text:
                         thinking.append(1)
                         self.emit({"type": "status", "text": "Thinking…"})
@@ -9191,7 +9280,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self.emit({"type": "thought", "text": t, "delta": True})   # live only
 
                 def check():
-                    if self._stop or getattr(self, "_gen", 0) != gen or (tok and tok.get("abort")):
+                    if left():
                         raise Interrupted()
 
                 def lines():
@@ -9227,7 +9316,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         return _tag(sse_to_chat(raw_body.splitlines(keepends=True))), False
                     raise RuntimeError(f"HTTP 0: the endpoint sent an unreadable reply ({raw_body[:80]!r})")
         except RuntimeError:
-            if got_text:                             # a reply cut short after some text: the retry starts clean
+            if got_text and not left():              # a reply cut short after some text: the retry starts clean
                 self._keep_partial(locals().get("parts"))
                 self.emit({"type": "stream_reset"})
             raise
@@ -9239,7 +9328,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             raise RuntimeError(f"HTTP {e.code}: {e.read()[:400].decode('utf-8', 'replace')}"
                                + (f" [retry-after: {ra:g}]" if ra is not None else "") + (f" [request id: {rid}]" if rid else ""))
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, http.client.HTTPException) as e:
-            if got_text:                             # HTTPException: e.g. IncompleteRead, the stream dropped mid-reply
+            if got_text and not left():              # HTTPException: e.g. IncompleteRead, the stream dropped mid-reply
                 self._keep_partial(locals().get("parts"))
                 self.emit({"type": "stream_reset"})
             raise RuntimeError(f"HTTP 0: connection problem ({_mhttp.explain(e, url)})")
@@ -10776,6 +10865,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 allowed, note = MI.agree(self, picture, cid)
             if allowed and not steer and not bad:      # a push, PR, release or deploy: reviewed first (cicd.py)
                 steer, ci_note = self._ci_gate(name, args)
+            if allowed and not steer and name != "ask_user":   # an open question is not a step that ran
+                self._begun[cid] = (name, args, is_mcp)    # from here on it may have gone through (agent/outside.py)
             if cp_ctx and allowed and not steer:
                 cp_ctx.__enter__()
                 cp_on = True
@@ -11039,6 +11130,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             except Exception as _swx:  # noqa: BLE001
                 swallowed(_swx, "agent.core._run_tool")
         self._open_calls.pop(cid, None)
+        self._begun.pop(cid, None)
         if name == "read_file" and isinstance(args, dict) and isinstance(getattr(self, "_turn_unread", None), list):
             src = str(args.get("path") or "")            # QA report: a source that could not be read went unflagged
             if src and isinstance(out, str) and out.lstrip().startswith(("Could not read ", "meshpool cannot read")):
@@ -11235,10 +11327,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """OM-06: a turn the user stopped ends in the history with what the reply had said so far and a mark that it
         was stopped, so the next message (also after -c) reads it as a stopped request, not one still to answer.
         n0: the number of messages when Stop came; the streamed text counts only if its call started then."""
-        cut = getattr(self, "_partial_text", "") or ""
         sp = self.__dict__.pop("_stream_parts", None)
-        if not cut.strip() and sp and sp[0] == n0:
-            cut = "".join(sp[1])
+        cut = "".join(sp[1]) if sp and sp[0] == n0 else ""      # what stands in the chat now, before a dropped try's words
+        cut = cut if cut.strip() else getattr(self, "_partial_text", "") or ""
         self._partial_text = ""
         last = self.messages[-1] if self.messages else {}
         if last.get("role") in ("user", "tool"):
@@ -11255,8 +11346,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if c["id"] not in have:
                         partial = (self.__dict__.pop("_delegate_partial", None)
                                    if (c.get("function") or {}).get("name") == "delegate_task" else None)
-                        self.messages.append({"role": "tool", "tool_call_id": c["id"],
-                                              "content": partial or note})
+                        begun = getattr(self, "_begun", {}).get(c["id"])     # it had started: "not run" may be untrue
+                        self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": partial or (
+                            OUT.stopped_note(*begun[:2], self.root, self.mcp) if begun else note)})
                 break
             if m.get("role") == "user":
                 break

@@ -175,6 +175,9 @@
 .pill{border-radius:var(--r-m);color:var(--ink-2)}
 .pill.icon{width:32px;height:32px;padding:0;justify-content:center}
 .pill.icon svg{width:16px;height:16px}
+#micBtn{flex:none;margin-inline-end:4px}#micBtn[aria-pressed="true"]{background:var(--pool-soft);color:var(--pool-text)}#micBtn[aria-busy="true"]{animation:mp-breathe .8s var(--ease) infinite alternate}
+.micsay{display:flex;align-items:center;gap:8px;min-width:0;margin-inline-end:8px;color:var(--ink-2);font-size:var(--fs-s);white-space:nowrap;overflow:hidden}
+.micsay i{width:8px;height:8px;border-radius:50%;background:var(--pool);flex:none}.micsay b{font-weight:500;font-variant-numeric:tabular-nums;flex:none}.micsay span{overflow:hidden;text-overflow:ellipsis}
 .pill.planchip{color:var(--pool-text);background:var(--pool-soft);padding:0 12px;height:28px;margin-inline-start:4px}
 .send{width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--bg)}
 .send:hover{filter:none;background:var(--ink-2)}
@@ -273,6 +276,7 @@
 .sbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ssn{color:var(--ink-3);font-size:var(--fs-s);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .sdate{margin-left:8px;color:var(--ink-3);font-size:var(--fs-xs);font-weight:400}
+.ssn[dir]{text-align:start}.sleft{margin:8px 16px;color:var(--ink-3);font-size:var(--fs-s)}
 .ssn mark{background:none;color:var(--ink);font-weight:500}
 .sempty{padding:36px 16px;text-align:center;color:var(--ink-3)}
 .sres.sk{cursor:default}.sk-dot{width:16px;height:16px;border-radius:4px;background:var(--hover);display:block}
@@ -527,8 +531,8 @@
 .msg-user.editing>.b,.msg-user.editing>.macts{display:none}
 .medit{width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--line-3);border-radius:var(--r-l);padding:12px 12px 8px 16px}
 .medit:focus-within{border-color:var(--ink-3)}
-.medit textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:0;resize:none;background:none;color:var(--ink);font:inherit;padding:0;margin:0 0 8px;overflow-y:auto}
-.medit .mfiles{font-size:var(--fs-xs);color:var(--ink-3);margin-bottom:8px}
+.medit textarea{display:block;width:100%;box-sizing:border-box;border:0;outline:0;resize:none;background:none;color:var(--ink);font:inherit;padding:0;margin:0 0 8px;overflow-y:auto;scroll-margin-top:16px}
+.medit .mfiles{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.medit .mfiles[hidden]{display:none}
 .medit .mrow{display:flex;align-items:center;gap:8px}
 .medit .msay{flex:1;min-width:0;font-size:var(--fs-xs);color:var(--ink-3)}
 .macts .mts{font-size:var(--fs-xs);color:var(--ink-3);margin-right:4px;white-space:nowrap}

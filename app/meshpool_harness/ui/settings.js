@@ -139,7 +139,7 @@ async function setLang(v) {
 }
 function langKept() { try { const k = JSON.parse(sessionStorage.getItem("mp_lang_kept")); sessionStorage.removeItem("mp_lang_kept"); return k; } catch (e) { return null; } }
 function keysHTML() {
-  return `<div class="keys">${[["Esc", store("escstop") === "off" ? "Close what is open" : "Stop the running task, or close what is open"], [`${MOD}N`, "New chat"], [`${MOD}K`, "Search"], [`${MOD}B`, "Show or hide the sidebar"], [`${MOD}U`, "Add files"], [`${MOD}E`, "Show or fold steps"],
+  return `<div class="keys">${[["Esc", store("escstop") === "off" ? "Close what is open" : "Stop the running task, or close what is open"], [`${MOD}N`, "New chat"], [`${MOD}K`, "Search"], [`${MOD}B`, "Show or hide the sidebar"], [`${MOD}U`, "Add files"], [`${MOD}D`, T("speech.hold")], [`${MOD}E`, "Show or fold steps"],
     [`${MOD}⇧D`, "Changes panel"], [`${MOD}J`, "Terminal"], [`${MOD},`, "Settings"], [`${MOD}/`, "These shortcuts"], ["Enter", "Send"], ["Shift+Enter", "New line"], ["/", "Commands and skills"], ["$", "Skills"],
     ["P  R  A  D", "In a chat's menu: pin, rename, archive, delete"], ["1 – 4", "In the model menu: pick that model"]].map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>`;
 }

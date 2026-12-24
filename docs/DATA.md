@@ -14,6 +14,8 @@ meshpool keeps these in its data folder (`MESHPOOL_HOME`, or the per-user folder
 | Projects and folder permissions | `projects.json` |
 | Skills, connectors and MCP settings | `skills/`, `connectors.json`, `mcp.json`, `mcp-auth.json` |
 
+Search finds chats and files by meaning, in English and Arabic, with word lists that are part of the app: no model and no network. What it reads is kept in `cache/search.sqlite` in the data folder: chats, the files they made and the files in projects. Incognito chats, and files dropped into a chat, are never in it. A deleted chat or project file leaves it at once. It can be deleted at any time and is made again.
+
 Your files stay in the folders you allow. meshpool does not upload them anywhere on its own. Chats can be deleted after a number of days you choose in Settings, Your data.
 
 meshpool keeps its own folder tidy (0.0.43). A chat started without a folder of yours works in its own folder, `chats/<id>` in the data folder. Temp files there (`tmp/`, caches, files named `tmp_*` or `*.tmp`, and meshpool's own working copies in `.meshpool/work`) are deleted once the chat has not used them for 6 hours (`MH_TEMP_KEEP_HOURS`). Temp folders that a meshpool process left in the system temp folder when it crashed are deleted too. The data folder stays under a storage limit, 15 GB by default (Settings, Your data, Storage; `MH_STORAGE_LIMIT_GB`). When it goes over, meshpool deletes more temp files, then the oldest Undo copies, then the app window's cache. It never deletes outputs, chats or files you attached. If only those are left, the Storage card says so and leaves the choice to you. Folders you chose yourself are never cleaned.
@@ -29,7 +31,12 @@ To answer, meshpool sends the model:
 - your messages, and the conversation so far;
 - the parts of files and web pages the agent reads while it works, and the output of commands it runs;
 - the names and results of the tools it uses;
-- the memory items it recalls for the request.
+- the memory items it recalls for the request;
+- what you say with the microphone button or key, as sound, to be turned into words. meshpool listens only while you use it,
+  puts the words in the message box without sending them, and keeps no recording. Sound cannot be searched for personal data
+  before it goes. With faster-whisper on this computer and no speech model at your service, the sound stays here.
+
+Read aloud uses this computer's own voices only; the text of a reply goes nowhere to be read.
 
 This travels through the meshpool gateway (`https://llm.meshpool.ai/v1`) to the model provider that serves the model you chose. If you set your own endpoint and key in Settings, it goes to that endpoint instead, and its terms apply. Connectors you turn on send requests to those services as well.
 

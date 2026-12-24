@@ -51,3 +51,10 @@ The lead read the replies and looked at six files as pages. Short questions, rew
 - MADEUP (here, after CORRECT): "123 Aldgate Street, EC3A 4AB", a shuttle bus, "Street 10, third floor" and an attachment that does not exist. An address, phone number, name, price or attachment in a new file that is not in the request, the files, the tool results or memory is left open in the file or named in the reply.
 - DATESHIFT (here, after EDITS): "change the date to 12 March" left packing due on 15 March. After a changed date the edit tool names the other dates in the file that may depend on it, and the reply says which moved and which did not.
 - Calls until done: memo with a date change 24 to 34, Arabic memo 20 to 39, workbook from a file 71 (11 minutes).
+
+## Broken by a merge, found later (23 December, 23:45 UTC)
+
+- G1 (pictures) was merged at 21:32 without `test_fix_tokens_agent.py` and `test_small_bench.py`: the picture tool's text went with every call and broke the size limits of Work (8,321 of 8,000 tokens) and Chat (2,732 of 2,410). Fixed without touching a limit: a short form of the tool until a message is about a picture. Both files are now part of every merge run.
+- `test_brand_copy.py` failed after B9 (a list of HTML tags read as words in capitals) and `test_ws13_config.py` after B4 (`axis_ids` not known as a module of the deck engine). Both fixed.
+- `test_phase2_routes.py` failed on a busy computer only: its deck call gave up after 30 or 60 seconds. It waits longer now.
+- A file can get a card marked new although nothing changed: `core/deliver.py`, mark_new, compares time and size, and `sed -i` writes the file even when nothing matched. Compare the content when the size is the same (found by the features session by reading, not seen in the app). For B1B2.
