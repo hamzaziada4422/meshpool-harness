@@ -131,3 +131,36 @@ def test_lessons_reach_the_brief(tmp_path, monkeypatch):
     (tmp_path / "lessons_docs.md").write_text("- Put the ask in the subject line (2026-12-08)\n")
     assert "subject line" in K.brief("memo")
     assert M.SCOPES["docs"] == "harness:documents"
+
+
+LETTER = [("p", "Harbour & Lane Ltd, 14 Quay Street, Bristol"), ("p", "3 December 2026"), ("p", "Dear Ms Haddad,"),
+          ("p", "We are pleased to renew the maintenance agreement for two years. The annual fee stays at £48,000. " + "It covers every site. " * 25),
+          ("p", "The quarterly inspection is £1,200 a visit."), ("p", "Yours sincerely,"), ("p", "Daniel Reed")]
+
+
+@pytest.mark.parametrize("request_", ["", "write a letter to renew the contract"])
+def test_a_letter_is_not_sent_back_for_a_title_and_sources(tmp_path, request_):
+    """A letter under a letterhead was graded as an agreement: title, parties, and a source beside its own fee."""
+    r = D.grade(make(tmp_path, LETTER), request=request_)
+    assert r["kind"] == "letter" and r["passed"], D.fix_text(r)
+
+
+def test_an_invoice_and_a_form_may_have_empty_cells(tmp_path):
+    inv = [("h", (1, "Invoice")), ("p", "Date: 1 December 2026"),
+           ("t", [["Item", "Qty", "Price", "Amount"], ["Design", "1", "£2,400", "£2,400"], ["Print", "2", "£420", "£840"],
+                  ["", "", "Subtotal", "£3,240"], ["", "", "VAT at 20%", "£648"], ["", "", "Total due", "£3,888"]])]
+    r = D.grade(make(tmp_path, inv), request="make an invoice for Kestrel Foods")
+    assert r["kind"] == "invoice" and r["passed"], D.fix_text(r)
+    form = [("h", (1, "Leave request form")), ("t", [["Full name", ""], ["Department", ""], ["First day", ""]])]
+    assert D.grade(make(tmp_path, form))["passed"]
+
+
+def test_growth_rates_are_not_added_up(tmp_path):
+    items = list(GOOD)
+    items[5] = ("t", [["Item", "Cost ($m)", "Change"], ["Building", "3.0", "10%"], ["Racking", "1.2", "50%"], ["Total", "4.2", "19%"]])
+    assert D.grade(make(tmp_path, items), kind="memo")["passed"]
+
+
+def test_an_arabic_report_is_not_graded_by_english_words(tmp_path):
+    items = [("h", (0, "تقرير الأداء")), ("p", "ارتفعت الإيرادات بنسبة 14% لتصل إلى 22 مليون دولار " + "وجاء النمو من الخليج " * 20), ("p", "بلغ هامش التشغيل 18%.")]
+    assert D.grade(make(tmp_path, items), kind="report")["passed"]

@@ -29,6 +29,7 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 from meshpool_harness import fsio
+from meshpool_harness.said import fields, say
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -420,15 +421,15 @@ def _words_of(p: Path) -> tuple[str, str]:
             with open(p, "rb") as fh:
                 raw = fh.read(1_600_004)
             text = docread.decode_text(raw, cut=len(raw) > 1_600_000).replace("\0", "")[:400_000]
-            return (text, "") if text.strip() else ("", str(docread.MORE.nothing(p)))
+            return (text, "") if text.strip() else ("", docread.MORE.nothing(p))
         if docread.is_document(p):
             text = docread.extract(p, max_chars=400_000)
-            return ("", str(text)) if isinstance(text, docread.Unread) else (str(text or ""), "")
+            return ("", text) if isinstance(text, docread.Unread) else (str(text or ""), "")
         from meshpool_harness.transcribe import is_media
         if docread.is_image(p) or is_media(p):
             return "", ""
         if docread.MORE.is_binary(docread.MORE.head_of(p), p.name):
-            return "", str(docread.MORE.cannot(p))
+            return "", docread.MORE.cannot(p)
         return str(docread.extract(p, max_chars=400_000) or ""), ""        # text with an ending nobody listed
     except Exception:  # noqa: BLE001 - a file that cannot be read is still kept, just without recall text
         return "", ""
@@ -457,13 +458,13 @@ def knowledge_list(pid: str) -> list[dict]:
     for name, e in sorted(idx.items(), key=lambda kv: kv[0].lower()):
         if (d / "knowledge" / name).is_file():
             rows.append({"name": name, "size": e.get("size", 0), "added": e.get("added", 0), "text_chars": e.get("chars", 0),
-                         "readable": bool(e.get("chars")), "why": e.get("why", "")})
+                         "readable": bool(e.get("chars")), "why": e.get("why", ""), **({"why_say": e["why_say"]} if e.get("why_say") else {})})
     return rows
 
 
 def _entry(data: bytes, text: str, why: str = "") -> dict:
     return {"size": len(data), "hash": hashlib.sha1(data).hexdigest()[:16], "added": time.time(),
-            "chars": len(text), "chunks": _chunks(text)[:200], "head": " ".join(text[:240].split()), **({"why": why} if why else {})}
+            "chars": len(text), "chunks": _chunks(text)[:200], "head": " ".join(text[:240].split()), **(fields("why", why) if why else {})}
 
 
 def of_knowledge(path: str) -> str:
@@ -499,9 +500,9 @@ def _forget_text(pid: str, names: list) -> None:
 
 def knowledge_add(pid: str, name: str, data: bytes) -> dict:
     if len(data) > FILE_MAX:
-        raise ValueError(f"Knowledge files can be up to {FILE_MAX // (1024 * 1024)} MB.")
+        raise ValueError(say("read.project_size", f"Knowledge files can be up to {FILE_MAX // (1024 * 1024)} MB.", n=FILE_MAX // (1024 * 1024)))
     if not data:
-        raise ValueError("That file is empty.")
+        raise ValueError(say("read.project_empty", "That file is empty."))
     with _LOCK:
         d = _exists(pid)
         k = d / "knowledge"
@@ -510,7 +511,7 @@ def knowledge_add(pid: str, name: str, data: bytes) -> dict:
         if name == ".index.json":
             name = "index.json"
         if name not in idx and len(idx) >= PROJECT_FILES_MAX:
-            raise ValueError(f"A project holds up to {PROJECT_FILES_MAX} files. Remove one first.")
+            raise ValueError(say("read.project_full", f"A project holds up to {PROJECT_FILES_MAX} files. Remove one first.", n=PROJECT_FILES_MAX))
         k.mkdir(parents=True, exist_ok=True)
         p = k / name
         fsio.atomic_write_bytes(p, data, private=True)
