@@ -1244,6 +1244,10 @@ def _command_title(script: str, root=None) -> str:
         return "Change " + CW.listed(files) + "?"
     if dest and not more:
         return f"Write {os.path.basename(dest.group(1).strip(chr(39) + chr(34)))}?"
+    for w in (PR.words_of(x) or [""] for x in PR._segments(s) if re.search(r"awk|sh\b", x)):
+        prog = PR._prog_name(w[0]).lower()
+        if prog in ("awk", "gawk", "mawk", "nawk") and not T._awk_reads(w[1:]) or prog in PR._SHELL_PROGS and "|" in s and len(w) == 1:
+            return CW.CAN_CHANGE + "?"            # the program comes from a pipe or a file: "Run awk on rm notes.txt?" named no file
     # the first real step (not cd, export or VAR=...), up to three words before an option or a quoted argument
     seg = steps[0] if steps else ""
     first = []

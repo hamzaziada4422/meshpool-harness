@@ -66,6 +66,8 @@ SAYS = [
     # JavaScript
     ("node -e \"const {writeFileSync:w}=require('fs'); w('a.csv','x')\"", CAN), ("node -e \"require('fs')['write'+'FileSync']('a.csv','x')\"", CAN),
     ("node -e \"console.log(require('fs').readFileSync('a.csv','utf8'))\"", "Read a.csv and run a calculation"),
+    # a program from a pipe or a file
+    ("""echo 'BEGIN{system("rm notes.txt")}' | awk -f -""", CAN), ("awk -f notes.txt a.csv", CAN), ("echo 'cp a.csv b.csv' | sh", CAN),
     # an upload: the value of an option is no file
     ("scp -P 22 -i ~/.ssh/id_work budget.csv me@host.example:/srv/", "Send budget.csv to host.example"), ('rsync -avz -e "ssh -p 22" sub/ me@host:/x', "Send sub to host"),
     ("rsync -av --exclude tmp sub/ me@host:/x", "Send sub to host"), ("rsync --exclude-from notes.txt a.csv me@host:/x", "Send a.csv to host"),
