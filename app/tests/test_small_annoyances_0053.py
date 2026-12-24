@@ -93,3 +93,28 @@ def test_a_temp_variable_in_a_file_name_makes_no_folder_among_the_users_files(tm
         assert O._resolve(name) == out
     assert [p.name for p in tmp_path.iterdir()] == [".meshpool"]
     assert O._resolve("$TMPDIRECTORY.pptx", find=False) == tmp_path / "$TMPDIRECTORY.pptx"
+
+
+def test_a_narrow_margin_is_not_called_a_collision(monkeypatch):
+    from meshpool_harness import checks as C
+    rows = []
+    monkeypatch.setattr(C, "_latest_details", lambda run: [{"kind": "detail", "subject": json.dumps({"lines": rows})}])
+    rows[:] = ["Spacing is even and nothing collides: Slide 7, Shops: outside the safe margins."]
+    assert C._problems("r", {}) == []
+    rows[:] = ["Spacing is even and nothing collides: Slide 2: Title overlaps Chart (0.40in x 0.30in) without a declared overlay."]
+    assert C._problems("r", {}) == ["some things collide on slide 2"]
+
+
+def test_a_chart_python_pptx_drew_opens_without_repair(tmp_path):
+    from engines.forge.ooxml_check import check
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+    prs = Presentation()
+    d = CategoryChartData()
+    d.categories = ["Q1", "Q2"]
+    d.add_series("Revenue", (4.1, 4.4))
+    prs.slides.add_slide(prs.slide_layouts[5]).shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(6), Inches(4), d)
+    prs.save(tmp_path / "x.pptx")
+    assert not [p for p in check(tmp_path / "x.pptx")["problems"] if "axId" in p["detail"] or "crossAx" in p["detail"]]

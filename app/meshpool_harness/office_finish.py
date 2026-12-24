@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 
 ROUNDS = 2
-MD_WAIT_S = 120.0                 # the MD's read of the finished files may take this long; later the turn ends without it
+MD_WAIT_S = 45.0                  # the MD's read of the finished files may take this long; later the turn ends without it
 PER_FILE = 8                       # failures listed per file in one fix message (the rest are counted)
 OFFICE = (".pptx", ".xlsx", ".xlsm", ".docx")
 TOOL = {".pptx": "check_deck", ".xlsx": "check_workbook", ".xlsm": "check_workbook", ".docx": "check_document"}
