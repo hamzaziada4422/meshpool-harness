@@ -15,11 +15,13 @@ from __future__ import annotations
 import re
 
 from . import chart_claims as CC
+from . import chart_ties as CT
+from . import chart_words as CW
 from .common import SCALE, numbers
 
 _NOT_A_QUOTE = re.compile(
     r"(?i)\b(?:limit|ceiling|floor|threshold|minimum|maximum|would|could|should|(?-i:may)|might|aim\w*|target\w*|goal|plan(?:s|ned)?|budget\w*|"
-    r"forecast\w*|project(?:s|ed|ion|ions)|expect\w*|estimate\w*|alternative|assum\w*|if|unless|until|benchmark\w*|median|average|typical|"
+    r"forecast\w*|project(?:s|ed|ion|ions)|expect\w*|estimate\w*|alternative|assum\w*|if|unless|until|benchmark\w*|median|(?<!on )average|typical|"
     r"peers?|rivals?|competitors?|industry|survey\w*)\b|(?:هدف|نتوقع)")
 # a figure said as a bound: "over $500M", "more than 40%"
 _BOUND = re.compile(r"(?i)(?:\b(?:more than|less than|fewer than|over|under|above|below|at least|at most|(?<!add )(?<!adds )(?<!added )up to|pass(?:ed|es)|exceed\w*|top(?:s|ped)|cap(?:ped)? (?:at|of))"
@@ -27,7 +29,8 @@ _BOUND = re.compile(r"(?i)(?:\b(?:more than|less than|fewer than|over|under|abov
 _ABOUT = re.compile(r"(?i)(?:\b(?:about|around|roughly|nearly|almost|some|close to|circa|approximately)|~)\s*\S{0,4}$")
 _GENERIC = {"other", "others", "total", "plan", "today", "now", "before", "after", "base", "target", "current", "average", "all", "start",
             "end", "rest", "high", "low", "new", "old", "yes", "no", "actual", "budget", "forecast", "value", "share", "series"}
-_DATED = re.compile(r"(?i)^(?:fy\s?|cy\s?)?(?:19|20)?\d\d\s?(?:[aefpb]|target|plan|actual|forecast|estimate|budget)?$|^(?:year|week|month|quarter|day)\s\d+$|^(?:q[1-4]|h[12])\b|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\b")
+_DATED = re.compile(r"(?i)^(?:fy\s?|cy\s?)?(?:19|20)?\d\d\s?(?:[aefpb]|target|plan|actual|forecast|estimate|budget)?$|^(?:year|week|month|quarter|day)\s\d+$|^(?:q[1-4]|h[12])\b|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\b|"
+                    r"^(?:first|second|third|fourth) (?:quarter|half)\b|^(?:الربع|النصف|يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)(?:\s|$)")
 _STOP = {"the", "and", "for", "per", "from", "with", "into", "that", "this", "its", "our", "are", "was", "has", "have", "each", "year", "years",
          "month", "months", "week", "day", "percent", "million", "thousand", "billion", "chart", "value", "series", "usd", "eur"}
 
@@ -39,11 +42,18 @@ def _words(t) -> list:
 def _stem(w: str) -> str:
     if re.match(r"[\u0600-\u06ff]", w):                     # an Arabic word by its firm letters: "الزوار" and "زائر"
         return re.sub(r"[اأإآويىئؤءةًٌٍَُِّْ]", "", re.sub(r"(?:ين|ون|ات|ان)$", "", re.sub(r"^(?:وال|بال|لل|ال)", "", w))) or w
+    if w in CW.WORD:
+        return CW.WORD[w]
     if w.endswith("y") and len(w) > 4 or w.endswith("ies") and len(w) > 5:                       # battery, batteries
         return w[:-1] if w[-1] == "y" else w[:-3]
-    for suf in ("ings", "ing", "ship", "es", "ed", "s"):
-        if w.endswith(suf) and len(w) - len(suf) >= 3:
+    for suf in ("ing", "ings"):
+        if w.endswith(suf) and w[:-len(suf)] in CW.WORD:
+            return CW.WORD[w[:-len(suf)]]
+    for suf in ("ings", "ing", "ship", "ments", "ment", "es", "ed", "s"):
+        if w.endswith(suf) and len(w) - len(suf) >= 3 and not w.endswith("ss"):
             w = w[: -len(suf)]
+            if suf in ("ing", "ings", "ed") and len(w) > 3 and w[-1] == w[-2] and w[-1] not in "aeiouls":      # "shipped", "planning"
+                w = w[:-1]
             break
     return w[:-1] if len(w) > 3 and w[-1] == "e" else w
 
@@ -78,8 +88,10 @@ def clauses(text: str) -> list[str]:
     of its own on either side ("ice holds 68% and groundwater 30%"). A short opening stays with what it opens ("In 2025,
     output reached ...")."""
     out = []
+    text = re.sub(r"(?i)\b(between\s+\d[\d.,]*)\s+and\s+(?=\d)", r"\1 & ", text or "")
     for s in re.split(r"(?<!\d)[.;:\n؛]|[.;:؛](?!\d)|\s[-–—]\s|[()]", re.sub(r"\*\*", "", text or "")):
         cur = ""
+        s = re.sub(r"(?i)^(\s*(?:at|with|from)\s\S+(?:\s\w+)?),\s", r"\1 ", s)              # "At $498, Site C is the dearest"
         for part in re.split(r"[,،]\s+", s):
             cur = f"{cur}, {part}" if cur and not _figs(cur) and len(cur.split()) <= 4 else part if not cur else (out.append(cur) or part)
         out.append(cur)
@@ -104,7 +116,7 @@ _DAYS = {q[:3]: q for q in "monday tuesday wednesday thursday friday saturday su
          "november december".split()}
 
 
-def _named(cats: list, clause: str) -> list[int]:
+def _named(cats: list, clause: str, topic=frozenset()) -> list[int]:
     """The categories the clause names. A longer name wins over one inside it ("North coast" over "North"). A period is
     also named by its year ("in 2030" for "2030 target"), its quarter when only one column has it, or its day in full."""
     full = lambda t: [_DAYS[w[:3]] if w in (w[:3], _DAYS.get(w[:3])) and w[:3] in _DAYS else _stem(w) if "\u0600" <= w[0] <= "\u06ff" else w    # noqa: E731
@@ -130,6 +142,14 @@ def _named(cats: list, clause: str) -> list[int]:
                 dated and re.fullmatch(r"[qh][1-4]?", heads[i]) and re.search(rf"\b{re.escape(raw.split()[0].lower())}\b", clause.lower()) and \
                 sum(str(x).lower().startswith(raw.split()[0].lower()) for x in cats) == 1:
             hits.append((i, name))
+    if not hits:                                           # by the word that sets a bar apart: "they forgot", "feel better"
+        own = [{_stem(q) for q in _words(c) if q not in CC._SMALL and len(q) > 3 and q not in _GENERIC} for c in cats]
+        said = {_stem(q) for q in _words(clause)}
+        hits = [(i, str(i)) for i, k in enumerate(own) if k and k <= said and not _DATED.match(str(cats[i]).strip()) and not re.search(r"\d|\b[A-Z]\b", str(cats[i]))
+                and sum(bool(k & o) for o in own) == 1]
+        last = [next((_stem(q) for q in reversed(_words(c)) if len(q) > 3 and q not in CC._SMALL), "") for c in cats]            # "size" for "Wrong size"
+        hits = hits or [(i, str(i)) for i, w in enumerate(last) if w in said and sum(w in {_stem(q) for q in _words(c)} for c in cats) == 1
+                        and w not in topic and not _DATED.match(str(cats[i]).strip())]
     return [i for i, a in hits if not any(a != b and f" {a} " in f" {b} " for _j, b in hits)]
 
 
@@ -177,7 +197,7 @@ def misquotes(charts: list, texts: list, ignore=None, agreement: dict | None = N
         if cited is False:
             continue
         P.last = None
-        for cl in clauses(str(text or "")):
+        for cl in clauses(CW.plainly(str(text or ""))):
             out += P.wrong(cl, bool(cited))
     return list(dict.fromkeys(out))
 
@@ -188,11 +208,13 @@ class _Page:
     def __init__(self, charts, about, derived, spans, rel, measures):
         self.charts, self.derived, self.spans, self.rel, self.measures_of = charts, list(derived), spans, rel, measures
         self.names = [str(se.get("name") or "") for c in charts for se in c.get("series") or []]
-        self.topic = _topic(about, *self.names)
+        self.about, self.topic = about, _topic(about, *self.names)
         units = " ".join(str(c.get("unit") or "") for c in charts)
         self.kinds = set().union(*(_kinds(c, f"{about} {c.get('unit') or ''}") for c in charts))
         self.labels = {_stem(w) for f in [about, units, *(f for c in charts for f in c.get("formats") or [])] for w in _words(f)}   # "GW" too
-        self.measures = measures(" ".join([about, *self.names]))
+        self.per = {_stem(w) for w in re.findall(r"(?i)\bper\s+(\w+)", f"{about} {units}")} - {_stem(w) for w in _words(re.sub(r"(?i)\bper\b.*", "", units))}
+        self.measures = CW.one_measure(measures(" ".join([about, *self.names])))
+        self.topic |= _topic(*CW.said_as(self.measures))
         self.series = _topic(*(n for n in self.names if len(self.names) > 1))
         self.bars = {_stem(w) for c in charts for x in c.get("categories") or [] for w in _words(x) if not w[0].isdigit()}
         self.bench, self.last = set(), None
@@ -204,18 +226,26 @@ class _Page:
             for x in sorted(map(str, c.get("categories") or []), key=len, reverse=True):
                 if re.search(r"\d", x) and re.search(r"[^\W\d_]", x):
                     plain = re.sub(rf"(?i)(?<!\w){re.escape(x)}(?!\w)", lambda m: "_" * len(m.group(0)), plain)
+        ends = {tuple(re.findall(r"\d+", str(x))) for c in self.charts for x in c.get("categories") or []}
+        plain = re.sub(r"\b(\d+)( (?:and|to|&) )(\d+)\b", lambda m: "_" * len(m.group(0)) if (m.group(1), m.group(3)) in ends else m.group(0), plain)      # "between 3 and 6 years old"
         figs = [q for q in _said(plain) if q[0] not in self.bench]
         n = max(len(c.get("categories") or []) for c in self.charts)
         C = CC.Clause(cl, _stem, self.topic, self.bars, self.series, n)
         shared = bool(_topic(cl) & self.topic)
-        hits = [_named(c.get("categories") or [], cl) for c in self.charts]
-        said = self.measures_of(cl)
-        opened = C.verb_at is None and self.last is not None          # "..., 46% of the total": it goes on about the same
+        hits = [_named(c.get("categories") or [], cl, self.topic) for c in self.charts]
+        said = CW.one_measure({m for m in self.measures_of(cl) if not {_stem(m), _stem(m + "s")} & self.bars})           # "price", a bar of its own
+        if any(self.kind(q, plain, max(plain.find(q[0]), 0)) != "plain" for q in figs):
+            said -= CW.PEOPLE | ({"wage"} if C.verb in ("pay", "pays", "paid") else set())                              # "retail customers bring $94M" gives no head count
+        opened = (C.verb_at is None or not C.main and not any(hits)) and self.last is not None          # "..., 46% of the total": it goes on about the same
         if opened:
             shared = shared or self.last[0]
             hits = hits if any(hits) else self.last[1]
+        if self.measures & {"price", "rent", "fee"} and C.verb in ("cost", "costs"):
+            said = said - {"cost"} | self.measures             # "steel now costs $810 a tonne"
         outlay = C.on_bar and not C.foreign and C.verb in CC._OUTLAY and self.measures & CC._OUTLAYS       # "Flights cost us ..."
         other = bool(said and self.measures and not said & self.measures) and not outlay
+        if said and not self.measures and set(C.main or C.words[:1]) & CC.PRICES and not {_stem(w) for w in C.main or C.words[:1]} & self.topic | self.bars & {_stem(w) for w in C.main}:
+            other = True                                   # "pay rose 6%" beside a chart of leavers
         foreign = C.foreign or opened and self.last[2]
         self.last = (shared or C.on_bar and cited, hits, foreign or other)
         if not figs or other:
@@ -225,14 +255,48 @@ class _Page:
         for q in figs:
             at = max(plain.find(q[0], at), 0)
             noun = [_stem(w) for w in _until_stop(cl[at + len(q[0]):])]
+            if "staff" in noun and self.topic & CW.CROWD and re.match(r"\s*(?:more\s+|fewer\s+)?people\b", cl[at + len(q[0]):]) and any(hits):
+                noun, shared = [*noun, *(self.topic & CW.CROWD)], True                  # "220,000 people came", on a chart of visitors
             if foreign and not (set(noun) & self.topic and not re.match(r"\s*of\b", cl[at + len(q[0]):]) and shared):
+                held = self.tied(C, cl, q, at, hits, noun, shared)
+                if held and not self.agree(q, cl, at, held):
+                    out.append(q)
                 continue
+            if set(noun) & self.per and self.kind(q, cl, at) == "plain" and not q[2]:
+                continue                                   # "covers 340 hectares" beside tonnes per hectare
             unit = q[2] not in ("", "%", "pp", "x", "k", "m", "mn", "mm", "b", "bn") and _stem(q[2]) in self.labels or \
                 q[2] == "mm" and "mm" in units              # "790 mm of rain": the chart's own unit ties it to the chart
             held = self.allowed(C, cl, q, at, hits, noun, shared or unit, cited, figs)
-            if held is not None and not self.agree(q, cl, at, held):
+            if held is None:
+                held = self.tied(C, cl, q, at, hits, noun, shared)
+            if held and not self.agree(q, cl, at, held):
                 out.append(q)
         return out
+
+    def unsaid(self, cl, q, at, named=False) -> bool:
+        """The clause gives the figure as a bound, an aim or a forecast."""
+        said_of = _topic(cl) & self.topic | self.bars | {_stem(w) for n in self.names for w in _words(n)}
+        plan = CW.PLAN if any(CW.side(x) == "plan" for x in self.names) else ()          # beside a chart of plan and result
+        b = _BOUND.search(cl[:at])                         # "passed 94% of tests" beside a pass rate is no bound
+        return bool(b and _stem(_words(b.group(0))[0]) not in self.topic) or any(_stem(m.group(0).lower()) not in said_of and m.group(0).lower() not in plan and not (named and m.group(0).lower() == "average") for m in _NOT_A_QUOTE.finditer(cl))
+
+    def scale(self) -> float | None:
+        scale = {_unit_scale(c.get("unit")) for c in self.charts}
+        return scale.pop() if len(scale) == 1 else None
+
+    def tied(self, C, cl, q, at, hits, noun, shared) -> list | None:
+        """The second look (chart_ties.py): what the bars show, for a figure that everything but the wording ties to them."""
+        after = cl[at + len(q[0]):]
+        paced = _rate(after, self.topic | self.labels) and not (re.search(r"(?i)\b(?:average|mean|typical|price|fare|fee|basket|churn|per)\b", self.about) and not re.match(r"\s*(?:each|apiece)", after))
+        if self.unsaid(cl, q, at, any(hits)) or paced or CC._ARTICLE.search(cl[:at]):
+            return None
+        k, held = self.kind(q, cl, at), []
+        for c, hit in zip(self.charts, hits):
+            own = k if k in self.kinds else sorted(self.kinds)[0]
+            cats = [str(x).strip() for x in c.get("categories") or []]
+            held += CT.tied(c, C, cl, q, at, hit, bool(cats) and all(_DATED.match(x) for x in cats), k, own, noun, self.topic | self.labels | self.bars | {"unit", "item"},
+                            shared, self.about) or []
+        return held if held and CT.like(q[1], q[2], held, self.scale(), SCALE) else None
 
     def kind(self, q, cl, at) -> str:
         k = _kind(q[0], q[2], cl[:at])
@@ -243,20 +307,23 @@ class _Page:
         ar = re.match(r"\s*(مليون|مليار|ألف|آلاف)", cl[at + len(raw):])
         u = {"مليون": "m", "مليار": "bn", "ألف": "k", "آلاف": "k"}[ar.group(1)] if ar else u
         loose = 0.1 if _ABOUT.search(cl[:at]) else self.rel
-        scale = {_unit_scale(c.get("unit")) for c in self.charts}
-        return _agree(raw, v, u, held, loose, scale.pop() if len(scale) == 1 else None)
+        return _agree(raw, v, u, held, loose, self.scale())
 
     def allowed(self, C, cl, q, at, hits, noun, shared, cited, figs) -> list | None:
         """What the charts show for what this figure is said to be; None: it is not said of them."""
         raw, v, u = q
         k = self.kind(q, cl, at)
-        said_of = _topic(cl) & self.topic | {_stem(w) for n in self.names for w in _words(n)}
-        if _BOUND.search(cl[:at]) or any(_stem(m.group(0).lower()) not in said_of for m in _NOT_A_QUOTE.finditer(cl)):
+        if self.unsaid(cl, q, at, any(hits)):
             return None
         if any(lo - 1e-9 <= abs(v) <= hi + 1e-9 for lo, hi in self.spans):
             return None
         if CC._ARTICLE.search(cl[:at]) and k in ("amount", "plain") and noun and not set(noun) & (self.topic | self.labels):
             return None                                    # "opened a $12M plant"
+        if k == "plain" and not u and noun and (len(self.names) > len(self.charts) or CC._CHANGED.search(cl[:at])) and not set(noun) & (self.topic | self.labels) and not CC._MORE.match(cl[at + len(raw):]) and \
+                not CC._POINTS.match(cl[at + len(raw):]):
+            return None                                    # "the afternoon shift lost 6 hours" beside a chart of pallets
+        if re.search(r"(?i)\bsav(?:es?|ed|ing)\s+(?:\w+\s+)?[$€£]?$", cl[:at]) and len(self.names) == 1 and all(len(h) < 2 for h in hits) and _stem("saves") not in self.topic:
+            return None                                    # what a move saves lies between two bars, and it names one
         held, level = [], False
         for c, hit in zip(self.charts, hits):
             cats = [str(x).strip() for x in c.get("categories") or []]
@@ -264,6 +331,7 @@ class _Page:
             low = f" {' '.join(_words(cl))} "
             named = [i for i, se in enumerate(c.get("series") or []) if len(c["series"]) > 1 and len(_words(se.get("name"))) and
                      " ".join(_words(se.get("name"))) not in _GENERIC and f" {' '.join(_words(se['name']))} " in low]
+            named = [] if len(figs) > 1 or CC._AGAINST.search(cl) else named            # "$11.2M against $8.5M planned": both series
             own = k if k in self.kinds else sorted(self.kinds)[0]
             if not (shared or cited and (hit and not dated or named or C.group or CC._ALL.search(cl))):
                 continue
@@ -271,6 +339,9 @@ class _Page:
             if got == "level":
                 level = True
                 got = self.level(C, cl, q, at, c, hit, named, dated, k, noun, shared, figs)
+                if got and hit and not CT.like(v, u, got, self.scale(), SCALE) and not (C.on_bar and C.verb in CW.HOLDS and set(map(_stem, C.main)) <= self.bars | CC._SMALL
+                                                                                              and set(CC._toks(cl[:at].partition(C.verb)[2])) <= CC._SMALL):
+                    got = None                             # "a locker bank costs $9,000" beside $1.60: another cost
             elif got is not None and _steps(c):
                 got = self.derived
             held += got or []
@@ -284,8 +355,7 @@ class _Page:
             return None
         if k == "pct" and (self.topic - {_stem("share")}) and _other_whole(after, self.topic | self.labels):
             return None                                    # "15% of ARR" beside a chart of retention
-        rate = re.match(r"(?i)\s*(?:each|apiece|(?:an?|per|every)\s+(\w+))\b", after)
-        if rate and (rate.group(1) or "").lower() != "year" and _stem((rate.group(1) or "each").lower()) not in self.topic | self.labels:
+        if _rate(after, self.topic | self.labels):
             return None                                    # "$14 each", "45 orders an hour": a price or a pace, not the bar's sum
         if k == "plain" and noun and not set(noun) & (self.topic | self.labels | {"unit", "item", "piece"}) and not u:
             return None                                    # "14 staff" beside a chart of visits
@@ -329,6 +399,12 @@ class _Page:
         if named and shared or dated and C.on_topic and re.search(r"(?i)\b(?:to|reach\w*|hit)\s+(?:\w+\s+)?[$€£]?$|\bfrom\s+[$€£]?$|(?:إلى|بلغ\w*)\s+(?:\w+\s+)?$", cl[:at]):
             return flat + sums + [sum(flat)] if _whole(cl, self.topic, self.charts) else None
         return None
+
+
+def _rate(after: str, known: set) -> bool:
+    """A price or a pace by something the chart does not count by: "$14 each", "45 orders an hour"."""
+    m = re.match(r"(?i)\s*(?:each|apiece|(?:an?|per|every)\s+(\w+))\b", after)
+    return bool(m) and (m.group(1) or "").lower() != "year" and _stem((m.group(1) or "each").lower()) not in known
 
 
 def _steps(c: dict) -> bool:

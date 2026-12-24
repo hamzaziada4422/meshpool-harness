@@ -18,19 +18,25 @@ from __future__ import annotations
 
 import re
 
+from . import chart_words as CW
 from . import title_verb as TV
 
 NUMBER = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())} | {"both": 2}
-_UP = r"(?:grew|grow(?:s|n|ing)?|rose|risen|ris(?:es?|ing)|increas(?:e[sd]?|ing)|climb(?:s|ed)?|jump(?:s|ed)?|gain(?:s|ed)?|added|adds?|surged?|soared|expanded|improved|widened|(?<!make )(?<!makes )(?<!made )(?<!add )(?<!adds )up)"
-_DOWN = (r"(?:fell|fallen|falls?|drop(?:s|ped)?|declin(?:e[sd]?|ing)|decreas(?:e[sd]?|ing)|shrank|shrunk|cut|lost|loses?|slipped|dipped|sank|narrowed|reduced|"
-         r"slid|plunged|tumbled|slumped|eased|down)")
+_UP = r"(?:grew|grow(?:s|n|ing)?|rose|risen|ris(?:es?|ing)|increas(?:e[sd]?|ing)|climb(?:s|ed)?|jump(?:s|ed)?|gain(?:s|ed)?|added|adds?|surge[sd]?|soar(?:s|ed)|hired|recruited|expand(?:s|ed)|improve[sd]?|widen(?:s|ed)|(?<!make )(?<!makes )(?<!made )(?<!add )(?<!adds )up)"
+_DOWN = (r"(?:fell|fallen|falls?|drop(?:s|ped)?|declin(?:e[sd]?|ing)|decreas(?:e[sd]?|ing)|shr(?:ank|unk|inks)|cuts?|lost|loses?|slip(?:s|ped)|dip(?:s|ped)|s(?:ank|inks)|narrow(?:s|ed)|reduce[sd]|repaid|paid (?:off|down)|"
+         r"slid(?:es)?|plunge[sd]|tumble[sd]|slump(?:s|ed)|ease[sd]|down)")
 _CHANGED = re.compile(rf"(?i)\b(?:{_UP}|{_DOWN}|changed|moved|swung)\b((?:\s+\w+){{0,3}})\s*$")
-_BY = re.compile(rf"(?i)\b(?:{_UP}|{_DOWN}|changed|moved)\b.*\bby\s+(?:\w+\s+)?$")
+_FLOW = {"hired", "recruited", "repaid"}                       # what came in or went out, on a chart of what there is
+_BY = re.compile(rf"(?i)\b(?:{_UP}|{_DOWN}|changed|moved|(?:slow|fast|quick|cheap|dear|high|low|long|short|small|large)e?r|bigger|better|worse)\b.*\bby\s+(?:\w+\s+)?$")
 _AR_BY = re.compile(r"(?:ارتفع|زاد|نما|نمت|انخفض|تراجع|هبط|قفز|تقلص)\w*\b.*(?:بنسبة|بمقدار|بنحو)\s+$|\b(?:ارتفع|زاد|نما|نمت|انخفض|تراجع|هبط)\w*(?:\s+\w+){0,4}\s+$")
 _AR_TO = re.compile(r"(?:إلى|الى|بلغ\w*|وصل\w*)(?:\s+\w+){0,3}\s+$")
 _MORE = re.compile(r"(?i)^\s*(?:(?!of\b|in\b|a\b|an\b|the\b|to\b|and\b|from\b|per\b|at\b|for\b|on\b|by\b)[a-z-]+\s+){0,2}?"
                    r"(?:more|less|fewer|higher|lower|bigger|smaller|larger|longer|shorter|faster|slower|cheaper|dearer|better|worse|ahead|behind|above|below|"
-                   r"over|under|growth|increase|rise|jump|gain|decline|decrease|drop|fall|cut|improvement|uplift|saving)\b")
+                   r"sooner|earlier|later|quicker|growth|increase|rise|jump|gain|decline|decrease|drop|fall|cut|improvement|uplift|saving|short)\b|"
+                   r"^\s*(?:over|under)\b(?!\s+(?:the\s+)?(?:(?:last|past|next|same)\s+)?(?:\w+\s+)?(?:years?|quarters?|months?|weeks?|days?|decade|period)\b)")
+# one series against the other: "than planned", "missed the target by", "the brewery saved"
+_APART = re.compile(r"(?i)\b(?:saved|saves?|over(?:spent|spends?|ran|runs?|shot|shoots?)|under(?:spent|shot|ran)|exceed(?:s|ed)?|miss(?:es|ed)?|beats?|beaten|short of|ahead of|behind (?:plan|target|budget|schedule))\b[^$€£\d]*[$€£]?$")
+_AGAINST = re.compile(r"(?i)\b(?:than|ahead|behind|versus|vs|against|compared|above|below|over|under|short|within|miss(?:es|ed)?|beats?|to|up|down)\b")
 _THAN = re.compile(r"(?i)\b(?:than|ahead|behind|versus|vs|against|compared|above|below|over|under)\b|(?:من|مقارنة)")
 _GAP = re.compile(r"(?i)\b(?:gap|difference|lead|margin|advantage|rise|increase|gain|drop|fall|decline|cut|growth)\s+(?:of|is|was)\s+(?:\w+\s+)?$")
 _POINTS = re.compile(r"(?i)^\s*(?:percentage[ -])?(?:points?|pts?)\b|^\s*(?:نقطة|نقاط)")
@@ -49,20 +55,24 @@ then today still again also even only just already alone always never not no yes
 about around nearly almost roughly some up out off down back far well once twice half other another first second third fourth fifth last next late early new
 old whole total average main own same such if when while where how what year years month months week weeks day days quarter time period average mean
 said say says that's here one two three four five six seven eight nine ten eleven twelve front rank place lead top bottom ahead behind largest biggest
-together combined jointly alike highest smallest lowest best worst third quarter strongest weakest value figure number share part""".split())
+together combined jointly alike highest smallest lowest best worst third quarter strongest weakest value figure figures number numbers base count level levels tally amount barely hardly share part end start beginning middle rate""".split())
 # the thing a bar stands for, said again: "the Harbour shop", "Oslo visitors", "the night shift"
 _SELF = set("""shop shops store stores site sites plant plants region regions area areas team teams branch branches office depot depots market markets
 use usage segment segments unit units division divisions shift shifts group groups class classes country countries city cities town towns line lines route routes
 customers visitors people homes households families department departments ward wards product products company companies field fields list world league
 firm firms category categories source sources type types channel channels business businesses state states district districts farm farms school schools""".split())
-_NEUTRAL_OBJECT = _SELF | set("table chart way pack field scale list world".split())
+_NEUTRAL_OBJECT = _SELF | set("table chart way pack field scale list world worth simply still somewhere place off".split())
 _ELSE = set("""lose lost loses save saves saved owe owes owed invest invests invested raise raises raised pay pays paid receive receives received need needs
 needed require requires required want wants wanted hire hires hired employ employs employed open opens opened close closes closed build builds built buy buys bought ask
 asks asked request requests win wins won sign signs signed donate donates donated burn burns burned plan plans planned house houses weigh weighs weighed""".split())
 _OUTLAY = {"cost", "costs", "spend", "spends", "spent"}
+PRICES = set("pay price prices wage wages salary salaries cost costs rent rents fee fees fare fares margin margins tax taxes profit profits revenue debt".split())
 _OUTLAYS = {"cost", "costs", "spend", "spending", "budget", "capex", "expense", "expenses", "price", "outlay"}
 _VERBISH = set("""outsell outsells outsold outnumber outperform outpace outearn grew fell rose won lost made drove led took gave held paid spent sold built brought came went cut hit beat split set kept left met drew sank
-shrank swung stood began became saw found got ran is are was were has have had will would can could may might must should does did do score scores scored""".split())
+shrank swung stood began became saw found got ran is are was were has have had will would can could may might must should does did do score scores scored
+emit emits emitted stand stands missed missing beat beats overspent overran overshot undershot exceeded repaid paid hired""".split())
+
+_SOME = re.compile(r"(?i)\b(?:(?:top|largest|biggest|first|last|smallest|other|remaining|next)\s+(\w+)|(\w+)\s+(?:largest|biggest|smallest)|(\w+)\s+of\s+(?:the|its|our)\s+\w+)\b")
 
 
 def _toks(t: str) -> list[str]:
@@ -76,7 +86,7 @@ def _verb(ws: list[str], i: int) -> bool:
 
     def known(q: str) -> bool:
         forms = TV._forms(q) | ({q[:-2], q[:-1], q[:-3]} if q.endswith("ed") and len(q) > 4 else set())
-        return q in _VERBISH or q in TV.IRREGULAR or bool(forms & (_VERBS | _VERBS_FINITE | TV.MORE | TV.NOUNISH)) or q.endswith("ed") and len(q) > 4
+        return q in _VERBISH or q in CW.HOLDS or q in TV.IRREGULAR or bool(forms & (_VERBS | _VERBS_FINITE | TV.MORE | TV.NOUNISH)) or q.endswith("ed") and len(q) > 4
     if w in _SMALL or not known(w):
         return False
     if w in _VERBISH:
@@ -94,16 +104,19 @@ class Clause:
         first = re.search(r"(?<![\w])[$€£]?\d", re.sub(r"\b(?:19|20)\d\d\b", lambda m: "y" * len(m.group(0)), text))
         ws = [w for w in _toks(text[:first.start()] if first else text)]
         while ws and (ws[0] in _PREP or ws[0].startswith("yyyy")):   # "In 2024 output reached": the opening is not the subject
-            ws = ws[2:] if ws[0] in _PREP else ws[1:]
-        self.verb_at = next((i for i in range(len(ws)) if i and _verb(ws, i) or not i and ws[0] in _VERBISH), None)
+            own = len(ws) > 3 and ws[1] in ("its", "the", "our", "their") and ws[0] in _PREP and stem(ws[2]) not in bars | series | topic      # "at its peak the backlog"
+            ws = ws[3:] if own else ws[2:] if ws[0] in _PREP else ws[1:]
+        self.verb_at = next((i for i in range(len(ws)) if (i and _verb(ws, i) or not i and ws[0] in _VERBISH) and not (ws[i] == "may" and "may" in bars)), None)
         self.words = ws
         self.verb = ws[self.verb_at] if self.verb_at is not None else ""
         subj = ws[:self.verb_at] if self.verb_at is not None else []
         cut = next((i for i, w in enumerate(subj) if w in _PREP and i), len(subj))
         self.main, self.tail = [w for w in subj[:cut] if w != "s"], subj[cut:]
-        known = lambda w: w in _SMALL or w[0].isdigit() or stem(w) in topic | bars | series or w.startswith("yyyy")   # noqa: E731
+        said = topic | bars | series
+        known = lambda w: w in _SMALL or w[0].isdigit() or stem(w) in said or w.startswith("yyyy") or w.endswith("ly") or "-" in w and all(stem(p) in said for p in w.split("-"))   # noqa: E731
         self.group = any(NUMBER.get(w) == cats for w in subj) and cats > 1 or "all" in subj or "together" in self.words
-        self.on_bar = any(stem(w) in bars | series for w in self.main)
+        self.on_bar = any(stem(p) in bars | series for w in self.main for p in {w, *w.split("-")})
+        self.group = self.group or any(NUMBER.get(g or "", 0) > 1 for m in _SOME.finditer(" ".join(subj)) for g in m.groups())      # "the three largest firms"
         self.on_topic = any(stem(w) in topic for w in self.main)
         self.pronoun = bool(subj) and all(w in _SMALL for w in subj)
         # one word the chart does not know makes it another thing: "Diesel prices", "online revenue", "revenue per shop"
@@ -113,7 +126,7 @@ class Clause:
             lead = next((w for w in ws if w not in _SMALL), "")
             self.foreign = bool(lead) and not known(lead)
             self.on_bar = bool(lead) and stem(lead) in bars | series
-        if self.foreign and stem(self.verb) in topic:        # "Patients wait 84 minutes", beside a chart of waits
+        if self.foreign and stem(self.verb) in topic and self.verb not in _OUTLAY:        # "Patients wait 84 minutes", beside a chart of waits
             self.foreign = False
         if self.foreign and _MOST.search(text) and any(stem(w) in topic for w in ws[self.verb_at or 0:]):
             self.foreign = False                             # "Fuel is the largest cost at $710K"
@@ -131,7 +144,6 @@ class Clause:
                    and self.stem(w) not in self.topic | self.bars | self.series and not _verb(rest, i) for i, w in enumerate(rest))
 
 
-_SOME = re.compile(r"(?i)\b(?:(?:top|largest|biggest|first|last|smallest|other|remaining|next)\s+(\w+)|(\w+)\s+(?:largest|biggest|smallest)|(\w+)\s+of\s+(?:the|its|our)\s+\w+)\b")
 
 
 def some(cl: str, row: list) -> list[float]:
@@ -165,7 +177,7 @@ def _pairs(n: int, hits: list[int], dated: bool, cl: str, year) -> list[tuple[in
         every = [(a, b) for a in range(n) for b in range(a + 1, n)]
         if hits:
             h = hits[0]
-            if not _SPAN.search(cl) and re.search(r"(?i)(?:\b(?:in|during)|في)\s+(?:the\s+)?(?:\w+\s+of\s+)?(?:(?:[QH][1-4]\s*)?(?:(?:19|20)\d\d)?|[^\W\d_]+)\W*$", cl) and h:
+            if not _SPAN.search(cl) and re.search(r"(?i)(?:(?<!than )\b(?:in|during)|في)\s+(?:the\s+)?(?:\w+\s+of\s+)?(?:(?:[QH][1-4]\s*)?(?:(?:19|20)\d\d)?|[^\W\d_]+)\W*$", cl) and h:
                 return [(h - 1, h)]                        # "grew 24% in 2024": on the year before
             since = _SINCE.search(cl[:next((m.start() for m in re.finditer(r"\b(?:19|20)\d\d\b|\b[QH][1-4]\b", cl)), 0)])
             return [(h, n - 1)] if since and h < n - 1 else [(a, b) for a, b in every if b == h] if h else every
@@ -201,10 +213,18 @@ def _two(c: dict, table: list, hits: list[int], dated: bool, cl: str, year, comp
     return out
 
 
+def _apart(table: list, hits: list[int]) -> list[tuple[float, float]]:
+    """Every two values that stand side by side: the series at each place named, else at every place and in all."""
+    col = [[r[i] for r in table if i < len(r) and r[i] is not None] for i in hits or range(max(map(len, table)))]
+    if len(hits) != 1:
+        col.append([sum(r[i] for i in hits or range(len(r)) if i < len(r) and r[i] is not None) for r in table])
+    return [(p, q) for x in col for i, p in enumerate(x) for j, q in enumerate(x) if i != j]
+
+
 def read(c: dict, C: Clause, fig: tuple, at: int, hits: list[int], named: list[int], dated: bool, year: list, kind: str, chart_kind: str) -> list | None:
     """The values the chart gives for this figure (absolute), or None: the figure is not said of the chart."""
     raw, v, u = fig
-    before, after = C.text[:at], C.text[at + len(raw):]
+    before, after = re.sub(r"[$€£]\s*$", "", C.text[:at]), C.text[at + len(raw):]
     v0 = re.search(rf"(?i)(?<!^)(?<!\w){re.escape(C.verb)}(?!\w)", before) if C.verb else None
     before = before[v0.start():] if v0 else before          # what the verb says of the figure; "Drops" and "Falls" are causes
     table = rows(c)
@@ -222,13 +242,36 @@ def read(c: dict, C: Clause, fig: tuple, at: int, hits: list[int], named: list[i
     changed = _CHANGED.search(before)
     moved = bool(_BY.search(before) or changed and not re.search(r"(?i)\b(?:to|at|from|reached|of)\b", changed.group(1))
                  or lead or C.arabic and _AR_BY.search(before) and not _AR_TO.search(before))
-    if kind == chart_kind == "pct" and _OF.match(after) or changed and C.verb and changed.group(0).lower().startswith(C.verb) and C.stem(C.verb) in C.topic and not _BY.search(before):
+    if C.verb in _FLOW and not dated or kind == chart_kind == "pct" and _OF.match(after) or changed and C.verb and changed.group(0).lower().startswith(C.verb) and C.stem(C.verb) in C.topic and C.verb not in _FLOW and not _BY.search(before):
         # "lost 34% of its staff" is a part; "the press lost 64 hours", on a chart of hours lost, is its bar
         moved = False
-    gap = bool(_GAP.search(before))
+    gap = bool(_GAP.search(before)) or len(hits) > 1 and bool(re.search(r"(?i)\bsav(?:es?|ed|ing)\s+[$€£]?$", before))      # "moving vans to lockers saves $3.80"
+    dearer = _MORE.match(after)
+    if dearer and (_toks(after[dearer.end():]) or [""])[0] in _OUTLAYS | {"pay", "wages", "margin", "margins", "rent"} and \
+            C.stem(_toks(after[dearer.end():])[0]) not in C.topic:
+        return None                                        # "sells at a 22% higher price" beside a chart of litres
     compare = more or gap or times or lead or bool(_THAN.search(after))
+    if more and len(hits) < 2 and not dated and len(table) == 1:
+        than = _THAN.search(after)
+        rest = _toks(after[(than or _MORE.match(after)).end():])
+        if any(w not in _SMALL and not w[0].isdigit() and not w.endswith("ly") and C.stem(w) not in C.topic | C.bars | C.series and C.stem(w) not in ("cheap",) for w in rest[:3]):
+            return None                                    # "9 seats short of a majority": of nothing on the chart
     two = lambda: _two(c, table_, hits, dated, C.text, year, compare)                     # noqa: E731
-    over_time = dated or len(table) > 1
+    days = c.get("kind") == "line" or {str(x).strip().lower()[:3] for x in c.get("categories") or []} <= {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+    over_time = dated or len(table) > 1 or days
+    sides = {CW.side(se.get("name")) for se in c.get("series") or []}
+    planned = "plan" in sides and bool(CW.side(C.text) == "plan" or re.search(r"(?i)\b(?:short|behind|ahead)\b", after) or _MORE.match(after) and re.match(r"(?i)\s*(?:over|under)\b", after))
+    if len(table) > 1 and not times and (planned or not dated) and (points or more or moved or gap or _APART.search(before)):
+        # plan and result, last year and this year: set the two series side by side
+        if points and chart_kind == "amount" or kind != "pct" and not points and kind != chart_kind:
+            return None
+        q = _apart(table, hits) if len(hits) < 2 or planned else [(r[a], r[b]) for r in table for a in hits for b in hits if a != b and max(a, b) < len(r) and None not in (r[a], r[b])]
+        out = [abs(b - a) for a, b in q] if kind != "pct" or chart_kind == "pct" else []
+        if kind == "pct" and not points:
+            out += [abs(b / a - 1) * 100 for a, b in q if a]
+        return out + ([] if planned or len(hits) > 1 or hits and not dated and not _THAN.search(after) else [x for a, b, _k in two() if a > 0 for x in ([abs(b / a - 1) * 100] if kind == "pct" else [abs(b - a)])]) or None
+    if planned and kind == "pct" and chart_kind != "pct" and _OF.match(after):
+        return [a / b * 100 for a, b in _apart(table, hits) if b] or None                      # "92% of its target"
     if times:
         q = [(a, b) for a, b, _k in two() if a and b]
         return [max(a, b) / min(a, b) for a, b in q if a > 0 and b > 0] or None if hits or dated else None
@@ -248,13 +291,17 @@ def read(c: dict, C: Clause, fig: tuple, at: int, hits: list[int], named: list[i
             return [abs((b / a) ** (1 / max(k, 1)) - 1) * 100 for a, b, k in q] + [abs(b / a - 1) * 100 for a, b, k in q if k == 1] or None
         return [abs(b / a - 1) * 100 for a, b, _k in q] + ([abs(b - a) for a, b, _k in q] if chart_kind == "pct" else []) or None
     if kind == "pct" and chart_kind != "pct":              # a part of the whole
-        if not _OF.match(after) or not (hits or named):
+        if not _OF.match(after) or not (hits or named) or C.pronoun and not C.on_bar:           # "we hold 3% of the coffee market"
             return None
         whole = {C.stem(w) for w in _toks(after)[1:4]}
         base = [i for i, x in enumerate(c["categories"]) if whole & {C.stem(w) for w in _toks(str(x))} and i not in hits]
         out = [abs(r[p]) / abs(r[q]) * 100 for r in table for q in base for p in hits if max(p, q) < len(r) and r[p] is not None and r[q]]
         if out:                                            # "9% of visits end in an order"
             return out
+        if not C.text[:at].strip() and hits and {C.stem(w) for i in hits for w in _toks(str(c["categories"][i]))} & {C.stem(w) for w in _toks(after)[1:4]}:
+            return None
+        if not C.text[:at].strip() and whole and not whole & (C.topic | C.bars | C.series | {"all", "total", "it"}):
+            return None                                    # "2.3% of card loans go bad": the bar is the whole here
         for r in table_:
             t = sum(abs(x) for x in r if x is not None)
             part = [abs(r[i]) for i in hits if i < len(r) and r[i] is not None]
@@ -264,6 +311,7 @@ def read(c: dict, C: Clause, fig: tuple, at: int, hits: list[int], named: list[i
         for i in hits or range(len(c["categories"])):      # a series' part of its column
             col = [abs(r[i]) for r in table if i < len(r) and r[i] is not None]
             if len(col) > 1 and sum(col):
+                out += [p / q * 100 for p in col for q in col if q and p != q]                  # "filled 75% of its posts": hired out of planned
                 out += [table[k][i] / sum(col) * 100 for k in (named or range(len(table))) if i < len(table[k]) and table[k][i] is not None]
         return out or None
     return "level"                                         # the bar's own value: chart_text knows the ways to say it
