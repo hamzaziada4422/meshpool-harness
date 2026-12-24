@@ -288,9 +288,9 @@ _GROWTH_DID = re.compile(r"(?i)\b(?:growth|momentum)\b(?:\s+(?:in|of|at)\s+\w+)?
                          r"mostly|mainly|sharply|suddenly|finally)\s+)*(?P<did>[a-z]+)")
 _GOES_ON = _set("""continue continues continued continuing accelerate accelerated accelerates accelerating strong stronger strongest steady robust healthy solid
 broad resilient drive driven led lead came come comes coming reached reach averaged average doubled picked sped held hold holds holding remain remained remains
-stay stayed stays above ahead fast faster high higher highest rapid double tripled exceed exceeded beat outpaced outpace the a an at on in from to across by per with
+stay stayed stays above ahead fast faster high higher highest rapid double tripled exceed exceeded beat outpaced outpace on in from to across by per with
 and or modest organic profitable sustained supported fuelled fueled powered based expected set likely about due up positive visible evident real concentrated
-spread funded key our every even consistent stable unbroken impressive good great well under rate rates story plan plans potential needed required projected
+spread funded key our every even consistent stable unbroken impressive good great well rate rates story plan plans potential needed required projected
 forecast planned needs need topped added brought delivered lifted pushed helped raised widened more""")
 
 

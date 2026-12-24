@@ -80,7 +80,8 @@ def test_the_same_in_arabic(said, label):
     "Our competitors sit at an average of 72%", "The other markets have an average of 74%", "The largest cities score an average of 82%",
     "Small companies are at an average of 72%", "The rest of the group has an average of 72%", "The remaining markets sit at an average of 74%",
     "Our rivals trail. Their average is 72%", {"lead": "Competitors", "text": "The average is 72%"}, "The average is 68%",
-    "Kenya has an average of 72%", "Customers of our rivals give an average of 72%"])
+    "Kenya has an average of 72%", "Customers of our rivals give an average of 72%",
+    "The five-year average is 72%", "The five year average is 72%"])
 def test_an_average_of_someone_else_is_not_drawn_as_that_of_the_bars(said):
     assert not marks("Kenya has the happiest customers", said)    # was a plain "Average 72%" over bars whose mean is 76
 
@@ -115,6 +116,7 @@ def test_a_target_for_the_sum_or_for_a_month_is_no_level_for_one_bar(said):
     ("Only North beats the target of $15M", "Target $15M"), ("Every region beats the target of $5M", "Target $5M"),
     ("Two of the four regions beat the target of $10M", "Target $10M"), ("No region reached the target of $25M", "Target $25M"),
     ("West is $4M short of the target of $10M", "Target $10M"), ("The average is $12M", "Average $12M"),
+    ("Two regions fall below the average of $12M", "Average $12M"),
     ("Each region has a target of $10M", "Target $10M")])
 def test_a_target_that_single_bars_are_held_against_keeps_its_line(said, label):
     assert marks("North sells the most", said, **REGIONS)["value_line"]["label"] == label
@@ -254,7 +256,7 @@ def test_the_growth_arrow_stays_where_the_slide_agrees(title):
 @pytest.mark.parametrize("title", [
     "Growth ended in 2023", "Growth paused in 2024", "Revenue has gone sideways since 2023", "Revenue growth has collapsed from 30% to 1%",
     "Growth has dried up since 2023", "Growth has all but stopped", "All the growth came before 2023", "Revenue hit a ceiling in 2023",
-    "Revenue is treading water", "Growth tailed off", "Growth is over", "انتهى النمو في عام 2023", "Revenue grew at an average of 12% a year"])
+    "Revenue is treading water", "Growth tailed off", "Growth is over", "Growth is a thing of the past", "انتهى النمو في عام 2023", "Revenue grew at an average of 12% a year"])
 def test_growth_that_has_ended_by_its_title_gets_no_arrow(title):
     assert growth(title) is None
 

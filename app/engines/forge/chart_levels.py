@@ -89,6 +89,8 @@ def _whose(text: str, end: int, ab: About) -> tuple[int, list[str]] | None:
             pass
         elif re.fullmatch(r"(?:19|20)\d\d", w) or q in _STRANGERS | _NOUNS | _SOME | _SUM | _SPELL | _WHERE | _YEARLY:
             out.insert(0, w)
+        elif "-" in w or q in _N:
+            return None                                    # "the five-year average"
         else:
             break
         start = m.start()
@@ -122,6 +124,7 @@ def reference(text: str, cats: list[str], row: list[float], unit: str, ab: About
         return None
     ab = ab or About({"unit": unit}, None, cats)
     text = re.sub(r"(?i)\b(?:falls?|fell) short of\b", "misses", text.translate(CM._DIGITS))
+    text = re.sub(r"(?i)\b(?:falls?|fell) (?=(?:well |just |far )?(?:below|under|behind)\b)", "is ", text)
     for rx in _REF:
         for m in rx.finditer(text):
             figs = figures(m.group("fig"))
