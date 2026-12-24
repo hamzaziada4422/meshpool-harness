@@ -136,7 +136,6 @@ def test_the_finish_gate_knows_the_chat_of_an_outside_harness(tmp_path, monkeypa
     monkeypatch.delenv("MH_CHAT_ID", raising=False)
     monkeypatch.setattr(OF, "review", lambda *a, **k: seen.append(a[-1] if len(a) > 5 else k.get("scope")) or
                         {"files": []})
-    monkeypatch.setattr(OF.Gate, "_md", lambda self: None)
     monkeypatch.setattr(OF, "answer_note", lambda r: "")
     OF.run(tmp_path, 0, lambda m: None, scope="20261215-143343-4183")
     assert seen == ["20261215-143343-4183"]

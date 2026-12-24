@@ -1747,7 +1747,7 @@ class ACPAgent:
 
     def _office_finish(self, final: str) -> str:
         """office_finish at the end of a turn: the .pptx/.xlsx/.docx files it wrote are checked with meshpool's
-        validators; failures go back to the engine as fix instructions (up to office_finish.ROUNDS times), and what
+        validators; failures go back to the engine as fix instructions (once, and once more for its reader), and what
         still fails or was not checked is added to the answer and recorded in the session's qa.json."""
         from meshpool_harness import office_finish as OF
         if not OF.enabled():

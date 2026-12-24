@@ -850,7 +850,7 @@ class PiAgent:
 
     def _office_finish(self) -> str:
         """office_finish at the end of a turn: the .pptx/.xlsx/.docx files it wrote are checked with meshpool's
-        validators; failures go back to Pi as fix prompts in the same turn (up to office_finish.ROUNDS times). Returns
+        validators; failures go back to Pi as fix prompts in the same turn (once, and once more for its reader). Returns
         what still fails or was not checked, for the answer (also recorded in the session's qa.json)."""
         from meshpool_harness import office_finish as OF
         if not OF.enabled():

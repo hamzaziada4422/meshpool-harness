@@ -234,7 +234,7 @@ def test_only_a_note_that_asks_for_the_answer_again_takes_it_away(tmp_path):
              KF.sendback([], [], []), CL.nudge([("x", "y")]), CL.deck_nudge([("x", "y")]), GR.INJECT.format(items="- x"), look["content"], LK.not_looked_message(target, "did not open"),
              [{"type": "text", "text": look["content"]}],
              OF.fix_message({"files": [{"file": "a.xlsx", "tool": "check_workbook", "fails": [
-                 {"rule": "X1", "message": "B3 is an error", "scope": "content"}]}]}, 1)]
+                 {"rule": "X1", "message": "B3 is an error", "scope": "content"}]}]})]
     assert all(again) and [SB.kind(n) for n in again] == ["again"] * len(again)
     assert SB.kind(SB.CUT_NOTE) == "goes_on" and SB.kind("Now write your whole answer again") == "more"      # the user's own words
 

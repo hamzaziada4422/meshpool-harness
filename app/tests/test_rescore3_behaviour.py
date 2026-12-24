@@ -233,31 +233,16 @@ def test_no_text_sent_to_the_model_asks_it_to_keep_something_from_the_user():
         assert not rx.search(text), text
 
 
-class _Proofreader:
-    def __init__(self, edits):
-        self.edits = edits
-
-    def chat(self, model, messages, **k):
-        self.system = messages[0]["content"]
-        return {"choices": [{"message": {"content": json.dumps({"edits": self.edits})}}]}
-
-
-def test_the_save_fixes_typos_only_and_says_so_in_plain_words(home, monkeypatch):
-    import engines.forge.clarity as CL
-    monkeypatch.setattr("meshpool_harness.core.models.reviewer_models", lambda *a, **k: ["small-model"])
+def test_the_save_fixes_typos_only_and_says_so_in_plain_words(home):
+    from engines.review.asked_for import fix_spelling
+    from meshpool_harness.agent import office_mcp_server as O
     md = ("The open house is on Saturday and we will recieve guests from ten.\n\n"
           "Phase two is on track and the the builders finish in March.\n\n"
-          "We hope you can join us for coffee and a tour.")
-    cl = _Proofreader([{"id": "s1.0", "text": "The open house is on Saturday and we will receive guests from ten."},
-                       {"id": "s1.1", "text": "Phase two is on track and the builders finish in March."},
-                       {"id": "s1.2", "text": "Please come along for a coffee and a guided tour."}])     # a rewording
-    out, rep = CL.review_markdown(md, cl, typos=True)
-    assert "recieve" not in out and "the the" not in out and "We hope you can join us for coffee" in out, out
-    assert rep["changed"] == 2 and rep["rejected"][0]["why"] == "reworded, not a typo fix", rep
-    assert "spelling" in cl.system and "never rephrase" in cl.system
-    from meshpool_harness.agent import office_mcp_server as O
-    note = O.typo_note(rep)
-    assert "2 spelling mistakes were corrected (recieve to receive, the the to the)" in note, note
+          "We hope you can join us for coffee and a tour. Write to teh@recieve.org or run `recieve`.")
+    out, fixes = fix_spelling(md)
+    assert out == md.replace("will recieve", "will receive").replace("the the", "the")      # nothing else is touched
+    note = O.typo_note(fixes)
+    assert "2 spelling mistakes were corrected" in note and "recieve to receive" in note and "the the to the" in note, note
     assert "mention" not in note.lower() and "tidied" not in note
 
 

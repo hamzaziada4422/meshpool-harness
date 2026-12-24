@@ -90,10 +90,10 @@ def test_the_gate_reports_an_engine_deck_instead_of_sending_it_back():
     fail = {"rule": "P20", "scope": "content", "message": "Slide 2: 20% of the body is one empty block."}
     rep = {"files": [{"file": "Q3.pptx", "tool": "check_deck", "fails": [fail], "unchecked": [], "error": "",
                       "engine_built": True}]}
-    assert OF.fix_message(rep, 1) == ""
+    assert OF.fix_message(rep) == ""
     assert "Q3.pptx still fails 1" in OF.answer_note(rep)
     rep["files"][0]["engine_built"] = False
-    assert "Before you finish" in OF.fix_message(rep, 1)
+    assert "Before you finish" in OF.fix_message(rep)
 
 
 def test_asking_for_facts_only_the_user_has_is_not_an_offer():

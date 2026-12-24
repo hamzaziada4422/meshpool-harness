@@ -134,7 +134,8 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
         fails.append(_fail("W1", "No title or headings: the reader cannot see what this is or navigate it.",
                            "Add a title and Heading styles for the sections."))
     # W3 placeholders and leftovers
-    for m in list(PLACEHOLDER.finditer(full))[:5]:
+    from engines.review.asked_for import is_template
+    for m in [] if is_template(request) else list(PLACEHOLDER.finditer(full))[:5]:      # a template keeps its [Your Name]
         fails.append(_fail("W3", f"Placeholder or error left in the text: '{m.group(0)}'.", "Write the real content or remove it."))
     leak = MD_LEAK.search(full)
     if leak:

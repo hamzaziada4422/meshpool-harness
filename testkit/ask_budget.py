@@ -50,23 +50,24 @@ KEY = "test-key-1234"
 # notes: hidden text put on the person's message. all_fixed and all_sent: the fixed text, and everything, added up over
 # every call but the waiting ones. failing: errors the app's own last check of the file still finds, those it tells the
 # model to leave alone too. Lower a line when a change earns it. A text moved from one place to another shows in
-# all_sent. Lowered for Q1 (one set of instructions for Chat) and Q2 (agent/toolset.py lists the tools for the job).
+# all_sent. Lowered for Q1 (one set of instructions for Chat) and Q2 (agent/toolset.py lists the tools for the job)
+# and Q3 (one reader, one repair).
 LIMITS = {
     "first ask": {"calls": 1, "after": 2, "fixed": 3491, "notes": 209, "all_fixed": 3575, "all_sent": 3949, "failing": 0},
     "question": {"calls": 1, "after": 1, "fixed": 3491, "notes": 209, "all_fixed": 3533, "all_sent": 3937, "failing": 0},
     "rewrite": {"calls": 1, "after": 1, "fixed": 3491, "notes": 102, "all_fixed": 3533, "all_sent": 3793, "failing": 0},
     "translation": {"calls": 1, "after": 1, "fixed": 3491, "notes": 102, "all_fixed": 3533, "all_sent": 3765, "failing": 0},
     "zip": {"calls": 2, "after": 1, "fixed": 3491, "notes": 120, "all_fixed": 7024, "all_sent": 7509, "failing": 0},
-    "rename": {"calls": 3, "after": 1, "fixed": 3491, "notes": 120, "all_fixed": 7898, "all_sent": 8797, "failing": 0},
-    "convert": {"calls": 3, "after": 1, "fixed": 2879, "notes": 51, "all_fixed": 6674, "all_sent": 7566, "failing": 0},
+    "rename": {"calls": 2, "after": 1, "fixed": 3491, "notes": 120, "all_fixed": 7514, "all_sent": 8797, "failing": 0},
+    "convert": {"calls": 2, "after": 1, "fixed": 2879, "notes": 51, "all_fixed": 6674, "all_sent": 7566, "failing": 0},
     "invite": {"calls": 2, "after": 1, "fixed": 3491, "notes": 102, "all_fixed": 7024, "all_sent": 7637, "failing": 0},
-    "chart": {"calls": 3, "after": 1, "fixed": 3491, "notes": 144, "all_fixed": 7898, "all_sent": 9052, "failing": 0},
-    "memo": {"calls": 7, "after": 1, "fixed": 3919, "notes": 125, "all_fixed": 13309, "all_sent": 21354, "failing": 0},
-    "change": {"calls": 3, "after": 1, "fixed": 3919, "notes": 0, "all_fixed": 8754, "all_sent": 14915, "failing": 0},
+    "chart": {"calls": 2, "after": 1, "fixed": 3491, "notes": 144, "all_fixed": 7514, "all_sent": 9052, "failing": 0},
+    "memo": {"calls": 3, "after": 1, "fixed": 3919, "notes": 125, "all_fixed": 13309, "all_sent": 21354, "failing": 0},
+    "change": {"calls": 2, "after": 1, "fixed": 3919, "notes": 0, "all_fixed": 8754, "all_sent": 14915, "failing": 0},
     "later question": {"calls": 1, "after": 1, "fixed": 3491, "notes": 107, "all_fixed": 3533, "all_sent": 6629, "failing": 0},
     "letter": {"calls": 3, "after": 1, "fixed": 2879, "notes": 79, "all_fixed": 6674, "all_sent": 8354, "failing": 0},
     "workbook": {"calls": 7, "after": 1, "fixed": 3934, "notes": 181, "all_fixed": 24520, "all_sent": 51321, "failing": 2},
-    "report": {"calls": 10, "after": 1, "fixed": 3919, "notes": 125, "all_fixed": 25066, "all_sent": 59417, "failing": 0},
+    "report": {"calls": 6, "after": 1, "fixed": 3919, "notes": 125, "all_fixed": 25066, "all_sent": 59417, "failing": 0},
     "deck": {"calls": 28, "after": 1, "fixed": 4191, "notes": 213, "all_fixed": 254627, "all_sent": 286672, "failing": 3},
 }
 SPARE = 1.02          # tool descriptions name counts of this install (layouts, icons), so a few characters may differ
@@ -145,9 +146,10 @@ WHY = [
     ("Not run: in this chat, a Word", "the app refused the command: it takes a new file for one the user has",
      "a Word, Excel or PowerPoint file the user has is changed with", "agent/core.py"),
     ("Not run:", "the app refused the command", "files are read with {reader}", "agent/core.py"),
-    ("check of this document fails", "the document tool's own rules send the text back", "check of this document fails",
+    ("This document is not done yet", "the document tool's own rules send the text back", "This document is not done yet",
      "agent/office_mcp_server.py"),
-    ("Before you finish (round", "the end-of-turn file check sends it back", "Before you finish (round", "office_finish.py"),
+    ("Before you finish: these points", "the end-of-turn file check sends it back", "Before you finish: these points",
+     "office_finish.py"),
     ("no such file exists on disk", "the app finds no file with the name in the answer", "but no such file exists on disk",
      "agent/core.py"),
     ("slides asked for", "the app counts the slides", "slides asked for, save it and check again", "agent/core.py"),
@@ -173,7 +175,7 @@ def _role(trace: dict, tools: int) -> str:
     if "slides-" in task:
         return "deck " + re.sub(r"[-\d.]+.*$", "", re.sub(r"^c[\d.]+(-tidy)?$", lambda m: "tidy" if m[1] else "slide",
                                                                task.split("slides-")[-1]))
-    known = {"clarity-doc": "proofreader", "md-review": "banker", "chat-summary": "chat summary",
+    known = {"file-review": "reviewer", "chat-summary": "chat summary",
              "self_learn": "self-learning"}
     if task:
         return known.get(task, task)

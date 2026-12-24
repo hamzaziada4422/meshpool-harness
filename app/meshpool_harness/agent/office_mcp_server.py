@@ -1188,11 +1188,10 @@ def _drop_title_heading(markdown: str, title: str | None) -> str:
     return markdown
 
 
-def typo_note(rep: dict) -> str:
-    """The save result's plain line about the proofreading: which typos were fixed, and that nothing else changed.
+def typo_note(fixes: list) -> str:
+    """The save result's plain line about the spelling (asked_for.fix_spelling): which typos were fixed, and that nothing else changed.
     A neutral fact with no instruction to keep it from the user (Priya, round 3: "do not mention it to the user" made
     the model tell her the tool had asked it to hide something)."""
-    fixes = [f for e in rep.get("edits") or [] for f in e.get("fixes") or []]
     if not fixes:
         return ""
     shown = ", ".join(f"{a} to {b}" for a, b in fixes[:6]) + (f" and {len(fixes) - 6} more" if len(fixes) > 6 else "")
@@ -1211,64 +1210,50 @@ def _chat_brief() -> str:
         return ""
 
 
-MD_ROUNDS = 2                     # times the MD's check sends one document back to be fixed before it lets it go
-_MD_ROUNDS: dict = {}             # (chat, the turn's ask, file) -> rounds sent back so far
+_MD_SENT: dict = {}               # (chat, the turn's ask, file) -> the version that was sent back (one_review.Kept)
 
 
 def _md_note(path, request: str = "") -> str:
-    """The MD's gate on the Word file just written: what to fix before telling the user it is done ("" when it passes).
-    At most MD_ROUNDS rounds per document and ask: a point the agent cannot clear (a figure with no source to give)
-    sent it back to make_document again and again, with no end."""
+    """The free checks of the Word file just written: what to fix before telling the user it is done ("" when it passes).
+    One document is sent back once per ask: a point the agent cannot clear (a figure with no source to give) sent it back
+    to make_document again and again. A second save that fails more than the first does not stay."""
     # 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn
     if os.environ.get("MH_DOC_MD", "1") == "0":
         return ""
     try:
         if str(APP) not in sys.path:
             sys.path.insert(0, str(APP))
-        from engines.review import doc_md
+        from engines.review import asked_for, doc_md
         from engines.forge.units import latest_of                # the user's words decide the kind (memo, not agreement)
-        res = doc_md.grade(str(path), request=latest_of(str(getattr(_CALL, "asked", None) or "")))
-        fix = doc_md.fix_text(res)
+        from meshpool_harness.office_finish import TOLD, _fail
+        from meshpool_harness.one_review import Kept, is_change
+        asked = latest_of(str(getattr(_CALL, "asked", None) or ""))
+        res = doc_md.grade(str(path), request=asked)
+        fails = [dict(x, fix="") for x in asked_for.check(str(path), asked)] if not is_change(asked, False) else []
+        fails = asked_for.once(fails + list(res.get("fails") or []))
+        fix = re.sub(r"(?m)^\[[\w:]+\] ", "- ", doc_md.fix_text(dict(res, fails=fails)))   # no codes
+        every = [_fail(x["rule"], x["message"], n=x.get("n", 0)) for x in fails]
+        count, said = (len(every), sum(x["n"] for x in every)), [x["message"] for x in every]
         key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip(), str(Path(path).resolve()))
+        first = _MD_SENT.pop(key, None)
         if not fix:
-            _MD_ROUNDS.pop(key, None)
             return ""
-        n = _MD_ROUNDS[key] = _MD_ROUNDS.get(key, 0) + 1
-        while len(_MD_ROUNDS) > 500:
-            _MD_ROUNDS.pop(next(iter(_MD_ROUNDS)))
-        if n > MD_ROUNDS:
-            return ("\nThe MD's check still lists these points after " + str(MD_ROUNDS) + " rounds of fixes. Do not save "
-                    "the document again for them: it is done. Tell the user in one plain sentence which points remain:\n"
-                    + fix)
-        return ("\nThe MD's check of this document fails; fix each point in the text and save again with make_document before "
-                "you tell the user it is done (the user's own instructions override a point; say so if one does):\n" + fix)
+        if first is not None:
+            _MD_SENT[key] = first                                # sent back once: whatever comes later is not again
+            if first.settle(lambda p: count, said=lambda p: said):
+                return ("\nThis version was not better than the one before it, so the one before it was put back. " + TOLD
+                        + ": it is done. Answer as usual. If a fact the user needs is missing from it, say which in one "
+                        "plain sentence.")
+            return ("\n" + TOLD + ": it is done. Answer as usual. If one of these is a fact the user needs and you do not "
+                    "have, say which in one plain sentence:\n" + fix)
+        while len(_MD_SENT) > 50:
+            _MD_SENT.pop(next(iter(_MD_SENT)))
+        _MD_SENT[key] = Kept([path], lambda p: count, said=lambda p: said, asked=fix, request=asked)
+        return ("\nThis document is not done yet: fix each point in the text and save again with make_document, under the "
+                "same name (the user's own instructions override a point):\n" + fix)
     except Exception as _e:  # noqa: BLE001 - advice only
         swallowed(_e, "agent.office_mcp_server._md_note")
         return ""
-
-
-def _clarity_cached(markdown: str):
-    """make_document's proofreading call, kept by a fingerprint of the text in the chat's job area: the agent calls
-    make_document again with the same text when the office server stopped mid-call, and the proofreading (a model call)
-    is then read back instead of paid for again (docs/dev/RESUME_DESIGN.md). Only a reply from a model is kept."""
-    from engines.forge.clarity import review_markdown
-    from meshpool_harness import checkpoint as CP
-    from meshpool_harness.core.client import LiveClient
-    model = os.environ.get("MH_MODEL") or ""
-    step = "clarity-" + CP.fingerprint("clarity-doc", model, markdown)
-    cp = None
-    try:
-        cp = CP.Checkpoint(OJ.scratch_root(_scope()) / "document-cache", read=True)
-        got = cp.get(step)
-        if isinstance(got, dict) and isinstance(got.get("markdown"), str):
-            return got["markdown"], dict(got.get("rep") or {})
-    except Exception as _e:  # noqa: BLE001 - no cache: the call is made as before
-        swallowed(_e, "agent.office_mcp_server._clarity_cached")
-    out, rep = review_markdown(markdown, LiveClient("clarity_doc"), main_model=model or None, task_id="clarity-doc",
-                               typos=True)
-    if cp is not None and rep.get("model"):
-        cp.put(step, {"markdown": out, "rep": rep})
-    return out, rep
 
 
 def _picture(src: str) -> tuple:
@@ -1394,15 +1379,10 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     if title:
         doc.add_heading(title, level=0)
     clarity_note = ""
-    if _clarity and os.environ.get("MH_CLARITY", "1") != "0":   # a second, smaller model proofreads the prose:
-        try:                                               # spelling and obvious typos only, never a rewording
-            if str(APP) not in sys.path:
-                sys.path.insert(0, str(APP))
-            markdown, rep = _clarity_cached(markdown)
-            if rep.get("model") and rep.get("changed"):
-                clarity_note = typo_note(rep)
-        except Exception as _e:
-            swallowed(_e, "agent.office_mcp_server.make_document")
+    if _clarity and DS:                                    # common misspellings, never a rewording; no model call
+        from engines.review.asked_for import fix_spelling
+        markdown, fixed = fix_spelling(markdown, str(getattr(_CALL, "asked", None) or "").split("\u200b")[0])
+        clarity_note = typo_note(fixed)
     blocks, refs = MB.read(markdown)
     wide, high = (210, 297) if size == "A4" else (215.9, 279.4)
     if DW.needs_landscape(blocks, (wide - 50.8) / 25.4 * 72, doc.styles["Normal"].font.name):

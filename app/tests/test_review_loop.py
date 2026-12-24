@@ -171,17 +171,17 @@ def _report(*fails):
                        "fails": [OF._fail(r, m) for r, m in fails]}], "unchecked": []}
 
 
-def test_the_office_gate_sends_back_the_earliest_stage_only(tmp_path, monkeypatch):
+def test_the_office_gate_sends_back_everything_once_in_review_order(tmp_path, monkeypatch):
     rep = _report(("X1", "12 hardcoded numbers in formulas"), ("X10", "no number formats on DCF"),
                   ("dcf:sanity", "implied value per share is 4x the market price, unexplained"))
     monkeypatch.setattr(OF, "review", lambda *a, **k: rep)
-    monkeypatch.setattr(OF.Gate, "_md", lambda self: None)
+    monkeypatch.setattr(OF, "answer_note", lambda r: "")
     asked = []
-    gate = OF.Gate(tmp_path, 0, allow=lambda st, lines, by: asked.append((st, list(by))) or True)
+    gate = OF.Gate(tmp_path, 0, read=False, allow=lambda st, lines, by: asked.append((st, list(by))) or True)
     msg = gate.step()
     assert asked[0] == ("substance", ["substance", "hygiene", "presentation"])
-    assert "dcf:sanity" in msg and "X1" not in msg and "X10" not in msg
-    assert "substance findings" in msg and "2 finding(s) of later stages wait" in msg
+    assert msg.index("implied value") < msg.index("hardcoded") < msg.index("number formats") and "[X1]" not in msg      # one repair, so nothing waits for a second
+    assert gate.step() == "" and gate.rounds == 1
 
 
 def test_later_stages_are_held_while_an_earlier_one_fails(tmp_path):
@@ -429,9 +429,9 @@ def test_an_outside_agent_gets_every_finding_in_one_round(tmp_path, monkeypatch)
                   ("dcf:sanity", "implied value per share is 4x the market price, unexplained"))
     monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
     monkeypatch.setattr(OF, "review", lambda *a, **k: rep)
-    monkeypatch.setattr(OF.Gate, "_md", lambda self: None)
     monkeypatch.setattr(OF, "answer_note", lambda r: "")
+    monkeypatch.setenv("MH_LOOK_REVIEWER", "0")
     sent = []
     OF.run(tmp_path, 0, sent.append)
-    assert "dcf:sanity" in sent[0] and "X1" in sent[0] and "X10" in sent[0]
-    assert "later stages wait" not in sent[0]
+    assert all(x in sent[0] for x in ("implied value", "hardcoded", "number formats"))
+    assert len(sent) == 1
