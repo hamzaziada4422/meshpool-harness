@@ -51,11 +51,13 @@ LETTERS = ["Write a letter to our landlord to say we are leaving 18 Farringdon L
            "Create a curriculum vitae for a nurse", "Write my résumé from the notes below",
            "Turn these notes into a formal letter to the council",
            "اكتب خطاب إلى المالك لإنهاء عقد الإيجار", "اكتب لي خطاب تغطية لوظيفة محاسب", "اعمل سيرة ذاتية لمهندس مدني",
+           "write two letters, one to each supplier", "draft letters to the three suppliers",
            "محتاج خطاب استقالة", "اكتب رسالة رسمية إلى البلدية", "جهز لي السيرة الذاتية من الملاحظات دي"]
 NOT_LETTERS = ["What should a cover letter say?", "Translate this letter into English", "Fix the typos in cv.docx",
                "Make the letter in notice.docx shorter", "Write a function that counts each letter in a word",
                "Write a CV parser in Python", "Sort names.xlsx by the first letter of the surname",
                "Make the first letter of every heading a capital", "Explain what this letter from the bank means",
+               "write a 5 letter word that starts with a", "Make a letter frequency chart in Python", "make my CV shorter",
                "I need help understanding the letter from my landlord",
                "ترجم هذا الخطاب إلى الإنجليزية", "اشرح لي الخطاب ده", "اكتب رسالة واتساب قصيرة لصديقي"]
 
@@ -218,6 +220,8 @@ SRC = "\n\nSource: sales.xlsx.\n"
     ("W7", "| Item | Hours | Rate | Amount |\n|---|---|---|---|\n| Hedge | 6 | £28.00 | £168.00 |\n| Lawn | 4 | £28.00 | £112.00 |\n| Total | 10 | £28.00 | £280.00 |"),
     ("W7", "| Item | Units | Average price | Sales |\n|---|---|---|---|\n| A | 10 | £3.00 | £30 |\n| B | 10 | £5.00 | £50 |\n| Total | 20 | £4.00 | £80 |"),
     ("W7", "| Item | Amount |\n|---|---|\n| Hedge | £168.00 |\n| Lawn | £112.00 |\n| Subtotal | £280.00 |\n| VAT at 20% | £56.00 |\n| Total | £336.00 |"),
+    ("W7", "| Item | Amount |\n|---|---|\n| Desks | £100 |\n| Chairs | £50 |\n| Subtotal | £150 |\n| Van | £80 |\n| Crates | £20 |\n| Subtotal | £100 |\n| Total | £250 |"),
+    ("W7", "| Item | Amount |\n|---|---|\n| Desks | £100 |\n| Chairs | £50 |\n| Discount | £15 |\n| Total | £135 |"),
     ("W7", "| Product | Sales | Growth |\n|---|---|---|\n| A | 10 | 9% |\n| B | 10 | 8% |\n| C | 10 | 19% |\n| Total | 30 | 9% |"),
 ])
 def test_a_good_table_is_not_a_fault(made, rule, table):
@@ -230,6 +234,8 @@ def test_a_good_table_is_not_a_fault(made, rule, table):
     ("W9", "| Product | Sales 2025 | Sales 2026 |\n|---|---|---|\n| Cloud | 4 | |\n| Support | | 6 |"),
     ("W7", "| Item | Amount |\n|---|---|\n| Hedge | £168.00 |\n| Lawn | £112.00 |\n| Total | £336.00 |"),
     ("W7", "| Item | Amount |\n|---|---|\n| Hedge | £168.00 |\n| Lawn | £112.00 |\n| Subtotal | £280.00 |\n| VAT at 20% | £56.00 |\n| Total | £396.00 |"),
+    ("W7", "| Item | Amount |\n|---|---|\n| Hedge | £168.00 |\n| Lawn | £112.00 |\n| Subtotal | £300.00 |\n| VAT at 20% | £60.00 |\n| Total | £360.00 |"),
+    ("W7", "| Item | Price |\n|---|---|\n| Design | £8,000 |\n| Build | £13,000 |\n| Total | £24,000 |"),
     ("W7", "| Item | Share |\n|---|---|\n| A | 50% |\n| B | 30% |\n| Total | 100% |"),
 ])
 def test_a_bad_table_still_fails(made, rule, table):
@@ -245,6 +251,10 @@ def test_a_date_written_any_usual_way_is_a_date(made, day):
 def test_a_memo_with_no_date_still_fails(made):
     md, title = base("move memo")
     assert "W15" in rules(made(md.replace("**Date:** 12 January 2026\n", ""), title), MEMO)
+
+
+def test_a_memo_of_nothing_but_its_header_lines_is_read(made):
+    assert D.grade(made("# Memo\n\n**Subject:** The van costs £400\n"), request=MEMO)["kind"] == "memo"
 
 
 def test_market_figures_with_no_source_still_fail(made):
@@ -318,9 +328,41 @@ def test_a_budget_with_a_real_fault_still_fails(tmp_path):
         wb["Summary"]["B2"] = "=Budget!E6"
         wb["Checks"]["B3"] = '=IF(ABS(Summary!B2-Budget!E8)<0.01,"OK","ERROR")'
 
+    def failing_in_words(wb):                                         # the word of the budget's own IF, no master flag
+        wb["Summary"]["B2"] = "=Budget!E6"
+
+    def threshold(wb):
+        wb["Checks"]["B4"] = '=IF(Summary!B2/Summary!B3<0.35,"OK","CHECK")'
+
+    assert "X12" in _broken(tmp_path, failing_in_words)
+    assert "X2" in _broken(tmp_path, threshold)                       # a cent is a tolerance, 0.35 is a limit somebody set
     assert "X2" in _broken(tmp_path, rate_in_formula)
     assert "X5" in _broken(tmp_path, error)
     assert "X12" in _broken(tmp_path, failing_check)                  # with or without a master flag
+
+
+@needs_lo
+def test_a_master_that_counts_the_checks_still_fails_when_one_does(tmp_path):
+    def wrong(wb):
+        wb["Summary"]["B2"] = "=Budget!E6"
+
+    def master_lies(wb):
+        wrong(wb)
+        wb["Checks"]["B6"] = '=IF(B4<=B5,"ALL CHECKS PASS","CHECK FAILED")'
+    assert "X12" in _broken(tmp_path, wrong, "office move, checks counted")
+    assert "X12" in _broken(tmp_path, master_lies, "office move, checks counted")
+
+
+def test_a_model_with_a_budget_tab_is_still_a_model():
+    from engines.forge.validate_xlsx import is_plain_budget
+    for tabs, plain in ((["Budget", "Checks"], True), (["Assumptions", "Budget", "Summary"], True), (["الميزانية"], True),
+                        (["Budget", "Income statement"], False), (["Budget", "DCF"], False), (["Inputs", "Calc"], False),
+                        (["Budget", "Cash flow", "Checks"], False)):
+        wb = Workbook()
+        wb.remove(wb.active)
+        for t in tabs:
+            wb.create_sheet(t)
+        assert is_plain_budget(wb) is plain, tabs
 
 
 def _model(wb, checks=True):

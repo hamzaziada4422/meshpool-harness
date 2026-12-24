@@ -194,7 +194,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
         near = t + " " + " ".join(x[2] for x in blocks[i + 1:i + 3] if x[0] == "p" and re.match(r"\s*(source|sources|note)\b", x[2], re.I))
         if SOURCE_WORDS.search(near) or b[3]:
             sourced += 1
-        elif b is first[0] or re.search(SECTION["summary"], under, re.I):
+        elif (first and b is first[0]) or re.search(SECTION["summary"], under, re.I):
             opening.append(t)
         else:
             unsourced.append(t)
