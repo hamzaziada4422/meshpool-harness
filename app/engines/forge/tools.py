@@ -155,10 +155,11 @@ def _source_note(path: str) -> str:
     try:
         from engines.sheets.qa import missing_sources
 
+        from .plain_budget import bank_tabs
         from .validate_xlsx import is_model
         with zipfile.ZipFile(path) as z:
             tabs = re.findall(r'<sheet [^>]*?name="([^"]*)"', z.read("xl/workbook.xml").decode("utf-8", "replace"))
-        gaps = missing_sources(path) if is_model(tabs) else []     # a list (guests, stock, hours) needs no sources
+        gaps = missing_sources(path) if is_model(tabs) or bank_tabs(tabs) else []   # a list (guests, stock, hours) needs no sources
     except Exception as e:  # noqa: BLE001 - the source check never stops the workbook check
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "forge.tools.source_note")

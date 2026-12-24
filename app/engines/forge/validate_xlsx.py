@@ -27,6 +27,7 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter, ran
 from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
+from .plain_budget import is_plain_budget, literals, verdict
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
 
@@ -77,20 +78,6 @@ def is_model(sheetnames, roles: dict | None = None) -> bool:
     """A model has model tabs (Inputs, Calc, a forecast, statements) or a checks tab; a list, a table or a simple
     summary (Data, Summary, Price list, Rooms) has none."""
     return any(r == "checks" for r in (roles or {}).values()) or any(_MODEL_TABS.search(str(n)) for n in sheetnames)
-
-
-# A household, trip or office budget has a tab or a heading that says budget and none of the tabs a bank's model has.
-_BUDGET = re.compile(r"(?i)\bbudgets?\b|\bexpenses\b|ميزانية(?!\s+(?:ال)?عمومية)")
-_BANK_TABS = re.compile(r"(?i)calc|model|driver|forecast|scenario|valuation|\bdcf\b|\blbo\b|\bwacc\b|p&l|pnl|balance ?sheet|"
-                        r"cash ?flow|historical|\bcomps\b|precedent|statement|\bdebt\b|sensitivit")
-
-
-def is_plain_budget(wb) -> bool:
-    """A budget somebody keeps to spend by, not a financial model: it needs no checks tab and no master flag (X12), and
-    its checks may allow a cent (X2). The other rules hold for it, and a check of its own that fails is reported."""
-    heads = [str(ws.cell(1, 1).value or "") for ws in wb.worksheets]
-    return any(_BUDGET.search(t) for t in list(wb.sheetnames) + [h for h in heads if len(h) <= 80]) \
-        and not any(_BANK_TABS.search(n) for n in wb.sheetnames)
 
 
 def _is_num(v) -> bool:
@@ -197,38 +184,6 @@ def _r1c1(formula: str, row: int, col: int) -> str:
         else:
             out.append(t.value)
     return "".join(out)
-
-
-def _literals(formula: str, cents: bool = False) -> list[float]:
-    """The numbers typed in a formula. Not the parts of a DATE(2026,12,31), which are one date; with `cents`, not the
-    tolerance of a check either (ABS(a-b)<0.01)."""
-    try:
-        toks = Tokenizer(formula).items
-    except Exception:
-        return []
-    out, funcs = [], []
-    closed = compared = ""                           # the function just closed, and the one now compared with a number
-    for t in toks:
-        if t.type == Token.WSPACE:
-            continue
-        if t.type in (Token.FUNC, Token.PAREN):
-            if t.subtype == Token.OPEN:
-                funcs.append(t.value.upper().rstrip("("))
-            else:
-                closed, compared = funcs.pop() if funcs else "", ""
-                continue
-        elif t.type == Token.OP_IN and t.value in ("<", "<="):
-            compared, closed = closed, ""
-            continue
-        elif t.type == Token.OPERAND and t.subtype == Token.NUMBER:
-            try:
-                x = float(t.value)
-            except ValueError:
-                x = None
-            if x is not None and not (funcs and funcs[-1] == "DATE") and not (cents and compared == "ABS" and x <= 1):
-                out.append(x)
-        closed = compared = ""
-    return out
 
 
 def _tarjan(graph: dict) -> list[list]:
@@ -346,26 +301,6 @@ def _opens_cleanly(path, failures):
         failures.append(F("X0", "schema", "The file's format rules were not checked; the check that it opens and "
                           "reads correctly did run.", status="not_run",
                           severity="info", fix_scope="renderer"))
-
-
-_HOLDS = re.compile(r"(?i)\b(?:ok|pass(?:ed|es)?|true)\b")
-_FAILS = re.compile(r"(?i)\b(?:fail(?:s|ed|ure)?|errors?|false|not|wrong|check|review)\b")
-
-
-def _verdict(value, formula=None):
-    """What a check cell says: True, False, or None for a cell that is no verdict. The words of an IF count too, when
-    one of them says it holds (=IF(...,"OK","CHECK"), "ALL CHECKS PASS")."""
-    if isinstance(value, bool):
-        return value
-    if not isinstance(value, str):
-        return None
-    w = value.strip().upper()
-    if w in ("OK", "PASS", "ERROR", "FAIL"):
-        return w in ("OK", "PASS")
-    if isinstance(formula, str) and re.match(r"(?i)=\s*if\(", formula) and len(w) <= 40 \
-            and any(_HOLDS.search(x) for x in re.findall(r'"([^"]*)"', formula)):
-        return False if _FAILS.search(w) else True if _HOLDS.search(w) else None
-    return None
 
 
 def _formula_at(wb, loc):
@@ -503,7 +438,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     if "[" in val and re.search(r"\[[^\]]+\.(xls|xlsx|xlsm)\]|\[\d+\]", val):
                         st["external_refs"] += 1
                         ext_cells.append(c.coordinate)
-                    bad = [x for x in _literals(val, cents=plain_budget) if x not in allowed_lit]
+                    bad = [x for x in literals(val, tolerance=plain_budget) if x not in allowed_lit]
                     if bad:
                         literal_cells.append((c.coordinate, val, bad))
                     if c.column in pcols and c.row != hdr_row:
@@ -909,7 +844,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         for s in chk_sheets:
             for row in vals[s].iter_rows():
                 for c in row:
-                    said = _verdict(c.value, wb[s][c.coordinate].value)
+                    said = verdict(c.value, wb[s][c.coordinate].value)
                     if said is not None:
                         flags.append(((s, c.coordinate), said))
         master = None
@@ -938,13 +873,15 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                           for c_ in "ABCDEFGHIJ"}
             except Exception as _swx:  # noqa: BLE001 - the guard must never stop the other workbook rules
                 swallowed(_swx, "forge.validate_xlsx.judgement_rows")
+            if master and not covered:               # a typed master: only the plain answers are known to be checks
+                flags = [(loc, val) for loc, val in flags if verdict(v(*loc)) is not None or loc == master[0]]
             flags = [(loc, val) for loc, val in flags if (loc in covered if covered else loc not in judged)
                      or master and loc == master[0]]
             others = [val for loc, val in flags if not master or loc != master[0]]
             expect = all(others) if others else None
             mv = master[1] if master else expect
             mv_b = mv if isinstance(mv, bool) else (bool(mv) if _is_num(mv) else str(mv).upper() == "TRUE"
-                                                    or bool(master and _verdict(mv, _formula_at(wb, master[0]))))
+                                                    or bool(master and verdict(mv, _formula_at(wb, master[0]))))
             if expect is None and master is None:
                 pass                                 # a budget with a checks tab of figures to read
             elif expect is None:

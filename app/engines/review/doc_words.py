@@ -1,33 +1,38 @@
-"""What tells good work from a fault, for the rules of doc_md.py: news from history, a claim from an ordinary word, a
+"""What tells good work from a fault, for the rules of doc_md.py (news from history is in doc_news.py): a claim from an ordinary word, a
 subtotal from a line of the bill, the writer's own terms from a figure that needs a source. Pure functions, no files."""
 from __future__ import annotations
 
 import re
 
-_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
-_NTH = r"\d{1,2}(?:st|nd|rd|th)?"
+from engines.review.doc_news import MONTH as _MONTH
+from engines.review.doc_news import NTH as _NTH
+
 DATE = re.compile(rf"\b(?:{_NTH}[ /.-](?:of )?(?:\w{{3,9}}|\d{{1,2}})\.?,?[ /.-]\d{{2,4}}|{_MONTH} {_NTH},? \d{{4}}|"
                   r"\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|(?:Q[1-4]|H[12]) ?(?:19|20)\d\d)\b", re.I)
 
-# "Harlow & Reed moves to Aldgate on Friday 19 March.": a first sentence that names the day of something still to come
-# is the answer of a memo. A sentence about the past ("On 3 March 1998 the firm opened ...") is background.
-_DAY = re.compile(rf"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|{_NTH} (?:of )?{_MONTH}|{_MONTH} {_NTH}|tomorrow|"
-                  r"next (?:week|month|year))\b", re.I)
-_PAST = re.compile(r"\b(?:has|have|had|was|were|since|ago|did|began|went|took|came|became|grew|held|met|saw|made|gave|"
-                   r"(?<!be )(?<!is )(?<!are )(?<!get )(?!need|speed|feed)(?-i:[a-z]{2,}ed))\b", re.I)
 # How a text that is slow to start opens. For a document of no known kind (a guide, a job description) only this is a
 # fault: nobody expects a recommendation at the top of one.
 _SLOW = re.compile(r"\s*(?:founded|established|since (?:the|its|\d)|(?:over|in|during|for) the (?:past|last)|in recent years|"
                    r"for (?:many|several|decades|years)|as (?:you|we all) know|in today|throughout|history|background)\b", re.I)
 
 
-def gives_the_news(lead: str) -> bool:
-    first = re.split(r"(?<=[.!?])\s+", lead.strip(), maxsplit=1)[0]
-    return bool(_DAY.search(first)) and not _PAST.search(first)
-
-
 def slow_start(lead: str) -> bool:
     return bool(_SLOW.match(lead))
+
+
+# ------------------------------------------------------------------ blanks somebody still has to fill (W3)
+# "Insert price here" is a blank of a template: no article. "Insert your badge here" tells the reader what to do, unless the
+# thing is one a writer fills in ("insert your address here"). "Insert coin here" is the label of a machine.
+_THING = r"(?:coins?|cards?|badges?|keys?|tickets?|tokens?|batter(?:y|ies)|paper|cables?|plugs?|disks?|discs?)"
+_ONE = r"(?:the|a|an|your|our|my|his|her|their|its|this|that|these|those|each|every|any|all|both|one|it|them)"
+_FILLED = (r"(?:names?|initials|signatures?|text|dates?|days?|times?|months?|years?|logos?|images?|pictures?|photos?|figures?|numbers?|"
+           r"titles?|address(?:es)?|postcode|e-?mails?|phone|telephone|mobile|website|url|links?|contacts?|amounts?|prices?|costs?|"
+           r"fees?|rates?|totals?|salary|percentage|tables?|charts?|details|content|data|sources?|company|client|customer|supplier|"
+           r"tenant|landlord|employer|employee|recipient|quotes?|summary|paragraphs?|sections?|clauses?|description|examples?|reasons?|"
+           r"terms|reference|position|role|department|location|venue|period|deadline)")
+_W = r"[a-z'’&/-]+"
+BLANK = (rf"insert (?!{_ONE} )(?!(?:{_W} ){{0,3}}?{_THING} here)(?:{_W} ){{1,6}}?here|"
+         rf"insert {_ONE} (?:{_W} ){{0,3}}?{_FILLED} (?:(?:of|for) (?:{_W} ){{1,4}}?)?here")
 
 
 # A title that opens or ends with the kind of document, and a heading that is only that word ("Memorandum").
@@ -60,14 +65,27 @@ CLAIM = re.compile(rf"\b(?:{_SURE})\b|(?<!\w)(?:{_TOP})\s+(?:[\w-]+\s+){{0,3}}?(
                    rf"\b(?:{_GAIN})\s+(?:(?:is|are)\s+)?guaranteed\b(?! by)|\bguaranteed (?:{_GAIN})\b", re.I)
 
 # ------------------------------------------------------------------ references (W16)
-_OTHER = (r"(?:of|to|in|from)\s+(?:(?:the|our|your|his|her|their|its|that|this)\s+)?(?:[\w-]+\s+){0,2}?(?:lease|contract|agreement|"
-          r"act|law|regulations?|code|policy|tender|filing|10-[kq]|annual report|prospectus|book|standard|manual)\b")
-_ELSEWHERE = re.compile(r"\s*,?\s*" + _OTHER, re.I)
+_ELSEWHERE = re.compile(r"\s*,?\s*(?:of|to|in|from)\s+(?:(the|our|your|his|her|their|its|that|this)\s+)?((?:[\w-]+\s+){0,2}?)(lease|contract|"
+                        r"agreement|act|law|regulations?|code|policy|tender|filing|10-[kq]|annual report|prospectus|book|standard|manual)\b"
+                        r"(\s+(?:dated|signed|no\b|number|(?:of\s+)?\d))?", re.I)
+_SELF = frozenset("present said same current above foregoing".split())
 
 
-def points_elsewhere(text: str, end: int) -> bool:
-    """"Appendix B of the lease": the reference that ends at `end` is to another document."""
-    return bool(_ELSEWHERE.match(text[end:]))
+def points_elsewhere(text: str, end: int, kind: str = "", title: str = "") -> bool:
+    """"Appendix B of the lease": the reference that ends at `end` is to another document. "Annex 1 to this agreement" is
+    not, nor is "the agreement" in an agreement, nor a document called by the words of this one's own title."""
+    m = _ELSEWHERE.match(text[end:])
+    if not m:
+        return False
+    which, more, noun, dated = (g or "" for g in m.groups())
+    more = [w for w in more.lower().split() if w not in _SELF]
+    if which.lower() == "this":
+        return False
+    if dated:                                               # "the agreement dated 3 March 2024"
+        return True
+    if kind in ("contract", "plan", "document") and {*more, noun.lower()} <= set(_plain(title).split()):
+        return False
+    return not (kind == "contract" and not more and noun.lower() in ("agreement", "contract"))
 
 
 # ------------------------------------------------------------------ the writer's own terms (W5)
@@ -93,7 +111,12 @@ def whose(sentence: str, start: int, between: str) -> tuple:
 _SUM = re.compile(r"\s*(?:(?:grand |sub-?\s?)?total|sum|vat|tax|discount|shipping|delivery|balance|amount due)\b|"
                   r"\s*(?:ال)?(?:مجموع|إجمالي|اجمالي|ضريبة|خصم|شحن|توصيل|مبلغ المستحق)", re.I)
 _SUB = re.compile(r"\s*sub-?\s?total\b", re.I)
-_LESS = re.compile(r"\s*(?:discount|less|credit|deposit paid|already paid)\b", re.I)
+# A line taken off the bill though it is written without a minus: "Discount", "Loyalty discount 5%", "Less deposit", "Credit
+# note 12". Not "Credit card payment", "Discount stores" or "Less urgent repairs", which are lines like any other.
+_LESS = re.compile(r"\s*(?!.*\b(?:before|after|without|excluding)\b)(?:"
+                   r"(?:less:?\s+)?(?:[\w%.-]+\s+){0,3}?discounts?(?:\s+(?:given|applied|agreed|code\b.*))?(?=\s*(?:$|[(:,;–-]|\d|(?:of|at|for|on)\b))|"
+                   r"less\s*:|less\s+(?:the\s+|your\s+|any\s+)?(?:deposits?|credits?|payments?|advances?|refunds?|vat|tax|rebates?|amounts?)\b|"
+                   r"credit\s+(?:notes?|applied|brought forward)\b|(?:deposit\s+)?(?:already\s+)?paid(?:\s+(?:already|to date|so far|in advance))?\s*(?:$|[(:,;–-]))", re.I)
 _RATE = re.compile(r"\b(?:rates?|unit (?:price|cost)|averages?|avg|mean|median|each|"
                    r"per (?:unit|item|piece|head|person|hour|day|night|kg|litre|desk|sqm|m2))\b", re.I)
 _AMOUNT = re.compile(r"\b(?:amount|total|value|sales|cost)\b", re.I)
@@ -112,11 +135,11 @@ def not_added_up(hdr: list, c: int) -> bool:
                                        and any(_AMOUNT.search(h) for k, h in enumerate(hdr) if k and k != c)))
 
 
-def total_of(labels: list, col: list) -> float | None:
-    """What the rows above a total come to (None: fewer than two figures). A subtotal that adds up stands for the rows
-    above it, so it is not counted with them; one that does not add up is counted as it was, and the total shows it."""
+def _comes_to(labels: list, col: list, less: bool) -> float | None:
+    """What the rows above a total come to (None: fewer than two figures); with `less`, a discount is taken off. A subtotal
+    that adds up stands for the rows above it, so it is not counted with them; one that does not add up is counted as it
+    was, and the total shows it."""
     whole, part, subs, n = 0.0, 0.0, 0.0, 0
-    found = False
     for lab, v in zip(labels, col):
         if v is None:
             continue
@@ -124,11 +147,20 @@ def total_of(labels: list, col: list) -> float | None:
         if _SUB.match(lab):
             if min(abs(v - part), abs(v - whole)) > max(0.01 * abs(v), 0.51):
                 return subs + part + v if n >= 2 else None
-            whole, part, subs, found = (whole, 0.0, whole, True)
+            part, subs = 0.0, whole
         else:
-            v = -abs(v) if _LESS.match(lab) else v
+            v = -abs(v) if less and _LESS.match(lab) else v
             whole, part = whole + v, part + v
     return whole if n >= 2 else None
+
+
+def wrong_total(labels: list, col: list, total: float) -> float | None:
+    """What the rows come to when `total` is not it, else None. A discount written without a minus may be meant either way
+    (a line of a bill, or one of the discounts somebody gave), so a total that fits either reading is right."""
+    sums = [s for s in (_comes_to(labels, col, True), _comes_to(labels, col, False)) if s is not None]
+    if not sums or any(abs(s - total) <= max(0.01 * abs(total), 0.51) for s in sums):
+        return None
+    return sums[0]
 
 
 def one_measure_a_row(rows: list, value_format) -> bool:

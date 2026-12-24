@@ -12,10 +12,9 @@ import sys
 
 from engines.review import doc_kinds as K
 from engines.review import doc_words as DW
+from engines.review.doc_news import gives_the_news
 
-PLACEHOLDER = re.compile(r"\b(TBD|TBC|TODO|FIXME|lorem ipsum|XXX+|to be confirmed|to be determined|insert (?:[a-z]+ ){0,4}?"
-                         r"(?:names?|text|date|logo|image|picture|photo|figures?|number|title|address|amount|table|chart|details|"
-                         r"content|data|link|source|company|client|quote|summary|paragraph) here|"
+PLACEHOLDER = re.compile(rf"\b(TBD|TBC|TODO|FIXME|lorem ipsum|XXX+|to be confirmed|to be determined|{DW.BLANK}|"
                          r"your (?:company|name) here|company name here)\b|\[(?:insert|name|company|date|client|your)[^\]]*\]|"
                          r"\{\{[^}]*\}\}|\?{3,}|#(REF|DIV/0|VALUE|NAME|N/A)[!?]?", re.I)
 MD_LEAK = re.compile(r"(\*\*[^*\n]+\*\*|^#{1,6}\s|```|^\s*\|?\s*:?-{3,}:?\s*\|)", re.M)
@@ -144,7 +143,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
         fails.append(_fail("W3", f"Chat filler in a document: '{m.group(0)}'.", "Delete it; write as the author."))
     first = [b for _, b in paras if b[2].strip() and not _is_heading(b[1]) and not MEMO_LINE.match(b[2])][:3]
     lead = " ".join(b[2] for b in first)[:600]
-    news = bool(ANNOUNCE.search(lead) or DW.gives_the_news(lead))
+    news = bool(ANNOUNCE.search(lead) or gives_the_news(lead))
     # W2 answer first
     if spec.get("answer_first") and not short and not foreign and "no summary" not in req:
         # a memo's routing lines (To:, From:, Date:, Subject:) are not its opening: the stress run "memo" was sent
@@ -239,12 +238,11 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
             shares = re.search(r"share|mix|split|allocation|% of|weight", hdr[c] if c < len(hdr) else "", re.I)
             adds = (fmts != {"pct"} or shares) and not DW.not_added_up(hdr, c)      # rates do not add up
             if tot is not None and col[tot - 1] is not None and adds:
-                s = DW.total_of([r[0] for r in rows[1:tot]], col[:tot - 1])
+                t = col[tot - 1]
+                s = DW.wrong_total([r[0] for r in rows[1:tot]], col[:tot - 1], t)
                 if s is not None:
-                    t = col[tot - 1]
-                    if abs(s - t) > max(0.01 * abs(t), 0.51):
-                        fails.append(_fail("W7", f"Total does not add up in column '{hdr[c][:30]}': rows sum to {s:g}, total says {t:g}.", "Correct the total or the rows."))
-                        break
+                    fails.append(_fail("W7", f"Total does not add up in column '{hdr[c][:30]}': rows sum to {s:g}, total says {t:g}.", "Correct the total or the rows."))
+                    break
             if "%" in " ".join(hdr[c:c + 1]) + " ".join(r[c] for r in rows[1:] if c < len(r) and "%" in r[c]) and re.search(r"share|mix|split|allocation|% of", (hdr[c] + " " + hdr[0]), re.I):
                 vals = [v for v in col if v is not None]
                 if tot is None and len(vals) >= 3 and 90 <= sum(vals) <= 110 and abs(sum(vals) - 100) > 1.0:
@@ -323,11 +321,12 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     caps = {(m.group(1).lower(), m.group(2)) for t in texts for m in re.finditer(r"^\s*(Table|Figure|Chart|Exhibit|Appendix|Annex|Section)\s+([A-Z]|\d+(?:\.\d+)?)\b", t)}
     caps |= {(w.lower(), n) for _, b in heads for w, n in re.findall(r"\b(Appendix|Annex|Section)\s+([A-Z]|\d+(?:\.\d+)?)\b", b[2])}
     ntab = sum(1 for b in blocks if b[0] == "t")
+    title = texts[0] if heads and texts[0] == heads[0][1][2] else ""
     for t in texts:
         for m in REF.finditer(t):
             w, n = m.groups()
             lw = w.lower()
-            if DW.points_elsewhere(t, m.end()) or (lw, n) in caps or (lw == "table" and n.isdigit() and int(n) <= ntab) or lw == "section" and any(re.match(rf"\s*{re.escape(n)}\b", x[2]) for _, x in heads):
+            if DW.points_elsewhere(t, m.end(), kind, title) or (lw, n) in caps or (lw == "table" and n.isdigit() and int(n) <= ntab) or lw == "section" and any(re.match(rf"\s*{re.escape(n)}\b", x[2]) for _, x in heads):
                 continue
             if lw in ("table", "figure", "chart", "exhibit", "appendix", "annex"):
                 fails.append(_fail("W16", f"The text refers to {w} {n} but the document has none.", "Add it or remove the reference."))

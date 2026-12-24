@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from openpyxl import Workbook
+from openpyxl.workbook.defined_name import DefinedName
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -115,7 +116,13 @@ def memo(first):
     "Harlow & Reed moves to Aldgate on Friday 19 March.", "The office moves to Aldgate on 19 March 2027.",
     "The office will move to Aldgate on 19 March.", "The canteen closes on 1 May and opens again on 1 June.",
     "All staff must change their password by Friday 6 March.", "The March pay will be paid two days early, on 26 March.",
-    "Tom Reed joins us as finance director on 2 March."])
+    "Tom Reed joins us as finance director on 2 March.",
+    "The office moves to Aldgate on 19/03/2027.", "The office moves to Aldgate on 2027-03-19.",
+    "The office is moving to Aldgate in March 2027.", "The office will be permanently closed on 19 March.",
+    "The newly fitted office at Aldgate opens on 19 March.", "On 19 March, everyone who worked in Farringdon moves to Aldgate.",
+    "Harlow & Reed has decided to move to Aldgate on Friday 19 March.", "The board has approved the move to Aldgate on Friday 19 March.",
+    "We have signed the lease at Aldgate and move on Friday 19 March.", "Harlow & Reed, founded in 1990, moves to Aldgate on 19 March.",
+    "All staff have been asked to hand in their keys by Friday 6 March."])
 def test_a_memo_that_opens_with_the_news_and_its_day_has_the_answer_first(made, first):
     assert "W2" not in rules(made(memo(first), "The office"), "write a memo to all staff")
 
@@ -123,7 +130,10 @@ def test_a_memo_that_opens_with_the_news_and_its_day_has_the_answer_first(made, 
 @pytest.mark.parametrize("first", [
     "Founded in 1990, Harlow & Reed has grown through many phases.",
     "As you know, the firm has been in Farringdon since 1998.",
-    "On 3 March 1998 the firm opened its first office in Farringdon.",
+    "On 3 March 1998 the firm opened its first office in Farringdon.", "The firm opened its first office on 03/03/1998.",
+    "On 3 March 1998 the board approved the first office.", "Harlow & Reed is a firm that opened on 3 March 1998.",
+    "The old office was closed on Friday 6 March.", "The firm has been in Farringdon since 3 March.",
+    "We held the summer party on 3 June.", "The firm quickly moved offices on 3 March.",
     "Offices matter. Many firms have looked at theirs since January.",
     "Over the past few years many offices have changed in many ways."])
 def test_a_memo_that_opens_with_history_still_fails(made, first):
@@ -181,12 +191,15 @@ def with_text(made, name, add):
 @pytest.mark.parametrize("rule,name,ask,add", [
     ("W3", "move memo", MEMO, "Label each crate with your name."),
     ("W3", "move memo", MEMO, "At the door, insert your badge here and wait for the green light."),
+    ("W3", "move memo", MEMO, "Insert the key here and turn it to the left."),
     ("W3", "letter", LETTER, "Here is the report you asked for."),
     ("W19", "letter", LETTER, "The best time to reach me is before noon."),
     ("W19", "letter", LETTER, "The deposit is guaranteed by the scheme named in the lease."),
     ("W19", "letter", LETTER, "The door leading to the yard is locked, and the leading hand on site is Tom."),
     ("W19", "letter", LETTER, "Flat number one is empty."),
     ("W16", "letter", LETTER, "The list of repairs is in Appendix B of the lease."),
+    ("W16", "contract", "draft a contract", "The rooms are shown in Appendix A of the lease."),
+    ("W16", "contract", "draft a contract", "The rates are in Appendix B to the agreement dated 3 March 2025."),
     ("W6", "quarter report", REPORT, "Freight costs in 2025 were £2.1m (invoices). Packaging costs in 2025 were £1.4m (invoices)."),
     ("W6", "quarter report", REPORT, "The budget for 2026 goes up from £60,000 to £65,000 (source: board paper). The new budget for "
                                      "2026 is £65,000 (source: board paper)."),
@@ -199,7 +212,14 @@ def test_a_good_sentence_is_not_a_fault(made, rule, name, ask, add):
 
 @pytest.mark.parametrize("rule,name,ask,add", [
     ("W3", "move memo", MEMO, "Ask [Name] about it."), ("W3", "move memo", MEMO, "The van costs TBD."),
-    ("W3", "move memo", MEMO, "Insert company name here."), ("W3", "letter", LETTER, "Here is the letter: I hope this finds you well. As an AI I wrote it."),
+    ("W3", "move memo", MEMO, "Insert company name here."), ("W3", "contract", "draft a contract", "Insert signature here."),
+    ("W3", "contract", "draft a contract", "The price is insert price here."), ("W3", "letter", LETTER, "Write to insert email here."),
+    ("W3", "letter", LETTER, "Call insert phone here."), ("W3", "letter", LETTER, "Insert your address here."),
+    ("W16", "contract", "draft a contract", "The services are listed in Appendix A of this agreement."),
+    ("W16", "contract", "draft a contract", "The fees are set out in Annex 1 to this Agreement."),
+    ("W16", "contract", "draft a contract", "The fees are set out in Appendix B to the contract."),
+    ("W16", "contract", "draft a contract", "The fees are set out in Appendix B of the photography services agreement."),
+    ("W16", "letter", LETTER, "The repairs are listed in Appendix A of this contract."), ("W3", "letter", LETTER, "Here is the letter: I hope this finds you well. As an AI I wrote it."),
     ("W19", "quarter report", REPORT, "We are the best supplier in the country."),
     ("W19", "quarter report", REPORT, "Our cloud product is market-leading and success is guaranteed."),
     ("W16", "quarter report", REPORT, "The details are in Appendix B."),
@@ -222,6 +242,12 @@ SRC = "\n\nSource: sales.xlsx.\n"
     ("W7", "| Item | Amount |\n|---|---|\n| Hedge | £168.00 |\n| Lawn | £112.00 |\n| Subtotal | £280.00 |\n| VAT at 20% | £56.00 |\n| Total | £336.00 |"),
     ("W7", "| Item | Amount |\n|---|---|\n| Desks | £100 |\n| Chairs | £50 |\n| Subtotal | £150 |\n| Van | £80 |\n| Crates | £20 |\n| Subtotal | £100 |\n| Total | £250 |"),
     ("W7", "| Item | Amount |\n|---|---|\n| Desks | £100 |\n| Chairs | £50 |\n| Discount | £15 |\n| Total | £135 |"),
+    ("W7", "| Item | Amount |\n|---|---|\n| Desks | £100 |\n| Chairs | £50 |\n| Less deposit | £15 |\n| Total | £135 |"),
+    ("W7", "| Item | Cost |\n|---|---|\n| Rent | £900 |\n| Credit card payment | £150 |\n| Food | £300 |\n| Total | £1,350 |"),
+    ("W7", "| Channel | Sales |\n|---|---|\n| Cash sales | £900 |\n| Credit sales | £450 |\n| Total | £1,350 |"),
+    ("W7", "| Work | Cost |\n|---|---|\n| Urgent repairs | £900 |\n| Less urgent repairs | £450 |\n| Total | £1,350 |"),
+    ("W7", "| Channel | Sales |\n|---|---|\n| Supermarkets | £900 |\n| Discount stores | £450 |\n| Total | £1,350 |"),
+    ("W7", "| Saved by | Amount |\n|---|---|\n| Voucher | £20 |\n| Discount | £15 |\n| Total | £35 |"),
     ("W7", "| Product | Sales | Growth |\n|---|---|---|\n| A | 10 | 9% |\n| B | 10 | 8% |\n| C | 10 | 19% |\n| Total | 30 | 9% |"),
 ])
 def test_a_good_table_is_not_a_fault(made, rule, table):
@@ -235,6 +261,9 @@ def test_a_good_table_is_not_a_fault(made, rule, table):
     ("W7", "| Item | Amount |\n|---|---|\n| Hedge | £168.00 |\n| Lawn | £112.00 |\n| Total | £336.00 |"),
     ("W7", "| Item | Amount |\n|---|---|\n| Hedge | £168.00 |\n| Lawn | £112.00 |\n| Subtotal | £280.00 |\n| VAT at 20% | £56.00 |\n| Total | £396.00 |"),
     ("W7", "| Item | Amount |\n|---|---|\n| Hedge | £168.00 |\n| Lawn | £112.00 |\n| Subtotal | £300.00 |\n| VAT at 20% | £60.00 |\n| Total | £360.00 |"),
+    ("W7", "| Item | Cost |\n|---|---|\n| Rent | £900 |\n| Credit card payment | £150 |\n| Food | £300 |\n| Total | £1,050 |"),
+    ("W7", "| Channel | Sales |\n|---|---|\n| Supermarkets | £900 |\n| Discount stores | £450 |\n| Total | £450 |"),
+    ("W7", "| Item | Amount |\n|---|---|\n| Desks | £100 |\n| Chairs | £50 |\n| Discount | £15 |\n| Total | £120 |"),
     ("W7", "| Item | Price |\n|---|---|\n| Design | £8,000 |\n| Build | £13,000 |\n| Total | £24,000 |"),
     ("W7", "| Item | Share |\n|---|---|\n| A | 50% |\n| B | 30% |\n| Total | 100% |"),
 ])
@@ -353,9 +382,133 @@ def test_a_master_that_counts_the_checks_still_fails_when_one_does(tmp_path):
     assert "X12" in _broken(tmp_path, master_lies, "office move, checks counted")
 
 
+_GAP = "ABS(SUM(Budget!E2:E5)-Budget!E6)"
+
+
+@needs_lo
+@pytest.mark.parametrize("formula", [
+    f'=IF({_GAP}>0.01,"CHECK","OK")', f'=IF(ROUND({_GAP},2)<0.01,"OK","CHECK")', f'=IF(0.01>{_GAP},"OK","CHECK")',
+    '=IF(AND(SUM(Budget!E2:E5)-Budget!E6<0.01,SUM(Budget!E2:E5)-Budget!E6>-0.01),"OK","CHECK")', f"={_GAP}<=0.005"])
+def test_a_cent_is_a_tolerance_however_the_check_is_written(tmp_path, formula):
+    def check(wb):
+        wb["Checks"]["B2"] = formula
+    assert _broken(tmp_path, check) == set()
+
+    def off(wb):
+        check(wb)
+        wb["Budget"]["E6"] = "=SUM(E2:E4)"
+    assert _broken(tmp_path, off) == {"X12"}
+
+
+@needs_lo
+@pytest.mark.parametrize("formula", ['=IF(ABS(Summary!B2-Summary!B3)/Summary!B3<0.1,"OK","CHECK")', f'=IF({_GAP}<0.1*Budget!E6,"OK","CHECK")',
+                                     f'=IF({_GAP}<5000,"OK","CHECK")'])
+def test_a_share_or_a_loose_limit_in_a_budget_is_still_a_typed_number(tmp_path, formula):
+    def check(wb):
+        wb["Checks"]["B2"] = formula
+    assert "X2" in _broken(tmp_path, check)
+
+
+@needs_lo
+@pytest.mark.parametrize("good,bad", [("All OK - no errors", "Errors found"), ("Check OK", "Check failed"), ("Pass, nothing to review", "Fail"),
+                                      ("OK", "Not OK"), ("Checks pass", "Checks did not pass")])
+def test_the_answer_of_a_check_is_the_one_its_formula_shows(tmp_path, good, bad):
+    def status(wb):
+        wb["Checks"]["B5"] = f'=IF(COUNTIF(B2:B3,"OK")=2,"{good}","{bad}")'
+
+    def turned(wb):                                                   # the same answers the other way round
+        wb["Checks"]["B5"] = f'=IF(COUNTIF(B2:B3,"OK")<2,"{bad}","{good}")'
+
+    def failing(wb):
+        wb["Checks"]["B5"] = f'=IF(COUNTIF(B2:B3,"OK")=1,"{good}","{bad}")'
+    assert _broken(tmp_path, status) == _broken(tmp_path, turned) == set()
+    assert _broken(tmp_path, failing) == {"X12"}
+
+
+def test_a_check_cell_with_no_clear_answer_is_no_verdict():
+    from engines.forge.plain_budget import verdict
+    assert verdict("Review", '=IF(A1>100,"Review","OK")') is False
+    assert verdict("n/a", '=IF(A1="","n/a",IF(B1,"OK","CHECK"))') is None
+    assert verdict("CHECK 35", '=IF(A1,"OK","CHECK "&C4)') is False
+    assert verdict("Yes", '=IF(A1,"Yes","No")') is None and verdict("Check the bill") is None
+
+
+@needs_lo
+@pytest.mark.parametrize("answer", ['=IF(COUNTIF(B2:B2,FALSE)=0,"OK - no errors","Errors found")', '=IF(\'Income statement\'!B2>100,"Review","OK")'])
+def test_a_typed_master_flag_in_a_model_is_held_against_plain_checks_only(tmp_path, answer):
+    wb = Workbook()
+    _model(wb)
+    wb["Checks"]["A3"], wb["Checks"]["B3"], wb["Checks"]["A4"], wb["Checks"]["B4"] = "Status", answer, "Master", "=TRUE"
+    wb.defined_names["MasterCheck"] = DefinedName("MasterCheck", attr_text="Checks!$B$4")
+    p = tmp_path / "model.xlsx"
+    wb.save(p)
+    assert not [x for x in book_fails(str(p)) if "Master flag" in x]
+
+
+def _statements(wb, tabs, title=None):
+    """A model with these tabs: inputs, and a statement worked out from them on every other one."""
+    wb.remove(wb.active)
+    if title:
+        wb.create_sheet("Cover").append([title])
+    i = wb.create_sheet("Inputs")
+    for r in [["Driver", 2026, 2027, 2028, "Source"], ["Units sold (count)", 100, 110, 120, "Plan"], ["Price ($)", 10, 11, 12, "Plan"]]:
+        i.append(r)
+    for t in tabs:
+        ws = wb.create_sheet(t)
+        ws.append(["Line", 2026, 2027, 2028])
+        ws.append(["Revenue ($)"] + [f"=Inputs!{c}2*Inputs!{c}3" for c in "BCD"])
+    wb.create_sheet("Checks").append(["Check", "Result"])
+    wb["Checks"].append(["Adds up", f"=ABS(SUM('{tabs[0]}'!B2:D2)-SUM('{tabs[-1]}'!B2:D2))<0.5"])
+
+
+@needs_lo
+@pytest.mark.parametrize("tabs,title", [
+    (["IS", "BS", "CF", "Budget"], None), (["Revenue", "Opex", "Returns"], "FY27 operating budget and returns model"),
+    (["قائمة الدخل", "الميزانية", "التدفقات النقدية"], None), (["Income", "Balance", "Budget"], None), (["Plan", "Budget"], None)])
+def test_a_model_that_also_has_a_budget_keeps_its_strict_rules(tmp_path, tabs, title):
+    for checks in (True, False):
+        wb = Workbook()
+        _statements(wb, tabs, title)
+        if not checks:
+            del wb["Checks"]
+        p = tmp_path / "model.xlsx"
+        wb.save(p)
+        got = book_fails(str(p))
+        if checks:
+            assert any("No master check flag" in x for x in got) and any(x.startswith("X2") and "0.5" in x for x in got), got
+        else:
+            assert any("No checks sheet" in x for x in got), got
+
+
+def test_a_model_is_known_by_its_lines_whatever_its_tabs_are_called():
+    from engines.forge.plain_budget import is_plain_budget
+    for line, plain in (("EBITDA", False), ("Total assets ($m)", False), ("إجمالي الأصول", False), ("Total", True), ("Net income", True)):
+        wb = Workbook()
+        wb.active.title = "Budget"
+        wb.active.append(["Line", "January"])
+        wb.active.append([line, 5])
+        assert is_plain_budget(wb) is plain, line
+
+
+def test_a_model_with_no_usual_tab_is_still_asked_for_its_sources(tmp_path):
+    from engines.forge.tools import _source_note
+    wb = Workbook()
+    wb.active.title = "Revenue"
+    for r in (["Line", "2026 ($)"], ["Units", 100], ["Price", 10], ["Revenue", "=B2*B3"]):
+        wb.active.append(r)
+    wb.active["B2"].font = wb.active["B3"].font = BLUE
+    wb.create_sheet("Returns").append(["IRR", 0.21])
+    p = tmp_path / "returns.xlsx"
+    wb.save(p)
+    assert "Source" in _source_note(str(p))
+
+
 def test_a_model_with_a_budget_tab_is_still_a_model():
-    from engines.forge.validate_xlsx import is_plain_budget
+    from engines.forge.plain_budget import is_plain_budget
     for tabs, plain in ((["Budget", "Checks"], True), (["Assumptions", "Budget", "Summary"], True), (["الميزانية"], True),
+                        (["Income", "Expenses", "Budget"], True), (["الدخل", "المصروفات", "الميزانية"], True),
+                        (["Budget", "IS", "BS", "CF"], False), (["Budget", "Income", "Balance"], False), (["Budget", "Opex"], False),
+                        (["الميزانية", "قائمة الدخل"], False), (["الميزانية العمومية"], False), (["Budget", "Returns"], False),
                         (["Budget", "Income statement"], False), (["Budget", "DCF"], False), (["Inputs", "Calc"], False),
                         (["Budget", "Cash flow", "Checks"], False)):
         wb = Workbook()
