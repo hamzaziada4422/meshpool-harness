@@ -60,8 +60,9 @@ def test_the_chat_glides_when_the_file_preview_opens_or_closes(app, page, width,
     got = {"preview open": _shift(page, "() => pvShell('notes.txt', 'Text')"),
            "preview close": _shift(page, "() => closePreview()")}
     # at 1024 there is no room for the preview beside a full-width chat, so the text wraps again (narrower): that part
-    # is a real change of shape a glide cannot hide; it was 0.45 before. 1366 and 1280 keep the width and only move.
-    limit = 0.2 if width <= 1024 else 0.02
+    # is a real change of shape a glide cannot hide; it was 0.45 before. So it is from 1360, where a file gets about half
+    # the window (approved on 24 December 2026). 1280 keeps the width and only moves.
+    limit = 0.02 if 1024 < width < 1360 else 0.2
     assert all(v < limit for v in got.values()), got
     assert page.errors == [], page.errors
 

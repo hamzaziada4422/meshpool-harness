@@ -254,7 +254,7 @@ def test_the_sidebar_stays_beside_progress_and_the_preview_at_1366(app, page):
     assert page.evaluate("() => document.querySelector('#main').offsetWidth") >= 512
 
 
-def test_the_preview_leaves_the_chat_a_readable_column_at_1280(app, page):
+def test_the_chat_keeps_its_column_beside_the_preview_at_1280(app, page):
     ids = _chats(app, page, 1)
     page.set_viewport_size({"width": 1280, "height": 800})
     page.evaluate("id => openThread(id)", ids[0])
@@ -262,7 +262,7 @@ def test_the_preview_leaves_the_chat_a_readable_column_at_1280(app, page):
     page.evaluate("() => pvShell('notes.txt', 'Text')")
     page.wait_for_timeout(600)
     room = page.evaluate("() => document.querySelector('#main').offsetWidth")
-    assert room >= 512, room
+    assert room >= 672, room                                                   # the sidebar folds for it
 
 
 @pytest.mark.parametrize("width", [1366, 1280])

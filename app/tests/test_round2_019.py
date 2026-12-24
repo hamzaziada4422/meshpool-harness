@@ -478,7 +478,8 @@ def test_preview_and_progress_fold_the_sidebar_by_the_same_rule(app, width):
             prev = pg.evaluate("""() => ({fold: document.querySelector('#app').classList.contains('autoside'),
                 chat: document.querySelector('#main').getBoundingClientRect().width})""")
             assert prog["fold"] == prev["fold"], (width, prog, prev)
-            assert prog["chat"] >= 640 - 1 and prev["chat"] >= 640 - 1, (width, prog, prev)
+            # from 1360 a file gets about half the window (the drawing approved on 24 December 2026)
+            assert prog["chat"] >= 640 - 1 and prev["chat"] >= (520 if width >= 1360 else 640) - 1, (width, prog, prev)
             if prev["fold"]:
                 new = pg.evaluate("""() => { const b = document.querySelector('#topNew'), r = b.getBoundingClientRect();
                     return {text: b.innerText.trim(), w: r.width}; }""")

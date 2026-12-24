@@ -3386,7 +3386,7 @@ function paneRightKey() { return typeof PVX !== "undefined" && PVX.open ? "pvw" 
 // sidebar as that rule sees it, 288 or 0, never a dragged width: dragging the sidebar does not move the right pane.
 function paneDefault(key, vw, s0) {
   if (key === "sw") return PANE_SIDE_DEFAULT;
-  if (key === "pvw") return Math.min(Math.min(920, Math.max(480, vw * 0.46)), Math.max(vw - s0 - CHAT_BESIDE_FILE, 384));
+  if (key === "pvw") return Math.min(Math.min(920, Math.max(480, vw * 0.46)), Math.max(vw - s0 - chatBeside(vw, true), 384));
   return vw < 1440 ? Math.min(460, Math.max(336, vw - s0 - CHAT_ROOM_MIN)) : 460;
 }
 function paneWant(key, vw, s0) {
@@ -3510,14 +3510,15 @@ function setupPanes() {
 // The room the chat would have with the sidebar kept and the side panel (or the preview) open: the sidebar folds only
 // when that drops under about 640px, not at a fixed window width (priya018). The panel widths are the default ones
 // (paneDefault), worked out for the sidebar being open so the answer does not flip when it folds.
-// Beside a file the file is what is read: it gets about half the window, as in the drawing the owner approved (24 December 2026).
-const CHAT_BESIDE_FILE = 520;
+// Beside a file in a window of 1360px or more the file gets about half of it, as in the drawing the owner approved
+// (24 December 2026). In a smaller one the sidebar folds instead: the file has as much room and no line of the chat wraps again.
+const chatBeside = (vw, file) => file && vw >= 1360 ? 520 : CHAT_ROOM_MIN;
 const CHAT_ROOM_MIN = 688;      // the 656px text column and its 16px gutters: opening a panel never wraps the text again
 function chatRoomWithSide() {
   const vw = innerWidth, side = 288, pv = typeof PVX !== "undefined" && PVX.open;
   let w = 0;
   if (vw > 980) {
-    // paneDefault: what the window leaves after the sidebar and the chat (688px beside Progress, 520px beside a file). Progress takes 336px at
+    // paneDefault: what the window leaves after the sidebar and the chat (chatBeside). Progress takes 336px at
     // the least and the preview 384px; the sidebar folds only when the chat would be narrower than that even then.
     // The default widths, never the dragged ones (paneDefault): a drag does not fold or unfold the sidebar.
     w = paneDefault(pv ? "pvw" : "pw", vw, side);
@@ -3528,7 +3529,7 @@ function fitPanel() {
   // The sidebar folds while the panel or the preview is open wherever the chat column would otherwise get narrower than
   // it is (656px): the text keeps its width and the column only moves, which is also what keeps the open and close smooth.
   const pv = typeof PVX !== "undefined" && PVX.open;
-  const want = (!!S.panel || pv) && innerWidth > 760 && !S.keepSide && chatRoomWithSide() < (pv ? CHAT_BESIDE_FILE : CHAT_ROOM_MIN);
+  const want = (!!S.panel || pv) && innerWidth > 760 && !S.keepSide && chatRoomWithSide() < chatBeside(innerWidth, pv);
   if ($("#app").classList.contains("autoside") !== want) { $("#app").classList.toggle("autoside", want); renderTop(); }
   paneLayout();
 }

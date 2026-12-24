@@ -1039,7 +1039,8 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-bar{container:pvbar/inline-size}
 .pv-bar .btn{flex:none;white-space:nowrap}.pv-bar .btn[hidden]{display:none}.pv-nat svg{display:none}
 @container pvbar (max-width:760px){.pv-type{display:none}}
-@container pvbar (max-width:700px){#pvDl,.pv-bar .pv-ic{display:none}}      /* it is under More too */
+@container pvbar (max-width:700px){.pv-bar .pv-ic{display:none}}
+@container pvbar (max-width:540px){#pvDl{display:none}}      /* it is under More too */
 @container pvbar (max-width:480px){.pv-bar #pvAsk{display:none}}
 @container pvbar (max-width:360px){.pv-nat span{display:none}.pv-nat svg{display:block}.pv-nat{padding:4px 8px;min-width:0}}
 .pv-ic{color:var(--ink-3);display:inline-grid}.pv-ic svg{width:16px;height:16px}
