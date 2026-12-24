@@ -428,6 +428,7 @@ function pvSheets(m) {
   // numbers as the cell's format shows them: 1,234  -1,234.50  (1,234)  $1,234  3.1%
   const isNum = v => v !== "" && /^\(?-?[$\u20ac\u00a3\u00a5]?-?[\d,]*\.?\d+%?\)?$/.test(String(v).trim());
   const num = v => { const t = String(v).trim(), n = parseFloat(t.replace(/[^\d.-]/g, "")); return /^\(.*\)$/.test(t) ? -n : n; };
+  const days = s.days || {}, by = (r, c) => days[r + ":" + c] ?? s.rows[r][c] ?? "";     // a date sorts by its day, however it is shown
   const fx = s.formulas || {}, unc = new Set(s.uncalc || []);
   // a first row of labels stays on top when sorting or filtering
   const headRow = s.rows.length > 1 && s.rows[0].some(v => v !== "") && s.rows[0].every(v => v === "" || !isNum(v));
@@ -437,7 +438,7 @@ function pvSheets(m) {
   const count = document.createElement("span"); count.className = "pv-count";
   bar.append(q, count);
   const fbar = document.createElement("div"); fbar.className = "pv-fxbar"; fbar.setAttribute("aria-live", "polite");
-  const wrap = document.createElement("div"); wrap.className = "pv-sheet"; wrap.tabIndex = 0;
+  const wrap = document.createElement("div"); wrap.className = "pv-sheet"; wrap.tabIndex = 0; wrap.dir = s.rtl ? "rtl" : "ltr";   // the sheet's own direction, not the app's
   const t = document.createElement("table"), tb = document.createElement("tbody");
   const colName = i => { let n = "", k = i + 1; while (k > 0) { n = String.fromCharCode(65 + (k - 1) % 26) + n; k = Math.floor((k - 1) / 26); } return n; };
   const head = document.createElement("thead"), hr = document.createElement("tr");
@@ -451,7 +452,7 @@ function pvSheets(m) {
     grip.onclick = e => e.stopPropagation();
     grip.onpointerdown = e => { e.preventDefault(); e.stopPropagation();
       const x0 = e.clientX, w0 = th.getBoundingClientRect().width; grip.setPointerCapture(e.pointerId);
-      const mv = ev => { V.w[c] = Math.max(48, Math.round(w0 + ev.clientX - x0)); pvSetWidths(t, V, s.cols); };
+      const mv = ev => { V.w[c] = Math.max(48, Math.round(w0 + (ev.clientX - x0) * (s.rtl ? -1 : 1))); pvSetWidths(t, V, s.cols); };
       const up = () => { grip.removeEventListener("pointermove", mv); grip.removeEventListener("pointerup", up); };
       grip.addEventListener("pointermove", mv); grip.addEventListener("pointerup", up); };
     grip.ondblclick = e => { e.stopPropagation(); V.w[c] = Math.min(480, Math.ceil((t._pvNat || [])[c] || 0)) || undefined; if (!V.w[c]) delete V.w[c]; pvSetWidths(t, V, s.cols); };
@@ -467,7 +468,7 @@ function pvSheets(m) {
     if (needle) idx = idx.filter(i => s.rows[i].some(v => String(v).toLowerCase().includes(needle)));
     if (V.col >= 0 && V.dir) {
       const c = V.col;
-      idx.sort((a, b) => { const x = s.rows[a][c] ?? "", y = s.rows[b][c] ?? "";
+      idx.sort((a, b) => { const x = by(a, c), y = by(b, c);
         if (x === "" || y === "") return x === y ? a - b : x === "" ? 1 : -1;                       // blanks last
         const r = isNum(x) && isNum(y) ? num(x) - num(y) : String(x).localeCompare(String(y), undefined, {numeric: true, sensitivity: "base"});
         return (r * V.dir) || a - b; });
@@ -478,7 +479,7 @@ function pvSheets(m) {
       const r = s.rows[ri];
       const tr = document.createElement("tr"); if (headRow && ri === 0) tr.className = "hd";
       const rn = document.createElement("th"); rn.className = "rn"; rn.textContent = ri + 1; tr.appendChild(rn);
-      r.forEach((v, ci) => { const td = document.createElement("td"); td.textContent = v; if (isNum(v)) td.className = "num";
+      r.forEach((v, ci) => { const td = document.createElement("td"); td.textContent = v; if (isNum(v) || days[ri + ":" + ci]) td.className = "num";
         td.dataset.r = ri; td.dataset.c = ci;
         const f = fx[ri + ":" + ci];
         if (unc.has(ri + ":" + ci)) { td.classList.add("unc"); td.title = "meshpool could not work this one out here. Open the file in Excel to see it."; }

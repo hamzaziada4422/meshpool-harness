@@ -32,6 +32,7 @@ from meshpool_harness import pdfium_lock as _PL
 from meshpool_harness.core.swallowed import swallowed
 from meshpool_harness.docread import ole_kind
 from meshpool_harness.said import fields, say
+from meshpool_harness.xl_dates import show_date
 
 MAX_PAGES = 60              # pages offered for one file
 MAX_WIDTH = 1600            # px of a full page image
@@ -414,6 +415,17 @@ def _active_sheet(p: Path) -> int:
         return 0
 
 
+def _right_to_left(wb, ws) -> bool:
+    """Whether a sheet of a workbook opened read-only reads from the right (openpyxl does not say): its view comes
+    before its cells."""
+    try:
+        with wb._archive.open(ws._worksheet_path) as fh:
+            top = fh.read(8192).split(b"<sheetData", 1)[0]
+        return bool(re.search(rb"<(?:\w+:)?sheetView\b[^>]*\brightToLeft=\"(?:1|true)\"", top))
+    except Exception:  # noqa: BLE001 - shown from the left then
+        return False
+
+
 def _xlsx_sheets(p: Path) -> list[dict]:
     """Each sheet's rows as text, as Excel shows them: the cached value of a formula (the formula itself when the file
     was never calculated), numbers in the cell's number format. A sheet also lists its formulas by "row:col" for
@@ -431,6 +443,7 @@ def _xlsx_sheets(p: Path) -> list[dict]:
         for ws in wb.worksheets[:MAX_SHEETS]:
             rows, cols, more, forms, unc = [], 0, False, {}, []
             cand, nums_col, nums_row, text = {}, {}, {}, {}
+            days: dict = {}                        # what a date shown as "5 Jan 2026" sorts by
             try:
                 frows = wf[ws.title].iter_rows(max_col=MAX_COLS, values_only=True)
             except Exception:  # noqa: BLE001
@@ -467,7 +480,10 @@ def _xlsx_sheets(p: Path) -> list[dict]:
                     elif isinstance(v, str) and v.strip():
                         text[(i, j)] = v
                     try:
-                        cells.append(_number(v, getattr(c, "number_format", None)))
+                        day = show_date(v, getattr(c, "number_format", None))
+                        cells.append(_number(v, getattr(c, "number_format", None)) if day is None else day)
+                        if day is not None and hasattr(v, "isoformat"):
+                            days[f"{i}:{j}"] = v.isoformat()
                     except (ValueError, TypeError, OverflowError):
                         cells.append(_cell(v))
                 while cells and cells[-1] == "" and f"{i}:{len(cells) - 1}" not in unc:
@@ -487,6 +503,10 @@ def _xlsx_sheets(p: Path) -> list[dict]:
                 sheet["uncalc"] = [k for k in unc if int(k.split(":")[0]) < len(rows)]
             if getattr(ws, "sheet_state", "visible") != "visible":
                 sheet["hidden"] = True
+            if days:
+                sheet["days"] = days
+            if _right_to_left(wb, ws):
+                sheet["rtl"] = True
             out.append(sheet)
         extra = len(wb.worksheets) - MAX_SHEETS
     finally:

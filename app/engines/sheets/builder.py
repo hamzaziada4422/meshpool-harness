@@ -14,6 +14,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.workbook.defined_name import DefinedName
 
+from . import look
+
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
@@ -75,6 +77,7 @@ class _Book(Workbook):
                 _quiet_grid(ch)
             _show_labels(ws)
             _wrap_lines(ws)
+        look.finish(self)
         try:                                                      # File > Info: the user, not "openpyxl"
             from engines.forge.docmeta import set_workbook
             set_workbook(self)
@@ -215,6 +218,13 @@ def table_workbook(sheet: str = "Data") -> Workbook:
 _TOTALS = {"sum": "SUM", "count": "COUNTA", "average": "AVERAGE", "mean": "AVERAGE", "min": "MIN", "max": "MAX"}
 
 
+def _plain_value(v):
+    """A value a cell can hold: numpy numbers as Python ones, a time without its zone (Excel has none)."""
+    if hasattr(v, "item") and not isinstance(v, (str, bytes)):
+        v = v.item()
+    return v.replace(tzinfo=None) if getattr(v, "tzinfo", None) is not None else v
+
+
 def table(ws, rows, columns=None, formats=None, total=None, row: int = 1, total_label: str = "Total") -> dict:
     """Write a whole table in one step: the header in `row`, then every data row. `rows` is a pandas DataFrame (read
     the input once with pandas) or a list of row lists with `columns`. It writes rows with ws.append, never cell by
@@ -227,16 +237,21 @@ def table(ws, rows, columns=None, formats=None, total=None, row: int = 1, total_
         data = df.values.tolist()
     else:
         data = [list(r) for r in rows or []]
+    data = [[_plain_value(v) for v in r] for r in data]
     columns = list(columns or [])
     if not columns:
         raise ValueError("table() needs the column labels (columns=[...]) or a DataFrame")
     header(ws, row, columns)
     ws._current_row = row                                                 # append writes from the next row
     for r in data:
-        ws.append([v.item() if hasattr(v, "item") and not isinstance(v, (str, bytes)) else v for v in r])
+        ws.append(r)
     first, last = row + 1, row + len(data)
     cols = {lab: get_column_letter(i) for i, lab in enumerate(columns, 1)}
-    for lab, fmt in (formats or {}).items():
+    formats = dict(formats or {})
+    for i, lab in enumerate(columns):                                     # dates nobody gave a format: the day alone
+        if lab not in formats and (day := look.date_format([r[i] for r in data if i < len(r)])):
+            formats[lab] = day
+    for lab, fmt in formats.items():
         if lab not in cols:
             raise ValueError(f"formats: no column {lab!r} (columns are {columns})")
         code, k = fmt_code(fmt), columns.index(lab) + 1
@@ -254,13 +269,18 @@ def table(ws, rows, columns=None, formats=None, total=None, row: int = 1, total_
                 raise ValueError(f"total: {how!r} is not one of {', '.join(_TOTALS)}")
             L = cols[lab]
             fmt = (formats or {}).get(lab) if fn != "COUNTA" else "int"
-            formula(ws, f"{L}{total_row}", f"={fn}({L}{first}:{L}{max(first, last)})", fmt, total=True)
-        ws.cell(total_row, 1).border = TOTAL_BORDER
+            c = formula(ws, f"{L}{total_row}", f"={fn}({L}{first}:{L}{max(first, last)})", fmt, total=True)
+            if L == "A":                                                  # the word stays with the figure: Total (4)
+                word = str(total_label).replace('"', "'")
+                code = c.number_format if c.number_format != "General" else "#,##0"
+                c.number_format = (f'"{word} ("#,##0")"' if fn == "COUNTA" else
+                                   ";".join(f'"{word} "{sec}' for sec in code.split(";")))
+                c.alignment = Alignment(horizontal="right" if look.is_arabic(word) else "left")
+        for i in range(1, len(columns) + 1):                              # one line across the whole table
+            ws.cell(total_row, i).border = TOTAL_BORDER
     freeze(ws, f"A{row + 1}")
     ws.auto_filter.ref = f"A{row}:{get_column_letter(len(columns))}{max(row + 1, last)}"
-    for i, lab in enumerate(columns, 1):                                  # widths from the header and a sample
-        sample = [len(str(r[i - 1])) for r in data[:200] if i - 1 < len(r) and r[i - 1] is not None]
-        ws.column_dimensions[get_column_letter(i)].width = min(60, max(10, len(str(lab)) + 4, *(s + 2 for s in sample)))
+    look.lay_out(ws, row, columns, data, summed=set(total or ()))
     ws.sheet_view.showGridLines = True
     return {"first": first, "last": last, "cols": cols, "total_row": total_row}
 
@@ -273,7 +293,8 @@ def header(ws, row, labels, col=1):
     for i, lab in enumerate(labels):
         c = ws.cell(row=row, column=col + i, value=lab)
         c.font, c.fill = HEADER_FONT, HEADER_FILL
-        c.alignment = Alignment(horizontal="center" if i else "left")
+        c.alignment = Alignment(horizontal="center" if i else "left")     # settled over its values when saved
+        look.headers_at(ws)[(row, col + i)] = c.alignment.horizontal
 
 
 def input_cell(ws, ref, value, fmt=None, name=None):
@@ -326,9 +347,13 @@ def formula(ws, ref, expr, fmt=None, link=False, total=False):
 
 
 def widths(ws, mapping=None, default=14, first=34):
-    ws.column_dimensions["A"].width = first
+    labels = [str(ws.cell(r, 1).value) for r in range(1, ws.max_row + 1) if ws.cell(r, 2).value is not None
+              and isinstance(ws.cell(r, 1).value, str) and (r, 1) not in look.headers_at(ws)]
+    figures = any(isinstance(ws.cell(r, 1).value, (int, float)) for r in range(1, ws.max_row + 1))
+    ws.column_dimensions["A"].width = default if figures and not labels else first       # numbers 1, 2, 3 need no 34
     for i in range(2, ws.max_column + 1):
-        ws.column_dimensions[get_column_letter(i)].width = default
+        heads = [len(str(ws.cell(r, c).value or "")) for r, c in look.headers_at(ws) if c == i]
+        ws.column_dimensions[get_column_letter(i)].width = max(default, min(look.HEAD_W, max(heads, default=0) + 2))
     for k, v in (mapping or {}).items():
         ws.column_dimensions[k].width = v
 
@@ -345,6 +370,9 @@ def chart(ws, kind, data_ref, cats_ref, anchor, title_text="", y_fmt=None, heigh
     cats = Reference(ws, min_col=cats_ref[0], min_row=cats_ref[1], max_col=cats_ref[2], max_row=cats_ref[3])
     ch.add_data(data, titles_from_data=True)
     ch.set_categories(cats)
+    if kind != "pie" and data_ref[0] == data_ref[2]:
+        ch.legend = None                                                  # one series: the title says what it is
+    ch._mp_bars = kind == "bar"
     if y_fmt and kind != "pie":
         ch.y_axis.numFmt = fmt_code(y_fmt)
     ws.add_chart(ch, anchor)
@@ -358,6 +386,24 @@ SECTION_FONT = Font(name=FONT, bold=True, color="1B2333", size=11)
 SECTION_FILL = PatternFill("solid", fgColor="E7ECF5")
 
 
+COVER = {"by": "Prepared by", "date": "Date", "tab": "Tab", "what": "What it contains", "legend": "Legend",
+         "colours": ("Input (change me)", "Formula", "Link to another tab"),
+         "tabs": {"Inputs": "All assumptions and raw data. Blue cells are the only cells to change.",
+                  "Calc": "Calculations. Formulas only; no typed numbers.",
+                  "Model": "The statements and schedules, worked out from the inputs.",
+                  "Outputs": "Summary tables and charts for review.",
+                  "Checks": "Error checks. All must show OK before the file is shared."},
+         "checks": ("Checks", "Check", "Difference", "Status")}
+COVER_AR = {"by": "إعداد", "date": "التاريخ", "tab": "الورقة", "what": "المحتوى", "legend": "دليل الألوان",
+            "colours": ("مدخل (يمكن تغييره)", "معادلة", "رابط إلى ورقة أخرى"),
+            "tabs": {"Inputs": "كل الافتراضات والبيانات. الخلايا الزرقاء هي وحدها التي تُغيَّر.",
+                     "Calc": "الحسابات. معادلات فقط دون أرقام مكتوبة.",
+                     "Model": "القوائم والجداول محسوبة من المدخلات.",
+                     "Outputs": "جداول الملخص والرسوم البيانية للمراجعة.",
+                     "Checks": "اختبارات الأخطاء. يجب أن تظهر كلها OK قبل مشاركة الملف."},
+            "checks": ("الاختبارات", "الاختبار", "الفرق", "الحالة")}
+
+
 def banker_workbook(title_text: str, purpose: str, author: str = "", date: str = "",
                     middle=("Inputs", "Calc", "Outputs")) -> Workbook:
     """Cover -> Inputs -> Calc -> Outputs -> Checks, colored tabs, gridlines off, frozen headers, cover with tab map."""
@@ -366,28 +412,27 @@ def banker_workbook(title_text: str, purpose: str, author: str = "", date: str =
     for ws in wb.worksheets:
         ws.sheet_properties.tabColor = TAB_COLORS.get(ws.title, "8A93A3")
         ws.freeze_panes = "B4" if ws.title not in ("Cover", "Checks") else None
+    words = COVER_AR if look.is_arabic(title_text) or look.is_arabic(purpose) else COVER
+    if words is COVER_AR:
+        wb._mp_arabic = True                                              # every tab reads from the right
     c = wb["Cover"]
     c["B2"] = title_text
     c["B2"].font = Font(name=FONT, bold=True, size=18, color="1B2333")
     c["B3"] = purpose
     c["B3"].font = Font(name=FONT, size=11, color="5B6577")
-    c["B5"], c["C5"] = "Prepared by", author
-    c["B6"], c["C6"] = "Date", date
-    c["B8"] = "Tab"
-    c["C8"] = "What it contains"
+    c["B5"], c["C5"] = words["by"], author
+    c["B6"], c["C6"] = words["date"], date
+    c["B8"] = words["tab"]
+    c["C8"] = words["what"]
     for cell in (c["B8"], c["C8"]):
         cell.font, cell.fill = HEADER_FONT, HEADER_FILL
-    desc = {"Inputs": "All assumptions and raw data. Blue cells are the only cells to change.",
-            "Calc": "Calculations. Formulas only; no typed numbers.",
-            "Outputs": "Summary tables and charts for review.",
-            "Checks": "Error checks. All must show OK before the file is shared."}
     for i, s in enumerate(sheets[1:], start=9):
         c.cell(row=i, column=2, value=s).hyperlink = f"#{_q(s)}!A1"
         c.cell(row=i, column=2).font = Font(name=FONT, color="2557D6", underline="single")
-        c.cell(row=i, column=3, value=desc.get(s, ""))
+        c.cell(row=i, column=3, value=words["tabs"].get(s, ""))
     r = 9 + len(sheets)
-    c.cell(row=r + 1, column=2, value="Legend").font = Font(name=FONT, bold=True)
-    leg = [("Input (change me)", INPUT_FONT, INPUT_FILL), ("Formula", CALC_FONT, None), ("Link to another tab", LINK_FONT, None)]
+    c.cell(row=r + 1, column=2, value=words["legend"]).font = Font(name=FONT, bold=True)
+    leg = list(zip(words["colours"], (INPUT_FONT, CALC_FONT, LINK_FONT), (INPUT_FILL, None, None)))
     for k, (lab, f, fill) in enumerate(leg, start=r + 2):
         cell = c.cell(row=k, column=2, value=lab)
         cell.font = f
@@ -397,8 +442,8 @@ def banker_workbook(title_text: str, purpose: str, author: str = "", date: str =
     c.column_dimensions["B"].width = 24
     c.column_dimensions["C"].width = 70
     ch = wb["Checks"]
-    title(ch, "Checks")
-    header(ch, 3, ["Check", "Difference", "Status"])
+    title(ch, words["checks"][0])
+    header(ch, 3, words["checks"][1:])
     return wb
 
 

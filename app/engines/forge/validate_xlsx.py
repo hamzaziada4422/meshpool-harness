@@ -70,8 +70,11 @@ def _defined_names(wb) -> list[tuple[str, str]]:
 
 
 TABLE_SKIPS = ("X1", "X12")
-_MODEL_TABS = re.compile(r"(?i)input|assumption|driver|calc|model|forecast|budget|scenario|valuation|dcf|lbo|p&l|"
-                         r"pnl|income|balance|cash ?flow|historical|comps|precedent|statement")
+# "Budget", "Income and expenses", "Bank statement" and "Balance" name a household list as often as a model's tab, so
+# alone they decide nothing: a model that has one also has inputs, a forecast or the full name of a statement.
+_MODEL_TABS = re.compile(r"(?i)input|assumption|driver|calc|model|forecast|scenario|valuation|dcf|lbo|p&l|"
+                         r"pnl|income st|(?:financial|p&l) statement|statements\b|statement of|balance ?sheet|cash ?flow|historical|comps|"
+                         r"precedent")
 
 
 def is_model(sheetnames, roles: dict | None = None) -> bool:
