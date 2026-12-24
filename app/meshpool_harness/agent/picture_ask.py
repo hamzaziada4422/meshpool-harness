@@ -199,16 +199,24 @@ def _sentences(text: str) -> list[str]:
 # "Tell me the name too", "I need the date first", "أخبرني": the person has to say something before it goes on
 _ASKS = re.compile(
     r"(?i)[?؟][\W_]*$|\b(?:tell|send|give|show) (?:me|us)\b|\blet (?:me|us) know\b"
-    r"|^\W*(?:(?:sure|ok|okay|great|of course|also|and|first|then|but|so)[,.!]?\s+)*(?:please|kindly|choose|pick|describe|share|provide|reply|answer|confirm|upload|attach)\b"
-    r"|\b(?:I|we)(?:['’]ll| will|['’]d| would)?\s+(?:(?:still|just|first|also|only)\s+)*(?:need|like to know|have to know|require)\b|\bbefore I\b"
-    r"|(?:^|\s)و?(?:[أا]خبرني|[أا]خبريني|قل لي|قولي لي|[أا]رسل|ابعت|حدد|اختر|[أا]حتاج|نحتاج|[أا]ريد أن أعرف)(?=[\s:،.]|$)")
+    r"|^\W*(?:(?:sure|ok|okay|great|of course|also|and|first|then|but|so)[,.!]?\s+)*(?:please|kindly|just (?:type|write|enter|say)|type|enter|choose|pick|describe|share|provide|reply|answer|confirm|upload|attach)\b"
+    r"|\b(?:I|we)(?:['’]ll| will|['’]d| would)?\s+(?:(?:still|just|first|also|only)\s+)*(?:need|like to know|have to know|require)\b|\bbefore I\b|\b(?:is|are) (?:still )?missing\b|\bwould help\b|\bwaiting for\b"
+    r"|(?:^|\s)و?(?:[أا]خبرني|[أا]خبريني|قل لي|قولي لي|[أا]رسل|ابعت|حدد|اختر|[أا]حتاج|نحتاج|اكتب|اكتبي|زودني|شاركني|[أا]عطني|[أا]ريد أن أعرف)(?=[\s:،.]|$)")
 # "I'll draw it once I know": what comes after such words is not there yet
 _LATER = re.compile(r"(?i)\b(?:I|we)(?:['’]ll| will| can|['’]m going to| am going to|['’]re going to)\b|\b(?:once|as soon as|until)\b|^\W*(?:when|after)\b|(?:^|\s)و?(?:س[أن]\w+|سوف)")
 
 
 # "Here are three styles. Which one do you like?": something to choose from
 _CHOICE = re.compile(r"(?i)\bhere(?:['’]s| is| are)\s+(?:[\w'-]+\s+){0,4}?(?:ideas?|options?|styles?|questions?|directions?|concepts?|suggestions?|choices?|examples?|colou?rs|details)\b")
-_AR_QUESTION = re.compile(r"[\u0621-\u064a].*؟[\W_]*$", re.S)      # there "تفضل" is "do you prefer", unless it comes first
+_QUESTION = re.compile(r"(?i)\W*(?:(?:and|so|but|ok|okay|sure)[,\s]+)?(?:what|which|who|when|where|how|is|are|do|does|should|shall|can|could|would|will)\b.*\?[\W_]*$|[\u0621-\u064a].*؟[\W_]*$", re.S)
+
+
+def _says_here(p: str) -> bool:
+    """"Here is your fox, do you like it?" says so. "Tell me the name and the logo is ready", "هل تفضل صورة واقعية؟" (do you
+    prefer) and "Which one, when the picture is ready?" ask before they come to it."""
+    here = min((m.start() for m in (_PIC_DONE.search(p), _HERE.search(p)) if m), default=None)
+    ask = _ASKS.search(p)
+    return here is not None and not (ask and ask.start() < here) and not (_QUESTION.match(p) and re.search(r"\w", p[:here]))
 
 
 def _stated(final: str) -> str:
@@ -216,12 +224,11 @@ def _stated(final: str) -> str:
     out, parts = [], _sentences(final)
     asks = any(_ASKS.search(p) for p in parts)
     for p in parts:
-        here = _PIC_DONE.search(p) or _HERE.search(p)
-        if here and not (asks and _CHOICE.search(p)) and not (_AR_QUESTION.search(p) and p[:here.start()].strip()):      # "Here is your fox, do you like it?"
+        if _says_here(p) and not (asks and _CHOICE.search(p)):
             out.append(p)
         elif _CHOICE.search(p) and asks:
             continue
-        elif not _ASKS.search(p):
+        elif not _ASKS.search(p) and not re.search(r"(?i)\b(?:almost|nearly|soon)\b|\bthen (?:it|the|your|this)\b", p):
             m = _LATER.search(p)
             out.append(re.sub(r"(?i)\bas (?:you )?(?:asked|requested)\b", "", p[:m.start()]) if m else p)
     return "\n".join(out)
@@ -249,17 +256,32 @@ def waits(final: str) -> bool:
     return any(_ASKS.search(p) for p in _sentences(final)) and not says_there(final)
 
 
+# "I'll draw it now.", "Creating your picture now...": the whole sentence. One with more in it ("..., but the name would help",
+# "with your cafe's name", "as soon as I have it") may be waiting for the person, so it is none.
+_VERB = r"(?:mak|creat|draw|generat|design|paint|sketch|illustrat|edit|chang|remov|add|turn)"
 _WILL_MAKE = re.compile(
-    r"(?i)\b(?:I(?:['’]ll| will|['’]m| am)|let me|now)\s+(?:(?:now|just|going to|go ahead and|start|be)\s+)*(?:mak|creat|draw|generat|design|paint|sketch|edit|chang|remov|add|turn)(?:e|ing)?\b"
-    r"|(?:^|\s)و?(?:سوف\s+|س)[أن](?:رسم|نشئ|صمم|عمل|صنع|جعل|غير|عدل|زيل|ضيف|قوم|بدأ)")
-_NOT_YET = re.compile(r"(?i)\b(?:once|when|after|if|as soon as|until|unless|first|next|then|later|need|tomorrow)\b|(?:^|\s)(?:بعد|بعدها|عندما|حين|إذا|اذا|لو|أولا|أولًا|أولاً|ثم|متى|لاحقا)(?=\s|[.،]|$)")
+    rf"(?i)\W*(?:(?:sure|ok|okay|great|alright|of course|certainly|absolutely)[,!.]?\s+)?(?:now\s+)?"
+    rf"(?:(?:I(?:['’]ll| will|['’]m| am)|let me)\s+(?:(?:now|just|going to|go ahead and|start|be|use (?:the )?(?:make_image|image) (?:tool )?to|quickly)\s+)*{_VERB}(?:e|ing)?"
+    rf"|{_VERB}ing)\s+(?P<what>[^,;:،؛]{{1,160}})"
+    r"|\W*(?:(?:حسنا|حسنًا|تمام|بالطبع|بكل سرور|أكيد)[،.!\s]+)?(?:الآن\s+)?(?:سوف\s+|س)[أن](?:رسم|نشئ|صمم|عمل|صنع|جعل|غير|عدل|زيل|ضيف|قوم)\w*(?P<ar>[^,;:،؛]{0,160})")
+_WITH_MORE = re.compile(
+    r"(?i)\b(?:but|though|once|when|after|if|as|until|unless|first|next|then|later|need|names?|details|and|so|which|what|your (?:\w+ )?(?:text|colou?rs|style|words))\b"
+    r"|(?:^|\s)و?(?:بعد\w*|عند\w*|حين\w*|حالما|فور|بمجرد|إذا|اذا|لو|أولا|أولًا|أولاً|ثم|متى|لاحقا|لكن|بس|ال?اسم\w*|اسم\w*|باسم\w*)(?=\s|[.!،]|$)")
+
+
+def _will(sentence: str) -> bool:
+    m = _WILL_MAKE.fullmatch(sentence)
+    return bool(m) and not _WITH_MORE.search(m["what"] or m["ar"] or "")
+
+
+_STALLS = re.compile(r"(?i)\W*(?:(?:one|just a) (?:moment|second|sec)|please wait|hold on|working on it|on it|coming (?:right )?up|right away|لحظة(?: واحدة)?|جاري العمل)(?:,? please)?\W*")
 
 
 def promises(final: str) -> bool:
-    """"I will now make the picture." and nothing else: a model that stopped halfway."""
+    """"I will now make the picture." or "Sure!" and nothing else: a model that stopped halfway."""
     parts = _sentences(final)
-    will = [p for p in parts if _WILL_MAKE.search(p) and not _NOT_YET.search(p) and not _ASKS.search(p)]
-    return bool(will) and all(p in will or _BARE.fullmatch(p) for p in parts)
+    return bool(parts) and not any(_ASKS.search(p) for p in parts) and not says_there(final) and all(
+        _will(p) or _STALLS.fullmatch(p) or _BARE.fullmatch(p) for p in parts)
 
 
 # "Done!", "Here you go.", "تم.": nothing but the claim

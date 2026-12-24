@@ -14,6 +14,10 @@ import re
 from meshpool_harness.agent import make_image as MI
 
 
+# A thing that can be drawn, in English and in Arabic
+_EN, _AR = MI._SUBJECT.pattern[4:].split(r"|(?:^|\s)ل?")
+
+
 def _any(words: str) -> str:
     return "(?:" + "|".join(words.split()) + ")"
 
@@ -55,7 +59,7 @@ _SOME_AR = re.compile(rf"(?:(?:[إا]?رسم|[أإا]?نشئ|صمم|[إا]?عم�
                       rf"(?:{NUM}\s+{AR_PIC}|(?P<couple>صورتين|صورتان|نسختين|نسختان|شعارين|رسمتين|ملصقين))(?P<rest>|\s.*)")
 _A_NUMBER = re.compile(rf"(?i)(?<!\w){NUM}(?!\w)|\d")
 # One picture of three cats: a number right after "of" is what the picture shows.
-_SHOWS = re.compile(rf"(?i)\b{ONE_PIC}\s+(?:of|with|showing)\s+(?:\d+|{'|'.join(w for w in NUMBERS if w.isascii())})\s+(?:[a-z-]+\s+)?(?:{MI._SUBJECT.pattern[4:].split('|(?:^|')[0]}|{ONE_PIC}s)")
+_SHOWS = re.compile(rf"(?i)\b{ONE_PIC}\s+(?:of|with|showing)\s+(?:\d+|{'|'.join(w for w in NUMBERS if w.isascii())})\s+(?:[a-z-]+\s+)?(?:{_EN}|{ONE_PIC}s)")
 # Several things in one picture, or one ask for several pictures: the message does not say how many files are wanted.
 _ALL_IN_ONE = re.compile(r"(?i)\b(?:(?:sticker |contact |single )?sheets?|grids?|collages?|montages?|strips?|(?:one|a single|the same|(?:in|on|onto|into|for) an?) (?:\w+ )?"
                          rf"(?:page|file|canvas|card|slide|background|{ONE_PIC})|triptychs?|diptychs?|comics?(?! (?:book )?(?:style|look))|tiled?|tiles|mosaics?|layouts?|panels?|together|side by side|next to each other|in a row|a4|storyboards?)\b"
@@ -72,7 +76,7 @@ def all_in_one(text: str) -> bool:
 
 # What follows "a picture": "of a small red fox in the snow", "for my cafe". Things and places only. A word that opens a
 # new thought ("from various angles", "through the seasons", "as a triptych", "step by step") may ask for several pictures, or for
-# several in one, so a sentence with one is not counted at all. An own form and not a list of such words: they never end.
+# several in one, so a sentence with one is not counted at all. A form of its own, not a list of such words, which would never end.
 _CLOSED = (r"(?!(?:as|to|into|like|through|throughout|across|along|from|by|that|which|who|so|than|while|when|where|before|after|during|until|per|via|of|for|with|without|about|in|on|at|"
            r"under|near|behind|over|beside|next|range|variety|sequence|progression|evolution|transformation|timeline|step)\b)")
 _ACTS = r"(?:called|named|wearing|holding|riding|playing|sitting|sleeping|eating|drinking|reading|flying|running|standing|swimming|jumping|dancing|looking|smiling)"
@@ -82,7 +86,7 @@ _REST = re.compile(rf"(?i)(?:\s+(?:and\s+)?{_PLACE}(?:\s+and\s+(?=(?:an?|the|my|
 _JUST_ONE = re.compile(rf"(?i)(?:{_MAKE}(?:an?|one|another|my|our|the)\s+(?:{_CLOSED}[\w'-]+\s+){{0,5}}?{ONE_PIC}(?P<of>.*)"
                        rf"|(?:draw|paint|sketch|illustrate)\s+(?:(?:me|us)\s+)?(?P<it>(?:an?|my|our|the|some)\s.*))")
 _JUST_ONE_AR = re.compile(rf"(?:[إا]?رسم|ترسم|[أإا]?نشئ|تنشئ|صمم|تصمم|[إا]?عمل|تعمل|ولد|سوي?|أريد|اريد|عايز|أعطني|بدي)\s+(?:(?:لي|لنا)\s+)?"
-                          rf"(?:صور[ةه](?:\s+\S+)?|(?:شعار|لوجو|لوغو|ملصق|بوستر|أيقونة)(?:\s+\S+){{0,2}}|(?:صور[ةه]\s+)?ل?{MI._SUBJECT.pattern[4:].split(r'|(?:^|\s)ل?')[1]}(?:\s+\S*[^\s])?)")
+                          rf"(?:صور[ةه](?:\s+\S+)?|(?:شعار|لوجو|لوغو|ملصق|بوستر|أيقونة)(?:\s+\S+){{0,2}}|(?:صور[ةه]\s+)?ل?{_AR}(?:\s+\S*[^\s])?)")
 _AR_OPEN = re.compile(r"(?:^|\s)(?:من|عبر|خلال|حسب|ب?خطو\S*|[وبلك]?ال?(?:فصول|زوايا|مراحل)|[لب]?مراحل|[لب]?فصول|[لب]?زوايا|ك\S+[ةه])(?=\s|$)")
 
 
@@ -136,7 +140,7 @@ def some(text: str) -> bool:
 
 
 def named_whole(ask: str, final: str) -> bool:
-    """"Here is the frieze." after "4 pictures of a fox for a frieze": the one thing that the pictures were to be in is there."""
+    """"Here is the triptych", "Here is the frieze." after "4 pictures of a fox for a frieze": the one thing that the pictures were to be in is there."""
     m = re.match(r"(?i)\W*(?:here(?:['’]s| is)|this is)\s+(?:the|your|an?)\s+(?:[\w'-]+\s+)?([\w-]+)\W*(?:\s(?:of|with|for)\s.*)?$", final.strip().split("\n")[0].split(". ")[0])
     return bool(m) and bool(re.search(rf"(?i)\b(?:for|in|on|as|into|to form|like) (?:an?|one|the) (?:[\w-]+ ){{0,2}}?{re.escape(m[1])}\b", ask))
 
@@ -148,7 +152,6 @@ def holds_them(prompt: str) -> bool:
 
 # ------------------------------------------------------------------------------------------------ a new picture
 # A thing that can be drawn. "Draw a number", "draw a parallel", "draw a bath" have none of them.
-_EN, _AR = MI._SUBJECT.pattern[4:].split(r"|(?:^|\s)ل?")
 _DRAWN = rf"(?:{_EN}|\b(?:helicopters?|(?:aero)?planes?|rockets?|trucks?|cars?|bees?|snails?|frogs?|snowm[ae]n|elf|elves|fair(?:y|ies)|clowns?|bab(?:y|ies)|girls?|boys?)\b)"
 _NO_FIGURE = r"(?!(?:clear|full|fuller|complete|whole|overall|better|bigger|big|accurate|general|rough|vivid|true|realistic view|mental)\b)"
 _NEW = re.compile(

@@ -6956,6 +6956,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             before, texts, t0 = turn
             TD.hide_sidecars(self.root, before, t0)
             files = TD.strays(self.root, before, texts, t0)
+            made = getattr(self, "_made_pictures", None) or {}       # "old man.png" is no working copy: it was asked and paid for (G1)
+            files = [f for f in files if str(f.resolve()) not in made]
             if files:
                 other = TD.built_for_others(str(getattr(getattr(self, "mcp", None), "chat", "") or ""), t0)
                 files = [f for f in files if os.path.realpath(f) not in other]

@@ -407,10 +407,12 @@ def _gate(agent, g: dict, final: str, tools_off: bool) -> tuple[str, str]:
         from meshpool_harness.agent.core import _announces_action
         if short:
             one = re.match(r"(?i)\W*(?:here(?:['’]s| is)|this is|هذه|هذا)\b", final) and not PA.said_count(final)      # "Here is the comic." is true
+            if one and PA.number(final) == c["asked"]:     # "Here is the fox from three sides."
+                return "", final
             return _end(agent, final, say(agent, "pic.part", numn=c["made"], numm=c["asked"]), keep=bool(one))
         if c.get("no") and c["made"] == 1 and re.search(r"(?i)\b(?:here|these|there) are\b|\bboth\b", final):      # no to the others
             return _end(agent, final, _shown(agent, c))
-        if n and n != c["made"] or _announces_action(final):      # "I will now make it", when it is there
+        if n and n != c["made"] or _announces_action(final) or PA.promises(final):      # "I will now make it", when it is there
             return _end(agent, final, _shown(agent, c))
         return "", final
     if not offered and agent._net_off() and _want(agent, g, c)["kind"] == "new" and _says_so(agent, _want(agent, g, c), final) and \
