@@ -601,6 +601,12 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
                 sheets = _xlsx_sheets(p)
                 if not sheets:                     # "Strict Open XML": not empty, LibreOffice draws it below
                     raise LookupError("no sheet found")
+                if p.suffix.lower() == ".xlsx":
+                    from meshpool_harness.ui import sheet_charts
+                    drawn = sheet_charts.on_sheets(p)
+                    for s in sheets:
+                        if drawn.get(s["name"]):
+                            s["charts"] = drawn[s["name"]]
                 return base | {"state": "ready", "sheets": sheets, "active": _active_sheet(p)}
             except Exception:  # noqa: BLE001 - a workbook openpyxl cannot read: let LibreOffice draw it
                 import zipfile
@@ -689,6 +695,16 @@ def _keep_page(f: Path, data: bytes) -> None:
             time.sleep(0.05 * (i + 1))
     else:
         tmp.replace(f)
+
+
+def chart_png(root: str, rel: str, number: int) -> bytes:
+    """PNG of one chart of a workbook, counted from 0 over its sheets."""
+    from meshpool_harness.docread import MORE
+    from meshpool_harness.ui import sheet_charts
+    p = resolve(root, rel)
+    if p.suffix.lower() != ".xlsx" or p.stat().st_size > SHEET_MAX_BYTES or MORE.bomb(p):
+        raise ValueError("No such page.")
+    return sheet_charts.png(p, number, _dir() / _key(p))
 
 
 def page_png(root: str, rel: str, page: int, width: int = PAGE_WIDTH) -> bytes:

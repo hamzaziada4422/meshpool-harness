@@ -3696,6 +3696,19 @@ def _drop_na_columns(t: dict) -> dict:
 _UNIT = re.compile(r"[A-Z]{3} (?=[\d.,-]*\d)\S+|\S+")          # "EUR 2.7M" is one word: a code never parts from its figure
 
 
+def word_widths(cols, rows, size_, f_reg=None, f_bold=None) -> list[float]:
+    """Each column's longest word, head or cell, with its cell margins: narrower than this it breaks mid-word."""
+    from .common import text_width_in
+    f_reg, f_bold = f_reg or _font("body"), f_bold or _font("body", True)
+    out = []
+    for ci in range(len(cols)):
+        heads = [(wd, size_ + 2, f_bold) for wd in re.findall(r"\S+", _plain(cols[ci]))]
+        cells = [(wd, size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)
+                 for wd in _UNIT.findall(_plain(r[ci]))]
+        out.append(max([text_width_in(*a) for a in heads + cells] or [0.3]) / 0.94 + 0.32)
+    return out
+
+
 def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
     """Column widths by content: each column first gets its longest word (so nothing breaks mid-word), then the rest
     of the width in proportion to what its longest cell still needs on one line. Equal shares wrapped a long
@@ -3707,19 +3720,15 @@ def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
     if k < 2:
         return default
     try:
-        mins, needs = [], []
+        mins, needs = word_widths(cols, rows, size_, f_reg, f_bold), []
         for ci in range(k):
-            heads = [(wd, size_ + 2, f_bold) for wd in re.findall(r"\S+", _plain(cols[ci]))]
-            cells = [(wd, size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)
-                     for wd in _UNIT.findall(_plain(r[ci]))]
-            mins.append(max([text_width_in(*a) for a in heads + cells] or [0.3]) / 0.94 + 0.32)
             lines = [text_width_in(_plain(r[ci]), size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)]
             needs.append(max(lines + [text_width_in(_plain(cols[ci]), size_ + 2, f_bold) * 0.6] or [0.3]) / 0.94
                          + 0.3)                     # LibreOffice sets a little wider than measured
     except Exception:  # noqa: BLE001 - the fixed split
         return default
-    if sum(mins) > w:
-        return default
+    if sum(mins) > w:                                       # too narrow for its words at any size: every column gives way
+        return [w * m / sum(mins) for m in mins] if k > 5 else default   # alike (a third for "NR-01" left none for the rest)
     extra = [max(0.0, nd - mn) for nd, mn in zip(needs, mins)]
     room = w - sum(mins)
     if sum(extra) <= room:                                  # everything fits on one line: share the rest evenly
@@ -7612,7 +7621,8 @@ def plan_forms(slides: list) -> list:
                 span[int(m_.group(1))] = (min(lo_, k_), max(hi_, k_))
         pages_ = [(f"{a}" if a == b else f"{a}-{b}") for a, b in (span.get(k) for k in range(1, len(secs) + 1)) if a]
         for k_, s in enumerate(slides):
-            if isinstance(s, dict) and s.get("archetype") == "executive_summary" and len(pages_) == len(secs):
+            if isinstance(s, dict) and s.get("archetype") == "executive_summary" and len(pages_) == len(secs) \
+                    and len(slides) >= 10:                # in a short deck "pp. 3-4" read as a note somebody forgot
                 slides[k_] = dict(s, _pages=pages_)
         summ = next((s for s in slides if isinstance(s, dict) and s.get("archetype") == "executive_summary"), None)
         if summ is not None and len([p_ for p_ in summ.get("points") or [] if p_]) != len(secs):

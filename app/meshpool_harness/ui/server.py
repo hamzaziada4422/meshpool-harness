@@ -1111,6 +1111,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(403, {"error": "forbidden"})
             from meshpool_harness.ui import previews as PV
             try:
+                if "chart" in q:
+                    return self._send(200, PV.chart_png(q.get("root", [""])[0], q.get("path", [""])[0], int(q["chart"][0] or 0)),
+                                      "image/png")
                 if "page" in q:
                     png = PV.page_png(q.get("root", [""])[0], q.get("path", [""])[0], int(q["page"][0] or 0),
                                       int(q.get("w", [PV.PAGE_WIDTH])[0] or PV.PAGE_WIDTH))

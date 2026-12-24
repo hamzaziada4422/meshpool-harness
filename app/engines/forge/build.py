@@ -5082,7 +5082,18 @@ built by the engine: do not write them.""",
             at_state, at_rank = (s_, p_), rk_
             break
     from engines.forge import clarity                          # a second, smaller model reads every line once
+    from engines.forge import data_claims                      # and what the lines say about the user's table, against it
     clear = []
+
+    def true_to_table(only, tag):
+        """The lines read against the user's table (nothing to do, and no call, when the files hold none)."""
+        nonlocal calls
+        got_ = data_claims.review(slides, facts, client, only=only, main_model=MODEL, task_id=f"{task_id}-claims{tag}")
+        if got_["checked"]:
+            clear.append(got_)
+            calls += 1
+        if got_.get("status") == "not_run":
+            TLN.lost("The check of the slides' sentences against the table", "; ".join(got_["errors"][:2]))
     kept_cl = cp.get("clarity") if at_state is None else None
     if isinstance(kept_cl, dict) and isinstance(kept_cl.get("slides"), list) and len(kept_cl["slides"]) == len(slides):
         slides[:] = kept_cl["slides"]                          # resumed: the lines as the clarity read left them
@@ -5092,8 +5103,9 @@ built by the engine: do not write them.""",
         consistency_checks(slides, client, critics.text_models(critics.settings(rules)), f"{task_id}-consistency", wait=0)
         clear.append(clarity.review(slides, client, main_model=MODEL, task_id=task_id + "-clarity"))
         calls += 1
-        ck("clarity", {"slides": slides, "report": clear[-1]})
         _cl = clear[-1] or {}
+        true_to_table(None, "")
+        ck("clarity", {"slides": slides, "report": _cl})
         if _cl.get("status") == "not_run" and not any("no reviewer model" in str(e) for e in _cl.get("errors") or []):
             TLN.lost("The clarity read of every line", "; ".join(str(e) for e in (_cl.get("errors") or [])[:2]))
     gate_tries: dict[int, int] = {}                        # slide -> rework attempts by the quality gate (Q1)
@@ -5469,6 +5481,7 @@ choice or the number of items; never layout. Keep node and keep the point of the
             clear.append(clarity.review(slides, client, only=repaired, main_model=MODEL,
                                         task_id=f"{task_id}-clarity-{tag}"))
             calls += 1
+            true_to_table(repaired, f"-{tag}")
         return repaired
 
     def user_revise(asks):                                   # the user's own words on a slide of a built deck
@@ -5539,6 +5552,7 @@ slide JSON.
         if done:
             clear.append(clarity.review(slides, client, only=done, main_model=MODEL, task_id=f"{task_id}-clarity-rev"))
             calls += 1
+            true_to_table(done, "-rev")
         return done
 
     if revise and start:
@@ -5878,6 +5892,7 @@ slide JSON.
                 clear.append(clarity.review(slides, client, only={c - 1 for c in changed}, main_model=MODEL,
                                             task_id=f"{task_id}-clarity-{tag}"))
                 calls += 1
+                true_to_table({c - 1 for c in changed}, f"-{tag}")
             return changed
 
         best = None

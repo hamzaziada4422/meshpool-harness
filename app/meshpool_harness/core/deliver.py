@@ -313,6 +313,29 @@ def also_named(before: dict | None, root, reply: str) -> list[str]:
     return out
 
 
+_SIDE = (".csv", ".tsv", ".json", ".txt", ".png", ".jpg", ".jpeg", ".svg", ".xml")
+_SIDE_ASKED = {".csv": r"csv|table|data|export", ".tsv": r"tsv|table|data", ".txt": r"text|txt|notes?", ".xml": "xml", ".json": "json"}
+_PICTURE_ASKED = r"picture|image|photo|chart|graph|plot|png|jpe?g|svg|logo|icon|drawing|diagram|poster|map"
+
+
+def without_side_files(good: list[dict], reply: str, asked: str) -> list[dict]:
+    """The rows without what was only made on the way to a document: four tables and a chart picture stood as cards beside the
+    deck that was asked for (24 December 2026). A row stays when the reply names it, the person asked for its kind, it was
+    there before the turn, or the turn made no document."""
+    docs = {".pptx", ".docx", ".xlsx", ".pdf"}
+    if not any(Path(g["path"]).suffix.lower() in docs and g.get("new", True) for g in good):
+        return good
+    said, ask = reply.lower(), asked.lower()
+
+    def stays(g) -> bool:
+        name = Path(str(g["path"])).name.lower()
+        ext = Path(name).suffix
+        if ext not in _SIDE or not g.get("new", True) or name in said or name in ask:
+            return True
+        return bool(re.search(rf"\b(?:{_SIDE_ASKED.get(ext, _PICTURE_ASKED)})s?\b", re.sub(r"\S+\.\w{2,5}\b", " ", ask)))
+    return [g for g in good if stays(g)]
+
+
 def snapshot(root) -> dict | None:
     """{relative path: (mtime_ns, size)} of the folder's deliverable-type files, or None when the folder is too big to
     walk cheaply (a home folder): then only what the tools said counts."""

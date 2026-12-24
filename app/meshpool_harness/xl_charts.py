@@ -149,3 +149,98 @@ def free_charts(path) -> int:
             out.writestr(it, data)
     fsio.atomic_write_bytes(path, buf.getvalue())
     return sum(len(v) for v in todo.values())
+
+
+def _page_wide(xml: str, landscape: bool) -> str:
+    """The sheet's part with "fit to one page wide" in it; as it was when the sheet has a page set-up of its own."""
+    if "<pageSetup" in xml or re.search(r"fitToPage=", xml) or not re.search(r"<pageMargins\b[^>]*/>", xml):
+        return xml
+    fit = '<pageSetUpPr fitToPage="1"/>'
+    if re.search(r"<pageSetUpPr\b[^>]*/>", xml):
+        xml = re.sub(r"<pageSetUpPr\b([^>]*)/>", r'<pageSetUpPr\1 fitToPage="1"/>', xml, count=1)
+    elif re.search(r"<sheetPr\b[^>]*/>", xml):
+        xml = re.sub(r"<sheetPr\b([^>]*)/>", rf"<sheetPr\1>{fit}</sheetPr>", xml, count=1)
+    elif "</sheetPr>" in xml:
+        xml = xml.replace("</sheetPr>", fit + "</sheetPr>", 1)
+    else:
+        xml = re.sub(r"(<worksheet\b[^>]*>)", rf"\1<sheetPr>{fit}</sheetPr>", xml, count=1)
+    page = f'<pageSetup orientation="{"landscape" if landscape else "portrait"}" fitToWidth="1" fitToHeight="0"/>'
+    options = re.search(r"<pageMargins\b[^>]*/>", xml)
+    return xml[:options.end()] + page + xml[options.end():]
+
+
+def _cut_words(ws) -> dict:
+    """{column from 1: the width it needs} where a cell's words are cut by the filled cell beside it ("Total budget (£")."""
+    out: dict = {}
+    if ws.max_row * ws.max_column > 200_000:
+        return out
+    merged = {(r, c) for m in ws.merged_cells.ranges for r in range(m.min_row, m.max_row + 1) for c in range(m.min_col, m.max_col + 1)}
+    was = _widths(ws)
+    for row in ws.iter_rows():
+        for a, b in zip(row, row[1:]):
+            v = a.value
+            if not isinstance(v, str) or v.startswith("=") or b.value in (None, "") or (a.row, a.column) in merged:
+                continue
+            if a.alignment.wrap_text or a.alignment.shrink_to_fit or a.alignment.textRotation:
+                continue
+            need = len(v) * (1.12 if a.font.b else 1.0) * (a.font.sz or 11) / 11 + 1.8
+            have = was.get(a.column - 1, _DEFAULT_W)
+            if have and have < need <= 48:
+                out[a.column] = max(out.get(a.column, 0), round(need, 1))
+    return out
+
+
+def _wider(xml: str, need: dict) -> str:
+    """The sheet's part with those columns as wide as their words; a run of columns with one width is left as it is."""
+    def one(m):
+        tag = m.group(0)
+        lo, hi = re.search(r'\bmin="(\d+)"', tag), re.search(r'\bmax="(\d+)"', tag)
+        w = need.get(int(lo.group(1))) if lo and hi and lo.group(1) == hi.group(1) else None
+        return re.sub(r'\bwidth="[^"]*"', f'width="{w}"', tag, count=1) if w else tag
+    return re.sub(r"<col\b[^>]*/>", one, xml)
+
+
+def print_one_page_wide(path) -> int:
+    """Every sheet of a workbook the turn made prints one page wide, lying down when it is wider than a standing page: a
+    budget came out over two pages with its totals cut (24 December 2026). A sheet with a page set-up keeps it. A
+    column whose words are cut by the cell beside them gets the width they need. Returns how many sheets changed."""
+    import io
+
+    import openpyxl
+    path = Path(path)
+    if path.suffix.lower() != ".xlsx" or not zipfile.is_zipfile(path) or path.stat().st_size > 20_000_000:
+        return 0
+    wb = openpyxl.load_workbook(path)
+    wide, cut = {}, {}
+    for ws in wb.worksheets:
+        right = max([ws.max_column] + [b[2] + 1 for b in (_box(c, ws) for c in ws._charts) if b])
+        wide[ws.title] = sum(_col_pt(ws, c) for c in range(min(right, 200))) > 500
+        cut[ws.title] = _cut_words(ws)
+    with zipfile.ZipFile(path) as z:
+        book, rels = z.read("xl/workbook.xml").decode("utf-8"), z.read("xl/_rels/workbook.xml.rels").decode("utf-8")
+        parts = {}
+        for rel in re.findall(r"<Relationship\b[^>]*>", rels):
+            i, t = re.search(r'\bId="([^"]+)"', rel), re.search(r'\bTarget="([^"]+)"', rel)
+            if i and t:
+                parts[i.group(1)] = t.group(1).lstrip("/") if t.group(1).startswith("/") else "xl/" + t.group(1)
+        from html import unescape
+        todo = {}
+        for tag in re.findall(r"<sheet\b[^>]*>", book):
+            name, rid = re.search(r'\bname="([^"]*)"', tag), re.search(r'\br:id="([^"]+)"', tag)
+            if name and rid and parts.get(rid.group(1)) in z.namelist() and unescape(name.group(1)) in wide:
+                todo[parts[rid.group(1)]] = unescape(name.group(1))
+        new = {}
+        for part, title in todo.items():
+            was = z.read(part).decode("utf-8")
+            now = _wider(_page_wide(was, wide[title]), cut[title])
+            if now != was:
+                new[part] = now
+        if not new:
+            return 0
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as out:
+            for it in z.infolist():
+                out.writestr(it, new[it.filename].encode("utf-8") if it.filename in new else z.read(it.filename))
+    from meshpool_harness import fsio
+    fsio.atomic_write_bytes(path, buf.getvalue())
+    return len(new)

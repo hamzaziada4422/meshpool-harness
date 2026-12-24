@@ -237,6 +237,36 @@ def wrong_language(user_texts, reply: str) -> tuple[str, str] | None:
     return language_name(texts, us), (said if said != "the language of their messages" else NAMES.get(rs, rs))
 
 
+_CHECK_TALK = re.compile(
+    r"(?:(?<=[.!?]) +|(?<=\n)|^)(?:The|My|Its) (?:workbook|deck|document|slide|file|layout|final)? ?check(?:s|er)? (?:passed|ran clean|came back clean)"
+    r"[^.!?\n]*\b(?:apart from|except(?: for)?|with|but|bar)\b(?P<rest>(?:[^.!?\n]|\.(?=\w))*)[.!]", re.M)
+_STYLE_ONLY = re.compile(r"(?i)\b(?:link[- ]colou?rs?|colou?r(?:s|ed)?|fonts?|styl(?:e|ing)|alignment|spacing|margins?|formatting)\b")
+_MATTERS = re.compile(r"(?i)\b(?:wrong|errors?|total|figures?|numbers?|formulas?|overlap\w*|cut|missing|broken|empty|not (?:checked|run)|read(?:able)?)\b")
+
+
+def without_check_talk(text: str) -> str:
+    """The reply without a sentence on a check that passed but for a point of style: "The workbook check passed apart from
+    one layout warning that the summary's cells aren't in link colour" told a client nothing they can use. A check that
+    found something about the figures, or did not run, stays in the reply."""
+    def one(m):
+        rest = m.group("rest")
+        return "" if _STYLE_ONLY.search(rest) and not _MATTERS.search(rest) else m.group(0)
+    if "check" not in str(text or ""):
+        return text
+    return _CHECK_TALK.sub(one, text).rstrip() if _CHECK_TALK.search(text) else text
+
+
+def language_asked(message: str) -> str:
+    """The language a file asked for in this message is to be in, by the message's script ("Arabic"), or "" when it is
+    in Latin letters, mixed, or names another language or a translation."""
+    text = str(message or "")
+    script, share = _main(scripts(text), 8)
+    if not script or script == "latin" or share < 0.7 or _TRANSLATE.search(text) or re.search(r"(?i)" + _ASKS["latin"], text):
+        return ""
+    return {"arabic": "Arabic", "cyrillic": "the language of the message"}.get(script) or \
+        NAMES[script].replace(" script", "")
+
+
 def language_nudge(user_lang: str, reply_lang: str) -> str:
     """The one finish note that asks for the reply again in the user's language."""
     if user_lang == "the language of their messages":

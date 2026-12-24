@@ -209,6 +209,31 @@ def untraced(figs: list[dict], sources: list[tuple[str, str]]) -> list[dict]:
     return [f for f in figs if any(not _held(n, pool) for n in f["nums"])]
 
 
+def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
+    """Is each number no source states the difference, or the change in percent, of two numbers of one source: next
+    to each other in a line, or in the same place of two rows (actual over plan)? "Q3 beat plan by $0.3 million" beside 5.3
+    and 5.0 was called untraceable. Small whole numbers
+    are left to the model: two numbers three apart are everywhere."""
+    pool = [n for _, t in sources for n in _numbers(t, keep_years=True)]
+    left = [n for n in fig["nums"] if not _held(n, pool)]
+
+    def value(n) -> float:
+        return round(abs(n.value / (n.scale or 1.0)), 9)      # 0.3 of "$0.3 million": the chart beside it counts in millions
+    want = {v for n in left if (v := value(n)) != int(v) or v >= 20}
+    if not want or len(want) < len({value(n) for n in left}):
+        return False
+    for _, text in sources:
+        rows = [[value(n) for n in _numbers(x)][:40] for x in text.splitlines()]
+        for i, row in enumerate(rows):
+            pairs = list(zip(row, row[1:])) + [p for o in rows[i + 1:i + 3] if len(o) == len(row) for p in zip(row, o)]
+            for a, b in pairs:
+                a, b = max(a, b), min(a, b)
+                want -= {w for w in want if abs(a - b - w) < 1e-6 or (b and abs((a / b - 1) * 100 - w) < 0.051)}
+            if not want:
+                return True
+    return False
+
+
 def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None) -> dict:
     """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources", "unsupported": [...], "why": str, "checked": n}.
     The model sees figures and sources only: never the reply, the request or the agent's reasoning."""
@@ -228,7 +253,7 @@ def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None) ->
         bad = []
         for it in data.get("items") or []:
             f = by_id.get(int(it.get("id", -1)))
-            if f and str(it.get("status", "")).lower() == "unsupported":
+            if f and str(it.get("status", "")).lower() == "unsupported" and not _worked_out(f, sources):
                 bad.append(f)
         seen = {int(it.get("id", -1)) for it in data.get("items") or []}
         if not seen:

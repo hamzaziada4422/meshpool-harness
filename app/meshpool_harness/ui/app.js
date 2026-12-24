@@ -2125,9 +2125,10 @@ function waitNote(secs, stuck, again, text) {
     $("[data-retry]", n).onclick = () => retryLast();
     col.appendChild(n); scrollConv();
   }
-  // The last step in plain words, so a long wait says where the work stands ("Last step: converted. Waiting for the
-  // model's next move."), not only that it waits (Sara, round 3).
-  const ls = String(S.cur?.lastStep || "").trim().replace(/\.$/, ""), lw = ls ? T("wait.last", {step: MP_LANG === "en" ? ls.charAt(0).toLowerCase() + ls.slice(1) : ls}) + " " : "";
+  // The last step in plain words, so a long wait says where the work stands ("Last step: converted. Still
+  // working."), not only that it waits (Sara, round 3).
+  // Never a script's name or a list of files: "Last step: made build_budget.py, Kit budget.xlsx" told a client nothing.
+  const said = String(S.cur?.lastStep || "").trim().replace(/\.$/, ""), ls = /\.[a-z][a-z0-9]{1,5}\b/i.test(said) ? "" : said, lw = ls ? T("wait.last", {step: MP_LANG === "en" ? ls.charAt(0).toLowerCase() + ls.slice(1) : ls}) + " " : "";
   setTxt($(".wn", n), text ? text : stuck ? lw + T("wait.stuck") : lw ? lw + T("wait.next", {time: t}) : T("wait.still", {time: t}));
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
 }
@@ -2148,12 +2149,12 @@ function answerWaiting() {
 }
 function setupScroll() {
   const conv = $("#conv"), col = $("#col");
-  const jd = Object.assign(document.createElement("button"), {className: "jumpdown", hidden: true, textContent: "Jump to latest", type: "button"});
+  const jd = Object.assign(document.createElement("button"), {className: "jumpdown", hidden: true, textContent: T("chat.jump_latest"), type: "button"});
   // Just above the composer (its wrapper is the anchor), so it never sits on the model name or the composer's buttons.
   const jwrap = $(".composer-wrap") || conv.parentElement; jwrap.appendChild(jd);
   // N6: the band behind the pill shows with it, wherever it is shown or hidden from
   if (window.MutationObserver) new MutationObserver(() => jwrap.classList.toggle("jd-on", !jd.hidden)).observe(jd, {attributes: true, attributeFilter: ["hidden"]});
-  jd.onclick = () => { S.pinned = true; S.userScrollAt = 0; conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; jd.hidden = true; jd.textContent = "Jump to latest"; $("#input")?.focus({preventScroll: true}); };
+  jd.onclick = () => { S.pinned = true; S.userScrollAt = 0; conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; jd.hidden = true; jd.textContent = T("chat.jump_latest"); $("#input")?.focus({preventScroll: true}); };
   // The reader moving up lets go of the end at once, by any amount: a trackpad swipe comes in small steps, and with the
   // old rule (pinned while less than 80 px from the end) each streamed line snapped it back before it got that far.
   // A scroll the reader made is told from one the page made (new text growing under a reader who follows the end):
@@ -2185,7 +2186,7 @@ function setupScroll() {
     else if (S.pinned && (!up || drawn)) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end
     S.convTop = conv.scrollTop; S.convLen = convLen(conv);
     const g = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
-    if (S.pinned || g < 160) jd.textContent = "Jump to latest";
+    if (S.pinned || g < 160) jd.textContent = T("chat.jump_latest");
     jd.hidden = g < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
   // The column growing, and the pane shrinking (a card or chips taking room above the composer), both keep a pinned
   // reader at the end.
@@ -2968,7 +2969,7 @@ function applyEvRaw(ev) {
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
       if (cur.gateEl && !inCol(cur.gateEl)) cur.gateEl = null;
       if (ev.state === "waiting") {
-        const t = ev.reason ? `Waiting: ${ev.reason}. Yours starts as soon as there is room.` : "Waiting: the model is busy with other requests right now. Yours starts as soon as there is room.";
+        const t = ev.reason ? T("wait.gate_reason", {reason: ev.reason}) : T("wait.gate");
         if (cur.gateEl) cur.gateEl.innerHTML = esc(t); else cur.gateEl = add(esc(t), "note gate");
       } else if (cur.gateEl) { cur.gateEl.remove(); cur.gateEl = null; }
       break; }
@@ -3005,7 +3006,7 @@ function applyEvRaw(ev) {
       $$(".work", col).forEach(g => bumpGroup(g));
       break; }
     case "steps_failed": { stepsFailed(cur, ev); break; }
-    case "turn_end": evTurnEnd(ev, cur, add); break;
+    case "turn_end": evTurnEnd(ev, cur, add); setTimeout(pvFreshThumbs, 2500); break;
   }
 }
 /* ---------- ask_user: questions with options ---------- */

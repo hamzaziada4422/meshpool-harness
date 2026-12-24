@@ -1,0 +1,275 @@
+"""What the slides say about the user's own table, read against the table.
+
+The number checks ask whether a figure is in the files. They do not ask whether the sentence around it is true: "WR-02 scores
+71, below SR-02" (66), "none opens before October 2027" (one opens in August) and "ER-04 size and rent inputs are missing" (both
+are in the file) all passed, on two decks made from one CSV (24 Dec 2026). Here the order of every column, the first and last
+date, who is in which group and which cells are empty are worked out in code; one model call reads the slides' lines against
+them, and a correction goes in only when every number in it comes from the table or the line it replaces.
+
+    review(slides, facts, client, only=None, main_model=None) -> report     # slides are edited in place
+"""
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
+_PAIR = re.compile(r"([^:;]{1,40}): ([^;]*)(?:;|$)")
+_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_GONE = re.compile(r"(?i)\b(?:missing|not (?:available|given|provided|supplied|stated|recorded|held|known)|unavailable|incomplete|partial data|"
+                   r"no (?:data|figure|value)s?)\b")
+MAX_ROWS = 60
+
+PROMPT = """You check the sentences of a slide deck against the user's own table. You get the table, facts worked out from it
+(the order of each column, the dates in order, the groups, the empty cells), and the deck's lines, each with an id. Under a line
+that names rows of the table stand those rows' own values, each with its place in the order.
+Find every line that says something the table shows to be false: a wrong comparison ("A scores below B" when it scores above), a
+wrong "highest", "lowest", "first", "last", "only", "none", "all", "every", "before" or "after", a wrong count or total, a status or
+date of the wrong row, a figure given to the wrong row, or a note that data is missing when the table has it.
+Read a line as its reader would. A line that is true, or that the table cannot settle, is left out. A comparison that does not say
+with what is left out too; one that says "every other site", "of the group", "on the list" or "none" is read against all of them.
+The deck has other sources: a part of a line the table says nothing about stays word for word in the corrected line.
+For each false line give the corrected line: the same language, style, bold marks (**) and about the same length, true by the table,
+only with names (as the table writes them) and figures from the table. When nothing true is left to say, give "" and the line is taken out.
+For each line: what it claims, what the rows it speaks of show, whether every one of them bears it out. One row against it makes the
+line false. Decide each line once and go on to the next.
+Return ONLY JSON: {"edits": [{"id": "s2.3", "text": "the corrected line", "why": "what the table shows"}]}"""
+
+
+def rows_of(facts: list[dict]) -> list[list[dict]]:
+    """The user's tables as the facts hold them ("Site: NR-01; Score: 88; ..."): rows with the same column names."""
+    groups: dict = {}
+    for f in facts or []:
+        if not isinstance(f, dict) or f.get("agent_asserted"):
+            continue
+        got = [(k.strip(), v.strip()) for k, v in _PAIR.findall(str(f.get("text") or ""))]
+        if len(got) >= 3 and len({k for k, _ in got}) == len(got):
+            groups.setdefault(tuple(k for k, _ in got)[:1], []).append(dict(got))
+    return [g for g in groups.values() if len(g) >= 3]
+
+
+def _num(v: str) -> float | None:
+    m = re.fullmatch(r"[^\d-]{0,4}(-?\d[\d,]*(?:\.\d+)?)\s*%?", str(v).strip())
+    return float(m.group(1).replace(",", "")) if m and _date(v) is None else None      # "Oct 2027" is a date, not 2027
+
+
+def _date(v: str) -> tuple | None:
+    m = re.fullmatch(r"(?i)(?:(\d{1,2})\s+)?([a-z]{3})[a-z]*\.?\s+((?:19|20)\d\d)", str(v).strip())
+    if m and m.group(2).lower() in MONTHS:
+        return int(m.group(3)), MONTHS[m.group(2).lower()], int(m.group(1) or 0)
+    m = re.fullmatch(r"((?:19|20)\d\d)-(\d\d)(?:-(\d\d))?(?:[ T].*)?", str(v).strip())
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else None
+
+
+def _name(row: dict, keys: list[str]) -> str:
+    return " ".join(row.get(k, "") for k in keys).strip()
+
+
+def _label(rows: list[dict], cols: list[str]) -> list[str]:
+    return [cols[0]] + [c for c in cols[1:3] if _num(rows[0].get(c, "")) is None and _date(rows[0].get(c, "")) is None
+                        and len({r.get(c) for r in rows}) == len(rows)][:1]
+
+
+def beside(text: str, rows: list[dict]) -> str:
+    """The values of the rows a line names, each with its place in its column: "NR-03 Al Qirawan: Rent 980 (8 of 14 from the
+    lowest); Opens Aug 2027 (4 of 14 from the earliest)". Read beside the line, not looked up in a list."""
+    cols = list(dict.fromkeys(k for r in rows for k in r))
+    label = _label(rows, cols)
+    said = [r for r in rows if any(len(r.get(c, "")) > 2 and re.search(rf"(?<!\w){re.escape(r[c])}(?!\w)", text, re.I) for c in label)]
+    if not 0 < len(said) <= 8:
+        return ""
+    order = {}
+    for c in cols:
+        for read, word in ((_num, "lowest"), (_date, "earliest")):
+            vals = [read(r.get(c, "")) for r in rows]
+            if c not in label and sum(v is not None for v in vals) >= max(2, 0.7 * len(rows)):
+                order[c] = (read, word, sorted(v for v in vals if v is not None))
+                break
+    out = []
+    for r in said:
+        cells = []
+        for c in cols:
+            v = r.get(c, "")
+            if c in label or not v:
+                continue
+            read, word, ranked = order.get(c, (None, "", []))
+            k = read(v) if read else None
+            cells.append(f"{c} {v}" + (f" ({ranked.index(k) + 1} of {len(ranked)} from the {word})" if k is not None else ""))
+        out.append(f"{_name(r, label)}: " + "; ".join(cells))
+    return "\n    ".join(out)
+
+
+def worked_out(rows: list[dict]) -> str:
+    """The order of each column, the groups and the empty cells, in words a reader cannot get wrong."""
+    cols = list(dict.fromkeys(k for r in rows for k in r))
+    label = _label(rows, cols)
+    out = [f"{len(rows)} rows."]
+    for c in cols:
+        if c in label:
+            continue
+        vals = [(r, r.get(c, "")) for r in rows]
+        have = [(r, v) for r, v in vals if v]
+        for read, how in ((_num, "highest to lowest"), (_date, "earliest to latest")):
+            keyed = [(read(v), r, v) for r, v in have]
+            if keyed and sum(k is not None for k, _, _ in keyed) >= max(2, 0.7 * len(keyed)):
+                keyed = sorted((x for x in keyed if x[0] is not None), key=lambda x: x[0], reverse=read is _num)
+                out.append(f"{c}, {how}: " + ", ".join(f"{_name(r, label)} {v}" for _, r, v in keyed) + ".")
+                break
+        else:
+            by: dict = {}
+            for r, v in have:
+                by.setdefault(v, []).append(_name(r, label))
+            if len(by) <= 8:
+                out.append(f"{c}: " + "; ".join(f"{v} ({len(ns)}): {', '.join(ns)}" for v, ns in by.items()) + ".")
+    empty = [f"{_name(r, label)} {c}" for r in rows for c in cols if not r.get(c)]
+    out.append("Empty cells: " + (", ".join(empty[:20]) if empty else "none, every cell has a value") + ".")
+    return "\n".join(out)
+
+
+def false_gap(text: str, tables: list[list[dict]]) -> bool:
+    """A note that a row's data is missing when the table has every value the note names (or, naming none, all of them)."""
+    if not _GONE.search(text or ""):
+        return False
+    low = text.lower()
+    for rows in tables:
+        for r in rows:
+            key = next(iter(r.values()), "")
+            if len(key) < 3 or not re.search(r"(?<![\w-])" + re.escape(key.lower()) + r"(?![\w-])", low):
+                continue
+            said = [c for c in list(r)[1:] if any(len(w) > 3 and w in low for w in re.findall(r"[a-z]+", c.lower()))]
+            if said and all(r.get(c) for c in said):
+                return True
+    return False
+
+
+def _drop(slides, path) -> bool:
+    """Take a line out of the list it stands in; a list never loses its last line unless it is the footnotes."""
+    k = next((i for i in range(len(path) - 1, -1, -1) if isinstance(path[i], int)), None)
+    if not k:
+        return False
+    obj = slides
+    for p in path[:k]:
+        obj = obj[p]
+    if not isinstance(obj, list) or (len(obj) < 2 and path[k - 1] != "footnotes") or k == 0:
+        return False
+    obj[path[k]] = None                                    # taken out at the end, so the other paths still hold
+    return True
+
+
+def _sweep(obj):
+    if isinstance(obj, dict):
+        for k, v in list(obj.items()):
+            if isinstance(v, list) and any(x is None for x in v) and k in ("bullets", "footnotes", "points", "items"):
+                obj[k] = [x for x in v if x is not None]
+            _sweep(obj[k])
+    elif isinstance(obj, list):
+        for x in obj:
+            _sweep(x)
+
+
+def all_lines(slides: list[dict], only: set[int] | None = None) -> list[tuple[str, list, str]]:
+    from .clarity import lines
+    out = lines(slides, only)
+    for si, s in enumerate(slides):
+        if only is None or si in only:
+            out += [(f"s{si + 1}.f{i}", [si, "footnotes", i], t) for i, t in enumerate(s.get("footnotes") or [])
+                    if isinstance(t, str) and t.strip()]
+    return out
+
+
+def acceptable(old: str, new: str, allowed: set[str]) -> str | None:
+    nums = {n.replace(",", "") for n in _NUM.findall(new)}
+    if nums - allowed - {n.replace(",", "") for n in _NUM.findall(old)}:
+        return "a number that is not in the table"
+    if ("**" in old) != ("**" in new):
+        return "bold markup changed"
+    if len(new) > len(old) * 1.25 + 12:
+        return "longer than the line it replaces"
+    if sorted(re.findall(r"\^\w+", old)) != sorted(re.findall(r"\^\w+", new)):
+        return "footnote markers changed"
+    return None
+
+
+# A sentence that sets rows side by side, counts them or speaks for all of them. A plain figure is traced elsewhere, and a list
+# of every line was thought about until the whole answer was spent (three calls of four, on one deck).
+_CLAIM = re.compile(r"(?i)\b(?:cheap\w*|dear\w*|costl\w+|high(?:er|est)|low(?:er|est)|larg(?:er|est)|small(?:er|est)|bigg\w+|first|last|only|"
+                    r"none|no|not|never|all|every|each|both|before|after|earl(?:y|ier|iest)|lat(?:er|est)|more|less|fewer|most|least|above|below|"
+                    r"behind|ahead|best|worst|top|half|missing|same|rank\w*|lead\w*|than|beats?|between|neither|any|other|alone)\b"
+                    r"|أعلى|أقل|أدنى|أكبر|أصغر|أول|آخر|الأخير|قبل|بعد|جميع|(?<!\w)كل(?!\w)|(?<!\w)لا(?!\w)|ليس|فقط|أكثر|أرخص|أغلى|فوق|تحت|دون|أفضل|أسوأ")
+PART = 6                                                     # lines per call
+
+
+def _parts(items: list, tables: list) -> list[list[str]]:
+    """The lines a table can bear out or not, in calls of PART lines, each line with its rows' values under it."""
+    out = []
+    for i, _, t in items:
+        near = [b for b in (beside(t, x) for x in tables) if b]
+        if _CLAIM.search(t) and (near or _NUM.search(t)):       # "Cheaper sites cannot open as early": than which, its page says
+            out.append(f"{i}: {t}" + "".join(f"\n    {b}" for b in near))
+    return [out[k:k + PART] for k in range(0, len(out), PART)]
+
+
+def review(slides: list[dict], facts: list[dict], client, only: set[int] | None = None, main_model: str | None = None,
+           task_id: str = "claims") -> dict:
+    """Edit `slides` in place. Returns {"checked", "changed", "edits", "rejected"[, "status", "errors"]}."""
+    from .clarity import _set
+    tables = [t for t in rows_of(facts) if len(t) <= MAX_ROWS]
+    items = all_lines(slides, only) if tables else []
+    rep: dict = {"kind": "claims", "checked": len(items), "changed": 0, "edits": [], "rejected": [], "errors": []}
+    if not items:
+        return rep
+    for i, p, t in list(items):                             # plain to see without a model
+        if "footnotes" in p and false_gap(t, tables) and _drop(slides, p):
+            rep["edits"].append({"id": i, "old": t, "new": "", "issue": "the table has this data"})
+            items.remove((i, p, t))
+    text = "\n\n".join("TABLE\n" + "\n".join("; ".join(f"{k}: {v}" for k, v in r.items()) for r in t)
+                       + "\n\nWORKED OUT FROM IT\n" + worked_out(t) for t in tables)
+    allowed = {n.replace(",", "") for n in _NUM.findall(text)} | {str(n) for n in range(1, max(map(len, tables)) + 1)}
+    from meshpool_harness.core.models import reviewer_models
+    models = reviewer_models(None, main_model) or ([main_model] if main_model else [])
+
+    def one(part: list[str]) -> list | None:
+        for m in [*models, *models[:1]]:                    # the first one again at the end: a cut answer is often whole the second time
+            try:
+                r = client.chat(model=m, messages=[
+                    {"role": "system", "content": PROMPT},
+                    {"role": "user", "content": text[:24000] + "\n\nTHE DECK'S LINES\n" + "\n".join(part)
+                     + f"\n<run id=\"{uuid.uuid4().hex[:8]}\"/>"}],
+                    max_tokens=8000, temperature=0.0, task_id=task_id, role="verifier", extra={"response_format": {"type": "json_object"}})
+                txt = r["choices"][0]["message"].get("content") or ""
+                if "{" not in txt:                          # all of it spent on thinking: not the same as "nothing is wrong"
+                    raise RuntimeError("no answer")
+                got = json.loads(txt[txt.find("{"): txt.rfind("}") + 1]).get("edits") or []
+                rep["model"] = m
+                return got if isinstance(got, list) else []
+            except Exception as e:  # noqa: BLE001 - the next model; said in the report when none answers
+                rep["errors"].append(f"{m}: {type(e).__name__}")
+        return None
+
+    parts = _parts(items, tables)
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        answers = list(ex.map(one, parts))
+    edits = [e for a in answers for e in a or []]
+    if any(a is None for a in answers):
+        rep["status"] = "not_run" if all(a is None for a in answers) else "partly_run"
+    by_id = {i: (p, t) for i, p, t in items}
+    for e in edits:
+        if not isinstance(e, dict) or e.get("id") not in by_id:
+            continue
+        path, old = by_id[e["id"]]
+        new = str(e.get("text") or "").strip()
+        if new == old.strip():
+            continue
+        why = acceptable(old, new, allowed) if new else None if _drop(slides, path) else "the only line there"
+        if why:
+            rep["rejected"].append({"id": e["id"], "old": old, "new": new, "why": why})
+            continue
+        if new:
+            _set(slides, path, new)
+        rep["edits"].append({"id": e["id"], "old": old, "new": new, "issue": str(e.get("why") or "")})
+    for s in slides:
+        _sweep(s)
+    rep["changed"] = len(rep["edits"])
+    return rep

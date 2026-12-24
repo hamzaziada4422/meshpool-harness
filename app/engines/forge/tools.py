@@ -246,8 +246,17 @@ def measure_office_file(path: str, pages: str | None = None) -> tuple[str, bool]
     elif ext == ".pdf":
         from .measure_pdf import measure
         summary = measure(str(p), pages)["summary"]
+    elif ext in (".docx", ".docm"):                        # a Word file as its pages: refused, a finished memo was sent
+        import tempfile                                   # back as "one step did fail" (24 Dec 2026)
+        from .common import soffice_convert
+        from .measure_pdf import measure
+        try:
+            with tempfile.TemporaryDirectory(prefix="measure_") as d:
+                summary = measure(str(soffice_convert(str(p), "pdf", d)), pages)["summary"]
+        except Exception as e:  # noqa: BLE001 - no LibreOffice, or it could not open the file: said, never raised
+            return f"{p.name} could not be measured: {e}", True
     else:
-        return "measure_office_file reads .pptx, .potx, .xlsx, .xlsm or .pdf.", True
+        return "measure_office_file reads .pptx, .potx, .xlsx, .xlsm, .docx or .pdf.", True
     return json.dumps(summary, indent=1, default=str)[:8000], False
 
 

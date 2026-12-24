@@ -62,3 +62,8 @@ The rule behind both: a wrong guess may cost a click or one more call, never a l
 - Stopping a change to a deck leaves the deck as it was and hands over no half-made copy.
 - The Arabic settings pages are still partly in English. Arabic stays marked a draft.
 - The full run of 74c48713e was stopped at 20% because the code had moved on; the final code gets the full run.
+- B1 and B2 go into this version after all, in a small form: what a file is kept for is decided by what the reply says, by what another kept file uses, and by its being an archive. When the reply names no file, only the scripts behind an Office file go. This can only take away less than before. The larger design on `swarm/B1B2` (a folded row with "Put back") stays for later.
+- A chart that covers filled cells is moved to free columns only in a workbook the chat made in that turn; a workbook the person brought keeps its charts where they are.
+- An attached deck, when it is the only one, brings its slides and the slide tools into the message, like a deck built in the chat.
+- Chat shows no suggestions of skills or agents by name above the box; the app picks them itself.
+- The allowed live spending is used up by its own cautious count, so the last repairs are checked on saved chats and files, not with the model. The cap was not raised.

@@ -1325,6 +1325,9 @@ class Session:
         if t in _REPLY and "—" in str(ev.get("text") or ""):
             from meshpool_harness import replytext as RT        # no em dashes in what the user reads (phase 2, item 6)
             ev = dict(ev, text=RT.dashless(str(ev["text"])))
+        if t in _REPLY and "check" in str(ev.get("text") or "") and getattr(self, "kind", "") != "code":
+            from meshpool_harness import replytext as RT
+            ev = dict(ev, text=RT.without_check_talk(str(ev["text"])))
         offer = False
         if t in _REPLY and ev.get("text") and self._no_folder_chat():
             from meshpool_harness import nofolder as NF          # "run this in a session that has a shell": a plain
@@ -1484,6 +1487,7 @@ class Session:
             good = [g for g in good if not DL.OFFICE_PART_RX.search(str(g["path"]).replace("\\", "/"))]
             DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
             if getattr(self, "kind", "") != "code":
+                good = DL.without_side_files(good, reply, asked)
                 DL.mark_named(good, reply)
             t0 = float(self.__dict__.get("_turn_t0") or 0)
             old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]

@@ -319,7 +319,9 @@ def _scope() -> str:
 
 
 def _engine(engine: str, request: str, files: list | None, save_as: str | None = None) -> tuple[str, bool]:
-    files = _with_attached_template(files) if engine == "slides" else files      # office_task comes here on its own
+    if engine == "slides":                       # office_task comes here on its own
+        files = _with_attached_template(files)
+        files = files if str(request or "").lstrip().startswith("[") else _with_attached_data(files)   # "[revise deck: ...]"
     paths, missing = OJ.resolve_files(_project(), files)
     if missing:
         return f"Input file not found: {missing}", True
@@ -547,7 +549,7 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     why = OJ.check_request("slides", request)
     if why:                                        # no deliverable described: refused before any brief questions
         return f"Refused, nothing was built: {why}", True
-    files = _with_attached_template(files)
+    files = _with_attached_data(_with_attached_template(files))
     wrong = _figure_audit(request, files)
     if wrong:
         return wrong, True
@@ -606,6 +608,25 @@ def _with_attached_template(files: list | None) -> list | None:
                 return list(files or []) + decks[:1]
     except Exception as e:  # noqa: BLE001 - the deck is built as called
         swallowed(e, "office_mcp_server.attached_template")
+    return files
+
+
+def _with_attached_data(files: list | None) -> list | None:
+    """The tables the user attached go to the engine when the call names none. A deck "on this file" was built from the rows
+    the model had typed into its request, with no column names, so nothing could be checked against the file and a note
+    said its size and rent were missing (24 Dec 2026)."""
+    data = (".csv", ".tsv", ".xlsx", ".xlsm")
+    if any(str(f).lower().endswith(data) for f in files or []):
+        return files
+    try:
+        asked = str(getattr(_CALL, "asked", None) or "").strip() or _asked_file()
+        for line in _ATTACHED.findall(asked) if asked.startswith("Latest message:") else reversed(_ATTACHED.findall(asked)):
+            got = [n for n in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()) if n.lower().endswith(data)]
+            got = [n for n in got if not OJ.resolve_files(_project(), [n])[1]]
+            if got:
+                return list(files or []) + got[:4]
+    except Exception as e:  # noqa: BLE001 - the deck is built as called
+        swallowed(e, "office_mcp_server.attached_data")
     return files
 
 

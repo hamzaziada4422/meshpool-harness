@@ -3065,7 +3065,20 @@ def harvey_min_w(p) -> float:
     return 1.2 + len(crit) * (longest + SP.GUTTER)
 
 
+def table_min_w(p) -> float:
+    """The narrowest column a table fits in with every word and figure whole at 10 pt: eight columns in half a page
+    broke "District" into "Distr / ict" and 14,200 into "14,20 / 0" (24 Dec 2026)."""
+    t = p.get("table") if isinstance(p.get("table"), dict) else p
+    if t.get("col_widths"):
+        return 0.0
+    cols = [R._txt(c) for c in t.get("columns") or []]
+    rows = [[R._cell(c) for c in R._row_list(r, cols)] for r in t.get("rows") or []]
+    return sum(R.word_widths(cols, rows, 10)) if len(cols) > 1 else 0.0
+
+
 def _too_narrow(placed) -> bool:
+    if any(p.get("type") == "table" and b[2] < table_min_w(p) - 0.01 for j, b, p in placed):
+        return True
     return any(p.get("type") == "harvey" and b[2] < harvey_min_w(p) - 0.01 for j, b, p in placed)
 
 
@@ -3191,7 +3204,7 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
             continue
         placed, over, empty = _compose_one(parts, cand, look, top, bottom)
         if _too_narrow(placed):
-            over += 1.0                                    # a Harvey grid whose heads would break mid-word
+            over += 1.0                                    # a Harvey grid or a table whose words would break
         if tw0 is None:
             tw0 = tbl_w(placed)
         elif tbl_w(placed) < tw0 - 0.01:

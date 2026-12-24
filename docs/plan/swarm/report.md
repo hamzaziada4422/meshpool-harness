@@ -1,6 +1,6 @@
 # What changed, 23 and 24 December 2026
 
-This was planned as twelve hours with a large team of agents. On the morning of the 24th the owner asked for much lower token use and an earlier launch, so a large part of the planned work was stopped and is saved on branches for the next release. Eight of the bugs in the brief are still open, two of them serious (B1 and B2, below).
+This was planned as twelve hours with a large team of agents. On the morning of the 24th the owner asked for much lower token use and an earlier launch, so a large part of the planned work was stopped and is saved on branches for the next release. Six of the bugs in the brief are still open. The two serious ones (B1 and B2) are fixed.
 
 ## What a user can do now that they could not do before
 
@@ -16,8 +16,8 @@ This was planned as twelve hours with a large team of agents. On the morning of 
 
 | Bug | Now | Test, or what is left |
 |---|---|---|
-| B1 finished files moved to a hidden folder | **open, serious** | three designs failed review; the work is on `swarm/B1B2` |
-| B2 files without a card (code files and others) | **open, serious** | same branch |
+| B1 finished files moved to a hidden folder | fixed | `test_nothing_lost_0053`: what the reply names, an archive, and what another kept file uses always stay. Of the 31 asks in appendix B, 30 failed before and none does now. The 100 new asks written by someone else were not made |
+| B2 files without a card (code files and others) | fixed | same test; a calendar invite, a script, a notebook and other kinds have a card with a plain name |
 | B3 the third next step refused after a deck | fixed | `test_after_the_file_is_built_0052` |
 | B4 a chat named after a file | fixed | `test_chat_title_from_ask` |
 | B5 a website of several files in the preview | open | `swarm/B5` |
@@ -40,7 +40,23 @@ This was planned as twelve hours with a large team of agents. On the morning of 
 
 @@TESTS@@
 
-These tests ran on Linux with a scripted model. Windows was only simulated, no Mac was reachable, and no fix of the 24th was tried with a real model.
+These tests ran on Linux with a scripted model. Windows was only simulated and no Mac was reachable. What was tried with a real model is under "Usability" below.
+
+## Usability, 24 December
+
+The owner asked that the test be how good the app is to use. Small models that see the screen and click used the real app with the real default model, as clients would. Six people: four on the version of midday, two on the version with those faults repaired. Every deck and document they made was opened and every page looked at.
+
+Second round, marks given by the test users:
+
+| Task | Mark | Time | What they met |
+|---|---|---|---|
+| A letter to a landlord | 6/10 | 0.6 min | the title in large type above the date; dates and names nobody gave |
+| A memo to staff | 5/10 | 5.6 min | written twice, because the second reader did not see a table where it stood |
+| Change a date throughout | 7/10 | 0.4 min | all weekdays right; one sentence added |
+| A budget in Excel | 3/10 | 2 min | totals right; both charts lay over three filled columns |
+| "Make slide 3 lighter" in their own deck | 3/10 | 9 min | the slide came out well, but the chat then stayed on "Working" for ever and Stop did nothing |
+
+Nobody saw a permission question, a message in their own name, or overlapping text on a slide. What they met is repaired: the freeze, the charts, the letter, the second reader, the slide tools for a deck that is attached, cards for scratch files, a warning about a scratch file, and technical names above the box. The repairs were tried on the files and saved chats of the same people. **They were not repeated with the real model**, because the allowed spending was reached; so there are no marks for the version in this pull request. The six-slide deck and the Arabic deck were not made again either. The invented facts in the letter are answered only by a second reader, which was in place when the letter was written.
 
 ## What does not exist
 
@@ -56,10 +72,8 @@ The brief asked for before and after pictures of twelve slides with judges' scor
 
 ## Risks in this version
 
-- A finished file can still be put away in the hidden folder (B1), or be made without a card (B2).
 - A shell step can ruin a text file saved in an old Arabic encoding, and Undo does not bring it back outside the chat's folder.
 - In Skip permissions, the question before something private leaves does not cover email and connector sends. Outside agents (Codex, Claude Code and others) ask only when a file is sent, not when an address carries what was read.
-- "Load this picture" in a reply does nothing since `a260beca7`.
 - Merging G1 on the 23rd broke two size-limit tests. They were repaired later the same run.
 - `docs/plan/look` adds about 20 MB of pictures to the repository.
 
@@ -68,14 +82,14 @@ The brief asked for before and after pictures of twelve slides with judges' scor
 1. The word to merge, and separately the word to release.
 2. A check on a real Mac and a real Windows computer (`testkit/device_check.py`; Mac tests are on `swarm/mac-tests`), including the quick window and the microphone.
 3. Signing certificates and the sign-in clients for connectors (`OWNER_ACTIONS.md`).
-4. The gateway bill for 23 December, to compare with the figure below. The gateway did not let the run read its own usage.
+4. The gateway bill for 23 and 24 December, to compare with the figure below. The gateway did not let the run read its own usage.
 
 ## What it used
 
-- Live model calls: 5.69 USD of the 10 allowed, counted at the high end. Earlier figures given during the run (1.71 and 3.1) were too low. All live calls stopped at 21:52 UTC on 23 December.
+- Live model calls: 9.47 USD of the 10 allowed, over 1,709 calls, counted at the high end (about four times what the app's own prices give). The true amount is on the gateway bill. The record of every call is `docs/plan/look/live_calls.jsonl`. The guard refuses any call that could pass 9.50, so no more were made.
 - In the leading session: 281 agents and 12.5 million tokens written (1.9 billion read again from the cache). The four other sessions are not in this count.
 - No GitHub Actions run was started from the branches of this work. The run on `main` for 0.0.52 failed on one test that counted another test's sleep; that test is repaired here.
 
 ## Next release
 
-B1 and B2 first. Then checks of replies against files, exact edits, showing changes for review, understanding what is meant with weak models, B5, B8, D5 and T3. Each is on its own `swarm/` branch with tests and open findings.
+Checks of replies against files, exact edits, showing changes for review, understanding what is meant with weak models, B5, B8, D5 and T3. Each is on its own `swarm/` branch with tests and open findings.

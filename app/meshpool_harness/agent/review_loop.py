@@ -608,7 +608,7 @@ class ReviewLoopMixin:
         cap = self._look_cap()
         if not cap or any(seen[k] <= cap for k in at):
             return ""
-        sigs, now = g.get("look_sig") or {}, _sig(path)
+        sigs, now = g.get("office_look_sig") or {}, _sig(path)
         if path and any(sigs.get(k) is None or sigs[k] != now for k in at):
             return ""                              # rebuilt since its last look (or never looked at): one more is allowed
         g["rseq"] = g.get("rseq", 0) + 1           # a refusal like the others: the refused-streak guard counts it
@@ -633,7 +633,7 @@ class ReviewLoopMixin:
                 return out
             path = self._abs(AB.call_path(c))
             if path:
-                g.setdefault("look_sig", {}).update(((short, path, part), _sig(path)) for part in AB.parts(short, c))
+                g.setdefault("office_look_sig", {}).update(((short, path, part), _sig(path)) for part in AB.parts(short, c))
             if short in CHECK_TOOLS:
                 res = checker_result(short, str(out or ""), path)
                 if res:

@@ -547,6 +547,12 @@ function pvSheets(m) {
   draw();
   const grid = document.createElement("div"); grid.className = "pv-grid"; grid.appendChild(wrap);
   t.appendChild(tb); wrap.appendChild(t); st.append(bar, fbar, grid);
+  // The sheet's charts, under its rows: a budget "with a chart" opened with none in it, and was taken for wrong.
+  if (s.charts?.length) {
+    const box = document.createElement("div"); box.className = "pv-charts"; wrap.appendChild(box);
+    s.charts.forEach(n => { const im = new Image(); im.alt = T("preview.chart_on", {name: s.name}); im.onerror = () => im.remove();
+      im.src = `/api/preview?${pvQuery(PVX.root, PVX.path)}&chart=${n}&v=${m.mtime || 0}&t=${encodeURIComponent(MP.token)}`; box.appendChild(im); });
+  }
   pvFitCols(wrap, t, s.cols, V);
   const notes = [s.more && SAY([["read.first_rows", {n: s.rows.length}]]), s.wide && T("read.first_columns", {n: 50})].filter(Boolean).join(" ");
   if (notes) st.insertAdjacentHTML("beforeend", `<div class="pv-more">${esc(notes)}${pvOfficeApp(PVX.path) ? " " + T("preview.rest_in_excel") : ""}</div>`);
@@ -568,7 +574,7 @@ function pvFitCols(wrap, t, cols, V) {
   const ths = [...t.querySelectorAll("thead th")];
   const nat = ths.slice(1).map(th => th.getBoundingClientRect().width), rn = ths[0]?.getBoundingClientRect().width || 0;
   if (!nat.length || nat.some(w => !w)) return;
-  const FLOOR = 72, CAP = 280, PAD = 17;
+  const FLOOR = 72, WHOLE = 150, CAP = 280, PAD = 17;       // words up to WHOLE wide are never cut: the sheet scrolls instead
   // What is written takes this much, as drawn: numbers are never cut, and the spare room of a table stretched over the
   // pane goes before any word is cut.
   const nums = nat.map(() => 0), words = nat.map(() => 0), pen = document.createRange();
@@ -583,7 +589,7 @@ function pvFitCols(wrap, t, cols, V) {
     if (room <= 0) return;
     const at = less => {                                     // widths and the least each column can do with, with that much less space in a cell
       const z = x => x ? Math.ceil(x - less) : 0;
-      return {w: nat.map((x, i) => Math.max(FLOOR, Math.min(CAP, z(x)), z(nums[i]))), low: nat.map((x, i) => z(nums[i]) || Math.min(FLOOR, z(x)))};
+      return {w: nat.map((x, i) => Math.max(FLOOR, Math.min(CAP, z(x)), z(nums[i]))), low: nat.map((x, i) => Math.max(z(nums[i]), Math.min(Math.max(FLOOR, Math.min(WHOLE, z(words[i]))), z(x))))};
     };
     const sum = l => l.reduce((a, x) => a + x, 0), need = less => sum(words.map(x => Math.ceil(x - less)));
     // a sheet a little too wide fits with less space in its cells: 8, then 4, then 2 px beside the words
@@ -769,12 +775,23 @@ async function pvThumb(root, path, box) {
     if (m.state === "ready" && m.pages) {
       const im = new Image(); im.alt = ""; im.onload = () => { if (box.isConnected) { box.innerHTML = ""; box.appendChild(im); box.classList.remove("wait"); box.classList.add("page"); box.classList.toggle("wide", im.naturalWidth > im.naturalHeight);
         if (box.dataset.app) box.insertAdjacentHTML("beforeend", `<span class="pvbadge">${pvOfficeLogo(box.dataset.app, 18)}</span>`); } };
-      im.src = pvPage(root, path, 0, 320, m.mtime); return;
+      box.dataset.mt = m.mtime || ""; im.src = pvPage(root, path, 0, 320, m.mtime); return;
     }
     if (m.state !== "working") { box.classList.remove("wait"); return; }
     await new Promise(r => setTimeout(r, 1500));
   }
   box.classList.remove("wait");
+}
+
+// The cards' pictures of a file that was written again after they were drawn: a deck finished in its last checks opened with
+// other titles than its card showed.
+async function pvFreshThumbs() {
+  const cards = [...document.querySelectorAll(".pvcards .pvcard")].filter(b => $(".pvth", b)?.dataset.mt).slice(-8);
+  for (const b of cards) {
+    const box = $(".pvth", b), root = b.closest(".pvcards")?.dataset.root || "";
+    let m; try { m = await api(`/api/preview?${pvQuery(root, b.dataset.pv)}&thumb=1`); } catch (e) { continue; }
+    if (box.isConnected && m.mtime && String(m.mtime) !== box.dataset.mt) pvThumb(root, b.dataset.pv, box);
+  }
 }
 
 // ---- global hooks

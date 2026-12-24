@@ -2110,13 +2110,15 @@ def claims_done(final: str) -> bool:
 # retry it, or to say plainly what did not run and why. MH_FINISH_CHECK=0 turns it off, like the other finish checks.
 UNCHECKED_NUDGE = ("[meshpool] Your reply says the work is done, but in this turn {what}:\n- {items}\nIf you can fix it "
                    "or run it again, do that now. If not, say plainly in your answer which step failed or which check "
-                   "did not run, and why. Do not tell the user to ignore it, and do not say the file was checked.")
+                   "did not run, and why. Do not tell the user to ignore it, and do not say the file was checked. Your next reply "
+                   "takes the place of this one: give the whole answer again, with this in it.")
 IGNORE_NUDGE = ("[meshpool] Your reply tells the user to ignore a failure. A step that failed or a check that did not "
                 "run is never something to ignore. In this turn {what}:\n- {items}\nFix it or run it again if you can. "
-                "If not, say plainly what failed or did not run, why, and what it means for the result.")
+                "If not, say plainly what failed or did not run, why, and what it means for the result. Your next reply takes "
+                "the place of this one: give the whole answer again, with this in it.")
 _OFFICE_STEP = re.compile(r"(?:^|__)(?:convert_document|check_deck|check_workbook|check_document|make_deck|add_slides|"
                           r"make_spreadsheet|make_document|make_pdf|edit_office_file|view_output|office_task|"
-                          r"office_job_status|measure_office_file|analyze_data)$")
+                          r"office_job_status|analyze_data)$")
 _LO_WORDS = re.compile(r"\b(?:LibreOffice|soffice)\b", re.I)
 
 
@@ -3617,6 +3619,7 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
                     try:
                         from meshpool_harness import xl_charts
                         xl_charts.free_charts(f)
+                        xl_charts.print_one_page_wide(f)
                     except Exception as _swx:  # noqa: BLE001 - the workbook stays as it was written
                         swallowed(_swx, "agent.core.free_charts")
                 n += xl_values.fill(f, before=xl_keep.before_turn(cp, f), notes=notes)
@@ -7389,14 +7392,25 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(_e, "agent.core._scope_note")
         return ""
 
+    @staticmethod
+    def _refused_by(guard, *a) -> str:
+        """What a guard says, "" when it has nothing to say or slips itself. Two guards kept their notes under one name, and
+        a budget that was built and checked ended in "'tuple' object has no attribute 'get'" (24 Dec 2026): a slip in
+        a counter lets the call run, it never ends the person's turn."""
+        try:
+            return guard(*a) or ""
+        except (AttributeError, TypeError, KeyError, IndexError, ValueError) as e:
+            swallowed(e, "agent.core._refused_by")
+            return ""
+
     def _guarded_tool(self, c: dict, g: dict, cut: bool = False) -> str:
         name = (c.get("function") or {}).get("name") or ""
         short = name.rsplit("__", 1)[-1]
-        why = self._office_wait_guard(short, c, g) or self._late_guard(short, g)
+        why = self._refused_by(self._office_wait_guard, short, c, g) or self._refused_by(self._late_guard, short, g)
         if why:
             return why
-        why = self._office_look_guard(short, c, g)    # the check budget; a re-check after a rebuild (review_loop.py)
-        if why:
+        why = self._refused_by(self._office_look_guard, short, c, g)    # the check budget; a re-check after a rebuild
+        if why:                                                         # (review_loop.py)
             return why
         hist = ""
         try:
@@ -7412,7 +7426,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return ("Skipped: this is the same command you just ran. It already moved git history, and running it "
                     "again would move it a second time. Check `git log` and `git status`, then run something "
                     "different if you still need to.")
-        why = AB.refusal(g, short, c, self.root, (g.get("finals", 0), getattr(self, "_added_n", 0)))
+        why = self._refused_by(AB.refusal, g, short, c, self.root, (g.get("finals", 0), getattr(self, "_added_n", 0)))
         if why:                                    # one look too many at a file that is finished (agent/after_build.py)
             g["rseq"] = g.get("rseq", 0) + 1
             return why
