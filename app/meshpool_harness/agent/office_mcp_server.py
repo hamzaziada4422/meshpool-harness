@@ -10,8 +10,8 @@ Tools
   convert_document(path, to)          -> docx/pptx/xlsx to PDF, and PDF to Word (docx, odt, rtf) or a picture, through LibreOffice
   read_document(path, sheet?, pages?) -> text of a PDF, Word, PowerPoint, Excel, CSV or Power BI file
   office_job_status(job_id)           -> result of a job that was still running
-  check_deck(path, slide_count?)      -> the forge deck rules (P0-P19), each failure as a fix instruction
-  check_workbook(path)                -> the forge workbook rules (X0-X13) after a headless recalculation
+  check_deck(path, slide_count?)      -> what is wrong in a deck and on which slide (forge deck rules P0-P19)
+  check_workbook(path)                -> what is wrong in a workbook and where, after a recalculation (rules X0-X13)
   check_document(path)                -> does a .docx/.pptx/.xlsx open in Office without a repair prompt
   measure_office_file(path, pages?)   -> how a .pptx/.xlsx/.pdf is built (reverse-engineering a reference file)
   find_icon(query, set?, style?, ...) -> bundled icons (Lucide, Tabler, Phosphor, Material, Carbon, ...) for a meaning
@@ -710,17 +710,18 @@ def _deck_key(p) -> str:
 
 
 def _note_deck_check(p: Path, out) -> None:
-    """Remember a check_deck that found failures (its head line has a rule "=fail"), for _revise_unasked. Only a deck of
+    """Remember a check_deck that found something to put right (findings.counts), for _revise_unasked. Only a deck of
     up to five slides: a revision redraws and rechecks the whole deck, minutes on a long one, and a long deck's checks
     nearly always list some content finding (0.0.36 gate: three revisions added 15 minutes to a 12-slide deck)."""
     try:
         text = out[0] if isinstance(out, tuple) else out
-        flagged = _flagged_slides(str(text))
-        if flagged and "=fail" in str(text).split("\n", 1)[0]:
+        from engines.forge.findings import counts
+        flagged, bad = _flagged_slides(str(text)), (counts(str(text)) or {}).get("failed")
+        if flagged and bad:
             asked = str(getattr(_CALL, "asked", None) or "").strip()
             if asked:
                 _DECK_FLAGS[(_scope(), asked, _deck_key(p))] = flagged
-        if "=fail" in str(text).split("\n", 1)[0] and 0 < _slide_count(p) <= 5:
+        if bad and 0 < _slide_count(p) <= 5:
             asked = str(getattr(_CALL, "asked", None) or "").strip()
             if asked:
                 _DECK_CHECK_FAILED.add((_scope(), asked, _deck_key(p)))
@@ -959,6 +960,7 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
 
 
 _WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
+_RENAMED: dict = {}    # (that key, the path asked for) -> the path it got, when the name was taken (outname.choose)
 
 
 _COPY_ASKED = re.compile(r"\b(?:a |as a |separate |new )?cop(?:y|ies)\b|keep (?:the )?(?:original|old)|"
@@ -992,7 +994,7 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
             proj = _project().resolve()
             rel = Path(given).expanduser()
             d = (rel.parent if rel.is_absolute() else proj / rel.parent).resolve()
-            p = (d / name).resolve()
+            p = _RENAMED.get((key, str((d / name).resolve()))) or (d / name).resolve()     # saved as "v2": still this file
             if (d == proj or proj in d.parents) and str(p) in mine and p.is_file():
                 return p
     except (OSError, ValueError):
@@ -1001,10 +1003,14 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
     if key[1]:
         try:
             mine.add(str(Path(path).resolve()))
+            if str(filename or "").strip() and Path(path).name != _safe_name(str(filename), default, ext):
+                _RENAMED[(key, str(Path(path).resolve().with_name(_safe_name(str(filename), default, ext))))] = Path(path).resolve()
         except OSError:
             pass
         while len(_WROTE) > 200:
             _WROTE.pop(next(iter(_WROTE)))
+        while len(_RENAMED) > 200:
+            _RENAMED.pop(next(iter(_RENAMED)))
     return path
 
 
@@ -1233,11 +1239,10 @@ def _drop_title_heading(markdown: str, title: str | None) -> str:
     return markdown
 
 
-def typo_note(rep: dict) -> str:
-    """The save result's plain line about the proofreading: which typos were fixed, and that nothing else changed.
+def typo_note(fixes: list) -> str:
+    """The save result's plain line about the spelling (asked_for.fix_spelling): which typos were fixed, and that nothing else changed.
     A neutral fact with no instruction to keep it from the user (Priya, round 3: "do not mention it to the user" made
     the model tell her the tool had asked it to hide something)."""
-    fixes = [f for e in rep.get("edits") or [] for f in e.get("fixes") or []]
     if not fixes:
         return ""
     shown = ", ".join(f"{a} to {b}" for a, b in fixes[:6]) + (f" and {len(fixes) - 6} more" if len(fixes) > 6 else "")
@@ -1256,8 +1261,7 @@ def _chat_brief() -> str:
         return ""
 
 
-MD_ROUNDS = 2                     # times the MD's check sends one document back to be fixed before it lets it go
-_MD_ROUNDS: dict = {}             # (chat, the turn's ask, file) -> rounds sent back so far
+_MD_SENT: dict = {}               # (chat, the turn's ask, file) -> the version that was sent back (one_review.Kept)
 
 
 _ONE_PAGE = re.compile(r"\b(?:one|1|single|a)[- ]page\b(?!s)|\b(?:on|in|to) (?:one|1|a single) page\b|\bone[- ]pager\b|\u0635\u0641\u062d\u0629 \u0648\u0627\u062d\u062f\u0629", re.I)
@@ -1285,62 +1289,49 @@ def _one_page_note(path) -> str:
 
 
 def _md_note(path, request: str = "") -> str:
-    """The MD's gate on the Word file just written: what to fix before telling the user it is done ("" when it passes).
-    At most MD_ROUNDS rounds per document and ask: a point the agent cannot clear (a figure with no source to give)
-    sent it back to make_document again and again, with no end."""
+    """The free checks of the Word file just written: what to fix before telling the user it is done ("" when it passes).
+    One document is sent back once per ask: a point the agent cannot clear (a figure with no source to give) sent it back
+    to make_document again and again. A second save that fails more than the first does not stay."""
     # 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn
     if os.environ.get("MH_DOC_MD", "1") == "0":
         return ""
     try:
         if str(APP) not in sys.path:
             sys.path.insert(0, str(APP))
-        from engines.review import doc_md
+        from engines.review import asked_for, doc_md
         from engines.forge.units import latest_of                # the user's words decide the kind (memo, not agreement)
-        res = doc_md.grade(str(path), request=latest_of(str(getattr(_CALL, "asked", None) or "")))
-        fix = doc_md.fix_text(res)
+        from meshpool_harness.office_finish import TOLD, _fail
+        from meshpool_harness.one_review import Kept, is_change
+        asked = latest_of(str(getattr(_CALL, "asked", None) or ""))
+        res = doc_md.grade(str(path), request=asked)
+        fails = [dict(x, fix="") for x in asked_for.check(str(path), asked)] if not is_change(asked, False) else []
+        fails = asked_for.once(fails + list(res.get("fails") or []))
+        fix = re.sub(r"(?m)^\[[\w:]+\] ", "- ", doc_md.fix_text(dict(res, fails=fails)))   # no codes
+        every = [_fail(x["rule"], x["message"], n=x.get("n", 0)) for x in fails]
+        count, said = (len(every), sum(x["n"] for x in every)), [x["message"] for x in every]
         key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip(), str(Path(path).resolve()))
+        first = _MD_SENT.pop(key, None)
         if not fix:
-            _MD_ROUNDS.pop(key, None)
             if res.get("fields"):
                 return ("\nThe document is done. It leaves these fields for the user to fill in, because only they know them. Name them in "
                         "one short sentence of your answer: " + ", ".join(res["fields"][:8]))
             return ""
-        n = _MD_ROUNDS[key] = _MD_ROUNDS.get(key, 0) + 1
-        while len(_MD_ROUNDS) > 500:
-            _MD_ROUNDS.pop(next(iter(_MD_ROUNDS)))
-        if n > MD_ROUNDS:
-            return ("\nThe MD's check still lists these points after " + str(MD_ROUNDS) + " rounds of fixes. Do not save "
-                    "the document again for them: it is done. Tell the user in one plain sentence which points remain:\n"
-                    + fix)
-        return ("\nThe MD's check of this document fails; fix each point in the text and save again with make_document before "
-                "you tell the user it is done (the user's own instructions override a point; say so if one does):\n" + fix)
+        if first is not None:
+            _MD_SENT[key] = first                                # sent back once: whatever comes later is not again
+            if first.settle(lambda p: count, said=lambda p: said):
+                return ("\nThis version was not better than the one before it, so the one before it was put back. " + TOLD
+                        + ": it is done. Answer as usual. If a fact the user needs is missing from it, say which in one "
+                        "plain sentence.")
+            return ("\n" + TOLD + ": it is done. Answer as usual. If one of these is a fact the user needs and you do not "
+                    "have, say which in one plain sentence:\n" + fix)
+        while len(_MD_SENT) > 50:
+            _MD_SENT.pop(next(iter(_MD_SENT)))
+        _MD_SENT[key] = Kept([path], lambda p: count, said=lambda p: said, asked=fix, request=asked)
+        return ("\nThis document is not done yet: fix each point in the text and save again with make_document, under the "
+                "same name (the user's own instructions override a point):\n" + fix)
     except Exception as _e:  # noqa: BLE001 - advice only
         swallowed(_e, "agent.office_mcp_server._md_note")
         return ""
-
-
-def _clarity_cached(markdown: str):
-    """make_document's proofreading call, kept by a fingerprint of the text in the chat's job area: the agent calls
-    make_document again with the same text when the office server stopped mid-call, and the proofreading (a model call)
-    is then read back instead of paid for again (docs/dev/RESUME_DESIGN.md). Only a reply from a model is kept."""
-    from engines.forge.clarity import review_markdown
-    from meshpool_harness import checkpoint as CP
-    from meshpool_harness.core.client import LiveClient
-    model = os.environ.get("MH_MODEL") or ""
-    step = "clarity-" + CP.fingerprint("clarity-doc", model, markdown)
-    cp = None
-    try:
-        cp = CP.Checkpoint(OJ.scratch_root(_scope()) / "document-cache", read=True)
-        got = cp.get(step)
-        if isinstance(got, dict) and isinstance(got.get("markdown"), str):
-            return got["markdown"], dict(got.get("rep") or {})
-    except Exception as _e:  # noqa: BLE001 - no cache: the call is made as before
-        swallowed(_e, "agent.office_mcp_server._clarity_cached")
-    out, rep = review_markdown(markdown, LiveClient("clarity_doc"), main_model=model or None, task_id="clarity-doc",
-                               typos=True)
-    if cp is not None and rep.get("model"):
-        cp.put(step, {"markdown": out, "rep": rep})
-    return out, rep
 
 
 def _picture(src: str) -> tuple:
@@ -1470,15 +1461,10 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     if title and not letter:
         doc.add_heading(title, level=0)
     clarity_note = ""
-    if _clarity and os.environ.get("MH_CLARITY", "1") != "0":   # a second, smaller model proofreads the prose:
-        try:                                               # spelling and obvious typos only, never a rewording
-            if str(APP) not in sys.path:
-                sys.path.insert(0, str(APP))
-            markdown, rep = _clarity_cached(markdown)
-            if rep.get("model") and rep.get("changed"):
-                clarity_note = typo_note(rep)
-        except Exception as _e:
-            swallowed(_e, "agent.office_mcp_server.make_document")
+    if _clarity and DS:                                    # common misspellings, never a rewording; no model call
+        from engines.review.asked_for import fix_spelling
+        markdown, fixed = fix_spelling(markdown, str(getattr(_CALL, "asked", None) or "").split("\u200b")[0])
+        clarity_note = typo_note(fixed)
     blocks, refs = MB.read(markdown)
     wide, high = (210, 297) if size == "A4" else (215.9, 279.4)
     if DW.needs_landscape(blocks, (wide - 50.8) / 25.4 * 72, doc.styles["Normal"].font.name):
@@ -4463,7 +4449,7 @@ def _with_pending(out, p: Path):
     try:
         if isinstance(out, tuple) and len(out) == 2 and not out[1]:
             from meshpool_harness import xl_values
-            m = re.search(r"\[X5/not checked\] Not checked: LibreOffice could not recalculate the workbook \((.+?)\)\.?$",
+            m = re.search(r"^- Not checked: LibreOffice could not recalculate the workbook \((.+?)\)\.?$",
                           str(out[0]), re.M)
             note = xl_values.pending_note(p, recalc_failed=m.group(1) if m else "")
             if note:

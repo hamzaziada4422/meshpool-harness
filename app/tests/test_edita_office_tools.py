@@ -150,7 +150,7 @@ def test_recalc_and_read_runs_without_asking():
 
 
 # ------------------------------------------------------------------ item 4: every failing check names its cells
-def test_every_failing_check_names_its_cells_and_rule(tmp_path):
+def test_every_failing_check_names_its_cells_and_what_is_wrong(tmp_path):
     from openpyxl import Workbook
     from engines.forge import validate_xlsx as V
     wb = Workbook()
@@ -172,7 +172,7 @@ def test_every_failing_check_names_its_cells_and_rule(tmp_path):
         if st in ("fail", "warn"):
             assert rule in by_rule, (rule, digest)
     text = V.report_text(res)
-    assert "Checks that did not pass, with every cell each failed on:" in text and by_rule["X2"] in text
+    assert "Every place, by kind:" in text and "- " + by_rule["X2"].split(": ", 1)[1] in text and "X2" not in text
 
 
 def test_x12_names_every_false_check_cell():

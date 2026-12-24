@@ -1134,11 +1134,12 @@ MD_BRIEF_WAIT_S = 60.0          # the MD's brief may take this long; later, the 
 
 
 def _with_md_brief(j: dict) -> None:
-    """The MD writes the maker's build brief first, by default, for a workbook: it is appended to the request the engine
+    """The MD writes the maker's build brief first for banking work (one_review.banking), in a workbook: it is appended to the request the engine
     process gets, not to the job's own request (which is what reuse and rebuild limits compare). Runs in the job's
-    thread, never blocks longer than MD_BRIEF_WAIT_S, and never fails the job. MH_MD_SUPERVISE=0 off."""
-    if j["engine"] != "sheets" or os.environ.get("MH_MD_SUPERVISE", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1" \
-            or os.environ.get("MH_OFFICE_FINISH_GATE", "1") == "0":
+    thread, never blocks longer than MD_BRIEF_WAIT_S, and never fails the job."""
+    from meshpool_harness.one_review import banking
+    if j["engine"] != "sheets" or os.environ.get("MH_NO_INTERNET") == "1" \
+            or os.environ.get("MH_OFFICE_FINISH_GATE", "1") == "0" or not banking(j["request"]):
         return
     box: list = []
 
@@ -2263,15 +2264,13 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
     qa = _qa(j)
     # "passed" only when nothing is flagged: an engine's ok means "a file was made", and a headline saying "passed"
     # above a list of failing rules sent the agent into rebuild after rebuild (seen live: 8 deck builds, 20 minutes).
-    flagged = "rules failing:" in notes and not re.search(r"rules failing:\s*(none)?\s*$", notes, re.M) \
-        or "Checks that did not fully pass:" in notes \
-        or bool(re.search(r"forge rules failing: (?!none)", qa))
+    flagged = "Checks that did not fully pass:" in notes or "still to put right:" in qa
     if not res.get("ok"):
-        checks = "did not all pass (review the file)"
+        checks = "finished, but not everything in the file came out right"
     elif flagged:
-        checks = "flagged some items (listed below); the file is built and usable"
+        checks = "finished. The file is built and usable; what could still be better in it is listed below, for you"
     else:
-        checks = "passed"
+        checks = "finished and the file is ready"
 
     def show(p: Path) -> str:
         try:
@@ -2279,8 +2278,8 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
         except ValueError:
             return str(p)
     if j.get("engine") == "slides" and made and not res.get("ok") and str(res.get("reason") or "") == "":
-        checks = "did not all pass; the deck is built and saved, and what is left is told to the user, not rebuilt"
-    lines = [f"The {j['engine']} engine finished; its quality checks {checks}.", "Files:"] + [f"- {show(m)}" for m in made]
+        checks = "built and saved the deck; what is left is told to the user, not rebuilt"
+    lines = [f"The {j['engine']} engine {checks}.", "Files:"] + [f"- {show(m)}" for m in made]
     steps = res.get("steps") or []
     why = (" ".join(str(s.get("reason") or "") for s in steps if not s.get("ok")).strip()
            or str(res.get("reason") or ""))
@@ -2319,7 +2318,7 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
     if notes:
         lines.append("What the build did (for you; tell the user in your own words): " + _plain_notes(notes)[:2500])
     if qa:
-        lines += ["Forge QA:", qa]
+        lines += ["The files, as they stand (for you):", qa]
     for keep, copy in j.get("copies") or []:
         lines.append(f"Say this plainly: \"{keep}\" is open in another program, so the new version was saved as "
                      f"\"{copy}\". Close the first and the new one can take its place.")
@@ -2343,13 +2342,12 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
                      "invented nothing, or that every figure is sourced.")
     n = j.get("build_no", 1)
     shell = any(ln.startswith("EMPTY SHELL") for ln in lines)
-    if checks != "passed" and n < REBUILD_LIMIT and not shell:
-        lines.append("Deliver this file: the flagged items are listed for the user; rebuilding the same request "
-                     "rarely clears them.")
+    if (flagged or not res.get("ok")) and n < REBUILD_LIMIT and not shell:
+        lines.append("Deliver this file: rebuilding the same request rarely clears what is listed.")
     if n >= REBUILD_LIMIT:
         lines.append(f"This is build {n} from the {j['engine']} engine in this chat. If you are rebuilding to clear "
-                     "check results, stop here: rebuilding again rarely clears the rest. Deliver the best build so "
-                     "far and tell the user which checks remain. Build again only for a new request from the user.")
+                     "what is left on that list, stop here: rebuilding again rarely clears the rest. Deliver the best build so "
+                     "far. Build again only for a new request from the user.")
     return "\n".join(lines), not made
 
 
@@ -2362,7 +2360,7 @@ _RECALC = re.compile(r"[^.\n]*\b(?:did not|didn't|not|without|could not|couldn't
 
 
 # A build whose figures are not all sourced: forge's illustrative slides, or P29 ("nothing invented") still failing.
-UNSOURCED = _UNSOURCED = re.compile(r"(?i)\bare illustrative\b|\bare not from a file the user gave\b|\brules failing:[^\n]*\bP29\b|\bP29\b[^\n]*\bfail|"
+UNSOURCED = _UNSOURCED = re.compile(r"(?i)\bare illustrative\b|\bare not from a file the user gave\b|\b(?:is|are) in neither\b|"
                                     r"did not fully pass:[^\n]*no number the sources do not support")
 
 
@@ -2381,6 +2379,11 @@ def _lost_again(j: dict) -> str:
 
 
 def _plain_notes(notes: str) -> str:
+    """The engine's notes without its rule codes, counts of checks and what it says about itself."""
+    notes = re.sub(r"Checks that did not fully pass: ([^\n]*?) \(\d+ items?; the details are in qa\.json[^)]*\)", r"Could still be better: \1", notes)
+    notes = re.sub(r" ?\bAll checks (?:that ran )?passed\.", "", notes)
+    notes = re.sub(r"(?m)^Forge workbook rules: .*\n?", "", notes)
+    notes = re.sub(r"(?m)^Remaining warnings \(\d+\):", "Smaller points:", notes)
     return _RECALC.sub("", notes).strip()
 
 

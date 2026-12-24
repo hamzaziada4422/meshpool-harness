@@ -339,9 +339,9 @@ REPORT = {"files": [{"file": MADE, "tool": "check_deck", "unchecked": [], "error
 
 
 def test_the_office_check_line_names_no_rule_code():
-    note = OF.answer_note(REPORT)
-    assert "2 things to look at in " in note and "the title wraps to three lines" in note
-    assert not CODE.search(note), note
+    assert OF.answer_note(REPORT) == ""                                # small points: under "Checked" in the footer (item QR)
+    msg = OF.fix_message({"files": [dict(f, engine_built=False) for f in REPORT["files"]]})
+    assert "the title wraps to three lines" in msg and not CODE.search(msg), msg
 
 
 def test_the_review_line_names_no_rule_code(tmp_path):
@@ -349,7 +349,7 @@ def test_the_review_line_names_no_rule_code(tmp_path):
     out = a._review_closing({"review": {"fails": {}, "polish": 1, "held": [
         ("presentation", "deck.pptx: [P20] Slide 2: the title wraps"), ("presentation", "model.xlsx: [md:units] mixed units")]}},
         "Done.")
-    assert "- deck.pptx: Slide 2: the title wraps" in out and "- model.xlsx: mixed units" in out, out
+    assert out == "Done.", out                                          # the reply says nothing of them (item QR)
 
 
 def test_the_receipt_names_no_rule_code(tmp_path, monkeypatch):
@@ -362,7 +362,7 @@ def test_the_receipt_names_no_rule_code(tmp_path, monkeypatch):
         {"rule": "P20", "status": "fail", "severity": "error", "message": "Slide 2: the title wraps (P20)", "slide": 2}]})
     r = I.final_gate(p)
     assert r["status"] == "fail" and r["why"] == "1 problem: Slide 2: the title wraps", r
-    assert "(P20)" in r["problems"][0]                                  # the model is still told which rule it is
+    assert r["problems"] == ["Slide 2: the title wraps"]                # what is wrong and where: that is what repairs it
 
 
 ATT = "\n\nAttached files (in this chat's folder): model.xlsx"

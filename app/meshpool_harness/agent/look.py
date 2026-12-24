@@ -121,12 +121,12 @@ RUBRIC_DOC = (
     "2. Is anything cut off, overlapping, off the page or slide, or unreadable?\n"
     "3. Does it look finished: no placeholder text, no empty pages or slides, consistent fonts and spacing?")
 TAIL = ("The user's explicit choices win over these checks: if the request says something is a placeholder or does "
-        "nothing yet, leave it as it is. Fix what is wrong or missing in the files. meshpool shows the result of "
-        "this check to the user under your answer, so your answer needs no account of the review, the pictures or "
-        "the measurements. If you changed something, say what you changed in plain words, as part of your answer. "
-        "Do not start servers or open other programs for this: meshpool looks again "
-        "after your fix. End with your answer to the user as before, led by what you made and where it is; a "
-        "fix you could not make comes after that, in one line.")
+        "nothing yet, leave it as it is. Fix what is wrong or missing in the files. "
+        "Do not start servers or open other programs for this: meshpool looks again after your fix. Then write your whole "
+        "answer again, as the first one the user reads and in their language: what you made, what in it they should know, "
+        "and what they must fill in or decide. They do not know about this note: leave out the review, the pictures, the "
+        "measurements and what you repaired. A fix you could not make comes last, in one plain line, only when they need "
+        "to know it before they use the result.")
 # Sara, round 4: the reply to a fix round led with "I couldn't fix the ### problem" though the Q4 column, the SUM,
 # the chart and the lock file were all done. The answer leads with what the turn delivered.
 SCOPE_RULE = ("Change only what the user's request asked for in this turn. Anything else you notice, in this file or in "
@@ -342,6 +342,23 @@ def _static_page(p: Path) -> bool:
                          t, re.I)
 
 
+def _read_for(agent, g: dict, path):
+    """Whether a model reads this file, and as whom (one_review.decide)."""
+    from meshpool_harness import one_review as ONE
+    before = getattr(agent, "_tidy_before", None)
+    try:
+        there = before is not None and os.path.relpath(path, agent.root) in before
+    except ValueError:                                     # on another drive
+        there = False
+    return ONE.decide(request_of(agent, g), path, there)
+
+
+def stage(g: dict) -> str:
+    """The review stage of what the look just sent back: what the file's reader calls wrong is not polish."""
+    v = ((g.get("look") or {}).get("evals") or [{}])[-1]
+    return "substance" if any(p["severity"] in ("blocker", "major") for p in v.get("problems") or []) else "presentation"
+
+
 def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None:
     """A document, deck, sheet, PDF, image or chart the turn made, unless the turn already looked at it (view_output,
     read_document) or an engine made and checked it after the last write."""
@@ -365,9 +382,10 @@ def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None
             last_look = i
         elif _WROTE.match(n):
             last_write = i
-    if last_look > last_write:
-        return None                          # the engine's own check or the agent's own look came after the last write
     main = max(files, key=lambda p: (p.suffix.lower() in DOC_EXT, p.stat().st_mtime))
+    if last_look > last_write and (not _SELF_LOOK.search(str(steps[last_look].get("tool", "")).replace("-", "_"))
+                                   or not _read_for(agent, g, main).needed):
+        return None                          # the engine's own check or the agent's own look came after the last write
     return {"file": str(main), "label": os.path.relpath(main, agent.root) if Path(agent.root) in main.parents
             else main.name, "files": files}
 
@@ -1091,8 +1109,8 @@ def finding_lines(res: dict) -> list[str]:
     for f in res.get("findings") or []:
         views = f.get("views") or []
         where = "" if not views or set(views) >= {"desktop", "phone"} else f" (at {', '.join(views)} width)"
-        out.append(f"[{f['rule']}] {f['sel'] + ': ' if f.get('sel') else ''}{f['msg']}{where}")
-    out += [f"[use] {x}" for x in res.get("interact") or []]
+        out.append(f"{f['sel'] + ': ' if f.get('sel') else ''}{f['msg']}{where}")
+    out += [str(x) for x in res.get("interact") or []]
     return out
 
 
@@ -1158,7 +1176,7 @@ def message(kind: str, target: dict, res: dict, request: str, blind: bool, verdi
             data += ["", "What the reviewer asked meshpool to try, and what happened:"] + LR.action_lines(verdict)
         data.append("")
     data.append("What meshpool measured:" if lines else "What meshpool measured: no problems found by the checks.")
-    data += ["- " + ln for ln in lines[:30]]
+    data += ["- " + (ln if kind == "web" else re.sub(r"^\[[\w-]+\] ", "", ln)) for ln in lines[:30]]
     if steps:
         data += ["", "What happened when meshpool used it:"]
         data += [f"- {'ok' if s.get('ok', True) else 'FAILED'}: {str(s.get('action', ''))[:120]}"
@@ -1176,8 +1194,9 @@ def message(kind: str, target: dict, res: dict, request: str, blind: bool, verdi
     else:
         text += ["", "Pictures attached: " + ", ".join(lbl for lbl, _ in shots[:MAX_IMAGES]) + "."]
     if verdict:
-        text += ["", "Fix the blockers first, then the major problems, then the minor ones if they are quick. The same "
-                 "reviewer looks again after your fix."]
+        text += ["", "Fix the blockers first, then the major problems, then the minor ones if they are quick. "
+                 + ("The same reviewer looks again after your fix." if kind == "web" else
+                    "Save the file under the same name. If a point is mistaken, leave that part as it is.")]
     else:
         text += ["", rubric]
     text += ["", SCOPE_RULE]
@@ -1220,10 +1239,10 @@ def not_looked_message(target: dict, error: str) -> str:
     what = target.get("label") or ", ".join(os.path.basename(str(f)) for f in target.get("files") or []) or "the result"
     err = str(error or "it could not").strip().rstrip(".")[:300]
     return (f"[meshpool] Before you finish, meshpool tried to look at {what}, and it {err}. So how it looks was not "
-            "checked. If the cause is in your work (a file that does not open, a wrong path), fix it "
+            "seen. If the cause is in your work (a file that does not open, a wrong path), fix it "
             "now; meshpool tries to look once more after this reply. Then end with your answer as before, and if it "
-            "still was not checked, say so in one plain sentence with the reason. Do not say it was checked, and do "
-            "not tell the user to ignore it.")
+            "still could not be seen, say so in one plain sentence with the reason (\"I could not look at the finished pages, so "
+            "look through them before you send it\"). Do not say it was checked, and do not tell the user to ignore it.")
 
 
 def _short(f: dict) -> str:
@@ -1616,6 +1635,8 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         if hand_over_now(agent, g):                   # "give me the file now": no more review rounds, it is delivered
             st["done"] = True
             g["claims_done"] = True
+            if st.get("keep") is not None:                # half a repair is kept only when it made nothing worse
+                _settle(g, st, len(finding_lines(st.get("last") or {})))
             if st.get("rounds"):
                 line = summary_line(kind, st)
             elif target.get("files"):
@@ -1646,7 +1667,11 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         agent.emit({"type": "status", "look": True, "text": "Looking at the result" + (" again" if st["rounds"] else "")
                     + " before finishing..."})
         req = request_of(agent, g)
-        asking = (reviewer_on() and not st.get("measured_only") and st["rounds"] < MAX_ROUNDS
+        if kind == "doc" and "read" not in st:
+            st["read"] = _read_for(agent, g, target["file"])       # once, by one reader, or by none (one_review.py)
+        wanted = kind == "web" or (st["read"].needed and not st["rounds"])
+        rounds = MAX_ROUNDS if kind == "web" else 1
+        asking = (wanted and reviewer_on() and not st.get("measured_only") and st["rounds"] < rounds
                   and hasattr(agent, "_aux_complete"))
         stop = (lambda: bool(getattr(agent, "_stop", False)))
         if kind == "web":
@@ -1706,6 +1731,11 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             st["done"] = True
             return False, _close(agent, final, f"Checked: {res['error']}.")
         found = finding_lines(res)
+        if st.get("keep") is not None:                    # the repair is over: kept only when it made nothing worse
+            back = _settle(g, st, 99 if res.get("error") else len(found))
+            if back:                                       # the reply tells of a correction that is not there: the one before it
+                st["done"] = g["look_undone"] = True       # is the true one (review_loop._review_closing)
+                return False, _close(agent, final, "Checked: the last correction did not help and was undone.")
         verdict = None
         if asking and not res.get("error"):
             from meshpool_harness.agent import lookreview as LR
@@ -1731,10 +1761,12 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         if verdict is not None and verdict["pass"] and not hard:
             st["done"] = True
             return False, _close(agent, final, summary_line(kind, st))
-        if verdict is None and st["rounds"] >= MAX_ROUNDS:
+        if verdict is None and st["rounds"] >= rounds:
             st["measured_after"] = True                    # looked again after the last fix, with no reviewer call
-        if st["rounds"] < MAX_ROUNDS and not res.get("error") and (
-                verdict is not None or st["rounds"] == 0 or found):
+        if st["rounds"] < rounds and not res.get("error") and (
+                verdict is not None or (wanted and st["rounds"] == 0) or (found if kind == "web" else _plainly_wrong(res, target, req))):
+            if kind == "doc":
+                st["keep"] = _keep(agent, g, st, target, len(found), verdict, req)
             msg = message(kind, target, res, req, _blind(agent), verdict)
             if st["rounds"]:                               # a later round: lead with what is still wrong
                 _lead_again(msg)
@@ -1767,6 +1799,47 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
 OUT_EXT = {".pdf"} | IMG_EXT
 _MAGIC = {".pdf": (b"%PDF",), ".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".jpeg": (b"\xff\xd8",),
           ".gif": (b"GIF8",), ".webp": (b"RIFF",), ".svg": (b"<", b"\xef\xbb\xbf<")}
+
+
+def _plainly_wrong(res: dict, target: dict, request: str) -> bool:
+    """Measured faults of a file that need no reader to be sure of. A page with no words may be a chart, and "TBD" may be a
+    status in a list: with no reader to judge them they are not sent back. A placeholder in an Office file is
+    asked_for's, at the office check; a PDF has only this one."""
+    from engines.review.asked_for import is_template
+    pdf = str(target.get("file") or "").lower().endswith(".pdf") and not is_template(request)
+    return any(f.get("rule") in HARD or (pdf and f.get("rule") == "placeholder") for f in res.get("findings") or [])
+
+
+def _checks_of(g: dict) -> dict:
+    """What the office checks say of each file of the turn now: {path: score}. {} when the gate did not run."""
+    gate = g.get("office_gate")
+    if gate is None or not getattr(gate, "report", None):
+        return {}
+    from meshpool_harness.office_finish import score
+    return {str((Path(gate.root) / f["file"]).resolve()): score(f) for f in gate.report["files"]}
+
+
+def _keep(agent, g: dict, st: dict, target: dict, found: int, verdict: dict | None, request: str):
+    """The file as it is before the repair the look asks for (one_review.Kept)."""
+    from meshpool_harness.one_review import Kept
+    now, main = _checks_of(g), Path(target["file"]).resolve()
+    st["had"] = set(now)
+    asked = "\n".join(str(p.get("what", "")) for p in (verdict or {}).get("problems") or [])
+    return Kept([main], lambda p: (*now.get(str(p), (0, 0, 0)), found), [] if st.get("evals") else [main],
+                getattr(getattr(agent, "checkpoint", None), "own_write", None), asked=asked, request=request)
+
+
+def _settle(g: dict, st: dict, found: int) -> list:
+    """After that repair: the office checks again, and the version before it back when it is worse."""
+    keep, gate = st.pop("keep"), g.get("office_gate")
+    checked = gate is not None and getattr(gate, "report", None)
+    if checked:
+        gate.settle()
+    now = _checks_of(g)
+    back = keep.settle(lambda p: (*now.get(str(p), (0, 0, 0)), found), bool(set(now) - st["had"]))
+    if back and checked:
+        gate.settle()
+    return back
 
 
 def _conversion_only(target: dict, request: str) -> bool:

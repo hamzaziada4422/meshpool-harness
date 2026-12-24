@@ -139,9 +139,10 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
         fails.append(_fail("W1", "No title or headings: the reader cannot see what this is or navigate it.",
                            "Add a title and Heading styles for the sections."))
     # W3 placeholders and leftovers
+    from engines.review.asked_for import is_template
     own = kind in K.OWN_FACTS
     fields = list(dict.fromkeys(m.group(0) for m in OWN_FIELD.finditer(full))) if own else []
-    for m in [x for x in PLACEHOLDER.finditer(full) if x.group(0) not in fields][:5]:
+    for m in [] if is_template(request) else [x for x in PLACEHOLDER.finditer(full) if x.group(0) not in fields][:5]:      # a template keeps its [Your Name]
         fails.append(_fail("W3", f"Placeholder or error left in the text: '{m.group(0)}'.", "Write the real content or remove it."))
     leak = MD_LEAK.search(full)
     if leak:
@@ -364,9 +365,9 @@ def fix_text(res: dict, limit: int = 8) -> str:
     """The failures as instructions for the builder ("" when it passes)."""
     if not res.get("fails"):
         return ""
-    lines = [f"[{f['rule']}] {f['message']} {f['fix']}".strip() for f in res["fails"][:limit]]
+    lines = [f"- {f['message']} {f['fix']}".strip() for f in res["fails"][:limit]]
     more = len(res["fails"]) - limit
-    return "\n".join(lines) + (f"\nand {more} more." if more > 0 else "")
+    return "\n".join(lines) + (f"\n- and {more} more." if more > 0 else "")
 
 
 def main(argv=None) -> int:

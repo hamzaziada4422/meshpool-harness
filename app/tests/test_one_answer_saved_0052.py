@@ -234,7 +234,7 @@ def test_only_a_note_that_asks_for_the_answer_again_takes_it_away(tmp_path):
              KF.sendback([], [], []), CL.nudge([("x", "y")]), CL.deck_nudge([("x", "y")]), GR.INJECT.format(items="- x"), look["content"], LK.not_looked_message(target, "did not open"),
              [{"type": "text", "text": look["content"]}],
              OF.fix_message({"files": [{"file": "a.xlsx", "tool": "check_workbook", "fails": [
-                 {"rule": "X1", "message": "B3 is an error", "scope": "content"}]}]}, 1)]
+                 {"rule": "X1", "message": "B3 is an error", "scope": "content"}]}]})]
     assert all(again) and [SB.kind(n) for n in again] == ["again"] * len(again)
     assert SB.kind(SB.CUT_NOTE) == "goes_on" and SB.kind("Now write your whole answer again") == "more"      # the user's own words
 
@@ -310,8 +310,7 @@ def test_the_office_line_is_one_short_line():
     fail = {"rule": "P5", "scope": "content", "message": "Slide 1: after rendering, text runs past its box: Revenue 2025 and a very long t "
             "(Title 1); over many lines (Title 1). Shorten it."}
     rep = {"files": [{"file": "CFO deck.pptx", "tool": "check_deck", "fails": [fail, fail], "unchecked": [], "error": ""}]}
-    assert OF.answer_note(rep) == ("2 things to look at in CFO deck.pptx, first: Slide 1: "
-                                   "text runs past its box.")
+    assert OF.answer_note(rep) == "Some text on the slides of CFO deck.pptx runs past its box."
 
 
 # ------------------------------------------------------------------------------------------------ check this

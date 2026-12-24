@@ -1543,6 +1543,8 @@
  "cg.srv.shopify_key": "Shopify did not accept that client ID and secret. Check both, and that the app is installed on this store and belongs to the same Shopify organization.",
  "cg.srv.no_reach": "Could not reach {host}. Check the address and the internet connection.",
  "cg.srv.not_like": "{host} did not answer like {what}. Check the address.",
+ "step.tool_find": "Looking for the right tool",
+ "step.tool_found": "Looked for the right tool",
  "pic.make": "Make a picture",
  "pic.making_n": "Making picture {numi} of {numn}",
  "pic.making": "Making a picture",

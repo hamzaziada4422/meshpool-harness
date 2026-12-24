@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest  # noqa: E402
 
+from meshpool_harness import chat_text as CHAT  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
 from meshpool_harness.hrouter import profiles as PR  # noqa: E402
@@ -71,18 +72,14 @@ def test_on_by_default_and_only_0_turns_it_off(tmp_path, monkeypatch):
     assert not _work(tmp_path / "c")._style()
 
 
-def test_flag_on_work_runs_lean_core_with_the_work_section(tmp_path, monkeypatch):
+def test_flag_on_work_runs_lean_core_with_the_chat_instructions(tmp_path, monkeypatch):
+    """Q1 (Dec 2026): the Chat tab's own text in place of the coding text and its Work section."""
     monkeypatch.setenv("MH_LEAN_WORK", "1")
     a = _work(tmp_path)
-    assert a._style() and a._lean() and a._codex()
+    assert a._style() and a._lean() and a._codex() and a.chat_text()
     sp = a.messages[0]["content"]
-    assert sp.startswith(core._codex_prompt(lean=True))                     # prompt-core.md, then the Work section
-    assert "## Data answers" in sp and "Compute every number with code over the full data" in sp
-    assert "count the words before you answer" in sp and "office_task" in sp
-    assert "<!--" not in sp and "NOTICE" not in sp and "You are Meshpool Cowork" not in sp
+    assert sp == CHAT.instructions() and "code over all its rows" in sp and "You are Meshpool Cowork" not in sp
     assert "[Harness:" not in sp and "todo_write" not in sp
-    section = sp.split("## Data answers", 1)[1].split("## Files and lookups", 1)[0]
-    assert len(section.split()) <= 120
     assert len(sp) < len(core.WORK_SYSTEM)                                    # far smaller than the Work prompt
 
 
@@ -92,7 +89,7 @@ def test_flag_on_is_lean_whatever_the_route_profile(tmp_path, monkeypatch):
         a = _work(tmp_path, profile=profile)
         assert a._style() and a._lean(), profile
     b = Agent(str(tmp_path), mode="auto", profile="work")                    # no route at all
-    assert b._lean() and "## Data answers" in b.messages[0]["content"]
+    assert b._lean() and b.messages[0]["content"] == CHAT.instructions()
 
 
 def test_flag_on_work_keeps_its_office_and_web_tools(tmp_path, monkeypatch):
@@ -118,7 +115,7 @@ def test_flag_on_does_not_touch_code_chats(tmp_path, monkeypatch):
     c.set_route(Route(spec="code.debug", family="code", sub="debug", base="code", profile="core",
                       settings=PR.settings("core")), "fix it")
     assert c._lean() and c.messages[0]["content"] == core._codex_prompt(lean=True)
-    assert "## Data answers" not in c.messages[0]["content"] and _names(c) == CODEX3
+    assert not c.chat_text() and _names(c) == CODEX3
     c.mcp = _Mcp()
     assert "mcp__meshpool_office__make_deck" not in _names(c)                # Code: office tools only once asked
     f = Agent(str(tmp_path), mode="auto")
@@ -164,26 +161,16 @@ def test_a_deck_asked_for_goes_to_the_engine_through_shell_too_and_workbooks_do_
     assert Agent(str(tmp_path), mode="auto")._engine_only("shell", {"command": deck}) == ""   # Code: free
 
 
-def test_work_section_file_keeps_the_attribution_comment():
-    d = Path(core.__file__).resolve().parents[2] / "defaults" / "engines" / "codex"
-    text = (d / "prompt-work.md").read_text(encoding="utf-8")
-    assert text.startswith("<!--") and "Apache License, Version 2.0" in text and "prompt-core.md" in text
-    assert "not sent to the model" in text
-
-
 def test_office_direct_switch_allows_hand_built_files_and_says_so(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_LEAN_WORK", "1")
     a = _work(tmp_path)
     hand = {"command": ["bash", "-lc", "python3 -c 'from openpyxl import Workbook; wb = Workbook(); wb.save(\"b.xlsx\")'"]}
     assert a._engine_only("shell", hand) == ""                    # workbooks are written in code (no workbook engine)
-    assert "not python-docx, openpyxl or python-pptx by hand" in a.messages[0]["content"]
     monkeypatch.setenv("MH_OFFICE_DIRECT", "1")
     (tmp_path / "d").mkdir()
     b = _work(tmp_path / "d")
     assert b._engine_only("shell", hand) == ""
-    sysmsg = b.messages[0]["content"]
-    assert "write it yourself in one Python script" in sysmsg and "by hand" not in sysmsg
-    assert "office_task is listed only when a request asks for a new deck, report or financial model" in sysmsg
+    assert "when you have it, else one Python script" in b.messages[0]["content"]      # true with and without the engines
 
 
 def _send(a, text):
@@ -208,28 +195,26 @@ class _OfficeMcp(_Mcp):
                 mk("mcp__meshpool_office__make_spreadsheet"), mk("mcp__meshpool_office__add_slides")]
 
 
-def test_office_direct_offers_the_engines_only_for_a_new_deck_report_or_model(tmp_path, monkeypatch):
-    """MH_OFFICE_DIRECT=1: an edit of an existing file gets no office_task and no make_* tools (the model uses
-    openpyxl / python-pptx through the shell, like Codex); a message asking for a deck adds them at the end of the
-    list, so the earlier tools keep their order, and they stay for the rest of the chat."""
+def test_office_direct_offers_each_message_the_tools_of_its_job(tmp_path, monkeypatch):
+    """MH_OFFICE_DIRECT=1: the tools of the job in front of the chat join after the part every request has, and leave
+    again with the next message that does not need them (agent/toolset.py; before, a deck once asked for left every office
+    tool in the list for the rest of the chat). The editor is offered for an edit: a person's file is changed with it."""
     monkeypatch.setenv("MH_LEAN_WORK", "1")
     monkeypatch.setenv("MH_OFFICE_DIRECT", "1")
     a = _work(tmp_path)
     a.mcp = _OfficeMcp()
     assert a._tool_names() == CODEX3 + ["web_research", "fetch_url", "make_image"]
+    always = CODEX3 + ["web_research", "fetch_url", "make_image", "mcp__demo__calculate", "mcp__meshpool_office__read_document",
+                       "mcp_find_tools"]
     edit = _send(a, "Sort score.xlsx descending by midterm1 into sorted_score.xlsx")
     assert a.office_on and not a.office_engines
-    assert edit == CODEX3 + ["web_research", "fetch_url", "make_image", "mcp__demo__calculate",
-                             "mcp__meshpool_office__read_document"]       # office3: the editor duplicated openpyxl
+    assert edit == always + ["mcp__meshpool_office__edit_office_file"]
     assert a._engine_only("shell", {"command": "python3 -c 'from openpyxl import Workbook; Workbook()'"}) == ""
     deck = _send(a, "Now make a 6-slide deck for the board from the sorted scores")
     assert a.office_engines
-    assert deck[:len(edit)] == edit                                    # appended, never reordered
-    assert deck[len(edit):] == ["office_task", "mcp__meshpool_office__make_deck",
-                                "mcp__meshpool_office__make_spreadsheet", "mcp__meshpool_office__add_slides",
-                                "mcp__meshpool_office__edit_office_file"]
-    assert _send(a, "Rename Sheet1 in sorted_score.xlsx to Scores") == deck   # stays for the chat
-
+    assert deck == always + ["mcp__meshpool_office__make_deck"]
+    assert _send(a, "Rename Sheet1 in sorted_score.xlsx to Scores") == edit
+    assert _send(a, "What is 12 times 9?") == always
 
 def test_office_direct_refuses_office_task_while_it_is_not_offered(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_LEAN_WORK", "1")

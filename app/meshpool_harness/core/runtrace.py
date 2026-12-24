@@ -294,7 +294,6 @@ def _messages_body(msgs) -> str:
 # ---------------------------------------------------------------- summaries of a step's result
 _CELL = re.compile(r"(?:'[^'\n]{1,60}'|\b[A-Za-z_][\w.]{0,40})!\$?[A-Z]{1,3}\$?\d{1,7}(?::\$?[A-Z]{1,3}\$?\d{1,7})?"
                    r"|\b(?:cells?|in|at|range)\s+\$?([A-Z]{1,3}\$?\d{1,7}(?::\$?[A-Z]{1,3}\$?\d{1,7})?)\b")
-_CODES = re.compile(r"\bX\d+=(pass|fail|warn|not_run)\b")
 _PASSED = re.compile(r"(\d+)\s+(?:checks?\s+)?(?:on the \w+\s+)?passed", re.I)
 _FAILED = re.compile(r"(\d+)\s+(?:checks?\s+)?(?:on the \w+\s+)?(?:failed|did not pass)", re.I)
 
@@ -303,9 +302,10 @@ def check_summary(text: str) -> dict | None:
     """{"passed", "failed", "cells", "line"} read from a check tool's output, or None when it is not a check result.
     The cells are the ones named in failing lines, so a result says where: "8 passed, 4 failed: B23, B45"."""
     s = str(text or "")
-    codes = _CODES.findall(s)
-    if codes:
-        passed, failed = codes.count("pass"), codes.count("fail")
+    from engines.forge.findings import counts
+    n = counts(s)
+    if n is not None:
+        passed, failed = 0, n["failed"]
     else:
         p, f = _PASSED.search(s), _FAILED.search(s)
         if not p and not f:
@@ -313,13 +313,13 @@ def check_summary(text: str) -> dict | None:
         passed, failed = int(p.group(1)) if p else 0, int(f.group(1)) if f else 0
     cells: list[str] = []
     for ln in s.splitlines():
-        if not re.search(r"(?i)fail|error|false|wrong|#(?:REF|VALUE|DIV|NAME|N/A)|mismatch|hardcod|not pass", ln):
+        if n is None and not re.search(r"(?i)fail|error|false|wrong|#(?:REF|VALUE|DIV|NAME|N/A)|mismatch|hardcod|not pass", ln):
             continue
         for m in _CELL.finditer(ln):
             c = m.group(1) or m.group(0)
             if c not in cells:
                 cells.append(c)
-    line = f"{passed} passed, {failed} failed" + (": " + ", ".join(cells[:8]) if cells else "") + \
+    line = (f"{failed} to put right" if n is not None else f"{passed} passed, {failed} failed") + (": " + ", ".join(cells[:8]) if cells else "") + \
            (f" (+{len(cells) - 8} more)" if len(cells) > 8 else "")
     return {"passed": passed, "failed": failed, "cells": cells[:40], "line": line}
 

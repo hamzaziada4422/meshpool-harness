@@ -1,0 +1,81 @@
+"""What meshpool's own agent is told in the Chat tab, in one place.
+
+instructions()          the same for every chat and every message: defaults/chat/instructions.md. It is the system prompt,
+                        so nothing in it is said again in a hidden note.
+file_note(caps, asked)  only what is about this message: which file it asks for and what is special about that kind.
+folder_note(root)       a chat with no folder of the person's: the folder is its own.
+
+Before (Dec 2026) a chat got a coding agent's instructions and five notes that took them back: "You are a coding agent"
+and "someone who is not a developer", "write it yourself with python-docx" and "make this file with the office tools",
+"reply with its full path" and "no paths". The Code tab and the agents meshpool does not run itself keep their own
+texts (defaults/engines/codex, assistant.py, capabilities.WORK_RULES).
+"""
+from __future__ import annotations
+
+import functools
+import re
+
+from meshpool_harness import config as C
+from meshpool_harness.capabilities import SEP, one_slide_note
+
+INCOGNITO = "This chat is incognito: do not call memory_save or project_note."
+
+
+@functools.lru_cache(maxsize=1)
+def instructions() -> str:
+    """The text after the file's comment. The file ships with the app: a missing one is a broken install, said at once."""
+    text = (C.APP / "defaults" / "chat" / "instructions.md").read_text(encoding="utf-8")
+    return re.sub(r"\A\s*<!--.*?-->\s*", "", text, count=1, flags=re.S).rstrip()
+
+
+# Per kind of file: only what the tools' own descriptions and the instructions do not say. Each line was put there by a
+# real failure: a slide drawn as a PNG (release report, Nov 2026), research before make_deck and three rebuilds (owner,
+# 15 Dec 2026, 29 minutes for one slide), typed totals and a home-made Checks sheet reported as the check (Edita).
+KIND = {
+    "presentation": ("a PowerPoint deck",
+                     "Call make_deck at once with the person's words and facts, brief_ok=true and save_as the file name: it "
+                     "does its own research and layout. Slides for a deck they have: add_slides, once. Without these "
+                     "tools: python-pptx with native charts. A slide is a .pptx, never a picture drawn with code; "
+                     "for an image of it, export the .pptx with convert_document."),
+    "document": ("a Word document", ""),
+    "spreadsheet": ("an Excel workbook",
+                    "Write it in one script: inputs in their own cells, every total a live formula, no number typed "
+                    "inside a formula. In a budget read every column of their table: what they own, give away or "
+                    "throw out is not bought, so it is not in the total; say which rows were priced. Then recalc_and_read when you have it. A checks sheet you made yourself does "
+                    "not replace meshpool's check."),
+    "pdf": ("a PDF", "Use make_pdf when you have it."),
+}
+DCF = (" For a DCF follow the kit in order: fetch the financials, init and build, fill the open inputs from one research "
+       "pass, build again, recalculate and read once. research_pack is for a DCF or comps workbook only.")
+# SpreadsheetBench sb-374-31 and the volatile dates (tests/test_volatile_date_check.py): the request's own year stays.
+EDIT = (SEP + "[meshpool] This message changes a file that exists. Change that file and do not rebuild it. A year, date or "
+        "label the message names stays as written in a formula, never TODAY() or NOW(). Check a changed formula by "
+        "reading it, and recalculate only when computed values are asked for. Tracked changes and comments in Word: "
+        "edit_office_file.")
+
+
+def file_note(caps, asked: str = "") -> str:
+    """The note for a message that asks for a file; "" for any other. The last sentence is for a request that was read
+    wrong (Maya, round 4: "it's the PDF in this folder, how much do I owe?")."""
+    if list(caps or []) == ["edit"]:
+        return EDIT
+    kinds = [c for c in caps or [] if c in KIND]
+    if not kinds:
+        return ""
+    how = " ".join(KIND[c][1] for c in kinds if KIND[c][1])
+    if "spreadsheet" in kinds:
+        from meshpool_harness import dcf_agent as DCFA
+        how += DCF if DCFA.asks(asked) else ""
+    return (SEP + f"[meshpool] This message asks for {' and '.join(KIND[c][0] for c in kinds)}. " + (how + " " if how else "")
+            + (one_slide_note(asked).strip() + " " if "presentation" in kinds else "").lstrip()
+            + "If it does not ask for a new file, ignore this note.")
+
+
+def folder_note(root) -> str:
+    """Said once, with the chat's first message: the chat works in a folder of its own (0.0.43), whose path is in the
+    environment block. Nothing in a folder the person chose."""
+    from meshpool_harness import project_store as PS
+    if not root or not PS.is_scratch(str(root)):
+        return ""
+    return ("[meshpool] The current folder is this chat's own: create, change and delete files in it without asking. The "
+            "person finds what you save there in the chat's files.")

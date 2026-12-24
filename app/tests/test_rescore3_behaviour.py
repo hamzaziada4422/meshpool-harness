@@ -226,37 +226,23 @@ def test_no_text_sent_to_the_model_asks_it_to_keep_something_from_the_user():
     bad = [(str(p.name), s[:80]) for p, s in _strings_sent_to_the_model() if rx.search(s)]
     assert not bad, bad
     from meshpool_harness import capabilities as CAP
+    from meshpool_harness import chat_text as CHAT
     from meshpool_harness import xl_values
     from meshpool_harness.agent import look as L
-    for text in (CAP.note(["pdf"]), CAP.note(["pdf"], direct=True), xl_values.PENDING_NOTE, L.TAIL):
+    for text in (CAP.note(["pdf"]), CHAT.file_note(["pdf"]), xl_values.PENDING_NOTE, L.TAIL):
         assert not rx.search(text), text
 
 
-class _Proofreader:
-    def __init__(self, edits):
-        self.edits = edits
-
-    def chat(self, model, messages, **k):
-        self.system = messages[0]["content"]
-        return {"choices": [{"message": {"content": json.dumps({"edits": self.edits})}}]}
-
-
-def test_the_save_fixes_typos_only_and_says_so_in_plain_words(home, monkeypatch):
-    import engines.forge.clarity as CL
-    monkeypatch.setattr("meshpool_harness.core.models.reviewer_models", lambda *a, **k: ["small-model"])
+def test_the_save_fixes_typos_only_and_says_so_in_plain_words(home):
+    from engines.review.asked_for import fix_spelling
+    from meshpool_harness.agent import office_mcp_server as O
     md = ("The open house is on Saturday and we will recieve guests from ten.\n\n"
           "Phase two is on track and the the builders finish in March.\n\n"
-          "We hope you can join us for coffee and a tour.")
-    cl = _Proofreader([{"id": "s1.0", "text": "The open house is on Saturday and we will receive guests from ten."},
-                       {"id": "s1.1", "text": "Phase two is on track and the builders finish in March."},
-                       {"id": "s1.2", "text": "Please come along for a coffee and a guided tour."}])     # a rewording
-    out, rep = CL.review_markdown(md, cl, typos=True)
-    assert "recieve" not in out and "the the" not in out and "We hope you can join us for coffee" in out, out
-    assert rep["changed"] == 2 and rep["rejected"][0]["why"] == "reworded, not a typo fix", rep
-    assert "spelling" in cl.system and "never rephrase" in cl.system
-    from meshpool_harness.agent import office_mcp_server as O
-    note = O.typo_note(rep)
-    assert "2 spelling mistakes were corrected (recieve to receive, the the to the)" in note, note
+          "We hope you can join us for coffee and a tour. Write to teh@recieve.org or run `recieve`.")
+    out, fixes = fix_spelling(md)
+    assert out == md.replace("will recieve", "will receive").replace("the the", "the")      # nothing else is touched
+    note = O.typo_note(fixes)
+    assert "2 spelling mistakes were corrected" in note and "recieve to receive" in note and "the the to the" in note, note
     assert "mention" not in note.lower() and "tidied" not in note
 
 
@@ -327,7 +313,7 @@ def test_chat_mode_gets_one_paragraph_about_outcomes_and_the_code_tab_does_not(c
         s.send("make an order page")
         _idle(s)
         first = json.dumps(seen[-1]["messages"])
-        assert ("not a developer" in first) is want, (kind, first[-600:])
+        assert ("usually not a developer" in first) is want, (kind, first[-600:])
     assert "I'll connect the form" in AS.CHAT_MODE and "never ask them to edit code" in AS.CHAT_MODE
     assert len(AS.CHAT_MODE) < 700                            # one short paragraph
 

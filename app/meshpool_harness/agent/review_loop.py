@@ -9,15 +9,14 @@ check budget ran out. This module holds the parts that stop that:
 - Review order (stage_of): every finding of a finish check has a stage, substance -> integrity -> hygiene ->
   presentation. A later stage's findings are not sent back while an earlier stage fails (MH_REVIEW_ORDER=0 off).
 - Deliver first: once the deliverable opens, recalculates and passes substance and integrity, polish (hygiene,
-  presentation) gets MH_POLISH_ROUNDS send-backs per turn (default 1). Later polish findings go to the user with the
-  file, and a question whether to go on polishing: more polish is the user's call.
+  presentation) gets MH_POLISH_ROUNDS send-backs per turn (default 1). What is left then is under "Checked" in the footer.
 - Loop breaker (note_rebuild, fingerprint): after each rebuild of a deliverable, its main output values and the last
   checker pass count. When neither changed across MH_REBUILD_STALL rebuilds in a row (default 5; 0 off), building
   stops and the model says what is blocked, with the file as it stands.
 - Consent (hands_back): a reply that asks the user to choose, or offers a next step, ends the turn. The nudges that
   push a reply on do not fire on it, and a send-back for a real defect says not to take up the offer.
-- Honest checker reporting (checker_result, correct_claims): the last check_workbook / check_deck / check_document
-  result is stated as it is; "all checks pass" over a failing last run is corrected before the user sees it.
+- The reply (_review_closing): it says what the file is and what the person must know or do, never a check or a count of
+  checks (filereply.py). "All checks pass" over a file with something still wrong is taken out; a real problem is said.
 
 ReviewLoopMixin is mixed into agent.core.Agent; the hooks in core.py are one line each."""
 from __future__ import annotations
@@ -196,42 +195,23 @@ CONSENT_NOTE = ("\n\nYour reply above ended by asking the user to choose or by o
                 "waits for their answer. End your reply with the same question or offer.")
 
 
-# ---------- checker results, as they are ------------------------------------------------------------------------------
-_RULE_STATUS = re.compile(r"\b([A-Z]{1,3}\d{1,2})=(pass|fail|warn|not_run)\b")
-_DOC_PROBLEMS = re.compile(r"found (\d+) problems? that could stop the file opening")
-
-
+# ---------- checker results ---------------------------------------------------------------------------------------------
 def checker_result(tool: str, out: str, file: str = "") -> dict | None:
-    """{"tool", "file", "passed", "failed", "total", "failing": [rules], "first": [lines]} of one checker run, read
-    from its reply (the "X0=pass X1=fail ..." head line, or check_document's sentence); None when it did not run."""
+    """{"tool", "file", "failed"} of one checker run, read from the first line of its report (engines/forge/findings.py);
+    None when it did not run."""
+    from engines.forge.findings import counts
     text = str(out or "")
-    head = text.splitlines()[0] if text else ""
-    pairs = _RULE_STATUS.findall(head)
-    first = [ln.strip() for ln in text.splitlines()[1:] if re.match(r"\s*\[[A-Z]{1,3}\d", ln)][:3]
-    if pairs:
-        failing = [r for r, s in pairs if s == "fail"]
-        passed = sum(1 for _, s in pairs if s in ("pass", "warn"))
-        return {"tool": tool, "file": file, "passed": passed, "failed": len(failing),
-                "total": passed + len(failing), "failing": failing, "first": first}
-    m = _DOC_PROBLEMS.search(text)
-    if m:
-        n = int(m.group(1))
-        return {"tool": tool, "file": file, "passed": 0, "failed": n, "total": n, "failing": [f"{n} problems"],
-                "first": [ln.strip()[2:] for ln in text.splitlines() if ln.startswith("- ")][:3]}
-    if "No problems found" in text:
-        return {"tool": tool, "file": file, "passed": 1, "failed": 0, "total": 1, "failing": [], "first": []}
-    return None
+    n = counts(text)
+    if n is None:
+        return {"tool": tool, "file": file, "failed": 0} if tool == "check_document" and "opens and reads correctly" in text else None
+    return {"tool": tool, "file": file, "failed": n["failed"]}
 
 
 def result_words(res: dict) -> str:
-    """"check_workbook on model.xlsx: 8 of 12 checks pass, 4 fail (X1, X9, X10, X12)"."""
-    where = f" on {Path(str(res.get('file') or '')).name}" if res.get("file") else ""
-    if res["tool"] == "check_document" and res["failed"]:
-        return f"{res['tool']}{where}: {res['failed']} problem{'s' if res['failed'] != 1 else ''} found"
-    out = f"{res['tool']}{where}: {res['passed']} of {res['total']} checks pass"
-    if res["failed"]:
-        out += f", {res['failed']} fail ({', '.join(res['failing'][:8])})"
-    return out
+    """"model.xlsx: 4 things to put right", for the model."""
+    n = res["failed"]
+    return (f"{Path(str(res.get('file') or '')).name or 'the file'}: "
+            + (f"{n} thing{'s' if n != 1 else ''} to put right" if n else "nothing to put right"))
 
 
 _ALL_PASS = re.compile(
@@ -242,31 +222,23 @@ _ALL_PASS = re.compile(
 
 
 def correct_claims(final: str, last: dict | None) -> str:
-    """The reply with each sentence that says all checks pass replaced by the last checker run's result, when that
-    run failed. A Checks sheet the agent wrote itself is extra evidence, not a replacement for the checker."""
+    """The reply without each sentence that says all checks pass, when the last look at the file still found something to put
+    right. A Checks sheet the agent wrote itself does not make it so."""
     text = str(final or "")
     if not last or not last.get("failed") or not _ALL_PASS.search(text):
         return text
-    true = (f"meshpool's {result_words(last)} on its last run, so the checks do not all pass; a Checks sheet in the "
-            "file is extra evidence, not a replacement for it.")
-    out, done = text, False
+    from meshpool_harness.filereply import of_theirs
+    out = text
     for m in reversed(list(_ALL_PASS.finditer(text))):
+        if of_theirs(text[m.end():]):
+            continue
         a = max(text.rfind(ch, 0, m.start()) for ch in ".!?\n") + 1
         ends = [i for i in (text.find(ch, m.end()) for ch in ".!?\n") if i >= 0]
         b = (min(ends) + 1) if ends else len(text)
         if text[b - 1:b] == "\n":
             b -= 1
-        lead = " " if a and text[a - 1:a] in ".!?" else ""
-        out = out[:a] + lead + ("" if done else true) + out[b:]
-        done = True
+        out = out[:a] + out[b:]
     return re.sub(r"[ \t]{2,}", " ", out).strip()
-
-
-def states_result(final: str, last: dict) -> bool:
-    """The reply already gives the last run's failing count ("4 of 12 checks fail", "4 checks did not pass")."""
-    n = last.get("failed", 0)
-    return bool(re.search(rf"\b{n}\b[^.!?\n]{{0,40}}\b(?:fail|failing|failed|did not pass|do not pass|problems?)\b",
-                          str(final or ""), re.I))
 
 
 # ---------- the loop breaker ------------------------------------------------------------------------------------------
@@ -367,8 +339,8 @@ def fingerprint(path) -> tuple[str | None, dict]:
 
 
 def note_rebuild(state: dict, file: str, fp, passes) -> int:
-    """Book one rebuild of `file`; the count of rebuilds in a row that changed neither its main results (fp) nor the
-    checker's pass count. A rebuild with neither known counts as a change: no evidence is not proof of no progress."""
+    """Book one rebuild of `file`; the count of rebuilds in a row that changed neither its main results (fp) nor how much
+    the checker found. A rebuild with neither known counts as a change: no evidence is not proof of no progress."""
     prev = state.get(file)
     known = fp is not None or passes is not None
     same = prev["same"] + 1 if prev is not None and known and prev["fp"] == fp and prev["passes"] == passes else 0
@@ -376,11 +348,11 @@ def note_rebuild(state: dict, file: str, fp, passes) -> int:
     return same
 
 
-STALL_NOTE = ("[meshpool] The last {n} rebuilds of {file} changed none of its main results{values} and the checker "
-              "result stayed {checker}. More patching is not converging, so building is off for the rest of this "
-              "reply. Do not call a tool. Answer now: say what is blocked (what you were trying to fix, and why the "
-              "rebuilds did not change it); give the file as it stands, with its main figures and the last checker "
-              "result exactly as it was; and say what the user can decide or send to get past it.")
+STALL_NOTE = ("[meshpool] The last {n} rebuilds of {file} changed none of its main results{values}, and what is wrong with it "
+              "stayed the same ({checker}). More patching is not converging, so building is off for the rest of this "
+              "reply. Do not call a tool. Answer now, in plain words the person would use: what the file is and its main "
+              "figures as it stands, what in it is still wrong or missing and why you could not put it right, and what they "
+              "can decide or send to get past it. Leave out checks, their counts and the rebuilds.")
 
 _WRITERS = frozenset({"shell", "bash", "bash_many", "exec_command", "run_code", "python", "edit_office_file",
                       "dcf_from_scanned", "make_spreadsheet", "make_deck", "make_document", "revise_slides",
@@ -388,25 +360,6 @@ _WRITERS = frozenset({"shell", "bash", "bash_many", "exec_command", "run_code", 
 
 
 _sig = AB.sig
-_ASK_POLISH = "Shall I keep polishing these?"
-
-
-def _said(line: str, reply: str, noted: set = frozenset()) -> bool:
-    """A held finding the reply already carries: its words, or its (file, rule) among the ones the office gate's answer
-    note counted ("2 things to look at in model.xlsx")."""
-    from meshpool_harness.office_finish import plain
-    m = re.match(r"(.+?): \[([^\]]+)\]", line)
-    if m and (Path(m.group(1)).name, m.group(2)) in noted:
-        return True
-    return plain(line)[:60] in reply
-
-
-def _noted(g: dict) -> set:
-    """(file, rule) of every finding the office gate's note in this reply stands for."""
-    report = getattr(g.get("office_gate"), "report", None) if g.get("office_gate_noted") else None
-    return {(Path(f["file"]).name, x["rule"]) for f in (report or {}).get("files") or [] for x in f["fails"]}
-
-
 _ADDED = re.compile(r"Added (\d+) slides? to (.+?\.pptx)(?: at slide (\d+))?", re.I)
 _SLIDE_NUMS = re.compile(r"\bslides?\s+(\d{1,3}(?:\s*(?:,|and|&|-|to)\s*\d{1,3})*)", re.I)
 
@@ -434,7 +387,7 @@ def _deck_len(path) -> int:
 
 class ReviewLoopMixin:
     """Mixed into agent.core.Agent (after GuardsMixin): the review order, the polish budget, the loop breaker, consent
-    and the honest checker line. `g` is the turn's state dict of Agent._turn_inner."""
+    and the reply the person gets. `g` is the turn's state dict of Agent._turn_inner."""
 
     # ---- review order and the polish budget -------------------------------------------------------------------------
     def _review_allows(self, g: dict, stage: str, lines: list, by_stage: dict | None = None) -> bool:
@@ -511,46 +464,63 @@ class ReviewLoopMixin:
         del self.messages[n0:]
         return True
 
-    # ---- deliver first: what the review found, and the question ------------------------------------------------------
+    # ---- the reply the person gets ---------------------------------------------------------------------------------------
+    def _keep_draft(self, g: dict, final: str) -> None:
+        """A finished reply that is sent back because of the file, not of its words: when the next round only repairs or
+        complains, this one stands (filereply.settle). With what the files say now, so that a fact the repair changes is
+        never said again."""
+        from meshpool_harness.filereply import file_facts
+        g.setdefault("drafts", []).append((self._own_words(final)[0], file_facts(self.root, self._turn_office(g))))
+
+    def _turn_office(self, g: dict) -> list:
+        """The Office files this turn made or changed, by name."""
+        rep = getattr(g.get("office_gate"), "report", None) or {}
+        return [str(f["file"]) for f in rep.get("files") or []]
+
+    def _own_words(self, final: str) -> tuple[str, str]:
+        """(the reply, what meshpool shows apart from it): the look's "Checked: ..." line and the independent check's
+        section are under the footer, not part of the answer."""
+        text, apart = str(final or ""), ""
+        for part in ((getattr(self, "last_review", None) or {}).get("text"), (getattr(self, "last_look", None) or {}).get("line")):
+            part = str(part or "").strip()
+            if part and "\n\n" + part in text:
+                text = text.replace("\n\n" + part, "", 1)
+                apart = "\n\n" + part + apart
+        return text, apart
+
     def _review_closing(self, g: dict, final: str) -> str:
-        """The reply's last words of a deliverable turn: the last checker result as it is (and any "all checks pass"
-        over a failing run corrected), then the review findings that were held, with the question whether to go on
-        polishing when the file works. Never raises."""
+        """The reply as the person gets it: what the file is, what they should know, what they must fill in or decide. Talk
+        about meshpool's own checks goes, the reply of the good round stands when the last one only repairs or complains,
+        and a real problem left in a file is said in their words and language (filereply.py). Never raises."""
         try:
-            from meshpool_harness.office_finish import plain
-            out = str(final or "")
-            last = self._checker_now(g)
-            if last and last.get("failed"):
-                out = correct_claims(out, last)
-                if g.get("checker_last") and not states_result(out, last):     # a checker ran in this turn
-                    stale = _sig(last.get("path") or "") != last.get("sig") if last.get("path") else False
-                    out = (out.rstrip() + f"\n\nLast check: {result_words(last)}."
-                           + (" The file changed after that run and was not checked again." if stale else ""))
-            st = g.get("review") or {}
-            held_all = st.get("held") or []
-            noted = _noted(g)
-            held = [(s, ln) for s, ln in held_all if not _said(ln, out, noted)]
-            works = not any(st.get("fails", {}).get(s) for s in ("substance", "integrity"))
-            lines = list(dict.fromkeys(plain(ln) for _, ln in held))[:6]
-            if works and any(s in POLISH for s, _ in held_all) and _ASK_POLISH not in out:
-                if lines:
-                    out = (out.rstrip() + "\n\nThe file works and is saved as it stands. The review also found these "
-                           "smaller points, not fixed yet:\n" + "\n".join(f"- {ln}" for ln in lines) + "\n\n" + _ASK_POLISH)
-                else:                                  # the office line above says them: one line, with the question
-                    named = out.rstrip().rsplit("\n\n", 1)[-1].startswith(("One thing to look at in ", "Not checked in ")) or \
-                        bool(re.match(r"\d+ things to look at in ", out.rstrip().rsplit("\n\n", 1)[-1]))
-                    out = out.rstrip() + (" " if named else "\n\nThe smaller points above are not fixed yet. ") + _ASK_POLISH
-            elif lines:
-                out = (out.rstrip() + "\n\nThe review also found these, held until the problems above are fixed:\n"
-                       + "\n".join(f"- {ln}" for ln in lines))
-            if out != str(final or ""):
-                self._set_reply(final, out)
+            code, files = getattr(self, "profile", "") == "code", self._turn_office(g)
+            if getattr(self, "_is_grader", False) or (code and not files):
+                return final
+            from meshpool_harness import filereply as FR
+            said, apart = self._own_words(final)
+            now = FR.file_facts(self.root, files) if g.get("drafts") else set()
+            asks = self._user_texts() or [getattr(self, "_asked_text", "") or ""]
+            # (a chat about the person's own checks, a covenant or a safety list, says "all checks pass" about those)
+            out = correct_claims(said, self._checker_now(g)) if files and not FR.subject(asks, files) else said
+            alone = FR.settle(out, (), files, str(self.root), asks, code)
+            undone = bool((getattr(g.get("office_gate"), "report", None) or {}).get("kept") or g.get("look_undone"))
+            out = FR.settle(out, g.get("drafts") or (), files, str(self.root), asks, code, now, undone)
+            settled = out != alone                              # the words of an earlier round stand
+            note = str(getattr(g.get("office_gate"), "note", "") or "")
+            if note:
+                from meshpool_harness.office_finish import answer_note
+                note = answer_note(g["office_gate"].report or {}, FR.language(asks), out)
+                out = (out.rstrip() + "\n\n" + note).strip() if note else out
+            if out == said:
+                return final
+            out += apart
+            self._set_reply(final, out, settled)
             return out
         except Exception as e:  # noqa: BLE001 - the reply stands as written
             swallowed(e, "agent.review_loop._review_closing")
             return final
 
-    def _set_reply(self, final: str, out: str) -> None:
+    def _set_reply(self, final: str, out: str, settled: bool = False) -> None:
         line = str((getattr(self, "last_look", None) or {}).get("line") or "")      # the look's line is not in the history
         own = (lambda t: str(t or "").replace("\n\n" + line, "", 1).strip()) if line else (lambda t: str(t or "").strip())
         for m in reversed(self.messages):                  # the chat shows the reply as corrected
@@ -558,7 +528,7 @@ class ReviewLoopMixin:
                 if isinstance(m.get("content"), str) and m["content"].strip() == own(final):
                     m["content"] = own(out)
                 break
-        self.emit({"type": "reply_trim", "text": out})
+        self.emit({"type": "reply_trim", "text": out, **({"settled": True} if settled else {})})
 
     # ---- consent ------------------------------------------------------------------------------------------------------
     def _note_hand_back(self, g: dict, final: str) -> None:
@@ -613,11 +583,11 @@ class ReviewLoopMixin:
             return ""                              # rebuilt since its last look (or never looked at): one more is allowed
         g["rseq"] = g.get("rseq", 0) + 1           # a refusal like the others: the refused-streak guard counts it
         last = g.get("checker_last")
-        said = f" Its last result: {result_words(last)}." if last and last.get("tool") == short else ""
+        said = f" What it said last: {result_words(last)}." if last and last.get("tool") == short else ""
         what = "this file" if at[0][2] == "" else "these pages of this file"
         return (f"[meshpool] Not run: {short} already ran {cap} times on {what} and the file has not changed "
-                f"since its last check.{said} Fix what it reported and rebuild, then check again; or answer now and "
-                "report that last result as it is.")
+                f"since.{said} Put right what it named and rebuild, then look again; or answer now: what the file is, what "
+                "the person should know, and what they must fill in or decide.")
 
     def _abs(self, p: str) -> str:
         if not p:
@@ -626,8 +596,8 @@ class ReviewLoopMixin:
         return str(q if q.is_absolute() else Path(self.root) / q)
 
     def _check_ran(self, short: str, c: dict, g: dict, out) -> str:
-        """After an office look: the checker's result kept as it is (for the reply's last check line and the loop
-        breaker), and on the office route the check budget as it stands now."""
+        """After an office look: how much the checker found (for the loop breaker and the claims in the reply), and on the
+        office route how often it can still run."""
         try:
             if short not in self._OFFICE_LOOKS:
                 return out
@@ -643,9 +613,8 @@ class ReviewLoopMixin:
             if self._office_direct() and cap and short in CHECK_TOOLS and not str(out).startswith("[meshpool] Not run"):
                 n = (g.get("office_looks") or {}).get((short, path, ""), 0)
                 left = max(0, cap - n)
-                out = (str(out) + f"\n[meshpool] Check budget: {short} has run {n} time{'s' if n != 1 else ''} this "
-                       f"reply; {left} more run{'s' if left != 1 else ''} now, and one more after each rebuild that "
-                       "changes the file. Report its last result as it is in your answer.")
+                out = (str(out) + f"\n[meshpool] {short} can run {left} more time{'s' if left != 1 else ''} on this file now, "
+                       "and once more after each rebuild that changes it.")
         except Exception as e:  # noqa: BLE001 - the tool's own reply stands
             swallowed(e, "agent.review_loop._check_ran")
         return out
@@ -659,28 +628,6 @@ class ReviewLoopMixin:
         if old and old.get("path") and _sig(old["path"]) == old.get("sig"):
             return old
         return None
-
-    def _announce_check_budget(self, g: dict) -> None:
-        """At the start of a deliverable turn on the office route: the check budget, before the first check, not only
-        when it is spent (the Edita run learned it at the end and reported its own Checks sheet instead)."""
-        try:
-            cap = self._look_cap()
-            if not cap or not self._office_direct() or not self.messages or not (
-                    self._asks_styled_file() or self._valuation_chat()):
-                return
-            note = (f"\n\n​[meshpool] Check budget for this reply: check_workbook, check_deck and check_document "
-                    f"each run up to {cap} times on one file, and once more after each rebuild that changes it. In your "
-                    "answer, report the last check result as it is (for example \"4 of 12 checks fail: ...\"); a "
-                    "Checks sheet you wrote yourself does not replace it.")
-            last = self.messages[-1]
-            if last.get("role") != "user":
-                return
-            if isinstance(last.get("content"), str):
-                last["content"] += note
-            elif isinstance(last.get("content"), list):
-                last["content"] = last["content"] + [{"type": "text", "text": note.strip()}]
-        except Exception as e:  # noqa: BLE001 - a note never blocks a turn
-            swallowed(e, "agent.review_loop._announce_check_budget")
 
     # ---- the loop breaker ------------------------------------------------------------------------------------------------
     def _deliverables_changed(self, g: dict) -> list:
@@ -700,7 +647,7 @@ class ReviewLoopMixin:
 
     def _watch_rebuilds(self, calls: list, g: dict) -> None:
         """After a step that may have rewritten a deliverable: book each rebuild's main results and the last checker
-        pass count; past MH_REBUILD_STALL rebuilds in a row with neither changed, building stops (tools off) and the
+        findings; past MH_REBUILD_STALL rebuilds in a row with neither changed, building stops (tools off) and the
         model answers with what is blocked."""
         n = stall_after()
         if not n or g.get("build_stalled") or getattr(self, "_delegate_depth", 0) or getattr(self, "_is_grader", False):
@@ -713,7 +660,7 @@ class ReviewLoopMixin:
             last = g.get("checker_last") or {}
             for p in self._deliverables_changed(g):
                 fp, shown = fingerprint(p)
-                same = note_rebuild(state, str(p), fp, last.get("passed"))
+                same = note_rebuild(state, str(p), fp, last.get("failed"))
                 if same < n:
                     continue
                 vals = ", ".join(f"{k} {v:,.4g}" if isinstance(v, float) else f"{k} {v}" for k, v in shown.items())
@@ -722,11 +669,11 @@ class ReviewLoopMixin:
                 self._trace_note("loop_breaker", f"{p.name}: {same} rebuilds, no change")
                 self.messages.append({"role": "user", "content": STALL_NOTE.format(
                     n=same, file=p.name, values=f" ({vals})" if vals else "",
-                    checker=f"at {result_words(last)}" if last else "the same (no checker ran)")})
+                    checker=result_words(last) if last else "no checker ran")})
                 return
         except Exception as e:  # noqa: BLE001 - the breaker never breaks a turn
             swallowed(e, "agent.review_loop._watch_rebuilds")
 
     def _stalled_final(self, g: dict, final: str) -> str:
-        """The reply after the loop breaker stopped the build: no send-back, the checker's result stated as it is."""
+        """The reply after the loop breaker stopped the build: no send-back."""
         return self._review_closing(g, self._claims_gate(g, final))

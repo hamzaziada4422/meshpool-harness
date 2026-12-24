@@ -1991,7 +1991,7 @@ const STATUS_TOOL = [
   [/^(check_deck|deck_check)$/, "Checking the slides"], [/^(check_document)$/, "Checking the document"],
   [/^(make_deck)$/, "Drafting slides"], [/^(add_slides|revise_slides)$/, "Updating the slides"], [/^find_icon$/, "Choosing icons"],
   [/^(make_pdf)$/, "Making the PDF"], [/^(make_document|word_edit)$/, "Writing the document"],
-  [/^(use_skill|skill_view)$/, "Getting ready"], [/^(todo_write)$/, "Planning the work"], [/^(delegate_task)$/, "Handing off to sub-agents"]];
+  [/^mcp_find_tools$/, T("step.tool_find")], [/^(use_skill|skill_view)$/, "Getting ready"], [/^(todo_write)$/, "Planning the work"], [/^(delegate_task)$/, "Handing off to sub-agents"]];
 const STATUS_DECK = [[/research/i, "Researching"], [/what the facts mean/i, "Working out the story"], [/storyline|planning/i, "Planning the story"],
   [/writing (\d+) slides?/i, m => `Drafting ${m[1]} slide${m[1] === "1" ? "" : "s"}`], [/writing the deck/i, "Drafting slides"],
   [/drawing|laying|overlap|labels and lines/i, "Laying out the slides"], [/fitting the text/i, "Fitting the text"],
@@ -2249,6 +2249,7 @@ const TOOL_LABEL = {bash: "Ran", read_file: "Read", write_file: "Wrote", edit: "
 Object.assign(TOOL_RUN, {exec_command: "Running a command", shell: "Running a command", terminal: "Running a command", apply_patch: "Editing files", write: "Writing", read: "Reading", write_stdin: "Answering a command", view_image: "Looking at an image"});
 Object.assign(TOOL_LABEL, {exec_command: "Ran a command", shell: "Ran a command", terminal: "Ran a command", apply_patch: "Edited files", write: "Wrote", read: "Read", write_stdin: "Answered a command", view_image: "Looked at an image"});
 Object.assign(TOOL_BASE, {exec_command: "Run a command", shell: "Run a command", terminal: "Run a command", apply_patch: "Edit files"});
+for (const [t, k] of [[TOOL_RUN, "step.tool_find"], [TOOL_LABEL, "step.tool_found"], [TOOL_BASE, "step.tool_find"]]) t.mcp_find_tools = T(k);   // agent/toolset.py
 if (MP_LANG !== "en") for (const m of [TOOL_RUN, TOOL_BASE, TOOL_DONE, TOOL_LABEL]) for (const k in m) m[k] = WK(m[k]);
 // A tool no table above knows is not named by its internal name ("Using ui smoke"): a connector's tool is "a connector",
 // and the name stays in the step's tooltip.
@@ -2405,7 +2406,7 @@ function dropRepeatedFold(cur, finalText) {
   const a = wordsOf(first), b = wordsOf(finalText), same = sharedWords(a, b);
   const repeat = how === "more" ? saidIn(first, finalText) : a.size && b.size && (same / a.size >= 0.8 || same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5);
   if (repeat || how === "again" && (first.length < LONG_ANSWER || finalText.length * 2 >= first.length)) { dropReply(d); if (e) e.folded = true; }
-  else if (how === "again") { hideReply(d, false); foldUp(d, "keep"); }
+  else if (how === "again") { hideReply(d, false); cur.kept = foldUp(d, "keep"); }
   else if (how === "more" && e) e.kept = true;
 }
 /* A reply that is being checked stays on the screen until the next one begins (0.0.52). It went the moment a check was
@@ -2495,7 +2496,7 @@ function evUser(ev, cur, add) {
   const col = colEl();
   if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; return; }   // the app's own next step: never shown as the person's words, nor as a second "Thinking"
   if (!ev.steer) {
-    settleLive(cur); keepDraft(cur); dropStopLinks(col); cur.askT = ev.t || 0;
+    settleLive(cur); keepDraft(cur); dropStopLinks(col); cur.kept = null; cur.askT = ev.t || 0;
     for (const x of col.querySelectorAll(".after010 .chips010")) x.remove();      // next steps are for the last answer only
   }
   if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
@@ -2552,6 +2553,7 @@ function evReplyTrim(ev, cur) {
   settleLive(cur);
   const el = cur.draft ? cur.draft.el : cur.lastAi, txt = stripGoal(ev.text || ""); if (!txt || !inCol(el)) return;
   mdRender(el, txt); if (cur.draft) cur.draft.text = txt; else cur.lastText = txt;
+  if (ev.settled && inCol(cur.kept)) cur.kept.remove();      // the draft's own words are the answer again (filereply.settle)
   const e = lastAnswer(cur); if (e) e.text = txt;
 }
 function lastAnswer(cur, any) {                     // this turn's last answer in the log (any: words beside a step too)

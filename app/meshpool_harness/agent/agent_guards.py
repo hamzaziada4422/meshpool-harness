@@ -158,7 +158,7 @@ class GuardsMixin:
             done["_turn"] = self._turn_no
         if not ok or MA.read_like(name):
             return ""
-        key = name + ":" + json.dumps(args, sort_keys=True, default=str)[:600]
+        key = name + ":" + json.dumps(args, sort_keys=True, default=str)     # all of it: a correction may stand far down
         if key in done:
             return MA.REPEAT
         done[key] = True
@@ -1104,9 +1104,11 @@ class GuardsMixin:
             t0_ = g.get("t0", self.created)
             blind = [f for f in files if not (str(f).lower().endswith(".pptx") and self._engine_built(
                 Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f), t0_))]
+            from meshpool_harness.filereply import language
             from meshpool_harness import xl_keep as XK
             cp = getattr(self, "checkpoint", None)
-            res = CL.verify_turn(self.root, blind, msgs, out, before=(lambda p: XK.before_turn(cp, p)) if cp else None)
+            res = CL.verify_turn(self.root, blind, msgs, out, lang=language(self._user_texts()),
+                                 before=(lambda p: XK.before_turn(cp, p)) if cp else None)
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
                 from engines.forge import trace as TR
                 nf = [TR.not_finished(TR.read_report(f if os.path.isabs(str(f)) else os.path.join(self.root, str(f))))

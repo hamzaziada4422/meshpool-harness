@@ -1,7 +1,7 @@
 """Forge tools for Meshpool Work (Cowork): exposed through the meshpool-office MCP server.
 
-check_deck(path, slide_count?, data_files?, request?) -> P0-P19 report (+ P22 against the data) with repair messages (P0: opens in PowerPoint without repair)
-check_workbook(path)             -> X0-X13 report after a headless recalculation (X0: opens in Excel without repair)
+check_deck(path, slide_count?, data_files?, request?) -> what is wrong and on which slide (rules P0-P19, + P22 against the data)
+check_workbook(path)             -> what is wrong and where (rules X0-X13) after a headless recalculation
 check_document(path)             -> does a .docx/.pptx/.xlsx open in Office without a repair prompt
 measure_office_file(path)        -> anatomy of a .pptx, .xlsx or .pdf (how it is built), with evidence IDs
 slide_layouts(message)           -> which archetypes prove a slide's message, with the reference decks' numbers
@@ -91,21 +91,24 @@ def check_deck(path: str, slide_count: int | None = None, render: bool = True, d
     res["failures"] += p22
     if p22:
         res["rules"]["P22"] = "fail"
-    return report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_deck"), False
+    return report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_deck") + _for_you(), False
+
+
+def _for_you() -> str:
+    from .findings import FOR_YOU
+    return "\n" + FOR_YOU
 
 
 def _scope_note(res: dict) -> str:
     """Tell the agent which failures a rebuild can fix. Without it, renderer-scope failures (layout, type sizes,
-    typefaces) sent agents into rebuild loops they could never win. A failure is never called something to leave
-    out: the ones that remain are named in the answer."""
+    typefaces) sent agents into rebuild loops they could never win."""
     fs = [f for f in res.get("failures", []) if f.get("status") == "fail"]
     if not fs:
         return ""
     if any(f.get("fix_scope") != "content" for f in fs):
-        return ("\nFailures marked /renderer or /template come from the engine's own layout; a rebuild with a new "
-                "request does not fix them. Do not rebuild for them; tell the user which of them remain. "
-                "Rebuild at most twice for /content failures, then deliver the best version and list what remains.")
-    return "\nRebuild at most twice for these, then deliver the best version and list what remains."
+        return ("\nDo not rebuild for what comes from the layout. Rebuild at most twice for the rest, then deliver the best "
+                "version.")
+    return "\nRebuild at most twice for these, then deliver the best version."
 
 
 def _unchecked_note(res: dict, tool: str) -> str:
@@ -114,9 +117,9 @@ def _unchecked_note(res: dict, tool: str) -> str:
     ignore it (0.0.23: LibreOffice failed on a Mac, and the answers told the user to ignore that it failed)."""
     if not any(f.get("status") == "not_run" and f.get("unchecked") for f in res.get("failures", [])):
         return ""
-    return (f"\nThe checks marked 'not checked' did not run, so they did not pass. Run {tool} once more. If they "
-            "still do not run, your answer must say plainly which check did not run and why, in one sentence. Do "
-            "not say the file was fully checked, and do not tell the user to ignore it.")
+    return (f"\nWhat could not be looked at is not known to be right. Run {tool} once more. If it still cannot be looked "
+            "at, say so in your answer in one plain sentence, as the person would (\"I could not recalculate the figures, so "
+            "look at the totals before you use it\"). Do not tell the user to ignore it.")
 
 
 _CHECKS: dict[str, list[float]] = {}
@@ -138,8 +141,8 @@ def rounds_note(p, tool: str = "") -> str:
     recalc_and_read 31 times and excel_audit again and again on one workbook). MH_CHECK_ROUNDS=0 turns it off."""
     n = _count_check(Path(p), tool)
     if n >= 3 and os.environ.get("MH_CHECK_ROUNDS", "1") != "0":
-        return (f"\nThis is check {n} of this file. Stop checking now: deliver the file and list in the reply what is "
-                "still open. Do not change figures or add lines to raise the score.")
+        return ("\nYou have looked at this file often enough. Stop now and deliver it. Do not change figures or add lines "
+                "to shorten this list.")
     return ""
 
 
@@ -153,12 +156,12 @@ def check_workbook(path: str) -> tuple[str, bool]:
     errs = any(f.get("status") == "fail" and f.get("severity") == "error" and f.get("fix_scope", "content") == "content"
                for f in res.get("failures", []))
     # Deere in the app (Dec 2026): the model called the remaining errors "style preferences" and delivered
-    must = ("\nEvery /content/error above is a defect a reviewer sends back, not a style preference: fix each, then "
-            "check again before you deliver." if errs else "")
+    must = ("\nEverything under \"Put right\" is a defect, not a style preference: fix each, then look again before you "
+            "deliver." if errs else "")
     # 0.0.36 DCF: check_workbook four times and three rebuilds of a tab, solving for a score (14 minutes)
     must = rounds_note(p) or must
     return (report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
-            + _dcf_note(str(p)) + _assumption_note(str(p)) + _source_note(str(p))), False
+            + _dcf_note(str(p)) + _assumption_note(str(p)) + _source_note(str(p)) + _for_you()), False
 
 
 def _source_note(path: str) -> str:
@@ -180,8 +183,8 @@ def _source_note(path: str) -> str:
         return ""
     if not gaps:
         return ""
-    return ("\nSources: for a workbook you built in this turn, meshpool's end-of-turn check needs a Source for every "
-            f"typed input, and {len(gaps)} have none: " + "; ".join(gaps[:5]) + ". Put a column headed Source beside "
+    return ("\nSources: in a workbook you built in this turn every typed input needs a Source, "
+            f"and {len(gaps)} have none: " + "; ".join(gaps[:5]) + ". Put a column headed Source beside "
             "the inputs (where each figure comes from, or 'assumption' and why), with a note on every typed row.")
 
 
@@ -196,7 +199,7 @@ def _assumption_note(path: str) -> str:
         return ""
     if not bad:
         return ""
-    return ("\nFAIL (content/error) assumptions changed after the build with no basis:\n"
+    return ("\nPut right too: assumptions changed after the build with no basis:\n"
             + "\n".join(f"- {b['message']}" for b in bad))
 
 
@@ -221,11 +224,11 @@ def check_document(path: str) -> tuple[str, bool]:
         return f"File not found: {path}", True
     r = check(str(p))
     if r["ok"]:                                    # one plain sentence; nothing about repair, nothing about schemas
-        return f"{p.name}: checked that the file opens and reads correctly. No problems found.", False
+        return f"{p.name} opens and reads correctly. Nothing to put right, and nothing the reply has to say about it.", False
     n = len(r["problems"])
-    lines = [f"{p.name}: found {n} problem{'' if n == 1 else 's'} that could stop the file opening cleanly:"]
+    lines = [f"{n} thing{'' if n == 1 else 's'} to put right.", f"{p.name} may not open cleanly:"]
     lines += [f"- {_problem_words(x)}" for x in r["problems"][:20]]
-    return "\n".join(lines), False
+    return "\n".join(lines) + _for_you(), False
 
 
 _PROBLEM_WORDS = {
@@ -281,10 +284,12 @@ def qa_summary(files: list[str], data_files=None, request: str | None = None) ->
     lines = []
     for f in files:
         try:
+            extra: list = []
             if f.endswith(".pptx"):
                 from .validate_pptx import validate
                 r = validate(f, render=False)
-                if _p22(f, data_files, request):
+                extra = _p22(f, data_files, request)
+                if extra:
                     r["rules"]["P22"] = "fail"
             elif f.endswith(".xlsx"):
                 from .validate_xlsx import validate
@@ -293,7 +298,7 @@ def qa_summary(files: list[str], data_files=None, request: str | None = None) ->
                 from .ooxml_check import check
                 d = check(f)
                 lines.append(f"- {Path(f).name}: " + ("opens and reads correctly" if d["ok"] else
-                             f"{len(d['problems'])} problem(s) that could stop it opening cleanly (run check_document)"))
+                             "may not open cleanly (check_document says where)"))
                 continue
             else:
                 continue
@@ -305,10 +310,14 @@ def qa_summary(files: list[str], data_files=None, request: str | None = None) ->
                 if why:
                     unverified = (f"; values not recalculated ({why}), so formula results (errors, checks that do "
                                   "not tie) are unverified. Open the file in Excel to check")
-            lines.append(f"- {Path(f).name}: forge rules failing: {', '.join(bad) or 'none'} "
-                         f"(run check_deck/check_workbook for the repair list){unverified}")
+            from .findings import plain
+            what = list(dict.fromkeys(plain(x["message"], x["rule"])[:160].rstrip(". ") for x in r["failures"]
+                                      if x.get("status") == "fail" and x.get("severity", "error") == "error" and x["rule"] in bad))
+            what += [x["message"][:160].rstrip(". ") for x in extra]
+            lines.append(f"- {Path(f).name}: " + ("still to put right: " + "; ".join(what[:4])
+                         + (f"; and {len(what) - 4} more" if len(what) > 4 else "") if what else "nothing to put right") + unverified)
         except Exception as e:  # QA must never break a finished job
-            lines.append(f"- {Path(f).name}: forge QA could not run ({type(e).__name__})")
+            lines.append(f"- {Path(f).name}: could not be looked at ({type(e).__name__})")
     return "\n".join(lines)
 
 

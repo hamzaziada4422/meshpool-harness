@@ -210,9 +210,9 @@ def test_check_deck_reports_p22_with_the_data_files(tmp_path):
     from engines.forge import tools as FT
     p = deck(tmp_path / "audit.pptx", [(["Q4"], {"Q4 revenue": [5445]})])
     text, err = FT.check_deck(p, render=False, data_files=[str(FIX / "quarterly.csv")], request=REQ)
-    assert not err and "P22" in text and "missing series North, South, East, West" in text
+    assert not err and "missing series North, South, East, West" in text
     plain, _ = FT.check_deck(p, render=False)
-    assert "P22" not in plain                                                   # backward compatible
+    assert "missing series" not in plain                                                   # backward compatible
     assert "data_files" in FT.TOOLS["check_deck"][2]
 
 

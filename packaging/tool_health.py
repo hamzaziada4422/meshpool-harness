@@ -152,7 +152,7 @@ class Health:
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         dead = f"http://127.0.0.1:{free_port()}"       # nothing listens: an accidental internet call fails at once
         os.environ.update(
-            MESHPOOL_HOME=str(self.home), MESHPOOL_PROJECT=str(self.proj), MH_CLARITY="0", PYTHONUTF8="1",
+            MESHPOOL_HOME=str(self.home), MESHPOOL_PROJECT=str(self.proj), PYTHONUTF8="1",
             MESHPOOL_API_KEY="test-key-1234", MESHPOOL_BASE_URL=f"http://127.0.0.1:{mport}/v1",
             MH_ALLOW_PRIVATE_FETCH="1", SEARXNG_URL=self.web, MH_RESEARCH_S="20", HF_HUB_OFFLINE="1",
             HTTP_PROXY=dead, HTTPS_PROXY=dead, http_proxy=dead, https_proxy=dead, ALL_PROXY=dead,

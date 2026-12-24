@@ -942,22 +942,22 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             "stats": stats, "evidence": {k: evidence_id(file_sha, k) for k in stats}}
 
 
-# What each rule checks, in the words the digest line uses ("X2 fail: a number typed inside a formula: ...")
-RULE_TITLES = {"X0": "the file opens in Excel without a repair prompt",
+# What is wrong when a rule does not pass, in the words the digest line uses ("X2 fail: a number typed inside a formula: ...")
+RULE_TITLES = {"X0": "the file does not open cleanly in Excel",
                "X1": "a number typed on a calculation sheet instead of a formula",
                "X2": "a number typed inside a formula",
-               "X3": "the balance sheet balances, with no plug line",
-               "X4": "historical figures are sourced and tie-outs are zero",
-               "X5": "no error values, broken formulas or undefined names",
-               "X6": "no circular references",
-               "X7": "key outputs match an independent recompute",
-               "X8": "one formula pattern across each row's periods",
-               "X9": "outputs and charts are formulas, not pasted values",
-               "X10": "formatting: inputs styled, units, frozen panes",
-               "X11": "before/after report of changed cells",
-               "X12": "a checks sheet whose checks pass, with a master flag",
-               "X13": "no links to other workbooks, no macros",
-               "X14": "costs carry the sign that reduces the total"}
+               "X3": "the balance sheet does not balance, or has a plug line",
+               "X4": "historical figures with no source, or a tie-out that is not zero",
+               "X5": "error values, broken formulas or undefined names",
+               "X6": "circular references",
+               "X7": "key outputs that differ from an independent recompute",
+               "X8": "more than one formula pattern across a row's periods",
+               "X9": "outputs or charts with pasted values instead of formulas",
+               "X10": "formatting: inputs not styled, units or frozen panes missing",
+               "X11": "cells changed from the version before",
+               "X12": "the integrity rows of the workbook and their master flag",
+               "X13": "links to other workbooks, or macros",
+               "X14": "costs with a sign that adds to the total"}
 
 
 def _where(f: dict) -> list[tuple[str, str]]:
@@ -1037,18 +1037,10 @@ def ranked(fails: list) -> list:
 
 
 def report_text(res: dict, limit: int = 40) -> str:
-    """The failures, then each check that was meant to run and could not ("Not checked: ..."), so a recalculation
-    that failed is never only "X5=not_run" in the head line."""
-    fs = ranked([f for f in res["failures"] if f["status"] == "fail"])
-    digest = res.get("digest") or []
-    lines = (["Checks that did not pass, with every cell each failed on:"] + [f"  {d}" for d in digest]
-             + ["Details, in the order to fix them:"] if digest else [])
-    lines += [f"[{f['rule']}/{f['fix_scope']}/{f['severity']}] {f['message']}" for f in fs[:limit]]
-    if len(fs) > limit:
-        lines.append(f"... and {len(fs) - limit} more: fix those above and check again to see them.")
-    lines += [f"[{f['rule']}/not checked] {f['message']}" for f in res["failures"]
-              if f.get("status") == "not_run" and f.get("unchecked")]
-    return " ".join(f"{k}={v}" for k, v in res["rules"].items()) + "\n" + "\n".join(lines)
+    """What is wrong and where, in plain words (engines/forge/findings.py), then what could not be looked at, so a
+    recalculation that failed is never left out."""
+    from .findings import report
+    return report(res, ranked([f for f in res["failures"] if f["status"] == "fail"]), limit)
 
 
 if __name__ == "__main__":

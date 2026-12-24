@@ -95,7 +95,7 @@ def test_a_reply_in_another_language_is_sent_back_once(env, monkeypatch):
     got = _nudges(a)
     assert len(got) == 1 and "in English" in got[0], got
     assert final == EN and len(m.bodies) == 2
-    assert "Reply, first line included, in the user's language." in json.dumps(m.bodies[0]["messages"][0])   # Work chats
+    assert "in the language the person writes in from the first line" in json.dumps(m.bodies[0]["messages"][0])   # Work chats
 
 
 def test_only_the_users_own_words_count(env, monkeypatch):

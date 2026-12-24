@@ -1892,18 +1892,11 @@ def _chart_refs(n: int, c: dict, failures: list):
 
 
 def report_text(res: dict, limit: int = 40) -> str:
-    """Compact text for a repair prompt: only error/warn failures, content-scope first; then each check that was meant
-    to run and could not ("Not checked: ..."), so a skipped render is never only "P1=not_run" in the head line."""
+    """What is wrong and on which slide, in plain words (engines/forge/findings.py): what the author can fix first, then
+    what could not be looked at, so a skipped render is never left out."""
+    from .findings import report
     fs = [f for f in res["failures"] if f["status"] == "fail"]
-    fs.sort(key=lambda f: (f["fix_scope"] != "content", f.get("slide") or 0))
-    lines = [f"[{f['rule']}/{f['fix_scope']}] {f['message']}" for f in fs[:limit]]
-    seen = set()
-    for f in res["failures"]:
-        if f.get("status") == "not_run" and f.get("unchecked") and f["message"] not in seen:
-            seen.add(f["message"])
-            lines.append(f"[{f['rule']}/not checked] {f['message']}")
-    head = " ".join(f"{k}={v}" for k, v in res["rules"].items())
-    return head + "\n" + "\n".join(lines)
+    return report(res, sorted(fs, key=lambda f: (f["fix_scope"] != "content", f.get("slide") or 0)), limit)
 
 
 def _load(p):

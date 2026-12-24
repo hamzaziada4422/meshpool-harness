@@ -22,8 +22,8 @@ def node(js: str):
 
 
 def test_a_file_named_twice_in_a_row_is_named_once():
-    src = (UI / "app.js").read_text(encoding="utf-8")
-    rx = re.search(r'p = p\.replace\((/\(`\|.*?/g), "\$3"\);', src)
+    src = (UI / "markdown.js").read_text(encoding="utf-8")
+    rx = re.search(r"const MD_TWICE_RX = (/.*/g);", src)
     assert rx
     said = {"File: `Board update.pptx`.`/home/me/chats/1/Board update.pptx`": "File: `/home/me/chats/1/Board update.pptx`",
             "The file is **Notice.docx**, saved at `/home/me/Notice.docx`.": "The file is `/home/me/Notice.docx`.",
@@ -182,6 +182,8 @@ def test_the_note_under_an_answer_does_not_speak_of_checks():
     from meshpool_harness import office_finish as OF
     rep = {"files": [{"file": "Memo.docx", "tool": "check_document", "fails": [{"rule": "W5", "message": "No source beside 65,000", "scope": "content"}, {"rule": "W9", "message": "x", "scope": "content"}],
                       "unchecked": [], "error": ""}]}
+    assert OF.answer_note(rep) == ""                               # small points are under the answer's footer, not in it
+    rep["files"][0]["fails"].append({"rule": "md:review", "message": "Moving day: x", "issue": "The date differs from the one in the title", "scope": "content"})
     note = OF.answer_note(rep)
     assert "to look at in Memo.docx" in note and "check" not in note.lower()
 

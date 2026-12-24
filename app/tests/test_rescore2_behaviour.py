@@ -332,8 +332,8 @@ def test_a_pdf_the_user_has_is_not_a_pdf_to_make_and_the_note_has_no_secrecy_lin
             "them and when do I have to pay by?")
     assert CAP.needs(maya) == []
     assert CAP.needs("turn this into a PDF") == ["pdf"] and CAP.needs("make a PDF of the price list") == ["pdf"]
-    for direct in (False, True):
-        note = CAP.note(["pdf"], direct=direct)          # round 3: a neutral note, no "do not mention" (Priya)
+    from meshpool_harness import chat_text as CHAT
+    for note in (CAP.note(["pdf"]), CHAT.file_note(["pdf"])):          # round 3: a neutral note, no "do not mention" (Priya)
         assert "ignore this note." in note and "mention" not in note.lower(), note
 
 
@@ -371,18 +371,6 @@ def test_a_workbook_whose_values_meshpool_stores_after_the_turn_says_so_in_the_t
     monkeypatch.setattr(office_runtime, "unavailable_reason", lambda: "LibreOffice is not installed")
     out, failed = O.TOOLS["check_document"][0]("room-summary.xlsx")
     assert not failed and "stores the values" not in out and "were not calculated or checked" in out, out
-
-
-def test_the_clarity_pass_is_not_news_for_the_user(office, monkeypatch):
-    O, proj = office
-    monkeypatch.setenv("MH_CLARITY", "1")
-    import engines.forge.clarity as CL
-    monkeypatch.setattr(CL, "review_markdown", lambda md, client, **k: (md, {"model": "small-model", "changed": 5,
-                                                                             "checked": 7}))
-    out, failed = O.make_document("Hello.\n\nThe visit is on 12 December.", filename="client-update.docx")
-    assert not failed and (proj / "client-update.docx").exists(), out
-    assert "Clarity check" not in out and "small-model" not in out and "lines made clearer" not in out, out
-    assert "mention" not in out.lower() and "tidied" not in out, out     # round 3: typos only, said plainly
 
 
 # ============================================================ 6: an engine that stopped, and steps that were redone
@@ -487,13 +475,12 @@ def test_failed_steps_a_later_step_redid_are_marked_retried(chat):
 
 
 # ============================================================ 8: review and engine talk in the reply (Lina)
-def test_the_look_step_tells_the_model_the_check_is_shown_under_its_answer():
+def test_the_look_step_asks_for_the_whole_answer_again_without_the_look():
     from meshpool_harness.agent import look as L
     msg = L.message("doc", {"label": "chart.png", "files": ["chart.png"]}, {"findings": []}, "make a chart", True)
     body = msg["content"] if isinstance(msg["content"], str) else msg["content"][0]["text"]
-    assert "meshpool shows the result of this check to the user under your answer" in body, body
-    assert "do not mention" not in body.lower(), body
-    assert "say what you changed in plain words" in body and "List what is wrong" not in body
+    assert "write your whole answer again, as the first one the user reads and in their language" in body, body
+    assert "leave out the review, the pictures, the measurements and what you repaired" in body and "List what is wrong" not in body
 
 
 FAKE_ENGINE_NAMED = textwrap.dedent("""

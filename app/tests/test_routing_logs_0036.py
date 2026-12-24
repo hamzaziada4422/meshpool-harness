@@ -70,13 +70,13 @@ def test_the_work_rules_allow_research_pack_for_comps_too():
 
 
 def test_a_chat_with_only_the_command_tool_is_not_told_to_stop_for_missing_tools():
-    """Its tools are exec_command (and write_stdin): make_deck and read_document are never there, on purpose."""
+    """Its tools are exec_command (and write_stdin): make_deck and read_document are never there, on purpose. Since the
+    Chat tab has instructions of its own (chat_text.py) such a chat gets those and never the working rules."""
+    from meshpool_harness import chat_text as CHAT
     stop = "is missing, say so in one line and stop"
-    assert stop in CAP.work_rules() and CAP.work_rules() == CAP.WORK_RULES
-    lean = CAP.work_rules(own_tools=False)
-    assert stop not in lean
-    assert "Use the tools you have been given. Do not look for a command-line way" in lean     # the rest is as it was
-    assert len(CAP.WORK_RULES) - len(lean) == len(CAP._MISSING)
+    assert stop in CAP.work_rules(chat=False) == CAP.WORK_RULES and stop not in CAP.work_rules(chat=True)
+    assert "and stop" not in (Path(CAP.__file__).parents[1] / "defaults/chat/instructions.md").read_text(encoding="utf-8")
+    assert stop not in "".join(CHAT.file_note([c]) for c in (*CAP.CAPS, "edit"))
 
 
 # ---------------------------------------------------------------- DCF intent

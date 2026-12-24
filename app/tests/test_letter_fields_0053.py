@@ -9,8 +9,8 @@ import pytest
 
 from engines.review import doc_kinds as K
 from engines.review import doc_md as D
-from engines.review import maker_md as M
 from meshpool_harness import office_finish as OF
+from meshpool_harness import one_review as ONE
 
 ASK = "Write a letter to our landlord to say we are leaving 18 Farringdon Lane when the lease ends on 31 March 2027"
 TEXT = ["24 December 2026", "[Landlord's name]", "[Landlord's address]", "Dear [Landlord's name],",
@@ -45,36 +45,42 @@ def test_a_memo_with_a_name_field_is_still_sent_back(tmp_path):
     assert any(f["rule"] == "W3" for f in r["fails"])
 
 
-class Client:
+class Reads:
+    """The one reader (one_review.py), with what it was sent."""
     def __init__(self):
         self.seen = []
 
+    def chat(self, messages=(), **k):
+        self.seen.append([m["content"] for m in messages])
+        return {"choices": [{"message": {"content": '{"persona": "x", "can_do_the_job": true, "pass": true, "problems": []}'}}]}
 
-def test_the_second_reader_sees_the_request_and_judges_a_letter_as_a_letter(tmp_path, monkeypatch):
-    seen = []
-    monkeypatch.setenv("MH_MD_SUPERVISE", "1")
-    monkeypatch.setattr(M, "_call", lambda c, m, system, user, *a, **k: seen.append((system, user)) or {"accept": True, "objections": []})
-    M.review(object(), "m", doc(tmp_path, TEXT), request=ASK)
-    system, user = seen[0]
-    assert "investment-bank" not in system and "field in square brackets is right" in system and ASK in user
-    M.review(object(), "m", doc(tmp_path, TEXT), request="write a report on the European battery market")
-    assert "investment-bank" in seen[1][0]
+
+def _read(path, ask):
+    c, r = Reads(), ONE.decide(ask, path)
+    assert r.needed
+    ONE.read_file(c, "m", path, ask, r)
+    return c.seen[0]
+
+
+def test_the_second_reader_sees_the_request_and_judges_a_letter_as_a_letter(tmp_path):
+    system, user = _read(doc(tmp_path, TEXT), ASK)
+    assert "investment" not in system and "field in square brackets is right" in system and ASK in user
+    system, _ = _read(doc(tmp_path, TEXT), "write a report for our board on the European battery market")
+    assert "field in square brackets is right" not in system
 
 
 def test_the_end_of_turn_check_passes_the_request_on(tmp_path, monkeypatch):
     from engines.sheets import scanned
     from meshpool_harness.core import models
-    got = {}
-    monkeypatch.setenv("MH_MD_SUPERVISE", "1")
+    c = Reads()
     monkeypatch.delenv("MH_NO_INTERNET", raising=False)
-    monkeypatch.setattr(scanned, "_review_client", lambda: object())
+    monkeypatch.setattr(scanned, "_review_client", lambda: c)
     monkeypatch.setattr(models, "reviewer_models", lambda *a, **k: ["m"])
-    monkeypatch.setattr(M, "review", lambda c, m, path, request="", **k: got.update(request=request) or {"objections": []})
     doc(tmp_path, TEXT)
     g = OF.Gate(tmp_path, 0, request=ASK + "\n\n\u200b[meshpool] a note of ours")
     g.report = {"files": [{"file": "Notice.docx", "tool": "check_document", "fails": [], "error": "", "unchecked": []}]}
-    g._md()
-    assert got["request"] == ASK
+    g._read()
+    assert len(c.seen) == 1 and ASK in c.seen[0][1] and "a note of ours" not in c.seen[0][1]
 
 
 def test_a_readers_remark_is_not_told_as_a_failed_check():
@@ -89,12 +95,9 @@ def test_the_brief_asks_for_fields_not_dots():
     assert "square brackets" in b and "line of dots" in b
 
 
-def test_a_memo_is_read_for_what_was_asked_not_for_a_contingency_plan(tmp_path, monkeypatch):
-    seen = []
-    monkeypatch.setenv("MH_MD_SUPERVISE", "1")
-    monkeypatch.setattr(M, "_call", lambda c, m, system, user, *a, **k: seen.append(system) or {"accept": True, "objections": []})
-    M.review(object(), "m", doc(tmp_path, TEXT), request="Write a one page memo about moving the office from Farringdon to Aldgate on 19 March 2027")
-    assert "investment-bank" not in seen[0] and "one page) comes first" in seen[0]
+def test_a_memo_is_read_for_what_was_asked_not_for_a_contingency_plan(tmp_path):
+    system, _ = _read(doc(tmp_path, TEXT), "Write a one page memo about moving the office from Farringdon to Aldgate on 19 March 2027")
+    assert "investment" not in system and "one page) comes first" in system and "claims nothing they did not say" in system
 
 
 @pytest.mark.parametrize("ask, pages, said", [

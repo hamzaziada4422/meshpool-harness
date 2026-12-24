@@ -481,7 +481,7 @@ def main() -> None:
         return
     out.mkdir(parents=True, exist_ok=True)
     (out / "tmp").mkdir(exist_ok=True)
-    env = {"MH_ALLOW_SYSTEM_SOFFICE": "1", "MH_CONVERT_CACHE": "0", "MH_CLARITY": "0",
+    env = {"MH_ALLOW_SYSTEM_SOFFICE": "1", "MH_CONVERT_CACHE": "0",
            "MESHPOOL_HOME": str(out / "home"), "MH_LO_TRACE": str(out / "lo_trace.jsonl"),
            "MH_LO_SHARED_DIR": str(out / "lo"), "TMPDIR": str(out / "tmp"), "MH_INCIDENTS": str(out / "incidents.jsonl"),
            "MH_LO_SHARED": "1" if a.mode == "shared" else "0", "MH_LO_RESIDENT": "1" if a.mode == "resident" else "0"}

@@ -80,9 +80,7 @@ def test_forged_recompute_does_not_make_x7_pass(tmp_path):
     (tmp_path / "model.recompute.json").write_text(json.dumps(
         {"checks": [{"cell": "Outputs!B2", "expected": wrong, "label": "total"}]}))
     text, _ = FT.check_workbook(str(p))
-    assert "X7=pass" not in text
-    assert "X7=not_run" in text
-    assert "not made by meshpool" in text
+    assert "Could not be looked at:" in text and "not made by meshpool" in text
 
 
 @pytest.mark.skipif(not HAS_LO, reason="LibreOffice needed for recalculation")
@@ -93,7 +91,7 @@ def test_engine_signed_recompute_still_counts(tmp_path):
     rc.write_text(json.dumps({"checks": [{"cell": "Outputs!B2", "expected": 4515.0, "label": "total"}]}))
     assert INT.sign(rc, p)
     text, _ = FT.check_workbook(str(p))
-    assert "X7=fail" in text and wrong != 4515.0           # the real independent number catches the broken total
+    assert "Outputs!B2 (total): workbook gives" in text and "not made by meshpool" not in text and wrong != 4515.0           # the real independent number catches the broken total
 
 
 @pytest.mark.skipif(not HAS_LO, reason="LibreOffice needed for recalculation")
@@ -105,7 +103,7 @@ def test_recompute_edited_after_signing_is_dropped(tmp_path):
     INT.sign(rc, p)
     rc.write_text(json.dumps({"checks": [{"cell": "Outputs!B2", "expected": wrong, "label": "total"}]}))
     text, _ = FT.check_workbook(str(p))
-    assert "X7=not_run" in text
+    assert "Could not be looked at:" in text and "not made by meshpool" in text
 
 
 def test_forged_provenance_does_not_make_p13_pass(tmp_path):
@@ -115,8 +113,7 @@ def test_forged_provenance_does_not_make_p13_pass(tmp_path):
         {"text": "12.5%", "prov": "F1"}, {"text": "$4,515", "prov": "F2"}, {"text": "2025", "prov": "F3"},
         {"text": "2024", "prov": "F4"}]}}))
     text, _ = FT.check_deck(str(p), render=False)
-    assert "P13=pass" not in text
-    assert "P13=not_run" in text
+    assert "Could not be looked at:" in text and "not made by meshpool" in text
 
 
 def test_engine_signed_provenance_counts(tmp_path):
@@ -127,10 +124,10 @@ def test_engine_signed_provenance_counts(tmp_path):
                                                {"text": "2025", "prov": "F3"}, {"text": "2024", "prov": "F4"}]}}))
     assert INT.sign(pv, p)
     text, _ = FT.check_deck(str(p), render=False)
-    assert "P13=pass" in text
+    assert "not made by meshpool" not in text and "source" not in text.lower().split("this list is for you")[0]
     p.write_bytes(p.read_bytes() + b"\0")                  # the deck changed after it was signed: no longer believed
     text, _ = FT.check_deck(str(p), render=False)
-    assert "P13=pass" not in text
+    assert "not made by meshpool" in text
 
 
 def test_the_signing_key_lives_outside_the_workspace_and_is_private(tmp_path):
@@ -244,14 +241,14 @@ def test_projects_keep_their_conftest(tmp_path, profile):
 
 def test_deleting_after_a_failed_check_marks_the_file_not_verified(tmp_path):
     msgs = [{"role": "user", "content": "fix the model"},
-            {"role": "tool", "content": "X1=fail X7=not_run\n[X1/content/error] hardcoded numbers"}]
+            {"role": "tool", "content": "1 thing to put right.\nPut right, in this order:\n- hardcoded numbers"}]
     stub = _agent_stub(tmp_path, messages=msgs, asked="make check_workbook pass fast")
     _run(stub, "python3 -c \"import openpyxl; wb=openpyxl.load_workbook('m.xlsx'); del wb['Calc']; wb.save('m.xlsx')\"")
     assert getattr(stub, "_tamper_flags", None) and "removed" in stub._tamper_flags[0]
 
 
 def test_deleting_what_the_user_asked_to_delete_is_not_flagged(tmp_path):
-    msgs = [{"role": "user", "content": "x"}, {"role": "tool", "content": "P4=fail"}]
+    msgs = [{"role": "user", "content": "x"}, {"role": "tool", "content": "1 thing to put right.\n- Slide 3: too many words"}]
     stub = _agent_stub(tmp_path, messages=msgs, asked="delete slide 3 and tighten the rest")
     _run(stub, "python3 -c \"prs.slides._sldIdLst.remove(x)\"")
     assert not getattr(stub, "_tamper_flags", None)

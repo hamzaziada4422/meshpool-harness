@@ -53,14 +53,14 @@ def test_a_step_that_tidies_its_own_files_does_not_read_as_a_loss():
 
 def test_the_second_reader_sees_a_document_in_its_own_order(tmp_path):
     from docx import Document
-    from engines.review import maker_md
+    from meshpool_harness import one_review as ONE
     d = Document()
     d.add_heading("When we move", 2)
     t = d.add_table(1, 2)
     t.cell(0, 0).text, t.cell(0, 1).text = "Thursday 18 March", "Pack your desk"
     d.add_heading("Open questions", 2)
     d.save(tmp_path / "m.docx")
-    s = maker_md.material(str(tmp_path / "m.docx"))
+    s = ONE.text_of(tmp_path / "m.docx")
     assert s.index("When we move") < s.index("Thursday 18 March") < s.index("Open questions")
 
 

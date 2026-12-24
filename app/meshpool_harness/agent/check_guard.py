@@ -259,7 +259,7 @@ _REMOVES = re.compile(r"(?:delete_slide|remove_slide|drop_slide|sldIdLst\.remove
 _USER_REMOVES = re.compile(r"\b(?:delet|remov|drop|cut|take\s+(?:it\s+|them\s+)?out|get\s+rid|trim|short|fewer|less\b|merge|"
                            r"combin|clean|keep\s+only|only\s+keep|without\b|no\s+more\s+than|condens|reduc|eliminat|erase|strip)|"
                            r"حذف|احذ|إحذ|شيل|شِيل|زيل|زال|إزال|ازال|امسح|إمسح|مسح|اختصر|اختصار|قلل|قلّل|ادمج|دمج|بدون|فقط|بس\b", re.I)
-_CHECK_FAILED = re.compile(r"\b[PX]\d{1,2}=fail\b")
+_CHECK_FAILED = re.compile(r"(?m)^\d+ things? to put right\.|\b\d+ from the layout\.")          # findings.report
 
 
 def _texts(name: str, args: dict) -> list[str]:

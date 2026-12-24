@@ -1,9 +1,8 @@
-"""The MD supervises the maker (engines/review/maker_md.py): brief, build, gate, review, fix, until it passes, offline."""
+"""The MD's build brief for a banking workbook (engines/review/maker_md.py), offline. Who reads the finished file is in
+test_one_review.py."""
 import json
 
 import pytest
-from openpyxl import Workbook
-from openpyxl.styles import Font
 
 from engines.review import maker_md as M
 from meshpool_harness.core.client import MockClient
@@ -13,62 +12,14 @@ def reply(d):
     return {"role": "assistant", "content": json.dumps(d)}
 
 
-def workbook(path, sourced):
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Budget"
-    ws.append(["Item", "Amount", "Source"])
-    ws.append(["Rent", 1200, "Lease, Jan 2026" if sourced else None])
-    ws["B2"].font = Font(color="0000FF")
-    ws.append(["Total", "=SUM(B2:B2)", None])
-    wb.save(str(path))
-    return str(path)
-
-
 @pytest.fixture(autouse=True)
 def _env(monkeypatch, tmp_path):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("MH_OFFICE_GATE_RENDER", "0")
 
 
-def test_a_budget_goes_brief_build_gate_review_fix_and_passes(tmp_path):
-    client = MockClient([
-        reply({"brief": "1. Tabs: Summary, Assumptions, Detail, Checks. 2. Every rate has a Source and a date.",
-               "assumptions": ["monthly"], "ask_user": ["Which currency?"]}),
-        reply({"accept": False, "objections": [{"where": "Budget!B2", "issue": "Rent has no source", "fix": "Cite the lease", "blocking": True}]}),
-        reply({"accept": True, "objections": []}),
-    ])
-    prompts = []
-
-    def maker(prompt):
-        prompts.append(prompt)
-        return workbook(tmp_path / "budget.xlsx", sourced=len(prompts) > 1)
-
-    out = M.run("make a monthly budget for a small office", maker, client, "m", "excel", project=tmp_path, rounds=3)
-    assert out["accepted"] and out["rounds"] == 2 and out["kind"] == "budget"
-    assert "MD BUILD BRIEF" in prompts[0] and "Which currency?" in prompts[0]      # the maker builds to the MD's brief
-    assert prompts[1].startswith("The MD sent this back") and "Rent has no source" in prompts[1]
-    assert "source_missing" in prompts[1]                                           # the deterministic gate spoke too
-    assert [h["node"] for h in out["history"]] == ["brief", "build", "gate", "review", "build", "gate", "review"]
-    first = client.requests[0]["messages"]
-    assert "budget" in first[1]["content"].lower() and "Assumptions" in first[1]["content"]   # framework reached the MD
-
-
-def test_the_round_limit_stops_the_loop_and_reports_what_is_open(tmp_path):
-    bad = reply({"accept": False, "objections": [{"where": "x", "issue": "still wrong", "fix": "fix", "blocking": True}]})
-    client = MockClient([reply({"brief": "b", "assumptions": [], "ask_user": []}), bad, bad])
-    out = M.run("budget", lambda p: workbook(tmp_path / "b.xlsx", True), client, "m", "excel", project=tmp_path, rounds=2)
-    assert not out["accepted"] and out["rounds"] == 2 and out["open"][0]["issue"] == "still wrong"
-
-
-def test_no_model_means_the_gates_alone(tmp_path):
-    out = M.run("budget", lambda p: workbook(tmp_path / "c.xlsx", True), None, "", "excel", project=tmp_path)
-    assert out["accepted"] and out["rounds"] == 1 and out["history"][0]["status"] == "not_run"
-
-
-def test_switch_off(monkeypatch):
-    monkeypatch.setenv("MH_MD_SUPERVISE", "0")
-    assert M.plan(object(), "m", "a memo")["status"] == "not_run"
+def test_no_model_means_no_brief():
+    assert M.plan(None, "", "a DCF of Acme")["status"] == "not_run"
 
 
 def test_with_brief_leaves_the_request_alone_when_there_is_none():
@@ -109,10 +60,10 @@ def test_the_brief_goes_to_the_engine_process_not_into_the_jobs_own_request(monk
     monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
     monkeypatch.setattr(SN, "_review_client", lambda: object())
     monkeypatch.setattr(M, "plan", lambda *a, **k: {"status": "ok", "brief": "1. Tabs", "ask_user": [], "skills": []})
-    j = {"engine": "sheets", "request": "a budget", "cmd": ["py", "-m", "x", "run", "a budget", "--engine", "sheets"], "root": None}
+    ask = "a DCF of Acme"
+    j = {"engine": "sheets", "request": ask, "cmd": ["py", "-m", "x", "run", ask, "--engine", "sheets"], "root": None}
     OJ._with_md_brief(j)
-    assert j["request"] == "a budget" and "MD BUILD BRIEF" in j["cmd"][4]
-    monkeypatch.setenv("MH_MD_SUPERVISE", "0")
-    j2 = {"engine": "sheets", "request": "b", "cmd": ["py", "run", "b"], "root": None}
+    assert j["request"] == ask and "MD BUILD BRIEF" in j["cmd"][4]
+    j2 = {"engine": "sheets", "request": "an office budget", "cmd": ["py", "run", "an office budget"], "root": None}
     OJ._with_md_brief(j2)
-    assert j2["cmd"][2] == "b"
+    assert j2["cmd"][2] == "an office budget"                                    # the banker is for banking work only

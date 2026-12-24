@@ -15,7 +15,7 @@ from meshpool_harness.agent import office_jobs as OJ  # noqa: E402
 from meshpool_harness.agent import office_mcp_server as O  # noqa: E402
 
 FAKE = ("import json, time, pathlib; time.sleep({s}); pathlib.Path('deck.pptx').write_bytes(b'x'); "
-        "print(json.dumps({{'ok': True, 'steps': [{{'answer': 'Built deck.pptx. rules failing: P1.', "
+        "print(json.dumps({{'ok': True, 'steps': [{{'answer': 'Built deck.pptx. Checks that did not fully pass: text fits its box (1 item; the details are in qa.json next to the deck).', "
         "'artifacts': ['deck.pptx']}}]}}))")
 
 

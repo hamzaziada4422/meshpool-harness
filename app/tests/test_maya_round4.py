@@ -271,7 +271,7 @@ def test_a_tracked_cut_reports_the_words_the_reader_sees(tmp_path, monkeypatch):
 def test_a_fix_round_answer_leads_with_what_was_made():
     """Sara: the fix round's reply led with "I couldn't fix the ### problem" though the rest was done."""
     from meshpool_harness.agent import look as L
-    assert "led by what you made and where it is" in L.TAIL and "comes after that" in L.TAIL
+    assert "what you made, what in it they should know" in L.TAIL and "A fix you could not make comes last" in L.TAIL
 
 
 def test_chat_mode_keeps_the_reader_in_a_coding_chat(tmp_path, monkeypatch):
