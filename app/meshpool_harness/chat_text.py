@@ -33,7 +33,8 @@ def instructions() -> str:
 # 15 Dec 2026, 29 minutes for one slide), typed totals and a home-made Checks sheet reported as the check (Edita).
 KIND = {
     "presentation": ("a PowerPoint deck",
-                     "Call make_deck at once with the person's words and facts, brief_ok=true and save_as the file name: it "
+                     "Call make_deck at once with the person's words and facts (never a decision, limit, target or date they did "
+                     "not give), brief_ok=true and save_as the file name: it "
                      "does its own research and layout. Slides for a deck they have: add_slides, once. Without these "
                      "tools: python-pptx with native charts. A slide is a .pptx, never a picture drawn with code; "
                      "for an image of it, export the .pptx with convert_document."),
