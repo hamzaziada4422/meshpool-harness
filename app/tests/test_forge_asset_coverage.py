@@ -90,8 +90,8 @@ def test_units_of_reads_venn_agenda_timeline_and_matrix():
                            {"title": "Sponsors", "text": "Pay up to 11.2x EBITDA"},
                            {"title": "Management", "text": "Know the business"}],
                   "overlap": {"title": "Fundable bids", "text": "Price above $2.4B"}})
-    kind, units, _ = LP.units_of(venn)
-    assert kind == "venn" and len(units) == 4
+    kind, units, side = LP.units_of(venn)                   # three circles and their words; what they share beside them
+    assert kind == "venn" and len(units) == 3 and side["takeaway"]["text"] == "Fundable bids: Price above $2.4B"
     sections = [{"title": t, "detail": d} for t, d in
                 [("Situation", "Where the business stands"), ("Valuation", "What it is worth"), ("Risks", "What could stop it")]]
     kind, units, _ = LP.units_of(_norm({"archetype": "agenda", "title": "Agenda", "sections": sections}))
@@ -111,12 +111,13 @@ def test_four_part_swot_is_a_matrix_and_other_four_part_grids_are_not():
          ("Opportunities", ["Price rises of 3% accepted", "Add-on deals in two markets"]),
          ("Threats", ["Input costs up 14%", "Rival cut prices 8%"])]
 
-    def grid(title):
+    def grid(title, names=("Strengths", "Weaknesses", "Opportunities", "Threats")):
         return _norm({"archetype": "grid", "layout": "full", "title": title, "source": SRC,
-                      "parts": [{"type": "text", "lead": a, "bullets": b} for a, b in q]})
+                      "parts": [{"type": "text", "lead": a, "bullets": b} for a, (_n, b) in zip(names, q)]})
     kind, units, _ = LP.units_of(grid("SWOT of the target: strong margins, thin scale"))
     assert kind == "matrix" and [u["head"] for u in units] == [a for a, _ in q]
-    assert LP.units_of(grid("Four reasons the target is attractive")) is None
+    assert LP.units_of(grid("The target is strong on margin and thin on scale"))[0] == "matrix"    # its parts say so
+    assert LP.units_of(grid("Four reasons the target is attractive", ("Margin", "Customers", "Price", "Costs"))) is None
 
 
 def test_sizes_are_enforced_before_any_layout_is_searched():

@@ -7,7 +7,7 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 | EXCEL | merged | `caf04ec59` |
 | WORD | merged | `7a8edb159` |
 | STORY | merged | `1830585` |
-| LIBRARY | parked, reviewed without a blocker, never merged |  |
+| LIBRARY | merged | `0337ad372` |
 | DOCRULES | merged | `e2863a996` |
 | NEATFILE | parked, built and tested, never reviewed |  |
 | MASTERS | parked, three review findings open |  |
@@ -58,8 +58,8 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 
 The weekly limit was reached at night and token use has to come down: no workflows, no parallel agents, one item at a time. The state of the parked work:
 
-- The branches `swarm/LIBRARY`, `swarm/MASTERS` and `swarm/NEATFILE` with these commits exist only in this session's container (the copies on GitHub are older or missing). Each one is saved here as `parked-ID.patch.xz.b64`; I checked that it restores the branch exactly. `git switch -c swarm/ID BASE && base64 -d docs/plan/swarm/handover/parked-ID.patch.xz.b64 | xz -d | git apply --index` (take the file from `swarm/cloud-docs` first). Bases: LIBRARY `c6e50c905`, MASTERS `2ae6fff6a`, NEATFILE `15ccfa53f`. None conflicted with `swarm/cloud-docs` at `e2863a996`.
-- LIBRARY: the last review found no blocker; only the merge is missing. A SWOT or 2x2 is drawn on a real layout, normal decks build about twice as fast. The 40% target is far off (2 of 197 slides). `open-LIBRARY.json`.
+- The branches `swarm/MASTERS` and `swarm/NEATFILE` with these commits exist only in this session's container (the copies on GitHub are older or missing). Each one is saved here as `parked-ID.patch.xz.b64`; I checked that it restores the branch exactly. `git switch -c swarm/ID BASE && base64 -d docs/plan/swarm/handover/parked-ID.patch.xz.b64 | xz -d | git apply --index` (take the file from `swarm/cloud-docs` first). Bases: MASTERS `2ae6fff6a`, NEATFILE `15ccfa53f`. None conflicted with `swarm/cloud-docs` at `e2863a996`.
+- LIBRARY: merged later on 24 December at the owner's word (`0337ad372`), so its patch file is gone. A SWOT or 2x2 is drawn on a real layout, normal decks build about twice as fast. The 40% target is far off (2 of 197 slides). `open-LIBRARY.json`.
 - MASTERS: Arabic pages are mirrored whole, large templates work. Not to be merged before its three findings are fixed (`open-MASTERS.json`, `blockers`): an English slide after an Arabic one gets Arabic words; "of", "Evidence", "Impact" in English on Arabic pages; a Keynote-size deck attached to a request loses its own closing slide.
 - NEATFILE: 39 own tests pass, no review yet. It rewrites people's new files, so review it before it is merged. `open-NEATFILE.json`.
 - EXCEL and DOCRULES: their last fixes were checked with the reviewers' own scripts and the tests, not by another full review. Known and left: a wrong total in a table whose row is named in Arabic (الإجمالي) is still not noticed by W7, as before.

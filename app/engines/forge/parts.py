@@ -1159,7 +1159,7 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
     Each row is a dark block (number, timing, name) and a light band with what happens, so two or three steps of a line
     each use the whole body in large type. They used to stand in a strip across the middle with half a page blank."""
     k = len(units)
-    if not 1 < k <= 6:
+    if not 1 < k <= 8:
         return None
     rh = (h - ROW_GAP * (k - 1)) / k
     figs = any(u.get("figure") for u in units)
@@ -1174,7 +1174,7 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
         <= 2 * (tw / many - 0.3) else 1                    # points of a line each stand side by side, level down the page
     one = rh < 0.9 and not any(u.get("when") for u in units)       # low rows: the number on the name's own line
     tall = rh >= SP.HOLLOW_MIN and not any(u.get("when") for u in units)     # a tall block: its number in large type
-    for z in (22, 20, 18, 16, 14) + ((12,) if k == 6 else ()):
+    for z in (22, 20, 18, 16, 14) + ((12,) if k >= 6 else ()):
         head = min(z + 4, 24) if z > 14 else z + 2
         if any(R._need([{"text": u["when"] or "0", "size": 28 if tall else max(12, z - 4), "bold": True}] * (not one) +
                        [{"text": ("00   " if one else "") + u["head"], "size": head, "bold": True}], lw - 0.5) > rh - 0.24 + 0.08 * one
@@ -1693,9 +1693,9 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
     if part.get("_chain") and draw_chain(ctx, sl, n, part, box, i, s):
         return
     steps = [st if isinstance(st, dict) else {"title": str(st)} for st in part.get("steps") or []]
-    if len(steps) > 6:
-        _note(s, f"part {i}: process steps left out: " + "; ".join(_txt(v) for v in steps[6:]))
-        steps = steps[:6]
+    if len(steps) > 8:                                     # as many as the schema takes: rows hold eight
+        _note(s, f"part {i}: process steps left out: " + "; ".join(_txt(v) for v in steps[8:]))
+        steps = steps[:8]
     k = max(1, len(steps))
     hl = part.get("highlight")
     surf = _surface(look)

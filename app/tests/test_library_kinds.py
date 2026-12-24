@@ -68,7 +68,10 @@ def test_text_blocks_read_as_their_own_kind():
                                                               "Build digital sales"]
     assert "4%" in units[0]["body"] and side == {"takeaway": None, "bullets": []}
     swot = _pillars(4, title="SWOT of the target")
-    assert LP.units_of(swot)[0] == "matrix"                # four quadrants under a SWOT title stay a matrix
+    assert LP.units_of(swot)[0] == "text"                  # four plain topics under a SWOT title are not its quadrants
+    for p, h in zip(swot["parts"], ("Strengths", "Weaknesses", "Opportunities", "Threats")):
+        p["heading"] = h
+    assert LP.units_of(swot)[0] == "matrix"
     assert LP.units_of(_pillars(3, layout="main_side")) is None   # a main and a side column is not three blocks
 
 
