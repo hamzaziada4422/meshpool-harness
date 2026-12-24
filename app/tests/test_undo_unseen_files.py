@@ -1,6 +1,7 @@
 """Undo and the files it could not see when the turn began: only in the cloud, or closed to meshpool. One rule: such a file
 is followed by what it is (device, inode), not by its name, so wherever a turn moved it, Undo takes it back first and then
 restores the texts. Every case of the second and third look, in both ways of recording. Simulated: no Mac, no cloud."""
+import errno
 import os
 import random
 import shutil
@@ -10,7 +11,7 @@ import pytest
 from test_mac_review_two import OLD, CaselessDisk, both, put, shut  # noqa: F401  (fixture)
 
 from meshpool_harness import checkpoints as CP
-from meshpool_harness import fsnames
+from meshpool_harness import docread, fsio, fsnames
 
 NFC, NFD = "\u00e9.txt", unicodedata.normalize("NFD", "\u00e9.txt")
 
@@ -329,8 +330,9 @@ def steps_at_random(k, rnd, cloud):
         pass
 
 
+@pytest.mark.parametrize("stop", ["", "stopped", "refused"])
 @pytest.mark.parametrize("disk", ["linux", "mac, simulated"])
-def test_any_order_of_steps_is_undone_exactly(tmp_path, monkeypatch, disk):
+def test_any_order_of_steps_is_undone_exactly(tmp_path, monkeypatch, disk, stop):
     away = set()
     monkeypatch.setattr(fsnames, "online_only", lambda st: st.st_ino in away)
     if disk != "linux":
@@ -350,8 +352,11 @@ def test_any_order_of_steps_is_undone_exactly(tmp_path, monkeypatch, disk):
         cloud, before = set(away), tree(k.r)
         for _ in range(rnd.randrange(1, 4)):
             k.turn(*[lambda: steps_at_random(k, rnd, cloud)] * rnd.randrange(1, 5))     # noqa: B023
-        for n in range(len(k.c.turns()), 0, -1) if rnd.random() < .4 else [1]:
-            k.c.revert_to_before(n)
+        if stop:
+            stopped(k, monkeypatch, rnd.randrange(1, 6), Ended if stop == "stopped" else PermissionError)
+        if k.c.turns():
+            for n in range(len(k.c.turns()), 0, -1) if rnd.random() < .4 and not stop else [1]:
+                k.c.revert_to_before(n)
         if tree(k.r) != before:
             wrong.append(seed)
     assert not wrong
@@ -429,3 +434,241 @@ def test_an_undo_cut_short_puts_one_earlier_version_beside_a_file(case, mode, mo
     on[0] = False
     case.undo()
     assert tree(case.r) == {"q.txt": "Q", "seen.txt": "CLOSED", "seen (earlier version).txt": "older"}
+
+
+# ---------------------------------------------------------------- an Undo that is stopped half way
+class Ended(BaseException):
+    """The app is ended."""
+
+
+def stopped(k, monkeypatch, at, kind):
+    """Undo, stopped at its `at`-th rename, replace or delete in the folder. True when it came that far. The app is new then."""
+    left = [at]
+    with monkeypatch.context() as mp:
+        for name in ("rename", "replace", "unlink"):
+            def f(a, *x, _f=getattr(os, name), **y):
+                if str(a).startswith(str(k.r) + os.sep):
+                    left[0] -= 1
+                    if left[0] == 0:
+                        raise kind(13, "Permission denied", str(a))
+                return _f(a, *x, **y)
+            mp.setattr(os, name, f)
+        try:
+            k.c.revert_to_before(1)
+        except (Ended, ValueError):
+            pass
+    k.c = CP.Checkpoints(str(k.r), k.tmp / "cp", mode=k.mode, shared=k.tmp / "sh")
+    return left[0] <= 0
+
+
+def ring(k):
+    os.rename(k.r / "a", k.r / "t")
+    os.rename(k.r / "b", k.r / "a")
+    os.rename(k.r / "c", k.r / "b")
+    os.rename(k.r / "t", k.r / "c")
+
+
+def onto(k):
+    os.replace(k.r / "a", k.r / "seen.txt")
+    (k.r / "a").write_text("agent")
+
+
+@both
+@pytest.mark.parametrize("kind", [Ended, PermissionError])
+@pytest.mark.parametrize("act", [ring, onto])
+@pytest.mark.parametrize("then", ["undo", "open", "turn"])
+def test_a_stopped_undo_is_finished_and_no_name_stays_hidden(case, mode, monkeypatch, kind, act, then):
+    for n in "abc":
+        case.cloud(n, "text of " + n)
+    case.seen("seen.txt", "older")
+    before, away = tree(case.r), set(case.away)
+    for at in range(1, 12):
+        case.away.update(away)
+        case.c = CP.Checkpoints(str(case.r), case.tmp / f"cp{at}", mode=mode, shared=case.tmp / "sh")
+        case.tmp.joinpath("cp").unlink(missing_ok=True)
+        case.tmp.joinpath("cp").symlink_to(f"cp{at}")
+        case.turn(lambda: act(case))
+        if not stopped(case, monkeypatch, at, kind):
+            assert tree(case.r) == before
+            break
+        if then == "open":
+            case.c.finish_undo()
+        elif then == "turn":
+            case.turn(lambda: None)
+        if then != "undo":
+            assert not (case.c.store / "undo.json").exists() and not [n for n in tree(case.r) if ".undo-" in n]
+        if case.c.turns():
+            case.c.revert_to_before(case.c.turns()[0]["n"])
+        assert tree(case.r) == before, at
+    else:
+        raise AssertionError("never came to its end")
+    assert at > 3
+
+
+@both
+@pytest.mark.parametrize("why", [Ended(), OSError(errno.ENOSPC, "No space left on device")])
+def test_a_name_undo_emptied_is_not_taken_for_a_change_by_the_person(case, mode, monkeypatch, why):
+    two(case)
+    before = tree(case.r)
+    case.turn(case.mv("plan.txt", "seen.txt"))
+    real = fsio.atomic_write_bytes
+
+    def bad(p, *a, **k):
+        if str(p).endswith("seen.txt"):
+            raise why
+        return real(p, *a, **k)
+    with monkeypatch.context() as mp, pytest.raises((Ended, ValueError)):
+        mp.setattr(fsio, "atomic_write_bytes", bad)
+        case.c.revert_to_before(1)
+    assert tree(case.r) == {"plan.txt": "THE PLAN"}
+    case.c = CP.Checkpoints(str(case.r), case.tmp / "cp", mode=mode, shared=case.tmp / "sh")
+    case.turn(case.write("other.txt"))                     # a turn in between, undone alone: the older one still knows
+    case.undo(2)
+    assert not case.undo(1)["kept"] and tree(case.r) == before
+
+
+@both
+def test_undo_does_not_start_when_its_plan_cannot_be_saved(case, mode, monkeypatch):
+    two(case)
+    case.turn(case.mv("plan.txt", "seen.txt"), case.write("new.txt"))
+    there, real = tree(case.r), fsio.atomic_write_json
+
+    def full(p, *a, **k):
+        if str(p).endswith("undo.json"):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(p, *a, **k)
+    with monkeypatch.context() as mp, pytest.raises(ValueError, match="did not start.*No space left.*Nothing was changed"):
+        mp.setattr(fsio, "atomic_write_json", full)
+        case.c.revert_to_before(1)
+    assert tree(case.r) == there
+    case.undo()
+    assert tree(case.r) == {"plan.txt": "THE PLAN", "seen.txt": "older"}
+
+
+@both
+def test_an_undo_with_nothing_to_move_saves_no_plan(case, mode, monkeypatch):
+    case.cloud()
+    case.seen("a", "1")
+    case.turn(case.write("a"), case.write("b"))
+    saved, real = [], fsio.atomic_write_json
+    monkeypatch.setattr(fsio, "atomic_write_json", lambda p, *a, **k: (saved.append(str(p)), real(p, *a, **k))[1])
+    case.undo()
+    assert tree(case.r) == {"plan.txt": "THE PLAN", "a": "1"} and not [p for p in saved if "undo.json" in p]
+
+
+@both
+def test_a_held_file_in_a_ring_goes_back_where_it_was_and_gets_no_other_name(case, mode, monkeypatch):
+    for n in "abc":
+        case.cloud(n, "text of " + n)
+    before = tree(case.r)
+    case.turn(lambda: ring(case))
+    after, on = tree(case.r), locked(monkeypatch, "b")
+    with pytest.raises(ValueError, match="Not undone"):
+        case.c.revert_to_before(1)
+    assert tree(case.r) == after
+    on[0] = False
+    case.undo()
+    assert tree(case.r) == before
+
+
+@both
+def test_the_person_moved_on_a_file_whose_name_another_one_has(case, mode):
+    """a went to b and c to a; then the person renamed b. Undo ended in a KeyError each time."""
+    case.cloud("a", "A")
+    case.cloud("c", "C")
+    case.turn(case.mv("a", "b", False), case.mv("c", "a", False))
+    os.rename(case.r / "b", case.r / "x")
+    res = case.undo()
+    assert tree(case.r) == {"c": "C", "x": "A"} and any("it is x now" in n for n in res["notes"])
+
+
+# ---------------------------------------------------------------- a second name (hard link) for a file nobody read
+def link(k, a, b):
+    return lambda: os.link(k.r / a, k.r / b)
+
+
+LINKS = {
+    "made": lambda k: [[link(k, "plan.txt", "l")]],
+    "made and opened": lambda k: [[link(k, "plan.txt", "l")], [k.opened]],
+    "made in two turns": lambda k: [[link(k, "plan.txt", "l")], [link(k, "l", "m")]],
+    "made and renamed": lambda k: [[link(k, "plan.txt", "l")], [k.mv("l", "m", False)]],
+    "made and the file renamed": lambda k: [[link(k, "plan.txt", "l"), k.mv("plan.txt", "b", False)]],
+    "over a seen file": lambda k: [[lambda: (link(k, "plan.txt", "l")(), k.mv("l", "seen.txt", False)())]],
+    "on a name another file needs": lambda k: [[lambda: (k.mv("plan.txt", "b", False)(), k.mv("q.txt", "plan.txt", False)(),
+                                                         link(k, "b", "q.txt")())]],
+}
+
+
+@both
+@pytest.mark.parametrize("name", LINKS)
+def test_a_second_name_the_turn_gave_a_file_is_taken_away(case, mode, name):
+    two(case)
+    case.cloud("q.txt", "Q")
+    before = tree(case.r)
+    for steps in LINKS[name](case):
+        case.turn(*steps)
+    res = case.undo()
+    assert tree(case.r) == before and not res["kept"]
+
+
+@both
+def test_a_second_name_that_is_the_only_one_left_stays_and_is_said(case, mode):
+    case.cloud()
+    case.turn(link(case, "plan.txt", "l"))
+    os.unlink(case.r / "plan.txt")
+    res = case.undo()
+    assert tree(case.r) == {"l": "THE PLAN"} and "no other name now" in res["notes"][0]
+
+
+@both
+def test_simulated_a_text_is_not_written_over_a_look_alike_name(mac, mode, monkeypatch):
+    """An accent in its other form is the same name on a Mac: a file that could not be moved from there was written over."""
+    mac.cloud("b", "B")
+    mac.seen(NFC, "older")
+    before = tree(mac.r)
+    mac.turn(lambda: os.unlink(mac.r / NFC), mac.mv("b", NFD, False))
+    on = locked(monkeypatch, NFD)
+    for _ in range(2):
+        try:
+            mac.c.revert_to_before(1)
+        except ValueError:
+            continue
+    assert "B" in tree(mac.r).values()
+    on[0] = False
+    if mac.c.turns():
+        mac.undo()
+        assert tree(mac.r) == before
+
+
+# ---------------------------------------------------------------- an error is not what a file says
+@pytest.mark.parametrize("name", ["a.pdf", "b.docx", "c.csv", "d.rtf", "e.xlsx", "f.pptx", "g.html", "h.eml", "i.zip"])
+@pytest.mark.parametrize("why", [PermissionError(errno.EACCES, "Permission denied"), OSError(errno.ETIMEDOUT, "timed out"),
+                                 ImportError("no reader")])
+def test_a_document_that_cannot_be_opened_is_unread(tmp_path, monkeypatch, name, why):
+    (tmp_path / name).write_bytes(b"x,y\n1,2\n")
+
+    def no(p, **k):
+        raise why
+    for f in ("_pdf", "_docx", "_csv", "_rtf", "_xlsx", "_pptx", "_html", "_eml"):
+        monkeypatch.setattr(docread, f, no)
+    monkeypatch.setattr(docread.MORE, "read_zip", no)
+    monkeypatch.setattr(docread, "_protected", lambda p: None)
+    assert isinstance(docread.extract(tmp_path / name), docread.Unread)
+
+
+@both
+def test_a_stopped_undo_is_finished_before_one_that_goes_back_less(case, mode, monkeypatch):
+    """Half of the files are where they were before the first turn: undoing only the last one would mix the two."""
+    case.cloud("a", "A")
+    case.cloud("b", "B")
+    before = tree(case.r)
+    case.turn(case.mv("a", "c", False))
+    case.turn(case.mv("b", "a", False))
+    assert stopped(case, monkeypatch, 2, Ended)
+    for dry in (True, False):
+        with pytest.raises(ValueError, match="not finished. Undo from there again first"):
+            case.c.revert_to_before(2, dry=dry)
+    case.turn(case.write("new"))                           # a later turn stands on its own
+    case.undo(3)
+    case.undo(1)
+    assert tree(case.r) == before

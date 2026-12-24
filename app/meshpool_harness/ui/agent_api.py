@@ -994,6 +994,7 @@ class Session:
         outside = self.harness["type"] in ("acp", "pi")
         self.cp = Checkpoints(self.workdir, SESSIONS / self.id / "checkpoints", mode="scan" if outside else "journal",
                               seq_floor=int(read_meta(self.id).get("turn_seq") or 0))
+        self.cp.finish_undo()                        # one that was stopped half way, by a crash or a full disk
         if not outside:
             self.agent.checkpoint = self.cp          # the agent books what its own tools wrote (core._run_tool)
         if self.harness["type"] in ("acp", "pi"):

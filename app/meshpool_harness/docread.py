@@ -239,7 +239,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         try:
             out = MORE.read(p, max_chars, raw)
         except ImportError as e:
-            return f"meshpool cannot read {ext} files in this install ({e})."
+            return Unread(f"meshpool cannot read {ext} files in this install ({e}).")
         if out is not None:
             if len(out) > max_chars + 500:
                 out = out[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(out)}.]"
@@ -264,15 +264,15 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
                                          # and the agent went on reading the deck with commands instead of answering)
         out = fn(p, **kw)
     except ImportError as e:
-        return f"meshpool cannot read {ext} files in this install ({e})."
+        return Unread(f"meshpool cannot read {ext} files in this install ({e}).")
     except Exception as e:  # noqa: BLE001  damaged or unusual files
         from meshpool_harness import cloudfile, errors
         if cloudfile.failed(e, p):      # not a fault of the file: it is not on this computer
-            return f"Could not read {p.name}: {cloudfile.sentence(p)}"
+            return Unread(f"Could not read {p.name}: {cloudfile.sentence(p)}")
         if isinstance(e, PermissionError):
-            return f"Could not read {p.name}: {errors.os_error(e) or e}"
+            return Unread(f"Could not read {p.name}: {errors.os_error(e) or e}")
         if ext in OOXML and _opens(p):             # the reader's limit, not a broken file (Daniel, 0.0.18: "could not
-            return (f"meshpool's reader could not read part of {p.name} ({type(e).__name__}: {e}). The file itself "  # parse it")
+            return Unread(f"meshpool's reader could not read part of {p.name} ({type(e).__name__}: {e}). The file itself "  # parse it")
                     "opens: this is a limit of the reader, not a damaged file. Do not tell the user the file is "
                     "broken; read it another way (python-pptx, python-docx or openpyxl in a command).")
         return Unread(f"Could not read {p.name}: {type(e).__name__}: {e}")

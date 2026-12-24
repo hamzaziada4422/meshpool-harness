@@ -230,6 +230,9 @@ def _blind(manifest: dict, path: str) -> bool:
         any(manifest.get("/".join(parts[:i]) + "/") == UNSEEN for i in range(1, len(parts)))
 
 
+_UNDOING: set = set()                 # stores whose Undo is at work now, in this process (one chat has several Checkpoints objects)
+
+
 def _identity(path, st) -> list:
     """What tells a file from every other, whatever its name: [device, inode, when it was made, size, modified time]."""
     return [st.st_dev, st.st_ino, fsnames.born(path), st.st_size, st.st_mtime_ns]
@@ -241,6 +244,11 @@ def _is(one: list, two: list) -> bool:
     if one[:2] != two[:2]:
         return False
     return one[2] == two[2] if one[2] is not None and two[2] is not None else one[3:] == two[3:]
+
+
+def _link(links: list, path: str, who: list) -> dict | None:
+    """The record of `path` as a second name of that file, in [{"path", "id", "of"}]."""
+    return next((x for x in links if x["path"] == path and _is(x["id"], who)), None)
 
 
 def _stored(v) -> bool:
@@ -996,7 +1004,7 @@ class Checkpoints:
         if any(v in (ONLINE, UNSEEN) for v in before.values()):
             unseen, not_made = self._unseen_now(w, after, look["ino"], [p for p in changed if p not in fw], made)
             made -= not_made
-            moved = {p for b, m in unseen["ids"].items() for p in (b, m["at"])}
+            moved = {*unseen["links"], *(p for b, m in unseen["ids"].items() for p in (b, m["at"]))}
             changed = sorted({*changed, *moved})
         pre, post, amb = {}, {}, set()
         for path in changed:
@@ -1016,17 +1024,19 @@ class Checkpoints:
         return pre, post, amb, made, unseen
 
     def _unseen_now(self, w: dict, after: dict, ino: dict, changed: list, new_dirs: set) -> tuple:
-        """({"ids": {old name: {"id": identity, "at": name now, "val": value}}, "maybe": {path: value}}, folders not to
-        call made). Where the files are now that could not be seen when the window began (only in the cloud, or closed).
+        """({"ids": {old name: {"id": identity, "at": name now, "val": value}}, "links": {path: {"id", "of"}},
+        "maybe": {path: value}}, folders not to call made). Where the files are now that could not be seen when the window began (only in the cloud, or closed).
 
         One rule: a file is its identity, not its name. The same file in another place was moved, whatever else happened
         to either name, and Undo takes it back ("ids"; "val" when its text could be read since and is still the old one).
+        A second name it was given (a hard link) is one of "links": Undo takes that name away.
         What cannot be followed so is only suspected ("maybe"), and Undo leaves it: a file out of a closed folder, or a
         copy. Of an unseen file that is still in its place and was written to (a log, a database's folder) nothing
         follows for the turn's other files, except for one that is older than the turn or has that file's size or time.
         When one is gone and not found, every new file may be a copy of it."""
         before, start, look = w["before"], w["start"], w.get("look")
-        ids, maybe, by_ino = {}, {}, {}
+        ids, maybe, links, by_ino = {}, {}, {}, {}
+        used: set = set()
         for p, n in ino.items():
             by_ino.setdefault(n, []).append(p)
         left, gone, sizes, times, moved_dirs = False, look is None, set(), set(), set()
@@ -1050,11 +1060,18 @@ class Checkpoints:
                 left, gone = True, gone or not hits
                 continue
             at = [q for q in by_ino.get(want[1], []) if here(q, want)] if want else []
+            new = [q for q in at if q != p and not _is(want, (look["unseen"].get(q) or [None] * 5))]     # not its name before
+            for q in new:
+                links.setdefault(q, {"id": want, "of": p})
+            new = [q for q in new if q not in used]
             if p in at:
                 if not self._written_since(p, start):
                     continue
+            elif at and not new:
+                continue                         # one of its names was removed, the file is there under another
             elif at:
-                q = min(at, key=lambda q: (before.get(q) is not None, q))
+                q = min(new, key=lambda q: (before.get(q) is not None, q))
+                used.add(q)
                 st = os.lstat(self.root / q)
                 same = [st.st_size, st.st_mtime_ns] == want[3:]
                 ids[p] = {"id": want, "at": q, "val": after[q] if same and _stored(after.get(q)) else None}
@@ -1067,7 +1084,8 @@ class Checkpoints:
             if want and want[3]:
                 sizes.add(want[3])
                 times.add(want[4])
-        taken = {m["at"] for m in ids.values()}
+        links = {q: x for q, x in links.items() if q not in used}
+        taken = {*used, *links}
         if left or gone:
             seen = set((look or {}).get("ino", {}).values())
             for p in changed:
@@ -1091,7 +1109,7 @@ class Checkpoints:
                 if gone or d in moved_dirs or os.lstat(self.root / d).st_mtime < start - 1 or \
                         (fsnames.born(self.root / d) or start) < start - 0.05:
                     not_made.add(d)
-        return {"ids": ids, "maybe": maybe}, not_made
+        return {"ids": ids, "links": links, "maybe": maybe}, not_made
 
     def _written_since(self, rel: str, start: float) -> bool:
         """The file's modified time is later than `start` (its download or a changed permission leaves that alone)."""
@@ -1115,11 +1133,17 @@ class Checkpoints:
                 t["pre"].setdefault(p, v)
             t["post"].update(post)
             for p, m in ((unseen or {}).get("ids") or {}).items():
-                known = next((x for x in (t.get("ids") or {}).values() if _is(x["id"], m["id"])), None)
-                if known is None:
+                known = next((x for x in (t.get("ids") or {}).values() if x["at"] == p and _is(x["id"], m["id"])), None)
+                link = _link(t.get("links") or [], p, m["id"])
+                if link:                                # a second name the turn gave it, renamed
+                    t["links"].append({**link, "path": m["at"]})
+                elif known is None:
                     t.setdefault("ids", {}).setdefault(p, m)
                 else:                                   # moved on by a later step of the turn
                     known.update(at=m["at"], val=known["val"] or m["val"])
+            for q, x in ((unseen or {}).get("links") or {}).items():
+                if not _link(t.get("links") or [], q, x["id"]):
+                    t.setdefault("links", []).append({"path": q, **x})
             for p, v in ((unseen or {}).get("maybe") or {}).items():
                 t.setdefault("maybe", {}).setdefault(p, v)
             t["changed"] = self._changed(t, set(amb))
@@ -1143,6 +1167,7 @@ class Checkpoints:
     # ---------- turns ------------------------------------------------------------------------------------------------
     def begin_turn(self, title: str, message_index: int | None = None, event_index: int | None = None) -> dict | None:
         with self._lk:
+            self.finish_undo()
             idx = self._load()
             if self.mode == "scan":
                 if self.disabled:
@@ -1248,7 +1273,7 @@ class Checkpoints:
         turns = self._load()["turns"]
         live = [t for t in turns if not t.get("pruned") and self._done(t)]
         for t in live[:max(0, len(live) - undo_turns())]:
-            for k in ("pre", "post", "before", "after", "dirs", "ids", "maybe"):
+            for k in ("pre", "post", "before", "after", "dirs", "ids", "links", "maybe"):
                 t.pop(k, None)
             t["pruned"] = True
             t["done"] = True
@@ -1554,7 +1579,15 @@ class Checkpoints:
         edited since stay as they are and are listed in "kept". Whatever Undo deletes or overwrites is first copied to
         "backup". Folders those turns made go too once empty ("removed_folders"); one with files in it is left, with a
         note. Returns what changed on disk."""
-        turn = int(turn)
+        with self._lk:
+            held = self.finish_undo()
+            _UNDOING.add(str(self.store))
+            try:
+                return self._revert(int(turn), dry, held)
+            finally:
+                _UNDOING.discard(str(self.store))
+
+    def _revert(self, turn: int, dry: bool, waiting: set) -> dict:
         with self._lk:
             idx = self._load()
             turns = idx["turns"]
@@ -1563,6 +1596,11 @@ class Checkpoints:
                 raise ValueError("No such turn.")
             if self.disabled:
                 raise ValueError(self.disabled)
+            half = idx.get("half") or [turn, turn]     # an Undo from there was stopped after it moved files
+            first = next((x for x in turns if x["n"] == half[0]), None)
+            if first and half[0] < turn <= half[1]:
+                raise ValueError(f"An earlier Undo, back to before \"{first.get('title') or 'an earlier message'}\", is not "
+                                 "finished. Undo from there again first. Nothing was changed.")
             later = [x for x in turns if x["n"] >= turn]
             if any(x.get("pruned") for x in later):
                 raise ValueError(f"This turn is too old to undo: meshpool keeps the last {undo_turns()} turns "
@@ -1598,7 +1636,8 @@ class Checkpoints:
             restored, deleted, kept, notes = [], [], [], []
 
             def keep(path: str, why: str = ""):
-                kept.append(path)
+                if path not in kept:
+                    kept.append(path)
                 if why:
                     notes.append(f"{path}: {why}")
 
@@ -1608,15 +1647,21 @@ class Checkpoints:
                 # a case-only rename (calc.py -> Calc.py): looked up by name, the old name finds the renamed file here,
                 # so it looked untouched; it is gone under its own name
                 names: dict = {}
+                carried = {fsnames.fold(p): p for p, v in (idx.get("back") or {}).items() if v is not None and p not in agent_left}
                 for path in [p for p, v in now.items() if v is not None]:
                     if not self._own_name(path, names):
+                        other = carried.get(fsnames.fold(path))
+                        if other:                 # an Undo that was stopped gave its folder the old name: the file is there
+                            agent_left[other], target[other], now[other] = idx["back"][other], None, now[path]
                         now[path] = None
             # 1. decide every action first, touching nothing
-            unlinks, writes, beside, moves, maybe = [], [], [], {}, {}
+            unlinks, writes, beside, moves, maybe, plan = [], [], [], {}, {}, None
             follow = [x for x in later if self._done(x)] + [x for x in idx.get("unfinished") or [] if x["n"] >= turn]
             was = dict(agent_left)
-            if any(x.get("ids") or x.get("maybe") for x in follow):
-                moves, maybe = self._moves_to_take_back(follow, agent_left, target, now, amb, unlinks, beside, keep)
+            if any(x.get("ids") or x.get("links") or x.get("maybe") for x in follow):
+                plan, maybe = self._moves_to_take_back(follow, agent_left, target, now, amb, unlinks, beside, keep, waiting)
+                moves = {m["at"]: m["old"] for m in plan["moves"]}
+            linked = [x["path"] for x in plan["links"]] if plan else []
             for path, left in sorted(agent_left.items()):
                 cur, tgt = now[path], target.get(path)
                 if path in maybe and path not in amb and _same(cur, left):
@@ -1646,10 +1691,10 @@ class Checkpoints:
                 elif cur is not None:
                     unlinks.append(path)
             if writes and self._case_insensitive():
-                gone = {p.lower() for p in [*unlinks, *moves]}
+                gone = {fsnames.fold(p) for p in [*unlinks, *moves, *linked]}
                 for path in list(writes):
                     other = self._case_twin(path)
-                    if other and path.lower() not in gone:
+                    if other and fsnames.fold(path) not in gone:
                         writes.remove(path)
                         keep(path, f"{other} now takes its name on this disk (names ignore case here), so it was left as is")
 
@@ -1657,7 +1702,7 @@ class Checkpoints:
                 # QA report: the dialog before Undo listed every file as one that would change, then Undo kept the
                 # ones edited since. The same decisions, made without touching anything, for the dialog to show.
                 return {"restore": sorted({*writes, *moves.values()}),
-                        "delete": sorted({*unlinks, *moves} - {*writes, *moves.values()}), "kept": list(kept), "notes": list(notes),
+                        "delete": sorted({*unlinks, *linked, *moves} - {*writes, *moves.values()}), "kept": list(kept), "notes": list(notes),
                         "outside": list(outside)}
             # Windows: a file open in Word or Excel can be neither replaced nor deleted. Said before anything is touched:
             # Undo used to put the others back, drop the turn from its list and leave this one for good, with no second try
@@ -1678,6 +1723,15 @@ class Checkpoints:
                 if not bdir.exists():
                     break
                 bdir = self.store / "undone" / f"{stamp}-{i}"
+            if moves or linked:
+                # from here on the moves can be finished by whoever comes next, whatever stops this Undo (finish_undo)
+                plan.update(made=sorted(made), backup=str(bdir), turns=[turn, turns[-1]["n"]],
+                            clear={p: now[p] for p in unlinks if now.get(p)})
+                try:
+                    fsio.atomic_write_json(self.store / "undo.json", plan, indent=None, private=True)
+                except OSError as e:
+                    raise ValueError(f"Undo did not start: meshpool could not save what it is about to do ({e.strerror or e}). "
+                                     "Nothing was changed.") from e
             copied, failed = [], []                             # failed: the system refused them, half way through
 
             def backup(path: str) -> bool:
@@ -1712,15 +1766,18 @@ class Checkpoints:
                     keep(path, f"couldn't delete it ({e.strerror or e})")
                     failed.append(path)
             deleted = [p for p in deleted if p not in moves.values()]
-            for path, old, why in self._take_back(moves, made):
+            for path, old, why in self._run_plan(plan) if moves or linked else ():
                 if why:
-                    keep(path, f"it is your own {old}, and it couldn't be moved back ({why})")
+                    keep(path, f"it is your own {old}, and it couldn't be moved back ({why})" if old else
+                         f"couldn't take this second name of your own file away ({why})")
                     failed.append(path)
                     writes = [p for p in writes if p not in (path, old)]
                     continue
-                restored.append(old)
+                if old:
+                    restored.append(old)
                 if path not in writes and path not in moves.values():
                     deleted.append(path)
+            back = idx.get("back") or {}
             for path, held in beside:
                 p = self.root / path
                 there = False                     # put there by the first try of an Undo that a locked file cut short
@@ -1736,10 +1793,10 @@ class Checkpoints:
                         note_foreign_write(self.root, q, str(self.store), shared=self.shared)
                 except OSError as e:
                     notes.append(f"{path}: its earlier version couldn't be put beside it ({e.strerror or e})")
-            blocked = {k.lower(): k for k in kept} if self._case_insensitive() else {}
+            blocked = {fsnames.fold(k): k for k in kept} if self._case_insensitive() else {}
             for path in writes:
                 p = self.root / path
-                clash = blocked.get(path.lower())
+                clash = blocked.get(fsnames.fold(path))
                 if clash and clash != path:       # the other-case name could not be removed and is this same file here
                     keep(path, f"{clash} still has its name on this disk (names ignore case here), so it was left as is")
                     if clash in failed:
@@ -1827,14 +1884,14 @@ class Checkpoints:
                 raise ValueError(_half_undone(restored, deleted, failed))
             # refused again: one file must not hold up the rest or the older turns. It is listed as not undone, an older
             # turn's Undo tries it once more, and its earlier version is put with the copies Undo keeps
-            idx.pop("back", None)
             idx["unfinished"] = [x for x in idx.get("unfinished") or [] if x["n"] < turn]
             if failed:
                 failed = [p for p in dict.fromkeys(failed) if p in agent_left]
                 idx["unfinished"].append({"n": turn, "pre": {p: target.get(p) for p in failed},
                                           "post": {p: was.get(p) for p in failed},
                                           "ids": {o: m for x in reversed(follow) for o, m in (x.get("ids") or {}).items()
-                                                  if o in [moves.get(p) for p in failed]}})
+                                                  if o in [moves.get(p) for p in failed]},
+                                          "links": [x for y in follow for x in y.get("links") or [] if x["path"] in failed]})
                 for p in failed:
                     with contextlib.suppress(MissingObject, OSError):
                         if _stored(target.get(p)):
@@ -1846,6 +1903,13 @@ class Checkpoints:
                 idx.pop("refused", None)
             commits = _undo_commits(self.root, [x for x in later if self._done(x)], kept)
             idx["turns"] = [x for x in turns if x["n"] < turn]
+            still = {c["path"] for x in idx["turns"] for c in x.get("changed") or []}
+            back = {p: v for p, v in back.items() if p in still}            # an older turn's names Undo emptied: still its work
+            idx.pop("back", None)
+            if back:
+                idx["back"] = back
+            if turn <= half[0]:
+                idx.pop("half", None)
             for m in [m for x in idx["turns"] for m in (x.get("ids") or {}).values() if m["at"] in restored]:
                 with contextlib.suppress(OSError):        # written anew: an earlier turn follows this file from now on
                     p = self.root / m["at"]
@@ -1898,37 +1962,80 @@ class Checkpoints:
         return out
 
     def _moves_to_take_back(self, later: list, agent_left: dict, target: dict, now: dict, amb: set, unlinks: list,
-                            beside: list, keep) -> tuple:
-        """({name now: name before}, {path: value} of the suspected files) for what those turns did to files that could not
+                            beside: list, keep, waiting: set) -> tuple:
+        """(the plan of the moves, {path: value} of the suspected files) for what those turns did to files that could not
         be seen (_unseen_now). The moves are taken back first; so that the usual restore of texts can follow, `now`,
         `agent_left` and `target` are changed here to what they are once every moved file is in its place again: where
-        one sits now there is nothing, and what was there before the turns is what the name gets back."""
-        ids, maybe = [], {}
+        one sits now there is nothing, and what was there before the turns is what the name gets back. `waiting`: the
+        temporary names of files an earlier Undo could not put back yet."""
+        raw, maybe, links = [], {}, []
         for x in sorted(later, key=lambda x: x["n"]):
+            links += [v for v in x.get("links") or [] if not _link(links, v["path"], v["id"])]
             for p, m in (x.get("ids") or {}).items():
-                known = next((k for k in ids if _is(k["id"], m["id"])), None)
-                if known is None:
-                    ids.append({**m, "from": p})
+                link = _link(links, p, m["id"])
+                if link:                               # a second name, renamed: still one
+                    links += [] if _link(links, m["at"], m["id"]) else [{**link, "path": m["at"]}]
                 else:
-                    known["val"] = known["val"] or m["val"]
+                    raw.append({**m, "from": p})
             for p, v in (x.get("maybe") or {}).items():
                 maybe.setdefault(p, v)
-        where = self._where(ids)
-        going: dict = {}                               # name now -> its record
-        for n, m in enumerate(ids):
-            old, at = m["from"], where.get(n, [])
+        found = self._where(raw + links)
+        ids: list = []                                 # one for each file and name it had: (record, its names now)
+        for n, m in enumerate(raw):
+            at = found.get(n, [])
+            known = next((k for k, _ in ids if _is(k["id"], m["id"]) and (k["at"] == m["from"] or len(at) < 2)), None)
+            if known is None:
+                ids.append((m, at))
+            else:
+                known.update(at=m["at"], val=known["val"] or m["val"])
+        going, drop, used = {}, set(), set()           # going: name now -> its record
+        for m, at in ids:
+            used.update({m["from"]} & set(at))
+        for m, at in ids:
+            old = m["from"]
             if old in at or old in amb or any(p in amb for p in at):
-                if old in at and agent_left.get(old, target) is not target and self._as_it_was(old, m):
-                    agent_left.pop(old, None)          # away and back again, or never left
+                if old in at and old in agent_left:
+                    if self._as_it_was(old, m):
+                        drop.add(old)                  # away and back again, or never left
+                    elif _stored(m["val"]) and not _stored(target.get(old)):
+                        target[old] = m["val"]         # moved back by an Undo that was stopped: only its text is left to do
                 continue
-            here = next((p for p in at if p in agent_left), None)
+            free = [p for p in at if p not in used]
+            here = next((p for p in [m["at"], *free] if p in free and p in agent_left), None)
+            if here is None and self._case_insensitive():        # its folder has another spelling since: the same place
+                here = next((p for p in free if fsnames.fold(p) == fsnames.fold(m["at"])), None)
+                if here is not None and m["at"] in agent_left:
+                    now[m["at"]] = agent_left[m["at"]] = None
             if here is not None:
+                used.add(here)
                 going[here] = m
+            elif at and waiting & set(at):
+                drop.add(old)
+                if m["at"] in agent_left:
+                    now[m["at"]] = agent_left[m["at"]] = None
+                keep(old, "another program has it open; meshpool gives it its name back as soon as it can")
             elif at:
-                agent_left.pop(old, None)
+                drop.add(old)
                 keep(old, f"you moved or renamed it after that (it is {at[0]} now), so it was left as is")
             elif _stored(m["val"]) and not _stored(target.get(old)):
                 target[old] = m["val"]                 # the file itself is gone, its text is known
+        plan: dict = {"moves": [], "links": []}
+        # second names (hard links) the turns gave those files: taken away, while the file has another name
+        for i, x in enumerate(links):
+            q, cur = x["path"], now.get(x["path"])
+            back = [(p, m["from"]) for p, m in going.items() if _is(m["id"], x["id"])]
+            there = set(found.get(len(raw) + i, []))
+            if q in going or q in amb or q not in agent_left or q not in there and q not in [o for _, o in back]:
+                continue
+            if q in there and _hashed(cur) and target.get(q) is None and (
+                    _same(cur, agent_left[q]) or _hashed(cur) == _hashed(target.get(x["of"]) or self._value_of(x["of"], [], store=False))):
+                agent_left[q] = cur                    # its text is known: a new file like any other
+            elif back or any(not _link(links, p, x["id"]) and (p not in agent_left or target.get(p) is not None) for p in there):
+                plan["links"].append({"path": q, "id": x["id"]})
+                now[q] = agent_left[q] = None
+            else:
+                agent_left.pop(q)
+                keep(q, f"it is your own {x['of']}, which has no other name now, so it was left as is")
         # a name the person took in the meantime: the file stays where it is, and so does one that wanted its place
         while True:
             stuck = [p for p, m in going.items() if m["from"] not in going and now.get(m["from"], self._there(m["from"])) is not None
@@ -1937,12 +2044,14 @@ class Checkpoints:
                 break
             for p in stuck:
                 old, tgt = going.pop(p)["from"], target.get(p)
-                agent_left.pop(p)
+                agent_left.pop(p, None)
                 if _stored(tgt):
                     beside.append((p, tgt))
                 keep(p, f"it is your own {old}, and that name is taken now, so it was left as is"
                      + ("; its earlier version is put beside it" if _stored(tgt) else ""))
-        held = {p: (now.get(p), agent_left[p], self._as_it_was(p, m)) for p, m in going.items()}
+        for old in drop - set(going):
+            agent_left.pop(old, None)
+        held = {p: (now.get(p), agent_left.get(p), self._as_it_was(p, m)) for p, m in going.items()}
         for p in going:
             now[p] = agent_left[p] = None
         for p, m in going.items():
@@ -1954,7 +2063,176 @@ class Checkpoints:
                 agent_left.pop(old, None)
             else:                                      # it was changed as well: its text goes back where it is known
                 now[old], agent_left[old], target[old] = cur, left, known or UNSEEN
-        return {p: m["from"] for p, m in going.items()}, {p: v for p, v in maybe.items() if p not in held}
+            tmp = (Path(p).parent / f".{Path(p).name[:80]}.undo-{os.urandom(4).hex()}.tmp").as_posix()
+            plan["moves"].append({"id": m["id"], "at": p, "old": old, "tmp": tmp, "val": cur})
+        return plan, {p: v for p, v in maybe.items() if p not in held}
+
+    def finish_undo(self) -> set:
+        """An Undo that was stopped while it moved the person's files (the app ended, a full disk): do what is left of its
+        plan. Called when the chat is opened, when a turn begins and before the next Undo. Returns the temporary names
+        of files another program still holds; their plan stays for the next time."""
+        path = self.store / "undo.json"
+        with self._lk:
+            if str(self.store) in _UNDOING or not path.exists():
+                return set()
+            try:
+                plan = fsio.read_json(path, None)
+            except fsio.CorruptFile:
+                fsio.quarantine(path)
+                return set()
+            _UNDOING.add(str(self.store))
+            try:
+                self._run_plan(plan, clear=True)
+                left = fsio.read_json(path, None)
+            except (OSError, fsio.CorruptFile):
+                left = plan
+            finally:
+                _UNDOING.discard(str(self.store))
+            return {m["tmp"] for m in (left or {}).get("moves") or [] if os.path.lexists(self.root / m["tmp"])}
+
+    def _run_plan(self, plan: dict, clear: bool = False) -> list:
+        """Do the moves of an Undo: [(name now, name before or "" for a second name, why not or "")]. Every step looks
+        where the file itself is, so the plan can be stopped anywhere and run again. A file whose old name is held by
+        another of them, or by itself in another case, goes through its temporary name; none is left under one, unless
+        another program keeps it there: then the plan is kept too. What was emptied is noted as Undo's own change."""
+        moves, out, pos = plan["moves"], [], {}
+        where = self._where(moves)
+        done = []
+        for n, m in enumerate(moves):
+            at = where.get(n, [])
+            pos[n] = next((p for p in (m["old"], m["tmp"], m["at"]) if p in at), None)
+            if pos[n] is None:
+                out.append((m["at"], m["old"], "it was moved or removed in the meantime"))
+        done = [n for n in pos if pos[n] == moves[n]["old"]]
+        todo = [n for n in pos if pos[n] not in (None, moves[n]["old"])]
+        if clear:                                      # the turn's own files, when it was stopped before they were gone
+            rules, sits = _ignore_rules(self.root), set(pos.values())
+            for p, v in plan["clear"].items():
+                if p not in sits and _same(self._value_of(p, rules, store=False), v):
+                    with contextlib.suppress(OSError):
+                        copy = Path(plan["backup"]) / p
+                        copy.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(self.root / p, copy)
+                        os.unlink(self.root / p)
+
+        def rename(n: int, to: str) -> None:
+            src, dst = self.root / pos[n], self.root / to
+            if not self._inside(src.parent) or not self._inside(dst.parent):
+                raise OSError("it is behind a link that points outside the project")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(src, dst)
+            pos[n] = to
+
+        def back_to(n: int) -> bool:
+            """Put it where it was before this Undo. A file that took that place in the meantime goes back first."""
+            m = moves[n]
+            k = next((k for k in done if pos[k] == m["at"]), None)
+            if k is not None and back_to(k):
+                done.remove(k)
+                out.append((moves[k]["at"], moves[k]["old"], "another file that changes places with it is held"))
+            if not os.path.lexists(self.root / m["at"]):
+                with contextlib.suppress(OSError):
+                    rename(n, m["at"])
+            return pos[n] == m["at"]
+
+        def give_up(n: int, why: str) -> None:
+            m = moves[n]
+            todo.remove(n)
+            if pos[n] == m["tmp"]:
+                if not os.path.lexists(self.root / m["old"]):
+                    with contextlib.suppress(OSError):
+                        rename(n, m["old"])            # refused only for a moment
+                        done.append(n)
+                        return
+                if not back_to(n) and all(os.path.lexists(self.root / m[k]) and not self._sits(m[k], files) for k in ("at", "old")):
+                    old = Path(m["old"])               # both its names are someone else's by now
+                    other = next(q for i in itertools.count(1) if not os.path.lexists(
+                        self.root / (q := (old.parent / f"{old.stem} (yours{f' {i}' if i > 1 else ''}){old.suffix}").as_posix())))
+                    with contextlib.suppress(OSError):
+                        rename(n, other)
+                        why += f"; it is {other} now"
+            out.append((m["at"], m["old"], why))
+        files = [m["id"][:2] for m in moves]
+        gone: dict = {}
+
+        def unlink(last: bool) -> None:
+            """Take the second names away: before the moves, as one may need that name, and after them."""
+            for x in plan["links"]:
+                q, p = x["path"], self.root / x["path"]
+                try:
+                    st = os.lstat(p)
+                    if not _is(x["id"], _identity(p, st)) or not self._own_name(q, {}):
+                        continue
+                    if st.st_nlink < 2 or not self._inside(p.parent):
+                        if last:
+                            out.append((q, "", "the file has no other name now"))
+                        continue
+                    os.unlink(p)
+                    gone[q] = None
+                    out.append((q, "", ""))
+                except FileNotFoundError:
+                    if last and clear:
+                        gone[q] = None                 # by the Undo that was stopped
+                except OSError as e:
+                    if last:
+                        out.append((q, "", str(e.strerror or e)))
+        unlink(False)
+        while todo:
+            n = next((n for n in todo if not os.path.lexists(self.root / moves[n]["old"])), None)
+            to = moves[n]["old"] if n is not None else ""
+            if n is None:
+                taken = [k for k in todo if not self._sits(moves[k]["old"], [moves[k]["id"][:2] for k in todo])]
+                for k in taken:
+                    give_up(k, "that name is taken")
+                if taken:
+                    continue
+                n = next((k for k in todo if pos[k] != moves[k]["tmp"]), todo[0])
+                to = moves[n]["tmp"]
+                if pos[n] == to:
+                    give_up(n, "that name is taken")
+                    continue
+            try:
+                if to == moves[n]["old"]:
+                    if self._case_insensitive():
+                        self._folder_names_back(to, set(plan["made"]))
+                    rename(n, to)
+                    todo.remove(n)
+                    done.append(n)
+                else:
+                    rename(n, to)
+            except OSError as e:
+                give_up(n, str(e.strerror or e))
+        unlink(True)
+        back = {**{moves[n]["at"]: None for n in done}, **gone}
+        if self._case_insensitive():                   # the turn's files that went along with a folder's name
+            for p, v in plan["clear"].items():
+                real = self._spelled(p)
+                if real and real != p:
+                    back[real] = v
+        back.update({moves[n]["old"]: moves[n]["val"] for n in done if moves[n]["old"] not in back or moves[n]["val"] is not None})
+        out += [(moves[n]["at"], moves[n]["old"], "") for n in done]
+        idx = self._load()
+        idx["back"] = {**(idx.get("back") or {}), **back}
+        idx["half"] = plan["turns"]                    # until that Undo came to its end
+        for p in {*back, *(moves[n]["at"] for n in done)}:
+            note_foreign_write(self.root, p, str(self.store), shared=self.shared)
+        self._dirty = True
+        if self._flush():                              # not saved: the plan stays, and says it again the next time
+            path, held = self.store / "undo.json", [m for n, m in enumerate(moves) if pos[n] == m["tmp"]]
+            with contextlib.suppress(OSError):
+                if held:                               # with those that stand in its way
+                    fsio.atomic_write_json(path, {**plan, "links": [], "clear": {}}, indent=None, private=True)
+                else:
+                    path.unlink(missing_ok=True)
+        return out
+
+    def _sits(self, path: str, files: list) -> bool:
+        """What has this name is one of `files` ([device, inode])."""
+        try:
+            st = os.lstat(self.root / path)
+        except OSError:
+            return True
+        return [st.st_dev, st.st_ino] in files
 
     def _as_it_was(self, path: str, m: dict) -> bool:
         """The followed file at `path` still has the size and modified time it had before the turn."""
@@ -1967,33 +2245,6 @@ class Checkpoints:
     def _there(self, path: str):
         """Something has exactly this name (a value like the ones in `now`), or None."""
         return UNSEEN if os.path.lexists(self.root / path) and self._own_name(path, {}) else None
-
-    def _take_back(self, moves: dict, made: set) -> list:
-        """Rename each {name now: name before}: [(name now, name before, why not or "")]. One whose old name is still
-        held by another of them, or by itself in another case, goes through a temporary name."""
-        out, todo, at = [], dict(moves), {p: self.root / p for p in moves}
-        while todo:
-            free = [p for p, old in todo.items() if not os.path.lexists(self.root / old)]
-            p = (free or sorted(todo))[0]
-            src, dst = at[p], self.root / todo[p]
-            try:
-                if not self._inside(src.parent) or not self._inside(dst.parent):
-                    raise OSError("it is behind a link that points outside the project")
-                if not free:
-                    if src != self.root / p:           # freed already, and its old name is still held: by someone else
-                        os.rename(src, self.root / p)
-                        raise OSError("that name is taken")
-                    at[p] = src.with_name(f".{src.name[:80]}.undo-{os.urandom(4).hex()}.tmp")
-                    os.rename(src, at[p])
-                    continue
-                if self._case_insensitive():
-                    self._folder_names_back(todo[p], made)
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                os.rename(src, dst)
-                out.append((p, todo.pop(p), ""))
-            except OSError as e:
-                out.append((p, todo.pop(p), str(e.strerror or e)))
-        return out
 
     def _own_name(self, path: str, names: dict) -> bool:
         """Every part of `path` is in its folder in exactly this case (`names`: the folders listed so far)."""
@@ -2008,6 +2259,20 @@ class Checkpoints:
                 return False
             d = d / part
         return True
+
+    def _spelled(self, path: str) -> str:
+        """The name in the folders that finds this path on a disk where case does not count; "" when there is none."""
+        done: list = []
+        for part in path.split("/"):
+            try:
+                names = os.listdir(self.root.joinpath(*done))
+            except OSError:
+                return ""
+            real = part if part in names else next((n for n in names if fsnames.fold(n) == fsnames.fold(part)), None)
+            if real is None:
+                return ""
+            done.append(real)
+        return "/".join(done)
 
     def _folder_names_back(self, path: str, made: set) -> None:
         """A turn renamed Docs to docs, on a disk where both are one folder: it gets its name back before its files do."""
@@ -2025,11 +2290,11 @@ class Checkpoints:
             done.append(part)
 
     def _case_twin(self, path: str) -> str | None:
-        """Another file in the same folder whose name differs from `path` only in case."""
+        """Another file in the same folder whose name differs from `path` only in case or in the form of an accent."""
         p = self.root / path
         try:
             for e in os.scandir(p.parent):
-                if e.name != p.name and e.name.lower() == p.name.lower() and not e.is_dir(follow_symlinks=False):
+                if e.name != p.name and fsnames.fold(e.name) == fsnames.fold(p.name) and not e.is_dir(follow_symlinks=False):
                     return (path.rpartition("/")[0] + "/" if "/" in path else "") + e.name
         except OSError:
             pass

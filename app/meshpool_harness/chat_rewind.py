@@ -139,6 +139,8 @@ class _State:
         from meshpool_harness.checkpoints import Checkpoints
         self.cp = Checkpoints(self.workdir, self.dir / "checkpoints", mode="scan" if self.outside else "journal",
                               seq_floor=int(A.read_meta(sid).get("turn_seq") or 0)) if self.workdir else None
+        if self.cp:
+            self.cp.finish_undo()
 
     # ---- the user messages -------------------------------------------------------------------------------------
     def user_messages(self) -> list:
