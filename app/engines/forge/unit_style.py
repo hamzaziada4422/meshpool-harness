@@ -87,6 +87,37 @@ def big_units(s: dict) -> dict:
 _ON_LABEL = {"", "%", "x", "pp", "number"}              # printed on every label (chartforms._dec_usfx), or says nothing
 
 
+# one unit written two ways: "USD million" and "$M", "EGP bn" and "billions of Egyptian pounds"
+_MONEY = {"usd": r"us\$|\$|usd|(?:us )?dollars?|دولار", "eur": r"€|eur|euros?|يورو", "gbp": r"£|gbp|(?:british )?pounds?(?: sterling)?",
+          "jpy": r"¥|jpy|yen", "egp": r"e£|egp|egyptian pounds?|جنيه", "sar": r"sar|(?:saudi )?riyals?|ريال", "aed": r"aed|dhs?|dirhams?|درهم",
+          "chf": r"chf|swiss francs?"}
+_MANY = {"k": r"k|000s?|thousands?|ألف", "m": r"m|mn|mm|mio|millions?|مليون", "bn": r"b|bn|billions?|مليار", "tn": r"t|tn|trillions?"}
+_ANY = "|".join(sorted((x for r in _MANY.values() for x in r.split("|")), key=len, reverse=True))
+_WORDS = {"k": r"thousands?|ألف", "m": r"millions?|مليون", "bn": r"billions?|مليار", "tn": r"trillions?"}
+
+
+def _money(text: str) -> set[tuple[str, str]]:
+    """Every (currency, scale) a text writes: {("usd", "m")} for "USD million", "$M", "millions of dollars"."""
+    out, t = set(), str(text).lower()
+    for cur, r in _MONEY.items():
+        for m in re.finditer(rf"(?<![\w$])(?:({_ANY})\s?(?:of |in )?(?:{r})|(?:{r})(?:\s?({_ANY}))?)(?!\w)", t):
+            had = m.group(1) or m.group(2) or ""
+            out.add((cur, next((k for k, w in _MANY.items() if had and re.fullmatch(w, had)), "")))
+    return out
+
+
+def _says_it(said: str, unit: str) -> bool:
+    """The words over a chart name its unit in another spelling ("Run-rate savings, USD million, $M" said it twice)."""
+    whole = re.fullmatch(rf"({'|'.join(_WORDS.values())})", unit.lower())
+    if whole:                                              # "millions" over "customers, million"
+        return any(re.fullmatch(w, unit.lower()) and re.search(rf"(?<!\w)(?:{w})(?!\w)", said.lower()) for w in _WORDS.values())
+    mine = _money(unit)
+    if len(mine) != 1 or re.search(r"[/%]| per ", unit):    # "$ per tonne" is more than its currency
+        return False
+    (cur, scale), told = next(iter(mine)), _money(said)
+    return (cur, scale) in told or not scale and any(c == cur for c, _ in told)
+
+
 def _unnamed(c, *texts) -> str:
     """The unit of a chart when neither its labels nor a heading over it says it, else ""."""
     unit = str(c.get("unit") or "").strip() if isinstance(c, dict) else ""
@@ -94,7 +125,7 @@ def _unnamed(c, *texts) -> str:
         return ""
     said = " ".join(str(x or "") for x in texts + (c.get("title"), c.get("subtitle"))).lower()
     names = " ".join(str(se.get("name") or "") for se in c["series"] if isinstance(se, dict)).lower()
-    return "" if unit.lower() in said or unit.lower() in names else unit
+    return "" if unit.lower() in said or unit.lower() in names or _says_it(said + " " + names, unit) else unit
 
 
 def name_units(s: dict) -> dict:
