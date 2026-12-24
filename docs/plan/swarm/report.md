@@ -38,7 +38,9 @@ This was planned as twelve hours with a large team of agents. On the morning of 
 
 ## Tests
 
-@@TESTS@@
+Full suite on the joined code, 24 December, on Linux: 22,116 passed, 47 skipped, none failed, one error, in 67 minutes. The error came from the tests' own clean-up, which waited for a thread that had not started yet; the test it followed had passed. The clean-up is repaired, and the files that lean on it most were run again. The app's code did not change after that run. The full suite runs once more, on Linux and Windows, on the release commit before anything is published.
+
+The first full run that day had 54 failures; `decisions.md` says what they were.
 
 These tests ran on Linux with a scripted model. Windows was only simulated and no Mac was reachable. What was tried with a real model is under "Usability" below.
 

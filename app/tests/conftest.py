@@ -137,8 +137,11 @@ def _stop_live_chats(threads_before: set, wait_s: float = 3.0):
         if not late:
             return
         for t in late:
+            while t.ident is None and time.monotonic() < end:      # listed, but not running yet: it cannot be joined
+                time.sleep(0.01)
             seen.add(t.ident)
-            t.join(max(0.0, end - time.monotonic()))
+            if t.ident is not None:
+                t.join(max(0.0, end - time.monotonic()))
 
 
 def _forget_chats():
