@@ -78,13 +78,13 @@ def test_a_deck_check_deck_failed_this_turn_gets_one_revision(monkeypatch, tmp_p
     pr.save(deck)
     _jobs(monkeypatch, [_job(a, "The deck is ready: 1 slide.")], asked=a)
     assert S._revise_unasked("ev.pptx").startswith("Not revised")
-    S._note_deck_check(deck, ("P1=pass P20=fail\n[P20/content] the title's 10% of US$28.8bn is not US$1.8bn", False))
+    S._note_deck_check(deck, ("1 thing to put right.\nPut right, in this order:\n- the title's 10% of US$28.8bn is not US$1.8bn", False))
     assert S._revise_unasked("ev.pptx") == ""
     _jobs(monkeypatch, [_job(a, "The deck is ready: 1 slide."),
                         _job(a, "done", "[revise deck: ev.pptx] fix the title")], asked=a)
     assert S._revise_unasked("ev.pptx").startswith("Not revised")          # once, not a loop
     S._DECK_CHECK_FAILED.clear()
-    S._note_deck_check(deck, ("P1=pass P20=pass\n", False))                 # a passing check opens nothing
+    S._note_deck_check(deck, ("Nothing to put right.", False))                 # a passing check opens nothing
     _jobs(monkeypatch, [_job(a, "The deck is ready: 1 slide.")], asked=a)
     assert S._revise_unasked("ev.pptx").startswith("Not revised")
 
@@ -102,7 +102,7 @@ def test_a_long_deck_check_deck_failed_is_not_revised_unasked(monkeypatch, tmp_p
     pr.save(deck)
     assert S._slide_count(deck) == 12
     _jobs(monkeypatch, [_job(a, "The deck is ready: 12 slides.")], asked=a)
-    S._note_deck_check(deck, ("P1=pass P10=fail\n[P10/content] Slide 2: 130 words of body text", False))
+    S._note_deck_check(deck, ("1 thing to put right.\nPut right, in this order:\n- Slide 2: 130 words of body text", False))
     assert S._revise_unasked("adsk.pptx").startswith("Not revised")
 
 

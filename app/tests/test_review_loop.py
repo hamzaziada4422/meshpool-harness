@@ -175,12 +175,12 @@ def test_the_office_gate_sends_back_everything_once_in_review_order(tmp_path, mo
     rep = _report(("X1", "12 hardcoded numbers in formulas"), ("X10", "no number formats on DCF"),
                   ("dcf:sanity", "implied value per share is 4x the market price, unexplained"))
     monkeypatch.setattr(OF, "review", lambda *a, **k: rep)
-    monkeypatch.setattr(OF, "answer_note", lambda r: "")
+    monkeypatch.setattr(OF, "answer_note", lambda *x: "")
     asked = []
     gate = OF.Gate(tmp_path, 0, read=False, allow=lambda st, lines, by: asked.append((st, list(by))) or True)
     msg = gate.step()
     assert asked[0] == ("substance", ["substance", "hygiene", "presentation"])
-    assert msg.index("implied value") < msg.index("hardcoded") < msg.index("number formats") and "[X1]" not in msg      # one repair, so nothing waits for a second
+    assert msg.index("implied value") < msg.index("hardcoded") < msg.index("number formats") and "dcf:" not in msg and "[" not in msg.replace("[meshpool]", "")      # one repair, so nothing waits for a second
     assert gate.step() == "" and gate.rounds == 1
 
 
@@ -206,16 +206,16 @@ def test_a_send_back_from_a_later_stage_is_taken_out_and_held(tmp_path):
 
 
 # ---------------------------------------------------------------- 3. deliver first, polish on request
-def test_one_polish_round_then_the_file_goes_out_with_the_question(tmp_path):
+def test_one_polish_round_then_the_file_goes_out_with_no_word_about_it(tmp_path):
+    """Item QR, 23 Dec 2026: the small points left are under "Checked" in the footer; the reply does not list them and never
+    asks whether to go on polishing."""
     a = Agent(str(tmp_path), mode="auto")
     g = {}
     assert a._review_allows(g, "hygiene", ["3 hardcoded numbers"], {"hygiene": ["3 hardcoded numbers"]})
     assert not a._review_allows(g, "presentation", ["print area not set"])   # the one polish round is spent
     a.messages.append({"role": "assistant", "content": "Your model is in model.xlsx."})
     out = a._review_closing(g, "Your model is in model.xlsx.")
-    assert "The file works and is saved as it stands" in out and "print area not set" in out
-    assert out.rstrip().endswith("Shall I keep polishing these?")
-    assert a.messages[-1]["content"] == out
+    assert out == "Your model is in model.xlsx." == a.messages[-1]["content"]
 
 
 def test_polish_rounds_can_be_raised(tmp_path, monkeypatch):
@@ -295,16 +295,13 @@ def test_a_defect_send_back_of_an_offer_says_not_to_take_it_up(tmp_path):
 
 
 # ---------------------------------------------------------------- 5. honest checker reporting and the check budget
-_WB_OUT = ("X0=pass X1=fail X2=pass X3=pass X4=pass X5=pass X6=pass X7=pass X8=fail X9=fail X10=fail X11=pass\n"
-           "[X1/content/error] 14 hardcoded numbers in formulas\n[X9/content/error] typed totals\n")
+_WB_OUT = "4 things to put right.\nPut right, in this order:\n- 14 hardcoded numbers in formulas\n- typed totals\n"
 
 
-def test_checker_result_reads_the_rule_line():
+def test_checker_result_reads_the_first_line():
     r = RL.checker_result("check_workbook", _WB_OUT, "/x/model.xlsx")
-    assert (r["passed"], r["failed"], r["total"]) == (8, 4, 12)
-    assert r["failing"] == ["X1", "X8", "X9", "X10"]
-    assert RL.result_words(r) == "check_workbook on model.xlsx: 8 of 12 checks pass, 4 fail (X1, X8, X9, X10)"
-    assert RL.checker_result("check_document", "No problems found.")["failed"] == 0
+    assert r["failed"] == 4 and RL.result_words(r) == "model.xlsx: 4 things to put right"
+    assert RL.checker_result("check_document", "a.docx opens and reads correctly. Nothing to put right.")["failed"] == 0
     assert RL.checker_result("check_deck", "[meshpool] Not run: ...") is None
 
 
@@ -314,18 +311,16 @@ def test_an_all_checks_pass_claim_over_a_failing_run_is_corrected():
              "EGP 42.5.")
     out = RL.correct_claims(reply, last)
     assert "All ten integrity checks pass" not in out
-    assert "8 of 12 checks pass, 4 fail" in out and "Value per share is EGP 42.5." in out
+    assert out == "The model is in model.xlsx. Value per share is EGP 42.5."          # taken out, no count in its place
     assert RL.correct_claims(reply, dict(last, failed=0)) == reply    # a passing run: nothing to correct
 
 
-def test_the_reply_states_the_last_check_as_it_is(tmp_path):
+def test_the_reply_says_nothing_of_the_last_check(tmp_path):
     a = Agent(str(tmp_path), mode="auto")
     g = {"checker_last": RL.checker_result("check_workbook", _WB_OUT, "model.xlsx")}
     a.messages.append({"role": "assistant", "content": "Your model is ready."})
     out = a._review_closing(g, "Your model is ready.")
-    assert "Last check: check_workbook on model.xlsx: 8 of 12 checks pass, 4 fail" in out
-    said = "Your model is ready; 4 checks still fail (X1, X8, X9, X10)."
-    assert a._review_closing(g, said) == said                     # already stated: not repeated
+    assert out == "Your model is ready."                          # small points: the footer has them
 
 
 def test_the_check_budget_allows_a_recheck_after_a_rebuild_only(tmp_path, monkeypatch):
@@ -340,14 +335,14 @@ def test_the_check_budget_allows_a_recheck_after_a_rebuild_only(tmp_path, monkey
         why = a._office_look_guard("check_workbook", c, g)
         return why or a._check_ran("check_workbook", c, g, _WB_OUT)
     first = run()
-    assert "Check budget: check_workbook has run 1 time this reply; 1 more run now" in first
-    assert "has run 2 times this reply; 0 more runs now, and one more after each rebuild" in run()
+    assert "check_workbook can run 1 more time on this file now" in first
+    assert "can run 0 more times on this file now, and once more after each rebuild" in run()
     refused = run()                                               # third run, the file unchanged
     assert refused.startswith("[meshpool] Not run: check_workbook already ran 2 times")
-    assert "Its last result: check_workbook on model.xlsx: 8 of 12 checks pass, 4 fail" in refused
+    assert "What it said last: model.xlsx: 4 things to put right" in refused and "report" not in refused
     os.utime(book, ns=(os.stat(book).st_atime_ns, os.stat(book).st_mtime_ns + 10**9))   # rebuilt
     again = run()
-    assert not again.startswith("[meshpool] Not run") and "Check budget" in again
+    assert not again.startswith("[meshpool] Not run") and "can run" in again
     assert run().startswith("[meshpool] Not run")                 # and once only per rebuild
 
 
@@ -389,22 +384,18 @@ def test_a_hand_built_dcf_gets_the_substance_items_of_the_md_rubric(tmp_path, mo
     assert out["fails"] == []
 
 
-def test_held_office_findings_already_in_the_answer_note_are_not_listed_twice(tmp_path):
-    """The note names no rule codes since 0.0.52, so which findings it stands for comes from the gate's report."""
-    a = Agent(str(tmp_path), mode="auto")
+def test_what_the_office_gate_found_is_said_only_when_it_is_a_real_problem(tmp_path):
+    a = Agent(str(tmp_path), mode="auto", profile="work")
     gate = OF.Gate(tmp_path, 0)
-    gate.report = {"files": [{"file": "model.xlsx", "tool": "check_workbook", "unchecked": [], "error": "", "fails": [
-        {"rule": "X2", "message": "no formats", "scope": "content"},
-        {"rule": "X10", "message": "no number formats", "scope": "content"}]}]}
-    g = {"office_gate": gate, "office_gate_noted": True,
-         "review": {"fails": {"presentation": ["model.xlsx: [X10] no number formats"]}, "polish": 1,
-                    "held": [("presentation", "model.xlsx: [X10] no number formats")]}}
-    reply = "Done.\n\n" + OF.answer_note(gate.report)
-    assert "model.xlsx still fails 2 of meshpool's checks, for example: no formats." in reply
-    out = a._review_closing(g, reply)
-    assert out.count("no number formats") == 0 and "X10" not in out
-    assert out == reply + " Shall I keep polishing these?"        # one short line with the question, not three sentences
-    assert a._review_closing(g, out) == out                       # asked once
+    fail = {"rule": "X10", "message": "no number formats", "scope": "content"}
+    gate.report = {"files": [{"file": "model.xlsx", "tool": "check_workbook", "unchecked": [], "error": "", "fails": [fail]}]}
+    g = {"office_gate": gate, "review": {"fails": {"presentation": ["x"]}, "polish": 1, "held": [("presentation", "model.xlsx: [X10] no number formats")]}}
+    assert a._review_closing(g, "Done.") == "Done."
+    gate.report["files"][0]["fails"].append({"rule": "X5", "message": "D8 shows #REF!", "scope": "content"})
+    gate.note = OF.answer_note(gate.report)
+    out = a._review_closing(g, "Done.")
+    assert out == "Done.\n\nSome cells in model.xlsx show an error instead of a number. Do not rely on its figures yet."
+    assert a._review_closing(g, out) == out                       # said once
 
 
 @pytest.mark.parametrize("reply", ["Step one is done. Shall I proceed with step two?", "Shall I continue with the rest?"])
@@ -429,7 +420,7 @@ def test_an_outside_agent_gets_every_finding_in_one_round(tmp_path, monkeypatch)
                   ("dcf:sanity", "implied value per share is 4x the market price, unexplained"))
     monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
     monkeypatch.setattr(OF, "review", lambda *a, **k: rep)
-    monkeypatch.setattr(OF, "answer_note", lambda r: "")
+    monkeypatch.setattr(OF, "answer_note", lambda *x: "")
     monkeypatch.setenv("MH_LOOK_REVIEWER", "0")
     sent = []
     OF.run(tmp_path, 0, sent.append)

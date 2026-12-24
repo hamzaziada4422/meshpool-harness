@@ -10,8 +10,8 @@ Tools
   convert_document(path, to)          -> docx/pptx/xlsx to PDF, and PDF to Word (docx, odt, rtf) or a picture, through LibreOffice
   read_document(path, sheet?, pages?) -> text of a PDF, Word, PowerPoint, Excel, CSV or Power BI file
   office_job_status(job_id)           -> result of a job that was still running
-  check_deck(path, slide_count?)      -> the forge deck rules (P0-P19), each failure as a fix instruction
-  check_workbook(path)                -> the forge workbook rules (X0-X13) after a headless recalculation
+  check_deck(path, slide_count?)      -> what is wrong in a deck and on which slide (forge deck rules P0-P19)
+  check_workbook(path)                -> what is wrong in a workbook and where, after a recalculation (rules X0-X13)
   check_document(path)                -> does a .docx/.pptx/.xlsx open in Office without a repair prompt
   measure_office_file(path, pages?)   -> how a .pptx/.xlsx/.pdf is built (reverse-engineering a reference file)
   find_icon(query, set?, style?, ...) -> bundled icons (Lucide, Tabler, Phosphor, Material, Carbon, ...) for a meaning
@@ -680,17 +680,18 @@ def _deck_key(p) -> str:
 
 
 def _note_deck_check(p: Path, out) -> None:
-    """Remember a check_deck that found failures (its head line has a rule "=fail"), for _revise_unasked. Only a deck of
+    """Remember a check_deck that found something to put right (findings.counts), for _revise_unasked. Only a deck of
     up to five slides: a revision redraws and rechecks the whole deck, minutes on a long one, and a long deck's checks
     nearly always list some content finding (0.0.36 gate: three revisions added 15 minutes to a 12-slide deck)."""
     try:
         text = out[0] if isinstance(out, tuple) else out
-        flagged = _flagged_slides(str(text))
-        if flagged and "=fail" in str(text).split("\n", 1)[0]:
+        from engines.forge.findings import counts
+        flagged, bad = _flagged_slides(str(text)), (counts(str(text)) or {}).get("failed")
+        if flagged and bad:
             asked = str(getattr(_CALL, "asked", None) or "").strip()
             if asked:
                 _DECK_FLAGS[(_scope(), asked, _deck_key(p))] = flagged
-        if "=fail" in str(text).split("\n", 1)[0] and 0 < _slide_count(p) <= 5:
+        if bad and 0 < _slide_count(p) <= 5:
             asked = str(getattr(_CALL, "asked", None) or "").strip()
             if asked:
                 _DECK_CHECK_FAILED.add((_scope(), asked, _deck_key(p)))
@@ -4365,7 +4366,7 @@ def _with_pending(out, p: Path):
     try:
         if isinstance(out, tuple) and len(out) == 2 and not out[1]:
             from meshpool_harness import xl_values
-            m = re.search(r"\[X5/not checked\] Not checked: LibreOffice could not recalculate the workbook \((.+?)\)\.?$",
+            m = re.search(r"^- Not checked: LibreOffice could not recalculate the workbook \((.+?)\)\.?$",
                           str(out[0]), re.M)
             note = xl_values.pending_note(p, recalc_failed=m.group(1) if m else "")
             if note:

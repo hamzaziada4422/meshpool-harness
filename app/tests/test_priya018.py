@@ -296,7 +296,7 @@ def test_the_word_file_check_says_nothing_about_repair_or_schemas(tmp_path, monk
                 data = data.replace(b"</w:body>", b"")        # an unclosed tag: a part that cannot be read
             zout.writestr(n, data)
     msg, _ = check_document(str(bad))
-    assert "problem" in msg and "cannot be read" in msg, msg
+    assert "may not open cleanly" in msg and "cannot be read" in msg, msg
     assert "schema" not in msg.lower()
 
 

@@ -14,7 +14,7 @@ def _call(name):
 
 def test_the_reply_waits_for_the_one_repair(tmp_path, monkeypatch):
     a, g = _agent(tmp_path), {}
-    says = {"make_deck": MADE, "check_deck": "P1=fail\n[P1/content] Slide 9: text runs past its box", "revise_slides": GOING}
+    says = {"make_deck": MADE, "check_deck": "1 thing to put right.\nPut right, in this order:\n- Slide 9: text runs past its box", "revise_slides": GOING}
     turn = []
 
     def inner(c, g, cut=False):

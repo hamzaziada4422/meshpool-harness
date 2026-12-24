@@ -489,10 +489,3 @@ class Kept:
 
 def glob_safe(name: str) -> str:
     return re.sub(r"([\[\]*?])", r"[\1]", name)
-
-
-def kept_line(paths) -> str:
-    """What the person is told when a repair was not kept."""
-    names = [Path(p).name for p in paths]
-    return (f"The last correction did not make {' and '.join(names)} better, so it was undone. You have the version from "
-            "before it.") if names else ""

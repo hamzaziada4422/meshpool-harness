@@ -475,13 +475,12 @@ def test_failed_steps_a_later_step_redid_are_marked_retried(chat):
 
 
 # ============================================================ 8: review and engine talk in the reply (Lina)
-def test_the_look_step_tells_the_model_the_check_is_shown_under_its_answer():
+def test_the_look_step_asks_for_the_whole_answer_again_without_the_look():
     from meshpool_harness.agent import look as L
     msg = L.message("doc", {"label": "chart.png", "files": ["chart.png"]}, {"findings": []}, "make a chart", True)
     body = msg["content"] if isinstance(msg["content"], str) else msg["content"][0]["text"]
-    assert "meshpool shows the result of this check to the user under your answer" in body, body
-    assert "do not mention" not in body.lower(), body
-    assert "say what you changed in plain words" in body and "List what is wrong" not in body
+    assert "write your whole answer again, as the first one the user reads and in their language" in body, body
+    assert "leave out the review, the pictures, the measurements and what you repaired" in body and "List what is wrong" not in body
 
 
 FAKE_ENGINE_NAMED = textwrap.dedent("""

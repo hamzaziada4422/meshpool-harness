@@ -848,10 +848,11 @@ class PiAgent:
             self._request({"type": "steer", "message": text}, timeout=30)
             return True
 
-    def _office_finish(self) -> str:
+    def _office_finish(self, drafts: list | None = None, undone: list | None = None) -> str:
         """office_finish at the end of a turn: the .pptx/.xlsx/.docx files it wrote are checked with meshpool's
         validators; failures go back to Pi as fix prompts in the same turn (once, and once more for its reader). Returns
-        what still fails or was not checked, for the answer (also recorded in the session's qa.json)."""
+        a real problem that is left, for the answer (the result is in the session's qa.json). drafts gets each finished
+        answer that was sent back, undone the files whose last repair was put back."""
         from meshpool_harness import office_finish as OF
         if not OF.enabled():
             return ""
@@ -859,8 +860,10 @@ class PiAgent:
 
         def ask(msg: str) -> None:
             self._flush_text()
-            self._emit({"type": "status", "text": "meshpool's office checks found problems in the files; "
-                                                  "the agent is fixing them."})
+            if drafts is not None:
+                drafts.append(OF.draft(self._turn_reply or "", self.root, getattr(self, "_turn_t0", 0)))
+            self._emit({"type": "reply_superseded", "kind": "again"})
+            self._emit({"type": "status", "text": "Putting a few things right in the file."})
             self._done.clear()
             try:
                 self._request({"type": "prompt", "message": msg}, timeout=120)
@@ -880,7 +883,7 @@ class PiAgent:
         try:
             return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
                           scope=str(getattr(self, "id", "") or ""),
-                          stopped=lambda: bool(self._stop or broke))
+                          stopped=lambda: bool(self._stop or broke), undone=undone)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return ""
 
@@ -974,18 +977,21 @@ class PiAgent:
                     self.close()
                     self._p, self.resume = None, True
                     break
-            note = ""
+            note, drafts, undone = "", [], []
             if not self._stop and not self.plan and not self._exited.is_set():
-                note = self._office_finish()             # every office file the turn wrote, checked (office_finish)
+                note = self._office_finish(drafts, undone)       # every office file the turn wrote, checked (office_finish)
             self._turn_over()                         # a nudge after this point is refused
             final = "".join(self._text)
             self._flush_text()
             # Text is flushed into the chat at each message boundary, so the buffer is often empty by now: the
             # answer is the turn's last flushed reply (send() returned "" before, to schedules and sub-agents).
             final = final or self._turn_reply
-            if note:
-                self._emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
-                final = (str(final or "").rstrip() + "\n\n" + note).strip()
+            if not self._stop and not self.plan and final:
+                from meshpool_harness import office_finish as OF
+                out = OF.closing(final, drafts, self.root, getattr(self, "_turn_t0", 0), getattr(self, "_turn_text", "") or "", note, undone)
+                if out != final:
+                    self._emit({"type": "reply_trim", "text": out})
+                    final = out
             if self._stop:
                 self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
             try:

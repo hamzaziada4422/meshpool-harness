@@ -1,10 +1,10 @@
 {
  "doc": "Bytes per UI file and in all; see testkit/ui_lint.py. Raise on purpose.",
- "total": 1499451,
+ "total": 1499529,
  "files": {
-  "app.js": 550437,
+  "app.js": 550599,
   "bundle.js": 12513,
-  "chat.js": 72640,
+  "chat.js": 72556,
   "company.js": 29646,
   "composer.js": 42644,
   "connectors.js": 7966,

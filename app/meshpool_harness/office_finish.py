@@ -16,8 +16,9 @@ substance, integrity, hygiene, presentation (agent/review_loop.stage_of). A hand
 blocking substance items (engines/valuation/dcf_md). When the repair does not make a file better, the version before it
 is put back (one_review.Kept). A file whose stakes or size call for it is then read once by one model
 (one_review.decide), here for an outside agent and in the look (agent/look.py) for meshpool's own. What
-still fails after that, and every check that could not run (no LibreOffice: structure checks ran, values were not
-checked, with how to install it), is added to the final answer and recorded in the session's qa.json.
+still fails after that is recorded in the session's qa.json and stands under "Checked" in the footer; only a real problem
+for the person (a wrong total, a file that may not open, figures that could not be recalculated) is added to the answer, in
+their words and language (filereply.problems).
 No threshold here: the validators decide, unchanged.
 
 MH_OFFICE_FINISH_GATE=0 turns it off (the test suite does, as for the grader; tests/test_office_finish_gate.py covers
@@ -74,7 +75,9 @@ def _forge(res: dict, out: dict) -> None:
     from engines.forge.validate_xlsx import unchecked_list
     for f in res.get("failures") or []:
         if f.get("status") == "fail" and f.get("severity", "error") == "error":
-            out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), f.get("fix_scope", "content")))
+            # a file that does not open is the author's to put right whoever drew it, never a matter of layout
+            scope = "content" if f.get("rule") in ("P0", "X0") and f.get("check") != "custom_rules" else f.get("fix_scope", "content")
+            out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), scope))
     for what, why in unchecked_list(res.get("failures") or []):
         out["unchecked"].append(f"{what}: {why}" if why else str(what))
 
@@ -232,7 +235,7 @@ def _dcf_substance(p: Path, out: dict) -> None:
             if it.get("status") == "fail" and it.get("severity") == "blocking" \
                     and stage_of(rule) in ("substance", "integrity"):
                 where = f" ({it['where']})" if it.get("where") else ""
-                out["fails"].append(_fail(rule, f"{it.get('id')} {it.get('key')}: {it.get('detail')}{where}"))
+                out["fails"].append(_fail(rule, f"{str(it.get('key')).replace('_', ' ')}: {it.get('detail')}{where}"))
     except Exception as e:  # noqa: BLE001 - the rubric is extra; the other checks stand
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "office_finish.dcf_substance")
@@ -317,17 +320,14 @@ def fix_message(report: dict) -> str:
              "right yet. Fix each one in the file and save it under the same name. The most important come first. Change "
              "nothing else. For a deck "
              "the slides engine built in this chat, use revise_slides; "
-             "for a workbook or deck it built, call the engine again with the fix in the request. Then "
-             "answer as you would have. If something the person needs cannot be put right, say what is missing in the file, "
-             "in one plain sentence."]
+             "for a workbook or deck it built, call the engine again with the fix in the request."]
     for f in todo:
         lines.append(f"{f['file']}:")
         fails = sorted(f["fails"], key=lambda x: STAGES.index(stage_of(x)))
         lines += [f"- {plain(x['message'], x['rule'])}" for x in fails[:PER_FILE]]
         if len(fails) > PER_FILE:
             lines.append(f"- and {len(fails) - PER_FILE} more")
-    from meshpool_harness.agent.sendback import WHOLE
-    return "\n".join(lines + [WHOLE.strip()])
+    return "\n".join(lines + [REPLY_AGAIN])
 
 
 def score(f: dict) -> tuple:
@@ -344,41 +344,42 @@ def said(f: dict) -> list[str]:
     return [x["message"] for x in f["fails"] if x["scope"] == "content"]
 
 
+# What the person reads after a repair is the whole answer again, not an account of the repair (real runs, 23 Dec 2026: "Fixed
+# the internal paragraph-border ordering" took the place of "replace the bracketed placeholders before sending").
+REPLY_AGAIN = ("Then write your whole answer again, as the first one the person reads, in their language: what the file is, what in "
+               "it they should know, and what they must fill in or decide. They do not know about this note or the repair: leave "
+               "both out. A point you could not put right is said only when they need it before they use "
+               "the file, in their own words (\"the delivery address is still missing\").")
+
+
 def plain(line: str, rule: str = "") -> str:
-    """A finding as a person reads it: without its rule's code ("[P20] ..." or "... (P20)"). Only the finding's own
-    code goes: in a workbook another "(P20)" is a cell."""
-    s = str(line or "")
-    m = re.match(r"((?:[^\s\[\]][^\[\]]*: )?)\[([^\]]+)\]\s+", s)
-    if m:
-        rule, s = rule or m.group(2), m.group(1) + s[m.end():]
-    if rule:
-        return s.replace(f" ({rule})", "")
-    return re.sub(r"\s\((?:[PX]\d{1,3}|DCF M\d{1,3})\)$", "", s)
+    _engines()
+    from engines.forge.findings import plain as _plain
+    return _plain(line, rule)
 
 
-def answer_note(report: dict) -> str:
-    """What the user is told at the end of the answer, in one short line: what still fails, and what could not be checked
-    and why ("" when everything checked passed). The full list is under "Checked" in the turn's footer."""
-    from meshpool_harness import office_runtime
-    from meshpool_harness.one_review import kept_line
-    parts = [x for x in [kept_line(report.get("kept") or [])] if x]
-    for f in fixable(report, all_files=True):
-        n = len(f["fails"])
-        first = plain(f["fails"][0]["message"], f["fails"][0]["rule"]).split(". ")[0].split("; ")[0].rstrip(".")
-        first = ": ".join(first.replace("after rendering, ", "").split(": ")[:2])       # where and what, not the text it quotes
-        first = first if len(first) <= 100 else first[:97].rsplit(" ", 1)[0].rstrip(" ,:") + "..."
-        parts.append(f"{f['file']} still fails {n} of meshpool's checks, for example: {first}.")
-    unchecked = [(f["file"], u) for f in report.get("files") or [] for u in f["unchecked"]]
-    errors = [(f["file"], f["error"]) for f in report.get("files") or [] if f["error"]]
-    if len(parts) > 2:
-        parts = parts[:2] + [f"{len(parts) - 2} more file{'s' if len(parts) > 3 else ''} also failed a check."]
-    gaps = unchecked + errors
-    if gaps:
-        more = f", and {len(gaps) - 1} more" if len(gaps) > 1 else ""
-        parts.append(f"Not checked in {gaps[0][0]}: {gaps[0][1].rstrip('.')}{more}.")
-    if unchecked and not office_runtime.find_soffice():
-        parts.append(f"To check values, LibreOffice is needed, and {office_runtime.plain_reason()}.")
-    return ("Office checks: " + " ".join(parts)) if parts else ""
+def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
+    """What the person is told at the end of the answer: a real problem left in a file, or figures that could not be
+    recalculated, in one plain sentence each and in their language ("" for none). Small points, and every detail, are under
+    "Checked" in the turn's footer (to_footer). said: the reply, so nothing is said twice."""
+    from meshpool_harness.filereply import problems
+    return problems({"files": [dict(f, fails=[x for x in f["fails"] if x["scope"] == "content"]) for f in report.get("files") or []]},
+                    lang, said)
+
+
+def to_footer(report: dict) -> None:
+    """What is left, by its words, under "Checked" in the footer. The deck and workbook rules book their own results when they
+    run (checks.rules_ran); this adds the points only this gate finds: the document's, the sources, the valuation's, a file
+    that does not open (the light look at an edit books nothing: "all good" stood under a broken deck)."""
+    from meshpool_harness import checks as CK
+    for f in report.get("files") or []:
+        left = [plain(x["message"], x["rule"]) for x in f["fails"] if not re.fullmatch(r"[XP]\d+", x["rule"])]
+        if left:
+            name = Path(f["file"]).name
+            CK.failed("file_points", "points in the file", len(left), name)
+            CK._detail("file_points", name, [re.split(r"(?<=[.!?])\s", x)[0][:200] for x in left[:8]])
+        if f.get("error"):
+            CK.not_checked("file_points", "the file", f["error"], Path(f["file"]).name)
 
 
 def record(session_dir, report: dict, rounds: int) -> dict:
@@ -419,6 +420,8 @@ class Gate:
         self.read = read
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
         self.own = own           # the chat's checkpoints.own_write: a version put back is this turn's work, for Undo
+        from meshpool_harness.filereply import language
+        self.lang = language(self.request)
         self.rounds = 0
         self.report: dict | None = None
         self.checked = False     # the free checks had their round
@@ -529,18 +532,20 @@ class Gate:
                 self.rounds += 1
                 return msg
         self.done = True
-        self.note = answer_note(self.report)
+        self.note = answer_note(self.report, self.lang)
+        to_footer(self.report)
         if self.session_dir:
             record(self.session_dir, self.report, self.rounds)
         return ""
 
 
 def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False,
-        request: str = "", before: set | None = None, scope: str = "") -> str:
+        request: str = "", before: set | None = None, scope: str = "", undone: list | None = None) -> str:
     """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
     instructions and returns when the agent's turn on them is over. Returns the note for the answer. scope: the chat id
     the harness gave its office server (MH_CHAT_ID is set only in that child's env, so without it a deck the engine
-    built this turn was sent back and the model fought the revise guard; 0.0.36 gate: a minute of refused fixes)."""
+    built this turn was sent back and the model fought the revise guard; 0.0.36 gate: a minute of refused fixes).
+    undone gets the files whose last repair was put back, for closing()."""
     if not enabled():
         return ""
     g = Gate(root, since, session_dir, render, request, before, scope=scope)
@@ -557,5 +562,27 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
             g.settle()
         if g.report and g.session_dir:
             record(g.session_dir, g.report, g.rounds)
-        g.note = answer_note(g.report or {})
+        g.note = answer_note(g.report or {}, g.lang)
+    if undone is not None:
+        undone += (g.report or {}).get("kept") or []
     return g.note
+
+
+def draft(text: str, root, since: float) -> tuple:
+    """A finished answer that is sent back, with what the files say at that moment (filereply.settle)."""
+    from meshpool_harness.filereply import file_facts
+    return text, file_facts(root, changed(root, since))
+
+
+def closing(final: str, drafts: list, root, since: float, request: str, note: str = "", undone=()) -> str:
+    """The answer of an outside harness's turn as the person gets it: the same step meshpool's own agent takes in
+    review_loop._review_closing. drafts: the earlier replies, from draft(). note and undone: run()'s."""
+    from meshpool_harness.filereply import file_facts, settle
+    try:
+        files = changed(root, since) if enabled() else []
+        out = settle(final, drafts, files, str(root), request, now=file_facts(root, files) if drafts else None, undone=bool(undone))
+        return (out.rstrip() + "\n\n" + note).strip() if note and note not in out else out
+    except Exception as e:  # noqa: BLE001 - the answer stands as written
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "office_finish.closing")
+        return final

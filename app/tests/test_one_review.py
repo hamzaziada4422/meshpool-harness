@@ -186,9 +186,10 @@ def test_a_repair_that_makes_it_worse_is_put_back(tmp_path, monkeypatch, repair)
             return p.unlink()
         {"a new fault": FF.docx(FF.swap(FF.LETTER, "Porter", "Portar")), "half the text gone": FF.docx(FF.LETTER[:2]),
          "does not open": FF.broken}[repair](p)
-    sent, note = _run(tmp_path, LETTER, fix)
-    assert len(sent) == 1 and p.read_bytes() == first
-    assert "letter.docx" in note and "so it was undone" in note and "still fails" not in note
+    sent, undone = [], []
+    note = OF.run(tmp_path, 0, lambda m: (sent.append(m), fix(1)), request=LETTER, before=set(), undone=undone)
+    assert len(sent) == 1 and p.read_bytes() == first and note == ""
+    assert [Path(u).name for u in undone] == ["letter.docx"]          # so the reply given before the repair stands
 
 
 def test_a_repair_the_checks_asked_for_has_to_be_better(tmp_path, monkeypatch):
@@ -197,7 +198,7 @@ def test_a_repair_the_checks_asked_for_has_to_be_better(tmp_path, monkeypatch):
     FF.docx(FF.swap(FF.LETTER, "Porter", "Portar"))(p)
     first = p.read_bytes()
     sent, note = _run(tmp_path, LETTER, lambda n: FF.docx(FF.swap(FF.LETTER, "Porter", "Portur"))(p))
-    assert len(sent) == 1 and p.read_bytes() == first and "still fails 1" in note and "undone" in note
+    assert len(sent) == 1 and p.read_bytes() == first
     sent, note = _run(tmp_path, LETTER, lambda n: FF.docx(FF.LETTER)(p))
     assert len(sent) == 1 and p.read_bytes() != first and note == ""
 
@@ -232,7 +233,7 @@ def test_what_the_document_tool_sent_back_is_not_sent_back_again(tmp_path, monke
     monkeypatch.setenv("MH_LOOK_REVIEWER", "0")
     FF.docx(FF.swap(FF.LETTER, "Porter", "Portar"))(tmp_path / "letter.docx")
     g = OF.Gate(tmp_path, 0, request=LETTER, before=set(), told=lambda name: name == "letter.docx")
-    assert g.step() == "" and "still fails 1" in g.note            # said to the person, no second round
+    assert g.step() == "" and g.note.startswith("A name in letter.docx")      # said to the person, no second round
 
 
 # ---------- meshpool's own agent: the look is the one reader ----------------------------------------------------------------
@@ -283,13 +284,13 @@ def test_a_letter_to_the_landlord_is_read_once_and_repaired_once(tmp_path, monke
     assert "Tom Reed" in ONE.text_of(a.proj / "letter.docx")
 
 
-def test_the_look_puts_the_first_version_back_and_says_so(tmp_path, monkeypatch):
+def test_the_look_puts_the_first_version_back_and_the_reply_that_goes_with_it(tmp_path, monkeypatch):
     first = FF.docx(FF.LETTER)
     a = _Agent(tmp_path, monkeypatch, [(first, "Saved letter.docx."), (FF.docx(FF.LETTER[:2]), "Made it warmer.")],
                _objects("the tone is cold"))
-    a.agent.send(LETTER)
+    final = a.agent.send(LETTER)
     assert "hand back the keys" in ONE.text_of(a.proj / "letter.docx")
-    assert any(e.get("type") == "reply_trim" and "so it was undone" in e["text"] for e in a.events)
+    assert final.startswith("Saved letter.docx.") and "warmer" not in final
 
 
 def test_each_reader_reads_whole_in_the_checked_line():
@@ -389,9 +390,10 @@ def test_a_repair_of_some_of_the_faults_is_kept(tmp_path, monkeypatch, file, ask
     monkeypatch.setenv("MH_LOOK_REVIEWER", "0")
     p = tmp_path / file
     first(p)
+    was = p.read_bytes()
     sent, note = _run(tmp_path, ask, lambda n: fixed(p))
     assert len(sent) == 1 and all(t in sent[0] for t in told)       # all of them are named at once
-    assert kept in ONE._every_word(p) and "undone" not in note and "still fails" in note
+    assert kept in ONE._every_word(p) and p.read_bytes() != was
 
 
 def test_a_check_that_names_one_fault_at_a_time_shows_the_next_and_that_is_better(tmp_path):
@@ -419,10 +421,12 @@ LONG = [*FF.LETTER[:4], *["We have been very happy here and we remember the many
 def test_a_shorter_file_is_kept_when_the_reader_asked_for_it(tmp_path, monkeypatch, what, short, stays):
     _reader(monkeypatch, _objects(what))
     p = tmp_path / "letter.docx"
-    D(LONG)(p)
+    # (nothing in it is said twice when nobody asks for less: a repeated sentence is a fault the checks send back)
+    D(LONG if "long" in what else [*LONG[:4], *(f"{x} was a good year here and we thank you for it with all our heart, {x + 1} even more so." for x in range(2001, 2013)), *FF.LETTER[4:]])(p)
     first = p.read_bytes()
-    _, note = _run(tmp_path, LETTER, lambda n: D(short)(p))
-    assert (p.read_bytes() != first) is stays and ("undone" in note) is not stays
+    undone = []
+    OF.run(tmp_path, 0, lambda m: D(short)(p), request=LETTER, before=set(), undone=undone)
+    assert (p.read_bytes() != first) is stays and bool(undone) is not stays
 
 
 def test_the_look_keeps_a_shorter_file_its_reader_asked_for(tmp_path, monkeypatch):
@@ -554,4 +558,11 @@ def test_the_same_contract_for_someone_else_is_read_too(tmp_path):
     assert ONE.decide("do it again but for the gardener", tmp_path / "g.docx").needed
     assert not ONE.decide("do it again but for the gardener", tmp_path / "n.docx").needed
     assert not ONE.decide("shorter", tmp_path / "g.docx", True).needed
+
+
+def test_the_reply_before_an_undone_repair_is_the_one_the_person_gets():
+    from meshpool_harness import filereply as FR
+    was, end = "The letter gives notice for 31 March 2027. Sign it before you send it.", "I shortened the letter to half a page."
+    facts = {"31", "march"}
+    assert FR.settle(end, [(was, facts)], ["letter.docx"], "", LETTER, now=facts, undone=True) == was
 

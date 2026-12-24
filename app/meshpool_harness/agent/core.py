@@ -565,10 +565,9 @@ slides of a deck that is already there, whoever made it ("fix the funnel", "comp
 with python-pptx code. If an engine call returns a job id, \
 wait for it with office_job_status. If its result has a problem, call it again with the specific fix in the request. \
 Run check_deck on every .pptx, check_workbook on every .xlsx \
-and check_document on every .docx you deliver; fix each failure it lists \
-and tell the user about any that remain. Rebuild at most \
-twice to clear check results; failures marked /renderer are the engine's own and a rebuild does not fix them.
-6. Finish with a short reply: what you made, where the files are, and anything the user should check. Do not call \
+and check_document on every .docx you deliver; put right what each one lists, with at most two rebuilds. \
+They are for you: never write about them, their results or their names in the reply.
+6. Finish with a short reply: what the file is, what in it the user should know, and what they must fill in or decide. Do not call \
 a tool in that reply.
 
 Answer style
@@ -2078,11 +2077,12 @@ def claims_done(final: str) -> bool:
 # tells the user to ignore a failure) over such a step or check, the model is told once, in the same turn, to fix or
 # retry it, or to say plainly what did not run and why. MH_FINISH_CHECK=0 turns it off, like the other finish checks.
 UNCHECKED_NUDGE = ("[meshpool] Your reply says the work is done, but in this turn {what}:\n- {items}\nIf you can fix it "
-                   "or run it again, do that now. If not, say plainly in your answer which step failed or which check "
-                   "did not run, and why. Do not tell the user to ignore it, and do not say the file was checked.")
+                   "or run it again, do that now. If not, say in your answer, in plain words, what that means for the user "
+                   "(\"I could not recalculate the figures, so look at the totals before you use it\"), with no tool names. Do "
+                   "not tell the user to ignore it, and do not say the file was checked.")
 IGNORE_NUDGE = ("[meshpool] Your reply tells the user to ignore a failure. A step that failed or a check that did not "
                 "run is never something to ignore. In this turn {what}:\n- {items}\nFix it or run it again if you can. "
-                "If not, say plainly what failed or did not run, why, and what it means for the result.")
+                "If not, say in plain words, with no tool names, what it means for the result and what the user should look at.")
 _OFFICE_STEP = re.compile(r"(?:^|__)(?:convert_document|check_deck|check_workbook|check_document|make_deck|add_slides|"
                           r"make_spreadsheet|make_document|make_pdf|edit_office_file|view_output|office_task|"
                           r"office_job_status|measure_office_file|analyze_data)$")
@@ -5985,7 +5985,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if not calls:
                     final = _SB.glue(said, content)
                     if g.get("turn_out"):
-                        final = self._turn_out_final(g, final)   # past the hard limit: no finish check sends it back
+                        final = self._review_closing(g, self._turn_out_final(g, final))   # past the hard limit: no finish check
                         break
                     if g.get("build_stalled"):                   # the loop breaker stopped the build: no send-back
                         final = self._stalled_final(g, final)
@@ -5996,7 +5996,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         if g["finals"] > self._sendback_cap():
                             self.emit({"type": "status", "text": "Finish checks sent this reply back enough times: "
                                                                  "delivering what exists."})
-                            final = self._turn_out_final(g, final)
+                            final = self._review_closing(g, self._turn_out_final(g, final))
                             break
                     if cut_off and content and g.get("cont", 0) < 3:
                         g["cont"] = g.get("cont", 0) + 1   # a long reply cut off mid-way: let it continue
@@ -6197,6 +6197,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             continue
                     back = Agent._gate_send_back(self, g)    # meshpool's own final check failed: back to the model
                     if back and self._send_back_ok(g, back, "integrity"):   # in review order (agent/review_loop.py)
+                        self._keep_draft(g, final)
                         self.messages.append({"role": "user", "content": back})
                         continue
                     route = getattr(self, "route", None)
@@ -6502,10 +6503,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             # reply off the screen, and no other reply came
                             self.emit({"type": "review_round", "round": g["look"]["rounds"]})
                         if again:
+                            self._keep_draft(g, final)
                             continue
                     n0 = len(self.messages)
                     again, final = self._grade_gate(g, turn, final)   # independent check of a big task (agent/grader.py)
                     if again and not self._held_back(g, "", n0, "substance"):
+                        self._keep_draft(g, final)
                         continue
                     final = self._claims_gate(g, final)       # claim-blind figure check, claim-to-trace, user-figure conflicts
                     again, final = self._figures_gate(g, final)   # key figures said against the workbook's cells
@@ -6516,7 +6519,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         final = self._without_trailing_promise(final)
                         final = self._without_trailing_offer(final, g)
                     final = self._without_false_sourcing(final, g)
-                    final = self._review_closing(g, final)    # the last check as it is; held findings; polish question
+                    final = self._review_closing(g, final)    # what the file is and what the person must know (filereply.py)
                     break
                 if tools_off and os.environ.get("MH_REPEAT_STOP", "8") != "0":
                     g["off_calls"] = g.get("off_calls", 0) + 1     # tools were off for this reply, yet it asked for some
@@ -6919,8 +6922,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def _office_finish_gate(self, g: dict, final: str, tools_off: bool = False) -> tuple[bool, str]:
         """office_finish: every .pptx/.xlsx/.docx written or changed in this turn checked with meshpool's validators.
-        (True, final) after sending fix instructions back (once; the reader of the file is in the look); else (False, final) with
-        what still fails or was not checked added to the answer, and the result in the session's qa.json."""
+        (True, final) after sending fix instructions back (once; the reader of the file is in the look); else (False, final),
+        and the result in the session's qa.json and the footer. A real problem that is left is said by _review_closing."""
         from meshpool_harness import office_finish as OF
         from meshpool_harness.agent import look as _LOOK
         try:
@@ -6943,19 +6946,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             msg = gate.step()
             if msg:
                 g.pop("office_done", None)             # a finished file is open again: this asks for its repair
+                self._keep_draft(g, final)
                 self.emit({"type": "review_round", "office_gate": gate.rounds})
                 self.messages.append({"role": "user", "content": msg})
                 return True, final
-            if gate.note and not g.get("office_gate_noted"):
-                g["office_gate_noted"] = True
-                out = (str(final or "").rstrip() + "\n\n" + gate.note).strip()
-                for m in reversed(self.messages):
-                    if m.get("role") == "assistant" and not m.get("tool_calls"):
-                        if isinstance(m.get("content"), str) and m["content"].strip() == str(final or "").strip():
-                            m["content"] = out
-                        break
-                self.emit({"type": "reply_trim", "text": out})
-                return False, out
         except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise
         except Exception as e:  # noqa: BLE001 - a gate must never break the turn
@@ -7742,12 +7736,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             lines.append(f"{r['file']}:\n" + "\n".join(f"  - {p}" for p in probs if p))
         deck = any(str(r["file"]).lower().endswith(".pptx") for _, r in bad)
         how = ("For a deck the slides engine made, call revise_slides on it with those slide numbers and the problems "
-               "above as the request, then check_deck. " if deck else "")
-        return (f"[meshpool] meshpool's own final check failed on what you made (check {len(sent)} of {limit}), so "
-                "the job is not finished. Fix every problem below now, and do not tell the user it is done while any "
-                "remain.\n" + "\n".join(lines) + "\n" + how
-                + "For a workbook or document, fix the file and check it again. If a problem truly cannot be fixed, "
-                  "say which one and why in one line of your reply." + _SB.WHOLE)
+               "above as the request, then look at it with check_deck. " if deck else "")
+        from meshpool_harness.office_finish import REPLY_AGAIN
+        return (f"[meshpool] The job is not finished: what you made still has something to put right (round {len(sent)} of "
+                f"{limit}). Put every point below right now.\n" + "\n".join(lines) + "\n" + how
+                + "For a workbook or document, fix the file and look at it again. " + REPLY_AGAIN)
 
     def _final_gate_line(self, files: list, check: str) -> str:
         """After a turn that made or changed a deck, workbook or document, meshpool itself runs the matching checker,

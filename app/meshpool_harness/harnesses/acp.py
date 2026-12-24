@@ -1747,17 +1747,19 @@ class ACPAgent:
 
     def _office_finish(self, final: str) -> str:
         """office_finish at the end of a turn: the .pptx/.xlsx/.docx files it wrote are checked with meshpool's
-        validators; failures go back to the engine as fix instructions (once, and once more for its reader), and what
-        still fails or was not checked is added to the answer and recorded in the session's qa.json."""
+        validators; failures go back to the engine as fix instructions (once, and once more for its reader), and the result is
+        recorded in the session's qa.json. The answer is the reply of the good round (filereply.settle), with a real problem
+        that is left."""
         from meshpool_harness import office_finish as OF
         if not OF.enabled():
             return final
-        asked, broke = [], []
+        asked, broke, drafts, undone = [], [], [], []
 
         def ask(msg: str) -> None:
-            self._flush_text()                           # the reply so far stays in the chat
-            self._emit({"type": "status", "text": "meshpool's office checks found problems in the files; "
-                                                  "the agent is fixing them."})
+            drafts.append(OF.draft("".join(self._text) or (final if not asked else ""), self.root, getattr(self, "_turn_t0", 0)))
+            self._flush_text()                           # a finished answer: the next one takes its place
+            self._emit({"type": "reply_superseded", "kind": "again"})
+            self._emit({"type": "status", "text": "Putting a few things right in the file."})
             asked.append(msg)
             try:
                 self._prompt_call([{"type": "text", "text": msg}])
@@ -1767,15 +1769,17 @@ class ACPAgent:
         try:
             note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
                           scope=str(getattr(self, "id", "") or ""),
-                          stopped=lambda: bool(self._stop or broke))
+                          stopped=lambda: bool(self._stop or broke), undone=undone)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return final
         if asked:
             final = "".join(self._text) or final
-        if note:
-            self._text.append(("\n\n" if final.strip() else "") + note)
-            final = (final.rstrip() + "\n\n" + note).strip()
-        return final
+        out = OF.closing(final, drafts, self.root, getattr(self, "_turn_t0", 0), getattr(self, "_turn_text", "") or "", note, undone)
+        if out != final:
+            self._text = self._text or [final]
+            self._flush_text()
+            self._emit({"type": "reply_trim", "text": out})
+        return out
 
     def _answer_in_words(self, final: str) -> str:
         """A final reply that is a raw command, tool markup, JSON or mostly a path is not an answer (Priya, round 3:

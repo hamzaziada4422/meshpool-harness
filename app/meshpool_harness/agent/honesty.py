@@ -242,30 +242,36 @@ _SOURCING = re.compile(r"(?i)\b(all|every|each)\b[^.\n]{0,40}\b(figures?|numbers
                        r"\b(tie|tied|ties|sourced|traced|match(?:es|ed)?|verified|from your|come from|reconcile[sd]?)\b")
 
 
-def compare_reply(res: dict, final: str, deliverable: str = "") -> str:
-    """Pass 2. One plain sentence when a figure could not be traced (and what the reply said about it), or when the
-    check could not run; "" when all is well."""
+def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en") -> str:
+    """Pass 2. One plain sentence, in the person's language, when a figure is not in their files (and what the reply said
+    about it), or when that could not be looked at; "" when all is well."""
+    ar = lang == "ar"
     if res.get("status") == "not_verified" and res.get("todo"):
-        return (f"The figures in {deliverable or 'the file'} were not checked against your files ({res.get('why')}), "
-                "so check them before you use them.")
+        name = deliverable or ("الملف" if ar else "the file")
+        return (f"لم أتمكن من مقارنة الأرقام في «{name}» بملفاتك، فراجعها قبل استخدامها." if ar else
+                f"I could not compare the figures in {name} with your files, so look at them before you use them.")
     bad = res.get("unsupported") or []
     if not bad:
         return ""
-    ex = "; ".join(f"{b['line'][:70]}" + (f" ({b['where']})" if b.get("where") else "") for b in bad[:2])
-    n = len(bad)
-    said = " It says above that they tie out, which is not right." if _SOURCING.search(final or "") else ""
-    return (f"{n} figure{'s' if n != 1 else ''} in {bad[0]['file']} could not be traced to your files, for example "
-            f"\"{ex}\".{said}")
+    line = " ".join(str(bad[0]["line"]).split())
+    ex = line if len(line) <= 110 else line[:107].rsplit(" ", 1)[0].rstrip(" ,;:(") + "..."
+    said = _SOURCING.search(final or "")
+    if ar:
+        return (f"بعض الأرقام في «{bad[0]['file']}» ليست في ملفاتك" if len(bad) > 1 else f"أحد الأرقام في «{bad[0]['file']}» ليس في ملفاتك") \
+            + f"، فتأكد منها قبل استخدام الملف، مثل: «{ex}»." + (" وما ورد أعلاه عن مطابقتها غير دقيق." if said else "")
+    return ((f"Some figures in {bad[0]['file']} are not in your files" if len(bad) > 1 else f"One figure in {bad[0]['file']} is not in your files")
+            + f", so make sure of them before you use it, for example \"{ex}\"."
+            + (" It says above that they tie out, which is not right." if said else ""))
 
 
-def verify_turn(root: Path, files, messages: list, final: str, chat=None) -> dict:
+def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en") -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}."""
     ds = deliverables([f if Path(f).is_absolute() else Path(root) / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
     res = blind_verify(figs, source_texts(root, ds, messages), chat)
-    return {"line": compare_reply(res, final, ds[0].name), "result": res, "figures": len(figs)}
+    return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 
 # ---------- 2. claim to trace -----------------------------------------------------------------------------------------
@@ -461,14 +467,14 @@ def blocker_text(args: dict) -> str:
     return "\n\n".join(lines)
 
 
-_RULE_ID = re.compile(r"\b[XPQ]\d{1,3}\b")
-
-
 def failure_signature(tool: str, out: str) -> str:
     """A stable key for the way a check failed, so the same failure three times in a row can be told apart from progress."""
-    ids = sorted(set(_RULE_ID.findall(out)))
-    if ids:
-        return tool + ":" + ",".join(ids)
+    from engines.forge.findings import counts
+    if counts(out):                                    # what is wrong, by kind, without the numbers and cells
+        body = out.split("Every place, by kind:\n", 1)
+        lines = re.findall(r"(?m)^- (.+)$", body[-1].split("\nPut right", 1)[0] if len(body) > 1 else out)
+        kinds = {re.sub(r"[\d.,]+", "#", ln.split(": ", 1)[0] if len(body) > 1 else ln)[:60] for ln in lines}
+        return tool + ":" + "|".join(sorted(kinds))
     return tool + ":" + re.sub(r"[\d.,]+", "#", out.strip()[:150])
 
 
@@ -476,7 +482,11 @@ def failing_check(name: str, out: str) -> bool:
     n = name.replace("-", "_").lower()
     if not re.search(r"(check_(deck|workbook|document)|validate_xlsx)$", n):
         return False
-    return bool(re.search(r"(?i)\b(fail(ed|s|ing)?|not ok|error)\b|\b[XPQ]\d+\b.{0,40}\bfail", str(out)[:3000])) \
+    from engines.forge.findings import counts
+    n = counts(out)
+    if n is not None:
+        return n["failed"] > 0
+    return bool(re.search(r"(?i)\b(fail(ed|s|ing)?|not ok|error)\b", str(out)[:3000])) \
         and not re.search(r"(?i)\ball (?:checks )?pass(ed)?\b|0 fail", str(out)[:3000])
 
 

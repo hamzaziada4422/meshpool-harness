@@ -122,7 +122,7 @@ def test_make_document_tells_the_builder_what_the_md_would_send_back(tmp_path, m
     from meshpool_harness.agent import office_mcp_server as O
     monkeypatch.setattr(O, "_dest", lambda f, d, e, n=None, **kw: str(tmp_path / "x.docx"))
     msg, err = O.make_document("# Update\n\nBackground first. " * 5 + "\n\nRevenue is $9bn and margins 31%. TBD\n", "x.docx", _clarity=False)
-    assert not err and "This document is not done yet" in msg and "TBD" in msg and "[W3]" not in msg
+    assert not err and "This document is not done yet" in msg and "TBD" in msg and "[W" not in msg and "MD" not in msg
 
 
 def test_lessons_reach_the_brief(tmp_path, monkeypatch):

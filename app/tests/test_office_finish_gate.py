@@ -3,6 +3,7 @@ Excel and PowerPoint file written or changed in the turn is checked with meshpoo
 the agent as fix instructions for up to two rounds, then what still fails (and what could not be checked, with how
 to install LibreOffice) goes into the answer and the session's qa.json."""
 import json
+import re
 import os
 import sys
 import time
@@ -79,7 +80,7 @@ def test_a_deck_gets_the_same_failures_check_deck_reports(tmp_path):
     assert {"P10", "P11"} <= rules
     text, _ = check_deck(str(deck), render=False)
     for x in rep["fails"]:
-        assert f"[{x['rule']}/{x['scope']}]" in text
+        assert OF.plain(x["message"], x["rule"])[:120] in text and f"[{x['rule']}" not in text      # the same words, no code
 
 
 def test_files_from_before_the_turn_are_left_alone(tmp_path):
@@ -102,8 +103,9 @@ def test_without_libreoffice_values_are_reported_as_not_checked_with_how_to_inst
     f = rep["files"][0]
     assert f["unchecked"] and not f["error"]
     note = OF.answer_note(rep)
-    assert "Not checked in m.xlsx" in note and "libreoffice.org" in note
-    assert "MH_" not in note                                   # no setting names in what a user reads
+    assert note.startswith("I could not recalculate the figures in m.xlsx on this computer.")
+    assert not re.search("MH_|LibreOffice|check", note)        # no setting, program or check in what a user reads
+    assert "m.xlsx" in OF.answer_note(rep, "ar") and "تعذّر" in OF.answer_note(rep, "ar")
 
 
 # ---------------------------------------------------------------- one round, then the answer and qa.json
@@ -115,7 +117,7 @@ def test_one_round_of_fix_instructions_then_the_answer_and_qa_json(tmp_path):
     asked = []
     note = OF.run(proj, t0, asked.append, sess)
     assert len(asked) == 1 # one repair, then the person is told
-    assert note.startswith("Office checks: bad.docx still fails")
+    assert note == "bad.docx may not open properly in Office. Open it before you send it."
     qa = json.loads((sess / "qa.json").read_text())
     assert qa["office_gate"]["rounds"] == 1 and qa["office_gate"]["still_failing"] >= 1
     assert qa["office_gate"]["passed"] is False
@@ -168,7 +170,8 @@ def test_the_native_agent_is_sent_back_once_then_says_what_still_fails(tmp_path,
     nudges = [m["content"] for m in a.messages if m.get("role") == "user"
               and str(m.get("content", "")).startswith("[meshpool] Before you finish")]
     assert len(nudges) == 1 and "\nreport.docx:\n" in nudges[0]
-    assert "Office checks: report.docx still fails" in final
+    assert final == "Saved report.docx.\n\nreport.docx may not open properly in Office. Open it before you send it."
+    assert [e["text"] for e in evs if e["type"] == "reply_trim"][-1] == final == a.messages[-1]["content"]
     assert json.loads((a.dir / "qa.json").read_text())["office_gate"]["rounds"] == 1
 
 
@@ -230,9 +233,11 @@ def test_acp_harnesses_get_the_same_gate(tmp_path, fix):
     assert a.prompts and a.prompts[0].startswith("[meshpool] Before you finish")
     if fix:
         assert len(a.prompts) == 1 and final == "Fixed the broken picture link."
+        assert [e["type"] for e in a.events] == ["assistant", "reply_superseded", "status"]      # one answer, the last one
     else:
-        assert len(a.prompts) == 1 and "Office checks: report.docx still fails" in final
-        assert "Office checks" in "".join(a._text)              # shown with the answer
+        assert len(a.prompts) == 1 and final == ("Fixed the broken picture link.\n\nreport.docx may not open properly in Office. "
+                                                 "Open it before you send it.")
+        assert a.events[-1] == {"type": "reply_trim", "text": final}      # shown as the answer
     assert json.loads((tmp_path / "sess" / "qa.json").read_text())["office_gate"]["rounds"] == len(a.prompts)
 
 
@@ -260,7 +265,7 @@ def test_pi_gets_the_same_gate(tmp_path):
             return {}
     p = Pi()
     note = PiAgent._office_finish(p)
-    assert [c["type"] for c in p.sent] == ["prompt"] and "Office checks: report.docx" in note
+    assert [c["type"] for c in p.sent] == ["prompt"] and note.startswith("report.docx may not open properly")
 
 
 def test_any_workbook_with_a_typed_input_and_no_source_fails_the_gate(tmp_path):

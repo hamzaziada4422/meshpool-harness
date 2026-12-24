@@ -358,9 +358,9 @@ def fix_text(res: dict, limit: int = 8) -> str:
     """The failures as instructions for the builder ("" when it passes)."""
     if not res.get("fails"):
         return ""
-    lines = [f"[{f['rule']}] {f['message']} {f['fix']}".strip() for f in res["fails"][:limit]]
+    lines = [f"- {f['message']} {f['fix']}".strip() for f in res["fails"][:limit]]
     more = len(res["fails"]) - limit
-    return "\n".join(lines) + (f"\nand {more} more." if more > 0 else "")
+    return "\n".join(lines) + (f"\n- and {more} more." if more > 0 else "")
 
 
 def main(argv=None) -> int:
