@@ -588,7 +588,7 @@ When the request or its files already hold sourced research, use it and look up 
 and company releases over many pages. A scanned or photographed financial report (English or Arabic) is read with read_financials; never read its pages with the shell, OCR or by eye, or retype a number. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting). Never build a deck yourself with python-pptx when make_deck or \
 office_task can make it: the slides engine carries the libraries, the design system and the checks. To add or change slides in a deck the \
 user already has, use add_slides (it keeps that deck's look); to change \
-slides of a deck the slides engine built in this chat ("fix the funnel", "no gray text"), use revise_slides: never write or patch slides \
+slides of a deck that is already there, whoever made it ("fix the funnel", "compare these"), use revise_slides: never write or patch slides \
 with python-pptx code. If an engine call returns a job id, \
 wait for it with office_job_status. If its result has a problem, call it again with the specific fix in the request. \
 Run check_deck on every .pptx, check_workbook on every .xlsx \
@@ -3986,8 +3986,9 @@ def _office_card(name: str, args: dict, root) -> tuple[str, list]:
                 lines.append(f"Add a comment at {_q(o.get('find'), 30)}: {_q(o.get('text'), 50)}")
             elif op == "append_paragraph":
                 lines.append(f"Add a paragraph at the end: {_q(o.get('text'), 60)}")
-            elif op == "set_notes":
-                lines.append(f"Set the speaker notes on slide {o.get('slide', 1)}")
+            elif ext == ".pptx":
+                from meshpool_harness.agent.slide_ops import card_line
+                lines.append(card_line(o))
             else:
                 lines.append(op.replace("_", " "))
         if len(lines) > 10:

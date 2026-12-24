@@ -628,12 +628,12 @@ def _renumber_qa(qa: Path, first: int, count: int) -> None:
 ADDED_FILE = "added.json"
 
 
-def _note_added(workdir, deck: Path, slides: list[int], total: int) -> None:
+def _note_added(workdir, deck: Path, slides: list[int], total: int, redrawn: bool = False) -> None:
     """Which slides of which deck this run added, in the run's own folder (meshpool's data, never the user's): a
     later revise_slides of one of them replaces just that slide (revise_deck), and the look shows those pages."""
     try:
         (Path(workdir) / ADDED_FILE).write_text(json.dumps({"deck": str(Path(deck).resolve()), "slides": list(slides),
-                                                            "total": int(total)}))
+                                                            "total": int(total), "redrawn": redrawn}))
     except OSError as _e:
         swallowed(_e, "forge.engine.note_added")
 
@@ -700,6 +700,19 @@ def _named_deck(task: str, files, workdir) -> str:
     return ""
 
 
+_NAMED = re.compile(r"(?i)\bslides?\s*#?\s*(\d{1,3}(?:\s*(?:,\s*(?:and\s+)?|and\s+|&|-|to\s+)\s*\d{1,3}(?![\d%.,]\d))*)\b")
+
+
+def named_slides(task: str) -> list[int]:
+    """Every slide number the request names: "on slide 2 and slide 3", "slides 2, 3 and 5", "slides 2-4"."""
+    got = set()
+    for m in _NAMED.finditer(task or ""):
+        for a, b in re.findall(r"(\d+)(?:\s*(?:-|to)\s*(\d+))?", m.group(1)):
+            got.update(range(int(a), int(b) + 1) if b and int(a) < int(b) < int(a) + 50 else
+                       [int(x) for x in (a, b) if x])
+    return sorted(n for n in got if n > 0)
+
+
 def revise_slides_asked(task: str, n_slides: int, slides: list, given: str = "") -> list[int]:
     """Which slides a revision is about: the numbers given, "slide 2" in the request, the slide whose diagram or
     title the request names ("fix the funnel"), else every slide (a one-slide deck: that slide)."""
@@ -707,7 +720,7 @@ def revise_slides_asked(task: str, n_slides: int, slides: list, given: str = "")
         got = sorted({int(x) for x in re.findall(r"\d+", given) if 0 < int(x) <= n_slides})
         if got:
             return got
-    got = sorted({int(x) for x in re.findall(r"(?i)\bslides?\s*(\d{1,2})\b", task) if 0 < int(x) <= n_slides})
+    got = [x for x in named_slides(task) if x <= n_slides]
     if got:
         return got
     if n_slides <= 1:
@@ -772,8 +785,8 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     "make it look like think-cell"): the run that made it is found (source_run), the slides the request is about are
     rewritten as asked in the same layout family, with the chat's style rules, and the deck is drawn and checked
     again by the engine (build with FORGE_START_FROM and revise=). The deck is saved in place (the chat's Undo keeps
-    the earlier version), or as a copy when deck_target says so. A deck the engine did not build gets new slides in
-    its place through add_to_deck, never hand-edited shapes."""
+    the earlier version), or as a copy when deck_target says so. A deck with no plan to rebuild from gets the asked
+    slides drawn again in place (redraw_slides), never hand-edited shapes."""
     import json as _json
     import shutil
     from engines.forge.build import build
@@ -798,17 +811,9 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
             and whole_deck_look(task, slides_given):     # the look of the whole deck: drawn again from its own words
         return redesign_deck(task, str(user_deck if user_deck.is_file() else src), workdir=workdir, task_id=task_id,
                              client=client, files=files, model=model, density=density, root=root)
-    if run is None:
-        return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",
-                "answer": (f"{src.name} was not built by meshpool's slides engine in this chat, so it cannot be "
-                           "rebuilt from its plan. Use add_slides with the same request to build the slide again in "
-                           "the deck's look, then remove the old slide.")}
-    drift = _slides_since_built(run, user_deck if user_deck.is_file() else src)
-    if drift:                                       # slides were added or removed since the engine built it: a rebuild
-        return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",   # from the plan drops them
-                "answer": (f"{src.name} now has {drift[1]} slides but meshpool's plan for it has {drift[0]}, so "
-                           "rebuilding it from that plan would lose the slides added since. Use add_slides to build "
-                           "the changed slide again in the deck's look, then remove the old one.")}
+    if run is None or _slides_since_built(run, user_deck if user_deck.is_file() else src):
+        return redraw_slides(task, user_deck if user_deck.is_file() else src, slides_given, workdir=workdir,
+                             task_id=task_id, client=client, files=files, model=model, density=density, root=root)
     if (run / "deck_best.py").is_file() and client is not None:      # a code-mode deck: edit its script in place
         from engines.forge import codedeck as CDK
 
@@ -1027,6 +1032,127 @@ def redesign_deck(task: str, deck: str, *, workdir: str, task_id: str, client=No
                               + (f" The deck had {n} slides; the new one has {built}." if built != n else ""))}
 
 
+def _slide_words(slide, n: int) -> str:
+    """One slide as text for a rebuild: its paragraphs, table rows, chart figures and notes."""
+    from pptx.oxml.ns import qn
+
+    def said(el):
+        return "".join(t.text or "" for t in el.iter(qn("a:t"))).strip()
+
+    def walk(shapes):
+        for sh in shapes:
+            if sh._element.tag == qn("p:grpSp"):
+                yield from walk(sh.shapes)
+            elif getattr(sh, "has_table", False):
+                yield "Table:"
+                yield from (" | ".join(said(c._tc) for c in row.cells) for row in sh.table.rows)
+            elif getattr(sh, "has_chart", False):
+                ch = sh.chart
+                yield (f"Chart ({ch.chart_type.name.lower()})" + (f", {said(ch._chartSpace)}" if said(ch._chartSpace) else ""))
+                try:
+                    cats = [str(c) for c in ch.plots[0].categories]
+                    for plot in ch.plots:
+                        for ser in plot.series:
+                            yield f"  {ser.name}: " + ", ".join(f"{c} {v}" for c, v in zip(cats or ser.values, ser.values))
+                except Exception as e:  # noqa: BLE001 - a chart kind python-pptx cannot read: the rest stands
+                    swallowed(e, "forge.engine.slide_words")
+            else:
+                yield from (t for p in sh._element.iter(qn("a:p")) if (t := said(p)))
+    lines = [f"--- Slide {n} ---", *walk(slide.shapes)]
+    if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
+        notes = slide.notes_slide.notes_text_frame.text.strip()
+        lines += [f"Speaker notes: {notes}"] if notes else []
+    return "\n".join(lines)
+
+
+def redraw_slides(task: str, deck, given: str = "", *, workdir: str, task_id: str, client=None,
+                  files: list[str] | None = None, model: str | None = None, density: str | None = None,
+                  root=None) -> dict:
+    """The slides a request is about, of a deck no run has a plan for (the person's own, one from an earlier chat,
+    one with slides added since): each is built again from its own words, figures and notes plus the request and the
+    attached files, then put back in its place in the deck's own master (merge.replace). The others stay as they were."""
+    import shutil
+    from engines.forge.build import build
+    from engines.forge.merge import carry_chrome, deck_title_bold, deck_title_pt, match_title_size, replace
+    from engines.forge.research import NeedFacts
+    from pptx import Presentation
+    deck = Path(deck)
+    try:
+        prs = Presentation(str(deck))
+        slides = list(prs.slides)
+    except Exception as e:  # noqa: BLE001 - a deck python-pptx cannot open is said plainly
+        return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",
+                "answer": f"{deck.name} could not be opened to change it ({type(e).__name__})."}
+    heads = [{"title": s.shapes.title.text if s.shapes.title is not None else ""} for s in slides]
+    which = revise_slides_asked(task, len(slides), heads, given)
+    if not which:
+        return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",
+                "answer": (f"{deck.name} has no slides to change, and it was not built by meshpool's slides engine "
+                           "in this chat. Use add_slides to put slides in it.")}
+    if model:
+        os.environ.setdefault("FORGE_MODEL", model)
+    _learn_comment(task, client, model, str(deck))
+    k = len(which)
+    asks = slide_asks(task, which)
+    guide = (f"Draw {k} slide{'s' if k != 1 else ''} of {deck.name} again, one new slide for each slide below, in that "
+             "order, with no cover slide and no closing slide. Keep each slide's facts and figures; add no figure that "
+             "neither the slide, the request nor the attached files give.\n\n"
+             + "\n\n".join(_slide_words(slides[n - 1], n) + (f"\nAsked for this slide: {asks[n]}" if asks[n] != task
+                                                             else "") for n in which))
+    others = [f for f in files or [] if Path(f).resolve() != deck.resolve()]
+    brief = _brief(f"{task}\n\n{guide[:30000]}", workdir, others)
+    look = {} if _plain_office(str(deck)) else (_forge_look(str(deck)) or {})
+    from engines.forge import requested as RQ
+    look = RQ.merge(look, RQ.parse(task))
+    try:
+        res = build(brief, workdir, k, client=client, task_id=task_id, density=density_from(task, None, density),
+                    insert=True, research=False, **look)
+    except NeedFacts as e:
+        return facts_question(e)
+    built = len(Presentation(res["pptx"]).slides)
+    done = which[:built]
+    if not done:
+        return {"ok": False, "artifacts": [], "evidence": [], "turns": res.get("calls"), "reason": "error",
+                "answer": f"No new version of {slides_phrase(which)} was made, so {deck.name} is unchanged."}
+    out, why = deck_target(deck, task, root)
+    part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
+    try:
+        replace(str(deck), res["pptx"], str(part), {n: i for i, n in enumerate(done, 1)}, keep=True)
+        try:                                          # the deck's own title size and repeated pieces
+            if not _forge_look(str(deck)):
+                carry_chrome(str(part), done)
+            match_title_size(str(part), done, deck_title_pt(str(deck)), deck_title_bold(str(deck)))
+        except Exception as _e:  # noqa: BLE001 - the slides stand as built
+            swallowed(_e, "forge.engine.redraw.title_size")
+        asked, out = out, put_deck(part, out)
+    finally:
+        if part.exists():
+            part.unlink()
+    if done == list(range(done[0], done[0] + len(done))):
+        res["unresolved"] = merged_findings(res.get("unresolved") or {}, done[0], len(done))
+        _renumber_qa(Path(workdir) / "qa.json", done[0], len(done))
+    _note_added(workdir, out, done, len(slides), redrawn=True)
+    left = sum(len(v) for v in (res.get("unresolved") or {}).values())
+    saved = (f"saved in place as {out.name} (Undo puts the earlier version back)" if why == "in_place" and out == asked
+             else f"saved as {out.name}; {deck.name} is unchanged"
+             + (" because it is open in another app" if out != asked else ""))
+    missed = which[built:]
+    from pptx.oxml.ns import qn
+    shown = [n for n in done if next(slides[n - 1]._element.iter(qn("p:pic")), None) is not None]
+    lost = (f" The pictures that were on {slides_phrase(shown)} are not on the new version: tell the user, and put back "
+            "with add_picture (edit_office_file) the ones they want.") if shown else ""
+    return {"ok": out.exists() and not missed, "artifacts": [str(out)], "evidence": [], "turns": res.get("calls"),
+            "reason": None,
+            "answer": (f"Rebuilt {slides_phrase(done)} of {deck.name} with the slides engine, from "
+                       f"{'its' if len(done) == 1 else 'their'} own words and figures and the request, in the deck's own "
+                       f"master; every other slide is untouched. The deck was {saved}. It was "
+                       + checked_phrase(res).rstrip(". ")
+                       + (f"; {left} items are still flagged by the checks (listed in qa.json)." if left else ".")
+                       + (f" {slides_phrase(missed).capitalize()} did not get a new version, so ask for "
+                          f"{'it' if len(missed) == 1 else 'them'} again." if missed else "")
+                       + lost + figures_sentence(res))}
+
+
 def _whole_deck_run(deck, jobs) -> Path | None:
     """source_run, never a run that only added slides to the deck: its plan is those slides, and rebuilding the deck
     from it would put them in place of the whole deck."""
@@ -1055,7 +1181,7 @@ def _asked_slides(task: str, given: str, added: list[int]) -> list[int]:
     that were added."""
     nums = [int(x) for x in re.findall(r"\d+", given or "") if int(x) > 0]
     if not nums:
-        nums = [int(x) for x in re.findall(r"(?i)\bslides?\s*(\d{1,3})\b", task or "") if int(x) > 0]
+        nums = named_slides(task)
     return sorted(set(nums)) or sorted(set(added))
 
 
@@ -1073,13 +1199,10 @@ def _revise_added(task: str, deck: Path, run: Path, rec: dict, which: list[int],
     placed = [int(n) for n in rec["slides"]]
     now = len(Presentation(str(deck)).slides)
     if now != int(rec.get("total") or now):          # slides were added or taken out since: the places moved
-        return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",
-                "answer": (f"{deck.name} has changed since slide{'s' if len(placed) != 1 else ''} "
-                           f"{', '.join(map(str, placed))} were added, so they cannot be swapped in place. Use "
-                           "add_slides with the same request to build the slide again in the deck's look, then "
-                           "remove the old slide.")}
+        return redraw_slides(task, deck, ", ".join(map(str, which)), workdir=workdir, task_id=task_id, client=client,
+                             model=model, density=density, root=root)
     first = placed[0]
-    local = [n - first + 1 for n in which]           # the add run built the new slides on their own, from 1
+    local = [placed.index(n) + 1 for n in which]     # the add run built the new slides on their own, from 1
     from engines.forge import parts as _PT
     _PT.use_pictures(workdir, run)                              # and those the deck was built with
     slides = _json.loads((run / "slides.json").read_text())
@@ -1112,7 +1235,7 @@ def _revise_added(task: str, deck: Path, run: Path, rec: dict, which: list[int],
     out, why = deck_target(deck, task, root)
     part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
     try:
-        replace(str(deck), res["pptx"], str(part), {n: k for n, k in zip(which, local)})
+        replace(str(deck), res["pptx"], str(part), {n: k for n, k in zip(which, local)}, keep=bool(rec.get("redrawn")))
         try:                                          # the deck's own title size on the new versions, as add_to_deck
             from engines.forge.merge import carry_chrome, deck_title_bold, deck_title_pt, match_title_size
             if not _forge_look(str(deck)):

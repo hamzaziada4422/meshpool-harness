@@ -761,11 +761,12 @@ def _self_fix_slides(deck: str) -> set:
 
 
 def revise_slides(deck: str, request: str, slides: list | None = None, files: list | None = None):
-    """The user's follow-up on a deck the slides engine built in this chat ("fix the funnel", "no gray text", "the
+    """The user's follow-up on a deck ("fix the funnel", "no gray text", "the
     numbers don't add up", "make it look like think-cell"): the engine rebuilds the slides the request is about from
     the deck's own plan, in the same layout family and with the chat's style rules, draws the deck again and reruns
     every check, then saves it in place (Undo keeps the earlier version). Phase 2: the old chat patched shapes by hand
-    with python-pptx and broke the slide. Any .pptx, also one meshpool did not build: a request about the look of the
+    with python-pptx and broke the slide. Any .pptx, also one meshpool did not build: the asked slides are built from
+    their own words and put back in place (engine.redraw_slides); a request about the look of the
     whole deck ("make it McKinsey style with icons", "redesign the deck", "uplift the visuals") redraws every slide
     from the deck's own words and figures in the engine's consulting look (0.0.50). Use it for that; never hand-edit
     slide XML or shapes to restyle a deck."""
@@ -2695,7 +2696,7 @@ _T, _I, _N, _V = {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"
 # spelled out there cost each request tokens), so its fields are checked here, all of them before the first step runs.
 _STEP = {**{k: _T for k in ("op find replace text author style sheet cell range name title new_sheet column col formula "
                             "source reason basis fcf_sheet wacc growth shares per_share ev equity path color font align").split()},
-         "start": _V, "value": _V, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
+         "start": _V, "value": _V, "after": _I, "to": _I, "left_in": _N, "top_in": _N, "width_in": _N, "height_in": _N, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
          "wacc_step": _N, "g_step": _N, "table": _V, "size": _N, **{k: _V for k in ("bold", "italic", "underline", "strike", "highlight", "checked")},
          "fields": {"type": "object"}, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
 _CELL = {"ref": _T, "value": _V, "role": _T, "format": _T}          # one of write_cells' cells
@@ -2798,6 +2799,24 @@ def _cells_in(ws, ref) -> list:
     return [c for row in ws.iter_rows(min_row=r0 or 1, max_row=last_r, min_col=c0 or 1, max_col=last_c) for c in row]
 
 
+# the description of edit_office_file's `operations` in the tool's schema; the steps are in slide_ops.py
+SLIDE_STEPS = ("PowerPoint (counts from 1): replace_text{find,replace,slides?}, set_notes{slide,text}, set_title{slide,text}, "
+         "set_shape_text{slide,shape,text}, format_text{slide,find|shape,bold,italic,size,color,font}, "
+         "set_table_cell{slide,row,col,text}, set_chart_data{slide,shape?,categories,series}, "
+         "swap_picture{slide,shape,image}, add_picture{slide,image,left_in,top_in,width_in}, "
+         "add_slide{after,layout,title,body}, delete_slide{slide}, duplicate_slide{slide}, move_slide{slide,to}, "
+         "set_layout{slide,layout}, translate{language,texts:{old:new},slides?}")
+def _step_image(name: str) -> Path:
+    """The picture a slide step names, read only where this chat may read (_readable)."""
+    from meshpool_harness.agent.slide_ops import NotDone
+    f = _resolve(name) if name else None
+    if f is None or not f.is_file():
+        raise NotDone(f"no picture file {name!r}: give `image`")
+    if not _readable(f):
+        raise NotDone(f"{f} is outside the project. Ask the user to attach it and use it from there.")
+    return f
+
+
 def edit_office_file(path: str, operations: list, output: str | None = None, in_place: bool | None = None):
     """Change an existing .docx, .xlsx or .pptx without rebuilding it: styles, formulas and layout stay. Works without
     LibreOffice. A file in the project folder is changed itself (the chat's Undo puts it back), unless in_place=false
@@ -2825,8 +2844,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 "Excel: set_cell{sheet,cell,value or =formula}, "
                 "add_row{values}, add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
                 "delete_rows{sheet,row,count}, add_sheet{name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
-                "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace,whole_word?}, "
-                "set_notes{slide,text}."), True
+                "set_column_width{sheet,column,width}. " + SLIDE_STEPS), True
     operations, misfits = _fit_steps(operations, _STEP, ext)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
@@ -2991,44 +3009,20 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
             did, not_did = pdf_form.fill(p, part, operations)
             done, errors = done + did, errors + not_did
         else:
-            from pptx import Presentation
-
-            from meshpool_harness.agent import word_edit
-            prs = Presentation(str(p))
-            for o in operations:
-                op = {"replace": "replace_text", "find_replace": "replace_text"}.get(o.get("op"), o.get("op"))
-                if op == "replace_text":
-                    paras = [pp for sl in prs.slides for pp in _pptx_paragraphs(sl.shapes)]
-                    cut = None if o.get("whole_word") in word_edit.FALSE else []
-                    n = _replace_in_paragraphs(paras, o.get("find", ""), o.get("replace", ""), cut)
-                    if cut and not n:
-                        errors.append(word_edit.in_longer("replace_text", str(o.get("find", "")), cut))
-                        continue
-                    (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s){word_edit.left_alone(cut)}" if n else f"text not found: {o.get('find', '')[:40]!r}")
-                elif op == "set_notes":
-                    i = int(o.get("slide", 1)) - 1
-                    if not 0 <= i < len(prs.slides):
-                        errors.append(f"no slide {i + 1}: the deck has {len(prs.slides)}")
-                        continue
-                    text = _notes_text(o.get("text", ""))
-                    if not text:                             # never "notes set" over notes wiped to nothing
-                        errors.append(f"notes not set on slide {i + 1}: "
-                                      + ("the text held only [QA] check lines" if str(o.get("text") or "").strip()
-                                         else "no text was given") + "; its notes are unchanged")
-                        continue
-                    prs.slides[i].notes_slide.notes_text_frame.text = text
-                    done.append(f"notes set on slide {i + 1}")
-                else:
-                    errors.append(f"unknown op {op!r} (replace_text, set_notes)")
-            n_before = len(prs.slides)
-            prs.save(str(part))
-            # A text or notes edit never changes how many slides the deck has: a saved copy with fewer is not kept
-            # (owner's Copilot deck, 15 Dec 2026: after a set_notes call the delivered deck showed one slide less).
-            n_after = len(Presentation(str(part)).slides)
-            if n_after != n_before:
-                part.unlink(missing_ok=True)
-                return (f"Did not change {p.name}: the saved copy had {n_after} slides instead of {n_before}, so it "
-                        "was not kept and the deck is unchanged."), True
+            if str(APP) not in sys.path:
+                sys.path.insert(0, str(APP))
+            from meshpool_harness.agent import slide_ops
+            did, not_did, slides_now = slide_ops.run(p, part, operations, _step_image, _notes_text)
+            done, errors = done + did, errors + not_did
+            # a saved copy without every slide the steps left is not kept (owner's Copilot deck, 15 Dec 2026: after
+            # a set_notes call the delivered deck showed one slide less)
+            if did:
+                from pptx import Presentation
+                n_saved = len(Presentation(str(part)).slides)
+                if n_saved != slides_now:
+                    part.unlink(missing_ok=True)
+                    return (f"Did not change {p.name}: the saved copy had {n_saved} slides instead of {slides_now}, so "
+                            "it was not kept and the deck is unchanged."), True
         if errors and not done:                              # nothing was done: no file is written, none is claimed
             part.unlink(missing_ok=True)
             return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(errors), True
@@ -4171,11 +4165,11 @@ TOOLS = {
                    "hand-write slides with python-pptx. 5-10 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
-    "revise_slides": (revise_slides, "Change slides of a deck the slides engine built, in the same layout family, "
-                      "checked and saved in place. Any change beyond a typo; never patch shapes with python-pptx. Also "
-                      "for ANY .pptx when the user asks to restyle the whole deck (redesign, McKinsey style, icons): "
-                      "every slide is redrawn from its own words and figures, no question first. "
-                      "slides: numbers (optional). 5-10 min.",
+    "revise_slides": (revise_slides, "Change slides of any .pptx: the asked ones are built again in their place, "
+                      "checked and saved; the others stay as they are. For any change edit_office_file cannot make; never "
+                      "patch shapes with python-pptx. Also restyles a whole deck (redesign, McKinsey style, icons): every "
+                      "slide is redrawn from its own words and figures, no question first. slides: numbers (optional). "
+                      "5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
@@ -4218,8 +4212,8 @@ TOOLS = {
                          "set_table_cell, add_row, check_box, fill_form, add_comment, tracked_replace. "
                          "Excel: set_cell{sheet,cell,value; =formula}, set_range, clear_cell, add_row, "
                          "delete_rows, add_sheet, set_column_width, add_sensitivity{name}.",
-                         {"path": S, "operations": {"type": "array", "items": {"type": "object"}}, "output": S,
-                          "in_place": {"type": "boolean"}}, ["path", "operations"]),
+                         {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
+                          "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
     "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
