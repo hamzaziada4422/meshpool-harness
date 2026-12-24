@@ -1063,7 +1063,7 @@
  "home.eg_strategy_ask": "Make a strategy deck for the board: where we stand, the options side by side, one recommendation and the decision we need. Ask me for what you need.",
  "home.eg_pricing": "Pricing review",
  "home.eg_pricing_text": "Where the margin leaks away",
- "home.eg_pricing_ask": "Make a pricing review deck: from list price to what we really earn, where the margin goes, and what to change first. Ask me for what you need.",
+ "home.eg_pricing_ask": "Make a pricing review deck: from the price we ask to what we really earn, where the margin goes, and what to change first. Ask me for what you need.",
  "plugins.in_office": "Inside your files",
  "plugins.office_added": "Added. Open a file, click Add-ins, then meshpool.",
  "cg.setup": "Set up",

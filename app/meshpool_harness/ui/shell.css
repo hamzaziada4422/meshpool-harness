@@ -637,7 +637,7 @@
 .dlg.fb .row .btn{flex:none;white-space:nowrap}
 .dlg.fb .row .btn.primary{flex:0 1 auto;min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis}
 .dlg.fb .fbsel{flex:1 0 100%;order:-1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dlg.fb #fbNewIn{flex:1;min-width:0;width:auto;margin:0;padding:8px 12px}
+.dlg.fb #fbNewIn{flex:1;min-width:0;width:auto;height:32px;margin:0;padding:4px 12px}
 /* the Changes picker keeps room for its words; the buttons wrap under it instead of squeezing it to a chevron */
 .pbar{flex-wrap:wrap}
 .pbar select{flex:1 1 140px;min-width:140px}

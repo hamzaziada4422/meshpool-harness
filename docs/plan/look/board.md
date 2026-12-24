@@ -2,15 +2,17 @@
 
 Only the lead edits this page. If the session restarts: read this, `decisions.md` and `agents.md`, run the setup in `../swarm/handover/README.md`, and go on from here.
 
-## Now (24 December, 09:20 UTC)
+## Now (24 December, midday UTC)
 
-The owner saw the drawings and wants another direction: a chat list on the left, the chat in the middle, the preview beside it, calm and polished; no work log, no calendar, no icon tiles. Four frames, light and dark, are on the first page of the canvas. **Nothing is built until the owner has looked at them.**
+The owner approved the calm direction ("Build this direction"). Its base is in the app: system font, Lucide icons, one set of buttons, new colours in light and dark, the message box, question and approval cards, and Home (greeting, message box, three real decks). The frames are in `boards/new` and on the canvas page "New direction".
 
-Working rules from now on: no workflows, no subagents, no review rounds, one thing at a time, few pictures, no live calls.
+Next, one at a time, each after its UX item is in: the preview's bar (UXPREVIEW), files and search (UXFILES), settings, sidebar, message box. Browser tests need `MH_TEST_CHROMIUM` here, or many skip in silence.
+
+Working rules: no workflows, no subagents, no review rounds, one thing at a time, few pictures, no live calls.
 
 | Item | State | Where |
 |---|---|---|
-| New direction, 4 frames | waits for the owner | `boards/new`, canvas page "New direction" |
+| LOOK, the base of the new look and Home | merged | `boards/new` holds the frames |
 | TOKENS (old direction) | stopped, not merged, not to be merged | `design/TOKENS` |
 | Q1 instructions | built, 3 faults repaired; needs one last check, then merge | `design/Q1` |
 | Q2 tools | built, 5 faults repaired; needs one last check, then merge | `design/Q2` |

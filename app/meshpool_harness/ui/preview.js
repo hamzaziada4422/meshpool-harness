@@ -529,11 +529,16 @@ function pvFitCols(wrap, t, cols, V) {
   const ths = [...t.querySelectorAll("thead th")];
   const nat = ths.slice(1).map(th => th.getBoundingClientRect().width), rn = ths[0]?.getBoundingClientRect().width || 0;
   if (!nat.length || nat.some(w => !w)) return;
-  const FLOOR = 72, CAP = 280, PAD = 17, cs = getComputedStyle(t), pen = document.createElement("canvas").getContext("2d");
-  pen.font = `400 ${cs.fontSize} ${cs.fontFamily}`;
-  const long = nat.map(() => "");                            // the longest number of each column: it is never cut (all digits are as wide as 0)
-  t.querySelectorAll("td.num").forEach(td => { const c = +td.dataset.c; if (td.textContent.length > (long[c] || "").length) long[c] = td.textContent; });
-  const nums = long.map(x => x ? pen.measureText(x.replace(/\d/g, "0")).width + PAD + 1 : 0);
+  const FLOOR = 72, CAP = 280, PAD = 17;
+  // What is written takes this much, as drawn: numbers are never cut, and the spare room of a table stretched over the
+  // pane goes before any word is cut.
+  const nums = nat.map(() => 0), words = nat.map(() => 0), pen = document.createRange();
+  t.querySelectorAll("tbody td:not(.spill)").forEach(td => {
+    if (!td.textContent) return;
+    pen.selectNodeContents(td);
+    const c = +td.dataset.c, w = pen.getBoundingClientRect().width + PAD + 1;
+    words[c] = Math.max(words[c], w); if (td.classList.contains("num")) nums[c] = Math.max(nums[c], w);
+  });
   const fit = () => {
     const room = wrap.clientWidth - rn - 1;
     if (room <= 0) return;
@@ -541,13 +546,13 @@ function pvFitCols(wrap, t, cols, V) {
       const z = x => x ? Math.ceil(x - less) : 0;
       return {w: nat.map((x, i) => Math.max(FLOOR, Math.min(CAP, z(x)), z(nums[i]))), low: nat.map((x, i) => z(nums[i]) || Math.min(FLOOR, z(x)))};
     };
-    const sum = l => l.reduce((a, x) => a + x, 0), LESS = 8;
-    let {w, low} = at(0);
-    const tight = sum(low) > room && sum(at(LESS).low) <= room;      // a sheet a little too wide fits with less space in its cells
-    if (tight) ({w, low} = at(LESS));
-    t.classList.toggle("tight", tight);
+    const sum = l => l.reduce((a, x) => a + x, 0), need = less => sum(words.map(x => Math.ceil(x - less)));
+    // a sheet a little too wide fits with less space in its cells: 8, then 4, then 2 px beside the words
+    const less = [0, 8, 12].find(l => need(l) <= room) ?? (sum(at(0).low) > room && sum(at(8).low) <= room ? 8 : 0);
+    const {w, low} = at(less);
+    t.style.setProperty("--cell", (16 - less) / 2 + "px");
     let over = sum(w) - room;                                // too wide for the pane: empty room goes first, then the widest columns give way
-    for (const least of [nat.map((x, i) => Math.max(low[i], Math.ceil(x - (tight ? LESS : 0)))), low])
+    for (const least of [words.map((x, i) => Math.max(low[i], Math.ceil(x - less))), low])
       while (over > 0) { let k = -1; w.forEach((x, i) => { if (x > least[i] && (k < 0 || x > w[k])) k = i; }); if (k < 0) break; w[k]--; over--; }
     t._pvBase = [Math.ceil(rn), ...w]; t._pvNat = nat;
     if (!t.querySelector("colgroup")) t.prepend(document.createElement("colgroup"));

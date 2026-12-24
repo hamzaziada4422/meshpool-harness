@@ -158,7 +158,7 @@ def open_url(port: int) -> str:
 # page in this origin's localStorage) to POST /session and goes on to the one-time address it gets back.
 BOOT_PAGE = (b"<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>meshpool</title>"
              b"<style>body{margin:0;padding:24px;background:#FFFFFF;color:#0F1720;font:15px -apple-system,Segoe UI,sans-serif}"
-             b"@media (prefers-color-scheme:dark){body{background:#151C24;color:#E8ECF1}}</style>"
+             b"@media (prefers-color-scheme:dark){body{background:#1C1D20;color:#ECEDEF}}</style>"
              b"<body><p id=m>Opening meshpool...</p><script nonce=\"__NONCE__\">(async () => {"
              b"let page = \"\"; try { page = localStorage.getItem(\"mp_page\") || \"\"; } catch (e) {}"
              b"try { if (page) { const r = await fetch(\"/session\", {method: \"POST\", cache: \"no-store\", "

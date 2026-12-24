@@ -100,9 +100,8 @@
 .pill.incog-pill{color:var(--ink-2);cursor:default}
 /* home */
 .firstcards{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:var(--colw,760px);width:100%;margin:16px auto 8px}
-.firstcards .fcard{display:flex;flex-direction:column;gap:4px;text-align:start;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-l);padding:16px;color:var(--ink-2)}
+.firstcards .fcard{display:flex;flex-direction:column;gap:4px;text-align:start;border:0;background:var(--surface);box-shadow:var(--shadow);border-radius:var(--r-l);padding:16px;color:var(--ink-2)}
 .firstcards .fcard b{color:var(--ink);font-size:var(--fs-m,15px)}
-.firstcards .fcard.big{border-color:var(--pool)}
 .firstcards .fcard:hover{background:var(--hover)}
 .firstcards .fcard:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 @media (max-width:640px){.firstcards{grid-template-columns:1fr}}

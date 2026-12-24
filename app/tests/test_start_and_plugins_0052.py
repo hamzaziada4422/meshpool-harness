@@ -12,7 +12,7 @@ import pytest
 from meshpool_harness.ui import firstrun_api as F
 from test_ws09_ui import app, page  # noqa: F401 - app and page are fixtures
 
-HOME = "() => { S.settings.ready = true; S.draft.project = ''; S.mode = 'chat'; if (S.view !== 'chat' || S.cur) newThread(); else renderHero(); }"
+HOME = "() => { S.settings.ready = true; store('firstrun_done', true); S.draft.project = ''; S.mode = 'chat'; if (S.view !== 'chat' || S.cur) newThread(); else renderHero(); }"
 TIP = """off => { S.threads = [1, 2, 3].map(i => ({id: 'x' + i, title: 'Chat ' + i, state: 'saved', updated: i})); S.pj = [];
     store('cards_off', off); renderHero(); const c = $('.setupcard[data-card=project]'); return !!c && !!c.offsetHeight; }"""
 

@@ -1086,7 +1086,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-sheet thead th{position:sticky;top:0;z-index:2;background:var(--fill);color:var(--ink-3);font-size:var(--fs-xs);text-align:center}
 .pv-sheet th.rn{position:sticky;left:0;z-index:1;background:var(--fill);color:var(--ink-3);font-size:var(--fs-xs);text-align:right;min-width:28px;padding-inline:4px 8px}
 .pv-sheet thead th.rn{z-index:3}
-.pv-sheet table.tight td{padding-inline:4px}
+.pv-sheet td{padding-inline:var(--cell,8px)}
 .pv-sheet td.spill{overflow:visible;position:relative}.pv-sheet td.spill>span{position:absolute;top:4px;overflow:hidden;text-overflow:ellipsis}.pv-sheet tr.run td.spill,.pv-sheet tr.run td.spill~td{border-inline-end-color:transparent}
 .pv-sheet td.num{text-align:right;font-variant-numeric:tabular-nums}
 .pv-sheet tbody tr.hd td{font-weight:500}
