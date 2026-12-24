@@ -26,6 +26,7 @@ _SAVING = threading.Lock()                           # one at a time: two saves 
 _WEB = PICTURE | {"css", "js", "mjs", "cjs", "json", "webmanifest", "woff", "woff2", "ttf", "otf", "eot", "html", "htm", "wasm",
                   "glb", "gltf", "vtt"}
 _PAGE = (".html", ".htm")
+_MAYBE = {"shared", "unsure"}                        # why a file may not be the chat's
 
 
 # ------------------------------------------------------------------------------------------------ what a chat made
@@ -95,11 +96,11 @@ def _attached(text: str, root: Path) -> list[dict]:
 def replies(evs: list, root) -> list[dict]:
     """[{n, at: (first, last event), files: {path: row}, dropped, zips, wrote, attached, unsure}] for each reply of a chat,
     oldest first. zips: the ones its cards were checked for. wrote: other files it wrote (hidden, an engine's own). unsure:
-    files that another chat in this folder may have written (bundle_whose.py)."""
+    {file: {with, both}} for the files it cannot be told to have made (bundle_whose.py)."""
     root, out = Path(root), []
     for a, part in _steps(evs):
         r = {"n": 0, "at": (a, a + len(part)), "files": {}, "dropped": set(), "zips": [], "wrote": [],
-             "attached": _attached(part[0].get("text"), root), "unsure": []}
+             "attached": _attached(part[0].get("text"), root), "unsure": {}}
         shared = next((e["shared"] for e in part if e.get("type") == "files" and e.get("shared")), None)
         for e in part:
             if e.get("type") == "files":
@@ -115,7 +116,7 @@ def replies(evs: list, root) -> list[dict]:
                             r["dropped"].add(rel)
                             r["files"].pop(rel, None)
                         elif rel not in shared["ours"] if shared else c.get("ambiguous"):
-                            _not_ours(r, {"unsure": [] if shared and rel in shared["theirs"] else [rel]})
+                            _not_ours(r, {"unsure": [] if shared and rel in shared["theirs"] else [rel], "with": {} if shared else {rel: ["?"]}})
                         elif own(rel):
                             r["files"].setdefault(rel, _row(root / rel, rel, root))
                         else:
@@ -130,13 +131,18 @@ def _not_ours(r: dict, shared: dict | None) -> None:
     """Take out of a reply what another chat wrote, or may have written."""
     for rel in [*(shared or {}).get("theirs", []), *(shared or {}).get("unsure", [])]:
         r["files"].pop(rel, None)
-    r["unsure"] += [rel for rel in (shared or {}).get("unsure", []) if rel not in r["unsure"]]
+    for rel in (shared or {}).get("unsure", []):
+        r["unsure"].setdefault(rel, {"with": (shared.get("with") or {}).get(rel) or [], "both": rel in (shared.get("both") or [])})
 
 
 def _unsure(rs: list[dict], files: dict, root) -> list[dict]:
-    """What is left out because it may be another chat's, for the person to read."""
-    return [{"name": rel, "why": "shared"} for rel in dict.fromkeys(x for r in rs for x in r["unsure"])
+    """What is left out because it may not be this chat's, for the person to read."""
+    return [{"name": rel, "why": "shared" if x["with"] else "unsure"} for rel, x in _maybe(rs).items()
             if rel not in files and own(rel) and (Path(root) / rel).is_file()]
+
+
+def _maybe(rs: list[dict]) -> dict:
+    return {rel: x for r in rs for rel, x in r["unsure"].items()}
 
 
 def _together(rs: list[dict]) -> dict:
@@ -254,6 +260,8 @@ def _chat_items(b: dict) -> tuple[list, str, list]:
     else:
         mine = rs
     files = _together(mine)
+    if b.get("unsure"):                              # the person read their names and pressed "Download with them"
+        files.update({x["name"]: _row(Path(root) / x["name"], x["name"], root) for x in _unsure(mine, files, root)})
     maybe = _unsure(mine, files, root)
     files, left = _unpacked(files, _ours(rs, root))
     left += maybe
@@ -272,28 +280,40 @@ def _chat_items(b: dict) -> tuple[list, str, list]:
     return _whole(files, root), _title(cid), left
 
 
-def _project_items(pid: str) -> tuple[list, str, list]:
+def _project_items(pid: str, unsure: bool = False) -> tuple[list, str, list]:
     from meshpool_harness import project_store as PS
     from meshpool_harness.ui import agent_api as A
     try:
         meta = PS.get_meta(pid)
     except (KeyError, ValueError):
         raise _NoChat from None
-    items, names, left = [], {"reference files"}, []
-    for row in sorted((r for r in A.listing() if r.get("project_id") == pid), key=lambda r: r.get("created") or 0):
+    items, names, left, taken = [], {"reference files"}, [], set()
+    rows = sorted((r for r in A.listing() if r.get("project_id") == pid), key=lambda r: r.get("created") or 0)
+    chats = {r["id"] for r in rows}
+    for row in rows:
         try:
             evs, root = _chat_events(row["id"])
         except _NoChat:
             continue
         rs = replies(evs, root)
-        files = _together(rs)
-        left += _unsure(rs, files, root)
+        files, maybe = _together(rs), _maybe(rs)
+        for x in _unsure(rs, files, root):
+            # one of two chats of this project made it: whichever it was, it is the project's
+            sure = maybe[x["name"]]["both"] and chats.issuperset(maybe[x["name"]]["with"])
+            src = Path(root) / x["name"]
+            if (sure or unsure) and str(src) not in taken:
+                files[x["name"]] = _row(src, x["name"], root)
+            else:
+                left.append({**x, "src": str(src)})
         files, out = _unpacked(files, _ours(rs, root))
         got = _whole(files, root)
+        taken |= {str(s) for s, _, _ in got}
         left += out
         if got:
             top = B._free(_stem(_title(row["id"]) or row.get("title")), names)
             items += [(s, top + "/" + n, r) for s, n, r in got]
+    # a file that one of its chats made is in, whatever another chat could say of it; each name is read once
+    left = list({x.get("src") or x["name"]: {"name": x["name"], "why": x["why"]} for x in left if x.get("src") not in taken}.values())
     for k in PS.knowledge_list(pid):
         p = PS.knowledge_path(pid, k["name"])
         items.append((p, "Reference files/" + k["name"], p.parent))
@@ -331,7 +351,7 @@ def save(b: dict) -> tuple[int, dict]:
                 r = _save_zip(b)
             DL.register([{"abs": str(Path(r["path"]).resolve())}])
             return 200, {"ok": True, **r}
-        items, name, left = _project_items(str(b["project"])) if b.get("project") else _chat_items(b)
+        items, name, left = _project_items(str(b["project"]), bool(b.get("unsure"))) if b.get("project") else _chat_items(b)
     except _NoChat:
         return 404, {"error": "That project is gone." if b.get("project") else "That chat is gone."}
     except DL.SaveError as e:
@@ -339,9 +359,9 @@ def save(b: dict) -> tuple[int, dict]:
     except OSError as e:
         raise ValueError(f"The zip could not be saved: {e.strerror or e}.") from e
     if not items:
-        unclear = [x["name"] for x in left if x["why"] == "shared"]
-        raise ValueError("Another chat was working in this folder at the same time, so meshpool cannot tell whose these files are: "
-                         f"{', '.join(unclear[:3])}. Download each one from its own card." if unclear else "There are no files to save here yet.")
+        if any(x["why"] in _MAYBE for x in left):    # nothing is saved: the page names them and offers to take them in
+            return 200, {"ok": False, "left_out": left}
+        raise ValueError("There are no files to save here yet.")
     d = DL.downloads_dir()
     try:
         with _SAVING:
@@ -415,14 +435,18 @@ def _lacks(said: str, zips: list[dict], files: dict) -> None:
 
 def _this_reply(session, turn: list, good: list, bad=()) -> dict:
     root = Path(session.workdir)
-    r = {"files": {}, "dropped": set(), "zips": [], "wrote": [], "attached": _attached(_asked(turn), root), "unsure": []}
+    with session.lock:
+        evs = list(session.events)
+    r = {"files": {}, "dropped": set(), "zips": [], "wrote": [], "attached": _attached(_asked(turn), root), "unsure": {}}
     _add(r["files"], good, turn, root)
     try:
         wrote = (session.cp.turn_written() if session.cp else None) or []     # what is no document (a site's css)
     except Exception:  # noqa: BLE001 - Undo's record is a help here, not a need
         wrote = []
     zips = [_rel(DL._resolve(b["path"], root) or root, root) for b in bad if str(b.get("path")).lower().endswith(".zip")]
-    r["shared"] = BW.sort_out(session, turn, [*[g["path"] for g in good if g.get("inside") and g.get("new")], *wrote, *zips])
+    r["shared"] = BW.sort_out(session, [*[g["path"] for g in good if g.get("inside") and g.get("new")], *wrote, *zips],
+                              {p for x in replies(evs, root)[:-1] for p in x["files"]})
+    r["theirs"] = set((r["shared"] or {}).get("theirs", []))
     r["not"] = {p for k in ("theirs", "unsure") for p in (r["shared"] or {}).get(k, [])}
     for rel in wrote:
         if own(rel) and (root / rel).is_file():
@@ -461,21 +485,23 @@ def zip_for_reply(session, turn: list, now: dict, good: list, missing: list, bad
     for b in [b for b in bad if str(b.get("path")).lower().endswith(".zip")]:
         p = DL._resolve(b["path"], root)             # one that does not open has a card too, and the card says so
         row = {"path": _rel(p, root), "abs": str(p), "name": p.name, "size": 0, "inside": not Path(_rel(p, root)).is_absolute()}
-        if row["path"] in now["not"]:                # another chat's, perhaps still being written
+        if row["path"] in now["theirs"]:             # another chat's, perhaps still being written
             bad.remove(b)
         elif p.is_file() and not any(g["abs"] == row["abs"] for g in good):
             DL.mark_new([row], session.__dict__.get("_fs_mark"), session.__dict__.get("_turn_t0"))
             if row["new"]:
                 good.append({**row, "size": p.stat().st_size})
                 bad.remove(b)
-    mine = [g for g in good if g.get("new") and g["name"].lower().endswith(".zip") and g["path"] not in now["not"]]
+    mine = [g for g in good if g.get("new") and g["name"].lower().endswith(".zip") and g["path"] not in now["theirs"]]
     everything = B.plain_ask(text)
     if mine:
         ours, before = _ours([*rs, now], root) + _reference(session), session.__dict__.get("_fs_mark") or {}
-        zips = []
+        zips, unclear = [], {B.fold(p) for p in _maybe([*rs, now])}
         for g in mine:
             c = BH.check(g["abs"], [x for x in ours if str(x[0]) != g["abs"]], before)
-            zips.append({"path": g["path"], "lacks": [], "names": {BH.base(r[0]) for r in BH.look(g["abs"])["rows"]}, **c})
+            maybe = [n for n in c["other"] if B.fold(n) in unclear or BH.base(n) in unclear]
+            c["other"] = [n for n in c["other"] if n not in maybe]
+            zips.append({"path": g["path"], "maybe": maybe, "lacks": [], "names": {BH.base(r[0]) for r in BH.look(g["abs"])["rows"]}, **c})
         _lacks(said, zips, _together([*rs, now]))
         if everything and not any(z["state"] for z in zips):      # all of it was asked for: is all of it there
             have = {n for z in zips for n in z["names"]}
@@ -488,7 +514,7 @@ def zip_for_reply(session, turn: list, now: dict, good: list, missing: list, bad
         return _make(session, text, said, rs, now, good, missing)
     if B.wants_zip(text):
         missing[:] = [m for m in missing if not str(m).lower().endswith(".zip")]      # said once
-        return {"none": len(_together([*rs, now]))}
+        return {"none": len(_together([*rs, now])) or len(_unsure([*rs, now], {}, root))}
     return None
 
 
@@ -511,8 +537,9 @@ def _make(session, text: str, said: str, rs: list, now: dict, good: list, missin
     items = _whole(files, root)
     ours = [(s, n) for s, n, _ in items]
     if not items:
-        return {"none": 0} if B.wants_zip(text) else None
-    if _one_file(items, text):                       # "send me everything" and there is one file: that file
+        unclear = len(_unsure([*rs, now], {}, root))
+        return {"none": unclear} if unclear or B.wants_zip(text) else None
+    if _one_file(items, text) and not left:                       # "send me everything" and there is one file: that file
         _show(good, items[0][0], root, new=False)
         return None
     for z in dict.fromkeys(z for r in reversed(rs) for z in r["zips"]):        # asked for twice: the same zip, once

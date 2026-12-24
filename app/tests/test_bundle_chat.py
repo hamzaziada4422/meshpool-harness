@@ -52,6 +52,20 @@ def _put(root, files):
         p.write_text(text, encoding="utf-8")
 
 
+def _step(s, work, name="bash"):
+    """work() as a step whose command names the files it writes, as a real one does: only that makes a file the chat's."""
+    root, i = Path(s.workdir), f"w{len(s.events)}"
+
+    def there():
+        return {p: (p.stat().st_mtime_ns, p.stat().st_size) for p in root.rglob("*") if p.is_file() and not p.is_symlink()}
+    was = there()
+    s.agent.emit({"type": "tool_start", "id": i, "name": name, "summary": "python3 - <<'X'"})
+    work()
+    new = [p.relative_to(root).as_posix() for p, v in there().items() if was.get(p) != v]
+    next(e for e in s.events if e.get("id") == i)["summary"] += "".join(f"\nsave('{n}')" for n in new)
+    s.agent.emit({"type": "tool_end", "id": i, "name": name, "ok": True, "output": ""})
+
+
 def _chat(A, turns, folder=None, title="Bakery plan"):  # noqa: F811
     """A chat whose n-th reply writes the files of turns[n] ({name: text}, or a function)."""
     s = mk(A) if folder is None else A.Session(workdir=str(folder), harness="meshpool-code", kind="code")
@@ -61,7 +75,8 @@ def _chat(A, turns, folder=None, title="Bakery plan"):  # noqa: F811
 
     def work(n):
         step = turns[n][1]
-        step(Path(s.workdir)) if callable(step) else _put(s.workdir, step)
+        if step:
+            _step(s, lambda: step(Path(s.workdir)) if callable(step) else _put(s.workdir, step))
     t = Turns(s, hold=False, on_send=work)
     for n, (ask, _, reply) in enumerate(turns):
         t.reply = reply

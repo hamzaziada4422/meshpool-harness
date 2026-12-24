@@ -12,17 +12,19 @@ const bdBody = b => esc(JSON.stringify(b));
 // wanted is said here, with a button for the one thing the app can do about it.
 function bdEvent(cur, ev, add) {
   const z = ev.bundle || {}, zips = z.zips || [];
-  cur.bd = {turn: cur.turn, at: ev.i, uses: ev.uses || null, zips, theirs: ev.shared?.theirs || [], not: [...(ev.shared?.theirs || []), ...(ev.shared?.unsure || [])]};
+  cur.bd = {turn: cur.turn, at: ev.i, uses: ev.uses || null, zips, not: [...(ev.shared?.theirs || []), ...(zips.length && ev.shared?.unsure || [])], theirs: ev.shared?.theirs || []};
   zips.forEach(x => (cur.bdz ||= new Map()).set(x.path, x));
-  if (z.left_out?.length) add(esc(T("bundle.not_in_zip", {files: bdLeft(z.left_out)})), "note warn");
+  if (z.left_out?.length) add(esc(T("bundle.not_in_zip", {files: bdLeft(z.left_out)})) + (bdUnsure(z.left_out) ? ` <button type="button" class="linkbtn" data-bd="${bdBody({unsure: true})}"><span>${T("bundle.include")}</span></button>` : ""), "note warn");
   if (z.error) add(esc(z.error), "note warn");
   else if (z.none != null) add(T(z.none ? "bundle.none" : "bundle.none_no_files") + (z.none ? " " + bdChatAll() : ""), "note bdnone");
 }
 const bdChatAll = () => `<button type="button" class="linkbtn" data-bd="{}"><span>${T("bundle.chat_all")}</span></button>`;
 function bdLeft(list) {
-  const why = {gone: "bundle.why_gone", locked: "bundle.why_locked", link: "bundle.why_link", hidden: "bundle.why_hidden", other: "bundle.why_other", shared: "bundle.why_shared"};
+  const why = {gone: "bundle.why_gone", locked: "bundle.why_locked", link: "bundle.why_link", hidden: "bundle.why_hidden", other: "bundle.why_other", shared: "bundle.why_shared", unsure: "bundle.why_unsure"};
   return list.slice(0, 3).map(x => `${ltr(bdBase(String(x.name)))} (${T(why[x.why] || why.locked)})`).join(T("bundle.comma")) + (list.length > 3 ? " " + T("bundle.and_more", {n: list.length - 3}) : "");
 }
+
+const bdUnsure = list => (list || []).some(x => /^(shared|unsure)$/.test(x.why));
 
 // A file that another chat in this folder wrote while the reply was running is no card of this reply.
 const bdTheirs = (cur, foot, p) => (foot._bd || (cur.bd?.turn === foot._ct ? cur.bd : null))?.theirs?.includes(p);
@@ -84,6 +86,7 @@ function bdZipNotes(all, shown) {
     if (z.state === "broken" || z.state === "empty") say.push(T("bundle.zip_" + z.state) + " " + bdChatAll());
     if (z.lacks) say.push(esc(T("bundle.not_in_zip", {files: names(z.lacks)})));
     if (z.other) say.push(esc(z.known && z.others < z.count - (z.hiddens || 0) ? T("bundle.zip_also", {n: bdFiles(z.others), files: names(z.other, z.others)}) : T("bundle.zip_other", {files: names(z.other, z.others)})));
+    if (z.maybe) say.push(esc(T("bundle.zip_maybe", {files: names(z.maybe)})));
     if (z.differs) say.push(esc(T("bundle.zip_differs", {files: names(z.differs)})));
     if (z.hidden) say.push(esc(T("bundle.zip_hidden", {files: names(z.hidden, z.hiddens, true)})) + ` <button type="button" class="linkbtn" data-bd="${bdBody({zip: z.path, whole: true})}"><span>${T("bundle.include")}</span></button>`);
     return say.length ? `<div class="bdnotes" role="note">${zips.length > 1 ? `<b><bdi>${esc(bdBase(z.path))}</bdi></b>` : ""}${say.map(s => `<p>${s}</p>`).join("")}</div>` : "";
@@ -112,8 +115,14 @@ async function bdSave(b, body) {
   b.style.minWidth = b.offsetWidth + "px"; b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-busy", "true");
   const slow = setTimeout(() => { if (word) word.textContent = T("bundle.saving"); }, 250);      // a quick save does not flicker
   try {
-    const r = await post("/api/bundle/save", body), left = r.left_out?.length ? " " + T("bundle.left_out", {files: bdLeft(r.left_out)}) : "";
-    toast(T("bundle.saved", {name: ltr(r.name)}) + left, left ? 12000 : 6000, {label: T("bundle.show"), fn: () => post("/api/fs/reveal", {abs: r.path}).catch(e => toast(e.message))});
+    const r = await post("/api/bundle/save", body), ask = bdUnsure(r.left_out);
+    const left = r.left_out?.length ? T(r.ok ? "bundle.left_out" : "bundle.nothing_sure", {files: bdLeft(r.left_out)}) : "";
+    const t = toast((r.ok ? T("bundle.saved", {name: ltr(r.name)}) + (left && " ") : "") + left, ask ? 20000 : left ? 12000 : 6000,
+      r.ok ? {label: T("bundle.show"), fn: () => post("/api/fs/reveal", {abs: r.path}).catch(e => toast(e.message))} : null);
+    if (t && ask) {
+      const w = document.createElement("button"); w.className = "tact"; w.textContent = T("bundle.include");
+      w.onclick = () => { t.remove(); b.isConnected && b.focus(); bdSave(b, {...body, unsure: true}); }; t.appendChild(w);
+    }
   } catch (e) { toast(errWords(e.message) || T("bundle.failed"), 9000); }
   finally { clearTimeout(slow); if (word) word.textContent = was; b.style.minWidth = ""; b.removeAttribute("aria-disabled"); b.removeAttribute("aria-busy"); }
 }
