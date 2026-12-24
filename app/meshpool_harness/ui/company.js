@@ -46,7 +46,7 @@
 .co-style b{font-size:var(--fs-s);font-weight:500}
 .co-style small{color:var(--ink-3);font-size:var(--fs-xs);line-height:1.3}
 .co-state{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--r-s);padding:8px 12px;margin:0 0 16px;font-size:var(--fs-s);color:var(--ink-2)}
-.co-state b{color:var(--ink);font-weight:500}.co-state svg{width:16px;height:16px;flex:none;margin-top:2px;color:var(--ok,var(--ink))}.co-state.off{display:block}
+.co-state b{color:var(--ink);font-weight:500}.co-state svg{width:16px;height:16px;flex:none;margin-top:2px;color:var(--add)}.co-state.off{display:block}
 .co-note{font-size:var(--fs-s);color:var(--ink-2);margin:0 0 4px}
 .co-note.bad{color:var(--del)}
 #coLearnRes:empty,#coStyleRes:empty,#coBarRes:empty{display:none}

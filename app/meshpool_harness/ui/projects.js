@@ -76,7 +76,7 @@
     const ico = {pdf: ICON.file, default: ICON.file};
     $("#col").innerHTML = `<div class="pjpage">
       <header class="pjh">
-        <div class="pjt"><span class="pjico">${link ? ICON.branch : ICON.folder}</span><h1 id="pjName">${esc(d.name)}</h1><button class="iconbtn" id="pjRename" data-tip="Rename project" aria-label="Rename project">${ICON.pencil}</button><span class="sp"></span><button class="iconbtn" id="pjMore" aria-label="Project options" aria-haspopup="menu" data-tip="Project options">${ICON.more}</button></div>
+        <div class="pjt"><span class="pjico">${ICON.projects}</span><h1 id="pjName">${esc(d.name)}</h1><button class="iconbtn" id="pjRename" data-tip="Rename project" aria-label="Rename project">${ICON.pencil}</button><span class="sp"></span><button class="iconbtn" id="pjMore" aria-label="Project options" aria-haspopup="menu" data-tip="Project options">${ICON.more}</button></div>
         <button class="pjdesc ${d.description ? "" : "empty"}" id="pjDesc" data-tip="Edit description">${esc(d.description || "Add a short description")}</button>
       </header>
       <div class="pjgrid">
@@ -98,7 +98,7 @@
           <section class="card" aria-label="Memory"><div class="chd"><span class="ci">${ICON.brain}</span><h3>Memory</h3>${d.memory ? `<button class="linkbtn" id="pjMemEdit">Edit</button>` : ""}</div>
             ${d.memory ? `<ul class="mem">${d.memory.split("\n").map(l => `<li>${esc(l)}</li>`).join("")}</ul><button class="linkbtn danger" id="pjMemClear">Clear memory</button>`
               : `<p class="muted">Nothing yet. meshpool saves lasting facts about this project here as you work. It is separate from your general memory.</p>`}</section>
-          <section class="card" aria-label="Folder"><div class="chd"><span class="ci">${ICON.link}</span><h3>${link?.type === "github" ? "GitHub repository" : "Folder"}</h3></div>
+          <section class="card" aria-label="Folder"><div class="chd"><span class="ci">${link?.type === "github" ? ICON.branch : ICON.folder}</span><h3>${link?.type === "github" ? "GitHub repository" : "Folder"}</h3></div>
             ${link ? `<p class="linked"><b title="${esc(link.path)}">${esc(link.type === "github" && link.repo ? link.repo : projName(link.path))}</b>${link.branch ? `<small>${esc(link.branch)}</small>` : ""}${link.missing ? `<small class="bad">This folder was moved or deleted.</small>` : `<small>${esc(shortPath(link.path))}</small>`}</p><p class="muted">Chats here read and change these files.${link.type === "github" ? " The side panel shows the branch and changes." : ""}</p><div class="row">${link.missing ? "" : `<button class="btn" id="pjBrowse">Browse the folder</button>`}<button class="btn" id="pjLinkFolder">Change folder</button><button class="btn" id="pjUnlink">Unlink</button></div>`
               : `<p class="muted">Optional. Link a folder or a GitHub repository so chats here can work on your files and code.</p><div class="row"><button class="btn" id="pjLinkFolder">${ICON.dir} Link a folder</button><button class="btn" id="pjLinkGh">${ICON.pr} Link a repository</button></div>`}</section>
         </aside>

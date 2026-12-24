@@ -166,7 +166,7 @@ def test_the_review_fold_is_a_quiet_note_and_its_text_reads_at_the_reply_size(ap
                 inner: c(inner).fontSize, reply: c(final).fontSize, text: sm.textContent}; }""")
     assert got["text"] == "Draft before meshpool checked it", got
     assert got["sum"]["color"] == got["note"]["color"] and got["sum"]["line"] == "none" and got["sum"]["size"] == got["note"]["size"], got
-    assert got["inner"] == got["reply"] and got["reply"] == "14px", got
+    assert got["inner"] == got["reply"] and got["reply"] == "15px", got
 
 
 # ---------------------------------------------------------------------------------------------------- J-05

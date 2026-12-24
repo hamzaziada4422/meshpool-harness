@@ -157,8 +157,8 @@ def open_url(port: int) -> str:
 # What a reload with only the session cookie gets: no token. Its script sends the cookie with PAGE (kept by the full
 # page in this origin's localStorage) to POST /session and goes on to the one-time address it gets back.
 BOOT_PAGE = (b"<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>meshpool</title>"
-             b"<style>body{margin:0;padding:24px;background:#FBFBFB;color:#171717;font:14px -apple-system,Segoe UI,sans-serif}"
-             b"@media (prefers-color-scheme:dark){body{background:#141415;color:#EDEDED}}</style>"
+             b"<style>body{margin:0;padding:24px;background:#FFFFFF;color:#0F1720;font:15px -apple-system,Segoe UI,sans-serif}"
+             b"@media (prefers-color-scheme:dark){body{background:#151C24;color:#E8ECF1}}</style>"
              b"<body><p id=m>Opening meshpool...</p><script nonce=\"__NONCE__\">(async () => {"
              b"let page = \"\"; try { page = localStorage.getItem(\"mp_page\") || \"\"; } catch (e) {}"
              b"try { if (page) { const r = await fetch(\"/session\", {method: \"POST\", cache: \"no-store\", "
@@ -984,7 +984,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
         if m:
             return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
-        m = re.fullmatch(r"/ui/(speech\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|pictures\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
+        m = re.fullmatch(r"/ui/(speech\.js|icons\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|pictures\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -1018,7 +1018,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 msg, ok = _why(str(e)), False
             page = ("<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,"
-                    "Segoe UI,sans-serif;display:grid;place-items:center;height:90vh;color:#0B131F\"><div style=\"max-width:"
+                    "Segoe UI,sans-serif;display:grid;place-items:center;height:90vh;color:#0F1720\"><div style=\"max-width:"
                     "460px\"><h2 style=\"margin:0 0 8px\">" + ("Connected" if ok else "Sign-in did not finish") +
                     "</h2><p>" + msg.replace("<", "&lt;") + "</p></div>")
             return self._send(200 if ok else 400, page.encode("utf-8"), "text/html; charset=utf-8",

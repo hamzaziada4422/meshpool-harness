@@ -6,18 +6,6 @@
 const DV = {on: false, m: null, n: 0, cur: 0, zoom: 1, info: null, sigs: [], ratio: 16 / 9, tok: 0, io: null, ro: null, rzT: 0, want: 0, moving: 0};
 const DV_ZOOMS = [1, 1.25, 1.5, 2];
 const DV_BUCKETS = [640, 960, 1280, 1600];           // widths the server draws a slide at: few, so each is drawn once and kept
-const DV_IC = {
-  up: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>`,
-  down: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
-  plus: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,
-  minus: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>`,
-  src: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></svg>`,
-  alt: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/><path d="M14 7h7M3 17h7"/></svg>`,
-  pen: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>`,
-  web: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>`,
-  file: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>`,
-  calc: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M16 12h0M8 16h2M12 16h2"/></svg>`,
-};
 const dvReduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const dvEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const dvBtn = (cls, label, icon, text) => {
@@ -74,9 +62,9 @@ async function dvOpen(m) {
   sc.setAttribute("aria-label", `Slides of ${name}. Use the up and down arrow keys to move from slide to slide.`);
   const list = dvEl("div", "dv-list");
   const hud = dvEl("div", "dv-hud"); hud.setAttribute("role", "group"); hud.setAttribute("aria-label", "Move and zoom");
-  const prev = dvBtn("dv-hb", "Previous slide", DV_IC.up), next = dvBtn("dv-hb", "Next slide", DV_IC.down);
+  const prev = dvBtn("dv-hb", "Previous slide", ICON.up), next = dvBtn("dv-hb", "Next slide", ICON.down);
   const count = dvEl("span", "dv-count"); count.setAttribute("aria-live", "polite");
-  const zo = dvBtn("dv-hb", "Zoom out", DV_IC.minus), zi = dvBtn("dv-hb", "Zoom in", DV_IC.plus), zl = dvEl("button", "dv-zl"); zl.type = "button";
+  const zo = dvBtn("dv-hb", "Zoom out", ICON.less), zi = dvBtn("dv-hb", "Zoom in", ICON.new), zl = dvEl("button", "dv-zl"); zl.type = "button";
   zl.setAttribute("aria-label", "Fit slides to the width of this pane");
   hud.append(prev, count, next, dvEl("i", "dv-sep"), zo, zl, zi);
   sc.appendChild(list); main.append(sc, hud); root.append(rail, main); st.appendChild(root);
@@ -126,7 +114,7 @@ function dvSlide(i, name) {
   fr.append(img, bad);
   const ft = dvEl("div", "dv-ft"); ft.appendChild(dvEl("span", "dv-no", String(i + 1)));
   const sp = dvEl("span", "sp");
-  const chg = dvBtn("dv-b dv-chg", `Change slide ${i + 1}`, DV_IC.pen, "Change this slide"); chg.dataset.a = "chg";
+  const chg = dvBtn("dv-b dv-chg", `Change slide ${i + 1}`, ICON.mark, "Change this slide"); chg.dataset.a = "chg";
   ft.append(sp, chg);
   const more = dvEl("div", "dv-more"); more.hidden = true;
   s.append(fr, ft, more);
@@ -215,7 +203,7 @@ function dvMore(sec, kind) {
   more.appendChild(dvEl("span", "dv-ml", rows.length === 1 ? "The figure on this slide" : "The figures on this slide"));
   const ul = dvEl("ul", "dv-src");
   for (const r of rows) {
-    const li = dvEl("li"), ic = dvEl("span", "dv-si"); ic.insertAdjacentHTML("beforeend", DV_IC[r.kind === "web" ? "web" : r.kind === "calc" ? "calc" : "file"]);
+    const li = dvEl("li"), ic = dvEl("span", "dv-si"); ic.insertAdjacentHTML("beforeend", ICON[r.kind === "web" ? "online" : r.kind === "calc" ? "workbook" : "file"]);
     const fig = dvEl("b", "dv-fig", r.figure), txt = dvEl("span", "dv-st");
     if (r.label) txt.appendChild(dvEl("span", "dv-lab", r.label));
     const from = dvEl("span", "dv-from");
@@ -236,8 +224,8 @@ function dvFooters() {
     $$(".dv-b[data-a='src'], .dv-b[data-a='alt']", ft).forEach(b => b.remove());
     const rows = ok ? info.sources?.[String(n)] || [] : [], alts = ((info.alternatives || {})[String(n)] || kept[String(n)] || []).slice(0, 2);
     const mk = (kind, label, aria, icon) => { const b = dvBtn("dv-b", aria, icon, label); b.dataset.a = kind; b.title = label; b.setAttribute("aria-expanded", "false"); b.onclick = () => dvMore(sec, kind); return b; };
-    if (rows.length) chg.before(mk("src", "Sources", `Where the figures on slide ${n} came from`, DV_IC.src));
-    if (alts.length) chg.before(mk("alt", "Other ways to show this", `Other ways to show slide ${n}`, DV_IC.alt));
+    if (rows.length) chg.before(mk("src", "Sources", `Where the figures on slide ${n} came from`, ICON.document));
+    if (alts.length) chg.before(mk("alt", "Other ways to show this", `Other ways to show slide ${n}`, ICON.slides));
     const more = $(".dv-more", sec); if (!more.hidden) { const k = more.dataset.kind; more.hidden = true; more.dataset.kind = ""; if ((k === "src" && rows.length) || (k === "alt" && alts.length)) dvMore(sec, k); }
   });
 }
