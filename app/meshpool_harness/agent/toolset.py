@@ -11,9 +11,10 @@ it from the next step on, and a call to a tool that is there but not listed simp
   engines(text)            the message asks for a new document, deck, report or model (office_intent's rule, and
                            letters, CVs, speeches, plans and the like, in English and Arabic, with typing mistakes).
 
-Words decide, not a model: a wrong guess costs a few hundred tokens or one lookup. What a chat works on is read from its
-own messages, so it is the same after a restart, and "change the date" after three other questions still gets the edit
-tool. agent/core.py asks this module only on the lean Work route."""
+Words decide, not a model. Too many tools cost a few hundred tokens, too few can cost the job, so in doubt the tools stay:
+only a plain question, a thank you or a picture lets them go. What a chat works on is read from its own messages, so it
+is the same after a restart, and "change the date" after three other questions still gets the edit tool, as does the
+answer to a question meshpool asked before it began. agent/core.py asks this module only on the lean Work route."""
 from __future__ import annotations
 
 import difflib
@@ -62,12 +63,13 @@ _NOUNS = {
                  r"word (?:doc\w*|files?)|docx?|one[- ]pagers?|eulog(?:y|ies)|white ?papers?|handbooks?",
                  r"documents?|reports?|speech(?:es)?|toasts?|plans?|contracts?|agreements?|ndas?|minutes|agendas?|polic(?:y|ies)|"
                  r"manuals?|guides?|checklists?|itinerar(?:y|ies)|newsletters?|certificates?|questionnaires?|job descriptions?|"
+                 r"leases?|brochures?|leaflets?|flyers?|board packs?|(?:a|my|her|his|our) will|"
                  r"references?|recommendations?|statements?|briefs?|briefings?|papers?|essays?|notices?|invoices?|quotes?|"
                  r"quotations?|programmes?|biograph(?:y|ies)|bios?|word|forms?|(?:one|two|three|four|five|six|\\d+)[- ]pages?"),
     "deck": (r"(?:slide |pitch )?decks?|power ?points?|pptx?s?|slideshows?|presentations?", r"slides?"),
     "workbook": (r"excel|xlsx?|spreadsheets?|workbooks?|timesheets?|google sheets?",
                  r"budgets?|trackers?|inventor(?:y|ies)|price ?lists?|cash ?flows?|forecasts?|rotas?|rosters?|sheets?|"
-                 r"schedules?|ledgers?|registers?"),
+                 r"schedules?|ledgers?|registers?|p ?& ?l|profit and loss|balance sheets?"),
 }
 _RX = {k: [re.compile(rf"(?<![\w./\\-])(?:{x})(?![\w])(?![./\\]\w)(?!\s*#?\d)", re.I) for x in v] for k, v in _NOUNS.items()}
 # The same in Arabic, after _plain() has made the letters one form. A noun may carry "the", "and", "for", "with".
@@ -101,14 +103,33 @@ _LATER = re.compile(r"\b(?:remind(?:er|ers)?|schedul\w*|every (?:other )?(?:day|
                     r"(?:tomorrow|tonight|on \w+day|next \w+) at \d)|(?<!\w)(?:ذكرني|تذكير|كل (?:يوم|صباح|اسبوع|شهر|ساعه|احد|اثنين)|"
                     r"جدوله|يوميا|اسبوعيا|شهريا)", re.I)
 _MEMORY = re.compile(r"\b(?:forget|memor(?:y|ies)|remember(?:ed)?|know about me)\b|(?<!\w)(?:انس|تنسي?|ذاكره|ذاكرتك|تعرف عني)(?!\w)", re.I)
-_ASKS = re.compile(r"^\W*(?:(?:hi|hey|hello|ok|okay|so|and|btw|by the way|quick question|also)[\s,:!-]+)*(?:what|whats|what's|wat|wats|wht|"
-                   r"who|whose|whom|when|where|why|how|hw|which|wich|is|are|was|were|does|did|am|should|may|(?:do|has|have)(?= (?:i|you|we|they|he|she|it|the|these|those|my|our)\b)|"
-                   r"calculate|explain|define|tell me|"
-                   r"(?:can|could|would|will) (?:you )?(?:tell|explain|say)|ما|ماذا|مين|من هو|من هي|كم|هل|متي|اين|فين|وين|ليش|ليه|لماذا|كيف|"
-                   r"ازاي|ايش|شو|ايه|اي|احسب|اشرح)(?![\w'])", re.I)
-_BACK = re.compile(r"^\W*(?:what|how) about\b|^\W*(?:ماذا عن|طيب و)", re.I)          # "what about March?": a change, asked softly
+_HI = r"^\W*(?:(?:hi|hey|hello|ok|okay|so|and|btw|by the way|quick question|also|please|pls)[\s,:!-]+)*"
+_WH = r"(?:what|wat|wht|who|whom|whose|when|where|why|how|hw|which|wich)"
+_AR_WH = r"(?:ما|ماذا|مين|من هو|من هي|كم|متي(?! ما)|اين|فين|وين|ليش|ليه|لماذا|كيف|ازاي|ايش|شو|ايه)"
+# A question to answer in words, whatever verb is in it: "how do I write a cover letter?", "should I make a will?". Not a
+# request in the form of one ("is it possible to ...", "do you mind ...", "هل يمكنك ..."), nor "do it again", "have it ready",
+# "what I need is ...", "when you have finished ...", "why not add ...".
+_ASKS = re.compile(_HI + rf"(?:{_WH}(?:'?s| (?:is|are|was|were|am|do|does|did|will|would|can|could|should|has|have|had|to))|"
+                   r"(?:is|are|was|were)(?! (?:it|this|that|there) (?:\w+ )?(?:possible|ok|okay|alright|fine|(?:a|any) (?:way|chance))\b| you able\b)|"
+                   r"does|did|am|should|do (?:you know|i|we|they|people|the \w+ (?:need|have))|(?:has|have) (?:i|we|they)|"
+                   r"(?:(?:can|could|would|will) you )?(?:tell me|explain|say)|calculate|define|احسب|اشرح|"
+                   r"هل(?! (?:من )?(?:ال)?(?:ممكن|يمكن\w*|تستطيع\w*|تقدر\w*|بامكان\w*|بالامكان|يمديك|لك ان))|"
+                   rf"{_AR_WH}(?= (?:هو|هي|هذا|هذه)\b)|(?:كيف|ازاي|كم|من هو|من هي))(?![\w'])", re.I)
+# The same with nothing in it that makes or changes: "what icons fit a page about water", "why so many".
+_ASKS_BARE = re.compile(_HI + rf"(?:(?!when|where){_WH}(?! (?:i|we|you|he|she|they|it|it's|the|my|our|this|that|if|a|an|about|not|\w+n't)\b)|{_AR_WH})(?![\w'])", re.I)
+_SUM = re.compile(r"^\W*\d[\d\s.,]*(?:[-+*/x×÷^%=]|times|plus|minus|by|divided by|percent of|في|ضرب|زائد|ناقص|علي)\s*(?:of )?\d", re.I)
+_THEN = re.compile(r"\b(?:and|then)\b|[,،;]|\s(?=و\w)")
+_BACK = re.compile(r"^\W*(?:what|how) (?:about|if)\b|^\W*(?:ماذا (?:عن|لو)|طيب و)", re.I)     # "what about March?": a change, asked softly
+# A question about the file itself ("why is there no date?", "is the total right?"): what comes next is often the repair.
+_ITS = re.compile(r"\b(?:it|its|it's|this|that|these|those|them|there)\b|"
+                  r"\b(?:the|my|our|your) (?:\w+ ){0,2}(?:%s|dates?|totals?|titles?|pages?|tables?|columns?|rows?|cells?|sections?|paragraphs?|"
+                  r"headings?|sentences?|words?|figures?|numbers?|charts?|fonts?|formulas?|file)\b|"
+                  r"(?<!\w)(?:هذا|هذه|هاي|هاد|هذي|فيه|فيها|منه|منها|(?:ال|لل)(?:%s|تاريخ|مجموع|اجمالي|عنوان|صفحه|فقره|رقم|ارقام|ملف))(?!\w)"
+                  % ("|".join(x for v in _NOUNS.values() for x in v), "|".join(x for v in _AR.values() for x in v)), re.I)
 _THANKS = re.compile(r"\W*(?:(?:many |ok(?:ay)? |great |perfect |cool |no )*(?:thanks?|thank you|thx|ty|cheers|great|perfect|cool|hi|hello|"
                      r"good (?:morning|evening))(?: so much| a lot| very much| you)?|شكرا(?: جزيلا| لك)?|تسلم|ممتاز|مرحبا|السلام عليكم)\W*", re.I)
+# Session._save_files puts these on a message with files
+_ATTACHED = re.compile(r"(?m)^(?:Attached files \(in [^)\n]*\): |The user's own files? (?:is|are) at: ).*$")
 # "make this friendlier: Send me the numbers": the text is in the message, no file is meant
 _PASTED = re.compile(r"^\W*(?:(?:please|can you|could you) )*(?:make (?:this|it)|translate|rewrite|rephrase|reword|proofread|shorten|fix|correct|"
                      r"summari[sz]e|ترجم|صحح|لخص|اعد صياغه)[^:\n]{0,60}[:\n]\s*\S", re.I)
@@ -121,10 +142,15 @@ _NOT_TYPO = {"better", "latter", "later", "litter", "setter", "matter", "demo", 
              "context", "slide", "sliders", "slices", "sides", "docs", "representation", "documented", "agreements", "excels", "proposed"}
 
 
+def _said(text: str) -> str:
+    """The person's own words: without the notes, and without the lines the app adds for files sent with them."""
+    return _ATTACHED.sub("", str(text or "").split(SEP)[0]).strip()
+
+
 def _plain(text: str) -> str:
-    """Lower case, and one form for Arabic letters people write in several ways (أ إ آ, ة ه, ى ي), no vowel signs."""
-    t = re.sub(r"[\u064b-\u0652\u0640]", "", str(text or "").split(SEP)[0][:6000].lower())
-    return t.translate(str.maketrans("أإآٱةى", "ااااهي"))
+    """Lower case, a straight apostrophe, and one form for Arabic letters people write in several ways (أ إ آ, ة ه, ى ي), no vowel signs."""
+    t = re.sub(r"[\u064b-\u0652\u0640]", "", _said(text)[:6000].lower())
+    return t.translate(str.maketrans("أإآٱةى\u2019", "ااااهي'"))
 
 
 def _typo(t: str) -> str:
@@ -149,27 +175,34 @@ def _acts(t: str) -> tuple[bool, bool]:
 
 def question(text: str) -> bool:
     """Only a question or a sum, not a request to make or change something: "What is 12 times 9?", "wats 5% of 80",
-    "كم يساوي ١٢ في ٩". Not "can you make it shorter?", and not "why is the total wrong? fix it"."""
+    "كم يساوي ١٢ في ٩". Not "can you make it shorter?", not "why is the total wrong? fix it", and nothing in doubt."""
     t = _plain(text).strip()
     if not re.search(r"[^\W\d_]{2}", t):
-        return bool(re.search(r"\d", t))
+        return bool(_SUM.search(t))
     asked = False
     for s in re.findall(r"[^.!?؟\n]+[.!?؟]*", re.sub(r"(?<=\d)\.(?=\d)|\.(?=\w)", "_", t)):
         if not re.search(r"\w", s):
             continue
         if _BACK.search(s):
             return False
-        q = bool(_ASKS.search(s))
-        if not q and any(_acts(s)):
+        q = bool(_ASKS.search(s) and not any(_starts(x) for x in _THEN.split(s)[1:]) or
+                 (_ASKS_BARE.search(s) or _SUM.search(s)) and not any(_acts(s)))
+        if not q and (any(_acts(s)) or s.rstrip().endswith(("?", "؟"))):
             return False
-        asked = asked or q or s.rstrip().endswith(("?", "؟"))
+        asked = asked or q
     return asked
+
+
+def _starts(part: str) -> bool:
+    """This part of a sentence begins with an order: "... and put it in a memo"."""
+    part = re.sub(r"^\W*(?:(?:then|please|also|you|maybe) )*", "", part)
+    return any((m := rx.search(part)) and m.start() == 0 for rx in (_MAKE, _EDIT, _MORE_EDIT, _AR_MAKE, _AR_EDIT))
 
 
 def kinds(text: str) -> set:
     """The jobs this message names: "document", "deck edit", "convert" ... Empty when it names none."""
     from meshpool_harness import office_intent as OI
-    own = str(text or "").split(SEP)[0]
+    full = own = str(text or "").split(SEP)[0]
     if _PASTED.search(_plain(own)):                         # the text it is about says nothing about the job
         own = re.split(r"[:\n]", own.strip(), maxsplit=1)[0]
     t, out = _plain(own), set()
@@ -184,7 +217,7 @@ def kinds(text: str) -> set:
     if _FINANCE.search(t):
         out.add("finance")
     make, edit = _acts(t)
-    named = {_BY_EXT[m.group(1).lower()] for m in _EXT.finditer(own)}      # a file by its name
+    named = {_BY_EXT[m.group(1).lower()] for m in _EXT.finditer(full)}     # a file by its name, or sent with the message
     bare = OI._FILE.sub(" ", t)
     acting = " \n ".join(x for x in re.split(r"[.!?؟;\n]+", bare) if any(_acts(x)))    # not every word of a pasted brief
     said = {k for k in _RX if _RX[k][0].search(bare) or _AR_RX[k][0].search(bare) or _RX[k][1].search(acting) or _AR_RX[k][1].search(acting)}
@@ -196,10 +229,11 @@ def kinds(text: str) -> set:
     if _PDF.search(bare) and make and (said or not convert):
         out.add("pdf")
     new = make or not edit
+    into = {k for k in said if re.search(rf"\b(?:in(?:to)?|as|on) (?:an?|another) (?:\w+ ){{0,3}}(?:{'|'.join(_NOUNS[k])})(?!\w)", bare)}   # "put it in a memo"
     for k in named | said:
         if k in named and (edit or not make or OI.names_output(own) and k == "workbook"):
             out.add(k + " edit")
-        if k in said and new or k in named and make and not convert and not said - {k}:
+        if k in said and (new or k in into) or k in named and make and not convert and not said - {k}:
             out.add(k)
         if k in said and edit and not make:
             out.add(k + " edit")
@@ -247,26 +281,53 @@ def _own_words(m: dict) -> str:
     return (c if isinstance(c, str) else " ".join(str(p.get("text", "")) for p in c or [] if isinstance(p, dict))).split(SEP)[0]
 
 
-def before(messages) -> tuple[str, list]:
-    """(the kind of office file this chat last worked on, meshpool's own tools it used in that turn), from the chat."""
-    kind, used = "", []
+def _office(jobs) -> set:
+    return {j for j in jobs if j.split()[0] in _RX or j == "finance"}
+
+
+def before(messages) -> tuple[str, set, set, bool]:
+    """What the chat works on: (the kind of its last office file, the jobs asked for then, meshpool's own tools used then,
+    nothing was made yet). An ask that got a question back counts, so its answer finds the tools of the job. Jobs that are
+    no office file ("remind me") count for the message right after them."""
+    kind, jobs, used, extra, turns = "", set(), [], set(), 0
     for m in reversed([x for x in messages or [] if isinstance(x, dict)]):
-        calls = [(c.get("function") or {}) for c in m.get("tool_calls") or [] if isinstance(c, dict)]
-        for f in reversed(calls):
-            n, args = _short(f.get("name", "")), str(f.get("arguments") or "")
-            hit = _EXT.findall(args)
+        words = _own_words(m) if m.get("role") in ("user", "assistant") else ""
+        named = _EXT.findall(words)
+        for f in reversed([(c.get("function") or {}) for c in m.get("tool_calls") or [] if isinstance(c, dict)]):
+            n, hit = _short(f.get("name", "")), _EXT.findall(str(f.get("arguments") or ""))
             kind = kind or _KIND_OF_TOOL.get(n, "") or (_BY_EXT[hit[-1].lower()] if hit else "")
             if n in ORDER:
                 used.append(n)
-        if m.get("role") == "user" and not _own_words(m).startswith("["):
-            if not kind and (hit := _EXT.findall(_own_words(m))):
-                kind = _BY_EXT[hit[-1].lower()]
-            if kind:
-                break
-            used = []
-        elif not kind and m.get("role") == "assistant" and (hit := _EXT.findall(_own_words(m))):
-            kind = _BY_EXT[hit[-1].lower()]
-    return kind, list(dict.fromkeys(used)) if kind else []
+        made = bool(kind)
+        if m.get("role") == "assistant" and named:
+            kind = kind or _BY_EXT[named[-1].lower()]
+        if m.get("role") != "user" or words.startswith("[") and not words.startswith(_STEER):
+            continue
+        jobs |= kinds(words.removeprefix(_STEER))
+        if words.startswith(_STEER):                        # added while it worked: the same turn
+            continue
+        turns += 1
+        if turns == 1:
+            extra = {n for j in jobs - _office(jobs) for n in JOBS.get(j, ())} | set(used)
+        if named:
+            kind = kind or _BY_EXT[named[-1].lower()]
+        if kind or _office(jobs):
+            first = next(iter(sorted(_office(jobs))), "").split(" ")[0]
+            return kind or ("workbook" if first == "finance" else first), _office(jobs), set(used) | extra, not made
+        jobs, used = set(), []
+        if turns >= 60:
+            break
+    return "", set(), extra, False
+
+
+def _asked_back(messages) -> bool:
+    """meshpool's last reply ended with a question to the person."""
+    last = next((_own_words(m) for m in reversed(messages or []) if isinstance(m, dict) and m.get("role") == "assistant"
+                 and _own_words(m).strip()), "")
+    return bool(re.search(r"[?؟]", last[-300:]))
+
+
+_STEER = "[Added by the user while you were working]"       # Agent.send puts it on what is added in a running turn
 
 
 def _in_folder(root) -> str:
@@ -289,26 +350,37 @@ def _on_the_web(messages) -> bool:
     return False
 
 
-def start(agent, asked: str) -> None:
-    """A new message: the tools it gets. A follow-up ("change the date", "shorter") keeps those of the file the chat
-    works on; a question or a picture does not need them, and the list goes back to what every chat has."""
+def _follows(own: str, said, waits: bool) -> bool:
+    """This message goes on with the file the chat works on. waits: it was asked for and is not made yet."""
     from meshpool_harness.agent import make_image as MI
+    p, back = _plain(own).strip(), _asked_back(said)
+    if _THANKS.fullmatch(p) or not re.search(r"[^\W\d_]{2}", p):      # "great", "12": the answer to a question, or nothing
+        return back
+    if question(own):
+        return waits and back or any(_acts(p)) or bool(_ITS.search(p) or re.search(_HI + r"(?:explain|define|اشرح)", p, re.I))
+    return not MI.asks(own) or bool(_ITS.search(p))
+
+
+def start(agent, asked: str) -> None:
+    """A new message: the tools it gets. A follow-up ("change the date", "shorter", "investors") keeps those of the file
+    the chat works on; a plain question or a picture does not need them, and the list goes back to what every chat has."""
     from meshpool_harness.agent.core import _WEB_ASK
     own, said = str(asked or "").split(SEP)[0], getattr(agent, "messages", None)
-    jobs, kind, used = kinds(own), "", []
-    follows = not (question(own) or _THANKS.fullmatch(_plain(own).strip()) or _PASTED.search(_plain(own)) or MI.asks(own))
-    if follows:
-        kind, used = before(said)
-        if not kind and _acts(_plain(own))[1]:
-            kind = _in_folder(getattr(agent, "root", None))
+    jobs, want = kinds(own), set()
+    kind, then, used, waits = before(said)
+    follows = _follows(own, said, waits)
     if getattr(agent, "office_revisions", False):
         jobs.add("document edit")
     if getattr(agent, "deck_followup", ""):
         jobs = {j for j in jobs if j != "deck"} | {"deck edit"}
-    office = {j for j in jobs if j.split()[0] in _RX or j == "finance"}
-    want = {n for j in jobs for n in JOBS.get(j, ())}
-    if kind and not office:
-        want |= set(JOBS[kind + " edit"]) | set(used)
+    office = _office(jobs)
+    if follows:
+        if not kind and _acts(_plain(own))[1] and not question(own):
+            kind = _in_folder(getattr(agent, "root", None))
+        # "update the budget section" may be about the memo: only a new file, or one named, is surely another job
+        if not office or not _EXT.search(own) and all(j.endswith(" edit") for j in office):
+            want = {n for j in ({kind + " edit"} if kind else set()) | then for n in JOBS.get(j, ())} | used
+    want |= {n for j in jobs for n in JOBS.get(j, ())}
     if not office and (re.search(_WEB_ASK, own, re.I) or follows and _on_the_web(said)):
         want.add("browser")
     agent._tools_for, agent._tools_found = want, []
@@ -402,7 +474,10 @@ def offer(agent, own: list, mcp: list, browser=()) -> list:
             rest[x["function"]["name"]] = x
         elif not n.startswith("mcp__meshpool_") or n.startswith((OFFICE, HELPER)):
             first.append(x)
-    rest.update({"office_task": x} if (x := T.SCHEMAS.get("office_task")) else {})
+    if any(x["function"]["name"] == "office_task" for x in own) or _whole(agent):
+        rest["office_task"] = T.SCHEMAS["office_task"]
+        if getattr(agent, "office_engines", False) and want and not {_short(n) for n in rest} & want:
+            want = want | {"office_task"}                   # the office server is not there: its engines still are
     agent._tools_all = [x["function"]["name"] for x in first] + list(rest)
     agent._tools_rest, agent._lazy = rest, getattr(agent, "_lazy", None) if isinstance(getattr(agent, "_lazy", None), Box) else Box(agent)
     if len(rest) > 1:                                       # nothing to look up without the servers
@@ -413,8 +488,14 @@ def offer(agent, own: list, mcp: list, browser=()) -> list:
 
 
 def also(agent) -> list:
-    """meshpool's built-in tools that may be called without being listed."""
-    return ["office_task"] if getattr(agent, "_tools_rest", None) else []
+    """meshpool's built-in tools that may be called without being listed: never in plan mode, nor by a sub-agent or a
+    checker, whose own lists say what they may do."""
+    return ["office_task"] if "office_task" in (getattr(agent, "_tools_rest", None) or ()) and _whole(agent) else []
+
+
+def _whole(agent) -> bool:
+    """The chat itself, free to work."""
+    return not (getattr(agent, "plan", False) or getattr(agent, "_is_grader", False) or getattr(agent, "_delegate_depth", 0))
 
 
 def known(agent) -> list:

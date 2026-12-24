@@ -4644,6 +4644,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         return b.open_ids() if b else []
 
     def _tool_schemas(self) -> list:
+        self._tools_rest = {}                      # set again by toolset.offer: nothing unlisted runs on another list
         if self.plan:
             names = [n for n in PLAN_TOOLS if not (self._net_off() and n in ("fetch_url", "web_search", "web_research"))]
             return T.schemas(names)

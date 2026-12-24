@@ -307,4 +307,102 @@ def test_plan_mode_does_not_run_a_document_tool_called_by_its_short_name(tmp_pat
     say(a, "What is a lease?")
     a.plan = True
     say(a, "Write a memo", ("make_document", {"markdown": "x", "filename": "P.docx"}))
-    assert "not available in plan mode" in results(a)[0] and not a.mcp.ran
+    assert results(a)[0].startswith("ERROR: ") and not a.mcp.ran
+    say(a, "Write a memo", (O + "make_document", {"markdown": "x", "filename": "P.docx"}))
+    assert "not available in plan mode" in results(a)[1] and not a.mcp.ran
+
+
+# ------------------------------------------------------------------------------------------------ from the second review
+@pytest.mark.parametrize("mode", ["ask", "auto"])
+def test_plan_mode_does_not_start_an_office_engine(tmp_path, mode):
+    """The list of an earlier building message must not let office_task run once the chat plans."""
+    asked, ran = [], []
+    a = chat(tmp_path, approve=lambda *x: (asked.append(x[0]), ("yes", ""))[1])
+    a.mode, a._office = mode, lambda args: (ran.append(args), ("ENGINE RAN", True))[1]
+    task = ("office_task", {"engine": "slides", "request": "A one slide deck on tea", "brief_ok": True, "slides": 1})
+    say(a, "What is a lease?", task)
+    assert len(ran) == 1 and len(asked) == (mode == "ask")   # building: it is there, though not listed, and asks as ever
+    a.plan = True
+    say(a, "Write a memo", task)
+    assert len(ran) == 1 and len(asked) == (mode == "ask") and "unknown tool" in results(a)[-1]
+
+
+@pytest.mark.parametrize("who", ["_delegate_depth", "_is_grader"])
+def test_a_sub_agent_or_a_checker_gets_no_engine_its_own_list_leaves_out(tmp_path, who):
+    a, ran = chat(tmp_path), []
+    a._office = lambda args: (ran.append(args), ("ENGINE RAN", True))[1]
+    setattr(a, who, 1)
+    a._tool_names = lambda: list(BASE[:3])
+    say(a, "What is a lease?", ("office_task", {"engine": "slides", "request": "A deck on tea", "brief_ok": True, "slides": 1}))
+    assert not ran and "unknown tool" in results(a)[0]
+
+
+@pytest.mark.parametrize("ask", ["Make a pitch deck for our coffee shop", "Write a memo about the move", "Write a report on tea"])
+def test_without_the_office_server_the_engine_is_listed(tmp_path, ask):
+    a = chat(tmp_path)
+    a.mcp = None
+    assert "office_task" in say(a, ask)[0]
+    assert "office_task" not in say(a, "What is 12 times 9?")[0]
+
+
+@pytest.mark.parametrize("ask, back, answer, tool", [
+    ("Make a pitch deck for our coffee shop", "Who will see it?", "investors", "make_deck"),
+    ("Make a pitch deck for our coffee shop", "How many slides?", "10", "make_deck"),
+    ("Make a pitch deck for our coffee shop", "Who will see it?", "What do you suggest?", "make_deck"),
+    ("Make a pitch deck for our coffee shop", "I made a start.", "continue", "make_deck"),
+    ("Write a letter to my landlord", "What is it about?", "the heating is broken", "make_document"),
+    ("Make an Excel budget for the move", "Which months?", "January to March", "recalc_and_read"),
+    ("Write a memo about the move", "Shall I go ahead?", "yes", "make_document"),
+    ("Write a memo about the move", "Shall I go ahead?", "great", "make_document"),
+    ("Remind me every Monday to call Tom", "What time?", "at 9", "schedule_task"),
+    ("اكتب خطاب للمالك", "عن ماذا؟", "عن التدفئة", "make_document")])
+def test_the_answer_to_a_question_keeps_the_tools_of_the_job(tmp_path, ask, back, answer, tool):
+    a = chat(tmp_path)
+    say(a, ask, back)
+    assert tool in job(say(a, answer)[0])
+
+
+def test_two_questions_later_the_job_is_still_known(tmp_path):
+    a = chat(tmp_path)
+    say(a, "Make a pitch deck for our coffee shop", "Who will see it?")
+    say(a, "What do you suggest?", "Investors. Is that fine?")
+    assert "make_deck" in job(say(a, "ok fine")[0])
+
+
+@pytest.mark.parametrize("text", [
+    "do it again but for March", "have it ready for signature", "can we have the date changed to 12 March?", "is it possible to make it shorter?",
+    "are you able to add a table?", "when the move is Friday 12 March, not 19", "هل يمكنك جعلها أقصر؟", "ممكن تخليها أقصر؟", "why don't you add a table?",
+    "why is there no date?", "is the total right?", "what if it was shorter?", "fix this:\n- the date is 12 March\n- the total is 40",
+    "add a picture of the office to it"])
+def test_a_follow_up_in_the_form_of_a_question_keeps_the_editor(tmp_path, text):
+    a = chat(tmp_path)
+    say(a, "Write a memo about the move", (O + "make_document", {"markdown": "x", "filename": "Memo.docx"}))
+    assert {"edit_office_file", "make_document"} <= set(job(say(a, text)[0]))
+
+
+def test_the_last_slide_again(tmp_path):
+    a = chat(tmp_path)
+    say(a, "Make a pitch deck", (O + "make_deck", {"brief": "x"}))
+    assert {"revise_slides", "make_deck"} <= set(job(say(a, "do the last slide again")[0]))
+
+
+@pytest.mark.parametrize("text", [
+    "هل يمكنك كتابة رسالة إلى البنك؟", "What I need is a two page memo on parking", "When you have finished, write a memo", "Do the letter for Tom",
+    "Can you tell me the total and put it in a memo?", "would you write me a letter?", "may I have a letter for the bank?"])
+def test_a_polite_first_message_gets_the_document_tool(text):
+    assert not TS.question(text) and "document" in TS.kinds(text)
+
+
+@pytest.mark.parametrize("text", ["How do I write a cover letter?", "what\u2019s the capital of France?", "how much is 40 dollars in euro", "12 times 9?",
+                                  "should I write a letter to my landlord?", "explain what a cover letter is", "كيف اكتب خطاب", "why do cats purr"])
+def test_plain_questions_still_get_none(tmp_path, text):
+    assert TS.question(text) and job(say(chat(tmp_path), text)[0]) == []
+
+
+@pytest.mark.parametrize("text", ["Translate this to Arabic", "Shorten this", "Proofread this", "Rewrite this in a friendlier tone", "Make it shorter",
+                                  "Fix the typos", "Correct the total", "Change the date to 12 March", "ترجم هذا للانجليزي", "صحح الاخطاء"])
+def test_a_file_sent_with_a_short_edit_gets_the_editor(tmp_path, text):
+    a = chat(tmp_path)
+    sent = text + ("\n\nAttached files (in meshpool's attachments for this chat): /h/att/Client letter.docx\n\nThe user's own file is at: "
+                   "/h/Client letter.docx. Read the attached copy; do not search for it.")
+    assert {"edit_office_file", "check_document"} <= set(job(say(a, sent)[0]))
