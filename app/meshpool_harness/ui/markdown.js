@@ -13,33 +13,106 @@ function mdFence(line, f) {
   if (f) return m[1][0] === f[0] && m[1].length >= f.length && !m[2].trim() ? "" : f;
   return m[1][0] === "`" && m[2].includes("`") ? "" : m[1];
 }
-const MD_ROWS_RX = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;      // MD_ROWS_RX: the |---|---| line
+// The |---|---| line; some write it |---+---|, or draw +---+---+ around the table.
+const MD_ROWS_RX = /^[ \t>]*[|+]?[ \t]*:?-+:?[ \t]*(?:[|+][ \t]*:?-+:?[ \t]*)*[|+]?[ \t]*$/;
 const mdBars = s => s.replace(/\\\|/g, "\u0002\u0002");          // "\|" is a sign in a cell, not its edge (same length; no lookbehind: Safari before 16.4 cannot read it)
 const mdCells = line => mdBars(line).replace(/^[ \t>]*/, "").trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
-const mdIsRows = line => line.includes("-") && line.includes("|") && MD_ROWS_RX.test(line);
+const mdIsRows = line => line.includes("-") && /[|+]/.test(line) && MD_ROWS_RX.test(line);
+const mdSides = line => mdCells(line.replace(/\+/g, "|")).map(c => c.trim());
 // The |---|---| line for a table heading: the columns already written, the rest plain.
-const mdRowsFor = (head, typed) => { const t = typed ? mdCells(typed) : []; return "|" + mdCells(head).map((_, i) => /^\s*:?-+:?\s*$/.test(t[i] || "") ? t[i].trim() : "---").join("|") + "|"; };
-// Two things models get a little wrong, put right before the text is read (the lines keep their numbers):
-// bullets or a code block under "1." or "10." indented by less than the number's width, which would end the numbered list, and
-// a table whose heading, |---| line and rows do not have as many columns (a cell past the heading's last would not be drawn).
-function mdLoosen(state) {
-  const L = state.src.split("\n"); let f = "", num = null, rows = 0;             // rows: where the table at hand ends
-  for (let i = 0; i < L.length; i++) {
-    const s = L[i], ind = s.search(/\S/), was = f; f = mdFence(s, f);
-    if (ind < 0) continue;
-    if (num && !was) {
-      if (ind <= num.at) num = null;
-      else if (!num.add && ind < num.to && /^(?:[-*+]\s|```|~~~)/.test(s.slice(ind))) num.add = num.to - ind;
-    }
-    if (num?.add) L[i] = " ".repeat(num.add) + s;
-    else if (!num && !was) { const m = /^( {0,3})\d{1,9}[.)] +(?=\S)/.exec(s); if (m) num = {at: m[1].length, to: m[0].length}; }
-    if (!was && !f && i >= rows && i + 1 < L.length && s.includes("|") && mdIsRows(L[i + 1]) && !mdIsRows(s)) {
-      let n = mdCells(s).length, more = -n; for (rows = i + 2; rows < L.length && L[rows].includes("|"); rows++) n = Math.max(n, mdCells(L[rows]).length);
-      more += n; if (more) L[i] = L[i].replace(/(?:\|[ \t]*)?$/, "") + " |".repeat(more + 1);
-      if (more || mdCells(L[i + 1]).length !== n) L[i + 1] = /^[ \t>]*/.exec(L[i + 1])[0] + mdRowsFor(L[i], L[i + 1]);
-    }
+const mdRowsFor = (head, typed) => { const t = typed ? mdSides(typed) : []; return "|" + mdCells(head).map((_, i) => /^:?-+:?$/.test(t[i] || "") ? t[i] : "---").join("|") + "|"; };
+const mdFull = s => /^\|.*\|$/.test(mdBars(s).trim());            // a row with its bar at both ends
+const MD_START_RX = /^(?:(?:[-*+]|\d{1,9}[.)]|#{1,6})(?:[ \t]|$)|>|`{3}|~{3})/;
+// The table that starts at line a, or null. get(n) is line n without its indent and quote marks, "" for an empty line, null where
+// the text it stands in ends. Models leave the |---| line out, and put empty lines between the rows: with a bar at both ends of
+// each row it is still a table. A single "|x|", or one line such as "|a| = |b|", is not.
+function mdTable(get, a) {
+  let head = get(a); if (!head) return null;
+  if (mdIsRows(head) && /^[|+]/.test(head)) { head = get(++a); if (!head || !mdFull(head)) return null; }        // a line above the heading
+  if (!head.includes("|") || mdIsRows(head)) return null;
+  const lead = head[0] === "|", full = mdFull(head), alone = full && /^\|[ \t]/.test(head) && mdCells(head).length > 1, rows = []; let z = a + 1, sides = null;
+  for (;;) {
+    let k = z; while (lead && get(k) === "") k++;
+    const s = get(k); if (!s) break;
+    if (mdIsRows(s) && (!lead || /^[|+]/.test(s)) && (!sides && !rows.length || mdSides(s).every(c => /^:?-{3,}:?$/.test(c) || !c))) { sides ||= mdSides(s); z = k + 1; continue; }
+    if (lead ? s[0] !== "|" : !sides || !s.includes("|") || MD_START_RX.test(s)) break;
+    if (k > z && (!mdFull(s) || mdIsRows(get(k + 1) || ""))) break;                                       // after an empty line: a whole row, and not the heading of the next table
+    if (!sides && !alone && !(full && k === a + 1 && mdFull(s))) return null;
+    rows.push({s, at: k}); z = k + 1;
   }
-  state.src = L.join("\n");
+  if (!sides && !alone && !rows.length) return null;
+  return {head: {s: head, at: a}, rows, sides: sides || [], end: z, lead};
+}
+// Lists a little off, put right before the text is read (the lines keep their numbers). Four spaces before a line make it code in
+// Markdown, or the end of the line above it; models indent a list by four or more under a heading, by six under a bullet, or by
+// less than the width of "10." under a number. Each list, and each code block, table and formula, is moved to where its place in
+// the text says it belongs, with the lines under it. Other text indented by four after an empty line is still code.
+// A place is {items: the open list items, fence, code, para, gap, colon, more, quote: the place inside ">"}.
+const MD_ITEM_RX = /^([-*+]|\d{1,9}[.)])([ \t]+|$)/, MD_COLON_RX = /[:\uff1a][\s*_]*$/, MD_LINE_RX = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const mdPlaceNew = () => ({items: [], fence: "", code: 0, para: false, gap: true, colon: false, quote: null, base: 0, shift: 0, held: false, more: 0});
+function mdMove(s, by) {                                                       // more or fewer columns before a line; a tab goes to the next multiple of 4
+  if (by >= 0) return " ".repeat(by) + s;
+  let i = 0, col = 0; for (; col < -by && /[ \t]/.test(s[i] || ""); i++) col += s[i] === "\t" ? 4 - col % 4 : 1;
+  return " ".repeat(Math.max(0, col + by)) + s.slice(i);
+}
+function mdPlace(p, s, ahead) {
+  let i = 0, ind = 0; for (; s[i] === " " || s[i] === "\t"; i++) ind += s[i] === "\t" ? 4 - ind % 4 : 1;
+  const rest = s.slice(i), items = p.items; if (!rest) { p.gap = true; p.quote = null; return s; }
+  const gap = p.gap; p.gap = false;
+  if (p.fence) {
+    if (p.held || ind + p.shift >= p.base) {
+      if (/^(?:`{3,}|~{3,})[ \t]*$/.test(rest) && rest[0] === p.fence[0] && rest.trim().length >= p.fence.length) { p.fence = ""; return " ".repeat(p.base) + rest; }
+      return mdMove(s, p.shift);
+    }
+    p.fence = "";
+  }
+  if (p.code && ind >= p.code) return mdMove(s, p.shift);
+  p.code = 0;
+  const line = MD_LINE_RX.test(rest) || /^#{1,6}(?:\s|$)/.test(rest), m = line ? null : MD_ITEM_RX.exec(rest), f = !m && mdFence(rest, ""), row = !m && (/^\|.*\|/.test(mdBars(rest)) || /^\+-[-+]*\+$/.test(rest)), quoted = rest[0] === ">";
+  const block = !!(m || f || row || quoted || /^(?:\$\$|\\\[)/.test(rest));
+  if (p.para && !gap && !block && !line) { p.colon = MD_COLON_RX.test(rest); return s; }                      // the paragraph goes on
+  const num = m && /\d/.test(m[1]), all = items.length, text = m ? rest.slice(m[0].length) : "";
+  if (gap && all && items[all - 1].bare) items.pop();                                          // an empty item ends at an empty line
+  while (items.length) { const t = items[items.length - 1]; if (ind >= t.at + (t.num && (m && !num || f) ? 1 : 2)) break; items.pop(); }
+  if (m && p.para && !gap && !p.quote && items.length === all && (!text || num && m[1].slice(0, -1) !== "1" && !(p.colon && m[1].length < 5))) return s;        // "born in / 1986. Then" is no list
+  const t = items[items.length - 1], base = t ? t.now : 0, pad = " ".repeat(base), at = t || p; let over = ind - (t ? t.to : 0);
+  if (block && over > 3) at.more = over; else if (over < at.more) at.more = 0; else if (!block) over -= at.more;          // words after a list that was moved move as it did
+  p.para = !f && !row && !line; p.colon = MD_COLON_RX.test(rest); if (t) t.bare = false; if (!quoted) p.quote = null;
+  if (m) {
+    if (!text && !t && ind >= 4) return s;
+    let w = 0; for (const c of m[2]) w += c === "\t" ? 4 - (ind + m[1].length + w) % 4 : 1;
+    if (!text || w > 4) w = 1;
+    const wide = m[1].length + w; items.push({at: ind, num, to: ind + wide, now: base + wide, bare: !text, more: 0});
+    p.para = false; if (!text) return pad + rest;
+    return pad + m[1] + " ".repeat(w) + mdPlace(p, " ".repeat(ind + wide) + text, ahead).slice(base + wide);
+  }
+  if (quoted) {
+    const q = /^> ?/.exec(rest)[0]; p.quote ||= mdPlaceNew();
+    const out = (over < 0 || over > 3 ? pad : " ".repeat(base + over)) + q + mdPlace(p.quote, rest.slice(q.length), () => ({shut: false})); p.para = p.quote.para; return out;
+  }
+  const to = over < 0 || over > 3 && block ? base : base + over;
+  if (f) {
+    const code = ahead(f); let by = to - ind;                                 // code that stands left of the list item it is in: moved as one
+    if (code.shut && code.least + by < base) by = base - code.least;
+    Object.assign(p, {fence: f, base, shift: by, held: code.shut}); return mdMove(s, to - ind);
+  }
+  if (over > 3 && !block) Object.assign(p, {code: ind - over + 4, shift: to - ind, para: false});
+  return mdMove(s, to - ind);
+}
+function mdLoosen(src, live) {
+  const L = src.split("\n"), p = mdPlaceNew(); let at = 0;
+  // The code after the marks f: whether they are closed further down (while a reply arrives: they will be), and its least indent.
+  const ahead = f => {
+    let least = Infinity;
+    for (let i = at + 1; i < L.length; i++) {
+      const m = /^([ \t]*)(?:(`{3,}|~{3,})(.*)|\S)/.exec(L[i]); if (!m) continue;
+      if (m[2] && m[2][0] === f[0] && m[2].length >= f.length) return {shut: !m[3].trim(), least};
+      least = Math.min(least, m[1].replace(/\t/g, "    ").length);
+    }
+    return {shut: !!live, least};
+  };
+  for (; at < L.length; at++) L[at] = mdPlace(p, L[at], ahead);
+  return L.join("\n");
 }
 // Whether a run of n marks at i may open or close bold, italic or struck text: CommonMark's rule, but "**Total:**12" is
 // bold, "2*3*4", "2**3", "src/*.py" and "src/**/x" are not, nor is a name such as __init__.py or a/__tests__/b.
@@ -54,7 +127,51 @@ function mdFlank(s, i, n, end = s.length) {
     if (n === 1 && (word(a) && word(b) || a === "/" || b === "/" || b === "." && word(b2))) return {open: false, close: false};
     if (n === 2 && (/\d/.test(a) && /\d/.test(b) || a === "/" && /[\/\s]/.test(b) || b === "/" && ws(a))) return {open: false, close: a === "/" && ws(b)};
   }
-  return {open: !ws(b), close: !ws(a)};
+  return {open: !ws(b), close: !ws(a) && !/[([{]/.test(a)};                             // "f(**a) and g(**b)"
+}
+// Bold with a space just inside its marks: "**Label: **text", "**Total ** 5", "** Note:** read". By the rule above such marks open or
+// close nothing, so their signs showed. Marks that found no partner are paired in the order they stand in their line; the answer is
+// {where a run starts: {open, close}} for those, or null. "2 ** 3 ** 4" and "**args and **kwargs" stay as typed.
+let mdPairsLast = {s: "", got: null};
+function mdPairs(s) {
+  if (!/(?:\*|__)\s|\s(?:\*|__)/.test(s)) return null;
+  if (mdPairsLast.s === s) return mdPairsLast.got;
+  const runs = [], got = new Map();
+  for (let i = 0; i < s.length;) {
+    const c = s[i];
+    if (c === "\\" || c === "$") { const r = mdMath(s, i); i = r && !r.open ? r.end : i + (c === "\\" && !mdSlash(s, i) ? 2 : 1); continue; }
+    if (c === "`") { const n = /^`+/.exec(s.slice(i))[0], e = new RegExp("(?:^|[^`])" + n + "(?!`)").exec(s.slice(i + n.length)); i += n.length + (e ? e.index + e[0].length : 0); continue; }
+    if (c !== "*" && c !== "_") { i++; continue; }
+    let n = 1; while (s[i + n] === c) n++;
+    if (c === "*" || n > 1) runs.push(Object.assign(mdFlank(s, i, n), {c, n, i, to: null}));
+    i += n;
+  }
+  const wait = [], pair = (o, z) => { got.set(o.i, {open: true, close: false}); got.set(z.i, {open: false, close: true}); };
+  for (const r of runs) {
+    if (r.close) { const k = wait.findLastIndex(o => o.c === r.c && o.n === r.n); if (k >= 0) { wait[k].to = r; r.to = wait[k]; wait.length = k; continue; } }
+    if (r.open) wait.push(r);
+  }
+  const left = runs.filter(r => !r.to), tried = new Set(), start = i => s.lastIndexOf("\n", i - 1) + 1;
+  const fits = (o, z) => {
+    const text = s.slice(o.i + o.n, z.i), before = s.slice(start(o.i), o.i).trimEnd(), after = s[z.i + z.n] || " ";
+    if (o.c !== z.c || o.n !== z.n || !text.trim() || text.includes("\n") || !o.open && !z.close) return false;
+    if (o.open && z.close) return true;
+    if (o.open ? !/\s$/.test(text) : !/^\s/.test(text) || before && /[\p{L}\p{N})]$/u.test(before) && /[\p{L}\p{N}]/u.test(after)) return false;
+    if (o.n === 1 && !(o.open && /[\p{L}\p{N})]\s*[:.!?\u060c\u061b\u061f]\s+$/u.test(text))) return false;               // one star is also "times": only "*Note: *text"
+    return !(/^[\s\d.,]+$/.test(text) && /\d$/.test(before) || /^(?:kw)?args\b/.test(s.slice(z.i + z.n)));
+  };
+  for (let k = 0; k < left.length; k++) {
+    const o = left[k], z = left[k + 1], at = start(o.i), end = (s + "\n").indexOf("\n", o.i);
+    if (got.has(o.i)) continue;
+    // two by two along the line, when that leaves fewer over: "**Sum: **5. ** Note:** x"
+    const line = at + o.c + o.n, row = tried.has(line) ? [] : runs.filter(r => r.i >= at && r.i < end && r.c === o.c && r.n === o.n), two = []; tried.add(line);
+    for (let q = 0; q + 1 < row.length; q++) if (fits(row[q], row[q + 1])) two.push(q++);
+    if (row.length - 2 * two.length < row.filter(r => !r.to).length && row.every(r => !r.to || r.to.i >= at && r.to.i < end)) {
+      for (const q of two) pair(row[q], row[q + 1]); continue;
+    }
+    if (z && !got.has(z.i) && fits(o, z) && !runs.some(r => r.to && r.i < r.to.i && (r.i < o.i) !== (r.to.i < o.i) !== ((r.i < z.i) !== (r.to.i < z.i)))) { pair(o, z); k++; }          // never across another pair
+  }
+  mdPairsLast = {s, got: got.size ? got : null}; return mdPairsLast.got;
 }
 // Whether the backslash at i belongs to a Windows path, or to other text that is no Markdown escape. Markdown drops a
 // backslash that stands before a sign, so \\server\share, C:\me\_work and C:\me\[old] lost one, and the changed path was
@@ -148,9 +265,8 @@ function mdIt() {
   for (const x of ["ftp:", "mailto:", "//"]) m.linkify.add(x, null);          // in plain text only http(s) addresses are links
   if (window.markdownitFootnote) m.use(window.markdownitFootnote).inline.ruler.disable("footnote_inline");
   m.inline.State = class extends m.inline.State {
-    scanDelims(start) { let n = 1; while (start + n < this.posMax && this.src[start + n] === this.src[start]) n++; const r = mdFlank(this.src, start, n, this.posMax); return {can_open: r.open, can_close: r.close, length: n}; }
+    scanDelims(start) { let n = 1; while (start + n < this.posMax && this.src[start + n] === this.src[start]) n++; const r = mdPairs(this.src)?.get(start) || mdFlank(this.src, start, n, this.posMax); return {can_open: r.open, can_close: r.close, length: n}; }
   };
-  m.core.ruler.after("normalize", "loosen", mdLoosen);
   m.inline.ruler.before("escape", "maths", (st, quiet) => {
     const r = mdMath(st.src, st.pos, st.posMax); if (!r || r.open) return false;
     if (!quiet) st.push("maths", "", 0).meta = r;
@@ -181,6 +297,27 @@ function mdIt() {
     st.pos += r[0].length; return true;
   });
   const alt = ["paragraph", "reference", "blockquote", "list"], line = (st, n) => st.src.slice(st.bMarks[n] + st.tShift[n], st.eMarks[n]);
+  // A numbered list that goes on after words ("The next steps:" and then "4. Deploy"): by itself only "1." may follow a line of text.
+  const list = m.block.ruler.__rules__.find(r => r.name === "list").fn;
+  m.block.ruler.at("list", (st, a, z, quiet) => list(st, a, z, quiet) || !!quiet && st.parentType === "paragraph" && a > 0 && st.sCount[a] >= st.blkIndent && st.sCount[a] - st.blkIndent < 4
+    && /^\d{1,3}[.)][ \t]+\S/.test(line(st, a)) && MD_COLON_RX.test(line(st, a - 1)), {alt: ["paragraph", "reference", "blockquote"]});
+  m.block.ruler.at("table", (st, a, z, quiet) => {
+    const blk = quiet ? Math.min(st.blkIndent, st.sCount[a]) : st.blkIndent;             // the words of a list item end at a table, also at one that stands outside the list
+    const t = mdTable(n => n >= z ? null : st.isEmpty(n) ? "" : st.sCount[n] < blk || st.sCount[n] - blk > 3 ? null : line(st, n).trimEnd(), a); if (!t || quiet) return !!t;
+    const push = (type, tag, nest) => { const k = st.push(type, tag, nest); k.block = true; return k; }, n = Math.max(...[t.head, ...t.rows].map(r => mdCells(r.s).length)); let room = 65536;
+    const row = (r, tag) => {
+      push("tr_open", "tr", 1); const cells = mdCells(r.s);
+      for (let i = 0; i < (room > 0 ? n : cells.length); i++, room--) {
+        const side = /^(:?)-+(:?)$/.exec(t.sides[i] || ""), k = push(tag + "_open", tag, 1); if (side && (side[1] || side[2])) k.attrSet("class", side[1] && side[2] ? "a-center" : side[1] ? "a-left" : "a-right");
+        const c = push("inline", "", 0); c.content = (cells[i] || "").replace(/\u0002\u0002/g, "|").trim(); c.children = []; c.map = [r.at, r.at + 1];
+        push(tag + "_close", tag, -1);
+      }
+      push("tr_close", "tr", -1);
+    };
+    push("table_open", "table", 1).map = [a, t.end]; push("thead_open", "thead", 1); row(t.head, "th"); push("thead_close", "thead", -1);
+    if (t.rows.length) { push("tbody_open", "tbody", 1); for (const r of t.rows) row(r, "td"); push("tbody_close", "tbody", -1); }
+    push("table_close", "table", -1); st.line = t.end; return true;
+  }, {alt: ["paragraph", "reference", "blockquote"]});
   const fence = m.block.ruler.__rules__.find(r => r.name === "fence").fn;
   m.block.ruler.at("fence", (st, a, z, quiet) => {
     if (!fence(st, a, z, quiet)) return false;
@@ -297,10 +434,9 @@ const MD_ICONS = /<i data-ic="(\w+)"><\/i>/g;           // icons are put in last
 // a remark in TeX and hide the rest.
 const mdMathHTML = (r, tag) => `<${tag} class="mathsrc" data-display="${r.display ? 1 : 0}" data-tex="${b64utf8(r.tex.replace(/\\.|%/g, m => m === "%" ? "\\%" : m))}">${esc(r.src)}</${tag}>`;
 function mdRules(R, m) {
-  const plain = (tk, i, o, env, self) => self.renderToken(tk, i, o), cls = t => { const a = /text-align:(\w+)/.exec(t.attrGet("style") || ""); if (a) t.attrs = [["class", "a-" + a[1]]]; };
   R.link_open = (tk, i, o, env, self) => { tk[i].attrSet("target", "_blank"); tk[i].attrSet("rel", "noopener"); return self.renderToken(tk, i, o); };
   R.code_inline = (tk, i) => { const c = tk[i].content; return `<code${c.length <= 32 && !/\s/.test(c) ? ' class="nw"' : ""}>${esc(c)}</code>`; };
-  R.fence = (tk, i) => mdCode(tk[i].content, (/^[\w+.#-]+/.exec(tk[i].info.trim()) || [""])[0].toLowerCase(), tk[i].meta?.open);
+  R.fence = (tk, i, o, env) => mdCode(tk[i].content, (/^[\w+.#-]+/.exec(tk[i].info.trim()) || [""])[0].toLowerCase(), tk[i].meta?.open, env.live);
   R.code_block = (tk, i) => mdCode(tk[i].content, "", false);
   R.maths = (tk, i) => mdMathHTML(tk[i].meta, "span");
   R.maths_block = (tk, i) => mdMathHTML(tk[i].meta, "div");
@@ -311,7 +447,6 @@ function mdRules(R, m) {
   R.task_box = (tk, i) => `<input type="checkbox" disabled${tk[i].meta.on ? " checked" : ""}>`;
   R.table_open = (tk, i, o, env, self) => { const d = tk[i].attrGet("dir"); return `<div class="tblw"${d ? ` dir="${d}"` : ""}>${self.renderToken(tk, i, o)}`; };
   R.table_close = () => "</table></div>";
-  R.th_open = R.td_open = (tk, i, o, env, self) => { cls(tk[i]); return plain(tk, i, o, env, self); };
   R.ref_lines = (tk, i) => `<p class="refs">${tk[i].meta.lines.map(x => { const r = /^(\[[\s\S]*?\]:\s*<?)(https?:\/\/[^\s>]+|mailto:[^\s>]+)([\s\S]*)$/i.exec(x);
     return r ? `${esc(r[1])}<a href="${esc(m.normalizeLink(r[2]))}" target="_blank" rel="noopener">${esc(r[2])}</a>${esc(r[3])}` : esc(x); }).join("<br>")}</p>`;
   R.footnote_ref = (tk, i) => { const n = tk[i].meta.id + 1; return `<sup><button type="button" class="fnref" data-fn="${n}" aria-label="${esc(T("chat.note_n", {n}))}">${n}</button></sup>`; };
@@ -384,11 +519,11 @@ function mdColour(text, lang, open) {
   if (c.lang === lang && text.startsWith(c.text) && Date.now() - c.at < CODE_RECOLOUR_MS) return c.html + esc(text.slice(c.text.length));
   mdLastCode = {text, lang, html: codeHTML(text, lang), at: Date.now()}; return mdLastCode.html;
 }
-function mdCode(text, lang, open) {
+function mdCode(text, lang, open, live) {
   if (lang === "mermaid" && !open) return `<div class="mermaid-box" data-mermaid="${esc(text)}"><pre><code>${esc(text)}</code></pre></div>`;
   const tip = T("chat.copy_code"), see = (lang === "html" || lang === "svg") && !open;          // a closed block only: not while it streams
   const prev = see ? `<button class="pvbtn" type="button" data-pvcode="${lang}" title="${esc(T("chat.preview_code", {lang: lang.toUpperCase()}))}">${esc(T("panel.preview"))}</button>` : "";
-  return `<div class="codewrap"><div class="codehd"><span>${esc(CODE_LABEL[lang] || lang || T("chat.code_text"))}</span><span class="codeacts">${prev}<button class="pvbtn" type="button" data-copycode="1" title="${esc(tip)}" aria-label="${esc(tip)}">${esc(T("chat.copy"))}</button></span></div><pre><code>${mdColour(text, lang, open)}</code></pre></div>`;
+  return `<div class="codewrap"><div class="codehd"><span>${esc(CODE_LABEL[lang] || lang || T("chat.code_text"))}</span><span class="codeacts">${prev}<button class="pvbtn" type="button" data-copycode="1" title="${esc(tip)}" aria-label="${esc(tip)}">${esc(T("chat.copy"))}</button></span></div><pre><code>${mdColour(text, lang, open && live)}</code></pre></div>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-copycode]"); if (!b) return;
@@ -408,18 +543,24 @@ function mdParse(src, live) {
     if (!deep) from = i;
     deep += toks[i].nesting; if (deep) continue;
     const part = toks.slice(from, i + 1), t = part[0];
-    blocks.push({at: t.map ? at[t.map[0]] : src.length, code: t.type === "fence" && t.meta.open ? {text: t.content, info: t.info} : null,
+    blocks.push({at: t.map ? at[t.map[0]] : src.length, code: t.type === "fence" && t.meta.open ? {text: t.content, info: t.info} : null, open: part.some(x => x.type === "fence" && x.meta.open),
       html: () => mdPure(m.renderer.render(part, m.options, env)).replace(MD_ICONS, (x, k) => ICON[k] || "")});
   }
   blocks.forEach((b, i) => { b.end = blocks[i + 1]?.at ?? src.length; });
   const refs = Object.entries(env.references || {}).map(([k, v]) => k + " " + v.href + " " + v.title).concat(toks.filter(t => t.type === "ref_lines").map(t => t.map.join("-")));
   return {note: refs.concat(Object.keys(env.footnotes?.refs || {}), env.soon ? ["soon"] : []).join("\n"), blocks};
 }
-const mdText = t => String(t || "").replace(/\r\n?/g, "\n");
+// The text with one kind of line end, and with a code block that opens at the end of a line of words ("Run this:```sh") on a line of
+// its own: else its last line would open a block, and the rest of the reply be code.
+const MD_GLUED_RX = /^([^`\n]*[^`\s][^`\n]*[:\uff1a][ \t]*)(`{3,}[\w+.#-]*[ \t]*)$/;
+function mdText(t) {
+  t = String(t || "").replace(/\r\n?/g, "\n"); if (!/[:\uff1a][ \t]*```/.test(t)) return t;
+  let f = ""; return t.split("\n").map(s => { if (!f) s = s.replace(MD_GLUED_RX, (m, words, open) => words + "\n" + (/^[ \t>]*/.exec(words)[0]) + open); f = mdFence(s.split("\n").pop(), f); return s; }).join("\n");
+}
 // For everything but a reply (a .md file, an approval, a review): the caller puts this HTML on the page in the same turn, and what is drawn
 // from its source, formulas and diagrams, is drawn right after, wherever that is (also in a chat that is still being built off-screen: S.cur.stage).
 function md(src) {
-  const html = mdParse(mdText(src)).blocks.map(b => b.html()).join("");
+  const html = mdParse(mdLoosen(mdText(src))).blocks.map(b => b.html()).join("");
   if (/class="(?:mathsrc|mermaid-box)"/.test(html)) queueMicrotask(() => { rich010(document); if (S.cur?.stage) rich010(S.cur.stage); });
   return html;
 }
@@ -432,7 +573,7 @@ const MD_WHOLE_RX = /\[\^[^\]\s]+\]|^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*\[[^
 // morphNode), so a selection in it survives and the line being written does not flash (UX audit 0.0.18: 840 elements
 // replaced while one long reply streamed).
 function mdRender(node, text, live) {
-  const root = mdRoot(node), src = mdText(text), was = node._md || {src: "", note: "", whole: false, blocks: []}, prev = was.blocks, whole = MD_WHOLE_RX.test(src);
+  const root = mdRoot(node), src = mdLoosen(mdText(text), live), was = node._md || {src: "", note: "", whole: false, blocks: []}, prev = was.blocks, whole = MD_WHOLE_RX.test(src);
   let keep = 0;
   if (!whole && !was.whole) for (let k = prev.length - 1; k >= 2; k--) if (src.startsWith(was.src.slice(0, prev[k].at))) { keep = k - 1; break; }
   const from = keep ? prev[keep].at : 0, now = mdParse(from ? src.slice(from) : src, !!live);
@@ -440,7 +581,7 @@ function mdRender(node, text, live) {
   for (let j = 0; j < now.blocks.length; j++) {
     const b = now.blocks[j], i = keep + j, pv = prev[i], a = b.at + from, z = b.end + from;
     if (pv && now.note === was.note && !(pv.pale && !live) && z > a && src.slice(a, z) === was.src.slice(pv.at, pv.end)) { pv.at = a; pv.end = z; continue; }
-    if (pv?.code && b.code && pv.code.info === b.code.info && b.code.text.startsWith(pv.code.text) && Date.now() - pv.hl < CODE_RECOLOUR_MS) {
+    if (live && pv?.code && b.code && pv.code.info === b.code.info && b.code.text.startsWith(pv.code.text) && Date.now() - pv.hl < CODE_RECOLOUR_MS) {
       const box = pv.nodes[0], code = pv.nodes.length === 1 && box.classList?.contains("codewrap") ? box.querySelector("pre > code") : null, add = b.code.text.slice(pv.code.text.length);
       if (code) { if (add) { code.appendChild(document.createTextNode(add)); pv.pale = true; } pv.at = a; pv.end = z; pv.code = b.code; continue; }
     }
@@ -456,7 +597,7 @@ function mdRender(node, text, live) {
       root.insertBefore(n, next); nodes.push(n); if (on) o.remove();
     }
     for (; k < old.length; k++) old[k].remove();
-    prev[i] = {at: a, end: z, nodes, code: b.code, hl: Date.now(), pale: false};
+    prev[i] = {at: a, end: z, nodes, code: b.code, hl: Date.now(), pale: !!(live && b.open)};
   }
   while (prev.length > keep + now.blocks.length) { for (const n of prev.pop().nodes) n.remove(); }
   dedupeReplyImages(root);
@@ -492,17 +633,33 @@ function mdLive(text) {
   for (let i = 0; i < n; i++) { const was = f; f = mdFence(L[i], f); if (was && !f) shut = i; }
   const done = () => L.slice(0, n + 1).join("\n").replace(/(^|\n)[ \t>]*<details(?: open)?>\s*$/i, "$1"), wait = () => { n--; return done(); };
   if (f) { const m = /^[ \t>]*([`~]+)[ \t]*$/.exec(L[n]); return m && m[1][0] === f[0] && m[1].length < f.length ? wait() : done(); }          // in a code block: only its closing marks wait
-  const quote = s => /^[ \t>]*/.exec(s)[0], row = s => /^[ \t>]*\|/.test(s), up = n - 1 > shut ? L[n - 1] : "";
+  const quote = s => /^[ \t>]*/.exec(s)[0], row = s => /^[ \t>]*\|/.test(s);
   // a table: the line being written is a row of it, its |---| line, or its heading
-  let h = n - 1; while (h > shut + 1 && L[h].trim() && !(mdIsRows(L[h]) && L[h - 1].includes("|"))) h--;
-  if (h > shut + 1 && L[h].trim()) { if (/^[ \t>]*\|?[ \t]*$/.test(L[n])) return wait(); L[n] = mdRow(L[n]); return done(); }
-  if (up.includes("|") && !mdIsRows(up) && /^[ \t>]*[|:-]?[ \t|:-]*$/.test(L[n]) && (row(up) || /--|\|/.test(L[n]))) { L[n] = quote(up) + mdRowsFor(up, L[n].trim().replace(/[^|]*$/, "")); return done(); }
-  if (row(L[n])) { if (!/\|[ \t]*[^\s|]/.test(L[n])) return wait(); const r = mdRow(L[n]); L[n] = r + "\n" + quote(r) + mdRowsFor(r); return done(); }
+  const bare = s => s.replace(/^[ \t>]*/, "").trimEnd(), cur = bare(L[n]), marks = /^[|+:\- \t]*$/.test(cur), table = (h, z) => mdTable(i => i >= z || quote(L[i]).split(">").length !== quote(L[h]).split(">").length ? (i < z && !bare(L[i]) ? "" : null) : bare(L[i]), h);
+  let h = n - 1, t = null; while (h > shut && (!bare(L[h]) || L[h].includes("|") || mdIsRows(L[h]))) h--;
+  for (h++; h < n;) { t = bare(L[h]) ? table(h, n) : null; if (!t) { h++; continue; } h = t.end; while (h < n && !bare(L[h])) h++; if (h < n) t = null; }
+  if (t) {
+    if (t.lead ? cur[0] === "|" || t.end === n && /^\+[-+]*$/.test(cur) : cur && t.end === n && !MD_START_RX.test(cur) && (cur.includes("|") || cur.length < 80)) {
+      if (marks || !cur.includes("|")) return wait();
+      L[n] = mdRow(L[n]); return done();
+    }
+    shut = Math.max(shut, t.end - 1);
+  }
+  const up = n - 1 > shut ? L[n - 1] : "", heads = s => /^\|[ \t]/.test(s) && mdCells(s).filter(c => c.trim()).length > 1;
+  if (row(up) && !mdIsRows(up) && (mdFull(bare(up)) || !cur && !heads(bare(up)))) {                // "|x|", "| a |": a heading only if a row or the |---| line follows
+    if (!cur || cur[0] === "|" && marks) { n -= 2; return done(); }
+    if (cur[0] === "|") { L[n] = mdRow(L[n]); return done(); }
+  }
+  if (up.includes("|") && !mdIsRows(up) && /^[|:-]?[ \t|:-]*$/.test(cur) && (row(up) || /--|\|/.test(cur))) { L[n] = quote(up) + mdRowsFor(up, cur.replace(/[^|]*$/, "")); return done(); }
+  if (row(L[n])) {
+    if (marks || cur.length < 200 && !heads(cur)) return wait();
+    if (heads(cur)) { const r = mdRow(L[n]); if (!heads(bare(r))) return wait(); L[n] = r; return done(); }
+  }
   const ended = !L[n].trim(); if (ended && !up.trim()) return done();
   if (ended) n--;                                             // the line before is whole, its paragraph is not
   if (!ended && (mdFence(L[n], "") || /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(?:`{1,2}|~{1,2})$/.test(L[n]))) return wait();          // ``` and its language
   const lead = s => /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(?:\[[ xX]\][ \t]+)?(?:#{1,6}[ \t]+)?/.exec(s)[0], rest = L[n].slice(lead(L[n]).length);
-  if (!rest.trim() || /^(?:[-_*=][ \t]*)+$/.test(rest) || /^\[\^[^\]]*\]?:?[ \t]*$/.test(rest) || /^\[[^\]^][^\]]*\]:[ \t]*\S*(?:[ \t]+["'(][^"')]*["')]?)?[ \t]*$/.test(rest)
+  if (!rest.trim() || /^(?:[-_*=+][ \t]*)+$/.test(rest) || /^\[\^[^\]]*\]?:?[ \t]*$/.test(rest) || /^\[[^\]^][^\]]*\]:[ \t]*\S*(?:[ \t]+["'(][^"')]*["')]?)?[ \t]*$/.test(rest)
       || !ended && /^(?:#{1,6}|\d{1,3}[.)]?|\+|\[[ xX]?\]?)[ \t]*$/.test(rest)) return ended ? done() : wait();
   // the paragraph the words belong to: marks may have opened on an earlier line of it
   let a = n; const head = s => /^[ \t>]*#{1,6}[ \t]/.test(s), starts = s => head(s) || /^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]/.test(s);
@@ -559,7 +716,11 @@ function mdTail(s) {
     if (c === "*" || c === "_" || c === "~") {
       let n = 1; while (s[i + n] === c) n++;
       if (i + n === s.length) { cut(); break; }                 // at the very end: it closes what is open, or opens what is to come
-      const w = mdFlank(s, i, n); let left = c === "~" ? n - n % 2 : n;
+      const w = mdPairs(s)?.get(i) || mdFlank(s, i, n);
+      if (n === 2 && c === "*" && !w.open && !w.close && !/[\p{L}\p{N})]\s*$/u.test(s.slice(0, i)) && /^\s+\S[^\n*]{0,80}\*{0,2}$/.test(s.slice(i + n))) {          // "** Note" is bold once its end comes
+        s = s.slice(0, i + n) + s.slice(i + n).trimStart(); w.open = true;
+      }
+      let left = c === "~" ? n - n % 2 : n;
       if (w.close) while (left) { const k = st.findLastIndex(x => x.c === c); if (k < 0) break; const use = Math.min(st[k].n, left); st[k].n -= use; left -= use; if (!st[k].n) st.length = k; else st.length = k + 1; }
       if (left && w.open) st.push({c, n: left});
       i += n; continue;
