@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -72,7 +73,10 @@ def test_search_finds_a_file_by_its_name_with_spaces_hyphens_and_underscores_ali
                     ("open-house", {"open-house.html", "open_house_flyer.pdf", "Open House.docx"}),
                     ("open_house", {"open-house.html", "open_house_flyer.pdf", "Open House.docx"}),
                     ("annual report", {"annual-report.pdf"})):
-        r = H.search(q, "artifacts")
+        r, end = H.search(q, "artifacts"), time.monotonic() + 60
+        while r.get("left") and time.monotonic() < end:     # a busy computer reads the files in more than one go
+            time.sleep(0.2)
+            r = H.search(q, "artifacts")
         got = {i["title"] for g in r["groups"] for i in g["items"]}
         assert got == want, (q, got)
 

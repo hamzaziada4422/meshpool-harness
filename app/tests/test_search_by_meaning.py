@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "testkit" / "search_bench"))
-import bench  # noqa: E402
+import search_set as bench  # noqa: E402
 
 from meshpool_harness import config as C  # noqa: E402
 from meshpool_harness.ui import agent_api as A  # noqa: E402
@@ -88,7 +88,11 @@ def _chat(sid: str, title: str, *turns: str, updated: float | None = None, **met
 
 
 def _items(q: str) -> list[dict]:
-    return [it for g in HUB.search(q)["groups"] for it in g["items"]]
+    r, end = HUB.search(q), time.monotonic() + 60
+    while r.get("left") and time.monotonic() < end:         # a busy computer reads the chats in more than one go; the window asks again too
+        time.sleep(0.2)
+        r = HUB.search(q)
+    return [it for g in r["groups"] for it in g["items"]]
 
 
 # ---------- the set itself ---------------------------------------------------------------------------------------------

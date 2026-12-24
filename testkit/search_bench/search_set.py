@@ -1,8 +1,8 @@
 """The search test (G12): put the made-up chats and files of set.yaml in a data folder and score the app's own search on
 the 50 searches. No model and no network.
 
-  cd app && python ../testkit/search_bench/bench.py            a table per kind and language, and every miss
-  cd app && python ../testkit/search_bench/bench.py --json     the same as JSON
+  cd app && python ../testkit/search_bench/search_set.py            a table per kind and language, and every miss
+  cd app && python ../testkit/search_bench/search_set.py --json     the same as JSON
 
 A search counts as FOUND when a right answer is among the first TOP items of its own group in the search window (the
 window shows chats, files and projects in groups), and as SHOWN when that item also carries the passage that answers it

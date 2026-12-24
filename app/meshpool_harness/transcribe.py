@@ -444,7 +444,7 @@ def loudest(path: Path, exe: str) -> float:
     """The loudest moment of the sound in dB (0 is full), or 0.0 when ffmpeg does not say."""
     try:
         r = subprocess.run([exe, "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af", "volumedetect", "-f", "null", "-"],
-                           capture_output=True, text=True, timeout=120, errors="replace")
+                           capture_output=True, text=True, timeout=120, encoding="utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError):
         return 0.0
     m = re.search(r"max_volume:\s*(-?[\d.]+|-inf) dB", r.stderr or "")
