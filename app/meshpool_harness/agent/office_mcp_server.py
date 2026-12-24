@@ -121,9 +121,18 @@ def _project() -> Path:
     return p if p.is_dir() else Path.cwd()
 
 
+_TMP_VAR = re.compile(r"\s*[\"']?(?:\$\{?(?:TMPDIR|TEMP|TMP)\}?|%(?:TMPDIR|TEMP|TMP)%)(?:[\\/]|$)", re.I)
+
+
 def _resolve(f: str, find: bool = True) -> Path:
     """f against the project. A file that is not there is looked for by name (_same_name_in_project) when it is read;
     a name to write to (find=False: save_as, an output) stays as given, or a new file would land on another one."""
+    tmp = _TMP_VAR.match(str(f))
+    if tmp:                     # no shell reads this name: a folder called "$TMPDIR" was made among the user's own files, and
+        d = _project() / ".meshpool" / "tmp"                 # removing it asked them "Delete files?" (24 December 2026)
+        if not find:
+            d.mkdir(parents=True, exist_ok=True)
+        return d / Path(str(f)[tmp.end():]).name if Path(str(f)[tmp.end():]).name else d
     p = Path(f).expanduser()
     p = p if p.is_absolute() else (_project() / p)
     if find and not p.exists() and p.name:

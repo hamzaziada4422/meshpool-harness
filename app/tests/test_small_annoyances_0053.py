@@ -82,3 +82,14 @@ def test_last_quarters_deck_is_a_source_not_a_template(monkeypatch, ask, new):
     from meshpool_harness.agent import office_mcp_server as O
     monkeypatch.setattr(O._CALL, "asked", ask, raising=False)
     assert O._new_deck_from("Board update.pptx") is new
+
+
+def test_a_temp_variable_in_a_file_name_makes_no_folder_among_the_users_files(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setattr(O, "_project", lambda: tmp_path)
+    for name in ("$TMPDIR/probe.pptx", "${TMPDIR}/probe.pptx", "%TEMP%\\probe.pptx", "$TMPDIR/../../probe.pptx"):
+        out = O._resolve(name, find=False)
+        assert out.name.endswith("probe.pptx") and out.parent == tmp_path / ".meshpool" / "tmp", name
+        assert O._resolve(name) == out
+    assert [p.name for p in tmp_path.iterdir()] == [".meshpool"]
+    assert O._resolve("$TMPDIRECTORY.pptx", find=False) == tmp_path / "$TMPDIRECTORY.pptx"
