@@ -113,7 +113,7 @@ def there():
 def B():
     from meshpool_harness.agent import browser_mcp_server as M
     yield M
-    M.B.shutdown() if hasattr(M.B, "shutdown") else None
+    M.B.run(M.B.shutdown)          # on its own thread, where Playwright was started
 
 
 def _draw_with(M, ledger, path, tool="view_output", keys=()):
