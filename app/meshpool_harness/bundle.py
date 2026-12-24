@@ -190,27 +190,33 @@ def fold(s) -> str:
 
 
 # The whole message is a plain ask for all of it. One word more ("the final files", "for Sara", "but not the notes") and
-# it is not: which files a sentence means is never worked out here.
+# it is not: which files a sentence means is never worked out here. "Into one file" asks for one merged document and "in a
+# folder" for a folder, so only a zip, an archive or a download counts as where it all goes. "All of them" without the
+# word files or zip can be an answer to a question of the model's.
 _ZIPN = r"(?:zip(?: ?file| ?folder| archive)?|archive|compressed (?:file|folder))"
-_INTO = (rf"(?:(?:in|into|as|to) (?:(?:a|an|one|single|new) )*(?:{_ZIPN}|file|folder|download|go)|"
+_INTO = (rf"(?:(?:in|into|as|to) (?:(?:a|an|one|single|new) )*{_ZIPN}|as (?:(?:a|one|single) )+download|"
          r"(?:in|into|as|to|(?:and )?(?:call|name) (?:it|them)|called|named) \S+\.zip)")
 _MADE = r"(?: here| so far| you(?: have|'ve)? (?:made|created)| (?:in|from) this (?:chat|conversation))?"
 _ALL = (rf"(?:everything{_MADE}|(?:it|them) all|all (?:of )?(?:it|this|that|these|those|them)(?: files)?|"
         rf"all (?:of )?(?:(?:the|these|those|your) )?files{_MADE}|the (?:whole )?lot)")
 _THESE = rf"(?:{_ALL}|(?:these|those)(?: files)?|them|the files{_MADE})"
+_FILES = rf"(?:everything{_MADE}|all (?:of )?(?:(?:the|these|those|your) )?files{_MADE})"
 _GIVE = r"(?:send|give|get|hand|download|let me (?:have|download)|(?:i )?(?:want|need)|i(?: woul|')d like)(?: me| us)?(?: over)?"
 _PUT = r"(?:put|place|pack|package|bundle|compress|archive|save|export|share|collect|combine|turn)(?: up)?"
 _PRE = (r"(?:(?:please|pls|hi|hello|hey|ok|okay|(?:great|good|nice)(?: work| job)?|perfect|thanks|thank you|now|just|and|then|(?:can|could|would|will) you|"
         r"can i|could i|i (?:want|need) you to|i'd like you to) )*")
-_END = rf"(?: (?:please|pls|now|again|together|up|for me|for us|at once|thanks|thank you|{_INTO}))*"
-_PLAIN = re.compile(rf"{_PRE}(?:zip(?: up)? {_THESE}|{_GIVE} {_ALL}|(?:{_GIVE}|{_PUT}) {_THESE} {_INTO}|{_THESE} {_INTO}|"
+_END = rf"(?: (?:please|pls|now|again|together|up|for me|for us|at once|in one go|thanks|thank you|{_INTO}))*"
+_PLAIN = re.compile(rf"{_PRE}(?:zip(?: up)? {_THESE}|{_GIVE} {_FILES}|(?:{_GIVE}|{_PUT}) {_THESE} {_INTO}|{_THESE} {_INTO}|"
                     rf"(?:make|create|give me|send me) (?:me )?(?:a|one) {_ZIPN} (?:of|with|from) {_THESE}){_END}")
-_AR_INTO = r"(?:في|ب|ك|داخل|الي) ?(?:ملف )?(?:واحد )?(?:zip|زيب|مضغوط(?: واحد)?|واحد|ارشيف|مجلد مضغوط)"
+_AR_INTO = r"(?:في|ب|ك|داخل|الي) ?(?:ملف )?(?:واحد )?(?:zip|زيب|مضغوط(?: واحد)?|ارشيف|مجلد مضغوط)"
 _AR_ALL = r"(?:الكل|كل (?:شيء|شي|شئ|حاجه|هذا|هذه|(?:هذه )?الملفات)|جميع (?:هذه )?الملفات|(?:هذه )?الملفات (?:كلها|جميعها)|كلها|كلهم)"
+_AR_FILES = r"(?:كل (?:شيء|شي|شئ|حاجه|(?:هذه )?الملفات)|جميع (?:هذه )?الملفات|(?:هذه )?الملفات (?:كلها|جميعها))"
 _AR_THESE = rf"(?:{_AR_ALL}|(?:هذه|هذي|هذول)(?: الملفات)?|الملفات)"
+_AR_GIVE = r"(?:ارسل|ابعث|ابعت|اعطن|اعط|نزل|حمل|هات|ترسل)ي?"
 _AR_PRE = r"(?:(?:من فضلك|لو سمحت|رجاء|ممكن|هل يمكنك(?: ان)?|الان|شكرا|مرحبا|طيب) )*"
 _AR_PLAIN = re.compile(rf"{_AR_PRE}(?:(?:اضغط|تضغط|ضغط|ازيب|زيب)ي?(?: لي)? {_AR_THESE}|(?:اضغط|تضغط)(?:ها|هم)(?: كلها| كلهم)?|"
-                       rf"(?:ارسل|ابعث|ابعت|اعطن|اعط|نزل|حمل|هات|ترسل)ي?(?: لي| لنا)? {_AR_ALL}|"
+                       rf"{_AR_GIVE}(?: لي| لنا)? (?:{_AR_FILES}|{_AR_THESE} {_AR_INTO})|"
+                       rf"{_AR_GIVE}(?:ها|هم)(?: لي| لنا)? {_AR_INTO}|"
                        rf"(?:ضع|حط|اجمع)(?:ي? {_AR_THESE}|ها|هم) {_AR_INTO})(?: (?:من فضلك|لو سمحت|رجاء|الان|شكرا|{_AR_INTO}))*")
 _FILES_GIVEN = re.compile(r"^(?:Attached files \(in |The user's own files? (?:is|are) at: )", re.M)     # added by the app
 

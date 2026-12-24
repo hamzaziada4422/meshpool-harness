@@ -196,9 +196,10 @@ def test_a_huge_result_does_not_fill_the_memory(tmp_path, B):
 
 
 @pytest.mark.parametrize("text", [
-    "send me everything", "Can you give me all the files in one zip?", "zip everything please", "download all of it as one file",
+    "send me everything", "Can you give me all the files in one zip?", "zip everything please", "download all the files as a zip",
     "zip these", "Zip these files.", "zip all the files", "zip them up for me", "Great work. Zip them!", "Could you now zip these for me?",
     "put them all in one zip", "I need all of these as a zip", "I want everything as one download", "can you zip all this for me",
+    "combine these into one zip", "send me all the files in one go", "اجمع هذه الملفات في ملف مضغوط واحد", "ارسلها لي في ملف مضغوط",
     "bundle these into one zip", "zip these as Bakery.zip", "make a zip of everything you made", "send me all the files in this chat",
     "أرسل لي كل الملفات", "أرسل لي كل شيء في ملف مضغوط", "اضغط هذه الملفات", "اضغطها", "ضع كل الملفات في ملف zip", "اضغط كل الملفات من فضلك"])
 def test_a_plain_ask_for_everything(text, B):
@@ -232,6 +233,17 @@ zip these. The salary notes can wait|zip everything Sara may see|zip everything 
     "اضغط الرسائل", "اضغط المذكرة والخطة", "اكتب رسالتين ثم اضغطهما", ""])
 def test_anything_more_is_no_plain_ask(text, B):
     assert not B.plain_ask(text)
+
+
+# "One file" is one merged document and "a folder" is a folder; "all of them" can answer a question of the model's.
+@pytest.mark.parametrize("text", [
+    "combine these into one file", "put them in one file", "combine all the files into one file", "turn these into one file", "put them in a folder",
+    "save all these in a folder", "put everything in one file", "send me everything as one file", "give me all of it in a single file", "these in one file",
+    "download all of it as one file", "export all files to a folder", "collect these into a new folder",
+    "I want all of them", "give me all of these", "send them all", "I'd like all of it", "I need them all please",
+    "اجمع هذه الملفات في ملف واحد", "ضعها في ملف واحد", "ضع كل الملفات في مجلد", "اجمعها في ملف واحد", "أرسل كلها", "أعطني الكل"])
+def test_one_merged_file_or_a_folder_is_no_zip(text, B):
+    assert not B.plain_ask(text) and not B.wants_zip(text)
 
 
 @pytest.mark.parametrize("text,want", [
