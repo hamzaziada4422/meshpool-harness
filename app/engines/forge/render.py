@@ -7081,11 +7081,52 @@ DIRECTIONAL = {"homePlate", "chevron", "rightArrow", "leftArrow", "notchedRightA
                "rightArrowCallout", "leftArrowCallout", "pentagon", "triangle", "rtTriangle", "curvedRightArrow"}
 
 
+def _turn_table(tbl) -> None:
+    """The columns of a table in reading order from the right. The file's own right-to-left mark is honoured by PowerPoint and
+    ignored by other programs and by the app's preview, so the columns themselves change places."""
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+    def swap(el, one, two):
+        x, y = el.get(one), el.get(two)
+        for k, v in ((one, y), (two, x)):
+            if v is not None:
+                el.set(k, v)
+            else:
+                el.attrib.pop(k, None)
+    pr, grid = tbl.find(f"{A}tblPr"), tbl.find(f"{A}tblGrid")
+    if grid is None or (pr is not None and pr.get("rtl") in ("1", "true")):
+        return
+    if pr is not None:
+        swap(pr, "firstCol", "lastCol")
+    for c in list(grid.findall(f"{A}gridCol")):
+        grid.insert(0, c)
+    for tr in tbl.findall(f"{A}tr"):
+        groups = []                                          # a cell over several columns keeps its covered cells after it
+        for tc in tr.findall(f"{A}tc"):
+            if tc.get("hMerge") in ("1", "true") and groups:
+                groups[-1].append(tc)
+            else:
+                groups.append([tc])
+        for at, tc in enumerate(c for g in reversed(groups) for c in g):
+            tr.remove(tc)
+            tr.insert(at, tc)
+            tp = tc.find(f"{A}tcPr")
+            if tp is not None:
+                swap(tp, "marL", "marR")
+                left, right = tp.find(f"{A}lnL"), tp.find(f"{A}lnR")
+                for ln, tag in ((left, "lnR"), (right, "lnL")):
+                    if ln is not None:
+                        ln.tag = f"{A}{tag}"
+                if right is not None and (left is not None):
+                    tp.insert(0, right)                      # the format wants the left line first
+                    right.addnext(left)
+
+
 def apply_rtl(prs) -> int:
     """Every paragraph that is mostly Arabic reads right to left: rtl on the paragraph, right alignment (a centred
     paragraph stays centred), the Arabic language tag and a complex-script face on each run. Deterministic, after
     layout, so any model's Arabic text renders correctly. Returns the number of paragraphs changed."""
-    from .common import is_rtl
+    from .common import AR_WORDS, is_rtl
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     n = 0
     W = prs.slide_width
@@ -7101,6 +7142,11 @@ def apply_rtl(prs) -> int:
                 geom = sh._element.find(f".//{A}prstGeom")
                 from .chrome import mirrored_align
                 mirrored_align(sh)
+                body = sh._element.find(f".//{A}bodyPr")     # the text's own margins turn with it: "01" lay on the edge of its box
+                sides = (body.get("lIns"), body.get("rIns")) if body is not None else (None, None)
+                if sides != (None, None):
+                    body.set("lIns", sides[1] or "91440")
+                    body.set("rIns", sides[0] or "91440")
                 if geom is not None and geom.get("prst") in DIRECTIONAL:     # arrows and chevrons point the other way
                     xfrm = sh._element.find(f".//{A}xfrm")
                     if xfrm is not None:
@@ -7108,6 +7154,8 @@ def apply_rtl(prs) -> int:
                             del xfrm.attrib["flipH"]
                         else:
                             xfrm.set("flipH", "1")
+            for t in sl._element.iter(f"{A}tbl"):
+                _turn_table(t)
             mark = sl.shapes[0] if len(sl.shapes) else None
             if mark is not None:
                 mark.name = "rtl:mirrored " + (mark.name or "")
@@ -7116,8 +7164,15 @@ def apply_rtl(prs) -> int:
         from .chrome import PREFIXES                       # these keep the edge they hug (chrome.mirrored_align)
         edge = {p for sh in sl.shapes if (sh.name or "").startswith(PREFIXES) for p in sh._element.iter(f"{A}p")}
         for p in sl._element.iter(f"{A}p"):
+            ts = list(p.iter(f"{A}t")) if turned else []        # the engine's own words, in the slide's language
+            whole, own = "".join(t.text or "" for t in ts), False
+            new = AR_WORDS.get(whole.strip()) or (re.sub(r"^Sources?:\s*", "المصدر: ", whole) if whole.startswith("Source") else whole)
+            if ts and new != whole:
+                own, ts[0].text = True, new if len(ts) == 1 or new in AR_WORDS.values() else re.sub(r"^Sources?:\s*", "المصدر: ", ts[0].text or "")
+                for t in ts[1:] if new in AR_WORDS.values() else []:
+                    t.text = ""
             text = "".join(t.text or "" for t in p.iter(f"{A}t"))
-            if not is_rtl(text):
+            if not own and not is_rtl(text):
                 ppr = p.find(f"{A}pPr")                    # "01" over an Arabic name: on the side the name starts from
                 if turned and p not in edge and re.fullmatch(r"[\d\W_]*\d[\d\W_]*", text) and (ppr is None or ppr.get("algn") in (None, "l", "just")):
                     if ppr is None:

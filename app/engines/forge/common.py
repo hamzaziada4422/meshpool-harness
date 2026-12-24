@@ -662,6 +662,11 @@ ARABIC_FONT = {False: str(Path(__file__).parent / "fonts" / "NotoSansArabic-Regu
                True: str(Path(__file__).parent / "fonts" / "NotoSansArabic-Bold.ttf")}
 
 
+# the words the engine writes itself, on an Arabic slide ("Next step | What it involves" stood over an Arabic table, 24 Dec 2026)
+AR_WORDS = {"Next step": "الخطوة التالية", "What it involves": "ما تتضمنه", "Owner and timing": "المسؤول والموعد", "Owner": "المسؤول",
+            "Timing": "الموعد", "Action": "الإجراء", "Agenda": "جدول الأعمال"}
+
+
 def is_rtl(text: str, share: float = 0.3) -> bool:
     """Is this text mostly Arabic script (letters only counted)?"""
     letters = [c for c in text or "" if c.isalpha()]

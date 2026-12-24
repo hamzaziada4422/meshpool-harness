@@ -26,7 +26,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from .common import load_rules, soffice_convert, summarize
+from .common import AR_WORDS, load_rules, soffice_convert, summarize
 from .common import candidates as _candidates, numbers as _numbers  # one extractor (render records with it)
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
@@ -445,7 +445,7 @@ def nearest_plotted(charts: list, v: float, u: str) -> str | None:
 
 
 _CELL_BOX = re.compile(r"(?:Column|Action|Detail|When)(\d+)$")   # text boxes the grids draw one per row or column
-_WHEN_HEAD = re.compile(r"(?i)^(?:owner|timing|owner and timing)$")
+_WHEN_HEAD = re.compile("(?i)^(?:owner|timing|owner and timing|" + "|".join(AR_WORDS[k] for k in ("Owner", "Timing", "Owner and timing")) + ")$")
 
 
 def _key(t) -> str:
@@ -517,7 +517,7 @@ def plan_cell_gaps(path: str, plan: dict) -> list[dict]:
                 if len(row) > 2 and row[2] and any(_WHEN_HEAD.match(x) for x in heads) and not boxes.get(f"When{i + 1}"):
                     gaps.append(f"step {i + 1} ('{row[0][:40]}') has no owner or timing under that column and the "
                                 f"plan gives '{row[2][:40]}'")
-                if len(row) > 1 and row[1] and "What it involves" in heads and not boxes.get(f"Detail{i + 1}"):
+                if len(row) > 1 and row[1] and heads & {"What it involves", AR_WORDS["What it involves"]} and not boxes.get(f"Detail{i + 1}"):
                     gaps.append(f"step {i + 1} ('{row[0][:40]}') has nothing under 'What it involves' and the plan "
                                 f"gives '{row[1][:40]}'")
         rows = [r for t in tabs for r in t.get("rows") or []]
