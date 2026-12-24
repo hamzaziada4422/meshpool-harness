@@ -319,7 +319,7 @@ def test_after_a_result_is_opened_typing_goes_to_the_message_box(browser):
     pg.fill("#srchIn", "Orange")
     pg.wait_for_function("() => $$('#srchList .sres[data-i]').length && $$('#srchList .sres .stt')[0].textContent.startsWith('Orange')")
     press(pg, "Enter")
-    pg.wait_for_timeout(200)
+    pg.wait_for_function("() => document.activeElement?.id === 'input'", timeout=5000)    # the chat is loaded first
     pg.keyboard.type("thanks for that")
     assert not pg.query_selector("#srch") and pg.input_value("#input") == "thanks for that"
     pg.fill("#input", "")
