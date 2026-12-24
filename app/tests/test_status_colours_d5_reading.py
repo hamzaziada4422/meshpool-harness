@@ -150,7 +150,8 @@ def test_arabic_actual_and_plan_keep_their_colours_in_any_order(actual, plan):
     ("Complete, all delays resolved", "good"), ("Delivered, late March", "good"), ("Delivered, was overdue in May", "good"), ("Good: lost time is down", "good"),
     ("Delayed, now on track", "good"), ("On track despite delays", "good"), ("Met, 5% above target", "good"), ("Completed in May", "good"),
     ("Closed - no decision", "quiet"), ("Scheduled for May", "quiet"), ("Nearly done", "quiet"), ("Incomplete", "quiet"),
-    ("No major risks", "good"), ("High risk", "bad"), ("Pass with conditions", "warn"), ("Not approved", "quiet"),
+    ("Unlikely to be on time", "bad"), ("Far from on track", "bad"), ("Amber to green", "good"), ("Turned red", "bad"),
+    ("Back to green", "good"), ("Failed audit", "bad"), ("Met, 3% below target", "good"), ("No major risks", "good"), ("High risk", "bad"), ("Pass with conditions", "warn"), ("Not approved", "quiet"),
     ("Late March", None), ("Won by a rival", None), ("Closed for repairs", None), ("1,200", None), ("Good value for money", None)])
 def test_a_status_is_read_to_its_end(said, want):
     assert _level(said) == want

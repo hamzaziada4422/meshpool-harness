@@ -33,7 +33,7 @@ def _forms(words: str) -> str:
 _BARE = {                                                  # the whole name or cell, or one part of it
     "good": r"green|complete|completed|done|finished|delivered|achieved|met|pass|passed|positive|healthy|resolved|closed|"
             r"compliant|better|good|excellent|improved|improving|recovered|ahead|won|agree|satisfied|promoters?|favou?rable|"
-            r"approved|accepted|successful|paid|settled|wins?|low risk|"
+            r"approved|accepted|successful|paid|settled|wins?|low risk|passed (?:the )?(?:audit|inspection|tests?|review|gate)|"
             r"no (?:(?:major|open|serious|new|known) )?(?:issues?|delays?|risks?|problems?|concerns?|defects?|findings?)|"
             r"خضراء|تمت? (?:تسليم|انجاز|اكمال|استلام|حل|اغلاق|اعتماد)|" +
             _forms("أخضر|مكتمل|منجز|إيجابي|أفضل|تحسن|تحسنت|ملتزم|متحقق|محقق|جيد|ممتاز|ناجح|مغلق|سليم|موافق|راض|راضي|معتمد|مقبول"),
@@ -42,6 +42,7 @@ _BARE = {                                                  # the whole name or c
     "bad": r"red|late|bad|poor|missed|not met|fail|failed|negative|worse|worsened|worsening|deteriorated|deteriorating|declined|declining|"
            r"blocked|critical|lost|behind|disagree|dissatisfied|detractors?|adverse|unfavou?rable|rejected|cancell?ed|abandoned|"
            r"terminated|inadequate|unsatisfactory|unacceptable|breached|in breach|overspent|unpaid|damaged|defective|faulty|loss(?:es)?|high risk|"
+           r"(?:failed|missed) (?!to )\w+|"
            r"حمراء|ملغاه|" +
            _forms("أحمر|متأخر|متعثر|سلبي|أسوأ|تراجع|تراجعت|تأخر|تأخرت|حرج|ضعيف|سيئ|سيء|فاشل|راسب|ملغي|ملغى|مرفوض|متوقف|خاسر|غير ملتزم"),
     "quiet": r"grey|gray|neutral|in progress|in process|ongoing|under way|underway|started|not (?:yet )?started|yet to start|not (?:yet )?due|"
@@ -61,7 +62,7 @@ _PHRASE = {                                                # said of nothing but
     "good": r"on[ -]track|on[ -]time|on schedule|on budget|under budget|within budget|on target|on plan|ahead of (?:plan|schedule)|" +
             plain_arabic(r"(?:على|في) المسار(?: الصحيح)?|(?:في|ضمن|حسب) (?:الموعد|الجدول|الميزانية|الخطة)(?: المحدد)?|قبل الموعد(?: المحدد)?"),
     "warn": r"at[ -]risk|needs? attention|(?:minor|some|small|slight) (?:delay|issue)s?|" +
-            plain_arabic(r"(?:معرض|معرضة|عرضة|معرضين|معرضون) ?للخطر|في خطر|(?:ي|ت)حتاج (?:إلى )?(?:انتباه|متابعة|اهتمام|تدخل)|تأخر بسيط|تأخير بسيط"),
+            plain_arabic(r"(?:معرض|معرضا|معرضة|عرضة|معرضين|معرضون) ?للخطر|في خطر|(?:ي|ت)حتاج (?:إلى )?(?:انتباه|متابعة|اهتمام|تدخل)|تأخر بسيط|تأخير بسيط"),
     "bad": r"off[ -]track|delayed|overdue|over budget|behind (?:plan|schedule|target)|non[ -]?compliant|" +
            plain_arabic(r"خارج المسار|متأخرات|(?:فوق|تجاوز|تجاوزت) (?:الميزانية|الموعد)|بعد الموعد(?: المحدد)?|") + _forms("متأخر"),
     "quiet": r"in progress|under way|not (?:yet )?started|on hold|awaiting|pending|waiting (?:for|on)|(?:not (?:yet )?)?due (?:in|on|by|at)|" +
@@ -77,7 +78,7 @@ _WEAK = re.compile(r"(?i)^(?:fairly|somewhat|rather|quite|moderately)\s+(?=(?:di
 _GRADE = re.compile(r"(?i)^(?:(?P<mid>med|medium|moderate|متوسطه?)|(?P<high>critical|extreme|very high|high|severe|(?:مرتفع|عالي|حرج)ه?(?: جدا)?)|"
                     r"(?P<low>very low|low|minor|منخفضه?(?: جدا)?))$")
 
-_NOT = r"not|no longer|never|cannot|none|nothing|nobody|no(?!\.?\s*\d)|without|\w+n['’]t|isnt|arent|wasnt|ليس|ليست|ليسوا|غير|لم|لن|بدون|بلا|لا(?!\s+[يت]زال)"
+_NOT = r"not|no longer|never|unlikely|far from|nowhere near|rarely|seldom|cannot|none|nothing|nobody|no(?!\.?\s*\d)|without|\w+n['’]t|isnt|arent|wasnt|ليس|ليست|ليسوا|غير|لم|لن|بدون|بلا|لا(?!\s+[يت]زال)"
 _NEGATED = re.compile(rf"(?i)(?<!\w)(?:و?(?:{_NOT}))(?!\w)")
 _NEARLY = re.compile(r"(?i)\b(?:nearly|almost|barely|hardly|partly|partially|mostly|largely|broadly|just about|all but|most|"
                      r"not (?:fully|quite|entirely|all|always))\b|تقريبا|بالكاد|معظم|(?<!\w)غالبا")
@@ -125,6 +126,8 @@ def _mended(t: str) -> bool:
     return bool(m) and not _NEGATED.search(t[:m.start()])
 
 
+# "Amber to green", "Turned red"
+_MOVED = re.compile(r"(?i)^(?:(?:turned|gone|went|back to|moved to) |(?:from )?(?P<was>\S.*?)\s*(?:\bto\b|→|->|(?<!\w)الي(?!\w))\s*)(?P<to>\S+)$")
 _ENDS_LATE = re.compile(r"(?i)^(?:\w+\s+){0,3}(?:days?|weeks?|months?|quarters?|years?|hours?|minutes?|"
                         r"running|still|too|already|badly|well|slightly) (?:late|behind)$")
 _BEGINS = re.compile(rf"(?i)^(?P<w>{_OPEN}|achieved|met|pass|passed|won|good|open|planned|ongoing)\s+(?P<rest>\S.*)$")
@@ -226,6 +229,9 @@ def _one(t: str):
     k = _full(t) or _spoken(t)
     if k:
         return k
+    m = _MOVED.match(t)
+    if m and _full(m.group("to")) and (not m.group("was") or _full(m.group("was"))):
+        return _full(m.group("to"))
     m = _BEGINS.match(t)                                   # "Delivered five months late", "Closed lost"
     if m and not _PAST.search(m.group("rest")):
         said = _full(m.group("rest")) or _spoken(m.group("rest")) or _news(m.group("rest"))
