@@ -7130,9 +7130,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             turn = TD.end(self)
             if turn is None:                               # another chat is still at work here: it tidies for both
                 return
-            before, texts, t0 = turn
+            before, texts, t0, reply = turn
             TD.hide_sidecars(self.root, before, t0)
-            files = TD.strays(self.root, before, texts, t0)
+            files = TD.strays(self.root, before, texts, t0, reply)
             made = getattr(self, "_made_pictures", None) or {}       # "old man.png" is no working copy: it was asked and paid for (G1)
             files = [f for f in files if str(f.resolve()) not in made]
             if files:

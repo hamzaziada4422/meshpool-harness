@@ -18,6 +18,13 @@ from urllib.parse import unquote
 
 DELIVERABLE = ("docx", "xlsx", "xlsm", "pptx", "pdf", "csv", "tsv", "md", "png", "jpg", "jpeg", "gif", "webp", "svg",
                "html", "htm", "txt", "json", "zip", "docm", "odt", "ods", "odp", "mp3", "wav", "mp4", "mov", "rtf", "epub")
+# Kinds that get a card only when the reply names the file: a calendar invite, a script, a template. Made and never shown
+# before (B2): the person was told "invite.ics is ready" and had nothing to click.
+NAMED_ONLY = ("ics", "vcf", "eml", "srt", "vtt", "ipynb", "py", "js", "ts", "tsx", "jsx", "css", "sh", "ps1", "bat", "sql", "r", "tex", "bib",
+              "xml", "yaml", "yml", "toml", "ini", "stl", "obj", "dxf", "step", "potx", "dotx", "xltx", "pptm", "xlsb", "parquet", "m4a", "ogg",
+              "webm", "bmp", "tif", "tiff", "gz", "tgz", "tar", "7z", "vba", "bas", "geojson", "kml")
+_NEVER_A_HELPER = ("ics", "vcf", "eml", "srt", "vtt", "ipynb", "tex", "stl", "dxf", "step", "potx", "dotx", "xltx", "pptm", "xlsb", "m4a", "webm")
+_NO_EXT = ("dockerfile", "makefile", "license", "readme")
 _EXT = "|".join(DELIVERABLE)
 _ZIPPED = {".docx", ".xlsx", ".xlsm", ".pptx", ".docm", ".odt", ".ods", ".odp", ".zip", ".epub"}
 _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cache", ".pytest_cache", ".next"}
@@ -164,15 +171,15 @@ def _office_temp(name: str) -> bool:
     return bool(_TEMP_RX.search(Path(str(name).replace("\\", "/")).name))
 
 
-def verified(raw_paths, root, since: float = 0.0) -> tuple[list[dict], list[dict]]:
+def verified(raw_paths, root, since: float = 0.0, also=()) -> tuple[list[dict], list[dict]]:
     """Split paths into (good, bad). good rows: {path (relative to root when inside it), abs, name, size, inside}.
     bad rows: {path, why}. `since`: a file older than this and not written by this turn is still listed (a tool may
     have saved an unchanged copy), so only existence and shape are judged."""
     root = Path(root)
-    good, bad, seen = [], [], set()
-    for raw in raw_paths:
+    good, bad, seen, also = [], [], set(), set(also)          # also: files of any kind the reply names (also_named)
+    for raw in [*raw_paths, *also]:
         p = _resolve(raw, root)
-        if p is None or not p.suffix or p.suffix.lower().lstrip(".") not in DELIVERABLE:
+        if p is None or raw not in also and (not p.suffix or p.suffix.lower().lstrip(".") not in DELIVERABLE):
             continue
         try:
             rp = p.resolve()
@@ -257,6 +264,39 @@ def _where(name: str, root: Path, said: str) -> str:
 SNAP_CAP = 6000
 
 
+def _shown_kind(name: str) -> bool:
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    return ext in DELIVERABLE or ext in NAMED_ONLY or name.lower() in _NO_EXT
+
+
+def also_named(before: dict | None, root, reply: str) -> list[str]:
+    """The other files this turn made that the reply names (NAMED_ONLY). A page's own script and style sheet, when the page
+    is there too, come with the page: they are not cards beside it."""
+    if before is None:
+        return []
+    low, now = reply.lower(), snapshot(root) or {}
+    new = [r for r, v in now.items() if before.get(r) != v]
+    if new and len(new) <= 10 and not any(r.rsplit("/", 1)[-1].lower() in low for r in new) and \
+            not any(r.rsplit(".", 1)[-1].lower() in DELIVERABLE for r in new):
+        return new                                         # "Done.": what was made is all there is to show
+    pages, out = "", []
+    for r in new:
+        if r.lower().endswith((".html", ".htm")):
+            try:
+                pages += (Path(root) / r).read_text(encoding="utf-8", errors="replace")[:400000]
+            except OSError:
+                continue
+    for r in new:
+        name = r.rsplit("/", 1)[-1]
+        ext = name.rsplit(".", 1)[-1].lower()
+        if ext in DELIVERABLE or ext not in _NEVER_A_HELPER and not re.search(rf"(?<![\w.-]){re.escape(name.lower())}(?![\w-]|\.\w)", low):
+            continue
+        if name.lower().endswith((".js", ".css")) and name in pages:
+            continue
+        out.append(r)
+    return out
+
+
 def snapshot(root) -> dict | None:
     """{relative path: (mtime_ns, size)} of the folder's deliverable-type files, or None when the folder is too big to
     walk cheaply (a home folder): then only what the tools said counts."""
@@ -270,7 +310,7 @@ def snapshot(root) -> dict | None:
                 n += 1
                 if n > SNAP_CAP:
                     return None
-                if f.startswith(".") or f.rsplit(".", 1)[-1].lower() not in DELIVERABLE:
+                if f.startswith(".") or not _shown_kind(f):
                     continue
                 p = Path(dp) / f
                 try:
@@ -290,7 +330,7 @@ def changed_since(before: dict | None, root) -> list[str]:
     now = snapshot(root)
     if now is None:
         return []
-    return [r for r, v in now.items() if before.get(r) != v]
+    return [r for r, v in now.items() if before.get(r) != v and r.rsplit(".", 1)[-1].lower() in DELIVERABLE]
 
 
 def fresh(path, since: float) -> bool:
