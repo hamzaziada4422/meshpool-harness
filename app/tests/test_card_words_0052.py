@@ -56,7 +56,6 @@ WRITES = [
     ("python3 fix.py", "Change budget.csv"),
     ("python3 look.py > 'my out.txt'", "Make my out.txt"),
     ("node -e \"require('fs').writeFileSync('budget.csv', 'x')\"", "Change budget.csv"),
-    (py("import subprocess\nsubprocess.run(['rm', 'budget.csv'])"), "Delete budget.csv"),
     (py("import shutil\nshutil.move('budget.csv', 'old.csv')"), CAN),
     (py("import os\nos.rename('budget.csv', 'old.csv')"), CAN),
     (py("name = input()\nopen(name, 'w').write('x')"), CAN),
@@ -82,6 +81,12 @@ def test_a_step_that_writes_never_asks_to_read(folder, cmd, line):
         assert not x.startswith("Read"), x
         assert all(n in x for n in ("budget.csv", "Sales report.xlsx") if n in line), x
     assert done.split()[0] in ("Changed", "Made", "Ran")
+
+
+def test_a_script_that_deletes_a_file_asks_by_its_name(folder):
+    ask, run, done = said(py("import subprocess\nsubprocess.run(['rm', 'budget.csv'])"), folder)
+    assert ask == "Delete budget.csv"
+    assert not run.startswith("Read") and not done.startswith("Read")
 
 
 @pytest.mark.parametrize("cmd,line", [
