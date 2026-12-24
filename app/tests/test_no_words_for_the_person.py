@@ -1,5 +1,5 @@
 """The app never writes as the person (owner, 24 December 2026): a reply that ends in a question ends the turn, in every mode,
-and Bypass permissions, the mode a new installation starts in, answers permissions only."""
+a new installation starts in Skip permissions, and no mode answers a real question for the person."""
 from pathlib import Path
 
 import pytest
@@ -25,12 +25,12 @@ def test_the_apps_own_next_step_is_marked_and_not_the_persons(text):
     assert not AA._apps_own("Go ahead") and not AA._apps_own("")
 
 
-def test_a_new_installation_starts_in_bypass_and_a_choice_is_kept(tmp_path, monkeypatch):
+def test_a_new_installation_starts_in_skip_and_a_choice_is_kept(tmp_path, monkeypatch):
     monkeypatch.delenv("MH_AGENT_PERMISSIONS", raising=False)
     monkeypatch.delenv("MH_PERMISSION_MODE", raising=False)
     monkeypatch.setattr(C, "read", lambda *a, **k: {})
-    assert C.permission_mode() == "bypass"
-    assert next(f for f in C.FIELDS if f[0] == "MH_AGENT_PERMISSIONS")[2] == "bypass"
+    assert C.permission_mode() == "skip"
+    assert next(f for f in C.FIELDS if f[0] == "MH_AGENT_PERMISSIONS")[2] == "skip"
     monkeypatch.setattr(C, "read", lambda *a, **k: {"MH_AGENT_PERMISSIONS": "ask"})
     assert C.permission_mode() == "ask"
 
@@ -46,13 +46,13 @@ def test_a_machine_policy_still_lowers_the_default(monkeypatch):
 
 def test_the_app_starts_a_new_chat_in_the_mode_the_server_says(tmp_path, monkeypatch):
     """With nothing saved the page read the empty field as "ask" and sent that with every new chat: a new installation
-    asked, although the server and the terminal start in Bypass."""
+    asked, although the server and the terminal start in Skip permissions."""
     import re
     from meshpool_harness.ui import server as SV
     for k in ("MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
-    assert SV.get_settings()["new_chat_mode"] == "bypass"
+    assert SV.get_settings()["new_chat_mode"] == "skip"
     (C.config_path()).write_text("MH_AGENT_PERMISSIONS=edits\n", encoding="utf-8")
     assert SV.get_settings()["new_chat_mode"] == "edits"
     ui = Path(SV.__file__).parent

@@ -258,7 +258,7 @@ def test_the_chat_gives_the_gate_only_where_it_asks(tmp_path, mode):
     a.mcp = Mcp()
     for n in ("mcp__browser__view_output", "mcp__meshpool-office__read_document"):
         a._run_tool({"id": "c", "type": "function", "function": {"name": n, "arguments": json.dumps({"path": "p.html"})}})
-    assert bool(dict(got)["mcp__browser__view_output"]) == (mode in ("ask", "edits"))
+    assert bool(dict(got)["mcp__browser__view_output"]) == (mode in ("ask", "edits", "skip"))
     assert not dict(got).get("mcp__meshpool-office__read_document")
 
 

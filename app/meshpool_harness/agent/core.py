@@ -826,7 +826,8 @@ SKIP_NOTE = ("\n\n\u200b[meshpool] Skip permissions is on: the user wants this d
              "apply in this mode. The only exceptions: meshpool itself asks the user once before real destruction "
              "(deleting or dropping a database, rm -rf outside the folder or of the home or root folder, a force push or "
              "history rewrite on a shared branch, a git reset --hard or clean that loses uncommitted work, formatting a "
-             "disk, deleting cloud resources), so just make the call and meshpool will ask. Use ask_user only for a "
+             "disk, deleting cloud resources) and before a file or something private it read goes to another computer, so just "
+             "make the call and meshpool will ask. Use ask_user only for a "
              "fact only the user has (a secret, a choice no file or tool can settle).")
 SKIP_GO = ("[meshpool] Skip permissions is on, so the user has already said yes to everything except real "
            "destruction, which meshpool asks about itself. Do not ask for permission or confirmation: carry on with "
@@ -9708,8 +9709,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def _page_draw(self):
         """The record a page the agent made is checked against while meshpool draws it (page_gate.py); None in Full
-        access and Skip, where nothing changes."""
-        if self.mode in C.FULL_MODES:
+        access and Bypass, where nothing changes."""
+        if self.mode in ("auto", "bypass"):
             return None
         from meshpool_harness import page_gate as PG
         from meshpool_harness.agent import origin as OR
@@ -9979,13 +9980,30 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(e, "agent.core._skip_reason")
             return ""
 
+    def _leaves(self, name: str, args: dict) -> tuple[str, str]:
+        """(question, what a yes for the chat covers) when a call in Skip permissions sends something private out: an
+        address that carries what this chat read, or a file given to another computer; ("", "") otherwise."""
+        from meshpool_harness.core import dangerous as DG
+        cmds = [str(args.get("code") or "")] if name == "run_code" else PR.commands_of(name, args)
+        for c in cmds:
+            to = DG.sends_file(c)
+            if to:
+                return f"It sends a file from this computer to {to}.", f"files sent to {to}"
+            for url in re.findall(r"https?://[^\s'\"<>|;)`]+", c)[:20]:
+                got = self._carried("fetch_url", {"url": url})
+                if got[0]:
+                    return got
+        return ("", "") if cmds or name.endswith(("memory_save", "project_note")) else self._carried(name, args)
+
     def _permit_skip(self, name: str, args: dict) -> tuple[bool, str]:
         """Skip permissions: everything runs without a question, except what core/dangerous.py lists, which asks
-        once (no "always" for it). Bypass permissions: nothing asks, not even that."""
+        once (no "always" for it), and something private leaving this computer (_leaves). Bypass permissions: nothing asks, not even that."""
         if self.mode == "bypass":
             return True, ""
-        why = self._skip_reason(name, args)
+        why, scope = self._skip_reason(name, args), "once"
         if not why:
+            why, scope = self._leaves(name, args)      # something private leaving this computer: a yes can cover the chat
+        if not why or scope != "once" and scope in self.ws.__dict__.setdefault("may_leave", set()):
             return True, ""
         if not self.approve:
             return False, (f"Not run: {why} Skip permissions still asks before this, and nobody can answer here. "
@@ -9993,7 +10011,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         shown = [str(args.get("code") or "")] if name == "run_code" else PR.commands_of(name, args)
         detail = "\n".join(c for c in shown if c) or json.dumps(args, indent=1, ensure_ascii=False)[:3000]
         kind = "mcp" if name.startswith("mcp__") else "bash"
-        decision, note = self._asked(PR.approve_with_scope, self.approve, kind, f"{why} Go ahead?", detail[:3000], "once")
+        decision, note = self._asked(PR.approve_with_scope, self.approve, kind, why if why.startswith("Send this") else f"{why} Go ahead?", detail[:3000], scope)
+        if decision in ("always", "save") and scope != "once":
+            self.ws.may_leave.add(scope)
         if decision in ("yes", "always", "save"):
             self.ws.__dict__.setdefault("asked_cmds", set()).update(
                 c.strip() for c in PR.commands_of(name, args) if c.strip())
@@ -11363,8 +11383,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         raw = None
         if self.mode in C.SKIP_MODES and ASK.permission_question(qs):
             source, raw = "skip", ASK.yes_answers(qs)    # Skip permissions: a question asking leave is already a yes
-        elif self.mode == "bypass" or (self.mode in C.FULL_MODES and os.environ.get("MH_ASK_AUTO") == "1"):
-            source = "auto"                              # Bypass permissions never waits: the recommended options
+        elif self.mode in C.FULL_MODES and os.environ.get("MH_ASK_AUTO") == "1":
+            source = "auto"                              # said so by the person: the recommended options
         elif not own and not live:
             source = "headless"
         self.emit({"type": "question", "id": qid, "questions": qs, "timeout_s": 0 if source else int(wait)})

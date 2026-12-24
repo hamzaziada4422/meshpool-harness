@@ -955,6 +955,8 @@ def _deletes_unasked_ok(cmd: str, root, cwd=None, made=None) -> bool:
     paths) or that are not there. Omar, 0.0.19: `rm sample.csv` ran without a question while Settings said "asks
     before deleting"."""
     hits = [m.group(0).strip(" ;&|(`\n").lower() for m in DELETES.finditer(cmd)]
+    if re.search(r"\bxargs\s[^;&|\n]*?-I\s*(\S+)\s+\1(?:\s|$)", cmd):
+        return False                          # the program xargs runs is what the step before it printed
     if not hits:
         return not deletes(cmd) or bool(read_as(cmd))      # read: sandbox_auto_ok judges each thing it runs. Else bash -c 'rm a.csv', cmd /c del a.csv: a delete this cannot follow
     if scratch_delete_ok(cmd, root, cwd, made):
