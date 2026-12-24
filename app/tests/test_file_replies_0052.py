@@ -97,7 +97,7 @@ def test_there_are_enough_harmless_ones():
     ("The budget is £65,000. [X5] Cells D8 and D9 show an error value.", "The budget is £65,000. Cells D8 and D9 show an error value."),
     ("The memo is one page.\n\nmeshpool's check found that the delivery address is still missing.", "The memo is one page.\n\nThe delivery address is still missing."),
     ("The memo is one page. MD check: a placeholder is left on line 4.", "The memo is one page. A placeholder is left on line 4."),
-    ("Remaining check failures:\n\n- **X12 – No checks sheet** – add one.\n- **X5 – Error values** – D8 shows an error.", "- Error values – D8 shows an error."),
+    ("Remaining check failures:\n\n- **X12 – No checks sheet** – add one.\n- **X5 – Error values** – D8 shows an error.", "- **Error values** – D8 shows an error."),
     ("الميزانية 65 ألفًا. نتيجة آخر فحص للملف: المجموع في D8 غير صحيح.", "الميزانية 65 ألفًا. المجموع في D8 غير صحيح."),
 ])
 def test_a_real_problem_keeps_its_meaning_and_loses_the_label(reply, want):

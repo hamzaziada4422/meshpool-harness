@@ -227,8 +227,11 @@ def correct_claims(final: str, last: dict | None) -> str:
     text = str(final or "")
     if not last or not last.get("failed") or not _ALL_PASS.search(text):
         return text
+    from meshpool_harness.filereply import of_theirs
     out = text
     for m in reversed(list(_ALL_PASS.finditer(text))):
+        if of_theirs(text[m.end():]):
+            continue
         a = max(text.rfind(ch, 0, m.start()) for ch in ".!?\n") + 1
         ends = [i for i in (text.find(ch, m.end()) for ch in ".!?\n") if i >= 0]
         b = (min(ends) + 1) if ends else len(text)
@@ -382,12 +385,6 @@ def _deck_len(path) -> int:
         return 0
 
 
-def _figures(text: str) -> set:
-    """The figures of a text that could be told apart: three digits or more, or with a decimal; not a year."""
-    got = {x.replace(",", "").rstrip(".") for x in re.findall(r"\d[\d,]*(?:\.\d+)?", str(text or ""))}
-    return {x for x in got if (len(x) >= 3 or "." in x) and not re.fullmatch(r"(?:19|20)\d\d", x)}
-
-
 class ReviewLoopMixin:
     """Mixed into agent.core.Agent (after GuardsMixin): the review order, the polish budget, the loop breaker, consent
     and the reply the person gets. `g` is the turn's state dict of Agent._turn_inner."""
@@ -470,25 +467,15 @@ class ReviewLoopMixin:
     # ---- the reply the person gets ---------------------------------------------------------------------------------------
     def _keep_draft(self, g: dict, final: str) -> None:
         """A finished reply that is sent back because of the file, not of its words: when the next round only repairs or
-        complains, this one stands (filereply.settle). With the figures in the files now, so a figure the repair changes is
+        complains, this one stands (filereply.settle). With what the files say now, so that a fact the repair changes is
         never said again."""
-        g.setdefault("drafts", []).append((self._own_words(final)[0], self._file_figures(g)))
+        from meshpool_harness.filereply import file_facts
+        g.setdefault("drafts", []).append((self._own_words(final)[0], file_facts(self.root, self._turn_office(g))))
 
     def _turn_office(self, g: dict) -> list:
         """The Office files this turn made or changed, by name."""
         rep = getattr(g.get("office_gate"), "report", None) or {}
         return [str(f["file"]) for f in rep.get("files") or []]
-
-    def _file_figures(self, g: dict) -> set:
-        out: set = set()
-        try:
-            from meshpool_harness import docread
-            for f in self._turn_office(g)[:4]:
-                text = docread.extract(Path(self._abs(f)), max_chars=200_000)
-                out |= _figures(text)
-        except Exception as e:  # noqa: BLE001 - no figures to compare
-            swallowed(e, "agent.review_loop._file_figures")
-        return out
 
     def _own_words(self, final: str) -> tuple[str, str]:
         """(the reply, what meshpool shows apart from it): the look's "Checked: ..." line and the independent check's
@@ -511,12 +498,12 @@ class ReviewLoopMixin:
                 return final
             from meshpool_harness import filereply as FR
             said, apart = self._own_words(final)
-            out = correct_claims(said, self._checker_now(g)) if files else said
-            now = self._file_figures(g) if g.get("drafts") else set()
-            drafts = [d for d, then in g.get("drafts") or [] if not (_figures(d) & (then - now))]
+            now = FR.file_facts(self.root, files) if g.get("drafts") else set()
             asks = self._user_texts() or [getattr(self, "_asked_text", "") or ""]
-            alone = FR.settle(out, (), files, str(self.root), "\n".join(asks), code)
-            out = FR.settle(out, drafts, files, str(self.root), "\n".join(asks), code)
+            # (a chat about the person's own checks, a covenant or a safety list, says "all checks pass" about those)
+            out = correct_claims(said, self._checker_now(g)) if files and not FR.subject(asks, files) else said
+            alone = FR.settle(out, (), files, str(self.root), asks, code)
+            out = FR.settle(out, g.get("drafts") or (), files, str(self.root), asks, code, now)
             settled = out != alone                              # the words of an earlier round stand
             note = str(getattr(g.get("office_gate"), "note", "") or "")
             if note:

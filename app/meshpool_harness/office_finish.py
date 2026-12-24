@@ -63,7 +63,9 @@ def _forge(res: dict, out: dict) -> None:
     from engines.forge.validate_xlsx import unchecked_list
     for f in res.get("failures") or []:
         if f.get("status") == "fail" and f.get("severity", "error") == "error":
-            out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), f.get("fix_scope", "content")))
+            # a file that does not open is the author's to put right whoever drew it, never a matter of layout
+            scope = "content" if f.get("rule") in ("P0", "X0") and f.get("check") != "custom_rules" else f.get("fix_scope", "content")
+            out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), scope))
     for what, why in unchecked_list(res.get("failures") or []):
         out["unchecked"].append(f"{what}: {why}" if why else str(what))
 
@@ -453,12 +455,19 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
     return g.note
 
 
+def draft(text: str, root, since: float) -> tuple:
+    """A finished answer that is sent back, with what the files say at that moment (filereply.settle)."""
+    from meshpool_harness.filereply import file_facts
+    return text, file_facts(root, changed(root, since))
+
+
 def closing(final: str, drafts: list, root, since: float, request: str, note: str = "") -> str:
     """The answer of an outside harness's turn as the person gets it: the same step meshpool's own agent takes in
-    review_loop._review_closing. note: run()'s."""
-    from meshpool_harness.filereply import settle
+    review_loop._review_closing. drafts: the earlier replies, from draft(). note: run()'s."""
+    from meshpool_harness.filereply import file_facts, settle
     try:
-        out = settle(final, drafts, changed(root, since) if enabled() else [], str(root), request)
+        files = changed(root, since) if enabled() else []
+        out = settle(final, drafts, files, str(root), request, now=file_facts(root, files) if drafts else None)
         return (out.rstrip() + "\n\n" + note).strip() if note and note not in out else out
     except Exception as e:  # noqa: BLE001 - the answer stands as written
         from meshpool_harness.core.swallowed import swallowed

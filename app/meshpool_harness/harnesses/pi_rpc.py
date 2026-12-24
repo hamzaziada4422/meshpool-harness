@@ -859,7 +859,7 @@ class PiAgent:
         def ask(msg: str) -> None:
             self._flush_text()
             if drafts is not None:
-                drafts.append(self._turn_reply or "")
+                drafts.append(OF.draft(self._turn_reply or "", self.root, getattr(self, "_turn_t0", 0)))
             self._emit({"type": "reply_superseded", "kind": "again"})
             self._emit({"type": "status", "text": "Putting a few things right in the file."})
             self._done.clear()

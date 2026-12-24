@@ -1762,7 +1762,7 @@ class ACPAgent:
         asked, broke, drafts = [], [], []
 
         def ask(msg: str) -> None:
-            drafts.append("".join(self._text) or (final if not asked else ""))
+            drafts.append(OF.draft("".join(self._text) or (final if not asked else ""), self.root, getattr(self, "_turn_t0", 0)))
             self._flush_text()                           # a finished answer: the next one takes its place
             self._emit({"type": "reply_superseded", "kind": "again"})
             self._emit({"type": "status", "text": "Putting a few things right in the file."})

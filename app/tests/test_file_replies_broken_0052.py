@@ -14,6 +14,9 @@ REAL = OF.check_file
 @pytest.mark.parametrize("name,ask,reply,said", [
     ("Board.pptx", "Make the file for the board", "The deck gives three options with costs and one ask at the end.", "Board.pptx may not open properly in Office."),
     ("Budget.xlsx", "Make the file for the board", "The budget gives three options with costs and one total at the end.", "Budget.xlsx may not open properly in Office."),
+    ("Board.pptx", "Make the deck for the board", "The deck gives three options with costs and one ask at the end.", "Board.pptx may not open properly in Office."),
+    ("Budget.xlsx", "Make the budget for the board", "The budget gives three options with costs and one total at the end.", "Budget.xlsx may not open properly in Office."),
+    ("عرض.pptx", "اعمل عرضًا لمجلس الإدارة", "العرض فيه ثلاثة خيارات مع التكلفة وطلب واحد في النهاية.", "قد لا يُفتح الملف «عرض.pptx» بشكل سليم في Office."),
     ("مذكرة.docx", "اكتب مذكرة عن انتقال المكتب", "المذكرة صفحة واحدة وتعلن الانتقال يوم 19 مارس 2027.", "قد لا يُفتح الملف «مذكرة.docx» بشكل سليم في Office."),
 ])
 def test_a_file_that_cannot_be_opened_is_said(tmp_path, monkeypatch, name, ask, reply, said):
@@ -34,4 +37,4 @@ def test_a_file_that_cannot_be_opened_is_said(tmp_path, monkeypatch, name, ask, 
     assert final.startswith(reply) and said in final
     assert T._shown(live) == T._shown(disk) == [final]
     back = [str(m["content"]) for m in a.messages if m.get("role") == "user" and "Before you finish" in str(m.get("content"))]
-    assert back and all("not a readable Office file" in b and not T.CODES.search(b) for b in back)
+    assert back and all(("not a readable Office file" in b or "not a valid Office file" in b) and "could not look" not in final and not T.CODES.search(b) for b in back)

@@ -19,77 +19,145 @@ from __future__ import annotations
 import os
 import re
 
-_NAME = r"[^\s`*/\\\"'«»()<>|][^`*/\\\"'«»()<>|\n]{0,120}?\.(?:docx|pptx|xlsx|xlsm|pdf|csv)"
-# ---------- what is ours for certain, whatever the chat is about -------------------------------------------------------
-_SURE_CODE = r"\[(?:md:W\d{1,2}|[XP]\d{1,2}/[^\]\n]*)\]"
-_CODE = r"\[(?:md:)?[WXP]\d{1,2}(?:/[^\]\n]*)?\]"                  # "[P1]" alone may be a priority of the person's own
-_OURS = re.compile(
-    r"\b(?:check_(?:document|workbook|deck)|view_output|measure_office_file|recalc_and_read|excel_audit|deck_check)\b"
-    r"|" + _SURE_CODE + r"|\bmd:W\d{1,2}\b|\bMD(?:'s|’s)? (?:check|gate|standard|style guide|review|rubric)\b"
-    r"|\bmeshpool(?:'s|’s)? (?:own |office |final |internal )*(?:checks?|checker|review|reviewer|validators?)\b"
-    r"|\bOffice checks:|\bShall I keep polishing\b", re.I)
-# ---------- what is ours when the chat is not about checks, tests or reviews of its own ---------------------------------
-# (near the start of the sentence: "the memo explains that the check failed" is about something in the file)
-_NEAR = r"^\W*(?:\w+\W+){0,2}?"
-_LIKELY = re.compile(
-    _NEAR + r"(?:\d+\s*(?:of|out of|/)\s*(?:the )?\d+ (?:\w+ ){0,2}checks?\b"
-    r"|all (?:\d+ |of the |the )?(?:\w+ )?checks? (?:still |now |have )?(?:pass|passed|report|flag|fail|clear)"
-    r"|(?:the|my|its|this|automated|workbook|document|formatting|validation) "
-    r"(?:checker|checks?|validator|validation(?: step)?) (?:still |now |also |only |again )?(?:flag|report|pass|fail|say|list|"
-    r"find|found|doesn['’]t recogni[sz]e|does not recogni[sz]e|is a warning|came back|comes back)"
-    r"|(?:the|a separate|an independent) reviewer (?:also |still )?(?:found|flag|not|said|ask|could|want))"
-    r"|^\W*(?:it|the \w+) (?:now )?pass(?:es)? (?:all|every|\d+)\b.{0,30}\bchecks?\b"
-    r"|^.{0,40}\b(?:remains?|left|open): the checker\b"
-    r"|\[[WX]\d{1,2}\]|\bsatisfy the checks?\b|\bautomated checks\b|^\W*(?:\w+\W+){0,2}check failures?\b"
-    r"|\bThe review also found these\b|\b(?:presentation/)?hygiene (?:issue|item|finding|point)"
-    r"|\bThe file works and is saved as it stands\b|\bThe smaller points above are not fixed\b"
-    r"|(?:جميع|كل) الفحوص(?:ات)?|(?<!\w)الفحص (?:يبقى|لا يزال|ما زال|ما يزال)|\d+ من \d+ فحوص|اختفاء التحذير", re.I)
+# ---------- when is a sentence about our checks? ---------------------------------------------------------------------------
+# Two things are needed: it speaks of a check in one of the ways below (_mark), and every other word in it is a word one
+# checks a file with (_WORDS). One word of something else (a row, a lift, a decision, "30 days") and it tells the person
+# something: then it stays. A lead such as "The checker says that" goes from it when what follows is about the file.
+_CODE = r"\[(?:md:)?[WXP]\d{1,2}(?:/[^\]\n]*)?\]"
+_TOOL = r"`?\b(?:check_(?:document|workbook|deck)|view_output|measure_office_file|recalc_and_read|excel_audit|deck_check)\b`?"
+_MINE = r"(?:\bmeshpool(?:'s|’s)? (?:own |office |final |internal )*(?:checks?|checker|review|reviewer|validators?)\b|(?<!\w)فحص meshpool\b)"
+# ours for certain, whatever the chat is about
+_OURS = re.compile(_TOOL + r"|\[(?:md:W\d{1,2}|[XP]\d{1,2}/(?:content|renderer))\]|\bmd:W\d{1,2}\b|" + _MINE + r"|\bShall I keep polishing\b", re.I)
+_N_OF_M = r"\d+\s*(?:of|out of|/)\s*(?:the )?\d+"
 _LABEL = (r"(?:\*\*|__)?(?:(?:the )?(?:last|latest|final|current)(?: \w+)? checks?(?: results?| status)?"
           r"|(?:last |latest |final )?(?:check|checker|validation)(?: |-)results?|result of the (?:last|latest|final) check"
           r"|(?:MD|office|document|workbook|deck|meshpool(?:'s|’s)?(?: \w+)?) checks?"
           r"|(?:و)?(?:آخر|أحدث) نتيجة (?:لل?|ال)?فحص(?:[^\n:.،]{0,40})|(?:و)?نتيجة (?:آخر |أحدث )?(?:ال)?فحص(?:[^\n:.،]{0,40}))"
           r"(?: \([^)\n]{0,60}\))?(?:\*\*|__)?\s*[:：](?:\*\*|__)?")
-_END = r"(?:(?![.!?؟][*\"”»')\]]*(?:\s|$))[^\n])*[.!?؟]?[*\"”»')\]]*"
-_LABELLED = re.compile(r"(?P<lead>^|(?<=[.!?؟»”])\s+|[,،؛;]\s*(?:and )?)" + _LABEL
-                       + r"\s*(?P<said>«[^»\n]*»\.?|“[^”\n]*”\.?|\"[^\"\n]*\"\.?|" + _END + ")", re.I)
-_VERDICT = re.compile(r"(?i)\bopens (?:and|cleanly|correctly|with)\b|\breads (?:correctly|cleanly)\b|\bno (?:problems?|issues?|errors?)\b|"
-                      r"\bchecks? (?:pass|fail)|\bwarning|\boverflow|\bclipp|\blaid out\b|\bformatting\b|يُ?فتح|مشاكل|مشكلات|فحوص تنجح")
 _OPENS = re.compile(
-    r"(?i)^(?:and )?(?:it|the (?:\w+ ){0,2}(?:file|document|workbook|deck|report|memo|letter|spreadsheet|presentation))"
-    r"(?: file)? (?:still )?(?:(?:opens?|loads)(?: and reads?)?|checks out|is (?:already )?(?:saved and |on disk and )?(?:verified|valid|confirmed on disk))\b"
-    r"|^(?:I(?:['’]ve| have)? )?(?:just )?(?:listed and |checked (?:that )?(?:the file|it) )opens?(?:ed)?\b"
-    r"|^(?:و)?(?:تحققت|تأكدت|تم التحقق) من أن الملف يُ?فتح|^الملف يُ?فتح ويُ?قرأ")
-_BUT = re.compile(r"(?i)\b(?:but|however|only|unless|must|except|until|if you|macros?|password|read-only)\b|لكن|إلا")
-_SMALL = re.compile(r"(?i)^(?:both|these|this|they|that|it|the rest)\b.{0,80}\b(?:cosmetic|no figures? (?:is |are )?affected|"
-                    r"style (?:only|points?)|formatting only|safe to leave)\b"
-                    r"|^(?:this|these|it|they) (?:still )?(?:needs?|has|have) to be (?:moved|fixed|adjusted|changed|re-?written|restated|removed|added)\b")
+    r"(?i)\b(?:it|file|document|workbook|deck|report|memo|letter|spreadsheet|presentation) (?:still |now )?(?:(?:opens?|loads) (?:and (?:reads?|recalculates?)|"
+    r"cleanly|correctly|properly|fine|successfully|without|with no)|checks out|is (?:already )?(?:saved and )?confirmed on disk)\b|\b(?:listed|checked) and opened (?:it|the file)\b|\bopens and reads\b|\bfile is (?:already )?(?:on disk and )?(?:valid|verified)\b"
+    r"|الملف يُ?فتح")
+_LIKELY = re.compile(
+    r"(?i)" + _N_OF_M + r" (?:\w+ ){0,2}checks?\b|^\W*" + _LABEL + r"|\ball (?:\d+ |of the |the )?(?:\w+ )?checks? (?:still |now |have )?(?:pass|report|flag|fail|clear)"
+    r"|\b(?:the|my|its|this|automated|quality|formatting|validation|two|three|some|remaining|requested) (?:\w+ )?(?:checker|checks?|validator|validation(?: step)?) "
+    r"(?:still |now |also |only |again )?(?:flag|report|pass|fail|say|list|find|found|doesn|does not|is|are|came|comes)"
+    r"|\b(?:a separate|an independent) reviewer\b|\bpass(?:es|ed)? (?:the )?(?:validation|all|every|\d+)\b|\bran (?:the |all |my )?(?:\w+ )?checks?\b"
+    r"|\bsatisfy the checks?\b|\bautomated checks\b|\bcheck failures?\b|\bhygiene (?:issue|item|finding|point)"
+    r"|\bMD (?:check|gate|standard|style guide|rubric)\b|\brule [WXP]\d{1,2}\b|^\W*[WX]\d{1,2} (?:still |now )?(?:pass|fail)(?:es|ed|s)?\b"
+    r"|(?:جميع|كل) الفحوص|الفحص (?:يبقى|لا يزال|ما زال|ما يزال)|\d+ من (?:أصل )?\d+ فح|اختفاء التحذير|(?:اجتاز|نجحت?)\w* .{0,20}فح")
+_WORDS = set("""the a an and or but it its is are was were be been has have had as of to in on at by for from with this that these those there
+all both each every some any other no not none nothing neither nor only also still now again already just so than rather which i we you if then
+one two three four five yes done themselves itself while aren't weren't haven't hasn't hadn't i've it's that's they're
+check checks checked checker checking validation validate validated validator verify verified confirm confirmed review reviewer independent separate
+run ran rerun pass passes passed passing fail fails failed failing failure failures report reports reported reporting result results reading
+last latest final current previous earlier same message warning warnings note flag flags flagged finding findings issue issues problem problems
+error errors find found recognise recognize come comes came back clean cleanly correct correctly properly fine good successfully valid
+open opens opened load loads read reads readable saved disk file document workbook deck memo report letter spreadsheet presentation word excel
+powerpoint office meshpool meshpool's md rubric standard standards rule rules gate automated tool tools step requested available unavailable environment
+is isn't can can't could couldn't cannot wasn't didn't doesn't does did don't do remain remains remaining item items point points small smaller
+addressed wish fixed shows show says say lists list master flag true false
+format formatting formatting-recognition style styled styling cosmetic colour colours color colors coloured colored tinted link links cross-sheet
+standard cell cells tab tabs sheet sheets input inputs calculated assumptions presentation hygiene content content-related numbers through listed score scores pane panes frozen heading
+headings page pages a4 layout laid out check-cells i.e e.g keep polishing shall
+و أو من في على إلى عن أن إن لا لم لن ما ولا كما هو هي هذا هذه كل جميع بعد قبل مرة أخرى غير دون بدون أي مع
+فحص فحصا فحوص فحوصات تحقق تحققت تأكدت تم نتيجة آخر أحدث نجح نجحت تنجح اجتاز اجتازت بنجاح يبقى يزال تزال زال زالت
+ملف مستند يفتح يقرأ ويقرأ بشكل صحيح صحيحا سليم سليما سليمة نص عربي يظهر يقع صفحة واحدة توجد يوجد مشكلات مشاكل مشكلة أخطاء خطأ
+رسالة نفس نفسها يعيد تبلغ وردت أصل تشغيل يمكن تتغير""".split())
+_BAD_WORDS = (r"errors?|warnings?|problems?|issues?|cut off|off the page|clipp\w+|overflow\w*|overlap\w*|runs? (?:off|past)|wrong(?: \w+)?|blank|empty|missing|"
+              r"placeholders?|repair\w*")
+_REAL = re.compile(
+    r"(?i)\b(?:does|do|did|will|would|may|can|could|is|are)(?:n['’]t| not|not) (?:be )?(?:\w+ )?(?:open(?:ed)?|load(?:ed)?|readable|valid|read|add up|balance|tie|match|"
+    r"recalculated?)\b|\bfail\w* to (?:open|load)\b|\bcorrupt|\bdamaged\b|#(?:REF|VALUE|DIV/0|NAME|N/A|NUM)"
+    r"|\b(?:shows?|has|have|with|are|is|contains?) (?:\w+ )?errors?(?: values?| messages?)?\b"
+    r"|\b(?:with|has|shows?|have) (?:an? |some )?(?:\w+ )?(?:warnings?|problems?)\b|\b(?:wrong|incorrect|missing|placeholders?|unreadable)\b"
+    r"|\b(?:cut off|off the page|clipp\w+|overflow\w*|overlap\w*)\b|\brun\w* (?:off|past)\b"
+    r"|(?:لا|لم|لن) يُ?(?:فتح|قرأ)|تالف|خاطئ|غير صحيح|لا يتطابق|مفقود|ناقص|فيها? أخطاء|(?:فيه|فيها|يعرض|تعرض) خطأ|تعذّ?ر")
+_NOT = re.compile(r"(?i)\b(?:no|not an?|without(?: any)?|rather than an?|zero|0|never|nothing(?: is| was)?)\b(?: \w+){0,2}? (?:" + _BAD_WORDS + r")"
+                  r"(?: values?)?(?:(?: or|,| and) (?:" + _BAD_WORDS + r"))*|\bno figures? (?:is |are )?affected\b"
+                  r"|\b(?:errors?|problems?|issues?) (?:have been |were |are )?(?:all )?fixed\b|(?:لا|لم|ولا|ولم) تُ?وجد (?:أي )?(?:مشكلات|مشاكل|أخطاء)"
+                  r"|(?:دون|بدون|بلا) (?:أي )?(?:مشكلات|مشاكل|أخطاء)")
+# a small point of ours, in the words of its rule: where the answer stands in the text
+_POINT = re.compile(r"(?i)\bopening\b[^.\n]{0,60}\b(?:states?|begins?|starts?|decision|conclusion|summary|paragraph|line)\b"
+                    r"|\banswer (?:does|do)(?:n['’]t| not) come first\b|\bplace the (?:decision|answer)\b|\bfirst paragraph\b"
+                    r"|الافتتاحي|الفقرة الأولى|لا تبدأ ب(?:القرار|الخلاصة)|أن يبدأ المستند")
+# what a rule is about: "[W2] Legal" on a list of rooms is not ours, "[W2] The opening still ..." is
+_ABOUT = {"W1": r"title|heading", "W2": r"opening|answer|conclusion|decision|القرار|الخلاصة|افتتاح", "W3": r"placeholder|error|marker|filler",
+          "W4": r"heading|section", "W5": r"source", "W6": r"given as|value", "W7": r"total|shares?|sum", "W8": r"format", "W9": r"table|column",
+          "W10": r"paragraph|words", "W11": r"empty paragraph", "W12": r"sentence", "W13": r"next step|recommendation", "W14": r"needs", "W15": r"date",
+          "W16": r"refers|appendix|table|figure", "W19": r"evidence|claim", "X0": r"open|repair", "X1": r"typed|hard-?cod", "X2": r"typed|hard-?cod|inside",
+          "X3": r"balance", "X4": r"source|total|tie|sum", "X5": r"error|formula|#(?:REF|DIV|VALUE|NAME|N/A|NUM)", "X6": r"circular|refers", "X7": r"output|total|recomput",
+          "X8": r"pattern|formula", "X9": r"pasted|chart", "X10": r"styl|format|colou?r|pane|unit", "X11": r"changed", "X12": r"checks?|flag|integrity",
+          "X13": r"link|macro", "X14": r"sign|cost"}
+_OF_FILE = re.compile(r"(?i)\b(?:rows?|cells?|columns?|totals?|sums?|sheets?|slides?|pages?|charts?|formulas?|figures?|tables?|text|signature|headings?|"
+                      r"placeholders?|paragraphs?|address|[A-Z]{1,2}\d{1,4})\b|#[A-Z]|المجموع|الإجمالي|الصف|الخلية|العمود|الجدول|الصفحة|الشريحة|النص|التوقيع|العنوان|الورقة")
+_FOLLOWS = re.compile(r"(?i)^(?:both|these|this|they|that|it|the rest)\b.{0,80}\b(?:cosmetic|no figures? (?:is |are )?affected|"
+                      r"style (?:only|points?)|formatting only|safe to leave)\b|\bto satisfy the checks?\b|^(?:or|أو)\s")
 _LOOKED = re.compile(r"(?i)^((?:[*_`]*))I (?:re)?(?:calculated|checked|opened|rendered|verified)\b[^:.\n]{0,80}\brendered (?:pages?|slides?|sheets?)\s*:\s*")
-_LEFT = re.compile(r"(?i)^\W*(?:remaining|open|outstanding|one|still open)\b.{0,20}\b(?:issues?|points?|items?|findings?|failures?)\b"
-                   r"|^\W*what (?:the user|you) can do|^\W*(?:ما يمكن (?:للمستخدم|لك)|ما كان يُ?حاول|المشكلة المتبقية|النقاط المتبقية)")
+_SAYS = re.compile(
+    r"(?i)^\W*(?:the |its )?(?P<who>" + _MINE + "|" + _TOOL + r"|(?:last |latest |final |\w+ )?(?:checker|check|validator|validation)|الفحص|" + _LABEL + ")"
+    r"\s*(?:(?:still |also |now |لا يزال |ما زال |ما يزال )?(?:says?|said|flags?|flagged|reports?|reported|shows?|finds?|found|يُ?ظهر|يقول|وجد|يشير إلى|يفيد)"
+    r"(?:\s*(?:that\b|:|(?<!\S)(?:ب?أن|إن)(?!\S))\s*|\s+(?=(?:the|a|an|row|cell|slide|page|Word|Excel|PowerPoint|Office)\b(?:(?!\b(?:that|which|who)\b)[^,;:.\n])*"
+    r"\b(?:is|are|was|were|has|have|does|do|cannot|can|leaves?|shows?|runs?)\b)|\s+(?=slide \d+:|page \d+:|row \d+:|cell \w+:))|(?<=[:：*])\s*)")
+_COUNTED = re.compile(r"(?i)^\W*" + _N_OF_M + r" (?:\w+ ){0,2}checks? (?:pass(?:ed)?|fail(?:ed)?)\s*[;,.:]\s*(?:and |but )?")
 # ---------- the person's own subject: checks, tests, audits and reviews that are not ours --------------------------------
 _SUBJECT = re.compile(
     r"(?i)\bcheck-?lists?\b|\bcheque|\bcheckers?\b|\b(?:bank|safety|quality|background|credit|health|site|vehicle|daily|weekly|"
     r"monthly|stock|right to work|reference|spot|fire|security|control|payroll|\w+ing|our|these|those|of|by|each|every|all|\d+) checks?\b"
-    r"|\bchecks? (?:register|list|run|log|number|stubs?|payable|results?|in|for|of|paid)\b|\btests?\b|\btesting\b|\bexams?\b|\baudit"
-    r"|\bQA\b|\bQC\b|\binspect|\breviewers?\b|\bpeer review|\bvalidation\b|\bcompliance\b"
+    r"|\bchecks? (?:register|list|run|log|number|stubs?|payable|results?|in|for|of|paid|tab|sheet)\b|\btests?\b|\btesting\b|\bexams?\b|\baudit"
+    r"|\bQA\b|\bQC\b|\binspect|\breviewers?\b|\breferees?\b|\bpeer review|\bvalidation\b|\bcompliance\b"
     r"|فحص|فحوص|اختبار|امتحان|تدقيق|شيك|تفتيش|معاينة")
-_REAL = re.compile(
-    r"(?i)\b(?:does|do|did|will|would|may|can|could)(?:n['’]t| not|not) (?:\w+ )?(?:open|add up|balance|tie|match|be opened|recalculate|be recalculated)\b"
-    r"|\bcorrupt|\bdamaged\b|#(?:REF|VALUE|DIV/0|NAME|N/A|NUM)|\b(?:shows?|has|have|with|are|is) (?:\w+ )?errors?(?: values?)?\b"
-    r"|\b(?:totals?|sums?|figures?|numbers?|amounts?|dates?|balances?|names?)\b[^.;\n]{0,40}\b(?:wrong|incorrect)\b|\bwrong (?:total|figure|number|amount|date|name)"
-    r"|\b(?:is|are|still|was) missing\b|\bmissing (?:the|an?|its|your|from)\b|\bplaceholders?\b"
-    r"|(?:لا|لم|لن) يُ?فتح|تالف|(?:المجموع|الإجمالي|الرقم|التاريخ)[^.؛\n]{0,30}(?:خاطئ|خطأ|غير صحيح)|لا يتطابق|مفقود|ناقص|تعذّ?ر[^.\n]{0,20}(?:حساب|فتح)")
-_NOT = re.compile(r"(?i)\b(?:no|not an?|without(?: any)?|rather than an?|zero|0|never)\b(?: \w+){0,2} (?:errors?(?: values?)?|wrong \w+|"
-                  r"missing|placeholders?|problems?|issues?)\b|\bno (?:figures? )?(?:is |are )?affected\b")
 
 
-def subject(ask: str = "", files=()) -> bool:
-    """The chat is about checks, tests, audits or reviews of the person's own."""
-    return bool(_SUBJECT.search(str(ask or "") + "\n" + "\n".join(os.path.basename(str(f)) for f in files or ())))
+def _asks(ask) -> list[str]:
+    """What the person wrote in this chat, oldest first; one text is this turn's."""
+    return [str(a or "") for a in ([ask] if isinstance(ask, str) or ask is None else ask)] or [""]
+
+
+def subject(ask="", files=()) -> bool:
+    """The chat is about checks, tests, audits or reviews of the person's own ("did you check it?" is about ours)."""
+    return bool(_SUBJECT.search("\n".join(a for a in _asks(ask) if not _asked_for(a)) + "\n" + "\n".join(os.path.basename(str(f)) for f in files or ())))
+
+
+def _bare(s: str) -> str:
+    return re.sub(r"[*_`]", "", re.sub(r"\b((?:check|view|measure|recalc|excel|deck)_\w+)", lambda m: m.group(1).replace("_", "\x00"), s)).replace("\x00", "_").strip()
+
+
+def _codes(s: str) -> list[str]:
+    """The rules of ours a sentence names: a code whose words are the rule's own."""
+    got = re.findall(r"\bmd:(W\d{1,2})\b|\[([WXP]\d{1,2})(?:/[^\]\n]*)?\]|^\W*([WX]\d{1,2})\s*[–—:-]\s", s)
+    out = []
+    for m in got:
+        c = next(x for x in m if x)
+        if m[0] or re.search(re.escape(c) + "/(?:content|renderer)", s) or re.search(_ABOUT.get(c, r"(?!)"), s, re.I):
+            out.append(("md:" if c[0] == "W" else "") + c)
+    return out
 
 
 def _real(s: str) -> bool:
     return bool(_REAL.search(_NOT.sub(" ", s)))
+
+
+def _other(s: str) -> bool:
+    """There is a word in it that is not about looking at a file: it tells the person something."""
+    s = _NOT.sub(" ", s)
+    s = re.sub(r"(?i)" + _TOOL + "|" + _CODE + r"|\bmd:W\d+\b|\b[WXP]\d{1,2}\b|[\"“”]?Page \d+ of \d+[\"“”]?|" + _N_OF_M + r"|\d+ من (?:أصل )?\d+|[^\s«»]+\.(?:docx|pptx|xlsx|xlsm)\b", " ", s)
+    for w in re.findall(r"[^\W_]+(?:['’.-][^\W_]+)*", re.sub(r"[\u064b-\u0652\u0640]", "", s)):
+        w = w.lower().replace("’", "'")
+        if w in _WORDS or re.sub(r"^[وف]?(?:ال|لل|بال|[بلف])?(?=\w{2})", "", w) in _WORDS or all(p in _WORDS for p in re.split(r"[-']", w)):
+            continue
+        return True
+    return False
+
+
+def of_theirs(after: str) -> bool:
+    """What follows "all checks pass" says where or when something of the person's own passes ("in every quarter")."""
+    m = re.match(r"(?i)\s+(?:in|at|on|through|before|after|by|for|during)\s[^.!?\n]*", after)
+    return bool(m and _other(m.group(0)))
+
+
+def _mark(s: str, sure: bool) -> bool:
+    return bool(_OURS.search(s) or _codes(s)) or (not sure and bool(_LIKELY.search(s) or _OPENS.search(s)))
 
 
 def _cap(s: str) -> str:
@@ -97,21 +165,37 @@ def _cap(s: str) -> str:
     return s[:1].upper() + s[1:] if s[:1].isascii() else s
 
 
-def _kept(s: str) -> str:
-    """What stays of a sentence about our checks: a real problem, without the code, the label and the tool ("" for none)."""
-    if not _real(s):
-        return ""
-    t = re.sub(r"(?:\*\*)?" + _CODE + r"\s*|(?:\*\*)?\b[WXP]\d{1,2}\b\s*(?:[:\u2013\u2014-]\s*)", "", s)
+def _ours_only(s: str, sure: bool) -> bool:
+    """The whole of it is about our checks, and no fault of the file is in it."""
+    b = _bare(s)
+    if not _mark(b, sure) or _real(b):
+        return False
+    codes = _codes(b)
+    if codes and not any(_kind(c, b) for c in codes):
+        return True                                       # a small point, by its own rule
+    return not _other(b) or bool(_POINT.search(b))
+
+
+def _kept(s: str, sure: bool) -> str:
+    """What a sentence that speaks of our checks tells the person, without the code, the tool and "the checker says"; the
+    sentence itself when that cannot be told apart."""
+    t = re.sub(r"\s*,?\s*\b(?:because|since|as) " + _TOOL + r"[^,.;\n]*", "", s)
+    if _codes(_bare(s)):
+        t = re.sub(r"(?:\*\*)?" + _CODE + r"(?:\*\*)?\s*|\bmd:W\d+\b\s*|(?:(?<=^)|(?<=\*\*))[WX]\d{1,2}\s*[:\u2013\u2014-]\s*", "", t)
     t = re.sub(r"\s*\([^()\n]*(?:check_\w+|md:W\d+)[^()\n]*\)", "", t)
-    t = re.sub(r"^\W*" + _LABEL + r"\s*", "", t, flags=re.I)
-    t = re.sub(r"(?i)^(?:meshpool(?:'s|’s)? (?:\w+ ){0,2}|the |`?check_\w+`? )(?:checks?|checker|review(?:er)?)?\s*(?:still |also )?"
-               r"(?:says?|flags?|flagged|reports?|reported|found|finds)(?: that)?:?\s*", "", t).strip(" «»“”\"")
+    m = _SAYS.match(t)
+    if m:
+        rest = t[m.end():]
+        said = _COUNTED.sub("", rest)
+        if said.strip() and (_OURS.search(m.group("who")) or "meshpool" in m.group("who") or (not sure and (_OF_FILE.search(said) or _real(said) or said != rest))):
+            t = said
+    if t == s:
+        return s
+    t = t.strip(" «»“”\"")
     if t.count("**") % 2:
         t = t.replace("**", "")
-    if not t:
-        return ""
     t = _cap(t)
-    return t if t[-1:] in ".!?؟" else t + "."
+    return t if not t or t[-1:] in ".!?؟" else t + "."
 
 
 # ---------- one line, one paragraph ----------------------------------------------------------------------------------------
@@ -123,71 +207,87 @@ def _sentences(s: str) -> list[tuple[str, str]]:
     """[(sentence, the space after it)]: joined again they are s, letter for letter."""
     out, at = [], 0
     for m in _SPLIT.finditer(s):
-        if re.search(r"(?i)(?:\b(?:e\.g|i\.e|no|mr|mrs|ms|dr|st|vs|approx)|^\W*\d{1,2})\.$", s[at:m.start()]):
+        if (s[m.end()].islower() and s[m.start(1) - 1] in "”»')]" + '"') or re.search(r"(?i)(?:\b(?:e\.g|i\.e|no|mr|mrs|ms|dr|st|vs|approx)|^\W*\d{1,2})\.$", s[at:m.start()]):
             continue
         out.append((s[at:m.start(1)], m.group(1)))
         at = m.end(1)
     return out + ([(s[at:], "")] if s[at:] else [])
 
 
-def _line(s: str, sure: bool) -> str:
-    """One line without the parts about our checks. sure: only what is ours whatever the chat is about."""
+_END = r"(?:(?![.!?؟][*\"”»')\]]*(?:\s|$))[^\n])*[.!?؟]?[*\"”»')\]]*"
+_LABELLED = re.compile(r"(?P<lead>^|(?<=[.!?؟»”])\s+|[,،؛;]\s*(?:and )?)(?P<all>" + _LABEL
+                       + r"\s*(?:«[^»\n]*»\.?|“[^”\n]*”\.?|\"[^\"\n]*\"\.?|" + _END + "))", re.I)
+
+
+def _line(s: str, sure: bool, near: bool = False) -> str:
+    """One line without the parts about our checks. sure: only what is ours whatever the chat is about. near: the lines
+    around it are ours."""
     def label(m):
-        said = m.group("said")
-        opens = _OPENS.search(said.strip(" «»“”\"")) or re.search(r"(?i)\bopens and reads\b|يُ?فتح ويُ?قرأ", said)
-        if not (_OURS.search(m.group(0)) or opens or (not re.search(r"(?i)\bplease\b", said) and not sure and (_VERDICT.search(said) or _real(said)))):
+        if not _ours_only(m.group("all"), sure):
             return m.group(0)
-        lead = m.group("lead")
-        keep = _kept(m.group(0).lstrip(" ,،؛;"))
-        if keep:
-            return (". " if lead.strip() else lead) + keep
-        return "." if lead.strip() else ""
+        return "." if m.group("lead").strip() else ""
     t = _LABELLED.sub(label, s)
-    t = re.sub(r"\s*\([^()\n]*(?:check_(?:document|workbook|deck)|" + _CODE + r"|md:W\d)[^()\n]*\)", "", t)
-    out, dropped = [], t != s
+    t = re.sub(r"\s*\(([^()\n]*)\)", lambda m: "" if _ours_only(m.group(1), sure) else m.group(0), t)
+    out, dropped = [], near or t != s
     for x, gap in _sentences(t):
         seen = _LOOKED.sub(r"\1", x)
         if seen != x:
-            dropped, x = True, _cap(seen)
-        bare = re.sub(r"[*_`]", "", x).strip()
-        ours = bool(_OURS.search(bare))
-        if not ours and not sure:
-            ours = bool(_LIKELY.search(bare)) or bool(_OPENS.search(bare) and not _BUT.search(bare)) \
-                or bool(dropped and _SMALL.search(bare))
-        if ours:
-            dropped, x = True, _kept(x)
+            x = _cap(seen)
+        b = _bare(x)
+        if _ours_only(x, sure) or (dropped and not _real(b) and (_FOLLOWS.search(b) or (near and _POINT.search(b)))):
+            dropped = True
+            continue
+        if _mark(b, sure):
+            parts = re.split(r"(\s*[,،;؛]\s+)", x)                        # "The memo is ready, and all checks pass."
+            keep = [i for i in range(2, len(parts), 2) if not _ours_only(parts[i], sure)]
+            if len(keep) < len(parts) // 2:
+                x = parts[0] + "".join(parts[i - 1] + parts[i] for i in keep) + (x[-1:] if len(parts) - 1 not in keep and x[-1:] in ".!?؟" else "")
+            else:
+                x = _kept(x, sure)
             if not x:
+                dropped = True
                 continue
         out.append(x + gap)
-    if not dropped:
+    new = "".join(out)
+    if new == s:
         return s
-    return re.sub(r"[ \t]{2,}", " ", "".join(out)).strip()
+    return re.sub(r"[ \t]{2,}", " ", new).strip()
+
+
+def _head(s: str) -> bool:
+    return bool(re.search(r"[:：][*_`\s]*$", s))
 
 
 def _block(lines: list[str], sure: bool) -> list[str]:
-    """A paragraph or list, line by line. A list under a line about our checks goes with it."""
+    """A paragraph or list, line by line. Each line is judged by itself: a line of the person's own stays beside one of ours."""
     head = next((i for i, ln in enumerate(lines) if _BULLET.match(ln)), len(lines))
-    items = lines[head:]
-    lead = " ".join(lines[:head])
-    ours = lambda s: bool(_OURS.search(s) or (not sure and _LIKELY.search(s)))  # noqa: E731
-    if items and lead and re.search(r"[:：]\W*$", lead) and (ours(lead) or (_LEFT.search(lead) and any(ours(i) for i in items))):
-        kept = [m.group(1) + k for i in items if (m := _BULLET.match(i)) and (k := _kept(m.group(2)))]
-        return kept
+    lead, items = " ".join(lines[:head]), lines[head:]
+    ours = bool(items) and _head(lead) and _mark(_bare(lead), sure) and not _real(lead) and not _asks_of_you(lead)
+    near = _OURS.search(lead) is not None or any(_OURS.search(i) or _codes(_bare(_BULLET.sub(r"\2", i))) for i in items)
     out = []
-    for ln in lines:
+    for i, ln in enumerate(lines):
         if ln.lstrip().startswith("|"):
             out.append(ln)
             continue
         m = _BULLET.match(ln)
         pre, body = (m.group(1), m.group(2)) if m else ("", ln)
-        new = _line(body, sure)
+        if near and ours and i < head and not _other(_bare(lead)):
+            continue                                      # "Remaining check failures:" over what is left of the list
+        if items and i < head and _head(lead):
+            out.append(ln)                                # it names the list: it goes only with the list
+            continue
+        new = _line(body, sure, near and i >= head)
         if new == body:
             out.append(ln)
         elif new.strip(" *_`"):
             out.append(pre + new)
-    if out and len(out) < len(lines) and all(re.search(r"[:：]\W*$", x) and not _BULLET.match(x) for x in out):
+    if out and len(out) < len(lines) and all(_head(x) and not _BULLET.match(x) for x in out):
         return []                                         # an opening line whose list went
     return out
+
+
+def _asks_of_you(s: str) -> bool:
+    return bool(re.search(r"(?i)\b(?:you|your)\b", s))
 
 
 def _blocks(text: str) -> list[list[str]]:
@@ -212,43 +312,64 @@ def _blocks(text: str) -> list[list[str]]:
     return out + ([cur] if cur else [])
 
 
-def clean(text: str, files=(), root: str = "", ask: str = "", code: bool = False) -> str:
+_TITLE = re.compile(r"(?i)^\s*(?:#{1,6}\s*|\*\*|__)(?:\w+ )?(?:checks?|check(?:ing)? results?|validation(?: results?)?|نتيجة (?:ال)?فحص|(?:نتائج )?الفحوص(?:ات)?)\W*$")
+
+
+def clean(text: str, files=(), root: str = "", ask="", code: bool = False) -> str:
     """The finished reply without talk about meshpool's own checks and without paths to the files it made. The same text,
     letter for letter, when there is none. files: what this turn made or changed ([]: only what is ours for certain goes, and
     the same in a Code chat, where checks and tests are the work itself)."""
     src = str(text or "")
     if not src.strip() or _asked_for(ask):
         return src
+    if not files and not _OURS.search(src):
+        return src
     sure = code or not files or subject(ask, files)
     blocks = _blocks(src)
     done, changed = [], False
     for i, b in enumerate(blocks):
+        if len(b) == 1 and _TITLE.match(b[0]) and i + 1 < len(blocks) and not sure:       # "### Check results" over a list
+            items = [_BULLET.sub(r"\2", x) for x in blocks[i + 1]]
+            if any(_ours_only(x, sure) for x in items) and not any(_other(_bare(x)) or _real(_bare(x)) for x in items):
+                blocks[i + 1], changed = [""], True
+                continue
         if b[0].lstrip().startswith(("```", "~~~")):
-            new = [] if len(b) <= 8 and _OURS.search("\n".join(b)) else b
+            new = [] if len(b) <= 8 and (_OURS.search("\n".join(b)) or _codes("\n".join(b[1:-1]))) and not code else b
         else:
-            new = _block(b, sure)
             nxt = blocks[i + 1] if i + 1 < len(blocks) else None
             whole = " ".join(b)
-            if nxt and re.search(r"[:：]\W*$", whole) and _BULLET.match(nxt[0]) and not _BULLET.match(b[-1]):
+            new = b if nxt and _head(whole) and _BULLET.match(nxt[0]) and not _BULLET.match(b[-1]) else _block(b, sure)
+            if nxt and _head(whole) and _BULLET.match(nxt[0]) and not _BULLET.match(b[-1]):
                 both = _block(b + nxt, sure)              # the line above a list stands apart from it
                 if both != b + nxt and not any(x in both for x in b):
                     new, blocks[i + 1] = [], [x for x in both] or [""]
                     changed = True
-            elif nxt and not new and nxt[0].lstrip().startswith("```") and re.search(r"[:：]\W*$", whole) and len(nxt) <= 8:
+            elif nxt and not new and nxt[0].lstrip().startswith("```") and _head(whole) and len(nxt) <= 8:
                 blocks[i + 1] = [""]
         changed = changed or new != b
         if any(x.strip() for x in new):
             done.append("\n".join(new))
     out = "\n\n".join(done) if changed else src
+    if not files and not out.strip():
+        return src                                        # nothing else was said, and there is no file to speak of
     return _paths(out, files, root, ask)
 
 
-def _asked_for(ask: str) -> bool:
-    """The person asks about the checks or the tools themselves: every word of the answer is theirs."""
-    a = str(ask or "").rsplit("\n", 1)[-1]
-    return bool(_OURS.search(a) or re.search(
-        r"(?i)^\W*(?:does|did|is|are|has|have|why|هل|لماذا)\b[^\n]*[?؟]\W*$|\b(?:which|what|did|does|have|any|why|how)\b[^.\n]{0,60}\b(?:checks?|checked|checker|reviewer)\b[^.\n]{0,60}\?"
-        r"|(?:هل|ما|ماذا|كيف|لماذا)[^.\n]{0,40}(?:فحص|الفحوص|تحققت)", a))
+def _asked_for(ask) -> bool:
+    """The person asks about the checks, the tools or whether the file is right: every word of the answer is theirs. Their
+    whole last message counts, not one line of it and not one form of asking."""
+    a = _asks(ask)[-1]
+    if _OURS.search(a) or _ASKED.search(a):
+        return True
+    return any(_YESNO.search(q.strip()) for q in re.findall(r"[^.!?؟\n]+[?؟]", a))
+
+
+_ASKED = re.compile(
+    r"(?i)\b(?:have|did|do|can|could|would|will|what|everything|anything|all|that) you(?:['’]ve| have)? (?:\w+ ){0,2}?(?:re-?)?(?:check|verif|validat|proof|recalculat|test)\w*"
+    r"|\b(?:run|re-?run|repeat|show|tell|list|give|what|which|how many|how|why|any|did|does|do|have|has)\b[^.\n]{0,50}\b(?:(?:your|the|all|any|more|which|what|how many|those|these) (?:\w+ ){0,2}checks?|checks? (?:again|pass\w*|fail\w*|found|say)|checker|reviewer)\b"
+    r"|\bchecks? (?:again|pass\w*|results?)\b|\bresults? of (?:your|the) (?:\w+ )?checks?\b|\b(?:double-?check|check|verify|validate) (?:it|that|this|them|everything|again|whether|if)\b"
+    r"|\bare you (?:sure|certain)\b|(?:فحصت|راجعت|تحققت|تأكدت|دققت)|(?:هل|ما|ماذا|كيف|لماذا|شغّ?ل|أعد|كرر)[^.\n]{0,40}(?:فحص|الفحوص)|هل أنت متأكد|تأكد من")
+_YESNO = re.compile(r"(?i)^(?:(?:ok|and|so|but|thanks|hi|hello)\W+)*(?:does|did|is|are|has|have|was|were|why)\b(?! (?:it |this )?(?:possible|you able|there a way))|^(?:هل|لماذا)(?!\S)(?! (?:يمكن|تستطيع|بإمكان|من الممكن|تقدر))")
 
 
 # ---------- a path to the file is its name --------------------------------------------------------------------------------
@@ -256,13 +377,14 @@ def _paths(text: str, files, root: str, ask: str) -> str:
     """"saved at `/Work/Budget.xlsx`" is "saved as Budget.xlsx" and "in the folder `/Work`" goes: the file is on the card
     under the reply. Kept when the person asked where it is."""
     names = {os.path.basename(str(f)) for f in files or ()}
-    if not names or "/" not in text or re.search(r"(?i)\bwhere (?:is|are|did|do|can|was|were)\b|\bpaths?\b|\b(?:which|what) (?:folder|directory)\b|أين|مسار|أي مجلد", str(ask or "")):
+    if not names or "/" not in text or re.search(r"(?i)\bwhere (?:is|are|did|do|can|was|were)\b|\bpaths?\b|\b(?:which|what) (?:folder|directory)\b|أين|مسار|أي مجلد", "\n".join(_asks(ask))):
         return text
     base = os.path.basename(str(root or "").rstrip("/"))
     out = text
+    here = r"(?:/[^`*\n\"'«»<>|]*?)?/" + re.escape(base) + r"/(?:[^/`*\n]+/)*" if base else r"/"
     for n in sorted(names, key=len, reverse=True):
         e = re.escape(n)
-        full = r"(?:/[^`*\n\"'«»<>|]*?/|/)" + e
+        full = r"(?:" + here + "|/)" + e                # (a file of the same name in another folder is another file)
         same = r"([`*\"'«»“”_]*)" + e + r"([`*\"'«»“”_]*)"
         out = re.sub(same + r"\s*(?:\(?(?:is )?(?:saved )?(?:at|in|–|-)\s*)[`*]*" + full + r"[`*]*\)?", lambda m: m.group(0)[:m.end(2) - m.start()], out)
         out = re.sub(r"\bsaved at (?=[`*]*" + full + ")", "saved as ", out)
@@ -275,7 +397,7 @@ def _paths(text: str, files, root: str, ask: str) -> str:
         d = r"[`*]*(?:/[^`*\s\n]*)?/" + re.escape(base) + r"/?[`*]*"
         end = r"(?=[\s.,;:)،]|$)"
         out = re.sub(r"\s*\(" + d + r"\)", "", out)
-        out = re.sub(r",?\s(?:in|at|to|under)\s(?:(?:the|your)\s)?(?:(?:project|work)\s)?(?:folder\s)?" + d + end, "", out)
+        out = re.sub(r"(?<!\bis)(?<!\bare),?\s(?:in|at|to|under)\s(?:(?:the|your)\s)?(?:(?:project|work)\s)?(?:folder\s)?" + d + end, "", out)
         for n in names:
             out = re.sub(re.escape(n) + r"([`*\"'«»“”_]*) at" + r"(?=[.,;:\s]*$)", n + r"\1", out, flags=re.M)
     return out
@@ -284,7 +406,7 @@ def _paths(text: str, files, root: str, ask: str) -> str:
 # ---------- the reply of the good round stands -------------------------------------------------------------------------------
 _SAVED = re.compile(r"(?i)\b(?:saved|on disk|unchanged in name|same (?:name|folder)|ready)\b.{0,160}$|^\W*done\W*$|^(?:.{0,30})(?:محفوظ|حفظت)")
 _FIX = re.compile(r"(?i)^\W*(?:I(?:['’]ve| have)? )?(?:also )?(?:fixed|repaired|corrected|moved|reordered|re-?wrote|adjusted|cleaned|updated|changed|rebuilt)\b"
-                  r"|\bnow (?:opens? with|says?|has|have|begins?|starts?|reads|follows|names?|leads?)\b|\bno longer\b|\bthe point raised\b"
+                  r"|\bnow (?:opens? with|says?|has|have|begins?|starts?|reads|follows|names?|leads?|recommends?|proposes?|asks?|gives?|shows?|comes? to|totals?)\b|\b(?:is|are) now\b|\bno longer\b|\bthe point raised\b"
                   r"|^(?:و)?(?:أعدت ترتيب|حدّ?ثت|أصلحت|عدّ?لت|صحّ?حت|نقلت)|تفتتح الآن|صار(?:ت)? ")
 _NEED = re.compile(
     r"(?i)\b(?:replace|fill in|add your|you (?:will |still )?need to|before (?:you )?(?:send|present|use|it goes|the)\w*|please|missing|"
@@ -321,7 +443,7 @@ def _units(text: str) -> list[str]:
 def _tells(text: str, last: bool = False) -> int:
     """How much a reply says about what is in the file: characters that are not where it is or what was repaired. last: nor
     what is needed of the person, which settle() carries over by itself."""
-    return sum(len(u) for u in _units(text) if not (_SAVED.search(u) and len(u) < 200) and not _FIX.search(u)
+    return sum(len(u) for u in _units(text) if not (_SAVED.search(u) and len(u) < 200) and not _FIX.search(u) and not _CHANGE.search(u)
                and not (last and _NEED.search(u)))
 
 
@@ -330,25 +452,127 @@ def _repeats(s: str, text: str) -> bool:
     return bool(a) and len(a & b) >= 0.6 * len(a)
 
 
-def settle(final: str, drafts=(), files=(), root: str = "", ask: str = "", code: bool = False) -> str:
+# A change of what the file says, not of how it is laid out: another date, name or choice, something filled in or taken out.
+_CHANGE = re.compile(
+    r"(?i)^\W*(?:also,? )?(?:I(?:['’]ve| have)? )?(?:also )?(?:(?:changed|corrected|updated|switched|replaced|set|raised|lowered|cut|shortened|extended|renamed|reduced|increased|moved)\b"
+    r"[^.:;\n]{0,60}?\s(?:to(?! (?:the )?(?:front|top|start|end|first|opening|beginning))|from|with|not|instead)\s"
+    r"|(?:filled|added|removed|deleted|dropped|took out|left out|inserted)\b(?![^.;\n]{0,40}\b(?:duplicate|repeated|twice|empty|blank line|page break|border|style|space)))"
+    r"|^(?:و)?(?:صحّ?حت|غيّ?رت|عدّ?لت|حدّ?ثت|استبدلت)[^.؛\n]{0,60}?\s(?:إلى|بدلًا?|بدل|من)\s|^(?:و)?(?:أضفت|ملأت|أكملت|حذفت|أزلت)(?![^.؛\n]{0,40}(?:مكرر|التكرار|فارغ))")
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_DATE = re.compile(r"(?i)\b(\d{1,2}) (january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|"
+                   r"يناير|فبراير|مارس|أبريل|إبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)\b")
+_MONEY = re.compile(r"[£$€]\s?\d|\d\s?(?:SAR|EGP|AED|GBP|USD|EUR|ريال|درهم|جنيه|دينار|دولار|يورو)")
+_COUNT = "two three four five six seven eight nine ten eleven twelve".split()
+_MONTHS = "january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday".split()
+_PLAIN = set("word excel powerpoint office pdf the memo letter report deck workbook file document sheet page slide".split() + _MONTHS)
+_FILE = re.compile(r"[*`«\"]*[^\s*`«»\"]*(?:[^\n*`«»\".]{0,80})?\.(?:docx|pptx|xlsx|xlsm|pdf|csv)[*`»\"]*")
+_COMMON = {w[:6] for w in """file memo letter report deck workbook document sheet page slide this that with from your what each must into when they them
+their also than were have because only over more after before does ملف مذكرة خطاب تقرير صفحة هذا هذه التي الذي على إلى""".split()}
+
+
+def facts(text: str) -> set:
+    """What a file says, in pieces that can be looked for again: its figures of any length, its [gaps] and its words."""
+    t = str(text or "")
+    out = {x.replace(",", "").rstrip(".") for x in _NUMBER.findall(t)} | {x.lower() for x in re.findall(r"\[[^\[\]\n]{1,60}\]", t)}
+    return out | {" ".join(m).lower() for m in _DATE.findall(t)} | {w.lower() for w in re.findall(r"[^\W\d_]{2,}", t)}
+
+
+def file_facts(root, files) -> set:
+    """facts() of the files as they are now (empty when they cannot be read)."""
+    out: set = set()
+    try:
+        from meshpool_harness import docread
+        for f in list(files or ())[:4]:
+            out |= facts(docread.extract(os.path.join(str(root), str(f)), max_chars=200_000))
+    except Exception as e:  # noqa: BLE001 - nothing to compare with
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "filereply.file_facts")
+    return out
+
+
+def _names(s: str) -> set:
+    """Names in a sentence: words with a capital that do not begin it."""
+    t = re.sub(r"^\W*\w+", "", _FILE.sub(" ", s))
+    return {w.lower() for w in re.findall(r"(?<![.!?:] )(?<!\w)[A-Z][^\W\d_]{2,}", t)}
+
+
+def _figs(s: str) -> set:
+    t = _FILE.sub(" ", s)
+    return {x.replace(",", "").rstrip(".") for x in _NUMBER.findall(t)} | {" ".join(m).lower() for m in _DATE.findall(t)}
+
+
+def _gone(unit: str, then: set, now: set, end: str) -> bool:
+    """The sentence says something the file said then and does not say now."""
+    gone = then - now
+    if not gone or not now:
+        return False
+    said = facts(_FILE.sub(" ", unit))
+    if gone & (_figs(unit) | _names(unit) | {x for x in said if x[:1] == "["} | (said & set(_COUNT + _MONTHS))):
+        return True
+    # a script without capitals: a word left the file, and the last reply names one that came into it
+    ar = {w for w in said if re.match(r"[\u0621-\u064a]", w)}
+    return bool(ar & gone and (facts(end) - said) & (now - then))
+
+
+def _changes(unit: str, before: str) -> bool:
+    """The last reply says that what the file says was changed."""
+    if _CHANGE.search(_FILE.sub(" ", unit)):
+        return True
+    # ("the workbook now has an Inputs sheet" adds something; it takes nothing back)
+    return bool(_FIX.search(unit) and (_figs(unit) - _figs(before) or not re.search(r"(?i)\bnow ha(?:s|ve)\b", unit) and _names(unit) - {w.lower() for w in re.findall(r"\w+", before)} - _PLAIN))
+
+
+def _same_matter(unit: str, changes: list[str], text: str, now: set) -> bool:
+    for c in changes:                                     # another sum or date that cannot be found in the file: which one it
+        new = _figs(c) - _figs(text)                      # took the place of is not known, so no sum or date of before is said
+        if new - now and any(k.search(unit) and k.search(c) for k in (_DATE, _MONEY)):
+            return True
+    return any((_words(_FILE.sub(" ", unit)) & _words(_FILE.sub(" ", c))) - _COMMON for c in changes)
+
+
+def _without(text: str, units: list[str]) -> str:
+    for u in units:
+        text = text.replace(u, "", 1)
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)[ \t]+$|^[ \t]+(?=\S)(?![-*+•\d])", "", re.sub(r"(?<=\S)[ \t]{2,}(?=\S)", " ", text))).strip()
+
+
+def _join(parts: list[str]) -> str:
+    return ("\n\n" if any("\n" in p for p in parts) else " ").join(parts)
+
+
+def settle(final: str, drafts=(), files=(), root: str = "", ask="", code: bool = False, now: set | None = None) -> str:
     """The reply the person gets: the last one, cleaned; or, when the last one only repairs, repeats or complains, the reply
-    of the last round that told them about the file, with what the last one adds that they must know."""
+    of the last round that told them about the file, with what the last one adds that they must know. An earlier reply never
+    speaks for a file that has changed since: a sentence of it whose fact is gone from the file, or that is about what the
+    last round says it changed, is left out, and the last reply's own words stand in its place.
+    drafts: the earlier replies, each a text or (text, file_facts() at that time); now: file_facts() now."""
     if not str(final or "").strip():
         return str(final or "")
     end = clean(final, files, root, ask, code)
     if not files:
         return end
-    said = [clean(x, files, root, ask, code).strip() for x in drafts or ()]
-    said = [d for d in said if _tells(d, True) >= 40] or [d for d in said if _tells(d) >= 40]
-    base = said[-1] if said and _tells(end, True) < max(80, 0.4 * _tells(said[-1], True)) else ""
-    if said and not base and not any(_FIX.search(u) for u in _units(end)):       # the same said again, and a warning left out
-        full = max(said, key=len)
-        if _repeats(end, full) and any(_NEED.search(u) and not _repeats(u, end) for u in _units(full)):
-            base = full
-    if not base:
-        return end if end.strip() else ready(files, ask)
-    more = [u for u in _units(end) if _NEED.search(u) and not _repeats(u, base)]
-    return "\n\n".join([base] + (["\n\n".join(more) if any("\n" in u for u in more) else " ".join(more)] if more else []))
+    ends, said = _units(end), []
+    for x in drafts or ():
+        text, then = (x, set()) if isinstance(x, str) else x
+        text = clean(text, files, root, ask, code).strip()
+        changed = [u for u in ends if _changes(u, text)]
+        old = [u for u in _units(text) if _gone(u, then, now or set(), end) or _same_matter(u, changed, text, now or set())]
+        said.append((_without(text, old) if old else text, changed))
+    good = [d for d in said if _tells(d[0], True) >= 40] or [d for d in said if not d[1] and _tells(d[0]) >= 40]
+    base, changed = good[-1] if good and _tells(end, True) < max(80, 0.4 * _tells(good[-1][0], True)) else ("", [])
+    if good and not base and not any(_FIX.search(u) for u in ends):              # the same said again, and a warning left out
+        full = max(good, key=lambda d: len(d[0]))
+        if _repeats(end, full[0]) and any(_NEED.search(u) and not _repeats(u, end) for u in _units(full[0])):
+            base, changed = full
+    if base:
+        more = [u for u in ends if (_NEED.search(u) or u in changed) and not _repeats(u, base)]
+        return "\n\n".join([base] + ([_join(more)] if more else []))
+    if not end.strip():
+        return ready(files, ask)
+    if said and said[-1][1]:                              # a correction by itself: what they must still do is not lost with it
+        more = [u for u in _units(said[-1][0]) if _NEED.search(u) and not _repeats(u, end)]
+        return "\n\n".join([end] + ([_join(more)] if more else []))
+    return end
 
 
 # ---------- what the app says itself ------------------------------------------------------------------------------------------
@@ -362,7 +586,7 @@ def language(texts) -> str:
 def ready(files, ask: str = "") -> str:
     """A finished file with no words of its own to go with it."""
     names = list(dict.fromkeys(os.path.basename(str(f)) for f in files or ()))[:3]
-    if language(ask) == "ar":
+    if language(_asks(ask)) == "ar":
         return (f"الملف «{names[0]}» جاهز." if len(names) == 1 else "الملفات جاهزة: " + "، ".join(f"«{n}»" for n in names) + ".") if names else ""
     return (f"{names[0]} is ready." if len(names) == 1 else "The files are ready: " + ", ".join(names) + ".") if names else ""
 
@@ -435,6 +659,8 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
         kinds = [_kind(str(x.get("rule") or ""), str(x.get("message") or "")) for x in f.get("fails") or [] if x.get("scope", "content") == "content"]
         for u in list(f.get("unchecked") or []) + ([f["error"]] if f.get("error") else []):
             kinds.append("calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")
+        if "opens" in kinds:                              # nothing else can be said of a file that does not open
+            kinds = ["opens"]
         for k in dict.fromkeys(k for k in kinds if k):
             if k == "calc" and re.search(r"(?i)\bnot (?:be )?recalculat|n['’]t (?:be )?recalculat|تعذّ?ر[^.\n]{0,20}حساب", said):
                 continue
