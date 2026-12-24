@@ -343,6 +343,15 @@ def _legend_at(ch, x, y, w, h, size, names=None, frame_w=None, key=0.5):
     lay.append(ml)
 
 
+def _legend_rows(names, size, w, key=0.5) -> int:
+    """How many rows a legend needs in a frame this wide. One row dropped the name that did not fit; more rows stand in
+    columns as wide as the longest name."""
+    each = [_txt_w(str(nm), size) + key for nm in names]
+    if sum(each) + 0.2 <= w:
+        return 1
+    return min(3, math.ceil(len(each) / max(1, int((w - 0.2) // max(each)))))
+
+
 def _delete_label(pt) -> None:
     """No label on this point (a segment too thin for its number)."""
     dl = pt.data_label._get_or_add_dLbl()
@@ -1369,7 +1378,10 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
         (_num(se["values"][-1]) or 0) > 0 for se in series if se["values"])
     if beside:                                            # a low chart: the legend took a sixth of its height, so each
         leg_top, show_legend = 0.0, False                 # name stands beside its part of the last stack instead
-    bottom = (0.0 if horizontal else cat_lines * _lh(lsize) + 0.12) + (0.36 if show_legend and not leg_top else 0.0)
+    leg_names = [look.name(i, se.get("name", "")) for i, se in enumerate(series)]
+    leg_key = DASH_KEY if look.dash and kind == "line" else 0.5
+    leg_rows = 1 if leg_top or not show_legend else _legend_rows(leg_names, lsize, w, leg_key)
+    bottom = (0.0 if horizontal else cat_lines * _lh(lsize) + 0.12) + (0.02 + 0.34 * leg_rows if show_legend and not leg_top else 0.0)
     frows = figure_rows(c, cats) if not horizontal else []    # 0.0.42: rows of figures under the categories
     left_ = 0.0
     if frows:
@@ -1506,9 +1518,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     else:
         va.minimum_scale, va.maximum_scale = (mn if mn < 0 else 0), M
     if show_legend:
-        _legend_at(ch, 0.0, (0.02 / h) if leg_top else 1 - 0.34 / h, 1.0, 0.3 / h, lsize,
-                   [look.name(i, se.get("name", "")) for i, se in enumerate(series)], w,
-                   key=DASH_KEY if look.dash and kind == "line" else 0.5)
+        _legend_at(ch, 0.0, (0.02 / h) if leg_top else 1 - 0.34 * leg_rows / h, 1.0, (0.34 * leg_rows - 0.04) / h, lsize,
+                   leg_names, w, key=leg_key)
     else:
         ch.has_legend = False
     # series colours and labels
