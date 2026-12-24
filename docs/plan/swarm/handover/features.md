@@ -8,11 +8,11 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 | G8 more file types | merged, with the lead; G8B (weak models) merged here, handed to the lead | 386bf366, 4df11b34 and the commit after it | A part of a long table carries a line meant for the model into the search index (`finder/index.py` should ask for `person=True`) |
 | ARFILES sentences about files in Arabic | merged, handed to the lead | 7b4cfa86 | A file that may not be read (no permission) still shows Python's English text, and a Word or PDF file then is called damaged |
 | G11 connectors | merged | 3ad3aa35, and the commit after it | See below |
-| G1 pictures in chat | merged here; G1B (weak models, and the small points of the last review) still open; the lead was told | 1538f5f7 | By choice, a logo or icon asked for in a Code chat on Codex or Pi stays there |
+| G1 pictures in chat | with the lead; G1B failed four reviews because it read the words of replies, and is being cut down to facts | 1538f5f7 | By choice, a logo or icon asked for in a Code chat on Codex or Pi stays there |
 | G2 speech | merged, handed to the lead | 7824fd47 | Try with a real microphone on a Mac and on Windows |
 | G12 search by meaning | merged with G12B, handed to the lead | 3b238989, 4747c229 | Meaning covers English and Arabic only; archived chats can push others out |
 | G4 charts and widgets in a reply | being built | | |
-| G3 quick window | being built | | |
+| G3 quick window | merged, handed to the lead; G3B (small points, two unsteady speech tests) running | b527c4c6 | Never tried on a real Mac or Windows computer: see the list below |
 | G6 sharing and export | being built | | |
 | F2 bundles, Download all (G7) | four reviews passed Download all and the cards, and failed the guessing of which files a sentence means; that part is being taken out | | |
 | G5 artifacts | waiting for B5 | | |
@@ -47,3 +47,9 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 - F2: the app never replaces a zip the model made on a reading of the words. It names what is in it that the chat did not make, and leaves out hidden files and keys unless the person clicks to include them. It makes a zip by itself only for a plain ask for everything.
 - With every new or changed tool, run `tests/test_small_bench.py` and `tests/test_fix_tokens_agent.py` (the size of the calls). The lead gave make_image a short form until a message is about a picture: G1B has to keep it when it merges. Check F2, G3, G4 and G6 for this before the handover.
 - ENCSHELL: a right edit is never thrown away. Bytes are put back only on proof; a doubt gives a sentence, or nothing.
+- G1B: the app never pays for a picture by itself, and never takes away or rewrites a reply. It knows from the calls whether a picture was made: if none was, it sends the reply back once, then adds one true line.
+
+## G3, to try on real computers
+
+- Mac: the shortcut from another app, in full screen and on a second Space, without pulling the main window forward; a key another app holds; the first questions for Screen Recording and Accessibility, a refusal, and whether a restart is needed; selected text from Safari, Chrome, Word, Preview and Mail with a picture on the clipboard before; the area picker over two screens; "Open in meshpool" and a language change between the two windows; quitting; the signed build.
+- Windows: the window takes the keyboard when the key opens it and never later; a second WebView2 window on the same data folder; first paint of a hidden window; two screens with different scaling; Ctrl+Alt+M on Arabic, German and US keyboards (AltGr+M types a sign on some); a key another app holds; the snip tool and its cancel; selected text from Edge, Word, Excel, Notepad and an app run as administrator; no process left after quitting.
