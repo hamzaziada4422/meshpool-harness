@@ -45,14 +45,15 @@ import re
 
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_TICK_LABEL_POSITION
-from pptx.enum.dml import MSO_THEME_COLOR as TC
+from pptx.enum.dml import MSO_LINE, MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
+from . import meaning as MG
 from . import render as R
-from .common import positive_axis_ids
+from .common import label_year, positive_axis_ids, rate_years
 
 # ------------------------------------------------------------------ kinds
 CHART_KINDS = ("bar", "column", "stacked_column", "stacked_bar", "pct_stacked_column", "pct_stacked_bar", "line",
@@ -89,6 +90,7 @@ LEG_CLEAR = 0.12           # a leg (and its head) ends this far above the label 
 LABEL_CLEAR = 0.10         # a pill or a label keeps this far from any value label (visual_check.BRACKET_CLEAR)
 LEVEL_PT = 0.5             # level lines (dashed)
 VALUE_PT = 0.75            # value line (long dash)
+DASH_KEY = 0.95            # inches a dashed line's sample takes in a legend, its gaps included
 STACK_GAP = 80             # gap width of stacked columns and bars (think-cell's most common setting)
 
 CLASSIC = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_4]
@@ -119,6 +121,10 @@ def ink(fill) -> object:
     slot (a company's mid-tone slot is dark in the stock palette and not in theirs); the stock slots when the theme
     is not known."""
     th = THEME.get()
+    if isinstance(fill, str):                             # one of the fixed status colours (meaning.py)
+        from .component import _ratio
+        lt, dk = (th or {}).get("lt1", "FFFFFF"), (th or {}).get("dk1", "0A1A2F")
+        return TC.BACKGROUND_1 if _ratio(lt, fill) >= _ratio(dk, fill) else TC.TEXT_1
     if th:
         try:
             slot = {TC.TEXT_1: "dk1", TC.TEXT_2: "dk2", TC.BACKGROUND_1: "lt1", TC.BACKGROUND_2: "lt2"}.get(fill) \
@@ -307,11 +313,11 @@ def _manual_layout(parent, x, y, w, h, inner=True):
     return lay
 
 
-def _legend_at(ch, x, y, w, h, size, names=None, frame_w=None):
+def _legend_at(ch, x, y, w, h, size, names=None, frame_w=None, key=0.5):
     """A native legend at a fixed place (fractions of the chart frame), so annotations know where it is; given the
-    entry names and the frame width, one centred row as wide as its entries (think-cell's bottom legend)."""
+    entry names and the frame width, one centred row as wide as its entries (think-cell's bottom legend). `key`: a sample and its gaps."""
     if names and frame_w:
-        need = sum(_txt_w(str(nm), size) + 0.5 for nm in names) + 0.2
+        need = sum(_txt_w(str(nm), size) + key for nm in names) + 0.2
         if need < frame_w:
             w = need / frame_w
             x = (1 - w) / 2
@@ -335,6 +341,15 @@ def _legend_at(ch, x, y, w, h, size, names=None, frame_w=None):
     for tag, val in (("c:xMode", "edge"), ("c:yMode", "edge"), ("c:x", x), ("c:y", y), ("c:w", w), ("c:h", h)):
         ml.append(ml.makeelement(qn(tag), {"val": val if isinstance(val, str) else f"{val:.5f}"}))
     lay.append(ml)
+
+
+def _legend_rows(names, size, w, key=0.5) -> int:
+    """How many rows a legend needs in a frame this wide. One row dropped the name that did not fit; more rows stand in
+    columns as wide as the longest name."""
+    each = [_txt_w(str(nm), size) + key for nm in names]
+    if sum(each) + 0.2 <= w:
+        return 1
+    return min(3, math.ceil(len(each) / max(1, int((w - 0.2) // max(each)))))
 
 
 def _delete_label(pt) -> None:
@@ -610,10 +625,9 @@ class Plan:
 def _years(cats: list, j0: int, j1: int) -> float:
     """The periods a CAGR runs over: the years between two year labels ("2025" to "2032" is 7, also with only those
     two columns drawn; p3 battery: "+207% p.a." for 410 to 1,260 over 2025 to 2032), else the columns between."""
-    m0 = re.fullmatch(r"\s*(?:FY|CY)?\s*((?:19|20)\d\d)\s*[AEFPB]?\s*", str(cats[j0])) if j0 < len(cats) else None
-    m1 = re.fullmatch(r"\s*(?:FY|CY)?\s*((?:19|20)\d\d)\s*[AEFPB]?\s*", str(cats[j1])) if j1 < len(cats) else None
-    if m0 and m1 and int(m1.group(1)) > int(m0.group(1)):
-        return float(int(m1.group(1)) - int(m0.group(1)))
+    a, b = (label_year(cats[j]) if j < len(cats) else None for j in (j0, j1))
+    if a is not None and b is not None and b > a:
+        return float(b - a)
     return float(j1 - j0)
 
 
@@ -737,7 +751,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         _plan_elbow(P, G, obs, j0, j1, br.get("series"), lab, size, prov, dashed=False, arrow=False)
     # CAGR arrows (columns and lines: categories are periods)
     cg = c.get("cagr")
-    periods = G.k >= 3 and all(R._PERIOD.match(cv) for cv in cats)
+    periods = cg is None and vert and rate_years(cats, [G.value_at(j, None) for j in range(G.k)])
     if cg is None and style == "focus" and G.ns == 1 and G.kind == "column" and periods:
         cg = True                                          # a run of periods gets its growth rate, as before
     if cg is None and G.stacked and G.totals_on and vert and G.ns >= 2 and G.kind not in AREAS + PCT and periods:
@@ -1328,6 +1342,9 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     allv = [float(v) for se in series for v in se["values"] if _num(v) is not None]
     dec, usfx, u = _dec_usfx(c, allv)
     pal = palette(c)
+    look = MG.read(dict(c, kind=kind), *R.head_of(ctx, c), theme=THEME.get())    # status words, losses, actual and plan
+    if kind == "line" or kind in AREAS:
+        look.mark = {}
     horizontal = kind in HORIZONTAL
     stacked = kind in STACKED
     nser = len(series)
@@ -1338,6 +1355,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     # label size from the bar slot (14 pt in the focus style when the labels fit)
     slot = ((w if not horizontal else 3.0) / max(1, len(cats))) * (0.62 if not horizontal else 1.0)
     texts = [fmt_num(v, dec, usfx) for v in allv[:60]]
+    if look.mark and not stacked and max(_txt_w(t + " ●", R.T["label"]) for t in texts) > slot / max(1, nser):
+        look.mark = {}                                    # no room for a mark beside the figure over a narrow column
     lsize = _label_size(c, slot / (1 if stacked or kind not in ("column", "bar") else max(1, nser)), texts)
     multi = nser > 1
     show_legend = multi and c.get("legend", True) is not False
@@ -1358,7 +1377,10 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
         (_num(se["values"][-1]) or 0) > 0 for se in series if se["values"])
     if beside:                                            # a low chart: the legend took a sixth of its height, so each
         leg_top, show_legend = 0.0, False                 # name stands beside its part of the last stack instead
-    bottom = (0.0 if horizontal else cat_lines * _lh(lsize) + 0.12) + (0.36 if show_legend and not leg_top else 0.0)
+    leg_names = [look.name(i, se.get("name", "")) for i, se in enumerate(series)]
+    leg_key = DASH_KEY if look.dash and kind == "line" else 0.5
+    leg_rows = 1 if leg_top or not show_legend else _legend_rows(leg_names, lsize, w, leg_key)
+    bottom = (0.0 if horizontal else cat_lines * _lh(lsize) + 0.12) + (0.02 + 0.34 * leg_rows if show_legend and not leg_top else 0.0)
     frows = figure_rows(c, cats) if not horizontal else []    # 0.0.42: rows of figures under the categories
     left_ = 0.0
     if frows:
@@ -1368,8 +1390,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     cd = CategoryChartData()
     cd.categories = cats
     fmt = _fmt(dec, usfx)
-    for se in series:
-        cd.add_series(se.get("name", ""), [None if _num(v) is None else float(v) for v in se["values"]], fmt)
+    for i, se in enumerate(series):
+        cd.add_series(look.name(i, se.get("name", "")), [None if _num(v) is None else float(v) for v in se["values"]], fmt)
     gf = sl.shapes.add_chart(NATIVE[kind], Inches(x), Inches(y), Inches(w), Inches(h), cd)
     positive_axis_ids(gf.chart)
     gf.name = name
@@ -1394,7 +1416,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
         from .library import style_chart                  # it (series colours as theme slots, gap); the numbers, format
         if c.get("_histogram"):                           # touching bars: a histogram is native only (library.STYLE_BORROW)
             raise ValueError("histogram bars touch")
-        preset = bool(style_chart(sl, gf, kind, nser, "gap" if c.get("_sign_colors") else None))   # and labels stay the deck's own. Before the layout, so the
+        preset = bool(style_chart(sl, gf, kind, nser, "gap" if c.get("_sign_colors") or look else None))   # and labels stay the deck's own. Before the layout, so the
     except Exception:                                     # noqa: BLE001 - annotations use the preset's gap
         preset = False
     if preset and gap is not None:
@@ -1406,14 +1428,17 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             # A frame with taller slots (_bar_slot) gives the bars the room, not the air: up to 0.45in thick.
             thick = (h * 0.85 / max(1, len(cats)) / (0.45 * max(1, nser if kind == "bar" else 1)) - 1) * 100
             gap = plot.gap_width = int(min(own * 1.3, max(130, thick)))
+        if look.mark and stacked and not horizontal and not c.get("gap_width"):
+            gap = plot.gap_width = max(STACK_GAP, min(gap, 120))      # room for the figure and its status mark
         c["_gap"] = gap / 100
     gapf = (gap if gap is not None else 0) / 100
     va = ch.value_axis
     va.has_major_gridlines = False
     va.visible = False
     ca = ch.category_axis
-    ca.tick_labels.font.size = Pt(min(lsize, R._bar_label_size(cats, w, h)) if horizontal else lsize)   # 0.0.40: a label
-    # taller than its row is hidden by the renderer (every second stress case on the Harbor deck)
+    if horizontal:                                        # 0.0.40: a label taller than its row is hidden by the renderer (every
+        lsize = min(lsize, R._bar_label_size(cats, w, h))     # second stress case on the Harbor deck); 0.0.53: the values too
+    ca.tick_labels.font.size = Pt(lsize)
     ca.format.line.color.theme_color = TC.TEXT_1
     ca.tick_label_position = XL_TICK_LABEL_POSITION.LOW
     if horizontal:
@@ -1441,7 +1466,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     if kind in AREAS:                                     # the last period's values stand right of the plot
         right_ = max(_txt_w(fmt_num(v, dec, usfx), lsize, True) for v in allv) + 0.2
     if beside:
-        right_ = max(_txt_w(str(se.get("name", "")), lsize) for se in series) + 0.12
+        right_ = max(_txt_w(look.name(i, se.get("name", "")), lsize) for i, se in enumerate(series)) + 0.12
     if seg:                                               # the growth of each segment stands right of the last stack
         right_ = max(right_, max(_txt_w(t_, lsize, True) for t_ in [seg["head"], seg["period"]] + seg["labels"])
                      + 0.3)
@@ -1493,8 +1518,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     else:
         va.minimum_scale, va.maximum_scale = (mn if mn < 0 else 0), M
     if show_legend:
-        _legend_at(ch, 0.0, (0.02 / h) if leg_top else 1 - 0.34 / h, 1.0, 0.3 / h, lsize,
-                   [se.get("name", "") for se in series], w)
+        _legend_at(ch, 0.0, (0.02 / h) if leg_top else 1 - 0.34 * leg_rows / h, 1.0, (0.34 * leg_rows - 0.04) / h, lsize,
+                   leg_names, w, key=leg_key)
     else:
         ch.has_legend = False
     # series colours and labels
@@ -1502,19 +1527,18 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     focus_i = _focus_series(c, series)
     for i, s in enumerate(plot.series):
         col = pal[(i - focus_i) % len(pal)] if style_of(c) == "focus" else pal[i % len(pal)]
-        own = preset and kind != "line" and _preset_fill(s)
+        own = preset and not look and kind != "line" and _preset_fill(s)
+        col = look.fill.get(i) or look.positive or col
         if own:                                           # keep the preset's colour; labels read on it
             col = own
         if kind == "line":
-            s.format.line.color.theme_color = col
+            MG.ink(s.format.line.color, col)
             s.format.line.width = Pt(2)
             s.smooth = False
-            s.marker.format.fill.solid()
-            s.marker.format.fill.fore_color.theme_color = col
+            MG.fill(s.marker.format.fill, col)
         else:
             if not own:                                   # a preset that set no fill on this series left it to the
-                s.format.fill.solid()                     # app's default colours (a pale accent 2 under white labels)
-                s.format.fill.fore_color.theme_color = col
+                MG.fill(s.format.fill, col)                # app's default colours (a pale accent 2 under white labels)
             if stacked or kind in AREAS:
                 s.format.line.color.theme_color = TC.BACKGROUND_1      # white separators
                 s.format.line.width = Pt(0.75)
@@ -1534,27 +1558,29 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     if cv in hl:
                         f = s.points[j].format
                         f.fill.solid()
-                        f.fill.fore_color.theme_color = TC.ACCENT_1
+                        f.fill.fore_color.theme_color = look.positive or TC.ACCENT_1
         if c.get("_sign_colors") and nser == 1:            # a diverging bar: gains in the accent, losses in their own colour
             s.invert_if_negative = False
             for j, v in enumerate(series[0]["values"]):
                 if _num(v) is not None:
                     f = s.points[j].format
                     f.fill.solid()
-                    f.fill.fore_color.theme_color = pal[0] if (style_of(c) == "focus" or c.get("_palette")) else TC.ACCENT_1
-                    if v < 0:
-                        f.fill.fore_color.theme_color = c.get("_neg_color", TC.ACCENT_4)
+                    f.fill.fore_color.theme_color = pal[0] if (style_of(c) == "focus" or c.get("_palette")) \
+                        else look.positive or TC.ACCENT_1
+                    if v < 0:                              # a grey, never a second blue beside the first; a loss is red
+                        f.fill.fore_color.theme_color = c.get("_neg_color", TC.ACCENT_6)   # (look.paint below)
         if c.get("_neg_color") is not None and not c.get("_sign_colors") and kind not in ("line",) + AREAS:
             for j, v in enumerate(series[i]["values"]):        # a company template keeps one colour for negative numbers
                 if _num(v) is not None and v < 0:
                     f = s.points[j].format
                     f.fill.solid()
                     f.fill.fore_color.theme_color = c["_neg_color"]
+        look.paint(s, i)
         _series_labels(s, i, kind, G, series, {"dark": TC.ACCENT_5, "light": TC.TEXT_2}.get(series[i].get("label_ink") or c.get("label_ink"), col),
-                       lsize, dec, usfx, fmt, hl)   # label_ink: a re-layout flips the label colour on a fill that hid it
+                       lsize, dec, usfx, fmt, hl, look.mark.get(i, ""))   # label_ink: a re-layout flips the label colour on a fill that hid it
     _draw_plan(ctx, sl, n, c, G, P, lsize)
     if beside:
-        _names_beside(sl, G, series, lsize)
+        _names_beside(sl, G, [dict(se, name=look.name(i, se.get("name", ""))) for i, se in enumerate(series)], lsize)
     if frows:
         _draw_figure_rows(ctx, sl, n, c, G, frows, lsize, cat_lines, left_)
     if seg:
@@ -1687,12 +1713,12 @@ def _preset_fill(s):
         return None
 
 
-def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
+def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl, mark=""):
     vals = [_num(v) for v in series[i]["values"]]
     dls = s.data_labels
     if kind in ("column", "bar"):
         dls.show_value = True
-        dls.number_format = fmt
+        dls.number_format = fmt = f'{fmt}" {mark}"' if mark else fmt
         dls.number_format_is_linked = False
         dls.font.size = Pt(lsize)
         dls.font.color.theme_color = TC.TEXT_1
@@ -1733,7 +1759,7 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
         return
     # stacked and 100% stacked: inside the segment, only where it fits; a share on a 100% chart
     dls.show_value = True                                  # the series' labels are on (each point below is set or deleted)
-    dls.number_format = fmt
+    dls.number_format = f'{fmt}" {mark}"' if mark else fmt
     dls.number_format_is_linked = False
     dls.position = XL_LABEL_POSITION.CENTER
 
@@ -1750,6 +1776,8 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
             opts = [text]
             if getattr(G, "shares", False) and G.tot[j] and v > 0:   # "120 (28%)": the value and its share of the stack
                 opts.insert(0, f"{text} ({v / G.tot[j] * 100:.0f}%)")
+            if mark:                                       # the status mark beside the figure, wherever both fit
+                opts = [f"{t} {mark}" for t in opts] + opts
             lh = G.lh * z / lsize + 0.02
             for t in opts:
                 tw = _txt_w(t, z) + 0.06
@@ -1762,6 +1790,7 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
     # (a row of numbers with one gap read as missing data in a condensed 2x2), else the ones that fit at full size
     z = next((z for z in (lsize, lsize - 1, lsize - 2) if z >= 8 and all(f for _, _, f in segs(z))), lsize)
     dls.font.size = Pt(z)
+    dls.font.color.theme_color = ink(col)
     for j, v in enumerate(vals):
         if v == 0:
             _delete_label(s.points[j])
@@ -1784,6 +1813,8 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
     if c.get("legend", True) is not False and "%" in str(c.get("unit") or "") and abs(tot - 100) < 1.5:
         cats = [f"{cv} {v:g}%" if v / tot < SLIVER else cv for cv, v in zip(cats, vals)]   # a slice too thin for its label says
     #                                                                      its share in the legend, never nowhere
+    look = MG.read(c, *R.head_of(ctx, c), theme=THEME.get())
+    cats = [look.cat(j, cv) for j, cv in enumerate(cats)]
     lsize = _label_size(c, 9.0, ["100%"]) if style_of(c) == "focus" else R.T["label"]
     legend = c.get("legend", True) is not False
     leg_h = 0.0
@@ -1832,6 +1863,7 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         colors[j] = SLICE[k_ % len(SLICE)]
     if isinstance(c.get("_colors"), list) and len(c["_colors"]) >= len(cats):   # a layout's own legend swatches
         colors = {j: c["_colors"][j] for j in range(len(cats))}
+    colors.update({j: col for (_, j), col in look.point.items()})
     centre = R._txt(c.get("center") or "").strip() if kind == "doughnut" else ""
     said = next((j for j in range(len(cats)) if centre and centre == f"{vals[j] / tot * 100:.0f}%"), None)
     named = None                                          # "46% institutional": the share and what it is of
@@ -1841,8 +1873,7 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
             named = next((j for j in range(len(cats)) if abs(float(m.group(1)) - vals[j] / tot * 100) < 0.6), None)
     for j in range(len(cats)):
         pt = ser.points[j]
-        pt.format.fill.solid()
-        pt.format.fill.fore_color.theme_color = colors[j]
+        MG.fill(pt.format.fill, colors[j])
         pt.format.line.color.theme_color = TC.BACKGROUND_1
         pt.format.line.width = Pt(1.5)
         share = vals[j] / tot
@@ -1852,7 +1883,9 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         if share < SLIVER or j in (said, named):          # the centre already names this slice's share
             _delete_label(pt)
             continue
-        inside = TC.BACKGROUND_1 if colors[j] in DARK else TC.TEXT_1
+        inside = ink(colors[j]) if isinstance(colors[j], str) else TC.BACKGROUND_1 if colors[j] in DARK else TC.TEXT_1
+        if j in look.cat_mark and share >= 0.1:
+            text = f"{text} {look.cat_mark[j]}"
         _point_text(pt, text, lsize, inside, True,
                     XL_LABEL_POSITION.CENTER if kind == "pie" else None)
     if c.get("center") and kind == "doughnut":
@@ -2080,12 +2113,14 @@ def combo(ctx, sl, n, c, x, y, w, h, name="Chart"):
     leg_h = 0.34
     _manual_layout(pa, 0.01, 0.03, 0.98, 1 - 0.03 - (leg_h + _lh(lsize) + 0.16) / h)
     _legend_at(ch, 0.0, 1 - leg_h / h, 1.0, (leg_h - 0.04) / h, lsize, [se.get("name", "") for se in bars + lines],
-               w)
+               w, key=DASH_KEY if any(MG.is_plan(se.get("name")) for se in lines) else 0.5)
     pal = palette(c)
-    bar_cols = [pal[(i + (0 if style_of(c) == "classic" else 1)) % len(pal)] for i in range(len(bars))]
+    look = MG.read(dict(c, kind="column", series=bars), *R.head_of(ctx, c), theme=THEME.get())
+    bar_cols = [look.fill.get(i) or look.positive or pal[(i + (0 if style_of(c) == "classic" else 1)) % len(pal)]
+                for i in range(len(bars))]
     for i, s in enumerate(ch.plots[0].series):
-        s.format.fill.solid()
-        s.format.fill.fore_color.theme_color = bar_cols[i]
+        MG.fill(s.format.fill, bar_cols[i])
+        look.paint(s, i)
         dls = s.data_labels
         dls.show_value = True
         dls.number_format = _fmt(dec, usfx)
@@ -2095,8 +2130,10 @@ def combo(ctx, sl, n, c, x, y, w, h, name="Chart"):
         dls.position = XL_LABEL_POSITION.OUTSIDE_END if not stacked else XL_LABEL_POSITION.CENTER
         R._no_wrap(dls)
     lcol = TC.ACCENT_1 if style_of(c) == "focus" or TC.ACCENT_1 not in bar_cols else TC.ACCENT_4
-    for s in ch.plots[1].series:
+    for i, s in enumerate(ch.plots[1].series):
         s.format.line.color.theme_color = lcol
+        if MG.is_plan(lines[i].get("name")):
+            s.format.line.dash_style = MSO_LINE.DASH
         s.format.line.width = Pt(2)
         s.marker.format.fill.solid()
         s.marker.format.fill.fore_color.theme_color = lcol
@@ -2152,12 +2189,14 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
                                                  else 0.0 for i in rest) for j in range(k)]}
         series = [series[i] for i in keep] + [other]
         vals = [[_num(se["values"][j]) or 0.0 if j < len(se["values"]) else 0.0 for se in series] for j in range(k)]
+    look = MG.read(dict(c, series=series), *R.head_of(ctx, c), theme=THEME.get())
+    cols_ = [look.fill.get(i) or pal[i % len(pal)] for i in range(len(series))]
     # frame: axis labels on the left, totals above, category names and the legend below
     ax_w = 0.55
     top = _lh(lsize) + 0.1
     leg_rows, cur_ = 1, x + ax_w                            # the legend wraps onto more rows, never off the page
     for se in series:                                       # (p3 battery: three of six keys ran past the edge)
-        iw = 0.33 + _txt_w(R._txt(se.get("name")), small) + 0.1
+        iw = 0.33 + _txt_w("● " * bool(look.mark) + R._txt(se.get("name")), small) + 0.1
         if cur_ + iw > x + w and cur_ > x + ax_w:
             leg_rows, cur_ = leg_rows + 1, x + ax_w
         cur_ += iw + 0.25
@@ -2206,11 +2245,13 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
             if sh_ <= 0:
                 continue
             y1 = pt_ + ph * (1 - acc) - sh_ if not unit_axis else pt_ + ph * (1 - acc / hmax) - sh_
-            col = pal[i % len(pal)]
+            col = cols_[i]
             shp = R._fill(sl, cx_, y1, cw, sh_, col, f"ov_MekkoSeg{j + 1}_{i + 1}")
             shp.line.color.theme_color = TC.BACKGROUND_1
             shp.line.width = Pt(0.75)
             text = f"{seg * 100:.0f}%" if not unit_axis else fmt_num(v, dec, usfx)
+            if i in look.mark and _txt_w(f"{text} ●", small) + 0.08 <= cw:
+                text = f"{text} {look.mark[i]}"
             if _txt_w(text, small) + 0.08 <= cw and _lh(small) + 0.04 <= sh_:
                 R._shape_text(shp, [{"text": text, "size": small, "numbers": False, "color": ink(col),
                                      "align": PP_ALIGN.CENTER}], ctx, n, (cx_, y1, cw, sh_), MSO_ANCHOR.MIDDLE)
@@ -2274,11 +2315,11 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
     lx = pl
     ly = y + h - leg_h + 0.06
     for i, se in enumerate(series):
-        nm = R._txt(se.get("name"))
+        nm = look.name(i, R._txt(se.get("name")))
         tw = _txt_w(nm, small) + 0.1
         if lx + 0.33 + tw > x + w and lx > pl:
             lx, ly = pl, ly + 0.34
-        R._fill(sl, lx, ly + 0.04, 0.27, 0.2, pal[i % len(pal)], f"ov_MekkoKey{i + 1}")
+        R._fill(sl, lx, ly + 0.04, 0.27, 0.2, cols_[i], f"ov_MekkoKey{i + 1}")
         tb = R._box(sl, lx + 0.33, ly, tw, 0.28, f"ov_MekkoKeyName{i + 1}", MSO_ANCHOR.MIDDLE)
         tb.text_frame.word_wrap = False
         R._write(tb, [{"text": nm, "size": small, "numbers": False}])

@@ -197,6 +197,7 @@ def test_every_painted_frame_shows_the_place(page, part, slower):
         frames.append(base64.b64decode(e["data"]))
         cdp.send("Page.screencastFrameAck", {"sessionId": e["sessionId"]})
     cdp.on("Page.screencastFrame", frame)
+    page.evaluate("() => { arriveMs = 60000; }")          # past 4 s the chat's grey shape is shown on purpose: a busy test computer got there
     cdp.send("Emulation.setCPUThrottlingRate", {"rate": slower})
     cdp.send("Page.startScreencast", {"format": "png", "everyNthFrame": 1})
     try:

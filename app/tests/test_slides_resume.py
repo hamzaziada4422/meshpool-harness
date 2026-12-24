@@ -34,8 +34,8 @@ class _Client:
 
     def chat(self, *, model, messages, **kw):
         sys_, user = messages[0]["content"], messages[1]["content"]
-        kind = ("story" if "engagement manager" in sys_ else "fix" if "Fix this one consulting slide" in sys_
-                else "slide" if "ONE consulting slide" in sys_ else "other")
+        kind = ("story" if "engagement manager" in sys_ else "fix" if re.search("Fix this one (?:consulting )?slide", sys_)
+                else "slide" if re.search("ONE (?:consulting )?slide", sys_) else "other")
         x = json.loads(user.split("This slide: ", 1)[1].split("\n\nFacts", 1)[0]) if kind == "slide" else {}
         with self.lock:
             self.calls.append((kind, model, str(x.get("node", ""))))

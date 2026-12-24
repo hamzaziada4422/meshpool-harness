@@ -122,21 +122,22 @@ def test_check_deck_says_the_render_did_not_run_and_to_say_so(tmp_path, monkeypa
     p1 = [f for f in res["failures"] if f["rule"] == "P1"]
     assert p1 and p1[0]["unchecked"]["why"] == "soffice did not answer within 60 s"
     text = VP.report_text(res)
-    assert "[P1/not checked] Not checked: LibreOffice could not draw the slides" in text, text
+    assert "Could not be looked at:\n- Not checked: LibreOffice could not draw the slides" in text, text
     out, failed = FT.check_deck(str(deck))
     assert not failed
-    assert "Run check_deck once more" in out and "which check did not run and why" in out, out
-    assert "do not tell the user to ignore it" in out
+    assert "Run check_deck once more" in out and "say so in your answer in one plain sentence" in out, out
+    assert "Do not tell the user to ignore it" in out
     sm = CK.summary("r3")
     assert any("how the slides look when drawn" in x and "slide pictures could not be made" in x for x in sm["not_checked"]), sm
     assert any("soffice did not answer" in x for x in sm["details"]), sm      # the real cause stays in Details
     assert "some slides did not draw" not in sm["line"]             # the file is not blamed for LibreOffice
 
 
-def test_renderer_failures_are_named_to_the_user_not_left_to_the_agent():
+def test_a_failure_that_matters_to_the_user_is_theirs_to_know(tmp_path):
+    """What the layout caused is in the report too, and what the user needs before they use the file is said (item QR)."""
     from engines.forge import tools as FT
-    note = FT._scope_note({"failures": [{"status": "fail", "fix_scope": "renderer"}]})
-    assert "if they matter" not in note and "tell the user which of them remain" in note, note
+    out, _ = FT.check_deck(str(_deck(tmp_path / "deck.pptx")), render=False)
+    assert "a rebuild does not change these:\n- " in out and "they need before they use the file is said there" in out, out
 
 
 def test_a_workbook_that_could_not_be_recalculated_says_so(tmp_path, monkeypatch):
@@ -157,7 +158,7 @@ def test_a_workbook_that_could_not_be_recalculated_says_so(tmp_path, monkeypatch
     CK.begin("r4")
     out, failed = FT.check_workbook(str(p))
     assert not failed
-    assert "[X5/not checked] Not checked: LibreOffice could not recalculate the workbook" in out, out
+    assert "Could not be looked at:\n- Not checked: LibreOffice could not recalculate the workbook" in out, out
     assert "Run check_workbook once more" in out
     sm = CK.summary("r4")
     assert any(x.startswith("the formula results in budget.xlsx") for x in sm["not_checked"]), sm
@@ -186,7 +187,7 @@ def test_values_left_blank_at_the_end_of_the_turn_are_said_under_the_reply(tmp_p
     import openpyxl
     from meshpool_harness import office_runtime, xl_values
     monkeypatch.setattr(office_runtime, "unavailable_reason", lambda: "LibreOffice is not installed")
-    monkeypatch.setattr(xl_values, "fill", lambda f, timeout=25: 0)    # LibreOffice could not calculate them
+    monkeypatch.setattr(xl_values, "fill", lambda f, timeout=25, **kw: 0)    # LibreOffice could not calculate them
     wb = openpyxl.Workbook()
     wb.active.append(["Total", "=1+1"])
     wb.save(tmp_path / "t.xlsx")
@@ -327,7 +328,7 @@ def test_the_look_tells_the_builder_when_it_could_not_look_and_tries_once_more(t
     assert again and final == "I made deck.pptx. It is ready."
     note = a.messages[-1]["content"]
     assert "it could not draw deck.pptx: LibreOffice did not answer within 60 s" in note
-    assert "was not checked" in note and "not tell the user to ignore it" in note
+    assert "how it looks was not seen" in note and "not tell the user to ignore it" in note
     again, final = L.gate(a, g, "I made deck.pptx. How the slides look was not checked: LibreOffice did not answer.",
                           render_doc_fn=fails)
     assert not again and len(calls) == 2                            # tried once more
@@ -346,8 +347,8 @@ def test_the_second_try_that_works_is_the_look(tmp_path, monkeypatch):
     def render(path, out_dir, tag="r1"):
         return res.pop(0)
     assert L.gate(a, g, "I made deck.pptx.", render_doc_fn=render)[0]
-    again, _ = L.gate(a, g, "I made deck.pptx.", render_doc_fn=render)
-    assert again and "look at what you made" in a.messages[-1]["content"]     # the ordinary review round
+    again, final = L.gate(a, g, "I made deck.pptx.", render_doc_fn=render)
+    assert not again and "Checked: looked at deck.pptx; no problems found." in final   # nothing wrong: no extra round
     assert not g["look"]["first"].get("error")
 
 

@@ -218,21 +218,28 @@ def test_no_agent_ever_brings_an_approval_card_in_bypass(env):
            {"id": "once", "kind": "allow_once"}]
     assert S("bypass")._bypass_pick(acp) == "once"
     assert S("bypass")._bypass_pick([{"id": "rej", "kind": "reject_once"}, {"id": "ok", "kind": "allow_always"}]) == "ok"
-    assert S("bypass")._bypass_pick([{"id": "a"}, {"id": "b"}]) == "a"         # a choice: the first, as offered
+    assert S("bypass")._bypass_pick([{"id": "a"}, {"id": "b"}]) is None     # a choice is a question: the person answers it
     assert S("bypass")._bypass_pick(None) == "yes"
     for mode in ("ask", "edits", "auto", "skip"):
         assert S(mode)._bypass_pick(acp) is None
 
 
-def test_ask_user_never_waits_in_bypass(env):
-    a, _ = _agent(env, "bypass")
+def test_a_real_question_goes_to_the_person_in_bypass(env):
+    """Bypass answers permissions, never a choice: it picked "2025 (Recommended)" for the person (the owner,
+    24 December 2026: "it should not prompt on my behalf ever")."""
+    from meshpool_harness.agent import ask as ASKM
+    year = ASKM.normalize({"questions": [{"question": "Which year should the model start from?",
+                                          "options": [{"label": "2025 (Recommended)"}, {"label": "2024"}]}]})
+    for mode in ("bypass", "skip", "auto"):
+        a, _ = _agent(env, mode)
+        asked = []
+        a.ask = lambda qid, qs: (asked.append(qs), [{"selected": ["2024"]}])[1]
+        answers, source, _r, _t = a._ask(year)
+        assert source == "user" and asked and answers[0]["selected"] == ["2024"], mode
+    a, _ = _agent(env, "bypass")                                # nobody there: it goes on, and says so
     seen = []
     a.emit = seen.append
-    from meshpool_harness.agent import ask as ASKM
-    answers, source, result, typed = a._ask(ASKM.normalize({"questions": [{"question": "Which year should the model start from?",
-                                              "options": [{"label": "2025 (Recommended)"}, {"label": "2024"}]}]}))
-    assert source == "auto" and not typed
-    assert not any(e.get("timeout_s") for e in seen if e.get("type") == "question")
+    assert a._ask(year)[1] == "headless" and not any(e.get("timeout_s") for e in seen if e.get("type") == "question")
 
 
 def test_a_report_the_agent_downloaded_to_its_scratch_folder_is_readable_in_every_mode(env, monkeypatch):

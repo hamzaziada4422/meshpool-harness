@@ -118,10 +118,15 @@ def test_a_picture_outside_the_project_is_left_out(proj, tmp_path_factory):
 
 # ---------- D6: make_pdf failures in plain words, and one retry ------------------------------------------------------
 
-def test_unreadable_formatting_becomes_plain_text_not_a_failure(proj):
+def test_a_link_with_a_quote_in_it_is_a_link_not_a_failure(proj):
+    """Its paragraph used to lose its formatting ("plain text"), as the ' ended the address inside the markup."""
     msg, err = O.make_pdf("# T\n\nSee [the page](https://a.com/it's) now.\n", "f.pdf")
     assert not err, msg
-    assert (proj / "f.pdf").is_file() and "plain text" in msg and "paraparser" not in msg
+    assert "plain text" not in msg and "paraparser" not in msg
+    from pypdf import PdfReader
+    page = PdfReader(str(proj / "f.pdf")).pages[0]
+    assert "See the page now." in page.extract_text()
+    assert [a.get_object()["/A"]["/URI"] for a in page["/Annots"]] == ["https://a.com/it's"]
 
 
 def test_a_part_too_large_for_a_page_is_left_out_on_the_retry(proj):
@@ -148,18 +153,18 @@ def test_a_tall_picture_is_scaled_to_the_page(proj):
     assert not err and "left out" not in msg, msg
 
 
-# ---------- D7: the MD's gate sends a document back at most twice ----------------------------------------------------
+# ---------- D7: a document is sent back once ----------------------------------------------------
 
-def test_the_md_gate_stops_after_two_rounds(proj, monkeypatch):
+def test_the_document_check_stops_after_one_round(proj, monkeypatch):
     monkeypatch.setenv("MH_DOC_MD", "1")
     from engines.review import doc_md
-    monkeypatch.setattr(doc_md, "grade", lambda p, **kw: {"fails": [{"rule": "W5"}]})
-    monkeypatch.setattr(doc_md, "fix_text", lambda res: "- W5: give a source for 12%")
+    monkeypatch.setattr(doc_md, "grade", lambda p, **kw: {"fails": [{"rule": "W5", "message": "12% has no source.", "fix": "Give one."}]})
     monkeypatch.setattr(O._CALL, "asked", "write the memo", raising=False)
-    monkeypatch.setattr(O, "_MD_ROUNDS", {})
+    monkeypatch.setattr(O, "_MD_SENT", {})
     notes = [O.make_document("# Memo\n\nSales grew 12%.\n", "memo.docx")[0] for _ in range(3)]
-    assert "save again with make_document" in notes[0] and "save again with make_document" in notes[1]
-    assert "after 2 rounds" in notes[2] and "Do not save" in notes[2] and "save again with make_document" not in notes[2]
+    assert "save again with make_document" in notes[0]
+    for n in notes[1:]:
+        assert "Do not save the document again" in n and "save again with make_document" not in n
     assert len(list(proj.glob("*.docx"))) == 1                  # each round replaced its own file
 
 
@@ -201,38 +206,6 @@ def test_the_shared_and_kept_libreoffice_share_the_deadline(monkeypatch, tmp_pat
     monkeypatch.setattr(lo_session, "session", lambda exe: S())
     lo_session.convert("soffice", str(tmp_path / "a.docx"), "pdf", str(tmp_path), timeout=10)
     assert got and got[0] <= 9.55
-
-
-# ---------- the clarity call is kept, so a repeated call skips it ----------------------------------------------------
-
-def test_make_documents_proofreading_is_read_back_on_a_repeated_call(proj, monkeypatch):
-    monkeypatch.setenv("MH_CLARITY", "1")
-    calls = []
-
-    def review(md, client, main_model=None, task_id="", typos=True):
-        calls.append(md)
-        return md.replace("teh", "the"), {"model": "small", "changed": True, "edits": [{"fixes": [["teh", "the"]]}]}
-    import engines.forge.clarity as CL
-    monkeypatch.setattr(CL, "review_markdown", review)
-    monkeypatch.setattr("meshpool_harness.core.client.LiveClient", lambda *a, **k: object())
-    m1, _ = O.make_document("# Memo\n\nteh plan is ready.\n", "memo.docx")
-    m2, _ = O.make_document("# Memo\n\nteh plan is ready.\n", "memo2.docx")
-    assert len(calls) == 1 and "teh to the" in m1 and "teh to the" in m2
-    from docx import Document
-    assert "the plan is ready." in [p.text for p in Document(str(proj / "memo2.docx")).paragraphs]
-    O.make_document("# Memo\n\nAnother text.\n", "memo3.docx")
-    assert len(calls) == 2                                                   # another text is proofread
-
-
-def test_a_failed_proofreading_is_not_kept(proj, monkeypatch):
-    monkeypatch.setenv("MH_CLARITY", "1")
-    calls = []
-    import engines.forge.clarity as CL
-    monkeypatch.setattr(CL, "review_markdown", lambda md, c, **k: (calls.append(1), (md, {}))[1])
-    monkeypatch.setattr("meshpool_harness.core.client.LiveClient", lambda *a, **k: object())
-    O.make_document("# A\n\nSame.\n", "a.docx")
-    O.make_document("# A\n\nSame.\n", "b.docx")
-    assert len(calls) == 2
 
 
 # ---------- data analysis --------------------------------------------------------------------------------------------

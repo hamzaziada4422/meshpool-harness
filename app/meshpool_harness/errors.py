@@ -7,6 +7,8 @@ import re
 import urllib.error
 import zipfile
 
+from meshpool_harness.said import Said
+
 
 def _name(path) -> str:
     """A file's name for a message: the last part of its path, not the whole path."""
@@ -123,6 +125,8 @@ def plain(e: BaseException) -> str:
     said = os_error(e)
     if said:
         return said
+    if len(e.args) == 1 and isinstance(e.args[0], Said):      # keeps its key, for the page in another language
+        return e.args[0]
     return str(e).strip("'\"") or type(e).__name__
 
 

@@ -396,7 +396,7 @@ def _docx(path):
     d.save(path)
 
 
-def test_docx_made_in_a_chat_gets_a_render_check(proj, monkeypatch):
+def test_docx_made_in_a_chat_is_looked_at_without_another_round(proj, monkeypatch):
     calls = []
 
     def render_doc(path, out_dir, tag="r1"):
@@ -412,14 +412,13 @@ def test_docx_made_in_a_chat_gets_a_render_check(proj, monkeypatch):
         return call("bash" if "bash" in names else "shell",
                     {"command": f"python3 -c \"{script}\""} if "bash" in names else
                     {"command": ["bash", "-lc", f"python3 -c \"{script}\""]})
-    Model(monkeypatch, [make, "Saved spend.docx.", "It matches the request. Saved spend.docx."])
+    Model(monkeypatch, [make, "Saved spend.docx."])
     a, _ = agent(proj)
     journal(a, proj)                         # a command's file is the turn's when the checkpoint journal booked it
     final = a.send("write a word doc with the spend report")
     assert (proj / "spend.docx").exists()
     assert calls and calls[0].endswith("spend.docx")
-    rv = reviews(a)
-    assert len(rv) == 1 and "spend.docx" in text_of(rv[0]) and "Spend report" in text_of(rv[0])
+    assert not reviews(a)                    # nothing measured is wrong and nothing is at stake: the reply stands
     assert "Checked: looked at spend.docx" in final
 
 

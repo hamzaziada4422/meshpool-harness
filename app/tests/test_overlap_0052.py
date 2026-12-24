@@ -132,14 +132,13 @@ def test_nothing_in_settings_is_too_small_to_click(page):
     assert not small
 
 
-def test_the_search_tabs_are_not_squashed(page):
+def test_a_long_list_of_results_leaves_the_search_box_whole(page):
     page.set_viewport_size({"width": 1024, "height": 700})
     page.evaluate("() => { openSearch(); }")
-    page.wait_for_selector(".srch-tabs button")
-    page.wait_for_timeout(500)
-    got = _js(page, "$('.srch-tabs').nextElementSibling.innerHTML = '<p>A result</p>'.repeat(60); return {bar: box('.srch-tabs'), t: $$('.srch-tabs button').map(box)};")
+    page.wait_for_selector("#srchList .sres[data-i]")
+    got = _js(page, "$('#srchList').innerHTML = '<p>A result</p>'.repeat(60); return {top: box('.srch-top'), list: box('#srchList')};")
     page.keyboard.press("Escape")
-    assert all(t["h"] >= 24 and t["b"] <= got["bar"]["b"] + 1 for t in got["t"]), got
+    assert got["top"]["h"] >= 40 and got["list"]["b"] <= 700, got
 
 
 # ---------- rows and columns line up

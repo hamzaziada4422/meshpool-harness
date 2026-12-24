@@ -11,6 +11,7 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 from meshpool_harness import fsio
+from meshpool_harness.core import wincmd as WC
 
 _SUBCMD = frozenset("git npm npx pnpm yarn bun cargo go docker kubectl make uv pip pip3 poetry dotnet gradle mvn gh "
                     "brew terraform helm".split())
@@ -18,7 +19,10 @@ _SUBCMD = frozenset("git npm npx pnpm yarn bun cargo go docker kubectl make uv p
 # ("Allow timeout" then covers `timeout 5 bash -c "rm -rf ~"`; "Allow find" covers `find . -exec rm -rf {} ;`).
 _NO_GRANT = frozenset("bash sh zsh dash fish eval exec env xargs sudo su doas ssh perl ruby php "
                       "timeout nice nohup command time stdbuf watch find awk gawk mawk sed parallel "
-                      "busybox chroot unshare nsenter setsid script strace ltrace".split())
+                      "busybox chroot unshare nsenter setsid script strace ltrace "
+                      # Windows: a shell, a script host, or a program that starts another one
+                      "cmd powershell pwsh wsl start call forfiles wscript cscript mshta rundll32 runas winpty "
+                      "start-process saps invoke-expression iex invoke-command icm".split())
 _RUNNERS = {"npm", "yarn", "pnpm"}
 # Runners that start whatever program follows them: a grant names that program too ("uv run pytest", "npx eslint"),
 # else "Allow uv run" covered `uv run bash -c "rm -rf ~"`. docker and kubectl run or exec a command in a container.
@@ -55,6 +59,25 @@ TOOL_FAMILY = {
     "notebookedit": {"notebook_edit"},
 }
 
+# Tools that run whatever command they are given: "allow this tool" would then mean "allow everything", so a saved yes is
+# always one command ("bash:npm test"), never one of these names (0.0.52: "Always allow in Work docs" on a small edit
+# saved "exec_command", and a delete, an upload and a copy to the Desktop ran without a question from then on).
+_COMMAND_TOOLS = frozenset(_BASH_FAMILY | set(
+    "terminal write_stdin run_code run_command run_commands run_shell run_shell_command run_terminal_cmd "
+    "run_terminal_command execute_command execute_shell shell_command local_shell start_process interact_with_process "
+    "powershell cmd zsh sh exec execute_code code_execution run_python python".split()))
+
+
+def command_tool(name: str) -> bool:
+    """The tool (built in, or a connector's) runs any command or code it is given."""
+    return str(name or "").replace("-", "_").split("__")[-1].strip().lower() in _COMMAND_TOOLS
+
+
+def bare_command_rule(rule: str) -> bool:
+    """A saved rule that is only a command tool's name: it says nothing about which command, so it allows none."""
+    return not str(rule).startswith("bash:") and command_tool(rule)
+
+
 # A command that deletes recursively, rewrites git history, wipes a disk, pipes the web into a shell or uses sudo: it
 # always needs a person's yes (agent/core.py _destructive) and is never re-run unasked (core/tools.py _recheckable).
 # git's global options may stand before the subcommand (git --no-pager reset --hard, git -C . push --force).
@@ -78,6 +101,75 @@ def _temp_roots() -> list[Path]:
         if t and os.path.isdir(t):
             out.append(Path(os.path.realpath(t)))
     return out
+
+
+def _real(base, word: str) -> Path:
+    """A path word as the shell means it from `base`, links followed. Git Bash's /d/Data is D:\\Data: read as a folder
+    named "d" on the current drive it was "not there", and its delete ran unasked as one that loses nothing."""
+    return Path(os.path.realpath(os.path.join(str(base), _msys_path(word))))
+
+
+class _Folders:
+    """The folders a shell line may be in at each step (now). One while every cd is plain and its folder is there. After
+    pushd, popd, `cd -` or a closing bracket every folder the line has been in counts, the start included; after a cd
+    whose folder is not there, the one it stayed in too. A delete is looked up from each of them."""
+    MANY = 32
+
+    def __init__(self, start: Path):
+        self.now, self.seen, self._stay, self._made, self._or = [start], [start], [], set(), False
+        self._list, self._pipe, self._piped = [start], [start], False       # where this list, and this pipe, began
+
+    @property
+    def lost(self) -> bool:
+        return len(self.seen) > self.MANY
+
+    def _add(self, dirs) -> None:
+        self.seen += [d for d in dict.fromkeys(dirs) if d not in self.seen]
+
+    def separator(self, sep: str) -> None:
+        """What stands between two steps: ; && || | & a new line, brackets."""
+        if ")" in sep:
+            self.now = list(self.seen)
+        if set(sep) & set("<>"):
+            return                                                  # a redirect: the command goes on after its file
+        pipe, alone = sep.strip("()") in ("|", "|&"), re.search(r"(?<!&)&(?!&)", sep) is not None
+        if pipe or self._piped:                                     # each part of a pipe has a shell of its own, and so
+            self.now = list(dict.fromkeys(self.now + self._pipe))   # has a list in the background: the line itself stays
+        if alone and not pipe:
+            self.now = list(dict.fromkeys(self.now + self._list))
+        self._or = sep == "||"
+        if sep != "&&" and not self._or and set(sep) & set(";|&\n") and not set(sep) & set("<>"):
+            self.now, self._stay = list(dict.fromkeys(self.now + self._stay)), []
+        self._piped = pipe
+        if not pipe:
+            self._pipe = list(self.now)
+            if sep not in ("&&", "||"):
+                self._list = list(self.now)
+
+    def step(self, words: list, sep: str) -> bool:
+        """One command, and the separator after it. True when it changes the folder."""
+        if self._or:
+            self._stay = [] if words[0] in ("exit", "return") else self._stay        # cd x || exit 1
+            self.now, self._or = list(dict.fromkeys(self.now + self._stay)), False
+        if words[0] == "mkdir":
+            self._made.update(_real(h, a) for h in self.now for a in words[1:] if not a.startswith("-"))
+        if words[0] not in ("cd", "chdir", "pushd", "popd") or self.lost:
+            return False
+        if sep.startswith((">", "<")) and re.match(r"^\d$", words[-1]):
+            words = words[:-1]                                      # cd x 2>/dev/null
+        args = [a for a in words[1:] if a == "-" or not re.match(r"^-|^\+\d", a)]
+        dirs = [_real(h, os.path.expanduser(args[0] if args else "~")) for h in self.now] if args[:1] != ["-"] and \
+            (args or words[0] in ("cd", "chdir")) else []
+        self._add(dirs)
+        if words[0] in ("pushd", "popd") or not dirs or not args:
+            self.now = list(self.seen)
+        elif words[0] == "chdir":
+            self.now = list(dict.fromkeys(self.now + dirs))         # zsh knows it, bash does not and stays
+        else:
+            if not all(os.path.isdir(d) or d in self._made for d in dirs):
+                self._stay = list(self.now)
+            self.now = dirs
+        return True
 
 
 def _within(p: Path, base: Path, strict: bool) -> bool:
@@ -111,22 +203,26 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
         if t and set(t) <= set(";&|<>()\n"):
             if set(t) & set("<>()"):
                 return False                       # redirections, subshells: not judged here
-            segs.append(cur)
+            segs.append((cur, t))
             cur = []
         else:
             cur.append(t)
-    segs.append(cur)
+    segs.append((cur, ""))
     r = Path(os.path.realpath(str(root)))
     temps = _temp_roots()
-    cwd = Path(os.path.realpath(os.path.join(str(r), workdir))) if workdir else r
-    for w in segs:
+    at = _Folders(Path(os.path.realpath(os.path.join(str(r), workdir))) if workdir else r)
+    before = ""
+    for w, sep in segs:
+        at.separator(before)
+        before = sep
         if not w:
             continue
-        if w[0] == "cd":
-            if len(w) != 2 or any(ch in w[1] for ch in "*?[") or w[1] == "-":
-                return False
-            cwd = Path(os.path.realpath(os.path.join(str(cwd), w[1])))
+        if w[0] == "cd" and (len(w) != 2 or any(ch in w[1] for ch in "*?[") or w[1] == "-"):
+            return False
+        if at.step(w, sep):
             continue
+        if at.lost:
+            return False
         if not DESTRUCTIVE.search(shlex.join(w)):
             continue
         if os.path.basename(w[0]) != "rm":
@@ -152,14 +248,14 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
                 return False                       # a wildcard (rm -f *.py): what it matches is not known here
             if ".git" in Path(t).parts or name == ".git":
                 return False                       # the repository's own history (rm -f .git/HEAD)
-            p = Path(os.path.realpath(os.path.join(str(cwd), t)))
-            if p == r or p in r.parents:
-                return False                       # the project or a folder holding it
-            if rec and not (_within(p, r, strict=True) and name in _CACHE_DIRS):
-                return False                       # a recursive delete: only a cache folder in the project (/tmp is
-            if not _within(p, r, strict=True) and \
-                    not any(_within(p, tb, strict=True) for tb in temps):   # shared: other projects live there)
-                return False                       # neither the project nor a temp folder
+            for p in [_real(h, t) for h in at.now]:
+                if p == r or p in r.parents:
+                    return False                   # the project or a folder holding it
+                if rec and not (_within(p, r, strict=True) and name in _CACHE_DIRS):
+                    return False                   # a recursive delete: only a cache folder in the project (/tmp is
+                if not _within(p, r, strict=True) and \
+                        not any(_within(p, tb, strict=True) for tb in temps):   # shared: other projects live there)
+                    return False                   # neither the project nor a temp folder
     return True
 
 
@@ -283,6 +379,11 @@ def irreversible(cmd: str, root, cwd=None, undo: bool = False, made=None) -> boo
     """
     if not cmd:
         return False
+    return any(_irreversible(c, root, cwd, undo, made) for c in (cmd, *WC.forms(cmd)))
+
+
+def _irreversible(cmd: str, root, cwd, undo: bool, made) -> bool:
+    cmd = re.sub(r"(?:(?<=[\s;&|(])|^)" + _IN_BIN + r"rm(?:\.exe)?(?=\s)", "rm", cmd)
     plain_rm = bool(re.search(r"(?:^|[\s;&|(])rm\s", cmd))
     if not DESTRUCTIVE.search(cmd) and not plain_rm:
         return False
@@ -421,7 +522,7 @@ def grant_patterns(cmd: str) -> list[str]:
     if not w:
         return []
     prog, rest = _prog_name(w[0]), w[1:]
-    if prog in _NO_GRANT:
+    if prog.lower() in _NO_GRANT:
         return []
     pos = [a for a in rest if not a.startswith("-")]
     if pos and (prog, pos[0]) in _NESTED:
@@ -467,7 +568,7 @@ def granted(cmd: str, patterns) -> bool:
     w = _tokens(c)
     while w and re.match(r"^[A-Za-z_]\w*=", w[0]):
         w = w[1:]
-    if not w or _prog_name(w[0]) in _NO_GRANT:
+    if not w or _prog_name(w[0]).lower() in _NO_GRANT:
         return False                    # a wrapper runs whatever follows it: never covered by a grant
     if any(c == p or c.startswith(p + " ") for p in patterns):
         return True
@@ -525,6 +626,38 @@ _CD_FIRST_NT = re.compile(
 _MSYS_DRIVE = re.compile(r"^/(?:cygdrive/)?([A-Za-z])(?:/(.*))?$", re.S)
 
 
+def _program_folders() -> list[str]:
+    """Windows: where programs live, and nothing of the user's."""
+    import sys
+    e = os.environ
+    return [x for x in (e.get("SystemRoot"), e.get("ProgramFiles"), e.get("ProgramFiles(x86)"), e.get("ProgramW6432"),
+                        sys.prefix, sys.base_prefix) if x]
+
+
+def other_drive(word: str, path: str, known, there=os.path.isdir) -> bool:
+    """Windows: `word` (`path` once resolved) is on a drive or a network share, in none of the `known` folders. Commands have
+    no sandbox there, so `cp report.xlsx D:/Shared/` or a read of \\\\server\\hr leaves the folder: it asks, as the
+    home folder does. (On Linux and Mac the sandbox keeps writes in the folder.) Git Bash's own /usr/bin, a
+    switch (/s), a search pattern (\\.csv) and a drive this computer does not have are not places."""
+    import ntpath
+    w = _msys_path(word)
+    if re.match(r"^\\[\w. -]{2,}\\[\w. -]", w):      # \Data\x is on this drive, when there is such a folder; \bfoo\b is a pattern
+        drive, tail = ntpath.splitdrive(ntpath.normpath(path))
+        if not there(drive + "\\" + tail.strip("\\").split("\\")[0]):
+            return False
+    elif re.match(r"^[\\/](?![\\/])", w) or (re.match(r"^[\\/]{2}", w) and not re.match(r"^[\\/]{2}[\w.?$-]+[\\/]+[\w$]", w)):
+        return False
+    full = ntpath.normcase(ntpath.normpath(path))
+    drive = ntpath.splitdrive(full)[0]
+    if not drive or full == "\\\\.\\nul" or (re.match(r"^[a-z]:$", drive) and not there(drive + "\\")):
+        return False
+    for k in known:
+        base = ntpath.normcase(ntpath.normpath(str(k))).rstrip("\\")
+        if full == base or full.startswith(base + "\\"):
+            return False
+    return True
+
+
 def _msys_path(p: str) -> str:
     """Git Bash writes a drive path as /c/Users/me (or /cygdrive/c/...): the Windows path it means. Other paths, and
     every path off Windows, come back as they are."""
@@ -566,6 +699,8 @@ def safe_read(cmd: str, root, cwd=None) -> bool:
     from meshpool_harness.core import tools as T
     if cwd is not None and not _inside(str(cwd), root):
         return False
+    if "\\" in cmd and WC.outer_shell() == "ps" and not safe_read(cmd.replace("\\", "/"), root, cwd):
+        return False                      # PowerShell keeps the backslashes bash drops: `type ..\Other\x` leaves the folder
     peeled = _peel_cd(cmd, root, cwd)
     if peeled:
         return safe_read(peeled[0], root, peeled[1])
@@ -573,10 +708,20 @@ def safe_read(cmd: str, root, cwd=None) -> bool:
         return False
     if cwd is not None and not _inside(str(cwd), root):
         return False                      # `cat id_rsa` with workdir ~/.ssh reads outside the project
-    w = _tokens(cmd)
+    masked = _scan(cmd)[0]
+    if re.search(r"\{[^\s{}]*(?:,|\.\.)[^\s{}]*\}|(?:^|[\s/=])\.[^\s/]*[*?\[]|(?:^|[\s=])~[+-]", masked):
+        return False                      # what the shell expands is not what is checked: {/etc/passwd,a}, .*/x, ~-/x
+    # `cat </etc/passwd`: the file after < is a word of its own, whatever stands beside it
+    w = _tokens("".join(" < " if m == "<" else c for m, c in zip(masked.ljust(len(cmd)), cmd, strict=False)))
     if not w or re.match(r"^[A-Za-z_]\w*=", w[0]):
         return False
     prog, rest = os.path.basename(w[0]), w[1:]
+    if any(a.startswith("-files0-from") or T._long(a, "--files0-from") for a in rest) or prog == "file" and any(
+            T._long(a, "--files-from") or re.match(r"-[A-Za-z]*f", a) for a in rest) or \
+            prog == "date" and any(re.match(r"-[A-Za-z]*[sf]|[^-+]", a) or T._long(a, "--set", "--file") for a in rest) or \
+            prog == "hostname" and not all(re.fullmatch(r"-[sfdiIAy]|--(?:short|fqdn|long|domain|ip-address|all-ip-addresses)", a) for a in rest) or \
+            prog.endswith("sum") and any(re.match(r"-[a-z]*c|--check", a) for a in rest):
+        return False                      # the paths it opens are in a list it reads, not in the command
     if prog == "git" and not T.git_config_safe(root):
         return False                      # the repository's own config can run programs (fsmonitor, pager, hooks)
     pos = [a for a in rest if not a.startswith("-")]
@@ -589,10 +734,33 @@ def safe_read(cmd: str, root, cwd=None) -> bool:
     return all(_inside(v, root, cwd) for a in rest for v in _arg_paths(a))
 
 
+def safe_read_chain(cmd: str, root, cwd=None) -> bool:
+    """safe_read, and also a plain chain (; && || |, one line or several) where every part, judged alone by safe_read,
+    only reads inside the project ("ls; head a.csv", "cat a.csv | wc -l"). The parts share one folder: a `cd` counts
+    only first, as in safe_read. Anything else the shell could do between the parts asks: a redirection (but
+    2>/dev/null), a background job, a group, a substitution, a comment, a line continued with a backslash."""
+    if cwd is not None and not _inside(str(cwd), root):
+        return False
+    if safe_read(cmd, root, cwd):
+        return True
+    peeled = _peel_cd(cmd, root, cwd)
+    if peeled:
+        return safe_read_chain(peeled[0], root, peeled[1])
+    if not cmd or re.search(r"[$`\r\x00]|\\\n", cmd) or writes(cmd):
+        return False
+    masked = _OKREDIR.sub(lambda m: " " * len(m.group(0)), _scan(cmd)[0])
+    if re.search(r"[(){}#!]", masked) or "&" in masked.replace("&&", "  "):
+        return False
+    segs = _segments(cmd)
+    return len(segs) > 1 and all(safe_read(s, root, cwd) for s in segs)
+
+
+# A program written with its folder, or with the backslash that passes over an alias: /bin/rm and \rm are rm.
+_IN_BIN = r"(?:/(?:usr/(?:local/)?|opt/homebrew/)?s?bin/|\\)?"
 # Commands that reach the network or install software: they still ask, and run with the network when allowed.
 NETWORK = re.compile(
-    r"(?:^|[\s;&|(`])(?:curl|wget|ssh|scp|sftp|rsync|nc|ncat|netcat|telnet|ftp|http|https|aria2c|gh|brew|apt|apt-get|"
-    r"dnf|yum|snap|winget|choco|npx|bunx|pnpx|uvx|ollama)(?=$|[\s;&|)])"
+    r"(?:^|[\s;&|(`])" + _IN_BIN + r"(?:curl|wget|ssh|scp|sftp|rsync|nc|ncat|netcat|telnet|ftp|http|https|aria2c|gh|brew|apt|apt-get|"
+    r"dnf|yum|snap|winget|choco|npx|bunx|pnpx|uvx|ollama)(?:\.exe)?(?=$|[\s;&|)])"
     r"|\b(?:pip3?|python3?\s+-m\s+pip|uv\s+pip|conda|mamba|gem|cargo|go|composer|poetry|pipx)\s+(?:install|download|add|get|update|upgrade|publish)\b"
     r"|\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|ci|add|update|upgrade|publish|login|dlx|create|x|exec)\b"
     r"|\buv\s+(?:add|sync|lock|tool\s+install|run\s+--with)\b"
@@ -625,14 +793,160 @@ _HOME_REF = re.compile(
     r"|%(?:USERPROFILE|HOMEPATH|HOMEDRIVE|APPDATA|LOCALAPPDATA)%|\$env:|\bexpanduser\b|\bPath\.home\b|\bgetpwuid\b"
     r"|\bos\.environ\b|\bgetenv\b|\bhomedir\b"
     r"|(?:^|[;&|(\n]\s*)(?:cd|pushd|chdir)(?=\s*$|\s*[;&|)\n]|\s+-(?:\s|$|[;&|)]))", re.I)
+_UNCPATH = re.compile(r"(?<![\w\\/:])\\\\[\w.?$-]+\\[^\s'\"|;&<>]*")
 _WINPATH = re.compile(r"(?<![\w])[A-Za-z]:[\\/][^\s'\"|;&<>]*")
 # Deletes never run unasked (review, 0.0.18): Undo skips ignored, large and very many files, often the data files.
 # rm of named scratch (temp files, caches, a named file in the project: scratch_rm) still runs.
 DELETES = re.compile(
-    r"(?:^|[\s;&|(`])(?:rm|rmdir|unlink|shred|truncate|srm)(?=$|[\s;&|)])"
+    r"(?:^|[\s;&|(`])" + _IN_BIN + r"(?:rm|rmdir|unlink|shred|truncate|srm)(?:\.exe)?(?=$|[\s;&|)])"
     r"|\bfind\b[^;&|\n]*\s-(?:delete\b|exec(?:dir)?\s+(?:\S*/)?rm\b)"
     r"|\bshutil\.rmtree\b|\bos\.(?:remove|unlink|rmdir|removedirs)\b|\.unlink\s*\(|\.rmdir\s*\(|\bRemove-Item\b"
     r"|\bfs\.(?:rm|unlink|rmdir)\b|\.(?:rmSync|unlinkSync|rmdirSync)\s*\(|\bunlink\s*\(", re.I)
+
+
+DELETE_PROGS = frozenset("rm rmdir unlink shred srm del erase rd ri remove-item trash trash-put gtrash rimraf".split())
+# Programs that run the command that follows them: what they run is what counts.
+RUN_NEXT = frozenset("sudo doas env command builtin exec eval nohup nice ionice time timeout stdbuf setsid chronic caffeinate xargs "
+                      "busybox toybox".split())
+_SHELL_PROGS = frozenset("sh bash zsh dash ash ksh mksh fish".split())
+# a delete in code given on the command line, where Perl and Ruby need no brackets: perl -e 'unlink "a.csv"'
+_CODE_DELETES = re.compile(r"\b(?:unlink|rmtree|remove_tree|rmdir|rm_rf|rm_r|rm_f|os\.remove|(?:File|Dir|FileUtils)\.(?:rm\w*|delete|unlink|rmdir))\b")
+
+
+def _said(words: list) -> str:
+    return words[0] if len(words) == 1 else " ".join(f'"{x}"' if re.search(r"\s", x) else x for x in words)
+
+
+def inner_script(words: list) -> str | None:
+    """The command line that a shell started by these words runs (bash -c '...', cmd /c ..., powershell -Command ...);
+    None when they start no shell, or one whose command cannot be read here."""
+    if not words:
+        return None
+    prog, rest = _prog_name(words[0]).lower(), words[1:]
+    if prog in _SHELL_PROGS:
+        i = 0
+        while i < len(rest) and rest[i].startswith(("-", "+")):
+            if re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", rest[i]):
+                return next((x for x in rest[i + 1:] if not x.startswith("-")), None)
+            i += 2 if rest[i] in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file") else 1
+        return None
+    if prog == "eval":
+        return " ".join(rest) or None
+    if prog == "cmd":
+        at = next((i for i, a in enumerate(rest) if a.lower() in ("/c", "/k", "//c", "//k")), None)
+        return _said(rest[at + 1:]) if at is not None else None
+    if prog in ("powershell", "pwsh"):
+        at = next((i for i, a in enumerate(rest) if len(a) > 1 and "-command".startswith(a.lower())), None)
+        return _said(rest[at + 1:]) if at is not None else None
+    return None
+
+
+_DELETING_TOOL = re.compile(r"(?:^|_)(?:delete|remove|forget|trash|erase|wipe|purge|destroy|drop)(?:_|$)", re.I)
+
+
+def keep_backslashes(text: str) -> str:
+    """The text with the backslashes of unquoted Windows paths (C:\\Users\\me\\a.csv, \\\\server\\share) doubled, so that reading
+    it as the shell does leaves them in."""
+    masked, out, at = _scan(text)[0].ljust(len(text)), [], 0
+    for m in re.finditer(r"(?<!\S)(?:[A-Za-z]:|\\)\\[^\s;&|<>()\"']*", text):
+        if masked[m.start()] != " " or text[m.start()] == "\\":        # inside quotes they are kept anyway
+            out += [text[at:m.start()], m.group(0).replace("\\", "\\\\")]
+            at = m.end()
+    return "".join(out) + text[at:]
+
+
+def words_of(seg: str) -> list | None:
+    """The words of one command as _tokens reads them, with Windows paths whole."""
+    return _tokens(keep_backslashes(seg))
+
+
+def unwrap(script: str) -> str:
+    """The command with each shell it starts (bash -c '...', cmd /c ..., powershell -c "...") replaced by what that shell
+    runs: that is what the question is about. Several steps whose output goes to one file, and a shell that is fed text, stay as they are."""
+    s, out, at = str(script or ""), [], 0
+    if "<<" in s or not re.search(r"sh\b|\beval\b|\bcmd\b|powershell", s, re.I):
+        return s
+    for m in [*re.finditer(r"&&|\|\||[;|\n]", _scan(s)[0]), None]:
+        seg = s[at:m.start() if m else len(s)]
+        w = words_of(seg) or []
+        while len(w) > 1 and (re.match(r"[A-Za-z_]\w*\+?=", w[0]) or w[0] in ("sudo", "env", "time", "nohup", "command", "exec")):
+            w = w[1:]
+        inner = inner_script(w)
+        if inner and writes(seg):                          # one step whose output goes to a file keeps that part
+            to = re.search(r"\s(?:\d|&)?>", _scan(seg)[0])
+            inner = f"{unwrap(inner)} {seg[to.start():]}" if to and len(_segments(inner)) == 1 else None
+            out += [f" {inner} " if inner else seg, m.group(0) if m else ""]
+            at = m.end() if m else at
+            continue
+        out += [f" {unwrap(inner)} " if inner else seg, m.group(0) if m else ""]
+        at = m.end() if m else at
+    return "".join(out)
+
+
+def _shell_text(cmd: str) -> str:
+    """The command without the text it hands to a program (a heredoc's lines), unless that program is a shell: `del x`
+    in Python is no delete of a file."""
+    out, at = "", 0
+    for m in re.finditer(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n", cmd):
+        if m.start() < at or re.search(r"\b(?:ba|z|da|k)?sh\b[^\n;&|]*$", cmd[:m.start()]):
+            continue
+        end = re.search(r"^[ \t]*" + re.escape(m.group(2)) + r"[ \t]*$", cmd[m.end():], re.M)
+        out, at = out + cmd[at:m.end()], m.end() + end.end() if end else len(cmd)
+    return out + cmd[at:]
+
+
+# A line that only names a program or asks its version, whole: nothing in it runs but the looking up.
+_ONLY_ASKS = re.compile(r"\s*(?:(?:ba|z|da|k)?sh\s+-c\s+(?P<q>['\"]))?\s*(?:(?:which|type|whereis|command\s+-v)\s+[\w.-]+|[\w./-]+\s+--version)\s*(?(q)(?P=q))\s*")
+
+
+def read_as(cmd: str) -> tuple:
+    """What a line that is one call of a Windows shell runs, once wincmd.py has read all of it; () for any other line."""
+    segs = _segments(cmd or "")
+    w = words_of(segs[0]) or [] if len(segs) == 1 and "$(" not in cmd and "`" not in cmd else []
+    if not w or _prog_name(w[0]).lower() not in ("powershell", "pwsh", "cmd"):
+        return ()
+    got = WC.forms(cmd)
+    return () if WC.UNREAD in got or cmd in got else got
+
+
+def deletes(cmd: str) -> bool:
+    """Some step of the command deletes, however it is written (/bin/rm, rm.exe, cmd /c del, bash -c 'rm x'): its yes is
+    for this once, never for a folder or a chat."""
+    if _ONLY_ASKS.fullmatch((cmd or "").strip()):
+        return False
+    if DELETES.search(cmd or ""):
+        return True
+    ran = read_as(cmd or "")
+    if ran:                                       # read to the end, -EncodedCommand too: what it runs is what counts
+        return any(deletes(c) for c in ran)
+    for seg in _segments(_shell_text(cmd or "")):
+        named = re.match(r"\s*[\"']?(?:`([^`]*)`|\$\(.*\))", seg, re.S)      # `which rm` a.csv, $(which rm) a.csv: the program is what it prints
+        if named and set(re.split(r"[^\w-]+", named.group(0).lower())) & DELETE_PROGS:
+            return True
+        w = words_of(seg) or seg.split()
+        while w and re.match(r"[A-Za-z_]\w*=|(?:do|then|else|if|while|until|!|\(|\{)$", w[0]):
+            w = w[1:]
+        if not w:
+            continue
+        progs = [_prog_name(x.lstrip("({")).lower() for x in w]
+        if "&" in w and deletes(" ".join(w[w.index("&") + 1:])):       # `dir & del a.csv`: & separates in cmd
+            return True
+        if progs[0] in DELETE_PROGS or progs[:2] == ["gio", "trash"] or progs[0] in RUN_NEXT and set(progs) & DELETE_PROGS:
+            return True
+        for i, p in enumerate(progs):
+            inner = inner_script(w[i:])
+            if inner and inner != cmd and deletes(inner):
+                return True
+            if p in ("powershell", "pwsh") and any(re.match(r"-e(?:nc?\w*|c)?$", a, re.I) for a in w[i + 1:]):
+                return True                       # -EncodedCommand: nobody can read what it does
+        if re.match(r"(?:python[\d.]*|perl|ruby|node|php)$", progs[0]) and _CODE_DELETES.search(" ".join(w[1:])):
+            return True
+    return False
+
+
+def deleting_tool(name: str) -> bool:
+    """A tool whose name says that it deletes (delete_scheduled_task, memory_forget)."""
+    return bool(_DELETING_TOOL.search(str(name or "").replace("-", "_").split("__")[-1]))
 
 
 def _deletes_unasked_ok(cmd: str, root, cwd=None, made=None) -> bool:
@@ -641,8 +955,10 @@ def _deletes_unasked_ok(cmd: str, root, cwd=None, made=None) -> bool:
     paths) or that are not there. Omar, 0.0.19: `rm sample.csv` ran without a question while Settings said "asks
     before deleting"."""
     hits = [m.group(0).strip(" ;&|(`\n").lower() for m in DELETES.finditer(cmd)]
+    if re.search(r"\bxargs\s[^;&|\n]*?-I\s*(\S+)\s+\1(?:\s|$)", cmd):
+        return False                          # the program xargs runs is what the step before it printed
     if not hits:
-        return True
+        return not deletes(cmd) or bool(read_as(cmd))      # read: sandbox_auto_ok judges each thing it runs. Else bash -c 'rm a.csv', cmd /c del a.csv: a delete this cannot follow
     if scratch_delete_ok(cmd, root, cwd, made):
         return True                           # only scratch: temp, this chat's own files and folders, caches
     if any(h != "rm" for h in hits) or re.search(r"(?<![\w-])rm\s+[^;&|\n]*[*?\[]", cmd):
@@ -674,14 +990,14 @@ def _git_shelves_unasked_ok(cmd: str, root, cwd=None, touched=None) -> bool:
         if w and w[0] in ("cd", "pushd"):               # release review: `cd sub && git restore u.txt` counts from sub
             if len(w) != 2 or w[1] == "-" or any(ch in w[1] for ch in "*?[$`~"):
                 return False
-            here = Path(os.path.realpath(os.path.join(str(here), w[1])))
+            here = _real(here, w[1])
             continue
         if len(w) < 2 or os.path.basename(w[0]) != "git":
             continue
         i, at = 1, here
         while i < len(w) and w[i].startswith("-"):                 # git -C dir, --no-pager
             if w[i] == "-C" and i + 1 < len(w):
-                at = Path(os.path.realpath(os.path.join(str(at), w[i + 1])))
+                at = _real(at, w[i + 1])
             i += 2 if w[i] in ("-C", "-c") else 1
         verb, rest = (w[i], w[i + 1:]) if i < len(w) else ("", [])
         if verb == "stash":
@@ -726,22 +1042,25 @@ def _rm_targets(cmd: str, root: Path, cwd=None) -> list | None:
         toks = list(lex)
     except ValueError:
         return []
-    here = Path(os.path.realpath(str(cwd))) if cwd is not None else root
+    at = _Folders(Path(os.path.realpath(str(cwd))) if cwd is not None else root)
     out, seg = [], []
     for t in toks + [";"]:
         if t and set(t) <= set(";&|<>()\n"):
-            if seg and (seg[0] == "cd" or os.path.basename(seg[0]) == "rm" or "rm" in seg) \
+            if seg and (seg[0] in ("cd", "pushd") or os.path.basename(seg[0]) == "rm" or "rm" in seg) \
                     and any(re.search(r"[$`~]", a) for a in seg[1:]):
                 return None
-            if seg and seg[0] == "cd" and len(seg) == 2:
-                here = Path(os.path.realpath(os.path.join(str(here), seg[1])))
+            if seg and at.step(seg, t):
+                pass
             elif seg and os.path.basename(seg[0]) == "rm":
+                if at.lost:
+                    return None
                 opts = True
                 for a in seg[1:]:
                     if opts and a == "--":
                         opts = False
                     elif not (opts and a.startswith("-") and a != "-"):
-                        out.append(Path(os.path.realpath(os.path.join(str(here), a))))
+                        out += [_real(h, a) for h in at.now]
+            at.separator(t)
             seg = []
         else:
             seg.append(t)
@@ -854,6 +1173,7 @@ def scratch_delete_ok(cmd: str, root, cwd=None, made=None) -> bool:
         return False
     r = Path(os.path.realpath(str(root)))
     here = Path(os.path.realpath(str(cwd))) if cwd is not None else r
+    at = _Folders(here)
     mine = {os.path.realpath(str(m)) for m in (made or ())}
     targets: list = []
     hits = [m.group(0).strip(" ;&|(`\n").lower() for m in DELETES.finditer(cmd)]
@@ -872,25 +1192,28 @@ def scratch_delete_ok(cmd: str, root, cwd=None, made=None) -> bool:
             if tk and set(tk) <= set(";&|<>()\n"):
                 if seg:
                     prog = os.path.basename(seg[0])
-                    if prog == "cd" and len(seg) == 2:
-                        here = Path(os.path.realpath(os.path.join(str(here), seg[1])))
+                    if at.step(seg, tk):
+                        pass
+                    elif at.lost:
+                        return False
                     elif prog in ("rm", "rmdir", "unlink"):
                         for a in seg[1:]:
                             if not a.startswith("-"):
-                                targets.append(Path(os.path.realpath(os.path.join(str(here), a))))
+                                targets += [_real(h, a) for h in at.now]
                     elif prog == "find" and ("-delete" in seg or ("-exec" in seg and "rm" in seg)):
                         roots = [a for a in seg[1:] if not a.startswith("-") and not a.startswith("(")][:1]
                         if not roots:
                             return False
-                        targets.append(Path(os.path.realpath(os.path.join(str(here), roots[0]))))
+                        targets += [_real(h, roots[0]) for h in at.now]
                     elif prog in ("shred", "truncate", "srm"):
                         return False
+                at.separator(tk)
                 seg = []
             else:
                 seg.append(tk)
     for rx in (_PY_DELETE, _PATHLIB_DELETE):        # deletes inside a script (python -c, a heredoc)
         for m in rx.finditer(cmd):
-            targets.append(Path(os.path.realpath(os.path.join(str(here), m.group(2)))))
+            targets += [_real(h, m.group(2)) for h in at.now]
     script_deletes = len(re.findall(r"\bshutil\.rmtree\b|\bos\.(?:remove|unlink|rmdir|removedirs)\b|\.unlink\s*\(|"
                                     r"\.rmdir\s*\(|\bfs\.(?:rm|unlink|rmdir)|\.(?:rmSync|unlinkSync|rmdirSync)\s*\(", cmd))
     literal_script = len(_PY_DELETE.findall(cmd)) + len(_PATHLIB_DELETE.findall(cmd))
@@ -912,10 +1235,25 @@ def sandbox_auto_ok(cmd: str, root, cwd=None, made=None, touched=None) -> bool:
     chat made, which it may delete) and git's risky verbs (GIT_ASK). Compound commands are fine: the sandbox confines
     them all."""
     cmd = commit_message_inert(cmd)                    # a commit message is text, whatever paths or words it holds
+    return all(_sandbox_auto_ok(c, root, cwd, made, touched) for c in (cmd, *WC.forms(cmd))) and \
+        not any(destructive(c) for c in WC.forms(cmd))
+
+
+def destructive(cmd: str) -> bool:
+    """DESTRUCTIVE, read through the Windows shells and program names the command goes through (wincmd.py)."""
+    return any(DESTRUCTIVE.search(c) for c in (str(cmd or ""), *WC.forms(cmd)))
+
+
+def _sandbox_auto_ok(cmd: str, root, cwd, made, touched) -> bool:
+    if _ONLY_ASKS.fullmatch((cmd or "").strip()):
+        return True
     if not cmd or not cmd.strip() or NETWORK.search(cmd) or _HOME_REF.search(cmd) or GIT_ASK.search(cmd) or \
             url_argument(cmd):
         return False
     if cwd is not None and not _inside(str(cwd), root):
+        return False
+    said = unwrap(cmd)                                 # bash -c 'scp a.csv me@host:': what the inner shell runs counts too
+    if said != cmd and not sandbox_auto_ok(said, root, cwd, made, touched):
         return False
     if re.search(_GIT + r"commit\b[^;&|\n]*--amend\b", cmd) and amend_pushed(root):
         return False
@@ -928,7 +1266,7 @@ def sandbox_auto_ok(cmd: str, root, cwd=None, made=None, touched=None) -> bool:
     toks = _tokens(cmd.replace("&&", " ").replace("||", " ").replace("|", " ").replace(";", " ")) or []
     # a lone "/" found in the text is division in code (a / b), not the root folder; as a word (find /) it counts
     cands = [v for a in toks for v in _arg_paths(a)] + [v for v in _PATHLIKE.findall(cmd) if v != "/"]
-    cands += _WINPATH.findall(cmd)                    # C:\Users\me\.ssh (no sandbox there: Windows)
+    cands += _WINPATH.findall(cmd) + _UNCPATH.findall(cmd)      # C:\Users\me\.ssh (no sandbox there: Windows)
     home, _temps = _home(), _temp_roots()
     for v in cands:
         v = v.strip("'\"")
@@ -937,13 +1275,14 @@ def sandbox_auto_ok(cmd: str, root, cwd=None, made=None, touched=None) -> bool:
         if _inside(v, root, cwd):
             continue
         try:
-            rp = Path(os.path.realpath(os.path.expanduser(v) if os.path.isabs(os.path.expanduser(v))
-                                       else os.path.join(str(cwd or root), v)))
+            rp = _real(cwd or root, os.path.expanduser(v))
         except (OSError, ValueError):
             return False
         # the user's own files outside the project, or a folder above them (find /, ls /home). Checked before the
         # temp folders: a home folder can sit under one.
         if home is not None and (rp == home or home in rp.parents or rp in home.parents):
+            return False
+        if os.name == "nt" and other_drive(v, str(rp), _program_folders() + [str(t) for t in _temps]):
             return False
     return True
 
@@ -969,7 +1308,7 @@ def amend_pushed(root) -> bool:
     import subprocess
     try:
         r = subprocess.run(_look_git("-C", str(root), "branch", "-r", "--contains", "HEAD"), capture_output=True,
-                           text=True, timeout=10)
+                           text=True, encoding="utf-8", errors="replace", timeout=10)
     except (OSError, subprocess.SubprocessError):
         return True
     return r.returncode != 0 or bool(r.stdout.strip())
@@ -977,12 +1316,17 @@ def amend_pushed(root) -> bool:
 
 def _segments(cmd: str) -> list[str]:
     """The commands of a chain (&& || ; | and newlines), split where the shell splits, never inside quotes."""
+    return [s for s, _ in _steps(cmd)]
+
+
+def _steps(cmd: str) -> list[tuple]:
+    """[(command, the separator after it)] of a chain."""
     masked, out, at = _scan(cmd)[0], [], 0
     for m in re.finditer(r"&&|\|\||[;|\n]", masked):
-        out.append(cmd[at:m.start()])
+        out.append((cmd[at:m.start()].strip(), m.group(0)))
         at = m.end()
-    out.append(cmd[at:])
-    return [s.strip() for s in out if s.strip()]
+    out.append((cmd[at:].strip(), ""))
+    return [x for x in out if x[0]]
 
 
 _COMMIT_VALUE = {"-m", "--message", "-F", "--file", "-C", "-c", "--reuse-message", "--reedit-message", "--author",
@@ -1235,14 +1579,20 @@ def open_office_write(cmd: str, root, cwd=None) -> str:
     return ""
 
 
-def approve_with_scope(approve, kind, title, detail, scope: str):
-    """Call an approver, passing `scope` only when its signature accepts it."""
+def approve_with_scope(approve, kind, title, detail, scope: str, save: bool = True):
+    """Call an approver, passing `scope` (what a yes for the chat covers) and `save` (False: there is nothing to save for
+    the folder, so that choice is not offered) only when its signature accepts them."""
     try:
         ps = inspect.signature(approve).parameters
-        ok = "scope" in ps or any(p.kind is p.VAR_KEYWORD for p in ps.values())
+        anything = any(p.kind is p.VAR_KEYWORD for p in ps.values())
     except (TypeError, ValueError):
-        ok = False
-    return approve(kind, title, detail, scope=scope) if ok and scope else approve(kind, title, detail)
+        ps, anything = {}, False
+    more = {}
+    if scope and (anything or "scope" in ps):
+        more["scope"] = scope
+    if not save and (anything or "save" in ps):
+        more["save"] = False
+    return approve(kind, title, detail, **more)
 
 
 # --- the saved rule file (G-05) -------------------------------------------------------------------------------
@@ -1255,14 +1605,16 @@ def project_path(root) -> Path:
     return Path(root) / ".meshpool" / "permissions.json"
 
 
-def check_rule(rule) -> str:
-    """"" when the rule is acceptable, else why not."""
+def check_rule(rule, kind: str = "") -> str:
+    """"" when the rule is acceptable (for the list `kind`: allow, ask or deny), else why not."""
     if not isinstance(rule, str) or not rule.strip():
         return "The rule is empty."
     if len(rule) > 300 or "\n" in rule or "\r" in rule:
         return "A rule is one line of at most 300 characters."
     if rule.strip().startswith("bash:") and not rule.strip()[5:].strip():
         return "A bash rule needs a command pattern, for example bash:npm test*."
+    if kind == "allow" and bare_command_rule(rule.strip()):
+        return "A rule that allows every command is not used. Name the command, for example bash:npm test*."
     return ""
 
 
@@ -1276,8 +1628,8 @@ def _edit(path, kind: str, rule: str, add: bool) -> dict:
     if kind not in ("allow", "ask", "deny"):
         raise ValueError("kind is allow, ask or deny")
     rule = rule.strip()
-    if add and check_rule(rule):
-        raise ValueError(check_rule(rule))
+    if add and check_rule(rule, kind):
+        raise ValueError(check_rule(rule, kind))
 
     def fn(d):
         d = d if isinstance(d, dict) else {}

@@ -87,6 +87,7 @@ def agent_name(hid: str) -> str:
 # ---------- reading what Meshpool keeps ---------------------------------------------------------------------------------
 def _chats(cutoff: float) -> list[dict]:
     """Saved chats updated since `cutoff`, incognito ones left out."""
+    from meshpool_harness.ui import message_files as MF
     A = _A()
     out = []
     try:
@@ -113,7 +114,7 @@ def _chats(cutoff: float) -> list[dict]:
             if m.get("role") == "user" and isinstance(c, str):
                 t = c.split("\n\n​")[0].strip()
                 if t:
-                    users.append(t)
+                    users.append(MF.words(t) or t)     # not the note naming the files that came with it
             for tc in m.get("tool_calls") or []:
                 n = (tc.get("function") or {}).get("name")
                 if n:
@@ -133,7 +134,7 @@ def _chats(cutoff: float) -> list[dict]:
 def _outcomes(cutoff: float, allowed: set, until: float) -> list[dict]:
     try:
         from meshpool_harness.hrouter import outcomes as OUT
-        lines = OUT.path().read_text(encoding="utf-8").splitlines()
+        lines = OUT.path().read_text(encoding="utf-8", errors="replace").splitlines()
     except (OSError, ImportError):
         return []
     rows = []
@@ -420,7 +421,7 @@ def recap_png(months: int = 3, now: float | None = None, inputs: dict | None = N
     W, H = 1080, 1350
     img = Image.new("RGB", (W, H), "#101826")
     d = ImageDraw.Draw(img)
-    d.rectangle([0, 0, W, 10], fill="#1F6FD0")
+    d.rectangle([0, 0, W, 10], fill="#1A62C6")
     d.text((72, 80), "meshpool", font=_font(40, True), fill="#FFFFFF")
     span = "month" if r["months"] == 1 else f"{r['months']} months"
     d.text((72, 140), f"My work, last {span}", font=_font(30), fill="#9FB3CC")
@@ -442,7 +443,7 @@ def recap_png(months: int = 3, now: float | None = None, inputs: dict | None = N
     for k in kinds:
         d.text((72, y), k["label"], font=_font(28), fill="#FFFFFF")
         w = int(520 * k["count"] / top)
-        d.rounded_rectangle([420, y + 4, 420 + max(w, 12), y + 36], radius=10, fill="#1F6FD0")
+        d.rounded_rectangle([420, y + 4, 420 + max(w, 12), y + 36], radius=10, fill="#1A62C6")
         d.text((420 + max(w, 12) + 16, y), str(k["count"]), font=_font(26), fill="#9FB3CC")
         y += 62
     y += 40

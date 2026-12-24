@@ -308,6 +308,35 @@ def test_p38_reads_subtotals_less_rows_shares_and_leaves_rates_and_averages_alon
     assert TC.totals(rounded) == []                        # within the rounding shown
 
 
+def test_p38_leaves_a_figure_of_the_whole_alone_beside_a_column_that_adds_up():
+    """The company has 7 layers, not 26: its managers add up, its layers are a maximum (brief item D2)."""
+    rows = [["Claims", "7", "214"], ["Distribution", "7", "176"], ["Underwriting", "6", "128"], ["Corporate", "6", "94"]]
+    s = {"archetype": "table_focus", "title": "t", "table": {"columns": ["Unit", "Layers", "Managers"], "total_row": True}}
+    found = lambda last: [m for _w, g, _p in TC.slide_grids(dict(s, table=dict(s["table"], rows=rows + [last])))  # noqa: E731
+                          for m in TC.totals(g)]
+    assert found(["Total", "7", "612"]) == []
+    assert len(found(["Total", "7", "640"])) == 1          # the managers are wrong, the layers are right as they are
+    assert len(found(["Total", "31", "612"])) == 1         # more than any row, and not the sum
+
+
+@pytest.mark.parametrize("columns,rows,wrong", [
+    (["Cost line", "Budget ($m)", "Actual ($m)", "Variance ($m)"],
+     [["Raw materials", "466", "486", "+20"], ["Packaging", "92", "87", "-5"], ["Labour", "174", "171", "-3"],
+      ["Total", "732", "744", "+15"]], "Variance"),
+    (["Region", "Revenue ($m)", "Staff"],
+     [["West", "120", "300"], ["East", "40", "120"], ["North", "35", "80"], ["Total", "95", "500"]], "Revenue"),
+    (["Region", "Revenue", "Staff"],
+     [["West", "$120m", "300"], ["East", "$40m", "120"], ["North", "$35m", "80"], ["Total", "$95m", "500"]], "Revenue"),
+    (["Site", "Level 1", "Level 2"],                       # staff at each level: a count, which adds
+     [["Leeds", "40", "12"], ["York", "31", "9"], ["Hull", "22", "7"], ["Total", "39", "28"]], "Level 1"),
+])
+def test_p38_catches_a_wrong_total_that_is_no_larger_than_its_rows(columns, rows, wrong):
+    """Another column of the row adding up says nothing about this one (brief item D2)."""
+    s = {"archetype": "table_focus", "title": "t", "table": {"columns": columns, "total_row": True, "rows": rows}}
+    found = [m for _w, g, _p in TC.slide_grids(s) for m in TC.totals(g)]
+    assert len(found) == 1 and f"under '{wrong}" in found[0][1]
+
+
 def test_p38_adds_the_rows_carried_from_the_slide_before_when_a_long_table_continues(tmp_path):
     rows = [[f"Store {i + 1:02d}", f"{10 + i}.0", f"{5 + i % 3}.0%"] for i in range(20)] + \
         [["Total", "390.0", "5.9%"]]

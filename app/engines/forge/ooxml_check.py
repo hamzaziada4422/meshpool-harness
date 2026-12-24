@@ -73,6 +73,10 @@ def _patched(folder: str) -> str:
         t = f.read_text(encoding="utf-8")
         t = re.sub(r'<xsd:import\s+namespace="http://www.w3.org/XML/1998/namespace"\s*/>',
                    '<xsd:import namespace="http://www.w3.org/XML/1998/namespace" schemaLocation="xml.xsd"/>', t)
+        # one published copy of wml.xsd points at ../mce/mc.xsd, which does not come with it: every Word check then
+        # stopped with "could not run". _resolve_mc takes mc:Ignorable out before the check, so nothing is lost
+        t = re.sub(r'<xsd:import\s+namespace="http://schemas.openxmlformats.org/markup-compatibility/2006"[^>]*/>|'
+                   r'<xsd:attribute\s+ref="mc:Ignorable"[^>]*/>', "", t)
         (out / f.name).write_text(t, encoding="utf-8")
     return str(out)
 
@@ -164,6 +168,9 @@ def _tables(root, part, problems):
                                  "detail": f"row {i + 1} has {n} cells, grid has {cols} columns"})
 
 
+_CHART = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+
+
 def check(path, schemas: str | None = None, _name: str | None = None) -> dict:
     try:
         if isinstance(path, (str, bytes, os.PathLike)):
@@ -235,6 +242,12 @@ def check(path, schemas: str | None = None, _name: str | None = None) -> dict:
             continue
         schema = _schema(str(folder), xsd)
         doc = _resolve_mc(root)
+        # an axis number written as a signed 32-bit integer (every chart python-pptx draws, and older Office itself): Office
+        # opens it as it is, so it is no reason to say "Office would offer to repair this file"
+        for el in doc.iter(f"{_CHART}axId", f"{_CHART}crossAx"):
+            v = el.get("val") or ""
+            if re.fullmatch(r"-\d{1,10}", v) and int(v) >= -2 ** 31:
+                el.set("val", str(int(v) + 2 ** 32))
         if not schema.validate(doc):
             for e in list(schema.error_log)[:8]:
                 problems.append({"part": n, "check": "schema", "detail": f"line {e.line}: {e.message[:220]}"})

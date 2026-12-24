@@ -19,16 +19,18 @@ the chart area of the layout"). Each finding has `check` (1 to 13, the numbers b
 10 titles       a takeaway sentence: within the line limit, no full stop at the end, not in capitals
 11 tracker      the breadcrumb is filled on content slides and starts with the section divider's title
 12 render       (optional) the logo and tag look the same on every slide when drawn
-13 package      the file is valid Office XML
+13 package      the file is valid Office XML (a fault the template itself came with is not counted against the deck)
 """
 from __future__ import annotations
 
 import hashlib
 import re
+from pathlib import Path
 
 from lxml import etree
 
 from . import master_catalog as MC
+from . import meaning as MG
 from .common import font_file, is_rtl, open_pptx, wrap_lines
 
 A, P = MC.A, MC.P
@@ -106,6 +108,21 @@ def _master_sig(m) -> str:
 
 def _theme_blob(master) -> bytes:
     return next(r.target_part for r in master.part.rels.values() if r.reltype.endswith("/theme")).blob
+
+
+def _fault(pr: dict) -> tuple:
+    """A package fault without its line number, which changes when the part is saved again."""
+    return pr.get("part"), pr.get("check"), re.sub(r"^line \d+: ", "", str(pr.get("detail", "")))
+
+
+def _template_faults(ooxml, template: str | None) -> set:
+    """The faults the client's own masters, layouts and themes came with. The deck keeps those parts as they are, so they
+    are not the deck's faults and nothing in the deck can put them right. A slide of the template never excuses a slide."""
+    if not template:
+        return set()
+    keep = ("ppt/slideMasters/", "ppt/slideLayouts/", "ppt/theme/")
+    return {_fault(p) for p in ooxml(template, _name=Path(template).name).get("problems", [])
+            if str(p.get("part", "")).startswith(keep)}
 
 
 # ----------------------------------------------------------------------------------------------- the checks
@@ -288,7 +305,7 @@ def check(deck_path: str, template: str | None = None, rules: dict | str | None 
                 loose += 1
         if loose:
             _f(findings, 8, n, "text in a free text box or a table cell does not name the theme's font, so it can fall back to another font.")
-        if "<a:srgbClr" in xml:
+        if set(re.findall(r'<a:srgbClr val="(\w+)"', xml)) - MG.FIXED:   # green, amber and red of a status mark are no brand's
             _f(findings, 8, n, "a fixed colour is used instead of a theme colour.")
         floor = float(rl.get("min_font") or 12)
         small = [int(x) / 100 for x in re.findall(r'<a:(?:rPr|defRPr|endParaRPr)[^>]* sz="(\d+)"', xml)]
@@ -355,8 +372,8 @@ def check(deck_path: str, template: str | None = None, rules: dict | str | None 
     # ---- 13 package validity
     try:
         from .ooxml_check import check as ooxml
-        res = ooxml(deck_path)
-        for pr in res.get("problems", [])[:5]:
+        own = _template_faults(ooxml, template)
+        for pr in [p for p in ooxml(deck_path).get("problems", []) if _fault(p) not in own][:5]:
             _f(findings, 13, None, f"the file has a technical problem ({pr.get('detail', '')}) in {pr.get('part', 'the package')}.")
     except Exception as e:  # noqa: BLE001
         _f(findings, 13, None, f"the file could not be checked for validity ({type(e).__name__}).")
@@ -386,11 +403,14 @@ def _chart_checks(sl, frame, n, rl, findings, floor):
         sp = el.find(f"{{{C}}}spPr")
         if sp is None:
             return None, False
-        if sp.find(f".//{{{A}}}srgbClr") is not None:
-            return None, True
+        own = sp.find(f".//{{{A}}}srgbClr")
+        if own is not None:
+            return None, own.get("val") not in MG.FIXED
         c = sp.find(f".//{{{A}}}schemeClr")
         return (c.get("val") if c is not None else None), False
     names = [(s.find(f".//{{{C}}}tx//{{{C}}}v").text or "") if s.find(f".//{{{C}}}tx//{{{C}}}v") is not None else "" for s in sers]
+    # a status, a loss or a plan is coloured by what it means, not by its place in the template's order
+    meant = any(h.encode() in part.blob for h in MG.FIXED) or len(names) > 1 and any(MG.is_plan(nm) for nm in names)
     waterfall = len(sers) >= 2 and names[0] == "Base" and sers[0].find(f"{{{C}}}spPr/{{{A}}}noFill") is not None
     for i, ser in enumerate(sers):
         vals = [float(v.text) for v in ser.findall(f"{{{C}}}val//{{{C}}}v") if v.text not in (None, "")]
@@ -406,7 +426,7 @@ def _chart_checks(sl, frame, n, rl, findings, floor):
             clr, fixed = scheme(ser)
             if fixed:
                 _f(findings, 9, n, "a chart series uses a fixed colour instead of a theme accent.")
-            elif clr is not None and clr != order[i % len(order)]:
+            elif clr is not None and not meant and clr != order[i % len(order)]:
                 _f(findings, 9, n, f"chart series {i + 1} is {clr}; the template's order gives {order[i % len(order)]}.")
         for d in ser.findall(f"{{{C}}}dPt"):
             idx = int(d.find(f"{{{C}}}idx").get("val"))

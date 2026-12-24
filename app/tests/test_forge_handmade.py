@@ -41,7 +41,7 @@ def test_a_hand_drawn_deck_is_flagged_and_fails_the_final_check(tmp_path):
     assert got == {"shadow", "accent_bar"}, got
     from engines.forge.integrity import final_gate
     g = final_gate(deck)
-    assert g["status"] == "fail" and any("make_deck" in p and "(P9)" in p for p in g["problems"]), g
+    assert g["status"] == "fail" and any("make_deck" in p for p in g["problems"]) and "P9" not in str(g["problems"]), g
 
 
 def test_flat_boxes_without_bars_pass(tmp_path):

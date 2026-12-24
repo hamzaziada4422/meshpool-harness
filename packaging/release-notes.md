@@ -9,63 +9,32 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
-**New in 0.0.52**
-- **A calmer, tidier app.** Text, message box, cards and buttons share the same edges on every page. We opened every screen, menu and window at several sizes and fixed what overlapped, what was cut off and what was too small to click. Your chats are grouped by day, and New and Search stay in view while the list scrolls. Steps that follow each other are one line until you open them. Windows close softly, and a chat that takes a moment to open shows its shape instead of an empty page.
-- **A clearer start.** The start screen suggests two first steps: connect your email, then add meshpool to PowerPoint or Excel. Each one goes away when it is done or when you close it. meshpool no longer suggests tasks from notes and readme files in a folder you did not choose.
-- **Adding meshpool to PowerPoint, Excel and Word is easier to follow.** The page shows one step at a time. You can open it from the start screen, the Plugins page or Settings.
-- **Decks follow your template and your slide library.** Company and brand is now in the main Settings list, with your template first and your slide library beside it. The page says which template new decks use. Decks are built on your own cover, layouts, fonts, colours, logo and footer, and take a page from your library where one fits. A template you attach to a chat is used for that deck. Your colours stay as they are unless you ask for others, and titles are written to the length your title box holds.
-- **Even spacing on slides.** Every page is now measured before you get it: gaps between boxes, room around text, rows of one height, headings and columns that line up, and type that is large enough to read. A page that breaks one of these rules is drawn again when there is a better way to fit your content.
-- **Nothing you asked for goes missing from a slide.** A page from the slide library is used only when it has room for every date, figure and point on the slide.
-- **Decks look better.** Photos you attach appear on their slide, upright and cropped to fit. Chart labels no longer print over each other, large figures stay on one line with their unit, and short pages you asked for are kept. When a page comes back empty and is written again, the deck gets the new one.
-- **Opening a preview no longer moves what you are reading.** The text keeps its width and its place, and notes appear above the message box, never on top of the preview.
-- **Edit a message where it stands.** The pencil opens the message in its place in the chat. Escape leaves it as it was, and a draft in the message box is not touched.
-- **Opening Permissions no longer freezes the app on a Mac.** The page used to make macOS ask for your Desktop, Documents and Downloads folders and then wait for the answer. It now opens at once and shows what macOS answered last time. This page makes macOS ask only when you press Allow.
-- **A finished deck is no longer reported as missing.** When a reply mentioned a draft name on the way, the chat could say "No slide file was made" right above the finished deck. meshpool now checks the files it delivered, and still tells you when a file it said it saved is not there. A deck made from your workbook is no longer followed by "No Excel file was made".
-- **A deck request ends with a deck.** A build could run for a long time and then stop with no file when the model returned an empty plan. meshpool now asks again in a shorter way, and if that fails too it plans the deck from your own request. A build you stopped keeps its finished steps: ask again and it goes on from there, or ask to see it as it is and you get a draft file. When a reply shows slides of a deck, the deck itself is there to open.
-- **A strange answer from the model no longer ends the work.** Models sometimes send a list where a number belongs, or leave a field out. Decks, workbooks, credit memos, research and the chat itself now put each answer in order as it arrives, ask again when one cannot be read, and carry on. If the model service drops out for a moment, a build waits for it.
-- **You can finish a draft.** When a build stops early and leaves a draft, ask for the deck to be finished. It goes on from the last finished step, and the file is named a draft until then.
-- **A deck that explains a subject explains it.** Ask for a deck about the water cycle and you get the cycle drawn as a cycle, with its stages in order, and a takeaway at the end.
-- **Decks take less time.** A ten-slide deck with web research took about 16 minutes before this work and 9 to 10 minutes after it in our tests. The model is asked for shorter thinking where that is enough, slow web pages are left behind, more slides are written at once, and a slide that did not change is not tried in every layout again.
-- **Figures with a source stay on the slide.** The last check of a deck could take right figures off a page when its source line named a body such as a working group or a bank, and a cycle could lose some of its stages. Both are fixed. A slide title no longer runs onto a third line, and each icon shows the thing it stands for, also when you use your own slide library.
-- **A repair is waited for.** When meshpool finds a fault in a deck it has just made and fixes it, the reply now comes after the fix.
-- **A chat keeps its thread after the first message.** The note that an earlier session could not be reopened appeared on new chats where nothing was wrong. The chat now carries on in the same session, and the note shows only when reopening failed.
-- **A deck or workbook job ends with a file or a reason.** If LibreOffice stops while a file is being built, meshpool tries once more in a fresh LibreOffice. If that fails too, the chat says what happened. If you close meshpool during a build, it goes on from its finished steps at the next start, or tells you it could not finish.
-- **Long sessions use much less memory.** meshpool now gives memory back to the computer when it is done with it, keeps fewer unused chats loaded, and no longer reads every chat again after each reply. A chat you come back to opens as before. Reading the slide library for the first time takes about a quarter of the memory it took.
-- **Two chats can work in one folder.** When one of them finished, its clean-up could move a file the other had just made, even a finished deck or workbook, into a hidden folder. They now tidy up together, after the last one is done.
-- **Two chats can use the browser.** The second one now waits for its turn. Before, it was told at once that another chat had the browser.
-- **Scrolling in a long chat is steady.** On the way up the text could jump, most of all on a Mac, because older messages were given their real height only as they came near. Now every message has its height from the start. A very long chat also opens without holding up the window, and a page you leave stays whole until the chat is ready.
-- **Your place in a chat is kept.** Scroll up in a long chat, open another page or chat, and come back to the same message. A chat you left at the end still opens at the latest message.
-- **When the model is busy, the chat says so.** It shows when it tries again and when it gives up, with a Stop link. It now gives up after 5 minutes, or after 15 in the access levels that rarely ask you, and offers to try again. Scheduled tasks still wait up to 30 minutes, and so does a chat when the model service says how long to wait.
-- **More of the app is in Arabic.** Choose the language on the sign-in screen or in Settings, Appearance. Sign-in, the card that asks for your approval, the chat's main buttons and the usual error messages are now in Arabic.
-- **Costs are clearer.** Replies from Codex, OpenCode and the other agents show what they cost when the model's price is known, and Usage says why a call has no price. The total under the message box and the one in Usage now agree.
-- **Mac menus.** Edit has Undo and Redo, Cmd+comma opens Settings, and View has Reload. A file you drop on the window keeps its own path. The tab items that did nothing are gone. About opens at once in Settings: before, it could hold the window for minutes while macOS looked for the icon. Help has Copy diagnostics in place of an item that did nothing.
-- **Security: the office tools stay in your project folder.** A file name that started with a bracket skipped the check that keeps their output inside the folder. Every file name is checked now, and a file called "[Draft] plan.xlsx" is found as it should be.
-- **Smaller fixes.**
-  - The sheet preview never cuts a number. Before, a narrow column could show "1,261,…".
-  - Excel shows the axes of every chart meshpool makes. Links in Word documents are real links.
-  - The arrow keys move through the chat list, and Ctrl+/ (Cmd+/ on a Mac) lists the shortcuts.
-  - A question from meshpool no longer has "Could not show this item." under it.
-  - Settings fits small windows: tabs wrap, dropdowns stay inside the page, the license text wraps, and pages show a placeholder while they load.
-  - The spending limit per task goes up to $10,000. "0,5" now means 50 cents, and an amount with more than two decimals is refused.
-  - "Asks before changes" is now called "Asks before risky steps", because files in the chat's folder were always written without a question. What it asks about has not changed.
-  - Reloading the window stays in the chat you were reading.
-  - While meshpool waits for you to sign in, you can open the page again, copy its link or cancel. Before, closing the page by mistake left the button switched off for ten minutes. When you are done, meshpool comes back to the front.
-  - Pressing Sign in always asks meshpool's sign-in service again. Before, a "not switched on yet" from earlier was kept for 15 minutes.
-  - The card that asks for your approval always names a deletion first, also when the same command uses the internet.
-  - A message typed while the app is still starting is kept and sent. On a slow computer it could disappear.
-  - A chat or page you open while the app is still starting stays open. Before, a new chat could take its place.
-  - On Windows, Stop now ends everything a command started, and so does closing the app. Before, a program could run on by itself.
-  - On Windows, a file you open from meshpool in PowerPoint, Excel or Word stays open when you close meshpool. Before, closing meshpool could close that program too.
-  - Many open chats take less memory: they share the tool lists they all use.
-  - The preview of a file that has been open for hours no longer fails now and then.
-  - Tall windows such as New task fit a small screen, with their buttons in view.
-  - The Artifacts page names the chat a file came from, and its tiles wrap in a narrow window.
-  - The Plugins page has one name everywhere, and the sidebar lights the page you are on.
-  - Send now no longer stays lit over an empty message box after you add to a running task.
-  - The Plugins page scrolls as it should. Its search and tabs stay in view, a tab opens at its top, Page Down works at once, and turning a skill on or off keeps your place.
+**New in 0.0.53**
+- **It includes 0.0.52**, which was not published on its own: asking from any app with Ctrl+Alt+M, talking instead of typing, decks on your own template, and more. The [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md) lists it all.
+- **It works without stopping you.** A new installation starts in Skip permissions. It still asks before real destruction (a database, a whole folder elsewhere, a disk, cloud resources, work that is not committed) and before something private leaves your computer. Deleting one file in the chat's folder does not ask, and Undo brings it back. Choose another mode under the message box or in Settings. If you already chose a mode, yours stays.
+- **It never answers for you.** A real question from meshpool always waits for you, in every mode, and the app never writes a message in your name.
+- **A new, quieter look.** Your chats are on the left, and Home shows three example decks to start from. There is one search over your chats and your code, one set of buttons and icons, and one line for thinking. The work log and the calendar are gone.
+- **Finished files stay where they are.** A clean-up could move a file you had asked for into a hidden folder. It no longer does, and every file the reply names has a card.
+- **Bring any PowerPoint file and change it slide by slide.** Ask for less text, a new title or your logo in your own words, in English or Arabic. "Make this slide lighter" now makes it lighter.
+- **Decks are read against your own table.** Sentences that rank, compare or count are checked against the rows, and a correction is made only when a second reading agrees. "The five best" on a slide are the five best in your file. Growth rates run over the real years, a unit is written once, and scores are no longer added up. It is still a model: read the figures before you send a deck.
+- **Say what goes on each slide and that is what you get.** "Slide 1: ..., slide 2: a table of ..." is followed slide by slide, in English, Arabic, French, German, Spanish and other languages, with no extra cover or closing slide.
+- **Strategy pages that look right.** SWOT and two-by-two pages keep their four quadrants, and a process with many steps stays readable.
+- **Text no longer runs into other text or breaks inside a word.** This covers drawn shapes, tables, Venn slides and Arabic slides, whose margins, table columns and bar charts now follow the right-to-left page.
+- **Workbooks open tidy.** Charts no longer cover figures or notes, a wide sheet prints on one page, and the preview shows the charts and says when there are more columns.
+- **A misspelled formula is caught.** A workbook with a function Excel does not have goes back for repair before you get it.
+- **Letters and memos read as asked, and come faster.** One page means one page. What only you can fill in is left as a clear blank. A second reader looks at each new letter, memo or document once, and there is one repair, not a chain of them.
+- **Plain replies.** A reply says what you got and what was assumed, not how the app checked it.
+- **Download what a reply made as one zip.** It holds the files the chat made. A file of yours that it only read is left out and named.
+- **Files you attach stay on the message**, and are sent again when you change it.
+- **Copy a reply into Word, Outlook or Google Docs with its formatting.** Lists, tables, footnotes and formulas in a reply are drawn properly.
+- **A website made of several files opens in the preview as one page**, with its styles, pictures and links between pages.
+- **Green, amber and red stay green, amber and red** on a slide, whatever the deck's own colours.
+- **More of the app is in Arabic**: the steps, the checks, the notes in a chat, the sidebar and the Appearance page. meshpool answers an Arabic message in Arabic from its first line and gives a new file an Arabic name.
+- **A chat no longer stays on "Working" after the work is done, and Stop ends it.**
 
 **Known issues**
-- Arabic is a draft: a native speaker has not reviewed it yet. The text inside most pages, windows and settings is still in English.
+- A deck takes minutes, not seconds, and a long one can take more than ten.
+- Arabic is a draft: a native speaker has not reviewed it yet. Most of Settings, apart from Appearance, is still in English.
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
 - Mac: in a long session LibreOffice can still, rarely, stop with an "uncaught exception". It was not seen in our 0.0.32 tests. meshpool retries once in a fresh LibreOffice and still delivers the file.
 - Mac: the deck checks measure text set in Segoe UI with a slightly wider font, so a deck can get a "text runs past its box" note that PowerPoint would not show. The deck itself is unchanged.

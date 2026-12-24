@@ -73,7 +73,7 @@ def test_m35_account_is_reloaded_after_sign_in():
 def test_m36_approval_note_is_on_its_own_line_and_the_card_says_what_deny_does():
     app, css = _src("app.js"), _src("app.css")
     assert 'class="apnote"' in app and "approval.why" in app
-    assert re.search(r"\.appr input\.apnote\{[^}]*flex:1 0 100%", css)
+    assert re.search(r"\.appr input\.apnote\{[^}]*width:100%", css)
     assert "Note for the agent (optional)" not in app
 
 
@@ -110,9 +110,9 @@ def test_m40_doctor_names_the_missing_key(monkeypatch, tmp_path):
 
 def test_m41_permissions_page_has_no_path_git_or_dangerously():
     app = _src("app.js")
-    page = app.split("const fullOn = normMode", 1)[1].split("$$(\"[data-perm]\", b)", 1)[0]
+    page = app.split("const saved = defaultMode()", 1)[1].split("$$(\"[data-perm]\", b)", 1)[0]
     assert "Dangerously" not in page and "git cannot" not in page
-    assert "chats_folder" not in page and "Skip permissions in every chat (dangerous)" in page   # 0.0.35 wording
+    assert "chats_folder" not in page and "set.skip_every_chat" in page       # the words are in strings/en.json
 
 
 def test_m42_resize_handles_live_inside_a_landmark():

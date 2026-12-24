@@ -1,4 +1,6 @@
 """Undo turn only reverses the agent's own changes (QA blocker B1: it used to reset the whole folder)."""
+import pytest
+
 from meshpool_harness.checkpoints import Checkpoints
 
 
@@ -208,9 +210,9 @@ def test_case_only_rename_undo_never_writes_over_an_unremovable_other_case_name(
             raise PermissionError(13, "denied")
         return real(self, *a, **k)
     monkeypatch.setattr(Path, "unlink", deny)
-    r = cp.revert_to_before(1)
-    assert r["restored"] == [] and "Calc.py" in r["kept"] and "calc.py" in r["kept"]
-    assert (root / "Calc.py").exists()
+    with pytest.raises(ValueError, match="Not undone: Calc.py, calc.py"):         # it used to drop the turn and keep both
+        cp.revert_to_before(1)
+    assert (root / "Calc.py").exists() and not (root / "calc.py").exists() and len(cp.turns()) == 1
 
 
 def test_undo_of_a_case_only_rename_when_the_disk_ignores_case_for_real(tmp_path, monkeypatch):

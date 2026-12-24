@@ -24,6 +24,8 @@ import os
 import re
 import tempfile
 
+from meshpool_harness.core.swallowed import swallowed
+
 EMU = 914400
 # preset shapes that point, and where they point before rotation and flips: (dx, dy) with y down the page
 ARROWS = {"upArrow": (0, -1), "downArrow": (0, 1), "leftArrow": (-1, 0), "rightArrow": (1, 0),
@@ -44,6 +46,15 @@ SIZE_SLACK = 0.6                   # points
 # a value or a number on its own ("$120B", "01.", "15%", "Step 2"): figures may be set larger than words
 _NUMLIKE = re.compile(r"(?i)^[\s(]*(?:step|phase|no\.?|#)?\s*[$\u20ac\u00a3\u00a5]?\s*[A-Z]{0,3}\s*[\d.,]+\s*"
                       r"(?:%|x|bn|b|mn|m|k|tn|pp|pts?)?[\s.):]*$")
+
+
+_FIGURE = re.compile(r"\d[\d,.]*\d%?|\d%?")
+
+
+def _figures(texts: list[str]) -> set[str]:
+    """The figures a page shows, without its step numbers (1 to 12, "03")."""
+    got = {f.rstrip(".,") for t in texts for f in _FIGURE.findall(t)}
+    return {f for f in got if not (f.isdigit() and int(f) <= 12)}
 
 
 def _direction(el) -> tuple[float, float] | None:
@@ -99,6 +110,20 @@ def _inter(a_, b_) -> float:
     return max(0, x1 - x0) * max(0, y1 - y0)
 
 
+def _cut(s_: dict, later: list, faces: dict, ink_box: tuple) -> bool:
+    """Whether a filled shape drawn after a text runs through one of its lines (libcover: by its outline, not its box)."""
+    over = [o for o in later if o["fill"] and not o["text"] and not o["frame"] and _inter(ink_box, o["box"]) > 0]
+    if not over or s_["depth"]:
+        return False
+    from . import libcover as LC
+    try:
+        words = LC.lines(s_["sh"], faces)
+        return any(LC.under(words, g) for o in over if (g := LC.outline(o["el"], o["box"])))
+    except Exception as _swx:                            # noqa: BLE001 - words or a shape that cannot be measured
+        swallowed(_swx, "forge.libcheck.cut")
+        return False
+
+
 def measure(path: str, order_texts: list[str] | None = None) -> dict:
     """What a one-slide deck shows: {"findings", "arrows_against", "gray", "ghost", "gray_text", "hidden", "empty",
     "sizes", "order", "missing"}."""
@@ -148,7 +173,7 @@ def measure(path: str, order_texts: list[str] | None = None) -> dict:
                 pass
             area = max(1, ink_box[2] * ink_box[3])       # covered by an opaque shape drawn after it: not seen
             if any(o["fill"] and not o["text"] and _inter(ink_box, o["box"]) >= 0.5 * area
-                   for o in shapes[i + 1:]):
+                   for o in shapes[i + 1:]) or _cut(s_, shapes[i + 1:], faces, ink_box):
                 hidden += 1
             continue
         if s_["frame"] or (fill and contrast(fill, "FFFFFF") >= 1.3):
@@ -197,7 +222,7 @@ def measure(path: str, order_texts: list[str] | None = None) -> dict:
         gtext = 0
     return {"findings": findings, "arrows_against": against, "gray": gray, "ghost": ghost, "gray_text": gtext,
             "hidden": hidden, "piled": piled, "empty": _empty_share(rects, W, top, bottom), "sizes": sorted(set(sizes)),
-            "order": order, "missing": len(order_texts or []) - found}
+            "order": order, "missing": len(order_texts or []) - found, "figures": sorted(_figures([t for t, _c in texts]))}
 
 
 def scale() -> dict:
@@ -275,6 +300,19 @@ def _kinds(findings) -> dict:
     return out
 
 
+SETTLED = "the engine's own page draws this kind of content better than a library layout"
+FORMS = ("matrix",)     # what a layout of ours (built in or fetched) draws better than the engine: a SWOT or a 2x2 stands in quadrants on it and
+#                         in four columns natively. Every layout that fits was drawn beside the native page for texts,
+#                         summaries, processes, timelines, agendas, cycles, funnels, pyramids and Venn diagrams of 3 to 8
+#                         parts: the native page was the clearer one each time, also where a layout left less space open.
+
+
+def settled(lib_slide: dict, own: bool) -> bool:
+    """Whether the kind of content alone decides for the native page. A client's own page and a grid drawn with the
+    slide's own shares are always measured."""
+    return bool(lib_slide.get("form")) and lib_slide["form"] not in FORMS and not own and not lib_slide.get("shares")
+
+
 def verdict(lib: dict, native: dict) -> list[str]:
     """Why the library slide loses to the native one ([] when it wins or ties)."""
     why = []
@@ -284,12 +322,16 @@ def verdict(lib: dict, native: dict) -> list[str]:
         why.append("fails checks the native slide passes: " + ", ".join(sorted(worse)))
     if lib.get("density", 0) > native.get("density", 0):
         why.append("breaks a density cap (P10) the native slide keeps")
-    if lib.get("hollow", 0) > native.get("hollow", 0) and not lib.get("own"):
+    if lib.get("hollow", 0) > native.get("hollow", 0) and not lib.get("own") and lib.get("form") not in FORMS:
+        # (the quadrants of a 2x2 are equal by nature: one with a single line in it still says where that line belongs)
         why.append("a few words in tall empty cards")
     if lib.get("spacing", 0) > native.get("spacing", 0):
         why.append("breaks a spacing rule the native slide keeps")
     if lib.get("missing", 0) > native.get("missing", 0):
         why.append("not every item of the slide shows on it")
+    lost = set(native.get("figures") or []) - set(lib.get("figures") or [])
+    if lost and not lib.get("own") and not lib.get("data_grid"):    # the share from stage to stage of a funnel
+        why.append("leaves out figures the native slide works out: " + ", ".join(sorted(lost)[:4]))
     if lib.get("hidden", 0) > native.get("hidden", 0):
         why.append(f"{lib['hidden']} text(s) covered by a shape drawn over them")
     if lib.get("piled", 0) > native.get("piled", 0):         # labels curved round a ring, drawn without the curve
@@ -350,11 +392,19 @@ def hollow(path: str) -> int:
     return out
 
 
-def _spacing(path: str, own: bool = False) -> int:
-    """Spacing rules the page breaks. A client's own page may stay lower than ours: its empty foot is judged by OWN_SLACK alone."""
+def _spacing(path: str, own: bool = False) -> tuple[int, int]:
+    """(spacing rules the page breaks, its cards that are mostly empty). A client's own page may stay lower than ours: its
+    empty foot is judged by OWN_SLACK alone."""
     from pptx import Presentation
     from . import spacing as SP
-    return sum(f["code"] not in (("S16_last", "S1_fill") if own else ("S16_last",)) for f in SP.audit_slide(Presentation(path).slides[0]))     # those are set in the finished deck
+    codes = [f["code"] for f in SP.audit_slide(Presentation(path).slides[0])]
+    bare = 0 if own else codes.count("S9_hollow")          # judged with hollow(), which sees the same fault on open columns
+    return sum(c not in (("S16_last", "S1_fill") if own else ("S16_last",)) for c in codes) - bare, bare     # those are set in the finished deck
+
+
+def _room(path: str, own: bool = False) -> dict:
+    n, bare = _spacing(path, own)
+    return {"spacing": n, "hollow": max(hollow(path), bare)}
 
 
 def _users_own(s: dict) -> bool:
@@ -405,24 +455,26 @@ def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], templat
     import shutil
     paths = []
     try:
+        own, form = _users_own(lib_slide), lib_slide.get("form")
+        if settled(lib_slide, own):
+            return [SETTLED]
+        grid = bool(lib_slide.get("shares")) and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0"
+        nm = dict(kept or {})
+        if not nm and (np_ := trial(native_slide, template)) is not None:
+            paths.append(np_)
+            nm = measure(np_, order_texts)
+            nm.update(density=density(np_), **_room(np_))
+            if kept is not None:
+                kept.update(nm)
         lp = trial(lib_slide, template)
         if lp is None:
             return ["the library layout could not be drawn"]
         paths.append(lp)
         lm = measure(lp, order_texts)
         lm["density"] = density(lp)
-        lm["own"], lm["hollow"], lm["spacing"] = _users_own(lib_slide), hollow(lp), _spacing(lp, True) if _users_own(lib_slide) else _spacing(lp)
-        lm["data_grid"] = bool(lib_slide.get("shares")) and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0"
-        np_ = trial(native_slide, template) if not kept else None
-        if kept:
-            nm = dict(kept)
-        elif np_ is not None:
-            paths.append(np_)
-            nm = measure(np_, order_texts)
-            nm["density"], nm["hollow"], nm["spacing"] = density(np_), hollow(np_), _spacing(np_)
-            if kept is not None:
-                kept.update(nm)
-        else:                                           # nothing to compare with: the absolute checks still hold
+        lm.update(own=own, **_room(lp, own))
+        lm["data_grid"], lm["form"] = grid, form
+        if not nm:                                      # nothing to compare with: the absolute checks still hold
             nm = {"findings": lm["findings"], "gray": 0, "ghost": 0, "empty": 1.0, "sizes": [], "hidden": 0,
                   "gray_text": 0, "missing": 0}
         nm["scale"] = scale()

@@ -1,5 +1,6 @@
 """Keep test runs from writing into the package folder (the failure catalog defaults to it)."""
 import contextlib
+import glob
 import os
 import sys
 import threading
@@ -30,7 +31,9 @@ os.environ.setdefault("MH_FAILURES_LOG", "off")
 os.environ.setdefault("MH_INCIDENTS", "off")      # the incident log has its own tests (test_incidents.py)
 os.environ.setdefault("MH_RECOVER_MIN", "0")        # an outage in a test fails at once instead of waiting 30 min
 os.environ.setdefault("MH_GRADER", "0")            # the independent grader has its own tests (test_grader.py); off elsewhere
+os.environ.setdefault("MH_AGENT_PERMISSIONS", "ask")   # most tests are about asking; test_no_words_for_the_person.py has the shipped default
 os.environ.setdefault("MH_LEARN", "0")
+os.environ.setdefault("MH_LOW_MEMORY", "0")        # the computer's own memory never changes a result; low-memory mode has its own tests (test_lowmem.py)
 # also here, not only in the per-test fixture: an app a module-scoped fixture starts (the f1 UI tests) runs before
 # that fixture, fetched the real library and built its index (1.5 GB each) until the full run ran out of memory
 os.environ.setdefault("MH_ONLINE_LIBRARY", "0")
@@ -134,8 +137,11 @@ def _stop_live_chats(threads_before: set, wait_s: float = 3.0):
         if not late:
             return
         for t in late:
+            while t.ident is None and time.monotonic() < end:      # listed, but not running yet: it cannot be joined
+                time.sleep(0.01)
             seen.add(t.ident)
-            t.join(max(0.0, end - time.monotonic()))
+            if t.ident is not None:
+                t.join(max(0.0, end - time.monotonic()))
 
 
 def _forget_chats():
@@ -267,6 +273,7 @@ def _offline_gateway(monkeypatch, tmp_path):
     threads_before = {t.ident for t in threading.enumerate()}
     yield
     _stop_live_chats(threads_before)
+    shutil.rmtree(iso, ignore_errors=True)     # up to 8 MB a test, 25 GB for the whole suite: pytest does not know this folder
     os.environ.clear()                  # e.g. MH_API_WIRE=anthropic from one test sent later agents down the wrong wire
     os.environ.update(env_before)
     GW.reset()
@@ -276,3 +283,31 @@ def _offline_gateway(monkeypatch, tmp_path):
 
 from engines.forge import common as _forge_common  # noqa: E402
 _forge_common.CHECKS_RAISE = True                 # a deck check that breaks is skipped in the app, and an error here
+
+
+def _any_installed_chromium():
+    """A browser test whose own Chromium build is not here uses the one that is. It used to skip, so a whole run could
+    pass without opening a page. A test that names its browser (executable_path, channel) is left alone."""
+    try:
+        from playwright.sync_api import BrowserType
+    except ImportError:
+        return
+    own = BrowserType.launch
+
+    def launch(self, **kw):
+        try:
+            return own(self, **kw)
+        except Exception as e:  # noqa: BLE001
+            if "Executable doesn't exist" not in str(e) or kw.get("executable_path") or kw.get("channel") or self.name != "chromium":
+                raise
+            root = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "/opt/pw-browsers"
+            here = [os.environ.get("MH_TEST_CHROMIUM") or "", os.path.join(root, "chromium"),
+                    *sorted(glob.glob(os.path.join(root, "chromium-*", "chrome-linux*", "chrome")), reverse=True)]
+            exe = next((x for x in here if x and os.path.isfile(x)), None)
+            if not exe:
+                raise
+            return own(self, **kw, executable_path=exe)
+    BrowserType.launch = launch
+
+
+_any_installed_chromium()

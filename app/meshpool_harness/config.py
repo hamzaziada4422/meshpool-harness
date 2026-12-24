@@ -35,16 +35,17 @@ MODE_INFO = {
     "skip": ("Skip permissions", "Dangerous. Never asks before commands, edits, installs, the internet or paths "
                                  "outside the folder. Asks once only before real destruction: deleting a database, "
                                  "rm -rf outside the folder, force pushes to shared branches, losing uncommitted work, "
-                                 "formatting a disk or deleting cloud resources."),
-    "bypass": ("Bypass permissions", "Extremely dangerous. Never asks anything, not even before real destruction: "
+                                 "formatting a disk or deleting cloud resources, and before a file or something private "
+                                 "it read goes to another computer."),
+    "bypass": ("Bypass permissions", "Extremely dangerous. Never asks permission, not even before real destruction: "
                                      "deleting a database, rm -rf anywhere, force pushes, losing uncommitted work, "
                                      "formatting a disk or deleting cloud resources all run without a question. Only "
                                      "your own never-allow rules still stop it."),
 }
 # The short warning the chat's mode picker shows under "Skip permissions" (ui/app.js MODES has the same words).
-SKIP_WARNING = "Dangerous: never asks, except before deleting databases and other real destruction."
+SKIP_WARNING = "Dangerous: never asks, except before real destruction and before something private leaves this computer."
 # ... and under "Bypass permissions" (ui/app.js MODES has the same words).
-BYPASS_WARNING = "Extremely dangerous: never asks anything, not even before deleting databases or wiping files."
+BYPASS_WARNING = "Extremely dangerous: never asks permission, not even before deleting databases or wiping files."
 # Modes in which ordinary steps never ask: Full access, Skip permissions and Bypass permissions.
 FULL_MODES = ("auto", "skip", "bypass")
 # Modes in which nothing ordinary asks at all; Bypass permissions also drops the stop before real destruction.
@@ -54,7 +55,7 @@ SKIP_MODES = ("skip", "bypass")
 MODE_FOOTER = {"ask": "runs in this folder, asks before risky steps",
                "edits": "edits and local commits run without asking",
                "auto": "asks only before permanent deletes",
-               "skip": "never asks, except before real destruction",
+               "skip": "asks only before real destruction or sending private content",
                "bypass": "never asks, not even before real destruction"}
 
 # Keys the web app shows and edits, in display order. (key, label, default, help)
@@ -91,7 +92,7 @@ FIELDS = [
      "messages, file names, file contents or replies. Off by default; nothing is sent without an address."),
     ("MH_CRASH_ENDPOINT", "Crash report address", "", "An https address that receives crash reports and health "
      "summaries."),
-    ("MH_AGENT_PERMISSIONS", "What agents may do without asking", "ask",
+    ("MH_AGENT_PERMISSIONS", "What agents may do without asking", "skip",
      " ".join(f"{MODE_INFO[k][0]}: {MODE_INFO[k][1]}" for k in ("ask", "edits", "auto", "skip", "bypass"))),
     ("MH_SANDBOX_AUTO", "Ordinary work in the folder runs without asking", "1",
      "0 asks before every command and file change, as before 0.0.18."),
@@ -237,10 +238,12 @@ def replace_file(src, dst, keep_src: bool = False) -> None:
     file for a moment makes the rename fail with PermissionError, so try again briefly before giving up. A temp file
     the caller just wrote is removed on failure; `keep_src` keeps it (a finished download worth retrying later)."""
     import time
+
+    from meshpool_harness.winlock import raw
     n = (100 if keep_src else 20) if os.name == "nt" else 1
     for i in range(n):
         try:
-            os.replace(src, dst)
+            raw(os.replace)(src, dst)
             return
         except PermissionError:
             if i == n - 1:
@@ -598,7 +601,7 @@ def permission_mode() -> str:
         m = normalize_mode(v, None)
         if m:
             return m
-    return "ask"
+    return normalize_mode("skip")                         # the owner's choice, 24 December 2026; a policy may lower it
 
 
 def clean_key(k) -> str:
@@ -891,7 +894,8 @@ def program_version(exe: str, arg: str = "--version", timeout: float = 3) -> tup
         if key in _VERSIONS:
             return _VERSIONS[key]
     try:
-        r = subprocess.run([exe, arg], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL,
+        r = subprocess.run([exe, arg], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=timeout, stdin=subprocess.DEVNULL,
                            creationflags=0x08000000 if os.name == "nt" else 0)
         lines = (r.stdout or r.stderr or "").strip().splitlines()
         got = (r.returncode, lines[0] if lines else "")

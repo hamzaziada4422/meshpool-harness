@@ -152,7 +152,7 @@ class Health:
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         dead = f"http://127.0.0.1:{free_port()}"       # nothing listens: an accidental internet call fails at once
         os.environ.update(
-            MESHPOOL_HOME=str(self.home), MESHPOOL_PROJECT=str(self.proj), MH_CLARITY="0", PYTHONUTF8="1",
+            MESHPOOL_HOME=str(self.home), MESHPOOL_PROJECT=str(self.proj), PYTHONUTF8="1",
             MESHPOOL_API_KEY="test-key-1234", MESHPOOL_BASE_URL=f"http://127.0.0.1:{mport}/v1",
             MH_ALLOW_PRIVATE_FETCH="1", SEARXNG_URL=self.web, MH_RESEARCH_S="20", HF_HUB_OFFLINE="1",
             HTTP_PROXY=dead, HTTPS_PROXY=dead, http_proxy=dead, https_proxy=dead, ALL_PROXY=dead,
@@ -185,7 +185,7 @@ class Health:
         # a past chat for search_chats to find
         ses = C.runs_dir() / "sessions" / "health-old-chat"
         ses.mkdir(parents=True)
-        (ses / "session.json").write_text(json.dumps({"messages": [
+        (ses / "session.json").write_text(json.dumps({"id": "health-old-chat", "messages": [
             {"role": "user", "content": "Plan the zebrafish aquarium budget"},
             {"role": "assistant", "content": "The zebrafish aquarium budget is 300 euros."}]}), encoding="utf-8")
         # sample files for the read tools
@@ -399,6 +399,8 @@ def core_tools(h: Health):
                                 "files": ["data.csv"]}, want_ok=False)
         return engine_result(h, out, n)
     h.check("office_task", office_task)
+    # the stand-in account has no image model: the tool runs and says so in its own words
+    h.check("make_image", lambda: expect(c("make_image", {"prompt": "a red circle on white"}, want_ok=False), "no image model"))
     for n in ("finish", "need_context"):
         h.checked.add(n)
         line(n, "skip", "a signal to the one-shot engine loop (engines/code), not a call that does work")

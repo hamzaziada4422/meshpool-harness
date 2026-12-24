@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import sys
 import threading
 import time
@@ -22,6 +23,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from meshpool_harness import config as C
 from meshpool_harness import harnesses as HR
+from meshpool_harness import said as SD
 from meshpool_harness.ui import agent_api as A
 from meshpool_harness.ui import instance as INST
 from meshpool_harness.ui import office_pair as OP
@@ -42,10 +44,10 @@ APP = C.APP
 HERE = Path(__file__).resolve().parent
 RUNS = C.runs_dir()
 UPLOADS = RUNS / "_uploads"
-EXTRA_PREFIXES = ("/api/memory", "/api/xray", "/api/insights", "/api/work", "/api/summaries", "/api/receipt",
+EXTRA_PREFIXES = ("/api/speech", "/api/memory", "/api/xray", "/api/insights", "/api/work", "/api/summaries", "/api/receipt",
                   "/api/checks", "/api/firstrun", "/api/away", "/api/scheduler", "/api/fs", "/api/browser/",
                   "/api/worktree", "/api/trust", "/api/office", "/api/rules", "/api/deckbar",
-                  "/api/support")
+                  "/api/support", "/api/quick", "/api/bundle")
 
 TOKEN = secrets.token_urlsafe(24)
 OF_DIR = HERE.parent / "office"
@@ -62,7 +64,9 @@ OFFICE_FRAMES = ("frame-ancestors 'self' https://*.officeapps.live.com https://*
                  # 0.0.35: the panel runs document steps the model wrote (execute_office_js): it may talk to meshpool
                  # here and to Office's own hosts, never to any other site, so a step cannot carry the document away
                  "connect-src 'self' https://*.office.com https://*.office.net https://*.officeapps.live.com "
-                 "https://*.microsoft.com https://*.cloud.microsoft https://*.microsoft365.com; form-action 'none'")
+                 "https://*.microsoft.com https://*.cloud.microsoft https://*.microsoft365.com; form-action 'none'; "
+                 # nor by the address of a picture (Office's own script may show its icons)
+                 "img-src 'self' data: blob: https://*.office.com https://*.office.net https://*.microsoft.com https://*.cloud.microsoft")
 
 
 def app_csp(nonce: str) -> str:
@@ -70,11 +74,12 @@ def app_csp(nonce: str) -> str:
     all reach this page, so a missed escape must not become script). Scripts only from this server, plus the one
     inline script that carries the session token, which has this response's nonce; no eval, no plug-ins, no <base>.
     Styles may be inline (the page sets style attributes). Frames may show any web page (the Preview panel frames the
-    user's own dev server) but never take the page over: they cannot script it."""
+    user's own dev server) but never take the page over: they cannot script it. Pictures only from here: one from another
+    site is a request the page makes by itself, and its address can carry what the reply knows (a diagram's label did that)."""
     return ("default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}'; "
             "style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data: blob: https:; "
+            "img-src 'self' data: blob:; "
             "font-src 'self' data:; "
             "media-src 'self' blob: data:; "
             "connect-src 'self' http://localhost:* http://127.0.0.1:*; "
@@ -88,7 +93,8 @@ PLAIN_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'
 # HTML a preview shows in a frame (a page the agent made, or a code block from a reply). It runs in an opaque origin:
 # its scripts and forms work, but it cannot reach the app's page, token or cookies. A frame made from srcdoc would
 # inherit the app's policy and lose its scripts, so the page hands the HTML here and frames the address it gets back.
-PREVIEW_FRAME_CSP = "sandbox allow-scripts allow-forms; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
+PREVIEW_SITE_CSP = "sandbox allow-scripts allow-forms; object-src 'none'; base-uri 'none'"      # a site's pages may frame each other
+PREVIEW_FRAME_CSP = PREVIEW_SITE_CSP + "; frame-ancestors 'self'"
 PREVIEW_FRAMES: "dict[str, bytes]" = {}
 PREVIEW_FRAME_MAX = 24
 PREVIEW_FRAME_BYTES = 8_000_000
@@ -152,8 +158,8 @@ def open_url(port: int) -> str:
 # What a reload with only the session cookie gets: no token. Its script sends the cookie with PAGE (kept by the full
 # page in this origin's localStorage) to POST /session and goes on to the one-time address it gets back.
 BOOT_PAGE = (b"<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>meshpool</title>"
-             b"<style>body{margin:0;padding:24px;background:#FBFBFB;color:#171717;font:14px -apple-system,Segoe UI,sans-serif}"
-             b"@media (prefers-color-scheme:dark){body{background:#141415;color:#EDEDED}}</style>"
+             b"<style>body{margin:0;padding:24px;background:#FFFFFF;color:#0F1720;font:15px -apple-system,Segoe UI,sans-serif}"
+             b"@media (prefers-color-scheme:dark){body{background:#1C1D20;color:#ECEDEF}}</style>"
              b"<body><p id=m>Opening meshpool...</p><script nonce=\"__NONCE__\">(async () => {"
              b"let page = \"\"; try { page = localStorage.getItem(\"mp_page\") || \"\"; } catch (e) {}"
              b"try { if (page) { const r = await fetch(\"/session\", {method: \"POST\", cache: \"no-store\", "
@@ -250,7 +256,7 @@ def get_settings() -> dict:
     fields = SA.values()
     from meshpool_harness import product as PROD
     from meshpool_harness.ui import desktop as Dk
-    return {"path": str(C.config_path()), "fields": fields, "system": C.system_check(probe=False),
+    return {"path": str(C.config_path()), "fields": fields, "new_chat_mode": C.effective_mode(C.permission_mode()), "system": C.system_check(probe=False),
             "desktop": DESKTOP, "home": str(C.home()), "cli": Dk.cli_status(),
             "default_project": str(Dk.default_project()),
             "native": NATIVE[0], "platform": sys.platform, "shells": W.shells(), "terminal": PT.info(), "user_home": str(Path.home()),
@@ -561,7 +567,11 @@ def save_upload(name: str, data: bytes) -> dict:
     d = UPLOADS / uuid.uuid4().hex[:8]
     d.mkdir(parents=True, exist_ok=True)
     p = d / safe
-    p.write_bytes(data)
+    try:
+        p.write_bytes(data)
+    except OSError:                                # half a file on a full disk is of no use and holds the last space
+        shutil.rmtree(d, ignore_errors=True)
+        raise
     return {"path": str(p), "name": safe, "size": len(data)}
 
 
@@ -853,7 +863,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             return self._send(*RX.handle(self.command, u, self._body() if self.command == "POST" else b""))
         except (ValueError, KeyError, TypeError, AttributeError, zipfile.BadZipFile) as e:
-            return self._send(400, {"error": _client_error(e)})
+            return self._send(400, SD.fields("error", _client_error(e)))
         except (BrokenPipeError, ConnectionResetError):
             return None
         except Exception as e:  # noqa: BLE001 - keep the app alive, show the cause
@@ -975,12 +985,12 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
         if m:
             return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
-        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|goal\.js|home\.js|worktree\.js)", u.path)
+        m = re.fullmatch(r"/ui/(speech\.js|icons\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|bundle\.js|preview\.js|pictures\.js|quick\.js|quick\.css|deckview\.js|fullview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js|markdown\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
         m = re.fullmatch(r"/ui/vendor/((?:fonts/)?[A-Za-z0-9_.-]+\.(?:js|css|woff2))", u.path)
-        if m and (HERE / "vendor" / m.group(1)).is_file():           # Mermaid and KaTeX, bundled so diagrams and maths work offline
+        if m and (HERE / "vendor" / m.group(1)).is_file():           # the Markdown parser, Mermaid and KaTeX, bundled so replies, diagrams and maths work offline
             ct = {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "woff2": "font/woff2"}[m.group(1).rsplit(".", 1)[1]]
             return self._send(200, (HERE / "vendor" / m.group(1)).read_bytes(), ct, {"Cache-Control": "max-age=86400"})
         if u.path == "/oauth/callback":          # the browser comes back here after signing in to a connector
@@ -1003,13 +1013,13 @@ class Handler(BaseHTTPRequestHandler):
                 cid = CN.LAST_FINISHED[0]
                 r = CN.check(cid) if cid else {"ok": True, "tools": []}
                 if r["ok"]:
-                    msg = f"{name} is connected ({len(r['tools'])} tools). You can close this tab and go back to meshpool."
+                    msg = f"{name} is connected ({len(r['tools'])} tool{'' if len(r['tools']) == 1 else 's'}). You can close this tab and go back to meshpool."
                 else:
                     msg, ok = f"{name} signed in, but the connection test failed: {r['error']}", False
             except Exception as e:  # noqa: BLE001
                 msg, ok = _why(str(e)), False
             page = ("<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,"
-                    "Segoe UI,sans-serif;display:grid;place-items:center;height:90vh;color:#0B131F\"><div style=\"max-width:"
+                    "Segoe UI,sans-serif;display:grid;place-items:center;height:90vh;color:#0F1720\"><div style=\"max-width:"
                     "460px\"><h2 style=\"margin:0 0 8px\">" + ("Connected" if ok else "Sign-in did not finish") +
                     "</h2><p>" + msg.replace("<", "&lt;") + "</p></div>")
             return self._send(200 if ok else 400, page.encode("utf-8"), "text/html; charset=utf-8",
@@ -1020,6 +1030,12 @@ class Handler(BaseHTTPRequestHandler):
             if page is None:
                 return self._send(404, {"error": "not found"})
             return self._send(200, page, "text/html; charset=utf-8", {"Content-Security-Policy": PREVIEW_FRAME_CSP})
+        path, _, query = self.path.split("#")[0].partition("?")
+        m = re.fullmatch(r"/preview-frame/([\w-]{20,64})/(.*)", path)
+        if m:                                         # one file of the folder a previewed page is in: the same secret address
+            from meshpool_harness.ui import preview_site as PSITE
+            return self._send(*PSITE.serve(m.group(1), m.group(2), query, self.headers, PREVIEW_SITE_CSP,
+                                           lambda: _strings(ui_lang())["preview.site_missing"]))
         if u.path == "/healthz":
             return self._send(200, {"ok": True, "app": "meshpool", "pid": os.getpid(), "boot": BOOT})
         if u.path == "/favicon.svg":
@@ -1102,20 +1118,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(403, {"error": "forbidden"})
             from meshpool_harness.ui import previews as PV
             try:
+                if "chart" in q:
+                    return self._send(200, PV.chart_png(q.get("root", [""])[0], q.get("path", [""])[0], int(q["chart"][0] or 0)),
+                                      "image/png")
                 if "page" in q:
                     png = PV.page_png(q.get("root", [""])[0], q.get("path", [""])[0], int(q["page"][0] or 0),
-                                      int(q.get("w", [PV.MAX_WIDTH])[0] or PV.MAX_WIDTH))
+                                      int(q.get("w", [PV.PAGE_WIDTH])[0] or PV.PAGE_WIDTH))
                     return self._send(200, png, "image/png")
                 return self._send(200, PV.meta(q.get("root", [""])[0], q.get("path", [""])[0],
                                                thumb=q.get("thumb", [""])[0] == "1"))
             except (ValueError, OSError, KeyError) as e:
-                return self._send(400, {"error": str(e).strip("'\"") or "Could not preview this file."})
+                return self._send(400, SD.error(e) if isinstance(e, ValueError) and str(e) else
+                                  {"error": str(e).strip("'\"") or "Could not preview this file."})
             except (BrokenPipeError, ConnectionResetError):
                 return None
             except Exception as e:  # noqa: BLE001 - a damaged file must not take the app down
-                return self._send(500, {"error": _preview_error(q, e)})
+                return self._send(500, SD.fields("error", _preview_error(q, e)))
         if self.headers.get("X-Meshpool-Token") != TOKEN:
             return self._send(403, {"error": "forbidden"})
+        if u.path == "/api/preview/site":             # has a file of the web page in the preview changed on disk?
+            from meshpool_harness.ui import preview_site as PSITE
+            try:
+                q = parse_qs(u.query)
+                return self._send(200, PSITE.changed(q.get("id", [""])[0], q.get("page", [""])[0]))
+            except (ValueError, OSError) as e:
+                return self._send(400, {"error": str(e)})
         if u.path == "/api/deck-info":                # the deck viewer: slide signatures, other ways to show, sources
             q = parse_qs(u.query)
             from meshpool_harness.ui import deck_info as DI
@@ -1328,7 +1355,7 @@ class Handler(BaseHTTPRequestHandler):
         except KeyError:
             return self._send(404, {"error": "Not found."})
         except ValueError as e:
-            return self._send(400, {"error": str(e)})
+            return self._send(400, SD.error(e))
         except (BrokenPipeError, ConnectionResetError):
             return None                    # the page went away mid-answer; nothing left to tell it
         except Exception as e:  # keep the app alive, show the cause
@@ -1385,6 +1412,13 @@ class Handler(BaseHTTPRequestHandler):
             while len(PREVIEW_FRAMES) > PREVIEW_FRAME_MAX:
                 PREVIEW_FRAMES.pop(next(iter(PREVIEW_FRAMES)), None)
             return self._send(200, {"url": f"/preview-frame/{fid}"})
+        if u.path == "/api/preview/site":            # a page from a file: its folder is served to the frame (preview_site.py)
+            from meshpool_harness.ui import preview_site as PSITE
+            try:
+                b = self._json()
+                return self._send(200, PSITE.open_site(str(b.get("root") or ""), str(b.get("path") or "")))
+            except (ValueError, OSError) as e:
+                return self._send(400, {"error": str(e) or "Could not preview this file."})
         if u.path.startswith("/api/company"):        # Settings > Company, the company look for decks
             return self._company(u)
         if u.path.startswith(EXTRA_PREFIXES):        # 0.0.10: memory page, insights, summaries, receipts
@@ -1670,8 +1704,8 @@ class Handler(BaseHTTPRequestHandler):
                 kind, rule = b.get("kind"), str(b.get("rule") or "")
                 if kind not in ("allow", "deny") or b.get("action") not in ("add", "remove"):
                     return self._send(400, {"error": "action is add or remove, kind is allow or deny"})
-                if b["action"] == "add" and PR.check_rule(rule):
-                    return self._send(400, {"error": PR.check_rule(rule)})
+                if b["action"] == "add" and PR.check_rule(rule, kind):
+                    return self._send(400, {"error": PR.check_rule(rule, kind)})
                 fn = PR.add_rule if b["action"] == "add" else PR.remove_rule
                 return self._send(200, {**fn(PR.user_path(), kind, rule), "path": str(PR.user_path())})
             if u.path == "/api/permissions":
@@ -1798,6 +1832,9 @@ class Handler(BaseHTTPRequestHandler):
                     name = str(b.get("name") or "").strip()
                     if not name or name in (".", "..") or len(name) > 120 or re.search(r"[\\/\x00-\x1f]", name):
                         raise ValueError("Type a name for the new folder. It can't have a slash in it.")
+                    from meshpool_harness.winpath import name_problem, usable_name
+                    if name_problem(name) or (os.name == "nt" and usable_name(name) != name):
+                        raise ValueError((name_problem(name) or f"Windows keeps the name '{name}' for itself") + ".")
                     try:
                         parent = Path(b.get("path") or Path.home()).expanduser().resolve()
                         if not parent.is_dir():
@@ -1850,7 +1887,8 @@ class Handler(BaseHTTPRequestHandler):
                 redirect = f"http://127.0.0.1:{HTTPD[0].server_address[1]}/oauth/callback"
                 if act in ("connect", "client"):
                     if act == "client":                  # the user's own client, for apps that do not register others
-                        CN.set_client(cid, b.get("client_id", ""), b.get("client_secret", ""))
+                        CN.set_client(cid, b.get("client_id", ""), b.get("client_secret", ""),
+                                      redirect.replace("127.0.0.1", "localhost") if b.get("localhost") else redirect)
                     try:
                         url = CN.begin(cid, redirect)
                     except CN.NeedsClient as e:
@@ -1904,6 +1942,10 @@ class Handler(BaseHTTPRequestHandler):
                     CN.set_read_only(cid, bool(b.get("on")))
                 elif act == "disconnect":
                     CN.disconnect(cid)
+                elif act == "forget_client":             # the user's own client ID and secret
+                    CN.forget_client(cid)
+                elif act == "site":                      # Odoo and Shopify: the user's own address, and a key for it
+                    CN.site_connect(cid, b.get("address", ""), b.get("fields") if isinstance(b.get("fields"), dict) else {})
                 C.load_into_env(override=True)
                 return self._send(200, {"connectors": CN.listing()})
             if u.path == "/api/open-url":
@@ -1963,7 +2005,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"id": s_.fork(int(b.get("event_index", -1)))})
                 r = s_.rewind(int(b.get("event_index", -1)), files=b.get("files") is not False)
                 return self._send(200, dict(s_.view(int(b.get("since", 10**9))), text=r.get("text", ""),
-                                            forked=r.get("forked"), undo=r.get("undo")))
+                                            forked=r.get("forked"), undo=r.get("undo"), images=r.get("images") or [],
+                                            note=r.get("note") or ""))
             m = re.fullmatch(r"/api/agent/([\w-]+)/office", u.path)    # the Office panel ran a document step
             if m:
                 s, b = A.get(m.group(1)), self._json()
@@ -1988,7 +2031,7 @@ class Handler(BaseHTTPRequestHandler):
                 msg = f"Not found: {msg}."
             return self._send(404, {"error": msg})
         except ValueError as e:
-            return self._send(400, {"error": str(e)})
+            return self._send(400, SD.error(e))
         except zipfile.BadZipFile:
             return self._send(400, {"error": "That file is not a valid zip file."})
         except (TypeError, AttributeError) as e:      # a field of the wrong type in the request body
@@ -2110,7 +2153,11 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "ui.server.serve")
     if not desktop:                                            # the desktop app has its own single-instance check
-        held = INST.claim()
+        try:
+            held = INST.claim()
+        except OSError as e:
+            print(INST.cannot_start_text(e))
+            return 1
         if held is not None:
             print(INST.already_running_text(held))
             return 1
@@ -2131,6 +2178,10 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         PS.migrate([r.get("workdir") for r in A.listing() if r.get("workdir")])
     except Exception as _e:  # noqa: BLE001 - a failed migration never keeps the app from opening
         swallowed(_e, "ui.server.serve")
+    from meshpool_harness import session_store as _SS
+    _SS.restore_all(A.SESSIONS)                    # chats a damaged file had hidden
+    from meshpool_harness import leftovers as _LO
+    threading.Thread(target=_LO.reap, daemon=True, name="meshpool-leftovers").start()   # commands a killed meshpool left running
     httpd = None
     for p in range(port, port + 20):
         try:
@@ -2163,6 +2214,8 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         from meshpool_harness import lo_shared as _LS
         threading.Thread(target=lambda: (_LS.reap(), _LS.reap_forever()), daemon=True, name="meshpool-lo-reap").start()
     threading.Thread(target=A.scheduler_loop, daemon=True).start()
+    from meshpool_harness.finder import index as FI
+    FI.later(20)                                    # what changed since the last run, for search, once the window is up
     try:
         from meshpool_harness.agent import mcp as _M
         _M.raise_file_limit()                       # 30 chats = hundreds of pipes; macOS allows 256 by default

@@ -356,7 +356,7 @@ def _ca_issuers(der: bytes) -> list[str]:
         urls = [d.access_location.value for d in aia if d.access_method == AuthorityInformationAccessOID.CA_ISSUERS]
     except ImportError:
         import tempfile
-        with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as f:
+        with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False, encoding="utf-8") as f:
             f.write(ssl.DER_cert_to_PEM_cert(der))
         try:
             urls = list(ssl._ssl._test_decode_cert(f.name).get("caIssuers") or ())   # noqa: SLF001

@@ -339,7 +339,7 @@ def main():
     proj, home = tmp / "proj", tmp / "home"
     proj.mkdir()
     home.mkdir()
-    os.environ.update(MESHPOOL_PROJECT=str(proj), MESHPOOL_HOME=str(home), MH_CLARITY="0")
+    os.environ.update(MESHPOOL_PROJECT=str(proj), MESHPOOL_HOME=str(home))
     from meshpool_harness.agent import office_mcp_server as O
     for fn, name in ((O.make_document, "smoke.docx"), (O.make_pdf, "smoke.pdf")):
         out, bad = fn("# Smoke test\n\nRevenue grew 12% to $4.2m.\n\n| a | b |\n|---|---|\n| 1 | 2 |", name)

@@ -158,6 +158,16 @@ C_NS = {"c": "http://schemas.openxmlformats.org/drawingml/2006/chart"}
 
 
 def _bars(gf) -> list[tuple]:
+    """_columns(), where the reader sees them: from the right when the chart reads from the right (an Arabic slide)."""
+    out = _columns(gf)
+    if not out or gf.chart._chartSpace.find(".//c:catAx/c:scaling/c:orientation[@val='maxMin']", C_NS) is None:
+        return out
+    fx, fw = (_float(gf.chart._chartSpace.find(".//c:plotArea/c:layout/c:manualLayout", C_NS), f"c:{k}", C_NS) for k in ("x", "w"))
+    ends = 2 * gf.left / EMU + gf.width / EMU * (2 * fx + fw)          # the plot's two edges, added: x and its mirror sum to it
+    return [(ends - x1, y0, ends - x0, y1, name) for x0, y0, x1, y1, name in out]
+
+
+def _columns(gf) -> list[tuple]:
     """Bar rectangles (x0, y0, x1, y1, label) of a clustered column chart whose plot area and value axis are fixed
     (the forge's annotated charts). Charts laid out by PowerPoint itself are skipped: their geometry is not known."""
     try:
@@ -490,6 +500,8 @@ def _extent_raw(sh, faces: dict):
         runs = list(p.runs)
         if not p.text.strip():
             continue
+        gap, dent = _spaced(p)
+        h += gap if h else 0.0
         size = max([ru.font.size.pt for ru in runs if ru.font.size is not None] or [18.0])
         bold = any(ru.font.bold for ru in runs)
         lat = [ru._r.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}latin") for ru in runs]
@@ -500,7 +512,7 @@ def _extent_raw(sh, faces: dict):
         except Exception:  # noqa: BLE001
             path = None
         w = width / _FALLBACK_PAD if _is_fallback(face, path) else width   # a stand-in font is measured with room to spare
-        n = len(_lines(p.text, w, size, path)) if wrap else 1
+        n = len(_lines(p.text, max(0.1, w - dent), size, path)) if wrap else 1
         h += max(1, n) * size * 1.2 / 72
     h += mt + mb
     try:
@@ -777,6 +789,15 @@ def _text_lines(sh, faces) -> list[tuple[float, float, float, str, str]]:
     return got
 
 
+def _spaced(p) -> tuple[float, float]:
+    """(the space over a paragraph, the room its bullet takes from each line), in inches. Three points set 6 pt apart end
+    a line lower than their lines alone: a takeaway printed over the last of them measured as clear of it."""
+    sb = p.space_before
+    ppr = p._p.pPr
+    marl = ppr.get("marL") if ppr is not None else None
+    return (sb.inches if sb is not None else 0.0), max(0, int(marl or 0)) / EMU
+
+
 def _text_lines_raw(sh, faces) -> list[tuple[float, float, float, str, str]]:
     """(top, bottom, width, text, alignment) of each wrapped line of a shape's text, in inches, laid out from the top of its text
     frame, with the frame's left and right inset; the caller places them horizontally by the paragraph alignment."""
@@ -791,6 +812,8 @@ def _text_lines_raw(sh, faces) -> list[tuple[float, float, float, str, str]]:
     for p in tf.paragraphs:
         if not p.text.strip():
             continue
+        gap, dent = _spaced(p)
+        y += gap if out else 0.0
         runs = list(p.runs)
         size = max([ru.font.size.pt for ru in runs if ru.font.size is not None] or [18.0])
         bold = any(ru.font.bold for ru in runs)
@@ -798,10 +821,10 @@ def _text_lines_raw(sh, faces) -> list[tuple[float, float, float, str, str]]:
             path = font_file(faces.get("minor") or "Segoe UI", bold, False, METRIC)[0]
         except Exception:  # noqa: BLE001
             path = None
-        lines = _lines(p.text, width, size, path) if tf.word_wrap is not False else [p.text]
+        lines = _lines(p.text, max(0.1, width - dent), size, path) if tf.word_wrap is not False else [p.text]
         for ln in lines:
             lh = size * 1.2 / 72
-            out.append((y, y + lh, text_width_in(ln, size, path), ln, str(p.alignment or "")))
+            out.append((y, y + lh, text_width_in(ln, size, path) + dent, ln, str(p.alignment or "")))
             y += lh
     return out
 

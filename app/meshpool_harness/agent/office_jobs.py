@@ -774,8 +774,8 @@ def hollow_workbook(p: Path) -> tuple[int, int] | None:
     if Path(p).suffix.lower() not in (".xlsx", ".xlsm"):
         return None
     try:
-        import openpyxl
-        wb = openpyxl.load_workbook(str(p), read_only=True)
+        from meshpool_harness import xl_open
+        wb = xl_open.open_rows(p, sized=False)
     except Exception as _e:  # noqa: BLE001 - not readable: judged elsewhere
         swallowed(_e, "agent.office_jobs.hollow")
         return None
@@ -944,10 +944,10 @@ def _why_not_saved(e: OSError) -> str:
     import errno
     if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", -1)):
         return "the disk is full"
+    if getattr(e, "winerror", 0) in (32, 33):                 # first: Windows gives these the errno of "not allowed" too
+        return "another program is using the file"
     if e.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
         return "the folder does not allow saving there"
-    if getattr(e, "winerror", 0) in (32, 33):
-        return "another program is using the file"
     return "the copy into the folder failed"
 
 
@@ -957,7 +957,7 @@ def note_delivered(jid: str) -> None:
     j = JOBS.get(jid) or {}
     try:
         made = [str(p) for p in _made(j)]
-        (Path(j["out"]) / "delivered.json").write_text(json.dumps({"files": made}))
+        (Path(j["out"]) / "delivered.json").write_text(json.dumps({"files": made}), encoding="utf-8")
     except (OSError, KeyError, TypeError):
         return
     shas = j.setdefault("delivered_sha", {})   # the file under its new name (save_as) is the chat's own too: a
@@ -982,7 +982,7 @@ def engine_made(path: str | Path, scope: str = "", limit: int = 200) -> bool:
         found = list(scratch_root(scope).glob("*/delivered.json"))
         for d in sorted(found, key=lambda x: x.stat().st_mtime, reverse=True)[:limit]:
             try:
-                files = json.loads(d.read_text()).get("files") or []
+                files = json.loads(d.read_text(encoding="utf-8")).get("files") or []
             except (OSError, ValueError):
                 continue
             if any(str(Path(f).resolve()) == want for f in files):
@@ -1003,10 +1003,10 @@ def engine_built_since(path: str | Path, scope: str, since: float, engine: str =
             return False
         for d in scratch_root(scope).glob(f"*-{engine}-*/delivered.json"):
             try:
-                job = json.loads((d.parent / "job.json").read_text())
+                job = json.loads((d.parent / "job.json").read_text(encoding="utf-8"))
                 if float(job.get("started") or 0) < float(since or 0) - 1:
                     continue
-                files = json.loads(d.read_text()).get("files") or []
+                files = json.loads(d.read_text(encoding="utf-8")).get("files") or []
             except (OSError, ValueError, TypeError):
                 continue
             if any(str(Path(f).resolve()) == want for f in files):
@@ -1026,7 +1026,7 @@ def chat_deck(scope: str) -> str:
         for d in sorted((x for x in base.iterdir() if x.is_dir() and "-slides-" in x.name), key=lambda x: x.name,
                         reverse=True):
             try:
-                files = json.loads((d / "delivered.json").read_text()).get("files") or []
+                files = json.loads((d / "delivered.json").read_text(encoding="utf-8")).get("files") or []
             except (OSError, ValueError):
                 continue
             for f in files:
@@ -1134,11 +1134,12 @@ MD_BRIEF_WAIT_S = 60.0          # the MD's brief may take this long; later, the 
 
 
 def _with_md_brief(j: dict) -> None:
-    """The MD writes the maker's build brief first, by default, for a workbook: it is appended to the request the engine
+    """The MD writes the maker's build brief first for banking work (one_review.banking), in a workbook: it is appended to the request the engine
     process gets, not to the job's own request (which is what reuse and rebuild limits compare). Runs in the job's
-    thread, never blocks longer than MD_BRIEF_WAIT_S, and never fails the job. MH_MD_SUPERVISE=0 off."""
-    if j["engine"] != "sheets" or os.environ.get("MH_MD_SUPERVISE", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1" \
-            or os.environ.get("MH_OFFICE_FINISH_GATE", "1") == "0":
+    thread, never blocks longer than MD_BRIEF_WAIT_S, and never fails the job."""
+    from meshpool_harness.one_review import banking
+    if j["engine"] != "sheets" or os.environ.get("MH_NO_INTERNET") == "1" \
+            or os.environ.get("MH_OFFICE_FINISH_GATE", "1") == "0" or not banking(j["request"]):
         return
     box: list = []
 
@@ -1352,7 +1353,7 @@ def _claim(out) -> bool:
     for _ in range(2):
         try:
             fd = os.open(str(f), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            with os.fdopen(fd, "w") as fh:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(f"{os.getpid()} {_SELF_CTIME[0] or _self_ctime()}")
             return True
         except FileExistsError:
@@ -1397,6 +1398,8 @@ def _as_is(jid: str) -> bool:
     j = JOBS[jid]
     if not (j.get("stopped") and j.get("done")) or j.get("as_is"):
         return bool(j.get("as_is"))
+    if str(j.get("request") or "").startswith("[revise deck:"):   # the deck it was changing is still there, whole: a half-made
+        return False                                            # "deck v2" next to it was one deck too many (24 December 2026)
     got = _partial(j, 0, "The build was stopped by the user before it was finished")
     if not got:
         return False
@@ -2012,16 +2015,19 @@ def previews(j: dict) -> list[str]:
     if os.environ.get("MH_DECK_PREVIEW", "1") == "0" or j.get("engine") != "slides" or j.get("stopped"):
         return []
     decks = [m for m in _made(j) if m.suffix.lower() == ".pptx"]
-    if not decks:
-        return []
-    out = Path(j["out"]) / "preview"
+    return _draw_slides(decks[0], Path(j["out"]) / "preview") if decks else []
+
+
+def _draw_slides(deck: Path, out: Path) -> list[str]:
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("slide_*.png"):
         old.unlink()
-    idx = {"deck": str(decks[0]), "t": time.time(), "images": [], "slides": 0}
+    idx = {"deck": str(deck), "t": time.time(), "images": [], "slides": 0}
     try:
         from pptx import Presentation
-        idx["slides"] = len(Presentation(str(decks[0])).slides)
+        every = list(Presentation(str(deck)).slides)
+        idx["hidden"] = sum(s._element.get("show") in ("0", "false") for s in every)     # the pictures leave these out too: "7 slides"
+        idx["slides"] = len(every) - idx["hidden"]                                         # stood over a strip and a viewer of 6
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "agent.office_jobs.previews")
     try:
@@ -2029,7 +2035,7 @@ def previews(j: dict) -> list[str]:
             sys.path.insert(0, str(APP))
         from engines.forge.review import render_pngs
         n = idx["slides"] or PREVIEW_SLIDES
-        got = render_pngs(str(decks[0]), str(out), PREVIEW_WIDTH, pages=list(range(1, min(n, PREVIEW_SLIDES) + 1)))
+        got = render_pngs(str(deck), str(out), PREVIEW_WIDTH, pages=list(range(1, min(n, PREVIEW_SLIDES) + 1)))
         idx["images"] = [p.name for _, p in got if Path(p).is_file()]
         for f in out.glob("*.pdf"):                   # the PDF it drew them from is not kept
             f.unlink()
@@ -2037,7 +2043,7 @@ def previews(j: dict) -> list[str]:
         idx["why"] = "Slide pictures could not be made on this computer" if "office" in str(e).lower() or \
             isinstance(e, (FileNotFoundError, OSError)) else "Slide pictures could not be made"
         logging.getLogger("meshpool.office").info("slide preview failed: %s: %s", type(e).__name__, e)
-    (out / "index.json").write_text(json.dumps(idx))
+    (out / "index.json").write_text(json.dumps(idx), encoding="utf-8")
     return idx["images"]
 
 
@@ -2051,7 +2057,7 @@ def turn_previews(scope: str, since: float) -> list[dict]:
     for d in sorted((x for x in base.iterdir() if x.is_dir() and "-slides-" in x.name), key=lambda x: x.name,
                     reverse=True):
         try:
-            idx = json.loads((d / "preview" / "index.json").read_text())
+            idx = json.loads((d / "preview" / "index.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if float(idx.get("t") or 0) < since:
@@ -2059,11 +2065,17 @@ def turn_previews(scope: str, since: float) -> list[dict]:
         deck = str(idx.get("deck") or "")
         if not Path(deck).is_file():                   # moved to the name the user asked for (save_as) since
             try:
-                deck = next((f for f in json.loads((d / "delivered.json").read_text()).get("files") or []
+                deck = next((f for f in json.loads((d / "delivered.json").read_text(encoding="utf-8")).get("files") or []
                              if str(f).lower().endswith(".pptx")), deck)
             except (OSError, ValueError):
                 pass
-        out.append({"job": d.name, "deck": deck, "slides": idx.get("slides", 0),
+        try:                                          # changed after the build, by an edit in the same turn: the card showed the
+            if os.path.getmtime(deck) > float(idx["t"]) + 1 and idx.get("images"):       # slides as they were before it
+                _draw_slides(Path(deck), d / "preview")
+                idx = json.loads((d / "preview" / "index.json").read_text(encoding="utf-8"))
+        except Exception as _e:  # noqa: BLE001 - the pictures there are
+            swallowed(_e, "agent.office_jobs.turn_previews")
+        out.append({"job": d.name, "deck": deck, "slides": idx.get("slides", 0), "hidden": idx.get("hidden", 0),
                     "images": [f"{d.name}/preview/{n}" for n in idx.get("images") or []],
                     **({"why": idx["why"]} if idx.get("why") else {})})
     return out
@@ -2252,22 +2264,22 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
     qa = _qa(j)
     # "passed" only when nothing is flagged: an engine's ok means "a file was made", and a headline saying "passed"
     # above a list of failing rules sent the agent into rebuild after rebuild (seen live: 8 deck builds, 20 minutes).
-    flagged = "rules failing:" in notes and not re.search(r"rules failing:\s*(none)?\s*$", notes, re.M) \
-        or "Checks that did not fully pass:" in notes \
-        or bool(re.search(r"forge rules failing: (?!none)", qa))
+    flagged = "Checks that did not fully pass:" in notes or "still to put right:" in qa
     if not res.get("ok"):
-        checks = "did not all pass (review the file)"
+        checks = "finished, but not everything in the file came out right"
     elif flagged:
-        checks = "flagged some items (listed below); the file is built and usable"
+        checks = "finished. The file is built and usable; what could still be better in it is listed below, for you"
     else:
-        checks = "passed"
+        checks = "finished and the file is ready"
 
     def show(p: Path) -> str:
         try:
             return str(p.relative_to(rel_to)) if rel_to else str(p)
         except ValueError:
             return str(p)
-    lines = [f"The {j['engine']} engine finished; its quality checks {checks}.", "Files:"] + [f"- {show(m)}" for m in made]
+    if j.get("engine") == "slides" and made and not res.get("ok") and str(res.get("reason") or "") == "":
+        checks = "built and saved the deck; what is left is told to the user, not rebuilt"
+    lines = [f"The {j['engine']} engine {checks}.", "Files:"] + [f"- {show(m)}" for m in made]
     steps = res.get("steps") or []
     why = (" ".join(str(s.get("reason") or "") for s in steps if not s.get("ok")).strip()
            or str(res.get("reason") or ""))
@@ -2306,7 +2318,7 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
     if notes:
         lines.append("What the build did (for you; tell the user in your own words): " + _plain_notes(notes)[:2500])
     if qa:
-        lines += ["Forge QA:", qa]
+        lines += ["The files, as they stand (for you):", qa]
     for keep, copy in j.get("copies") or []:
         lines.append(f"Say this plainly: \"{keep}\" is open in another program, so the new version was saved as "
                      f"\"{copy}\". Close the first and the new one can take its place.")
@@ -2330,13 +2342,12 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
                      "invented nothing, or that every figure is sourced.")
     n = j.get("build_no", 1)
     shell = any(ln.startswith("EMPTY SHELL") for ln in lines)
-    if checks != "passed" and n < REBUILD_LIMIT and not shell:
-        lines.append("Deliver this file: the flagged items are listed for the user; rebuilding the same request "
-                     "rarely clears them.")
+    if (flagged or not res.get("ok")) and n < REBUILD_LIMIT and not shell:
+        lines.append("Deliver this file: rebuilding the same request rarely clears what is listed.")
     if n >= REBUILD_LIMIT:
         lines.append(f"This is build {n} from the {j['engine']} engine in this chat. If you are rebuilding to clear "
-                     "check results, stop here: rebuilding again rarely clears the rest. Deliver the best build so "
-                     "far and tell the user which checks remain. Build again only for a new request from the user.")
+                     "what is left on that list, stop here: rebuilding again rarely clears the rest. Deliver the best build so "
+                     "far. Build again only for a new request from the user.")
     return "\n".join(lines), not made
 
 
@@ -2349,7 +2360,7 @@ _RECALC = re.compile(r"[^.\n]*\b(?:did not|didn't|not|without|could not|couldn't
 
 
 # A build whose figures are not all sourced: forge's illustrative slides, or P29 ("nothing invented") still failing.
-UNSOURCED = _UNSOURCED = re.compile(r"(?i)\bare illustrative\b|\bare not from a file the user gave\b|\brules failing:[^\n]*\bP29\b|\bP29\b[^\n]*\bfail|"
+UNSOURCED = _UNSOURCED = re.compile(r"(?i)\bare illustrative\b|\bare not from a file the user gave\b|\b(?:is|are) in neither\b|"
                                     r"did not fully pass:[^\n]*no number the sources do not support")
 
 
@@ -2368,6 +2379,11 @@ def _lost_again(j: dict) -> str:
 
 
 def _plain_notes(notes: str) -> str:
+    """The engine's notes without its rule codes, counts of checks and what it says about itself."""
+    notes = re.sub(r"Checks that did not fully pass: ([^\n]*?) \(\d+ items?; the details are in qa\.json[^)]*\)", r"Could still be better: \1", notes)
+    notes = re.sub(r" ?\bAll checks (?:that ran )?passed\.", "", notes)
+    notes = re.sub(r"(?m)^Forge workbook rules: .*\n?", "", notes)
+    notes = re.sub(r"(?m)^Remaining warnings \(\d+\):", "Smaller points:", notes)
     return _RECALC.sub("", notes).strip()
 
 

@@ -723,6 +723,7 @@ def _pid_alive(pid: int) -> bool:
         import subprocess
         try:
             out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace",
                                  timeout=10, creationflags=0x08000000).stdout
         except Exception:  # noqa: BLE001
             return False
@@ -802,6 +803,7 @@ def _cmdline(pid: int) -> str:
     import subprocess
     try:
         return subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace",
                               timeout=5).stdout
     except Exception:  # noqa: BLE001
         return ""

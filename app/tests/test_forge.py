@@ -285,6 +285,8 @@ def test_p0_catches_broken_relationship_and_duplicate_ids(decks, tmp_path):
 
 @pytest.mark.skipif(not HAS_XSD, reason="ECMA-376 schemas not installed (ooxml_check --install-schemas)")
 def test_p0_schema_catches_what_powerpoint_repairs(decks, tmp_path):
+    import zipfile
+
     from pptx import Presentation
     from pptx.chart.data import CategoryChartData
     from pptx.enum.chart import XL_CHART_TYPE
@@ -299,7 +301,11 @@ def test_p0_schema_catches_what_powerpoint_repairs(decks, tmp_path):
     s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(1), Inches(4), Inches(3), cd)
     raw = tmp_path / "raw.pptx"
     prs.save(raw)
-    assert any("axId" in p["detail"] for p in OX.check(str(raw))["problems"])
+    assert OX.check(str(raw))["ok"]                         # Office itself writes such ids and opens them without a repair
+    broken = tmp_path / "broken.pptx"                      # an id that is no 32-bit number is still caught
+    chart = next(n for n in zipfile.ZipFile(raw).namelist() if n.startswith("ppt/charts/chart"))
+    _rewrite(raw, broken, chart, lambda b: re.sub(rb'(<c:axId val=")[^"]*', rb"\1abc", b))
+    assert any("axId" in p["detail"] for p in OX.check(str(broken))["problems"])
     order = tmp_path / "order.pptx"                        # child elements out of schema order
     _rewrite(good, order, "ppt/slides/slide2.xml", lambda b: b.replace(b"<p:spTree>", b"<p:spTree><p:extLst/>", 1))
     assert VP.validate(str(order), render=False)["rules"]["P0"] == "fail"
@@ -529,28 +535,6 @@ def test_clarity_pass_guards_facts_and_falls_back(monkeypatch):
     main_only = clarity.review([{"title": "Costs fell 4% after the plant closed"}],
                                _Stub({"main": lambda m: {"edits": []}}), main_model="main")
     assert main_only["model"] == "main"                         # last resort: the main model, same rubric
-    md, _ = clarity.review_markdown("# Memo\n\n| a | b |\n|---|---|\n\nThe plan leverages synergies to unlock value.",
-                                    _Stub({"small": lambda m: {"edits": [{"id": "s1.0", "text": "The plan cuts costs."}]}}))
-    assert "The plan cuts costs." in md and "| a | b |" in md
-
-
-def test_clarity_pass_leaves_document_headings_alone(monkeypatch):
-    """A memo heading is a label: the slide rubric ('a title stays one sentence with a verb') once turned
-    '# Northwind Instruments: valuation and strategic options' into 'Northwind Instruments considers ...'."""
-    from engines.forge import clarity
-    monkeypatch.setenv("FORGE_CLARITY_MODEL", "small")
-    seen = []
-
-    def rewrite_all(messages):
-        ids = [ln.split(":")[0] for ln in messages[1]["content"].split("\n") if ln.startswith("s")]
-        seen.extend(ids)
-        return {"edits": [{"id": i, "text": "Rewritten line with four words"} for i in ids]}
-    md = ("# Northwind Instruments: valuation and strategic options\n\n## Risks to the base case forecast\n\n"
-          "The plan leverages synergies to unlock value.\n- The buyback is paused for the review.")
-    out, rep = clarity.review_markdown(md, _Stub({"small": rewrite_all}))
-    assert len(seen) == 2 and rep["changed"] == 2                  # the prose line and the bullet, not the headings
-    assert out.startswith("# Northwind Instruments: valuation and strategic options\n\n## Risks to the base case")
-    assert out.endswith("Rewritten line with four words\n- Rewritten line with four words")
 
 
 def test_long_decks_get_an_agenda_and_section_tracker_built_from_the_storyline(tmp_path):

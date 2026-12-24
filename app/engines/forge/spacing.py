@@ -570,6 +570,7 @@ def weak_inks(slide):
     """Every run under INK_MIN on its ground: (shape, run, its colour, the ground's, what paints the ground: a shape, a
     table cell's properties or None for the page)."""
     from .brand import contrast
+    from .meaning import MARKS
     try:
         theme, cmap = _theme(slide)
     except (AttributeError, KeyError, ValueError):
@@ -615,8 +616,8 @@ def weak_inks(slide):
                     rp = r._r.rPr
                     node = rp.find(fill) if rp is not None else None
                     fg = _colour(node, theme, cmap) if node is not None else None
-                    if fg and r.text.strip() and contrast(fg, under) < INK_MIN - 0.02:
-                        yield sh, r, fg, under, by
+                    if fg and r.text.strip().strip(MARKS) and contrast(fg, under) < INK_MIN - 0.02:   # a status mark is a
+                        yield sh, r, fg, under, by             # sign, read by its shape and by the word beside it
 
 
 def _ink_findings(slide) -> list[dict]:

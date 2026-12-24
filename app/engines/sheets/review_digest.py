@@ -115,6 +115,20 @@ def _cell_names(names: dict) -> dict[tuple[str, str], str]:
     return {v: k for k, v in names.items()}
 
 
+def _chart_words(ch) -> str:
+    """A chart in a few words: its kind, its title, how many series, the cell it starts at."""
+    try:
+        runs = [r.t for p in ch.title.tx.rich.p for r in p.r or []] if ch.title is not None else []
+    except AttributeError:
+        runs = []
+    try:
+        at = f" from {get_column_letter(ch.anchor._from.col + 1)}{ch.anchor._from.row + 1}"
+    except AttributeError:
+        at = ""
+    title = ' "' + "".join(runs) + '"' if runs else ""
+    return f"{type(ch).__name__}{title}, {len(ch.series)} series{at}"
+
+
 def tabs_section(wf) -> list[str]:
     purpose = {}
     if "Cover" in wf.sheetnames:                       # banker_workbook's tab map: Tab | What it contains
@@ -128,6 +142,10 @@ def tabs_section(wf) -> list[str]:
         what = purpose.get(ws.title) or _title(ws)
         hidden = " [hidden]" if ws.sheet_state != "visible" else ""
         out.append(f"- {ws.title}{hidden} ({ws.max_row} rows x {ws.max_column} cols): {_fmt(what)}")
+        # without its charts here, the reader asked for "the missing chart" of a workbook that had two (24 December 2026)
+        out += [f"    chart: {_chart_words(ch)}" for ch in getattr(ws, "_charts", ())]
+        if getattr(ws, "_images", ()):
+            out.append(f"    pictures: {len(ws._images)}")
     return out
 
 
@@ -325,7 +343,7 @@ def _allowed_literals() -> set:
 
 
 def literals_section(wf) -> list[str]:
-    from engines.forge.validate_xlsx import _literals
+    from engines.forge.plain_budget import literals
     allowed = _allowed_literals()
     out = []
     for ws in wf.worksheets:
@@ -335,7 +353,7 @@ def literals_section(wf) -> list[str]:
             for c in row:
                 f = c.value
                 if isinstance(f, str) and f.startswith("="):
-                    bad = [x for x in _literals(f) if x not in allowed]
+                    bad = [x for x in literals(f) if x not in allowed]
                     if bad:
                         out.append(f"- {ws.title}!{c.coordinate}: {', '.join(f'{x:g}' for x in bad)} in {f[:90]}")
     return out or ["- none"]

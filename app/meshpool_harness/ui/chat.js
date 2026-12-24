@@ -44,10 +44,10 @@ function popAt(anchor, html, cls = "") {
   const below = r.bottom + p.offsetHeight + 8 < innerHeight;
   p.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - p.offsetHeight - 6)) + "px";
   const off = ev => { if (!p.contains(ev.target) && ev.target !== anchor && !anchor.contains(ev.target)) close(); };
-  const key = ev => { if (ev.key === "Escape") close(); };
-  const close = () => { p.remove(); document.removeEventListener("mousedown", off, true); document.removeEventListener("keydown", key, true); };
+  // Esc closes it from escClose (app.js), with everything else that Esc closes: one press, one thing. back: the keyboard goes to what opened it.
+  const close = back => { const o = back && p.contains(document.activeElement) && (anchor.isConnected ? anchor : $("#input")); p.remove(); document.removeEventListener("mousedown", off, true); o?.focus?.({preventScroll: true}); };
   // only while still open: a popover replaced in the same tick is closed before this runs and must add nothing
-  setTimeout(() => { if (p.isConnected) { document.addEventListener("mousedown", off, true); document.addEventListener("keydown", key, true); } }, 0);
+  setTimeout(() => { if (p.isConnected) document.addEventListener("mousedown", off, true); }, 0);
   p.close = close; return p;
 }
 async function xray010(anchor) {
@@ -70,32 +70,59 @@ async function xray010(anchor) {
 }
 
 /* ---------- the independent check under a big task's reply: one line, the requirements open on click ---------- */
-const REV_WORD = {met: "Met", not_met: "Not done", unverified: "Could not check"};
+const revWord = i => T({met: "chat.check_met", not_met: "chat.check_not_met"}[i.status] || "chat.check_unverified");
+const revRows = items => items.map(i => `<li class="${esc(i.status)}"><span class="rv-s">${esc(revWord(i))}</span> ${esc(i.requirement)}${i.evidence ? `<small>${esc(i.evidence)}</small>` : ""}</li>`).join("");
 window.reviewCard010 = function (ev, add) {
+  if (ev.forced) { checkLine010(ev.ask, ev); return null; }
   const v = ev.verdict || "error", items = ev.items || [], open = items.filter(i => i.status !== "met").length;
   const acc = {accept: "The reviewer would accept this as it is.", accept_with_notes: "The reviewer would accept this, with notes.", would_send_back: "The reviewer would send this back."}[ev.acceptance] || "";
   const meta = ev.secs ? `${fmtDur(ev.secs)} · ${(((ev.tokens?.in || 0) + (ev.tokens?.out || 0)) / 1000).toFixed(1)}k tokens` : "";
   const head = esc(String(ev.text || "Independent check").split("\n")[0]);
-  const rows = items.map(i => `<li class="${esc(i.status)}"><span class="rv-s">${REV_WORD[i.status] || esc(i.status)}</span> ${esc(i.requirement)}${i.evidence ? `<small>${esc(i.evidence)}</small>` : ""}</li>`).join("");
+  const rows = revRows(items);
   const why = (ev.acceptance_reasons || []).map(r => `<p class="rv-why">${esc(r)}</p>`).join("");
   const fixBtn = !ev.rework && v !== "pass" && v !== "error" && open ? `<button class="btn sm" data-rv="fix">Ask the agent to fix these</button>` : "";
   const note = ev.rework ? `<p class="rv-why">Sending these back to the agent to fix.</p>` : v === "error" ? `<p class="rv-why">Nothing was blocked. This work was not independently checked.</p>` : "";
   const el = add(`<details class="rev010 rv-${esc(v)}"><summary>${v === "pass" ? ICON.check2 : ICON.warn}<span class="rv-t">${head}</span>${meta ? `<span class="rv-m">${esc(meta)}</span>` : ""}</summary>
     <div class="rv-body">${acc ? `<p class="rv-acc">${esc(acc)}</p>` : ""}${why}${note}${rows ? `<ul class="rv-list" aria-label="Requirements">${rows}</ul>` : ""}${fixBtn}</div></details>`, "note review");
   const b = el?.querySelector("[data-rv=fix]");
-  if (b) b.onclick = () => {
-    const todo = items.filter(i => i.status !== "met").map(i => `- ${i.requirement}${i.evidence ? " (" + i.evidence + ")" : ""}`).join("\n");
-    const fixes = (ev.fix || []).map(f => `- ${f}`).join("\n");
-    $("#input").value = "[Independent review] These are not done:\n" + todo + (fixes ? "\n\nHow to fix:\n" + fixes : "") + "\n\nFix them, check your fixes yourself, then finish.";
-    sendNow(false);
-  };
+  if (b) b.onclick = () => askFix010(ev, items.filter(i => i.status !== "met"));
   return el;
 };
+// "Check this": one line under its answer: "Checking...", then the result, or why there is none.
+function checkLine010(ask, ev) {
+  const cur = S.cur; if (!cur) return;
+  const feet = [...colEl().querySelectorAll(":scope > .turnfoot")], f = ask && feet.find(x => x.dataset.ask === String(ask)) || cur.lastFoot; if (!f) return;
+  let d = f.parentElement?.querySelector(`:scope > .after010[data-for="${f.dataset.f010 || "-"}"] > .check010`);
+  if (!d) { d = under010("", "check010", f); if (!d) return; d.setAttribute("role", "status"); }
+  cur.overAt = ev ? Date.now() : Date.now() + 9e5;                  // this line says it: no "Working" line too
+  if (!ev) { d.innerHTML = `<span class="ck-l">${esc(T("chat.checking"))}</span>`; d.dataset.state = "running"; return; }
+  const items = ev.items || [], bad = ev.verdict === "error" || !ev.verdict, all = !bad && ev.verdict === "pass";
+  const open = items.filter(i => i.status !== "met");
+  const top = open.find(i => i.status === "not_met") || open[0], first = top ? `. ${revWord(top)}: ${top.requirement}` : "";
+  const line = bad ? T("chat.check_failed", {why: ev.why_not ? T("chat.check_why_" + ev.why_not) : String(ev.error || "").replace(/\.$/, "") || T("chat.check_why_model")})
+    : all ? T("chat.check_all", {n: ev.total}) : T("chat.check_some", {met: ev.met, n: ev.total}) + first;
+  const icon = all ? ICON.check2 : ICON.warn;
+  const rows = revRows(items);
+  const why = (ev.acceptance_reasons || []).map(r => `<p class="rv-why">${esc(r)}</p>`).join("");
+  d.dataset.state = bad ? "error" : all ? "pass" : "open";
+  d.innerHTML = rows ? `<details class="chkline"><summary class="ck-l">${icon}<span>${esc(line)}</span></summary><div class="rv-body">${why}<ul class="rv-list" aria-label="${esc(T("chat.check_list"))}">${rows}</ul>${!all && open.length ? `<button class="btn sm" data-rv="fix">${esc(T("chat.check_fix"))}</button>` : ""}</div></details>`
+    : `<span class="ck-l">${icon}<span>${esc(line)}</span></span>`;
+  const b = $("[data-rv=fix]", d); if (b) b.onclick = () => askFix010(ev, open);
+}
+window.checkStart010 = ask => checkLine010(ask, null);
+function askFix010(ev, open) {
+  const list = (k, x) => x.length ? T(k) + "\n- " + x.join("\n- ") + "\n\n" : "";      // the person's own message: in their language, no tag of meshpool's
+  $("#input").value = list("chat.check_todo", open.map(i => i.requirement + (i.evidence ? ` (${i.evidence})` : ""))) + list("chat.check_how", ev.fix || []) + T("chat.check_then");
+  sendNow(false);
+}
 async function checkThis010(btn) {
-  if (!S.cur || S.cur.busy) return toast("Wait for it to finish, or stop it first.");
-  btn.disabled = true; toast("A separate reviewer is checking this...", 4000);
-  try { await post(`/api/agent/${S.cur.id}/grade`, {}); clearTimeout(S.cur.pollT); poll(); } catch (e) { toast(e.message); }
-  btn.disabled = false;
+  const cur = S.cur, ask = btn.closest(".turnfoot")?.dataset.ask || "";
+  if (!cur || btn.getAttribute("aria-disabled") === "true") return;
+  if (cur.busy || cfg().busy) return toast(T("chat.check_wait"));
+  btn.setAttribute("aria-disabled", "true"); checkLine010(ask, null);         // not disabled: the keyboard would lose its place
+  try { await post(`/api/agent/${cur.id}/grade`, {ask: +ask || 0}); if (S.cur === cur) { clearTimeout(cur.pollT); poll(); } }
+  catch (e) { if (S.cur === cur) checkLine010(ask, {verdict: "error", why_not: /busy/.test(e.message) ? "busy" : "", error: e.message}); }
+  btn.removeAttribute("aria-disabled");
 }
 
 /* ---------- the receipt line: time, cost, model ----------
@@ -121,8 +148,8 @@ function receiptBits010(ev, withWho = true) {
 /* ---------- events after a turn ---------- */
 const seen010 = new Set();
 function foot010() { return S.cur?.lastFoot || null; }
-function under010(html, cls) {
-  const f = foot010(); if (!f) return null;
+function under010(html, cls, f = foot010()) {
+  if (!f) return null;
   let box = f.parentElement?.querySelector(`:scope > .after010[data-for="${f.dataset.f010 || (f.dataset.f010 = String(Math.random()).slice(2))}"]`);
   if (!box) {
     box = document.createElement("div"); box.className = "after010"; box.dataset.for = f.dataset.f010;
@@ -141,7 +168,7 @@ function ev010(ev) {
     const d = document.createElement("div"); d.className = "chk010 " + (ev.ok ? "ok" : "bad"); d.innerHTML = `${ev.ok ? ICON.check : ICON.warn}<span>${esc(ev.text)}</span>`; r.appendChild(d); return;
   }
   if (ev.type === "checks_line") {
-    const c = S.cur;    // the look line under the reply is part of this line now: one line, not two
+    const c = S.cur;
     // U2: a chat saved by 0.0.23 also has "Checked · none of the steps worked": the warning on the answer says it
     if (ev.warn && /none of the steps worked/i.test(ev.text || "") && c.lastAi?.previousElementSibling?.classList.contains("stepwarn")) return;
     if (ev.look && c.lastAi && c.lastAi.isConnected && c.lastText && c.lastText.includes(ev.look)) {
@@ -153,7 +180,7 @@ function ev010(ev) {
     if (ev.warn && S.cur && S.cur.ready && typeof announce === "function") announce(ev.text);   // a warning is said, not only shown
     // "Checked · all good": a short muted line in the footer; what was looked at and found is in the fold
     const openChk = ev.warn || /not checked|to look at/i.test(ev.text || "");   // M37: a warning shows its reason without a click; "all good" stays one quiet line
-    under010(`<details class="chkline${ev.warn ? " warn" : ""}"${openChk ? " open" : ""}><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(ev.text)}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(ev.summary)}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
+    under010(`<details class="chkline${ev.warn ? " warn" : ""}"${openChk ? " open" : ""}><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(chkSay(ev.text))}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(chkSay(ev.summary))}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
   }
   if (ev.type === "deck_preview") { deckResult010(ev); return; }    // the result card (below)
   if (ev.type === "task_receipt") {
@@ -181,18 +208,27 @@ function ev010(ev) {
         local: () => { setPlan(true); store("tips_off", [...(store("tips_off") || []), "plan"]); }});
   }
 }
+// Next steps: under the last answer only, never under a stopped or failed turn.
+function lastGood010(f) {
+  if (f.dataset.turn && +f.dataset.turn !== S.cur.turn || S.cur.failedTurn) return false;
+  for (let x = f.previousElementSibling; x && !(x.classList.contains("msg-user") && !x.classList.contains("steer")); x = x.previousElementSibling) if (x.matches(".note.bad, .note[data-stopped]")) return false;
+  return true;
+}
+const NEXT_STEPS = new Set(["notes", "memo", "sens", "chart", "onepager", "cover", "verify", "tests", "pr"]);     // insights.py FOLLOWUPS, in the words of the interface
 function insightUnder010(c) {
   if (c.type === "followup") {            // one card per chip: they share one row under the reply
-    const f = foot010(); if (!f) return;
+    const f = foot010(); if (!f || !lastGood010(f)) return;
     const box = under010("", "chips010 schips"); if (!box) return;
     const row = box.parentElement.querySelector(".chips010") || box;
-    const used = (S.cur.usedChips ||= new Set()), label = c.action?.label || c.title;
+    const used = (S.cur.usedChips ||= new Set()), known = NEXT_STEPS.has(c.action?.payload?.chip) && c.action.payload.chip,
+      label = known ? T(`nextstep.${known}`) : c.action?.label || c.title;
     if (used.has(label)) { if (!row.children.length) box.parentElement?.remove(); return; }       // already used: it does not come back
     const b = document.createElement("button"); b.className = "schip"; b.textContent = label;
     b.onclick = () => {
       used.add(label); b.remove(); if (!$(".schip", row)) (row.closest(".after010 > .chips010") || row).remove();     // a used chip goes at once
-      post("/api/insights/act", {id: c.id, event: "accepted"}).catch(() => {}); $("#input").value = c.action?.payload?.text || label; sendNow(false); };
-    row.appendChild(b); post("/api/insights/act", {id: c.id, event: "shown"}).catch(() => {});
+      post("/api/insights/act", {id: c.id, event: "accepted"}).catch(() => {}); $("#input").value = known ? T(`nextstep.${known}_ask`) : c.action?.payload?.text || label; sendNow(false); };
+    row.appendChild(b);
+    if (S.cur.ready && !S.cur.stage) post("/api/insights/act", {id: c.id, event: "shown"}).catch(() => {});     // not again when a chat is reopened
     return;
   }
   insightCard010(c);
@@ -325,11 +361,11 @@ const _status010 = new MutationObserver(ms => {
   for (const m of ms) for (const a of m.addedNodes) if (a.nodeType === 1) { if (a.matches?.(".note")) seen.add(a); a.querySelectorAll?.(".note:not([data-u010])").forEach(x => seen.add(x)); }
   seen.forEach(n => {
     if (n.dataset.u010) return;
-    if (!/^Noted for next time/.test(n.textContent)) return;
+    if (!n.dataset.undo && !/^Noted for next time/.test(n.textContent)) return;
     n.dataset.u010 = "1";
     const ids = n.dataset.undo ? JSON.parse(n.dataset.undo) : null; if (!ids) return;
-    const b = document.createElement("button"); b.className = "linkbtn"; b.textContent = "Undo"; b.style.marginLeft = "8px";
-    b.onclick = async () => { await post("/api/memory", {action: "undo_noted", ids}); b.remove(); n.textContent += " (undone)"; };
+    const b = document.createElement("button"); b.className = "linkbtn"; b.textContent = T("chat.undo"); b.style.marginInlineStart = "8px";
+    b.onclick = async () => { await post("/api/memory", {action: "undo_noted", ids}); b.remove(); n.textContent += " " + T("note.undone"); };
     n.appendChild(b);
   });
 });
@@ -363,36 +399,45 @@ openThread = function (id, fresh) {
 
 
 /* ---------- under every reply: copy, try again, thumbs. Edit on your own message rewinds to that point. ---------- */
-const THUMB = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const UP = THUMB("M7 11v9H4v-9zM7 11l4-8a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.3 20H7");
-const DOWN = THUMB("M7 13V4H4v9zM7 13l4 8a2 2 0 0 0 2-2v-4h5.5a2 2 0 0 0 2-2.3l-1.2-6A2 2 0 0 0 17.3 4H7");
 function feedback010(outcome, n) { if (S.cur) post("/api/receipt/feedback", {chat: S.cur.id, outcome, turn: n}).catch(() => {}); }
 function acts010(n, text, ei) {
   const f = foot010(); if (!f || f.dataset.acts010) return; f.dataset.acts010 = "1";
+  const said = S.cur && answerText(S.cur);
   const w = document.createElement("span"); w.className = "racts010";
   // A turn that ended in an error, with no reply: Try again is the one useful action (nothing to copy, check or rate).
   let bad = false; for (let x = f.previousElementSibling; x && !x.classList.contains("msg-user"); x = x.previousElementSibling) if (x.matches(".note.bad")) bad = true;
   if (bad && !text) w.innerHTML = `<button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button>`;
-  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="${T("chat.copy_reply")}" data-tip-pos="above" aria-label="${T("chat.copy_reply")}">${ICON.copy}</button><button class="iconbtn" data-ra="check" data-tip="${T("chat.check_this")}" data-tip-pos="above" aria-label="${T("chat.check_this_label")}">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="${T("chat.good")}" data-tip-pos="above" aria-label="${T("chat.good")}" aria-pressed="false">${UP}</button><button class="iconbtn" data-ra="down" data-tip="${T("chat.not_good")}" data-tip-pos="above" aria-label="${T("chat.not_good")}" aria-pressed="false">${DOWN}</button>`;
+  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="${T("chat.copy_reply")}" data-tip-pos="above" aria-label="${T("chat.copy_reply")}">${ICON.copy}</button>${readHTML()}<button class="iconbtn" data-ra="check" data-tip="${T("chat.check_this")}" data-tip-pos="above" aria-label="${T("chat.check_this_label")}">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="${T("chat.good")}" data-tip-pos="above" aria-label="${T("chat.good")}" aria-pressed="false">${ICON.good}</button><button class="iconbtn" data-ra="down" data-tip="${T("chat.not_good")}" data-tip-pos="above" aria-label="${T("chat.not_good")}" aria-pressed="false">${ICON.poor}</button><button class="iconbtn" data-ra="more" data-tip="${T("shell.more")}" data-tip-pos="above" aria-label="${T("shell.more")}" aria-haspopup="menu">${ICON.more}</button>`;
   f.appendChild(w);
   const older = (S.cur?.view?.versions || {})[String(n)] || [];
   const body = S.cur?.lastAi;
+  const parts = body && said && said !== S.cur.lastText;                                  // an answer in several parts is copied whole
+  let source = () => (parts ? said : body && S.cur?.lastAi === body && S.cur.lastText) || text || "", old = false;      // the Markdown of the answer that is shown
+  const drawn = () => { if (!parts || old) return body; const d = document.createElement("div"); d.className = "msg-ai"; mdRender(d, said); return d; };
   if (older.length && body && text) {                // Try again kept the earlier answers: page through them
     const all = [...older, text]; let at = all.length - 1;
     const v = document.createElement("span"); v.className = "ver010";
-    v.innerHTML = `<button class="iconbtn" data-vv="-1" aria-label="Earlier answer">‹</button><span class="vn" title="Earlier answers to this message. The chat goes on from the newest."></span><button class="iconbtn" data-vv="1" aria-label="Later answer">›</button>`;
-    const show = () => { $(".vn", v).textContent = `${at + 1}/${all.length}`; mdRender(body, all[at]); body.classList.toggle("oldver", at < all.length - 1); };
+    v.innerHTML = `<button class="iconbtn" data-vv="-1" aria-label="${T("chat.answer_before")}">‹</button><span class="vn" title="${T("chat.answers_tip")}"></span><button class="iconbtn" data-vv="1" aria-label="${T("chat.answer_after")}">›</button>`;
+    const show = () => { $(".vn", v).textContent = `${at + 1}/${all.length}`; mdRender(body, all[at]); old = at < all.length - 1; body.classList.toggle("oldver", old); };
     v.onclick = e => { const b = e.target.closest("[data-vv]"); if (!b) return; at = Math.max(0, Math.min(all.length - 1, at + +b.dataset.vv)); show(); };
+    const newest = source; source = () => at < all.length - 1 ? all[at] : newest();
     w.prepend(v); $(".vn", v).textContent = `${all.length}/${all.length}`;
   }
   w.onclick = async e => {
     const b = e.target.closest("[data-ra]"); if (!b) return;
-    if (b.dataset.ra === "copy") return navigator.clipboard.writeText(text || "").then(() => toast("Copied"), () => toast("Could not copy."));
+    if (b.dataset.ra === "copy") return copyReply(drawn(), source());
+    if (b.dataset.ra === "read") return readAloud(b, text);
+    if (b.dataset.ra === "more") return ctxMenu({type: "click", currentTarget: b}, [
+      {label: T("chat.copy_reply"), icon: ICON.copy, fn: () => copyReply(drawn(), source())},
+      {label: T("shell.copy_markdown"), icon: ICON.codebr, fn: () => copyMarkdown(source())}]);
     if (b.dataset.ra === "retry") return retry010(ei, n);
     if (b.dataset.ra === "check") return checkThis010(b);
     const on = b.getAttribute("aria-pressed") !== "true";
     $$("[data-ra=up],[data-ra=down]", w).forEach(x => { x.setAttribute("aria-pressed", "false"); x.classList.remove("on"); });
-    if (on) { b.setAttribute("aria-pressed", "true"); b.classList.add("on"); feedback010(b.dataset.ra, n); toast(b.dataset.ra === "up" ? "Thanks." : "Thanks. meshpool will use agents like this less for this kind of task.", 3500); }
+    if (!on) return;
+    b.setAttribute("aria-pressed", "true"); b.classList.add("on"); feedback010(b.dataset.ra, n);
+    if (b.dataset.ra === "up") return toast(T("chat.thanks"), 2500);
+    toast(T("chat.thanks_down"), 3500); $("#input")?.focus({preventScroll: true});       // what to change is typed here; a draft stays
   };
 }
 // Edit and Try again go back to just before one of your messages, found by its event number (the server maps it to the
@@ -402,21 +447,51 @@ async function rewind010(ei) {
   const cur = S.cur;
   const r = await post(`/api/agent/${cur.id}/rewind`, {event_index: ei, files: true, since: 1e9});
   if (r.forked) { await loadThreads(); openThread(r.forked); return r; }
+  S.pinned = true;                              // the chat ends here now
   renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); await poll(); if (S.panel === "diff") renderPanel();
   return r;
 }
+const userEv010 = ei => typeof ei === "number" && threadLog().find(e => e.type === "user" && !e.steer && e.i === ei) || null;
+// The message goes again in place of the old one, with its files and pictures. What is typed or attached in the box
+// below stays there. A picture the chat no longer has: nothing is sent, and the message waits in the box.
+async function again010(text, files, pics) {
+  const inp = $("#input"), gone = pics.filter(p => p.gone).map(p => p.name);
+  const mine = [...files, ...pics.filter(p => !p.gone).map(picAtt)];
+  const draft = inp.value, atts = S.attachments;
+  S.attachments = mine; inp.value = text;
+  if (gone.length) { renderAttach(); inp.dispatchEvent(new Event("input")); inp.focus(); toast(T("attach.gone_not_sent", {names: nameList(gone)}), 9000); }
+  else await sendNow(false);
+  const left = inp.value.trim();                                                       // it was not sent: it waits after the draft
+  if (draft.trim()) { inp.value = left && left !== draft.trim() ? `${draft.trimEnd()}\n\n${left}` : draft; inp.dispatchEvent(new Event("input")); }
+  if (atts.length) { S.attachments = [...atts, ...S.attachments]; renderAttach(); }
+}
+// r.note: files a message of an older chat was sent with and never showed. They go again too, and show from then on.
+const refs010 = sp => sp.files.map((f, k) => ({name: baseName(f), path: f, ref: true, where: sp.wheres[k]}));
+// The pictures of a message by name, each with its place in it. A photo attached as a file (HEIC, TIFF) is also there as
+// the picture made of it for the model: that one goes with its file and is not listed twice.
+function pics010(names, refs) {
+  const list = (names || []).map((name, at) => ({name, at})), stem = s => s.replace(/\.\w+$/, "");
+  for (const r of refs) {
+    if (!/\.(bmp|tiff?|hei[cf]|avif|ico|jfif|png|jpe?g|gif|webp)$/i.test(r.name)) continue;
+    const i = list.map(p => stem(p.name)).lastIndexOf(stem(r.name));
+    if (i >= 0) r.pic = list.splice(i, 1)[0];
+  }
+  return list;
+}
+// What rewind() read back for them; without an answer the picture is gone, unless its file still goes.
+const read010 = (r, pics, refs) => [...pics.map(p => r.images?.[p.at] || {name: p.name, gone: true}),
+  ...refs.map(f => f.pic && r.images?.[f.pic.at]).filter(p => p && !p.gone)];
 async function retry010(ei, n) {
-  if (!S.cur || S.cur.busy) return toast("Wait for it to finish, or stop it first.");
-  const ue = typeof ei === "number" && threadLog().find(e => e.type === "user" && !e.steer && e.i === ei);
-  if (!ue || !ue.text) return toast("Could not find the message to send again.");
+  if (!S.cur || S.cur.busy) return toast(T("chat.wait_first"));
+  const ue = userEv010(ei);
+  if (!ue || !(ue.text || ue.images?.length)) return toast(T("chat.no_message"));
   const log = threadLog(), at = log.indexOf(ue), nextU = log.findIndex((e, i) => i > at && e.type === "user" && !e.steer);
-  const reply = log.slice(at, nextU < 0 ? log.length : nextU).filter(e => e.type === "assistant" && (e.text || "").trim()).pop()?.text || "";
+  const reply = log.slice(at, nextU < 0 ? log.length : nextU).filter(e => e.type === "assistant" && !e.folded && (e.text || "").trim()).pop()?.text || "";
   if (reply && n) { try { await post(`/api/threads/${S.cur.id}`, {action: "keep_version", turn: n, text: reply}); } catch (e) { /* the retry still runs */ } }
   try {
-    const r = await rewind010(ei); feedback010("retry", n);
-    const inp = $("#input"), draft = inp.value;     // a draft in the box is kept: the message is sent, then it comes back
-    inp.value = ue.text || r.text; sendNow(false);
-    if (draft.trim() && !inp.value.trim()) { inp.value = draft; inp.dispatchEvent(new Event("input")); }
+    const r = await rewind010(ei), sp = splitAtt(ue.text || r.text || ""); feedback010("retry", n);
+    const refs = refs010(sp), pics = pics010(ue.images, refs);
+    await again010(sp.text, [...refs, ...refs010(splitAtt(r.note))], read010(r, pics, refs));
   } catch (e) { toast(e.message); }
 }
 /* Your own message is edited where it stands (0.0.52): Cancel or Esc leaves everything as it was, and the old reply and
@@ -426,35 +501,49 @@ document.addEventListener("click", e => {
   const msgs = $$(".msg-user").filter(m => $(".macts", m)), mine = b.closest(".msg-user"), idx = msgs.indexOf(mine) + 1;
   const ei = mine && mine.dataset.ei !== undefined && mine.dataset.ei !== "" ? +mine.dataset.ei : NaN;
   e.stopImmediatePropagation();
-  if (S.cur.busy || idx < 1 || isNaN(ei)) { fillInput(userText(mine)); return toast("Edit it and send to ask again.", 3500); }
+  if (S.cur.busy || idx < 1 || isNaN(ei)) {
+    const pics = userEv010(ei)?.images || []; fillInput(userText(mine));
+    return toast(pics.length ? T("attach.again", {names: nameList(pics)}) : T("chat.edit_box"), pics.length ? 7000 : 3500);
+  }
   editHere(mine, ei, idx < msgs.length);
 }, true);
 function editHere(mine, ei, later) {
   $$(".msg-user.editing").forEach(m => m !== mine && m._endEdit?.());
   if (mine.classList.contains("editing")) return $("textarea", mine)?.focus();
   const cur = S.cur, was = splitAtt(userText(mine)), box = document.createElement("div"); box.className = "medit";
-  const files = was.files.map(baseName).join(", ");
-  box.innerHTML = `<textarea dir="auto" rows="1" aria-label="${T("chat.edit_resend")}"></textarea>${files ? `<div class="mfiles">${esc(files)}</div>` : ""}
+  const refs = refs010(was), pics = pics010(userEv010(ei)?.images || [], refs);      // what it was sent with; × takes one off
+  box.innerHTML = `<textarea dir="auto" rows="1" aria-label="${T("chat.edit_resend")}"></textarea><div class="mfiles"></div>
     <div class="mrow"><span class="msay">${T(later ? "chat.edit_say_later" : "chat.edit_say")}</span><button class="btn" data-me="no" type="button">${T("common.cancel")}</button><button class="btn primary" data-me="send" type="button">${T("composer.send")}</button></div>`;
-  const ta = $("textarea", box), go = $('[data-me="send"]', box);
-  const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.round(innerHeight * .4)) + "px"; go.disabled = !ta.value.trim() && !was.files.length; };
+  const ta = $("textarea", box), go = $('[data-me="send"]', box), mf = $(".mfiles", box);
+  const drawFiles = () => {
+    const all = [...pics, ...refs], pic = a => pics.includes(a); mf.hidden = !all.length;
+    mf.innerHTML = all.map(a => `<span class="att-chip">${pic(a) ? ICON.fimg : ICON.file}<span title="${esc(a.name)}">${esc(a.name)}</span><button type="button" aria-label="${esc(T("attach.remove", {name: ltr(a.name)}))}">×</button></span>`).join("");
+    $$("button", mf).forEach((b, i) => b.onclick = () => {
+      const from = pic(all[i]) ? pics : refs; from.splice(from.indexOf(all[i]), 1); drawFiles(); fit();
+      ($$("button", mf)[Math.min(i, all.length - 2)] || ta).focus({preventScroll: true});
+    });
+  };
+  const fit = () => {
+    const y = c.scrollTop;            // measuring shortens the page
+    ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.round(innerHeight * .4)) + "px"; c.scrollTop = y;
+    go.disabled = !ta.value.trim() && !refs.length && !pics.length;
+  };
   const end = () => { box.remove(); mine.classList.remove("editing"); mine._endEdit = null; };
+  // The box is taller than the message: a chat that follows its end would scroll the field away.
+  const followed = S.pinned, c = $("#conv"); S.pinned = false;
   mine._endEdit = end; mine.classList.add("editing"); mine.appendChild(box);
-  ta.value = was.text; fit(); ta.focus({preventScroll: true}); ta.setSelectionRange(ta.value.length, ta.value.length);
-  bringUp(box);
-  const cancel = () => { end(); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
+  drawFiles(); ta.value = was.text; fit(); ta.focus({preventScroll: true}); ta.setSelectionRange(ta.value.length, ta.value.length);
+  bringUp(box); bringUp(ta);                    // all of it, and the field in any case
+  const at = c.scrollTop;
+  const cancel = () => { const back = followed && Math.abs(c.scrollTop - at) < 2; end(); if (back || convLen(c) - c.scrollTop < 8) scrollConv(true); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
   const send = async () => {
     if (go.disabled || S.cur !== cur) return;
-    if (cur.busy) return toast("Wait for it to finish, or stop it first.");
+    if (cur.busy) return toast(T("chat.wait_first"));
     go.disabled = ta.readOnly = true;
-    const text = ta.value.trim(), inp = $("#input");
-    try { await rewind010(ei); }
+    let r;
+    try { r = await rewind010(ei); }
     catch (err) { ta.readOnly = false; fit(); return toast(err.message); }          // nothing was taken away: the words stay
-    const draft = inp.value, atts = S.attachments;                                      // what is in the box below is kept
-    S.attachments = was.files.map((f, k) => ({name: baseName(f), path: f, ref: true, where: was.wheres[k]}));
-    inp.value = text; await sendNow(false);
-    if (!inp.value.trim() && draft.trim()) { inp.value = draft; inp.dispatchEvent(new Event("input")); }
-    if (!S.attachments.length && atts.length) { S.attachments = atts; renderAttach(); }
+    await again010(ta.value.trim(), [...refs, ...refs010(splitAtt(r.note))], read010(r, pics, refs));
   };
   ta.oninput = fit;
   box.onkeydown = e => {
@@ -479,7 +568,7 @@ async function rich010(node) {
       await script010("/ui/vendor/mermaid.min.js");
       if (!window._mm010) { window.mermaid.initialize({startOnLoad: false, securityLevel: "strict", theme: (matchMedia("(prefers-color-scheme: dark)").matches || document.documentElement.dataset.theme === "dark") ? "dark" : "default"}); window._mm010 = 1; }
       for (const b of boxes) {
-        b.dataset.done = "1";
+        if (b.dataset.done) continue; b.dataset.done = "1";
         try { const r = await window.mermaid.render("mm" + Math.random().toString(36).slice(2), b.dataset.mermaid); b.innerHTML = r.svg; b.classList.add("rendered"); }
         catch (e) { b.insertAdjacentHTML("beforeend", `<small class="mm-err">This diagram could not be drawn, so its source is shown.</small>`); $$("[id^=dmm]").forEach(x => x.parentNode && x.parentNode.removeChild(x)); }
       }
@@ -490,11 +579,11 @@ async function rich010(node) {
       if (!$("link[href*=katex]")) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/ui/vendor/katex.min.css"; document.head.appendChild(l); }
       await script010("/ui/vendor/katex.min.js");
       for (const m of maths) {
-        m.dataset.done = "1";
-        const tex = unb64(m.dataset.tex);
-        try { window.katex.render(tex, m, {displayMode: m.dataset.display === "1", throwOnError: true, trust: false}); } catch (e) { m.textContent = tex; }
+        if (m.dataset.done) continue; m.dataset.done = "1";
+        const typed = m.textContent;                // stays when it cannot be drawn
+        try { window.katex.render(unb64(m.dataset.tex), m, {displayMode: m.dataset.display === "1", throwOnError: true, trust: false}); } catch (e) { m.textContent = typed; }
       }
-    } catch (e) { maths.forEach(m => { if (!m.dataset.done) m.textContent = unb64(m.dataset.tex); }); }
+    } catch (e) { /* the source stays visible */ }
   }
 }
 const _mdRender010 = mdRender;
@@ -651,15 +740,15 @@ document.addEventListener("click", e => {
 /* the result: title, slide count, Open and Show, a strip of the slides and one plain line on the checks */
 function deckChecks010(ev) {
   const n = Number(ev.slides) || (ev.images || []).length, nc = ev.not_checked || [];
-  const bad = [...new Set((ev.details || []).filter(d => /\b(number|figure|source|trace)/i.test(d)).map(d => +(String(d).match(/\bslide\s+(\d+)/i) || [])[1]).filter(Boolean))].sort((a, b) => a - b);
-  if (bad.length) return {ok: false, text: bad.length === 1 ? `Slide ${bad[0]} has a figure that could not be traced to your files.` : `Slides ${bad.slice(0, -1).join(", ")} and ${bad[bad.length - 1]} have figures that could not be traced to your files.`};
-  if (/\bto look at\b/i.test(ev.checks || "")) return {ok: false, text: String(ev.checks).split(/(?<=\.)\s+/).filter(x => /to look at/i.test(x)).join(" ")};
-  if (!ev.checks && !nc.length) return {ok: false, text: "No checks ran on this deck."};
+  const bad = [...new Set((ev.details || []).filter(d => /\b(number|figure|source|trace)/i.test(d) && !/without a source line/i.test(d)).map(d => +(String(d).match(/\bslide\s+(\d+)/i) || [])[1]).filter(Boolean))].sort((a, b) => a - b);
+  if (bad.length) return {ok: false, text: bad.length === 1 ? T("file.slide_has_a_figure", {n: bad[0]}) : T("file.slides_have_figures", {list: MP_LANG === "ar" ? bad.join("، ") : `${bad.slice(0, -1).join(", ")} and ${bad[bad.length - 1]}`})};
+  if (/\bto look at\b/i.test(ev.checks || "")) return {ok: false, text: chkSay(String(ev.checks).split(/(?<=\.)\s+/).filter(x => /to look at/i.test(x)).join(" "))};
+  if (!ev.checks && !nc.length) return {ok: false, text: T("file.no_checks_ran")};
   if (nc.length) {                                   // what could not be checked, without the reason's file names and settings
     const plain = nc.map(x => String(x).replace(/\s*\([^)]*\)/g, "").replace(/ in [\w .-]+\.pptx?\b/i, "").replace(/\.$/, "").replace(/^how the slides look when drawn$/i, "how the slides look on screen"));
     return {ok: false, text: `Checked, except ${plain.join("; ")}.`};
   }
-  return {ok: true, text: n ? (n === 1 ? T('file.the_slide_was_checked') : `All ${n} slides checked.`) : T('file.the_deck_was_checked')};
+  return {ok: true, text: n ? (n === 1 ? T('file.the_slide_was_checked') : T("file.all_slides_checked", {n})) : T('file.the_deck_was_checked')};
 }
 function deckResult010(ev) {
   const cur = S.cur; if (!cur) return;
@@ -669,18 +758,18 @@ function deckResult010(ev) {
   (cur.deckAlts ||= {})[ev.deck] = ev.alternatives || {};
   const ck = deckChecks010(ev);
   const th = (f, i) => can
-    ? `<button type="button" class="dr-th" role="listitem" data-slide="${i}" data-tip="Open slide ${i + 1}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></button>`
-    : `<a class="dr-th" role="listitem" href="${url(f)}" target="_blank" rel="noopener" data-tip="Open slide ${i + 1}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></a>`;
-  const thumbs = imgs.length ? `<div class="dr-strip" role="list">${imgs.map(th).join("")}${n > imgs.length ? `<span class="dr-more">+${n - imgs.length} more</span>` : ""}</div>`
+    ? `<button type="button" class="dr-th" role="listitem" data-slide="${i}" data-tip="${esc(T("file.open_slide_n", {n: i + 1}))}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></button>`
+    : `<a class="dr-th" role="listitem" href="${url(f)}" target="_blank" rel="noopener" data-tip="${esc(T("file.open_slide_n", {n: i + 1}))}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></a>`;
+  const thumbs = imgs.length ? `<div class="dr-strip" role="list">${imgs.map(th).join("")}${n > imgs.length ? `<span class="dr-more">${T("file.n_more", {n: n - imgs.length})}</span>` : ""}</div>`
     : `<p class="dr-note" title="${esc(ev.why || "")}">${T('file.pictures_of_the_slides_could')}</p>`;
   const nm = esc(ev.deck);
-  const act = can ? `<div class="dr-act"><button class="btn primary" type="button" data-dr="open">Open</button>${typeof pvOfficeLogo === "function" && pvOfficeApp(rel) ? `<button class="btn dr-native" type="button" data-dr="native" aria-label="Open ${nm} in PowerPoint">${pvOfficeLogo("PowerPoint", 16)}<span>Open in PowerPoint</span></button>` : ""}<button class="iconbtn" type="button" data-dr="dl" aria-label="Download ${nm}" data-tip="${T('file.download')}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn" type="button" data-dr="show" aria-label="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip-pos="above">${ICON.ext}</button></div>` : "";
+  const act = can ? `<div class="dr-act"><button class="btn primary" type="button" data-dr="open">${T("file.open")}</button>${typeof pvOfficeLogo === "function" && pvOfficeApp(rel) ? `<button class="btn dr-native" type="button" data-dr="native" aria-label="Open ${nm} in PowerPoint">${pvOfficeLogo("PowerPoint", 16)}<span>${T("file.open_in_powerpoint")}</span></button>` : ""}<button class="iconbtn" type="button" data-dr="dl" aria-label="Download ${nm}" data-tip="${T('file.download')}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn" type="button" data-dr="show" aria-label="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip-pos="above">${ICON.ext}</button></div>` : "";
   // the build's own steps and permission lines (hidden under the progress card) are folded here, under T('file.details')
   const cards = Object.entries(cur.deckCards || {}).filter(([, c]) => (c.dataset.end === "ok" || c.dataset.bg) && c.isConnected);
   const hid = cards.flatMap(([, c]) => (c._hid || []).filter(x => x.isConnected));
   const has = hid.length || (ev.checks && ev.checks !== ck.text) || (ev.details || []).length;
-  const more = has ? `<details class="dr-det"><summary>${T('file.details')}</summary>${ev.checks && ev.checks !== ck.text ? `<p>${esc(ev.checks)}</p>` : ""}${(ev.details || []).length ? `<ul>${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}${hid.length ? `<p class="dr-steps"><button class="linkbtn" type="button" data-dr="steps" aria-expanded="false">${T('file.show_the_steps_meshpool_took')}</button></p>` : ""}</details>` : "";
-  const html = `<div class="dr-head"><div class="dr-ttl"><b title="${nm}">${esc(title)}</b><span>${n ? `${n} slide${n === 1 ? "" : "s"}` : "Deck"}</span></div>${act}</div>${thumbs}<p class="dr-chk ${ck.ok ? "ok" : "warn"}">${ck.ok ? ICON.check2 : ICON.warn}<span>${esc(ck.text)}</span></p>${more}`;
+  const more = has ? `<details class="dr-det"><summary>${T('file.details')}</summary>${ev.checks && ev.checks !== ck.text ? `<p>${esc(chkSay(ev.checks))}</p>` : ""}${(ev.details || []).length ? `<ul>${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}${hid.length ? `<p class="dr-steps"><button class="linkbtn" type="button" data-dr="steps" aria-expanded="false">${T('file.show_the_steps_meshpool_took')}</button></p>` : ""}</details>` : "";
+  const html = `<div class="dr-head"><div class="dr-ttl"><b title="${nm}">${esc(title)}</b><span>${n ? (n === 1 ? T("file.one_slide") : T("file.n_slides", {n})) : T("file.a_deck")}${ev.hidden ? T("file.n_hidden", {n: ev.hidden}) : ""}</span></div>${act}</div>${thumbs}<p class="dr-chk ${ck.ok ? "ok" : "warn"}">${ck.ok ? ICON.check2 : ICON.warn}<span>${esc(ck.text)}</span></p>${more}`;
   const d = under010(html, "deckres010"); if (!d) return;
   d.dataset.root = root; d.dataset.rel = rel; d.dataset.deck = String(ev.deck || ""); d._hid = hid;
   if (can && typeof pvOfficeNote === "function" && pvOfficeApp(rel)) { const note = () => pvOfficeNote(d, [pvOfficeApp(rel)], note); note(); }

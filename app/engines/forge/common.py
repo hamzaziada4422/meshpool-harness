@@ -20,6 +20,8 @@ from pathlib import Path
 import yaml
 from meshpool_harness.core.swallowed import swallowed
 
+from .axis_ids import positive_axis_ids  # noqa: F401 - the chart writers take it from here
+
 HERE = Path(__file__).resolve().parent
 EMU_PER_IN = 914400
 
@@ -660,6 +662,11 @@ ARABIC_FONT = {False: str(Path(__file__).parent / "fonts" / "NotoSansArabic-Regu
                True: str(Path(__file__).parent / "fonts" / "NotoSansArabic-Bold.ttf")}
 
 
+# the words the engine writes itself, on an Arabic slide ("Next step | What it involves" stood over an Arabic table, 24 Dec 2026)
+AR_WORDS = {"Next step": "الخطوة التالية", "What it involves": "ما تتضمنه", "Owner and timing": "المسؤول والموعد", "Owner": "المسؤول",
+            "Timing": "الموعد", "Action": "الإجراء", "Agenda": "جدول الأعمال"}
+
+
 def is_rtl(text: str, share: float = 0.3) -> bool:
     """Is this text mostly Arabic script (letters only counted)?"""
     letters = [c for c in text or "" if c.isalpha()]
@@ -708,17 +715,6 @@ def wrap_lines(text: str, width_in: float, size_pt: float, path: str | None, saf
                 cur = word
         n += lines
     return n
-
-
-def positive_axis_ids(chart):
-    """python-pptx's chart templates use negative axis ids; the schema says unsignedInt. Map them to positive ids."""
-    C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
-    cs = chart._chartSpace
-    seen = {}
-    for el in cs.iter(f"{C}axId", f"{C}crossAx"):
-        v = el.get("val")
-        if v and v.startswith("-"):
-            el.set("val", seen.setdefault(v, str(50000 + 1000 * len(seen) + abs(int(v)) % 1000)))
 
 
 # ------------------------------------------------------------------ PowerPoint templates
@@ -798,3 +794,27 @@ def candidates(v: float, unit: str) -> list[float]:
         return [v, v / 100]
     s = SCALE.get(unit, 1)
     return sorted({v, v * s, v * s / 1e3, v * s / 1e6, v * s / 1e9})
+
+
+_LABEL_YEAR = re.compile(r"(?i)^\s*(?:(?:fy|cy)\s?'?(\d\d)|(?:fy|cy)?\s?((?:19|20)\d\d))\s?[aefpb]?(?:\s+(?!h[12]\b|q[1-4]\b)[a-z]+)?\s*$")
+_GOAL = re.compile(r"(?i)\b(target|goal|aim|ambition)\b")
+
+
+def label_year(label) -> int | None:
+    """The year a chart label names (2024, FY24, FY2024E, "2030 target"); None for a quarter, a half or a name."""
+    m = _LABEL_YEAR.match(str(label))
+    return None if not m else int(m.group(2)) if m.group(2) else 2000 + int(m.group(1)) if int(m.group(1)) < 70 else 1900 + int(m.group(1))
+
+
+def rate_years(cats, vals) -> int | None:
+    """The years a growth rate nobody asked for may run over: read from the first and the last label, never counted from
+    the bars (80 in 1980 to 178 in 2024 was "+30.5%"). None, so no rate, when a year cannot be read, for less than two
+    years, up to a target, and when the peak or the low is in between (21, 27, 16 is no steady fall)."""
+    if len(cats) < 3 or len(vals) != len(cats) or _GOAL.search(str(cats[-1])):
+        return None
+    a, b = label_year(cats[0]), label_year(cats[-1])
+    got = [v for v in vals if isinstance(v, (int, float))]
+    if a is None or b is None or b - a < 2 or len(got) != len(vals) or got[0] <= 0 or got[-1] <= 0:
+        return None
+    lo, hi = min(got[0], got[-1]), max(got[0], got[-1])
+    return None if any(v > hi * 1.1 or v < lo * 0.9 for v in got[1:-1]) else b - a

@@ -183,31 +183,23 @@ def test_a_missing_built_in_folder_means_no_library_not_an_error(tmp_path, monke
     assert LIB.remove()["why"] == "There is no slide library."
 
 
-def _space_set_aside(monkeypatch):
-    """The native steps page fills its page now, so no built-in layout has less empty space. These tests are about the
-    pick itself: the space checks are left out of them, every other check stays (test_density and the spacing tests
-    hold the space)."""
-    from engines.forge import libcheck
-    monkeypatch.setattr(libcheck, "_spacing", lambda path: 0)
-    monkeypatch.setattr(libcheck, "hollow", lambda path: 0)
-    monkeypatch.setattr(libcheck, "_empty_share", lambda *a: 0.0)
+def _swot(title="SWOT of the night move"):
+    names = ("Strengths", "Weaknesses", "Opportunities", "Threats")
+    return {"archetype": "grid", "layout": "quarters", "title": title, "source": SRC, "parts": [
+        {"type": "text", "heading": h, "bullets": ["Roads are empty after ten at night", "The dock opens at five"]} for h in names]}
 
 
-def test_the_library_step_draws_from_the_built_in_library_and_keeps_its_checks(monkeypatch):
-    """A five-step process drawn as chevrons (MH_TILES=1) has a fitting built-in layout that passes every check: it is
-    drawn from it. The funnel's best built-in layouts fail the checks the native funnel passes, so the native slide
-    stays. (Since the default native steps are plain columns, see the next test.)"""
-    _space_set_aside(monkeypatch)
-    monkeypatch.setenv("MH_TILES", "1")
+def test_the_library_step_draws_from_the_built_in_library_and_keeps_its_checks():
+    """A SWOT has a fitting built-in layout that passes every check and stands in quadrants: it is drawn from it. A row of
+    steps and a funnel are drawn better by the engine (0.0.53, by the pictures), and the reason is recorded."""
     assert LP.on()
-    steps = lambda n: _process(n, title="Launch runs in five steps from pilot to scale")      # noqa: E731
     funnel = {"archetype": "funnel", "title": "The serviceable market is a third of the total", "source": SRC,
               "stages": [{"label": "Leads", "value": "$120B", "text": "All mid-size firms"},
                          {"label": "Qualified", "value": "$40B", "text": "Firms in our regions"},
                          {"label": "Won", "value": "$6B", "text": "Firms we can reach by 2028"}]}
     LP.LAST.clear()
-    out = LP.prefer([steps(4), steps(5), funnel])
-    assert out[1]["archetype"] == "library" and out[2]["archetype"] == "funnel", LP.LAST
+    out = LP.prefer([_process(5), _swot(), funnel])
+    assert [s["archetype"] for s in out] == ["grid", "library", "funnel"], LP.LAST
     assert any(why for _, _, why in LP.LAST)                   # what lost, and why, is recorded
 
 
@@ -278,7 +270,7 @@ def test_labels_piled_on_one_another_never_reach_a_deck(tmp_path):
             "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s011"} <= LP.DENY
 
 
-def test_a_deck_drawn_earlier_does_not_leave_its_template_to_the_next_pick(monkeypatch, tmp_path):
+def test_a_deck_drawn_earlier_does_not_leave_its_template_to_the_next_pick(tmp_path):
     """The library step measures a layout on the deck's own template. That template was kept process-wide after its
     deck: a later deck (or another chat's, on another thread) was measured on it, and once it was gone every layout
     'could not be drawn' and the native slide stayed."""
@@ -286,15 +278,12 @@ def test_a_deck_drawn_earlier_does_not_leave_its_template_to_the_next_pick(monke
     import threading
 
     from engines.forge import render as R
-    _space_set_aside(monkeypatch)
-    monkeypatch.setenv("MH_TILES", "1")
     tpl = tmp_path / "own.pptx"
     shutil.copy(R.default_template(), tpl)
     R._render([_process(3)], str(tmp_path / "earlier.pptx"), str(tpl), carry=False)
     tpl.unlink()
     assert LP.TRIAL.get("template") is None
-    steps = _process(5, title="Launch runs in five steps from pilot to scale")
-    assert LP.prefer([steps])[0]["archetype"] == "library", LP.LAST
+    assert LP.prefer([_swot()])[0]["archetype"] == "library", LP.LAST
     seen = []
     LP.TRIAL["depth"] = 1                              # this thread is inside a trial drawing: another thread is not
     try:

@@ -20,6 +20,8 @@ import re
 import time
 from pathlib import Path
 
+from meshpool_harness.core.deliver import OFFICE_PART_RX
+
 DELIVERABLE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
 SOURCE_EXT = (".pdf", ".docx", ".xlsx", ".xlsm", ".csv", ".txt", ".md", ".pptx", ".png", ".jpg", ".jpeg")
 _SKIP_DIRS = {".git", ".meshpool", ".run", "node_modules", "__pycache__", ".venv", "venv"}
@@ -45,8 +47,8 @@ def _held(n, pool: list) -> bool:
 
 def read_text(path: Path, cap: int = 60000) -> str:
     try:
-        if path.suffix.lower() in (".md", ".txt", ".csv"):
-            return path.read_text(errors="replace")[:cap]
+        if path.suffix.lower() in (".md", ".txt"):           # a CSV row "580,690,13900" holds 690, not 580,690
+            return path.read_text(errors="replace", encoding="utf-8")[:cap]
         from meshpool_harness import docread
         return docread.extract(path, max_chars=cap)
     except Exception:  # noqa: BLE001 - an unreadable file is simply not a source
@@ -55,7 +57,7 @@ def read_text(path: Path, cap: int = 60000) -> str:
 
 def deliverables(files) -> list[Path]:
     return [Path(f) for f in files or [] if str(f).lower().endswith(DELIVERABLE_EXT)
-            and not re.search(r"\.(recompute|provenance|brief)\.json$", str(f))]
+            and not re.search(r"\.(recompute|provenance|brief)\.json$", str(f)) and not OFFICE_PART_RX.search(str(f).replace("\\", "/"))]
 
 
 # a workbook input row that carries its own source (a link, a filing, a publisher with a date) or says what it is (the
@@ -207,6 +209,31 @@ def untraced(figs: list[dict], sources: list[tuple[str, str]]) -> list[dict]:
     return [f for f in figs if any(not _held(n, pool) for n in f["nums"])]
 
 
+def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
+    """Is each number no source states the difference, or the change in percent, of two numbers of one source: next
+    to each other in a line, or in the same place of two rows (actual over plan)? "Q3 beat plan by $0.3 million" beside 5.3
+    and 5.0 was called untraceable. Small whole numbers
+    are left to the model: two numbers three apart are everywhere."""
+    pool = [n for _, t in sources for n in _numbers(t, keep_years=True)]
+    left = [n for n in fig["nums"] if not _held(n, pool)]
+
+    def value(n) -> float:
+        return round(abs(n.value / (n.scale or 1.0)), 9)      # 0.3 of "$0.3 million": the chart beside it counts in millions
+    want = {v for n in left if (v := value(n)) != int(v) or v >= 20}
+    if not want or len(want) < len({value(n) for n in left}):
+        return False
+    for _, text in sources:
+        rows = [[value(n) for n in _numbers(x)][:40] for x in text.splitlines()]
+        for i, row in enumerate(rows):
+            pairs = list(zip(row, row[1:])) + [p for o in rows[i + 1:i + 3] if len(o) == len(row) for p in zip(row, o)]
+            for a, b in pairs:
+                a, b = max(a, b), min(a, b)
+                want -= {w for w in want if abs(a - b - w) < 1e-6 or (b and abs((a / b - 1) * 100 - w) < 0.051)}
+            if not want:
+                return True
+    return False
+
+
 def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None) -> dict:
     """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources", "unsupported": [...], "why": str, "checked": n}.
     The model sees figures and sources only: never the reply, the request or the agent's reasoning."""
@@ -226,7 +253,7 @@ def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None) ->
         bad = []
         for it in data.get("items") or []:
             f = by_id.get(int(it.get("id", -1)))
-            if f and str(it.get("status", "")).lower() == "unsupported":
+            if f and str(it.get("status", "")).lower() == "unsupported" and not _worked_out(f, sources):
                 bad.append(f)
         seen = {int(it.get("id", -1)) for it in data.get("items") or []}
         if not seen:
@@ -242,30 +269,56 @@ _SOURCING = re.compile(r"(?i)\b(all|every|each)\b[^.\n]{0,40}\b(figures?|numbers
                        r"\b(tie|tied|ties|sourced|traced|match(?:es|ed)?|verified|from your|come from|reconcile[sd]?)\b")
 
 
-def compare_reply(res: dict, final: str, deliverable: str = "") -> str:
-    """Pass 2. One plain sentence when a figure could not be traced (and what the reply said about it), or when the
-    check could not run; "" when all is well."""
+def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en") -> str:
+    """Pass 2. One plain sentence, in the person's language, when a figure is not in their files (and what the reply said
+    about it), or when that could not be looked at; "" when all is well."""
+    ar = lang == "ar"
     if res.get("status") == "not_verified" and res.get("todo"):
-        return (f"The figures in {deliverable or 'the file'} were not checked against your files ({res.get('why')}), "
-                "so check them before you use them.")
+        name = deliverable or ("الملف" if ar else "the file")
+        return (f"لم أتمكن من مقارنة الأرقام في «{name}» بملفاتك، فراجعها قبل استخدامها." if ar else
+                f"I could not compare the figures in {name} with your files, so look at them before you use them.")
     bad = res.get("unsupported") or []
     if not bad:
         return ""
-    ex = "; ".join(f"{b['line'][:70]}" + (f" ({b['where']})" if b.get("where") else "") for b in bad[:2])
-    n = len(bad)
-    said = " It says above that they tie out, which is not right." if _SOURCING.search(final or "") else ""
-    return (f"{n} figure{'s' if n != 1 else ''} in {bad[0]['file']} could not be traced to your files, for example "
-            f"\"{ex}\".{said}")
+    line = " ".join(str(bad[0]["line"]).split())
+    ex = line if len(line) <= 110 else line[:107].rsplit(" ", 1)[0].rstrip(" ,;:(") + "..."
+    said = _SOURCING.search(final or "")
+    if ar:
+        return (f"بعض الأرقام في «{bad[0]['file']}» ليست في ملفاتك" if len(bad) > 1 else f"أحد الأرقام في «{bad[0]['file']}» ليس في ملفاتك") \
+            + f"، فتأكد منها قبل استخدام الملف، مثل: «{ex}»." + (" وما ورد أعلاه عن مطابقتها غير دقيق." if said else "")
+    return ((f"Some figures in {bad[0]['file']} are not in your files" if len(bad) > 1 else f"One figure in {bad[0]['file']} is not in your files")
+            + f", so make sure of them before you use it, for example \"{ex}\"."
+            + (" It says above that they tie out, which is not right." if said else ""))
 
 
-def verify_turn(root: Path, files, messages: list, final: str, chat=None) -> dict:
-    """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}."""
+def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
+    """The text of each file as it stood before this turn: a figure the user's own deck already had is theirs (24 December
+    2026: "6 figures in Board update.pptx could not be traced to your files" under an edit of their own chart's labels)."""
+    import tempfile
+    out = []
+    for p in ds if before else []:
+        try:
+            old = before(p)
+            if old:
+                with tempfile.TemporaryDirectory() as d:
+                    q = Path(d) / p.name
+                    q.write_bytes(old)
+                    out.append((f"{p.name}, as the user gave it", read_text(q, 40000)))
+        except Exception as e:  # noqa: BLE001 - without it the figures are looked up as before
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "agent.honesty.as_it_was")
+    return out
+
+
+def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None) -> dict:
+    """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
+    file's bytes from before the turn, or None."""
     ds = deliverables([f if Path(f).is_absolute() else Path(root) / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
-    res = blind_verify(figs, source_texts(root, ds, messages), chat)
-    return {"line": compare_reply(res, final, ds[0].name), "result": res, "figures": len(figs)}
+    res = blind_verify(figs, source_texts(root, ds, messages) + _as_it_was(ds, before), chat)
+    return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 
 # ---------- 2. claim to trace -----------------------------------------------------------------------------------------
@@ -461,14 +514,14 @@ def blocker_text(args: dict) -> str:
     return "\n\n".join(lines)
 
 
-_RULE_ID = re.compile(r"\b[XPQ]\d{1,3}\b")
-
-
 def failure_signature(tool: str, out: str) -> str:
     """A stable key for the way a check failed, so the same failure three times in a row can be told apart from progress."""
-    ids = sorted(set(_RULE_ID.findall(out)))
-    if ids:
-        return tool + ":" + ",".join(ids)
+    from engines.forge.findings import counts
+    if counts(out):                                    # what is wrong, by kind, without the numbers and cells
+        body = out.split("Every place, by kind:\n", 1)
+        lines = re.findall(r"(?m)^- (.+)$", body[-1].split("\nPut right", 1)[0] if len(body) > 1 else out)
+        kinds = {re.sub(r"[\d.,]+", "#", ln.split(": ", 1)[0] if len(body) > 1 else ln)[:60] for ln in lines}
+        return tool + ":" + "|".join(sorted(kinds))
     return tool + ":" + re.sub(r"[\d.,]+", "#", out.strip()[:150])
 
 
@@ -476,7 +529,11 @@ def failing_check(name: str, out: str) -> bool:
     n = name.replace("-", "_").lower()
     if not re.search(r"(check_(deck|workbook|document)|validate_xlsx)$", n):
         return False
-    return bool(re.search(r"(?i)\b(fail(ed|s|ing)?|not ok|error)\b|\b[XPQ]\d+\b.{0,40}\bfail", str(out)[:3000])) \
+    from engines.forge.findings import counts
+    n = counts(out)
+    if n is not None:
+        return n["failed"] > 0
+    return bool(re.search(r"(?i)\b(fail(ed|s|ing)?|not ok|error)\b", str(out)[:3000])) \
         and not re.search(r"(?i)\ball (?:checks )?pass(ed)?\b|0 fail", str(out)[:3000])
 
 

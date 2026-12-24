@@ -58,7 +58,7 @@ const MAKE = [
   ["Docs", "blue", "docx", "Write a Word document: "], ["Slides", "orange", "pptx", "Make a slide deck about "], ["Sheets", "green", "xlsx", "Build an Excel spreadsheet that "],
   ["PDF", "red", "pdf", "Make a PDF report on "], ["Data", "purple", "json", "Analyse the data I attach and "], ["Web page", "pink", "html", "Build a single web page that "],
 ];
-const TYPE_IC = {Docs: "fdoc", Slides: "fdeck", Sheets: "fsheet", PDF: "file", Data: "stack", Web: "globe2", "Web page": "globe2", Images: "fimg"};
+const TYPE_IC = {Docs: "fdoc", Slides: "fdeck", Sheets: "fsheet", PDF: "pdf", Data: "data", Web: "webpage", "Web page": "webpage", Images: "fimg"};
 async function pageArtifacts() {
   G.view = G.view || store("art_view") || "grid";
   if (!G.art) { shell0(`<header class="gh"><h1>${T('pages.artifacts')}</h1></header><div class="gskel">${Array(6).fill(`<div class="gcard sk"><div class="gth"></div><div class="gm"></div></div>`).join("")}</div>`); }
@@ -77,7 +77,7 @@ async function pageArtifacts() {
       return `<small class="gfrom">${gone ? T('pages.from_deleted_chat') : T('pages.from_chat', {chat: `<button type="button" class="linkbtn gchat" data-chat="${esc(a.session_id)}" title="${esc(t && t !== "New chat" ? t : T('pages.open_the_chat'))}">${esc(t && t !== "New chat" ? t : T('pages.untitled_chat'))}</button>`})}</small>`; };
     const card = a => `<div class="gcard art ${G.view}" tabindex="0" data-open="${esc(a.id)}"><div class="gth ${a.tint}">${/^(png|jpe?g|gif|svg)$/.test(a.ext) ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&root=${encodeURIComponent(a.root)}&path=${encodeURIComponent(a.path)}">` : `<span class="gx">${ICON[TYPE_IC[a.type] || "file"]}<b>.${esc(a.ext)}</b></span>`}</div><div class="gm"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${esc(a.type)} · ${esc(relDate(a.updated))}</small>${where(a)}${from(a)}</div></div>`;
     const body = list.length ? `<div class="ggrid ${G.view === "list" ? "c1" : "c3"}">${list.map(card).join("")}</div>` : `<div class="gempty"><b>${d.artifacts.length ? "No artifacts match." : "Nothing made yet."}</b><span>${d.artifacts.length ? "Try another type or fewer words." : "Ask meshpool for a document, a sheet or a deck. Files it makes show up here."}</span></div>`;
-    shell0(gHead("artifacts", {tabs: [["all", "All"], ...types.map(t => [t, t])], tools: `${d.artifacts.length ? gBtn("gSearch", "search", T('composer.search'), G.find.artifacts) + gBtn("gView", G.view === "list" ? "grid" : "lines", G.view === "list" ? "Grid view" : "List view") : ""}${d.artifacts.length ? gBtn("gPlus", "plus", "New artifact") : ""}`}) + banner + `<h2 class="gsub">Make something new</h2><div class="mkrow">${tiles}</div><div id="gart">${body}</div>`);
+    shell0(gHead("artifacts", {tabs: [["all", "All"], ...types.map(t => [t, t])], tools: `${d.artifacts.length ? gBtn("gSearch", "search", T('composer.search'), G.find.artifacts) + gBtn("gView", G.view === "list" ? "grid" : "list", G.view === "list" ? "Grid view" : "List view") : ""}${d.artifacts.length ? gBtn("gPlus", "plus", "New artifact") : ""}`}) + banner + (d.artifacts.length ? "" : `<h2 class="gsub">Make something new</h2><div class="mkrow">${tiles}</div>`) + `<div id="gart">${body}</div>`);
     bindHead("artifacts", () => draw());
     $("#gbX")?.addEventListener("click", () => { store("art_banner_off", true); draw(); });
     if ($("#gView")) $("#gView").onclick = () => { G.view = G.view === "list" ? "grid" : "list"; store("art_view", G.view); draw(); };
@@ -190,7 +190,7 @@ const PLUGIN_SUB = {connector: "Connector", skill: "Skill", plugin: "Plugin"};
 // Names with capitals or spaces are the author's own and stay as written.
 const skillTitle = n => /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(n || "") ? (n.charAt(0).toUpperCase() + n.slice(1)).replace(/[-_]+/g, " ") : (n || "");
 // Connect goes straight to that service on the Connectors page: its sign-in starts when one click does it (Connect,
-// Turn on), otherwise the row is brought into view with its first field ready (a token, an app's client ID).
+// Turn on), its set-up guide opens when it needs one, otherwise the row is brought into view with its first field ready (a token).
 function connectApp(id) {
   openSettings("connectors"); let n = 0;
   const t = setInterval(() => {
@@ -198,8 +198,8 @@ function connectApp(id) {
     if (!li && ++n < 40) return;
     clearInterval(t); if (!li) return;
     li.scrollIntoView({block: "center"}); li.classList.add("flash"); setTimeout(() => li.classList.remove("flash"), 1600);
-    const go = li.querySelector("[data-go], [data-turnon], [data-msdev], [data-terminal], [data-ghdev]");
-    if (go) go.click(); else li.querySelector("input:not([type=checkbox])")?.focus({preventScroll: true});
+    const go = li.querySelector("[data-go], [data-turnon], [data-msdev], [data-terminal], [data-ghdev], [data-main][aria-expanded=false]");
+    if (go) { go.focus({preventScroll: true}); go.click(); } else li.querySelector("input:not([type=checkbox])")?.focus({preventScroll: true});
   }, 100);
 }
 async function pagePlugins() {
@@ -242,7 +242,7 @@ function plgDraw(top) {
     const more = q || G.plgMoreAll || tab === "connectors" ? moreAll : moreAll.filter(c => FIRST.test(c.name)).slice(0, 6);
     const hiddenMore = moreAll.length - more.length;
     const sks = skills.filter(s => hit(skillTitle(s.name), s.description, s.name)), skOn = skills.filter(s => s.enabled).length;
-    const card = x => `<li class="pbcard${x.on ? " on" : ""}" data-k="${x.kind}:${esc(x.id)}">${logo(x.name, ICON.stack)}<span class="pt"><b>${esc(x.name)}</b><small class="pdesc">${esc(clip(x.desc, 120))}</small><small>${esc(x.n)}${x.partly ? " · some on" : ""}</small></span>${sw(`data-${x.kind}="${esc(x.id)}"`, x.on, "Use " + x.name)}</li>`;
+    const card = x => `<li class="pbcard${x.on ? " on" : ""}" data-k="${x.kind}:${esc(x.id)}">${logo(x.name, ICON.bundles)}<span class="pt"><b>${esc(x.name)}</b><small class="pdesc">${esc(clip(x.desc, 120))}</small><small>${esc(x.n)}${x.partly ? " · some on" : ""}</small></span>${sw(`data-${x.kind}="${esc(x.id)}"`, x.on, "Use " + x.name)}</li>`;
     const crow = c => `<li class="prow" data-k="connector:${esc(c.id)}">${clogo(c)}<span class="pt"><b>${esc(c.name)}</b><small>${PLUGIN_SUB.connector} · ${esc(host(c))}</small></span>${sw(`data-con="${esc(c.id)}"`, c.enabled, "Use " + c.name)}<button class="iconbtn more" data-pm="connector:${esc(c.id)}" aria-label="Options for ${esc(c.name)}">${ICON.more}</button></li>`;
     const srow = s => `<li class="prow" data-k="skill:${esc(s.id)}">${logo(s.name, ICON.skill)}<span class="pt"><b>${esc(skillTitle(s.name))}</b><small>${esc(clip(s.description || "", 110))}</small></span>${sw(`data-sk="${esc(s.id)}"`, s.enabled, "Use " + skillTitle(s.name))}</li>`;
     const head = (t, extra = "") => `<div class="gline"><h2 class="gsub">${t}</h2>${extra}</div>`;
@@ -250,7 +250,7 @@ function plgDraw(top) {
     const parts = [];
     if (tab === "all" || tab === "bundles")
       parts.push(head("Bundles", `<button class="linkbtn" id="plInstall">Install a bundle ${ICON.chevR}</button>`) + (bundles.length ? `<ul class="pbgrid">${bundles.map(card).join("")}</ul>` : `<div class="gempty"><b>No bundles match.</b></div>`));
-    if (tab === "all" && S.officeSt && hit("PowerPoint Excel Word Office add-in")) parts.push(head(T("plugins.in_office")) + `<ul class="plist"><li class="prow sum" id="plOffice" data-k="office" tabindex="0" role="button">${logo("office", ICON.deck || ICON.stack)}<span class="pt"><b>PowerPoint, Excel and Word</b><small>${T(S.officeSt.manifest ? "plugins.office_added" : "home.add_office_text")}</small></span>${ICON.chevR}</li></ul>`);
+    if (tab === "all" && S.officeSt && hit("PowerPoint Excel Word Office add-in")) parts.push(head(T("plugins.in_office")) + `<ul class="plist"><li class="prow sum" id="plOffice" data-k="office" tabindex="0" role="button">${logo("office", ICON.office)}<span class="pt"><b>PowerPoint, Excel and Word</b><small>${T(S.officeSt.manifest ? "plugins.office_added" : "home.add_office_text")}</small></span>${ICON.chevR}</li></ul>`);
     if (tab === "all" || tab === "connectors") {
       parts.push(head("Connected") + (connected.length ? `<ul class="plist">${connected.map(crow).join("")}</ul>` : `<div class="gempty"><b>Nothing connected yet.</b><span>Pick a service below to sign in. It takes a few clicks.</span></div>`));
       if (more.length) parts.push(head("Available to connect") + `<ul class="pcols">${more.slice(0, tab === "connectors" ? 200 : 24).map(c => `<li class="pcard" data-conn="${esc(c.id)}" tabindex="0" role="button">${clogo(c)}<span class="pt"><b>${esc(c.name)}</b><small>${esc(clip(c.description || "", 90))}</small></span><span class="pgo">Connect</span></li>`).join("")}</ul>${hiddenMore > 0 ? `<button class="linkbtn" id="plMoreAll">${T("plugins.show_more").replace("{n}", hiddenMore)}</button>` : ""}`);

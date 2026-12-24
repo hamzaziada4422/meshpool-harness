@@ -404,15 +404,13 @@ def test_search_shows_a_snippet_and_no_developer_key_hints_for_chat_users(app, p
     page.fill("#srchIn", "brass lantern")
     page.wait_for_selector("#srchList .ssn", timeout=15000)
     got = page.evaluate("""() => ({snip: document.querySelector('#srchList .ssn').textContent, marked: [...document.querySelectorAll('#srchList .ssn mark')].map(m => m.textContent.toLowerCase()),
-        act: document.querySelector('#srchList .sres.act') === document.querySelector('#srchList .ssn').closest('.sres'), keys: document.querySelector('.srch-keys').textContent})""")
+        act: document.querySelector('#srchList .sres.act') === document.querySelector('#srchList .ssn').closest('.sres')})""")
     assert "brass lantern" in got["snip"].lower() and "brass" in got["marked"] and "lantern" in got["marked"], got
     assert got["act"], "the snippet stays on the marked row"
-    assert "Compose" not in got["keys"] and "Actions" not in got["keys"] and "Alt" not in got["keys"], got
-    assert "Open" in got["keys"] and "Close" in got["keys"]
-    # a Code user keeps the hints
+    # one field and one list, in Code too: no bar of key hints (owner, 24 December 2026)
     page.evaluate("() => { closeSearch(); S.mode = 'code'; openSearch('all', ''); }")
-    page.wait_for_selector(".srch-keys")
-    assert "Compose" in page.inner_text(".srch-keys")
+    page.wait_for_selector("#srchList .sres[data-i]")
+    assert page.locator(".srch-keys, .srch-tabs").count() == 0
     assert page.errors == [], page.errors
 
 
@@ -480,7 +478,8 @@ def test_preview_and_progress_fold_the_sidebar_by_the_same_rule(app, width):
             prev = pg.evaluate("""() => ({fold: document.querySelector('#app').classList.contains('autoside'),
                 chat: document.querySelector('#main').getBoundingClientRect().width})""")
             assert prog["fold"] == prev["fold"], (width, prog, prev)
-            assert prog["chat"] >= 640 - 1 and prev["chat"] >= 640 - 1, (width, prog, prev)
+            # from 1360 a file gets about half the window (the drawing approved on 24 December 2026)
+            assert prog["chat"] >= 640 - 1 and prev["chat"] >= (520 if width >= 1360 else 640) - 1, (width, prog, prev)
             if prev["fold"]:
                 new = pg.evaluate("""() => { const b = document.querySelector('#topNew'), r = b.getBoundingClientRect();
                     return {text: b.innerText.trim(), w: r.width}; }""")

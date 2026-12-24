@@ -87,9 +87,20 @@ _AR_ASK = re.compile(r"(?:اعمل|اعملي|اعملوا|إعمل|اصنع|إ�
                      r"(?:\s+\S+){0,6}?\s+" + _AR_NOUN)
 _AR_LEAD = re.compile(r"(?:^|[.؟?!:]\s+)" + _AR_NOUN + r"\s+(?:عن|حول|ل|لـ|في|من)\s")
 
+# A letter or a CV to write: a making verb and its object, with nothing but adjectives between ("a formal letter", "my
+# résumé"), so that a letter of the alphabet, a letter to explain and a CV parser stay out.
+_LETTER = re.compile(
+    r"\b(?:make|create|build|prepare|draft|write|produce|design|generate|put together|give me|need|want|into)(?:\s+(?:me|us|up))?"
+    r"\s+(?:(?:a|an|one|another|my|our|two|three|(?<=write )the|(?<=draft )the)\s+|(?=letters? to\b))"
+    r"(?:(?!(?:that|which|to|for|of|in|on|from|with|each|every|first|last|capital|single|random|\d+|\w*function|script)\b)[\w'-]+\s+){0,3}?"
+    r"(?:letters?|cvs?|curriculum vitae|r[eé]sum[eé]s?)\b(?!-)"
+    r"(?!\s+(?:of (?:the|each|every)|parser|builder|scanner|button|function|script|model|pipeline|class|app|website|page|grades?|"
+    r"count\w*|size|words?|frequenc\w+|opener|shorter|longer|better|clearer|look|sound|fit)\b)", re.I)
+_AR_LETTER = re.compile(_AR_ASK.pattern[:-len(_AR_NOUN)] + r"(?:ال)?(?:خطاب|سيرة\s+(?:ال)?ذاتية|سيرتي\s+الذاتية|رسالة\s+رسمية)")
+
 
 def styled_deliverable(text: str) -> bool:
-    """True when the message asks for a new deck or slide, report or memo, financial model or dashboard.
+    """True when the message asks for a new deck or slide, report, memo, letter or CV, financial model or dashboard.
 
     styled_deliverable("Make a 10-slide pitch deck for investors")            -> True
     styled_deliverable("Make a slide that shows the TAM, SAM and SOM")         -> True
@@ -103,7 +114,9 @@ def styled_deliverable(text: str) -> bool:
     t = _FILE.sub(" ", t)                     # "report.docx", "deck.pptx" are files, not deliverables
     if _ONE_SLIDE.search(t) and not code_first(t):
         return True
-    if _AR_ASK.search(t) or _AR_LEAD.search(t):
+    if _LETTER.search(t) and not code_first(t):
+        return True
+    if _AR_ASK.search(t) or _AR_LEAD.search(t) or _AR_LETTER.search(t):
         return True
     # "Value Apple with a DCF in Excel" has no build verb, so the chat was told to write the model by hand: 317 calls,
     # 17 minutes and the $5 limit in the stress run "dcf". A valuation in a workbook is always a new model.
@@ -124,6 +137,9 @@ _OUT_FILE = re.compile(r"\b(?:make|create|build|write|produce|generate|prepare|d
 
 _DECK_OUT = re.compile(r"\b(?:make|create|build|write|produce|generate|prepare|draft|output|save(?:\s+it)?\s+as|named|called)"
                        r"\s+(?:a\s+|an\s+|the\s+|me\s+|new\s+)?[\"'`]?[\w][\w.()-]*\.pptx?\b", re.I)
+# a deck that does not exist yet, in the user's words ("a 6 slide deck", "a new presentation", "\u0639\u0631\u0636 \u0645\u0646 3 \u0634\u0631\u0627\u0626\u062d")
+_DECK_NEW = re.compile(r"\b(?:a|an|new|another)\s+(?:[\w&-]+\s+){0,4}?(?:decks?|presentations?|slideshows?|power ?points?|pptx?)\b"
+                       r"|\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve)[- ]slides?\b|\u0639\u0631\u0636", re.I)
 _DECK_ASK = re.compile(r"\b(?:decks?|presentations?|slides?|slideshows?|power ?points?|pptx|ppts?)\b", re.I)
 
 
@@ -284,13 +300,17 @@ _REVISIONS = re.compile(r"\b(?:track(?:ed)?[\s-]+changes?|track changes|redline|
 _COMMENTS = re.compile(r"\b(?:add|insert|leave|with)\s+(?:a\s+|the\s+)?comments?\b(?!\s+column)", re.I)
 _WORD = re.compile(r"\.docx?\b|\bword\b|\bdocument\b|\bcontract\b|\bmemo\b|\bletter\b", re.I)
 
+_FILL = re.compile(r"\b(?:fill(?:ing)?(?:\s+(?:in|out|up))?|complete|tick)\b[^.?!\n]{0,60}?(?:\bforms?\b|\btemplate\b|\bbox(?:es)?\b|\.docx\b|\.pdf\b)|"
+                   r"(?:املأ|املئي|عبئ|تعبئة|ملء)[^.؟!\n]{0,40}(?:النموذج|الاستمارة|نموذج|استمارة)", re.I)
+
 
 def wants_revisions(text: str) -> bool:
     """Word tracked changes or comments: edit_office_file writes real revisions (w:ins / w:del wrapping runs) and
     comments. Office-7 on 59e49c8b: docx_tracked written by hand put <w:ins/> inside run properties, which Word does
-    not accept or reject as a change; with edit_office_file's tracked_replace it passed 2/2 on 38f57ffb."""
+    not accept or reject as a change; with edit_office_file's tracked_replace it passed 2/2 on 38f57ffb. A form to fill in counts too: fill_form knows its cells, tick boxes and PDF
+    fields, and python-docx sees neither content controls nor PDFs."""
     t = str(text or "").split(SEP)[0]
-    return bool(_REVISIONS.search(t) or (_COMMENTS.search(t) and _WORD.search(t)))   # not "add a comment column"
+    return bool(_REVISIONS.search(t) or _FILL.search(t) or (_COMMENTS.search(t) and _WORD.search(t)))   # not "add a comment column"
 
 
 SHEET_SOURCES = (".xlsx", ".xlsm", ".xls", ".csv")
@@ -425,6 +445,13 @@ def code_first(text: str) -> bool:
     return bool(_CODE_FUNCTION.search(t)) and not _SHEET_FUNCTION.search(t)
 
 
+def about_code(text: str, office_file: bool = False) -> bool:
+    """The request is about code: it names a code file or a thing only code has. office_file: it names an office file
+    too, so a word like "script" or "class" alone does not decide."""
+    t = str(text or "").split(SEP)[0]
+    return bool(_CODE_NAME.search(t) or (_CODE_ASK.search(t) and not office_file) or code_first(t))
+
+
 def office_work(text: str, files=()) -> bool:
     """The request's main input or output is an office file (xlsx, xls, docx, pptx, pdf, or a CSV made into one of
     them): meshpool Work is the engine for it. A request about code that only mentions such a file is not.
@@ -442,7 +469,7 @@ def office_work(text: str, files=()) -> bool:
         return False
     office_file = bool(_OFFICE_NAME.search(t)) or any(
         Path(str(f)).suffix.lower() in _OFFICE_SUFFIX for f in files or [])
-    if _CODE_NAME.search(t) or (_CODE_ASK.search(t) and not office_file) or code_first(t):
+    if about_code(t, office_file):
         return False
     if office_file or _OFFICE_ASK.search(t):
         return True
@@ -463,7 +490,8 @@ def office_work(text: str, files=()) -> bool:
 # make the funnel look better", "the numbers don't add up" and "make it look like think-cell" were done by patching
 # shapes with python-pptx (or redrawing a picture) and the slide broke a little more each round. A follow-up like that,
 # in a chat whose deck the slides engine built, is a revision of that deck: revise_slides rebuilds the slides with the
-# engine and reruns its checks.
+# engine and reruns its checks. These words are a hint: what the model is told and offered in a chat with a deck does not
+# depend on them (deck_state.py).
 _REVISE_ASK = re.compile(
     r"\b(?:fix|change|edit|redo|re-?do|rework|rebuild|re-?build|improve|update|adjust|tweak|move|resize|re-?size|align|"
     r"recolou?r|swap|replace|remove|drop|shorten|simplify|clean ?up|tidy|polish|restyle|correct|"
@@ -502,7 +530,8 @@ def adds_slides(text: str) -> bool:
 def deck_followup(text: str, deck) -> bool:
     """True when a message in a chat with a built deck asks to change that deck ("fix the funnel", "no gray text",
     "the numbers don't add up", "make it look like think-cell"), not for a new deliverable, not about code, and not
-    only a question. The chat's deck is passed in (deck: a path, or "" when the chat has none)."""
+    only a question. The chat's deck is passed in (deck: a path, or "" when the chat has none). False says nothing:
+    "less text" and every Arabic ask is one too. Never decide from it what the model may do (deck_state.note)."""
     if not deck:
         return False
     t = str(text or "").split(SEP)[0].strip()
@@ -515,23 +544,9 @@ def deck_followup(text: str, deck) -> bool:
     return bool(_REVISE_ASK.search(t) and _REVISE_THING.search(t))
 
 
-def deck_note(deck: str, root=None) -> str:
-    """The hidden note that goes with a deck follow-up: the engine rebuilds the slides, nothing is patched by hand."""
-    p = Path(str(deck))
-    try:
-        shown = str(p.relative_to(Path(root))) if root else str(p)
-    except ValueError:
-        shown = str(p)
-    return (SEP + f"[meshpool] This message asks to change {p.name}, the deck the slides engine built in this chat. "
-            f"Call revise_slides with deck \"{shown}\", the user's words as the request, and the slide numbers if the "
-            "user named them. The engine rebuilds those slides in the same layout family, keeps this chat's style "
-            "rules and runs its checks again. Do not move or recolour shapes with python-pptx or edit_office_file, "
-            "and do not draw a picture of the slide; only a plain typo fix may use edit_office_file. Then say what "
-            "changed and what the checks found.")
-
-
 # A command that draws a picture with code (PIL, matplotlib, cairo, an HTML-to-image tool) and saves it.
-PICTURE_DRAW = re.compile(r"\bImageDraw\b|\bfrom PIL\b|\bimport PIL\b|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
+# opening a picture to read its size draws nothing (24 December 2026: refused three times in one turn)
+PICTURE_DRAW = re.compile(r"\bImageDraw\b|\.new\(\s*['\"](?:RGBA?|L|P|CMYK)['\"]|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
                           r"\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
 PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
 

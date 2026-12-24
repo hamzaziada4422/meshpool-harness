@@ -226,14 +226,14 @@ def test_error_values_and_failing_checks_lead_a_capped_workbook_report():
     assert order[:5] == ["X5"] * 5 and order[5] == "X12"
     assert set(order[:12]) >= {"X5", "X12", "X2", "X8"} and order[-1] == "X10"
     text = report_text({"failures": fails, "rules": {}}, 10)
-    assert "#VALUE!" in text.splitlines()[1] and "more: fix those above" in text
+    assert "#VALUE!" in text.splitlines()[2] and "more: put those above right" in text
 
 
 @lo
 def test_check_workbook_and_the_final_gate_carry_the_dcf_rubric(scanned):
     from engines.forge import integrity, tools
     text, _ = tools.check_workbook(str(scanned["one"]["path"]))
-    assert "MD rubric for the DCF" in text and "M1 revenue_build" in text
+    assert "read as an experienced banker would: put these right" in text and "- revenue build:" in text and "M1" not in text
     g = integrity.final_gate(str(scanned["one"]["path"]))
     assert g["status"] == "fail" and any("revenue_build" in p for p in g["problems"])
 

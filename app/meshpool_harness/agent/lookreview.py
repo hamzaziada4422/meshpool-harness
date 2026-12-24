@@ -72,7 +72,7 @@ VERDICT_ASK = """Reply with this JSON object:
 {"persona": "%s", "can_do_the_job": true | false, "problems": [{"what": "<short>", "where": "<where>", "severity": "blocker" | "major" | "minor", "in_request": true | false}], "pass": true | false, "also_noticed": "<one short line about something outside the request, or empty>"}
 Use [] for problems when there are none. "problems" holds only what the request asked for and did not get. Anything else goes in "also_noticed", never in "problems". A form that thanks the visitor while nothing is sent anywhere, with no note on the page saying so, is a problem (see the rules), unless the request asked for a form that does nothing yet."""
 
-DOC_NOTE = ("This is a file, not a page: you see its first pages as pictures and the text on them. You cannot click "
+DOC_NOTE = ("This is a file, not a page: you see its text, and pictures of some of its pages. You cannot click "
             "anything, so judge what a person reading or using the file would see.")
 
 _BAD_PERSONA = re.compile(r"\b(?:who|that)\s+(?:asked|requested|wrote|commissioned|ordered)\b|"
@@ -729,10 +729,12 @@ def _files_line(target: dict) -> list:
 
 
 def _evidence(kind: str, target: dict, res: dict, request: str, blind: bool, finding_lines: list) -> list:
+    from meshpool_harness import one_review as ONE
     from meshpool_harness.agent import look as L
+    whole = ONE.text_of(target["file"]) if kind != "web" and target.get("file") else ""
     steps = [s for s in res.get("steps") or [] if isinstance(s, dict)]
     what = (f"{target['label']}, opened in a headless browser at desktop width and at phone width" if kind == "web"
-            else f"{target['label']}, drawn as pictures of {L.shown_pages(res)}")
+            else f"{target['label']}" + (f", drawn as pictures of {L.shown_pages(res)}" if res.get("shots") else ""))
     t = ["The request that led to this being made:", request or "(not available)", "", f"What was made: {what}.", ""]
     t += _files_line(target)
     if SCOPE_NOTE.get(request_scope(request)):
@@ -743,13 +745,17 @@ def _evidence(kind: str, target: dict, res: dict, request: str, blind: bool, fin
         data += ["", "What happened when meshpool clicked and typed through it (not you, a scripted check):"]
         data += [f"- {'ok' if s.get('ok', True) else 'FAILED'}: {str(s.get('action', ''))[:120]}"
                  + (f" ({str(s.get('note'))[:160]})" if s.get("note") else "") for s in steps[:12]]
-    if kind != "web" and res.get("text"):
+    if whole:                                                  # an Office file: all of it, not its first pages
+        data += ["", "The whole text of the file:", whole]
+    elif kind != "web" and res.get("text"):
         data += ["", "The text on those pages:", res["text"]]
     if res.get("blocked"):
         data += ["", L.blocked_line(res["blocked"])]
     t += L.fence(data, "the page and the checks")
     if kind != "web":
         t += ["", DOC_NOTE]
+        learned = ONE.lessons(target.get("file") or "")
+        t += ["", "What this person's earlier reviews taught:", learned] if learned else []
     return t
 
 
@@ -801,7 +807,7 @@ def user_content(text: str, shots: list):
 
 
 # ---------- running the review ---------------------------------------------------------------------------------------------
-def _call(agent, turn: dict, text: str, shots: list, stats: dict) -> str:
+def _call(agent, turn: dict, text: str, shots: list, stats: dict, system: str = "") -> str:
     """One reviewer call: a fresh context (the reviewer's instructions and this one message), the chat's own model and
     endpoint. Adds its calls, tokens and seconds to stats."""
     if stats.get("tried", 0) >= MAX_REVIEW_CALLS:
@@ -810,7 +816,7 @@ def _call(agent, turn: dict, text: str, shots: list, stats: dict) -> str:
     t0 = time.time()
     b = {k: turn.get(k, 0) for k in ("in", "out", "calls", "cached")}
     try:
-        return agent._aux_complete(SYSTEM, user_content(text, shots), turn, max_tokens=900, source="look")
+        return agent._aux_complete(system or SYSTEM, user_content(text, shots), turn, max_tokens=900, source="look")
     finally:
         stats["secs"] = round(stats.get("secs", 0) + time.time() - t0, 2)
         for k in ("in", "out", "calls", "cached"):
@@ -820,15 +826,15 @@ def _call(agent, turn: dict, text: str, shots: list, stats: dict) -> str:
 RETRY_ASK = "That was not valid JSON. Reply with only the JSON object, nothing else."
 
 
-def _json_call(agent, turn: dict, text: str, shots: list, stats: dict, good, st: dict) -> dict | None:
+def _json_call(agent, turn: dict, text: str, shots: list, stats: dict, good, st: dict, system: str = "") -> dict | None:
     """One reviewer call, read tolerantly. When the reply is not usable, one retry in a fresh context that shows the
     reviewer its own reply and asks for only the JSON object. Both calls are counted. None when the retry fails too."""
-    reply = _call(agent, turn, text, shots, stats)
+    reply = _call(agent, turn, text, shots, stats, system)
     d = parse_json(reply)
     if good(d):
         return d
     st["retries"] = st.get("retries", 0) + 1
-    again = _call(agent, turn, text + "\n\nYour reply was:\n" + str(reply)[:4000] + "\n\n" + RETRY_ASK, [], stats)
+    again = _call(agent, turn, text + "\n\nYour reply was:\n" + str(reply)[:4000] + "\n\n" + RETRY_ASK, [], stats, system)
     d = parse_json(again)
     return d if good(d) else None
 
@@ -838,9 +844,19 @@ def review(agent, turn: dict, kind: str, target: dict, res: dict, request: str, 
            announce=None) -> dict | None:
     """The reviewer's verdict for this look, or None when it could not be had (the caller then sends the measured
     findings to the builder). The first look of a web page: one call for the persona and the actions it wants tried,
-    the actions run, then one call for the verdict. Later looks and files: one call, with the persona kept."""
+    the actions run, then one call for the verdict. Later looks: one call, with the persona kept. A file is read once, as
+    the person st["read"] names (one_review.decide), with the one checklist for files."""
     stats = st.setdefault("reviewer", {"calls": 0, "in": 0, "out": 0, "cached": 0, "secs": 0.0})
-    persona = st.get("persona", "")
+    read = st.get("read") if kind != "web" else None
+    persona = st.get("persona", "") or (read.who if read else "")
+    if read and not st.get("persona"):
+        st["persona"] = persona
+        if announce:
+            announce(persona)
+    system = ""
+    if read:
+        from meshpool_harness import one_review as ONE
+        system = ONE.system(read)
     acts: list = []
     try:
         if kind == "web" and not persona:
@@ -859,7 +875,7 @@ def review(agent, turn: dict, kind: str, target: dict, res: dict, request: str, 
                 acts = (actions_fn or default_actions)(hold, target, wanted, out_dir, tag) or []
                 st["action_results"] = acts
         text, shots = build_user("verdict", kind, target, res, request, blind, finding_lines, persona, acts)
-        d = _json_call(agent, turn, text, shots, stats, lambda d: normalize_verdict(d, request, kind, persona) is not None, st)
+        d = _json_call(agent, turn, text, shots, stats, lambda d: normalize_verdict(d, request, kind, persona) is not None, st, system)
         v = normalize_verdict(d, request, kind, persona)
         if v is None:
             st["why_not"] = "its answer could not be read"

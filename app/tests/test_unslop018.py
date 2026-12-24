@@ -39,9 +39,16 @@ def _vars(body: str) -> dict:
     return {k: v.strip() for k, v in re.findall(r"(--[\w-]+)\s*:\s*([^;]+);", body)}
 
 
-ROOT = _vars(_block(r"(?m)^:root"))
-DARK = {**ROOT, **_vars(_block(r':root\[data-theme="dark"\]'))}
-LIGHT = ROOT
+def _resolved(theme: dict) -> dict:
+    """The theme with every var() inside a value filled in, as the browser does."""
+    def fill(v):
+        return re.sub(r"var\((--[\w-]+)\)", lambda m: fill(theme[m.group(1)]), v)
+    return {k: fill(v) for k, v in theme.items()}
+
+
+_ROOT = _vars(_block(r"(?m)^:root"))
+DARK = _resolved({**_ROOT, **_vars(_block(r':root\[data-theme="dark"\]'))})
+LIGHT = ROOT = _resolved(_ROOT)
 
 
 # ------------------------------------------------------------------------------------------------ JS strings
@@ -201,7 +208,7 @@ def _dur_ms(tok: str) -> float | None:
 def test_durations_are_200ms_or_less_except_opacity_fades():
     """US-02: motion ran from 70 to 900 ms. Hover and press take 120 ms, menus 160, panels 200. A loop over 200 ms is
     allowed only for live work, and only when it animates opacity alone or turns a spinner."""
-    assert (ROOT["--t-hover"], ROOT["--t-press"], ROOT["--t-menu"], ROOT["--t-side"]) == ("120ms", "120ms", "160ms", "200ms")
+    assert (ROOT["--t-hover"], ROOT["--t-fast"], ROOT["--t-menu"], ROOT["--t-side"]) == ("120ms", "120ms", "160ms", "200ms")
     frames = dict(re.findall(r"@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}", ALL_CSS))
     for prop, val in _decls(ALL_CSS, r"transition|transition-duration|animation|animation-duration"):
         for part in val.split(","):
@@ -235,8 +242,8 @@ def test_the_panel_slides_once_and_its_bar_scales_instead_of_growing():
 
 # ================================================================================================ US-05 type
 def test_no_700_weights_and_no_bricolage():
-    """US-05: display headings were 700 in Bricolage Grotesque with -0.02em tracking. IBM Plex only now, display at 500
-    with no negative tracking below 40px, and bold defaults to 600."""
+    """US-05: display headings were 700 in Bricolage Grotesque with -0.02em tracking. One family now, the
+    computer's own (24 December 2026), titles at 600, and bold defaults to 600."""
     sources = [ALL_CSS] + [s for n, src in JS.items() for s in js_strings(src) if n != "company.js"]
     for s in sources:
         assert not re.search(r"font-weight\s*:\s*(700|800|900|bold)\b", s), s[:200]
@@ -245,20 +252,21 @@ def test_no_700_weights_and_no_bricolage():
             assert False, f"negative tracking {v}em: {s[:120]}"
     assert re.search(r"b,strong,th,h1,h2,h3,h4,h5,h6\{font-weight:600\}", ALL_CSS)
     assert "Bricolage" not in ALL_CSS and "bricolage" not in (UI / "index.html").read_text()
-    assert not list((UI / "brand" / "fonts").glob("bricolage*"))
-    assert ROOT["--display"].startswith('"IBM Plex Sans"')
+    assert not list(UI.rglob("bricolage*")) and ROOT["--display"].startswith("-apple-system")
     for sel in (r"\.hero h1", r"\.gh h1", r"\.onb-card h1"):
-        assert re.search(sel + r"\{font:500 var\(--fs-2xl\)", ALL_CSS), sel
+        assert re.search(sel + r"\{font:600 var\(--fs-2xl\)", ALL_CSS), sel
 
 
 def test_sizes_are_on_the_scale_and_the_receipt_is_the_signature():
-    """US-06: off-scale sizes (10, 11, 15, 15.5, 18, 26, 32px) go; the receipt line is Plex Mono 12/16 with tabular
-    figures."""
+    """US-06: a size is one of the type steps (13, 14, 15, 16, 20, 28, 32) and nothing is under 13px; the receipt line has
+    tabular figures."""
+    steps = [ROOT[f"--fs-{k}"] for k in ("xs", "s", "m", "l", "xl", "2xl", "3xl")]
+    assert steps == ["13px", "14px", "15px", "16px", "20px", "28px", "32px"], steps
     for v in re.findall(r"font-size\s*:\s*([\d.]+)px", ALL_CSS):
-        assert float(v) in (12, 13, 14, 16, 20, 28), v
+        assert f"{v}px" in steps, v
     assert "15.5px" not in ALL_CSS
     rc = _block(r"\.rcpt010")
-    assert "font:var(--fs-xs)/16px var(--mono)" in rc and "font-variant-numeric:tabular-nums" in rc
+    assert "font:var(--fs-xs)/16px var(--body)" in rc and "font-variant-numeric:tabular-nums" in rc
 
 
 # ================================================================================================ US-07 spacing
@@ -403,16 +411,16 @@ def test_the_update_toast_is_lowercase_even_from_an_older_helper(tmp_path, monke
                                                                           "/A/m.app.previous", "/l", "/r", False)
 
 
-def test_copy_has_no_greeting_and_one_cost_and_duration_format():
-    """US-10: the home said "Good morning", the first run "Welcome to meshpool", costs read $0.0005 beside $0.0020 and
-    durations 0.6 s beside 3 min 45 s. The receipt names the model as the composer does."""
+def test_copy_greets_on_home_only_and_has_one_cost_and_duration_format():
+    """US-10: the first run said "Welcome to meshpool", costs read $0.0005 beside $0.0020 and
+    durations 0.6 s beside 3 min 45 s. The receipt names the model as the composer does.
+    The greeting by time of day is back, on Home only (approved by the owner, 24 December 2026)."""
     from meshpool_harness import receipts as RC
-    comp = JS["composer.js"]
-    assert "Good morning" not in comp and "greet()" not in comp and 'T("shell.new_chat")' in comp
+    assert [n for n, s in JS.items() if "Good morning" in s or "home.good_" in s] == ["composer.js"]
     en = json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))
     head = re.findall(r"<h1>\$\{T\('([a-z_.]+)'\)\}</h1>", JS["app.js"])
     assert "Sign in to meshpool" in [en[k] for k in head]                                        # 0.0.47: sign-in only
-    assert "Welcome to" not in JS["app.js"] and not any("Welcome to" in v or "Good morning" in v for v in en.values())
+    assert "Welcome to" not in JS["app.js"] and not any("Welcome to" in v for v in en.values())
     # CXO C-copy-1: the price line matches meshpool's stated pricing (it said "20% cheaper")
     assert sum(len(re.findall("at the prices on meshpool.ai/pricing", s)) for s in js_strings(JS["app.js"])) <= 1   # M10: no list-price claim (0.0.47: the provider list that held it is gone)
     assert not any("20% cheaper" in s for src in JS.values() for s in js_strings(src))
@@ -433,7 +441,6 @@ def test_hover_and_selected_read_apart_in_both_themes():
     and the selected row adds weight 500 and a hairline instead of the accent edge."""
     for theme in (LIGHT, DARK):
         assert ratio(_rgb(theme["--hover"]), _rgb(theme["--sel"])) >= 1.08, theme["--hover"]
-    assert (LIGHT["--hover"], LIGHT["--sel"]) == ("#ECECEC", "#E2E2E2")
     on = _block(r"\.th\.on", _css("shell.css"))
     assert "inset 0 0 0 1px var(--sel-ring)" in on and "var(--pool)" not in on
     assert re.search(r"\.th\.on \.tt,[^{]*\{font-weight:500\}", ALL_CSS)
@@ -443,8 +450,7 @@ def test_hover_and_selected_read_apart_in_both_themes():
 def test_one_tab_style_and_no_focus_ring_until_the_keyboard():
     """US-12: four selected styles (a blue underline, grey tabs, a black Memory chip, the nav fill) become one --sel
     fill with ink text; the settings sub-tab underline is ink; the settings search rings only when reached by Tab."""
-    for sel in (r'\.srch-tabs button:hover\{[^}]*\}\.srch-tabs button\[aria-selected="true"\]',
-                r'\.gtabs button:hover\{[^}]*\}\.gtabs button\[aria-selected="true"\]',
+    for sel in (r'\.gtabs button:hover\{[^}]*\}\.gtabs button\[aria-selected="true"\]',
                 r'\.ptabs \.sp\{[^}]*\}\.ptabs button\[aria-selected="true"\]', r'\.mem-chips \.chip\.on'):
         assert "background:var(--sel)" in _block(sel), sel
     assert "border-bottom-color:var(--ink)" in _block(r'\.subtabs button\[aria-selected="true"\]')
@@ -453,8 +459,7 @@ def test_one_tab_style_and_no_focus_ring_until_the_keyboard():
 
 # Colours that carry meaning, not decoration: GitHub's merged purple on a PR state tag, and the editor's search
 # matches (amber, as in every editor).
-SEMANTIC_EXTRA = {"#6B3FA0", "#C4A8F0", "#EFE7FB", "#2C2340", "rgba(232,163,61,.35)", "rgba(232,163,61,.75)",
-                  "rgba(31,111,208,.30)"}
+SEMANTIC_EXTRA = {"#6B3FA0", "#C4A8F0", "#EFE7FB", "#2C2340", "rgba(232,163,61,.35)", "rgba(232,163,61,.75)"}
 
 
 def _hue(c) -> tuple[float, float]:
@@ -472,8 +477,9 @@ def test_pool_blue_is_the_only_accent_in_the_chrome():
             if not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
                 continue
             hue, chroma = _hue(_rgb(v))
-            if chroma < 0.08:
-                continue
+            if chroma < 0.08 or (k.startswith(("--ink", "--line", "--side", "--hover", "--track", "--sel", "--fill", "--raise", "--mat",
+                                              "--surface", "--bg")) and 205 <= hue <= 215 and chroma < 0.15):
+                continue                                     # the neutrals are slate: grey with a little of the logo's blue
             assert re.match(r"--(pool|focus|add|del|warn)", k), (k, v)
             if k.startswith(("--pool", "--focus")):
                 assert 200 <= hue <= 225, (k, v, hue)
@@ -486,7 +492,7 @@ def test_pool_blue_is_the_only_accent_in_the_chrome():
 
 
 def test_text_reaches_4_5_to_1_on_every_surface_in_both_themes():
-    """US-14: dark text was pure #FFF on big surface steps; the new graphite ramp keeps all three text roles at 4.5:1
+    """US-14: dark text was pure #FFF on big surface steps; the slate ramp keeps all three text roles at 4.5:1
     or more on the page, the sidebar, cards and menus, in light and in dark."""
     for name, theme in (("light", LIGHT), ("dark", DARK)):
         assert theme["--ink"] != "#FFFFFF"
@@ -494,20 +500,20 @@ def test_text_reaches_4_5_to_1_on_every_surface_in_both_themes():
             for bg in ("--bg", "--side", "--surface", "--raise"):
                 r = ratio(_rgb(theme[fg]), _rgb(theme[bg]))
                 assert r >= 4.5, (name, fg, bg, round(r, 2))
-    assert (DARK["--bg"], DARK["--side"], DARK["--surface"], DARK["--sel"]) == ("#141415", "#0f0f10", "#19191b", "#2c2c2f")
-    assert DARK["--line"] == "rgba(237,237,237,.08)"
 
 
 def test_one_icon_size_and_stroke_in_the_chrome():
-    """US-15: icons were 12, 13, 14, 15, 16 and 18px with a 1.8 stroke. The chrome draws them at 16px with a 1.5
-    stroke; only the gallery's type tiles and the file card's type icon are larger."""
+    """US-15: icons were 12, 13, 14, 15, 16 and 18px with a 1.8 stroke. The chrome draws them at 16px, all from icons.js
+    with one stroke; only the gallery's type tiles and the file card's type icon are larger."""
     big_ok = (".mkt svg", ".gx svg", ".pvi svg")
     for m in re.finditer(r"([^{}]*svg[^{}]*)\{([^}]*)\}", ALL_CSS):
         sel, body = m.group(1).strip(), m.group(2)
         for w in re.findall(r"(?<![\w-])width:(\d+)px", body):
             assert w == "16" or any(sel.endswith(b) for b in big_ok), (sel, w)
-    assert 'stroke-width="1.5"' in JS["app.js"] and 'stroke-width="1.8"' not in "".join(JS.values())
-    assert not re.search(r"I\('[^']*', 1[2-58]\)", JS["app.js"])
+    assert 'width="16" height="16"' in JS["icons.js"] and set(re.findall(r'stroke-width="([\d.]+)"', JS["icons.js"])) == {"1.75"}
+    for name, src in JS.items():                            # no drawing of its own in another script
+        if name != "icons.js":
+            assert "stroke-linecap" not in src, name
 
 
 # ================================================================================================ in the app
@@ -590,8 +596,8 @@ def test_the_preview_at_1280_keeps_the_chat_560px_wide(ui_page):
     assert pg.errors == [], pg.errors
 
 
-def test_home_has_no_greeting_new_is_not_selected_and_composer_buttons_are_labelled(ui_page):
-    """US-17: the home title is the context, "New" is an action and is not drawn as the current page, and the
+def test_home_greets_new_is_not_selected_and_composer_buttons_are_labelled(ui_page):
+    """US-17: the home title greets by the time of day, "New" is an action and is not drawn as the current page, and the
     composer's model, permission, eye and lock buttons say what they are."""
     pg = ui_page
     pg.evaluate("() => { S.mode = 'chat'; syncMode?.(); newThread(); }")
@@ -602,7 +608,7 @@ def test_home_has_no_greeting_new_is_not_selected_and_composer_buttons_are_label
             return b ? [b.getAttribute('aria-label') || '', b.dataset.tip || ''] : null; }),
         gone: ['#aPill', '#xrayBtn', '#incogBtn'].filter(s => document.querySelector(s)),
         weights: [...document.querySelectorAll('body *')].filter(e => e.offsetParent && +getComputedStyle(e).fontWeight >= 700).length})""")
-    assert got["h1"] == "New chat" and not got["newOn"], got
+    assert got["h1"].startswith("Good ") and not got["newOn"], got
     assert all(lab and lab[0] and lab[1] for lab in got["labels"]), got["labels"]
     assert got["gone"] == [], got["gone"]           # polish 2026-12: Work's composer is +, send and the model chip
     assert got["weights"] == 0, got

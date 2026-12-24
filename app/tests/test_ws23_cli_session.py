@@ -399,7 +399,7 @@ def _ask_term(out, answer: int):
 def test_approval_menu_offers_only_the_grant_the_agent_keeps(monkeypatch, proj, capfd):
     """The terminal dropped the approval's scope: every command offered "don't ask again for commands in this
     session", even a piped one the agent never remembers, so the user picked it and was asked again."""
-    script(monkeypatch, _call("bash", {"command": "echo hi | cat"}, "c1"), _call("bash", {"command": "echo hi | cat"}, "c2"),
+    script(monkeypatch, _call("bash", {"command": "echo hi | tee note.txt"}, "c1"), _call("bash", {"command": "echo hi | tee note.txt"}, "c2"),
            _call("bash", {"command": f"{PY} -m pytest --version"}, "c3"), "done")
     out = io.StringIO()
     t = _ask_term(out, 0)

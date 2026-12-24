@@ -33,12 +33,13 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-from .common import numbers as number_tokens, open_pptx, positive_axis_ids, replace_file
+from .common import numbers as number_tokens, open_pptx, positive_axis_ids, rate_years, replace_file
 from . import client_frame as CLF
 from .density import condense
 from .shape import settle_in_place
 from . import house as HS
 from . import notes as NT
+from . import meaning as MG
 from .template import default_template, layout
 from meshpool_harness.core.swallowed import swallowed
 
@@ -533,8 +534,7 @@ def _fill(sl, x, y, w, h, color, name, shape=MSO_SHAPE.RECTANGLE):
     s = sl.shapes.add_shape(shape, Inches(x), Inches(y), Inches(w), Inches(h))
     s.name = name
     _strip_style(s)
-    s.fill.solid()
-    s.fill.fore_color.theme_color = color
+    MG.fill(s.fill, color)
     s.line.fill.background()
     return s
 
@@ -1376,10 +1376,16 @@ def _title_size(text: str, width: float, lines_max: int = 2):
     """25 pt, then 22, then 20: the largest size at which the title fits in two lines (Georgia Bold metrics)."""
     from .common import wrap_lines
     f = _font("head", True)
-    for size in (T["title"], 22, 20):
-        if wrap_lines(text, width - 0.2, size, f, 0.97) <= lines_max:
+    arabic = _arabic(text)                                 # joined letters set wider than their measure: "NR-06" stood alone on a
+    for size in (T["title"], 22, 20):                      # third line, at the very top of the slide (24 Dec 2026)
+        if wrap_lines(text, width - 0.2, size, f, 0.9 if arabic else 0.97) <= lines_max:
             return size
     return None
+
+
+def _arabic(text: str) -> bool:
+    from .common import is_rtl
+    return is_rtl(re.sub(r"[A-Za-z]{1,4}-?\d+", "", text))
 
 
 _TITLE_CUTS = (r"[:;]\s", r"\s[–—]\s", r",\s(?:so|and so|which|leaving|but|while|and)\s", r",\s")
@@ -1421,6 +1427,12 @@ def _short_title(text: str, width: float) -> str:
             return bare
         if _title_size(bare, width) and _figure(bare) >= _figure(text):
             return bare
+    if _arabic(text):                                      # no verb list for Arabic: whole clauses go, a list is never cut in two
+        for m in re.finditer(r"[،؛]\s", text):
+            head, gone = text[:m.start()], re.split(r"[،؛]", text[m.end():])[0].split()
+            if not whole and len(head[lead:].split()) >= 5 and len(gone) >= 4 and _figure(head) >= _figure(text) and fits(head) and len(head) > len(best):
+                best = head
+        return best
     for pat in _TITLE_CUTS:
         for m in re.finditer(pat, text):
             head = text[:m.start()].rstrip(" ,;:")
@@ -1446,6 +1458,20 @@ def _short_title(text: str, width: float) -> str:
     return best
 
 
+def _whole_words(blocks, w, least=9.0):
+    """No block at a size where one of its words is wider than the box: "Sustainability" was written "Sustainabilit" over
+    "y" in a circle (24 December 2026). The size goes down for that block, never under `least`."""
+    for b in blocks:
+        if isinstance(b.get("text"), str):
+            word = max((_need_w(x, 10, bool(b.get("bold"))) for x in re.split(r"[\s\-\u2010-\u2015/]+", b["text"]) if x), default=0) / 10
+            size = b.get("size", T["body"])
+            room = w * 0.9 - 0.02                          # a computer without the font draws letters up to 8% wider
+            if word * size > room:
+                fits = max(least, int(room / word * 2) / 2)
+                b["size"] = min(size, 10 if fits < 10 and (word * 10 <= w * 0.98 or word * least > room) else fits)   # under 10 pt only when that keeps the word whole
+    return blocks
+
+
 def _fit(blocks, w, h, floor):
     """Shrink every block by 0.5 pt steps (keeping relative sizes) until it fits or reaches `floor`.
     Returns (blocks, fits). The renderer never lets text run past its box silently: a miss is reported."""
@@ -1454,7 +1480,7 @@ def _fit(blocks, w, h, floor):
         bl = copy.deepcopy(blocks)
         for b in bl:
             b["size"] = max(floor, b.get("size", T["body"]) - step)
-        if _need(bl, w) <= h:
+        if _need(_whole_words(bl, w), w) <= h:
             return bl, True
     return bl, False
 
@@ -1524,6 +1550,23 @@ def _walk_shapes(shapes):
 def CH_logo_reserve() -> float:
     from .chrome import logo_reserve
     return logo_reserve()
+
+
+SUB_SIZES = (16, 15, 14)      # the one-line subtitle steps down through these from T["sub"]
+
+
+def _sub_fits(text: str, size: float, w: float) -> bool:
+    """The subtitle on one line of a title `w` wide, with a margin: the renderer's face can set wider than measured."""
+    return _need([{"text": text, "size": size}], w * 0.86) <= size * 1.2 / 72 + 0.1
+
+
+def _subtitle_whole(text: str) -> bool:
+    """The subtitle is shown whole on a page with a section number (the narrowest title), so the answer is the same
+    while the deck is planned, before the sections are numbered, and when the slide is drawn."""
+    if CLF.frame():
+        return _need([{"text": text, "size": 12}], (RIGHT - LEFT) * 0.95) <= 12 * 1.2 / 72 + 0.1
+    w = min(span24(0, 21)[1], RIGHT - LEFT - max(CH_logo_reserve(), float(BRAND.get("head_reserve") or 0)))
+    return _sub_fits(text, SUB_SIZES[-1], w)
 
 
 def _header(ctx, s, sl, n, title_w=None):
@@ -1609,9 +1652,8 @@ def _header(ctx, s, sl, n, title_w=None):
     w = title_w or (RIGHT - LEFT)
     if s.get("subtitle"):                             # one line: 18 pt, stepping down to 14 pt
         sub_t = s["subtitle"]
-        one = lambda t, z: _need([{"text": t, "size": z}], w * 0.86) <= z * 1.2 / 72 + 0.1  # noqa: E731  margin:
-                                                       # the renderer's face can set a little wider than measured
-        ssz = next((z for z in (T["sub"], 16, 15, 14) if one(sub_t, z)), 14)
+        one = lambda t, z: _sub_fits(t, z, w)          # noqa: E731
+        ssz = next((z for z in (T["sub"], *SUB_SIZES) if one(sub_t, z)), 14)
         if not one(sub_t, ssz):                       # two lines would run up into the title: keep the head of the
             head = None                               # label (the unit): at a colon or dash first, then a comma
             for pat in (r"\.\s", r"\s*(?::|;|\s[–—-]\s)", r"\s*(?:(?<!\d),|,(?!\d)|\s\()"):   # sentence first;
@@ -1626,7 +1668,7 @@ def _header(ctx, s, sl, n, title_w=None):
             if head and len(head.split()) >= 2:
                 NT.qa(s, "subtitle shortened to one line; in full: " + sub_t)
                 sub_t = head
-                ssz = next((z for z in (T["sub"], 16, 15, 14) if one(sub_t, z)), 14)
+                ssz = next((z for z in (T["sub"], *SUB_SIZES) if one(sub_t, z)), 14)
         shown = sub_t
         if not band and "**" not in sub_t:          # the unit line names its measure in bold: "**Revenue**, EGP
             shown = re.sub(r"^([A-Za-z][^,(:*\d]{2,40}?)(,\s)", r"**\1**\2", sub_t, count=1)
@@ -1901,6 +1943,7 @@ def _notes_and_source(ctx, s, sl, n):
     if src.get("text"):
         _rule(sl, LEFT, FOOT_RULE_Y, RIGHT - LEFT, TC.TEXT_1, 0.5, "SourceRule")
         from .common import is_rtl as _rtl
+        src = dict(src, text="; ".join(dict.fromkeys(x for x in re.split(r"\s*;\s*", src["text"].strip()) if x)))   # each source once
         t = (src["text"] if re.match(r"(?i)^(sources?|notes?|المصدر|المصادر|ملاحظة|ملاحظات)\s*[:：]", src["text"].strip()) else
              ("المصدر: " if _rtl(src["text"]) else "Source: ") + src["text"])
         sx, sw = span(0, 9)
@@ -2745,21 +2788,24 @@ def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     CF._pill(ctx, sl, n, (x0 + x1) / 2, yr, lab, f"ov_{tag}Label", prov, T["label"])
 
 
-def _waterfall_style(plot, vals, spans, dec, usfx, hl=(), money=False):
-    """Totals grey, increases and decreases in their own colours; each bar labelled once with its signed value."""
+def _waterfall_style(plot, vals, spans, dec, usfx, hl=(), money=False, bad=False):
+    """Totals grey, increases and decreases in their own colours; each bar labelled once with its signed value.
+    `bad`: the falls are bad news (what pulled a profit down), so they are red."""
+    from .chartforms import THEME
+    rise = MG.calm([TC.ACCENT_4, TC.ACCENT_1, TC.TEXT_2], THEME.get()) if bad else TC.ACCENT_4
+    fall = MG.RED if bad else TC.ACCENT_6
     base, above, below = plot.series
     base.format.fill.background()
     base.format.line.fill.background()
     totals, _ = _wf_totals(vals)
     for j, v in enumerate(vals):
         total = j in totals
-        colr = (TC.ACCENT_1 if j in hl else TC.TEXT_2) if total else (TC.ACCENT_4 if v >= 0 else TC.ACCENT_6)
+        colr = (TC.ACCENT_1 if j in hl else TC.TEXT_2) if total else (rise if v >= 0 else fall)
         # a decrease in a mid grey-blue with a dark label, never the palest tint (low contrast: blind review)
         lo, hi = spans[j]
         for se in (above, below):
             f = se.points[j].format
-            f.fill.solid()
-            f.fill.fore_color.theme_color = colr
+            MG.fill(f.fill, colr)
         num = f"{abs(v):,.{dec}f}{_step_sfx(usfx, total)}"
         txt = wf_label(v, num, total, money)
         lab_se = above if hi > 0 or lo == hi else below
@@ -2823,6 +2869,12 @@ def _no_wrap(dl) -> None:
         pass
 
 
+def head_of(ctx, spec: dict) -> tuple[str, str]:
+    """(what the page says its chart or table measures: the part's own heading and the subtitle, a line each; its title).
+    Apart, since a title is a sentence about many things: "water use fell while sales grew" measures no sales."""
+    return "\n".join(str(t) for t in (spec.get("_head"), getattr(ctx, "slide_head", None)) if t), getattr(ctx, "slide_title", None) or ""
+
+
 def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     c = scale_order(_clean_chart(c))
     if _small_multiples(c):                               # one chart per measure, each on its own scale
@@ -2877,6 +2929,11 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     fmt = "#,##0" + ("." + "0" * dec if dec else "")
     u = str(c.get("unit", "")).strip()
     usfx = {"%": "%", "x": "x", "pp": " pp"}.get(u.lower(), "")
+    look = MG.read(dict(c, kind=kind), *head_of(ctx, c), theme=CF.THEME.get())   # status words, losses, actual and plan
+    if look.mark:                                              # a status mark beside each figure, where the bar holds it
+        slot = w / len(cats) / (len(series) + 0.6) if kind == "column" else 9.0
+        if kind == "line" or max([CF._txt_w(f"{v:,.{dec}f}{usfx} ●", T["label"]) for v in allv] or [0]) > slot:
+            look.mark = {}
     if usfx:                                                   # the unit rides on the label: 38%
         fmt = f'{fmt}"{usfx}";-{fmt}"{usfx}"'
     if kind == "waterfall":
@@ -2905,8 +2962,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         cd.add_series(series[0]["name"], above, fmt)
         cd.add_series(series[0]["name"] + " (below zero)", below, fmt)
     else:
-        for se in series:
-            cd.add_series(se["name"], [None if v is None else float(v) for v in se["values"]], fmt)
+        for i, se in enumerate(series):
+            cd.add_series(look.name(i, se["name"]), [None if v is None else float(v) for v in se["values"]], fmt)
     gf = sl.shapes.add_chart(_KIND[kind], Inches(x), Inches(y), Inches(w), Inches(h), cd)
     positive_axis_ids(gf.chart)
     gf.name = name
@@ -2963,7 +3020,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     # three blues (accent 4 is a mid blue in the stock palette: a fourth line in it read as the accent's twin)
     if kind == "waterfall":
         money = bool(re.match(r"\s*[$\u20ac\u00a3]", u))       # a cash or value bridge: falls in parentheses
-        _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl], money)
+        _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl], money,
+                         MG.bridge_falls(c, head_of(ctx, c)[0]))
         want_delta = isinstance(c.get("delta"), dict) or bool(c.get("deltas")) or bool(c.get("brackets"))
         G = _wf_connectors(ch, sl, vals, spans, x, y, w, h, room=0.85 if want_delta else 0.3)
         if G is not None:
@@ -2975,13 +3033,13 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         return gf
     for i, s in enumerate(plot.series):
         k = i
+        col = look.fill.get(k) or look.positive or palette[k % 4]
         if kind == "line":
-            s.format.line.color.theme_color = palette[k % 4]
+            MG.ink(s.format.line.color, col)
             s.format.line.width = Pt(2)
             s.smooth = False
         else:
-            s.format.fill.solid()
-            s.format.fill.fore_color.theme_color = palette[k % 4]
+            MG.fill(s.format.fill, col)
             if not multi and hl:                          # one accent bar, the context in light grey
                 s.format.fill.fore_color.theme_color = TC.ACCENT_5
             if not multi:
@@ -2989,17 +3047,18 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     if cat in hl:                         # the focus point in the accent; every other bar keeps the
                         f = s.points[j].format            # series colour, a fall included (a pale amber bar beside
                         f.fill.solid()                    # navy and grey ones read as random: Daniel, 0.0.19)
-                        f.fill.fore_color.theme_color = TC.ACCENT_1
+                        f.fill.fore_color.theme_color = look.positive or TC.ACCENT_1
+        look.paint(s, k)
         s.data_labels.show_value = True
-        s.data_labels.number_format = fmt
+        s.data_labels.number_format = f'{fmt}" {look.mark[k]}"' if k in look.mark else fmt
         s.data_labels.number_format_is_linked = False
-        s.data_labels.font.size = Pt(T["label"])
-        _no_wrap(s.data_labels)
+        s.data_labels.font.size = Pt(_bar_label_size(cats, w, h) if kind == "bar" else T["label"])   # as its names: values
+        _no_wrap(s.data_labels)                                                   # taller than their row ran into each other
         lp = _LABEL_POS.get(str(c.get("label_pos") or ""))   # a re-layout may move the labels (relayout.py)
         if kind in ("column", "bar"):                     # clustered too: labels outside, in text colour
             s.data_labels.position = lp or XL_LABEL_POSITION.OUTSIDE_END
             inside = lp in (XL_LABEL_POSITION.INSIDE_END, XL_LABEL_POSITION.INSIDE_BASE, XL_LABEL_POSITION.CENTER)
-            s.data_labels.font.color.theme_color = TC.TEXT_1 if not inside else ink_for(palette[k % 4])
+            s.data_labels.font.color.theme_color = TC.TEXT_1 if not inside else ink_for(col)
         elif kind == "line":
             s.data_labels.position = lp if lp in (XL_LABEL_POSITION.ABOVE, XL_LABEL_POSITION.BELOW,
                                                    XL_LABEL_POSITION.RIGHT, XL_LABEL_POSITION.LEFT) else XL_LABEL_POSITION.ABOVE
@@ -3034,8 +3093,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     dl.position = XL_LABEL_POSITION.RIGHT if multi else XL_LABEL_POSITION.ABOVE
                     dl.font.size = Pt(T["label"])
                     dl.font.bold = j == nums[-1][0]
-                    if multi:
-                        dl.font.color.theme_color = palette[k % 4]
+                    if multi:                             # (an amber or a pale grey line's figure stays dark)
+                        MG.ink(dl.font.color, col if MG.reads(col, CF.THEME.get()) else TC.TEXT_1)
             if multi:                                     # lines that meet: one label above, one below, none between
                 from .chartforms import _crowded_line_label, _delete_label, _point_label_pos
                 for j in sorted(keep) if ends else range(len(vals)):
@@ -3047,10 +3106,10 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                                          else XL_LABEL_POSITION.BELOW)
             _line_events(s, k, series, cats, c, T["label"])   # after the crowding pass: an event's label stays
         else:                                             # inside a stacked segment: the colour that reads on its fill
-            s.data_labels.font.color.theme_color = ink_for(palette[k % 4])
+            s.data_labels.font.color.theme_color = ink_for(col)
     try:                                                  # the user's slide library: a chart preset of this kind
         from .library import style_chart                  # styles it (colours as theme slots, gap); the numbers,
-        if style_chart(sl, gf, kind, len(series)):        # format and labels stay the deck's own
+        if style_chart(sl, gf, kind, len(series), "gap" if look else None):   # format and labels stay the deck's own
             c["_gap"] = plot.gap_width / 100
     except Exception as _swx:                                     # noqa: BLE001 - a preset never breaks the chart
         swallowed(_swx, "forge.render._chart")
@@ -3142,8 +3201,8 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         tcat_none = True
     else:
         tcat_none = False
-    periods = k >= 3 and all(_PERIOD.match(cv) for cv in cats) and vals[0] > 0 and vals[-1] > 0 \
-        and c.get("cagr", True) is not False
+    n_years = rate_years(cats, vals) if c.get("cagr", True) is not False else None
+    periods = bool(n_years)
     target = c.get("target") if isinstance(c.get("target"), (int, float)) else None
     tcat = [] if tcat_none else [j for j, cv in enumerate(cats) if _TARGET_CAT.search(cv)]
     if tcat and target is not None:                       # a target bar already shows the goal: no second, dashed
@@ -3242,7 +3301,6 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
                    [{"text": str(s_.get("name", "")), "size": T["label"], "numbers": False, "color": TC.TEXT_2}],
                    ctx, n)
     if periods:
-        n_years = k - 1
         g = (vals[-1] / vals[0]) ** (1 / n_years) - 1
         lab = f"CAGR {'+' if g >= 0 else ''}{g * 100:.1f}%"
         ya = yv(top) - max(0.5, lift + 0.2)
@@ -3603,21 +3661,26 @@ def _echoes(desc: str, cat: str, val) -> bool:
     return not re.sub(r"[\d,.$€£%:;\-–—()\s]", "", t)
 
 
-def unarrow(v):
+def unarrow(v, cells=False):
     """Typed arrows out of slide text, deep: "A → B" becomes "A to B", "↑ 5%" becomes "up 5%". Arrows on a slide
     are drawn as shapes (difference arrows, pointers, chevrons); a typed one reads as a generated deck. Right-to-left
-    text is left as written."""
+    text is left as written. A table cell that opens with one ("▼ Better") keeps it: there it is the trend's mark,
+    drawn in its colour, and all that is left of it in black and white."""
     if isinstance(v, str):
         from .common import is_rtl
         if is_rtl(v) or not re.search(r"[→➜➔➝➞⟶⇒↑↓▲▼]|\s[-=]>\s", v):
             return v
+        if cells and MG.trend_text(v):
+            return MG.trend_text(v)
         v = _TYPED_ARROW.sub(" to ", v)
         v = _TYPED_UPDOWN.sub(lambda m: "up " if m.group(1) in "↑▲" else "down ", v)
         return re.sub(r"^\s*to\s+", "", re.sub(r"\s+to\s*$", "", v)).strip() if v.strip() else v
     if isinstance(v, list):
-        return [unarrow(x) for x in v]
+        return [unarrow(x, cells) for x in v]
     if isinstance(v, dict):
-        return {k: (x if k in ("prov", "notes", "calcs") else unarrow(x)) for k, x in v.items()}
+        grid = isinstance(v.get("columns"), list)
+        return {k: (x if k in ("prov", "notes", "calcs") else unarrow(x, cells or grid and k == "rows"))
+                for k, x in v.items()}
     return v
 
 
@@ -3667,6 +3730,19 @@ def _drop_na_columns(t: dict) -> dict:
 _UNIT = re.compile(r"[A-Z]{3} (?=[\d.,-]*\d)\S+|\S+")          # "EUR 2.7M" is one word: a code never parts from its figure
 
 
+def word_widths(cols, rows, size_, f_reg=None, f_bold=None) -> list[float]:
+    """Each column's longest word, head or cell, with its cell margins: narrower than this it breaks mid-word."""
+    from .common import text_width_in
+    f_reg, f_bold = f_reg or _font("body"), f_bold or _font("body", True)
+    out = []
+    for ci in range(len(cols)):
+        heads = [(wd, size_ + 2, f_bold) for wd in re.findall(r"\S+", _plain(cols[ci]))]
+        cells = [(wd, size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)
+                 for wd in _UNIT.findall(_plain(r[ci]))]
+        out.append(max([text_width_in(*a) for a in heads + cells] or [0.3]) / 0.94 + 0.32)
+    return out
+
+
 def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
     """Column widths by content: each column first gets its longest word (so nothing breaks mid-word), then the rest
     of the width in proportion to what its longest cell still needs on one line. Equal shares wrapped a long
@@ -3678,19 +3754,15 @@ def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
     if k < 2:
         return default
     try:
-        mins, needs = [], []
+        mins, needs = word_widths(cols, rows, size_, f_reg, f_bold), []
         for ci in range(k):
-            heads = [(wd, size_ + 2, f_bold) for wd in re.findall(r"\S+", _plain(cols[ci]))]
-            cells = [(wd, size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)
-                     for wd in _UNIT.findall(_plain(r[ci]))]
-            mins.append(max([text_width_in(*a) for a in heads + cells] or [0.3]) / 0.94 + 0.32)
             lines = [text_width_in(_plain(r[ci]), size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)]
             needs.append(max(lines + [text_width_in(_plain(cols[ci]), size_ + 2, f_bold) * 0.6] or [0.3]) / 0.94
                          + 0.3)                     # LibreOffice sets a little wider than measured
     except Exception:  # noqa: BLE001 - the fixed split
         return default
-    if sum(mins) > w:
-        return default
+    if sum(mins) > w:                                       # too narrow for its words at any size: every column gives way
+        return [w * m / sum(mins) for m in mins] if k > 5 else default   # alike (a third for "NR-01" left none for the rest)
     extra = [max(0.0, nd - mn) for nd, mn in zip(needs, mins)]
     room = w - sum(mins)
     if sum(extra) <= room:                                  # everything fits on one line: share the rest evenly
@@ -3705,6 +3777,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     t = _drop_na_columns(t)
     groups = t.get("groups")
     cols, rows = t["columns"], t["rows"]
+    rows, marks = MG.mark_cells(cols, t["rows"], *head_of(ctx, t), known=t.get("_marks"))   # a status, a rating or a trend: a coloured mark before its word
     hdr = 2 if groups else 1
     nrows = hdr + len(rows)
     size_ = t.get("size") or T["cell"]
@@ -3784,7 +3857,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         fit = min(max(3, fit), cap or len(rows))
         parts = -(-len(rows) // fit)                              # split evenly: never a stub continuation
         keep = max(3, -(-len(rows) // parts))
-        ctx.carry_rows = rows[keep:] if not dry else ["dry"]
+        ctx.carry_rows, ctx.carry_marks = MG.carried(t["rows"], marks, keep) if not dry else (["dry"], None)
         rows = rows[:keep]
         nrows = hdr + len(rows)
         t["total_row"] = False                                    # the total row travels with the last part
@@ -3949,7 +4022,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                     cell.fill.background()
             else:
                 cell.fill.background()
-            put(cell, v, on or (total and last), r_i in it, col_align[ci], color)
+            put(cell, v, on or (total and last), r_i in it, col_align[ci], TC.TEXT_1 if (r_i, ci) in marks else color)
             if ci in heat and not on:
                 # white gutters between heat cells, like separate bars
                 _borders(cell, bottom=("bg1", 2.0), top=("bg1", 2.0), left=("bg1", 3.0), right=("bg1", 3.0))
@@ -3967,6 +4040,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
             style_table(gf, nrows, len(cols), header_rows=hdr)
         except Exception as _swx:                              # noqa: BLE001
             swallowed(_swx, "forge.render._table")
+    MG.paint_marks(gf.table, marks, hdr)
     for cell in gf.table.rows[hdr - 1].cells:                       # whatever the look: the heads keep off their rule
         cell.margin_bottom = max(cell.margin_bottom, Inches(HEAD_AIR))
     _alt(gf, t.get("alt") or "Table")
@@ -5193,7 +5267,8 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
     full = any(u["bullets"] for u in units)
     if full and not all(u["bullets"] for u in units):       # what some steps say stands under their own action (a_closing): as
         return False                                         # a column it left three of four fields blank under its heading
-    top = BODY_Y + (0.36 if full else 0)                     # the same column heads as the page of three or more steps
+    headed = full and not s.get("recalls")                   # a closing that recalls is no list of steps: no "Next step" over it
+    top = BODY_Y + (0.36 if headed else 0)                   # the same column heads as the page of three or more steps
     plan = PT.step_rows_plan(units, RIGHT - LEFT, bottom - top, side=False)
     if plan and not full and plan["rh"] > SP.HOLLOW_MIN:
         plan = None
@@ -5226,7 +5301,7 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
         return False
     if notes:
         ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes)
-    if full:
+    if headed:
         who, when = (any(st.get(k) for st in steps) for k in ("owner", "timing"))
         heads = [(LEFT, plan["lw"], "Next step"), (LEFT + plan["lw"] + 0.3, plan["tw"], "What it involves")]
         if plan["ow"] and all(u["foot"] for u in units):
@@ -5298,11 +5373,13 @@ def a_closing(ctx, s, sl, n):
     hz = T["head"]                                           # every head on one line: "Owner and timing" wrapped
     while hz > 11 and any(_need_w(t, hz, True) > w - 0.04 for x, w, t in heads):   # up into the section number
         hz -= 1                                              # "04" (Daniel, round 2)
-    for x, w, t in heads:
+    headed = not s.get("recalls") or bool(s.get("columns"))  # things to remember, thanks or questions are no list of steps
+    for x, w, t in heads if headed else []:
         _write(_box(sl, x, y0, w, 0.3, f"role_subtitle_Head{len(t)}", MSO_ANCHOR.BOTTOM),
                [{"text": t, "size": hz, "bold": True, "numbers": False}])
-    _rule(sl, LEFT, y0 + 0.36, RIGHT - LEFT, TC.ACCENT_1, 0.75, "HeadRule")
-    top, bottom = y0 + 0.46, FOOT_RULE_Y - 0.1
+    if headed:
+        _rule(sl, LEFT, y0 + 0.36, RIGHT - LEFT, TC.ACCENT_1, 0.75, "HeadRule")
+    top, bottom = y0 + (0.46 if headed else 0.1), FOOT_RULE_Y - 0.1
     notes = s.get("footnotes") or []
     if notes:
         notes_h = _notes_h(notes)
@@ -5313,7 +5390,7 @@ def a_closing(ctx, s, sl, n):
         a = [{"text": st.get("action", ""), "size": size + (4 if size > T["body"] else 2), "bold": True, "numbers": False,
               "prov": st.get("prov")}]                         # an action that names an amount cites it (P13)
         d = [{"text": st.get("detail", ""), "size": size, "prov": st.get("prov")}] if st.get("detail") else []
-        d += [{"text": m if isinstance(m, str) else _txt(m), "size": size - 1, "bullet": True, "space_before": 3,
+        d += [{"text": m if isinstance(m, str) else _txt(m), "size": size, "bullet": True, "space_before": 3,
                "prov": st.get("prov")} for m in (st.get("milestones") or [])[:3]]
         if under:                                             # no column of details: the step's own lines go
             a += [dict(b_, space_before=b_.get("space_before", 3), size=b_["size"] - (0 if b_.get("bullet") else 1))
@@ -5887,16 +5964,17 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
 POINT_LIFT_MIN = 1.2     # inches left under a point stack beyond which it is centred in its column
 
 
+from .table_measure import chart_subtitle, label_unit, one_measure  # noqa: E402
+
 _NUMCELL = re.compile(r"^\s*([+\-−]?)\s*([$€£]?)\s*(\d[\d,]*(?:\.\d+)?)\s*(%|pp|x|[KMBT]|bn|m)?\s*$", re.I)
 
 
 def _table_as_chart(t: dict):
-    """A small table whose value columns are numbers in one unit -> clustered bar/column chart data (or None)."""
+    """A small table of one measure (a ranking, two years, plan and actual) -> clustered bar/column chart data, or None:
+    several measures, a total or an average row are read in the table (table_measure)."""
     rows = t.get("rows") or []
     if t.get("heat_grid") or t.get("heat"):            # a sensitivity grid is read cell by cell: it stays a table
         return None
-    if t.get("total_row") and rows:                    # a total is not a category: it would dwarf the bars
-        rows = rows[:-1]
     cols = t.get("columns") or []
     if not 2 <= len(rows) <= 6 or not 2 <= len(cols) <= 4:    # at most 3 value columns: nothing is left out
         return None
@@ -5911,15 +5989,28 @@ def _table_as_chart(t: dict):
             parsed.append((-1 if sign in ("-", "−") else 1) * float(num.replace(",", "")))
             units.add((cur or "") + (unit or "").lower())
         series.append({"name": _plain(cols[ci]), "values": parsed})
-    if len(units) != 1:                                # one chart, one unit; otherwise keep the table
+    if len(units) != 1 or not one_measure(t, [se["values"] for se in series]):   # one chart, one unit, one measure
         return None
-    units = units.pop()
+    units = units.pop() or label_unit(cols[1:])
     cats = [_plain(r[0]) for r in rows]
     kind = "bar" if max(len(c) for c in cats) > 14 else "column"
     decimals = _decimals([v for se in series for v in se["values"]])
     hl = [cats[i] for i in t.get("highlight_rows") or [] if i < len(cats)] if len(series) == 1 else []
     return {"kind": kind, "categories": cats, "series": series, "unit": units, "decimals": decimals,
             "highlight_categories": hl, "alt": f"{kind} chart: " + "; ".join(se["name"] for se in series)}
+
+
+def _table_chart(s: dict):
+    """The chart a table slide is drawn as, or None when its table is drawn. The plan and the drawing both ask here."""
+    t = s.get("table") or {}
+    if not s.get("bullets") or t.get("keep_table"):
+        return None
+    c = _table_as_chart(t)
+    if c and DENSITY["mode"] == "present" and len(c["series"]) > 1:
+        return None                                        # presenting: one series per chart, else the table
+    if c and (line := chart_subtitle(s, c)) != str(s.get("subtitle") or "").strip() and not _subtitle_whole(line):
+        return None                                        # what is measured and its unit would be cut off the line over
+    return c                                               # the chart: the table has room for all of it
 
 
 def _trim_to_fit(blocks, w, h, floor):
@@ -6052,6 +6143,9 @@ def _panel(ctx, s, sl, n, x, y, w, h, lead, bullets, name="ov_Panel", dry=False,
 
 
 def a_table_focus(ctx, s, sl, n):
+    as_chart = _table_chart(s)
+    if as_chart:                                           # the heading of a single column, a unit in the cells: said
+        s["subtitle"] = chart_subtitle(s, as_chart)        # over the chart, which has no place for them
     _header(ctx, s, sl, n)
     t = s["table"]
     y = TITLE_RULE_Y + 0.12
@@ -6073,9 +6167,6 @@ def a_table_focus(ctx, s, sl, n):
     hgt = FOOT_RULE_Y - 0.04 - notes_h - y
     tx, tw = span(0, 7)
     ax, aw = span(8, 11)
-    as_chart = _table_as_chart(t) if bullets and not t.get("keep_table") else None
-    if as_chart and DENSITY["mode"] == "present" and len(as_chart["series"]) > 1:
-        as_chart = None                                    # presenting: one measure per chart, else the table
     side = None
     if bullets and not as_chart and SPLIT_TABLES["on"] and len(t.get("columns") or []) <= 4 \
             and natural < 0.72 * (bottom - y):
@@ -6118,7 +6209,7 @@ def a_table_focus(ctx, s, sl, n):
                             layout="row")
                 ctx.notes_top = FOOT_RULE_Y - 0.03 - notes_h if notes else None
                 return
-        if as_chart:                                       # a small all-number table reads better as a chart
+        if as_chart:                                       # a small table of one measure reads better as a chart
             ctx.last_side = n
             gf = _chart(ctx, sl, n, as_chart, tx, y, tw, hgt)
             ctx.track(n, " ".join(" ".join(map(str, r)) for r in t["rows"]), t.get("prov"))
@@ -6170,7 +6261,7 @@ def a_table_focus(ctx, s, sl, n):
     gf = _table(ctx, sl, n, t, LEFT, y, RIGHT - LEFT, bottom - y)
     lead, bl = said(zt)
     if ctx.carry_rows:
-        ctx.carry = dict(s, table=dict(s["table"], rows=ctx.carry_rows, highlight_rows=[]), bullets=[],
+        ctx.carry = dict(s, table=dict(s["table"], rows=ctx.carry_rows, _marks=ctx.carry_marks, highlight_rows=[]), bullets=[],
                          title=_cont_title(s["title"]), _cont=True)
     ptop = min(bottom + 0.1, y + gf.rendered_h + 0.2)
     if lead or bl:                                      # what the grown panel leaves: a larger gap above it (capped)
@@ -6510,7 +6601,7 @@ def a_executive_summary(ctx, s, sl, n):
             d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z, "bullet": True, "space_before": 3,
                   "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
                  for b in (p.get("bullets") or [])[:3]]
-            out.append((a, d, max(_need(a, lw - 2 * cellx if p.get("bullets") else lw, 0.94), _need(d, dw, 0.94) if d else 0) + (0.06 if ctx.variant else 0.2)))   # ruled rows: a
+            out.append((a, d, max(_need(a, (lw if d else dx + dw - lx) - 2 * cellx, 0.94), _need(d, dw, 0.94) if d else 0) + (0.06 if ctx.variant else 0.2)))   # ruled rows: a
             # line set 5% wider than measured wraps into the next row (live deck: "certainty" over row 04)
         return out
     laid = rows(size)
@@ -6533,7 +6624,7 @@ def a_executive_summary(ctx, s, sl, n):
     gap = max(0.0, (bottom - top - sum(h for *_, h in laid)) / max(1, len(laid) - 1))   # the air goes between
     # rows, the hairline in the middle of it: the last row ends on the band, no blank strip above it
     air = 0.0
-    if cellx and all(d for _, d, _h in laid):             # rows of cells: every row takes the same share of the air,
+    if cellx:                                             # rows of cells: every row takes the same share of the air,
         share, gap = (bottom - top) / max(1, len(laid)), 0.0   # above and below its words, which stand in its middle
         tall = max(h for *_, h in laid)
         if share - 0.08 >= SP.HOLLOW_MIN and min(_need(a, lw - 2 * cellx) for a, *_ in laid) < SP.HOLLOW * share:
@@ -6553,10 +6644,11 @@ def a_executive_summary(ctx, s, sl, n):
     tracker = len(pts) >= 2                               # the points are the deck's numbered sections
     for i, (a, d, h) in enumerate(laid):
         rh = h if len(laid) > 1 else h + gap
-        if cellx and d:                                   # the row's band less 0.04in each side: white gaps between
+        if cellx:                                         # the row's band less 0.04in each side: white gaps between; a
+            # claim with no evidence fills its row (one row without left the other cells' air to run over the title)
             c0 = y - gap / 2 + 0.04
             c1 = (y + rh + gap / 2 if i < len(laid) - 1 else y + rh) - 0.04
-            _fill(sl, LEFT, c0, lx + lw - LEFT, c1 - c0, TC.BACKGROUND_2, f"ov_ClaimCell{i + 1}")
+            _fill(sl, LEFT, c0, (lx + lw if d else dx + dw) - LEFT, c1 - c0, TC.BACKGROUND_2, f"ov_ClaimCell{i + 1}")
         mid = MSO_ANCHOR.MIDDLE if cellx else MSO_ANCHOR.TOP
         if icons[i] and not tracker:
             _icon(sl, icons[i], LEFT + cellx, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
@@ -6582,8 +6674,9 @@ def a_executive_summary(ctx, s, sl, n):
                          "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
         if i < len(laid) - 1:
             r0 = dx if cellx else LEFT                    # beside the cells, the rule runs under the evidence only
-            _rule(sl, r0, y + rh + gap / 2, (rx + rw if mets else RIGHT) - r0, TC.ACCENT_5, 0.5,
-                  f"SummaryRule{i + 1}")
+            if not cellx or d and laid[i + 1][1]:         # and none along a claim's own full cell: its edge is the line
+                _rule(sl, r0, y + rh + gap / 2, (rx + rw if mets else RIGHT) - r0, TC.ACCENT_5, 0.5,
+                      f"SummaryRule{i + 1}")
             bounds.append(y + rh + gap / 2)
         y += rh + gap
     if mets:
@@ -7034,11 +7127,101 @@ DIRECTIONAL = {"homePlate", "chevron", "rightArrow", "leftArrow", "notchedRightA
                "rightArrowCallout", "leftArrowCallout", "pentagon", "triangle", "rtTriangle", "curvedRightArrow"}
 
 
+_TIME_CAT = re.compile(r"(?i)(?:FY|Q[1-4]|H[12]|W\d)?\W*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\W*)?(?:19|20)?\d\d\w{0,2}"
+                       r"|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|Q[1-4]|H[12]|(?:يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|"
+                       r"أكتوبر|نوفمبر|ديسمبر)\W*\d*|(?:الربع|النصف)\s.*")
+
+
+def _turn_charts(sl) -> list[tuple]:
+    """The charts of a mirrored slide read from the right as well: the bars grow from the right edge and the first column stands
+    there. What is drawn over a chart (a bracket, a callout) is mirrored with the slide, so on a chart left as it was the bracket's
+    head struck the wrong value and the callout lay on the bars (24 Dec 2026). A chart over time, a pie or a waterfall keeps its own
+    direction: its frame is returned, and what lies on it moves with it."""
+    stay = []
+    for sh in sl.shapes:
+        if not getattr(sh, "has_chart", False):
+            continue
+        cs = sh.chart._chartSpace
+        cats = [v.text or "" for c in list(cs.iter(qn("c:cat")))[:1] for v in c.iter(qn("c:v"))]
+        kinds = {e.tag.split("}")[-1] for e in cs.iter() if isinstance(e.tag, str) and e.tag.endswith("Chart") and e.tag != qn("c:autoTitleDeleted")}
+        if kinds != {"barChart"} or not cats or all(_TIME_CAT.fullmatch(x.strip()) for x in cats) or (sh.name or "").lower().startswith("waterfall") \
+                or any(e.get("val") == "stacked" for e in cs.iter(qn("c:grouping"))) and any(s.find(f".//{qn('a:noFill')}") is not None for s in cs.iter(qn("c:ser"))):
+            stay.append((sh.left, sh.top, sh.width, sh.height))
+            continue
+        for ax in cs.iter(qn("c:catAx"), qn("c:valAx"), qn("c:dateAx")):
+            pos, o = ax.find(qn("c:axPos")), ax.find(f"{qn('c:scaling')}/{qn('c:orientation')}")
+            if pos is not None and pos.get("val") in ("b", "t"):
+                if o is None:
+                    sc = ax.find(qn("c:scaling"))
+                    o = sc.makeelement(qn("c:orientation"), {"val": "minMax"})
+                    log = sc.find(qn("c:logBase"))
+                    log.addnext(o) if log is not None else sc.insert(0, o)
+                o.set("val", "minMax" if o.get("val") == "maxMin" else "maxMin")
+        for ml in cs.iter(qn("c:manualLayout")):
+            x, w = ml.find(qn("c:x")), ml.find(qn("c:w"))
+            if x is not None and w is not None:
+                x.set("val", str(round(1 - float(x.get("val")) - float(w.get("val")), 4)))
+            elif x is not None and ml.find(qn("c:xMode")) is None:      # a label moved by hand: the other way
+                x.set("val", str(-float(x.get("val"))))
+        for tag, a, b in (("c:legendPos", "l", "r"), ("c:dLblPos", "l", "r")):
+            for e in cs.iter(qn(tag)):
+                e.set("val", {a: b, b: a}.get(e.get("val"), e.get("val")))
+    return stay
+
+
+def _on_chart(sh, frame) -> bool:
+    """The chart itself, or a mark drawn on it: inside its width, and touching its height."""
+    x, y, w, h = frame
+    slack = 91440 // 2
+    return sh.left >= x - slack and sh.left + sh.width <= x + w + slack and sh.top < y + h - slack and sh.top + (sh.height or 0) > y + slack
+
+
+def _turn_table(tbl) -> None:
+    """The columns of a table in reading order from the right. The file's own right-to-left mark is honoured by PowerPoint and
+    ignored by other programs and by the app's preview, so the columns themselves change places."""
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+    def swap(el, one, two):
+        x, y = el.get(one), el.get(two)
+        for k, v in ((one, y), (two, x)):
+            if v is not None:
+                el.set(k, v)
+            else:
+                el.attrib.pop(k, None)
+    pr, grid = tbl.find(f"{A}tblPr"), tbl.find(f"{A}tblGrid")
+    if grid is None or (pr is not None and pr.get("rtl") in ("1", "true")):
+        return
+    if pr is not None:
+        swap(pr, "firstCol", "lastCol")
+    for c in list(grid.findall(f"{A}gridCol")):
+        grid.insert(0, c)
+    for tr in tbl.findall(f"{A}tr"):
+        groups = []                                          # a cell over several columns keeps its covered cells after it
+        for tc in tr.findall(f"{A}tc"):
+            if tc.get("hMerge") in ("1", "true") and groups:
+                groups[-1].append(tc)
+            else:
+                groups.append([tc])
+        for at, tc in enumerate(c for g in reversed(groups) for c in g):
+            tr.remove(tc)
+            tr.insert(at, tc)
+            tp = tc.find(f"{A}tcPr")
+            if tp is not None:
+                swap(tp, "marL", "marR")
+                left, right = tp.find(f"{A}lnL"), tp.find(f"{A}lnR")
+                for ln, tag in ((left, "lnR"), (right, "lnL")):
+                    if ln is not None:
+                        ln.tag = f"{A}{tag}"
+                if right is not None and (left is not None):
+                    tp.insert(0, right)                      # the format wants the left line first
+                    right.addnext(left)
+
+
 def apply_rtl(prs) -> int:
     """Every paragraph that is mostly Arabic reads right to left: rtl on the paragraph, right alignment (a centred
     paragraph stays centred), the Arabic language tag and a complex-script face on each run. Deterministic, after
     layout, so any model's Arabic text renders correctly. Returns the number of paragraphs changed."""
-    from .common import is_rtl
+    from .common import AR_WORDS, is_rtl
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     n = 0
     W = prs.slide_width
@@ -7048,12 +7231,22 @@ def apply_rtl(prs) -> int:
         if not ttext:                        # first column, step 1 and the panel order start on the right
             ttext = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)[:400]
         if is_rtl(ttext) and not any((sh.name or "").startswith("rtl:mirrored") for sh in sl.shapes):
+            stay = _turn_charts(sl)
             for sh in sl.shapes:
                 if sh.left is not None and sh.width is not None:
+                    chart = next((c for c in stay if _on_chart(sh, c)), None)
+                    if chart is not None:                # an arrow over a chart that keeps its time order keeps its place on it
+                        sh.left = int(sh.left + W - 2 * chart[0] - chart[2])
+                        continue
                     sh.left = int(W - sh.left - sh.width)
                 geom = sh._element.find(f".//{A}prstGeom")
                 from .chrome import mirrored_align
                 mirrored_align(sh)
+                body = sh._element.find(f".//{A}bodyPr")     # the text's own margins turn with it: "01" lay on the edge of its box
+                sides = (body.get("lIns"), body.get("rIns")) if body is not None else (None, None)
+                if sides != (None, None):
+                    body.set("lIns", sides[1] or "91440")
+                    body.set("rIns", sides[0] or "91440")
                 if geom is not None and geom.get("prst") in DIRECTIONAL:     # arrows and chevrons point the other way
                     xfrm = sh._element.find(f".//{A}xfrm")
                     if xfrm is not None:
@@ -7061,6 +7254,8 @@ def apply_rtl(prs) -> int:
                             del xfrm.attrib["flipH"]
                         else:
                             xfrm.set("flipH", "1")
+            for t in sl._element.iter(f"{A}tbl"):
+                _turn_table(t)
             mark = sl.shapes[0] if len(sl.shapes) else None
             if mark is not None:
                 mark.name = "rtl:mirrored " + (mark.name or "")
@@ -7069,8 +7264,16 @@ def apply_rtl(prs) -> int:
         from .chrome import PREFIXES                       # these keep the edge they hug (chrome.mirrored_align)
         edge = {p for sh in sl.shapes if (sh.name or "").startswith(PREFIXES) for p in sh._element.iter(f"{A}p")}
         for p in sl._element.iter(f"{A}p"):
+            ts = list(p.iter(f"{A}t")) if turned else []        # the engine's own words, in the slide's language
+            whole, own = "".join(t.text or "" for t in ts), False
+            new = AR_WORDS.get(whole.strip()) or (re.sub(r"^Sources?:\s*", "المصدر: ", whole) if whole.startswith("Source") else whole)
+            if ts and new != whole:
+                own, ts[0].text = True, new if len(ts) == 1 or new in AR_WORDS.values() else re.sub(r"^Sources?:\s*", "المصدر: ", ts[0].text or "")
+                for t in ts[1:] if new in AR_WORDS.values() else []:
+                    t.text = ""
             text = "".join(t.text or "" for t in p.iter(f"{A}t"))
-            if not is_rtl(text):
+            first = next((c for c in text if c.isalpha()), "")            # "سرّعوا SR-01 Al Aziziyah" on an Arabic slide starts from the right
+            if not own and not is_rtl(text) and not (turned and is_rtl(first)):
                 ppr = p.find(f"{A}pPr")                    # "01" over an Arabic name: on the side the name starts from
                 if turned and p not in edge and re.fullmatch(r"[\d\W_]*\d[\d\W_]*", text) and (ppr is None or ppr.get("algn") in (None, "l", "just")):
                     if ppr is None:
@@ -7436,9 +7639,9 @@ def _chart_kind(s: dict) -> str | None:
     if s.get("archetype") in CHART_SIDE and 2 <= len(s.get("bullets") or []) <= 4:
         return "flex"
     if s.get("archetype") in ("table_focus", "table_highlight") and 2 <= len(s.get("bullets") or []) <= 4 \
-            and isinstance(s.get("table"), dict) and not s["table"].get("keep_table"):
-        try:                                             # a small all-number table is drawn as a chart
-            if _table_as_chart(normalize(s)["table"]):
+            and isinstance(s.get("table"), dict):
+        try:                                             # a small table of one measure is drawn as a chart
+            if _table_chart(normalize(s)):
                 return "flex"
         except Exception:                                # noqa: BLE001 - a table the renderer will report on
             return None
@@ -7509,7 +7712,8 @@ def plan_forms(slides: list) -> list:
                 span[int(m_.group(1))] = (min(lo_, k_), max(hi_, k_))
         pages_ = [(f"{a}" if a == b else f"{a}-{b}") for a, b in (span.get(k) for k in range(1, len(secs) + 1)) if a]
         for k_, s in enumerate(slides):
-            if isinstance(s, dict) and s.get("archetype") == "executive_summary" and len(pages_) == len(secs):
+            if isinstance(s, dict) and s.get("archetype") == "executive_summary" and len(pages_) == len(secs) \
+                    and len(slides) >= 10:                # in a short deck "pp. 3-4" read as a note somebody forgot
                 slides[k_] = dict(s, _pages=pages_)
         summ = next((s for s in slides if isinstance(s, dict) and s.get("archetype") == "executive_summary"), None)
         if summ is not None and len([p_ for p_ in summ.get("points") or [] if p_]) != len(secs):
@@ -7752,6 +7956,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         ctx.slide_prov = chart_.get("prov") or s.get("title_prov") or src_.get("prov")   # what derived figures
                                                                                           # drawn on the slide cite
         ctx.slide_words = _words_of({k: v for k, v in s.items() if k not in ("chart", "notes")})
+        ctx.slide_head, ctx.slide_title = _txt(s.get("subtitle")).strip(), _txt(s.get("title")).strip()   # what is measured, what is said
         global BODY_B
         body_b0 = BODY_B
         if src_.get("text") and s.get("footnotes"):         # a note that only repeats the source line goes: slide 7

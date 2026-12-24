@@ -88,12 +88,13 @@ def test_engine_built_since_only_counts_this_turns_jobs(tmp_path, monkeypatch):
 
 def test_the_gate_reports_an_engine_deck_instead_of_sending_it_back():
     fail = {"rule": "P20", "scope": "content", "message": "Slide 2: 20% of the body is one empty block."}
-    rep = {"files": [{"file": "Q3.pptx", "tool": "check_deck", "fails": [fail], "unchecked": [], "error": "",
+    cut = {"rule": "P5", "scope": "content", "message": "Slide 3: text runs past its box."}
+    rep = {"files": [{"file": "Q3.pptx", "tool": "check_deck", "fails": [fail, cut], "unchecked": [], "error": "",
                       "engine_built": True}]}
-    assert OF.fix_message(rep, 1) == ""
-    assert "Q3.pptx still fails 1" in OF.answer_note(rep)
+    assert OF.fix_message(rep) == ""
+    assert OF.answer_note(rep) == "Some text on the slides of Q3.pptx runs past its box."
     rep["files"][0]["engine_built"] = False
-    assert "Before you finish" in OF.fix_message(rep, 1)
+    assert "Before you finish" in OF.fix_message(rep)
 
 
 def test_asking_for_facts_only_the_user_has_is_not_an_offer():

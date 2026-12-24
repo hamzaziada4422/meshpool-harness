@@ -45,35 +45,71 @@ def _done(key) -> None:
 _TOO_MANY: dict = {}                   # (path, mtime_ns, size) of versions with more than MAX_FORMULAS to calculate
 
 
+def _blank_formulas(src, left: int) -> dict:
+    """{cell: formula} of the formula cells with no stored value in one sheet's XML, read row by row and never kept
+    whole; it stops after left + 1 of them. openpyxl's own row reader is used, so shared and array formulas come out
+    as openpyxl gives them, but only for these cells."""
+    from openpyxl.utils import get_column_letter, range_boundaries
+    from openpyxl.worksheet import _reader as R
+    found: dict = {}
+
+    class Rows(R.WorkSheetParser):
+        def parse_cell(self, el):
+            ref = el.get("r")
+            self.col_counter = R.coordinate_to_tuple(ref)[1] if ref else self.col_counter + 1
+            f = el.find(R.FORMULA_TAG)
+            if f is None:
+                return
+            if el.get("t") == "inlineStr":
+                blank = el.find(R.INLINE_STRING) is None
+            else:
+                blank = not el.findtext(R.VALUE_TAG)
+            if not blank and (f.get("t") != "shared" or not f.text):
+                return                                   # a shared formula's first cell is read: later cells follow it
+            v = self.parse_formula(el)
+            v = getattr(v, "text", v)
+            if blank and isinstance(v, str) and v.startswith("="):
+                found[(self.row_counter, self.col_counter)] = v
+
+    rows = Rows(src, [])
+    for _ in rows.parse():
+        rows.row_dimensions.clear()
+        if len(found) > left:
+            break
+    for r in getattr(rows.merged_cells, "mergeCell", None) or ():      # a cell hidden under a merged one shows nothing
+        c1, r1, c2, r2 = range_boundaries(r.ref)
+        for k in [k for k in found if r1 <= k[0] <= r2 and c1 <= k[1] <= c2 and k != (r1, c1)]:
+            del found[k]
+    return {f"{get_column_letter(c)}{r}": v for (r, c), v in found.items()}
+
+
 def _uncached(path) -> dict | None:
     """{(sheet, cell): formula} of the formula cells with no cached value; {} when none; None when unreadable or when
-    there are more than MAX_FORMULAS of them (skipped_reason says which)."""
+    there are more than MAX_FORMULAS of them (skipped_reason says which). The sheets are read as a stream: opening the
+    whole workbook twice for this took 47 s and 567 MB on an export of 60,000 rows (hunt H12)."""
+    out: dict = {}
     try:
-        import openpyxl
-        wf = openpyxl.load_workbook(path)
-        wv = openpyxl.load_workbook(path, data_only=True)
+        from openpyxl.reader.excel import ExcelReader
+        book = ExcelReader(path, read_only=True, keep_links=False)
+        with book.archive:
+            book.read_manifest()
+            book.read_workbook()
+            for sheet, rel in book.parser.find_sheets():
+                if rel.target not in book.valid_files or "chartsheet" in rel.Type:
+                    continue
+                with book.archive.open(rel.target) as src:
+                    cells = _blank_formulas(src, MAX_FORMULAS - len(out))
+                out.update({(sheet.name, c): f for c, f in cells.items()})
+                if len(out) > MAX_FORMULAS:
+                    k = _key(path)
+                    if k is not None:
+                        with _LOCK:
+                            if len(_TOO_MANY) > 64:
+                                _TOO_MANY.pop(next(iter(_TOO_MANY)))
+                            _TOO_MANY[k] = True
+                    return None
     except Exception:  # noqa: BLE001
         return None
-    out = {}
-    try:
-        for ws in wf.worksheets:
-            vs = wv[ws.title]
-            for row in ws.iter_rows():
-                for c in row:
-                    t = getattr(c.value, "text", c.value)
-                    if isinstance(t, str) and t.startswith("=") and vs[c.coordinate].value is None:
-                        out[(ws.title, c.coordinate)] = t
-                        if len(out) > MAX_FORMULAS:
-                            k = _key(path)
-                            if k is not None:
-                                with _LOCK:
-                                    if len(_TOO_MANY) > 64:
-                                        _TOO_MANY.pop(next(iter(_TOO_MANY)))
-                                    _TOO_MANY[k] = True
-                            return None
-    finally:
-        wf.close()
-        wv.close()
     return out
 
 
@@ -233,7 +269,7 @@ def _compute(path, timeout: float, quick: bool = False) -> dict | None:
     try:
         if quick:
             from meshpool_harness import xl_eval
-            vals = xl_eval.compute(path, need)
+            vals = xl_eval.compute(path, need, whole=True)
     except Exception:  # noqa: BLE001
         vals = {}
     need = {k: f for k, f in need.items() if k not in vals}
@@ -440,9 +476,11 @@ def _unescape(s: str) -> str:
     return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&apos;", "'").replace("&amp;", "&")
 
 
-def fill(path, timeout: float = 25) -> int:
+def fill(path, timeout: float = 25, before: bytes | None = None, notes: list | None = None) -> int:
     """Write the computed results into the formula cells of path that have none. Returns how many cells were filled;
-    0 when nothing needed it or it could not be done (the file is then left as it was)."""
+    0 when nothing needed it or it could not be done (the file is then left as it was). before: the workbook as it was
+    before the change; a result LibreOffice cannot calculate keeps its value from there, and `notes` gets the sentence
+    that says so (xl_keep.py)."""
     path = Path(path)
     # a workbook open in Excel or LibreOffice is never rewritten under it (its lock file sits next to it)
     if _open_elsewhere(path):
@@ -453,6 +491,11 @@ def fill(path, timeout: float = 25) -> int:
     vals = _compute(path, timeout)
     if not vals:
         return 0
+    if before:
+        from meshpool_harness import xl_keep
+        vals, said = xl_keep.keep(path, _uncached(path) or {}, vals, before, timeout)
+        if said and notes is not None:
+            notes.append(said)
     by_sheet: dict = {}
     for (sheet, cell), v in vals.items():
         by_sheet.setdefault(sheet, {})[cell] = v

@@ -27,6 +27,7 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter, ran
 from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
+from .plain_budget import is_plain_budget, literals, verdict
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
 
@@ -69,8 +70,11 @@ def _defined_names(wb) -> list[tuple[str, str]]:
 
 
 TABLE_SKIPS = ("X1", "X12")
-_MODEL_TABS = re.compile(r"(?i)input|assumption|driver|calc|model|forecast|budget|scenario|valuation|dcf|lbo|p&l|"
-                         r"pnl|income|balance|cash ?flow|historical|comps|precedent|statement")
+# "Budget", "Income and expenses", "Bank statement" and "Balance" name a household list as often as a model's tab, so
+# alone they decide nothing: a model that has one also has inputs, a forecast or the full name of a statement.
+_MODEL_TABS = re.compile(r"(?i)input|assumption|driver|calc|model|forecast|scenario|valuation|dcf|lbo|p&l|"
+                         r"pnl|income st|(?:financial|p&l) statement|statements\b|statement of|balance ?sheet|cash ?flow|historical|comps|"
+                         r"precedent")
 
 
 def is_model(sheetnames, roles: dict | None = None) -> bool:
@@ -183,21 +187,6 @@ def _r1c1(formula: str, row: int, col: int) -> str:
         else:
             out.append(t.value)
     return "".join(out)
-
-
-def _literals(formula: str) -> list[float]:
-    try:
-        toks = Tokenizer(formula).items
-    except Exception:
-        return []
-    out = []
-    for t in toks:
-        if t.type == Token.OPERAND and t.subtype == Token.NUMBER:
-            try:
-                out.append(float(t.value))
-            except ValueError:
-                pass
-    return out
 
 
 def _tarjan(graph: dict) -> list[list]:
@@ -317,6 +306,13 @@ def _opens_cleanly(path, failures):
                           severity="info", fix_scope="renderer"))
 
 
+def _formula_at(wb, loc):
+    try:
+        return wb[loc[0]][loc[1]].value
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
 def _master_cells(wb, loc, depth: int = 0) -> set:
     """The (sheet, cell) pairs the master flag's own formula reads (=AND(B5:B12), =AND(Checks!B2:B3)), or an empty
     set when its formula names none (a typed value, a name): the caller then takes every flag but the judgement ones."""
@@ -409,6 +405,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             return None
 
     roles = {ws.title: _role(ws.title, wb, R) for ws in wb.worksheets}
+    plain_budget = is_plain_budget(wb)
     allowed_lit = {float(x) for x in R["literals"]["allowed"]}
     in_colors = {str(c).upper()[-6:] for c in R["formatting"]["input_font_colors"] if c}
     link_colors = {str(c).upper()[-6:] for c in R["formatting"]["link_font_colors"] if c}
@@ -444,7 +441,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     if "[" in val and re.search(r"\[[^\]]+\.(xls|xlsx|xlsm)\]|\[\d+\]", val):
                         st["external_refs"] += 1
                         ext_cells.append(c.coordinate)
-                    bad = [x for x in _literals(val) if x not in allowed_lit]
+                    bad = [x for x in literals(val, tolerance=plain_budget) if x not in allowed_lit]
                     if bad:
                         literal_cells.append((c.coordinate, val, bad))
                     if c.column in pcols and c.row != hdr_row:
@@ -831,7 +828,10 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
 
     # X12 checks sheet and master flag
     chk_sheets = [s for s, r in roles.items() if r == "checks"]
-    if not chk_sheets:
+    if not chk_sheets and plain_budget:
+        failures.append(F("X12", "not_applicable", "Not run: a budget needs no checks sheet.", status="not_run",
+                          severity="info", fix_scope="renderer"))
+    elif not chk_sheets:
         failures.append(F("X12", "no_checks_sheet", "No checks sheet. Add one row per integrity check and a master "
                           "flag on the cover sheet.", fix_scope="renderer"))
     else:
@@ -847,10 +847,9 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         for s in chk_sheets:
             for row in vals[s].iter_rows():
                 for c in row:
-                    if isinstance(c.value, bool):
-                        flags.append(((s, c.coordinate), c.value))
-                    elif isinstance(c.value, str) and c.value.strip().upper() in ("OK", "ERROR", "PASS", "FAIL"):
-                        flags.append(((s, c.coordinate), c.value.strip().upper() in ("OK", "PASS")))
+                    said = verdict(c.value, wb[s][c.coordinate].value)
+                    if said is not None:
+                        flags.append(((s, c.coordinate), said))
         master = None
         for n, dest in names_raw:
             if n in R["checks"]["master_flag_names"] and dest and "!" in str(dest):
@@ -858,14 +857,18 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 master = ((sh.strip("'"), coord.replace("$", "")), v(sh.strip("'"), coord.replace("$", "")))
         if master is not None and not have_values:
             no_values("X12", "The check rows and the master flag")
-        elif master is None:
+        elif master is None and not plain_budget:
             failures.append(F("X12", "no_master_flag", f"No master check flag (define one of "
                               f"{', '.join(R['checks']['master_flag_names'])}).", fix_scope="renderer"))
         else:
             # the checks the master itself covers: the cells its formula reads (=AND(B5:B12)), never the judgement
             # flags below it, which are FALSE by design and explained on the Cover (0.0.36: "Master flag is True but
             # the AND of 10 checks is False" on a workbook whose eight checks all held)
-            covered = _master_cells(wb, master[0])
+            covered = _master_cells(wb, master[0]) if master else set()
+            held = {loc for loc, _ in flags}
+            for _ in range(2):                       # a master that counts reads the counts, and they read the checks
+                if covered and not covered & held:
+                    covered = set().union(*(_master_cells(wb, loc) for loc in covered)) or covered
             judged: set = set()
             try:
                 from engines.sheets.qa import judgement_rows
@@ -873,20 +876,25 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                           for c_ in "ABCDEFGHIJ"}
             except Exception as _swx:  # noqa: BLE001 - the guard must never stop the other workbook rules
                 swallowed(_swx, "forge.validate_xlsx.judgement_rows")
+            if master and not covered:               # a typed master: only the plain answers are known to be checks
+                flags = [(loc, val) for loc, val in flags if verdict(v(*loc)) is not None or loc == master[0]]
             flags = [(loc, val) for loc, val in flags if (loc in covered if covered else loc not in judged)
-                     or loc == master[0]]
-            others = [val for loc, val in flags if loc != master[0]]
+                     or master and loc == master[0]]
+            others = [val for loc, val in flags if not master or loc != master[0]]
             expect = all(others) if others else None
-            mv = master[1]
-            mv_b = mv if isinstance(mv, bool) else (bool(mv) if _is_num(mv) else (str(mv).upper() in ("OK", "PASS", "TRUE")))
-            if expect is None:
+            mv = master[1] if master else expect
+            mv_b = mv if isinstance(mv, bool) else (bool(mv) if _is_num(mv) else str(mv).upper() == "TRUE"
+                                                    or bool(master and verdict(mv, _formula_at(wb, master[0]))))
+            if expect is None and master is None:
+                pass                                 # a budget with a checks tab of figures to read
+            elif expect is None:
                 failures.append(F("X12", "no_check_rows", "The checks sheet has no TRUE/FALSE check cells.",
                                   fix_scope="renderer"))
             elif mv_b != expect:
                 failures.append(F("X12", "master_flag_wrong", f"Master flag {master[0][0]}!{master[0][1]} is {mv} but the "
                                   f"AND of {len(others)} checks is {expect}.", cell=master[0][1]))
             elif not expect:
-                bad = [loc for loc, val in flags if loc != master[0] and not val]
+                bad = [loc for loc, val in flags if not (master and loc == master[0]) and not val]
                 where = "; ".join(f"{XC.quote_sheet(sh)}!{XC.cell_list([c for s_, c in bad if s_ == sh], 12)}"
                                   for sh in dict.fromkeys(s_ for s_, _ in bad))
                 failures.append(F("X12", "checks_failing", f"{len(bad)} integrity checks are FALSE: {where}.",
@@ -934,22 +942,22 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             "stats": stats, "evidence": {k: evidence_id(file_sha, k) for k in stats}}
 
 
-# What each rule checks, in the words the digest line uses ("X2 fail: a number typed inside a formula: ...")
-RULE_TITLES = {"X0": "the file opens in Excel without a repair prompt",
+# What is wrong when a rule does not pass, in the words the digest line uses ("X2 fail: a number typed inside a formula: ...")
+RULE_TITLES = {"X0": "the file does not open cleanly in Excel",
                "X1": "a number typed on a calculation sheet instead of a formula",
                "X2": "a number typed inside a formula",
-               "X3": "the balance sheet balances, with no plug line",
-               "X4": "historical figures are sourced and tie-outs are zero",
-               "X5": "no error values, broken formulas or undefined names",
-               "X6": "no circular references",
-               "X7": "key outputs match an independent recompute",
-               "X8": "one formula pattern across each row's periods",
-               "X9": "outputs and charts are formulas, not pasted values",
-               "X10": "formatting: inputs styled, units, frozen panes",
-               "X11": "before/after report of changed cells",
-               "X12": "a checks sheet whose checks pass, with a master flag",
-               "X13": "no links to other workbooks, no macros",
-               "X14": "costs carry the sign that reduces the total"}
+               "X3": "the balance sheet does not balance, or has a plug line",
+               "X4": "historical figures with no source, or a tie-out that is not zero",
+               "X5": "error values, broken formulas or undefined names",
+               "X6": "circular references",
+               "X7": "key outputs that differ from an independent recompute",
+               "X8": "more than one formula pattern across a row's periods",
+               "X9": "outputs or charts with pasted values instead of formulas",
+               "X10": "formatting: inputs not styled, units or frozen panes missing",
+               "X11": "cells changed from the version before",
+               "X12": "the integrity rows of the workbook and their master flag",
+               "X13": "links to other workbooks, or macros",
+               "X14": "costs with a sign that adds to the total"}
 
 
 def _where(f: dict) -> list[tuple[str, str]]:
@@ -1029,18 +1037,10 @@ def ranked(fails: list) -> list:
 
 
 def report_text(res: dict, limit: int = 40) -> str:
-    """The failures, then each check that was meant to run and could not ("Not checked: ..."), so a recalculation
-    that failed is never only "X5=not_run" in the head line."""
-    fs = ranked([f for f in res["failures"] if f["status"] == "fail"])
-    digest = res.get("digest") or []
-    lines = (["Checks that did not pass, with every cell each failed on:"] + [f"  {d}" for d in digest]
-             + ["Details, in the order to fix them:"] if digest else [])
-    lines += [f"[{f['rule']}/{f['fix_scope']}/{f['severity']}] {f['message']}" for f in fs[:limit]]
-    if len(fs) > limit:
-        lines.append(f"... and {len(fs) - limit} more: fix those above and check again to see them.")
-    lines += [f"[{f['rule']}/not checked] {f['message']}" for f in res["failures"]
-              if f.get("status") == "not_run" and f.get("unchecked")]
-    return " ".join(f"{k}={v}" for k, v in res["rules"].items()) + "\n" + "\n".join(lines)
+    """What is wrong and where, in plain words (engines/forge/findings.py), then what could not be looked at, so a
+    recalculation that failed is never left out."""
+    from .findings import report
+    return report(res, ranked([f for f in res["failures"] if f["status"] == "fail"]), limit)
 
 
 if __name__ == "__main__":

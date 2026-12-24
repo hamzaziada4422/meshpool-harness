@@ -50,6 +50,7 @@ test_memory_import.py
 test_memory_v3.py
 test_meshpool_key_change.py
 test_model_allow.py
+test_names_once.py
 test_no_internet.py
 test_oss_guards.py
 test_perm_review.py

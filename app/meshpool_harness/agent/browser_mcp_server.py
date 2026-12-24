@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from meshpool_harness import browser_use as BU
-from meshpool_harness.agent.mcp_stdio import Tool, ToolFailed, image_png, serve, text
+from meshpool_harness.agent.mcp_stdio import Tool, ToolFailed, image_png, private_args, serve, text
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -86,7 +86,7 @@ def load_playwright():
     if bundled.packaged():
         raise ToolFailed("Browser use is missing from this install. Reinstall meshpool.")
     r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", "playwright>=1.40"],
-                       capture_output=True, text=True, timeout=600)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     importlib.invalidate_caches()
     try:
         from playwright.sync_api import sync_playwright
@@ -128,7 +128,7 @@ class ProfileLock:
     def acquire(self, who: str = "") -> str:
         """"" when held now, else a message for the person: who has the browser, and what to do."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        f = open(self.path, "a+")
+        f = open(self.path, "a+", encoding="utf-8")
         try:
             if os.name == "nt":
                 import msvcrt
@@ -189,15 +189,20 @@ class Browser:
         self.popup_note = ""                # said once: the page opened a new tab and the agent followed it
         self.lock = None                    # the profile folder's lock (one browser per profile)
         self.render = None                  # the headless renderer that view_output, ui_audit and ui_smoke share
+        self.render_shut = False            # it reaches this computer only (page_gate.py)
         self.last_used = time.time()
         self.resume_url = ""                # the page the browser was on when it was closed for being idle
         self.parked_after = 0.0
         threading.Thread(target=self._loop, daemon=True).start()
 
-    def render_browser(self, launch):
+    def render_browser(self, launch, shut: bool = False):
         """The headless renderer, started on first use and kept for the next call: each view_output, ui_audit and
         ui_smoke started and closed a Chromium of its own before (about a second of CPU and a dozen processes)."""
         b = self.render
+        if b is not None and shut != self.render_shut:      # Full access draws with the network, Ask without
+            self._close_render()
+            b = None
+        self.render_shut = shut
         try:
             if b is not None and b.is_connected():
                 return b
@@ -303,7 +308,8 @@ class Browser:
             cmd.insert(4, "--with-deps")                    # a server or container: the system libraries too
         from meshpool_harness import proctree     # a stalled download is ended with the driver it started
         try:
-            r = proctree.run(cmd, capture_output=True, text=True, env=dict(os.environ), timeout=900,
+            r = proctree.run(cmd, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", env=dict(os.environ), timeout=900,
                              stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             raise ToolFailed("Could not download the browser engine: it took longer than 15 minutes.") from None
@@ -829,12 +835,20 @@ class _Kept:
                 swallowed(_e, "agent.browser_mcp_server._Kept.close")
 
 
-def _launcher():
+def _launcher(gate=None):
     """A separate headless Chromium for audits and renders (fresh viewports, never the user's window), shared by
     every call on the browser thread and closed after RENDER_IDLE_S unused."""
     from meshpool_harness import ui_audit as UA
-    launch = UA.launcher(B.pw)
-    return lambda: _Kept(B.render_browser(launch))
+    from meshpool_harness import page_gate as PG
+    launch = UA.launcher(B.pw, PG.launch_args() if gate else None)
+    return PG.wrap(lambda: _Kept(B.render_browser(launch, bool(gate))), gate)
+
+
+def _stopped(gate) -> str:
+    """What the page tried to send that meshpool stopped, after the tool's own words."""
+    from meshpool_harness import page_gate as PG
+    n = PG.notes(gate)
+    return "\n" + n if n else ""
 
 
 def _images(shots, limit: int = 4) -> list:
@@ -849,36 +863,39 @@ def _images(shots, limit: int = 4) -> list:
 
 def ui_audit(url: str, views: str = "") -> list:
     from meshpool_harness import ui_audit as UA
+    gate = private_args().get("_gate")
 
     def go():
         B.ensure()
         v = tuple(x.strip() for x in views.split(",") if x.strip() in UA.VIEWS) or tuple(UA.VIEWS)
-        res = UA.audit(B.pw, url, views=v, shots_dir=_outputs_dir("ui-audit"), launch=_launcher())
+        res = UA.audit(B.pw, url, views=v, shots_dir=_outputs_dir("ui-audit"), launch=_launcher(gate))
         where = ("\nPictures saved (temporary, outside your project): " + ", ".join(str(x) for x in list(res["shots"])[:6])
                  if res["shots"] else "")
-        return [text(res["text"] + where)] + _images(res["shots"])
+        return [text(res["text"] + where + _stopped(gate))] + _images(res["shots"])
     return B.run(go, timeout=300)
 
 
 def ui_smoke(url: str) -> list:
     from meshpool_harness import ui_smoke as US
+    gate = private_args().get("_gate")
 
     def go():
         B.ensure()
-        res = US.smoke(B.pw, url, launch=_launcher())
-        return [text(res["text"])]
+        res = US.smoke(B.pw, url, launch=_launcher(gate))
+        return [text(res["text"] + _stopped(gate))]
     return B.run(go, timeout=300)
 
 
 def view_output(path: str, pages: str = "") -> list:
     from meshpool_harness import view as V
+    gate = private_args().get("_gate")
 
     def go():
         k = V.kind(path)
         if k in ("web", "table"):
             B.ensure()
         try:
-            res = V.render(path, pages or None, _outputs_dir("views"), launch=_launcher() if k in ("web", "table") else None)
+            res = V.render(path, pages or None, _outputs_dir("views"), launch=_launcher(gate) if k in ("web", "table") else None)
         except (FileNotFoundError, ValueError) as e:
             raise ToolFailed(str(e))
         except RuntimeError as e:               # the drawing itself failed (LibreOffice, the browser): not checked
@@ -887,7 +904,7 @@ def view_output(path: str, pages: str = "") -> list:
         files = [str(f) for _, f in res["shots"]]
         head = f"{Path(res['file']).name}: " + " ".join(res["notes"]) + "\nPictures saved: " + ", ".join(files)
         ocr_text = V.reading(res["shots"])
-        return [text(head + ("\n" + ocr_text if ocr_text else ""))] + _images(files)
+        return [text(head + _stopped(gate) + ("\n" + ocr_text if ocr_text else ""))] + _images(files)
     return B.run(go, timeout=300)
 
 

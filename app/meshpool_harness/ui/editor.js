@@ -7,14 +7,9 @@ const EDX = {f: null, base: "", dirty: false, mode: "src", wrap: false, find: nu
 
 // ---- small helpers
 const edQ = (root, path) => `root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`;
-const edRevealLabel = () => /Mac/i.test(navigator.platform || "") ? "Show in Finder" : /Win/i.test(navigator.platform || "") ? "Show in File Explorer" : "Show in file manager";
-async function edFetch(method, url, body) {         // like api(), but keeps the status so a save conflict can be told apart
-  let r;
-  try { r = await fetch(url, {method, headers: {"X-Meshpool-Token": MP.token, ...(body ? {"Content-Type": "application/json"} : {})}, body: body ? JSON.stringify(body) : undefined}); }
-  catch (e) { throw new Error("meshpool isn't responding, so nothing was saved. Your text is still here: try again, and if it keeps happening, quit and reopen meshpool."); }
-  let j = {}; try { j = await r.json(); } catch (e) { /* not JSON */ }
-  return {ok: r.ok, status: r.status, json: j};
-}
+const edRevealLabel = () => T(/Mac/i.test(navigator.platform || "") ? "ed.show_mac" : /Win/i.test(navigator.platform || "") ? "ed.show_win" : "ed.show");
+// A file is asked for as the chat it was opened in: "Keep editing" leaves it open while another chat is on screen.
+const edApi = (f, url, body) => api(url, {...(body ? {method: "POST", body: JSON.stringify(body)} : {}), ...(f.chat ? {headers: {"x-meshpool-chat": f.chat}} : {})});
 // The one place the app asks the system file manager for anything: a context-menu item a person picked on purpose.
 function edReveal(root, path) {
   post("/api/fs/reveal", {root, path}).catch(e => toast(e.message));
@@ -22,9 +17,9 @@ function edReveal(root, path) {
 function edCtx(e, root, path, isDir) {
   e.preventDefault(); e.stopPropagation();
   const items = [
-    {label: isDir ? "Open folder" : "Open in meshpool", icon: isDir ? ICON.folderopen : ICON.files, fn: () => isDir ? openFolderInApp(root, path) : openPreview(root, path)},
-    ...(isDir ? [] : [{label: "Download", icon: ICON.dl, fn: () => pvDownload(root, path)}]),
-    {label: "Copy path", icon: ICON.copy, fn: () => { try { navigator.clipboard.writeText(root.replace(/[\\/]$/, "") + (path ? "/" + path : "")); toast("Path copied", 2000); } catch (err) { toast("Could not copy the path."); } }},
+    {label: T(isDir ? "ed.open_folder" : "ed.open"), icon: isDir ? ICON.folderopen : ICON.files, fn: () => isDir ? openFolderInApp(root, path) : openPreview(root, path)},
+    ...(isDir ? [] : [{label: T("ed.download"), icon: ICON.dl, fn: () => pvDownload(root, path)}]),
+    {label: T("ed.copy_path"), icon: ICON.copy, fn: () => { try { navigator.clipboard.writeText(root.replace(/[\\/]$/, "") + (path ? "/" + path : "")); toast(T("ed.path_copied"), 2000); } catch (err) { toast(T("ed.path_not_copied")); } }},
     {sep: true},
     {label: edRevealLabel(), icon: ICON.ext, fn: () => edReveal(root, path)},
   ];
@@ -33,8 +28,8 @@ function edCtx(e, root, path, isDir) {
 
 // ---- the folder tree (lazy, with a search box)
 function fsTree(host, root, opts = {}) {
-  host.innerHTML = `<div class="fs-search"><input type="search" class="fs-q" aria-label="Search files by name" placeholder="Search files" autocomplete="off" spellcheck="false"></div>
-    <ul class="fs-tree" role="tree" aria-label="Files and folders"></ul><ul class="fs-res" role="list" aria-label="Search results" hidden></ul><div class="fs-note" role="status" aria-live="polite" hidden></div>`;
+  host.innerHTML = `<div class="fs-search"><input type="search" class="fs-q" aria-label="${T("ed.search_by_name")}" placeholder="${T("ed.search")}" autocomplete="off" spellcheck="false"></div>
+    <ul class="fs-tree" role="tree" aria-label="${T("ed.tree")}"></ul><ul class="fs-res" role="list" aria-label="${T("ed.results")}" hidden></ul><div class="fs-note" role="status" aria-live="polite" hidden></div>`;
   const tree = $(".fs-tree", host), res = $(".fs-res", host), q = $(".fs-q", host), note = $(".fs-note", host);
   const pick = (p, el) => {
     $$(".fsr.on", host).forEach(x => x.classList.remove("on")); el?.classList.add("on");
@@ -56,13 +51,13 @@ function fsTree(host, root, opts = {}) {
     return li;
   };
   const load = async (ul, rel) => {
-    ul.innerHTML = `<li class="fs-note-i">Loading...</li>`;
+    ul.innerHTML = `<li class="fs-note-i">${T("ed.loading")}</li>`;
     try {
       const r = await api(`/api/fs/list?${edQ(root, rel)}`);
       ul.innerHTML = "";
       r.entries.forEach(e => ul.appendChild(row(e)));
-      if (!r.entries.length) ul.innerHTML = `<li class="fs-note-i">Empty folder</li>`;
-      if (r.truncated) ul.insertAdjacentHTML("beforeend", `<li class="fs-note-i">Only the first 2,000 items are shown. Use the search box to find the rest.</li>`);
+      if (!r.entries.length) ul.innerHTML = `<li class="fs-note-i">${T("ed.empty")}</li>`;
+      if (r.truncated) ul.insertAdjacentHTML("beforeend", `<li class="fs-note-i">${T("ed.first_2000")}</li>`);
     } catch (e) { ul.innerHTML = `<li class="fs-note-i"></li>`; ul.firstChild.textContent = e.message; }
   };
   const toggle = async (li, b, sub, rel, force) => {
@@ -92,12 +87,12 @@ function fsTree(host, root, opts = {}) {
         res.innerHTML = ""; r.results.forEach(e => res.appendChild(row(e, true)));
         const lines = r.lines || [];
         if (lines.length) {                                // the text search: each line that contains it, opened at that line
-          const h = document.createElement("li"); h.className = "fshd"; h.textContent = "Inside files"; res.appendChild(h);
+          const h = document.createElement("li"); h.className = "fshd"; h.textContent = T("ed.inside"); res.appendChild(h);
           lines.forEach(e => { const li = row(e, true); const b = $(".fsr", li); b.dataset.line = e.line; $(".fsn", b).textContent = `${e.name}:${e.line}`; const sm = document.createElement("small"); sm.className = "fsd fsl"; sm.textContent = e.text; b.appendChild(sm); b.title = `${e.path}:${e.line}`; res.appendChild(li); });
         }
         tree.hidden = true; res.hidden = false;
         const n = r.results.length, m = lines.length;
-        note.hidden = false; note.textContent = n || m ? `${n} file${n === 1 ? "" : "s"} by name${m ? `, ${m}${m >= 200 ? "+" : ""} line${m === 1 ? "" : "s"} inside files` : ""}` + (r.truncated ? ". Type more to narrow it." : "") : "Nothing matches.";
+        note.hidden = false; note.textContent = n || m ? T(n === 1 ? "ed.by_name_one" : "ed.by_name", {n}) + (m ? T("common.comma") + T(m === 1 ? "ed.lines_one" : "ed.lines", {n: m + (m >= 200 ? "+" : "")}) : "") + (r.truncated ? T("ed.type_more") : "") : T("ed.no_match");
       } catch (e) { note.hidden = false; note.textContent = e.message; }
     }, 180);
   };
@@ -120,8 +115,8 @@ function openFolderInApp(root, rel = "") {
 async function edFolderPane(root, rel, file) {
   if (!await edGuard()) return;
   PVX.root = root; PVX.path = rel || ""; PVX.snippet = null;
-  const name = rel ? rel.split("/").pop() : (projName(root) || "Folder");
-  pvShell(name, "Folder", null);
+  const name = rel ? rel.split("/").pop() : (projName(root) || T("ed.folder"));
+  pvShell(name, T("ed.folder"), null);
   PVX.m = {kind: "folder"};
   $("#pvStage").innerHTML = `<div class="fs-host"></div>`;
   fsTree($(".fs-host"), root, {open: file || rel});
@@ -165,7 +160,7 @@ const ED_LANGS = {   // ext -> [label, kind, keywords, line comment, block comme
   css: ["CSS", "css"], scss: ["CSS", "css"], less: ["CSS", "css"],
   md: ["Markdown", "md"], markdown: ["Markdown", "md"],
 };
-const edLangOf = path => { const n = String(path).split("/").pop().toLowerCase(); const ext = n.includes(".") ? n.split(".").pop() : ""; return ED_LANGS[ext] || (n === "dockerfile" || n === "makefile" ? ["Text", "code", "sh", "#", false, "\"'"] : ["Plain text", "plain"]); };
+const edLangOf = path => { const n = String(path).split("/").pop().toLowerCase(); const ext = n.includes(".") ? n.split(".").pop() : ""; return ED_LANGS[ext] || (n === "dockerfile" || n === "makefile" ? ["Text", "code", "sh", "#", false, "\"'"] : [T("ed.plain"), "plain"]); };
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&");
 const ED_RE = {};
 function edTokenRe(lang) {
@@ -230,7 +225,7 @@ const edLines = (text, lang) => {                      // the highlighted text a
 const EDX_BIG = 400000;
 async function edGuard() {                            // true when it is fine to leave this file
   if (!EDX.dirty) return true;
-  const ok = await ask({title: "Leave without saving?", text: `${EDX.f?.name || "This file"} has changes that are not saved.`, ok: "Leave without saving", cancel: "Keep editing", danger: true});
+  const ok = await ask({title: T("ed.leave_q"), text: T("ed.leave_text", {name: ltr(EDX.f?.name || "")}), ok: T("ed.leave"), cancel: T("ed.keep"), danger: true});
   if (ok) { EDX.dirty = false; edStop(); }
   return !!ok;
 }
@@ -244,7 +239,7 @@ async function edLoad(root, path, id, mode) {
   if (f.kind !== "text") { pvNote(f.note || "meshpool cannot show this kind of file yet."); return; }
   edStop();
   const lang = edLangOf(path);
-  EDX.f = {root, path, name: f.name, sha: f.sha, mtime_ns: f.mtime_ns, size: f.size, readonly: !!f.readonly, note: f.note || "", lang, ext: f.ext};
+  EDX.f = {root, path, name: f.name, sha: f.sha, mtime_ns: f.mtime_ns, size: f.size, readonly: !!f.readonly, note: f.note || "", lang, ext: f.ext, chat: S.cur?.id || ""};
   EDX.base = f.text; EDX.dirty = false; EDX.find = null;
   EDX.mode = mode || ((lang[1] === "md" || lang[1] === "json") && !f.readonly ? "view" : (lang[1] === "md" || lang[1] === "json") ? "view" : "src");
   EDX.wrap = !!store("ed_wrap");
@@ -253,21 +248,21 @@ async function edLoad(root, path, id, mode) {
   const seg = $("#pvSeg");
   const two = lang[1] === "md" || lang[1] === "json";
   seg.hidden = !two;
-  if (two) { const [a, b] = $$("button", seg); a.textContent = lang[1] === "md" ? "Preview" : "Formatted"; b.textContent = lang[1] === "md" ? "Source" : "Source"; }
+  if (two) { const [a, b] = $$("button", seg); a.textContent = T(lang[1] === "md" ? "ed.preview" : "ed.formatted"); b.textContent = T("ed.source"); }
   const alt = $("#pvAlt"); const prev = ["html", "htm", "svg", "csv", "tsv"].includes(f.ext);
-  alt.hidden = !prev; alt.textContent = "Preview"; alt.onclick = async () => { if (await edGuard()) openPreview(root, path); };
+  alt.hidden = !prev; alt.textContent = T("ed.preview"); alt.onclick = async () => { if (await edGuard()) openPreview(root, path); };
   edDraw(f.text);
   EDX.poll = setInterval(edCheckDisk, 4000);
 }
 function edDraw(text) {
   const st = $("#pvStage"), lang = EDX.f.lang;
   st.innerHTML = `<div class="ed">
-    <div class="ed-bar"><button class="btn primary" id="edSave" type="button" aria-label="Save the file">Save</button><span class="ed-st" id="edSt" role="status" aria-live="polite"></span><span class="sp"></span>
-      <button class="btn" id="edFindBtn" type="button" aria-label="Find in this file" title="Find (${MOD}F)">Find</button>
-      <button class="btn" id="edWrap" type="button" aria-pressed="false" aria-label="Wrap long lines" title="Wrap long lines">Wrap</button></div>
-    <div class="ed-find" id="edFind" hidden role="search"><input id="edFq" type="search" aria-label="Find in this file" placeholder="Find" autocomplete="off" spellcheck="false"><span class="ed-fc" id="edFc" aria-live="polite"></span>
-      <button class="iconbtn" id="edFp" type="button" aria-label="Previous match" title="Previous (Shift+Enter)">${ICON.chev}</button><button class="iconbtn" id="edFn" type="button" aria-label="Next match" title="Next (Enter)">${ICON.chev}</button>
-      <button class="btn" id="edFcase" type="button" aria-pressed="false" aria-label="Match case">Aa</button><button class="iconbtn" id="edFx" type="button" aria-label="Close find" title="Close (Esc)">${ICON.x}</button></div>
+    <div class="ed-bar"><button class="btn primary" id="edSave" type="button" aria-label="${T("ed.save_label")}">${T("ed.save")}</button><span class="ed-st" id="edSt" role="status" aria-live="polite"></span><span class="sp"></span>
+      <button class="btn" id="edFindBtn" type="button" aria-label="${T("ed.find_label")}" title="${T("ed.find")} (${MOD}F)">${T("ed.find")}</button>
+      <button class="btn" id="edWrap" type="button" aria-pressed="false" aria-label="${T("ed.wrap_label")}" title="${T("ed.wrap_label")}">${T("ed.wrap")}</button></div>
+    <div class="ed-find" id="edFind" hidden role="search"><input id="edFq" type="search" aria-label="${T("ed.find_label")}" placeholder="${T("ed.find")}" autocomplete="off" spellcheck="false"><span class="ed-fc" id="edFc" aria-live="polite"></span>
+      <button class="iconbtn" id="edFp" type="button" aria-label="${T("ed.prev")}" title="${T("ed.prev")} (Shift+Enter)">${ICON.chev}</button><button class="iconbtn" id="edFn" type="button" aria-label="${T("ed.next")}" title="${T("ed.next")} (Enter)">${ICON.chev}</button>
+      <button class="btn" id="edFcase" type="button" aria-pressed="false" aria-label="${T("ed.case")}">Aa</button><button class="iconbtn" id="edFx" type="button" aria-label="${T("ed.find_close")}" title="${T("ed.find_close")} (Esc)">${ICON.x}</button></div>
     <div class="ed-warn" id="edWarn" role="alert" hidden></div>
     <div class="ed-view" id="edView" hidden></div>
     <div class="ed-box" id="edBox"><div class="ed-layer" id="edLayer"><pre class="ed-pre ed-hl" id="edHl" aria-hidden="true"></pre><pre class="ed-pre ed-fm" id="edFm" aria-hidden="true"></pre></div>
@@ -322,7 +317,7 @@ function edPaint() {
   edRaf = requestAnimationFrame(() => {
     const ta = $("#edTa"), hl = $("#edHl"); if (!ta || !hl || !EDX.f) return;
     const text = ta.value, big = text.length > EDX_BIG;
-    hl.innerHTML = edLines(text, big ? ["Plain text", "plain"] : EDX.f.lang);
+    hl.innerHTML = edLines(text, big ? [T("ed.plain"), "plain"] : EDX.f.lang);
     edWidth(); edSync();
   });
 }
@@ -330,7 +325,7 @@ function edStatus() {
   const s = $("#edSt"), sv = $("#edSave"); if (!s || !EDX.f) return;
   const f = EDX.f;
   sv.disabled = f.readonly || !EDX.dirty || EDX.saving;
-  s.textContent = f.readonly ? (f.note || "Read only") : EDX.saving ? "Saving..." : EDX.dirty ? "Unsaved changes" : (EDX.savedAt ? "Saved" : "");
+  s.textContent = f.readonly ? (f.note || T("ed.readonly")) : EDX.saving ? T("ed.saving") : EDX.dirty ? T("ed.unsaved") : (EDX.savedAt ? T("ed.saved") : "");
   s.className = "ed-st" + (EDX.dirty ? " dirty" : "");
   const nm = $("#pvName"); if (nm) nm.textContent = (EDX.dirty ? "● " : "") + f.name;
 }
@@ -346,25 +341,26 @@ async function edSave(force) {
   EDX.saving = true; edStatus();
   const text = ta.value;
   try {
-    const r = await edFetch("POST", "/api/fs/save", {root: f.root, path: f.path, text, base_sha: f.sha, overwrite: !!force});
-    if (r.status === 409 && r.json.conflict) { EDX.saving = false; edStatus(); edConflict(r.json.error); return; }
-    if (!r.ok) throw new Error(r.json.error || `Could not save this file: meshpool gave no reason (status ${r.status}). Your text is still here; try again.`);
-    f.sha = r.json.sha; f.mtime_ns = r.json.mtime_ns; EDX.base = text; EDX.dirty = ta.value !== text; EDX.savedAt = Date.now();
-    edWarn(""); toast("File saved", 1800);
-  } catch (e) { toast(e.message, 6000); }
+    const r = await edApi(f, "/api/fs/save", {root: f.root, path: f.path, text, base_sha: f.sha, overwrite: !!force});
+    f.sha = r.sha; f.mtime_ns = r.mtime_ns; EDX.base = text; EDX.dirty = ta.value !== text; EDX.savedAt = Date.now();
+    edWarn(""); toast(T("ed.file_saved"), 1800);
+  } catch (e) {
+    if (e.status === 409 && e.data?.conflict) { EDX.saving = false; edStatus(); edConflict(T(/ is gone /.test(e.message) ? "ed.gone_save" : "ed.conflict")); return; }
+    toast(e.down ? T("ed.save_down") : e.message, 6000);
+  }
   EDX.saving = false; edStatus();
 }
 function edConflict(msg) {
-  edWarn(msg || "This file changed on disk since you opened it. Nothing was saved.", [
-    ["Reload from disk", () => edReload(), "primary"],
-    ["Save mine anyway", () => edSave(true), "danger"],
+  edWarn(msg, [
+    [T("ed.reload"), () => edReload(), "primary"],
+    [T("ed.save_mine"), () => edSave(true), "danger"],
   ]);
   $("#edWarn .btn")?.focus();
 }
 async function edReload() {
   const f = EDX.f; if (!f) return;
   try {
-    const n = await api(`/api/fs/read?${edQ(f.root, f.path)}`);
+    const n = await edApi(f, `/api/fs/read?${edQ(f.root, f.path)}`);
     f.sha = n.sha; f.mtime_ns = n.mtime_ns; f.readonly = !!n.readonly; EDX.base = n.text; EDX.dirty = false;
     const ta = $("#edTa"); if (ta) { const t = ta.scrollTop; ta.value = n.text; ta.scrollTop = t; }
     edWarn(""); edPaint(); if (EDX.mode === "view") edMode("view"); if (EDX.find) edFindRun(false); edStatus();
@@ -372,12 +368,12 @@ async function edReload() {
 }
 async function edCheckDisk() {                        // the agent or another tool may change the file while it is open
   const f = EDX.f; if (!f || EDX.saving || document.hidden) return;
-  let s; try { s = await api(`/api/fs/stat?${edQ(f.root, f.path)}`); } catch (e) { return; }
+  let s; try { s = await edApi(f, `/api/fs/stat?${edQ(f.root, f.path)}`); } catch (e) { return; }
   if (EDX.f !== f) return;
-  if (s.gone) { edWarn("This file is gone from the folder.", []); return; }
+  if (s.gone) { edWarn(T("ed.gone"), []); return; }
   if (s.sha && s.sha !== f.sha) {
-    if (!EDX.dirty) { await edReload(); toast("The file changed on disk, so meshpool reloaded it.", 3000); }
-    else if ($("#edWarn")?.hidden) edConflict("This file changed on disk while you were editing it.");
+    if (!EDX.dirty) { await edReload(); toast(T("ed.reloaded"), 3000); }
+    else if ($("#edWarn")?.hidden) edConflict(T("ed.changed"));
   }
 }
 
@@ -409,7 +405,7 @@ function edFindPaint(scroll) {
   let html = "", at = 0;
   f.ranges.forEach((s, k) => { html += esc(ta.value.slice(at, s)) + `<mark${k === f.i ? ' class="cur"' : ""}>${esc(ta.value.slice(s, s + f.len))}</mark>`; at = s + f.len; });
   fm.innerHTML = html + esc(ta.value.slice(at)) + "\n";
-  $("#edFc").textContent = $("#edFq").value ? (f.n ? `${f.i + 1} of ${f.n}` : "No matches") : "";
+  $("#edFc").textContent = $("#edFq").value ? (f.n ? T("ed.of", {i: f.i + 1, n: f.n}) : T("ed.no_matches")) : "";
   if (scroll && f.i >= 0) {
     const m = $("mark.cur", fm); edWidth();
     if (m) { const top = m.offsetTop, h = ta.clientHeight; if (top < ta.scrollTop + 20 || top > ta.scrollTop + h - 40) ta.scrollTop = Math.max(0, top - h / 3);
@@ -424,7 +420,7 @@ function edFindStep(d) {
 
 // ---- JSON, formatted: folds objects and lists (built with textContent)
 function edJson(host, text) {
-  let v; try { v = JSON.parse(text); } catch (e) { host.innerHTML = `<div class="pv-note"><span></span></div>`; $("span", host).textContent = "This is not valid JSON yet: " + e.message + " Switch to Source to fix it."; return; }
+  let v; try { v = JSON.parse(text); } catch (e) { host.innerHTML = `<div class="pv-note"><span></span></div>`; $("span", host).textContent = T("ed.bad_json", {why: ltr(e.message)}); return; }
   const root = document.createElement("div"); root.className = "ed-json"; let count = 0;
   const leaf = (x) => { const s = document.createElement("span"); s.className = "tk-" + (typeof x === "string" ? "s" : x === null || typeof x === "boolean" ? "l" : "n"); s.textContent = typeof x === "string" ? JSON.stringify(x) : String(x); return s; };
   const node = (k, x, open) => {

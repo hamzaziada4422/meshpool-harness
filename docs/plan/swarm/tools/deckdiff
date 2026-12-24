@@ -1,0 +1,22 @@
+#!/root/.mp-swarm/bin/python
+"""deckdiff BEFORE AFTER [OUT]: two folders made by forge_kb_eval.py. Lists the slides whose picture changed and writes
+one side-by-side picture (before left, after right) for each into OUT (default AFTER/_diff)."""
+import sys
+from pathlib import Path
+from PIL import Image, ImageChops
+b, a = Path(sys.argv[1]), Path(sys.argv[2]); out = Path(sys.argv[3]) if len(sys.argv) > 3 else a / "_diff"; out.mkdir(parents=True, exist_ok=True)
+n = same = 0
+for f in sorted(a.rglob("page_*.png")):
+    if out in f.parents: continue
+    rel = f.relative_to(a); g = b / rel; im = Image.open(f).convert("RGB")
+    if not g.exists(): print("new    ", rel); continue
+    old = Image.open(g).convert("RGB")
+    if old.size == im.size:
+        h = ImageChops.difference(old, im).convert("L").histogram(); changed = sum(h[24:]) / (im.width * im.height)
+        if changed < 0.0004: same += 1; continue
+    else: changed = 1
+    w = Image.new("RGB", (old.width + im.width + 20, max(old.height, im.height)), (200, 0, 120)); w.paste(old, (0, 0)); w.paste(im, (old.width + 20, 0))
+    p = out / ("__".join(rel.parts)); w.save(p); n += 1; print(f"{changed:6.1%} {rel} -> {p}")
+for g in sorted(b.rglob("page_*.png")):
+    if not (a / g.relative_to(b)).exists() and (a / g.relative_to(b)).parent.exists(): print("gone   ", g.relative_to(b))
+print(f"{n} changed, {same} the same")

@@ -52,7 +52,7 @@ def app(tmp: Path, mock_port: int, configured: bool):
     if configured:
         (mh / "meshpool.config").write_text(f"MESHPOOL_API_KEY=demo-key-0000\nMESHPOOL_BASE_URL={KEY_URL.format(mock=mock_port)}\n")
     env = {k: v for k, v in os.environ.items() if not re.match(r"(OPENAI_|CODEX_|GITHUB_|GH_|MESHPOOL_|MH_)", k)}
-    env.update(HOME=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=str(ROOT / "app"), PYTHONUTF8="1", MH_CLARITY="0",
+    env.update(HOME=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=str(ROOT / "app"), PYTHONUTF8="1",
                MH_UI_OPEN_PAGE="1", MH_SLOTS_DIR=str(home / "slots"))
     port = free_port()
     log = open(tmp / f"ui-{port}.log", "w")

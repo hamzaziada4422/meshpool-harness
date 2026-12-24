@@ -885,21 +885,20 @@ def issues(res: dict) -> list[str]:
 
 
 def tool_note(res: dict, fixes: dict | None = None) -> str:
-    """One paragraph for a tool reply: the rubric score and what to do about each failed item."""
+    """For a tool reply: what an experienced banker would send this valuation back for, and what to do about each point."""
     if not res.get("applicable"):
         return ""
     bad = [it for it in res["items"] if it["status"] in ("fail", "review")]
-    head = (f"MD rubric for the DCF: {res['score']}/10, "
-            + ("passes." if res.get("passed") else
-               (f"{res['blocking']} blocking item(s) to fix before it goes out." if res["blocking"] else
-                "does not pass yet: the two terminal values disagree by more than half, so there is no single answer.")))
+    head = "The valuation, read as an experienced banker would: " + ("nothing in it to send back." if res.get("passed") else
+            "put these right before it goes out." if res["blocking"] else
+            "not ready yet: the two terminal values disagree by more than half, so there is no single answer.")
     if not bad:
         return head
     parts = []
     for it in bad[:10]:
         fx = (fixes or {}).get(it["key"])
-        parts.append(f"{it['id']} {it['key']}: {it['detail']}" + (f" Fix: {fx}" if fx and fx != it["detail"] else ""))
-    return head + " " + " ".join(p.rstrip(".") + "." for p in parts)
+        parts.append(f"{str(it['key']).replace('_', ' ')}: {it['detail']}" + (f" Fix: {fx}" if fx and fx != it["detail"] else ""))
+    return head + "\n" + "\n".join("- " + p.rstrip(".") + "." for p in parts)
 
 
 def main(argv=None) -> int:

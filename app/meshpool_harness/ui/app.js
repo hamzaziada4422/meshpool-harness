@@ -40,7 +40,7 @@ function routeMenu(anchor) {
 // "Summarized 12 earlier messages so the task can keep going." (agent/core.py) in the words of the chat.
 // A note's details hold nothing technical: a line that names a folder of saved copies (a checkpoint path) is left out.
 const plainDetail = t => String(t || "").split("\n").filter(l => !/[\/\\]checkpoints[\/\\]/.test(l)).join("\n").trim();
-const plainStatus = t => String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.");
+const plainStatus = t => /^Making .{1,20} for about \$/.test(t) ? TW("pic.", t) ?? t : String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.").replace(/^Noted for next time:/, T("note.noted")).replace(/^Waiting: the model is busy with other requests right now\. Yours starts as soon as there is room\.$/, T("wait.gate"));
 // Every account and billing link goes to the meshpool account sign-in (U-S1); a new user's "No key yet?" goes
 // to sign-up (MP_SIGNUP, U-OB1). Never to the chat site.
 const ACCOUNT_URL = "https://meshpool.ai/auth/signin";
@@ -56,9 +56,22 @@ function fmtCost(x) {
   if (frac.length < 2) t += "0".repeat(2 - frac.length);
   return sign + "$" + t;
 }
+// Copy works where the system clipboard is refused too (an app window without that permission): "Could not copy." under a
+// plain answer looked like a broken button. The old way copies a selected, hidden text.
+(() => {
+  const byHand = t => new Promise((ok, no) => {
+    const at = document.activeElement, x = document.createElement("textarea");
+    x.value = String(t); x.style.cssText = "position:fixed;opacity:0;inset:0 auto auto 0"; document.body.append(x); x.select();
+    let done = false; try { done = document.execCommand("copy"); } catch (e) { done = false; }
+    x.remove(); at?.focus?.({preventScroll: true}); done ? ok() : no(new Error("copy"));
+  });
+  const c = navigator.clipboard, real = c?.writeText?.bind(c);
+  try { if (c) c.writeText = t => real(t).catch(() => byHand(t)); else Object.defineProperty(navigator, "clipboard", {value: {writeText: byHand}, configurable: true}); } catch (e) { /* the browser's own stays */ }
+})();
 function fmtDur(s) {
-  s = Number(s); if (!(s >= 0)) return ""; if (s < 1) return "<1 s";
-  s = Math.round(s); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` + (s % 60 ? ` ${s % 60} s` : "") : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
+  s = Number(s); if (!(s >= 0)) return ""; if (s < 1) return "<" + T("busy.sec", {n: 1});
+  s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60, S_ = () => T("busy.sec", {n: sec}), M_ = () => T("busy.min", {n: m});
+  return s < 60 ? S_() : h ? `${T("dur.h", {n: h})} ${M_()}` : M_() + (sec ? " " + S_() : "");
 }
 function ago(t) {
   if (typeof t === "string") t = isNaN(Number(t)) ? Date.parse(t) / 1000 : Number(t);   // ISO or numeric text
@@ -107,7 +120,7 @@ function linkFiles(html) {
   // the tag onto the page as text.
   let inA = 0;
   return html.split(/(<[^>]*>)/).map((part, i) => {
-    if (i % 2) { if (/^<a[\s>]/i.test(part)) inA++; else if (/^<\/a>/i.test(part)) inA = Math.max(0, inA - 1); return part; }
+    if (i % 2) { if (/^<(?:a|button)[\s>]/i.test(part)) inA++; else if (/^<\/(?:a|button)>/i.test(part)) inA = Math.max(0, inA - 1); return part; }
     if (inA) return part;
     // a file in some other temporary folder: its name, and a click opens it from there
     return part.replace(rx, link).replace(TEMP_PATH_RX, (m, a, b) => { const name = a || b; if (!/\.\w{1,6}$/.test(name)) return m; const dir = m.slice(0, m.length - name.length).replace(/[\\/]+$/, ""); return `<button class="flink" data-open="${name}" data-root="${dir}" title="Preview ${name}">${ICON.files}${name}</button>`; });
@@ -178,76 +191,6 @@ const RES = id => document.getElementById(id) || {className: "", textContent: ""
 const folderOrNone = v => typeof v === "string" ? v : "";
 function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem("mp_" + k)); localStorage.setItem("mp_" + k, JSON.stringify(v)); } catch (e) { return null; } }
 
-const I = (p, w = 16) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
-const ICON = {
-  pin: I('<path d="M12 17v5"/><path d="M9 4h6l-1 5.5 3 3.5H7l3-3.5z"/>'), trash: I('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
-  archive: I('<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/>'), book: I('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>'),
-  brain: I('<path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/><circle cx="12" cy="12" r="2.5"/>'),
-  sliders: I('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
-  pencil: I('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/>'), link: I('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
-  upload: I('<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>'),
-  plus: I('<path d="M12 5v14M5 12h14"/>'), search: I('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
-  folder: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
-  chev: I('<path d="m6 9 6 6 6-6"/>'), chevR: I('<path d="m9 6 6 6-6 6"/>'),
-  cloud: I('<path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9.5a4.2 4.2 0 0 1-.5 8.5z"/>'),
-  gear: I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
-  send: I('<path d="M12 19V5M5 12l7-7 7 7"/>'), stop: I('<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>'),
-  clip: I('<path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.5-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.3-2.3l7.9-8"/>'),
-  fsheet: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h8M12 11v8"/>'),
-  fdoc: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>'),
-  fdeck: I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>'),
-  film: I('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>'),
-  audio: I('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
-  fimg: I('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-8 9"/>'),
-  diff: I('<path d="M12 3v14M5 10h14M5 21h14"/>'), files: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'),
-  term: I('<path d="m4 17 6-5-6-5M12 19h8"/>'), globe: I('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
-  branch: I('<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9a6 6 0 0 1-6 6H6"/>'),
-  more: I('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),
-  side: I('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>'),
-  star: I('<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'),
-  check: I('<path d="m5 12 5 5 9-10"/>'), x: I('<path d="M6 6l12 12M18 6 6 18"/>'),
-  cpu: I('<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'),
-  bolt: I('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), shield: I('<path d="M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6z"/>'),
-  list: I('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'), user: I('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
-  tool: I('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>'),
-  edit: I('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/>'), run: I('<path d="m4 17 6-5-6-5M12 19h8"/>'),
-  read: I('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
-  skill: I('<path d="M12 2 2 7l10 5 10-5z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>'),
-  refresh: I('<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>'), undo: I('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/>'),
-  chat: I('<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.4A8 8 0 1 1 21 12z"/>'),
-  check2: I('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'),
-  ring: I('<circle cx="12" cy="12" r="9"/>'),
-  pr: I('<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M6 8v8M18 16V9a3 3 0 0 0-3-3h-4m0 0 2-2m-2 2 2 2"/>'),
-  eye: I('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
-  plug: I('<path d="M9 2v6M15 2v6M7 8h10v4a5 5 0 0 1-10 0zM12 17v5"/>'),
-  card: I('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>'),
-  palette: I('<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-1.3-1-1.5-1-2.6 0-.9.7-1.7 1.7-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/>'),
-  bell: I('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>'),
-  sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'),
-  moon: I('<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>'),
-  stack: I('<rect x="4" y="3" width="16" height="6" rx="2"/><path d="M6 9v3a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V9M8 14v5a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-5"/>'),
-  cube: I('<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>'),
-  clock: I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
-  codebr: I('<path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>'),
-  filter: I('<path d="M4 6h16M7 12h10M10 18h4"/>'),
-  monitor: I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'),
-  ext: I('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
-  grid: I('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'),
-  lines: I('<path d="M4 6h16M4 12h16M4 18h16"/>'),
-  sort: I('<path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/>'),
-  warn: I('<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.5v.01"/>'),
-  lock: I('<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'),
-  copy: I('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
-  flag: I('<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'),
-  folderopen: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H7l-4 8z"/><path d="M3 17l3-7h17l-3 7z"/>'),
-  help: I('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.01"/>'),
-  logout: I('<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H9"/>'),
-  globe2: I('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
-  share: I('<path d="M12 15V4M8 8l4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/>'),
-  dl: I('<path d="M12 4v11M8 11l4 4 4-4M5 19h14"/>'),
-  file: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>'), dir: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
-};
-
 /* meshpool was started again while this page stayed open (0.0.52): the page still sent the old key, every request came
    back "forbidden", and "Reconnecting" never did. The page asks for the new key, as a reload would, and goes on: what is
    written in the box and the place in the chat stay. */
@@ -265,11 +208,11 @@ async function api(path, opts = {}, again) {
   const chat = (typeof S !== "undefined" && S.cur && S.cur.id) ? {"x-meshpool-chat": String(S.cur.id)} : {};
   try { r = await fetch(path, {...opts, headers: {"X-Meshpool-Token": MP.token, ...chat, ...(opts.body ? {"Content-Type": "application/json"} : {}), ...(opts.headers || {})}}); }
   catch (e) { const er = new Error(T('net.no_answer')); er.down = true; throw er; }
-  let j = null, unread = false; try { const t = await r.text(); if (t) j = JSON.parse(t); else unread = r.status !== 204; } catch (e) { unread = true; }   /* not JSON */
+  let j = null, unread = false; try { const t = await r.text(); if (t) j = SAID(JSON.parse(t)); else unread = r.status !== 204; } catch (e) { unread = true; }   /* not JSON */
   if (j && j.inapp && r.ok && typeof showSignIn === "function") { try { showSignIn(); } catch (e) { /* the page still opened */ } }   // a sign-in page opened inside Meshpool
   if (!r.ok) {
     if (r.status === 403 && (!j || j.error === "forbidden")) { if (!again && await newKey()) return api(path, opts, true); throw new Error(T('net.lost')); }
-    if (j && typeof j.error === "string" && j.error.trim()) { const er = new Error(j.error); if (typeof j.detail === "string" && j.detail.trim()) er.detail = j.detail; throw er; }   // the server's own plain words; its technical text for a Details toggle
+    if (j && typeof j.error === "string" && j.error.trim()) { const er = new Error(j.error); er.status = r.status; er.data = j; if (typeof j.detail === "string" && j.detail.trim()) er.detail = j.detail; throw er; }   // the server's own plain words; its technical text for a Details toggle
     if (r.status === 404) throw new Error(T('net.unknown_request'));
     throw new Error(T('net.failed', {status: r.status}));
   }
@@ -299,7 +242,7 @@ function splitErrText(t) {
 function errHtml(e, detail) {
   const msg = typeof e === "string" ? e : (e && e.message) || "";
   const more = detail !== undefined ? detail : (e && e.detail) || "";
-  return esc(msg) + (more ? ` <details class="notedet"><summary>Details</summary><div>${esc(more).replace(/\n/g, "<br>")}</div></details>` : "");
+  return esc(msg) + (more ? ` <details class="notedet"><summary>${T("chat.details")}</summary><div>${esc(more).replace(/\n/g, "<br>")}</div></details>` : "");
 }
 // "1 skill could not be read: name", with why under Details. Skills, and the Plugins page's skills tab (B2).
 // N8: a skill that is used although its front matter is not valid YAML (read line by line) is named too.
@@ -389,12 +332,12 @@ function askList(list) {
   if (!seen.length) return "";
   return `<ul class="asklist" aria-label="Files">${seen.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${seen.length > 8 ? `<li class="more">and ${seen.length - 8} more</li>` : ""}</ul>`;
 }
-function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = [], required = ""}) {
+function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = [], required = "", draw, onCancel}) {       // draw(el) fills the text's place; onCancel: only the button itself, not Esc or a click outside
   return new Promise(res => {
     const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
     const input = value !== undefined;
-    sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}${askList(list)}${input ? `<input id="dlgIn" value="${esc(value)}" spellcheck="false">` : ""}${check ? `<label class="dlgck"><input type="checkbox" id="dlgCk" checked> ${esc(check)}</label>` : ""}<div class="row"><button class="btn" data-a="0">${esc(cancel)}</button><button class="btn ${danger ? "danger" : "primary"}" data-a="1">${esc(ok)}</button></div></div>`;
-    document.body.appendChild(sc);
+    sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${draw ? `<div class="msg-ai" dir="auto"></div>` : text ? `<p>${esc(text)}</p>` : ""}${askList(list)}${input ? `<input id="dlgIn" value="${esc(value)}" spellcheck="false">` : ""}${check ? `<label class="dlgck"><input type="checkbox" id="dlgCk" checked> ${esc(check)}</label>` : ""}<div class="row"><button class="btn" data-a="0">${esc(cancel)}</button><button class="btn ${danger ? "danger" : "primary"}" data-a="1">${esc(ok)}</button></div></div>`;
+    document.body.appendChild(sc); draw?.($(".msg-ai", sc));
     const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); res(v); };
     const val = () => check ? {checked: $("#dlgCk", sc).checked} : input ? ($("#dlgIn", sc).value.trim() || (allowEmpty ? "" : null)) : true;
     // required: an empty box says what is missing, inside the dialog, and the dialog stays (qa1-002)
@@ -406,10 +349,10 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
       }
       done(v);
     };
-    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); if (document.activeElement?.dataset?.a === "0") done(input ? null : false); else submit(); } };
+    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); if (document.activeElement?.dataset?.a === "0") document.activeElement.click(); else submit(); } };
     document.addEventListener("keydown", key, true);
     sc.addEventListener("mousedown", e => { if (e.target === sc) done(input ? null : false); });
-    $$("[data-a]", sc).forEach(b => b.onclick = () => { if (b.dataset.a === "1") submit(); else done(input ? null : false); });
+    $$("[data-a]", sc).forEach(b => b.onclick = () => { if (b.dataset.a === "1") submit(); else { onCancel?.(); done(input ? null : false); } });
     const f = input ? $("#dlgIn", sc) : $("[data-a='1']", sc); f.focus(); if (input) f.select();
   });
 }
@@ -486,12 +429,13 @@ async function officePairs() {
 }
 
 /* ================================== state ================================== */
+const QUICK = document.documentElement.dataset.quick !== undefined;      // this page is the small window (quick.js): it leaves what the main one remembers alone
 const S = {
   settings: null, models: null, projects: [], pj: [], threads: [], skills: [], harnesses: [], defaults: {},
   cur: null,                         // the open chat: {id, total, view, epoch, ...}
   view: "chat",                      // "chat" (a chat or the new-chat home), "project" (a project's page) or "page" (a gallery)
   pjId: "",                          // the project page that is open
-  mode: store("appmode") === "code" ? "code" : "chat",   // the sidebar mode: Chat or Code
+  mode: !QUICK && store("appmode") === "code" ? "code" : "chat",   // the sidebar mode: Chat or Code
   page: "",                          // the open gallery page when view is "page" (projects, artifacts, scheduled, plugins)
   // draft: what the next new chat will use. project is a folder the user picked for this chat (usually none: a chat
   // gets its own private folder), pid a Meshpool project, harness "meshpool-auto" (Meshpool picks the agent).
@@ -505,7 +449,9 @@ const MODES = Object.fromEntries(ACCESS.map(k => [k, [T("access." + k), T(`acces
 const MODE_ALIAS = {manual: "ask", supervised: "ask", ask: "ask", edits: "edits", "accept edits": "edits", "accept-edits": "edits", "auto-accept edits": "edits", full: "auto", "full access": "auto", "full-access": "auto", auto: "auto", skip: "skip", "skip permissions": "skip", "skip-permissions": "skip", "skip_permissions": "skip", bypass: "bypass", "bypass permissions": "bypass", "bypass-permissions": "bypass", "bypass_permissions": "bypass"};
 function normMode(v) { return MODE_ALIAS[String(v || "").trim().toLowerCase()] || "ask"; }
 // New chats start from the saved setting (Settings, Features). Changing the access for one chat never changes it.
-function defaultMode() { return normMode(get0("MH_AGENT_PERMISSIONS")); }
+// The server says which it is: with nothing saved the field is empty, the page read that as "ask" and sent it with every
+// new chat, so a new installation never started in the mode it ships with.
+function defaultMode() { return normMode(S.settings?.new_chat_mode || get0("MH_AGENT_PERMISSIONS")); }
 
 function isDark() { const t = store("theme") || "system"; return t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches); }
 function logoSrc() { return isDark() ? "/brand/logo-dark.png" : "/brand/logo-light.png"; }
@@ -515,10 +461,9 @@ function applyAppearance() {
   document.documentElement.style.setProperty("--colw", {narrow: "656px", normal: "760px", wide: "960px"}[w] || "656px");
   if (d === "compact") document.documentElement.dataset.density = "compact"; else document.documentElement.removeAttribute("data-density");
   document.querySelectorAll(".mlogo").forEach(i => i.src = logoSrc());
-  const R = document.documentElement, ff = store("font") || "plex", rf = store("rfont") || "match";
-  R.style.setProperty("--body", ff === "system" ? 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif' : '"IBM Plex Sans","Segoe UI",system-ui,sans-serif');
+  const R = document.documentElement, rf = store("rfont") || "match";
   R.style.setProperty("--resp", rf === "serif" ? 'Georgia,"Times New Roman",serif' : rf === "system" ? 'system-ui,-apple-system,"Segoe UI",sans-serif' : "inherit");
-  R.style.setProperty("--mono", store("codefont") ? `${store("codefont")},"IBM Plex Mono",ui-monospace,Consolas,monospace` : '"IBM Plex Mono",ui-monospace,Consolas,"SFMono-Regular",monospace');
+  if (store("codefont")) R.style.setProperty("--mono", `${store("codefont")},"IBM Plex Mono",ui-monospace,Consolas,monospace`); else R.style.removeProperty("--mono");
   R.style.setProperty("--code-fs", (store("codesize") || 13) + "px");
   for (const [k, a, d] of [["motion", "motion", "system"], ["contrast", "contrast", "system"], ["thinking", "thinking", "show"], ["codecolor", "codecolor", "on"]]) { const v = store(k) || d; if (v === "system") R.removeAttribute("data-" + a); else R.dataset[a] = v; }
   const t = store("theme") || "system", z = store("size") || "normal";
@@ -529,41 +474,89 @@ applyAppearance();
 
 /* ---------- tooltips: a name and its shortcut, after a short pause; never while the pointer is moving through ---------- */
 function initTips() {
-  let tip = null, timer = null, on = null;
+  let tip = null, timer = null, on = null, used = null;       // used: the one just pressed; it stays quiet until the pointer has left it
   const hide = () => { clearTimeout(timer); timer = null; on = null; if (tip) { tip.remove(); tip = null; } };
   const show = el => {
-    const text = el.dataset.tip; if (!text) return;
+    const text = el.dataset.tip, r = el.getBoundingClientRect(); if (!text || !el.isConnected || !r.width || !r.height) return;
     hide(); on = el;
     tip = document.createElement("div"); tip.className = "tip"; tip.setAttribute("role", "tooltip");
     tip.innerHTML = esc(text) + (el.dataset.kbd ? `<kbd>${esc(el.dataset.kbd)}</kbd>` : "");
     document.body.appendChild(tip);
-    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
     const below = r.top < h + 16 || el.dataset.tipPos === "below";
     tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
     tip.style.top = (below ? Math.min(innerHeight - h - 8, r.bottom + 6) : r.top - h - 6) + "px";
     requestAnimationFrame(() => tip && tip.classList.add("on"));
   };
-  document.addEventListener("mouseover", e => { const el = e.target.closest?.("[data-tip]"); if (el === on) return; hide(); if (el) timer = setTimeout(() => show(el), 450); });
+  document.addEventListener("mouseover", e => { const el = e.target.closest?.("[data-tip]"); if (el !== used) used = null; if (el === on || el && el === used) return; hide(); if (el) timer = setTimeout(() => show(el), 450); });
   document.addEventListener("focusin", e => { const el = e.target.closest?.("[data-tip]"); if (el && el.matches(":focus-visible")) show(el); });
-  for (const t of ["focusout", "mousedown", "keydown", "scroll", "wheel"]) document.addEventListener(t, hide, true);
+  for (const t of ["focusout", "mousedown", "click", "keydown", "scroll", "wheel"]) document.addEventListener(t, hide, true);
+  document.addEventListener("mousedown", e => { used = e.target.closest?.("[data-tip]") || null; }, true);
 }
 initTips();
 
+/* ---------- keys: what menus, lists and tabs share ---------- */
+// The letter or sign a key stands for in a shortcut. An Arabic keyboard sends its own letter (Ctrl+K arrives as "\u0646"), so
+// there the place of the key counts. With Alt the key writes a character of its own (AltGr+E on a Polish keyboard).
+function keyOf(e) {
+  const k = String(e.key || ""), own = /[^\x00-\x7f]/.test(k);
+  if (e.altKey || !(own || (k.length === 1 && !/[a-z0-9,./]/i.test(k)))) return k.toLowerCase();
+  const m = /^Key([A-Z])$/.exec(e.code || "") || (own && /^Digit(\d)$/.exec(e.code || ""));
+  return m ? m[1].toLowerCase() : (own && {Comma: ",", Period: ".", Slash: "/"}[e.code]) || k.toLowerCase();
+}
+const rtl = () => document.documentElement.dir === "rtl";
+// A list worked from a text box (Search, the / and @ lists): the focus stays in the box, and the box says which row is
+// marked, so a screen reader reads it. No list: the box is a plain text box again.
+function comboList(inp, list, rows = [], act = 0, name = "") {
+  if (!inp) return;
+  if (!list) { for (const a of ["role", "aria-autocomplete", "aria-expanded", "aria-controls", "aria-activedescendant"]) inp.removeAttribute(a); return; }
+  list.id ||= "popList"; list.setAttribute("role", "listbox"); if (name) list.setAttribute("aria-label", name);
+  rows.forEach((r, i) => { r.id = list.id + i; r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(i === act)); });
+  for (const [a, v] of [["role", "combobox"], ["aria-autocomplete", "list"], ["aria-expanded", String(!!rows.length)], ["aria-controls", list.id]]) inp.setAttribute(a, v);
+  if (rows[act]) inp.setAttribute("aria-activedescendant", rows[act].id); else inp.removeAttribute("aria-activedescendant");
+}
+// Tabs and one-of-many choices: the arrow keys go to the next one and choose it. A choice of what meshpool may open
+// (.scope) is only gone to: Space or Enter chooses it. A question in a chat has its own keys (qKeys).
+document.addEventListener("keydown", e => {
+  const it = e.target.closest?.("[role=tab], [role=radio]"), box = it?.closest("[role=tablist], [role=radiogroup]");
+  if (!box || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || box.closest(".qcard")) return;
+  const role = it.getAttribute("role"), side = {ArrowRight: 1, ArrowLeft: -1}[e.key], d = side ? (rtl() ? -side : side) : role === "radio" ? {ArrowDown: 1, ArrowUp: -1}[e.key] : 0;
+  if (!d) return;
+  e.preventDefault();
+  const all = $$(`[role=${role}]`, box).filter(x => !x.disabled && x.getClientRects().length), n = all[(all.indexOf(it) + d + all.length) % all.length];
+  n.focus();
+  if (n === it || box.matches(".scope")) return;
+  // Choosing may draw the row again: the same tab in the new row takes the focus, unless the person has gone elsewhere.
+  const sign = x => x.id + JSON.stringify(x.dataset) + x.textContent, was = sign(n);
+  const stay = first => { const a = document.activeElement; if (!first && a && a !== document.body) return; const t = n.isConnected ? n : $$(`[role=${role}]`).find(x => sign(x) === was); if (t && t !== a) t.focus({preventScroll: true}); };
+  n.click(); stay(true); for (const ms of [30, 150, 500]) setTimeout(stay, ms);
+});
+
 /* ---------- menus: one component for every "more options" button and right-click ---------- */
 // items: {label, icon, kbd, danger, checked, sub: [items], fn} or {sep: true}. Arrow keys move, Enter picks, Right opens a
-// submenu, Left or Esc goes back, and focus returns to what opened the menu.
+// submenu and Left goes back to its row (the other way round in Arabic), Esc closes, Tab goes on from what opened the menu.
 function ctxMenu(e, items, opts = {}) {
   closeCtx();
-  const opener = document.activeElement;
   const m = document.createElement("div"); m.className = "ctx" + (opts.cls ? " " + opts.cls : ""); m.id = "ctx"; m.setAttribute("role", "menu");
   document.body.appendChild(m);
   const point = e.type === "contextmenu" ? {x: e.clientX, y: e.clientY} : null;
   const anchor = (e.currentTarget && e.currentTarget.getBoundingClientRect) ? e.currentTarget : e.target;
+  m._opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : anchor;      // Safari: a clicked button has no focus
+  // The first list decides where the menu stands: under the button, or over it when there is more room. A sub-menu keeps
+  // that place, no taller than the first list (or 280px), and scrolls.
+  let at = null;
   const place = () => {
-    const r = anchor?.getBoundingClientRect?.() || {left: e.clientX || 0, bottom: e.clientY || 0, right: e.clientX || 0, top: e.clientY || 0};
-    const x = point ? point.x : r.left, y = point ? point.y : r.bottom + 4;
-    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, x)) + "px";
-    m.style.top = Math.max(8, Math.min(innerHeight - m.offsetHeight - 8, (y + m.offsetHeight > innerHeight - 8 && !point) ? r.top - m.offsetHeight - 4 : y)) + "px";
+    m.style.maxHeight = ""; m.scrollTop = 0;
+    const h = m.offsetHeight;
+    if (!at) {
+      const r = anchor?.getBoundingClientRect?.() || {left: e.clientX || 0, bottom: e.clientY || 0, top: e.clientY || 0};
+      const up = !point && r.bottom + 4 + h > innerHeight - 8 && r.top > innerHeight - r.bottom;
+      at = {up, x: point ? point.x : r.left, y: point ? point.y : up ? r.top - 4 : r.bottom + 4, h: Math.max(h, 280)};
+    }
+    const max = Math.min(h, at.h, point ? innerHeight - 16 : at.up ? at.y - 8 : innerHeight - 8 - at.y);
+    m.style.maxHeight = max + "px";
+    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, at.x)) + "px";
+    m.style.top = (at.up ? at.y - max : Math.max(8, Math.min(innerHeight - max - 8, at.y))) + "px";
   };
   const stack = []; let curList = items;
   const draw = (list, title) => {
@@ -573,27 +566,26 @@ function ctxMenu(e, items, opts = {}) {
     place();
     $$(".mi", m).forEach(b => {
       b.onclick = () => {
-        if (b.dataset.back) { const prev = stack.pop(); draw(prev.list, prev.title); $(".mi", m)?.focus(); return; }
+        if (b.dataset.back) { const prev = stack.pop(); draw(prev.list, prev.title); $(`.mi[data-i="${prev.i}"]`, m)?.focus(); return; }
         const it = list[+b.dataset.i];
-        if (it.sub) { stack.push({list, title}); draw(it.sub, it.label); $(".mi:not([data-back])", m)?.focus(); return; }
-        closeCtx(true); it.fn?.();
+        if (it.sub) { stack.push({list, title, i: b.dataset.i}); draw(it.sub, it.label); $(".mi:not([data-back])", m)?.focus(); return; }
+        closeCtx(); it.fn?.();
       };
       b.onmousemove = () => { if (document.activeElement !== b) b.focus({preventScroll: true}); };
     });
   };
   draw(items);
   m.addEventListener("keydown", ev => {
-    const bs = $$(".mi", m), i = bs.indexOf(document.activeElement);
+    const bs = $$(".mi", m), i = bs.indexOf(document.activeElement), into = rtl() ? "ArrowLeft" : "ArrowRight", back = rtl() ? "ArrowRight" : "ArrowLeft";
     if (ev.key === "ArrowDown") { ev.preventDefault(); bs[(i + 1) % bs.length].focus(); }
     else if (ev.key === "ArrowUp") { ev.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); }
     else if (ev.key === "Home") { ev.preventDefault(); bs[0].focus(); }
     else if (ev.key === "End") { ev.preventDefault(); bs[bs.length - 1].focus(); }
-    else if (ev.key === "ArrowRight") { const b = bs[i]; if (b && b.querySelector(".mi-s")) { ev.preventDefault(); b.click(); } }
-    else if (ev.key === "ArrowLeft" || ev.key === "Backspace") { if (stack.length) { ev.preventDefault(); $("[data-back]", m)?.click(); } else if (ev.key === "ArrowLeft") { closeCtx(); opener?.focus?.(); } }
-    else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); closeCtx(); opener?.focus?.({preventScroll: true}); }
-    else if (ev.key === "Tab") { closeCtx(); }
-    else if (!ev.metaKey && !ev.ctrlKey && !ev.altKey && ev.key.length === 1) {          // a single letter picks the item that names it (P, R, A, D; 1 to 4)
-      const hit = $$(".mi", m).find(b => { const it = curList[+b.dataset.i]; return it && it.key === ev.key.toLowerCase(); });
+    else if (ev.key === into) { const b = bs[i]; if (b && b.querySelector(".mi-s")) { ev.preventDefault(); b.click(); } }
+    else if (ev.key === back || ev.key === "Backspace") { if (stack.length) { ev.preventDefault(); $("[data-back]", m)?.click(); } else if (ev.key === back) closeCtx(); }
+    else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); closeCtx(); }
+    else if (!ev.metaKey && !ev.ctrlKey && !ev.altKey) {          // a single letter picks the item that names it (P, R, A, D; 1 to 4)
+      const k = keyOf(ev), hit = k.length === 1 && bs.find(b => curList[+b.dataset.i]?.key === k);
       if (hit) { ev.preventDefault(); hit.click(); }
     }
   });
@@ -602,20 +594,22 @@ function ctxMenu(e, items, opts = {}) {
   window.addEventListener("blur", closeCtx, {once: true});
 }
 function ctxAway(e) { if (!e.target.closest("#ctx")) closeCtx(); }
-function closeCtx() { $("#ctx")?.remove(); document.removeEventListener("mousedown", ctxAway); }
+// A menu that closes gives the keyboard back to what opened it.
+function shutMenu(m) { if (!m) return; const o = m.contains(document.activeElement) && m._opener; m.remove(); if (o && o.isConnected) o.focus?.({preventScroll: true}); }
+function closeCtx() { shutMenu($("#ctx")); document.removeEventListener("mousedown", ctxAway); }
 function threadMenu(e, id) {
   const t = S.threads.find(x => x.id === id) || (S.cur?.id === id ? {id, ...S.cur.view} : {});
   const inPj = t.project_id && S.pj.find(p => p.id === t.project_id);
   const projects = [
-    ...S.pj.map(p => ({label: p.name, icon: ICON.folder, checked: p.id === t.project_id && t.project_linked !== false ? true : undefined, fn: () => (p.id === t.project_id && t.project_linked !== false) || moveChat(id, p.id)})),
+    ...S.pj.map(p => ({label: p.name, icon: ICON.projects, checked: p.id === t.project_id && t.project_linked !== false ? true : undefined, fn: () => (p.id === t.project_id && t.project_linked !== false) || moveChat(id, p.id)})),
     ...(S.pj.length ? [{sep: true}] : []),
     {label: T("shell.new_project_dots"), icon: ICON.plus, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) moveChat(id, pid); }},
     ...(inPj ? [{label: T("shell.remove_from_project"), icon: ICON.x, fn: () => moveChat(id, "")}] : []),
   ];
   ctxMenu(e, [
-    {label: T("shell.rename"), icon: ICON.pencil, key: "r", kbd: "R", fn: () => startRename(id)},      // the same order and keys as the menu behind the chat's name (shell.js chatMenu); F2 on a row renames too
+    {label: T("shell.rename"), icon: ICON.rename, key: "r", kbd: "R", fn: () => startRename(id)},      // the same order and keys as the menu behind the chat's name (shell.js chatMenu); F2 on a row renames too
     {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(id, t.pinned ? "unpin" : "pin")},
-    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.stack, sub: projects},
+    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.move, sub: projects},
     {sep: true},
     {label: T(t.archived ? "shell.restore" : "shell.archive"), icon: ICON.archive, key: "a", kbd: "A", fn: () => threadAct(id, t.archived ? "unarchive" : "archive")},
     {label: T("shell.delete"), icon: ICON.trash, danger: true, key: "d", kbd: "D", fn: () => confirmDelete(id)},
@@ -702,28 +696,31 @@ async function renameThread(id) { startRename(id); }
 function browseFolder(start, opts = {}) {
   return new Promise(resolve => {
     const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
-    sc.innerHTML = `<div class="dlg fb" role="dialog" aria-modal="true" aria-label="Choose a folder"><h3>Choose a folder</h3>
+    sc.innerHTML = `<div class="dlg fb" role="dialog" aria-modal="true" aria-labelledby="fbH"><h3 id="fbH">${T("composer.choose_a_folder")}</h3>
       <div class="fbcrumbs" id="fbCrumbs"></div>
-      <input id="fbIn" spellcheck="false" aria-label="Folder path" placeholder="Or type a folder path and press Enter">
-      <ul class="fblist" id="fbList" role="listbox" tabindex="0"></ul>
-      <div class="row"><button class="btn" id="fbNew">New folder</button><span class="fbsel" id="fbSel"></span><input id="fbNewIn" placeholder="Folder name" aria-label="Name of the new folder" spellcheck="false" autocomplete="off" hidden><button class="btn" data-a="0">Cancel</button><button class="btn primary" data-a="1">Use this folder</button></div></div>`;
+      <input id="fbIn" spellcheck="false" aria-label="${T("folder.path")}" placeholder="${T("folder.type_path")}">
+      <p class="fbgone" id="fbGone" role="alert" hidden></p>
+      <ul class="fblist" id="fbList" role="listbox" aria-label="${T("folder.list")}" tabindex="0"></ul>
+      <div class="row"><button class="btn" id="fbNew">${T("folder.new")}</button><span class="fbsel" id="fbSel"></span><input id="fbNewIn" placeholder="${T("folder.name")}" aria-label="${T("folder.new_name")}" spellcheck="false" autocomplete="off" hidden><button class="btn" data-a="0">${T("common.cancel")}</button><button class="btn primary" data-a="1">${T("folder.use_this")}</button></div></div>`;
     document.body.appendChild(sc);
-    let cur = "", home = "", act = -1, chosen = "";
+    let cur = "", home = "", chosen = "";
     const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); if (v) store("fb_last", v); resolve(v); };
     const items = () => $$("#fbList [data-p]", sc);
-    // The folder the button uses: one clicked in the list, else the folder shown. Arrow keys only move the highlight.
+    // The folder the button uses: the one marked in the list, else the folder shown.
     const target = () => chosen || cur;
     const label = () => {
-      const t = target(), isHome = t === home, nm = isHome ? "your whole home folder" : (t.split(/[\\/]/).filter(Boolean).pop() || t);
+      const t = target(), isHome = t === home, nm = isHome ? T("folder.home_name") : (t.split(/[\\/]/).filter(Boolean).pop() || t);
       const b = $("[data-a='1']", sc), off = !!opts.noHome && isHome;
-      $("#fbSel", sc).textContent = off ? "Click a folder to choose it" : `Selected: ${nm}`;
-      b.disabled = off; b.textContent = off ? "Choose a folder" : isHome ? "Use the whole home folder" : `Use ${nm}`;
+      $("#fbSel", sc).textContent = off ? T("folder.click_one") : T("folder.selected", {name: isHome ? nm : ltr(nm)});
+      b.disabled = off; b.textContent = off ? T("composer.choose_a_folder") : isHome ? T("folder.use_home") : T("folder.use", {name: ltr(nm)});
     };
-    const mark = (n, quiet) => { const it = items(); if (!it.length) return; act = Math.max(0, Math.min(it.length - 1, n)); it.forEach((b, k) => b.classList.toggle("act", k === act)); if (!quiet) it[act].scrollIntoView({block: "nearest"}); };
-    $("#fbList", sc)?.addEventListener("mousemove", e => { const b = e.target.closest("button"); const i = b ? items().indexOf(b) : -1; if (i >= 0 && i !== act) mark(i, true); });
+    // One place in the list: the row with the focus is the one marked, the one the button names and the one Enter opens.
+    const mark = b => { chosen = b.dataset.up ? "" : b.dataset.p; items().forEach(x => { x.classList.toggle("act", x === b); x.setAttribute("aria-selected", String(x === b)); x.tabIndex = x === b ? 0 : -1; }); $("#fbList", sc).tabIndex = -1; label(); };
+    $("#fbList", sc).addEventListener("focusin", e => { const b = e.target.closest("[data-p]"); if (b) mark(b); });
     // New folder: the name is typed in the row at the bottom (same size as before, so the dialog does not change shape);
     // Enter makes the folder in the folder shown and goes into it, Esc puts the row back.
-    const newMode = on => { $("#fbNewIn", sc).hidden = !on; $("#fbSel", sc).hidden = on; $("[data-a='1']", sc).hidden = on; $("#fbNew", sc).textContent = on ? "Create" : "New folder"; if (on) { $("#fbNewIn", sc).value = ""; $("#fbNewIn", sc).focus(); } else $("#fbList", sc).focus(); };
+    const newMode = on => { $("#fbNewIn", sc).hidden = !on; $("#fbSel", sc).hidden = on; $("[data-a='1']", sc).hidden = on; $("#fbNew", sc).textContent = on ? T("folder.create") : T("folder.new"); if (on) { $("#fbNewIn", sc).value = ""; $("#fbNewIn", sc).focus(); } else inList(); };
+    const inList = () => ($("#fbList .act", sc) || $("#fbList", sc)).focus();
     const make = async () => {
       const name = $("#fbNewIn", sc).value.trim(); if (!name) { $("#fbNewIn", sc).focus(); return; }
       try { const r = await post("/api/projects", {action: "mkdir", path: cur, name}); newMode(false); await go(r.path); }
@@ -736,38 +733,40 @@ function browseFolder(start, opts = {}) {
       if (e.target.id === "fbIn") { if (e.key === "Enter") { e.preventDefault(); go(e.target.value.trim()); } return; }
       // Enter on Cancel or "Use this folder" is that button's own click; the list's keys work only in the list.
       if (!e.target.closest?.("#fbList")) return;
-      if (e.key === "ArrowDown") { e.preventDefault(); mark(act + 1); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); mark(act - 1); }
-      else if (e.key === "Enter" && act >= 0) { e.preventDefault(); go(items()[act].dataset.p); }
+      const it = items(), i = it.indexOf(document.activeElement), to = {ArrowDown: Math.min(it.length - 1, i + 1), ArrowUp: Math.max(0, i - 1), Home: 0, End: it.length - 1}[e.key];
+      if (to !== undefined) { e.preventDefault(); it[to]?.focus(); }
+      else if (e.key === "Enter") { e.preventDefault(); if (i >= 0) go(it[i].dataset.p); }
       else if (e.key === "Backspace") { e.preventDefault(); const up = $("#fbList [data-up]", sc); if (up) go(up.dataset.p); }
     };
     document.addEventListener("keydown", key, true);
     const go = async path => {
       try {
         const r = await post("/api/projects", {action: "dirs", path});
-        cur = r.path; home = r.home; act = -1; chosen = "";
+        cur = r.path; home = r.home; chosen = "";
+        $("#fbGone", sc).hidden = !r.missing; $("#fbGone", sc).textContent = r.missing ? T("folder.gone") : "";
         const sep = r.path.includes("\\") ? "\\" : "/";
         const parts = r.path.split(/[\\/]/).filter(Boolean);
         let acc = r.path.startsWith("/") ? "" : "";
         let crumbs = parts.map((p, k) => {
           acc = (k === 0 && !r.path.startsWith("/")) ? p + sep : acc + (acc.endsWith(sep) || acc === "" ? "" : sep) + p;
           const full = r.path.startsWith("/") ? "/" + parts.slice(0, k + 1).join("/") : acc;
-          return {full, label: full === home ? "Home" : p, here: k === parts.length - 1};
+          return {full, label: full === home ? T("folder.home") : p, here: k === parts.length - 1};
         });
         const hi = crumbs.findIndex(c => c.full === home);
         if (hi > 0) crumbs = crumbs.slice(hi);          // inside Home the trail starts at Home: no system folders before it
         // a long path shows its last three parts, with an ellipsis that goes up to the part before them
         const shownC = crumbs.length > 3 ? crumbs.slice(-3) : crumbs, up = crumbs.length > 3 ? crumbs[crumbs.length - 4] : null;
-        $("#fbCrumbs", sc).innerHTML = (up ? `<button data-c="${esc(up.full)}" class="more" title="${esc(up.full)}" aria-label="Up to ${esc(up.label)}">…</button><span class="sep">›</span>` : r.path.startsWith("/") && hi <= 0 ? `<button data-c="/">/</button>` : "")
+        $("#fbCrumbs", sc).innerHTML = (up ? `<button data-c="${esc(up.full)}" class="more" title="${esc(up.full)}" aria-label="${esc(T("folder.up_to", {name: ltr(up.label)}))}">…</button><span class="sep">›</span>` : r.path.startsWith("/") && hi <= 0 ? `<button data-c="/">/</button>` : "")
           + shownC.map(c => `<button data-c="${esc(c.full)}" class="${c.here ? "here" : ""}">${esc(c.label)}</button>`).join(`<span class="sep">›</span>`);
         $$("#fbCrumbs [data-c]", sc).forEach(b => b.onclick = () => go(b.dataset.c));
         $("#fbCrumbs", sc).scrollLeft = $("#fbCrumbs", sc).scrollWidth;       // one row: a long path scrolls, it does not wrap
         $("#fbIn", sc).value = "";
-        $("#fbList", sc).innerHTML = (r.parent ? `<li><button data-p="${esc(r.parent)}" data-up="1">${ICON.chev}<span>Up one level</span></button></li>` : "") +
-          (r.dirs.length ? r.dirs.map(d => `<li><button data-p="${esc(r.path.replace(/[\\/]$/, "") + sep + d)}">${ICON.dir}<span>${esc(d)}</span></button></li>`).join("") : `<li class="pnote">No folders inside.</li>`);
-        items().forEach((b, k) => { b.onclick = () => { mark(k); chosen = b.dataset.up ? "" : b.dataset.p; label(); }; b.ondblclick = () => go(b.dataset.p); });
+        const row = (p, name, up) => `<li role="presentation"><button role="option" aria-selected="false" tabindex="-1" data-p="${esc(p)}" ${up ? `data-up="1"` : ""}>${up ? ICON.chev : ICON.dir}<span>${esc(name)}</span></button></li>`;
+        $("#fbList", sc).innerHTML = (r.parent ? row(r.parent, T("folder.up"), true) : "") +
+          (r.dirs.length ? r.dirs.map(d => row(r.path.replace(/[\\/]$/, "") + sep + d, d)).join("") : `<li class="pnote" role="presentation">${T("folder.none")}</li>`);
+        items().forEach(b => { b.onclick = () => b.focus(); b.ondblclick = () => go(b.dataset.p); });
         label();
-        $("#fbList", sc).focus();
+        $("#fbList", sc).tabIndex = 0; $("#fbList", sc).focus();
       } catch (e) { toast(e.message); }
     };
     $$("[data-a]", sc).forEach(b => b.onclick = () => done(b.dataset.a === "1" ? target() : ""));
@@ -787,7 +786,6 @@ function setupComposer() {
     if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey &&
         !inp.value.slice(0, inp.selectionStart).includes("\n") && recallSent(inp, e.key === "ArrowUp" ? -1 : 1)) { e.preventDefault(); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendNow((isMac ? e.metaKey : e.ctrlKey) && cfg().busy); }
-    if (e.key === "Escape" && !pop && cfg().busy && !$(".scrim") && store("escstop") !== "off") { e.preventDefault(); stopNow(); }
   });
   inp.addEventListener("paste", e => {
     const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); addAttachments(files); return; }
@@ -802,7 +800,12 @@ function setupComposer() {
   const c = $("#composer");
   c.addEventListener("dragover", e => { e.preventDefault(); c.classList.add("drag"); });
   c.addEventListener("dragleave", () => c.classList.remove("drag"));
-  c.addEventListener("drop", e => { e.preventDefault(); c.classList.remove("drag"); addAttachments([...e.dataTransfer.files]); });
+  c.addEventListener("drop", e => { e.preventDefault(); c.classList.remove("drag");
+    const files = [...e.dataTransfer.files], text = files.length ? "" : e.dataTransfer.getData("text/plain");
+    if (!text) return addAttachments(files);
+    const at = inp.selectionEnd, gap = at && !/\s$/.test(inp.value.slice(0, at)) ? " " : "";     // words dragged from another app: into the box, at the cursor
+    inp.setRangeText(gap + text, at, at, "end"); inp.focus({preventScroll: true}); inp.dispatchEvent(new Event("input"));
+  });
   // The whole chat pane takes a dropped file the way the box does (same highlight, same chip). Elsewhere a dropped file
   // is ignored: the browser used to open it in place of the app. A project page has its own drop (projects.js).
   const pane = $("#conv"), hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
@@ -842,9 +845,9 @@ async function setEffort(e) {
   else S.draft.effort = e;
   renderBar();
 }
-const SKIP_ASK = {title: "Turn on Skip permissions?", text: "meshpool will run commands, edit and delete files, install software, use the internet and work outside the folder without asking. It still asks once before deleting a database, rm -rf outside the folder, a force push to a shared branch, losing uncommitted work, formatting a disk or deleting cloud resources. Use it only on a computer or folder you can restore.", ok: "Skip permissions", danger: true};
+const SKIP_ASK = {title: "Turn on Skip permissions?", text: "meshpool will run commands, edit and delete files, install software, use the internet and work outside the folder without asking. It still asks once before deleting a database, rm -rf outside the folder, a force push to a shared branch, losing uncommitted work, formatting a disk or deleting cloud resources, and before a file or something private it read goes to another computer. Use it only on a computer or folder you can restore.", ok: "Skip permissions", danger: true};
 // Bypass permissions: nothing asks, ever. Two confirmations, the second naming what can be lost.
-const BYPASS_ASK = {title: "Turn on Bypass permissions?", text: "This is extremely dangerous. meshpool will never ask you anything: not before running commands, editing or deleting files, installing software, using the internet or working outside the folder, and not even before deleting a database, rm -rf anywhere on this computer, a force push to main, losing uncommitted work, formatting a disk or deleting cloud resources. A wrong step by the model can destroy files, repositories, databases or cloud accounts with no way back. Only your never-allow rules still stop it. Use it only on a computer, folder and accounts you can afford to lose or fully restore.", ok: "I understand, continue", danger: true};
+const BYPASS_ASK = {title: "Turn on Bypass permissions?", text: "This is extremely dangerous. meshpool will never ask for permission: not before running commands, editing or deleting files, installing software, using the internet or working outside the folder, and not even before deleting a database, rm -rf anywhere on this computer, a force push to main, losing uncommitted work, formatting a disk or deleting cloud resources. A wrong step by the model can destroy files, repositories, databases or cloud accounts with no way back. Only your never-allow rules still stop it. Use it only on a computer, folder and accounts you can afford to lose or fully restore.", ok: "I understand, continue", danger: true};
 const BYPASS_ASK2 = {title: "Last check: bypass every permission?", text: "Nothing will stop for your yes until you switch back. New chats will also start in Bypass permissions. You can switch back any time from the access menu next to the send button.", ok: "Bypass permissions", danger: true};
 async function setMode(m) {
   // Skip permissions is picked once and then stays: it becomes the mode new chats start in (MH_AGENT_PERMISSIONS),
@@ -874,7 +877,7 @@ window.mhDropPaths = paths => {
 };
 async function addAttachments(files) {
   for (const f of files) {
-    if (f.size > 150 * 1024 * 1024) { toast(`${f.name} is larger than 150 MB. Put it in the project folder instead.`); continue; }
+    if (f.size > 150 * 1024 * 1024) { toast(T("attach.too_big", {name: ltr(f.name)})); continue; }
     const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.readAsDataURL(f); });
     // Any file goes (the Hermes way, see attach_notes.py): pictures as pictures, everything else saved for the agent
     // with a note saying what it is; a video shows its first frame here.
@@ -887,22 +890,17 @@ async function addAttachments(files) {
 }
 function renderAttach() {
   if (S.attachments.length) clearFileHint();
-  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : a.video && a.url ? `<video src="${esc(a.url)}#t=0.1" muted preload="metadata" aria-hidden="true"></video>` : a.audio ? ICON.audio : a.video ? ICON.film : ICON.file}<span title="${esc(a.name)}${a.size ? ` (${a.size >= 1048576 ? (a.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(a.size / 1024)) + " KB"})` : ""}">${esc(a.name)}</span><button data-i="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
+  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : a.video && a.url ? `<video src="${esc(a.url)}#t=0.1" muted preload="metadata" aria-hidden="true"></video>` : a.audio ? ICON.audio : a.video ? ICON.film : ICON.file}<span title="${esc(a.name)}${a.size ? ` (${a.size >= 1048576 ? (a.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(a.size / 1024)) + " KB"})` : ""}">${esc(a.name)}</span><button data-i="${i}" aria-label="${esc(T("attach.remove", {name: ltr(a.name)}))}">×</button></span>`).join("");
   $$("#attachRow [data-paste] > span").forEach(x => x.onclick = () => {     // put a pasted block back in the box
     const i = +x.parentElement.dataset.paste, a = S.attachments[i], inp = $("#input");
     S.attachments.splice(i, 1); inp.value += (inp.value ? "\n" : "") + a.text; inp.dispatchEvent(new Event("input")); renderAttach();
   });
   $$("#attachRow button").forEach(b => b.onclick = () => { const [a] = S.attachments.splice(+b.dataset.i, 1); if (a?.url) URL.revokeObjectURL(a.url); renderAttach(); });
 }
-// Where each attached file went: one that already lives in the chat's folder is used where it is; any other is a copy,
-// and the note names the copy and the folder it is in.
-function attachNote(list, cur) {
-  if (!list || !list.length) return;
-  const v = cur?.view || {}, where = v.scratch ? "this chat's own folder" : projName(v.workdir || "");
-  const said = list.map(a => a.reused ? `${a.name} is already in ${where} (${a.path}), so it was used there.`
-    : a.attached ? `Attached ${a.name}`          // kept with this chat, not copied into the folder
-    : `A copy of ${a.name} was saved in ${where} as ${a.path}. Your original is unchanged.`);
-  toast(said.join(" "), 7000);
+// The files now kept with this chat. One that was already in the folder needs no word: it is on the message like the others.
+function attachNote(list) {
+  const kept = (list || []).filter(a => a.attached).map(a => ltr(a.name));
+  if (kept.length) toast(T("attach.added", {names: kept.join(T("common.comma"))}), 4000);
 }
 async function stopNow() {
   if (!S.cur || S.stopping) return;
@@ -968,7 +966,7 @@ async function sendNow(interrupt) {
       return;
     }
     const r = await post(`/api/agent/${cur.id}/send`, {text, images, files, since: 1e9, interrupt: !!interrupt});
-    attachNote(r.attached, cur);
+    attachNote(r.attached);
     if (interrupt && !wasStopping) S.stopping = false;
     if (S.cur !== cur) { setTimeout(loadThreads, 500); return; }        // the user moved on: the sent chat keeps running
     if (!interrupt && (r.sent?.after_stop || wasStopping)) toast("Sent. It runs as soon as the current request stops.");
@@ -1013,7 +1011,7 @@ const SLASH = [
     if (!S.cur) return toast("Open a chat first.");
     if (!arg) return toast("Type your question after /btw.");
     toast("Asking on the side…", 2500);
-    try { const r = await post(`/api/agent/${S.cur.id}/btw`, {question: arg}); await ask({title: "By the way", text: r.answer, ok: "Close", cancel: "Copy"}) === false && navigator.clipboard?.writeText(r.answer); }
+    try { const r = await post(`/api/agent/${S.cur.id}/btw`, {question: arg}); let el; await ask({title: "By the way", draw: x => { el = x; mdRender(x, r.answer); }, ok: "Close", cancel: T("chat.copy"), onCancel: () => copyReply(el)}); }
     catch (e) { toast(e.message, 6000); }
   }],
   ["/compact", "Summarize the earlier steps to free up room (/compact what to keep in full)", async arg => {
@@ -1069,9 +1067,10 @@ async function suggestNow() {
   let r; try { r = await post("/api/suggest", {text, harness: cfg().harness, kind: curMode(), new: !S.cur}); } catch (e) { return; }
   if ($("#input").value.trim() !== text) return;                 // typed on meanwhile: the next pause asks again
   S.suggOff = S.suggOff || new Set();
-  const items = (r.suggestions || []).filter(x => !S.suggOff.has(x.type + ":" + x.id));
+  // In Chat the app picks the skill and the agent by itself: "Use $excel-model" above the box meant nothing to a client
+  const items = (r.suggestions || []).filter(x => !S.suggOff.has(x.type + ":" + x.id) && !(chatMode() && (x.type === "skill" || x.type === "agent")));
   box.hidden = !items.length; if (!items.length) return;
-  const ic = {connect: ICON.plug, enable: ICON.plug, skill: ICON.skill, agent: ICON.cpu, command: ICON.bolt};
+  const ic = {connect: ICON.plug, enable: ICON.plug, skill: ICON.skill, agent: ICON.cpu, command: ICON.terminal};
   box.innerHTML = items.map((x, i) => `<button class="schip" data-i="${i}" title="${esc(x.why || "")}">${ic[x.type] || ""}<span>${esc(x.label)}</span></button>`).join("")
     + `<button class="iconbtn sx" id="suggX" title="Hide suggestions" aria-label="Hide suggestions">${ICON.x}</button>`;
   $$(".schip", box).forEach(b => b.onclick = () => useSuggestion(items[+b.dataset.i]));
@@ -1155,7 +1154,7 @@ function mentionPop(inp, v, pos, q) {
     const syms = (s.results || []).slice(0, 5);          // functions and classes: @path:line (name)
     if (!hits.length && !syms.length) { if ($("#pop.inline")) closePop(); return; }
     inlinePop([...hits.map(h => ({label: "@" + h.path, desc: h.dir ? "folder" : "", fn: () => put("@" + h.path)})),
-      ...syms.map(x => ({label: `${x.name}`, desc: `${x.kind} · ${x.path}:${x.line}`, fn: () => put(`@${x.path}:${x.line} (${x.kind} ${x.name})`)}))]);
+      ...syms.map(x => ({label: `${x.name}`, desc: `${x.kind} · ${x.path}:${x.line}`, fn: () => put(`@${x.path}:${x.line} (${x.kind} ${x.name})`)}))], T("composer.files_list"));
   }, 120);
 }
 /* Up and Down in an empty composer walk back through the messages you sent (newest first), as in a terminal. */
@@ -1177,32 +1176,57 @@ function recallSent(inp, dir) {
   return true;
 }
 /* ================================== popovers ================================== */
-function closePop() { $("#pop")?.remove(); document.removeEventListener("mousedown", popAway); }
+function closePop() { const p = $("#pop"); if (p?.classList.contains("inline")) comboList($("#input"), null); shutMenu(p); document.removeEventListener("mousedown", popAway); }
+// Esc closes one thing, the top-most: a menu, search, a window, a sidebar over the chat, then the side panel.
+function escClose() {
+  if ($("#ctx")) return closeCtx(), true;
+  if ($("#pop")) return closePop(), true;
+  if ($("#srch")) return closeSearch(), true;
+  const sc = $(".scrim:not(.dlg-scrim)");
+  if ($("#onb:not([hidden]), .dlg-scrim")) return true;      // these close with keys of their own
+  if (sc) return byeScrim(sc), true;
+  const mp = $(".mem-pop, .routemenu");                      // what a chat remembers, where a memory comes from, the kind of task
+  if (mp) return mp.close ? mp.close(true) : mp._close(), true;
+  if (narrow() && $("#app").classList.contains("sideopen")) return toggleSide(), true;
+  if (S.panel && !$("#panel").hidden && !$("#app").classList.contains("pvopen")) return togglePanel(S.panel), true;
+  return false;
+}
 function popAway(e) { if (!e.target.closest("#pop") && !e.target.closest(".pill") && !e.target.closest(".chip")) closePop(); }
 function openPop(anchor, html, {above = true, width} = {}) {
   closePop();
-  const p = document.createElement("div"); p.className = "pop"; p.id = "pop"; p.innerHTML = html; if (width) p.style.width = Math.min(width, innerWidth - 16) + "px";
+  const p = document.createElement("div"); p.className = "pop"; p.id = "pop"; p._opener = anchor; p.innerHTML = html; if (width) p.style.width = Math.min(width, innerWidth - 16) + "px";
   document.body.appendChild(p);
   // One highlighted row: the pointer moves the same .act the arrow keys move, so a hovered row and a keyboard row are
   // never shaded together.
   p.addEventListener("mousemove", e => {
     const b = e.target.closest(".opt"); if (!b || b.classList.contains("act") || b.disabled) return;
     $$(".opt.act", p).forEach(x => x.classList.toggle("act", false)); b.classList.add("act");
-    if (p.classList.contains("inline")) S.popAct = $$(".opt", p).indexOf(b);
+    if (p.classList.contains("inline")) { S.popAct = $$(".opt", p).indexOf(b); comboList($("#input"), $(".pl", p), $$(".opt", p), S.popAct); }
   });
+  // Over or under the anchor, never on it: the side it is on while it fits there, else the one with more room, and there it
+  // scrolls. The / and @ lists keep off the line being typed when a small window has no room beside the whole box.
   p._place = () => {
-    const r = anchor.getBoundingClientRect();
-    p.style.left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, r.left)) + "px";
-    if (above && r.top > p.offsetHeight + 16) p.style.top = (r.top - p.offsetHeight - 6) + "px"; else p.style.top = Math.max(8, Math.min(innerHeight - p.offsetHeight - 8, r.bottom + 6)) + "px";
+    p.style.maxHeight = "";
+    let r = anchor.getBoundingClientRect(); const h = p.offsetHeight, x = r.left;
+    if (p.classList.contains("inline") && Math.max(r.top, innerHeight - r.bottom) < 174) r = $("#input").getBoundingClientRect();
+    const room = up => (up ? r.top : innerHeight - r.bottom) - 14;
+    if (p._up === undefined || h > room(p._up)) p._up = h <= room(above) ? above : h <= room(!above) ? !above : room(true) >= room(false);
+    const max = Math.max(72, Math.min(h, room(p._up)));
+    p.style.maxHeight = max + "px";
+    p.style.left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, x)) + "px";
+    p.style.top = Math.max(8, p._up ? r.top - max - 6 : r.bottom + 6) + "px";
   };
   p._place();
   setTimeout(() => document.addEventListener("mousedown", popAway), 0);
   return p;
 }
-function inlinePop(items) {
-  const anchor = $("#composer");
-  const p = openPop(anchor, `<div class="pl">${items.map((it, i) => `<button class="opt ${i === 0 ? "act" : ""}" data-i="${i}"><span class="ol"><b>${esc(it.label)}</b><span class="od">${esc(it.desc || "")}</span></span></button>`).join("")}</div>`, {width: 420});
-  p.classList.add("inline"); S.popItems = items; S.popAct = 0;
+function inlinePop(items, name = T("composer.commands_list")) {
+  const rows = items.map((it, i) => `<button class="opt ${i === 0 ? "act" : ""}" data-i="${i}" tabindex="-1"><span class="ol"><b>${esc(it.label)}</b><span class="od">${esc(it.desc || "")}</span></span></button>`).join("");
+  let p = $("#pop.inline");      // while you type the open list only changes its rows
+  if (p) $(".pl", p).innerHTML = rows; else { p = openPop($("#composer"), `<div class="pl">${rows}</div>`, {width: 420}); p.classList.add("inline"); }
+  $(".pl", p).scrollTop = 0; p._place();
+  S.popItems = items; S.popAct = 0;
+  comboList($("#input"), $(".pl", p), $$(".opt", p), 0, name);
   $$(".opt", p).forEach(b => b.onmousedown = e => { e.preventDefault(); closePop(); items[+b.dataset.i].fn(); });
 }
 function popKey(k) {
@@ -1210,6 +1234,7 @@ function popKey(k) {
   if (k === "ArrowDown") S.popAct = (S.popAct + 1) % opts.length; else if (k === "ArrowUp") S.popAct = (S.popAct - 1 + opts.length) % opts.length;
   else { const it = S.popItems[S.popAct]; closePop(); it.fn(); return; }
   opts.forEach((o, i) => o.classList.toggle("act", i === S.popAct)); opts[S.popAct].scrollIntoView({block: "nearest"});
+  comboList($("#input"), $(".pl", p), opts, S.popAct);
 }
 // The Claude Code agent may run on the user's own Claude plan (docs/PROVIDERS.md). Said wherever that sign-in is offered.
 const CLAUDE_TERMS = "Only the Claude Code agent uses this sign-in, on this computer, for you alone. meshpool never reads it. Your own agreement with Anthropic applies to this usage; meshpool does not check it, and Anthropic has not confirmed that a Claude plan may be used this way and can limit an account. An Anthropic API key is the recommended way.";
@@ -1433,8 +1458,8 @@ function leaveChat(cur) {
 }
 /* From a page, a project or the start screen to a chat that takes a moment to draw (0.0.52): what is being left stays as it
    was, whole, and the chat replaces it in one step. Its header and message box used to come first, around the old page.
-   A chat that takes longer (a slow computer) shows its frame, empty, rather than hold the page being left. */
-const ARRIVE_MS = 4000; let arriveT = 0;
+   A chat that takes longer (a slow computer) shows its frame and its shape in grey rather than hold the page being left. */
+let arriveMs = 4000, arriveT = 0;
 function arrive(cur, from) {
   cur.arriving = true;
   if (from === "chat") {                         // the other chat, dimmed, for a moment; then this one's own empty page
@@ -1444,7 +1469,7 @@ function arrive(cur, from) {
   }
   if (from === "home") { $("#col")?.replaceChildren(); clearTimeout(arriveT); arriveT = setTimeout(() => waitCol(cur), 250); return; }
   $("#app").classList.add("arriving"); clearTimeout(arriveT);
-  arriveT = setTimeout(() => { if (S.cur === cur && cur.stage) emptyCol(); arrived(); }, ARRIVE_MS);
+  arriveT = setTimeout(() => { waitCol(cur); arrived(); }, arriveMs);
 }
 // A chat that is not there yet: its shape in grey, so a wait of a second never looks like an empty chat.
 function waitCol(cur) {
@@ -1491,6 +1516,15 @@ function findInChat(q) {
   if (!el) { S.pinned = true; scrollConv(true); return false; }
   const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let hit = null;
   for (const w of [phrase, ...words]) { tw.currentNode = el; for (let t; (t = tw.nextNode());) { const i = t.data.toLowerCase().indexOf(w); if (i >= 0) { hit = [t, i, w.length]; break; } } if (hit) break; }
+  if (words.length > 3 && !(hit && hit[2] === phrase.length)) {      // a passage with bold words or links in it: its paragraph is marked, not its first "the"
+    const box = $$("p, li, td, tr, h1, h2, h3, h4, blockquote", el).filter(n => text(n).includes(phrase)).pop();
+    if (box) {
+      const go = () => { const b = box.getBoundingClientRect(), cb = conv.getBoundingClientRect(); conv.scrollTop += b.top - cb.top - cb.height / 3; };
+      S.pinned = false; box.classList.add("findline"); go(); setTimeout(go, 250);
+      setTimeout(() => box.classList.remove("findline"), 3500);
+      return true;
+    }
+  }
   S.pinned = false;
   let mk = null;
   if (hit) { const r = document.createRange(); r.setStart(hit[0], hit[1]); r.setEnd(hit[0], hit[1] + hit[2]); mk = document.createElement("mark"); mk.className = "findhit"; r.surroundContents(mk); }
@@ -1628,13 +1662,13 @@ function openThread(id, fresh, find) {
   const from = S.view !== "chat" ? "page" : S.cur ? "chat" : "home";
   const seen = S.threads.find(t => t.id === id);
   if (seen?.unread) { seen.unread = false; post(`/api/threads/${id}`, {action: "seen"}).catch(() => {}); }
-  store("last_chat", id);
+  if (!QUICK) store("last_chat", id);
   S.view = "chat"; S.pjId = ""; S.draft.pid = "";
   $("#app").classList.remove("sideopen");
   leaveChat(S.cur);
   const back = !S.panel && S.panelWas; if (back) S.panel = back; S.panelWas = null;      // shut by a page or a project (panelAway)
   const known = S.threads.find(t => t.id === id);
-  if (known) { const m = isCodeThread(known) ? "code" : "chat"; if (S.mode !== m) { S.mode = m; store("appmode", m); syncMode(); } }
+  if (known) { const m = isCodeThread(known) ? "code" : "chat"; if (S.mode !== m) { S.mode = m; if (!QUICK) store("appmode", m); syncMode(); } }
   const hit = !fresh && CACHE.get(id);
   S.cur = {id, total: 0, view: fresh ? {id, state: "starting", harness: {id: S.draft.harness}, model: S.draft.model || S.models?.default, mode: S.draft.mode || defaultMode(), events: []} : null, epoch: -1, groups: null, live: null, tools: {}, pollT: null, turn: 0, log: [], q: [], find: find || ""};
   if (!fresh && known) S.cur.view = {id, title: known.title, state: known.state, kind: known.kind, workdir: known.workdir, scratch: known.scratch, project_id: known.project_id || "", pinned: known.pinned, harness: harness(known.harness), events: [], prefill: true};
@@ -1880,39 +1914,16 @@ function logEv(cur, ev) {
       if (e.type === "assistant" && !e.folded && (e.text || "").trim()) { e.text = e.text.replace(/\s+$/, "") + "\n\n" + ev.text; ev.merged = true; break; }
     }
   }
+  if (ev.type === "assistant" && ev.whole) { const e = lastAnswer(cur); if (e) e.folded = true; }      // the same answer with its rest
   if (!ev.merged) cur.log.push(ev);
-}
-// The live reply's last line while it is still arriving: syntax that has only half arrived (a table row without its
-// closing pipe, a "**" or "*" whose partner has not come yet, a heading mark with no words) showed as raw symbols for a
-// moment and then jumped into place. Half a row waits for its end; an open bold, italic or code span is closed for now,
-// so the words show styled as they arrive. Only the text on screen changes; the reply itself is untouched.
-function mdLive(text) {
-  const s = String(text || "");
-  if ((s.split("```").length - 1) % 2) return s;              // inside a code fence: the code block draws it as it comes
-  const lines = s.split("\n");
-  let last = lines[lines.length - 1];
-  if (/^\s*\|/.test(last) && !/\|\s*$/.test(last) || /^\s*\|?\s*:?-[-:|\s]*$/.test(last) && last.includes("-") && !/\|\s*$/.test(last)
-      || /^\s*#{1,6}\s*$/.test(last) || /^\s*([-*+]|\d+[.)])\s*$/.test(last) || /^\s*>\s*$/.test(last) || /^\s*`{1,2}$/.test(last)) {
-    lines.pop();
-    return lines.join("\n");
-  }
-  last = last.replace(/(^|\s)(\*\*|\*|`)$/, "$1");            // an opener with nothing after it yet
-  const code = (last.match(/`/g) || []).length % 2;
-  if (code) last += "`";
-  const plain = last.replace(/`[^`]*`/g, "");
-  if ((plain.match(/\*\*/g) || []).length % 2) last += "**";
-  const single = plain.replace(/\*\*/g, "").replace(/^\s*\*\s/, "");
-  if (/(^|[\s(])\*(?=[^\s*])/.test(single) && (single.match(/\*/g) || []).length % 2) last += "*";
-  lines[lines.length - 1] = last;
-  return lines.join("\n");
 }
 function flushLive(cur) {
   if (!(cur.live && cur.liveDirty)) return;
   cur.liveDirty = false;                          // cleared first: a reply that cannot be drawn must not be retried every frame
   // After a failed call the next attempt writes from the start: what was already shown stays until the new text is as
   // long, so a retry never erases a reply and types it again (motion audit, 6 Dec 2026)
-  if (cur.held != null) { if (cur.liveText.length < cur.held.length) return; cur.held = null; cur.live.classList.remove("held"); clearRetry(); }
-  try { mdRender(cur.live, mdLive(hideCtx(cur.liveText))); }
+  if (cur.held != null) { if (cur.liveText.length < cur.held.length) return; cur.held = null; cur.live.classList.remove("held"); clearRetry(); unmarkStopped(cur); }
+  try { mdRender(cur.live, mdLive(hideCtx(cur.liveText)), true); }
   catch (e) { console.warn("meshpool: could not draw the reply", e); try { cur.live.textContent = cur.liveText; } catch (_) {} }
 }
 function flushThought(cur) { const td = cur.thoughtScroll; if (td) { cur.thoughtScroll = null; if (td.isConnected) td.scrollTop = td.scrollHeight; } }
@@ -1936,12 +1947,12 @@ function frame() {
 const EASE = new Set();
 // With reduced motion asked for, the reply simply grows: no eased height, and no frames spent easing it (UX audit 0.0.18).
 const lessMotion = () => document.documentElement.dataset.motion === "reduce" || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-function easeStart(node) { wakeFrame(); if (!node || EASE.has(node) || lessMotion()) return; node.classList.add("rv"); if (!node.style.height) node.style.height = Math.round(node.firstElementChild?.offsetHeight || 0) + "px"; EASE.add(node); }
+function easeStart(node) { wakeFrame(); if (!node || EASE.has(node) || lessMotion()) return; node.classList.add("rv"); if (!node.style.height) node.style.height = Math.round($(":scope > .mdh", node)?.offsetHeight || 0) + "px"; EASE.add(node); }
 function easeEnd(node) { if (node) node.dataset.done = "1"; }
 function easeAll() {
   for (const n of EASE) {
     if (!n.isConnected) { EASE.delete(n); n.style.height = ""; n.classList.remove("rv"); continue; }
-    const inner = n.firstElementChild, target = inner ? inner.offsetHeight : 0, h = parseFloat(n.style.height) || 0, done = n.dataset.done === "1";
+    const inner = $(":scope > .mdh", n), target = inner ? inner.offsetHeight : 0, h = parseFloat(n.style.height) || 0, done = n.dataset.done === "1";
     if (target > h + 0.5) n.style.height = Math.min(target, h + Math.max(1, (target - h) * (target - h > 70 ? 0.25 : 0.11))).toFixed(1) + "px";
     else if (done) { n.style.height = ""; n.classList.remove("rv"); EASE.delete(n); }
   }
@@ -1958,22 +1969,29 @@ function setWorking(text, secs) {
   const mu = [...col.querySelectorAll(":scope > .msg-user")].pop();        // the top of this turn's reply
   if (mu) { if (wk.previousElementSibling !== mu || wk.parentNode !== col) mu.after(wk); }
   else if (wk.parentNode !== col) col.prepend(wk);
+  text = WK(text);
   const wt = $(".wt", wk), el = $(".el", wk);
   if (wt.textContent !== text) wt.textContent = text;
   const e = secs == null ? "" : fmtDur(secs); if (el.textContent !== e) el.textContent = e;
 }
 // What the engine is doing, in a client's words. Each entry is a step the engine reports (a tool by name, a deck
 // stage line); a step not listed keeps its own label; nothing known is "Thinking".
+// WK: a step or status in the chosen language. The words come from Python and from the lists below in English; the
+// strings under "work." are their patterns.
+const WK = s => TW("work.", s) ?? s;
+// chkSay: the line on a file's checks (checks.py puts it together from whole phrases), phrase by phrase in the chosen language.
+const CHK_KEYS = Object.keys(window.MP_STRINGS?.en || {}).filter(k => k.startsWith("chk.")).sort((a, b) => MP_STRINGS.en[b].length - MP_STRINGS.en[a].length);
+const chkSay = s => MP_LANG === "en" || !s ? s : CHK_KEYS.reduce((x, k) => x.split(MP_STRINGS.en[k]).join(T(k)), String(s)).replace(/, and (?=[\u0600-\u06ff])/g, "، و").replace(/, (?=[\u0600-\u06ff])/g, "، ").replace(/; /g, "؛ ").replace(/(\d) and (\d)/g, "$1 و$2");
 const STATUS_TOOL = [
   [/^(read_document|read_file|read_financials|excel_map|read_pdf|read_spreadsheet|docread|view_output|read_range)$/, "Reading your file"],
   [/^(web_search|search_web)$|web_search$/, "Searching the web"], [/(^|_)(web_fetch|fetch_url|browser_open)$/, "Reading a page"],
-  [/^(web_research)$|web_research$/, "Researching"],
+  [/^(web_research)$|web_research$/, "Researching"], [/^make_image$/, T("pic.making")],
   [/^(fetch_financials|research_pack|market_data|peers|get_quote)$/, "Pulling company data"],
   [/^(recalc_and_read|excel_audit|check_workbook|excel_whatif|excel_diff)$/, "Checking the numbers"],
   [/^(check_deck|deck_check)$/, "Checking the slides"], [/^(check_document)$/, "Checking the document"],
   [/^(make_deck)$/, "Drafting slides"], [/^(add_slides|revise_slides)$/, "Updating the slides"], [/^find_icon$/, "Choosing icons"],
   [/^(make_pdf)$/, "Making the PDF"], [/^(make_document|word_edit)$/, "Writing the document"],
-  [/^(use_skill|skill_view)$/, "Getting ready"], [/^(todo_write)$/, "Planning the work"], [/^(delegate_task)$/, "Handing off to sub-agents"]];
+  [/^mcp_find_tools$/, T("step.tool_find")], [/^(use_skill|skill_view)$/, "Getting ready"], [/^(todo_write)$/, "Planning the work"], [/^(delegate_task)$/, "Handing off to sub-agents"]];
 const STATUS_DECK = [[/research/i, "Researching"], [/what the facts mean/i, "Working out the story"], [/storyline|planning/i, "Planning the story"],
   [/writing (\d+) slides?/i, m => `Drafting ${m[1]} slide${m[1] === "1" ? "" : "s"}`], [/writing the deck/i, "Drafting slides"],
   [/drawing|laying|overlap|labels and lines/i, "Laying out the slides"], [/fitting the text/i, "Fitting the text"],
@@ -1984,6 +2002,7 @@ const STATUS_DECK = [[/research/i, "Researching"], [/what the facts mean/i, "Wor
 // slides) are never shown. STATUS_DECK stays for old callers but the working line no longer reads it.
 function jobWords(cur) {
   const raw = String(cur.jobStageRaw || cur.jobStage || ""), t = String(cur.activityTool || "");
+  if (t === "make_image") return /^Making picture \d/.test(raw) && TW("pic.", raw) || T("pic.making");           // "Making picture 2 of 4"
   if (/(^|_)(add_slides|revise_slides)$/.test(t)) return "Updating your deck";
   if (/^deck\b|slide|storyline/i.test(raw) || /(^|_)make_deck$/.test(t)) return "Making your deck";
   if (/^(report|document)\b/i.test(raw) || /(^|_)(make_document|make_pdf)$/.test(t)) return "Writing the document";
@@ -2086,10 +2105,11 @@ function waitNote(secs, stuck, again, text) {
     $("[data-retry]", n).onclick = () => retryLast();
     col.appendChild(n); scrollConv();
   }
-  // The last step in plain words, so a long wait says where the work stands ("Last step: converted. Waiting for the
-  // model's next move."), not only that it waits (Sara, round 3).
-  const ls = String(S.cur?.lastStep || "").trim().replace(/\.$/, ""), lw = ls ? `Last step: ${ls.charAt(0).toLowerCase() + ls.slice(1)}. ` : "";
-  setTxt($(".wn", n), text ? text : stuck ? `${lw}This is taking longer than it should. Try again?` : lw ? `${lw}Waiting for the model's next move (${t}). You can stop it any time.` : `Still waiting for the model (${t}). Some answers take a while; you can stop it any time.`);
+  // The last step in plain words, so a long wait says where the work stands ("Last step: converted. Still
+  // working."), not only that it waits (Sara, round 3).
+  // Never a script's name or a list of files: "Last step: made build_budget.py, Kit budget.xlsx" told a client nothing.
+  const said = String(S.cur?.lastStep || "").trim().replace(/\.$/, ""), ls = /\.[a-z][a-z0-9]{1,5}\b/i.test(said) ? "" : said, lw = ls ? T("wait.last", {step: MP_LANG === "en" ? ls.charAt(0).toLowerCase() + ls.slice(1) : ls}) + " " : "";
+  setTxt($(".wn", n), text ? text : stuck ? lw + T("wait.stuck") : lw ? lw + T("wait.next", {time: t}) : T("wait.still", {time: t}));
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
 }
 // ---- scrolling: follow the end while the reader is at the end; never pull them back once they scroll up
@@ -2109,12 +2129,12 @@ function answerWaiting() {
 }
 function setupScroll() {
   const conv = $("#conv"), col = $("#col");
-  const jd = Object.assign(document.createElement("button"), {className: "jumpdown", hidden: true, textContent: "Jump to latest", type: "button"});
+  const jd = Object.assign(document.createElement("button"), {className: "jumpdown", hidden: true, textContent: T("chat.jump_latest"), type: "button"});
   // Just above the composer (its wrapper is the anchor), so it never sits on the model name or the composer's buttons.
   const jwrap = $(".composer-wrap") || conv.parentElement; jwrap.appendChild(jd);
   // N6: the band behind the pill shows with it, wherever it is shown or hidden from
   if (window.MutationObserver) new MutationObserver(() => jwrap.classList.toggle("jd-on", !jd.hidden)).observe(jd, {attributes: true, attributeFilter: ["hidden"]});
-  jd.onclick = () => { S.pinned = true; S.userScrollAt = 0; conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; jd.hidden = true; jd.textContent = "Jump to latest"; $("#input")?.focus({preventScroll: true}); };
+  jd.onclick = () => { S.pinned = true; S.userScrollAt = 0; conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; jd.hidden = true; jd.textContent = T("chat.jump_latest"); $("#input")?.focus({preventScroll: true}); };
   // The reader moving up lets go of the end at once, by any amount: a trackpad swipe comes in small steps, and with the
   // old rule (pinned while less than 80 px from the end) each streamed line snapped it back before it got that far.
   // A scroll the reader made is told from one the page made (new text growing under a reader who follows the end):
@@ -2142,11 +2162,11 @@ function setupScroll() {
     // line being read), when that leaves it far from the end, as before
     const drawn = S.view === "chat" && !!S.cur && (S.drew || convLen(conv) !== S.convLen);
     if (up && gap > 2 && (reader || gap >= 80 && !drawn)) away();
-    if (gap < 8) S.pinned = true;                       // at the very end: follow it
+    if (gap < 8 && !$(".msg-user.editing")) S.pinned = true;      // at the very end: follow it, unless a message is being changed
     else if (S.pinned && (!up || drawn)) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end
     S.convTop = conv.scrollTop; S.convLen = convLen(conv);
     const g = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
-    if (S.pinned || g < 160) jd.textContent = "Jump to latest";
+    if (S.pinned || g < 160) jd.textContent = T("chat.jump_latest");
     jd.hidden = g < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
   // The column growing, and the pane shrinking (a card or chips taking room above the composer), both keep a pinned
   // reader at the end.
@@ -2199,124 +2219,6 @@ function steadyHistory(conv, col) {
   new MutationObserver(rs => { for (const r of rs) r.addedNodes.forEach(watch); }).observe(col, {childList: true});
 }
 
-/* ---------- markdown ---------- */
-// One renderer for the live reply and for history. The text is cut into blocks at blank lines (a code fence is one block);
-// each block becomes its own elements. When the text grows only the last, still-open block is re-rendered, so finished
-// blocks are never touched and the finished reply is exactly what was on screen while it streamed.
-function mdBlocks(text) {
-  const out = []; let cur = [], fence = false;
-  for (const ln of String(text || "").split("\n")) {
-    if ((ln.split("```").length - 1) % 2) fence = !fence;
-    if (!fence && !ln.trim()) { if (cur.length) { out.push(cur.join("\n")); cur = []; } continue; }
-    cur.push(ln);
-  }
-  if (cur.length) out.push(cur.join("\n"));
-  return out;
-}
-function mdRoot(node) { let r = node.firstElementChild; if (!r || !r.classList.contains("mdh")) { r = document.createElement("div"); r.className = "mdh"; node.textContent = ""; node.appendChild(r); node._blocks = []; } return r; }
-// The code of a fence that is still open (the reply is streaming it), when its language line is complete.
-function openFence(src) { const parts = src.split("```"); if (parts.length % 2) return null; const p = parts[parts.length - 1]; return /^[\w+.#-]*\n/.test(p) ? p : null; }
-const CODE_RECOLOUR_MS = 300;
-function mdRender(node, text) {
-  const root = mdRoot(node), prev = node._blocks || (node._blocks = []), srcs = mdBlocks(text);
-  for (let i = 0; i < srcs.length; i++) {
-    if (prev[i] && prev[i].src === srcs[i]) continue;
-    // A code block that streams grows by a few characters a frame: colouring all of it again every frame cost a
-    // tokenizer pass and a rebuild of every span (CPU audit). The new text is added as plain text and the block is
-    // coloured again at most every CODE_RECOLOUR_MS, and in full once its fence closes or the reply ends.
-    const pv = prev[i], add = pv && srcs[i].startsWith(pv.src) ? srcs[i].slice(pv.src.length) : null;
-    if (add && i === srcs.length - 1 && !add.includes("`") && Date.now() - (pv.hl || 0) < CODE_RECOLOUR_MS && openFence(pv.src) != null) {
-      const last = pv.nodes[pv.nodes.length - 1], code = last?.classList?.contains("codewrap") ? last.querySelector("pre > code") : null;
-      if (code) { code.appendChild(document.createTextNode(add)); pv.src = srcs[i]; continue; }
-    }
-    const t = document.createElement("template"); t.innerHTML = linkFiles(md(srcs[i]));
-    // The block keeps its elements while it grows: a paragraph, list or table already on screen is patched where it
-    // differs (shell.js morphNode), not thrown away and drawn again each frame, so a selection in it survives and the
-    // line being written does not flash (UX audit 0.0.18: 840 elements replaced while one long reply streamed).
-    const fresh = [...t.content.childNodes], old = prev[i]?.nodes || [], nodes = [];
-    let first = old.length ? old[0] : (prev[i + 1]?.nodes[0] || null); if (first && first.parentNode !== root) first = null;
-    let k = 0;
-    for (; k < fresh.length; k++) {
-      const o = old[k], n = fresh[k], live = o && o.parentNode === root;
-      if (live && o.nodeName === n.nodeName && (o.nodeType !== 1 || o.className === n.className)) { morphNode(o, n); nodes.push(o); continue; }
-      const at = nodes.length ? nodes[nodes.length - 1].nextSibling : (live ? o : first);
-      root.insertBefore(n, at); nodes.push(n); if (live) o.remove();
-    }
-    for (; k < old.length; k++) old[k].remove();
-    prev[i] = {src: srcs[i], nodes, hl: Date.now()};
-  }
-  while (prev.length > srcs.length) { for (const n of prev.pop().nodes) n.remove(); }
-  dedupeReplyImages(root);
-  return node;
-}
-function inline(s) {
-  return linkBare(s.replace(/`([^`\n]+)`/g, (m, c) => `<code${c.length <= 32 && !/\s/.test(c) ? ' class="nw"' : ""}>${c}</code>`).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
-    .split(/(<code\b[^>]*>[\s\S]*?<\/code>)/).map((seg, i) => i % 2 ? seg : seg.replace(MD_IMG_RX, (m, alt, a, b) => mdImg(alt, a || b) || m)).join("")   // not inside inline code
-    .replace(/\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>'));
-}
-// A Markdown image of a file in the chat's folder (a chart the agent saved) shows as the image, through the same
-// token-checked /raw route as the file cards under a reply. Remote images and paths outside the folder stay as text.
-// The text is HTML here: ![alt](<a name with spaces.png>), ![alt](a name with spaces.png) and ![alt](chart.png "title")
-// are pictures too, and an address written as file:///... or with %20 for a space is read as the file's path.
-const MD_IMG_RX = /!\[([^\]\n]*)\]\((?:&lt;([^\n]+?)&gt;|([^()\n]+?))(?:\s+&quot;[^\n]*?&quot;)?\)/g;
-function mdImg(alt, src) {
-  const root = typeof curRoot === "function" ? curRoot() : "";
-  let p = unesc(String(src).trim()).replace(/^file:\/\/(localhost)?(?=\/)/i, "");
-  if (/%[0-9a-f]{2}/i.test(p)) { try { p = decodeURIComponent(p); } catch (e) { /* not an encoded address: kept as written */ } }
-  p = p.replace(/\\/g, "/").replace(/^\/([A-Za-z]:\/)/, "$1").replace(/^\.\//, "");
-  if (!root || !IMG_EXT_RX.test(p)) return "";
-  const r = root.replace(/\\/g, "/").replace(/\/$/, "");
-  if (p.startsWith(r + "/") || (/^[A-Za-z]:\//.test(r) && p.toLowerCase().startsWith(r.toLowerCase() + "/"))) p = p.slice(r.length + 1);
-  if (/^[a-z][\w+.-]*:/i.test(p) || p.startsWith("/") || p.split("/").some(x => x === ".." || x.startsWith("."))) return "";
-  const url = rawImgSrc(root, p);
-  if (REPLY_IMG_BAD.has(url)) return `<span class="mdimgx">${alt || esc(p)}</span>`;     // not there: its name, not a broken icon
-  return `<img class="mdimg" alt="${alt}" data-p="${esc(p)}" loading="lazy" src="${esc(url)}">`;
-}
-// One picture once in a reply: ![chart](chart.png) and the bare path of the same file each drew it (the chart twice).
-// The Markdown picture stays; a repeat keeps only its file button.
-function dedupeReplyImages(root) {
-  const seen = new Set([...root.querySelectorAll("img.mdimg")].map(i => i.dataset.p));
-  for (const b of root.querySelectorAll(".rimgb")) { const k = b.dataset.open; b.hidden = seen.has(k); seen.add(k); }
-}
-// Plain http(s) addresses in a reply become links (only those two schemes), outside code and existing links.
-function linkBare(html) {
-  return html.split(/(<a\b[^>]*>[\s\S]*?<\/a>|<code\b[^>]*>[\s\S]*?<\/code>|<[^>]+>)/).map((part, i) => i % 2 ? part : part.replace(/\bhttps?:\/\/[^\s<]+/g, u => {
-    const m = /^(.*?)((?:[.,;:!?)\]]|&gt;|&quot;|&#39;)*)$/.exec(u), url = m[1];
-    if (url.length < 11) return u;
-    return `<a href="${url}" target="_blank" rel="noopener">${url}</a>${m[2]}`;
-  })).join("");
-}
-// Base64 of a string's UTF-8 bytes (decoded by unb64 in chat.js). A lone surrogate (half of an emoji cut by the model,
-// or typed in maths) is not valid UTF-16: encodeURIComponent threw URIError on it and the live reply stopped drawing.
-// It becomes U+FFFD instead.
-function b64utf8(t) {
-  let s = String(t || "").trim();
-  s = typeof s.toWellFormed === "function" ? s.toWellFormed() : s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
-  const u = new TextEncoder().encode(s); let bin = "";
-  for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-/* Code blocks in replies: coloured with the editor's tokenizer (editor.js), with a Copy button. */
-const CODE_EXT = {python: "py", py: "py", javascript: "js", js: "js", jsx: "js", typescript: "ts", ts: "ts", tsx: "ts", json: "json",
-  bash: "sh", sh: "sh", shell: "sh", zsh: "sh", console: "sh", powershell: "ps1", ps1: "ps1", sql: "sql", html: "html", xml: "xml",
-  svg: "svg", css: "css", scss: "css", yaml: "yaml", yml: "yaml", toml: "toml", ini: "ini", go: "go", golang: "go", rust: "rs", rs: "rs",
-  ruby: "rb", rb: "rb", php: "php", java: "java", kotlin: "kt", kt: "kt", swift: "swift", c: "c", h: "c", cpp: "cpp", "c++": "cpp",
-  cs: "cs", csharp: "cs", "c#": "cs", markdown: "md", md: "md", vue: "vue", dockerfile: "dockerfile", makefile: "makefile"};
-const CODE_LABEL = {py: "python", js: "javascript", ts: "typescript", sh: "shell", rs: "rust", rb: "ruby", md: "markdown"};
-function codeHTML(text, lang) {
-  const ext = CODE_EXT[lang];
-  if (!ext || typeof edTokens !== "function" || typeof edLangOf !== "function" || text.length > 60000) return esc(text);
-  try {
-    const L = edLangOf(ext === "dockerfile" || ext === "makefile" ? ext : "x." + ext);
-    return edTokens(text, L).map(([c, s]) => c ? `<span class="tk-${c}">${esc(s)}</span>` : esc(s)).join("");
-  } catch (e) { return esc(text); }
-}
-document.addEventListener("click", e => {
-  const b = e.target.closest?.("[data-copycode]"); if (!b) return;
-  const code = b.closest(".codewrap")?.querySelector("pre code")?.textContent || "";
-  navigator.clipboard.writeText(code).then(() => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); }, () => toast("Could not copy."));
-});
 document.addEventListener("click", async e => {              // Take back: a message sent while the agent worked
   const b = e.target.closest?.("[data-takeback]"); if (!b || !S.cur) return;
   b.disabled = true;
@@ -2328,36 +2230,6 @@ document.addEventListener("click", async e => {              // Take back: a mes
     clearTimeout(S.cur.pollT); poll();
   } catch (err) { toast(err.message); b.disabled = false; }
 });
-function md(src) {
-  const parts = String(src || "").split(/```/);
-  return parts.map((p, i) => {
-    if (i % 2) {
-      const lang = (/^([\w+.#-]*)\n/.exec(p) || [, ""])[1].toLowerCase(), body = p.replace(/^[\w+.#-]*\n/, ""), pre = `<pre><code>${codeHTML(body, lang)}</code></pre>`;
-      if (lang === "mermaid" && i < parts.length - 1) { const src = p.replace(/^[\w+.#-]*\n/, ""); return `<div class="mermaid-box" data-mermaid="${esc(src)}"><pre><code>${esc(src)}</code></pre></div>`; }
-      const closed = i < parts.length - 1;          // a closed fence only: not while it streams
-      const prev = (lang === "html" || lang === "svg") && closed ? `<button class="pvbtn" type="button" data-pvcode="${lang}" title="Preview this ${lang.toUpperCase()}">Preview</button>` : "";
-      return `<div class="codewrap"><div class="codehd"><span>${esc(CODE_LABEL[lang] || lang || "text")}</span><span class="codeacts">${prev}<button class="pvbtn" type="button" data-copycode="1" title="Copy this code" aria-label="Copy this code">Copy</button></span></div>${pre}</div>`;
-    }
-    const b64 = b64utf8;
-    p = p.replace(/(^|\n)([ \t]*)\$\$([\s\S]+?)\$\$/g, (_, pre, sp, t) => `${pre}${sp}\u0001M${b64(t)}\u0002`).replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => `\u0001M${b64(t)}\u0002`)
-      .replace(/\\\(([^\n]+?)\\\)/g, (_, t) => `\u0001m${b64(t)}\u0002`);
-    const lines = esc(p).split("\n"); let out = "", list = null, para = [], table = [];
-    const flushP = () => { if (para.length) { out += `<p>${inline(para.join("<br>"))}</p>`; para = []; } };
-    const flushL = () => { if (list) { out += `<${list.t}${list.t === "ol" && list.start > 1 ? ` start="${list.start}"` : ""}>${list.items.map(x => `<li>${inline(x)}</li>`).join("")}</${list.t}>`; list = null; } };
-    const flushT = () => { if (table.length) { const rows = table.filter(r => !/^\s*\|?\s*:?-{2,}/.test(r)).map(r => r.replace(/^\s*\||\|\s*$/g, "").split("|").map(c => c.trim())); out += `<div class="tblw"><table>${rows.map((r, ri) => `<tr>${r.map(c => ri ? `<td>${inline(c)}</td>` : `<th>${inline(c)}</th>`).join("")}</tr>`).join("")}</table></div>`; table = []; } };
-    for (const ln of lines) {
-      let m;
-      if (/^\s*\|.*\|\s*$/.test(ln)) { flushP(); flushL(); table.push(ln); continue; } else flushT();
-      if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { flushP(); flushL(); out += `<h3>${inline(m[2])}</h3>`; }
-      else if ((m = /^\s*[-*]\s+(.*)$/.exec(ln))) { flushP(); if (!list || list.t !== "ul") { flushL(); list = {t: "ul", items: []}; } list.items.push(m[1]); }
-      else if ((m = /^\s*(\d+)[.)]\s+(.*)$/.exec(ln))) { flushP(); if (!list || list.t !== "ol") { flushL(); list = {t: "ol", items: [], start: +m[1]}; } list.items.push(m[2]); }
-      else if ((m = /^&gt;\s?(.*)$/.exec(ln))) { flushP(); flushL(); out += `<blockquote>${inline(m[1])}</blockquote>`; }
-      else if (!ln.trim()) { flushP(); flushL(); }
-      else { flushL(); para.push(ln); }
-    }
-    flushP(); flushL(); flushT(); return out;
-  }).join("").replace(/\u0001([Mm])([A-Za-z0-9+\/=]+)\u0002/g, (_, k, b) => `<span class="mathsrc" data-display="${k === "M" ? 1 : 0}" data-tex="${b}"></span>`);
-}
 function diffLines(d) { return String(d || "").split("\n").map(l => { const c = l.startsWith("+++") || l.startsWith("---") ? "d-hunk" : l.startsWith("+") ? "d-add" : l.startsWith("-") ? "d-del" : l.startsWith("@@") ? "d-hunk" : ""; return c ? `<span class="${c}">${esc(l)}</span>` : esc(l); }).join("\n"); }
 
 /* ---------- events ---------- */
@@ -2377,10 +2249,12 @@ const TOOL_LABEL = {bash: "Ran", read_file: "Read", write_file: "Wrote", edit: "
 Object.assign(TOOL_RUN, {exec_command: "Running a command", shell: "Running a command", terminal: "Running a command", apply_patch: "Editing files", write: "Writing", read: "Reading", write_stdin: "Answering a command", view_image: "Looking at an image"});
 Object.assign(TOOL_LABEL, {exec_command: "Ran a command", shell: "Ran a command", terminal: "Ran a command", apply_patch: "Edited files", write: "Wrote", read: "Read", write_stdin: "Answered a command", view_image: "Looked at an image"});
 Object.assign(TOOL_BASE, {exec_command: "Run a command", shell: "Run a command", terminal: "Run a command", apply_patch: "Edit files"});
+for (const [t, k] of [[TOOL_RUN, "step.tool_find"], [TOOL_LABEL, "step.tool_found"], [TOOL_BASE, "step.tool_find"]]) t.mcp_find_tools = T(k);   // agent/toolset.py
+if (MP_LANG !== "en") for (const m of [TOOL_RUN, TOOL_BASE, TOOL_DONE, TOOL_LABEL]) for (const k in m) m[k] = WK(m[k]);
 // A tool no table above knows is not named by its internal name ("Using ui smoke"): a connector's tool is "a connector",
 // and the name stays in the step's tooltip.
 function plainTool(nm, mcp, st) {
-  if (mcp) return st === "done" ? "Used a connector" : st === "base" ? "Connector step" : "Using a connector";
+  if (mcp) return WK(st === "done" ? "Used a connector" : st === "base" ? "Connector step" : "Using a connector");
   return String(nm || "").replace(/_/g, " ");
 }
 // What a command step shows in its header: its first line, short. The whole script goes in the body under it.
@@ -2419,7 +2293,7 @@ function markRetried(d) {
   for (const o of $$(".tool", g)) {
     if (o === d) break;
     const st = $(".st.bad", o);
-    if (st && key(o) === k) { st.className = "st"; st.textContent = "retried"; o.classList.add("retried"); }
+    if (st && key(o) === k) { st.className = "st"; st.textContent = T("work.retried"); o.classList.add("retried"); }
   }
 }
 // A failed step is a problem only when the turn ended with it, or when the reply says so. A find that found nothing, or a
@@ -2500,42 +2374,78 @@ function retryLine(el, text, ev) {
 function markStopped(cur) {
   const el = cur.live && inCol(cur.live) ? cur.live : cur.lastAi && inCol(cur.lastAi) ? cur.lastAi : null;
   if (!el || !(cur.liveText || cur.held || el.textContent.trim()) || el.querySelector(":scope > .stopmark")) return;
-  const m = document.createElement("div"); m.className = "stopmark"; m.textContent = T("retry.stopped"); el.appendChild(m);
+  const m = document.createElement("div"); m.className = "stopmark"; m.textContent = T("retry.stopped"); el.appendChild(m); cur.stopEl = m;
 }
+const unmarkStopped = cur => { cur.stopEl?.remove(); cur.stopEl = null; };      // the new try came: the answer did not stop there
 const clearBusy = () => $$(".note.retry[data-busy]", colEl()).forEach(n => n.remove());   // the turn ended: its error line says it was busy
 // The call went through: the "trying again" notes are history. Looked for only when one was made: every message asks, and
 // a search through a long chat for each took a tenth of the time it needs to open.
 const clearRetry = () => { const cur = S.cur; if (!cur?.retried) return; cur.retried = false; $$(".note.retry", colEl()).forEach(n => n.remove()); };
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
 function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpool: could not draw part of this chat", e); } catch (_) {} } }
-// The checked answer is the one to read. The first answer stays under a fold only when it says something the final one
-// does not; when the two are nearly the same words (same figures, same files), the first goes (qa1-006).
+const CUT_LINE = /\(This reply was cut off[^)]*\)\s*$/;                       // the line that says a piece was cut off is not part of the answer
+// The words of an answer, to tell a repeat from a new one.
+const wordsOf = t => new Set(String(t || "").replace(CUT_LINE, "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
+function sharedWords(a, b) { let n = 0; for (const w of a) if (b.has(w)) n++; return n; }
+// Is every sentence of t in other too, word for word? Only then can t go and nothing is lost: a share of the words is
+// not enough, a warning or a "not" is a few words in a long answer. Marks, bullets and capitals do not count; a sign or a
+// currency does. piece: t may stop in the middle of a word.
+function saidIn(t, other, piece) {
+  const plain = x => " " + x.toLowerCase().replace(/(?<![\p{L}\p{N}])[-−–](?=\p{N})/gu, "−").replace(/(?<=\p{N})[.,:/٫٬](?=\p{N})/gu, "¦").replace(/[^\p{L}\p{M}\p{N}\p{S}%]+|[|`^~]+/gu, " ").trim() + " ";
+  const lines = x => String(x || "").replace(CUT_LINE, "").replace(/^\s*(?:>\s*)*(?:[-*+•]|\d{1,2}[.)])\s+/gm, "").trim();
+  const all = plain(lines(other)), parts = lines(t).split(/[.!?؟…]+(?=\s|$)|[。！？]|\n/);
+  return parts.every((x, i) => { const p = plain(x); return !p.trim() || all.includes(piece && i === parts.length - 1 ? p.trimEnd() : p); });
+}
+const LONG_ANSWER = 80;
+// The next answer is in: does it stand in for the one before it? It does when that one was sent back to be written again
+// or says the same (qa1-006). A long answer is never swapped for a line: it stays one click away. An answer that was only
+// asked to go on stays as it is, with the rest under it, unless the new one says all of it.
 function dropRepeatedFold(cur, finalText) {
-  const d = cur.foldEl; cur.foldEl = null;
-  if (!d || !d.isConnected) return;
-  const words = t => new Set(String(t || "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
-  const a = words(cur.foldText), b = words(finalText);
-  if (!a.size || !b.size) return;
-  let same = 0; for (const w of a) if (b.has(w)) same++;
-  if (same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5) d.remove();
+  const d = cur.foldEl, first = cur.foldText, how = cur.foldHow, e = cur.foldLog; cur.foldEl = null;
+  if (!inCol(d)) return;
+  const a = wordsOf(first), b = wordsOf(finalText), same = sharedWords(a, b);
+  const repeat = how === "more" ? saidIn(first, finalText) : a.size && b.size && (same / a.size >= 0.8 || same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5);
+  if (repeat || how === "again" && (first.length < LONG_ANSWER || finalText.length * 2 >= first.length)) { dropReply(d); if (e) e.folded = true; }
+  else if (how === "again") { hideReply(d, false); cur.kept = foldUp(d, "keep"); }
+  else if (how === "more" && e) e.kept = true;
 }
 /* A reply that is being checked stays on the screen until the next one begins (0.0.52). It went the moment a check was
-   announced, and when no other reply came the turn ended without its answer. */
+   announced, and when no other reply came the turn ended without its answer.
+   how: "again" (to be written again), "more" (it stands, more was asked for) or "" (a look at the result is running). */
 function foldDraft(cur) {
-  const w = cur.draft; cur.draft = null; if (!w || !w.el.isConnected) return;
-  const d = document.createElement("details"); d.className = "notedet fold";
-  d.innerHTML = `<summary>Draft before meshpool checked it</summary>`; w.el.replaceWith(d); d.appendChild(w.el);
-  cur.foldEl = d; cur.foldText = w.text; cur.foldAi = w.el;
+  const w = cur.draft; cur.draft = null; if (!w || !inCol(w.el)) return;
+  cur.foldAi = cur.foldEl = w.el; cur.foldText = w.text; cur.foldHow = w.how; cur.foldLog = w.e;
+  if (w.how === "again") hideReply(w.el, true);                 // out of the way, not one more answer
+  else if (!w.how) cur.foldEl = foldUp(w.el);
 }
+function foldUp(el, cls) {                       // under "Draft before meshpool checked it", with the warning it had. keep: in Chat mode too
+  const d = document.createElement("details"), warn = el.previousElementSibling; d.className = "notedet fold" + (cls ? " " + cls : "");
+  d.innerHTML = `<summary>${esc(T("chat.draft"))}</summary>`; el.replaceWith(d);
+  if (warn?.classList.contains("stepwarn")) d.appendChild(warn);
+  d.appendChild(el); return d;
+}
+// The warning above an answer ("None of the steps worked") belongs to it: both go, both come back.
+function hideReply(el, on) { const w = el.previousElementSibling; el.hidden = on; if (w?.classList.contains("stepwarn")) w.hidden = on; }
+function dropReply(el) { const w = el.previousElementSibling; if (w?.classList.contains("stepwarn")) w.remove(); el.remove(); }
 function keepDraft(cur) {                        // the turn is over, or its reply is being corrected: the draft is the answer
-  const w = cur.draft || (cur.foldEl?.isConnected && cur.foldAi ? {el: cur.foldAi, text: cur.foldText} : null);
-  if (cur.foldEl?.isConnected && cur.foldAi && !cur.draft) cur.foldEl.replaceWith(cur.foldAi);
-  cur.draft = cur.foldEl = cur.foldAi = null; if (!w || !w.el.isConnected) return;
-  cur.lastAi = w.el; cur.lastText = w.text;
-  for (let i = cur.log.length - 1; i >= 0; i--) {
-    const e = cur.log[i]; if (e.type === "user" && !e.steer) break;
-    if (e.folded) { e.folded = false; break; }
-  }
+  const d = cur.foldEl, w = cur.draft || (inCol(d) && cur.foldAi ? {el: cur.foldAi, text: cur.foldText, e: cur.foldLog} : null);
+  if (inCol(d) && cur.foldAi && !cur.draft) { if (d === cur.foldAi) hideReply(d, false); else d.replaceWith(...[...d.children].slice(1)); }
+  cur.draft = cur.foldEl = cur.foldAi = null; if (!w || !inCol(w.el)) return;
+  cur.lastAi = w.el; cur.lastText = w.text; if (w.e) w.e.folded = false;
+}
+// The new try stopped half way (Stop, a lost connection): a piece never takes the place of a finished answer. That one
+// comes back, and the piece stays under it when it says something of its own.
+function pieceEnds(cur, el, txt, e) {
+  if (!inCol(cur.foldEl) || cur.draft) return;
+  const first = cur.foldLog; keepDraft(cur);
+  if (saidIn(txt, cur.lastText, true)) { el.remove(); if (e) e.folded = true; return; }
+  cur.lastAi = el; cur.lastText = txt; if (first) first.kept = true;
+}
+// What Copy takes: the last answer, after the ones of this turn that stand above it.
+function answerText(cur) {
+  const out = [cur.lastText || ""];
+  for (let i = cur.log.length - 1; i >= 0; i--) { const e = cur.log[i]; if (e.type === "user" && !e.steer) break; if (e.kept && !e.folded) out.unshift(stripGoal(e.text)); }
+  return out.filter(Boolean).join("\n\n");
 }
 function applyEv(ev) {
   try { return applyEvRaw(ev); }
@@ -2551,9 +2461,154 @@ function endLook(cur, why) {
   if (!n) return;
   if (why) { n.textContent = "Could not finish the check: " + why; n.removeAttribute("data-look"); } else n.remove();   // settled: it stays as history
 }
+/* ---------- the reply of a turn: one function for each event that writes, replaces or ends it (called by applyEvRaw) ---------- */
+function evUnsteer(col) {                                    // a message added while working, taken back before it was read
+  const b = [...col.querySelectorAll(".msg-user.steer:not(.taken)")].pop();
+  if (b) { b.classList.add("taken"); const t = b.querySelector(".tag"); if (t) t.textContent = "Taken back"; b.querySelector("[data-takeback]")?.remove(); }
+}
+// A screen reader jumps from message to message by these headings. The words come from the stylesheet (attr), so they
+// are never part of what is copied, searched or read back from the page.
+function whoSaid(cls) {
+  const h = document.createElement("div"); h.className = "sr who"; h.setAttribute("role", "heading"); h.setAttribute("aria-level", "2");
+  h.dataset.who = T(cls.startsWith("msg-user") ? "chat.you_said" : "chat.meshpool_said"); return h;
+}
+// The answer that was being written ends here. What is on the screen stays, and nothing that comes later is written
+// into it: after a Stop the next answer landed in the stopped one, and its own question stood there with none.
+function settleLive(cur) {
+  const el = cur.live, held = cur.held || "", now = cur.liveText || "";
+  cur.live = null; cur.liveText = ""; cur.held = cur.join = null; cur.liveDirty = false;
+  if (!el) return;
+  const txt = stripGoal(now.length >= held.length ? now : held);
+  if (!txt.trim()) { el.remove(); return; }
+  el.classList.remove("held"); mdRender(el, txt); easeEnd(el); cur.lastAi = el; cur.lastText = txt; pieceEnds(cur, el, txt);
+}
+// The answer was cut at the model's output limit and goes on: the rest is written into the same bubble.
+function evReplyContinues(ev, cur) {
+  settleLive(cur);
+  const el = cur.lastAi; if (!inCol(el) || !cur.lastText) return;
+  cur.live = el; cur.liveText = cur.join = cur.lastText; delete el.dataset.done; if (!cur.stage) easeStart(el);
+}
+// The same rule as agent/sendback.glue: the space a model leaves out when it goes on after a cut.
+const cutGap = (a, b) => /(?:[\p{L},;:!?،؛؟]|(?:^|[^\p{N}])\.)$/u.test(a) && /^\p{L}/u.test(b) && b[0] < "\u0e00" && !/[\u0e00-\uffff]$/.test(a) && a.split("```").length % 2 ? " " : "";
+// Continue, Put it back and Try again belong to the turn that stopped: pressed once, or once another message is sent, they go.
+const dropStopLinks = col => col.querySelectorAll(".note [data-cont], .note [data-resend], .note [data-again], .note [data-conthint]").forEach(x => x.remove());
+function evUser(ev, cur, add) {
+  const col = colEl();
+  if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; return; }   // the app's own next step: never shown as the person's words, nor as a second "Thinking"
+  if (!ev.steer) {
+    settleLive(cur); keepDraft(cur); dropStopLinks(col); cur.kept = null; cur.askT = ev.t || 0;
+    for (const x of col.querySelectorAll(".after010 .chips010")) x.remove();      // next steps are for the last answer only
+  }
+  if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
+  if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); return; }
+  if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); return; }
+  if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); return; }
+  cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = cur.draft = null;   // "Starting the office tools..." was the wait before this message
+  closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.named = null; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
+  { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
+}
+function evTextDelta(ev, cur, add) {
+  if (!cur.live) { foldDraft(cur); closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
+  if (cur.join != null && cur.liveText === cur.join) cur.liveText += cutGap(cur.join, ev.text);
+  cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; cur.activityTool = "";
+}
+function evStreamReset(cur) { if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = cur.join || ""; cur.liveDirty = false; cur.live.classList.add("held"); } }
+function evAssistant(ev, cur, add) {
+  if (ev.look) endLook(cur, "");                  // the line under the reply says what the look saw: the wait is over
+  if (ev.append && cur.draft) { keepDraft(cur); ev.merged = true; }      // a line for the reply that was being checked
+  if (ev.append && ev.merged && cur.lastAi && inCol(cur.lastAi) && cur.lastText) {
+    const full = cur.lastText.replace(/\s+$/, "") + "\n\n" + stripGoal(ev.text); mdRender(cur.lastAi, full); cur.lastText = full;
+    cur.lookEl?.remove(); cur.lookEl = null;       // "Looking at the result..." is over: the line under the reply says what it saw
+    return; }
+  if (cur.join != null && !ev.whole) { const t = cur.join; cur.liveText = t; cur.held = null; settleLive(cur); cur.lastText = t; }   // not the rest after all: a new answer
+  cur.join = null;
+  { const txt = stripGoal(ev.text); if (txt) { clearRetry(); if (!ev.partial) unmarkStopped(cur); foldDraft(cur); }
+  S.sendHold = 0;
+  if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
+  else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
+  cur.lastText = stripGoal(ev.text || "") || cur.lastText;
+  if (stripGoal(ev.text || "")) cur.lastTools = !!ev.has_tools;
+  if (cur.foldEl && !ev.append && !ev.has_tools && stripGoal(ev.text || "")) { if (ev.partial) pieceEnds(cur, cur.lastAi, stripGoal(ev.text), ev); else dropRepeatedFold(cur, stripGoal(ev.text)); }
+}
+function evReviewRound(ev, cur) {                               // the reply above was written before the check: fold it away
+  endLook(cur, "");                                  // this look is over: a second round writes its own line
+  const el = cur.lastAi;
+  if (ev.malformed) { if (el && el.isConnected) el.remove(); cur.lastAi = null; cur.lastText = ""; return; }   // a command, not an answer: it goes
+  if (el && inCol(el) && !el.closest("details")) { foldDraft(cur); cur.draft = {el, text: cur.lastText || el.textContent || "", how: "", e: lastAnswer(cur, true)}; }
+  cur.lastAi = null; cur.lastText = "";
+}
+// The answer above did not end the turn. kind "again": the next one takes its place. "more": it stands, and more was asked
+// for (so in chats saved before the kind was). Until the next one begins it stays on the screen, and when no other comes
+// it is the answer (keepDraft).
+function evReplySuperseded(ev, cur) {
+  settleLive(cur);
+  if (cur.draft) { cur.draft.how = ev.kind || ""; return; }
+  const el = cur.lastAi; if (!inCol(el) || cur.lastTools || el.closest("details")) return;
+  foldDraft(cur);
+  const e = lastAnswer(cur), how = ev.kind === "again" ? "again" : "more"; if (e && how === "again") e.folded = true;      // Copy and Export read the one that stays
+  cur.draft = {el, text: cur.lastText || "", how, e}; cur.lastAi = null; cur.lastText = "";
+}
+// The answer as it reads now (a line added, a promise taken out): the same bubble with the corrected words.
+function evReplyTrim(ev, cur) {
+  settleLive(cur);
+  const el = cur.draft ? cur.draft.el : cur.lastAi, txt = stripGoal(ev.text || ""); if (!txt || !inCol(el)) return;
+  mdRender(el, txt); if (cur.draft) cur.draft.text = txt; else cur.lastText = txt;
+  if (ev.settled && inCol(cur.kept)) cur.kept.remove();      // the draft's own words are the answer again (filereply.settle)
+  const e = lastAnswer(cur); if (e) e.text = txt;
+}
+function lastAnswer(cur, any) {                     // this turn's last answer in the log (any: words beside a step too)
+  for (let i = cur.log.length - 1; i >= 0; i--) {
+    const e = cur.log[i]; if (e.type === "user" && !e.steer) return null;
+    if (e.type === "assistant" && (any || !e.has_tools) && (e.text || "").trim()) return e;
+  }
+  return null;
+}
+function evInterrupted(ev, cur, add) {
+  settleLive(cur); clearBusy(); clearRetry(); endLook(cur, "it was stopped");
+  cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
+  settleSteps("stopped"); closeGroup(); keepDraft(cur);
+  if (inCol(cur.lastAi)) cur.lastAi.querySelector(":scope > .stopmark")?.remove();      // "Stopped." under it says it
+  const raw = String(ev.text || ""), next = /^Stopped the previous request/.test(raw), added = /What you added/.test(raw);
+  const words = /^Stopped(?: before it started)?\. (?:Send a message to continue\.|Your message is kept)/.test(raw) ? T("chat.stopped") : errWords(raw);
+  const closed = `${esc(T("chat.closed_working"))} ${/reply so far/.test(raw) ? esc(T("chat.reply_above")) + " " : ""}<span data-conthint>${esc(T("chat.closed_next"))}</span>`;
+  const btn = (k, t) => ` <button class="linkbtn" data-${k}="1">${T(t)}</button>`;
+  const n = add((ev.restarted ? closed : esc(words))
+    + (ev.restarted ? btn("cont", "chat.continue") : "") + (ev.resend ? btn("resend", "chat.put_back") : "")
+    + (ev.restarted || ev.resend || next || added ? "" : btn("again", "chat.try_again")), "note warn");
+  n.dataset.stopped = "1";
+  const on = (k, fn) => $(`[data-${k}]`, n)?.addEventListener("click", e => { if (!e.currentTarget.isConnected || k !== "resend" && cfg().busy) return; dropStopLinks(n); fn(); });
+  const fill = t => { const inp = $("#input"); inp.value = t; inp.dispatchEvent(new Event("input")); return inp; };
+  on("cont", () => { fill(RESUME_NEXT); sendNow(false); });
+  on("resend", () => fill(ev.resend).focus());
+  on("again", () => retryLast());
+}
+function evTurnEnd(ev, cur, add) {
+  const col = colEl();
+  S.sendHold = 0;                                 // the turn is over: "Writing" must not outlast the reply (motion audit)
+  endLook(cur, "");
+  if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = ""; cur.activityTool = "";      // the check is over: the status line does not keep its words
+  cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
+  settleSteps(""); settleLive(cur);
+  closeGroup(); keepDraft(cur); joinSteps();
+  // the reply is in: count the problems it reports, in the steps of this turn (all of the chat's, at every turn, was
+  // most of the time a long chat took to open)
+  for (let g = col.lastElementChild; g && !(g.classList.contains("msg-user") && !g.classList.contains("steer")); g = g.previousElementSibling) if (g.matches(".work[data-done]")) bumpGroup(g);
+  if (ev.synthetic) return;                  // a turn that never ran (or one cut short by a restart): no footer, no Build this plan
+  if (ev.session && cur.view) cur.view.usage = ev.session;          // the chat's running total (U-C3)
+  loadToday();
+  const u = ev.turn || {};
+  const foot = add("", "turnfoot"); if (u.calls) foot.title = `${u.calls} model call${u.calls === 1 ? "" : "s"} · ${fmt(u.in)} tokens in · ${fmt(u.out)} out`;
+  cur.lastFoot = foot; foot.dataset.ask = cur.askT || ""; foot.dataset.turn = cur.turn;
+  safe(() => pvTurnCards(cur, foot, 0));                     // the files it changed arrive with its checkpoint event
+  if (cur.turnPlan && cur.lastText) {
+    const b = add(`<button class="btn primary">${T("chat.build_plan")}</button><button class="btn">${T("chat.keep_planning")}</button>`, "buildplan");
+    $$("button", b)[0].onclick = async () => { b.remove(); await setPlan(false); $("#input").value = "Go ahead and implement the plan above."; sendNow(); };
+    $$("button", b)[1].onclick = () => { b.remove(); $("#input").focus(); };
+  }
+}
 function applyEvRaw(ev) {
   const cur = S.cur, col = colEl();
-  const add = (html, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (cls === "msg-ai" || cls === "msg-user") d.dir = "auto"; d.innerHTML = html; col.appendChild(d); return d; };
+  const add = (html, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (cls === "msg-ai" || cls === "msg-user") d.dir = "auto"; d.innerHTML = html; if (/^msg-(ai|user)\b/.test(cls || "")) d.prepend(whoSaid(cls)); col.appendChild(d); return d; };
   if (ev.type === "turn_end") cur.overAt = Date.now(); else if (/^(user|text_delta|assistant|tool_start|thought|review_round|approval)$/.test(ev.type)) cur.overAt = 0;
   if (questionEv(ev, add)) return;
   switch (ev.type) {
@@ -2561,51 +2616,24 @@ function applyEvRaw(ev) {
       const box = $("#attachRow"); $("#queuedChip")?.remove();
       if (ev.n) box.insertAdjacentHTML("afterbegin", `<span class="att-chip" id="queuedChip">${ICON.list}<span>${ev.after_stop ? "Runs after the stop: " : "Queued: "}${esc(ev.text.slice(0, 60))}${ev.n > 1 ? ` and ${ev.n - 1} more` : ""}</span><button class="linkbtn" data-takeback title="Put it back in the message box">Take back</button></span>`);
       break; }
-    case "unsteer": {                                    // a message added while working, taken back before it was read
-      const b = [...col.querySelectorAll(".msg-user.steer:not(.taken)")].pop();
-      if (b) { b.classList.add("taken"); const t = b.querySelector(".tag"); if (t) t.textContent = "Taken back"; b.querySelector("[data-takeback]")?.remove(); }
-      break; }
+    case "unsteer": evUnsteer(col); break;
     case "steer_read": { col.querySelectorAll(".msg-user.steer [data-takeback]").forEach(x => x.remove()); break; }
-    case "user": {
-      if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
-      if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); break; }
-      if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
-      if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); break; }
-      cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = cur.draft = null;   // "Starting the office tools..." was the wait before this message
-      closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
-      { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
-      break; }
-    case "text_delta":
-      if (!cur.live) { foldDraft(cur); closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
-      cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; cur.activityTool = ""; break;
-    // The half reply of a call that failed stays on screen, dimmed, while the next attempt catches up with it.
-    case "stream_reset": if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = ""; cur.liveDirty = false; cur.live.classList.add("held"); } break;
+    case "user": evUser(ev, cur, add); break;
+    case "text_delta": evTextDelta(ev, cur, add); break;
+      // The half reply of a call that failed stays on screen, dimmed, while the next attempt catches up with it.
+    case "stream_reset": evStreamReset(cur); break;
     case "retry_ok": if (cur.held == null) clearRetry(); break;   // a held reply keeps the line until the new attempt catches up: no jump between attempts
     case "offer": {                                   // a reply that offers a folder: the action is under it
       closeGroup();
       const n = add(`<button class="btn" data-addfolder="1">${esc(ev.label || "Add a folder")}</button>`, "note");
       $("[data-addfolder]", n)?.addEventListener("click", () => { if (typeof addFolderProject === "function") addFolderProject(); });
       break; }
-    case "assistant":
-      if (ev.look) endLook(cur, "");                  // the line under the reply says what the look saw: the wait is over
-      if (ev.append && cur.draft) { keepDraft(cur); ev.merged = true; }      // a line for the reply that was being checked
-      if (ev.append && ev.merged && cur.lastAi && inCol(cur.lastAi) && cur.lastText) {
-        const full = cur.lastText.replace(/\s+$/, "") + "\n\n" + stripGoal(ev.text); mdRender(cur.lastAi, full); cur.lastText = full;
-        cur.lookEl?.remove(); cur.lookEl = null;       // "Looking at the result..." is over: the line under the reply says what it saw
-        break; }
-      { const txt = stripGoal(ev.text); if (txt) { clearRetry(); foldDraft(cur); }
-      S.sendHold = 0;
-      if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
-      else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
-      cur.lastText = stripGoal(ev.text || "") || cur.lastText;
-      if (cur.foldEl && !ev.append && !ev.has_tools && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
-      break;
-    case "review_round": {                               // the reply above was written before the check: fold it away
-      endLook(cur, "");                                  // this look is over: a second round writes its own line
-      const el = cur.lastAi;
-      if (ev.malformed) { if (el && el.isConnected) el.remove(); cur.lastAi = null; cur.lastText = ""; break; }   // a command, not an answer: it goes
-      if (el && inCol(el) && !el.closest("details")) { foldDraft(cur); cur.draft = {el, text: cur.lastText || el.textContent || ""}; }
-      cur.lastAi = null; cur.lastText = ""; break; }
+    case "assistant": evAssistant(ev, cur, add); break;
+    case "review_round": evReviewRound(ev, cur); break;
+    case "reply_superseded": evReplySuperseded(ev, cur); break;
+    case "reply_continues": evReplyContinues(ev, cur); break;
+    case "reply_trim": evReplyTrim(ev, cur); break;
+    case "review_start": window.checkStart010?.(ev.ask); break;       // "Check this" is running (chat.js)
     case "tool_start": {
       clearRetry();
       const g = workGroup();
@@ -2614,7 +2642,7 @@ function applyEvRaw(ev) {
       const pl = chatMode() && ev.plain ? ev.plain : null;      // Chat mode: the server's plain title; the raw command stays in the details
       const label = pl ? pl.run : TOOL_RUN[name] || TOOL_LABEL[name] || plainTool(name, ev.mcp, "run");
       const d = document.createElement("details"); d.className = "tool"; d.id = "tool-" + ev.id; d.dataset.name = name; if (ev.mcp) d.dataset.mcp = "1";
-      if (pl) { d.dataset.pdone = pl.done; d.dataset.pbase = pl.base; d.dataset.prun = pl.run; }
+      if (pl) { d.dataset.pdone = WK(pl.done); d.dataset.pbase = WK(pl.base); d.dataset.prun = WK(pl.run); }
       const st0 = pl ? {title: "", full: pl.done === "Used a connector" ? "" : stepSummary(name, ev).trim()} : stepTitle(stepSummary(name, ev));     // a long script is a short title; the whole script is in the body
       d.innerHTML = `<summary><span class="ic">${TOOL_ICON(name)}</span><span class="tn"${ev.mcp ? ` title="${esc(name.replace(/_/g, " "))}"` : ""}>${esc(label)}</span><span class="ts">${esc(st0.title)}</span><span class="st run"></span></summary>${st0.full ? `<pre class="script">${esc(st0.full)}</pre>` : ""}${ev.diff ? `<pre>${diffLines(ev.diff)}</pre>` : ""}`;
       $(".rows", g).appendChild(d); cur.tools[ev.id] = d; bumpGroup(g);
@@ -2659,7 +2687,7 @@ function applyEvRaw(ev) {
         : ltr(ev.folder_name || String(cur.view?.workdir || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop()) || T("approval.this_folder");
       const named = (rx, d) => { const o = (ev.options || []).find(o => rx.test(o.kind)); return o ? OPT[o.kind] || o.label : d; };       // the buttons, by the names they carry
       const opts = ev.options && ev.options.length ? ev.options.map(o => `<button class="btn ${o.kind === "allow_once" ? "primary" : String(o.kind).startsWith("reject") ? "danger" : ""}" data-d="${esc(o.id)}">${esc(OPT[o.kind] || o.label)}</button>`).join("")
-        : `<button class="btn primary" data-d="yes">${T("approval.allow_once")}</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="${esc(T("approval.chat_tip", {scope: apLine(ev.scope || (ev.kind === "edit" ? "edits in this folder" : ev.kind === "bash" ? "commands like this one" : "this tool"))}))}">${T("approval.allow_chat")}</button>`}${ev.scope !== "once" && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="${esc(T("approval.folder_tip"))}">${esc(T("approval.allow_folder", {folder: fname}))}</button>` : ""}<button class="btn danger" data-d="no">${T("approval.deny")}</button><input class="apnote" placeholder="${T('approval.note_ph')}" aria-label="${T('approval.note_label')}">`;
+        : `<button class="btn primary" data-d="yes">${T("approval.allow_once")}</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="${esc(T("approval.chat_tip", {scope: apLine(ev.scope || (ev.kind === "edit" ? "edits in this folder" : ev.kind === "bash" ? "commands like this one" : "this tool"))}))}">${T("approval.allow_chat")}</button>`}${ev.scope !== "once" && ev.save !== false && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="${esc(T("approval.folder_tip"))}">${esc(T("approval.allow_folder", {folder: fname}))}</button>` : ""}<button class="btn danger" data-d="no">${T("approval.deny")}</button><input class="apnote" placeholder="${T('approval.note_ph')}" aria-label="${T('approval.note_label')}">`;
       const title = String(ev.title || "").replace(/^(run a command|execute terminal|terminal)\s*:.*$/is, "Run this command?").replace(/^Approve edit:\s*(.+)$/i, "Change $1?");
       const g0 = gKeep;
       // Work: the plain line is the question ("Read a.csv and calculate the margins?"), not the program's name and its
@@ -2670,7 +2698,7 @@ function applyEvRaw(ev) {
       const [plain, more] = String(ev.detail || "").split("\n\nDetails:\n");
       const body = more !== undefined ? `${plain ? `<ul class="apsum">${plain.split("\n").filter(Boolean).map(l => `<li>${esc(apLine(l))}</li>`).join("")}</ul>` : ""}<details class="apdet"><summary>${T("file.details")}</summary><pre>${esc(more)}</pre></details>`
         : chatMode() && ev.kind === "bash" && (ev.sum || ev.file) && ev.detail ? plainApproval(plainHead ? {...ev, title: plainHead} : ev, fname)
-        : ev.detail ? (ev.kind === "doc" ? `<div class="docprev">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.kind === "mcp" && /^Name: /.test(ev.detail) ? ev.detail.split("\n").map(apLine).join("\n") : ev.detail)}</pre>`) : "";
+        : ev.detail ? (ev.kind === "doc" ? `<div class="docprev md">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.kind === "mcp" && /^Name: /.test(ev.detail) ? ev.detail.split("\n").map(apLine).join("\n") : ev.detail)}</pre>`) : "";
       const d = add(`<b>${esc(apTitle(plainHead || title))}</b>${body}<p class="apwhy">${esc(T("approval.why", {folder: fname, allow: named(/^allow/, T("approval.allow_once")), deny: named(/^reject/, T("approval.deny"))}))}</p><div class="acts">${opts}</div>`, "appr");
       if (g0) { $(".rows", g0).appendChild(d); cur.group = g0; bumpGroup(g0); g0.open = true; }   // the Allow buttons must stay visible
       d.id = "appr-" + ev.id; if (typeof ev.i === "number") d.dataset.i = ev.i;
@@ -2691,7 +2719,7 @@ function applyEvRaw(ev) {
         if (rest && cur.thought && inCol(cur.thought)) { const tdr = $("div", cur.thought); tdr.textContent += rest; }
         break; }
       if (ev.delta) { cur.thoughtLive = true; cur.thoughtSeen = (cur.thoughtSeen || "") + ev.text; }
-      if (!cur.thought || !inCol(cur.thought)) { closeGroup(); cur.thought = add(`<details ${S.steps ? "open" : ""}><summary>Thinking</summary><div></div></details>`, "think"); }
+      if (!cur.thought || !inCol(cur.thought)) { closeGroup(); cur.thought = add(`<details ${S.steps ? "open" : ""}><summary>${T("chat.reasoning")}</summary><div></div></details>`, "think"); }
       // Appended, not rewritten, and scrolled once per frame (frame()): reading scrollHeight here forced a layout of the
       // whole chat for every streamed piece of reasoning.
       const td = $("div", cur.thought), tn = td.lastChild;
@@ -2719,7 +2747,7 @@ function applyEvRaw(ev) {
     case "goal_check": { closeGroup(); window.goalCheckLine010?.(ev, add); break; }   // one line per goal check; the card has the detail
     case "goal_rubric": break;                           // the card shows the rubric for edits
     case "receipt": { closeGroup(); const t = String(ev.text || ""), first = t.split("\n").map(x => x.replace(/^[#*\s-]+|[*]+/g, "").trim()).find(Boolean) || "Reviewed";
-      add(`<details><summary>${ICON.check2}<span>${esc(clip(first.replace(/:$/, ""), 80))}</span></summary><div class="rcbody">${md(t)}</div></details>`, "note receipt"); sessionSoon(); break; }   // details: here when opened, and in the Session panel
+      add(`<details><summary>${ICON.check2}<span>${esc(clip(first.replace(/:$/, ""), 80))}</span></summary><div class="rcbody md">${md(t)}</div></details>`, "note receipt"); sessionSoon(); break; }   // details: here when opened, and in the Session panel
     case "status": {
       if (ev.text === "Thinking\u2026") { cur.activity = "Thinking"; cur.activityTool = ""; break; }   // each call of a thinking model: the working line says it, a line per call split the steps
       if (ev.goal) break;                                // goal set, frozen, paused, resuming: the goal card says it (the terminal prints them)
@@ -2758,6 +2786,8 @@ function applyEvRaw(ev) {
         else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? DOWN_ACTS : ""}`, ev.down ? "note retry" : "note"); if (ev.down) cur.retried = true; bindDownActs(cur, cur.downEl); }
         cur.down = !!ev.down; if (!ev.down) cur.downEl = null;
         break; }
+      if (/^Waiting: the model is busy with other requests/.test(ev.text || "")) break;      // the "gate" event says it, and takes it away when the wait is over
+      if (/^Kept only the files you asked for/.test(ev.text || "")) break;      // its own scratch files put away: housekeeping, not news (it stays in the record)
       if (ev.look) cur.activity = String(ev.text || "").replace(/\.+$/, "");   // the footer names the wait (agent/look.py)
       if (ev.look && ev.persona && cur.lookEl && inCol(cur.lookEl)) { cur.lookEl.textContent = ev.text; break; }   // the same note says who is checking it
       // A model call that is being tried again is one line, updated in place at each attempt (it stacked a new line per
@@ -2767,12 +2797,12 @@ function applyEvRaw(ev) {
         const rl = cur.retryEl && inCol(cur.retryEl) ? cur.retryEl : null;
         if (rl) { retryLine(rl, plainStatus(ev.text), ev); colEl().appendChild(rl); markStopped(cur); break; }
       }
-      { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
+      { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>${T("chat.details")}</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
         if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retried = true; cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
-      if (cur.gateEl && !inCol(cur.gateEl)) cur.gateEl = null;
+      if (cur.gateEl && !inCol(cur.gateEl)) { cur.gateEl.remove(); cur.gateEl = null; }
       if (ev.state === "waiting") {
-        const t = ev.reason ? `Waiting: ${ev.reason}. Yours starts as soon as there is room.` : "Waiting: the model is busy with other requests right now. Yours starts as soon as there is room.";
+        const t = ev.reason ? T("wait.gate_reason", {reason: ev.reason}) : T("wait.gate");
         if (cur.gateEl) cur.gateEl.innerHTML = esc(t); else cur.gateEl = add(esc(t), "note gate");
       } else if (cur.gateEl) { cur.gateEl.remove(); cur.gateEl = null; }
       break; }
@@ -2782,61 +2812,34 @@ function applyEvRaw(ev) {
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
       const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
       const n = add(esc(errWords(errSay)) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">${T("chat.try_again")}</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">${T("chat.open_settings")}</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => t && toast(t, bad ? 8000 : 4000), n); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
-    case "interrupted": {
-      clearBusy(); endLook(cur, "it was stopped");
-      cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
-      settleSteps("stopped"); closeGroup(); keepDraft(cur);
-      const n = add(esc(errWords(ev.text)) + (ev.restarted ? ` <button class="linkbtn" data-cont="1">${T("chat.continue")}</button>` : "") + (ev.resend ? ` <button class="linkbtn" data-resend="1">${T("chat.put_back")}</button>` : ""), "note warn");
-      $("[data-cont]", n)?.addEventListener("click", () => { if (cfg().busy) return; const inp = $("#input"); inp.value = RESUME_NEXT; inp.dispatchEvent(new Event("input")); sendNow(false); });
-      $("[data-resend]", n)?.addEventListener("click", () => { const inp = $("#input"); inp.value = ev.resend; inp.dispatchEvent(new Event("input")); inp.focus(); });
-      break; }
+    case "interrupted": evInterrupted(ev, cur, add); break;
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
-      for (const f of ev.files || []) { if (f.inside) { if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
+      for (const f of ev.files || []) { if (f.inside) { (cur.sent ||= new Set()).add(String(f.path).replace(/\\/g, "/")); if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.named) (cur.named ||= new Set()).add(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];
       const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => String(n).split(/[\\/]/).pop()).filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n)).map(n => `${n} (it does not exist)`)];   // the app's own saved tool results are never a file to deliver
       if (bad.length) add(esc(`I could not find a usable file for: ${bad.join(", ")}. Treat ${bad.length === 1 ? "it" : "them"} as not made, and ask me to make ${bad.length === 1 ? "it" : "them"} again.`), "note warn");
+      safe(() => bdEvent(cur, ev, add));
       if (cur.xfiles?.length) safe(() => pvExternalCards(add, cur.xfiles.splice(0)));
       break; }
     case "checkpoint": {
       const t = (ev.turns || [])[0];
+      if (t && cur.lastFoot) cur.lastFoot._cp = t;                 // this reply's own record, for its "Download all" (bundle.js)
       // files the turn saved and then deleted (a preview PDF): no card, no entry in the outputs list (Daniel, 0.0.18)
       if (ev.gone && ev.gone.length) { const g = new Set(ev.gone); ev.gone.forEach(p => (cur.gone ||= new Set()).add(p)); cur.tpaths = (cur.tpaths || []).filter(p => !g.has(p)); if (cur.lastFoot) safe(() => pvTurnCards(cur, cur.lastFoot, t ? t.n : 0)); }
       // the count is of the user's files: an engine's build and check files (qa.json, slides.json...) are not counted
-      const nf = t && t.changed ? (t.changed.filter(c => !pvBuildFile(c.path)).length || t.changed.length) : 0;
+      const nf = t && t.changed ? (t.changed.filter(c => !pvBuildFile(c.path) && !pvScratch(cur, c.path)).length || (t.changed.some(c => !pvScratch(cur, c.path)) ? t.changed.length : 0)) : 0;
       if (t && cur.lastFoot && nf && !$("[data-diff]", cur.lastFoot)) { cur.lastFoot.dataset.turn = t.n; safe(() => pvTurnCards(cur, cur.lastFoot, t.n)); cur.lastFoot.insertAdjacentHTML("beforeend", `<button data-diff="${t.n}">${ICON.diff} ${T(nf === 1 ? "chat.file_changed" : "chat.files_changed", {n: nf})}</button><button data-undo="${t.n}">${ICON.undo} ${T("chat.undo")}</button>`); bindFoot(cur.lastFoot); }
       if (t && t.changed && typeof pvRefresh === "function") safe(() => pvRefresh(curRoot(), t.changed.map(c => c.path)));   // an open preview of a changed file
       break; }
     case "steps_retried": {                              // the server found failed steps that a later step redid: not problems
       for (const id of ev.ids || []) {
         const d = cur.tools?.[id] || document.getElementById("tool-" + id); if (!d) continue;
-        const st = $(".st.bad", d); if (st) { st.className = "st"; st.textContent = "retried"; d.classList.add("retried"); }
+        const st = $(".st.bad", d); if (st) { st.className = "st"; st.textContent = T("work.retried"); d.classList.add("retried"); }
       }
       $$(".work", col).forEach(g => bumpGroup(g));
       break; }
     case "steps_failed": { stepsFailed(cur, ev); break; }
-    case "turn_end": {
-      S.sendHold = 0;                                 // the turn is over: "Writing" must not outlast the reply (motion audit)
-      endLook(cur, "");
-      if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = ""; cur.activityTool = "";      // the check is over: the status line does not keep its words
-      cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
-      settleSteps("");
-      closeGroup(); keepDraft(cur); joinSteps();
-      // the reply is in: count the problems it reports, in the steps of this turn (all of the chat's, at every turn, was
-      // most of the time a long chat took to open)
-      for (let g = col.lastElementChild; g && !(g.classList.contains("msg-user") && !g.classList.contains("steer")); g = g.previousElementSibling) if (g.matches(".work[data-done]")) bumpGroup(g);
-      if (ev.synthetic) break;                  // a turn that never ran (or one cut short by a restart): no footer, no Build this plan
-      if (ev.session && cur.view) cur.view.usage = ev.session;          // the chat's running total (U-C3)
-      loadToday();
-      const u = ev.turn || {};
-      const foot = add("", "turnfoot"); if (u.calls) foot.title = `${u.calls} model call${u.calls === 1 ? "" : "s"} · ${fmt(u.in)} tokens in · ${fmt(u.out)} out`;
-      cur.lastFoot = foot;
-      safe(() => pvTurnCards(cur, foot, 0));                     // the files it changed arrive with its checkpoint event
-      if (cur.turnPlan && cur.lastText) {
-        const b = add(`<button class="btn primary">${T("chat.build_plan")}</button><button class="btn">${T("chat.keep_planning")}</button>`, "buildplan");
-        $$("button", b)[0].onclick = async () => { b.remove(); await setPlan(false); $("#input").value = "Go ahead and implement the plan above."; sendNow(); };
-        $$("button", b)[1].onclick = () => { b.remove(); $("#input").focus(); };
-      }
-      break; }
+    case "turn_end": evTurnEnd(ev, cur, add); setTimeout(pvFreshThumbs, 2500); break;
   }
 }
 /* ---------- ask_user: questions with options ---------- */
@@ -2852,8 +2855,8 @@ function questionEv(ev, add) {
 // sends. Answered, it folds into one line (its height eases down, so nothing jumps).
 const qId = ev => "q-" + String(ev.id).replace(/[^\w-]/g, "");
 // The choice mark on the left of a row: a radio (one answer) or a checkbox (any number); its tick shows when chosen.
-const QIND = `<span class="qind" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12.5 4 4 8-9"/></svg></span>`;
-const QCHECK = `<svg class="qck" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
+const QIND = `<span class="qind" aria-hidden="true">${ICON.done}</span>`;
+const QCHECK = `<span class="qck">${ICON.done}</span>`;
 function questionCard(ev, add) {
   const qs = ev.questions || [], cid = qId(ev), many = qs.length > 1;
   const html = qs.map((q, i) => {
@@ -2991,13 +2994,14 @@ function userText(mu) {
 // fill put there is replaced, not added to: undoing two replies in a row ran both messages together.
 // A message can carry two such lines (files used where they are, and files kept with the chat): all of them go.
 const ATT_LINE = /\n*Attached files \((in [^)\n]*)\): ([^\n]*)/g;
+const OWN_LINE = /\n*The user's own files? (?:is|are) at: [^\n]*do not search for it\./g;      // for the agent; chats saved before 0.0.52 show it
 function splitAtt(text) {
   text = String(text ?? "");
   const files = [], wheres = [];
   const rest = text.replace(ATT_LINE, (m, where, list) => {
     for (const f of list.split(", ").map(x => x.trim()).filter(Boolean)) { files.push(f); wheres.push(where); }
     return "";
-  });
+  }).replace(OWN_LINE, "");
   if (!files.length) return {text, where: "", files: [], wheres: []};
   return {text: rest.replace(/\s+$/, ""), where: wheres[0], files, wheres};
 }
@@ -3031,7 +3035,8 @@ function userBody(text) {
 // opts.back: Undo or Rewind put the message back. The box is focused with the caret at the end, so Enter sends it again
 // (Daniel, round 3: Enter did nothing because the box was not focused), and a note says so.
 function fillInput(text, opts = {}) {
-  const inp = $("#input"); if (!inp || !text) return;
+  const pics = (opts.images || []).filter(p => !p.gone), noPic = (opts.images || []).filter(p => p.gone).map(p => p.name);
+  const inp = $("#input"); if (!inp || !text && !(opts.images || []).length) return;
   const sp = splitAtt(text);
   text = sp.text;
   const norm = x => String(x).replace(/^\.\//, "");
@@ -3044,16 +3049,21 @@ function fillInput(text, opts = {}) {
   if (!draft.trim() || ours) inp.value = text;
   else if (text.trim() && draft.trim() !== text.trim()) inp.value = draft.replace(/\s+$/, "") + "\n\n" + text;
   for (const r of refs) if (!S.attachments.some(a => a.ref && a.path === r)) S.attachments.push({name: baseName(r), path: r, ref: true, where: whereOf.get(r), filled: true});
-  if (refs.length || ours) renderAttach();
+  for (const p of pics) S.attachments.push({...picAtt(p), filled: true});
+  if (refs.length || pics.length || ours) renderAttach();
   S.filled = inp.value; resetInput(inp);
   S.suggSkip = inp.value.trim();        // put back by Undo or Rewind, not typed: no "Use $skill" chips for it
   inp.dispatchEvent(new Event("input"));
   inp.focus();
   if (!opts.back) return;
   try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { /* a box that takes no caret */ }
-  toast("Your message is back in the box. Press Enter to send it again, or edit it first.", 6000, null, "undo");
-  if (lost.length) toast(lost.length === 1 ? `${lost[0]} was removed with the undo. Attach it again if you need it.` : `${lost.join(", ")} were removed with the undo. Attach them again if you need them.`, 8000, null, "undo");
+  toast(T("chat.back_in_box"), 6000, null, "undo");
+  if (lost.length) toast(T(lost.length === 1 ? "attach.undone_one" : "attach.undone", {names: nameList(lost)}), 8000, null, "undo");
+  if (noPic.length) toast(T("attach.gone", {names: nameList(noPic)}), 8000);
 }
+const nameList = xs => xs.map(ltr).join(T("common.comma"));
+// A picture of a message that is sent again (the server reads it back from the chat), as a new attachment.
+const picAtt = p => ({name: p.name, mime: p.mime, data: p.data, size: Math.round((p.data || "").length * .75), image: true});
 async function undoTurn(n) {
   // the files this undo touches: what this reply changed, and every later reply (they are undone too), each once with its folder
   const gone = [...new Set((S.cur.view?.turns || []).filter(x => x.n >= n).flatMap(x => (x.changed || []).map(c => String(c.path || "").replace(/\\/g, "/").replace(/^\.\//, ""))).filter(p => p && !pvBuildFile(p)))];
@@ -3106,18 +3116,18 @@ function afterUndo(root, u) {
 async function rewindFork(kind, el) {
   const cur = S.cur, ei = el && el.dataset.ei !== undefined ? +el.dataset.ei : -1;
   if (!cur || ei < 0) return;
-  if (["working", "waiting"].includes(cur.view?.state)) { toast(kind === "rewind" ? "Stop the agent before rewinding." : "Wait for the reply, or stop it, then fork."); return; }
+  if (["working", "waiting"].includes(cur.view?.state)) { toast(T(kind === "rewind" ? "chat.stop_first" : "chat.fork_wait")); return; }
   try {
     if (kind === "fork") {
       const r = await post(`/api/agent/${cur.id}/fork`, {event_index: ei});
-      await loadThreads(); openThread(r.id); toast("Forked into a new chat. Nothing changed in your files.", 4000); return;
+      await loadThreads(); openThread(r.id); toast(T("chat.forked"), 4000); return;
     }
-    const a = await ask({title: "Rewind to here?", text: "The conversation goes back to just before this message, and the reply and everything after it are removed. The message goes back into the box so you can change it.",
-      ok: "Rewind", danger: true, check: "Also undo the file changes meshpool made from here on"});
+    const a = await ask({title: T("chat.rewind_q"), text: T("chat.rewind_text"),
+      ok: T("chat.rewind_ok"), cancel: T("common.cancel"), danger: true, check: T("chat.rewind_files")});
     if (!a) return;
     const r = await post(`/api/agent/${cur.id}/rewind`, {event_index: ei, files: a.checked, since: 1e9});
-    if (r.forked) { await loadThreads(); openThread(r.forked); toast("This agent cannot go back in place, so the conversation up to there is a new chat.", 5000); return; }
-    if (r.text) fillInput(r.text, {back: true, removed: r.undo?.deleted});
+    if (r.forked) { await loadThreads(); openThread(r.forked); toast(T("chat.rewind_forked"), 5000); return; }
+    if (r.text || r.note || r.images) fillInput((r.text || "") + (r.note || ""), {back: true, removed: r.undo?.deleted, images: r.images});
     if (a.checked) diffTurnGone(null);
     renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); poll(); if (S.panel === "diff") renderPanel();
     afterUndo(cur.view?.workdir || curRoot(), r.undo);
@@ -3197,7 +3207,9 @@ function flipLayout(change) {
     }
   } finally { flipBusy = false; }
 }
-function togglePanel(name, force) {
+// auto: meshpool opens it, not the person: it does not take the keyboard.
+function togglePanel(name, force, auto) {
+  const from = document.activeElement, inTabs = !!from?.closest?.("#ptabs"), was = S.panel;
   // The preview and the side panel take the same place (app.css .app.pvopen>.panel hides the panel). Asking for the panel
   // while a file is open closes the file's preview: the first click used to mark the button and show nothing, because the
   // panel was open in the state but hidden under the preview. (A file with unsaved edits asks first, as it does on Close.)
@@ -3206,7 +3218,13 @@ function togglePanel(name, force) {
   if (S.panel === name && !force && curMode() === "cowork") store("cw_panel_closed", true);
   if (force) store("cw_panel_closed", false);
   S.panel = (S.panel === name && !force) ? null : name; store("panel", S.panel);
+  if (!S.panel) S.panelWas = null;      // closed by the person: the next chat does not bring it back
+  else { S.panelOver = !auto || !!(was && S.panelOver); if (!auto && from && from !== document.body && !from.closest("#panel")) S.panelFrom = from; }
   flipLayout(() => { renderPanel(); renderTop(); });
+  if (S.panel && !was && !auto) panelHides();
+  if (inTabs && S.panel) $(`#ptabs [data-t="${S.panel}"]`)?.focus({preventScroll: true});      // the row of tabs was drawn again
+  syncOver(!S.panel);
+  if (!S.panel && was === "browser" && typeof endSignIn === "function" && BRW.src === "signin") endSignIn();
 }
 /* ---------- pane widths: the sidebar, the side panel and the preview, each resized by a handle on its edge ----------
    paneSizes works out the widths and paneLayout puts them on the page. The drag, the arrow keys, a window resize and a
@@ -3219,13 +3237,13 @@ function togglePanel(name, force) {
    an overlay, and at 760 px and under the sidebar is one: they have no handle there. */
 const PANE_CHAT_MIN = 420, PANE_SIDE = [200, 480], PANE_RIGHT_MIN = 320, PANE_SIDE_DEFAULT = 288;
 const PANE = {drag: null};     // {key, w}: the width under the pointer while a drag runs; every layout uses it until the drop
-const PANE_LABEL = {sw: "Resize the sidebar", pw: "Resize the side panel", pvw: "Resize the preview"};
+const PANE_LABEL = {get sw() { return T("shell.resize_side"); }, get pw() { return T("shell.resize_panel"); }, get pvw() { return T("shell.resize_preview"); }};
 function paneRightKey() { return typeof PVX !== "undefined" && PVX.open ? "pvw" : (S.panel ? "pw" : null); }
 // The widths before anyone drags (the 0.0.20 rule: what the window leaves after the sidebar and a 688px chat). s0 is the
 // sidebar as that rule sees it, 288 or 0, never a dragged width: dragging the sidebar does not move the right pane.
 function paneDefault(key, vw, s0) {
   if (key === "sw") return PANE_SIDE_DEFAULT;
-  if (key === "pvw") return Math.min(Math.min(920, Math.max(480, vw * 0.46)), Math.max(vw - s0 - CHAT_ROOM_MIN, 384));
+  if (key === "pvw") return Math.min(Math.min(920, Math.max(480, vw * 0.46)), Math.max(vw - s0 - chatBeside(vw, true), 384));
   return vw < 1440 ? Math.min(460, Math.max(336, vw - s0 - CHAT_ROOM_MIN)) : 460;
 }
 function paneWant(key, vw, s0) {
@@ -3294,7 +3312,7 @@ function paneHandle(id, isSide) {
   Object.assign(h, {id, className: "pane-rz", tabIndex: 0, hidden: true});
   h.setAttribute("role", "separator"); h.setAttribute("aria-orientation", "vertical");
   h.setAttribute("aria-label", isSide ? PANE_LABEL.sw : PANE_LABEL.pw); h.setAttribute("aria-controls", isSide ? "side" : "panel");
-  h.title = "Drag to resize. Double-click for the default width.";
+  h.title = T("shell.drag_width");
   const keyOf = () => isSide ? "sw" : paneRightKey();
   const widthOf = z => isSide ? z.s : z.p;
   h.addEventListener("pointerdown", e => {
@@ -3349,13 +3367,16 @@ function setupPanes() {
 // The room the chat would have with the sidebar kept and the side panel (or the preview) open: the sidebar folds only
 // when that drops under about 640px, not at a fixed window width (priya018). The panel widths are the default ones
 // (paneDefault), worked out for the sidebar being open so the answer does not flip when it folds.
+// Beside a file in a window of 1360px or more the file gets about half of it, as in the drawing the owner approved
+// (24 December 2026). In a smaller one the sidebar folds instead: the file has as much room and no line of the chat wraps again.
+const chatBeside = (vw, file) => file && vw >= 1360 ? 520 : CHAT_ROOM_MIN;
 const CHAT_ROOM_MIN = 688;      // the 656px text column and its 16px gutters: opening a panel never wraps the text again
 function chatRoomWithSide() {
   const vw = innerWidth, side = 288, pv = typeof PVX !== "undefined" && PVX.open;
   let w = 0;
   if (vw > 980) {
-    // one rule for both panels (paneDefault): what the window leaves after the sidebar and a 688px chat. Progress takes 336px at
-    // the least and the preview 384px; the sidebar folds only when the chat would be narrower than 688px even then.
+    // paneDefault: what the window leaves after the sidebar and the chat (chatBeside). Progress takes 336px at
+    // the least and the preview 384px; the sidebar folds only when the chat would be narrower than that even then.
     // The default widths, never the dragged ones (paneDefault): a drag does not fold or unfold the sidebar.
     w = paneDefault(pv ? "pvw" : "pw", vw, side);
   }
@@ -3365,7 +3386,7 @@ function fitPanel() {
   // The sidebar folds while the panel or the preview is open wherever the chat column would otherwise get narrower than
   // it is (656px): the text keeps its width and the column only moves, which is also what keeps the open and close smooth.
   const pv = typeof PVX !== "undefined" && PVX.open;
-  const want = (!!S.panel || pv) && innerWidth > 760 && !S.keepSide && chatRoomWithSide() < CHAT_ROOM_MIN;
+  const want = (!!S.panel || pv) && innerWidth > 760 && !S.keepSide && chatRoomWithSide() < chatBeside(innerWidth, pv);
   if ($("#app").classList.contains("autoside") !== want) { $("#app").classList.toggle("autoside", want); renderTop(); }
   paneLayout();
 }
@@ -3445,7 +3466,7 @@ function outputFiles() {
   const seen = new Map(), rel = relPath;
   for (const t of S.cur?.view?.turns || []) for (const c of t.changed || []) if (c.status !== "deleted") seen.set(rel(c.path), {path: rel(c.path), turn: t.n});
   for (const e of threadLog()) if (e.type === "tool_end" && e.output) for (const m of String(e.output).matchAll(OUT_RX)) { const r = rel(m[1]); if (!r.startsWith("/") && !/^[A-Za-z]:/.test(r)) seen.set(r, {path: r}); }
-  return [...seen.values()].filter(o => !pvBuildFile(o.path) && !S.cur?.gone?.has(o.path));   // the user's files, not an engine's build files or one since deleted
+  return [...seen.values()].filter(o => !pvBuildFile(o.path) && !pvScratch(S.cur, o.path) && !S.cur?.gone?.has(o.path));   // the user's files, not an engine's build files or one since deleted
 }
 function fileIcon(p) { return ICON.files; }
 // The chat's folder as people know it: a chat with its own folder is named after the chat, not its id ("dab817694f87").
@@ -3513,7 +3534,7 @@ function panelProgress(body) {
 function panelOutputs(body) {
   const outs = S.cur ? outputFiles() : [];
   const own = !!S.cur?.view?.scratch;
-  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}${esc(rootLabel())}</span><span style="flex:1"></span><button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
+  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}<bdi class="bdcut">${esc(rootLabel())}</bdi></span><span style="flex:1"></span>${outs.length > 1 ? `<button class="btn" id="oAll" data-bd="{}"><span>${T("bundle.download_all")}</span></button>` : ""}<button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
     ${own && outs.length ? `<div class="pnote" id="oCopyNote">These files are in this chat's own folder. A file you attached is a copy here: your original is unchanged. Use Download to keep one.</div>` : ""}
     ${outs.length ? `<ul class="outs" style="padding:12px">${outs.map(o => `<li><button data-open="${esc(o.path)}"><span class="fi">${fileIcon(o.path)}</span><span class="fp">${esc(o.path.split("/").pop())}${o.path.includes("/") ? `<small>${esc(o.path)}</small>` : ""}</span></button></li>`).join("")}</ul>` : `<div class="pnote">Files this chat makes or changes show here. Click one to preview it.</div>`}
     <div style="border-top:1px solid var(--line-2);flex:1;min-height:160px;display:flex;flex-direction:column"><div class="pnote" style="padding:8px 12px 0">All files in the folder</div><div style="flex:1;overflow:auto" id="tree"></div></div></div>`;
@@ -3617,11 +3638,11 @@ function ptyTheme() {
   const de = document.documentElement, cs = getComputedStyle(de), v = n => cs.getPropertyValue(n).trim();
   const dark = de.dataset.theme === "dark" || (de.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
   // ANSI colours that read on the panel's own background: darker ones on light, the usual ones on dark
-  const pal = dark ? ["#2e2e32", "#f0716a", "#5fd38d", "#e6c35c", "#6aa8f0", "#c792ea", "#5cc8d6", "#d6d6d8", "#6e6e74", "#ff8f87", "#7ee2a8", "#f2d57e", "#8dbdf5", "#d8aef2", "#7fd9e4", "#ffffff"]
-    : ["#1f1f1f", "#c4271d", "#18794e", "#8a6100", "#1559b0", "#8e3ab8", "#0b7285", "#6a6a6a", "#5c5c5c", "#d93a2f", "#22915f", "#a87900", "#1f6fd0", "#a64fd1", "#138a9e", "#3a3a3a"];
+  const pal = dark ? ["#3a4653", "#f0716a", "#5fd38d", "#e6c35c", "#6aa8f0", "#c792ea", "#5cc8d6", "#d6d6d8", "#8b949e", "#ff8f87", "#7ee2a8", "#f2d57e", "#8dbdf5", "#d8aef2", "#7fd9e4", "#ffffff"]
+    : ["#1f1f1f", "#c4271d", "#18794e", "#8a5300", "#1556b2", "#8e3ab8", "#0b7285", "#6a6a6a", "#5c5c5c", "#d93a2f", "#22915f", "#a87900", "#1a62c6", "#a64fd1", "#138a9e", "#3a3a3a"];
   const names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite"];
-  const t = {background: v("--surface") || (dark ? "#19191b" : "#ffffff"), foreground: v("--ink") || (dark ? "#ededed" : "#171717"),
-    cursor: v("--ink") || "#171717", cursorAccent: v("--surface") || "#ffffff", selectionBackground: dark ? "#2b4a70" : "#bcd6f5"};
+  const t = {background: v("--surface"), foreground: v("--ink"),
+    cursor: v("--ink"), cursorAccent: v("--surface"), selectionBackground: dark ? "#2b4a70" : "#bcd6f5"};
   names.forEach((n, i) => { t[n] = pal[i]; });
   return t;
 }
@@ -4160,7 +4181,7 @@ async function renderSection(sec) {
     b.innerHTML = `${close}<img class="logo" src="${logoSrc()}" alt="meshpool" style="height:30px;margin-bottom:12px"><h3>meshpool ${esc(a.version)}${/^0\./.test(a.version) ? " beta" : ""}</h3>
       <p class="lead">Made by meshpool. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <button class="linkbtn" id="aboutDiag">Copy diagnostics</button></p>
       <div class="updbox" id="updBox"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="updCheck">Check for updates</button><span class="res" id="updRes" style="margin:0"></span></div><div id="updMore"></div></div>
-      <details style="margin-top:16px"><summary class="linkbtn" style="display:inline">Third-party software</summary><pre class="lic">${esc(a.third_party)}</pre></details>`;
+      <details style="margin-top:16px"><summary class="linkbtn" style="display:inline-block">Third-party software</summary><pre class="lic">${esc(a.third_party)}</pre></details>`;
     $("#aboutDiag").onclick = () => showDiagnostics();
     updatePanel(S.upd);
     $("#updCheck").onclick = async () => { RES("updRes").className = "res"; RES("updRes").textContent = "Checking..."; updatePanel(await checkUpdate(true)); };
@@ -4182,21 +4203,18 @@ async function renderSection(sec) {
       "Automation", "Developer tools", "Cloud and databases", "Yours"];
     const redirect = `${location.origin}/oauth/callback`;
     const say = (t, cls = "") => { RES("cnRes").className = "res " + cls; RES("cnRes").textContent = t; };
-    const clientForm = c => `<span class="ownclient" data-cf="${esc(c.id)}"><small>${esc(c.client_help || "This app only signs in apps it knows. Create an OAuth app in its developer settings with the redirect URL below, then paste its client ID (and secret, if it gives you one).")}</small>
-      <small>Redirect URL: <code>${esc(redirect)}</code></small>
-      <span class="keyrow" style="margin-top:4px"><input data-cid="${esc(c.id)}" placeholder="Client ID" autocomplete="off" spellcheck="false"><input type="password" data-csec="${esc(c.id)}" placeholder="${T('settings.secret_optional')}" title="${T('settings.client_secret')}" aria-label="${T('settings.client_secret')}" autocomplete="off" spellcheck="false"><button class="btn primary" data-client="${esc(c.id)}">Connect</button></span></span>`;
     const row = c => {
       const cat = c.connected ? "Connected" : c.custom ? "Yours" : c.category || "Yours";
-      const own = c.needs_client && !c.own_client && !c.connected;
       const btn = c.connected ? `<label class="chk" title="Chats can read from it but not change anything: its create, update, delete and send tools are left out"><input type="checkbox" data-ro="${esc(c.id)}" ${c.read_only ? "checked" : ""}> Read only</label><label class="switch" title="Use in new chats"><input type="checkbox" data-on="${esc(c.id)}" ${c.enabled ? "checked" : ""} aria-label="Use ${esc(c.name)}"><span></span></label><button class="btn" data-test="${esc(c.id)}">Test</button><button class="btn" data-off="${esc(c.id)}">${c.auth === "none" ? "Turn off" : "Disconnect"}</button>`
         : c.auth === "none" ? `<button class="btn primary" data-turnon="${esc(c.id)}">Turn on</button>`
-        : c.auth === "oauth" && !own ? `<button class="btn primary" data-go="${esc(c.id)}">${c.expired ? "Sign in again" : "Connect"}</button>`
+        : cgAsks(c) ? cgButton(c)
+        : c.auth === "oauth" ? `<button class="btn primary" data-go="${esc(c.id)}">${c.expired ? "Sign in again" : "Connect"}</button>`
         : c.auth === "device" ? `<button class="btn primary" data-msdev="${esc(c.id)}">Connect</button>`
         : c.auth === "terminal" ? `<button class="btn primary" data-terminal="${esc(c.id)}">Connect</button>` : "";
       return `<li data-id="${esc(c.id)}" data-cat="${esc(cat)}" data-text="${esc((c.name + " " + c.description + " " + (c.category || "") + " " + (c.keywords || "")).toLowerCase())}" data-name="${esc(c.name.toLowerCase())}">${connLogo(c)}<span class="tg"><b>${esc(c.name)}</b>${c.connected ? ` <span class="badge added">${c.auth === "none" ? "On" : "Connected"}</span>` : c.expired ? ` <span class="badge deleted">Sign in again</span>` : c.auth === "none" ? ` <span class="badge">No sign-in</span>` : ""}<small>${esc(c.description)}</small>
         ${c.id === "github" && !c.connected ? `<span class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${c.can_sign_in ? `<button class="btn primary" data-ghdev="1">Sign in with GitHub</button>` : ""}<button class="btn ${c.can_sign_in ? "" : "primary"}" data-ghfound="1">Use the GitHub login on this computer</button><a class="btn" href="https://github.com/settings/tokens/new?scopes=repo,workflow,read:org&amp;description=meshpool" target="_blank" rel="noopener">Create a token</a></span>` : ""}
         ${c.auth === "token" && !c.connected ? `<span class="keyrow" style="margin-top:4px"><input type="password" data-tok="${esc(c.id)}" placeholder="Paste a token" autocomplete="off" spellcheck="false"><button class="btn" data-save="${esc(c.id)}">Save</button></span><small>${esc(c.token_help)}</small>` : ""}
-        ${own || S.cnNeedClient === c.id ? clientForm(c) : ""}</span>${btn}</li>`;
+        ${cgPanel(c)}</span>${btn}</li>`;
     };
     const filter = () => {
       const q = ($("#cnq")?.value || "").trim().toLowerCase(), cat = S.cnCat || "";
@@ -4210,14 +4228,16 @@ async function renderSection(sec) {
       $$("[data-cncat]", b).forEach(x => x.classList.toggle("primary", x.dataset.cncat === cat));
     };
     const signIn = (r, id) => {                       // poll until the browser sign-in finished
-      if (r.needs_client) { S.cnNeedClient = r.needs_client; draw(r.connectors); say(r.message); return; }
+      if (r.needs_client) { S.cgOpen = r.needs_client; draw(r.connectors); $(`#cnl form[data-cg="${CSS.escape(r.needs_client)}"]`)?.scrollIntoView({block: "nearest"}); return; }
       RES("cnRes").className = "res"; RES("cnRes").innerHTML = `Finish signing in in the ${r.inapp ? "Browser panel" : "browser window"}. <a href="${esc(r.url)}" target="_blank" rel="noopener">Open the sign-in page again</a>`;
-      const t0 = Date.now();
+      const t0 = Date.now(), again = () => { const x = $(`[data-go="${CSS.escape(id)}"]`, b); if (x) { x.disabled = false; x.textContent = "Connect"; } };
       const tick = async () => {
         if (!$("#cnl")) return;
-        const l = (await api("/api/connectors")).connectors;
-        if (l.find(c => c.id === id)?.connected) { S.cnNeedClient = ""; S.connCache = l; draw(l); say(`${l.find(c => c.id === id).name} is connected. New chats can use it.`, "ok"); return; }
-        if (Date.now() - t0 < 300000) setTimeout(tick, 2000);
+        const l = (await api("/api/connectors")).connectors, c = l.find(x => x.id === id);
+        if (!c) return;
+        if (c.connected) { S.cgOpen = ""; S.connCache = l; draw(l); say(T("cg.connected", {name: c.name}), "ok"); return; }
+        if (c.signin_error) { again(); say(cgSaid(c.signin_error), "bad"); return; }
+        if (Date.now() - t0 < 900000) setTimeout(tick, 2000); else { again(); say(T("cg.too_long", {name: c.name}), "bad"); }
       };
       setTimeout(tick, 2000);
     };
@@ -4242,18 +4262,13 @@ async function renderSection(sec) {
         S.connCache = r.connectors; S.cnCat = ""; draw(r.connectors);
         if (r.url || r.needs_client) signIn(r, r.id); else say(r.message || "Added. New chats can use it.", "ok");
       };
-      const act = async body => { try { const r = await post("/api/connectors", body); return r; } catch (e) { say(e.message, "bad"); return null; } };
+      const act = async body => { try { const r = await post("/api/connectors", body); return r; } catch (e) { say(cgSaid(e.message), "bad"); return null; } };
+      cgBind(b, {act: body => post("/api/connectors", body), signIn, draw, say});
       $$("[data-go]", b).forEach(x => x.onclick = async () => {
         x.disabled = true; x.textContent = "Opening sign-in...";
         const r = await act({action: "connect", id: x.dataset.go});
         if (!r) { x.disabled = false; x.textContent = "Connect"; return; }
         signIn(r, x.dataset.go);
-      });
-      $$("[data-client]", b).forEach(x => x.onclick = async () => {
-        const id = x.dataset.client, cid = $(`[data-cid="${id}"]`, b).value.trim();
-        if (!cid) { $(`[data-cid="${id}"]`, b).focus(); return; }
-        const r = await act({action: "client", id, client_id: cid, client_secret: $(`[data-csec="${id}"]`, b).value.trim()});
-        if (r) signIn(r, id);
       });
       $$("[data-turnon]", b).forEach(x => x.onclick = async () => {
         x.disabled = true;
@@ -4307,7 +4322,7 @@ async function renderSection(sec) {
       $$("[data-save]", b).forEach(x => x.onclick = async () => { const v = $(`[data-tok="${x.dataset.save}"]`, b).value.trim(); if (!v) return; const r = await act({action: "token", id: x.dataset.save, token: v}); if (r) { S.connCache = r.connectors; draw(r.connectors); const t = await act({action: "check", id: x.dataset.save}); if (t) say(t.ok ? `Connected: ${t.tools.length} tools.` : t.error, t.ok ? "ok" : "bad"); } });
       $$("[data-on]", b).forEach(x => x.onchange = async () => { const r = await act({action: "enable", id: x.dataset.on, on: x.checked}); if (r) draw(r.connectors); });
       $$("[data-ro]", b).forEach(x => x.onchange = async () => { const r = await act({action: "read_only", id: x.dataset.ro, on: x.checked}); if (r) { draw(r.connectors); say(x.checked ? "Read only: new chats get only its read tools." : "New chats get all its tools again.", "ok"); } });
-      $$("[data-off]", b).forEach(x => x.onclick = async () => { if (!await ask({title: "Disconnect this app?", text: "Chats stop using it. You can connect it again any time.", ok: "Disconnect", danger: true})) return; const r = await act({action: "disconnect", id: x.dataset.off}); if (r) draw(r.connectors); });
+      $$("[data-off]", b).forEach(x => x.onclick = async () => { if (!await ask({title: "Disconnect this app?", text: rows.find(c => c.id === x.dataset.off)?.own_client ? T("cg.keeps_client") : "Chats stop using it. You can connect it again any time.", ok: "Disconnect", danger: true})) return; const r = await act({action: "disconnect", id: x.dataset.off}); if (r) draw(r.connectors); });
     };
     draw((await api("/api/connectors")).connectors);
     return;
@@ -4422,13 +4437,14 @@ async function renderSection(sec) {
     const draw = async () => {
       const r = await post("/api/permissions", {});
       const autoOn = !["0", "off", "false", "no"].includes(String(get0("MH_SANDBOX_AUTO") ?? "1").toLowerCase());
-      const fullOn = normMode(get0("MH_AGENT_PERMISSIONS")) === "auto";   // Full access: new chats never ask
+      const saved = defaultMode(), mode = saved === "ask" && !autoOn ? "ask_all" : saved;      // what a new chat starts in, said as the picker by the send button says it
+      const fullOn = ["auto", "skip", "bypass"].includes(saved), skipAll = ["1", "true", "yes", "on"].includes(String(get0("MH_DANGEROUSLY_SKIP_PERMISSIONS") ?? "0").toLowerCase());
       b.innerHTML = `${close}<h3>Permissions</h3>
-        <p class="lead">${fullOn ? "New chats start in Full access: meshpool works on its own until the task is done, including using the internet and installing. It stops only to ask you a question, or before deleting something Undo cannot bring back." : autoOn ? "meshpool reads, runs and writes files in the chat's folder on its own (Undo keeps every change). It asks before it deletes files, uses the internet, installs something, or goes outside the folder." : "meshpool asks before every command and every file change."}</p>
-        <div class="row" style="gap:8px;margin-bottom:4px"><select class="sr-sel" id="permAuto" aria-label="When meshpool asks you"><option value="1" ${!fullOn && autoOn ? "selected" : ""}>Only for risky actions (recommended)</option><option value="0" ${!fullOn && !autoOn ? "selected" : ""}>Before every command and change</option><option value="full" ${fullOn ? "selected" : ""}>Almost never (Full access)</option></select><span class="res" id="permAutoRes"></span></div>
-        <label class="chk" style="margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="permSkipAll" ${["1", "true", "yes", "on"].includes(String(get0("MH_DANGEROUSLY_SKIP_PERMISSIONS") ?? "0").toLowerCase()) ? "checked" : ""}><span><b>Skip permissions in every chat (dangerous)</b><br><small>Commands, edits, installs, the internet and work outside the folder run without a question. It still asks once before deleting a database, rm -rf outside the folder, a force push to a shared branch, losing uncommitted work, formatting a disk or deleting cloud resources. For long unattended tasks on a computer you can restore.</small></span></label>
+        <label class="field"><span>${T("set.new_chats_start")}</span><select class="sr-sel" id="permAuto">${["ask_all", ...ACCESS].map(k => `<option value="${k}" ${k === mode ? "selected" : ""}>${T("access." + k)}</option>`).join("")}</select></label>
+        <p class="lead" id="permSays">${T(`access.${mode}_desc`)}</p><span class="res" id="permAutoRes"></span>
+        ${skipAll ? `<label class="chk" style="margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="permSkipAll" checked><span><b>${T("set.skip_every_chat")}</b><br><small>${T("set.skip_every_chat_desc")}</small></span></label>` : ""}
         ${fullOn && homeScoped() ? `<div class="riskbox" id="permRisk" role="alert">${ICON.warn}<span>${esc(HOME_FULL_WARN)} <button class="linkbtn" id="permRiskAsk">Ask only for risky actions</button></span></div>` : ""}
-        <p class="lead">${esc(r.note || "")} meshpool works only in the folders you add.${r.platform === "darwin" ? " When an agent opens a protected folder such as Desktop, Documents or Downloads for the first time, your Mac asks you to allow it." : ""}</p>
+        <p class="lead">${esc(r.note || "")}${fullOn ? "" : " meshpool works only in the folders you add."}${r.platform === "darwin" ? " When an agent opens a protected folder such as Desktop, Documents or Downloads for the first time, your Mac asks you to allow it." : ""}</p>
         ${r.platform === "darwin" ? `<button class="btn primary" id="permAll" style="margin-bottom:8px">Allow all</button>` : ""}
         <ul class="rows2" id="permRows"></ul>
         <h3 style="font-size:16px;margin:16px 0 8px">Folders meshpool works in</h3>
@@ -4441,24 +4457,22 @@ async function renderSection(sec) {
       done();
       permRows($("#permRows", b), r);
       $("#permAuto", b).onchange = async e => {
-        const v = e.target.value, cur = normMode(get0("MH_AGENT_PERMISSIONS"));
-        const values = v === "full" ? {MH_AGENT_PERMISSIONS: "auto"} : {MH_SANDBOX_AUTO: v, ...(cur === "auto" || (v === "0" && cur !== "ask") ? {MH_AGENT_PERMISSIONS: "ask"} : {})};   // "before every change" also ends Accept edits
-        try { await post("/api/settings", {values}); await loadSettings(); S.draft.mode = ""; renderBar(); draw();
-              toast(v === "full" ? "Saved. New chats start in Full access; an open chat keeps its mode (change it next to the send button)." : "Saved. It applies to your chats from their next step."); }
+        const v = e.target.value, sure = {skip: [SKIP_ASK], bypass: [BYPASS_ASK, BYPASS_ASK2]}[v] || [];
+        for (const q of sure) if (!await ask(q)) { e.target.value = mode; return; }
+        const values = v === "ask" || v === "ask_all" ? {MH_AGENT_PERMISSIONS: "ask", MH_SANDBOX_AUTO: v === "ask" ? "1" : "0"} : {MH_AGENT_PERMISSIONS: v};
+        try { await post("/api/settings", {values}); await loadSettings(); S.draft.mode = ""; renderBar(); draw(); toast(T("set.new_chats_saved", {mode: T("access." + v)})); }
         catch (err) { $("#permAutoRes", b).className = "res bad"; $("#permAutoRes", b).textContent = err.message; }
       };
-      $("#permSkipAll", b).onchange = async e => {
-        const on = e.target.checked;
-        if (on && !await ask({...SKIP_ASK, title: "Skip permissions in every chat?"})) { e.target.checked = false; return; }
-        try { await post("/api/settings", {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: on ? "1" : "0"}}); await loadSettings(); toast(on ? "Every chat now runs in Skip permissions. It asks only before real destruction." : "Chats use their own access mode again."); }
-        catch (err) { e.target.checked = !on; toast(err.message, 5000); }
-      };
+      $("#permSkipAll", b)?.addEventListener("change", async e => {
+        try { await post("/api/settings", {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: "0"}}); await loadSettings(); toast(T("set.skip_every_chat_off")); draw(); }
+        catch (err) { e.target.checked = true; toast(err.message, 5000); }
+      });
       $("#permAll", b)?.addEventListener("click", () => permAsk($("#permRows", b), "all"));
       $$("[data-rmp]", b).forEach(x => x.onclick = async () => { await post("/api/projects", {action: "remove", path: x.dataset.rmp}); await loadProjects(); renderSide(); draw(); });
       drawRules($("#rulesBox", b));                    // the one rules panel: allow, ask, deny and per-folder rules
       $("#addP").onclick = async () => { await pickProject(); await loadProjects(); draw(); };
       $("#permChatsOpen", b).onclick = () => { closeSettings(); openHomeFolder("chats"); };
-      $("#permRiskAsk", b)?.addEventListener("click", () => { $("#permAuto", b).value = "1"; $("#permAuto", b).dispatchEvent(new Event("change")); });
+      $("#permRiskAsk", b)?.addEventListener("click", () => { $("#permAuto", b).value = "ask"; $("#permAuto", b).dispatchEvent(new Event("change")); });
     };
     await draw(); return;
   } else if (sec === "usage") {
@@ -4591,7 +4605,7 @@ async function renderSection(sec) {
         : `<label class="field"><span>${esc(x.label)}</span><input id="ad_${x.key}" ${x.key === "GITHUB_TOKEN" ? `type="password" placeholder="${x.set ? "Saved, " + esc(x.hint) : "ghp_... or github_pat_..."}"` : `value="${esc(x.value)}" placeholder="${esc(x.default)}"`} spellcheck="false"><small>${esc(x.help)}</small></label>`).join("")}
       <div style="display:flex;gap:8px"><button class="btn primary" id="adSave">Save</button><button class="btn" id="adData">Browse the data folder</button></div><div class="res" id="adRes"></div>`;
     $("#adSave").onclick = async () => { const values = {}; keys.forEach(x => { values[x.key] = $("#ad_" + x.key).value; });
-      if (values.MH_AGENT_PERMISSIONS === "bypass" && normMode(get0("MH_AGENT_PERMISSIONS")) !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return; try { await post("/api/settings", {values}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } };
+      if (values.MH_AGENT_PERMISSIONS === "bypass" && defaultMode() !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return; try { await post("/api/settings", {values}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } };
     $("#adData").onclick = () => openHomeFolder("");
   }
   done();
@@ -5107,7 +5121,7 @@ async function restartApp(bootBefore) {
   document.addEventListener("click", e => {          // the buttons that appear on hover under a message of yours
     const ma = e.target.closest("[data-ma]"); if (!ma || !ma.closest(".msg-user")) return;   // the MCP library's Add button also has data-ma
     const text = userText(ma.closest(".msg-user"));
-    if (ma.dataset.ma === "copy") navigator.clipboard.writeText(splitAtt(text).text).then(() => toast("Copied"), () => toast("Could not copy."));   // your words, not the files note
+    if (ma.dataset.ma === "copy") copyMarkdown(splitAtt(text).text);   // your words, not the files note
     else if (ma.dataset.ma === "rewind" || ma.dataset.ma === "fork") rewindFork(ma.dataset.ma, ma.closest(".msg-user"));
     else { const i = $("#input"); i.value = text; i.focus(); i.dispatchEvent(new Event("input")); toast("Edit it and send to ask again.", 3500); }
   });
@@ -5134,6 +5148,7 @@ async function restartApp(bootBefore) {
   if (!here) newThread();
   if (early && !here) { S.attachments = early; renderAttach(); }
   const kept = langKept() || (early ? {chat: ""} : null);        // the language was changed: back to the chat, or the new chat, that was open
+  if (QUICK) booting = quickBack();
   if (!S.settings.ready) showOnboarding();
   else {
     S.modelsP = loadModels().then(renderBar);
@@ -5144,7 +5159,8 @@ async function restartApp(bootBefore) {
     // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
     const at = store("last_chat"), last = S.threads.some(t => t.id === at && !t.archived) ? at : "";
-    if (here) booting = null;
+    if (QUICK) { /* its own chat, above */ }
+    else if (here) booting = null;
     else if (kept) booting = kept.pj ? openProject(kept.pj) : kept.chat ? openThread(kept.chat) : null;
     else if (waiting && !(reloaded && last)) booting = openThread(waiting.id);
     else if (last) booting = openThread(last);
@@ -5172,6 +5188,7 @@ async function restartApp(bootBefore) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) return; S.spTick?.(); thT = Date.now(); Promise.resolve(loadThreads()).catch(() => {}); wakeFrame(); const c = S.cur; if (c && !c.stage) { clearTimeout(c.pollT); c.quiet = 0; poll(); } });
   loadToday();          // the running total under the message box (U-C3)
   S.booted = true;      // start-up is over: the first chat (or a new one) is open; the UI tests wait for this
+  window.quickTake?.();                                // a chat the small window handed over while this one started
   if (S.sendEarly) sendNow(false);
 })();
 

@@ -451,7 +451,7 @@ def p_chart(ctx, sl, n, part, box, look, i, s, card):
     if c.get("kind") == "stats":
         return p_stats(ctx, sl, n, {"items": c.get("items") or []}, (x, y, w, h), look, i, s, card)
     k0 = len(sl.shapes)
-    gf = R._chart(ctx, sl, n, c, x, y, w, h, name=f"Chart{i}")
+    gf = R._chart(ctx, sl, n, dict(c, _head=_txt(part.get("heading"))), x, y, w, h, name=f"Chart{i}")
     # 0.0.41 (spacing v2, S2 rhythm): a chart drawn shorter than its region (bars keep a set thickness) sits in its
     # middle, its annotations with it, when nothing heads it: at the top it left one loose gap under it (1.9in on
     # the churn page) instead of even air around a framed exhibit
@@ -472,6 +472,7 @@ def p_table(ctx, sl, n, part, box, look, i, s, card):
         #                                                    first. At its usual size it hung in the lower half (owner)
     if part.get("_level"):                                  # beside a panel of words its rows open, so both end on one line
         t["_pad"] = TABLE_ROW_AIR
+    t["_head"] = _txt(part.get("heading"))
     t["columns"] = [R._txt(c) for c in t.get("columns") or []]
     rows = [[R._cell(c) for c in R._row_list(r, t["columns"])] for r in t.get("rows") or []]
     from .table_check import is_total_label, limits
@@ -1158,7 +1159,7 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
     Each row is a dark block (number, timing, name) and a light band with what happens, so two or three steps of a line
     each use the whole body in large type. They used to stand in a strip across the middle with half a page blank."""
     k = len(units)
-    if not 1 < k <= 6:
+    if not 1 < k <= 8:
         return None
     rh = (h - ROW_GAP * (k - 1)) / k
     figs = any(u.get("figure") for u in units)
@@ -1173,7 +1174,7 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
         <= 2 * (tw / many - 0.3) else 1                    # points of a line each stand side by side, level down the page
     one = rh < 0.9 and not any(u.get("when") for u in units)       # low rows: the number on the name's own line
     tall = rh >= SP.HOLLOW_MIN and not any(u.get("when") for u in units)     # a tall block: its number in large type
-    for z in (22, 20, 18, 16, 14) + ((12,) if k == 6 else ()):
+    for z in (22, 20, 18, 16, 14) + ((12,) if k >= 6 else ()):
         head = min(z + 4, 24) if z > 14 else z + 2
         if any(R._need([{"text": u["when"] or "0", "size": 28 if tall else max(12, z - 4), "bold": True}] * (not one) +
                        [{"text": ("00   " if one else "") + u["head"], "size": head, "bold": True}], lw - 0.5) > rh - 0.24 + 0.08 * one
@@ -1692,9 +1693,9 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
     if part.get("_chain") and draw_chain(ctx, sl, n, part, box, i, s):
         return
     steps = [st if isinstance(st, dict) else {"title": str(st)} for st in part.get("steps") or []]
-    if len(steps) > 6:
-        _note(s, f"part {i}: process steps left out: " + "; ".join(_txt(v) for v in steps[6:]))
-        steps = steps[:6]
+    if len(steps) > 8:                                     # as many as the schema takes: rows hold eight
+        _note(s, f"part {i}: process steps left out: " + "; ".join(_txt(v) for v in steps[8:]))
+        steps = steps[:8]
     k = max(1, len(steps))
     hl = part.get("highlight")
     surf = _surface(look)
@@ -3065,7 +3066,20 @@ def harvey_min_w(p) -> float:
     return 1.2 + len(crit) * (longest + SP.GUTTER)
 
 
+def table_min_w(p) -> float:
+    """The narrowest column a table fits in with every word and figure whole at 10 pt: eight columns in half a page
+    broke "District" into "Distr / ict" and 14,200 into "14,20 / 0" (24 Dec 2026)."""
+    t = p.get("table") if isinstance(p.get("table"), dict) else p
+    if t.get("col_widths"):
+        return 0.0
+    cols = [R._txt(c) for c in t.get("columns") or []]
+    rows = [[R._cell(c) for c in R._row_list(r, cols)] for r in t.get("rows") or []]
+    return sum(R.word_widths(cols, rows, 10)) if len(cols) > 1 else 0.0
+
+
 def _too_narrow(placed) -> bool:
+    if any(p.get("type") == "table" and b[2] < table_min_w(p) - 0.01 for j, b, p in placed):
+        return True
     return any(p.get("type") == "harvey" and b[2] < harvey_min_w(p) - 0.01 for j, b, p in placed)
 
 
@@ -3191,7 +3205,7 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
             continue
         placed, over, empty = _compose_one(parts, cand, look, top, bottom)
         if _too_narrow(placed):
-            over += 1.0                                    # a Harvey grid whose heads would break mid-word
+            over += 1.0                                    # a Harvey grid or a table whose words would break
         if tw0 is None:
             tw0 = tbl_w(placed)
         elif tbl_w(placed) < tw0 - 0.01:
@@ -3220,6 +3234,31 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
 
 
 WORD_PARTS = ("text", "callout", "quote")
+
+
+def _lone_quote(ctx, sl, n, s: dict) -> bool:
+    """A page that is one quote (a toast, a wish, a customer's sentence) says it large on one dark panel. Read as an argument
+    of one point it was a small line numbered "1" in an empty box: the last page of a wedding."""
+    parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+    words = _txt(parts[0].get("text") or parts[0].get("quote")).strip(" \"\u201c\u201d") if len(parts) == 1 else ""
+    if not words or parts[0].get("type") != "quote" or any(s.get(k) for k in ("bullets", "callout", "takeaway", "footnotes")):
+        return False
+    x, y, w, h = R.LEFT, R.BODY_Y, R.RIGHT - R.LEFT, R.BODY_B - R.BODY_Y
+    who = _txt(parts[0].get("attribution") or "").lstrip("\u2014\u2013 -")
+
+    def said(z):
+        bl = [{"text": words, "size": z, "heading": True, "numbers": False, "color": TC.BACKGROUND_1, "line_spacing": 1.1,
+               "prov": parts[0].get("prov")}]
+        return bl + ([{"text": who, "size": 18, "bold": True, "numbers": False, "color": TC.BACKGROUND_2, "space_before": 18}]
+                     if who else [])
+    z = next((z for z in (44, 40, 36, 32, 28, 24) if R._need(said(z), w - 2.4) <= 0.72 * h), None)
+    if z is None:
+        return False
+    R._header(ctx, s, sl, n)
+    panel = R._fill(sl, x, y, w, h, TC.TEXT_2, "ov_QuoteField")
+    R._rule(sl, R.LEFT + 1.0, y + 0.75, 0.7, TC.ACCENT_1, 3, "ov_QuoteRule")
+    _in_shape(panel, said(z), ctx, n, (1.0, 0.6, 1.0, 0.4), MSO_ANCHOR.MIDDLE)
+    return True
 
 
 def words_only_to_argument(s: dict) -> dict | None:
@@ -3353,13 +3392,22 @@ def _chart_beside(parts) -> tuple | None:
             or str(c.get("kind") or "").lower() not in ("bar", "column", "pie", "doughnut")
             or len(c.get("categories") or []) > 4):
         return None
-    return [chart, text], {"text": call.get("text") or call.get("lead"), "prov": call.get("prov")}
+    return [chart, text], {"text": call.get("text") or call.get("lead"), "lead": _lead_over(call, said), "prov": call.get("prov")}
+
+
+def _lead_over(call, words: str) -> str:
+    """The bold first line of a callout whose words go into one bar across the page, "" when the words are that line:
+    the bar once took the words alone, and the line was gone from the slide."""
+    lead = _txt(call.get("lead") or call.get("title") or "").strip()
+    return "" if lead == words.strip() else lead
 
 
 def a_grid(ctx, s, sl, n):
     if _pillars_page(ctx, s, sl, n):
         return
     if _insights_page(ctx, s, sl, n):
+        return
+    if _lone_quote(ctx, sl, n, s):
         return
     arg = words_only_to_argument(s)
     if arg is not None:                                  # never a words-only slide: compose it with a visual per block
@@ -3401,9 +3449,18 @@ def a_grid(ctx, s, sl, n):
     if beside:                                           # three bars over a list over a box: bars of a third of an inch in
         parts, lay = beside[0], "main_side"                               # an empty band (live deck, 23 Dec 2026)
     bar = beside[1] if beside else s.get("_so_what")     # set for an exhibit set or a lone process (render)
+    if not bar and foot is None and lay in ("main_side", "side_main", "halves") and len(parts) == 2:
+        said = next((p for p in parts if p.get("type") == "callout"), None)      # one line beside a ten-row matrix left a third of
+        rest = [p for p in parts if p is not said]                               # the page blank: it goes under it, across the page
+        words = [_txt(b) for b in (said or {}).get("bullets") or []] or [_txt((said or {}).get("text") or (said or {}).get("lead") or "")]
+        if said and rest[0].get("type") in ("harvey", "table", "heatmap", "matrix") and len(words) == 1 and words[0].strip() \
+                and not (said.get("text") and said.get("bullets")) \
+                and not any(said.get(k) for k in ("items", "metrics", "value")) and measure(said, R.span24(16, 23)[1], look)[1] < 0.35 * (bottom - R.BODY_Y):
+            parts, lay = rest, "full"
+            bar = {"text": words[0], "lead": _lead_over(said, words[0]), "prov": said.get("prov") or next((b.get("prov") for b in said.get("bullets") or [] if isinstance(b, dict)), None)}
     bar_h = 0.0
     if bar:                                              # one so-what across the page under the exhibits
-        bp = {"type": "callout", "text": bar["text"], **({"prov": bar["prov"]} if bar.get("prov") else {}),
+        bp = {"type": "callout", "text": bar["text"], **({"lead": bar["lead"]} if bar.get("lead") else {}), **({"prov": bar["prov"]} if bar.get("prov") else {}),
               "_bar": True}
         bar_h = measure(bp, R.RIGHT - R.LEFT, look)[1]
         bottom -= bar_h + SP.GAP_BLOCK
@@ -3660,7 +3717,7 @@ def _insights_page(ctx, s, sl, n) -> bool:
         if form == "notes" and _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom):
             break
         if form == "panel" and _panel_page(ctx, sl, n, s, parts, items, head, look, top, bottom,
-                                           mirror=used.count("panel") % 2 == 1, strict=len(order) > 1):
+                                           mirror=used.count("panel") % 2 == 1, strict=len(order) > 1 and not _long_list(s)):
             break
     else:
         form = "panel"
@@ -3670,6 +3727,12 @@ def _insights_page(ctx, s, sl, n) -> bool:
 
 
 INSIGHT_FORMS = ("panel", "band", "notes")
+
+
+def _long_list(s) -> bool:
+    """A long list of bars needs the height of the page: 14 of them between a strip and a row of cards named every second one."""
+    charts = [p.get("chart") for p in s.get("parts") or [] if isinstance(p, dict)] + [s.get("chart")]
+    return any(isinstance(c, dict) and c.get("kind") in ("bar", "stacked_bar") and len(c.get("categories") or []) > 8 for c in charts)
 
 
 def insight_forms(s, used) -> list[str]:
@@ -3687,7 +3750,8 @@ def insight_forms(s, used) -> list[str]:
         return ["panel"]
     last = used[-1] if used else None
     order = sorted((f for f in INSIGHT_FORMS if f != last), key=lambda f: (used.count(f), INSIGHT_FORMS.index(f)))
-    return order + ([last] if last else [])
+    order += [last] if last else []
+    return [f for f in order if f != "band"] + ["band"] if _long_list(s) else order
 
 
 def _panel_page(ctx, sl, n, s, parts, items, head, look, top, bottom, mirror=False, strict=False) -> bool:
@@ -4083,6 +4147,8 @@ def _pillars_page(ctx, s, sl, n) -> bool:
     if take and _txt(take.get("text") or take.get("lead") or ""):
         bar = {"type": "callout", "text": _txt(take.get("text") or take.get("lead")), "_bar": True,
                **({"prov": take["prov"]} if take.get("prov") else {})}
+        over = _lead_over(take, bar["text"])
+        bar = dict(bar, lead=over) if over else bar
         bar_h = measure(bar, R.RIGHT - R.LEFT, DEFAULT_LOOK)[1]
         bottom -= bar_h + SP.GAP_BLOCK
     h = bottom - R.BODY_Y

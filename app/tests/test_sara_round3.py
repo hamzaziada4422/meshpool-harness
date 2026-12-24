@@ -480,5 +480,5 @@ def test_a_long_wait_names_the_last_step():
     js = (UI / "app.js").read_text(encoding="utf-8")
     note = js[js.index("function waitNote("):]
     note = note[:note.index("\n}\n")]
-    assert "Last step: " in note and "Waiting for the model's next move" in note
+    assert "Last step: " in note and "Still" in note and "working" in note
     assert "cur.lastStep = ev.ok" in js

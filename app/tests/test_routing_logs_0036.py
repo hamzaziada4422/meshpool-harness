@@ -69,6 +69,16 @@ def test_the_work_rules_allow_research_pack_for_comps_too():
     assert "research_pack is for a DCF only" not in CAP.WORK_RULES
 
 
+def test_a_chat_with_only_the_command_tool_is_not_told_to_stop_for_missing_tools():
+    """Its tools are exec_command (and write_stdin): make_deck and read_document are never there, on purpose. Since the
+    Chat tab has instructions of its own (chat_text.py) such a chat gets those and never the working rules."""
+    from meshpool_harness import chat_text as CHAT
+    stop = "is missing, say so in one line and stop"
+    assert stop in CAP.work_rules(chat=False) == CAP.WORK_RULES and stop not in CAP.work_rules(chat=True)
+    assert "and stop" not in (Path(CAP.__file__).parents[1] / "defaults/chat/instructions.md").read_text(encoding="utf-8")
+    assert stop not in "".join(CHAT.file_note([c]) for c in (*CAP.CAPS, "edit"))
+
+
 # ---------------------------------------------------------------- DCF intent
 def test_a_pasted_rule_block_that_mentions_a_dcf_is_not_a_dcf_request():
     rules = "Please keep to these working rules from now on.\n" + CAP.WORK_RULES.split("​", 1)[1]

@@ -203,27 +203,6 @@ EDIT_NOTE = (SEP + "[meshpool] To change a file that exists, use edit_office_fil
              "make_deck or office_task.")
 
 
-# The same for office direct (a lean Work chat), where edit_office_file and the engines are not offered: SpreadsheetBench
-# on 38f57ffb, sb-374-31 got EDIT_NOTE, which named tools the turn did not have.
-EDIT_NOTE_DIRECT = (SEP + "[meshpool] Change the existing file in place with openpyxl, python-docx or python-pptx, "
-                    "keeping its sheets, styles and formulas, and do exactly what was asked to every row or cell it "
-                    "applies to. Keep the years, dates and labels the request names as literal values in formulas: "
-                    "never put TODAY(), NOW() or YEAR(TODAY()) in place of a year it states. "
-                    "Check a formula change by reading the formula text; do not recalculate unless the "
-                    "request asks for computed values. For Word tracked changes or comments, use edit_office_file "
-                    "(tracked_replace, tracked_delete, tracked_insert_after, comments): it writes real revisions. "
-                    "Do not rebuild the file.")
-
-
-# How the agent makes each file itself when it writes office files directly (office direct, a lean Work chat).
-DIRECT = {
-    "presentation": "python-pptx (native charts through chart_data, not pictures)",
-    "document": "python-docx",
-    "spreadsheet": "openpyxl (live formulas, not typed results)",
-    "pdf": "reportlab",
-}
-
-
 def one_slide_note(asked: str) -> str:
     """For a message that asks for one slide ("Make a timeline slide of ..."): the deck is that slide alone. p3
     battery: the agent passed slides 2 "title + the slide", and the user got a cover, the slide and a closing page."""
@@ -251,6 +230,7 @@ Building:
 - For a new deck, call make_deck straight away with the user's request. make_deck researches the company and the facts itself: do not run web_research, research_pack or web searches before it. research_pack is for a DCF or comps workbook only.
 - To add slides to a deck the user has, call add_slides once with the full content and the position ("before slide 8"). It keeps the deck's look. Do not rebuild the deck.
 - For a DCF, follow the kit steps in order: fetch the financials, init and build, fill the open inputs from one research pass, build again, recalculate and read once, reply. Never write the workbook by hand.
+- Reading a CSV in Python: find its separator (; tab | or comma, or a "sep=" first line) and its decimal sign, and read codes with leading zeros, numbers of more than 15 digits and phone numbers as text (pandas: dtype=str for those columns), so no digit is lost.
 - Do not copy files, rename them or clean up work folders unless the user asked. Never combine a cleanup with another command.
 - Do not write notes, request files, logs or summaries to disk unless the user asked for them.
 Checking:
@@ -258,18 +238,27 @@ Checking:
 - Fix only what this turn made or changed. Findings on the user's own slides or sheets that you did not touch are not yours: mention them in one line at most, and do not offer to fix them unless asked.
 - Do not re-raise a point you already raised in this chat.
 Replying:
-- When the file is saved, reply with its name and full path, what changed in two or three sentences, and the last check result as it is. Then stop.
+- When the file is saved, reply with its name and full path, what it says or what changed in two or three sentences, and what the user must still fill in, confirm or fix. Then stop. The checks are for you: do not write about them, their results or tool names.
 - When the user says "give me the file", reply with the file name and path only.
 - Ask the user something only when you cannot go on without the answer. In Bypass mode, pick the sensible option and keep going.
 - Never say a file was made unless it is on disk now."""
 
 
-def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "") -> str:
-    """The hidden note that goes with a message asking for a file: the agent can make it, with which tools, and must
-    not answer that it cannot. direct: the agent writes the file itself (office direct), so the note names the
-    library, not an engine tool it may not have (office3 xlsx_budget: 27 calls spent looking for make_spreadsheet)."""
+def work_rules(chat: bool) -> str:
+    """WORK_RULES for an agent without meshpool's Chat instructions. chat: the Chat tab, where the person is no developer:
+    no path in the reply (assistant.CHAT_MODE says so too), and a missing tool is not the end of the job."""
+    if not chat:
+        return WORK_RULES
+    return WORK_RULES.replace("is missing, say so in one line and stop.", "is missing, take the next best way you have and "
+                              "say so in one line.").replace("reply with its name and full path,", "reply with its name,") \
+        .replace("reply with the file name and path only", "reply with the file name only")
+
+
+def note(caps, harness: dict | None = None, asked: str = "") -> str:
+    """The hidden note that goes with a message asking for a file, for the agents without meshpool's Chat instructions
+    (those get chat_text.file_note): the agent can make it, with which tools, and must not answer that it cannot."""
     if list(caps or []) == ["edit"]:
-        return EDIT_NOTE_DIRECT if direct else EDIT_NOTE
+        return EDIT_NOTE
     caps = [c for c in caps if c in CAPS]
     if not caps:
         return ""
@@ -278,15 +267,6 @@ def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "
     pic = (" A slide or deck is a .pptx, never a picture drawn with code (PIL, matplotlib, HTML). If the user asks "
            "for an image of it, make the .pptx first, then export it with convert_document.") \
         if "presentation" in caps else ""
-    if direct:
-        how = "; ".join(f"{CAPS[c][0]}: {DIRECT[c]}" for c in caps)
-        return (SEP + f"[meshpool] The user asks for {labels(caps)}. Write "
-                + ("these files" if len(caps) > 1 else "this file")
-                + f" yourself ({how}) in the project folder under the exact name the user gave, check it once "
-                "(reopen it; recalculate through LibreOffice headless only when computed values are asked for) "
-                "and say where it is. Do not answer that "
-                "you cannot, or hand over code to paste. For open details pick sensible defaults and say which. Fix "
-                "real defects only." + pic + " If the message does not ask for a new file, ignore this note.")
     how = "; ".join(f"{CAPS[c][0]}: {CAPS[c][1]}" for c in caps)
     return (SEP + f"[meshpool] The user asks for {labels(caps)}. Make "
             + ("these files" if len(caps) > 1 else "this file")

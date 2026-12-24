@@ -26,8 +26,9 @@ from pptx.util import Emu, Inches, Pt
 
 from . import chart_auto as CA
 from . import master_catalog as MC
+from . import meaning as MG
 from . import notes as NT
-from .common import font_file, is_rtl, open_pptx, wrap_lines
+from .common import font_file, is_rtl, open_pptx, positive_axis_ids, wrap_lines
 from .common import numbers as number_tokens
 
 EMU = 914400.0
@@ -371,6 +372,7 @@ class Deck:
         if not first_prov and isinstance(tk, dict):
             first_prov = next((x for x in (tk.get("prov") or []) if x), None)
         self.ctx.slide_prov = [first_prov] if first_prov else None
+        self.ctx.slide_head, self.ctx.slide_title = _txt(s.get("subtitle")).strip(), _txt(s.get("title")).strip()
         return s
 
     # -------------------------------------------------------------- choosing
@@ -436,6 +438,8 @@ class Deck:
         if rtl and not info.rtl:
             self.remarks.append(f"slide {n}: Arabic text, but the template has no right-to-left {role} layout")
         sl = self.prs.slides.add_slide(info.layout)
+        from . import chartforms as CF, component as CO
+        CF.THEME.set(CO.target_theme(sl))                 # chart labels read on the company's own colours
         arch = s.get("archetype") or role
         sl._element.find(qn("p:cSld")).set("name", f"arch:{arch} node:{s.get('node', '')} density:balanced strict:{role}")
         bypos = {}
@@ -645,6 +649,7 @@ class Deck:
         from . import chartextra as CX
         from . import chartforms as CF
         kind = c.get("kind") or "column"
+        c["_head"], c["_title"] = getattr(self.ctx, "slide_head", None), getattr(self.ctx, "slide_title", None)
         neg = self.rules.get("negative_accent")
         order = [a for a in ACCENTS if a != neg] if neg else ["accent1", "accent2", "accent3", "accent4", "accent5", "accent6"]
         c["_palette"] = [THEME[a] for a in order]
@@ -694,15 +699,15 @@ class Deck:
                 box_h = min(self.fit.height(paras_, st) + 0.3, 0.26 * slot.h)
                 if len(t.get("rows") or []) > 6:                 # a long table keeps its rows; the note takes what is left
                     box_h = min(box_h, 0.4)
-            gf, left = _add_table(bypos[slot.idx], slot, t, self.rules, self.cat.table_style, self.fit, rtl_para or info.rtl,
-                                  keep=slot.h - (box_h + 0.2 if note else 0.0))
+            gf, left, marks = _add_table(bypos[slot.idx], slot, t, self.rules, self.cat.table_style, self.fit, rtl_para or info.rtl,
+                                  keep=slot.h - (box_h + 0.2 if note else 0.0), head=(getattr(self.ctx, "slide_head", ""), getattr(self.ctx, "slide_title", "")))
             gf._element.nvGraphicFramePr.cNvPr.set("descr", f"Table: {_clean(s.get('title'))}")
             used.add(slot.idx)
             if note:
                 self._note_below(s, sl, info, slot, gf.top / EMU + gf.height / EMU, note, n, rtl_para or info.rtl)
             if left and len(queue) < 40:
                 cont = dict(s, title=(_clean(s.get("title")) if "(continued)" in _clean(s.get("title")) else _clean(s.get("title")) + " (continued)"),
-                            table=dict(t, rows=left), notes="")
+                            table=dict(t, rows=left, _marks=marks), notes="")
                 queue.insert(0, cont)
                 self.errors.append(f"slide {n}: rows carried to a continuation slide (content longer than one slide)")
 
@@ -977,6 +982,7 @@ def _waterfall(ph, c: dict, rules: dict, ctx, n: int):
     cd.add_series("Value", above)
     cd.add_series("Value below zero", below)
     gf = ph.insert_chart(XL_CHART_TYPE.COLUMN_STACKED, cd)
+    positive_axis_ids(gf.chart)
     ch = gf.chart
     ch.has_title = False
     ch.has_legend = False
@@ -1002,7 +1008,8 @@ def _waterfall(ph, c: dict, rules: dict, ctx, n: int):
         dls.font.size = Pt(max(12, float(rules.get("min_font") or 12)))
         dls.position = XL_LABEL_POSITION.CENTER
     neg = rules.get("negative_accent")
-    colours = {"up": THEME["accent1"], "down": THEME[neg] if neg else THEME["accent6"], "total": THEME["accent3"],
+    bad = not neg and MG.bridge_falls(c, getattr(ctx, "slide_head", None) or "")      # what pulled a profit down: red
+    colours = {"up": THEME["accent1"], "down": MG.RED if bad else THEME[neg] if neg else THEME["accent6"], "total": THEME["accent3"],
                "hl": THEME["accent2"]}
     hl = {str(x) for x in c.get("highlight_categories") or []}
     size = max(12, float(rules.get("min_font") or 12))
@@ -1015,8 +1022,7 @@ def _waterfall(ph, c: dict, rules: dict, ctx, n: int):
         lo, hi = spans[j]
         for se in (s_up, s_down):
             f = se.points[j].format
-            f.fill.solid()
-            f.fill.fore_color.theme_color = col
+            MG.fill(f.fill, col)
         num = f"{uf[0]}{abs(v):,.{dec}f}{uf[1]}"
         text = ("\u2212" + num if v < 0 else num) if tot else ("+" if v >= 0 else "\u2212") + num
         lab_se = s_up if hi > 0 or lo == hi else s_down
@@ -1053,17 +1059,21 @@ def _add_chart(shape, c: dict, rules: dict, fit: Fit):
     series = [x for x in c.get("series") or [] if isinstance(x, dict)]
     allv = [float(v) for x in series for v in x.get("values") or [] if v is not None]
     fmt = _num_format(c.get("unit") or "", allv)
+    pie = kind in ("pie", "doughnut")
+    stacked = "stacked" in kind
+    look = MG.read(c, str(c.get("_head") or ""), str(c.get("_title") or ""))             # status words, losses, actual and plan
+    if not stacked:
+        look.mark = {}
     cd = CategoryChartData(number_format=fmt)
-    cd.categories = [_clean(x) for x in c.get("categories") or []]
-    for x in series:
+    cd.categories = [look.cat(j, _clean(x)) if pie else _clean(x) for j, x in enumerate(c.get("categories") or [])]
+    for i, x in enumerate(series):
         vals = [None if v is None else float(v) for v in x.get("values") or []]
-        cd.add_series(_clean(x.get("name") or ""), vals)
+        cd.add_series(look.name(i, _clean(x.get("name") or "")), vals)
     gf = shape.insert_chart(ct, cd)
+    positive_axis_ids(gf.chart)
     ch = gf.chart
     ch.has_title = False
     ch.font.size = Pt(max(12, float(rules.get("min_font") or 12)))
-    pie = kind in ("pie", "doughnut")
-    stacked = "stacked" in kind
     ch.has_legend = len(series) > 1 or pie
     if ch.has_legend:
         ch.legend.position = XL_LEGEND_POSITION.BOTTOM
@@ -1095,14 +1105,18 @@ def _add_chart(shape, c: dict, rules: dict, fit: Fit):
                 ser.format.fill.solid()
                 ser.format.fill.fore_color.theme_color = THEME[acc]
                 ser.invert_if_negative = False
+            look.paint(ser, i)
             if stacked:                                     # a label inside the segment reads on its colour
                 sd = ser.data_labels
                 sd.show_value = True
-                sd.number_format = fmt
+                sd.number_format = f'{fmt}" {look.mark[i]}"' if i in look.mark else fmt
                 sd.number_format_is_linked = False
                 sd.position = XL_LABEL_POSITION.CENTER
                 sd.font.size = Pt(12)
                 sd.font.color.theme_color = THEME["bg1"] if acc in ("accent1", "accent3") else THEME["tx1"]
+                if i in look.fill:
+                    from .chartforms import ink
+                    sd.font.color.theme_color = ink(look.fill[i])
             if neg and kind not in ("line", "area", "stacked_area"):
                 vals = (series[i].get("values") or []) if i < len(series) else []
                 for j, v in enumerate(vals):
@@ -1116,6 +1130,7 @@ def _add_chart(shape, c: dict, rules: dict, fit: Fit):
             pt = ser.points[j]
             pt.format.fill.solid()
             pt.format.fill.fore_color.theme_color = THEME[order[j % len(order)]]
+        look.paint(ser, 0)
     if not pie:
         va, ca = ch.value_axis, ch.category_axis
         if rules.get("no_gridlines", True):
@@ -1150,15 +1165,16 @@ def _fmt_cell(v: str, decimals: int | None) -> str:
     return f"{neg}{cur}{body}{suf or ''}{close}"
 
 
-def _add_table(shape, slot, t: dict, rules: dict, style: str | None, fit: Fit, rtl: bool, keep: float | None = None):
+def _add_table(shape, slot, t: dict, rules: dict, style: str | None, fit: Fit, rtl: bool, keep: float | None = None,
+               head: tuple = ("", "")):
     cols = [_clean(x) for x in t.get("columns") or []]
-    rows = [[_clean(x) for x in r] for r in t.get("rows") or []]
+    plain = [[_clean(x) for x in r] for r in t.get("rows") or []]
+    rows, marks = MG.mark_cells(cols, plain, *head, known=t.get("_marks"))
     ncols = len(cols)
     airy = len(rows) <= 6 and ncols <= 5                    # a short table is set larger, not squeezed into a strip
     row_h = (0.62 if len(rows) <= 4 else 0.52) if airy else max(0.3, 12 * 1.2 / 72 + 0.14)
     room = slot.h if keep is None else max(row_h * 2, keep)
     cap = max(1, int(room // row_h) - 1)
-    left = rows[cap:] if len(rows) > cap else []
     rows = rows[:cap]
     dec = rules.get("table_decimals")
     numeric = []
@@ -1195,7 +1211,7 @@ def _add_table(shape, slot, t: dict, rules: dict, style: str | None, fit: Fit, r
         heights.append(max(row_h, max(cell_lines + [1]) * size * 1.2 / 72 + 0.14))
     while len(heights) > 2 and sum(heights) > room and keep is not None:        # fewer rows rather than a table over the words
         heights.pop()
-        left = [rows.pop()] + left
+        rows.pop()
     if keep is not None and len(rows) >= 1 and sum(heights) < room:      # the table fills the area it is given
         extra = min((room - sum(heights)) / len(rows), 0.6)
         heights = [heights[0]] + [h_ + extra for h_ in heights[1:]]
@@ -1217,8 +1233,9 @@ def _add_table(shape, slot, t: dict, rules: dict, style: str | None, fit: Fit, r
             elif rtl:
                 p.alignment = PP_ALIGN.RIGHT
             cell.vertical_anchor = 3                        # middle
+    MG.paint_marks(tbl, marks)
     gf.height = Emu(sum(int(h_ * EMU) for h_ in heights[:len(rows) + 1]))
-    return gf, left
+    return gf, *MG.carried(plain, marks, len(rows))
 
 
 # ------------------------------------------------------------------------------------------------ entry point

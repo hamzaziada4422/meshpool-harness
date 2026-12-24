@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -51,17 +52,31 @@ def test_a_search_snippet_is_plain_text_that_starts_and_ends_at_a_word():
     assert "seasonal" in s
 
 
-def test_search_finds_a_file_by_its_name_with_spaces_hyphens_and_underscores_alike(monkeypatch):
-    """A search for "open house" did not list open-house.html."""
+def test_search_finds_a_file_by_its_name_with_spaces_hyphens_and_underscores_alike(monkeypatch, tmp_path):
+    """A search for "open house" did not list open-house.html. (With real files since G12: the search reads its own
+    index of them, no longer the list of the Artifacts page this test used to replace.)"""
+    from meshpool_harness.ui import agent_api as A
     from meshpool_harness.ui import hub as H
-    rows = [{"id": "a1", "name": n, "path": n, "root": "/w", "type": "Web page", "session_id": "s", "session_title": "Chat",
-             "ext": "html"} for n in ("open-house.html", "open_house_flyer.pdf", "Open House.docx", "annual-report.pdf")]
-    monkeypatch.setattr(H, "artifacts", lambda limit=300, listing=None: {"artifacts": rows, "types": {}})
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(A, "SESSIONS", tmp_path / "sessions")
+    names = ("open-house.html", "open_house_flyer.pdf", "Open House.docx", "annual-report.pdf")
+    work, d = tmp_path / "w", tmp_path / "sessions" / "s1"
+    for p in (work, d, tmp_path / "home"):
+        p.mkdir(parents=True)
+    for n in names:
+        (work / n).write_bytes(b"x")
+    calls = [{"id": f"c{i}", "type": "function", "function": {"name": "write_file", "arguments": json.dumps({"path": n})}} for i, n in enumerate(names)]
+    (d / "session.json").write_text(json.dumps({"id": "s1", "title": "Chat", "workdir": str(work), "updated": 1, "kind": "cowork", "messages": [
+        {"role": "user", "content": "go"}, {"role": "assistant", "content": "", "tool_calls": calls},
+        *({"role": "tool", "tool_call_id": c["id"], "content": "Saved"} for c in calls)]}))
     for q, want in (("open house", {"open-house.html", "open_house_flyer.pdf", "Open House.docx"}),
                     ("open-house", {"open-house.html", "open_house_flyer.pdf", "Open House.docx"}),
                     ("open_house", {"open-house.html", "open_house_flyer.pdf", "Open House.docx"}),
                     ("annual report", {"annual-report.pdf"})):
-        r = H.search(q, "artifacts")
+        r, end = H.search(q, "artifacts"), time.monotonic() + 60
+        while r.get("left") and time.monotonic() < end:     # a busy computer reads the files in more than one go
+            time.sleep(0.2)
+            r = H.search(q, "artifacts")
         got = {i["title"] for g in r["groups"] for i in g["items"]}
         assert got == want, (q, got)
 
@@ -187,7 +202,7 @@ def test_a_python_step_card_reads_in_one_plain_line_and_folds_the_code(app, page
     r = _approval(page, "bash", "Run a Python step on price?", PYSTEP)
     assert "/tmp/" not in r["body"] and "openpyxl" not in r["body"], r["body"]
     # polish audit F2: the plain line is the question; "Run a Python step" and its step count are gone
-    assert r["body"].count("\n") <= 3 and "Read price and run a calculation?" in r["body"], r["body"]
+    assert r["body"].count("\n") <= 3 and "Read price list.xlsx and run a calculation?" in r["body"], r["body"]      # the whole name
     assert "Run a Python step" not in r["body"], r["body"]
     assert "openpyxl" in r["details"] and SCRATCH in r["details"]
 
@@ -219,7 +234,7 @@ def _box(page, sel):
     return page.evaluate("s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return {x: r.left, w: r.width, v: !!e.offsetParent}; }", sel)
 
 
-def test_the_sidebar_stays_beside_progress_and_the_preview_at_1366_with_one_width(app, page):
+def test_the_sidebar_stays_beside_progress_and_the_preview_at_1366(app, page):
     ids = _chats(app, page, 1)
     page.set_viewport_size({"width": 1366, "height": 768})
     page.evaluate("id => openThread(id)", ids[0])
@@ -234,11 +249,12 @@ def test_the_sidebar_stays_beside_progress_and_the_preview_at_1366_with_one_widt
     page.wait_for_timeout(600)
     pv = _box(page, "#pvp")
     assert not page.evaluate("() => document.querySelector('#app').classList.contains('autoside')"), "the sidebar folded for the preview"
-    assert abs(pv["w"] - prog["w"]) <= 8, (prog, pv)                           # one width rule: 437 and 628 before
-    assert page.evaluate("() => document.querySelector('#col').offsetWidth") >= 656
+    # a file gets the larger half, as in the drawing the owner approved (24 December 2026); the chat stays readable
+    assert pv["w"] >= 540 > prog["w"], (prog, pv)
+    assert page.evaluate("() => document.querySelector('#main').offsetWidth") >= 512
 
 
-def test_the_preview_is_wider_than_progress_only_when_the_chat_keeps_its_column(app, page):
+def test_the_chat_keeps_its_column_beside_the_preview_at_1280(app, page):
     ids = _chats(app, page, 1)
     page.set_viewport_size({"width": 1280, "height": 800})
     page.evaluate("id => openThread(id)", ids[0])
@@ -246,7 +262,7 @@ def test_the_preview_is_wider_than_progress_only_when_the_chat_keeps_its_column(
     page.evaluate("() => pvShell('notes.txt', 'Text')")
     page.wait_for_timeout(600)
     room = page.evaluate("() => document.querySelector('#main').offsetWidth")
-    assert room >= 672, room                                                   # the chat keeps its column beside the preview
+    assert room >= 672, room                                                   # the sidebar folds for it
 
 
 @pytest.mark.parametrize("width", [1366, 1280])

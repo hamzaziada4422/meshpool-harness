@@ -337,7 +337,11 @@ def _kill_pids(pids, st: dict | None = None) -> None:
             p.kill()
         except Exception:  # noqa: BLE001, S110
             pass
-    psutil.wait_procs(procs, timeout=10)
+    end = time.monotonic() + 10
+    while procs and time.monotonic() < end:                    # one that ended but was not collected yet (a slow init,
+        procs = [p for p in procs if _alive(p.pid) and p.is_running()]        # a container) is gone too: psutil's own
+        if procs:                                              # wait took the full ten seconds of closing for it
+            time.sleep(0.05)
 
 
 def _group_kw() -> dict:
@@ -352,14 +356,12 @@ def _own(exe: str, d: str) -> None:
     from meshpool_harness import lo_run
     d = Path(d)
     said = open(d / "office.log", "wb")                # what LibreOffice says, for the incident when it dies
-    office = subprocess.Popen(
+    office = lo_run.start(                             # an owner that is killed takes its LibreOffice with it
         [exe, f"-env:UserInstallation={profile_url(d)}", "--headless", "--invisible", "--norestore", "--nologo",
          "--nodefault", "--nolockcheck", f"--accept=pipe,name={ready_name(d)};urp;", KEEP_OPEN],
         stdin=subprocess.DEVNULL, stdout=said, stderr=said, env=lo_run.soffice_env(),
         cwd=str(d), **_group_kw())
     said.close()
-    lo_run.watch(office)                               # an owner that is killed takes its LibreOffice with it
-    lo_run.install_signal_handlers()
     pids = {office.pid}
     st = {"owner": os.getpid(), "office": office.pid, "pids": sorted(pids), "started": time.time(), "exe": exe,
           "ct": {str(pid): ct for pid in (os.getpid(), office.pid) if (ct := _ctime(pid)) is not None}}

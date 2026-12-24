@@ -84,7 +84,7 @@ def test_unrelated_figures_are_never_slices_of_a_whole():
 
 def test_summary_is_drawn_natively_with_its_claims_on_the_chevrons():
     s = {"archetype": "executive_summary", "points": [{"lead": "A"}, {"lead": "B"}, {"lead": "C"}]}
-    assert LP.units_of(s) is None
+    assert LP.native_best(s)                               # read as a summary, for a client's own page of one (0.0.53)
     os.environ["MH_SUMMARY_FLOW"] = "0"
     try:
         assert LP.units_of(dict(s)) is None or LP.units_of(dict(s))[0] == "summary"

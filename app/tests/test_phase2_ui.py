@@ -59,29 +59,21 @@ def test_no_preview_and_no_checks_are_said_plainly(page):  # noqa: F811
     assert page.errors == [], page.errors
 
 
-def test_no_library_hint_on_the_home_page_once_and_dismissible(page):  # noqa: F811
+def test_home_has_no_library_card_and_no_toast_over_the_first_deck(page):  # noqa: F811
+    """Home is the message box and three examples, nothing else (the owner, 24 December 2026): the card for slide
+    templates is gone (Settings has it), and no toast covers the first message about a deck (qa1-014)."""
     page.route("**/api/slide-library", lambda route, req: route.fulfill(
         status=200, content_type="application/json",
         body='{"library": {"exists": false, "slides": 0, "templates": 0, "files": 0}, "job": {"state": "idle"}}'))
     got = page.evaluate("""async () => {
         await S.libP;      // the page's own first ask (the real server, before the route above) lands before the reset
-        store('cards_off', ['mail', 'office']); localStorage.removeItem('mp_slidelib_hint'); store('firstrun_done', true);
+        localStorage.removeItem('mp_slidelib_hint'); store('firstrun_done', true);
         S.libEmpty = undefined; S.mode = 'chat'; S.cur = null; S.view = 'chat'; S.threads = [{id: 'c1', title: 'First chat'}]; renderHero();
-        await new Promise(r => setTimeout(r, 500));
-        const card = document.querySelector('.setupcard[data-card="slidelib"]');
-        const text = card ? card.textContent : '';
-        let opened = ''; const real = window.openSettings; openSettings = s => { opened = s; };
-        deckStarterHint('Make a deck'); await new Promise(r => setTimeout(r, 100));
-        const toasts1 = [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ');
-        deckStarterHint('Make a deck'); await new Promise(r => setTimeout(r, 100));
-        const hinted = document.querySelectorAll('.toast').length;
-        card.querySelector('#cardGo').click();
-        openSettings = real;
-        renderHero(); await new Promise(r => setTimeout(r, 100));
-        return {text, opened, toasts1, hinted, gone: !document.querySelector('.setupcard[data-card="slidelib"]')}; }""")
-    assert "Add your slide templates in Settings, Slide library." in got["text"], got
-    assert got["toasts1"] == "", got      # qa1-014: the card says it; no toast over the first message
-    assert got["opened"] == "library" and got["gone"] and got["hinted"] <= 1, got
+        slideLibEmpty(); await S.libP; const card = !!document.querySelector('.setupcard[data-card="slidelib"]');
+        const said = []; const real = window.toast; toast = (...a) => { said.push(String(a[0])); };
+        deckStarterHint('Make a deck'); deckStarterHint('Make a deck'); toast = real;
+        return {card, said}; }""")
+    assert got == {"card": False, "said": []}, got
     assert page.errors == [], page.errors
 
 
@@ -96,24 +88,17 @@ def test_no_hint_when_the_library_has_slides(page):  # noqa: F811
     assert got is False
 
 
-def test_with_the_built_in_library_the_hint_invites_own_templates_not_a_first_library(page):  # noqa: F811
+def test_with_the_built_in_library_home_has_no_card_either(page):  # noqa: F811
     page.route("**/api/slide-library", lambda route, req: route.fulfill(
         status=200, content_type="application/json",
         body='{"library": {"exists": false, "slides": 0, "templates": 0, "files": 0, "builtin": {"slides": 489, '
              '"templates": 62, "icons": 299, "charts": 69}}, "job": {"state": "idle"}, "sources": []}'))
     got = page.evaluate("""async () => {
-        await S.libP;      // the page's own first ask (the real server, before the route above) lands before the reset
-        store('cards_off', ['mail', 'office']); localStorage.removeItem('mp_slidelib_hint'); store('firstrun_done', true);
+        await S.libP; store('firstrun_done', true);
         S.libEmpty = undefined; S.libBuiltin = undefined; S.mode = 'chat'; S.cur = null; S.view = 'chat'; S.threads = [{id: 'c1', title: 'First chat'}]; renderHero();
-        await new Promise(r => setTimeout(r, 500));
-        const card = document.querySelector('.setupcard[data-card="slidelib"]');
-        const text = card ? card.textContent : '';
-        deckStarterHint('Make a deck'); await new Promise(r => setTimeout(r, 100));
-        const toasts = [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ');
-        return {text, toasts}; }""")
-    assert "meshpool comes with a slide library. Add your own templates" in got["text"], got
-    assert got["toasts"] == "", got       # qa1-014: no toast over the first message
-    assert "Add your slide templates in Settings, Slide library." not in got["text"], got
+        slideLibEmpty(); await S.libP; renderHero();
+        return {builtin: S.libBuiltin, card: !!document.querySelector('.setupcard[data-card="slidelib"]')}; }""")
+    assert got == {"builtin": True, "card": False}, got
     assert page.errors == [], page.errors
 
 

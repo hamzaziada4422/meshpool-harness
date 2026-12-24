@@ -10,10 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from meshpool_harness.agent import office_mcp_server as O  # noqa: E402
 
 
-def _job(tmp_path, monkeypatch, notes, qa, ok=True, build_no=1):
+def _job(tmp_path, monkeypatch, notes, qa, ok=True, build_no=1, engine="slides"):
     (tmp_path / "deck.pptx").write_bytes(b"x")
     monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: qa)
-    O.JOBS["t1"] = {"engine": "slides", "out": tmp_path, "started": time.time(), "done": time.time(),
+    O.JOBS["t1"] = {"engine": engine, "out": tmp_path, "started": time.time(), "done": time.time(),
                     "build_no": build_no, "result": {"ok": ok, "steps": [{"answer": notes}]}}
     try:
         return O._report("t1")[0]
@@ -22,14 +22,16 @@ def _job(tmp_path, monkeypatch, notes, qa, ok=True, build_no=1):
 
 
 def test_headline_reflects_failing_rules(tmp_path, monkeypatch):
-    text = _job(tmp_path, monkeypatch, "Built deck.pptx: 5 slides. rules failing: P1, P4.",
-                "- deck.pptx: forge rules failing: P4 (run check_deck/check_workbook for the repair list)")
-    assert "checks passed" not in text and "flagged" in text
     text = _job(tmp_path, monkeypatch, "Built deck.pptx: 5 slides.",
-                "- deck.pptx: forge rules failing: none (run check_deck/check_workbook for the repair list)")
-    assert "quality checks passed" in text and "stop here" not in text
-    text = _job(tmp_path, monkeypatch, "", "", ok=False)
-    assert "did not all pass" in text
+                "- deck.pptx: still to put right: Slide 2: text runs past its box")
+    assert "the file is ready" not in text and "could still be better" in text
+    text = _job(tmp_path, monkeypatch, "Built deck.pptx: 5 slides.",
+                "- deck.pptx: nothing to put right")
+    assert "finished and the file is ready" in text and "stop here" not in text
+    text = _job(tmp_path, monkeypatch, "", "", ok=False)                  # a saved deck is not built again for what is left
+    assert "what is left is told to the user, not rebuilt" in text and "the file is ready" not in text
+    text = _job(tmp_path, monkeypatch, "", "", ok=False, engine="docs")
+    assert "not everything in the file came out right" in text and "the file is ready" not in text
 
 
 def test_repeated_builds_are_told_to_stop(tmp_path, monkeypatch):
@@ -60,7 +62,7 @@ def test_check_notes_say_what_a_rebuild_can_fix():
     content = {"failures": [{"status": "fail", "fix_scope": "content"}]}
     assert "at most twice" in _scope_note(content) and "/renderer" not in _scope_note(content)
     mixed = {"failures": [{"status": "fail", "fix_scope": "content"}, {"status": "fail", "fix_scope": "renderer"}]}
-    assert "does not fix them" in _scope_note(mixed)
+    assert "Do not rebuild for what comes from the layout" in _scope_note(mixed)
     assert _scope_note({"failures": [{"status": "pass", "fix_scope": "renderer"}]}) == ""
 
 
@@ -89,24 +91,24 @@ def test_engine_output_is_drained_while_it_runs(tmp_path):
 
 
 def test_office_task_uses_the_shared_report(tmp_path, monkeypatch):
-    """The agent's office_task and the MCP server read the same report: no "passed" above failing rules."""
+    """The agent's office_task and the MCP server read the same report: not "ready" above what is still wrong."""
     from meshpool_harness.agent import core
     from meshpool_harness.agent import office_jobs as OJ
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
-    monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "")
+    monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "- model.docx: still to put right: no date")
 
     def fake_run(jid, timeout=None, should_stop=None):
         j = OJ.JOBS[jid]
         (j["out"] / "model.docx").write_bytes(b"x")
-        j.update(result={"ok": True, "steps": [{"answer": "Built model.docx. rules failing: X3."}]}, done=time.time())
+        j.update(result={"ok": True, "steps": [{"answer": "Built model.docx."}]}, done=time.time())
     monkeypatch.setattr(OJ, "run", fake_run)
     a = core.Agent(str(tmp_path), mode="auto", profile="work")
     saved = dict(OJ.JOBS)
     OJ.JOBS.clear()
     try:
         text, ok = a._office({"engine": "docs", "request": "an operating memo for Acme Cafe"})
-        assert ok and "flagged" in text and "checks passed" not in text
-        assert "Acme Cafe" in text and "- model.docx" not in text and "rules failing: X3." in text   # delivered under a name made from the request
+        assert ok and "could still be better" in text and "the file is ready" not in text
+        assert "Acme Cafe" in text and "\n- model.docx\n" not in text and "no date" in text   # delivered under a name made from the request
         assert not (tmp_path / "Meshpool outputs").exists()
         for i in range(OJ.REBUILD_LIMIT - 1):             # distinct requests: the same one is returned, not rebuilt
             text, _ = a._office({"engine": "docs", "request": f"a memo on topic {i}"})

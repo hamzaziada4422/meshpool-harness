@@ -237,6 +237,57 @@ def wrong_language(user_texts, reply: str) -> tuple[str, str] | None:
     return language_name(texts, us), (said if said != "the language of their messages" else NAMES.get(rs, rs))
 
 
+_CHECK_TALK = re.compile(
+    r"(?:(?<=[.!?]) +|(?<=\n)|^)(?:The|My|Its) (?:workbook|deck|document|slide|file|layout|final)? ?check(?:s|er)? (?:passed|ran clean|came back clean)"
+    r"[^.!?\n]*\b(?:apart from|except(?: for)?|with|but|bar)\b(?P<rest>(?:[^.!?\n]|\.(?=\w))*)[.!]", re.M)
+# "The last check reported: "... No problems found."" and "The deck is saved at the path below." with no path below: nothing to use.
+_CHECK_QUOTE = re.compile(
+    r"(?:(?<=[.!?]) +|(?<=\n)|^)(?:The|My|Its) (?:(?:last|final|latest|automatic|built-in) )?check(?:s|er)? (?:reported|says?|said|returned|confirmed|found)\b(?:(?!error|problem|issue|warning|fail|\bno\b)[^\n])*?"
+    r"\b[Nn]o (?:problems?|issues?|errors?)(?: (?:were )?found)?\b[.!]?[\"”']?[.!]?(?=\s|$)", re.M)
+_PATH_BELOW = re.compile(r"(?i)(?:(?<=[.!?]) +|(?<=\n)|^)(?:The|Your) [\w ]{3,30} (?:is|has been|was) saved (?:at|in|to|under) the (?:path|location|link) below[.:]?(?=\s*$)", re.M)
+_STYLE_ONLY = re.compile(r"(?i)\b(?:link[- ]colou?rs?|colou?r(?:s|ed)?|fonts?|styl(?:e|ing)|alignment|spacing|margins?|formatting)\b")
+_MATTERS = re.compile(r"(?i)\b(?:wrong|errors?|total|figures?|numbers?|formulas?|overlap\w*|cut|missing|broken|empty|not (?:checked|run)|read(?:able)?)\b")
+
+
+def without_check_talk(text: str) -> str:
+    """The reply without a sentence on a check that passed but for a point of style: "The workbook check passed apart from
+    one layout warning that the summary's cells aren't in link colour" told a client nothing they can use. A check that
+    found something about the figures, or did not run, stays in the reply."""
+    def one(m):
+        rest = m.group("rest")
+        return "" if _STYLE_ONLY.search(rest) and not _MATTERS.search(rest) else m.group(0)
+    text = str(text or "")
+    for rx in (_CHECK_QUOTE, _PATH_BELOW):
+        if rx.search(text) and rx.sub("", text).strip():
+            text = re.sub(r"\n{3,}", "\n\n", rx.sub("", text)).strip()
+    if "check" not in text:
+        return text
+    return _CHECK_TALK.sub(one, text).rstrip() if _CHECK_TALK.search(text) else text
+
+
+def language_asked(message: str) -> str:
+    """The language a file asked for in this message is to be in, by the message's script ("Arabic"), or "" when it is
+    in Latin letters, mixed, or names another language or a translation."""
+    text = str(message or "")
+    script, share = _main(scripts(text), 8)
+    if not script or script == "latin" or share < 0.7 or _TRANSLATE.search(text) or re.search(r"(?i)" + _ASKS["latin"], text):
+        return ""
+    return {"arabic": "Arabic", "cyrillic": "the language of the message"}.get(script) or \
+        NAMES[script].replace(" script", "")
+
+
+def language_note(text: str) -> str:
+    """The note that goes with a chat's first message when it is not in Latin letters: an Arabic request was answered "I'll build a
+    3-slide management deck" and its file got an English name, though the last reply came in Arabic (24 December 2026)."""
+    text = re.sub(r"(?m)^Attached files \(.*$", "", str(text or ""))
+    us, share = _main(scripts(text), 8)
+    if not us or us == "latin" or share < 0.6 or _TRANSLATE.search(text) or re.search(r"(?i)" + _ASKS["latin"], text):
+        return ""
+    return (f"\n\n\u200b[meshpool] The user writes in {language_name([text], us)}. Every sentence they see is in their language, also the "
+            "line before a tool call and the options of a question. A new file gets a short name in their language, passed as save_as, "
+            "unless they named it. What goes into a file is in their language too, unless they say otherwise.")
+
+
 def language_nudge(user_lang: str, reply_lang: str) -> str:
     """The one finish note that asks for the reply again in the user's language."""
     if user_lang == "the language of their messages":

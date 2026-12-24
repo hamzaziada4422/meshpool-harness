@@ -26,8 +26,9 @@ import time
 import uuid
 from pathlib import Path
 
+from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
-from meshpool_harness import proctree
+from meshpool_harness import leftovers, proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 from meshpool_harness.harnesses.acp import _kill_tree
@@ -482,6 +483,7 @@ class PiAgent:
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
         self._p = proctree.popen_owned(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err,
                                        cwd=str(self.root), env=env, **kw)
+        leftovers.note(self._p.pid)
         self._err.release()
         self._alive = True
         self._exited.clear()
@@ -699,7 +701,7 @@ class PiAgent:
         if self._skip() and not self.plan:      # Skip permissions: only real destruction (core/dangerous.py) asks
             from meshpool_harness.core import dangerous as DG
             try:
-                why = DG.command_reason(str(inp.get("command") or ""), self.root) if kind == "bash" else \
+                why = DG.skip_reason(str(inp.get("command") or ""), self.root) if kind == "bash" else \
                     DG.tool_reason(name, inp) if kind == "mcp" else ""
             except Exception:  # noqa: BLE001 - a bug in the list never blocks ordinary work
                 why = ""
@@ -846,10 +848,11 @@ class PiAgent:
             self._request({"type": "steer", "message": text}, timeout=30)
             return True
 
-    def _office_finish(self) -> str:
+    def _office_finish(self, drafts: list | None = None, undone: list | None = None) -> str:
         """office_finish at the end of a turn: the .pptx/.xlsx/.docx files it wrote are checked with meshpool's
-        validators; failures go back to Pi as fix prompts in the same turn (up to office_finish.ROUNDS times). Returns
-        what still fails or was not checked, for the answer (also recorded in the session's qa.json)."""
+        validators; failures go back to Pi as fix prompts in the same turn (once, and once more for its reader). Returns
+        a real problem that is left, for the answer (the result is in the session's qa.json). drafts gets each finished
+        answer that was sent back, undone the files whose last repair was put back."""
         from meshpool_harness import office_finish as OF
         if not OF.enabled():
             return ""
@@ -857,8 +860,10 @@ class PiAgent:
 
         def ask(msg: str) -> None:
             self._flush_text()
-            self._emit({"type": "status", "text": "meshpool's office checks found problems in the files; "
-                                                  "the agent is fixing them."})
+            if drafts is not None:
+                drafts.append(OF.draft(self._turn_reply or "", self.root, getattr(self, "_turn_t0", 0)))
+            self._emit({"type": "reply_superseded", "kind": "again"})
+            self._emit({"type": "status", "text": "Putting a few things right in the file."})
             self._done.clear()
             try:
                 self._request({"type": "prompt", "message": msg}, timeout=120)
@@ -878,7 +883,7 @@ class PiAgent:
         try:
             return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
                           scope=str(getattr(self, "id", "") or ""),
-                          stopped=lambda: bool(self._stop or broke))
+                          stopped=lambda: bool(self._stop or broke), undone=undone)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return ""
 
@@ -901,7 +906,7 @@ class PiAgent:
         self._stop = False
         self.start_error = None                          # set when this turn's agent could not start (Session hands off)
         if not self.title:
-            self.title = text.strip().splitlines()[0][:80] if text.strip() else "Session"  # first line only
+            self.title = (CT.ask_lines(text) or ["Session"])[0][:80]  # first line only, links as their site
         shown = text.split("\n\n\u200b")[0]          # attached skill text and image OCR go to the agent only
         self._turn_at = len(self.events)                 # the chat before this turn (earlier_context)
         self._turn_t0, self._turn_text = time.time(), text                      # what this turn wrote (the office finish gate)
@@ -972,18 +977,21 @@ class PiAgent:
                     self.close()
                     self._p, self.resume = None, True
                     break
-            note = ""
+            note, drafts, undone = "", [], []
             if not self._stop and not self.plan and not self._exited.is_set():
-                note = self._office_finish()             # every office file the turn wrote, checked (office_finish)
+                note = self._office_finish(drafts, undone)       # every office file the turn wrote, checked (office_finish)
             self._turn_over()                         # a nudge after this point is refused
             final = "".join(self._text)
             self._flush_text()
             # Text is flushed into the chat at each message boundary, so the buffer is often empty by now: the
             # answer is the turn's last flushed reply (send() returned "" before, to schedules and sub-agents).
             final = final or self._turn_reply
-            if note:
-                self._emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
-                final = (str(final or "").rstrip() + "\n\n" + note).strip()
+            if not self._stop and not self.plan and final:
+                from meshpool_harness import office_finish as OF
+                out = OF.closing(final, drafts, self.root, getattr(self, "_turn_t0", 0), getattr(self, "_turn_text", "") or "", note, undone)
+                if out != final:
+                    self._emit({"type": "reply_trim", "text": out})
+                    final = out
             if self._stop:
                 self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
             try:

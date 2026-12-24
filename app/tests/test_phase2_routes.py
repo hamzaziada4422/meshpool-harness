@@ -260,6 +260,9 @@ def chat(tmp_path, monkeypatch, offline):
                  "MESHPOOL_API_KEY": "k", "MH_LOOK_REVIEW": "0", "MH_GRADER": "0", "OFFICE_WAIT_S": "60"}.items():
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("MH_SLIDE_GUARD", raising=False)
+    from meshpool_harness.agent import office_mcp_server as OMS
+    for k in ("WAIT", "JOB_WAIT"):                      # the scripted model never asks again; a busy computer is slow
+        monkeypatch.setattr(OMS, k, 300.0)
     C.ensure_home()
     proj = tmp_path / "proj"
     proj.mkdir()
@@ -356,9 +359,8 @@ def test_an_image_asked_for_may_be_drawn(chat, monkeypatch):
 
 
 def test_two_turn_chat_revises_through_the_engine(chat, monkeypatch):
-    monkeypatch.setenv("MH_HAND_GUARD", "1")      # the old refusal, switched on
     """Turn 1 builds the slide; turn 2, the user's follow-up: the note names revise_slides, a python-pptx edit of the
-    shapes is refused, revise_slides rebuilds the slide with the engine and saves the deck in place."""
+    shapes is not refused, revise_slides rebuilds the slide with the engine and saves the deck in place."""
     from meshpool_harness import chat_rules as CR
     from engines.forge import requested as RQ
     from tests.test_look_review import agent
@@ -387,7 +389,7 @@ def test_two_turn_chat_revises_through_the_engine(chat, monkeypatch):
     names = {t["function"]["name"] for t in m.bodies[2].get("tools") or []}
     assert "mcp__meshpool_office__revise_slides" in names, sorted(names)
     outs = _texts(a, "tool")
-    assert any(o.startswith("Not run: the deck this chat built is changed with revise_slides") for o in outs), outs
+    assert not any("Not run" in o for o in outs), outs
     assert [c[0] for c in a.mcp.calls] == ["make_deck", "revise_slides"]
     assert chat["writer"].revisions and "gray" in chat["writer"].revisions[0]["ask"]
     assert deck.read_bytes() != before and sorted(p.name for p in proj.iterdir()) == [deck.name]
@@ -440,8 +442,10 @@ def test_outside_agents_get_revise_slides_and_the_note(tmp_path, monkeypatch):
     Presentation().save(str(deck))
     monkeypatch.setattr(OJ, "chat_deck", lambda scope: str(deck))
     note = s._deck_followup(FOLLOW)
-    assert "revise_slides" in note and "deck.pptx" in note and ready == [True]
-    assert s._deck_followup("thanks, that's great") == ""
+    assert "revise_slides" in note and "deck.pptx" in note and ready
+    from meshpool_harness.deck_state import says_change
+    thanks = s._deck_followup("thanks, that's great")      # the state goes with every message; no word list decides
+    assert says_change(note) and not says_change(thanks), "only a change to the slides turns the slide guard on"
     s.harness = {"type": "x", "id": "meshpool-work"}
     assert s._deck_followup(FOLLOW) == "" and s.agent.chat_deck == str(deck), "own agents add the note themselves"
 
@@ -531,9 +535,8 @@ def test_the_office_job_gives_the_engine_the_users_own_deck(monkeypatch, tmp_pat
 
 
 def test_reading_a_built_deck_is_not_refused(tmp_path, monkeypatch):
-    monkeypatch.setenv("MH_HAND_GUARD", "1")      # the old refusal, switched on
     """Live run, turn 2: two read-only looks at the deck (its theme colours with unzip and grep, its XML with
-    ElementTree) were refused as shape edits. Only a command that saves the deck is."""
+    ElementTree) were refused as shape edits. Nor is a small edit in code refused: the model chooses the tool."""
     monkeypatch.setenv("MESHPOOL_API_KEY", "k")
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
     a = core.Agent(str(tmp_path), mode="auto", profile="work", emit=lambda e: None)
@@ -542,4 +545,4 @@ def test_reading_a_built_deck_is_not_refused(tmp_path, monkeypatch):
     parse = ("python3 - <<'PY'\nfrom xml.etree import ElementTree as ET\nimport zipfile\nz = zipfile.ZipFile('deck.pptx')\n"
              "x = ET.fromstring(z.read('ppt/slides/slide1.xml'))\nprint(len(x.findall('.//{*}srgbClr')))\nPY")
     assert a._slide_by_hand(read) == "" and a._slide_by_hand(parse) == ""
-    assert a._slide_by_hand(SHAPES).startswith("Not run: the deck this chat built")
+    assert a._slide_by_hand(SHAPES) == ""

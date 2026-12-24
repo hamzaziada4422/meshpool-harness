@@ -304,7 +304,7 @@ def test_b6_company_page_missing_module_reads_plainly(home, monkeypatch):
     js = (UI / "company.js").read_text(encoding="utf-8")
     assert '<div class="res bad">${errHtml(e)}</div>' in js
     app = (UI / "app.js").read_text(encoding="utf-8")
-    assert "er.detail = j.detail" in app and "<summary>Details</summary>" in app
+    assert 'er.detail = j.detail' in app and '<summary>${T("chat.details")}</summary>' in app
 
 
 # --------------------------------------------------------------------------------------------------------- B11

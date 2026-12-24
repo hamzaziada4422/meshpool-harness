@@ -7,9 +7,9 @@
 // Navigation: [page, label, icon, [the sections it holds]]. A page with several sections gets tabs under the header.
 const SET_NAV = [
   [["account", T("set.account"), "user", ["profile", "general", "models", "billing", "usage"]],
-   ["appearance", T("set.appearance"), "palette", ["appearance", "notify"]],
+   ["appearance", T("set.appearance"), "theme", ["appearance", "notify"]],
    // The client's own decks have one home: the template decks are built on, and the slides they are built from.
-   ["company", T("set.company"), "stack", ["company", "library"]],
+   ["company", T("set.company"), "people", ["company", "library"]],
    ["personal", T("set.memory"), "brain", ["personal", "styles", "import"]],
    // One home for each (U-S5, U-N1): the sidebar's Plugins page shows what you have and can add, this page sets each
    // kind up.
@@ -138,36 +138,36 @@ async function setLang(v) {
   location.reload(); return true;
 }
 function langKept() { try { const k = JSON.parse(sessionStorage.getItem("mp_lang_kept")); sessionStorage.removeItem("mp_lang_kept"); return k; } catch (e) { return null; } }
-function keysHTML() {
-  return `<div class="keys">${[["Esc", store("escstop") === "off" ? "Close what is open" : "Stop the running task, or close what is open"], [`${MOD}N`, "New chat"], [`${MOD}K`, "Search"], [`${MOD}B`, "Show or hide the sidebar"], [`${MOD}U`, "Add files"], [`${MOD}E`, "Show or fold steps"],
-    [`${MOD}⇧D`, "Changes panel"], [`${MOD}J`, "Terminal"], [`${MOD},`, "Settings"], [`${MOD}/`, "These shortcuts"], ["Enter", "Send"], ["Shift+Enter", "New line"], ["/", "Commands and skills"], ["$", "Skills"],
-    ["P  R  A  D", "In a chat's menu: pin, rename, archive, delete"], ["1 – 4", "In the model menu: pick that model"]].map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>`;
+function keysHTML(own) {                      // own: this page has the quick window's row above it
+  return `<div class="keys">${[...(!own && S.quick?.can && S.quick.on && !S.quick.taken ? [[quickKeys(S.quick.keys), T("quick.row")]] : []), ["Esc", store("escstop") === "off" ? T("keys.close") : T("keys.stop")], [`${MOD}N`, T("keys.new_chat")], [`${MOD}K`, T("keys.search")], [`${MOD}B`, T("keys.sidebar")], [`${MOD}U`, T("keys.add_files")], [`${MOD}D`, T("speech.hold")], [`${MOD}E`, T("keys.steps")],
+    [`${MOD}⇧D`, T("keys.changes")], [`${MOD}J`, T("keys.terminal")], [`${MOD},`, T("keys.settings")], [`${MOD}/`, T("keys.these")], ["Enter", T("keys.send")], ["Shift+Enter", T("keys.new_line")], ["/", T("keys.commands")], ["$", T("keys.skills")],
+    ["P  R  A  D", T("keys.chat_menu")], ["1 – 4", T("keys.model_menu")]].map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>`;
 }
 function appearancePage(b, close) {
   const th = store("theme") || "system";
   b.innerHTML = `${close}<h3>${T("set.appearance")}</h3>
     ${setRow(T("lang.title"), T("lang.desc"), selOpts("apLang", LANGS, MP_LANG))}
-    ${setRow("Theme", "", `<div class="seg" role="radiogroup" aria-label="Theme">${[["system", "monitor", "Match the system"], ["light", "sun", "Light"], ["dark", "moon", "Dark"]].map(([v, ic, l]) => `<button role="radio" aria-checked="${th === v}" data-th="${v}" data-tip="${l}" aria-label="${l}">${ICON[ic]}</button>`).join("")}</div>`)}
-    ${setRow("Interface font", "", selOpts("apFont", [["plex", "IBM Plex Sans"], ["system", "System font"]], store("font") || "plex"))}
-    ${setRow("Response font", "", selOpts("apRFont", [["match", "Match interface"], ["system", "System font"], ["serif", "Serif"]], store("rfont") || "match"))}
-    ${setRow("Transcript width", "", selOpts("apWidth", [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]], store("width") || "narrow"))}
-    ${setRow("Text size", "", selOpts("apSize", [["small", "Small"], ["normal", "Normal"], ["large", "Large"]], store("size") || "normal"))}
-    ${setRow("Density", "Compact fits more chats in the sidebar and tightens the spacing.", selOpts("apDensity", [["comfortable", "Comfortable"], ["compact", "Compact"]], store("density") || "comfortable"))}
-    ${setRow("Steps", "Show every step as meshpool works, or fold them into a summary.", selOpts("apSteps", [["1", "Show every step"], ["0", "Fold into a summary"]], S.steps ? "1" : "0"))}
-    ${setRow("Reasoning", "Show the model's reasoning, when it sends it, in a Thinking block.", selOpts("apThink", [["show", "Show"], ["hide", "Hide"]], store("thinking") || "show"))}
-    ${setRow("Esc while a task runs", "Esc stops the running task. Turn this off to stop only with the Stop button.", selOpts("apEsc", [["on", "Stops the task"], ["off", "Does nothing"]], store("escstop") || "on"))}
-    <h4 class="sr-h">Accessibility</h4>
-    ${setRow("Motion", "Reduce motion in the app, or follow your system setting.", selOpts("apMotion", [["system", "System"], ["reduce", "Reduce"]], store("motion") || "system"))}
-    ${setRow("Contrast", "Increase contrast for text and lines, or follow your system setting.", selOpts("apContrast", [["system", "System"], ["high", "High"]], store("contrast") || "system"))}
-    ${setRow("Popups", "Keep popups on screen until you close them. Otherwise they go away after a few seconds.", selOpts("apPopups", [["auto", "Auto-dismiss"], ["keep", "Keep until closed"]], store("popups") || "auto"))}
-    <h4 class="sr-h">Code</h4>
-    ${setRow("Code font", "A font installed on this computer. Leave empty for the default.", `<input class="sr-in" id="apCodeFont" value="${esc(store("codefont") || "")}" placeholder="IBM Plex Mono" spellcheck="false" autocomplete="off">`)}
-    ${setRow("Code font size", "", selOpts("apCodeSize", [["12", "12 px"], ["13", "13 px (default)"], ["14", "14 px"], ["16", "16 px"]], String(store("codesize") || 13)))}
-    ${setRow("Code colours", "Colour the code in replies by its syntax.", selOpts("apCodeColor", [["on", "On"], ["off", "Off"]], store("codecolor") || "on"))}
-    <h4 class="sr-h">Keyboard shortcuts</h4>${keysHTML()}`;
+    ${setRow(T("look.theme"), "", `<div class="seg" role="radiogroup" aria-label="${T("look.theme")}">${[["system", "monitor", T("look.match_system")], ["light", "sun", T("look.light")], ["dark", "moon", T("look.dark")]].map(([v, ic, l]) => `<button role="radio" aria-checked="${th === v}" data-th="${v}" data-tip="${l}" aria-label="${l}">${ICON[ic]}</button>`).join("")}</div>`)}
+    ${setRow(T("look.reply_font"), "", selOpts("apRFont", [["match", T("look.match_interface")], ["system", T("look.system_font")], ["serif", T("look.serif")]], store("rfont") || "match"))}
+    ${setRow(T("look.width"), "", selOpts("apWidth", [["narrow", T("look.narrow")], ["normal", T("look.normal")], ["wide", T("look.wide")]], store("width") || "narrow"))}
+    ${setRow(T("look.text_size"), "", selOpts("apSize", [["small", T("look.small")], ["normal", T("look.normal")], ["large", T("look.large")]], store("size") || "normal"))}
+    ${setRow(T("look.density"), T("look.density_desc"), selOpts("apDensity", [["comfortable", T("look.comfortable")], ["compact", T("look.compact")]], store("density") || "comfortable"))}
+    ${setRow(T("look.steps"), T("look.steps_desc"), selOpts("apSteps", [["1", T("look.steps_all")], ["0", T("look.steps_fold")]], S.steps ? "1" : "0"))}
+    ${setRow(T("look.reasoning"), T("look.reasoning_desc"), selOpts("apThink", [["show", T("look.show")], ["hide", T("look.hide")]], store("thinking") || "show"))}
+    ${setRow(T("look.esc"), T("look.esc_desc"), selOpts("apEsc", [["on", T("look.esc_on")], ["off", T("look.esc_off")]], store("escstop") || "on"))}
+    <h4 class="sr-h">${T("look.access")}</h4>
+    ${setRow(T("look.motion"), T("look.motion_desc"), selOpts("apMotion", [["system", T("look.system")], ["reduce", T("look.reduce")]], store("motion") || "system"))}
+    ${setRow(T("look.contrast"), T("look.contrast_desc"), selOpts("apContrast", [["system", T("look.system")], ["high", T("look.high")]], store("contrast") || "system"))}
+    ${setRow(T("look.popups"), T("look.popups_desc"), selOpts("apPopups", [["auto", T("look.popups_auto")], ["keep", T("look.popups_keep")]], store("popups") || "auto"))}
+    <h4 class="sr-h">${T("look.code")}</h4>
+    ${setRow(T("look.code_font"), T("look.code_font_desc"), `<input class="sr-in" id="apCodeFont" value="${esc(store("codefont") || "")}" placeholder="IBM Plex Mono" spellcheck="false" autocomplete="off">`)}
+    ${setRow(T("look.code_size"), "", selOpts("apCodeSize", [["12", "12 px"], ["13", T("look.code_13")], ["14", "14 px"], ["16", "16 px"]], String(store("codesize") || 13)))}
+    ${setRow(T("look.code_colours"), T("look.code_colours_desc"), selOpts("apCodeColor", [["on", T("look.on")], ["off", T("look.off")]], store("codecolor") || "on"))}
+    <h4 class="sr-h">${T("look.keys")}</h4>${quickRowHTML()}${keysHTML(true)}`;
+  quickRowBind();
   const on = (id, fn) => { $("#" + id).onchange = e => { fn(e.target.value); applyAppearance(); }; };
   $$("[data-th]", b).forEach(x => x.onclick = () => { store("theme", x.dataset.th); applyAppearance(); $$("[data-th]", b).forEach(y => y.setAttribute("aria-checked", String(y === x))); });
-  on("apFont", v => store("font", v)); on("apRFont", v => store("rfont", v)); on("apWidth", v => store("width", v)); on("apSize", v => store("size", v)); on("apDensity", v => store("density", v));
+  on("apRFont", v => store("rfont", v)); on("apWidth", v => store("width", v)); on("apSize", v => store("size", v)); on("apDensity", v => store("density", v));
   on("apMotion", v => store("motion", v)); on("apContrast", v => store("contrast", v)); on("apPopups", v => store("popups", v)); on("apCodeSize", v => store("codesize", +v));
   on("apThink", v => store("thinking", v)); on("apEsc", v => store("escstop", v)); on("apCodeColor", v => store("codecolor", v));
   $("#apLang").onchange = async e => { if (!await setLang(e.target.value)) e.target.value = MP_LANG; };
@@ -330,11 +330,11 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
   const nset = () => Object.assign({}, NOTIFY_DEFAULT, store("notify") || {});
 
   // Notifications: told by the sidebar poll when a chat finishes or needs an answer while the window is in the background.
-  window.notifyEvent = function (kind, title) {
+  window.notifyEvent = async function (kind, t) {
     const n = nset(); if (!n[kind]) return;
-    if (!document.hidden && document.hasFocus()) return;
+    if (!await quickMaySay(kind, t)) return;             // the person is looking, or the other window said it (quick.js)
     const text = kind === "wait" ? "Needs your answer" : "Finished";
-    post("/api/notify", {title: title || "meshpool", body: text}).catch(() => {});
+    post("/api/notify", {title: t.title || "meshpool", body: text}).catch(() => {});
     if (n.sound) { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 660; g.gain.setValueAtTime(.08, a.currentTime); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .35); o.start(); o.stop(a.currentTime + .36); } catch (e) { /* no audio */ } }
   };
 
@@ -488,7 +488,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       // A machine-wide policy (policy.py) can fix settings: they show "Set by your organization" and cannot be changed here.
       const pol = S.settings?.policy || {}, rank = {ask: 0, edits: 1, auto: 2, skip: 3, bypass: 4}, over = k => !!pol.max_mode && rank[k] > rank[pol.max_mode];
       const lockNote = `<small class="why lockd">Set by your organization</small>`;
-      let mode = normMode(get0("MH_AGENT_PERMISSIONS")); if (over(mode)) mode = pol.max_mode;
+      let mode = defaultMode(); if (over(mode)) mode = pol.max_mode;
       const bu = (feat.features.find(f => f.id === "browser") || {}).browser_use;
       const row = f => toggleRow(f.id, f.name, f.desc, f.on && f.available, (f.locked ? lockNote : "") + (f.id === "memory" ? `<button class="linkbtn" data-go="personal" style="padding:0;text-align:left">${T('settings.manage_memory')}</button>` : f.reason ? `<small class="why" style="color:var(--del)">Not available here: ${esc(f.reason)}</small>` : f.note ? `<small class="why">${esc(f.note)}</small>` : ""), !f.available || !!f.locked);
       b.innerHTML = `${close}<h3>${T("set.caps")}</h3><p class="lead">What meshpool can do for you. Changes apply to new chats; chats already open keep what they started with.</p>
@@ -556,7 +556,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           ${setRow(T('settings.keep_chat_files_for'), "Chats not used for this long are deleted with their files, once a day. Pinned and open chats stay.", selOpts("dKeep", KEEP_DAYS.map(([v, l]) => [String(v), l]), String(KEEP_DAYS.some(k => k[0] === d.keep_days) ? d.keep_days : 0)))}
           ${setRow(T('settings.undo_history_limit'), "Past this size the oldest saved copies are deleted, and Undo can no longer take back those changes. Open chats keep theirs.", selOpts("dCpMax", CP_LIMITS.map(([v, l]) => [String(v), l]), String(CP_LIMITS.some(k => k[0] === d.checkpoint_max_mb) ? d.checkpoint_max_mb : 0)))}</div>
         <div class="card" style="max-width:560px;margin-top:12px" id="dSpace"><div class="chd"><span class="ci">${ICON.trash}</span><h3>${T('settings.free_up_space')}</h3></div><p class="muted">See what each part takes, then choose what to delete. Nothing is deleted until you confirm.</p><div class="row"><button class="btn" id="dFree">${T('settings.show_what_takes_space')}</button></div></div>
-        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.upload}</span><h3>${T('settings.export')}</h3></div><p class="muted">A zip with your chats, memory and project settings. Project files you added are not included.</p><div class="row"><button class="btn" id="dExport">${T('settings.export_my_data')}</button></div></div>
+        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.export}</span><h3>${T('settings.export')}</h3></div><p class="muted">A zip with your chats, memory and project settings. Project files you added are not included.</p><div class="row"><button class="btn" id="dExport">${T('settings.export_my_data')}</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.trash}</span><h3>${T('settings.delete_chats')}</h3></div><p class="muted">Removes every chat and the files made in chats without a folder. Memory, projects and settings stay.</p><div class="row"><button class="btn danger" id="dClear">${T('settings.delete_all_chats')}</button></div></div><div class="res" id="dRes"></div>`;
       $("#dHow").onclick = () => openExternal(ACCOUNT_URL);
       $("#dOpen").onclick = () => openHomeFolder("");
@@ -620,7 +620,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           d.key_cost != null ? `${money(d.key_cost)} on your account that day` : ""].filter(Boolean).join(" · ");
         const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0), listed = days.reduce((a, d) => a + (Number(d.list_calls) || 0), 0);
         const cl = creditLeft(k);
-        const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Your meshpool account</h3></div>
+        const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.person}</span><h3>Your meshpool account</h3></div>
           ${cl.unknown ? `<p id="spCredit" class="muted" style="margin:0 0 12px">Your credit is shown on meshpool.ai. <button class="linkbtn" id="spOpen" type="button" style="padding:0">Open my account</button></p>` : `<p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}</p>`}
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
             : ""}

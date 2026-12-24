@@ -290,6 +290,7 @@ def slide_dicts(path: Path) -> list[dict]:
     written for that path (consistency, synthesis, repeats, dates, arithmetic) run on a code-built deck too: they were
     bypassed by code mode (water9, Dec 2026)."""
     from pptx import Presentation
+    from .meaning import unmarked
     out = []
     for i, sl in enumerate(Presentation(str(path)).slides, 1):
         d: dict = {"archetype": "cover" if i == 1 else "content", "title": "", "points": [], "parts": []}
@@ -297,8 +298,8 @@ def slide_dicts(path: Path) -> list[dict]:
             if getattr(sh, "has_chart", False) and sh.has_chart:
                 try:
                     ch = sh.chart
-                    cats = [str(c) for c in ch.plots[0].categories]
-                    ser = [{"name": s_.name, "values": list(s_.values)} for s_ in ch.plots[0].series]
+                    cats = [unmarked(c) for c in ch.plots[0].categories]
+                    ser = [{"name": unmarked(s_.name), "values": list(s_.values)} for s_ in ch.plots[0].series]
                     d["parts"].append({"type": "chart", "chart": {"categories": cats, "series": ser, "title": ""}})
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "forge.codedeck.step167")
@@ -414,9 +415,17 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
             made = set()                               # numbers the page itself derives: 'a / b = c', 'a x b = c'
             for mm in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*(?:[=≈]|equals|is about)\s*(\d[\d,]*(?:\.\d+)?)", page):
                 made.add(mm.group(2).replace(",", ""))
+            for mm in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*=\s*(\d[\d,]*(?:\.\d+)?)[^\d=.]{1,40}?(?:-|−|–|\bminus\b|\bless\b|ناقص|\+|\bplus\b|زائد|\bوبعد طرح\b)[^\d=.]{0,10}(\d[\d,]*(?:\.\d+)?)", page):
+                c, a, b = (float(g.replace(",", "")) for g in mm.groups())
+                if min(abs(a - b - c), abs(a + b - c)) <= 0.06:           # "5.3 = 85 for the agreed sites minus 79.7", when it is so
+                    made.update(g.replace(",", "") for g in mm.groups())
             for mm in re.finditer(r"\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:/|÷|×|x|\+|-|–)\s*\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:=|≈)?\s*(\d[\d,]*(?:\.\d+)?)?", page):
                 for nm_ in re.findall(r"\d[\d,]*(?:\.\d+)?", mm.group(0)):      # the operands of shown arithmetic are shown, not invented
                     made.add(nm_.replace(",", ""))
+            for x in texts:                            # the key of a scoring table on the page ("85+ = 4; 80-84 = 3; 76-79 = 2") sets
+                steps = re.findall(r"(\d[\d,.]*)?\s*[-–+]?\s*(\d[\d,.]*)?[^\d=؛،;]{0,24}=\s?[0-5](?![\d.,]*\d)", x)      # its own limits: no fact has them
+                if len(steps) >= 3:
+                    made.update(g.rstrip(".,").replace(",", "") for st in steps for g in st if g)
             pcts = pct_vals + [float(v.replace(",", "")) for v in re.findall(r"(\d[\d,]*(?:\.\d+)?)\s*%", page)]
             bad = set()
             for t in texts:

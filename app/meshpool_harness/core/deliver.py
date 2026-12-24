@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import sys
 import threading
 import zipfile
 from pathlib import Path
@@ -17,6 +18,13 @@ from urllib.parse import unquote
 
 DELIVERABLE = ("docx", "xlsx", "xlsm", "pptx", "pdf", "csv", "tsv", "md", "png", "jpg", "jpeg", "gif", "webp", "svg",
                "html", "htm", "txt", "json", "zip", "docm", "odt", "ods", "odp", "mp3", "wav", "mp4", "mov", "rtf", "epub")
+# Kinds that get a card only when the reply names the file: a calendar invite, a script, a template. Made and never shown
+# before (B2): the person was told "invite.ics is ready" and had nothing to click.
+NAMED_ONLY = ("ics", "vcf", "eml", "srt", "vtt", "ipynb", "py", "js", "ts", "tsx", "jsx", "css", "sh", "ps1", "bat", "sql", "r", "tex", "bib",
+              "xml", "yaml", "yml", "toml", "ini", "stl", "obj", "dxf", "step", "potx", "dotx", "xltx", "pptm", "xlsb", "parquet", "m4a", "ogg",
+              "webm", "bmp", "tif", "tiff", "gz", "tgz", "tar", "7z", "vba", "bas", "geojson", "kml")
+_NEVER_A_HELPER = ("ics", "vcf", "eml", "srt", "vtt", "ipynb", "tex", "stl", "dxf", "step", "potx", "dotx", "xltx", "pptm", "xlsb", "m4a", "webm")
+_NO_EXT = ("dockerfile", "makefile", "license", "readme")
 _EXT = "|".join(DELIVERABLE)
 _ZIPPED = {".docx", ".xlsx", ".xlsm", ".pptx", ".docm", ".odt", ".ods", ".odp", ".zip", ".epub"}
 _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cache", ".pytest_cache", ".next"}
@@ -25,7 +33,31 @@ _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cac
 OUT_RX = re.compile(
     r"(?:\b(?:[Ss]aved|[Ww]rote|[Cc]reated|[Ee]xported|[Gg]enerated|[Bb]uilt|[Ww]ritten|[Oo]utput|[Ff]ile)\b"
     r"(?:\s+(?:the\s+)?[\w -]{0,30}?)?(?:\s+(?:to|as|at|in|into)\b)?\s*[:=]?\s*)"
-    r"[\"'`]?((?:[A-Za-z]:)?(?:~|/)?[^\n\"'`<>():|*?]+?\.(?:" + _EXT + r"))(?![\w]|\.\w)", re.I)
+    r"[\"'`]?((?:[A-Za-z]:)?(?:~|/)?[^\n\"'`<>():|*?]{1,400}?\.(?:" + _EXT + r"))(?![\w]|\.\w)", re.I)
+# A run of blanks lets OUT_RX start in a very large number of ways: a step that printed 551 spaces beside the word "file"
+# kept a finished chat on "Working" for good, with Stop doing nothing (test user Nora, 24 December 2026).
+# a part of an Office file unpacked to work on it: never a file of the person's (24 December 2026: "Microsoft_Excel_Sheet2.xlsx"
+# had a card with "Open in Excel" beside the deck whose third slide had been made lighter)
+OFFICE_PART_RX = re.compile(r"(?:^|/)(?:ppt|word|xl)/embeddings/|(?:^|/)Microsoft_(?:Excel|Word|PowerPoint)_\w+\.\w+$", re.I)
+
+
+def only_scratch(path: str, turn: list, named: str) -> bool:
+    """Whether a file that is not there was only ever a scratch copy: the turn's steps name it inside tmp/, and neither
+    the reply nor the message names it. ("ls tmp" prints "orig.pdf" with no folder: the page said it could not find it.)"""
+    name = re.split(r"[/\\]", str(path))[-1]
+    if not name or name.lower() in named:
+        return False
+    rx = re.compile(r"(?:^|[\s'\"=(/\\])te?mp[/\\](?:[^\s'\"]*[/\\])?" + re.escape(name), re.I)
+    return any(e.get("type") == "tool_start" and rx.search(str(e.get("summary") or "")) for e in turn)
+
+
+_BLANKS = re.compile(r"\s{4,}")
+
+
+def _written(text) -> list:
+    """OUT_RX's matches in a step's output, in time that grows with its length only."""
+    return list(OUT_RX.finditer(_BLANKS.sub(lambda m: "\n" if "\n" in m.group() else "  ", str(text))))
+
 
 # A reply says it made the file: a creation word and a file name in the same sentence.
 _CLAIM_WORD = re.compile(r"\b(?:creat|sav|wrote|writ|made|mak|built|build|generat|export|produc|attach|ready|done|"
@@ -107,7 +139,7 @@ def paths_in_events(evs, root) -> list[str]:
             if s:
                 out.append(s)
         elif t == "tool_end" and e.get("ok") and e.get("output"):
-            out += [_best(m.group(1).strip(), Path(root)) for m in OUT_RX.finditer(str(e["output"]))
+            out += [_best(m.group(1).strip(), Path(root)) for m in _written(e["output"])
                     if not _prose(m.group(1))]
     return list(dict.fromkeys(out))
 
@@ -122,7 +154,7 @@ def _written_names(evs) -> set[str]:
            and e.get("name") in ("write_file", "edit", "write", "append_file")}
     for e in evs:
         if e.get("type") == "tool_end" and e.get("ok") and e.get("output"):
-            for m in OUT_RX.finditer(str(e["output"])):
+            for m in _written(e["output"]):
                 name = _base(m.group(1)).split(" ")[-1]
                 if _WROTE.search(m.group(0)[:len(m.group(0)) - len(name)]):
                     out |= {_base(m.group(1)), name}
@@ -139,15 +171,15 @@ def _office_temp(name: str) -> bool:
     return bool(_TEMP_RX.search(Path(str(name).replace("\\", "/")).name))
 
 
-def verified(raw_paths, root, since: float = 0.0) -> tuple[list[dict], list[dict]]:
+def verified(raw_paths, root, since: float = 0.0, also=()) -> tuple[list[dict], list[dict]]:
     """Split paths into (good, bad). good rows: {path (relative to root when inside it), abs, name, size, inside}.
     bad rows: {path, why}. `since`: a file older than this and not written by this turn is still listed (a tool may
     have saved an unchanged copy), so only existence and shape are judged."""
     root = Path(root)
-    good, bad, seen = [], [], set()
-    for raw in raw_paths:
+    good, bad, seen, also = [], [], set(), set(also)          # also: files of any kind the reply names (also_named)
+    for raw in [*raw_paths, *also]:
         p = _resolve(raw, root)
-        if p is None or not p.suffix or p.suffix.lower().lstrip(".") not in DELIVERABLE:
+        if p is None or raw not in also and (not p.suffix or p.suffix.lower().lstrip(".") not in DELIVERABLE):
             continue
         try:
             rp = p.resolve()
@@ -171,7 +203,8 @@ def verified(raw_paths, root, since: float = 0.0) -> tuple[list[dict], list[dict
             inside = True
         except ValueError:
             rel, inside = str(rp), False
-        good.append({"path": rel, "abs": str(rp), "name": rp.name, "size": r["size"], "inside": inside})
+        good.append({"path": rel, "abs": str(rp), "name": rp.name, "size": r["size"], "inside": inside,
+                     **({"named": True} if raw in also else {})})
     return good, bad
 
 
@@ -232,6 +265,77 @@ def _where(name: str, root: Path, said: str) -> str:
 SNAP_CAP = 6000
 
 
+def _shown_kind(name: str) -> bool:
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    return ext in DELIVERABLE or ext in NAMED_ONLY or name.lower() in _NO_EXT
+
+
+_ALWAYS_A_CARD = (".pptx", ".docx", ".xlsx", ".xlsm", ".pdf", ".csv", ".tsv", ".md", ".html", ".htm", ".svg", ".png", ".jpg", ".jpeg", ".gif",
+                  ".webp", ".zip", ".odt", ".ods", ".odp", ".rtf")
+
+
+def mark_named(rows: list[dict], reply: str) -> None:
+    """named: True on the rows the page draws a card for though their kind has none by itself (preview.js PV_CARD_RX): the
+    notes in notes.txt, an audio file, a schema.json, when the reply speaks of them or they are all there is."""
+    low = reply.lower()
+    said = [r for r in rows if str(r["name"]).lower() in low]
+    if not said and not any(str(r["name"]).lower().endswith(_ALWAYS_A_CARD) for r in rows) and len(rows) <= 10:
+        said = rows
+    for r in said:
+        r["named"] = True
+
+
+def also_named(before: dict | None, root, reply: str) -> list[str]:
+    """The other files this turn made that the reply names (NAMED_ONLY). A page's own script and style sheet, when the page
+    is there too, come with the page: they are not cards beside it."""
+    if before is None:
+        return []
+    low, now = reply.lower(), snapshot(root) or {}
+    new = [r for r, v in now.items() if before.get(r) != v]
+    if new and len(new) <= 10 and not any(r.rsplit("/", 1)[-1].lower() in low for r in new) and \
+            not any(r.rsplit(".", 1)[-1].lower() in DELIVERABLE for r in new):
+        return new                                         # "Done.": what was made is all there is to show
+    pages, out = "", []
+    for r in new:
+        if r.lower().endswith((".html", ".htm")):
+            try:
+                pages += (Path(root) / r).read_text(encoding="utf-8", errors="replace")[:400000]
+            except OSError:
+                continue
+    for r in new:
+        name = r.rsplit("/", 1)[-1]
+        ext = name.rsplit(".", 1)[-1].lower()
+        if ext in DELIVERABLE or ext not in _NEVER_A_HELPER and not re.search(rf"(?<![\w.-]){re.escape(name.lower())}(?![\w-]|\.\w)", low):
+            continue
+        if name.lower().endswith((".js", ".css")) and name in pages:
+            continue
+        out.append(r)
+    return out
+
+
+_SIDE = (".csv", ".tsv", ".json", ".txt", ".png", ".jpg", ".jpeg", ".svg", ".xml")
+_SIDE_ASKED = {".csv": r"csv|table|data|export", ".tsv": r"tsv|table|data", ".txt": r"text|txt|notes?", ".xml": "xml", ".json": "json"}
+_PICTURE_ASKED = r"picture|image|photo|chart|graph|plot|png|jpe?g|svg|logo|icon|drawing|diagram|poster|map"
+
+
+def without_side_files(good: list[dict], reply: str, asked: str) -> list[dict]:
+    """The rows without what was only made on the way to a document: four tables and a chart picture stood as cards beside the
+    deck that was asked for (24 December 2026). A row stays when the reply names it, the person asked for its kind, it was
+    there before the turn, or the turn made no document."""
+    docs = {".pptx", ".docx", ".xlsx", ".pdf"}
+    if not any(Path(g["path"]).suffix.lower() in docs and g.get("new", True) for g in good):
+        return good
+    said, ask = reply.lower(), asked.lower()
+
+    def stays(g) -> bool:
+        name = Path(str(g["path"])).name.lower()
+        ext = Path(name).suffix
+        if ext not in _SIDE or not g.get("new", True) or name in said or name in ask:
+            return True
+        return bool(re.search(rf"\b(?:{_SIDE_ASKED.get(ext, _PICTURE_ASKED)})s?\b", re.sub(r"\S+\.\w{2,5}\b", " ", ask)))
+    return [g for g in good if stays(g)]
+
+
 def snapshot(root) -> dict | None:
     """{relative path: (mtime_ns, size)} of the folder's deliverable-type files, or None when the folder is too big to
     walk cheaply (a home folder): then only what the tools said counts."""
@@ -245,7 +349,7 @@ def snapshot(root) -> dict | None:
                 n += 1
                 if n > SNAP_CAP:
                     return None
-                if f.startswith(".") or f.rsplit(".", 1)[-1].lower() not in DELIVERABLE:
+                if f.startswith(".") or not _shown_kind(f):
                     continue
                 p = Path(dp) / f
                 try:
@@ -265,7 +369,7 @@ def changed_since(before: dict | None, root) -> list[str]:
     now = snapshot(root)
     if now is None:
         return []
-    return [r for r, v in now.items() if before.get(r) != v]
+    return [r for r, v in now.items() if before.get(r) != v and r.rsplit(".", 1)[-1].lower() in DELIVERABLE]
 
 
 def fresh(path, since: float) -> bool:
@@ -746,6 +850,9 @@ def save_to_downloads(src, dest_dir=None) -> dict:
         os.replace(tmp, dst)
     except PermissionError as e:
         _drop(d)
+        if sys.platform != "darwin":
+            raise SaveError(f"{src.name} could not be saved to {d}: this account may not write there, or another program "
+                            "has the file open. Close it, or save it to another folder.") from e
         raise SaveError("macOS did not let meshpool write to your Downloads folder. Open System Settings, Privacy & "
                         "Security, Files and Folders, and turn on Downloads Folder for meshpool, then try again.") from e
     except OSError as e:

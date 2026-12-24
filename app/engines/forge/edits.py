@@ -240,23 +240,44 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
     "format"?: usd|pct|num|x|int|... or an Excel format}] on a sheet (made when missing; the workbook too). A typed
     number is an input (blue on light yellow), a formula black, a formula that reads another sheet a link (green):
     the sheets engine's colours, which the X10 rule checks. A formula is written as a formula, never its result."""
-    from openpyxl import Workbook, load_workbook
+    from openpyxl import Workbook
+    from openpyxl.utils.cell import coordinate_to_tuple
     from engines.sheets.builder import CALC_FONT, INPUT_FILL, INPUT_FONT, LINK_FONT, fmt_code
+    from meshpool_harness import xl_edit as XE
     p = Path(xlsx)
-    wb = load_workbook(str(p)) if p.is_file() else Workbook()
+    wb, keep_rich = XE.open_book(p) if p.is_file() else (Workbook(), None)
     if not p.is_file() and wb.active is not None and wb.active.title == "Sheet":
         wb.active.title = str(sheet)
+    new = not p.is_file() or str(sheet) not in wb.sheetnames or not any(
+        getattr(c, "value", None) is not None for c in wb[str(sheet)]._cells.values())        # or an empty one
     ws = wb[str(sheet)] if str(sheet) in wb.sheetnames else wb.create_sheet(str(sheet))
+    heads, fitted, notes = XE.table_heads(wb), None if new else XE.widths_now(ws), []
     counts = {"input": 0, "formula": 0, "link": 0, "label": 0}
+    coming = {}                                            # what stands beside a year says whether it is a heading
+    for c in cells or []:
+        m = _REF.match(str(c.get("ref", "")).upper().replace("$", ""))
+        if m:
+            coming[coordinate_to_tuple(m.group(0))] = c.get("value")
     for c in cells or []:
         ref = str(c.get("ref", "")).upper().replace("$", "")
         if not _REF.match(ref):
             raise ValueError(f"not a cell reference: {c.get('ref')!r}")
         value = c.get("value")
+        cell, note = XE.one_cell(ws, ref)
+        if note and any(str(x.get("ref", "")).upper().replace("$", "") == cell.coordinate for x in cells):
+            if value not in (None, ""):
+                notes.append(f"{ref} was not written: a merged cell covers it")
+            continue
+        notes += [ref + note] if note else []
+        code = fmt_code(c["format"]) if c.get("format") else None
+        shown = None                                       # "$1,240.50" as text would be left out of a total
+        if str(c.get("role") or "").lower() != "label" and code != "@":
+            if code:
+                cell.number_format = code
+            value, shown = XE.typed(value, cell, XE.above(ws, cell), coming=None if code or c.get("role") else coming)
         role = _role(value, c.get("role"))
         if role in ("formula", "link") and not (isinstance(value, str) and value.startswith("=")):
             raise ValueError(f"{ref}: a {role} cell needs a formula starting with '=', not a typed result")
-        cell = ws[ref]
         cell.value = value
         if role == "input":
             cell.font, cell.fill = INPUT_FONT, INPUT_FILL
@@ -264,12 +285,18 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
             cell.font = CALC_FONT
         elif role == "link":
             cell.font = LINK_FONT
-        if c.get("format"):
-            cell.number_format = fmt_code(c["format"])
+        if code or shown:
+            cell.number_format = code or shown
+        XE.make_room(ws, cell)
         counts[role] += 1
+    XE.full_names(wb)
+    notes += XE.rename_columns(wb, heads)
+    XE.refit(ws, fitted)
+    if keep_rich:
+        keep_rich()
     p.parent.mkdir(parents=True, exist_ok=True)
     wb.save(str(p))
-    return {"sheet": ws.title, "written": sum(counts.values()), **counts}
+    return {"sheet": ws.title, "written": sum(counts.values()), **counts, **({"notes": notes} if notes else {})}
 
 
 def recalc_and_read(xlsx: str, refs: list) -> dict:

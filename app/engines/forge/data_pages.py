@@ -176,6 +176,16 @@ def _measure(text: str, df, dims: set) -> dict | None:
     return min(cands, key=lambda x: x[0])[1] if cands else None
 
 
+# a figure of one thing, not an amount: a score, a rate, a price per square metre. Its sum and a share of its sum say
+# nothing ("NR-01 scores 88, 8% of the total" stood in a board deck, 24 Dec 2026)
+_NOT_ADDED = re.compile(r"\b(?:scores?|ratings?|rank(?:ing)?|index|rates?|ratio|share|percent(?:age)?|pct|price|margin|average|avg|mean|"
+                        r"median|per|yield|temperature|satisfaction|nps|grade)\b|%")
+
+
+def not_added(col) -> bool:
+    return bool(_NOT_ADDED.search(_label(col)))
+
+
 def ask(request: str, df) -> dict | None:
     """What the request asks of this table: {"measure", "category", "series" or None, "agg"}, or None when it asks
     nothing this can compute. category and series are ("col", name) or ("period", word, date column)."""
@@ -204,9 +214,13 @@ def ask(request: str, df) -> dict | None:
                 ta, tb = _timey(a["dim"], df), _timey(b["dim"], df)
                 first, second = (b, a) if (tb and not ta) else (a, b)
                 cat, ser = first["dim"], second["dim"]
-        agg = "mean" if re.search(r"\b(average|avg|mean)\b", text) else "sum"
+        alone = not meas.get("derive") and not_added(meas["column"])
+        agg = "mean" if alone or re.search(r"\b(average|avg|mean)\b", text) else "sum"
         spec = dict(meas, category=cat, series=ser, agg=agg)
-        spec["measure"] = ("average " if agg == "mean" else "") + spec["measure"]
+        if alone and ser is None and cat[0] == "col" and df[cat[1]].is_unique:
+            return None                                          # one score a site is the file itself: nothing to work out,
+        #                                                          and the writer has every row as a fact
+        spec["measure"] = ("average " if agg == "mean" and not spec["measure"].startswith("average") else "") + spec["measure"]
         return spec
     except Exception:                                          # noqa: BLE001
         return None
@@ -322,13 +336,20 @@ def _words(s: str) -> int:
     return len(s.split())
 
 
+def _whole(spec: dict, vals) -> float:
+    """What a row of values comes to: their sum, or for a score or a rate their average."""
+    vs = [v for v in vals if v is not None]
+    return round(sum(vs) / len(vs), 2) if spec.get("agg") == "mean" and vs else sum(vs)
+
+
 def _compose(spec, pv, fid_total, new_fact) -> tuple[str, list[str], list[str]]:
     """(title, bullet texts, fact ids): every number in them is a fact of the page."""
     cats, ser = pv["categories"], pv["series"]
     meas = spec["measure"]
     cw, sw = _dim_word(spec["category"]), _dim_word(spec["series"]) if spec.get("series") else None
     ordered_c = _axis_ordered(spec["category"])
-    tot = {s["name"]: sum(v for v in s["values"] if v is not None) for s in ser}
+    tot = {s["name"]: _whole(spec, s["values"]) for s in ser}
+    total_ = "" if spec.get("agg") == "mean" else "total "       # an average has no total
     have = lambda i: [s for s in ser if s["values"][i] is not None]   # noqa: E731 - the series with a value at i
     c0, cn = cats[0], cats[-1]
 
@@ -344,7 +365,7 @@ def _compose(spec, pv, fid_total, new_fact) -> tuple[str, list[str], list[str]]:
         lead = f"{top} leads every {cw}" if every else f"{top} has the highest {meas}, {_n(tot[top])}"
         parts.append(lead)
         ids += [fid_total[top], fid_total[low]]
-        bullets += [f"{top} has the highest total {meas} at {_n(tot[top])}",
+        bullets += [f"{top} has the highest {total_}{meas} at {_n(tot[top])}",
                     f"{low} has the lowest at {_n(tot[low])}"]
         if ordered_c and len(cats) >= 2:
             gs = {s["name"]: grow(s["values"]) for s in ser}
@@ -361,16 +382,16 @@ def _compose(spec, pv, fid_total, new_fact) -> tuple[str, list[str], list[str]]:
                 bullets.append(f"{f_} grew fastest: {_n(v[0])} in {c0} to {_n(v[-1])} in {cn}, up {p}%")
                 ids.append(fid)
         elif sw and _axis_ordered(spec["series"]):               # the series are the periods: the total's change
-            ctot = {c: sum(s["values"][i] for s in have(i)) for i, c in enumerate(cats) if have(i)}
+            ctot = {c: _whole(spec, [s["values"][i] for s in have(i)]) for i, c in enumerate(cats) if have(i)}
             lead_c = max(ctot, key=ctot.get)
-            ids = [new_fact(f"{lead_c} total {meas}: {_n(ctot[lead_c])}")]
+            ids = [new_fact(f"{lead_c} {total_}{meas}: {_n(ctot[lead_c])}")]
             parts = [f"{lead_c} leads {meas} at {_n(ctot[lead_c])}" if True else ""]
-            bullets = [f"{lead_c} has the highest total {meas} at {_n(ctot[lead_c])}"]
+            bullets = [f"{lead_c} has the highest {total_}{meas} at {_n(ctot[lead_c])}"]
             lo_c = min(ctot, key=ctot.get)
-            ids.append(new_fact(f"{lo_c} total {meas}: {_n(ctot[lo_c])}"))
+            ids.append(new_fact(f"{lo_c} {total_}{meas}: {_n(ctot[lo_c])}"))
             bullets.append(f"{lo_c} has the lowest at {_n(ctot[lo_c])}")
-            by = [sum(v for v in s["values"] if v is not None) for s in ser]
-            g = grow(by)
+            by = [_whole(spec, s["values"]) for s in ser]
+            g = grow(by) if total_ else None
             if g is not None and abs(g) >= 1:
                 p = round(abs(g))
                 ids.append(new_fact(f"Total {meas} {'rose' if g > 0 else 'fell'} {p}% from {ser[0]['name']} "
@@ -393,10 +414,11 @@ def _compose(spec, pv, fid_total, new_fact) -> tuple[str, list[str], list[str]]:
             bullets.append(f"{meas.capitalize()} {'rose' if g > 0 else 'fell'} from {_n(vals[0])} in {c0} to "
                            f"{_n(vals[-1])} in {cn}")
         else:
-            share = round(vals[top_i] / total * 100) if total else 0
-            ids.append(new_fact(f"{cats[top_i]} {meas}: {_n(vals[top_i])}, {share}% of the total of {_n(total)}"))
-            parts.append(f"{cats[top_i]} leads {meas} at {_n(vals[top_i])}, {share}% of the total")
-            bullets.append(f"{cats[top_i]} has the highest {meas}, {_n(vals[top_i])} ({share}% of {_n(total)})")
+            share = round(vals[top_i] / total * 100) if total and spec.get("agg") != "mean" else 0
+            of, in_ = (f", {share}% of the total", f" ({share}% of {_n(total)})") if share else ("", "")
+            ids.append(new_fact(f"{cats[top_i]} {meas}: {_n(vals[top_i])}" + (f"{of} of {_n(total)}" if of else "")))
+            parts.append(f"{cats[top_i]} leads {meas} at {_n(vals[top_i])}{of}")
+            bullets.append(f"{cats[top_i]} has the highest {meas}, {_n(vals[top_i])}{in_}")
         ids.append(new_fact(f"{cats[top_i]} {meas} peak: {_n(vals[top_i])}; {cats[low_i]} low: {_n(vals[low_i])}"))
         bullets.append(f"The peak is {cats[top_i]} at {_n(vals[top_i])}; the low is {cats[low_i]} at {_n(vals[low_i])}")
     cand = "; ".join(parts)
@@ -432,8 +454,9 @@ def pages(request: str, paths) -> tuple[list[dict], list[dict], list[dict]]:
                 fid = f"D{len(_f) + 1}"
                 _f.append({"id": fid, "text": text, "source": _n_})
                 return fid
-            ftot = {s["name"]: new_fact(f"{s['name']} total {spec['measure']} across {cats[0]} to {cats[-1]}: "
-                                        f"{_n(sum(v for v in s['values'] if v is not None))}") for s in ser}
+            mean = spec.get("agg") == "mean"
+            ftot = {s["name"]: new_fact(f"{s['name']} {'' if mean else 'total '}{spec['measure']} across {cats[0]} to {cats[-1]}: "
+                                        f"{_n(_whole(spec, s['values']))}") for s in ser}
             cell_ids = []
             if len(cats) * len(ser) <= 100:
                 cell_ids = [new_fact(f"{s['name']} {spec['measure']} in {c}: {_n(v)}")
@@ -442,18 +465,18 @@ def pages(request: str, paths) -> tuple[list[dict], list[dict], list[dict]]:
             allv = [v for s in ser for v in s["values"] if v is not None]
             dec = 0 if all(float(v).is_integer() for v in allv) else (1 if all(abs(v * 10 - round(v * 10)) < 1e-6
                                                                               for v in allv) else 2)
-            line = len(cats) > 6
+            line = len(cats) > 6 and (_axis_ordered(spec["category"]) or len(ser) > 1 or len(cats) > 14)   # a line joins points in time
             cw = _dim_word(spec["category"])
             what = f"{spec['measure'].capitalize()} by {cw}" + (f" for each {_dim_word(spec['series'])}"
                                                                 if spec.get("series") else "")
             prov = ids[:4] or list(ftot.values())[:1]
             page = {"archetype": "line_trend" if line else "bar_takeaway", "fixed": True, "node": f"D{len(pgs) + 1}",
-                    "section": "The data", "rank": 0, "title": title, "title_prov": prov,
+                    "section": spec["measure"][:1].upper() + spec["measure"][1:], "rank": 0, "title": title, "title_prov": prov,
                     "chart": {"kind": "line" if line else "column", "categories": cats, "unit": "", "decimals": dec, "gaps": any(v is None for x in ser for v in x["values"]),
                               "series": ser},
                     "takeaway": {"text": what},
                     "bullets": [{"text": b, "prov": [i]} for b, i in zip(bullets, ids)],
-                    "source": {"text": f"{name} (summed per {cw}" + (f" and {_dim_word(spec['series'])}"
+                    "source": {"text": f"{name} ({'averaged' if mean else 'summed'} per {cw}" + (f" and {_dim_word(spec['series'])}"
                                                                     if spec.get("series") else "") + ")",
                                "prov": prov}}
             pgs.append(page)

@@ -39,6 +39,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import fsio
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -93,7 +94,7 @@ def begin(run_id: str) -> None:
     _RUN.set(str(run_id))                     # this thread's context: its checks go to this run, whatever began later
     try:
         _file(run_id).write_text("", encoding="utf-8")
-        _pointer().write_text(json.dumps({"run": str(run_id), "ts": time.time()}), encoding="utf-8")
+        fsio.atomic_write_json(_pointer(), {"run": str(run_id), "ts": time.time()}, indent=None, fsync=False)
         os.environ["MH_CHECK_RUN"] = str(run_id)
     except OSError:
         pass
@@ -289,7 +290,7 @@ def _detail(kind: str, subject: str, lines: list) -> None:
 def _rows(run_id: str) -> list[dict]:
     out = []
     try:
-        for line in _file(run_id).read_text(encoding="utf-8").splitlines():
+        for line in _file(run_id).read_text(encoding="utf-8", errors="replace").splitlines():
             if line.strip():
                 try:
                     out.append(json.loads(line))
@@ -427,6 +428,12 @@ def _unchecked(run_id: str, plain: bool) -> list[str]:
     return out
 
 
+# How a deck is put together inside, which nobody outside this app can see or use: "Slide 5: node D1 is not in the approved
+# outline", "1 hardcoded colours (C02020); use theme colour slots" stood under a client's own deck (24 December 2026).
+_OUR_OWN = re.compile(r"(?i)\bnode\b|\bhard-?coded\b|\btheme colou?r slots?\b|\barchetypes?\b|\boff the grid\b|\boutline node\b|\bgroups nested\b|\bbody text uses \d+ sizes\b|"
+                      r"\boutside the safe margins\b|\bdata slide without a source line\b")
+
+
 def _details(run_id: str) -> list[str]:
     """What did not pass, by name: one line per failing check, for those who want to know."""
     out: list = []
@@ -439,7 +446,7 @@ def _details(run_id: str) -> list[str]:
             # "P3: placeholder failed" names a rule by its code: the code means nothing to a person, the words after it do
             for x in d.get("lines", []):
                 x = re.sub(r"^[A-Za-z]{1,3}\d{1,3}:\s*", "", str(x))
-                if x and x not in out:
+                if x and x not in out and not _OUR_OWN.search(x):
                     out.append(x)
     return out
 
@@ -495,6 +502,8 @@ def _problems(run_id: str, kinds: dict) -> list[str]:
         for line in d.get("lines", []):
             rule, _, msg = str(line).partition(":")
             rule = rule.strip()
+            if rule == "Spacing is even and nothing collides" and "overlap" not in msg:
+                continue                                 # a margin a little narrower than the rest: in the details, no collision
             if rule in _REAL_DECK:
                 nums = list(dict.fromkeys(re.findall(r"\b[Ss]lides? (\d+)", msg)))
                 where = ""

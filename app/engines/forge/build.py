@@ -22,7 +22,7 @@ from meshpool_harness.core.swallowed import swallowed
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from engines.forge.common import a_check, load_rules  # noqa: E402
+from engines.forge.common import a_check, load_rules, rate_years  # noqa: E402
 from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE, normalize as _density  # noqa: E402
 from engines.forge.render import _PERIOD, ARCHETYPES, firm_mode, render  # noqa: E402
 from engines.forge.common import numbers as _numbers  # noqa: E402
@@ -31,6 +31,8 @@ from engines.forge import fit as FT  # noqa: E402
 from engines.forge import vizgraph as VG  # noqa: E402
 from engines.forge import writer_rules as WR  # noqa: E402
 from engines.forge import table_skill as TS  # noqa: E402
+from engines.forge import brief as BRF  # noqa: E402
+from engines.forge import occasion as OC  # noqa: E402
 from engines import max_turns as _cap  # noqa: E402
 
 from meshpool_harness.providers import configured_model  # noqa: E402
@@ -267,6 +269,9 @@ CONSULTING = """House style (always, whatever the brief says about look):
   by side as calcs from the facts (return on capital = operating income after tax / (equity + debt); a buyback's
   return = EPS / share price; idle cash earns the Treasury yield), and any score in a grid follows from numbers shown
   on the page, never asserted. One recommendation, the same amount on every slide.
+- An action the user did not ask for is a recommendation with its reason ("We recommend reopening the rent on ..."), never a
+  decision already taken; and it carries no limit, target, price or date that nobody gave.
+- What the source gives a code and a name (NR-01, Al Narjis) goes by its name, in titles too; the code may follow in brackets.
 - Fact, calc and option ids (F7, S2O1) go in prov only, never in the words the reader sees.
 - Never invent a number. Missing evidence is marked [GAP: what] for the checks and is not worded as N/A on the slide.
 - Write no caveats about anything the request did not ask about (how many plants a board member oversees, what the
@@ -310,7 +315,7 @@ CONSULTING = """House style (always, whatever the brief says about look):
   line, what each category is in a short descriptor under it; then the side panel adds what the chart cannot show.
 - Explain what each thing is: a label alone ("Digitally enhanced") gets a short line saying what it means.
 - Titles pass the implication test: cover the numbers and a judgement must remain ("is a bet on margin", "none is
-  strong enough to lift the value"); "Revenue was X in year Y" is a readout, not a title. Aim for 12 to 20 words.
+  strong enough to lift the value"); "Revenue was X in year Y" is a readout, not a title.
   Vary the shape across the deck: a colon ("The equity is a bet on margin: ..."), a contrast ("..., but ..."), a plain
   statement; never end every title with ", so ...". Every number in a title appears on its slide's exhibit.
 - In titles and sentences write "percentage points" (never "pp", "pts" or a bare "points"), "3.5 times" (not
@@ -425,16 +430,46 @@ CHART_LED = {"bar_takeaway", "column_trend", "line_trend", "stacked_composition"
              "football_field", "exhibit_argument"}
 
 
-def story_variety(slides: list, brief: str = "") -> list[str]:
-    """What a senior partner would send back about the storyboard's visual plan, slide numbers 1-based."""
+_NO_TITLE = ("cover", "agenda", "section_divider", "end", "closing", "next_steps")
+
+
+def story_proof(slides: list, kind: str = "") -> list[str]:
+    """What is wrong with the story itself, whatever the deck is for: slides that rest on the same facts, and titles that name
+    a topic where they should say what is true. Slide numbers 1-based."""
+    from engines.forge.validate_pptx import names_a_topic
+    msgs: list[str] = []
+    body = [(i, x) for i, x in enumerate(slides, 1) if isinstance(x, dict) and x.get("archetype") not in
+            _NO_TITLE + ("executive_summary",)]
+    by: dict[frozenset, list[int]] = {}
+    for i, x in body:
+        ev = frozenset(str(e) for e in x.get("evidence") or [] if str(e).strip())
+        if ev:
+            by.setdefault(ev, []).append(i)
+    for ev, at in by.items():
+        if len(at) > 1:
+            msgs.append(f"slides {', '.join(map(str, at))} rest on the same facts ({', '.join(sorted(ev))}): keep the slide that "
+                        "says it best and give each of the others a fact the deck has not used, or merge them")
+    topics = [i for i, x in body if names_a_topic(x.get("title"))] if kind != "occasion" else []
+    if topics:
+        msgs.append("the titles of slides " + ", ".join(f"{i} (\"{str(slides[i - 1].get('title'))[:60]}\")" for i in topics)
+                    + " name a topic: write each as a full sentence that says what the slide proves")
+    return msgs
+
+
+def story_variety(slides: list, brief: str = "", kind: str = "", facts: list | None = None) -> list[str]:
+    """What a senior partner would send back about the storyboard, slide numbers 1-based. A class, a training day and a
+    family occasion are not asked for a summary, charts or a page of options: a wedding was sent back for all three."""
+    from engines.forge.frame import kind_of
+    kind = kind or kind_of(brief)
+    story, plain = story_proof(slides, kind), OC.plain(kind)
     body = [x for x in slides if isinstance(x, dict) and x.get("archetype") not in ("cover", "agenda", "section_divider")]
     msgs = []
-    if len(slides) >= 6 and not any(x.get("archetype") == "executive_summary" for x in slides[:3]):
+    if len(slides) >= 6 and not plain and kind not in OC.ASKS and not any(x.get("archetype") == "executive_summary" for x in slides[:3]):
         msgs.append("slide 2 must be the executive_summary (the answer and the 3-5 claims that prove it)")
     thin = [i for i, x in enumerate(slides, 1) if isinstance(x, dict) and x.get("archetype") not in
             ("cover", "agenda", "section_divider", "end", "closing", "next_steps")
             and len([d for d in x.get("dashes") or [] if str(d).strip()]) < 2]
-    if thin and len(slides) >= 4:
+    if thin and len(slides) >= 4 and not plain:
         msgs.append(f"slides {', '.join(map(str, thin))} have fewer than 2 dashes: add the supporting facts (with fact ids) "
                     "that prove each title, or merge the slide into a neighbour")
     vis = [(x.get("visual") or x.get("archetype") or "").strip().lower() for x in slides]
@@ -448,6 +483,8 @@ def story_variety(slides: list, brief: str = "") -> list[str]:
         if run == 3:
             msgs.append(f"slides {i - 2}-{i} are three chart-plus-side-panel pages in a row; make slide {i - 1} "
                         "another form (big numbers, 2x2, options vs criteria, roadmap, icon rows, exhibit + argument)")
+    if plain:
+        return story + msgs
     if len(body) >= 7 and len({v for v in vis if v}) < 5:
         msgs.append(f"only {len({v for v in vis if v})} different visuals in {len(slides)} slides; use at least 5")
     content = [(i, x) for i, x in enumerate(slides, 1) if isinstance(x, dict) and x.get("archetype") not in
@@ -459,14 +496,16 @@ def story_variety(slides: list, brief: str = "") -> list[str]:
     if len(content) >= 2 and len(wordy) > 1:            # the deck reads as the same page of words again and again
         msgs.append(f"slides {', '.join(map(str, wordy))} are pages of words; keep at most one and turn the others "
                     "into exhibits from the facts (a bar or column chart, a waterfall bridge, a benchmark)")
-    if len(content) >= 2 and len(charts) * 3 < len(content):
+    figures = None if facts is None else sum(bool(re.search(r"\d", str(f.get("text") or ""))) for f in facts if isinstance(f, dict))
+    if len(content) >= 2 and len(charts) * 3 < len(content) and (figures is None or figures >= 3):   # with figures to plot
         msgs.append(f"only {len(charts)} of {len(content)} content slides show a chart; at least a third must plot "
                     "the facts (bar, column, line, waterfall, benchmark)")
-    if re.search(r"\?|\bshould\b|\bwhether\b|\boptions?\b|\bdecide\b|\bchoose\b", brief or "", re.I) and len(body) >= 6 \
+    if (kind == "decision" or re.search(r"\bshould (?:we|the|it|they|i)\b|\bwhether\b|\boptions?\b|\bdecide\b|\bchoose\b", brief or "", re.I)) \
+            and kind not in OC.ASKS and len(body) >= 6 \
             and not any(re.search(r"option|criteria|2x2|matrix|harvey", v) for v in vis):
         msgs.append("the brief asks for a decision: add one slide that weighs the options against criteria "
                     "(options vs criteria or a 2x2 matrix)")
-    return msgs
+    return story + msgs
 
 
 _AGENDA_RE = re.compile(r"(?i)\bagenda\b|\btable of contents\b|\bcontents (?:slide|page)\b")
@@ -597,8 +636,10 @@ def bookends(brief: str) -> dict:
     """Opening and closing slides the brief asks for. When asked for, they must be in the deck (P16). "No cover
     slide" asks for none (a live two-slide build got a cover because "cover slide" matched)."""
     b = brief or ""
+    named = OC.ending(b)                                  # "End with a toast" names the last slide: no next steps after it
     return {"opening": bool(_OPEN_RE.search(b)) and not _NO_OPEN_RE.search(b),
-            "closing": bool(_CLOSE_RE.search(b)) and not _NO_CLOSE_RE.search(b)}
+            "closing": bool(_CLOSE_RE.search(b)) and not _NO_CLOSE_RE.search(b) and not named,
+            **({"ending": named} if named else {})}
 
 
 _OUTLINE_RE = re.compile(r"(?im)^[ \t]*(?:[-*][ \t]*)?slide[ \t]+(\d{1,2})[ \t]*[-\u2013\u2014:.)][ \t]*(.+)$")
@@ -611,6 +652,10 @@ def asked_outline(brief: str, n: int) -> list[str]:
     than n. p3 battery: a 5-slide deck asked for those five topics came back as a cover, an executive summary and
     three of them; the reply still listed all five."""
     req = (brief or "").split("\n--- ", 1)[0]
+    from engines.forge import slide_by_slide as SBS       # titles, tables and charts named slide by slide, in any language
+    said = SBS.read(brief)
+    if len(said) == n:
+        return [SBS.topic(x) for x in said]
     items: dict[int, str] = {}
     for m in _OUTLINE_RE.finditer(req):
         items.setdefault(int(m.group(1)), m.group(2))
@@ -641,6 +686,8 @@ def _enforce_bookends(plan: list, ends: dict) -> list:
     if ends["opening"] and (not plan or plan[0].get("archetype") != "cover"):
         plan.insert(0, {"node": "0", "section": "", "title": plan[0].get("title", "") if plan else "", "archetype": "cover",
                         "evidence": [], "needs": "cover: deck title, subtitle, date"})
+    if ends.get("ending") and len(plan) > 1 and not plan[-1].get("asked"):
+        plan[-1] = dict(plan[-1], asked="the ending the request names")      # the count never costs the deck its ending
     if ends["closing"] and (not plan or plan[-1].get("archetype") not in ("closing", "end")):
         last = plan[-1] if plan else {}
         if last.get("asked") == "closing takeaway":
@@ -934,8 +981,66 @@ def _tag(f: dict, line: str, pool: str, research: str) -> None:
         f["text"] = line + UNSOURCED_TAG
 
 
+from engines.forge.frame import _LABELS as _LABELLED  # noqa: E402 - the lines the app puts round the user's words
+
+
+def told_facts(text: str, head: bool = True) -> list[str]:
+    """The facts a request tells, each on its own: a line of a list whether or not it holds a number, and the sentences of a
+    paragraph (one paragraph was one fact, so every slide cited F1 and new proof could be neither planned nor checked).
+    Not the asking itself, the line of settled answers, or a heading. head: the request has no Facts heading of its own."""
+    out: list[str] = []
+    for raw in str(text or "").splitlines():
+        line = _LABELLED.sub("", raw).strip().lstrip("-*• ").strip()
+        if not line or line.startswith("Brief: ") or line.startswith("#") and not re.search(r"\d", line):
+            continue
+        listed = bool(re.match(r"\s*(?:[-*•]|\d{1,2}[.)])\s", raw))
+        if listed or not head:
+            if re.search(r"\d", line) or listed and len(line.split()) >= 3 and not line.endswith(":"):
+                out.append(line)
+            continue
+        plain = OC.sentences(line)
+        said = set(OC.said(line)) if len(plain) > 1 else set()
+        for s in plain:
+            if OC.asks_ending(s):                          # the ask it ends on ("another $6m by June 2027") is given too
+                s = OC.ending_fact(s)
+            if s and (re.search(r"\d", s) or s in said) and not OC.only_length(s):
+                out.append(s)
+    return list(dict.fromkeys(out))                        # the user's words and the agent's request often say the same
+
+
+MAX_NAMED_ROWS = 60        # of one table; a longer one keeps its bare rows, under a line that names the columns
+
+
+def _named_cells(lines: list[str]) -> list[str]:
+    """The rows of an attached table with each cell under its column's name: "| SR-01 | 580 | 690 | 74 | Visited |" alone told the
+    writer nothing, and a deck called 870 the lowest rent of a list that held 650 (24 December 2026)."""
+    def cells(x):
+        return [c.strip() for c in x.strip().strip("|").split("|")]
+    out, i = [], 0
+    while i < len(lines):
+        head = lines[i]
+        if not (head.strip().startswith("|") and i + 1 < len(lines) and re.match(r"^\|[\s:|-]+\|$", lines[i + 1].strip())):
+            out.append(head)
+            i += 1
+            continue
+        names, rows, i = cells(head), [], i + 2
+        while i < len(lines) and lines[i].strip().startswith("|"):
+            rows.append(lines[i])
+            i += 1
+        if not any(re.search(r"[^\W\d_]", n) for n in names):       # no names to give
+            out += [head, *rows]
+        elif len(rows) > MAX_NAMED_ROWS:
+            out += [f"{len(rows)} rows with the columns: " + " | ".join(names), *rows]
+        else:
+            for r in rows:
+                cs = cells(r)
+                out.append("; ".join(f"{n}: {c}" if n else c for n, c in zip(names, cs) if c) if len(cs) == len(names) else r)
+    return out
+
+
 def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
-    """Every '- <what> = <value> (...)' line under a Facts heading becomes F1..Fn; other numeric lines too.
+    """Every '- <what> = <value> (...)' line under a Facts heading becomes F1..Fn; without one, what the request tells
+    (told_facts); then the numeric lines of the attached files.
     A numeric line the request part of the brief adds (before the first attached "--- file ---") must be found in an
     attached file or in the user's own words; otherwise it is the agent's own assertion: tagged agent_asserted and kept
     out of every trusted set (an invented peer multiple is not a fact). When neither files nor the user's words are
@@ -949,13 +1054,14 @@ def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
     research = _research_text() if known else ""
     part = re.split(r"(?im)^\W*facts\W*$", text)
     body = part[1] if len(part) > 1 else text
-    head_lines = {ln.strip().lstrip("-*• ").strip() for ln in head.splitlines()}
-    for line in body.splitlines():
-        line = line.strip().lstrip("-*• ").strip()
-        if not line or not re.search(r"\d", line):
+    told, rest = body.split("\n--- ", 1)[0], "\n--- ".join([""] + body.split("\n--- ", 1)[1:])
+    lines = [(x, True) for x in told_facts(told, head=len(part) == 1)] + [
+        (x.strip().lstrip("-*• ").strip(), False) for x in _named_cells(rest.splitlines()) if re.search(r"\d", x)]
+    for line, of_request in lines:
+        if not line or re.fullmatch(r"\d+ rows x \d+ columns", line):      # the reader's own note on a table
             continue
         f = {"id": f"F{len(facts) + 1}", "text": line}
-        if known and line in head_lines and not _in_sources(line, pool):
+        if known and of_request and not _in_sources(line, pool):
             _tag(f, line, pool, research)
         facts.append(f)
     if len(part) > 1:                                    # the ask above the Facts heading states figures too: "set the
@@ -1219,6 +1325,8 @@ _MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun",
 _WHEN = re.compile(r"(?i)\b(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?|(q[1-4])|(h[12]))\s+"
                    r"((?:19|20)\d\d)\b")
 _PLANS = ("closing", "next_steps", "gantt", "gantt_plan")
+_PLAN_SAID = re.compile(r"(?i)\b(?:plans?|planned|roadmap|roll-?out|next|schedule[ds]?|will|launch(?:es)?|start(?:s|ing)?|from now|"
+                        r"deadlines?|milestones?|by (?:q[1-4]|20\d\d))\b")
 
 
 @a_check(dict)
@@ -1230,16 +1338,23 @@ def date_checks(slides, today=None) -> dict[int, list[str]]:
     for i, s in enumerate(slides, 1):
         if not isinstance(s, dict):
             continue
-        planned = s.get("archetype") in _PLANS or any(
+        looks_back = bool(s.get("recalls"))                 # a closing that recalls: "Cairo, March 2025" is what happened
+        planned = s.get("archetype") in _PLANS and not looks_back or any(
             isinstance(p, dict) and p.get("type") in ("timeline", "process", "gantt") for p in s.get("parts") or [])
         if not planned:
             continue
-        for line in _lines(s, []) + [str(x) for x in _strs(s)]:
+        def ends(m):
+            y = int(m.group(4))
+            return (y * 12 + _MONTHS[m.group(1).lower()[:3]] if m.group(1) else
+                    y * 12 + 3 * int(m.group(2)[1]) if m.group(2) else y * 12 + 6 * int(m.group(3)[1]))
+        lines = _lines(s, []) + [str(x) for x in _strs(s)]
+        dated = [ends(m) for line in lines for m in _WHEN.finditer(line)]
+        if s.get("archetype") not in _PLANS and dated and max(dated) < now and not _PLAN_SAID.search(
+                f"{s.get('title') or ''} {s.get('section') or ''} {s.get('subtitle') or ''}"):
+            continue                                       # a timeline that ends before today is history, not a plan
+        for line in lines:
             for m in _WHEN.finditer(line):
-                y = int(m.group(4))
-                end = (y * 12 + _MONTHS[m.group(1).lower()[:3]] if m.group(1) else
-                       y * 12 + 3 * int(m.group(2)[1]) if m.group(2) else y * 12 + 6 * int(m.group(3)[1]))
-                if end < now:
+                if ends(m) < now:
                     out.setdefault(i, []).append(f"\"{m.group(0)}\" is in the past (today is {today:%B %Y}): "
                                                  "every date in the plan comes after today")
         steps = [st for st in s.get("steps") or [] if isinstance(st, dict)]   # the steps run in date order: a
@@ -1367,6 +1482,55 @@ def repeat_checks(slides) -> dict[int, list[str]]:
                                              "already says: one fact in one place; a callout adds the so-what")
         if not summary:
             seen += [(i, x) for x in mine]
+    for i, msg in carried_figures(slides).items():
+        out.setdefault(i, []).append(msg)
+    return out
+
+
+_BARE = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(?![\w.,%]*\d|\s?%)(?=((?:\s+[A-Za-z][\w'-]*){0,4}))")
+
+
+def _headline_figures(s: dict) -> dict[tuple, str]:
+    """What a slide puts in large type: the figures of its title and of its big numbers, with what each one counts.
+    {(kind, value, noun): as written}. Years, and a bare number of one digit, are not proof by themselves."""
+    said = [(str(s.get("title") or ""), "")]
+    for p in [s] + [p for p in s.get("parts") or [] if isinstance(p, dict)]:
+        if p is s and s.get("archetype") == "grid" or p is not s and p.get("type") not in ("stats", "stat", "kpi_tiles"):
+            continue
+        for it in (p.get("items") if p is not s else p.get("metrics")) or []:
+            if isinstance(it, dict) and it.get("value") is not None:
+                said.append((str(it["value"]), str(it.get("label") or "")))
+    out: dict[tuple, str] = {}
+    for text, label in said:
+        for kind, v, _d, raw in _figs(text):
+            out[(kind, v, "")] = raw
+        for m in _BARE.finditer(text.replace("**", "")):
+            v = float(m.group(1).replace(",", ""))
+            if v < 10 or 1500 <= v <= 2100 and "," not in m.group(1) or re.search(r"[$€£]\s?$", text[:m.start()]):
+                continue
+            for w in re.findall(r"[a-z]{3,}", f"{m.group(2) or ''} {label}".lower()):
+                if w not in _AP_STOP:
+                    out[("", v, w.rstrip("s"))] = m.group(1)
+    return out
+
+
+def carried_figures(slides) -> dict[int, str]:
+    """One figure in large type on slide after slide, in new words each time ("38 towns" on seven slides of nine). It is new
+    proof once and may be used once more; from the third slide on it goes back. The summary and the ending recall it."""
+    out: dict[int, str] = {}
+    at: dict[tuple, list[int]] = {}
+    last = len(slides or [])
+    for i, s in enumerate(slides or [], 1):
+        if not isinstance(s, dict) or s.get("fixed") or s.get("archetype") in _NO_TITLE + ("executive_summary",) or (
+                i == last and s.get("asked")):
+            continue
+        for key, raw in _headline_figures(s).items():
+            before = at.setdefault(key, [])
+            if len(before) >= 2 and i not in out:
+                noun = f" ({key[2]}...)" if key[2] else ""
+                out[i] = (f"the figure {raw}{noun} already carries slides {', '.join(map(str, before))}: show proof the deck has not "
+                          "used yet in the title and the large numbers, or say this point on one of those slides")
+            before.append(i)
     return out
 
 
@@ -1395,7 +1559,7 @@ def _lists(s) -> list[list]:
 
 
 @a_check(dict)
-def fill_checks(slides, density: str = "read", facts=None) -> dict[int, list[str]]:
+def fill_checks(slides, density: str = "read", facts=None, more: bool = True) -> dict[int, list[str]]:
     """Pre-render: does the slide carry what its density mode needs? In 'read' (dense send-ahead) a thin slide is
     sent back for more evidence (or a merge), never stretched by the renderer to look full. 'balanced' asks for less;
     'present' never asks for MORE text: it asks for an exhibit and a takeaway, and sends back slides that are too
@@ -1405,13 +1569,13 @@ def fill_checks(slides, density: str = "read", facts=None) -> dict[int, list[str
     for n, s in enumerate(slides, 1):
         a, msgs = s.get("archetype"), []
         if density == "present":
-            msgs += _present_checks(s, a)
-        else:
+            msgs += [m for m in _present_checks(s, a) if more or m.startswith("too busy")]
+        elif more:
             msgs += _fill_targets(s, a, density)
         c = s.get("chart") or {}
         charts = [c] + [p.get("chart") if isinstance(p.get("chart"), dict) else p for p in s.get("parts") or []
                         if isinstance(p, dict) and p.get("type") == "chart"]
-        for ch in charts:
+        for ch in charts if more else []:
             if (isinstance(ch, dict) and ch.get("kind") == "column" and 2 <= len(ch.get("categories") or []) <= 4
                     and len(ch.get("series") or []) == 1 and not ch.get("delta") and ch.get("target") is None
                     and not (len(ch.get("categories") or []) >= 3
@@ -1424,7 +1588,7 @@ def fill_checks(slides, density: str = "read", facts=None) -> dict[int, list[str
                 and len(ch.get("categories") or []) == 3 and len(ch.get("series") or []) == 1
                 and not ch.get("delta") and ch.get("target") is None
                 and not all(_PERIOD.match(str(x)) for x in ch.get("categories") or [])]   # a trend gets its CAGR
-        if thin and density != "present":
+        if thin and more and density != "present":
             msgs.append("a chart of three bars is thin evidence: plot every comparable value the facts hold (each "
                         "year, peer, segment or site, or a second series such as the target or the benchmark), or "
                         "say in a footnote that the facts hold no more; never add a value the facts do not give")
@@ -1443,7 +1607,7 @@ def fill_checks(slides, density: str = "read", facts=None) -> dict[int, list[str
                 pairs_ = [it for it in p_.get("items") or [] if isinstance(it, dict) and re.search(
                     r"(?i)\b(up|down) from\b|\bfrom [\d$£€]|\bbefore\b|\bwas \d", " ".join(
                         str(it.get(k_) or "") for k_ in ("label", "delta")))]
-                if len(pairs_) >= 2 and not any(isinstance(q_, dict) and q_.get("type") == "chart"
+                if more and len(pairs_) >= 2 and not any(isinstance(q_, dict) and q_.get("type") == "chart"
                                                 for q_ in s.get("parts") or []):
                     msgs.append("these figures are before/after pairs ('151, up from 92'): show them as a chart, "
                                 "each measure's before and after as bars with the change drawn on it ('delta'), and "
@@ -1493,11 +1657,11 @@ def fill_checks(slides, density: str = "read", facts=None) -> dict[int, list[str
                             "figure on the exhibit (a bar, a label, a figure tile) or make the title say what the "
                             "slide proves")
         pts_ = [p for p in s.get("points") or [] if isinstance(p, dict)]
-        if a == "executive_summary" and density != "present" and len(pts_) >= 3 and \
+        if more and a == "executive_summary" and density != "present" and len(pts_) >= 3 and \
                 sum(len(p.get("bullets") or []) <= 1 for p in pts_) * 2 > len(pts_):
             msgs.append("the summary rows are thin: give each point two evidence lines (each with its number) taken "
                         "from the section it summarises, so every row reads as a claim and its proof")
-        if c.get("kind") in ("bar", "column") and len(c.get("categories") or []) == 2 and len(c.get("series") or []) == 1 \
+        if more and c.get("kind") in ("bar", "column") and len(c.get("categories") or []) == 2 and len(c.get("series") or []) == 1 \
                 and not c.get("delta"):                    # two figures with their gap drawn is the comparison chart
             # the house style asks for (22% against 9%, the 13 points on the arrow), not a thin one
             msgs.append("a two-bar chart is a thin exhibit: show the breakdown behind it (3+ categories), the same "
@@ -1887,10 +2051,10 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
                         cats = [str(x) for x in v.get("categories") or []]
                         ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
                         vals = (ser[0].get("values") or []) if ser else []
-                        periods = len(cats) >= 3 and all(re.match(r"^(?:FY|CY)?\s?'?\d{2,4}[A-Z]?$", c) for c in cats)
-                        if v.get("cagr") is not False and periods and len(ser) == 1 and len(vals) > 1 and v.get("kind", "column") in (
+                        yrs = rate_years(cats, vals)       # the renderer draws the arrow by the same rule
+                        if v.get("cagr") is not False and yrs and len(ser) == 1 and v.get("kind", "column") in (
                                 "column", "line") and all(isinstance(x, (int, float)) and x > 0 for x in (vals[0], vals[-1])):
-                            g = (vals[-1] / vals[0]) ** (1 / (len(vals) - 1)) - 1
+                            g = (vals[-1] / vals[0]) ** (1 / yrs) - 1
                             texts.append(("the CAGR arrow", f"{g * 100:.1f}%"))
                         continue
                     walk(v, "the title" if k == "title" and where == "slide" else where if where != "slide" else k)
@@ -2922,7 +3086,7 @@ def _form(s: dict) -> str:
 
 
 @a_check(dict)
-def variety_checks(slides) -> dict[int, list[str]]:
+def variety_checks(slides, charts: bool = True) -> dict[int, list[str]]:
     """What a partner sends back first: pages that all look the same. Two content slides in a row with the same
     form, or more than a third of the content slides led by words, each go back to the writer with the forms to
     choose from (chart from the facts, table, figures, 2x2, options vs criteria, process, timeline)."""
@@ -2937,14 +3101,19 @@ def variety_checks(slides) -> dict[int, list[str]]:
         if forms[k] == forms[k - 1]:
             out.setdefault(body[k][0], []).append(
                 f"slides {body[k - 1][0]} and {body[k][0]} use the same layout ({forms[k]}); {ask}")
-    words = [i for (i, _), f in zip(body, forms) if f in WORDS_LED]
+    if not charts:
+        ask = ("show this one another way, whichever suits it: a timeline, steps, one big number, two things side by side, a "
+               "quote the request gives or cards")
+        for i in list(out):
+            out[i] = [f"slides {i - 1} and {i} use the same layout; {ask}"]
+    words = [i for (i, _), f in zip(body, forms) if f in WORDS_LED] if charts else []
     if body and len(words) > max(1, len(body) // 3):
         for i in words[max(1, len(body) // 3):]:
             out.setdefault(i, []).append(f"{len(words)} of {len(body)} content slides are words with icons; {ask}")
 
     side = [i for i, s in body if s.get("archetype") in ("exhibit_argument", "bar_takeaway", "column_trend",
                                                          "line_trend", "waterfall_bridge")]
-    for i in side[1:]:                                 # a chart beside numbered cards, once per deck: on every chart
+    for i in side[1:] if charts else []:               # a chart beside numbered cards, once per deck: on every chart
         out.setdefault(i, []).append(               # slide it reads as one generated template (blind review)
             f"slides {side[0]} and {i} both put a chart beside a column of points; give this one another "
             "composition: a grid with the chart across the top and 2-3 big figures (stats) or a from-to (shift) "
@@ -2954,7 +3123,7 @@ def variety_checks(slides) -> dict[int, list[str]]:
         return bool(s.get("chart") or s.get("charts") or any(isinstance(p, dict) and p.get("type") == "chart"
                                                              for p in s.get("parts") or []))
     charted = [i for i, s in body if plots(s)]
-    if len(body) >= 2 and len(charted) * 3 < len(body):  # at least a third of the content pages plot the facts
+    if charts and len(body) >= 2 and len(charted) * 3 < len(body):  # at least a third of the content pages plot the facts
         need = -(-len(body) // 3) - len(charted)
         for i, s in [(i, s) for i, s in body if not plots(s)][:need]:
             out.setdefault(i, []).append(f"only {len(charted)} of {len(body)} content slides show a chart; make this "
@@ -3165,7 +3334,7 @@ def gate_on(rules: dict | None = None) -> bool:
 
 
 @a_check(dict)
-def gate_checks(slides, pptx_path, rules=None, attempts: dict | None = None) -> dict[int, list[str]]:
+def gate_checks(slides, pptx_path, rules=None, attempts: dict | None = None, more: bool = True) -> dict[int, list[str]]:
     """Q1, after a render: the slides the quality gate fails (dead space, thin evidence, words only, unframed), each
     with a specific rework instruction (critics.gate_instruction): {slide number: ["[quality] ..."]}."""
     from engines.forge import critics, whitespace
@@ -3177,6 +3346,10 @@ def gate_checks(slides, pptx_path, rules=None, attempts: dict | None = None) -> 
     for r in recs:
         if r.get("ok") or not 0 < r["n"] <= len(slides):
             continue
+        if not more:                                         # only what is unfinished: few words are right on this deck
+            r = dict(r, problems=[p for p in r["problems"] if p.get("code") == "placeholder"])
+            if not r["problems"]:
+                continue
         n = r["n"]
         prev_t = slides[n - 2].get("title") if n >= 2 else None
         next_t = slides[n].get("title") if n < len(slides) else None
@@ -3336,7 +3509,9 @@ def panel_report(sb: dict, deck_hist: list, final: dict | None, research_log: li
         return d
     sbr = sb.get("rounds") or []
     sb_last = sbr[-1]["panel"] if sbr else None
-    if final is None or not any(r.get("status") == "ok" for r in final.get("reviews") or []):
+    if final is None and not deck_hist and not sbr:
+        status = "off"                            # no round was planned (rules.yaml: max_review_rounds 0): nobody failed to answer
+    elif final is None or not any(r.get("status") == "ok" for r in final.get("reviews") or []):
         status = "not_run"
     elif final.get("signed_off"):
         status = "signed_off" if not final.get("not_run") else "partial"
@@ -3582,17 +3757,23 @@ def _hollow_pages(slides: list, fixed: list) -> set:
     return out
 
 
+_PLAIN_DECK = [False]                      # this build's prompts are not the strategy firm's (occasion.py)
+
+
 def _one_deck(fn):
     """What one deck switched on for its own prompts ends with it, also when the build fails."""
     @functools.wraps(fn)
     def run(*a, **k):
-        global CONSULTING
+        global CONSULTING, SLIDE_SHAPE
         try:
             return fn(*a, **k)
         finally:
             from engines.forge import synthesis as SY_
             SY_.begin(False)
-            CONSULTING = CONSULTING.replace(LAST_SLIDE_EXPLAINS, LAST_SLIDE)
+            CONSULTING = CONSULTING.replace(LAST_SLIDE_EXPLAINS, LAST_SLIDE).replace(
+                "The last slide is the ask the request makes.", LAST_SLIDE)
+            if _PLAIN_DECK[0]:                             # a deck with no business reader had its own rules
+                _PLAIN_DECK[0], CONSULTING, SLIDE_SHAPE = False, CONSULTING_BASE, SLIDE_SHAPE_BASE
     return run
 
 
@@ -3721,6 +3902,16 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     TLN._T["persist"] = _keep_notes
     WR.reset()
     facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
+    try:                          # "the top six cost 5.57 million" in the assistant's own request was the sum of five of them
+        from engines.forge import data_claims as DC_
+        tables_ = [DC_.with_worked_out(t_) for t_ in DC_.rows_of(facts) if len(t_) <= DC_.MAX_ROWS]
+        head_, sep_, files_ = brief.partition("\n--- ")
+        said_ = DC_.right_totals(head_, tables_) if tables_ else head_
+        if said_ != head_:
+            brief = said_ + sep_ + files_
+            facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
+    except Exception as _rt:  # noqa: BLE001 - the request as it was written
+        swallowed(_rt, "forge.build.right_totals")
     start = Path(os.environ["FORGE_START_FROM"]) if os.environ.get("FORGE_START_FROM") else None
     if start:                     # build on a previous run: its facts, storyline and slides; only the review loop runs
         facts = json.loads((start / "facts.json").read_text())
@@ -3779,9 +3970,15 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     ends = bookends(brief) if not insert else {"opening": False, "closing": False}
     bare = not insert and no_cover(brief)
     outline = asked_outline(brief, narrative_n) if not insert and not fixed else []
+    from engines.forge import slide_by_slide as SBS
+    each_asked = SBS.read(brief) if outline else []            # what the request says about each slide, for its plan and its writer
+    each_asked = each_asked if len(each_asked) == len(outline) else []
     if outline:                                   # the user named every slide: those slides, in that order
-        bare = bare or not re.match(r"(?i)^\W*(?:title|cover)(?:\s+(?:slide|page))?\W*(?:$|:)", outline[0])
-        summed = any(re.search(r"(?i)\bsummary\b", t) for t in outline)
+        bare = bare or not (SBS.is_cover(each_asked[0]) if each_asked else
+                            re.match(r"(?i)^\W*(?:title|cover)(?:\s+(?:slide|page))?\W*(?:$|:)", outline[0]))
+        summed = any(SBS.is_summary(x) for x in each_asked) or any(re.search(r"(?i)\bsummary\b", t) for t in outline)
+    if each_asked:                                # nothing is put before or after the slides the request names
+        ends = dict(ends, opening=not bare, closing=ends["closing"] and SBS.is_closing(each_asked[-1]))
     opening = ('slide 1 MUST be the cover (node "0", archetype cover; the brief asks for an opening slide); '
                if ends["opening"] else "no cover slide (the brief says so); " if bare
                else 'slide 1 is the cover (node "0"); ')
@@ -3805,9 +4002,24 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     intent_txt = _IN.block(intent)
     from engines.forge import asked as ASK                 # what the request asks an explainer to show (asked.py)
     asked_for = ASK.wants(brief, intent) if not insert and not start and not fixed else {}
-    _SY0.begin(bool(asked_for))
-    if asked_for:
-        CONSULTING = CONSULTING.replace(LAST_SLIDE, LAST_SLIDE_EXPLAINS)
+    plain_deck = OC.plain(deck_kind) and not fixed
+    _SY0.begin(bool(asked_for) or plain_deck)
+    at_most = BRF.ceiling(brief) and not insert and not fixed    # the count is the most, not the number asked for
+    bank_rules = OC.finance(deck_kind, brief) or bool(fixed)     # valuation, comparables, returns, the MD's demands
+    if plain_deck or not bank_rules:                 # a wedding's prompt held "buyback" 18 times and the MD's checklist
+        house_ = CONSULTING_BASE.replace(WR.title_rule(), WR.title_rule(rules))
+        taught = CONSULTING.removeprefix(house_)     # the playbook, the masterclass, today's date and the user's own rules
+        if not bank_rules:
+            own_ = _MEM.learned("slides")            # what this user taught meshpool about decks stays
+            taught = ("\n\n" + own_ if own_ else "") + "\n" + today_line() + _user_prefs()
+            help_, house_ = OC.without(help_), OC.without(house_)
+        CONSULTING = (OC.style(WR.title_rule(rules)) if plain_deck else house_) + taught
+        SLIDE_SHAPE = OC.slide_shape(SLIDE_SHAPE) if plain_deck else OC.without(SLIDE_SHAPE)
+        _PLAIN_DECK[0] = True
+    if asked_for or deck_kind in OC.ASKS:
+        CONSULTING = CONSULTING.replace(LAST_SLIDE, LAST_SLIDE_EXPLAINS if asked_for else "The last slide is the ask the request makes.")
+    rubric = (lambda _t: "") if plain_deck or deck_kind in OC.ASKS and not bank_rules else (lambda t_: SY.rubric_block(t_))   # the partner's and the MD's checklist
+    wr_block = (lambda *a_, **k_: WR.block(*a_, **k_)) if bank_rules else (lambda *a_, **k_: OC.without(WR.block(*a_, **k_)))
     closing = ("the LAST slide MUST be archetype closing with the next steps (the brief asks for a closing slide)."
                if ends["closing"] else "end with what to do next." if deck_kind in ("decision", "diagnosis", "update")
                else "end with what to watch: the outlook and risks the sources state (no recommendation, no plan)."
@@ -3816,12 +4028,17 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         closing = ("the LAST slide MUST be archetype closing: the takeaway, its \"steps\" being the things to remember, "
                    "as statements, no actions." if ends["closing"] and not _NEXT_ASKED.search(brief)
                    else closing if ends["closing"] else "end with the takeaway: what to remember about the subject.")
-    if deck_kind != "decision" and not fixed:
+    named_end = ends.get("ending") or ""
+    if deck_kind in OC.KINDS or named_end:
+        closing = OC.ending_text(deck_kind, named_end) if named_end or not ends["closing"] else closing
+    if deck_kind in OC.KINDS and not fixed:
+        fixed_txt += OC.rule(deck_kind)
+    elif deck_kind != "decision" and not fixed:
         # the Edita FY2025 release: a results deck came out as a board decision on a capital plan nobody mentioned
         fixed_txt += ("\nThis deck reports; it does not decide. Declare no options and recommend nothing (no plan, no "
                       "approval, no budget, no buffer) unless the user's words ask for a decision; every number comes "
                       "from the facts or a calc on them.")
-    fixed_txt += ASK.prompt(asked_for)
+    fixed_txt += ASK.prompt(asked_for) if deck_kind == "explainer" else ""
     if outline:
         opening = ("the request names every slide, so plan exactly these, one slide per topic, in this order, each "
                    "titled with its point on that topic: "
@@ -3865,6 +4082,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     elif not insert and not start and os.environ.get("MH_DOSSIER", "1") != "0":
         from engines.forge import critics as _CR, research as _RS
         ok_, why_ = _RS.allowed(client, rules, brief, research)
+        if ok_ and deck_kind == "occasion" and research is not True:   # a family's names are nobody's to search for
+            ok_, why_ = False, "research off for this request: a family occasion"
         if not ok_:                                   # never silent: a deck with no researched numbers says why
             print(f"RESEARCH: skipped ({why_})", file=sys.stderr)
             (out / "research_skipped.json").write_text(json.dumps({"why": why_}))
@@ -4045,14 +4264,19 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         fact_notes, answer_hyp = list(kept_f.get("fact_notes") or []), str(kept_f.get("answer_hyp") or "")
         dossier, calls = kept_f.get("dossier", dossier), int(kept_f.get("calls") or 0)
     else:                                         # the facts as the slides will use them, on disk from here on
+        if not any(str(f.get("id") or "").startswith("W") and f.get("calc") for f in facts):
+            from engines.forge.data_claims import derived_facts     # size x rate for every row: a true 456,000 was "in no fact",
+            facts.extend(derived_facts(facts))                      # and three slides were written again for it
         (out / "facts.json").write_text(json.dumps(facts, indent=1))
         ck("facts", {"facts": facts, "findings": findings, "sizing_method": sizing_method, "fact_notes": fact_notes,
                      "answer_hyp": answer_hyp, "dossier": dossier, "calls": calls}, files=[out / "facts.json"])
+    from engines.forge.validate_pptx import know as _know
+    _know(rules, facts)                           # which figures are the user's own: the check of words against charts needs them
     # ---- stage 1c: synthesis. The analysis the deck argues, before any slide is planned (engines/forge/synthesis.py):
     # the question, the governing thought, 3-5 arguments with evidence, reasoning and implication, the drivers,
     # causes, risks, scenarios and surprises, the counter-argument and the recommendation
     from engines.forge import synthesis as SY
-    synthesis_on = SY.on(client) and not insert and not _small_deck(slides_wanted)   # a one-pager is planned from the facts
+    synthesis_on = SY.on(client) and not insert and not _small_deck(slides_wanted) and deck_kind != "occasion"   # a one-pager is planned from the facts
     syn: dict = {}
     kept = cp.get("synthesis") if synthesis_on and not start else None
     if isinstance(kept, dict):                   # resumed: the analysis the first run worked out
@@ -4088,12 +4312,20 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     # ---- stage 2: storyline (ghost deck)
     viz_cons = VG.constraints_for(template, strict and firm_mode() == "strict", brief, house_rules)   # what a company master or the brief rules out
     _md_top = ""
-    if os.environ.get("MH_DECK_AUTHOR", "") not in ("md", "vp") and os.environ.get("MH_MD_PLAYBOOK_TOP", "1") != "0":
+    if bank_rules and not plain_deck and os.environ.get("MH_DECK_AUTHOR", "") not in ("md", "vp") and os.environ.get("MH_MD_PLAYBOOK_TOP", "1") != "0":
         try:                                           # the MD's most frequent demands reach every planner, not only the
             from engines.forge import md_playbook as _MDP0     # MD-as-author path (which gets the whole playbook)
             _md_top = _MDP0.top(int(os.environ.get("MH_MD_PLAYBOOK_TOP_N") or 5))
         except Exception as _mx:  # noqa: BLE001 - the planner plans without it
             swallowed(_mx, "forge.build.md_top")
+    visuals_ = VISUALS                                 # a pitch opens on the company and its proof, not on a summary page
+    if deck_kind in OC.ASKS:
+        visuals_ = VISUALS.replace("slide 2 (after the cover) is the executive_summary; ", "")
+    count_txt = f"{'At most' if at_most else 'Exactly'} {narrative_n - div_room} slides" + (
+        " (the request gives no number: as few as say everything it has to say, each with a point of its own)" if at_most else "")
+    read_txt = {"present": "Slides are PRESENTED: one exhibit and few words carry each title, the detail goes in the notes.",
+                "balanced": "Each slide can be read alone, without crowding it."}.get(
+                    density, "Slides are READ, not presented: dense, with the full text, data and charts that prove the title.")
     story_sys = f"""You are an engagement manager at a top strategy firm. Plan the storyline
 before any slide exists. Return JSON: {{"governing_thought": str, "structure": "SCR",
 "slides": [{{"node": "1.1", "section": str, "section_no": "1", "section_icon": "one-word meaning", "title": str,
@@ -4103,23 +4335,28 @@ This is a DOT-DASH: each title is a dot (the key message) and its dashes are the
 Section names are one-line CLAIMS of at most 14 words, each stating what that section proves ("Peers pay 30% less for the same cash flow"), never bare topic labels; they become the agenda lines. Do NOT
 plan an agenda slide: the engine adds it from your sections. The executive summary has one point per section, in the
 same order: the section numbers on the later slides refer back to its numbered points (the BCG tracker).
-Exactly {narrative_n - div_room} slides: {opening}then the argument in {"exactly 4" if div_room else "3-4"} sections; {closing} Use the archetypes below.{fixed_txt}
+{count_txt}: {opening}then the argument in {"exactly 4" if div_room else "3-4"} sections; {closing} Use the archetypes below.{fixed_txt}
 {STORY[density]}
 {CONSULTING}
-{VISUALS}
+{visuals_}
 {VG.menu(viz_cons)}
-{layout_catalogue()}{SY.rubric_block("storyboard")}
+{layout_catalogue()}{rubric("storyboard")}
 Each slide must have the evidence its point needs. Plan ONLY slides whose evidence
 is in the facts: a table needs >= 3 comparable rows of facts, a chart >= 3 data
 points in one unit. If the facts are thin on a point, merge it into another slide instead of planning a gap. Read top to bottom, the titles alone must tell the whole story; no two titles
 make the same point. Titles are ACTION TITLES stating the conclusion the slide proves, with a number where a fact
-supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), under the title rule below. Slides are READ, not presented: dense, with the full text, data and charts that prove the title. Choose varied archetypes that prove each title.{SY.story_rules() if syn_txt else ""}
-{WR.block(density, deck=True, rules=rules)}{_md_top}
+supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), under the title rule below. {read_txt} Choose varied archetypes that prove each title.{SY.story_rules() if syn_txt else ""}
+{wr_block(density, deck=True, rules=rules)}{_md_top}
 {help_}"""
+    if plain_deck:
+        story_sys = OC.story_prompt(deck_kind, count_txt, opening, closing, fixed_txt, density == "present",
+                                    CONSULTING, wr_block(density, deck=True, rules=rules), VG.menu(viz_cons), help_)
     from engines.forge.frame import frame_block, frame_brief   # the deck's shape, fixed before any model plans it
     frame = cp.get("frame")
     if not isinstance(frame, dict):
         frame = frame_brief(brief, slides_wanted, intent)
+        if each_asked:                                    # the request's own slides, not the stock ones of this kind of deck
+            frame.update(no_cover=bare, skeleton=[SBS.topic(x) for x in each_asked[0 if bare else 1:]])
         ck("frame", frame)
     frame_txt = frame_block(frame)
     (out / "frame.json").write_text(json.dumps(frame, indent=1))
@@ -4193,34 +4430,35 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
             raise RuntimeError(f"storyline came back empty from {STORY_MODEL}: {why or 'no slides'}")
         # the one step a deck could not be built without: the plan is made from the request and the facts (plan_b.py)
         made_here = True
-        story = PB.plan(brief, narrative_n - div_room, frame, facts, cover=not bare, closing=ends["closing"])
+        story = PB.plan(brief, narrative_n - div_room, frame, facts, cover=not bare, closing=ends["closing"], at_most=at_most)
         TLN.fallback("storyline", why or "no slides")
     if syn.get("governing_thought") and isinstance(story, dict) and not story.get("governing_thought"):
         story["governing_thought"] = syn["governing_thought"]
     def story_notes(sl_):
         """The visual plan's faults and what the request asks for that no slide holds: one revision for both."""
-        return story_variety(sl_, brief) + ASK.missing(sl_, asked_for)
-    notes = story_variety([x for x in story.get("slides", []) if isinstance(x, dict)], brief) if not insert else []
+        return story_variety(sl_, brief, deck_kind, facts) + ASK.missing(sl_, asked_for)
+    notes = story_variety([x for x in story.get("slides", []) if isinstance(x, dict)], brief, deck_kind, facts) if not insert else []
     if notes:                                    # alone, a missing ask costs no call: cover_plan puts it in below
         notes += ASK.missing([x for x in story.get("slides", []) if isinstance(x, dict)], asked_for)
     planned = [x for x in story.get("slides", []) if isinstance(x, dict) and x.get("archetype") != "agenda"]
-    short_by = narrative_n - div_room - len(planned) if not insert else 0
+    short_by = narrative_n - div_room - len(planned) if not insert and not at_most else 0
     if short_by > 0:                              # the brief's count is the count (P16): a short storyboard grows
         notes.append(f"plan exactly {narrative_n - div_room} slides; you planned {len(planned)}: add {short_by} slide(s) "
                      "from evidence the deck has not used yet, each with its own exhibit")
+    keep_txt = "" if at_most else "the number of slides, "
     if notes and not author_md and not kept_st and (len(story.get("slides") or []) >= 4 or short_by > 0):
         try:                                     # the partner's read of the storyboard, sent back once
-            again = _call(client, STORY_MODEL, "You revise a consulting storyboard's visual plan. Keep the governing "
-                          "thought, the number of slides, the order of the argument and the evidence; change archetypes, "
+            again = _call(client, STORY_MODEL, f"You revise {'a' if plain_deck else 'a consulting'} storyboard. Keep the governing "
+                          f"thought, {keep_txt}the order of the argument and the evidence; change archetypes, "
                           "visuals and, where needed, titles so every point below is fixed. Return the same JSON shape.\n"
-                          + VISUALS + "\n" + help_, "Fix:\n- " + "\n- ".join(notes) + "\n\nStoryboard:\n"
+                          + (OC.VISUALS if plain_deck else VISUALS) + "\n" + help_, "Fix:\n- " + "\n- ".join(notes) + "\n\nStoryboard:\n"
                           + json.dumps(story), task_id + "-story2", 6000)
             calls += 1
             n_again = len([x for x in again.get("slides") or [] if isinstance(x, dict)
                            and x.get("archetype") != "agenda"]) if isinstance(again.get("slides"), list) else 0
             closer = short_by > 0 and abs(n_again - narrative_n + div_room) < short_by
             if isinstance(again.get("slides"), list) and (closer or (
-                    abs(len(again["slides"]) - len(story["slides"])) <= 1 and
+                    (at_most and 3 <= n_again <= narrative_n or abs(len(again["slides"]) - len(story["slides"])) <= 1) and
                     len(story_notes(again["slides"])) < len(notes))):
                 story = again
         except Exception as _swx:
@@ -4406,6 +4644,8 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
                               and not (bare and x.get("archetype") == "cover")
                               and not (outline and not summed and x.get("archetype") == "executive_summary")], ends)
     # a brief that says "no cover" gets none, even when the model plans one (live build)
+    if each_asked and not start:                 # each slide as the request describes it, with the words it uses for it
+        plan = SBS.settle([x for x in story.get("slides", []) if isinstance(x, dict) and x.get("archetype") != "agenda"], each_asked)
     if fixed and required_topics and len(plan) > narrative_n:
         # the user's list decides what stays: the cover, then the slides on the topics they named (a live trim kept
         # the executive summary and dropped the situation overview the request listed first)
@@ -4437,6 +4677,8 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     if agenda and not _AGENDA_RE.search(brief or "") and \
             len({str(x.get("section") or "").strip().lower() for x in plan} - {""}) < 2:
         agenda, narrative_n = 0, narrative_n + 1       # an agenda of no sections is an empty page: its place goes to a slide
+    if agenda and at_most and not _AGENDA_RE.search(brief or "") and len(plan) < 9:
+        agenda = 0                                     # the plan came out short: no map for a deck of a few pages
     plan, cut = fit_count(plan, narrative_n - div_k)
     if cut:
         story["cut_to_fit_count"] = cut
@@ -4494,6 +4736,9 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
             swallowed(_wx, "forge.build.precheck")
         return r
 
+    one_slide = {"teaching": "slide of a lesson", "training": "slide of a training session",
+                 "occasion": "slide of a family occasion's slideshow"}.get(deck_kind if plain_deck else "", "consulting slide")
+
     def one(x):
         if x.get("archetype") in ("agenda", "section_divider"):   # built from the storyline, no model call
             return {k: x.get(k) for k in ("node", "archetype", "title", "section") if x.get(k) is not None}
@@ -4516,14 +4761,14 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
                                        for k, (role, holds, mw) in enumerate(spec["slots"], 1)))
         try:
             from meshpool_harness.assistant import HONESTY
-            r_ = _call(client, MODEL, f"""You write ONE consulting slide as JSON for a renderer that owns all
+            r_ = _call(client, MODEL, f"""You write ONE {one_slide} as JSON for a renderer that owns all
 design. {HONESTY} A number that is not in the facts is written [GAP: what is missing] (a marker for the checks; do not word it as N/A on the slide).
 {CONSULTING}
-{WRITE[density]}
+{OC.SPOKEN if plain_deck and density == "present" else WRITE[density]}
 {SLIDE_SHAPE}
-{SY.writer_rules() if syn_txt else ""}{SY.rubric_block("deck")}
-{WR.block(density, x.get("archetype"), rules)}{TS.block(x)}
-{help_}{spec_txt}{VG.spec_text(x)}""", (f"The deck's analysis (what this slide's insight serves):\n{syn_txt}\n\n"
+{SY.writer_rules() if syn_txt and not plain_deck else ""}{rubric("deck")}
+{wr_block(density, x.get("archetype"), rules)}{TS.block(x)}
+{help_}{spec_txt}{VG.spec_text(x)}{SBS.writer_note(x)}""", (f"The deck's analysis (what this slide's insight serves):\n{syn_txt}\n\n"
                                          if syn_txt else "")
                 + "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
                 + f"\n\n{fig_sheet}"
@@ -4560,6 +4805,12 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
                               "stages in order; not a tree, a table or cards."))
                 got_ = r2 if isinstance(r2, dict) and r2.get("archetype") == "cycle" else ASK.as_picture(r, x)
             r = got_ or r
+        want_ = x.get("exhibit_asked")
+        if want_ and isinstance(r, dict) and r.get("archetype") not in OPENERS and not SBS.holds(r, want_):
+            retried.append(x.get("node"))                 # the request names a table and the page came back without one
+            r2 = one(dict(x, needs=(x.get("needs") or "") + f" The request asks for a {want_} on this slide and your last reply had none."))
+            if isinstance(r2, dict) and r2.get("archetype") not in OPENERS and SBS.holds(r2, want_):
+                r = r2
         if isinstance(r, dict) and planned not in OPENERS and planned != "agenda" and r.get("archetype") not in OPENERS \
                 and blank_body(r):
             retried.append(x.get("node"))
@@ -4597,18 +4848,18 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             swallowed(_ce, "forge.build.company_skill")
         try:
             from meshpool_harness.assistant import HONESTY
-            got = _call(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, f"""You write a WHOLE consulting deck as JSON for a
+            got = _call(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, f"""You write a WHOLE {'' if plain_deck else 'consulting '}deck as JSON for a
 renderer that owns all design: one author, so every figure is worked out once and is the same wherever it appears.
 {HONESTY} A number that is not in the facts is either derived by arithmetic you show in a footnote, or written [GAP: what is missing].
-Slides are READ, not presented: dense, full of evidence, charts and tables. Each title is a full-sentence action title
+{read_txt} Each title is a full-sentence action title
 stating what its page proves. Before writing, settle every figure the deck uses in one list (name, value, basis, fact ids)
 and quote only from that list; the same quantity has one value on one basis on every page.
 {CONSULTING}
 {WRITE[density]}
 {SLIDE_SHAPE}
-{SY.writer_rules() if syn_txt else ""}{SY.rubric_block("deck")}
-{WR.block(density, deck=True, rules=rules)}{TS.block(*body)}
-{help_}{skill_txt}
+{SY.writer_rules() if syn_txt and not plain_deck else ""}{rubric("deck")}
+{wr_block(density, deck=True, rules=rules)}{TS.block(*body)}
+{help_}{skill_txt}{next((SBS.writer_note(x_) for x_ in body if x_.get("the_request_says")), "")}
 Return ONLY JSON: {{"figures": [{{"name": str, "value": str, "basis": str, "facts": [ids]}}], "slides": [one slide JSON
 for each planned slide below, in order, with its node]}}. Planned slides that are agendas or section dividers are
 built by the engine: do not write them.""",
@@ -4871,7 +5122,18 @@ built by the engine: do not write them.""",
             at_state, at_rank = (s_, p_), rk_
             break
     from engines.forge import clarity                          # a second, smaller model reads every line once
+    from engines.forge import data_claims                      # and what the lines say about the user's table, against it
     clear = []
+
+    def true_to_table(only, tag):
+        """The lines read against the user's table (nothing to do, and no call, when the files hold none)."""
+        nonlocal calls
+        got_ = data_claims.review(slides, facts, client, only=only, main_model=MODEL, task_id=f"{task_id}-claims{tag}")
+        if got_["checked"]:
+            clear.append(got_)
+            calls += 1
+        if got_.get("status") == "not_run":
+            TLN.lost("The check of the slides' sentences against the table", "; ".join(got_["errors"][:2]))
     kept_cl = cp.get("clarity") if at_state is None else None
     if isinstance(kept_cl, dict) and isinstance(kept_cl.get("slides"), list) and len(kept_cl["slides"]) == len(slides):
         slides[:] = kept_cl["slides"]                          # resumed: the lines as the clarity read left them
@@ -4881,8 +5143,9 @@ built by the engine: do not write them.""",
         consistency_checks(slides, client, critics.text_models(critics.settings(rules)), f"{task_id}-consistency", wait=0)
         clear.append(clarity.review(slides, client, main_model=MODEL, task_id=task_id + "-clarity"))
         calls += 1
-        ck("clarity", {"slides": slides, "report": clear[-1]})
         _cl = clear[-1] or {}
+        true_to_table(None, "")
+        ck("clarity", {"slides": slides, "report": _cl})
         if _cl.get("status") == "not_run" and not any("no reviewer model" in str(e) for e in _cl.get("errors") or []):
             TLN.lost("The clarity read of every line", "; ".join(str(e) for e in (_cl.get("errors") or [])[:2]))
     gate_tries: dict[int, int] = {}                        # slide -> rework attempts by the quality gate (Q1)
@@ -4896,10 +5159,12 @@ built by the engine: do not write them.""",
         known = facts + [f for v in calcs_ok.values() for f in v]
         for n, msgs in number_checks(slides, known, rules).items():
             fails.setdefault(n, []).extend(f"[P13] {m}" for m in msgs)
-        for n, msgs in fill_checks(slides, density, facts).items():
+        for n, msgs in fill_checks(slides, density, facts, more=not plain_deck).items():
             fails.setdefault(n, []).extend(f"[fill] {m}" for m in msgs)
         for n, msgs in chart_checks(slides).items():
             fails.setdefault(n, []).extend(f"[chart] {m}" for m in msgs)
+        for n, msgs in data_claims.not_the_top(slides, facts).items():      # "the five best" that are not, a row left out unsaid
+            fails.setdefault(n, []).extend(f"[P14] {m}" if m.startswith("the slide says") else f"[chart] {m}" for m in msgs)
         for n, msgs in restated_figures(slides).items():
             fails.setdefault(n, []).extend(f"[restated] {m}" for m in msgs)
         for n, msgs in lone_exhibits(slides).items():
@@ -4920,7 +5185,7 @@ built by the engine: do not write them.""",
             fails.setdefault(n, []).extend(f"[P13] {m}" for m in msgs)
         for n, msgs in prose_checks(slides).items():
             fails.setdefault(n, []).extend(f"[prose] {m}" for m in msgs)
-        for n, msgs in variety_checks(slides).items():
+        for n, msgs in variety_checks(slides, charts=not plain_deck).items():
             fails.setdefault(n, []).extend(f"[variety] {m}" for m in msgs)
         if _gate_deep[0] or os.environ.get("MH_LAYOUT_GATE", "1") == "1":   # the drawn page itself: overprints, half-empty bodies, repeats
             try:
@@ -4980,7 +5245,7 @@ built by the engine: do not write them.""",
                                           f"{task_id}-consistency", same_draw=True, wait=5).items():
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
         if gate_on(rules) and not insert:
-            for n, msgs in gate_checks(slides, pptx, rules, gate_tries).items():
+            for n, msgs in gate_checks(slides, pptx, rules, gate_tries, **({"more": False} if plain_deck else {})).items():
                 if not is_fixed(n - 1):                        # computed pages are not rewritten; the result says so
                     fails.setdefault(n, []).extend(msgs)
         for e in r["errors"]:
@@ -5003,6 +5268,8 @@ built by the engine: do not write them.""",
         for i in range(len(slides)):                         # computed pages are not rewritten by a model
             if is_fixed(i):
                 fails.pop(i + 1, None)
+        if plain_deck:
+            fails = {n: kept_ for n, m in fails.items() if (kept_ := OC.wanted(m, deck_kind))}
         return fails
 
     rounds = []
@@ -5046,6 +5313,11 @@ built by the engine: do not write them.""",
         use, and section numbers on slides added to a deck that has its own (Daniel, 0.0.19); a target line, owners,
         dates and an occasion the sources and the request do not give (Daniel, round 2: grounded.py); a source line
         that names the working files instead of the report."""
+        OC.mark_closing(slides, deck_kind, bool(_NEXT_ASKED.search(OC.head(brief))), named_end)
+        if plain_deck and not OC.names_source(brief, facts):
+            OC.drop_sources(slides)
+        if deck_kind == "occasion":
+            OC.unnumbered(slides)
         try:
             grounded_log[:] = GR.ground(slides, GR.sources(brief, facts), GR.request_of(brief), _today())
         except Exception as e:  # noqa: BLE001 - the check after rendering still reports what is left
@@ -5120,7 +5392,8 @@ built by the engine: do not write them.""",
                 grounded_log.append(f"Source added: {m_}")
         except Exception as _swx:  # noqa: BLE001 - a repair that cannot run changes nothing
             swallowed(_swx, "forge.build.auto_prov")
-        qbrief = {"slide_count": len(slides) if fixed else slides_wanted, **ends, "stamps": stamps_ok,
+        qbrief = {"slide_count": len(slides) if fixed or at_most and len(slides) <= slides_wanted else slides_wanted, **ends,
+                  "stamps": stamps_ok, "no_source_lines": plain_deck and not OC.names_source(brief, facts),
                   **({"brand": asked} if asked else {}), "corpus": GR.sources(brief, facts),
                   "request": GR.request_of(brief), "today": _today().isoformat()}
         guarded, restored_ = 0, []
@@ -5196,14 +5469,14 @@ built by the engine: do not write them.""",
             if any(m.startswith(("[P20]", "[fill]", "[schema]", "[review]", "[variety]", "[sizing]", "[P34]", "[quality]"))
                    for m in msgs):
                 rel = facts                                  # a thin slide needs the whole evidence base to fill
-            if any(m.startswith(THIN_TAGS) for m in msgs):   # ... and to know which of it is still unused
+            if not plain_deck and any(m.startswith(THIN_TAGS) for m in msgs):   # ... and to know which of it is still unused
                 msgs = list(msgs) + [substance_hint(slides, facts)]
-            sys_ = f"""Fix this one consulting slide. Change only words, numbers, archetype
+            sys_ = f"""Fix this one {one_slide}. Change only words, numbers, archetype
 choice or the number of items; never layout. Keep node and keep the point of the title. Return the full slide JSON.
 {CONSULTING}
 {WRITE[density]}
 {SLIDE_SHAPE}
-{WR.block(density, s.get("archetype"), rules)}{TS.block(s, failures=msgs)}
+{wr_block(density, s.get("archetype"), rules)}{TS.block(s, failures=msgs)}
 {help_}"""
             user_ = (f"{fig_sheet}Failures to fix:\n- " + "\n- ".join(msgs) + f"\n\nSlide:\n{json.dumps(s)}\n\nFacts:\n"
                      + "\n".join(f"{f['id']}: {f['text']}" for f in rel))
@@ -5250,6 +5523,7 @@ choice or the number of items; never layout. Keep node and keep the point of the
             clear.append(clarity.review(slides, client, only=repaired, main_model=MODEL,
                                         task_id=f"{task_id}-clarity-{tag}"))
             calls += 1
+            true_to_table(repaired, f"-{tag}")
         return repaired
 
     def user_revise(asks):                                   # the user's own words on a slide of a built deck
@@ -5320,6 +5594,7 @@ slide JSON.
         if done:
             clear.append(clarity.review(slides, client, only=done, main_model=MODEL, task_id=f"{task_id}-clarity-rev"))
             calls += 1
+            true_to_table(done, "-rev")
         return done
 
     if revise and start:
@@ -5536,7 +5811,7 @@ slide JSON.
                                  for i, s_ in enumerate(slides, 1))
             try:
                 d = _call(client, STORY_MODEL, REPLAN_DECK + "\n" + CONSULTING + "\n" + VISUALS + "\n"
-                          + WR.block(density, deck=True, rules=rules) + SY.rubric_block("deck"),
+                          + WR.block(density, deck=True, rules=rules) + rubric("deck"),
                           f"Deck ({len(slides)} slides):\n{outline}\n\nStoryline issues:\n"
                           + "\n".join(f"- [{i['severity']}, {i.get('persona')}] {i.get('where') or 'storyline'}: "
                                       f"{i['issue']} -> {i.get('fix') or ''}" for i in issues),
@@ -5659,6 +5934,7 @@ slide JSON.
                 clear.append(clarity.review(slides, client, only={c - 1 for c in changed}, main_model=MODEL,
                                             task_id=f"{task_id}-clarity-{tag}"))
                 calls += 1
+                true_to_table({c - 1 for c in changed}, f"-{tag}")
             return changed
 
         best = None

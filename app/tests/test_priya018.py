@@ -187,10 +187,11 @@ def test_the_chat_column_only_narrows_when_there_is_no_room(app, width):
           "left", r["before"]["left"], r["open"]["left"], "shift open (all, not tied to the click)", [round(x, 3) for x in r["shift_open"]],
           "close", [round(x, 3) for x in r["shift_close"]])
     assert r["closed"] == r["before"]                       # closing puts everything back
-    if width in (1366, 1280, 1920):
+    if width in (1280, 1920):
         assert r["open"]["width"] == r["before"]["width"], r      # the text keeps its line length: no re-wrap
     else:
-        assert r["open"]["width"] >= 540, r                     # no room for more: a narrower column, not a squeezed one
+        # 1024 has no room for more; from 1360 a file gets about half the window (the drawing approved on 24 December 2026)
+        assert r["open"]["width"] >= (540 if width == 1024 else 480), r
 
 
 def test_a_new_chat_button_stays_in_the_top_bar_while_the_sidebar_is_folded(app):
@@ -295,7 +296,7 @@ def test_the_word_file_check_says_nothing_about_repair_or_schemas(tmp_path, monk
                 data = data.replace(b"</w:body>", b"")        # an unclosed tag: a part that cannot be read
             zout.writestr(n, data)
     msg, _ = check_document(str(bad))
-    assert "problem" in msg and "cannot be read" in msg, msg
+    assert "may not open cleanly" in msg and "cannot be read" in msg, msg
     assert "schema" not in msg.lower()
 
 
@@ -478,7 +479,7 @@ def test_the_jump_to_latest_pill_is_not_moved_by_the_layout_slide(app):
 
 def test_a_markdown_image_inside_inline_code_stays_text(page):
     _fake_chat(page, view={"workdir": page.app["work"]})
-    got = page.evaluate("""() => inline('write `![chart](chart.png)` to show it, and ![chart](chart.png) here')""")
+    got = page.evaluate("""() => md('write `![chart](chart.png)` to show it, and ![chart](chart.png) here')""")
     assert got.count("<img") == 1, got
     assert "<code" in got and "![chart](chart.png)</code>" in got.replace('class="mdimg"', ""), got
 

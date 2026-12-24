@@ -27,8 +27,9 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import __version__ as _VERSION
+from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
-from meshpool_harness import proctree
+from meshpool_harness import leftovers, proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 
@@ -274,7 +275,7 @@ def _skip_reason(tc: dict, cmd: str, root) -> str:
         kind = tc.get("kind")
         raw = tc.get("rawInput") if isinstance(tc.get("rawInput"), dict) else {}
         if kind == "execute":
-            return DG.command_reason(cmd, root)
+            return DG.skip_reason(cmd, root)
         if kind == "delete":
             paths = [str(raw.get(k)) for k in ("path", "file_path", "abs_path", "target") if raw.get(k)]
             paths += [str(x.get("path")) for x in tc.get("locations") or [] if isinstance(x, dict) and x.get("path")]
@@ -700,6 +701,7 @@ class ACPAgent:
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
         self._p = proctree.popen_owned([exe, *[str(a) for a in m.get("args", [])]], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(self.root), env=env, **kw)
+        leftovers.note(self._p.pid)
         self._alive = True
         self._last_msg = time.time()
         self._err_thread = threading.Thread(target=self._pump_stderr, args=(self._p, self._err), daemon=True)
@@ -983,7 +985,7 @@ class ACPAgent:
         if tc.get("kind") in ("execute", "edit") and reject:
             from meshpool_harness.agent import check_guard as CG
             body = cmd + " " + (_diff_of(tc.get("content")) or _text_of(tc.get("content")) or json.dumps(raw or ""))
-            if CG.dcf_by_hand("bash", {"command": body}, getattr(self, "_asked_text", "")):
+            if CG.dcf_by_hand("bash", {"command": body}, getattr(self, "_asked_text", ""), self.root):
                 # a DCF workbook is built by the DCF kit, never written by hand with openpyxl or xlsxwriter
                 self._emit({"type": "status", "text": CG.NOT_RUN_DCF})
                 return {"outcome": "selected", "optionId": reject["optionId"]}
@@ -1580,9 +1582,10 @@ class ACPAgent:
         self.turn_failed = None                          # the engine's own error when the turn failed before any work
         self._before = None                              # taken once the process and its MCP servers run (below)
         if not self.title:
-            self.title = text.strip().splitlines()[0][:80] if text.strip() else "Session"  # first line only
+            self.title = (CT.ask_lines(text) or ["Session"])[0][:80]  # first line only, links as their site
         shown = text.split("\n\n\u200b")[0]          # attached skill text and image OCR go to the agent only
-        self._asked_text, self._deck_turn = shown, "revise_slides" in text   # the slide guard reads them (_permission)
+        from meshpool_harness.deck_state import says_change
+        self._asked_text, self._deck_turn = shown, says_change(text)   # the slide guard reads them (_permission)
         try:                                             # the user's own words for the office server (asked_file)
             from engines.forge.units import latest_first
             from meshpool_harness import fsio
@@ -1744,17 +1747,19 @@ class ACPAgent:
 
     def _office_finish(self, final: str) -> str:
         """office_finish at the end of a turn: the .pptx/.xlsx/.docx files it wrote are checked with meshpool's
-        validators; failures go back to the engine as fix instructions (up to office_finish.ROUNDS times), and what
-        still fails or was not checked is added to the answer and recorded in the session's qa.json."""
+        validators; failures go back to the engine as fix instructions (once, and once more for its reader), and the result is
+        recorded in the session's qa.json. The answer is the reply of the good round (filereply.settle), with a real problem
+        that is left."""
         from meshpool_harness import office_finish as OF
         if not OF.enabled():
             return final
-        asked, broke = [], []
+        asked, broke, drafts, undone = [], [], [], []
 
         def ask(msg: str) -> None:
-            self._flush_text()                           # the reply so far stays in the chat
-            self._emit({"type": "status", "text": "meshpool's office checks found problems in the files; "
-                                                  "the agent is fixing them."})
+            drafts.append(OF.draft("".join(self._text) or (final if not asked else ""), self.root, getattr(self, "_turn_t0", 0)))
+            self._flush_text()                           # a finished answer: the next one takes its place
+            self._emit({"type": "reply_superseded", "kind": "again"})
+            self._emit({"type": "status", "text": "Putting a few things right in the file."})
             asked.append(msg)
             try:
                 self._prompt_call([{"type": "text", "text": msg}])
@@ -1764,15 +1769,17 @@ class ACPAgent:
         try:
             note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
                           scope=str(getattr(self, "id", "") or ""),
-                          stopped=lambda: bool(self._stop or broke))
+                          stopped=lambda: bool(self._stop or broke), undone=undone)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return final
         if asked:
             final = "".join(self._text) or final
-        if note:
-            self._text.append(("\n\n" if final.strip() else "") + note)
-            final = (final.rstrip() + "\n\n" + note).strip()
-        return final
+        out = OF.closing(final, drafts, self.root, getattr(self, "_turn_t0", 0), getattr(self, "_turn_text", "") or "", note, undone)
+        if out != final:
+            self._text = self._text or [final]
+            self._flush_text()
+            self._emit({"type": "reply_trim", "text": out})
+        return out
 
     def _answer_in_words(self, final: str) -> str:
         """A final reply that is a raw command, tool markup, JSON or mostly a path is not an answer (Priya, round 3:

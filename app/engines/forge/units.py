@@ -50,6 +50,10 @@ def latest_of(words: str) -> str:
     return w[len("Latest message:\n"):].split("\n\nEarlier messages:\n", 1)[0]
 
 
+_WORDS_LEAD = "The user's own words (they decide; follow every instruction in them):\n"
+_REQUEST_LEAD = "\n\nThe assistant's request (notes; where it differs from the user's words, the user's words win):\n"
+
+
 def lead_with_user_words(task: str, words: str) -> str:
     """The build's brief: the user's own words first, the agent's request after them as notes (owner, Dec 2026: "the
     prompt is the main driver and it kept ignoring it"; the engine had planned the deck from the agent's paraphrase
@@ -57,8 +61,37 @@ def lead_with_user_words(task: str, words: str) -> str:
     w = str(words or "").strip()
     if not w or w in str(task or ""):
         return task
-    return (f"The user's own words (they decide; follow every instruction in them):\n{w}\n\n"
-            f"The assistant's request (notes; where it differs from the user's words, the user's words win):\n{task}")
+    return f"{_WORDS_LEAD}{w}{_REQUEST_LEAD}{language_rule(w)}{task}"
+
+
+def language_rule(words: str) -> str:
+    """The deck's language, said to every step: the one the user writes in, when that is told by its script (Arabic,
+    Chinese, Russian ...) and they asked for no other. An Arabic message gave an English deck: the agent had written its
+    request in English, "in English", and nothing in the build read the message for its language (24 Dec 2026)."""
+    from meshpool_harness.replytext import language_asked
+    lang = language_asked(re.sub(r"(?ms)^Attached files.*?$", " ", latest_of(words)))
+    if not lang:
+        return ""
+    return (f"LANGUAGE: the user writes in {lang}, so the whole deck is in {lang}: every title, heading, label, table head, chart name, "
+            "note and source line, and the words of status and type columns too. This holds even where the notes below are in English "
+            "or say English: their titles are to be written in that language, not copied. Keep names, codes and figures as they are.\n")
+
+
+def now_of(task: str, brief: bool = False) -> tuple[str, str]:
+    """(the user's latest message, the agent's request) of a brief made by lead_with_user_words; ("", the task) for any
+    other. The user's earlier messages are left out: what they asked was done, or is not asked again. So is the only
+    message of a chat when it asks for a new deck (brief=True keeps it): the follow-up is then the agent's own, on the
+    deck it just built, and "the last slide says who buys" was the brief."""
+    t = str(task or "")
+    if not t.startswith(_WORDS_LEAD):
+        return "", t
+    words, _, request = t[len(_WORDS_LEAD):].partition(_REQUEST_LEAD)
+    said = latest_of(words)
+    if not brief and words.startswith("Latest message:\n") and "\n\nEarlier messages:\n" not in words:
+        from meshpool_harness.office_intent import styled_deliverable
+        if styled_deliverable(said):
+            said = ""
+    return said, request
 
 
 def with_user_words(request: str, words: str) -> str:

@@ -401,7 +401,7 @@ def deck_check(path: str, template: str | None = None, baseline: str | None = No
         parts.append(f"== harness gates: not run ({type(e).__name__}: {e})")
     body = "\n\n".join(parts)
     if bad:
-        body = ("deck_check ran and found problems (the tool worked; this is the report). Fix the /content ones in the "
+        body = ("deck_check ran and found problems (the tool worked; this is the report). Put them right in the "
                 "deck, run deck_fill or the edit again on the same file, then deck_check once more; at most twice.\n\n" + body)
     return body, False                  # a report, not a failed call (Hermes pauses a server after three failed calls)
 

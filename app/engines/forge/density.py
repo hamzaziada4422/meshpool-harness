@@ -241,7 +241,7 @@ def _part(p: dict, lim: dict, notes: _Notes) -> dict:
         if isinstance(p.get("lead"), str):
             p["lead"] = _short(p["lead"], dict(lim, words=lim["words"] + 4), notes)
     elif t == "process":
-        steps = _cap(p.get("steps"), lim["steps"] + 1, notes)
+        steps = _cap(p.get("steps"), STEPS_MAX, notes)     # a step cut from the middle or the end makes the title untrue
         p["steps"] = [dict(st, text=_short(st["text"], lim, notes)) if isinstance(st, dict) and st.get("text") else st
                       for st in steps]
     elif t == "timeline":
@@ -292,12 +292,15 @@ def _table(t: dict, k: int, notes: _Notes) -> dict:
     return out
 
 
+STEPS_MAX = 8                           # the steps of a process a page holds (the schema's limit): their words are cut, never a step
+
+
 def condense(s: dict, mode: str) -> dict:
     """The slide trimmed to the mode's limits; everything cut goes to the speaker notes under a 'Detail for the
     presenter' heading. 'read' (and covers, dividers) come back unchanged."""
     lim = LIMITS.get(mode)
     a = s.get("archetype")
-    if not lim or a in ("cover", "section_divider", "agenda", "appendix_divider", "end") or s.get("_cont"):
+    if not lim or a in ("cover", "section_divider", "agenda", "appendix_divider", "end") or s.get("_cont") or s.get("_in_budget"):
         return s
     s = copy.deepcopy(s)
     notes = _Notes()
@@ -429,13 +432,30 @@ def _word_budget(s: dict, mode: str, arch: str, notes: _Notes) -> None:
             continue
         bullet = isinstance(par, list) or not (set(par) - {"text", "prov", "bold"})   # a bare line, not a point
         holder, idx = _holder(s, par, k) if bullet else (None, None)
-        if isinstance(holder, list) and len(holder) > 1:   # no clean break: move the whole line off the page
-            notes.add(_plain(par[k]))
+        if isinstance(holder, list) and len(holder) > 1:   # no clean break: move the whole line off the page, from the
+            holder, idx = _fullest(s, holder, idx)  # list with the most lines: one of four columns lost two of
+            notes.add(_plain(_line(holder[idx])))          # its three points while the others kept all
             holder.pop(idx)
         elif k in ("detail", "evidence") and isinstance(par, dict):
             notes.add(_plain(par.pop(k)))
         else:
             w -= 2
+
+
+def _line(v) -> str:
+    return str((v.get("text") if isinstance(v, dict) else v) or "")
+
+
+def _fullest(s, holder, idx):
+    """(list, index) of the line to move off the page: the longest one of the part with the most points, or the given one."""
+    best, at = (len(holder), len(_line(holder[idx]).split())), (holder, idx)
+    for p in s.get("parts") or []:
+        bl = p.get("bullets") if isinstance(p, dict) and p.get("type") in ("text", "callout") else None
+        if isinstance(bl, list) and len(bl) > len(holder):
+            i = max(range(len(bl)), key=lambda q: len(_line(bl[q]).split()))
+            if (len(bl), len(_line(bl[i]).split())) > best:
+                best, at = (len(bl), len(_line(bl[i]).split())), (bl, i)
+    return at
 
 
 def _holder(s, par, k):

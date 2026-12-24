@@ -143,8 +143,8 @@ skill `deck-library` with skill_view and follow it. The essentials:
 5. The look: white space over grey boxes, black titles, no grey text, lines and arrows without shadows, no numbers
    beside icons, sentence case, no em dashes. Never put a library file, item id or name on a slide, never the sample
    text or numbers of a library item, and never a company's logo, colours or content from a library.
-6. Reply: the deck's file name, one line per slide on what it shows, and anything the user still has to give. Say
-   the checks passed only if the last check_deck passed; name any finding still open.
+6. Reply: the deck's file name, one line per slide on what it shows, and anything the user still has to give or
+   decide. Leave checks and tool names out; what is still wrong in the deck is said in plain words.
 """
 
 
@@ -233,5 +233,5 @@ You are meshpool's Word engine: do this Word work yourself. First open skill `wo
 6. check_document on the file and fix what it lists; convert_document to PDF only if asked. A length the user
    gave (one page, two pages) is a limit: convert a copy to PDF under .meshpool/build/, count its pages, and cut
    words until it fits.
-7. Reply with the file name and the two or three points that matter. Say a check passed only if its last run passed;
-   name any finding still open. Keep working until the file is finished."""
+7. Reply with the file name and the two or three points that matter. Leave checks and tool names out; what is
+   still wrong or missing is said in plain words. Keep working until the file is finished."""

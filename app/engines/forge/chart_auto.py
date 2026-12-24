@@ -20,17 +20,26 @@ from __future__ import annotations
 import re
 from statistics import mean, median
 
+from .common import rate_years
+
 PERIOD = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}[aefpb]?|fy\s?\d{2,4}[aefpb]?|q[1-4]|h[12])\b")
 COMPARE = re.compile(r"(?i)\b(vs\.?|versus|than|gap|premium|discount|above|below|higher|lower|more|less|ahead|behind|"
                      r"outpac\w*|exceed\w*|double\w*|triple\w*|times|widen\w*|narrow\w*|beat\w*|lag\w*|trail\w*)\b")
 GROUP = re.compile(r"(?i)\b(together|combined|account(?:s|ed)? for|top \d|top (?:two|three|four|five)|make[s]? up|"
                    r"represent\w*|largest \w+ (?:units|segments|regions|customers)|total of)\b")
+_AVERAGE_IS = re.compile(r"(?i)\b(?:average|mean|median|norm)\b[^.;:]{0,24}?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)[^.;:\d]{0,24}?\b(?:average|mean|median|norm)\b")
 REFERENCE = re.compile(r"(?i)\b(average|mean|median|peers?|benchmark|industry|sector|typical|norm)\b")
 NOT_PERCENT = ("%", "x", "pp")
 
 
 def _num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _says_another(said: str, ref: float, dec: int) -> bool:
+    """The slide states an average, and it is not this one: the company average of 4.2 is not the mean of three bars."""
+    told = [float((a or b).replace(",", "")) for a, b in _AVERAGE_IS.findall(said)]
+    return bool(told) and not any(abs(t - ref) <= 0.5 * 10 ** -dec + 1e-9 for t in told)
 
 
 def _said(chart: dict, slide: dict | None) -> str:
@@ -147,8 +156,9 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
     if (not have("cagr") and periods and k <= 10 and kind in ("column", "line") and ns >= 2
             and unit.strip().lower() not in NOT_PERCENT):
         lead = next((i for i, row in enumerate(vals) if row[0] and row[-1] and row[0] > 0 and row[-1] > 0), None)
-        if lead is not None:
-            g = (vals[lead][-1] / vals[lead][0]) ** (1 / max(1, k - 1)) - 1
+        yrs = None if lead is None else rate_years(cats, vals[lead])
+        if yrs:
+            g = (vals[lead][-1] / vals[lead][0]) ** (1 / yrs) - 1
             if abs(g) >= 0.01:
                 out["cagr"] = {"from": cats[0], "to": cats[-1], "series": series[lead].get("name") or lead, "style": "arrow"}
                 added += 1
@@ -168,10 +178,10 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
     if (kind in ("column", "bar") and ns == 1 and k >= 4 and not periods and hl and len(hl) <= 2
             and not have("value_line", "target") and REFERENCE.search(said)):
         rest = [vals[0][j] for j in range(k) if cats[j] not in hl and vals[0][j] is not None]
-        if len(rest) >= 3:
-            use_median = bool(re.search(r"(?i)\bmedian\b", said))
-            ref = median(rest) if use_median else mean(rest)
-            dec = _dec(chart, flat)
+        use_median = bool(re.search(r"(?i)\bmedian\b", said))
+        dec = _dec(chart, flat)
+        ref = (median(rest) if use_median else mean(rest)) if len(rest) >= 3 else None
+        if ref is not None and not _says_another(said, ref, dec):
             out["value_line"] = {"value": round(ref, 6), "label": f"{'Median' if use_median else 'Average'} "
                                  f"{_fmt(ref, dec, unit)}"}
             added += 1

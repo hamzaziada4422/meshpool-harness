@@ -30,6 +30,7 @@ import re
 import threading
 
 from . import kb
+from .quadrants import is_matrix
 from meshpool_harness.core.swallowed import swallowed
 
 EMU = 914400
@@ -71,7 +72,6 @@ RTL = re.compile(r"[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]")
 DATA_GRIDS = {"ing_01_thinkcell_template_infographics_numbers_infog_s005": {"order": "bottom_up", "cols": 3}}
 DENY: set = {
     "ing_shapes_diagrams_s061", "ing_shapes_diagrams_s052",                                    # a radial ring: step 1 landed on the ring, not on a label
-    "ing_01_thinkcell_template_diagrams_funnels_funnels_s003",     # 11 tries: gray template rims, ghost tints, 21 pt
     "ing_01_thinkcell_template_matrices_swot_analyses_mat_s002",   # 20 tries: gray template decoration
     "ing_shapes_diagrams_s053",        # 0.0.33: a 3-step cycle's middle label drawn white on the wheel's white hub
     "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s011",   # a pyramid drawn without its pyramid: five lines on a slant
@@ -83,11 +83,10 @@ OFF_MEANING = {"summary": re.compile(_OFF, re.I), "figures": re.compile(_OFF + r
                "text": re.compile(_OFF, re.I), "next_steps": re.compile(_OFF, re.I),
                "agenda": re.compile(_OFF, re.I)}
 # how many sets, sections or points a kind takes: the library holds layouts of those sizes only
-SIZES = {"figures": (2, 5), "timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7), "text": (2, 4), "summary": (3, 5),
-         "next_steps": (3, 5)}                     # two steps in a five-tier funnel left three tiers with nothing to say
+SIZES = {"figures": (2, 6), "timeline": (3, 8), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 8), "text": (2, 8), "summary": (3, 6),
+         "next_steps": (3, 6)}                     # two steps in a five-tier funnel left three tiers with nothing to say
 DATEY = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}\b|q[1-4]\b|h[12]\b|fy\s?\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
                    r"|(?:week|month|day|year)\s?\d+|(?:phase|stage|wave)\s?\d+\b)")
-MATRIX_WORDS = re.compile(r"(?i)\bswot\b|2\s?x\s?2|two[- ]by[- ]two|quadrants?|\bmatrix\b")
 CONTENT_KEYS = ("stages", "levels", "steps", "parts", "layout", "look", "center", "hub", "spokes", "chart", "table",
                 "blocks", "takeaway", "bullets", "sets", "overlap", "sections")
 _STRUCT: dict = {}
@@ -143,7 +142,7 @@ def _t(v) -> str:
 _NOT_WORDS = {"archetype", "type", "layout", "icon", "icons", "prov", "source", "sources", "notes", "node", "look", "style",
               "alternatives", "alt_visuals", "id", "fact", "facts", "kind", "library", "fallback", "center", "chart", "color",
               "colour", "tone", "emphasis", "visual", "variant", "size", "width", "height", "fmt", "format", "item", "own",
-              "even", "nums", "region", "text_place", "icon_items", "_asset", "adapt", "image", "alt", "archetype_hint",
+              "even", "nums", "no", "region", "text_place", "icon_items", "_asset", "adapt", "image", "alt", "archetype_hint",
               "rule", "span", "rows_h", "orientation", "direction", "weight", "align", "role", "status", "footnotes"}
 
 
@@ -160,11 +159,30 @@ def _words_on(v) -> list[str]:
     return [str(v)] if str(v).strip() else []
 
 
+def said(s: dict) -> dict:
+    """The slide without the one label a layout has no place for: the name over a challenge matrix's first column
+    ("Risk"), which its title already gives. Every other column's name goes in front of its words (units_of)."""
+    if s.get("archetype") == "challenge_matrix" and isinstance(s.get("columns"), list):
+        return {**s, "columns": s["columns"][1:]}
+    return s
+
+
+_DRAWN = ("title", "subtitle", "heading", "slots", "steps", "takeaway", "bullets", "footnotes", "source", "share_words")
+
+
+def shown(lib: dict) -> dict:
+    """What a library page draws of a slide. The rest of the slide travels with it unseen: a summary's figures and its
+    "Decision today" bar were counted as kept while the page showed neither."""
+    return {k: lib[k] for k in _DRAWN if k in lib}
+
+
 def drops(whole, drawn) -> list[str]:
     """The texts of `whole` (a slide or part as written) that `drawn` (what a library page was given of it) does not
     hold. A four-step plan lost its dates, figures, points and takeaway to a row of four arrows (0.0.52)."""
     def toks(x):
         return re.findall(r"[^\W_]+", x.lower())
+    if isinstance(drawn, dict) and "slots" in drawn:
+        drawn = shown(drawn)
     have = {w for x in _words_on(drawn) for w in toks(x)}
     out = []
     for x in _words_on(whole):
@@ -195,12 +213,25 @@ def units_of(s: dict):
         sets = items(s.get("sets"), "title", "text")
         ov = s.get("overlap")
         if isinstance(ov, dict) and (_t(ov.get("title")) or _t(ov.get("text"))):
-            sets += items([ov], "title", "text")
+            h_, l_ = _t(ov.get("title")), _t(ov.get("text"))   # what the sets share is not one more circle: beside them
+            return "venn", sets, dict(side, takeaway={"text": ": ".join(x for x in (h_, l_) if x), "prov": ov.get("prov")})
         return "venn", sets, side
-    from . import ringviz
-    if a == "executive_summary" and ringviz.flow_fits(s):
-        return None                                        # 0.0.34: drawn natively, the claims on the chevrons
-    if a == "executive_summary" and kind_on("summary") and os.environ.get("MH_LIBRARY_SUMMARY", "0") == "1":   # opt-in: the native statement panel leads    # each point's lead over its support; the metrics beside
+    if a == "challenge_matrix" and kind_on("text"):         # each row a block: what it is over what each column says of it
+        cols = [_t(c) for c in s.get("columns") or []]
+        blocks = []
+        for row in s.get("rows") or []:
+            row = row if isinstance(row, dict) else {"label": str(row)}
+            said_ = []
+            for j, c in enumerate(row.get("cells") or []):
+                c = c if isinstance(c, dict) else {"lead": str(c)}
+                ls = [x for x in [_t(c.get("lead") or c.get("text"))] + [_t(b) for b in c.get("bullets") or []] if x]
+                if ls and j + 1 < len(cols) and cols[j + 1]:
+                    ls[0] = f"**{cols[j + 1]}:** {ls[0]}"
+                said_ += ls
+            blocks.append({"head": _t(row.get("label") or row.get("title")), "value": "", "body": "\n".join(said_),
+                           "prov": row.get("prov"), "icon": row.get("icon") if isinstance(row.get("icon"), str) else None})
+        return "text", blocks, side
+    if a == "executive_summary" and kind_on("summary"):    # each point's lead over its support; the metrics beside
         pts = [p for p in s.get("points") or [] if isinstance(p, dict)]
         units = [{"head": _t(p.get("lead") or p.get("title")), "value": "",
                   "body": "\n".join(_t(b) for b in p.get("bullets") or [] if _t(b)) or _t(p.get("text")),
@@ -245,14 +276,17 @@ def units_of(s: dict):
                 and sum(p.get("type") == "stats" for p in rest) <= 1:
             tk_, bl_ = None, []
             for r_ in rest:
+                h_, l_ = _t(r_.get("heading")), _t(r_.get("lead") or r_.get("text"))
+                if h_ and tk_ is None and not (r_.get("type") != "stats" and l_):    # its heading heads the notes
+                    tk_ = {"text": h_, "prov": r_.get("prov")}
                 if r_.get("type") == "stats":
                     bl_ += [f"{_t(i.get('value'))}: {_t(i.get('label'))}" for i in r_.get("items") or []
                             if isinstance(i, dict) and (_t(i.get("value")) or _t(i.get("label")))][:3]
                 else:
                     if tk_ is None and _t(r_.get("lead") or r_.get("text")):
-                        tk_ = {"text": _t(r_.get("lead") or r_.get("text") or ""), "prov": r_.get("prov")}
+                        tk_ = {"text": f"{h_}: {l_}" if h_ else l_, "prov": r_.get("prov")}
                     bl_ += [b_ for b_ in r_.get("bullets") or []]
-            side = {"takeaway": tk_, "bullets": bl_[:4]}
+            side = {"takeaway": tk_, "bullets": bl_[:4], "heading": _t(proc[0].get("heading"))}
             steps = items(proc[0].get("steps"), "title", "text")
             dated = bool(steps) and all(DATEY.match(u["head"] or "") for u in steps)
             return ("timeline" if dated else "process"), steps, side
@@ -271,6 +305,10 @@ def units_of(s: dict):
                         "bullets": side_p[0].get("bullets") or []}
             else:
                 side = {"takeaway": None, "bullets": []}
+            if side_p and _t(side_p[0].get("heading")):      # the notes' own heading heads them
+                h_, l_ = _t(side_p[0].get("heading")), _t(side.get("takeaway"))
+                side["takeaway"] = {"text": f"{h_}: {l_}" if l_ else h_, "prov": side_p[0].get("prov")}
+            side["heading"] = _t(tl[0].get("heading"))
             ms = [m for m in tl[0].get("milestones") or [] if isinstance(m, dict)]
             steps = [{"head": _t(m.get("date") or m.get("when")), "value": "",
                       "body": ": ".join(dict.fromkeys(t_ for t_ in (_t(m.get("label") or m.get("title")), _t(m.get("text"))) if t_)),
@@ -301,7 +339,7 @@ def units_of(s: dict):
             else:
                 side = {"takeaway": None, "bullets": []}
             if units:
-                return "figures", units, side
+                return "figures", units, dict(side, heading=_t(figs[0].get("heading")))
         if 2 <= len(parts) <= 4 and all(p.get("type") == "stats" and p.get("heading") for p in parts) \
                 and s.get("layout") in ("halves", "thirds", "quarters") and kind_on("text") \
                 and os.environ.get("MH_LIBRARY_KPI_BLOCKS", "1") != "0":   # a dashboard of headed figure groups:
@@ -316,14 +354,14 @@ def units_of(s: dict):
         if len(parts) == 1 and parts[0].get("type") == "badge_list" and kind_on("text") \
                 and os.environ.get("MH_LIBRARY_KPI_BLOCKS", "1") != "0":   # a list of named actions with icons
             its = [i for i in parts[0].get("items") or [] if isinstance(i, dict) and _t(i.get("title"))]
-            if 2 <= len(its) <= 5:
+            if 2 <= len(its) <= SIZES["text"][1]:
                 return "text", [{"head": _t(i.get("title")), "value": "", "body": _t(i.get("text")),
                                  "prov": i.get("prov") or parts[0].get("prov"),
                                  "icon": i.get("icon") if isinstance(i.get("icon"), str) else None} for i in its], \
-                    {"takeaway": None, "bullets": []}
+                    {"takeaway": None, "bullets": [], "heading": _t(parts[0].get("heading"))}
         quad = [p for p in parts if p.get("type") in ("text", "callout")]
         if 2 <= len(parts) <= 4 and len(quad) == len(parts) and kind_on("text") and not (
-                len(parts) == 4 and MATRIX_WORDS.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle")))) \
+                is_matrix(s, parts)) \
                 and s.get("layout") in ("halves", "thirds", "quarters") and not _team(quad):   # blocks side by side
             blocks = []
             for p_ in quad:
@@ -335,14 +373,19 @@ def units_of(s: dict):
                 blocks.append({"head": head, "value": "", "body": body, "prov": p_.get("prov"),
                                "icon": p_.get("icon") if isinstance(p_.get("icon"), str) else None})
             return "text", blocks, {"takeaway": None, "bullets": []}
-        if len(parts) == 4 and len(quad) == 4 and MATRIX_WORDS.search(
-                " ".join(str(s.get(k) or "") for k in ("title", "subtitle"))):
+        if len(parts) == 4 and len(quad) == 4 and is_matrix(s, parts):
             cells = []
             for p_ in quad:
                 bl = [_t(b) for b in p_.get("bullets") or []]
-                cells.append({"head": _t(p_.get("lead") or p_.get("title")), "value": "",
-                              "body": "\n".join(b for b in bl if b) or _t(p_.get("text")), "prov": p_.get("prov"),
+                head = _t(p_.get("heading") or p_.get("lead") or p_.get("title"))
+                lead = _t(p_.get("lead")) if _t(p_.get("heading")) else ""
+                if lead and any(bl):                       # what the quadrant stands for, over its points and not one of them
+                    lead = f"**{lead}**"
+                cells.append({"head": head, "value": "",
+                              "body": "\n".join(b for b in [lead] + bl if b) or _t(p_.get("text")), "prov": p_.get("prov"),
                               "icon": p_.get("icon") if isinstance(p_.get("icon"), str) else None})
+            if not _t(side["takeaway"]):                   # the so-what under its other name (render._grid_strays)
+                side = dict(side, takeaway=s.get("callout"))
             return "matrix", cells, side
     return None
 
@@ -921,7 +964,7 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
     for roles, inshape in options:                         # (own: each header keeps its place over its card)
         for joined in (False, True):                       # a name and its value on two lines, else on one
             out = _texts(units, roles, nums, joined, lead=inshape)
-            if _fits(out, scale):
+            if _fits(out, scale, QUAD_PT if grid and not own else 44.0):
                 break
             out = None
         if out is not None:
@@ -984,7 +1027,11 @@ def _texts(units, roles, nums, joined: bool, lead: bool = False) -> dict:
     return out
 
 
-def _fits(out: dict, scale: float) -> bool:
+QUAD_PT = 14.0                          # a quadrant's points may be set this small: a template's 18 to 20 pt is more than the
+#                                         deck sets its words in, and held to it a SWOT of full sentences fitted no layout
+
+
+def _fits(out: dict, scale: float, most: float = 44.0) -> bool:
     """Every text fits its shape at the size the layout gets on the page, measured as component._fit_shape does
     (the shape's insets, tight on a small badge, the room inside its geometry): nothing would be cut."""
     from . import render as R
@@ -999,7 +1046,7 @@ def _fits(out: dict, scale: float) -> bool:
             ins = [min(q, 18288) for q in ins]
         f = m.get("geom", 1.0)
         iw, ih = w * f - (ins[0] + ins[2]) / EMU, h * f - (ins[1] + ins[3]) / EMU
-        size = max(floor, min(44.0, m["size"] * scale))
+        size = max(floor, min(most, m["size"] * scale))
         lines = [ln for ln in v["text"].split("\n") if ln.strip()]
         room = ih + 0.04 if not m.get("grow") else max(ih + 0.04, 2.2 * ih, 0.45)   # a box that grows with its text
         need = R._need([{"text": ln, "size": size, "bold": False} for ln in lines], iw) if iw > 0.1 else 9e9
@@ -1015,9 +1062,15 @@ def _fits(out: dict, scale: float) -> bool:
 
 
 # ------------------------------------------------------------------ the planner step
-def _boxes(side: bool, below: bool, tk=None, bullets=None):
+HEAD_H = 0.5                            # the band over a layout for the name of the exhibit it draws ("Entry roadmap")
+
+
+def _boxes(side: bool, below: bool, tk=None, bullets=None, heading=""):
     from . import parts as P
     from . import render as R
+    if heading:
+        x, y, w, h = _boxes(side, below, tk, bullets)
+        return (x, y + HEAD_H, w, h - HEAD_H)
     if not side:
         return P.regions("full", R.BODY_Y + 0.05, R.BODY_B)[0]
     if below:
@@ -1162,7 +1215,7 @@ def choose_registry(s: dict, kind: str, units: list, side: dict, used: set | Non
     a = RG.asset(c["asset_id"]) or {}
     lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
     lib.update({"archetype": "library", "item": a["item"], "slots": f["slots"], "nums": f.get("nums") or [],
-                "fallback": dict(s)})
+                "fallback": dict(s), "form": kind})
     if adapt is None:
         lib["even"] = f["even"]
     else:
@@ -1186,7 +1239,15 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     index search first; when it finds nothing and MH_ASSET_REGISTRY_PICK=1, the asset registry's lookup order (exact,
     re-counted, a part), under the same rules for what stays native. By default this is the search alone."""
     from . import client_pages as CPG
-    lib = CPG.choose(s, used or (), TRIAL.get("tried") or ()) or _choose_index(s, used)   # the client's own page of this kind comes first
+    lib = CPG.choose(s, used or (), TRIAL.get("tried") or ())   # the client's own page of this kind comes first
+    if lib is None:
+        got = units_of(s)
+        if got and got[0] == "timeline":
+            from .library_fit import evenly_dated
+            if not evenly_dated(got[1]):
+                LAST.append((str(s.get("title") or ""), "", ["its dates are not evenly apart: drawn to scale by the engine"]))
+                return None
+        lib = _choose_index(s, used)
     if lib is not None or os.environ.get("MH_ASSET_REGISTRY_PICK", "1") != "1" or not _registry_on():
         return lib
     try:                                                   # the sketch searched every library for what the slide
@@ -1217,15 +1278,27 @@ def choose(s: dict, used: set | None = None) -> dict | None:
         return None
 
 
+def _freeform(iid: str) -> bool:
+    """Whether a layout holds a shape drawn point by point. The page is mirrored for Arabic by moving its shapes, so the
+    segments of a ring change places without turning and the ring comes apart."""
+    from . import component as CP
+    try:
+        return any(e.find(f".//{CP.a('custGeom')}") is not None for _k, e in CP._prepare(iid)[2])
+    except Exception as _swx:                              # noqa: BLE001 - unreadable: fit() turns it down
+        swallowed(_swx, "forge.library_pick.freeform")
+        return False
+
+
 def _choose_index(s: dict, used: set | None = None) -> dict | None:
     """The shape index search (0.0.34): the library slide for s, or None."""
     if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
-            os.environ.get("MH_LIBRARY_RTL", "0") != "1":
+            os.environ.get("MH_LIBRARY_RTL", "0") != "1" and _read(s)[0] != "matrix":   # (a 2x2 mirrors with the page)
         return None                                        # a template is drawn left to right; the native slide
     if s.get("archetype") in ("cycle", "pyramid") and os.environ.get("MH_LIBRARY_DIAGRAMS", "1") != "1":
         return None                                        # a cycle (glued arrows closing the ring) and a pyramid
                                                            # are drawn natively, fitted by measurement; their
                                                            # templates are opt-in (MH_LIBRARY_DIAGRAMS=1)
+    rtl = bool(RTL.search(str(s.get("title") or "")))
     sk_plan = None
     try:                                                   # the sketch (sketch.py): what the slide needs and the
         from . import sketch as SK                         # layouts from every library that hold it
@@ -1251,12 +1324,14 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
     if not lo <= len(units) <= hi or not all(u["head"] or u["body"] for u in units):
         return None
     from . import client_pages as CPG
+    from . import library_fit as LF
     cats, pat = KINDS[kind]
-    tk = side.get("takeaway")
+    tk, hd = side.get("takeaway"), side.get("heading") or ""
     has_side = bool(_t(tk) or side.get("bullets"))
     title_w = _words(" ".join(str(s.get(k) or "") for k in ("title", "subtitle")))
     best, best_key = None, None
     seen = set()
+    labs = SK._labels() if sk_plan is not None else {}
     pool = []                                              # (item, proven): proven = the shape index found the
     try:                                                   # structure in it, so its title words do not matter
         from . import library_index as LX
@@ -1291,11 +1366,12 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
         pool = [(it, True) for it in grids if it] + pool
     for it, proven in pool:
         iid = it["id"]
-        if iid in seen or iid in DENY or (used and iid in used and not (share_mode and iid in DATA_GRIDS)):
+        if iid in seen or iid in DENY or (used and iid in used and (
+                iid in (TRIAL.get("tried") or ()) or not (share_mode and iid in DATA_GRIDS))):
             continue                                       # a data grid may repeat: the same picture for the same
                                                            # kind of number (all water, then fresh water) reads as one
         seen.add(iid)
-        if it.get("usable") == 0 or (it.get("quality") is not None and it["quality"] <= 2):
+        if LF.refused(it) or rtl and _freeform(iid):
             continue
         if sk_plan is not None and iid not in sk_rank and not (share_mode and iid in DATA_GRIDS):   # the sketch decides what the slide needs: a layout
             try:                                           # labelled as another structure (a pyramid for a
@@ -1320,10 +1396,14 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
             continue                                   # 0.0.34: a shape that means something else (a pyramid for a
                                                        # summary, team photos for figures) is never used
         modes = [(b_, False) for b_ in ((False, True) if has_side else (False,))]
-        nb = _narrow_box(iid) if has_side else None
+        if kind == "matrix" and has_side:
+            modes = [(True, False)]                        # four cells squeezed into the left half left the right half
+        nb = _narrow_box(iid) if has_side and not hd and kind != "matrix" else None     # empty but for one line
         if nb:
             modes.insert(0, ("split", False))              # a round or tall layout at its own width, words beside
-        if kind == "cycle" and not has_side:            # 0.0.33: a round diagram beside its numbered steps
+        if hd:
+            pass                                           # its name goes over the drawing alone: no list beside it
+        elif kind == "cycle" and not has_side:          # 0.0.33: a round diagram beside its numbered steps
             modes.append((False, True))
         elif kind in ("cycle", "process") and has_side and os.environ.get("MH_LIBRARY_STEPS_SIDE", "1") != "0":
             modes.append((False, True))                 # 0.0.34: diagram, its numbered steps, then the slide's notes
@@ -1373,10 +1453,11 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
                 side = gside
                 tk = side.get("takeaway")
                 has_side = bool(_t(tk) or side.get("bullets"))
-                best_key, best = (-1,), (iid, f, gbelow, False)
+                best_key, best = (-1,), (iid, f, gbelow, False, None)
                 break
             continue
         for below, steps in modes:
+            adapt = None
             if steps:
                 heads = [dict(u, head=u["value"] or u["head"], value="", body="") if kind == "figures"
                          else dict(u, body="") for u in units]   # a figure's number goes in its shape
@@ -1388,12 +1469,13 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
                 if f:
                     f["split"] = nb[2]
             else:
-                f = fit(iid, units, _boxes(has_side, below, tk, side.get("bullets")), kind == "matrix")
+                got_ = LF.fitted(iid, kind, units, _boxes(has_side, below, tk, side.get("bullets"), hd), labs.get(iid))
+                f, adapt = got_ or (None, None)
             if not f:
                 continue
             if not steps and _small_figure(kind, f):
                 break                                  # a figure is the largest text on its block, 18 pt or more
-            if kind in ("process", "timeline") and not steps and not _advances(iid, f, units):
+            if kind in ("process", "timeline") and not steps and not adapt and not _advances(iid, f, units):
                 continue                               # steps stacked in one column (a cause-and-effect list):
                                                        # a process reads left to right
             if has_side and below is False and f["aspect"] > 2.1:
@@ -1403,14 +1485,17 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
             key = (-grid, not CPG.is_own(it), sk_rank.get(iid, 99), -ring, -bool(f.get("inshape")), -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
                    -(it.get("score") or 0), str(below), steps, iid)
             if best_key is None or key < best_key:
-                best_key, best = key, (iid, f, below, steps)
+                best_key, best = key, (iid, f, below, steps, adapt)
             break
     if not best or (share_mode and best[0] not in DATA_GRIDS and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0"):
         return None                                        # shares: a data grid, else the native picture (a row of
-    iid, f, below, steps = best                            # chevrons says "steps", not "parts of a whole")
+    iid, f, below, steps, adapt = best                     # chevrons says "steps", not "parts of a whole")
     lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
-    lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "even": f["even"], "nums": f["nums"],
-                "fallback": dict(s), "own": CPG.is_own(kb.item(iid))})
+    lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "nums": f["nums"],
+                "fallback": dict(s), "own": CPG.is_own(kb.item(iid)), "form": kind})
+    lib.update({"adapt": adapt} if adapt else {"even": f["even"]})
+    if hd:
+        lib["heading"] = hd
     if f.get("region"):
         lib["region"] = f["region"]
     lib["icon_items"] = [[u.get("icon"), u["head"], u["body"]] for u in units]   # the template's icons become these
@@ -1508,15 +1593,29 @@ def _off_sketch(s: dict, iid: str) -> bool:
         return False
 
 
-def _pillars(s) -> bool:
-    if not isinstance(s, dict) or s.get("archetype") != "grid" or s.get("_condensed") \
-            or os.environ.get("MH_PILLARS") == "0":
-        return False
-    from . import library as LIB
-    if LIB.exists():                                       # the user's own library: their layout is the house style
-        return False
-    from .parts import pillar_units
-    return bool(pillar_units([p for p in s.get("parts") or [] if isinstance(p, dict)]))
+def _read(s) -> tuple:
+    """units_of(), or ("", [], {}) for a slide that cannot be read: the planner never breaks a deck."""
+    try:
+        return units_of(s) or ("", [], {})
+    except Exception as _swx:                              # noqa: BLE001 - drawn natively, which reports what is wrong
+        swallowed(_swx, "forge.library_pick.read")
+        return "", [], {}
+
+
+def _ours_only() -> bool:
+    """Only meshpool's own libraries are there (the one in the installer, the one it fetches), and their layouts are
+    compared with the engine's own pages."""
+    return os.environ.get("MH_LIBRARY_CHECK", "1") != "0" and all(o in (kb.BUILTIN, kb.ONLINE) for o, _root in kb.roots())
+
+
+def native_best(s: dict) -> bool:
+    """Whether no layout is searched for: only meshpool's own libraries are there, and the engine's own page draws this
+    kind of content better than any layout in them (libcheck.settled). The search alone took a fifth of a deck's drawing."""
+    if not _ours_only():
+        return False                                       # the client's own pages are always looked at
+    from . import libcheck
+    kind, units, _side = _read(s)
+    return libcheck.settled({"form": kind, "shares": [u["share"] for u in units if isinstance(u.get("share"), float)]}, own=False)
 
 
 def prefer(slides: list) -> list:
@@ -1542,20 +1641,25 @@ def prefer(slides: list) -> list:
         tried: set = set()
         native: dict = {}                                  # the slide's own drawing, measured once for all its trials
         TRIAL["tried"] = tried
-        from . import client_pages as CPG
-        if _pillars(s) and not CPG.choose(s, used):        # 0.0.41: headed blocks of words are drawn as the native
-            out.append(s)                                  # pillars page (parts.draw_pillars) over the built-in
-            continue                                       # library's icon rows, which left half the page empty
-        for _ in range(TRIES if on() and isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False
-                       else 0):                            # the best fitting layout, then the next, at most TRIES
+        look = on() and isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False
+        if look and native_best(s):
+            from . import libcheck
+            LAST.append((str(s.get("title") or ""), "", [libcheck.SETTLED]))
+            look = False
+        again = look and _read(s)[0] == "matrix"           # our SWOT and theirs, cell against cell: the same layout twice
+        whole = s
+        if again:
+            s = _in_budget(s)
+        for _ in range(TRIES if look else 0):              # the best fitting layout, then the next, at most TRIES
             try:
-                lib = choose(s, used | tried)
+                lib = choose(s, tried if again else used | tried)
             except Exception:                              # noqa: BLE001 - the planner never breaks a deck
                 lib = None
-            if lib and drops(s, lib):                      # the page has no room for all that the slide says: the
-                LAST.append((str(s.get("title") or ""), lib["item"], ["it leaves out words of the slide"]))   # native one
+            if lib and drops(said(s), lib):                # the page has no room for all that the slide says: the next
+                LAST.append((str(s.get("title") or ""), lib["item"], ["it leaves out words of the slide"]))
+                tried.add(lib["item"])
                 lib = None
-                break
+                continue
             if lib and _off_sketch(s, lib["item"]):
                 LAST.append((str(s.get("title") or ""), lib["item"], ["drawn as a picture or another structure"]))
                 tried.add(lib["item"])
@@ -1571,6 +1675,8 @@ def prefer(slides: list) -> list:
             LAST.append((str(s.get("title") or ""), lib["item"], why))
             tried.add(lib["item"])
             lib = None
+            if why == [libcheck.SETTLED]:                  # nor would the next one be: none is drawn
+                break
         if lib:
             used.add(lib["item"])
             CHOSEN[len(out) + 1] = lib["item"]
@@ -1578,8 +1684,21 @@ def prefer(slides: list) -> list:
                 OWN.add(len(out) + 1)
             out.append(lib)
         else:
-            out.append(s)
+            out.append(whole)
     return out
+
+
+def _in_budget(s: dict) -> dict:
+    """The slide at its density mode's limits before its words go into a layout, as the native page gets it. Cut afterwards, a
+    quadrant was one long line to the budget and lost all its points but the first; uncut, the layout broke the cap."""
+    from . import render as R
+    from .density import DEFAULT, condense
+    from .density import normalize as mode
+    try:
+        return {**condense(s, mode(s.get("density") or R.DENSITY.get("deck")) or DEFAULT), "_in_budget": True}
+    except Exception as _swx:                              # noqa: BLE001 - as the writer gave it
+        swallowed(_swx, "forge.library_pick.in_budget")
+        return s
 
 
 CHOSEN: dict = {}                      # slide number -> library item, of the last deck prefer() planned
@@ -1739,6 +1858,10 @@ def pick_part(part: dict, box: tuple, s: dict | None):
     mine = CPG.part(kind, units, box, s, PART_USED | set(CHOSEN.values()))
     if mine:                                               # the client's own page of this kind comes first
         return mine
+    from .libcheck import settled
+    if _ours_only() and settled({"form": kind}, own=False):
+        return None                                        # a slanted list of six steps stood in for the engine's six rows
+    from . import library_fit as LF
     cats, pat = KINDS[kind]
     pool = []
     try:
@@ -1758,7 +1881,7 @@ def pick_part(part: dict, box: tuple, s: dict | None):
                 or _off_part(kind, iid, len(units)):
             continue
         seen.add(iid)
-        if it.get("usable") == 0 or (it.get("quality") is not None and it["quality"] <= 2):
+        if LF.refused(it):
             continue
         blob = " ".join(str(it.get(k) or "") for k in ("title", "subcategory", "source", "descr")).lower()
         if not proven and not re.search(pat, blob.replace("_", " ")):
@@ -1768,18 +1891,18 @@ def pick_part(part: dict, box: tuple, s: dict | None):
         if kind in OFF_MEANING and OFF_MEANING[kind].search(blob.replace("_", " ")):
             continue
         try:
-            f = fit(iid, units, box, False)
+            f, adapt = LF.fitted(iid, kind, units, box) or (None, None)
         except Exception as _swx:                          # noqa: BLE001 - one unreadable layout: the next
             swallowed(_swx, "forge.library_pick.pick_part.fit")
-            f = None
+            f, adapt = None, None
         if not f or f.get("unused") or _small_figure(kind, f):
             continue                                       # a slot left empty reads as a gap in a small part
-        key = (not proven, f.get("loose") or 0, -len(title_w & _words(blob)), -(it.get("quality") or 0), iid)
+        key = (not proven, bool(adapt), f.get("loose") or 0, -len(title_w & _words(blob)), -(it.get("quality") or 0), iid)
         if best is None or key < best[0]:
-            best = (key, iid, f)
+            best = (key, iid, f, adapt)
     if best is None:
         return _part_registry(kind, units, box, title_w)
-    return best[1], best[2]["slots"], {"even": best[2]["even"], "nums": best[2]["nums"]}
+    return best[1], best[2]["slots"], {**({"adapt": best[3]} if best[3] else {"even": best[2]["even"]}), "nums": best[2]["nums"]}
 
 
 def _part_registry(kind: str, units: list, box: tuple, title_w: set):

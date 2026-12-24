@@ -302,7 +302,7 @@ def test_a_reviewer_call_is_counted_once_and_as_aux(serve, tmp_path):
 
 
 # ---------- M28-07: Stop before the connection exists ----------------------------------------------------------------
-def test_stop_before_connect_keeps_the_slot_and_sends_nothing(serve, monkeypatch, tmp_path):
+def test_stop_before_connect_gives_the_slot_back_at_once_and_sends_nothing(serve, monkeypatch, tmp_path):
     srv = serve()
     real = K._urlopen
 
@@ -333,11 +333,9 @@ def test_stop_before_connect_keeps_the_slot_and_sends_nothing(serve, monkeypatch
     a._stop = True
     th.join(5)
     assert isinstance(box.get("e"), Interrupted) and box["at"] - t0 < 0.8   # Stop answers quickly
-    assert gate.inflight == 1                                          # the abandoned request still holds its slot
-    deadline = time.time() + 5
-    while gate.inflight and time.time() < deadline:
-        time.sleep(0.05)
-    assert gate.inflight == 0                                          # given back when the worker ends
+    assert gate.inflight == 0                                          # the next chat can go: nothing is on its way
+    time.sleep(1.2)                                                    # the worker ends: never given back twice
+    assert gate.inflight == 0
     assert srv.chats == 0                                              # and the request never went out
 
 

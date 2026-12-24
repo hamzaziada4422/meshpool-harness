@@ -109,7 +109,8 @@ def test_settings_with_keys_and_style_samples_are_owner_only(tmp_path, monkeypat
     real = fsio._replace
 
     def spy(src, dst):
-        seen.append((os.path.basename(dst), stat.S_IMODE(os.stat(src).st_mode)))
+        if os.path.dirname(str(dst)) == str(tmp_path):       # a chat an earlier test left ending may save its state meanwhile
+            seen.append((os.path.basename(dst), stat.S_IMODE(os.stat(src).st_mode)))
         real(src, dst)
     monkeypatch.setattr(fsio, "_replace", spy)
     C._store(tmp_path / "meshpool.config", "MESHPOOL_API_KEY=sk-1\n")
@@ -323,7 +324,7 @@ def test_undo_never_leaves_a_file_cut_short_when_the_disk_fills(tmp_path, monkey
     monkeypatch.setattr(io, "open", fake_open)
     try:
         cp.revert_to_before(1)
-    except OSError:
+    except (OSError, ValueError):                             # it stopped, and says which file did not go back
         pass
     monkeypatch.setattr(io, "open", real_open)
     assert hit["n"] == 1

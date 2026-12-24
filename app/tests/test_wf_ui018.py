@@ -266,7 +266,9 @@ def test_undo_shows_the_backup_path_only_in_details_and_puts_back_no_skill_chips
         asked.append(json.loads(request.post_data or "{}").get("text"))
         route.fulfill(status=200, content_type="application/json",
                       body=json.dumps({"suggestions": [{"type": "skill", "id": "invoice-quote", "name": "invoice-quote",
-                                                        "label": "Use $invoice-quote"}]}))
+                                                        "label": "Use $invoice-quote"},
+                                                       {"type": "connector", "id": "notion", "name": "Notion",
+                                                        "label": "Connect Notion"}]}))
     page.route(re.compile(r"^https?://[^/]+/api/suggest$"), suggest)
     _fake_chat(page)
     page.evaluate("""() => applyEv({type: "status", i: 0, text: "Undone. Restored 1 file (deck.pptx).",
@@ -284,6 +286,8 @@ def test_undo_shows_the_backup_path_only_in_details_and_puts_back_no_skill_chips
     page.focus("#input")
     page.type("#input", " now")                                      # typed by the person: suggestions as before
     page.wait_for_function("() => !$('#sugg').hidden", timeout=5000)
+    shown = page.inner_text("#sugg")
+    assert "Notion" in shown and "invoice-quote" not in shown, shown     # a chat names no skill: the app picks it itself
     assert page.errors == [], page.errors
 
 

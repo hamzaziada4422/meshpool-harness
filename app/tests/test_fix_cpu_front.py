@@ -247,7 +247,7 @@ def test_open_code_block_is_not_recoloured_every_delta(page):
         const full = 'Here:\\n\\n```python\\n' + code + '\\n```\\n\\nDone.';
         const n = document.createElement('div'); document.body.appendChild(n);
         const t0 = performance.now(); let steps = 0;
-        for (let k = 20; k < full.length; k += 6) { mdRender(n, full.slice(0, k)); steps++; }
+        for (let k = 20; k < full.length; k += 6) { mdRender(n, full.slice(0, k), true); steps++; }
         mdRender(n, full);
         const ms = performance.now() - t0, fresh = document.createElement('div'); mdRender(fresh, full);
         const same = fresh.innerHTML === n.innerHTML, spans = n.querySelectorAll('pre code span').length; n.remove();
