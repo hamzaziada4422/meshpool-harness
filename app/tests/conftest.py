@@ -1,5 +1,6 @@
 """Keep test runs from writing into the package folder (the failure catalog defaults to it)."""
 import contextlib
+import glob
 import os
 import sys
 import threading
@@ -279,3 +280,31 @@ def _offline_gateway(monkeypatch, tmp_path):
 
 from engines.forge import common as _forge_common  # noqa: E402
 _forge_common.CHECKS_RAISE = True                 # a deck check that breaks is skipped in the app, and an error here
+
+
+def _any_installed_chromium():
+    """A browser test whose own Chromium build is not here uses the one that is. It used to skip, so a whole run could
+    pass without opening a page. A test that names its browser (executable_path, channel) is left alone."""
+    try:
+        from playwright.sync_api import BrowserType
+    except ImportError:
+        return
+    own = BrowserType.launch
+
+    def launch(self, **kw):
+        try:
+            return own(self, **kw)
+        except Exception as e:  # noqa: BLE001
+            if "Executable doesn't exist" not in str(e) or kw.get("executable_path") or kw.get("channel") or self.name != "chromium":
+                raise
+            root = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "/opt/pw-browsers"
+            here = [os.environ.get("MH_TEST_CHROMIUM") or "", os.path.join(root, "chromium"),
+                    *sorted(glob.glob(os.path.join(root, "chromium-*", "chrome-linux*", "chrome")), reverse=True)]
+            exe = next((x for x in here if x and os.path.isfile(x)), None)
+            if not exe:
+                raise
+            return own(self, **kw, executable_path=exe)
+    BrowserType.launch = launch
+
+
+_any_installed_chromium()
