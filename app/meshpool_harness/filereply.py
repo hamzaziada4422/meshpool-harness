@@ -125,7 +125,7 @@ def _bare(s: str) -> str:
 
 def _codes(s: str) -> list[str]:
     """The rules of ours a sentence names: a code whose words are the rule's own."""
-    got = re.findall(r"\bmd:(W\d{1,2})\b|\[([WXP]\d{1,2})(?:/[^\]\n]*)?\]|^\W*([WX]\d{1,2})\s*[–—:-]\s", s)
+    got = re.findall(r"\bmd:(W\d{1,2})\b|\[([WXP]\d{1,2})(?:/[^\]\n]*)?\]|^\W*([WX]\d{1,2})\s*[\u2013\u2014:-]\s", s)
     out = []
     for m in got:
         c = next(x for x in m if x)

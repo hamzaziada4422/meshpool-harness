@@ -266,7 +266,7 @@ def test_the_preview_shows_the_words_or_says_what_to_export(proj):
 
 def test_a_negative_number_in_a_previewed_table_keeps_its_sign_in_front_in_arabic():
     css = (Path(P.__file__).parent / "app.css").read_text(encoding="utf-8")
-    rule = re.search(r"\.pv-md td\{([^}]*)\}", css).group(1)
+    rule = re.search(r":is\(\.mdh,\.md\) :is\(th,td\):not\(\[dir\]\)\{([^}]*)\}", css).group(1)      # the pane's words are drawn like a reply
     assert "unicode-bidi:plaintext" in rule                       # without it -0.5 is drawn as 0.5- in a right-to-left page
 
 

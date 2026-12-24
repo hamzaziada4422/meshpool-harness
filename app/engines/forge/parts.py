@@ -3392,7 +3392,14 @@ def _chart_beside(parts) -> tuple | None:
             or str(c.get("kind") or "").lower() not in ("bar", "column", "pie", "doughnut")
             or len(c.get("categories") or []) > 4):
         return None
-    return [chart, text], {"text": call.get("text") or call.get("lead"), "prov": call.get("prov")}
+    return [chart, text], {"text": call.get("text") or call.get("lead"), "lead": _lead_over(call, said), "prov": call.get("prov")}
+
+
+def _lead_over(call, words: str) -> str:
+    """The bold first line of a callout whose words go into one bar across the page, "" when the words are that line:
+    the bar once took the words alone, and the line was gone from the slide."""
+    lead = _txt(call.get("lead") or call.get("title") or "").strip()
+    return "" if lead == words.strip() else lead
 
 
 def a_grid(ctx, s, sl, n):
@@ -3447,12 +3454,13 @@ def a_grid(ctx, s, sl, n):
         rest = [p for p in parts if p is not said]                               # the page blank: it goes under it, across the page
         words = [_txt(b) for b in (said or {}).get("bullets") or []] or [_txt((said or {}).get("text") or (said or {}).get("lead") or "")]
         if said and rest[0].get("type") in ("harvey", "table", "heatmap", "matrix") and len(words) == 1 and words[0].strip() \
+                and not (said.get("text") and said.get("bullets")) \
                 and not any(said.get(k) for k in ("items", "metrics", "value")) and measure(said, R.span24(16, 23)[1], look)[1] < 0.35 * (bottom - R.BODY_Y):
             parts, lay = rest, "full"
-            bar = {"text": words[0], "prov": said.get("prov") or next((b.get("prov") for b in said.get("bullets") or [] if isinstance(b, dict)), None)}
+            bar = {"text": words[0], "lead": _lead_over(said, words[0]), "prov": said.get("prov") or next((b.get("prov") for b in said.get("bullets") or [] if isinstance(b, dict)), None)}
     bar_h = 0.0
     if bar:                                              # one so-what across the page under the exhibits
-        bp = {"type": "callout", "text": bar["text"], **({"prov": bar["prov"]} if bar.get("prov") else {}),
+        bp = {"type": "callout", "text": bar["text"], **({"lead": bar["lead"]} if bar.get("lead") else {}), **({"prov": bar["prov"]} if bar.get("prov") else {}),
               "_bar": True}
         bar_h = measure(bp, R.RIGHT - R.LEFT, look)[1]
         bottom -= bar_h + SP.GAP_BLOCK
@@ -4139,6 +4147,8 @@ def _pillars_page(ctx, s, sl, n) -> bool:
     if take and _txt(take.get("text") or take.get("lead") or ""):
         bar = {"type": "callout", "text": _txt(take.get("text") or take.get("lead")), "_bar": True,
                **({"prov": take["prov"]} if take.get("prov") else {})}
+        over = _lead_over(take, bar["text"])
+        bar = dict(bar, lead=over) if over else bar
         bar_h = measure(bar, R.RIGHT - R.LEFT, DEFAULT_LOOK)[1]
         bottom -= bar_h + SP.GAP_BLOCK
     h = bottom - R.BODY_Y

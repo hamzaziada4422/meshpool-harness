@@ -130,19 +130,39 @@ def test_consulting_summary_is_numbered_cells_with_one_evidence_size(tmp_path):
     assert not [f for f in SP.audit_slide(sl, "executive_summary") if f["code"] == "S5_type"]
 
 
+def _metrics_page(rows, bullets):
+    return {"archetype": "grid", "id": "g", "node": "1", "layout": "main_side", "title": "Two signings are unquantified",
+            "title_prov": ["F1"], "subtitle": "Q3 signings and the metrics behind them", "source": SRC,
+            "parts": [{"type": "table", "heading": "What the quarter shows",
+                       "table": {"columns": ["Metric", "Q3"], "rows": rows, "prov": ["F1"]}},
+                      {"type": "callout", "lead": "Traction is real but unquantified",
+                       "bullets": [{"text": b, "prov": ["F1"]} for b in bullets]}]}
+
+
+METRICS = [["Revenue", "$48m"], ["Gross margin", "61%"], ["Monthly churn", "2.4%"]]
+
+
 def test_a_callout_beside_an_exhibit_keeps_to_the_argument_sizes(tmp_path):
-    s = {"archetype": "grid", "id": "g", "node": "1", "layout": "main_side", "title": "Two signings are unquantified",
-         "title_prov": ["F1"], "subtitle": "Q3 signings and the metrics behind them", "source": SRC,
-         "parts": [{"type": "table", "heading": "What the quarter shows",
-                    "table": {"columns": ["Metric", "Q3"], "rows": [["Revenue", "$48m"], ["Gross margin", "61%"],
-                                                                     ["Monthly churn", "2.4%"]], "prov": ["F1"]}},
-                   {"type": "callout", "lead": "Traction is real but unquantified",
-                    "bullets": [{"text": "No contract value, ARR or TCV is given", "prov": ["F1"]}]}]}
-    prs, _ = _render(tmp_path, [s])
-    co = _shape(prs.slides[0], "Callout")
-    assert co
+    """Truly beside it: a table of ten rows. Under a short table the takeaway runs across the page (the next test)."""
+    more = [["Customers", "212"], ["New customers", "18"], ["Net retention", "109%"], ["Staff", "140"], ["Cash", "$31m"],
+            ["Burn a month", "$1.2m"], ["Runway", "26 months"]]
+    prs, _ = _render(tmp_path, [_metrics_page(METRICS + more, ["No contract value, ARR or TCV is given", "Neither signing has a start date"])])
+    sl = prs.slides[0]
+    co = _shape(sl, "Callout") + _shape(sl, "ov_Tint")
+    table = next(sh for sh in sl.shapes if sh.has_table)
+    assert co and co[0].left >= table.left + table.width - 1
     top = max(r.font.size.pt for c in co for p in c.text_frame.paragraphs for r in p.runs if r.font.size)
     assert top <= R.bump(13) + 1                               # 16-17 pt beside a 12 pt table before
+
+
+def test_a_takeaway_of_one_point_under_a_short_table_keeps_its_first_line(tmp_path):
+    """The bar across the page took the point alone: "Traction is real but unquantified" was gone from the slide."""
+    prs, _ = _render(tmp_path, [_metrics_page(METRICS, ["No contract value, ARR or TCV is given"])])
+    sl = prs.slides[0]
+    (co,), table = _shape(sl, "Callout"), next(sh for sh in sl.shapes if sh.has_table)
+    assert co.text_frame.text.split("\n") == ["Traction is real but unquantified", "No contract value, ARR or TCV is given"]
+    assert co.top > table.top + sum(r.height for r in table.table.rows)
+    assert max(r.font.size.pt for p in co.text_frame.paragraphs for r in p.runs) <= 16
 
 
 def _deck(boxes_per_slide, title_tops):

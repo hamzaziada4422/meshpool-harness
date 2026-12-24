@@ -50,7 +50,7 @@ def test_a_round_that_is_held_back_is_not_announced():
     assert inspect.signature(look._gate).parameters["announce_round"].default is True
     src = inspect.getsource(core)
     at = src.index("_LOOK.gate(self, g, final, turn=turn, announce_round=False)")
-    held = src.index('self._held_back(g, "presentation", n0)', at)
+    held = src.index('self._held_back(g, _LOOK.stage(g), n0)', at)
     said = src.index('self.emit({"type": "review_round", "round": g["look"]["rounds"]})', at)
     assert at < held < said
 

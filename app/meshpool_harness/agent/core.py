@@ -5519,7 +5519,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self.office_revisions = wants_revisions(asked)   # for this message only
                 if self.office_revisions:
                     self.office_on = True
-        TS.start(self, asked)                                # this message's tools: fixed for the turn, they only grow
+        TS.start(self, asked, deck)                          # this message's tools: fixed for the turn, they only grow
         if self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171":
             want = self.office_c171_for(asked)
             self.office_c171 = want                      # another tool list, the same instructions

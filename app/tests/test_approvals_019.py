@@ -129,7 +129,8 @@ def test_1_other_office_tools_say_what_they_make_without_the_brief(proj, tool, a
 
 def test_1_the_web_card_folds_the_exact_call_under_details():
     js = (UI / "app.js").read_text(encoding="utf-8")
-    assert 'split("\\n\\nDetails:\\n")' in js and "<summary>Details</summary>" in js
+    assert 'split("\\n\\nDetails:\\n")' in js and '<summary>${T("chat.details")}</summary>' in js
+    assert json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))["chat.details"] == "Details"
     assert core.DETAILS_MARK == "\n\nDetails:\n"
 
 

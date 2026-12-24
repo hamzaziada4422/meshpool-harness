@@ -749,14 +749,16 @@ def leave_title(script: str, root=None) -> str:
     x = leaving(script, root)
     if not x:
         return ""
-    copied, what, place = x
+    copied, what, place, dest = x
+    if copied and place == "a temporary folder" and len(re.findall(rf"(?<![\w./-]){re.escape(dest)}(?![\w.-])", str(script))) > 1:
+        return ""                                            # a scratch copy, made to be read by the next step: "Read a.xlsx"
     if copied:
         return f"Save a copy of {what} outside this folder" + (f", {'on' if place == 'your Desktop' else 'in'} {place}" if place else "")
     return f"Move {what} out of this folder" + (f", to {place}" if place and place != "a temporary folder" else "")
 
 
 def leaving(script: str, root=None) -> tuple | None:
-    """(copied?, the files, the place) for a command that leave_title words."""
+    """(copied?, the files, the place, where to as written) for a command that leave_title words."""
     from meshpool_harness.core import tools as T
     base_dir = os.path.realpath(str(root)) if root else "/\0folder/\0here"
     cwd, said = base_dir, None
@@ -805,7 +807,7 @@ def leaving(script: str, root=None) -> tuple | None:
         names = [base(a) for a in pos[:-1] if not re.search(r"[*?\[{]", a) and base(a) not in (".", "")]
         what = listed(_uniq(names)) if len(names) == len(pos) - 1 else (listed(_uniq(names), 3) + " and more" if names else "files")
         folder = pos[-1].endswith("/") or os.path.isdir(dest) or len(pos) > 2 or not re.search(r"\.\w{1,6}$", base(dest))
-        said = (prog != "mv", what, _place(dest if folder else os.path.dirname(dest), root))
+        said = (prog != "mv", what, _place(dest if folder else os.path.dirname(dest), root), pos[-1])
     return said
 
 
