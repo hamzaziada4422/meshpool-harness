@@ -247,6 +247,13 @@ def test_reviewers_that_cannot_run_are_reported_not_scored(live, tmp_path):
     assert "could not run (the model gateway refused the key)" in s and "no review score" in s
 
 
+def test_a_review_nobody_planned_is_not_said_to_have_failed():
+    """24 Dec 2026: rules.yaml plans no deck review, and the answer to every deck said its reviewers did not answer."""
+    from engines.forge.engine import panel_sentence
+    rep = B.panel_report({"rounds": [], "why_no_research": "no network"}, [], None, [], True, False)
+    assert rep["status"] == "off" and panel_sentence(rep) == ""
+
+
 def test_the_slide_count_holds_when_a_replan_adds_slides():
     slides = [{"archetype": "cover", "title": "c"}, {"archetype": "grid", "title": "a"},
               {"archetype": "agenda", "title": "Agenda"}, {"archetype": "closing", "title": "z"}]

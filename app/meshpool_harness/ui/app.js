@@ -242,7 +242,7 @@ function splitErrText(t) {
 function errHtml(e, detail) {
   const msg = typeof e === "string" ? e : (e && e.message) || "";
   const more = detail !== undefined ? detail : (e && e.detail) || "";
-  return esc(msg) + (more ? ` <details class="notedet"><summary>Details</summary><div>${esc(more).replace(/\n/g, "<br>")}</div></details>` : "");
+  return esc(msg) + (more ? ` <details class="notedet"><summary>${T("chat.details")}</summary><div>${esc(more).replace(/\n/g, "<br>")}</div></details>` : "");
 }
 // "1 skill could not be read: name", with why under Details. Skills, and the Plugins page's skills tab (B2).
 // N8: a skill that is used although its front matter is not valid YAML (read line by line) is named too.
@@ -2797,7 +2797,7 @@ function applyEvRaw(ev) {
         const rl = cur.retryEl && inCol(cur.retryEl) ? cur.retryEl : null;
         if (rl) { retryLine(rl, plainStatus(ev.text), ev); colEl().appendChild(rl); markStopped(cur); break; }
       }
-      { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
+      { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>${T("chat.details")}</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
         if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retried = true; cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
       if (cur.gateEl && !inCol(cur.gateEl)) { cur.gateEl.remove(); cur.gateEl = null; }

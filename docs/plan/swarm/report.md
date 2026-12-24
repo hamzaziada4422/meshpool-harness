@@ -33,7 +33,7 @@ This was planned as twelve hours with a large team of agents. On the morning of 
 | D6 the checker fails the engine's own layouts | open | `swarm/D6D7`, unfinished |
 | D7 a check that did not run reported as failed | open | same branch |
 | T1 two failing browser tests | fixed | `test_browser_bundled_chromium` |
-| T2 rules that refuse good commands | partly | "Not run" refusals went from 52 to 50, settings from 552 to 549; the rest is on `swarm/T2A` |
+| T2 rules that refuse good commands | partly | "Not run" refusals went from 52 to 50, settings from 552 to 546; the rest is on `swarm/T2A` |
 | T3 zip and rename ask every time without a sandbox | open in Ask mode | `swarm/T3`; it does not arise in Skip permissions |
 
 ## Tests
@@ -74,7 +74,10 @@ Nobody saw a permission question, a message in their own name, or overlapping te
 | | An Arabic deck | 2/10 | 12 min |
 | Fifth | Switching the app to Arabic | 5/10 | |
 | | An Arabic deck | 1/10 | 12 min |
-@@SIXTH@@
+| Sixth | Switching the app to Arabic | 7/10 | |
+| | An Arabic deck | 2/10 | 10 min |
+
+A last check followed on the joined code, done by the leading session itself and not by a new person, so it has no mark. A one-page memo took 35 seconds and half a cent; every fact was right and the reply named its two assumptions. The same Arabic deck took 7 minutes: three slides, every figure true, nothing overlapping. It still had two faults: the comparison chart its brief asked for was not there, because the brief named the slides in one sentence and not in a list, and the sites stood on the slides by their codes without their names. Both are repaired, the first with tests; neither repair was tried with a real model, because the money for live calls was used up. The check also showed that every deck's record said its reviewers did not answer, when that review has been off on purpose since 0.0.33; it no longer says so.
 
 The times are longer than a user would see: all requests went through one guarded door that lets one model call through at a time, and the computer was running tests beside some of them. What each round met, and what was done about it, is in the tests named `test_third_users_0053` and `test_arabic_deck_users_0053`.
 
@@ -84,7 +87,8 @@ The brief asked for before and after pictures of twelve slides with judges' scor
 
 ## What is still worse than Claude or ChatGPT
 
-- Speed and cost of files. With the default model a memo took 18 calls, a letter 12, a workbook 26 and a report 45, measured before these changes and not since.
+- Speed and cost of files. With the default model a memo took 18 calls, a letter 12, a workbook 26 and a report 45 before these changes. With the scripted model a memo and a letter now take 3 calls each, a workbook 7 and a deck 28. With the real model only the memo was tried again: 35 seconds.
+- Decks. No deck in the live rounds got more than 3 out of 10 from a test user. The last one was better, but nobody new marked it, and a client should read a deck before sending it.
 - Weak models. In 69 hard cases with a badly behaving model, 30 ended right or honest; the work that brings this to 65 is not in this version.
 - A reply is not yet checked against the figures in the file.
 - Letters and contracts were checked in LibreOffice only, not in Word.
@@ -104,7 +108,7 @@ The brief asked for before and after pictures of twelve slides with judges' scor
 
 ## What it used
 
-- Live model calls: @@SPEND@@ counted at the high end, with a limit of 10 USD and then 5 more. By the prices the app uses the true amount is about 40% of that; the gateway bill has the exact figure. The record of every call is `docs/plan/look/live_calls.jsonl`.
+- Live model calls: 14.45 USD counted at the high end, with a limit of 10 USD and then 5 more, of which the guard allowed 14.47. By the prices the app uses the true amount is about 40% of that; the gateway bill has the exact figure. The record of every call is `docs/plan/look/live_calls.jsonl`.
 - In the leading session: 281 agents and 12.5 million tokens written (1.9 billion read again from the cache). The four other sessions are not in this count.
 - No GitHub Actions run was started from the branches of this work before the pull request into `main`. The run on `main` for 0.0.52 failed on one test that counted another test's sleep; that test is repaired here.
 

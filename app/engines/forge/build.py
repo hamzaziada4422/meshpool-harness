@@ -271,6 +271,7 @@ CONSULTING = """House style (always, whatever the brief says about look):
   on the page, never asserted. One recommendation, the same amount on every slide.
 - An action the user did not ask for is a recommendation with its reason ("We recommend reopening the rent on ..."), never a
   decision already taken; and it carries no limit, target, price or date that nobody gave.
+- What the source gives a code and a name (NR-01, Al Narjis) goes by its name, in titles too; the code may follow in brackets.
 - Fact, calc and option ids (F7, S2O1) go in prov only, never in the words the reader sees.
 - Never invent a number. Missing evidence is marked [GAP: what] for the checks and is not worded as N/A on the slide.
 - Write no caveats about anything the request did not ask about (how many plants a board member oversees, what the
@@ -3508,7 +3509,9 @@ def panel_report(sb: dict, deck_hist: list, final: dict | None, research_log: li
         return d
     sbr = sb.get("rounds") or []
     sb_last = sbr[-1]["panel"] if sbr else None
-    if final is None or not any(r.get("status") == "ok" for r in final.get("reviews") or []):
+    if final is None and not deck_hist and not sbr:
+        status = "off"                            # no round was planned (rules.yaml: max_review_rounds 0): nobody failed to answer
+    elif final is None or not any(r.get("status") == "ok" for r in final.get("reviews") or []):
         status = "not_run"
     elif final.get("signed_off"):
         status = "signed_off" if not final.get("not_run") else "partial"

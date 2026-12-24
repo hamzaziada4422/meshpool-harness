@@ -189,7 +189,7 @@
 .sel em{font-style:normal;color:var(--ink-3)}
 .sel.hot{color:var(--warn)}
 .sel .lbl{overflow:hidden;text-overflow:ellipsis;max-width:320px}
-.disc{padding:0 12px;color:var(--ink-3);font-size:var(--fs-s);height:20px;line-height:20px;overflow:hidden}.disc span{display:inline-block;white-space:nowrap}.disc span+span{margin-inline-start:.3em}      /* with no room for both sentences the first one stays, whole */
+.selrow .disc{unicode-bidi:isolate}.disc{padding:0 12px;color:var(--ink-3);font-size:var(--fs-s);height:20px;line-height:20px;overflow:hidden}.disc span{display:inline-block;white-space:nowrap}.disc span+span{margin-inline-start:.3em}      /* with no room for both sentences the first one stays, whole */
 .hintline{max-width:var(--colw,656px);margin:2px auto 0;height:20px}
 .app.pageview .composer-wrap{display:none}
 .app.pageview .jumpdown{display:none}

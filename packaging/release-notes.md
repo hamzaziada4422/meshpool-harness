@@ -21,7 +21,8 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Text no longer runs into other text or breaks inside a word.** This covers drawn shapes, tables, Venn slides and Arabic slides, whose margins, table columns and bar charts now follow the right-to-left page.
 - **Workbooks open tidy.** Charts no longer cover figures or notes, a wide sheet prints on one page, and the preview shows the charts and says when there are more columns.
 - **A misspelled formula is caught.** A workbook with a function Excel does not have goes back for repair before you get it.
-- **Letters and memos read as asked.** One page means one page. What only you can fill in is left as a clear blank.
+- **Letters and memos read as asked, and come faster.** One page means one page. What only you can fill in is left as a clear blank. A second reader looks at each new letter, memo or document once, and there is one repair, not a chain of them.
+- **Plain replies.** A reply says what you got and what was assumed, not how the app checked it.
 - **Download what a reply made as one zip.** It holds the files the chat made. A file of yours that it only read is left out and named.
 - **Files you attach stay on the message**, and are sent again when you change it.
 - **Copy a reply into Word, Outlook or Google Docs with its formatting.** Lists, tables, footnotes and formulas in a reply are drawn properly.

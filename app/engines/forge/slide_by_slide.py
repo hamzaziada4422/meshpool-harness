@@ -18,12 +18,18 @@ _QUOTED = re.compile(r"^[\"“«]([^\"”»\n]{6,220})[\"”»]")
 _NOT = r"(?i)(?:\bno|\bnot|\bwithout|\binstead of|\bnever|\bdon't|بدون|بلا|دون|لا|بدل)\W+(?:\w+\W+){0,2}$"
 _TABLE = re.compile(r"(?i)\btables?\b|\btableau\b|\btabla\b|\btabelle\b|جدول")
 _CHART = re.compile(r"(?i)\b(?:bar|column|line|pie|scatter|waterfall|stacked)?[ -]?(?:charts?|graphs?)\b|\b(?:bars|columns) (?:comparing|showing|by|of|for)\b|"
-                    r"\bgraphique\b|\bgr[aá]fico\b|\bdiagramm\b|رسم(?! الخرائط)|مخطط|أعمدة")
+                    r"\bgraphique\b|\bgr[aá]fico\b|\bdiagramm\b|رسم(?! الخرائط)|مخطط|أعمدة|\bvisual(?:ly)? compar\w+|مقارنة مرئية|مقارنة بصرية")
 _COVER = re.compile(r"(?i)^\W*(?:the )?(?:title|cover|الغلاف|غلاف|شريحة العنوان|صفحة العنوان|couverture|portada|titelfolie)(?:\s+(?:slide|page))?\W*(?:$|:)")
-_SUMMARY = re.compile(r"(?i)\bsummary\b|\bat a glance\b|خلاصة|ملخص|\bsynth[eè]se\b|\bresumen\b|\bzusammenfassung\b")
+_SUMMARY = re.compile(r"(?i)\bsummary\b|\bsummari[sz](?:es|ing)\b|تلخص|تلخيص|\bat a glance\b|خلاصة|ملخص|\bsynth[eè]se\b|\bresumen\b|\bzusammenfassung\b")
 _CLOSING = re.compile(r"(?i)\bnext steps?\b|\bclosing\b|\bconclusion\b|\bcall to action\b|الخطوات التالية|الخاتمة")
 _DRAWN = {"bar_takeaway", "column_trend", "line_trend", "stacked_composition", "waterfall_bridge", "exhibit_argument", "benchmark",
           "football_field"}
+# "3 slides: an opening slide that sums up ..., a slide with a chart of ... and a slide with the decision", all in one sentence
+_COUNTS = {w: n for n, ws in enumerate(("two", "three|ثلاث", "four|أربع|اربع", "five|خمس", "six|ست", "seven|سبع", "eight|ثماني"), 2)
+           for w in ws.split("|")}
+_SAID = re.compile(r"(?i)(?<!\w)(\d{1,2}|" + "|".join(_COUNTS) + r")[ -]+(?:[a-z]+[ -]+)?(?:slides?|شرائح|سلايدات|صفحات)(?!\w)[^:\n]{0,160}:[ \t]*")
+_ONE = re.compile(r"(?i)(?:^|[,،;؛.][ \t]*|[ \t]+(?=and |then |و(?:شريحة|سلايد)|ثم ))(?:(?:and|then)[ \t]+)*(?:ثم[ \t]+)?(?:"
+                  r"(?:a|an|one|the)[ \t]+(?:[a-z-]+[ \t]+){0,3}?slide\b|و?(?:شريحة|سلايد)(?![ \t]*\d)(?=[ \t]))[ \t]*")
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
 
@@ -41,12 +47,29 @@ def read(brief: str) -> list[dict]:
             continue
         t = _TITLE.search(text) or _QUOTED.search(text)
         got[k] = {"label": (m.group(2) or "").strip(), "title": " ".join(t.group(1).split()) if t else "", "text": text}
+    if not heads:
+        return _one_sentence(req)
     if len(got) < 2 or sorted(got) != list(range(1, len(got) + 1)):
         return []
     out = [got[k] for k in sorted(got)]
     if not any(re.search(r"\n[ \t]*\n", x["text"]) for x in out[:-1]):   # the paragraph after the last slide is about the whole deck
         out[-1]["text"] = re.split(r"\n[ \t]*\n", out[-1]["text"], maxsplit=1)[0].strip()
     return out
+
+
+def _one_sentence(req: str) -> list[dict]:
+    """The slides of "3 slides: an opening slide ..., a slide with ... and a slide with ...". Only when as many are named as are asked for."""
+    for m in _SAID.finditer(req.translate(_DIGITS)):
+        n = int(m.group(1)) if m.group(1).isdigit() else _COUNTS[m.group(1).lower()]
+        line = req[m.end():].split("\n", 1)[0]
+        ones = list(_ONE.finditer(line))
+        if n < 2 or len(ones) != n or ones[0].start():
+            continue
+        ends = [o.start() for o in ones[1:]] + [len(line)]
+        out = [{"label": "", "title": "", "text": line[o.start():e].strip(" ,،;؛.\t")} for o, e in zip(ones, ends)]
+        out[-1]["text"] = re.split(r"(?<=[^\W\d_])\.[ \t]", out[-1]["text"], maxsplit=1)[0]      # the next sentence is about the whole deck
+        return out
+    return []
 
 
 def topic(x: dict) -> str:

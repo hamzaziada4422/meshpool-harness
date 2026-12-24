@@ -83,7 +83,9 @@ The run was cut short on 24 December (owner: less token use, launch once ready).
 | UXREPLY, D2 | 8edd0b946 |
 | B7, UXSTEPS (repeated "Thinking") | cd48980a9 |
 | UXPREVIEW | f28e4987b |
-| TRAIN12: the new look, fewer refusals, Skip permissions at the start, questions go to the person, D1 and part of D3, main joined | @@TRAIN@@ |
-| D4, the report | after TRAIN12 |
+| TRAIN12: the new look, fewer refusals, Skip permissions at the start, questions go to the person, D1 and part of D3, main joined | c2b352230 |
+| D4, B1, B2, B5, B8, D5 and the repairs from six live rounds | after TRAIN12 |
+| LIBRARY (SWOT, two-by-two, long processes) | after TRAIN12 |
+| F2 repaired (one zip of a reply's files), the platform branch (misspelled formulas), the quality branches (one reader, one repair, plain replies) | dfec70d02 and c8b573dea, joined on `swarm/UNITS` |
 
 The run ended here. What is left is in `report.md` under "Next release".

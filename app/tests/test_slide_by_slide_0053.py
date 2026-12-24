@@ -58,6 +58,25 @@ def test_the_ways_people_write_it(brief):
     assert "Navy" not in got[2]["text"]
 
 
+IN_ONE_LINE = ("اعرض للإدارة أفضل المواقع في الملف. الترتيب حسب عمود Score (من 88 إلى 61). اجعلها 3 شرائح فقط: شريحة افتتاحية تلخص المرشحين الأعلى "
+               "(NR-01 Al Narjis بدرجة 88 و NR-02 Al Arid 84، وجميعها تفتح في 2027)، وشريحة بمقارنة مرئية بين أفضل 6 مواقع (Score مقابل الإيجار)، وشريحة "
+               "توصية بما يجب على الإدارة أن تقرره: المواقع الثلاثة الأولى جاهزة. استخدم الأرقام الفعلية فقط. لكل شريحة عنوان يذكر الخلاصة.\n\nBrief: navy.")
+
+
+@pytest.mark.parametrize("brief", [
+    IN_ONE_LINE,
+    "Make 3 slides for the board: an opening slide that summarises the best sites, a slide with a bar chart of rent, homes and score, and a "
+    "slide with the decision. Use only the file.",
+    "A three-slide deck: one slide summarizing the sites; a slide that visually compares the top six and a closing slide with the decision"])
+def test_the_slides_named_in_one_sentence_are_the_slides(brief):
+    """The last live deck of 24 Dec: the comparison chart its brief asked for on slide 2 was not in the deck."""
+    got = SBS.read(brief)
+    assert len(got) == 3 and [SBS.exhibit(x) for x in got] == ["", "chart", ""]
+    assert "Use only" not in got[2]["text"] and "استخدم" not in got[2]["text"]
+    assert [x["archetype"] for x in SBS.settle(STORY, got)] == ["executive_summary", "exhibit_argument", "closing"]
+    assert B.asked_outline(brief, 3) and not B.asked_outline(brief, 5)
+
+
 def test_arabic_digits_and_a_cover_that_was_asked_for():
     got = SBS.read("الشريحة ١: الغلاف\nالشريحة ٢: جدول المواقع\nالشريحة ٣: الخطوات التالية")
     assert len(got) == 3 and SBS.is_cover(got[0]) and SBS.is_closing(got[2]) and not SBS.is_cover(got[1])
@@ -65,7 +84,9 @@ def test_arabic_digits_and_a_cover_that_was_asked_for():
     assert [x["archetype"] for x in plan] == ["cover", "table_focus", "closing"]
 
 
-@pytest.mark.parametrize("brief", ["Make a 5-slide deck on pricing", "On slide 3 the chart is wrong. Slide 3: use columns.", "Slide 2: x\nSlide 3: y", ""])
+@pytest.mark.parametrize("brief", ["Make a 5-slide deck on pricing", "On slide 3 the chart is wrong. Slide 3: use columns.", "Slide 2: x\nSlide 3: y", "",
+                                   "Make 5 slides: a title slide in navy, a slide on price", "3 slides on pricing: market size, competitors, and a rollout",
+                                   "A 4 slide deck. The first slide: big numbers, a slide with a map"])
 def test_other_requests_are_left_alone(brief):
     assert SBS.read(brief) == []
 
