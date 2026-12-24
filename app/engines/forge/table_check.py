@@ -9,7 +9,7 @@ P38 a total adds up: a row labelled Total, Subtotal or Grand total (a qualifier 
     the rows after the last of them. Averages, medians and italic benchmark rows are not added in; a "Less:" row
     with a positive figure is taken away. A column is checked only when the total and every row it totals hold a
     number in one unit: a share column only when its total is 100%, and never a rate, margin, growth, multiple or
-    price column (those do not add). A table continued from the slide before carries that slide's rows into its sum.
+    price column (those do not add); a total of layers, levels or span may be the whole's own figure (7, not 26). A table continued from the slide before carries that slide's rows into its sum.
 P39 one unit and one number format per line of figures: the figures of one column (or one row, in a table whose
     columns are periods or whose rows are measures) share one currency, scale and unit ($m beside $bn, or % beside
     x, fails), one number of decimals per unit (12% beside 8.5% fails: write 12.0%), and a table writes negatives one
@@ -58,6 +58,15 @@ _LESS = re.compile(r"(?i)^\s*(?:less\b|minus\b|deduct\b|−|-\s)")
 _NOT_SUMMED_HEAD = re.compile(r"(?i)margin|growth|cagr|\brate\b|yield|ratio|multiple|\bprice\b|per share|per unit|"
                               r"average|\bavg\b|\bmean\b|median|\bx\)|\(x\)|\bindex\b|score|rank|\bdays\b|"
                               r"\byear\b|\bdate\b|\bage\b")
+# a figure the whole has of its own, which is no sum of its parts (a company of three units with 7 layers each has 7, or
+# 8 with the top one): anything from the smallest part up to the sum is accepted. Money always adds.
+# "Level 1" and "Staff at all levels" are counts and add.
+_WHOLE_HEAD = re.compile(r"(?i)^(?:(?:number|no\.?) of |management |reporting |organi[sz]ation(?:al)? |hierarchy |approval )*"
+                         r"(?:layers|levels|tiers)\b(?!\s*\d)|^spans?(?: of control)?$|\btenure\b|"
+                         r"\bper (?:manager|supervisor|lead|head|person|employee|fte)\b|"
+                         r"^(?:عدد )?(?:ال)?(?:طبقات|مستويات)(?:\s+(?:ال)?(?:إدارية|ادارية))?$|نطاق (?:ال)?(?:إشراف|اشراف)|"
+                         r"لكل (?:مدير|موظف)")
+_MONEY_HEAD = re.compile(r"(?i)[$€£]|\b(?:" + _CODES + r")\b|variance|difference|\bbudget|\bcosts?\b|\brevenue\b|\bsales\b")
 # periods as column headings (2024, 2025E, FY24, Q1 25, H1 2025, LTM): each row is then one measure over time
 _PERIOD = re.compile(r"(?i)^\s*(?:(?:FY|CY)\s?'?\d{2}(?:\d{2})?(?:/\d{2})?|'?(?:19|20)\d{2}(?:/\d{2})?|"
                      r"(?:Q[1-4]|H[12]|[1-4]Q|9M|6M)\s?(?:FY|CY)?\s?'?(?:(?:19|20)\d{2}|\d{2})|LTM|NTM|TTM|YTD)"
@@ -65,7 +74,21 @@ _PERIOD = re.compile(r"(?i)^\s*(?:(?:FY|CY)\s?'?\d{2}(?:\d{2})?(?:/\d{2})?|'?(?:
 # a table whose rows are measures, one value column (deal terms, a key-figures table): each row has its own unit
 _MEASURE_HEAD = re.compile(r"(?i)^\s*(?:metric|measure|kpi|indicator|item|line item|term|terms|parameter|assumption|"
                            r"key figures?|figure|)\s*$")
+# the same said in another form: one of these nouns anywhere in a short heading ("Key metrics", "KPIs (2025)", "Headline
+# figures", "مؤشر الأداء"). "Item" and "term" count only alone or beside "line", "key", "deal": menu items are one kind.
+_MEASURE_NOUN = re.compile(
+    r"(?i)\b(?:metrics?|measures?|kpis?|indicators?|statistics?|stats?|parameters?|assumptions?|figures|numbers|facts?)\b|"
+    r"\bat a glance\b|^(?:(?:key|main|line|headline|other|p&l|balance sheet|income statement|deal|financial)\s+)*(?:items|terms|item)$|"
+    r"(?<!\w)(?:ال)?(?:مؤشر|مؤشرات|مقياس|مقاييس|إحصائيات|احصائيات|إحصاءات|احصاءات|إحصائية|احصائية|أرقام|ارقام|حقائق|"
+    r"افتراض|افتراضات)(?!\w)|"
+    r"^(?:ال)?(?:بيان|بند|بنود)(?:\s+(?:ال)?(?:رئيسي|رئيسية|مالي|مالية))?$")
 _VALUE_HEAD = re.compile(r"(?i)^\s*(?:value|amount|figure|terms?|number|result|detail|details|)\s*$")
+
+
+def rows_are_measures(head: str) -> bool:
+    """The first heading of a table says that every row is a measure of its own (an empty one says it too)."""
+    short = re.sub(r"\s*[(\[][^()\[\]]*[)\]]\s*$|[:\s]+$", "", head)
+    return bool(_MEASURE_HEAD.match(short) or (len(short.split()) <= 5 and _MEASURE_NOUN.search(short.strip())))
 
 
 @lru_cache(maxsize=1)
@@ -235,6 +258,9 @@ def totals(g: Grid) -> list[tuple[str, str]]:
             tol = 0.5 * 10 ** -dec * (len(vals) + 1) + 1e-9
             if abs(s - tot["v"]) <= tol:
                 continue
+            if _WHOLE_HEAD.search(head) and not tot["key"][0] and not _MONEY_HEAD.search(head) \
+                    and min(p["v"] for _, p, _ in vals) <= tot["v"] <= s:
+                continue                                   # the whole's own figure: 7 layers, not 26
             what = "subtotal" if kind == "subtotal" else "total"
             carried = (f" (with {len(g.carried)} rows carried from slide {g.carried_from})"
                        if g.carried and g.carried_from else "")
@@ -257,9 +283,9 @@ def _lines(g: Grid):
     cols = [j for j in vals if j not in periods] if len(periods) >= 2 else vals
     by_row = periods if len(periods) >= 2 else []
     figs = [j for j in vals if any(parse(r[j]) for r in g.rows if j < len(r))]   # a "Source" column holds no figure
-    if len(figs) == 1 and (_VALUE_HEAD.match(g.header[figs[0]]) or _MEASURE_HEAD.match(g.header[0])):
+    if len(figs) == 1 and (_VALUE_HEAD.match(g.header[figs[0]]) or rows_are_measures(g.header[0])):
         cols = []                                          # deal terms, key figures: one measure per row
-    elif not by_row and _MEASURE_HEAD.match(g.header[0]) and len(vals) >= 2 and g.header[0] != "":
+    elif not by_row and rows_are_measures(g.header[0]) and len(vals) >= 2 and g.header[0] != "":
         by_row, cols = vals, []                            # "Metric | Gordon growth | Exit multiple"
     elif not by_row and g.header[0] == "" and len(vals) >= 2:
         # an unlabelled first column: the rows are measures when the columns disagree more often than the rows

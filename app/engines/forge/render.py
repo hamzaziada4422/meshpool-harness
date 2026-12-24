@@ -1526,6 +1526,23 @@ def CH_logo_reserve() -> float:
     return logo_reserve()
 
 
+SUB_SIZES = (16, 15, 14)      # the one-line subtitle steps down through these from T["sub"]
+
+
+def _sub_fits(text: str, size: float, w: float) -> bool:
+    """The subtitle on one line of a title `w` wide, with a margin: the renderer's face can set wider than measured."""
+    return _need([{"text": text, "size": size}], w * 0.86) <= size * 1.2 / 72 + 0.1
+
+
+def _subtitle_whole(text: str) -> bool:
+    """The subtitle is shown whole on a page with a section number (the narrowest title), so the answer is the same
+    while the deck is planned, before the sections are numbered, and when the slide is drawn."""
+    if CLF.frame():
+        return _need([{"text": text, "size": 12}], (RIGHT - LEFT) * 0.95) <= 12 * 1.2 / 72 + 0.1
+    w = min(span24(0, 21)[1], RIGHT - LEFT - max(CH_logo_reserve(), float(BRAND.get("head_reserve") or 0)))
+    return _sub_fits(text, SUB_SIZES[-1], w)
+
+
 def _header(ctx, s, sl, n, title_w=None):
     if CLF.frame():                                     # a client's template: its own title placeholder, type and place
         return CLF.header(ctx, s, sl, n, title_w)
@@ -1609,9 +1626,8 @@ def _header(ctx, s, sl, n, title_w=None):
     w = title_w or (RIGHT - LEFT)
     if s.get("subtitle"):                             # one line: 18 pt, stepping down to 14 pt
         sub_t = s["subtitle"]
-        one = lambda t, z: _need([{"text": t, "size": z}], w * 0.86) <= z * 1.2 / 72 + 0.1  # noqa: E731  margin:
-                                                       # the renderer's face can set a little wider than measured
-        ssz = next((z for z in (T["sub"], 16, 15, 14) if one(sub_t, z)), 14)
+        one = lambda t, z: _sub_fits(t, z, w)          # noqa: E731
+        ssz = next((z for z in (T["sub"], *SUB_SIZES) if one(sub_t, z)), 14)
         if not one(sub_t, ssz):                       # two lines would run up into the title: keep the head of the
             head = None                               # label (the unit): at a colon or dash first, then a comma
             for pat in (r"\.\s", r"\s*(?::|;|\s[–—-]\s)", r"\s*(?:(?<!\d),|,(?!\d)|\s\()"):   # sentence first;
@@ -1626,7 +1642,7 @@ def _header(ctx, s, sl, n, title_w=None):
             if head and len(head.split()) >= 2:
                 NT.qa(s, "subtitle shortened to one line; in full: " + sub_t)
                 sub_t = head
-                ssz = next((z for z in (T["sub"], 16, 15, 14) if one(sub_t, z)), 14)
+                ssz = next((z for z in (T["sub"], *SUB_SIZES) if one(sub_t, z)), 14)
         shown = sub_t
         if not band and "**" not in sub_t:          # the unit line names its measure in bold: "**Revenue**, EGP
             shown = re.sub(r"^([A-Za-z][^,(:*\d]{2,40}?)(,\s)", r"**\1**\2", sub_t, count=1)
@@ -5890,16 +5906,17 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
 POINT_LIFT_MIN = 1.2     # inches left under a point stack beyond which it is centred in its column
 
 
+from .table_measure import chart_subtitle, label_unit, one_measure  # noqa: E402
+
 _NUMCELL = re.compile(r"^\s*([+\-−]?)\s*([$€£]?)\s*(\d[\d,]*(?:\.\d+)?)\s*(%|pp|x|[KMBT]|bn|m)?\s*$", re.I)
 
 
 def _table_as_chart(t: dict):
-    """A small table whose value columns are numbers in one unit -> clustered bar/column chart data (or None)."""
+    """A small table of one measure (a ranking, two years, plan and actual) -> clustered bar/column chart data, or None:
+    several measures, a total or an average row are read in the table (table_measure)."""
     rows = t.get("rows") or []
     if t.get("heat_grid") or t.get("heat"):            # a sensitivity grid is read cell by cell: it stays a table
         return None
-    if t.get("total_row") and rows:                    # a total is not a category: it would dwarf the bars
-        rows = rows[:-1]
     cols = t.get("columns") or []
     if not 2 <= len(rows) <= 6 or not 2 <= len(cols) <= 4:    # at most 3 value columns: nothing is left out
         return None
@@ -5914,15 +5931,28 @@ def _table_as_chart(t: dict):
             parsed.append((-1 if sign in ("-", "−") else 1) * float(num.replace(",", "")))
             units.add((cur or "") + (unit or "").lower())
         series.append({"name": _plain(cols[ci]), "values": parsed})
-    if len(units) != 1:                                # one chart, one unit; otherwise keep the table
+    if len(units) != 1 or not one_measure(t, [se["values"] for se in series]):   # one chart, one unit, one measure
         return None
-    units = units.pop()
+    units = units.pop() or label_unit(cols[1:])
     cats = [_plain(r[0]) for r in rows]
     kind = "bar" if max(len(c) for c in cats) > 14 else "column"
     decimals = _decimals([v for se in series for v in se["values"]])
     hl = [cats[i] for i in t.get("highlight_rows") or [] if i < len(cats)] if len(series) == 1 else []
     return {"kind": kind, "categories": cats, "series": series, "unit": units, "decimals": decimals,
             "highlight_categories": hl, "alt": f"{kind} chart: " + "; ".join(se["name"] for se in series)}
+
+
+def _table_chart(s: dict):
+    """The chart a table slide is drawn as, or None when its table is drawn. The plan and the drawing both ask here."""
+    t = s.get("table") or {}
+    if not s.get("bullets") or t.get("keep_table"):
+        return None
+    c = _table_as_chart(t)
+    if c and DENSITY["mode"] == "present" and len(c["series"]) > 1:
+        return None                                        # presenting: one series per chart, else the table
+    if c and (line := chart_subtitle(s, c)) != str(s.get("subtitle") or "").strip() and not _subtitle_whole(line):
+        return None                                        # what is measured and its unit would be cut off the line over
+    return c                                               # the chart: the table has room for all of it
 
 
 def _trim_to_fit(blocks, w, h, floor):
@@ -6055,6 +6085,9 @@ def _panel(ctx, s, sl, n, x, y, w, h, lead, bullets, name="ov_Panel", dry=False,
 
 
 def a_table_focus(ctx, s, sl, n):
+    as_chart = _table_chart(s)
+    if as_chart:                                           # the heading of a single column, a unit in the cells: said
+        s["subtitle"] = chart_subtitle(s, as_chart)        # over the chart, which has no place for them
     _header(ctx, s, sl, n)
     t = s["table"]
     y = TITLE_RULE_Y + 0.12
@@ -6076,9 +6109,6 @@ def a_table_focus(ctx, s, sl, n):
     hgt = FOOT_RULE_Y - 0.04 - notes_h - y
     tx, tw = span(0, 7)
     ax, aw = span(8, 11)
-    as_chart = _table_as_chart(t) if bullets and not t.get("keep_table") else None
-    if as_chart and DENSITY["mode"] == "present" and len(as_chart["series"]) > 1:
-        as_chart = None                                    # presenting: one measure per chart, else the table
     side = None
     if bullets and not as_chart and SPLIT_TABLES["on"] and len(t.get("columns") or []) <= 4 \
             and natural < 0.72 * (bottom - y):
@@ -6121,7 +6151,7 @@ def a_table_focus(ctx, s, sl, n):
                             layout="row")
                 ctx.notes_top = FOOT_RULE_Y - 0.03 - notes_h if notes else None
                 return
-        if as_chart:                                       # a small all-number table reads better as a chart
+        if as_chart:                                       # a small table of one measure reads better as a chart
             ctx.last_side = n
             gf = _chart(ctx, sl, n, as_chart, tx, y, tw, hgt)
             ctx.track(n, " ".join(" ".join(map(str, r)) for r in t["rows"]), t.get("prov"))
@@ -7441,9 +7471,9 @@ def _chart_kind(s: dict) -> str | None:
     if s.get("archetype") in CHART_SIDE and 2 <= len(s.get("bullets") or []) <= 4:
         return "flex"
     if s.get("archetype") in ("table_focus", "table_highlight") and 2 <= len(s.get("bullets") or []) <= 4 \
-            and isinstance(s.get("table"), dict) and not s["table"].get("keep_table"):
-        try:                                             # a small all-number table is drawn as a chart
-            if _table_as_chart(normalize(s)["table"]):
+            and isinstance(s.get("table"), dict):
+        try:                                             # a small table of one measure is drawn as a chart
+            if _table_chart(normalize(s)):
                 return "flex"
         except Exception:                                # noqa: BLE001 - a table the renderer will report on
             return None
