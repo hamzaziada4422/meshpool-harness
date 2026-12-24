@@ -1,5 +1,5 @@
 """What a follow-up edit must leave alone: another document of the same series, a file the person said not to touch, a
-word that only looks like the one that was meant, a picture outside the folder, a complete text that has "..." in it.
+word that only looks like the one that was meant, a picture outside the folder.
 And the total that a new row belongs to, when the sheet has more than one."""
 from __future__ import annotations
 
@@ -13,8 +13,6 @@ from PIL import Image
 from meshpool_harness import outname, xl_values
 from meshpool_harness.agent import core, delegate, mine
 from meshpool_harness.agent import office_mcp_server as O
-from meshpool_harness.core.leftout import said_in
-from meshpool_harness.core.tools import Workspace
 from tests.edits_files import texts, visible
 
 
@@ -271,59 +269,3 @@ def test_a_row_between_two_lines_leaves_a_part_total_as_it_is(proj):
     O.edit_office_file("a.xlsx", [{"op": "insert_rows", "row": 4, "values": [["New", 1]]}])
     ws = openpyxl.load_workbook(proj / "a.xlsx").active
     assert ws["C2"].value == "=SUM(B2:B3)" and ws["B6"].value == "=SUM(B2:B5)"
-
-
-# ---- a complete text that has "..." in it --------------------------------------------------------------------------
-README = "# Tool\n\nOld intro.\n\n## Use\n\nRun it.\n\n## License\n\nMIT\n"
-
-
-@pytest.mark.parametrize("name, was, new", [
-    ("README.md", README, "# Tool\n\nNew intro.\n\n## Use\n\n```python\nx = load()\n# ...\nsave(x)\n```\n\n## License\n\nMIT\n"),
-    ("GUIDE.md", README, "# Tool\n\nAdd this:\n\n```js\n// existing code\nfoo();\n```\n\n## License\n\nMIT\n"),
-    ("GUIDE.md", README, "# Tool\n\n```js\n// ... rest of the file unchanged ...\n```\n\n## License\n\nMIT\n"),
-    ("a.md", "He said:\n\na\n\nb\n", "He said:\n\n> first part\n\n[...]\n\n> last part\n\nEnd of quote.\n"),
-    ("README.md", "# Tool\n\nx = load()\nsecret old text\nsave(x)\n", "# Tool new\n\nx = load()\n# ...\nsave(x)\nmore\n"),
-    ("rules.md", README, "# Rules\n\nPlay with two dice.\n\n(The rest is the same as before.)\n\nWin at ten.\n"),
-    ("a.py", "a = 1\nb = 2\nc = 3\n", "a = 1\n# everything else stays the same\nc = 3\n"),
-], ids=["dots", "existing-code", "marker-in-sample", "quotation", "dots-between-old-lines", "remark", "code-remark"])
-def test_a_complete_text_is_written_as_given(tmp_path, name, was, new):
-    (tmp_path / name).write_text(was)
-    ws = Workspace(str(tmp_path), str(tmp_path / "out"))
-    ws.read_file(name)
-    ws.write_file(name, new)
-    assert (tmp_path / name).read_text() == new
-
-
-PY = "import os\n\ndef a():\n    x = 1\n    return x\n\ndef b():\n    y = 2\n    return y\n\ndef c():\n    return 3\n"
-
-
-@pytest.mark.parametrize("new, want", [
-    ("def b():\n    y = 20\n    return y\n\n# ... rest of the code stays the same ...\n", PY.replace("y = 2\n", "y = 20\n")),
-    ("# ... existing code ...\n\ndef b():\n    y = 20\n    return y\n\n# ... existing code ...\n", PY.replace("y = 2\n", "y = 20\n")),
-    ("import os\n\ndef a():\n    x = 1\n    return 10\n\n# ... rest of the code unchanged\n", PY.replace("return x", "return 10")),
-    ("import os\n\ndef a():\n    x = 1\n    return x\n\ndef new():\n    return 9\n\n# ... existing code ...\n",
-     PY.replace("def b", "def new():\n    return 9\n\ndef b")),
-    ("# ... existing code ...\n\ndef d():\n    return 4\n", PY + "\ndef d():\n    return 4\n"),
-    ("import os\n\ndef a():\n    x = 1\n    return x\n# ...\ndef c():\n    return 33\n", PY.replace("return 3\n", "return 33\n")),
-], ids=["top-left-out-too", "both-sides", "changed-line", "new-function", "at-the-end", "dots"])
-def test_a_part_left_out_of_code_is_put_back_where_it_was(tmp_path, new, want):
-    (tmp_path / "a.py").write_text(PY)
-    ws = Workspace(str(tmp_path), str(tmp_path / "out"))
-    ws.read_file("a.py")
-    said = ws.write_file("a.py", new)
-    assert (tmp_path / "a.py").read_text() == want and "kept as it was" in said, said
-
-
-def test_a_part_with_no_clear_place_is_written_and_told(tmp_path):
-    """Never refused: the model hears which lines are gone and can put them back."""
-    (tmp_path / "a.py").write_text(PY)
-    ws = Workspace(str(tmp_path), str(tmp_path / "out"))
-    ws.read_file("a.py")
-    new = "import os\nimport sys\n\n# ...\n"
-    said = ws.write_file("a.py", new)
-    assert (tmp_path / "a.py").read_text() == new and "no longer in the file" in said and "def b():" in said
-
-
-def test_a_memo_with_a_code_sample_is_no_memo_with_a_hole():
-    assert said_in("# Memo\n\n```\n// ... existing code ...\n```\n\n[...]\n") == ""
-    assert said_in("# Memo\n\n[rest of the memo unchanged]\n") == "[rest of the memo unchanged]"

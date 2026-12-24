@@ -2270,21 +2270,24 @@ class Workspace:
 
     def write_file(self, path, content, append=False):
         if self.container and not self.mounted:
+            told = ""
             if subprocess.run(["docker", "exec", self.container, "test", "-e", self._cpath(path)]).returncode != 0:
                 self.created.add(self._cpath(path))
-            elif self._cpath(path) not in self.original:
-                self.original[self._cpath(path)] = self._hash(self._cread(path))
+            else:
+                was = self._cread(path)
+                self.original.setdefault(self._cpath(path), self._hash(was))
+                content, told = (content, "") if append else self._whole(content, was)
             self._cwrite(path, content, append)
             self.seen[self._cpath(path)] = self._hash(self._cread(path))
             self.edits += 1
             self.written.add(self._cpath(path))
             self.turn_files.add(self._cpath(path))
-            return f"wrote {path} ({len(content)} chars{', appended' if append else ''}) in the container"
+            return f"wrote {path} ({len(content)} chars{', appended' if append else ''}) in the container" + told
         p = self._path(path, write=True)
         if p.is_dir():
             raise ToolError(f"{path or '.'} is a directory; give a file path")
         fmt = ("\n", False)                           # a new file: plain \\n endings on every platform
-        same, text = False, ""
+        same, text, told = False, "", ""
         if not append and p.is_file() and str(p) in self.seen:
             # MP-02: someone changed the file after the agent last read or wrote it (a human edit, or a chat recovered
             # after a crash that still holds the old text). A whole-file write would silently throw that edit away.
@@ -2302,8 +2305,7 @@ class Workspace:
             if str(p) not in self.original:
                 self.original[str(p)] = self._hash(text)
             if not append:
-                from . import leftout
-                content, filled = leftout.fill(content, text, p.name)     # "// ... existing code ...": the file's own lines go there
+                content, told = self._whole(content, text)
         p.parent.mkdir(parents=True, exist_ok=True)
         if append and p.exists():
             write_src(p, content, *fmt, append=True)
@@ -2318,8 +2320,17 @@ class Workspace:
             if not same:                              # F-21: an unchanged rewrite is not a change
                 self.turn_files.add(str(p))
         bad = self._syntax_error(p, after) if p.is_file() else None
-        return f"wrote {path} ({len(content)} chars{', appended' if append else ''})" + (
+        return f"wrote {path} ({len(content)} chars{', appended' if append else ''})" + told + (
             f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "") + (_saved_as(p, content, fmt[1], text, whole=not append) if p.is_file() else "")
+
+    @staticmethod
+    def _whole(new: str, old: str, wide: bool = True) -> tuple[str, str]:
+        """The text to write over `old`, and what the model is told: "... existing code ..." is never taken for the file."""
+        from . import leftout
+        text, told, why = leftout.check(new, old, wide)
+        if why:
+            raise ToolError(why)
+        return text, told
 
     should_stop = None          # set by the agent: a callable that says the user pressed Stop
     on_output = None            # set by the agent: on_output(call id, text) while a command runs (live output)
@@ -3128,17 +3139,14 @@ class Workspace:
             shown.setdefault(key, path)
             return key, files[key]
 
-        added, modified, deleted = [], [], []
+        added, modified, deleted, whole = [], [], [], set()
         for h in hunks:
             if h.kind == "add":
                 key, f = get(h.path)
                 f[2] = h.contents
-                if f[1] is not None:                  # a whole file written over: "... existing items ..." is the file's own lines
-                    from . import leftout
-                    text, filled = leftout.fill(h.contents, f[1].replace("\r\n", "\n"), os.path.basename(h.path))
-                    if filled:
-                        f[2] = text.replace("\n", "\r\n") if "\r\n" in f[1] else text
-                        notes.append(h.path + filled)
+                if f[1] and _src_text(f[1].encode("utf-8", "surrogateescape"))[1] == "\r\n":      # it keeps its line endings
+                    f[2] = h.contents.replace("\r\n", "\n").replace("\n", "\r\n")
+                whole.add(key)
                 added.append(h.path)
             elif h.kind == "delete":
                 key, f = get(h.path)
@@ -3168,6 +3176,17 @@ class Workspace:
                     f[2] = new
                     changed.setdefault(key, f[1])
                     modified.append(h.path)
+        for key in order:                             # "... existing items ..." is never taken for the file's own lines
+            was, after = changed.get(key, files[key][1]), files[key][2]
+            if was and after is not None and after != was:
+                try:
+                    text, told = self._whole(after, was, wide=key in whole)
+                except ToolError as e:
+                    raise ToolError(f"{shown[key]}: {e}") from None
+                if text != after:
+                    files[key][2] = text.replace("\r\n", "\n").replace("\n", "\r\n") if "\r\n" in was else text
+                if told:
+                    notes.append(shown[key] + ":" + told.replace("\n", " "))
         for key in order:                             # a code file may not stop parsing because of the patch
             p, before, after = files[key]
             if after is None or p is None or after == before:
