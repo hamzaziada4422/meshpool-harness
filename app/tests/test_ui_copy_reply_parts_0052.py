@@ -17,8 +17,8 @@ from test_ui_copy_reply_0052 import PNG, _copy, _open, _paste, _reply  # noqa: E
 MAP = "https://example.com/map.png"
 # As ui/markdown.js (B8) draws them. Written out here, so this holds on a tree that has that file and on one that has not.
 NOTE = '<sup><button type="button" class="fnref" data-fn="{0}" aria-label="Note {0}">{0}</button></sup>'
-PICTURE = ('<button type="button" class="mdweb" data-src="' + MAP + '" title="This picture is on example.com. meshpool loads it only when you click.">'
-           '<svg></svg><span>Store map</span><small>Load from example.com</small></button>')
+PICTURE = ('<a class="mdweb" href="' + MAP + '" target="_blank" title="This picture is on example.com. It opens in your browser.">'
+           '<svg></svg><span>Store map</span><small>Open on example.com</small></a>')
 NOTES = ('<div class="mdh"><p>Sales rose 8%' + NOTE.format(1) + ' and costs fell 2%' + NOTE.format(2) + '.</p><p>' + PICTURE + '</p>'
          '<section class="fnotes"><ol><li data-fnote="1"><p>Annual report.</p></li><li data-fnote="2"><p>Ledger.</p></li></ol></section></div>')
 STEPS = "1. Open\n2. Click\n3. Type\n4. Save\n5. Close\n\n![Chart](a.png)\n\nDone"

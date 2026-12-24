@@ -468,19 +468,14 @@ function mdFilePic(alt, p) {
 }
 // A picture on a web site is not fetched by itself: the site would learn that the reply was opened, and an address the
 // model was talked into could carry the chat's words out. Its name and its site show, and a click loads it.
-const MD_PICS = new Set();
 function mdWebPic(alt, url) {
   let site = ""; try { site = new URL(url).hostname; } catch (e) { return esc(alt || url); }
   if (REPLY_IMG_BAD.has(url)) return `<span class="mdimgx">${esc(alt || site)}</span>`;
-  if (MD_PICS.has(url)) return `<img class="mdimg" alt="${esc(alt)}" referrerpolicy="no-referrer" src="${esc(url)}">`;
-  return `<button type="button" class="mdweb" data-src="${esc(url)}" title="${esc(T("chat.picture_tip", {site}))}"><i data-ic="fimg"></i><span>${esc(alt || T("chat.picture"))}</span><small>${esc(T("chat.picture_load", {site}))}</small></button>`;
+  return `<a class="mdweb" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(T("chat.picture_tip", {site}))}"><i data-ic="fimg"></i><span>${esc(alt || T("chat.picture"))}</span><small>${esc(T("chat.picture_load", {site}))}</small></a>`;
 }
 document.addEventListener("click", e => {
-  const w = e.target.closest?.("button.mdweb"), n = e.target.closest?.("button.fnref");
-  if (w) {
-    e.preventDefault(); e.stopPropagation(); MD_PICS.add(w.dataset.src);
-    const t = document.createElement("template"); t.innerHTML = mdWebPic(w.querySelector("span").textContent, w.dataset.src); w.replaceWith(t.content);
-  } else if (n) {
+  const n = e.target.closest?.("button.fnref");
+  if (n) {
     const li = n.closest(".mdh, .md")?.querySelector(`[data-fnote="${n.dataset.fn}"]`); if (!li) return;
     li.scrollIntoView({block: "center", behavior: lessMotion() ? "auto" : "smooth"}); li.classList.add("on"); setTimeout(() => li.classList.remove("on"), 1600);
   }

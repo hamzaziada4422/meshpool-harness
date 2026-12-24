@@ -319,18 +319,16 @@ def test_what_models_write_a_little_off(page, src, want, text):
     assert text is None or got["seen"].strip() == text
 
 
-def test_a_picture_on_the_web_waits_for_a_click(page):
-    """Loading it by itself would tell the site the reply was opened, and its address could carry the chat's words."""
+def test_a_picture_on_the_web_opens_in_the_browser_only(page):
+    """Loading it here would tell the site the reply was opened, and its address could carry the chat's words. The page's own rule
+    refuses it too (server.app_csp), so it is a link that names the site."""
     url = "https://img.example.com/waits.png?said=secret"
     page.asked.clear()
     page.evaluate("u => { window.mdNow = mdRest('w', `![Sales](${u})`); }", url)
     page.wait_for_timeout(200)
     assert page.asked == [] and page.evaluate("mdNow.querySelectorAll('img').length") == 0
-    assert "img.example.com" in page.evaluate("mdNow.textContent")                    # the site is named before the click
-    page.click("#mdhost button.mdweb")
-    _settle(page)
-    assert page.evaluate("mdNow.querySelector('img').naturalWidth") > 0 and page.asked == [url]
-    assert page.evaluate("u => mdRest('again', `![Sales](${u})`).querySelectorAll('img').length", url) == 1       # drawn again: still there
+    assert "img.example.com" in page.evaluate("mdNow.textContent")
+    assert page.evaluate("(a => [a.href, a.target, a.rel])(mdNow.querySelector('a.mdweb'))") == [url, "_blank", "noopener noreferrer"]
     assert page.errors == [], page.errors
 
 

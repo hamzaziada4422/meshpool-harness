@@ -97,7 +97,7 @@ def test_the_corrected_answer_takes_the_place_of_its_words(page):  # noqa: F811
     full = "The deck is ready.\n\nOne thing to look at in a.pptx: Slide 1."
     got = _both(page, [ASK, _reply("The deck is ready. I will also do more."), {"type": "reply_trim", "text": full}, END])
     assert got == ["msg-user: Now tell me about lakes",
-                   "msg-ai: The deck is ready.One thing to look at in a.pptx: Slide 1."]
+                   "msg-ai: The deck is ready. One thing to look at in a.pptx: Slide 1."]
     assert page.evaluate("[S.cur.lastText, S.cur.log.filter(e => e.type === 'assistant').map(e => e.text)]") == [full, [full]]
 
 

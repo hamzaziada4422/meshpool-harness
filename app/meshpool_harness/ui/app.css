@@ -153,7 +153,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .fnotes{border-top:1px solid var(--line);margin-top:16px;padding-top:8px;font-size:var(--fs-s);color:var(--ink-2)}
 .fnotes li{border-radius:var(--r-s);transition:background-color var(--t-med) var(--ease)}.fnotes li.on{background:var(--fill)}
 .mdweb{display:inline-flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line-3);border-radius:var(--r-m);background:var(--surface);color:var(--ink);padding:8px 12px;font:var(--fs-s)/1.4 var(--body);text-align:start;cursor:pointer}
-.mdweb:hover{background:var(--hover)}.mdweb svg{width:16px;height:16px;flex:none;color:var(--ink-2)}.mdweb small{color:var(--ink-3);font-size:var(--fs-xs)}
+:is(.mdh,.md) a.mdweb{color:var(--ink);text-decoration:none}.mdweb:hover{background:var(--hover)}.mdweb svg{width:16px;height:16px;flex:none;color:var(--ink-2)}.mdweb small{color:var(--ink-3);font-size:var(--fs-xs)}
 
 /* steps: a quiet list under a one-line summary, no box */
 .work{margin:4px 0 8px}

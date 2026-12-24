@@ -23,7 +23,7 @@ def _outline(page, src):  # noqa: F811
 
 
 def _tight(s):
-    return re.sub(r"\s*([()\[\]{}<>;,])\s*", r"\1", s)
+    return re.sub(r"\s*([()\[\]{}<>;,~#])\s*", r"\1", s)
 
 
 LISTS = [

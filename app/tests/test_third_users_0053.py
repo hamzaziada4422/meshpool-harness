@@ -378,3 +378,9 @@ def test_the_reply_does_not_quote_the_check_or_point_below():
     assert W("The rest is as it was. The deck is saved at the path below.") == "The rest is as it was."
     said = "The check found three errors in the totals, no errors in the rest."
     assert W(said) == said
+
+
+def test_the_new_reply_reader_keeps_what_test_users_asked_for():
+    """The Markdown reader replaced the old one: a figure cell keeps to one line, a file is named once, the name of the writer stays."""
+    js = (Path(__file__).resolve().parents[1] / "meshpool_harness/ui/markdown.js").read_text(encoding="utf-8")
+    assert "MD_FIGURE_RX.test" in js and "MD_TWICE_RX" in js and ':scope > .who' in js
