@@ -119,7 +119,7 @@ function linkFiles(html) {
   // the tag onto the page as text.
   let inA = 0;
   return html.split(/(<[^>]*>)/).map((part, i) => {
-    if (i % 2) { if (/^<a[\s>]/i.test(part)) inA++; else if (/^<\/a>/i.test(part)) inA = Math.max(0, inA - 1); return part; }
+    if (i % 2) { if (/^<(?:a|button)[\s>]/i.test(part)) inA++; else if (/^<\/(?:a|button)>/i.test(part)) inA = Math.max(0, inA - 1); return part; }
     if (inA) return part;
     // a file in some other temporary folder: its name, and a click opens it from there
     return part.replace(rx, link).replace(TEMP_PATH_RX, (m, a, b) => { const name = a || b; if (!/\.\w{1,6}$/.test(name)) return m; const dir = m.slice(0, m.length - name.length).replace(/[\\/]+$/, ""); return `<button class="flink" data-open="${name}" data-root="${dir}" title="Preview ${name}">${ICON.files}${name}</button>`; });
@@ -1916,37 +1916,13 @@ function logEv(cur, ev) {
   if (ev.type === "assistant" && ev.whole) { const e = lastAnswer(cur); if (e) e.folded = true; }      // the same answer with its rest
   if (!ev.merged) cur.log.push(ev);
 }
-// The live reply's last line while it is still arriving: syntax that has only half arrived (a table row without its
-// closing pipe, a "**" or "*" whose partner has not come yet, a heading mark with no words) showed as raw symbols for a
-// moment and then jumped into place. Half a row waits for its end; an open bold, italic or code span is closed for now,
-// so the words show styled as they arrive. Only the text on screen changes; the reply itself is untouched.
-function mdLive(text) {
-  const s = String(text || "");
-  if ((s.split("```").length - 1) % 2) return s;              // inside a code fence: the code block draws it as it comes
-  const lines = s.split("\n");
-  let last = lines[lines.length - 1];
-  if (/^\s*\|/.test(last) && !/\|\s*$/.test(last) || /^\s*\|?\s*:?-[-:|\s]*$/.test(last) && last.includes("-") && !/\|\s*$/.test(last)
-      || /^\s*#{1,6}\s*$/.test(last) || /^\s*([-*+]|\d+[.)])\s*$/.test(last) || /^\s*>\s*$/.test(last) || /^\s*`{1,2}$/.test(last)) {
-    lines.pop();
-    return lines.join("\n");
-  }
-  last = last.replace(/(^|\s)(\*\*|\*|`)$/, "$1");            // an opener with nothing after it yet
-  const code = (last.match(/`/g) || []).length % 2;
-  if (code) last += "`";
-  const plain = last.replace(/`[^`]*`/g, "");
-  if ((plain.match(/\*\*/g) || []).length % 2) last += "**";
-  const single = plain.replace(/\*\*/g, "").replace(/^\s*\*\s/, "");
-  if (/(^|[\s(])\*(?=[^\s*])/.test(single) && (single.match(/\*/g) || []).length % 2) last += "*";
-  lines[lines.length - 1] = last;
-  return lines.join("\n");
-}
 function flushLive(cur) {
   if (!(cur.live && cur.liveDirty)) return;
   cur.liveDirty = false;                          // cleared first: a reply that cannot be drawn must not be retried every frame
   // After a failed call the next attempt writes from the start: what was already shown stays until the new text is as
   // long, so a retry never erases a reply and types it again (motion audit, 6 Dec 2026)
   if (cur.held != null) { if (cur.liveText.length < cur.held.length) return; cur.held = null; cur.live.classList.remove("held"); clearRetry(); unmarkStopped(cur); }
-  try { mdRender(cur.live, mdLive(hideCtx(cur.liveText))); }
+  try { mdRender(cur.live, mdLive(hideCtx(cur.liveText)), true); }
   catch (e) { console.warn("meshpool: could not draw the reply", e); try { cur.live.textContent = cur.liveText; } catch (_) {} }
 }
 function flushThought(cur) { const td = cur.thoughtScroll; if (td) { cur.thoughtScroll = null; if (td.isConnected) td.scrollTop = td.scrollHeight; } }
@@ -2242,124 +2218,6 @@ function steadyHistory(conv, col) {
   new MutationObserver(rs => { for (const r of rs) r.addedNodes.forEach(watch); }).observe(col, {childList: true});
 }
 
-/* ---------- markdown ---------- */
-// One renderer for the live reply and for history. The text is cut into blocks at blank lines (a code fence is one block);
-// each block becomes its own elements. When the text grows only the last, still-open block is re-rendered, so finished
-// blocks are never touched and the finished reply is exactly what was on screen while it streamed.
-function mdBlocks(text) {
-  const out = []; let cur = [], fence = false;
-  for (const ln of String(text || "").split("\n")) {
-    if ((ln.split("```").length - 1) % 2) fence = !fence;
-    if (!fence && !ln.trim()) { if (cur.length) { out.push(cur.join("\n")); cur = []; } continue; }
-    cur.push(ln);
-  }
-  if (cur.length) out.push(cur.join("\n"));
-  return out;
-}
-function mdRoot(node) { let r = node.querySelector(":scope > .mdh"); if (!r) { const w = node.querySelector(":scope > .who"); r = document.createElement("div"); r.className = "mdh"; node.textContent = ""; if (w) node.appendChild(w); node.appendChild(r); node._blocks = []; } return r; }
-// The code of a fence that is still open (the reply is streaming it), when its language line is complete.
-function openFence(src) { const parts = src.split("```"); if (parts.length % 2) return null; const p = parts[parts.length - 1]; return /^[\w+.#-]*\n/.test(p) ? p : null; }
-const CODE_RECOLOUR_MS = 300;
-function mdRender(node, text) {
-  const root = mdRoot(node), prev = node._blocks || (node._blocks = []), srcs = mdBlocks(text);
-  for (let i = 0; i < srcs.length; i++) {
-    if (prev[i] && prev[i].src === srcs[i]) continue;
-    // A code block that streams grows by a few characters a frame: colouring all of it again every frame cost a
-    // tokenizer pass and a rebuild of every span (CPU audit). The new text is added as plain text and the block is
-    // coloured again at most every CODE_RECOLOUR_MS, and in full once its fence closes or the reply ends.
-    const pv = prev[i], add = pv && srcs[i].startsWith(pv.src) ? srcs[i].slice(pv.src.length) : null;
-    if (add && i === srcs.length - 1 && !add.includes("`") && Date.now() - (pv.hl || 0) < CODE_RECOLOUR_MS && openFence(pv.src) != null) {
-      const last = pv.nodes[pv.nodes.length - 1], code = last?.classList?.contains("codewrap") ? last.querySelector("pre > code") : null;
-      if (code) { code.appendChild(document.createTextNode(add)); pv.src = srcs[i]; continue; }
-    }
-    const t = document.createElement("template"); t.innerHTML = linkFiles(md(srcs[i]));
-    // The block keeps its elements while it grows: a paragraph, list or table already on screen is patched where it
-    // differs (shell.js morphNode), not thrown away and drawn again each frame, so a selection in it survives and the
-    // line being written does not flash (UX audit 0.0.18: 840 elements replaced while one long reply streamed).
-    const fresh = [...t.content.childNodes], old = prev[i]?.nodes || [], nodes = [];
-    let first = old.length ? old[0] : (prev[i + 1]?.nodes[0] || null); if (first && first.parentNode !== root) first = null;
-    let k = 0;
-    for (; k < fresh.length; k++) {
-      const o = old[k], n = fresh[k], live = o && o.parentNode === root;
-      if (live && o.nodeName === n.nodeName && (o.nodeType !== 1 || o.className === n.className)) { morphNode(o, n); nodes.push(o); continue; }
-      const at = nodes.length ? nodes[nodes.length - 1].nextSibling : (live ? o : first);
-      root.insertBefore(n, at); nodes.push(n); if (live) o.remove();
-    }
-    for (; k < old.length; k++) old[k].remove();
-    prev[i] = {src: srcs[i], nodes, hl: Date.now()};
-  }
-  while (prev.length > srcs.length) { for (const n of prev.pop().nodes) n.remove(); }
-  dedupeReplyImages(root);
-  return node;
-}
-function inline(s) {
-  return linkBare(s.replace(/`([^`\n]+)`/g, (m, c) => `<code${c.length <= 32 && !/\s/.test(c) ? ' class="nw"' : ""}>${c}</code>`).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
-    .split(/(<code\b[^>]*>[\s\S]*?<\/code>)/).map((seg, i) => i % 2 ? seg : seg.replace(MD_IMG_RX, (m, alt, a, b) => mdImg(alt, a || b) || m)).join("")   // not inside inline code
-    .replace(/\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>'));
-}
-// A Markdown image of a file in the chat's folder (a chart the agent saved) shows as the image, through the same
-// token-checked /raw route as the file cards under a reply. Remote images and paths outside the folder stay as text.
-// The text is HTML here: ![alt](<a name with spaces.png>), ![alt](a name with spaces.png) and ![alt](chart.png "title")
-// are pictures too, and an address written as file:///... or with %20 for a space is read as the file's path.
-const MD_IMG_RX = /!\[([^\]\n]*)\]\((?:&lt;([^\n]+?)&gt;|([^()\n]+?))(?:\s+&quot;[^\n]*?&quot;)?\)/g;
-function mdImg(alt, src) {
-  const root = typeof curRoot === "function" ? curRoot() : "";
-  let p = unesc(String(src).trim()).replace(/^file:\/\/(localhost)?(?=\/)/i, "");
-  if (/%[0-9a-f]{2}/i.test(p)) { try { p = decodeURIComponent(p); } catch (e) { /* not an encoded address: kept as written */ } }
-  p = p.replace(/\\/g, "/").replace(/^\/([A-Za-z]:\/)/, "$1").replace(/^\.\//, "");
-  if (!root || !IMG_EXT_RX.test(p)) return "";
-  const r = root.replace(/\\/g, "/").replace(/\/$/, "");
-  if (p.startsWith(r + "/") || (/^[A-Za-z]:\//.test(r) && p.toLowerCase().startsWith(r.toLowerCase() + "/"))) p = p.slice(r.length + 1);
-  if (/^[a-z][\w+.-]*:/i.test(p) || p.startsWith("/") || p.split("/").some(x => x === ".." || x.startsWith("."))) return "";
-  const url = rawImgSrc(root, p);
-  if (REPLY_IMG_BAD.has(url)) return `<span class="mdimgx">${alt || esc(p)}</span>`;     // not there: its name, not a broken icon
-  return `<img class="mdimg" alt="${alt}" data-p="${esc(p)}" loading="lazy" src="${esc(url)}">`;
-}
-// One picture once in a reply: ![chart](chart.png) and the bare path of the same file each drew it (the chart twice).
-// The Markdown picture stays; a repeat keeps only its file button.
-function dedupeReplyImages(root) {
-  const seen = new Set([...root.querySelectorAll("img.mdimg")].map(i => i.dataset.p));
-  for (const b of root.querySelectorAll(".rimgb")) { const k = b.dataset.open; b.hidden = seen.has(k); seen.add(k); }
-}
-// Plain http(s) addresses in a reply become links (only those two schemes), outside code and existing links.
-function linkBare(html) {
-  return html.split(/(<a\b[^>]*>[\s\S]*?<\/a>|<code\b[^>]*>[\s\S]*?<\/code>|<[^>]+>)/).map((part, i) => i % 2 ? part : part.replace(/\bhttps?:\/\/[^\s<]+/g, u => {
-    const m = /^(.*?)((?:[.,;:!?)\]]|&gt;|&quot;|&#39;)*)$/.exec(u), url = m[1];
-    if (url.length < 11) return u;
-    return `<a href="${url}" target="_blank" rel="noopener">${url}</a>${m[2]}`;
-  })).join("");
-}
-// Base64 of a string's UTF-8 bytes (decoded by unb64 in chat.js). A lone surrogate (half of an emoji cut by the model,
-// or typed in maths) is not valid UTF-16: encodeURIComponent threw URIError on it and the live reply stopped drawing.
-// It becomes U+FFFD instead.
-function b64utf8(t) {
-  let s = String(t || "").trim();
-  s = typeof s.toWellFormed === "function" ? s.toWellFormed() : s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
-  const u = new TextEncoder().encode(s); let bin = "";
-  for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-/* Code blocks in replies: coloured with the editor's tokenizer (editor.js), with a Copy button. */
-const CODE_EXT = {python: "py", py: "py", javascript: "js", js: "js", jsx: "js", typescript: "ts", ts: "ts", tsx: "ts", json: "json",
-  bash: "sh", sh: "sh", shell: "sh", zsh: "sh", console: "sh", powershell: "ps1", ps1: "ps1", sql: "sql", html: "html", xml: "xml",
-  svg: "svg", css: "css", scss: "css", yaml: "yaml", yml: "yaml", toml: "toml", ini: "ini", go: "go", golang: "go", rust: "rs", rs: "rs",
-  ruby: "rb", rb: "rb", php: "php", java: "java", kotlin: "kt", kt: "kt", swift: "swift", c: "c", h: "c", cpp: "cpp", "c++": "cpp",
-  cs: "cs", csharp: "cs", "c#": "cs", markdown: "md", md: "md", vue: "vue", dockerfile: "dockerfile", makefile: "makefile"};
-const CODE_LABEL = {py: "python", js: "javascript", ts: "typescript", sh: "shell", rs: "rust", rb: "ruby", md: "markdown"};
-function codeHTML(text, lang) {
-  const ext = CODE_EXT[lang];
-  if (!ext || typeof edTokens !== "function" || typeof edLangOf !== "function" || text.length > 60000) return esc(text);
-  try {
-    const L = edLangOf(ext === "dockerfile" || ext === "makefile" ? ext : "x." + ext);
-    return edTokens(text, L).map(([c, s]) => c ? `<span class="tk-${c}">${esc(s)}</span>` : esc(s)).join("");
-  } catch (e) { return esc(text); }
-}
-document.addEventListener("click", e => {
-  const b = e.target.closest?.("[data-copycode]"); if (!b) return;
-  const code = b.closest(".codewrap")?.querySelector("pre code")?.textContent || "";
-  navigator.clipboard.writeText(code).then(() => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); }, () => toast("Could not copy."));
-});
 document.addEventListener("click", async e => {              // Take back: a message sent while the agent worked
   const b = e.target.closest?.("[data-takeback]"); if (!b || !S.cur) return;
   b.disabled = true;
@@ -2371,38 +2229,6 @@ document.addEventListener("click", async e => {              // Take back: a mes
     clearTimeout(S.cur.pollT); poll();
   } catch (err) { toast(err.message); b.disabled = false; }
 });
-function md(src) {
-  const parts = String(src || "").split(/```/);
-  return parts.map((p, i) => {
-    if (i % 2) {
-      const lang = (/^([\w+.#-]*)\n/.exec(p) || [, ""])[1].toLowerCase(), body = p.replace(/^[\w+.#-]*\n/, ""), pre = `<pre><code>${codeHTML(body, lang)}</code></pre>`;
-      if (lang === "mermaid" && i < parts.length - 1) { const src = p.replace(/^[\w+.#-]*\n/, ""); return `<div class="mermaid-box" data-mermaid="${esc(src)}"><pre><code>${esc(src)}</code></pre></div>`; }
-      const closed = i < parts.length - 1;          // a closed fence only: not while it streams
-      const prev = (lang === "html" || lang === "svg") && closed ? `<button class="pvbtn" type="button" data-pvcode="${lang}" title="Preview this ${lang.toUpperCase()}">Preview</button>` : "";
-      return `<div class="codewrap"><div class="codehd"><span>${esc(CODE_LABEL[lang] || lang || "text")}</span><span class="codeacts">${prev}<button class="pvbtn" type="button" data-copycode="1" title="Copy this code" aria-label="Copy this code">Copy</button></span></div>${pre}</div>`;
-    }
-    const b64 = b64utf8;
-    // a file named and then given again with its whole path is named once, with the link (24 December 2026: "File: x.pptx.x.pptx")
-    p = p.replace(/(`|\*\*)([^`*\n\/\\]+\.\w{2,5})\1(?:,? (?:which is )?(?:saved )?(?:at|in|here:?)|[.,:]?)\s*(`(?:[^`\n]*[\/\\])\2`)/g, "$3");
-    p = p.replace(/(^|\n)([ \t]*)\$\$([\s\S]+?)\$\$/g, (_, pre, sp, t) => `${pre}${sp}\u0001M${b64(t)}\u0002`).replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => `\u0001M${b64(t)}\u0002`)
-      .replace(/\\\(([^\n]+?)\\\)/g, (_, t) => `\u0001m${b64(t)}\u0002`);
-    const lines = esc(p).split("\n"); let out = "", list = null, para = [], table = [];
-    const flushP = () => { if (para.length) { out += `<p>${inline(para.join("<br>"))}</p>`; para = []; } };
-    const flushL = () => { if (list) { out += `<${list.t}${list.t === "ol" && list.start > 1 ? ` start="${list.start}"` : ""}>${list.items.map(x => `<li>${inline(x)}</li>`).join("")}</${list.t}>`; list = null; } };
-    const flushT = () => { if (table.length) { const rows = table.filter(r => !/^\s*\|?\s*:?-{2,}/.test(r)).map(r => r.replace(/^\s*\||\|\s*$/g, "").split("|").map(c => c.trim())); out += `<div class="tblw"><table>${rows.map((r, ri) => `<tr>${r.map(c => ri ? `<td${/^[*\s$€£(+−-]*\d[\d.,%)*\s]*$/.test(c) ? ' class="fig"' : ""}>${inline(c)}</td>` : `<th>${inline(c)}</th>`).join("")}</tr>`).join("")}</table></div>`; table = []; } };
-    for (const ln of lines) {
-      let m;
-      if (/^\s*\|.*\|\s*$/.test(ln)) { flushP(); flushL(); table.push(ln); continue; } else flushT();
-      if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { flushP(); flushL(); out += `<h3>${inline(m[2])}</h3>`; }
-      else if ((m = /^\s*[-*]\s+(.*)$/.exec(ln))) { flushP(); if (!list || list.t !== "ul") { flushL(); list = {t: "ul", items: []}; } list.items.push(m[1]); }
-      else if ((m = /^\s*(\d+)[.)]\s+(.*)$/.exec(ln))) { flushP(); if (!list || list.t !== "ol") { flushL(); list = {t: "ol", items: [], start: +m[1]}; } list.items.push(m[2]); }
-      else if ((m = /^&gt;\s?(.*)$/.exec(ln))) { flushP(); flushL(); out += `<blockquote>${inline(m[1])}</blockquote>`; }
-      else if (!ln.trim()) { flushP(); flushL(); }
-      else { flushL(); para.push(ln); }
-    }
-    flushP(); flushL(); flushT(); return out;
-  }).join("").replace(/\u0001([Mm])([A-Za-z0-9+\/=]+)\u0002/g, (_, k, b) => `<span class="mathsrc" data-display="${k === "M" ? 1 : 0}" data-tex="${b}"></span>`);
-}
 function diffLines(d) { return String(d || "").split("\n").map(l => { const c = l.startsWith("+++") || l.startsWith("---") ? "d-hunk" : l.startsWith("+") ? "d-add" : l.startsWith("-") ? "d-del" : l.startsWith("@@") ? "d-hunk" : ""; return c ? `<span class="${c}">${esc(l)}</span>` : esc(l); }).join("\n"); }
 
 /* ---------- events ---------- */
@@ -2869,7 +2695,7 @@ function applyEvRaw(ev) {
       const [plain, more] = String(ev.detail || "").split("\n\nDetails:\n");
       const body = more !== undefined ? `${plain ? `<ul class="apsum">${plain.split("\n").filter(Boolean).map(l => `<li>${esc(apLine(l))}</li>`).join("")}</ul>` : ""}<details class="apdet"><summary>${T("file.details")}</summary><pre>${esc(more)}</pre></details>`
         : chatMode() && ev.kind === "bash" && (ev.sum || ev.file) && ev.detail ? plainApproval(plainHead ? {...ev, title: plainHead} : ev, fname)
-        : ev.detail ? (ev.kind === "doc" ? `<div class="docprev">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.kind === "mcp" && /^Name: /.test(ev.detail) ? ev.detail.split("\n").map(apLine).join("\n") : ev.detail)}</pre>`) : "";
+        : ev.detail ? (ev.kind === "doc" ? `<div class="docprev md">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.kind === "mcp" && /^Name: /.test(ev.detail) ? ev.detail.split("\n").map(apLine).join("\n") : ev.detail)}</pre>`) : "";
       const d = add(`<b>${esc(apTitle(plainHead || title))}</b>${body}<p class="apwhy">${esc(T("approval.why", {folder: fname, allow: named(/^allow/, T("approval.allow_once")), deny: named(/^reject/, T("approval.deny"))}))}</p><div class="acts">${opts}</div>`, "appr");
       if (g0) { $(".rows", g0).appendChild(d); cur.group = g0; bumpGroup(g0); g0.open = true; }   // the Allow buttons must stay visible
       d.id = "appr-" + ev.id; if (typeof ev.i === "number") d.dataset.i = ev.i;
@@ -2918,7 +2744,7 @@ function applyEvRaw(ev) {
     case "goal_check": { closeGroup(); window.goalCheckLine010?.(ev, add); break; }   // one line per goal check; the card has the detail
     case "goal_rubric": break;                           // the card shows the rubric for edits
     case "receipt": { closeGroup(); const t = String(ev.text || ""), first = t.split("\n").map(x => x.replace(/^[#*\s-]+|[*]+/g, "").trim()).find(Boolean) || "Reviewed";
-      add(`<details><summary>${ICON.check2}<span>${esc(clip(first.replace(/:$/, ""), 80))}</span></summary><div class="rcbody">${md(t)}</div></details>`, "note receipt"); sessionSoon(); break; }   // details: here when opened, and in the Session panel
+      add(`<details><summary>${ICON.check2}<span>${esc(clip(first.replace(/:$/, ""), 80))}</span></summary><div class="rcbody md">${md(t)}</div></details>`, "note receipt"); sessionSoon(); break; }   // details: here when opened, and in the Session panel
     case "status": {
       if (ev.text === "Thinking\u2026") { cur.activity = "Thinking"; cur.activityTool = ""; break; }   // each call of a thinking model: the working line says it, a line per call split the steps
       if (ev.goal) break;                                // goal set, frozen, paused, resuming: the goal card says it (the terminal prints them)

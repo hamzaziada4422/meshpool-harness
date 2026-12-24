@@ -479,7 +479,7 @@ def test_the_jump_to_latest_pill_is_not_moved_by_the_layout_slide(app):
 
 def test_a_markdown_image_inside_inline_code_stays_text(page):
     _fake_chat(page, view={"workdir": page.app["work"]})
-    got = page.evaluate("""() => inline('write `![chart](chart.png)` to show it, and ![chart](chart.png) here')""")
+    got = page.evaluate("""() => md('write `![chart](chart.png)` to show it, and ![chart](chart.png) here')""")
     assert got.count("<img") == 1, got
     assert "<code" in got and "![chart](chart.png)</code>" in got.replace('class="mdimg"', ""), got
 
