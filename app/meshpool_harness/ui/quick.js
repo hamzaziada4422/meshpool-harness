@@ -163,7 +163,7 @@ function quickStart() {
   const note = document.createElement("div"); note.id = "qNote"; note.setAttribute("role", "status"); note.hidden = true;
   $("#composer").before(note);
   const say = (text, need) => {
-    note.hidden = !text; note.innerHTML = text ? `<span>${esc(text)}</span>${need ? `<button class="btn" data-qneed="${need}">${T("quick.open_settings")}</button>` : ""}` : "";
+    note.hidden = !text; document.documentElement.toggleAttribute("data-qnote", !!text); note.innerHTML = text ? `<span>${esc(text)}</span>${need ? `<button class="btn" data-qneed="${need}">${T("quick.open_settings")}</button>` : ""}` : "";
     if (need) $("button", note).onclick = () => post("/api/permissions", {id: need}).catch(e => say(e.message));
   };
   // a window nobody sees does not listen: what was said until then is written into the box

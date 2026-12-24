@@ -3617,9 +3617,17 @@ def _formula_result_miss(asked: str, root, since: float) -> str:
                         continue                          # a formula the turn left alone is not its doing
                     old = base.get(k)
                     if isinstance(val, str) and (val.strip() in _XL_ERRORS or val.strip().startswith("Err:")):
-                        if val.strip() == "#NAME?" and XC.unknown_functions(form):
-                            continue                      # XLOOKUP, an add-in: LibreOffice does not know it, Excel does
-                        errors.append(f"{f.name} {k[0]}!{k[1]} = {val.strip()}")
+                        no = XC.unknown_functions(form) if val.strip() == "#NAME?" else []
+                        # Excel knows it though LibreOffice does not: marked as a newer function (_xlfn.), of the data
+                        # model, or an add-in's that the request or the person's own workbook uses. Any other is a typo.
+                        known = [n for n in no if n.startswith("CUBE") or f"_XLFN.{n}(" in form.upper().replace("_XLWS.", "")
+                                 or re.search(rf"\b{re.escape(n)}\b", text, re.I)
+                                 or any(n + "(" in o.upper() for o in old_forms.values())]
+                        if no and len(known) == len(no):
+                            continue
+                        errors.append(f"{f.name} {k[0]}!{k[1]} = {val.strip()}" + (
+                            f", because Excel has no function {[n for n in no if n not in known][0]} under that name (a "
+                            "newer one is written with _xlfn. in front)" if no else ""))
                     elif says_wrong and old is not None and val is not None and val == old[1]:
                         same.append(f"{f.name} {k[0]}!{k[1]} = {val!r}")
     except Exception:  # noqa: BLE001

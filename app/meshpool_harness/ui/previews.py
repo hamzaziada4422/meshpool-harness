@@ -589,7 +589,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
             try:
                 sheets = _xlsx_sheets(p)
                 if not sheets:                     # "Strict Open XML": not empty, LibreOffice draws it below
-                    raise ValueError("no sheet found")
+                    raise LookupError("no sheet found")
                 return base | {"state": "ready", "sheets": sheets, "active": _active_sheet(p)}
             except Exception:  # noqa: BLE001 - a workbook openpyxl cannot read: let LibreOffice draw it
                 import zipfile
@@ -611,9 +611,11 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
         try:
             with zipfile.ZipFile(p) as z:
                 rows = [{"name": name_of(i), "size": i.file_size} for i in z.infolist() if not i.is_dir()]
-            return base | {"state": "ready", "files": rows[:500], "total": len(rows)}
         except (OSError, ValueError, zipfile.BadZipFile, NotImplementedError):
-            return base | {"state": "ready", "note": "This zip is damaged, so it cannot be opened. Ask for it again."}
+            rows = []                                          # damaged, or one part of several: _words says which
+        said = base | {"state": "ready"} | _words(p, thumb)
+        warns = any(k in json.dumps(said, default=str) for k in ('"read.unsafe"', '"read.huge"'))     # its warning comes first
+        return said | {"kind": "none", "files": rows[:500], "total": len(rows)} if rows and not warns else said
     if k == "none":
         return base | {"state": "ready"} | _words(p, thumb)
     if st.st_size > MAX_TEXT:
