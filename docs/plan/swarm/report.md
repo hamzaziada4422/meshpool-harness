@@ -1,6 +1,6 @@
 # What changed, 23 and 24 December 2026
 
-This was planned as twelve hours with a large team of agents. On the morning of the 24th the owner asked for much lower token use and an earlier launch, so a large part of the planned work was stopped and is saved on branches for the next release. Six of the bugs in the brief are still open. The two serious ones (B1 and B2) are fixed.
+This was planned as twelve hours with a large team of agents. On the morning of the 24th the owner asked for much lower token use and an earlier launch, so a large part of the planned work was stopped and is saved on branches for the next release. Five of the bugs in the brief are still open in whole or in part. The two serious ones (B1 and B2) are fixed.
 
 ## What a user can do now that they could not do before
 
@@ -20,16 +20,16 @@ This was planned as twelve hours with a large team of agents. On the morning of 
 | B2 files without a card (code files and others) | fixed | same test; a calendar invite, a script, a notebook and other kinds have a card with a plain name |
 | B3 the third next step refused after a deck | fixed | `test_after_the_file_is_built_0052` |
 | B4 a chat named after a file | fixed | `test_chat_title_from_ask` |
-| B5 a website of several files in the preview | open | `swarm/B5` |
+| B5 a website of several files in the preview | fixed | `test_preview_site_b5` and three more: the page opens with its styles, pictures and links, and gets no private file |
 | B6 editing a deck the person brings | fixed | `test_slide_edits_b6` |
 | B7 follow-ups on a deck not understood | fixed | `test_deck_state_followup` |
-| B8 lists, footnotes and maths drawn wrong in replies | open | `swarm/B8`, unfinished |
+| B8 lists, footnotes and maths drawn wrong in replies | fixed | `test_markdown_0052`, `test_markdown_off_0052` |
 | B9 copy gives raw Markdown | fixed | `test_ui_copy_reply_0052` and two more |
 | D1 wrong growth rates | fixed | `test_growth_rates_0053` |
 | D2 a table turned into a wrong chart | fixed | `test_table_or_chart` |
 | D3 an added line contradicts the slide | partly | an average that contradicts a stated one is left out (`test_growth_rates_0053`); difference arrows and brackets are not checked against the title |
 | D4 the unit printed twice | fixed | `test_unit_said_once_0053` |
-| D5 green, amber and red drawn in other colours | open | `swarm/D5` |
+| D5 green, amber and red drawn in other colours | fixed | `test_status_colours_d5` and three more |
 | D6 the checker fails the engine's own layouts | open | `swarm/D6D7`, unfinished |
 | D7 a check that did not run reported as failed | open | same branch |
 | T1 two failing browser tests | fixed | `test_browser_bundled_chromium` |
@@ -56,7 +56,27 @@ Second round, marks given by the test users:
 | A budget in Excel | 3/10 | 2 min | totals right; both charts lay over three filled columns |
 | "Make slide 3 lighter" in their own deck | 3/10 | 9 min | the slide came out well, but the chat then stayed on "Working" for ever and Stop did nothing |
 
-Nobody saw a permission question, a message in their own name, or overlapping text on a slide. What they met is repaired: the freeze, the charts, the letter, the second reader, the slide tools for a deck that is attached, cards for scratch files, a warning about a scratch file, and technical names above the box. The repairs were tried on the files and saved chats of the same people. **They were not repeated with the real model**, because the allowed spending was reached; so there are no marks for the version in this pull request. The six-slide deck and the Arabic deck were not made again either. The invented facts in the letter are answered only by a second reader, which was in place when the letter was written.
+Nobody saw a permission question, a message in their own name, or overlapping text on a slide. What they met was repaired, and three more rounds followed with the 5 USD the owner added. Each round used the code with the faults of the round before repaired, and each person was new to the app.
+
+| Round | Task | Mark | Time |
+|---|---|---|---|
+| Third | A letter | 5/10 | |
+| | A memo | 5/10 | |
+| | A budget in Excel | 3/10 | |
+| | A new deck | 2/10 | 21 min |
+| | A board deck from their own files | 3/10 | 23 min |
+| | "Make this slide lighter" | 3/10 | 6 min |
+| | Switching the app to Arabic | 4/10 | |
+| Fourth | "Make this slide lighter" | 7/10 | 0.5 min |
+| | A budget in Excel | 4/10 | 4.6 min |
+| | A memo | 7/10 | 3.2 min |
+| | Switching the app to Arabic | 7/10 | |
+| | An Arabic deck | 2/10 | 12 min |
+| Fifth | Switching the app to Arabic | 5/10 | |
+| | An Arabic deck | 1/10 | 12 min |
+@@SIXTH@@
+
+The times are longer than a user would see: all requests went through one guarded door that lets one model call through at a time, and the computer was running tests beside some of them. What each round met, and what was done about it, is in the tests named `test_third_users_0053` and `test_arabic_deck_users_0053`.
 
 ## What does not exist
 
@@ -66,7 +86,6 @@ The brief asked for before and after pictures of twelve slides with judges' scor
 
 - Speed and cost of files. With the default model a memo took 18 calls, a letter 12, a workbook 26 and a report 45, measured before these changes and not since.
 - Weak models. In 69 hard cases with a badly behaving model, 30 ended right or honest; the work that brings this to 65 is not in this version.
-- Replies are drawn less well (B8), and a website of several files does not preview (B5).
 - A reply is not yet checked against the figures in the file.
 - Letters and contracts were checked in LibreOffice only, not in Word.
 
@@ -79,17 +98,16 @@ The brief asked for before and after pictures of twelve slides with judges' scor
 
 ## What needs the owner
 
-1. The word to merge, and separately the word to release.
-2. A check on a real Mac and a real Windows computer (`testkit/device_check.py`; Mac tests are on `swarm/mac-tests`), including the quick window and the microphone.
-3. Signing certificates and the sign-in clients for connectors (`OWNER_ACTIONS.md`).
-4. The gateway bill for 23 and 24 December, to compare with the figure below. The gateway did not let the run read its own usage.
+1. A check on a real Mac and a real Windows computer (`testkit/device_check.py`; Mac tests are on `swarm/mac-tests`), including the quick window and the microphone.
+2. Signing certificates and the sign-in clients for connectors (`OWNER_ACTIONS.md`).
+3. The gateway bill for 23 and 24 December, to compare with the figure below. The gateway did not let the run read its own usage.
 
 ## What it used
 
-- Live model calls: 9.47 USD of the 10 allowed, over 1,709 calls, counted at the high end (about four times what the app's own prices give). The true amount is on the gateway bill. The record of every call is `docs/plan/look/live_calls.jsonl`. The guard refuses any call that could pass 9.50, so no more were made.
+- Live model calls: @@SPEND@@ counted at the high end, with a limit of 10 USD and then 5 more. By the prices the app uses the true amount is about 40% of that; the gateway bill has the exact figure. The record of every call is `docs/plan/look/live_calls.jsonl`.
 - In the leading session: 281 agents and 12.5 million tokens written (1.9 billion read again from the cache). The four other sessions are not in this count.
-- No GitHub Actions run was started from the branches of this work. The run on `main` for 0.0.52 failed on one test that counted another test's sleep; that test is repaired here.
+- No GitHub Actions run was started from the branches of this work before the pull request into `main`. The run on `main` for 0.0.52 failed on one test that counted another test's sleep; that test is repaired here.
 
 ## Next release
 
-Checks of replies against files, exact edits, showing changes for review, understanding what is meant with weak models, B5, B8, D5 and T3. Each is on its own `swarm/` branch with tests and open findings.
+Checks of replies against files, exact edits, showing changes for review, understanding what is meant with weak models, D6, D7, T2 and T3, and the rest of Settings in Arabic. Each is on its own `swarm/` branch with tests and open findings.

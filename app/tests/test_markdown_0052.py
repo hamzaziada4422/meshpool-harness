@@ -256,6 +256,15 @@ def test_each_block_reads_in_its_own_direction(page, lang):
         assert got == [[n, "rtl" if b == "ar" else "ltr"] for n in ("UL", "BLOCKQUOTE", "TABLE")], (a, b, got)
 
 
+@pytest.mark.parametrize("lang", LANGS)
+def test_an_arabic_line_that_starts_with_a_code_is_an_arabic_line(page, lang):
+    """"1. NR-01 ..." in an Arabic reply stood at the left edge with its number, and the points under it at the right."""
+    _look(page, "light", lang)
+    got = page.evaluate("""src => [...mdRest('d', src).querySelectorAll('ol, ol > li, p')].map(n => getComputedStyle(n).direction)""",
+                        "1. NR-01 النرجس\n2. ER-01 قرطبة\n\nNR-01 يفتح في مارس\n\nThe site Al Narjis (النرجس) opens in March")
+    assert got == ["rtl", "rtl", "rtl", "rtl", "ltr"], got
+
+
 def test_the_code_block_buttons_are_in_the_interface_language(page):
     got = page.evaluate("""() => { const keep = window.T; window.T = k => '[' + k + ']';
         try { return [...mdRest('b', '```html\\n<p>x</p>\\n```').querySelectorAll('.codeacts button')].map(b => [b.textContent, b.title]); } finally { window.T = keep; } }""")

@@ -399,7 +399,7 @@ function mdRefs(state) {
   }
   state.tokens = out;
 }
-const MD_RTL_RX = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+const MD_RTL_RX = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/, MD_RTL_ALL_RX = /[\u05d0-\u05f2\u0620-\u064a\u066e-\u06d3\u0750-\u077f\u08a0-\u08c9\ufb1d-\ufdff\ufe70-\ufefc]/g;
 function mdFinish(state) {
   mdRefs(state);
   const T0 = state.tokens, open = [];
@@ -414,8 +414,10 @@ function mdFinish(state) {
     const at = kids.findIndex(k => k.type === "text" ? /\p{L}/u.test(k.content) : k.type === "image" || k.type === "file_pic"), pic = at >= 0 && kids[at].type !== "text", deep = pic || at > 0 && kids.slice(0, at).some(k => k.nesting);
     const words = pic ? kids[at].content || kids[at].meta?.alt || "" : at >= 0 ? kids[at].content : "", letter = /\p{L}/u.exec(words)?.[0];
     if (!letter) continue;
-    const dir = MD_RTL_RX.test(letter) ? "rtl" : "ltr", p = T0[i - 1], li = T0[i - 2]; for (const o of open) if (!o.attrGet("dir")) o.attrSet("dir", dir);
-    if (!deep || !/^(?:paragraph|heading)_open$/.test(p?.type)) continue;
+    // the script most of the line is written in, not its first letter: "NR-01" or a product's name before Arabic words is still an Arabic line
+    const said = kids.map(k => k.type === "text" ? k.content : "").join(" "), rtl = (said.match(MD_RTL_ALL_RX) || []).length, first = MD_RTL_RX.test(letter) ? "rtl" : "ltr";
+    const dir = first === "ltr" && rtl && rtl * 2 >= (said.match(/\p{L}/gu) || []).length ? "rtl" : first, p = T0[i - 1], li = T0[i - 2]; for (const o of open) if (!o.attrGet("dir")) o.attrSet("dir", dir);
+    if (!deep && dir === first || !/^(?:paragraph|heading)_open$/.test(p?.type)) continue;
     if (!p.hidden) p.attrSet("dir", dir); else if (li?.type === "list_item_open" && open[open.length - 1]?.attrGet("dir") === dir) li.attrSet("dir", dir);      // never against its list: its bullet would change sides
   }
 }
