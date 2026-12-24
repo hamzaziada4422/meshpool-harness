@@ -1210,6 +1210,30 @@ MD_ROUNDS = 2                     # times the MD's check sends one document back
 _MD_ROUNDS: dict = {}             # (chat, the turn's ask, file) -> rounds sent back so far
 
 
+_ONE_PAGE = re.compile(r"\b(?:one|1|single|a)[- ]page\b(?!s)|\b(?:on|in|to) (?:one|1|a single) page\b|\bone[- ]pager\b|\u0635\u0641\u062d\u0629 \u0648\u0627\u062d\u062f\u0629", re.I)
+
+
+def _one_page_note(path) -> str:
+    """The user asked for one page and the document has more: said at once, with how much to cut, so nobody is told "please
+    check it still fits one page when you open it" (24 December 2026). "" when it fits, or when nothing can draw it."""
+    from engines.forge.units import latest_of
+    if not _ONE_PAGE.search(latest_of(str(getattr(_CALL, "asked", None) or "")).split("\u200b")[0]):
+        return ""
+    try:
+        import tempfile
+
+        from engines.forge.common import soffice_convert
+        from meshpool_harness.ui.previews import _pdf_pages
+        with tempfile.TemporaryDirectory() as d:
+            n = _pdf_pages(Path(soffice_convert(str(path), "pdf", d, timeout=60)))
+    except Exception:  # noqa: BLE001 - no LibreOffice here: the note is a help, not a gate
+        return ""
+    if n <= 1:
+        return ""
+    return (f"\nThe user asked for one page and this is {n} pages. Cut the text to about {round(100 / n)}% of its length (drop what they did "
+            "not ask for first, never the facts they gave) and save it again with make_document.")
+
+
 def _md_note(path, request: str = "") -> str:
     """The MD's gate on the Word file just written: what to fix before telling the user it is done ("" when it passes).
     At most MD_ROUNDS rounds per document and ask: a point the agent cannot clear (a figure with no source to give)
@@ -1428,7 +1452,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     if not numbered:
         pics += (" The contents list has links but no page numbers yet: Word adds them with a right-click on it, Update "
                  "field. Tell the user so.")
-    return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}", False
+    return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}{_one_page_note(path)}", False
 
 
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,

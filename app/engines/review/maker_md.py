@@ -42,17 +42,23 @@ Return JSON only: {{"brief": "the full build brief, plain text, numbered", "assu
 REVIEW = """You are the MD reviewing the maker's finished {label} against the brief you wrote and a client-ready investment-bank
 standard: figures sourced and dated, totals tie, nothing typed that should be a formula, no placeholders, an answer a
 committee can find in ten seconds, conventions followed. Every objection must be concrete (quote the cell, tab, paragraph or
-slide) with the exact fix. Raise at most 8, most important first; raise nothing that is fine. Treat as blocking only what a
+slide) with the exact fix. Never ask for a fact the request and its files do not have, nor for
+more than the length the user asked for. Raise at most 8, most important first; raise nothing that is fine. Treat as blocking only what a
 client would reject. The user's own request overrides your taste. If it is ready, accept it.
 Return JSON only: {{"accept": true|false, "objections": [{{"where": "...", "issue": "...", "fix": "...", "blocking": true|false}}]}}"""
 
+
+# read as the sender would, not as a bank's committee: letters and the like, and the everyday memo, plan or note (a one-page
+# memo about an office move was sent back for a go/no-go date and a contingency section, and came out at 670 words with a
+# lease date nobody gave, 24 December 2026)
+OWN_READ = K.OWN_FACTS | {"memo", "plan", "document"}
 
 OWN_REVIEW = """You read the finished {label} the user asked for, as the careful person who would send it. Judge it against the
 user's REQUEST only: does it say what they asked, are the names, dates and figures they gave right, does it claim nothing they
 did not say, and does it read naturally at a fitting length?
 A detail the request does not give (a legal name, an address, a postcode, a clause or reference number) is the user's to add: a
 field in square brackets is right, so never object to one, and never ask for a detail the request does not have. Do not ask for
-legal points, clauses or sections the user did not ask for. Object only to what would embarrass the sender: a wrong fact, an
+legal points, clauses, sections or details the user did not ask for: the length they asked for (one page) comes first. Object only to what would embarrass the sender: a wrong fact, an
 invented claim, a contradiction, a missing part of the request. Raise at most 4, each quoting the text with the exact fix.
 Return JSON only: {{"accept": true|false, "objections": [{{"where": "...", "issue": "...", "fix": "...", "blocking": true|false}}]}}"""
 
@@ -163,7 +169,7 @@ def review(client, model: str, path: str, request: str = "", brief: str = "", ki
         kind = kind or K.classify(request, office)
         label = (K.KINDS.get(kind) or K.KINDS["document"])["label"]
         d = _call(client, model, P.PERSONAS["md"]["who"] + " " + P.PERSONAS["md"]["voice"] + "\n\n" + REVIEW.format(label=label)
-                  if kind not in K.OWN_FACTS else OWN_REVIEW.format(label=label),
+                  if kind not in OWN_READ else OWN_REVIEW.format(label=label),
                   f"REQUEST:\n{request[:3000]}\n\nYOUR BRIEF:\n{brief[:5000]}\n\nTHE MD'S STANDARD:\n{K.brief(kind)}\n\n"
                   f"{_context(project, kind)}THE FILE ({Path(path).name}):\n{material(path)}", task_id, VERDICT, 2000)
     except Exception:  # noqa: BLE001 - advice only

@@ -87,3 +87,25 @@ def test_a_readers_remark_is_not_told_as_a_failed_check():
 def test_the_brief_asks_for_fields_not_dots():
     b = K.brief("letter")
     assert "square brackets" in b and "line of dots" in b
+
+
+def test_a_memo_is_read_for_what_was_asked_not_for_a_contingency_plan(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setenv("MH_MD_SUPERVISE", "1")
+    monkeypatch.setattr(M, "_call", lambda c, m, system, user, *a, **k: seen.append(system) or {"accept": True, "objections": []})
+    M.review(object(), "m", doc(tmp_path, TEXT), request="Write a one page memo about moving the office from Farringdon to Aldgate on 19 March 2027")
+    assert "investment-bank" not in seen[0] and "one page) comes first" in seen[0]
+
+
+@pytest.mark.parametrize("ask, pages, said", [
+    ("Write a one page memo about the office move", 2, True), ("Write a one-page memo", 1, False), ("Write a memo about the office move", 3, False),
+    ("write a memo on page numbering", 2, False), ("\u0627\u0643\u062a\u0628 \u0645\u0630\u0643\u0631\u0629 \u0645\u0646 \u0635\u0641\u062d\u0629 \u0648\u0627\u062d\u062f\u0629", 2, True)])
+def test_one_page_means_one_page(tmp_path, monkeypatch, ask, pages, said):
+    from engines.forge import common
+    from meshpool_harness.agent import office_mcp_server as O
+    from meshpool_harness.ui import previews
+    monkeypatch.setattr(O._CALL, "asked", ask, raising=False)
+    monkeypatch.setattr(common, "soffice_convert", lambda *a, **k: tmp_path / "x.pdf")
+    monkeypatch.setattr(previews, "_pdf_pages", lambda p: pages)
+    note = O._one_page_note(tmp_path / "memo.docx")
+    assert bool(note) is said and (not said or f"this is {pages} pages" in note)

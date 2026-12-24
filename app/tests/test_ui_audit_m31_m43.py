@@ -73,7 +73,7 @@ def test_m35_account_is_reloaded_after_sign_in():
 def test_m36_approval_note_is_on_its_own_line_and_the_card_says_what_deny_does():
     app, css = _src("app.js"), _src("app.css")
     assert 'class="apnote"' in app and "approval.why" in app
-    assert re.search(r"\.appr input\.apnote\{[^}]*flex:1 0 100%", css)
+    assert re.search(r"\.appr input\.apnote\{[^}]*width:100%", css)
     assert "Note for the agent (optional)" not in app
 
 

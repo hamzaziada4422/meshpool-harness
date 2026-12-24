@@ -265,7 +265,7 @@ function renderSel() {
   let left = "";
   if (home && !code && pj) left = `<button class="sel" id="projSel" aria-haspopup="listbox" data-tip="${T('composer.the_project_the_next_chat')}" data-tip-pos="above">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
   else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="${T('composer.the_folder_it_works_in')}" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "meshpool folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="${T('composer.the_repository_it_works_on')}" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
-  else if (!home) left = `<span class="disc">${T('composer.answers_can_be_wrong_check').split(/(?<=\.) /).map(x => `<span>${x}</span>`).join(" ")}</span>`;
+  else if (!home) left = `<span class="disc">${T('composer.answers_can_be_wrong_check').split(/(?<=\.) /).map(x => `<span>${x}</span>`).join("")}</span>`;
   // Work keeps one chip, the model: the access level is in its menu, and its own chip shows only when it is not the
   // default, so a riskier setting is always in sight (polish brief, Phase 3). Code keeps the access chip.
   const showPerm = code || !!teamsModels() || (c.mode || defaultMode()) !== defaultMode() || ["auto", "skip", "bypass"].includes(c.mode);   // the teams profile keeps its access chip
