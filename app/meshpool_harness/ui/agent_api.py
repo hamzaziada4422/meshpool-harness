@@ -4783,7 +4783,7 @@ def _create(body: dict, made: list) -> dict:
         except (KeyError, ValueError):
             pass
     write_meta(s.id, project_id=pid or "", scratch=bool(scratch),
-               code_mode=(kind_given == "code") if kind == "code" else None)
+               code_mode=(kind_given == "code" and not body.get("from_chat")) if kind == "code" else None)
     if office:
         write_meta(s.id, office=office)     # made from the Code tab, or only in a folder
     if body.get("terminal"):                        # started in the terminal: the app's first start still onboards
@@ -5884,7 +5884,8 @@ def run_scheduled(t: dict) -> str:
         try:
             v = create({"workdir": rf["workdir"], "harness": t.get("harness") or None, "kind": t.get("kind") or "cowork",
                         "task": t.get("prompt", ""), "plan": False,      # nobody is there to approve a plan
-                        "worktree_id": rf.get("worktree_id") or None})
+                        "worktree_id": rf.get("worktree_id") or None,
+                        "from_chat": AS.task_from_chat(t)})      # asked for in a chat: its runs are chats too
         except BaseException:
             if rf.get("worktree_id"):
                 from meshpool_harness import worktrees as WT

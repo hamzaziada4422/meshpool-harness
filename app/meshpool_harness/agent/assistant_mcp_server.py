@@ -62,16 +62,16 @@ def memory_forget(text: str) -> str:
 def schedule_task(prompt: str, when: str, name: str = "", time: str = "09:00", day: str = "mon", at: str = "",
                   minutes: int = 60, folder: str = "", mode: str = "", only_on_change: bool = False,
                   cron: str = "") -> str:
-    if not mode:                                     # a task made in a Code chat runs in Code mode
-        mode = "code" if os.environ.get("MH_CHAT_KIND") == "code" else "cowork"
-        try:
-            from meshpool_harness.ui.agent_api import read_meta
-            if _chat() and read_meta(_chat()).get("kind") == "code":
-                mode = "code"
-        except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "agent.assistant_mcp_server.schedule_task")
+    meta = {}
+    try:
+        from meshpool_harness.ui.agent_api import read_meta
+        meta = read_meta(_chat()) if _chat() else {}
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.assistant_mcp_server.schedule_task")
+    if not mode:                                     # the agent of this chat does the task too
+        mode = "code" if "code" in (os.environ.get("MH_CHAT_KIND"), meta.get("kind")) else "cowork"
     t = A.add_task(name, prompt, when, time, day, at, minutes, folder or _project(),
-                   "", mode, only_on_change, cron=cron)
+                   "", mode, only_on_change, cron=cron, from_chat=meta.get("code_mode") is False)
     return (f"Scheduled \"{t['name']}\" {A.describe(t)}. It runs while meshpool is open on this computer; the user "
             "can change or delete it in Settings, Scheduled tasks. To also run it while meshpool is closed, they can turn on "
             "\"Also run tasks when meshpool is closed\" on the Scheduled tasks page.")

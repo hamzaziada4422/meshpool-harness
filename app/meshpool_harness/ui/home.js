@@ -22,19 +22,20 @@ async function setupCards(my) {
   if (!S.connCache || !S.officeSt) tips().forEach(x => x.hidden = true);               // (and never shows for a moment first)
   if (!S.connCache || !S.officeSt || !S.brandIcons) await Promise.all([S.connCache || loadConnectors(), S.officeSt || api("/api/office").then(r => { S.officeSt = r; }, () => {}), icons]);
   if (my !== hero010Token || !$(".hero") || $(".setup2")) return;
-  const off = store("cards_off") || [], rows = S.connCache || [], mail = mailApp(rows), out = [];
+  const off = store("cards_off") || [], rows = S.connCache || [], mail = mailApp(rows), out = [], did = rows.find(c => c.id === S.cnJust && c.connected && ["google-gmail", "microsoft-365"].includes(c.id));
+  if (did) out.push(["mail", cnLogo(did), T("home.mail_done", {app: cnName(did, true)}), T("home.mail_done_text"), ""]);      // connected a moment ago: said here once, until it is closed
   if (mail && !off.includes("mail") && !rows.some(c => c.connected && c.auth !== "none"))
-    out.push(["mail", mail.id === "microsoft-365" ? `<span class="clogo mono outlook" aria-hidden="true" style="background:#0f6cbd;color:#fff">O</span>` : connLogo(mail), T("home.connect_mail", {app: mail.id === "microsoft-365" ? "Outlook" : mail.name}), T("home.connect_mail_text"), T("onb.connect"), () => connectApp(mail.id)]);
+    out.push(["mail", cnLogo(mail), T("home.connect_mail", {app: cnName(mail, true)}), T("home.connect_mail_text"), T("onb.connect"), () => connectApp(mail.id)]);
   if (S.officeSt && !S.officeSt.manifest && !off.includes("office"))
     out.push(["office", `<span class="clogo mono" aria-hidden="true">${ICON.deck || ICON.stack}</span>`, T("home.add_office"), T("home.add_office_text"), T("home.add"), () => openSettings("office")]);
   tips().forEach(x => out.length ? x.remove() : x.hidden = false);
   if (!out.length) return;
   const el = document.createElement("section"); el.className = "setup2"; el.setAttribute("aria-label", T("composer.first_cards_label"));
-  el.innerHTML = out.map(([id, ic, t, d, cta]) => `<div class="setupcard" data-card="${id}">${ic}<div class="sct"><b>${esc(t)}${id === "mail" ? ` <span class="badge">${T("home.recommended")}</span>` : ""}</b><span>${esc(d)}${id === "mail" ? ` <button class="linkbtn" data-other>${T("home.other_service")}</button>` : ""}</span></div><button class="btn${id === "mail" || out.length === 1 ? " primary" : ""}" data-do>${esc(cta)}</button><button class="iconbtn" data-x aria-label="${T("composer.dismiss")}">${ICON.x}</button></div>`).join("");
+  el.innerHTML = out.map(([id, ic, t, d, cta]) => `<div class="setupcard" data-card="${id}">${ic}<div class="sct"><b>${esc(t)}${id !== "mail" ? "" : cta ? ` <span class="badge">${T("home.recommended")}</span>` : ` <span class="badge added">${T("cn.cat.connected")}</span>`}</b><span>${esc(d)}${id === "mail" && cta ? ` <button class="linkbtn" data-other>${T("home.other_service")}</button>` : ""}</span></div>${cta ? `<button class="btn${id === "mail" || out.length === 1 ? " primary" : ""}" data-do>${esc(cta)}</button>` : ""}<button class="iconbtn" data-x aria-label="${T("composer.dismiss")}">${ICON.x}</button></div>`).join("");
   $("#homeBelow").prepend(el);
   out.forEach(([id, , , , , go]) => { const c = $(`[data-card=${id}]`, el);
-    $("[data-do]", c).onclick = go;
-    $("[data-x]", c).onclick = () => { store("cards_off", [...(store("cards_off") || []), id]); renderHero(); }; });
+    if (go) $("[data-do]", c).onclick = go;
+    $("[data-x]", c).onclick = () => { S.cnJust = ""; store("cards_off", [...(store("cards_off") || []), id]); renderHero(); }; });
   const other = $("[data-other]", el); if (other) other.onclick = () => { G.tab.plugins = "connectors"; goPage("plugins"); };
 }
 const _closeSettings010 = closeSettings;

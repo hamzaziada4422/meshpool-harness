@@ -24,6 +24,7 @@ import json
 import re
 import os
 import secrets
+import sys
 import threading
 import time
 import urllib.error
@@ -1250,6 +1251,13 @@ def github_use_found() -> dict:
     return {"login": login, "source": f["source"]}
 
 
+def _log(what: str, why) -> None:
+    """The exact reason a sign-in failed (often the output of a command) goes to the app's log. The person reads one
+    plain sentence with what to do."""
+    from meshpool_harness.redact import redact
+    print(f"  {what}: {redact(' '.join(str(why).split()))[:600] or 'no reason given'}", file=sys.stderr, flush=True)
+
+
 def github_client_id() -> str:
     """Client ID of Meshpool's GitHub OAuth app (device flow). Set in defaults/build.json for a release build."""
     v = (os.environ.get("MESHPOOL_GITHUB_CLIENT_ID") or C.read().get("MESHPOOL_GITHUB_CLIENT_ID") or "").strip()
@@ -1282,7 +1290,8 @@ def github_device_start(restart: bool = False) -> dict:
             return _device_view()
         s, _, j = _http("https://github.com/login/device/code", form={"client_id": cid, "scope": GITHUB_SCOPES})
         if s != 200 or not j.get("device_code"):
-            raise ValueError(f"GitHub did not start the sign-in: {j.get('error_description') or j.get('error') or s}")
+            _log("GitHub did not start the sign-in", j.get("error_description") or j.get("error") or s)
+            raise ValueError("GitHub sign-in could not start. Try again.")
         _DEVICE.clear()
         _DEVICE.update(j, started=time.time(), last_poll=time.time(), interval=int(j.get("interval") or 5))
         return _device_view()
@@ -1297,7 +1306,7 @@ def github_device_poll() -> dict:
         iv = int(_DEVICE.get("interval") or 5)
         if now >= _DEVICE["started"] + int(_DEVICE.get("expires_in") or 900):
             _DEVICE.clear()
-            return {"status": "failed", "error": "The GitHub code expired. Start the sign-in again."}
+            return {"status": "failed", "error": "The GitHub code expired. Try again to get a new one."}
         if now - _DEVICE.get("last_poll", 0) < iv:
             return {"status": "waiting", "interval": iv}
         _DEVICE["last_poll"] = now
@@ -1315,7 +1324,8 @@ def github_device_poll() -> dict:
         if err == "authorization_pending" or s == 0 or s >= 500 or (s in (408, 429) and not err):
             return {"status": "waiting", "interval": iv}
         _DEVICE.clear()
-        return {"status": "failed", "error": j.get("error_description") or err or str(s)}
+        _log("GitHub did not finish the sign-in", j.get("error_description") or err or s)
+        return {"status": "failed", "error": "GitHub did not finish the sign-in. Try again."}
 
 
 def github_token() -> str:
@@ -1381,8 +1391,9 @@ def ms365_start(restart: bool = False) -> dict:
                                  stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
                                  env=dict(os.environ, **_ms365_env()), **kw)
         except OSError as e:
-            raise ValueError("Microsoft 365 needs Node.js on this computer (nodejs.org), then try again. "
-                             f"({e})") from e
+            _log("The Microsoft sign-in could not run npx", e)
+            raise ValueError("Outlook sign-in needs Node.js on this computer. Install it from nodejs.org, then try "
+                             "again.") from e
         _MS.update(proc=p, out=[], started=time.time())
 
         def read():
@@ -1398,8 +1409,8 @@ def ms365_start(restart: bool = False) -> dict:
             break
         time.sleep(0.5)
     if not _MS.get("code"):
-        tail = " ".join(_MS.get("out", [])[-3:])[:300]
-        raise ValueError("Microsoft did not start the sign-in" + (f": {tail}" if tail else "."))
+        _log("Microsoft did not start the sign-in", " ".join(_MS.get("out", [])[-3:]))
+        raise ValueError("Outlook sign-in could not start. Try again.")
     return _ms_view()
 
 
@@ -1413,7 +1424,7 @@ def ms365_poll() -> dict:
             if time.time() - _MS.get("started", 0) > 900:
                 p.kill()
                 _MS.clear()
-                return {"status": "failed", "error": "The Microsoft code expired. Start the sign-in again."}
+                return {"status": "failed", "error": "The Microsoft code expired. Try again to get a new one."}
             return {"status": "waiting", "interval": 3}
         ok, tail = p.returncode == 0, " ".join(_MS.get("out", [])[-3:])[:300]
         _MS.clear()
@@ -1422,7 +1433,8 @@ def ms365_poll() -> dict:
         ok = v is not None and v.returncode == 0
         tail = tail if ok else ((v.stdout or v.stderr or "")[-300:] if v is not None else "the check did not finish")
     if not ok:
-        return {"status": "failed", "error": f"Microsoft did not finish the sign-in: {tail}"}
+        _log("Microsoft did not finish the sign-in", tail)
+        return {"status": "failed", "error": "Outlook sign-in did not finish. Try again."}
     _edit(_state_file(), lambda st: (st.setdefault("device", {}).__setitem__("microsoft-365", time.time()),
                                      st.setdefault("disconnected", {}).pop("microsoft-365", None)))
     set_enabled("microsoft-365", True)
@@ -1438,7 +1450,11 @@ def terminal_connect(install: bool = False) -> dict:
     d = B.diagnose()
     if not d["ok"] and d["problem"] == "library" and install:
         err = B.install_blpapi()
-        d = B.diagnose() if not err else {"ok": False, "problem": "library", "message": err}
+        if err:
+            _log("Bloomberg's library did not install", err)
+        d = B.diagnose() if not err else {"ok": False, "problem": "library", "message": (
+            "Bloomberg's library could not be installed. On Windows it needs the Bloomberg C++ SDK. Bloomberg support "
+            "(HELP HELP on the Terminal) can help.")}
     if d["ok"]:
         _edit(_state_file(), lambda st: (st.setdefault("device", {}).__setitem__("bloomberg", time.time()),
                                          st.setdefault("disconnected", {}).pop("bloomberg", None)))

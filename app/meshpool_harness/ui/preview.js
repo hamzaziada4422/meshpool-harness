@@ -739,7 +739,7 @@ window.addEventListener("keydown", e => {            // Esc closes the pane firs
    faster for a moment after you act, and not at all while the window is hidden), and passes your clicks, scrolls and typing
    on, so you can sign in or solve a captcha without any other window. Server side: ui/browser_api.py.
    src "chat": the browser of the open chat. src "signin": the app's own browser for sign-in pages. */
-const BRW = {back: "", src: "chat", tok: 0, timer: 0, known: "", info: null, fast: 0, opened: {}, img: "", buf: "", bufT: 0, wheel: 0, wheelT: 0, wp: null};
+const BRW = {back: "", at: null, src: "chat", tok: 0, timer: 0, known: "", info: null, fast: 0, opened: {}, img: "", buf: "", bufT: 0, wheel: 0, wheelT: 0, wp: null};
 function brwQuery() { return `src=${BRW.src}&chat=${encodeURIComponent(S.cur?.id || "")}`; }
 function brwStop() { BRW.tok++; clearTimeout(BRW.timer); BRW.timer = 0; if (BRW.img) { try { URL.revokeObjectURL(BRW.img); } catch (e) {} BRW.img = ""; } }
 // A sign-in page opened inside Meshpool. Settings covers the panel, so it steps aside and comes back on Done.
@@ -747,6 +747,16 @@ function showSignIn() {
   const settings = $(".scrim:not(.dlg-scrim):not(.srch-scrim)");
   if (settings) { BRW.back = $("#cnl") ? "connectors" : ""; closeSettings(); }
   BRW.src = "signin"; BRW.known = ""; togglePanel("browser", true);
+}
+/* The person is finished with the sign-in page: Done, or the panel's X. Its browser closes, the next chat does not bring the
+   panel back, and Settings opens again where it was, at the app that is being connected. */
+function endSignIn() {
+  if (BRW.src !== "signin") return;
+  const {at, back} = BRW; BRW.at = null; BRW.back = "";
+  post("/api/browser/close", {src: "signin"}).catch(() => {}); BRW.src = "chat"; brwStop(); S.connCache = null;
+  if (S.panelWas === "browser") S.panelWas = null;
+  if (S.panel === "browser") togglePanel("browser");
+  if (back && at) cnOpen(at.id, at.only); else if (back) openSettings(back); else toast(T("browser.ended"));
 }
 // The agent opened its first page in this chat: show the panel, once, without a toast or taking the keyboard.
 function browserAutoOpen(chat) {
@@ -783,7 +793,7 @@ async function brwTick(id) {
       return again(BRW.fast > Date.now() ? 250 : S.cur?.state === "working" ? 600 : 1000);
     }
     img.hidden = true; note.hidden = false; BRW.known = "";
-    let msg = BRW.src === "signin" ? "Loading the page..." : "Nothing is open yet. When the agent opens a web page, it shows here. You can click and type in it.";
+    let msg = T(BRW.src === "signin" ? "browser.loading" : "browser.nothing");
     try { const st = await api(`/api/browser/state?${brwQuery()}`); if (st.error) msg = st.error; } catch (e) {}
     note.textContent = msg;
   } catch (e) { /* the app is busy: try again */ }
@@ -798,17 +808,17 @@ function brwFlush() { clearTimeout(BRW.bufT); if (BRW.buf) { const t = BRW.buf; 
 function panelBrowser(body) {
   brwStop(); const id = BRW.tok;
   const signin = BRW.src === "signin";
-  body.innerHTML = `<div class="pbar brw-bar"><button class="btn" id="bBack" aria-label="Back">Back</button><button class="btn" id="bReload" aria-label="Reload">Reload</button><input id="bUrl" aria-label="Address" placeholder="Address" spellcheck="false" autocomplete="off"><button class="btn" id="bGo">Go</button>${signin ? `<button class="btn primary" id="bDone">Done</button>` : ""}</div>
+  body.innerHTML = `${signin ? `<div class="brw-code" id="bCode" role="status" hidden></div>` : ""}<div class="pbar brw-bar"><button class="btn" id="bBack">${T("browser.back")}</button><button class="btn" id="bReload">${T("browser.reload")}</button><input id="bUrl" aria-label="${T("browser.address")}" placeholder="${T("browser.address")}" dir="ltr" spellcheck="false" autocomplete="off"><button class="btn" id="bGo">${T("browser.go")}</button>${signin ? `<button class="btn primary" id="bDone">${T("browser.done")}</button>` : ""}</div>
     <div class="brw-title" id="bTitle"></div>
-    <div class="brw-stage" id="bStage" tabindex="0" role="application" aria-label="Browser view. Click it, then type to enter text."><img id="bImg" alt="The page the browser shows" draggable="false" hidden><div class="pnote" id="bNote">Loading...</div></div>
-    <div class="brw-foot">${signin ? "Sign in here, then press Done." : "This is the browser the agent uses. Sign in here, or solve a check, and the agent carries on."}${signin ? ` <button class="linkbtn" id="bSystem" title="Opens this page in your own browser, for sites that will not sign you in here">This site refuses? Open it in my browser</button>` : ""}${signin && S.cur ? ` <button class="linkbtn" id="bAgent">Show the agent's browser</button>` : ""}</div>`;
+    <div class="brw-stage" id="bStage" tabindex="0" role="application" aria-label="${T("browser.view")}"><img id="bImg" alt="${T("browser.picture")}" draggable="false" hidden><div class="pnote" id="bNote">${T("browser.loading")}</div></div>
+    <div class="brw-foot">${T(signin ? "browser.foot_signin" : "browser.foot_agent")}${signin ? ` <button class="linkbtn" id="bSystem" title="${T("browser.system_tip")}">${T("browser.system")}</button>` : ""}${signin && S.cur ? ` <button class="linkbtn" id="bAgent">${T("browser.agent")}</button>` : ""}</div>`;
   const stage = $("#bStage"), img = $("#bImg");
   $("#bBack").onclick = () => brwSend({type: "back"});
   $("#bReload").onclick = () => brwSend({type: "reload"});
   const go = () => { const v = $("#bUrl").value.trim(); if (v) brwSend({type: "goto", url: v}); };
   $("#bGo").onclick = go; $("#bUrl").onkeydown = e => { if (e.key === "Enter") go(); };
-  if ($("#bDone")) $("#bDone").onclick = () => { post("/api/browser/close", {src: "signin"}).catch(() => {}); BRW.src = "chat"; brwStop(); S.connCache = null; togglePanel("browser"); if (BRW.back) { const s = BRW.back; BRW.back = ""; openSettings(s); } else toast("Done. If you signed in to an app, check it under Settings."); };
-  $("#bSystem")?.addEventListener("click", () => post("/api/browser/system-open", {}).then(() => toast("Opened in your browser. Come back and press Done."), e => toast(e.message)));
+  if (signin) { $("#bDone").onclick = $("#pclose").onclick = endSignIn; cnCodeBar(); }
+  $("#bSystem")?.addEventListener("click", () => post("/api/browser/system-open", {}).then(() => toast(T("browser.opened")), e => toast(e.message)));
   $("#bAgent")?.addEventListener("click", () => { BRW.src = "chat"; BRW.known = ""; renderPanel(); });
   img.addEventListener("click", e => { stage.focus({preventScroll: true}); brwSend({type: "click", count: Math.min(3, e.detail || 1), ...brwPoint(e)}); });
   img.addEventListener("contextmenu", e => { e.preventDefault(); brwSend({type: "click", button: "right", ...brwPoint(e)}); });

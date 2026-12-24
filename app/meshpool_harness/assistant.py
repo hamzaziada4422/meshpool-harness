@@ -839,11 +839,13 @@ def _check_task(t: dict, past_ok: bool = False) -> dict:
 
 def add_task(name: str, prompt: str, when: str, time_: str = "09:00", day: str = "mon", at: str = "",
              minutes: int = 60, folder: str = "", harness: str = "", kind: str = "cowork",
-             only_on_change: bool = False, skip_if_missed_h=None, cron: str = "") -> dict:
+             only_on_change: bool = False, skip_if_missed_h=None, cron: str = "", from_chat: bool = False) -> dict:
+    """from_chat: asked for in the Chat tab. Its runs stay chats for the page, whichever agent does the work."""
     t = _check_task({"id": uuid.uuid4().hex[:8], "name": name, "prompt": prompt, "when": when, "time": time_,
                      "day": day, "at": at, "minutes": minutes, "folder": folder, "harness": harness, "kind": kind,
                      "only_on_change": bool(only_on_change), "skip_if_missed_h": skip_if_missed_h, "cron": cron,
-                     "enabled": True, "created": time.time(), "last_run": None, "last_thread": None})
+                     "enabled": True, "created": time.time(), "last_run": None, "last_thread": None,
+                     "from_chat": bool(from_chat)})
     t["next_run"] = next_run(t)
     _mutate(lambda rows: rows.append(t))
     return t
@@ -874,6 +876,56 @@ def update_task(tid: str, **kw) -> dict:
                 return new
         raise KeyError(tid)
     return _mutate(change)
+
+
+def _asked_prompts(o):
+    """The prompts of the schedule_task calls inside saved messages or events (arguments may be JSON in a string)."""
+    if isinstance(o, dict):
+        if isinstance(o.get("prompt"), str) and "when" in o:
+            yield o["prompt"].strip()
+        for v in o.values():
+            yield from _asked_prompts(v)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _asked_prompts(v)
+    elif isinstance(o, str) and o.startswith("{") and '"prompt"' in o:
+        try:
+            yield from _asked_prompts(json.loads(o))
+        except ValueError:
+            return
+
+
+def task_from_chat(t: dict) -> bool:
+    """Was this task asked for in the Chat tab? Tasks saved before 0.0.53 do not say so: then the chat that made it is
+    looked up once, and the answer is saved with the task."""
+    if t.get("kind") != "code":
+        return False
+    if "from_chat" in t:
+        return bool(t["from_chat"])
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.agent.core import SESSIONS
+    want, found = str(t.get("prompt") or "").strip(), False
+    for m in SESSIONS.glob("*/meta.json") if SESSIONS.exists() else []:
+        try:
+            meta = json.loads(m.read_text(encoding="utf-8"))
+            if meta.get("kind") != "code" or meta.get("code_mode") is not False:
+                continue
+            saved = [SS.read(m.parent) or {}, SS.TranscriptLog(m.parent).read() or {}]
+        except (OSError, ValueError, AttributeError):
+            continue
+        if any(p == want for d in saved for p in _asked_prompts([d.get("messages"), d.get("events")])):
+            found = True
+            break
+
+    def keep(rows):
+        for r in rows:
+            if isinstance(r, dict) and r.get("id") == t.get("id"):
+                r["from_chat"] = found
+    try:
+        _mutate(keep)
+    except (RuntimeError, OSError, TimeoutError):
+        pass
+    return found
 
 
 def delete_task(tid: str) -> bool:

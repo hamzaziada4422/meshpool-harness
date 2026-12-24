@@ -109,7 +109,24 @@ def artifacts(limit: int = 300, listing: list | None = None) -> dict:
     return {"artifacts": out[:limit], "types": counts}
 
 
-def _task_row(t: dict, threads: dict, names: dict | None = None) -> dict:
+def _last_run(t: dict, r: dict | None) -> dict | None:
+    """The task's last run: {"at", "state": running | needs you | done | could not finish, "chat"}. What the person wrote
+    in that chat afterwards is not part of the run."""
+    if not r:
+        return None
+    out = {"at": r.get("created") or t.get("last_run"), "chat": r["id"], "state": "done"}
+    if r.get("state") == "waiting":
+        return dict(out, state="needs you")
+    if r.get("state") not in (None, "idle"):
+        return dict(out, state="running")
+    live = A.LIVE.get(r["id"])
+    evs = _events(r["id"]) if live is not None else (A._transcript(r["id"]) or {}).get("events") or _events(r["id"])
+    asked = [i for i, e in enumerate(evs) if e.get("type") == "user" and e.get("text") != A.RESUME_NEXT]
+    end = A._turn_outcome(evs[:asked[1]] if len(asked) > 1 else evs)
+    return dict(out, state="could not finish") if end["error"] or end["interrupted"] else out
+
+
+def _task_row(t: dict, threads: dict, names: dict | None = None, runs: bool = False) -> dict:
     last = threads.get(t.get("last_thread") or "")
     pj = ""
     if t.get("folder"):
@@ -123,6 +140,7 @@ def _task_row(t: dict, threads: dict, names: dict | None = None) -> dict:
             "running": bool(t.get("lease") and float((t["lease"] or {}).get("until") or 0) > __import__("time").time()),
             "schedule": AS.describe(t), "when": t.get("when"), "time": t.get("time"), "day": t.get("day"),
             "minutes": t.get("minutes"), "at": t.get("at"), "only_on_change": bool(t.get("only_on_change")), "next_run": t.get("next_run"),
+            "last": _last_run(t, last) if runs else None, "cron": t.get("cron"),
             "last_run": t.get("last_run"), "last_thread": t.get("last_thread"), "kind": t.get("kind", "cowork"),
             "project": pj, "folder": t.get("folder", ""), "unread": bool(last and last.get("unread"))}
 
@@ -135,12 +153,13 @@ TEMPLATES = [
 ]
 
 
-def scheduled(listing: list | None = None) -> dict:
-    """The tasks as cards. `listing` is the chat list when the caller has it already (it is not cheap to build)."""
+def scheduled(listing: list | None = None, runs: bool = False) -> dict:
+    """The tasks as cards. `listing` is the chat list when the caller has it already (it is not cheap to build); `runs`
+    adds how each task's last run ended (its chat is read for that)."""
     threads = {r["id"]: r for r in (A.listing() if listing is None else listing)}
     tasks = AS.tasks()
     names = {p.get("path"): p.get("name", "") for p in W.projects()} if any(t.get("folder") for t in tasks) else {}
-    rows = [_task_row(t, threads, names) for t in tasks]
+    rows = [_task_row(t, threads, names, runs) for t in tasks]
     return {"tasks": rows, "templates": TEMPLATES, "problem": AS.tasks_problem()}
 
 

@@ -21,7 +21,7 @@ const cgAsks = c => !c.connected && (c.auth === "site" || (c.needs_client && !c.
 
 function cgButton(c) {
   const open = S.cgOpen === c.id;
-  return `<button class="btn${open ? "" : " primary"}" data-main data-setup="${esc(c.id)}" aria-expanded="${open}" aria-controls="cg-${esc(c.id)}">${T(open ? "cg.hide" : "cg.setup")}</button>`;
+  return `<button class="btn${open ? "" : " primary"}" data-main data-setup="${esc(c.id)}" data-name="${esc(c.name)}" aria-label="${esc(T(open ? "cn.hide_name" : "cn.setup_name", {name: c.name}))}" aria-expanded="${open}" aria-controls="cg-${esc(c.id)}">${T(open ? "cg.hide" : "cg.setup")}</button>`;
 }
 
 function cgPanel(c) {
@@ -45,14 +45,14 @@ function cgPanel(c) {
     </form>`;
 }
 
-// h: {act(body) -> reply, or throws; signIn(reply, id); draw(rows); say(text, class)} from the Directory page.
+// h: {act(body) -> reply, or throws; signIn(reply, id); draw(rows, id); say(id, step, text)} from the Directory page.
 function cgBind(b, h) {
   const show = (id, on) => {
     S.cgOpen = on ? id : "";
     $$("form.cguide", b).forEach(f => f.hidden = f.dataset.cg !== S.cgOpen);
     $$("[data-setup]", b).forEach(x => {
       const o = x.dataset.setup === S.cgOpen; x.setAttribute("aria-expanded", o);
-      if ("main" in x.dataset) { x.textContent = T(o ? "cg.hide" : "cg.setup"); x.classList.toggle("primary", !o); }
+      if ("main" in x.dataset) { x.textContent = T(o ? "cg.hide" : "cg.setup"); x.setAttribute("aria-label", T(o ? "cn.hide_name" : "cn.setup_name", {name: x.dataset.name})); x.classList.toggle("primary", !o); }
     });
   };
   $$("[data-setup]", b).forEach(x => x.onclick = () => show(x.dataset.setup, S.cgOpen !== x.dataset.setup));
@@ -67,159 +67,261 @@ function cgBind(b, h) {
       lh.textContent = T(to ? "cg.use_number" : "cg.use_localhost");
     };
     $("[data-forget]", f)?.addEventListener("click", async () => {
-      try { const r = await h.act({action: "forget_client", id}); S.cgOpen = ""; h.draw(r.connectors); h.say(T("cg.forgotten"), "ok"); } catch (e) { say(cgSaid(e.message), "bad"); }
+      try { const r = await h.act({action: "forget_client", id}); S.cgOpen = ""; h.draw(r.connectors, id); h.say(id, "ok", T("cg.forgotten")); } catch (e) { say(cgSaid(e.message), "bad"); }
     });
     f.onsubmit = async e => {
       e.preventDefault();
       const val = {}; let empty = null;
       $$("[data-f]", f).forEach(i => { val[i.dataset.f] = i.value.trim(); const no = i.required && !i.value.trim(); i.toggleAttribute("aria-invalid", no); if (no) empty ||= i; });
       if (empty) { say(T("cg.fill", {field: $("span", empty.closest("label")).textContent}), "bad"); empty.focus(); return; }
-      const go = $("button.primary", f); go.disabled = true; say(T("cg.checking"));
+      const go = $("button.primary", f); if (go.getAttribute("aria-disabled") === "true") return;      // not disabled: that drops the keyboard's place
+      go.setAttribute("aria-disabled", "true"); say(T("cg.checking"));
       const {address, ...fields} = val;
       try {
         const r = await h.act(site ? {action: "site", id, address, fields} : {action: "client", id, ...fields, localhost: !!code && code.textContent.includes("//localhost:")});
         if (!site) { say(""); h.signIn(r, id); return; }
-        S.cgOpen = ""; S.connCache = r.connectors; h.draw(r.connectors);
-        h.say(T("cg.connected", {name: r.connectors.find(c => c.id === id).name}), "ok");
+        S.cgOpen = ""; h.draw(r.connectors, id);
+        h.say(id, "ok", T("cg.connected", {name: r.connectors.find(c => c.id === id).name}));
       } catch (err) { say(cgSaid(err.message), "bad"); }
-      finally { go.disabled = false; }
+      finally { go.setAttribute("aria-disabled", "false"); }
     };
   });
 }
 
 const cgSaid = t => TW("cg.srv.", t) ?? t;       // what the server said, in the language of the interface
 
-/* ---------- Settings, Directory: every app meshpool can connect to ---------- */
+/* ---------- Settings, Directory: every app meshpool can connect to ----------
+   What an app has to say (starting, the code to type, connected, what went wrong) is on its own row, never at the top of
+   a list of 64. CN_SIGN holds it, so it is still there when Settings closes for the sign-in page and opens again. */
+const CN_SIGN = {};          // id -> {step: start | code | browser | ok | bad, text, code, url, again}
+const cnBusy = id => ["start", "code", "browser"].includes(CN_SIGN[id]?.step);
+const cnName = (c, short) => c.id === "microsoft-365" ? (short ? "Outlook" : "Outlook (Microsoft 365)") : c.name;   // what people look for
+const cnDesc = c => TW("cn.d.", c.description) ?? c.description;
+const cnNeedsIT = c => !c.connected && !!c.needs_client && !c.own_client;      // the service signs in only apps that were registered with it
+const cnRank = c => c.connected ? 0 : cnNeedsIT(c) ? 3 : c.auth === "site" || (c.auth === "token" && !c.can_sign_in) ? 2 : 1;    // the ones that sign in directly come first
+const cnFirst = rows => [...rows].sort((x, z) => cnRank(x) - cnRank(z));
+const cnLogo = c => c.id === "microsoft-365" ? `<span class="clogo mono outlook" aria-hidden="true">O</span>` : connLogo(c);
+const cnRow = id => $(`.modal #cnl > li[data-id="${CSS.escape(id)}"]`);
+
+// Opens the Directory at one app. only: that app alone, with its name in the search box. go: its sign-in starts, or its
+// guide opens, or its first field is ready.
+function cnOpen(id, only, go) { S.cnAt = {id, only, go}; openSettings("connectors"); }
+
+function cnStatus(id) {
+  const st = CN_SIGN[id]; if (!st) return "";
+  const x = st.step;
+  if (x === "code") return `<p>${esc(T("cn.code", {app: st.app}))}</p><div class="cncode"><b class="ucode" dir="ltr">${esc(st.code)}</b><button class="btn" data-cncopy="${esc(st.code)}">${T("chat.copy")}</button><button class="btn primary" data-cnpage="${esc(st.url)}">${T("cn.open_page")}</button></div><small>${T("cn.waiting")}</small>`;
+  if (x === "browser") return `<p>${esc(T(st.inapp ? "cn.finish_panel" : "cn.finish_browser"))} <button class="linkbtn" data-cnpage="${esc(st.url)}">${T("cn.page_again")}</button></p>`;
+  return `<p class="res ${x === "start" ? "" : x}">${esc(st.text)}</p>${st.again ? `<button class="btn" data-cnagain>${T("cn.try_again")}</button>` : ""}`;
+}
+// The code, above the sign-in page in the Browser panel.
+const cnCode = () => { const st = Object.values(CN_SIGN).find(x => x.step === "code"); return st ? `<span>${esc(T("cn.code", {app: st.app}))}</span> <b class="ucode" dir="ltr">${esc(st.code)}</b> <button class="btn" data-cncopy="${esc(st.code)}">${T("chat.copy")}</button>` : ""; };
+function cnCodeBar() {
+  const el = $("#bCode"); if (!el) return;
+  const h = BRW.src === "signin" ? cnCode() : ""; if (el._h !== h) { el._h = h; el.innerHTML = h; el.hidden = !h; cnCopy(el); }
+}
+function cnCopy(el) {
+  $$("[data-cncopy]", el).forEach(x => x.onclick = () => navigator.clipboard.writeText(x.dataset.cncopy).then(() => { x.textContent = T("cg.copied"); setTimeout(() => { x.textContent = T("chat.copy"); }, 1500); }, () => { const s = getSelection(), code = $(".ucode", el); s.selectAllChildren(code); toast(T("cn.no_copy")); }));
+}
+// Draws what an app has to say on its row, in place. The keyboard goes with it only when it was on that row.
+function cnPaint(id) {
+  cnCodeBar();
+  const li = cnRow(id); if (!li) return;
+  const had = li.contains(document.activeElement), st = CN_SIGN[id], box = $(".cnst", li), main = $("[data-main], [data-go]", li);
+  box.innerHTML = cnStatus(id); cnCopy(box);
+  $$("[data-cnpage]", box).forEach(x => x.onclick = () => cnPage(id, x.dataset.cnpage));
+  const again = $("[data-cnagain]", box); if (again) again.onclick = () => cnStart(id);
+  if (main?.dataset.go) {                         // one thing to press at a time: while the row says what to do, that is it
+    main.hidden = !!st && (st.step === "code" || st.step === "browser" || !!st.again);
+    main.setAttribute("aria-disabled", String(st?.step === "start")); main.classList.toggle("primary", st?.step !== "start");
+  }
+  if (had && (main?.hidden || !li.contains(document.activeElement))) $(".btn.primary, .btn, .linkbtn", box)?.focus({preventScroll: true});
+  li.scrollIntoView({block: "nearest"});
+}
+function cnSay(id, step, text, o = {}) { CN_SIGN[id] = {step, text, ...o}; cnPaint(id); }
+// Opens the sign-in page: in the person's own browser, or in the Browser panel where there is none (api() shows it).
+async function cnPage(id, url) {
+  BRW.at = {id, only: S.cnOnly === id};
+  try { const r = await post("/api/open-url", {url}); if (CN_SIGN[id]?.step === "browser") cnSay(id, "browser", "", {...CN_SIGN[id], inapp: r.inapp}); } catch (e) { toast(e.message); }
+}
+// The sign-in of an app is over. Said on its row, or in a short message when Settings is not open.
+function cnEnd(id, ok, text, rows) {
+  if (rows) S.connCache = rows;
+  if (ok) S.cnJust = id;
+  cnSay(id, ok ? "ok" : "bad", text, {again: !ok});
+  if (BRW.src === "signin" && S.panel === "browser") return endSignIn();      // its page is done: back to the row that says so
+  if (cnRow(id)) S.cnDraw?.(rows, id); else toast(text, 6000);
+  if (ok && $(".setup2")) renderHero();
+}
+async function cnPoll(id, first, ask) {             // ask() -> {state: "wait" | "ok" | "bad", text, rows, next}
+  const t0 = Date.now();
+  const tick = async () => {
+    if (!cnBusy(id)) return;
+    let r; try { r = await ask(); } catch (e) { r = {state: "wait"}; }        // the app is busy or starting again: ask once more
+    if (!cnBusy(id)) return;
+    if (r.state === "wait" && Date.now() - t0 < 960000) return setTimeout(tick, (r.next || first) * 1000);
+    cnEnd(id, r.state === "ok", r.text || T("cg.too_long", {name: r.name || ""}), r.rows);
+  };
+  setTimeout(tick, first * 1000);
+}
+// Starts the sign-in of an app, the way that app signs in.
+async function cnStart(id) {
+  if (cnBusy(id)) return cnPaint(id);
+  const c = (S.connCache || []).find(x => x.id === id), name = cnName(c, true), call = b => post("/api/connectors", {id, ...b});
+  const code = async (action, poll, app, done) => {
+    cnSay(id, "start", T("cn.starting", {app}));
+    const r = await call({action});
+    cnSay(id, "code", "", {app, code: r.user_code, url: r.url});
+    cnPoll(id, r.interval || 5, async () => { const q = await call({action: poll}); return {state: q.status === "done" ? "ok" : q.status === "waiting" ? "wait" : "bad", text: q.status === "done" ? done(q) : cgSaid(q.error || T("cn.stopped", {name})), rows: q.connectors, next: q.interval}; });
+  };
+  try {
+    if (id === "github") return await code("github_device", "github_poll", "GitHub", q => q.login ? T("cn.github_as", {login: q.login}) : T("cg.connected", {name}));
+    if (c.auth === "device") return await code("ms365_device", "ms365_poll", "Microsoft", () => T("cn.outlook_ok"));
+    if (c.auth === "terminal") {
+      cnSay(id, "start", T("cn.bb_look"));
+      let r = await call({action: "terminal_connect"});
+      if (!r.ok && r.problem === "library") { cnSay(id, "start", T("cn.bb_install")); r = await call({action: "terminal_connect", install: true}); }
+      return cnEnd(id, r.ok, r.ok ? T("cn.bb_ok") : cgSaid(r.message), r.connectors);
+    }
+    if (c.auth === "none") {
+      cnSay(id, "start", T("cg.checking"));
+      const r = await call({action: "enable", on: true}), t = await call({action: "check"});
+      return t.ok ? cnEnd(id, true, T("cn.on", {num: t.tools.length}), t.connectors || r.connectors) : cnEnd(id, false, cgSaid(t.error), t.connectors || r.connectors);
+    }
+    cnSay(id, "start", T("cn.starting", {app: name}));
+    cnWait(await call({action: "connect"}), id);
+  } catch (e) { cnEnd(id, false, cgSaid(e.message)); }
+}
+// The sign-in page is open: wait until the person finished there.
+function cnWait(r, id) {
+  if (r.needs_client) { delete CN_SIGN[r.needs_client]; S.cgOpen = r.needs_client; S.connCache = r.connectors; S.cnDraw?.(r.connectors, r.needs_client); return; }
+  BRW.at = {id, only: S.cnOnly === id};              // where Done comes back to, when the page opened in meshpool
+  cnSay(id, "browser", "", {url: r.url, inapp: r.inapp});
+  cnPoll(id, 2, async () => {
+    const rows = (await api("/api/connectors")).connectors, c = rows.find(x => x.id === id);
+    if (!c) return {state: "bad", text: T("cn.stopped", {name: id})};
+    return c.connected ? {state: "ok", text: T("cg.connected", {name: cnName(c, true)}), rows} : c.signin_error ? {state: "bad", text: cgSaid(c.signin_error), rows} : {state: "wait", name: cnName(c, true)};
+  });
+}
+
+const CN_CATS = ["Connected", "Email and calendar", "Files and documents", "Projects and tasks", "Chat and meetings",
+  "CRM and sales", "Marketing and web", "Design and content", "Finance and payments", "Market data and research",
+  "Automation", "Developer tools", "Cloud and databases", "Yours"];
+const cnCat = c => c.connected ? "Connected" : c.custom ? "Yours" : c.category || "Yours";
+
+function cnItem(c) {
+  const id = esc(c.id), name = cnName(c, true), none = c.auth === "none", N = {name};
+  const go = (label, key) => `<button class="btn primary" data-go="${id}" aria-label="${esc(T(key, N))}">${T(label)}</button>`;
+  const btn = c.connected ? `<label class="chk" title="${esc(T("cn.read_only_tip"))}"><input type="checkbox" data-ro="${id}" ${c.read_only ? "checked" : ""} aria-label="${esc(T("cn.read_only_name", N))}"> ${T("cn.read_only")}</label><label class="switch" title="${esc(T("cn.use_tip"))}"><input type="checkbox" data-on="${id}" ${c.enabled ? "checked" : ""} aria-label="${esc(T("cn.use", N))}"><span></span></label><button class="btn" data-test="${id}" aria-label="${esc(T("cn.test_name", N))}">${T("cn.test")}</button><button class="btn" data-off="${id}" aria-label="${esc(T(none ? "cn.turn_off_name" : "cn.disconnect_name", N))}">${T(none ? "cn.turn_off" : "cn.disconnect")}</button>`
+    : none ? go("cn.turn_on", "cn.turn_on_name")
+    : cgAsks(c) ? cgButton(c)
+    : c.auth === "token" && !c.can_sign_in ? ""
+    : c.expired ? go("cn.again", "cn.again_name") : go("cg.connect", "cn.connect_name");
+  const badge = c.connected ? `<span class="badge added">${T(none ? "cn.is_on" : "cn.cat.connected")}</span>` : c.expired ? `<span class="badge deleted">${T("cn.again")}</span>` : none ? `<span class="badge">${T("cn.no_signin")}</span>` : cnNeedsIT(c) ? `<span class="badge">${T("cn.needs_it")}</span>` : "";
+  const more = c.connected ? "" : (c.id === "github" ? `<div class="cnacts"><button class="btn${c.can_sign_in ? "" : " primary"}" data-ghfound>${T("cn.gh_found")}</button><a class="btn" href="https://github.com/settings/tokens/new?scopes=repo,workflow,read:org&amp;description=meshpool" target="_blank" rel="noopener">${T("cn.gh_make")}</a></div>` : "")
+    + (c.auth === "token" ? `<div class="keyrow"><input type="password" data-tok="${id}" placeholder="${T("cn.token")}" aria-label="${esc(T("cn.token_name", N))}" autocomplete="off" spellcheck="false"><button class="btn" data-save="${id}" aria-label="${esc(T("cn.save_name", N))}">${T("cn.save")}</button></div><small>${esc(TW("cn.t.", c.token_help) ?? c.token_help)}</small>` : "");
+  const words = [cnName(c), c.name, c.description, cnDesc(c), c.category, c.keywords].join(" ").toLowerCase();
+  // the guide and the key's field come after the button, in the page and for the Tab key
+  return `<li data-id="${id}" data-cat="${esc(cnCat(c))}" data-text="${esc(words)}" data-name="${esc(cnName(c).toLowerCase())}">${cnLogo(c)}<span class="tg"><b>${esc(S.cnOnly === c.id ? name : cnName(c))}</b> ${badge}<small>${esc(cnDesc(c))}</small></span>${btn}
+    <div class="cnmore">${more}${cgPanel(c)}</div><div class="cnst" role="status"></div></li>`;
+}
+
 async function renderConnectors(b, close, done) {
+  const at = S.cnAt; S.cnAt = null; S.cnOnly = at?.only ? at.id : "";
+  if (at) { S.cnCat = ""; S.cnQ = ""; }
   if (!S.brandIcons) fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {icons: {}}).then(j => {
     S.brandIcons = j.icons || {};
-    document.querySelectorAll("#cnl > li").forEach(li => { const t = li.querySelector(".clogo"); if (t) t.outerHTML = connLogo({id: li.dataset.id, name: li.querySelector("b")?.textContent || ""}); });
+    $$("#cnl > li").forEach(li => { const t = $(".clogo", li), c = (S.connCache || []).find(x => x.id === li.dataset.id); if (t && c) t.outerHTML = cnLogo(c); });
   }).catch(() => { S.brandIcons = {}; });
-  const cats = ["Connected", "Email and calendar", "Files and documents", "Projects and tasks", "Chat and meetings",
-    "CRM and sales", "Marketing and web", "Design and content", "Finance and payments", "Market data and research",
-    "Automation", "Developer tools", "Cloud and databases", "Yours"];
-  const redirect = `${location.origin}/oauth/callback`;
-  const say = (t, cls = "") => { RES("cnRes").className = "res " + cls; RES("cnRes").textContent = t; };
-  const row = c => {
-    const cat = c.connected ? "Connected" : c.custom ? "Yours" : c.category || "Yours";
-    const btn = c.connected ? `<label class="chk" title="Chats can read from it but not change anything: its create, update, delete and send tools are left out"><input type="checkbox" data-ro="${esc(c.id)}" ${c.read_only ? "checked" : ""}> Read only</label><label class="switch" title="Use in new chats"><input type="checkbox" data-on="${esc(c.id)}" ${c.enabled ? "checked" : ""} aria-label="Use ${esc(c.name)}"><span></span></label><button class="btn" data-test="${esc(c.id)}">Test</button><button class="btn" data-off="${esc(c.id)}">${c.auth === "none" ? "Turn off" : "Disconnect"}</button>`
-      : c.auth === "none" ? `<button class="btn primary" data-turnon="${esc(c.id)}">Turn on</button>`
-      : cgAsks(c) ? cgButton(c)
-      : c.auth === "oauth" ? `<button class="btn primary" data-go="${esc(c.id)}">${c.expired ? "Sign in again" : "Connect"}</button>`
-      : c.auth === "device" ? `<button class="btn primary" data-msdev="${esc(c.id)}">Connect</button>`
-      : c.auth === "terminal" ? `<button class="btn primary" data-terminal="${esc(c.id)}">Connect</button>` : "";
-    return `<li data-id="${esc(c.id)}" data-cat="${esc(cat)}" data-text="${esc((c.name + " " + c.description + " " + (c.category || "") + " " + (c.keywords || "")).toLowerCase())}" data-name="${esc(c.name.toLowerCase())}">${connLogo(c)}<span class="tg"><b>${esc(c.name)}</b>${c.connected ? ` <span class="badge added">${c.auth === "none" ? "On" : "Connected"}</span>` : c.expired ? ` <span class="badge deleted">Sign in again</span>` : c.auth === "none" ? ` <span class="badge">No sign-in</span>` : ""}<small>${esc(c.description)}</small>
-      ${c.id === "github" && !c.connected ? `<span class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${c.can_sign_in ? `<button class="btn primary" data-ghdev="1">Sign in with GitHub</button>` : ""}<button class="btn ${c.can_sign_in ? "" : "primary"}" data-ghfound="1">Use the GitHub login on this computer</button><a class="btn" href="https://github.com/settings/tokens/new?scopes=repo,workflow,read:org&amp;description=meshpool" target="_blank" rel="noopener">Create a token</a></span>` : ""}
-      ${c.auth === "token" && !c.connected ? `<span class="keyrow" style="margin-top:4px"><input type="password" data-tok="${esc(c.id)}" placeholder="Paste a token" autocomplete="off" spellcheck="false"><button class="btn" data-save="${esc(c.id)}">Save</button></span><small>${esc(c.token_help)}</small>` : ""}
-      ${cgPanel(c)}</span>${btn}</li>`;
-  };
+  const say = (t, cls = "") => { RES("cnRes").className = "res " + cls; RES("cnRes").textContent = t; };    // about the form that adds an app
+  const act = body => post("/api/connectors", body);
   const filter = () => {
-    const q = ($("#cnq")?.value || "").trim().toLowerCase(), cat = S.cnCat || "";
-    const lis = $$("#cnl > li", b);
+    const box = $("#cnq", b), q = box.value.trim().toLowerCase(), cat = S.cnCat || "", lis = $$("#cnl > li", b);
+    b.classList.toggle("cnone", !!S.cnOnly);
+    if (S.cnOnly) return lis.forEach(li => li.hidden = li.dataset.id !== S.cnOnly);
     lis.forEach(li => {
       const sc = q ? fuzzyScore(q, li.dataset.name || "", li.dataset.text) : 1;
       li.dataset.score = sc;
       li.hidden = sc <= 0 || (cat && li.dataset.cat !== cat);
     });
     if (q) lis.sort((x, z) => z.dataset.score - x.dataset.score).forEach(li => li.parentNode.appendChild(li));   // best match first
-    $$("[data-cncat]", b).forEach(x => x.classList.toggle("primary", x.dataset.cncat === cat));
+    $$("[data-cncat]", b).forEach(x => { const on = x.dataset.cncat === cat; x.classList.toggle("primary", on); x.setAttribute("aria-pressed", String(on)); });
   };
-  const signIn = (r, id) => {                       // poll until the browser sign-in finished
-    if (r.needs_client) { S.cgOpen = r.needs_client; draw(r.connectors); $(`#cnl form[data-cg="${CSS.escape(r.needs_client)}"]`)?.scrollIntoView({block: "nearest"}); return; }
-    RES("cnRes").className = "res"; RES("cnRes").innerHTML = `Finish signing in in the ${r.inapp ? "Browser panel" : "browser window"}. <a href="${esc(r.url)}" target="_blank" rel="noopener">Open the sign-in page again</a>`;
-    const t0 = Date.now(), again = () => { const x = $(`[data-go="${CSS.escape(id)}"]`, b); if (x) { x.disabled = false; x.textContent = "Connect"; } };
-    const tick = async () => {
-      if (!$("#cnl")) return;
-      const l = (await api("/api/connectors")).connectors, c = l.find(x => x.id === id);
-      if (!c) return;
-      if (c.connected) { S.cgOpen = ""; S.connCache = l; draw(l); say(T("cg.connected", {name: c.name}), "ok"); return; }
-      if (c.signin_error) { again(); say(cgSaid(c.signin_error), "bad"); return; }
-      if (Date.now() - t0 < 900000) setTimeout(tick, 2000); else { again(); say(T("cg.too_long", {name: c.name}), "bad"); }
-    };
-    setTimeout(tick, 2000);
-  };
-  const draw = rows => {
-    const order = c => (c.connected ? 0 : 1);
-    b.innerHTML = `${close}<h3>${T("set.connectors")}</h3><p class="lead">Connect the apps you work in. Every agent can then use them as tools. Sign-in happens between this computer and the app itself: meshpool keeps the access on this computer only and runs no server in between.</p>
-      <div class="cnbar"><input id="cnq" placeholder="Search ${rows.length} apps" spellcheck="false" value="${esc(S.cnQ || "")}"><span class="cnchips"><button class="btn${S.cnCat ? "" : " primary"}" data-cncat="">All</button>${cats.filter(k => rows.some(c => (c.connected ? "Connected" : c.custom ? "Yours" : c.category) === k)).map(k => `<button class="btn" data-cncat="${esc(k)}">${esc(k)}</button>`).join("")}</span></div>
-      <div class="res" id="cnRes"></div>
-      <ul class="rows2" id="cnl">${[...rows].sort((x, z) => order(x) - order(z)).map(row).join("")}</ul>
-      <h3 style="font-size:16px;margin:16px 0 4px">Add another app</h3><p class="lead" style="font-size:13px">Any app with a remote MCP server works. Paste its address; meshpool works out whether it needs nothing, a token or a browser sign-in. For a key that goes in another header, paste it as <code>Header-Name: value</code>.</p>
-      <div class="cform"><input id="cxName" placeholder="Name" spellcheck="false"><input id="cxUrl" placeholder="https://mcp.example.com/mcp" spellcheck="false"><input id="cxTok" type="password" placeholder="${T('settings.token_optional')}" title="${T('settings.token_or_api_key')}" aria-label="${T('settings.token_or_api_key')}" autocomplete="off"><button class="btn primary" id="cxAdd">Add</button></div>
-      <details style="margin-top:8px"><summary class="linkbtn" style="display:inline;padding-left:0">More options: your own sign-in client</summary><span class="keyrow" style="margin-top:4px"><input id="cxCid" placeholder="Client ID" autocomplete="off" spellcheck="false"><input id="cxSec" type="password" placeholder="Client secret" autocomplete="off" spellcheck="false"></span><small class="muted">For apps that only sign in apps they know. Redirect URL: <code>${esc(redirect)}</code></small></details>`;
+  // id: the app that just changed. Its row stays in view and keeps the keyboard.
+  const draw = (rows, id) => {
+    if (!b.isConnected) return;
+    rows ||= S.connCache; S.connCache = rows;
+    const a = document.activeElement, inRow = b.contains(a) && a.closest("#cnl > li"), had = inRow || a === document.body || !a, lost = id || inRow?.dataset.id;
+    const only = S.cnOnly && rows.find(c => c.id === S.cnOnly), cats = CN_CATS.filter(k => rows.some(c => cnCat(c) === k)), was = b.scrollTop;
+    const typing = b.contains(a) && a.matches("input[id]") ? $$("input[id]", b).map(i => [i.id, i.value]) : [];      // a sign-in ended while something was being written
+    b.innerHTML = `${close}<h3>${T("set.connectors")}</h3><p class="lead">${T("cn.lead")}</p>
+      <div class="cnbar"><input id="cnq" placeholder="${esc(T("cn.search", {num: rows.length}))}" aria-label="${esc(T("cn.search", {num: rows.length}))}" spellcheck="false" autocomplete="off" value="${esc(only ? cnName(only, true) : S.cnQ || "")}"><button class="linkbtn cnall" id="cnAll">${T("cn.show_all")}</button><span class="cnchips">${["", ...cats].map(k => `<button class="btn" data-cncat="${esc(k)}">${esc(k ? TW("cn.cat.", k) ?? k : T("cn.all"))}</button>`).join("")}</span></div>
+      <ul class="rows2" id="cnl">${cnFirst(rows).map(cnItem).join("")}</ul>
+      <section class="cnadd"><h3>${T("cn.add")}</h3><p class="lead">${T("cn.add_text")}</p>
+      <div class="cform"><input id="cxName" placeholder="${T("cn.f_name")}" aria-label="${T("cn.f_name")}" spellcheck="false"><input id="cxUrl" placeholder="https://mcp.example.com/mcp" aria-label="${T("cn.f_url")}" dir="ltr" spellcheck="false"><input id="cxTok" type="password" placeholder="${T('settings.token_optional')}" title="${T('settings.token_or_api_key')}" aria-label="${T('settings.token_or_api_key')}" autocomplete="off"><button class="btn primary" id="cxAdd">${T("cn.f_add")}</button></div>
+      <div class="res" id="cnRes" role="status"></div>
+      <details><summary class="linkbtn">${T("cn.f_more")}</summary><span class="keyrow"><input id="cxCid" placeholder="${T("cg.f.client_id")}" aria-label="${T("cg.f.client_id")}" autocomplete="off" spellcheck="false"><input id="cxSec" type="password" placeholder="${T("cg.f.client_secret")}" aria-label="${T("cg.f.client_secret")}" autocomplete="off" spellcheck="false"></span><small class="muted">${T("cn.f_more_text")} <code dir="ltr">${esc(location.origin)}/oauth/callback</code></small></details></section>`;
     done();
-    $("#cnq", b).oninput = () => { S.cnQ = $("#cnq", b).value; filter(); };   // b: drawn late, after another section opened, it is detached
-    $$("[data-cncat]", b).forEach(x => x.onclick = () => { S.cnCat = x.dataset.cncat; filter(); });
-    filter();
-    $("#cxAdd").onclick = async () => {
-      const url = $("#cxUrl").value.trim(); if (!url) { say("Paste the address of the app's MCP server first.", "bad"); $("#cxUrl").setAttribute("aria-invalid", "true"); $("#cxUrl").focus(); return; }
-      $("#cxAdd").disabled = true; say("Checking the server...");
-      const r = await act({action: "custom", name: $("#cxName").value.trim(), url, token: $("#cxTok").value.trim(), client_id: $("#cxCid").value.trim(), client_secret: $("#cxSec").value.trim()}); $("#cxAdd").disabled = false;
-      if (!r) return;
-      S.connCache = r.connectors; S.cnCat = ""; draw(r.connectors);
-      if (r.url || r.needs_client) signIn(r, r.id); else say(r.message || "Added. New chats can use it.", "ok");
-    };
-    const act = async body => { try { const r = await post("/api/connectors", body); return r; } catch (e) { say(cgSaid(e.message), "bad"); return null; } };
-    cgBind(b, {act: body => post("/api/connectors", body), signIn, draw, say});
-    $$("[data-go]", b).forEach(x => x.onclick = async () => {
-      x.disabled = true; x.textContent = "Opening sign-in...";
-      const r = await act({action: "connect", id: x.dataset.go});
-      if (!r) { x.disabled = false; x.textContent = "Connect"; return; }
-      signIn(r, x.dataset.go);
-    });
-    $$("[data-turnon]", b).forEach(x => x.onclick = async () => {
-      x.disabled = true;
-      const r = await act({action: "enable", id: x.dataset.turnon, on: true}); if (!r) { x.disabled = false; return; }
-      draw(r.connectors); say("Checking it...");
-      const t = await act({action: "check", id: x.dataset.turnon}); if (t) say(t.ok ? `On: ${t.tools.length} tools. New chats can use it.` : t.error, t.ok ? "ok" : "bad");
-    });
-    $$("[data-test]", b).forEach(x => x.onclick = async () => {
-      x.disabled = true; say("Testing...");
-      const t = await act({action: "check", id: x.dataset.test}); x.disabled = false;
-      if (t) say(t.ok ? `Works: ${t.tools.length} tools (${t.tools.slice(0, 6).join(", ")}${t.tools.length > 6 ? ", ..." : ""}).` : t.error, t.ok ? "ok" : "bad");
-    });
-    $("[data-ghfound]", b)?.addEventListener("click", async e => {
-      e.target.disabled = true; RES("cnRes").className = "res"; RES("cnRes").textContent = "Looking for a GitHub login on this computer...";
-      const r = await act({action: "github_found", id: "github"}); e.target.disabled = false;
-      if (r) { S.connCache = r.connectors; draw(r.connectors); RES("cnRes").className = "res ok"; RES("cnRes").textContent = r.message; }
-    });
-    $("[data-ghdev]", b)?.addEventListener("click", async () => {
-      const r = await act({action: "github_device", id: "github"}); if (!r) return;
-      RES("cnRes").className = "res"; RES("cnRes").innerHTML = `Enter this code on GitHub: <b class="ucode">${esc(r.user_code)}</b> <a href="${esc(r.url)}" target="_blank" rel="noopener">Open github.com/login/device</a>`;
-      const tick = async () => {
-        if (!$("#cnl")) return;
-        let q; try { q = await post("/api/connectors", {action: "github_poll", id: "github"}); } catch (e) { return; }
-        if (q.status === "done") { S.connCache = q.connectors; draw(q.connectors); RES("cnRes").className = "res ok"; RES("cnRes").textContent = `Connected to GitHub${q.login ? " as " + q.login : ""}.`; return; }
-        if (q.status === "failed") { RES("cnRes").className = "res bad"; RES("cnRes").textContent = q.error; return; }
-        setTimeout(tick, (q.interval || r.interval || 5) * 1000);
-      };
-      setTimeout(tick, (r.interval || 5) * 1000);
-    });
-    $("[data-terminal]", b)?.addEventListener("click", async e => {
-      e.target.disabled = true; say("Looking for the Bloomberg Terminal...");
-      let r = await act({action: "terminal_connect", id: "bloomberg"});
-      if (r && !r.ok && r.problem === "library") { say("Installing Bloomberg's API library (one time)..."); r = await act({action: "terminal_connect", id: "bloomberg", install: true}); }
-      e.target.disabled = false; if (!r) return;
-      S.connCache = r.connectors; draw(r.connectors);
-      say(r.ok ? "Connected to your Bloomberg Terminal. New chats can read prices, fundamentals and estimates from it." : r.message, r.ok ? "ok" : "bad");
-    });
-    $("[data-msdev]", b)?.addEventListener("click", async e => {
-      e.target.disabled = true; say("Starting the Microsoft sign-in...");
-      const r = await act({action: "ms365_device", id: "microsoft-365"}); e.target.disabled = false; if (!r) return;
-      RES("cnRes").className = "res"; RES("cnRes").innerHTML = `Enter this code on Microsoft's page: <b class="ucode">${esc(r.user_code)}</b> <a href="${esc(r.url)}" target="_blank" rel="noopener">Open the sign-in page</a>`;
-      const tick = async () => {
-        if (!$("#cnl")) return;
-        let q; try { q = await post("/api/connectors", {action: "ms365_poll", id: "microsoft-365"}); } catch (err) { return; }
-        if (q.status === "done") { S.connCache = q.connectors; draw(q.connectors); say("Connected to Microsoft 365. New chats can read your mail, calendar and files.", "ok"); return; }
-        if (q.status === "failed") { say(q.error, "bad"); return; }
-        setTimeout(tick, (q.interval || 3) * 1000);
-      };
-      setTimeout(tick, 3000);
-    });
-    $$("[data-save]", b).forEach(x => x.onclick = async () => { const v = $(`[data-tok="${x.dataset.save}"]`, b).value.trim(); if (!v) return; const r = await act({action: "token", id: x.dataset.save, token: v}); if (r) { S.connCache = r.connectors; draw(r.connectors); const t = await act({action: "check", id: x.dataset.save}); if (t) say(t.ok ? `Connected: ${t.tools.length} tools.` : t.error, t.ok ? "ok" : "bad"); } });
-    $$("[data-on]", b).forEach(x => x.onchange = async () => { const r = await act({action: "enable", id: x.dataset.on, on: x.checked}); if (r) draw(r.connectors); });
-    $$("[data-ro]", b).forEach(x => x.onchange = async () => { const r = await act({action: "read_only", id: x.dataset.ro, on: x.checked}); if (r) { draw(r.connectors); say(x.checked ? "Read only: new chats get only its read tools." : "New chats get all its tools again.", "ok"); } });
-    $$("[data-off]", b).forEach(x => x.onclick = async () => { if (!await ask({title: "Disconnect this app?", text: rows.find(c => c.id === x.dataset.off)?.own_client ? T("cg.keeps_client") : "Chats stop using it. You can connect it again any time.", ok: "Disconnect", danger: true})) return; const r = await act({action: "disconnect", id: x.dataset.off}); if (r) draw(r.connectors); });
+    bind(rows); filter(); b.scrollTop = was;
+    Object.keys(CN_SIGN).forEach(k => { const li = cnRow(k); if (li) { const top = b.scrollTop; cnPaint(k); b.scrollTop = top; } });
+    if (typing.length) { typing.forEach(([k, v]) => { const i = $("#" + k, b); if (i) i.value = v; }); $("#" + a.id, b)?.focus({preventScroll: true}); return; }
+    const li = lost && cnRow(lost); if (!li) return;
+    if (had) ($("[data-on]", li) || $("[data-main]", li) || $(".cnst .btn, [data-go]:not([hidden])", li) || $("button, input", li))?.focus({preventScroll: true});
+    li.scrollIntoView({block: "nearest"});
   };
-  draw((await api("/api/connectors")).connectors);
+  const bind = rows => {
+    $("#cnq", b).oninput = e => { const v = e.target; if (S.cnOnly) { S.cnOnly = ""; S.cnCat = ""; } S.cnQ = v.value; filter(); };
+    $("#cnAll", b).onclick = () => { const id = S.cnOnly; S.cnOnly = S.cnQ = ""; draw(rows, id); };
+    $$("[data-cncat]", b).forEach(x => x.onclick = () => { S.cnCat = x.dataset.cncat; filter(); });
+    $("#cxAdd", b).onclick = async () => {
+      const url = $("#cxUrl", b), add = $("#cxAdd", b), v = id => $(id, b).value.trim();
+      if (!url.value.trim()) { say(T("cn.f_no_url"), "bad"); url.setAttribute("aria-invalid", "true"); url.focus(); return; }
+      if (add.getAttribute("aria-disabled") === "true") return;
+      add.setAttribute("aria-disabled", "true"); say(T("cg.checking"));
+      try {
+        const r = await act({action: "custom", name: v("#cxName"), url: v("#cxUrl"), token: v("#cxTok"), client_id: v("#cxCid"), client_secret: v("#cxSec")});
+        S.cnCat = S.cnQ = ""; draw(r.connectors, r.id);
+        if (r.url || r.needs_client) cnWait(r, r.id); else cnSay(r.id, "ok", T("cn.on", {num: r.tools}));
+      } catch (e) { say(cgSaid(e.message), "bad"); }
+      finally { add.setAttribute("aria-disabled", "false"); }
+    };
+    cgBind(b, {act, signIn: cnWait, draw, say: cnSay});
+    // one row at a time: what it does is said on it, and so is what went wrong
+    const on = (sel, fn) => $$(sel, b).forEach(x => x[x.type === "checkbox" ? "onchange" : "onclick"] = async () => {
+      const id = x.closest("li").dataset.id;
+      try { await fn(x, id, rows.find(c => c.id === id)); } catch (e) { if (x.type === "checkbox") x.checked = !x.checked; cnSay(id, "bad", cgSaid(e.message)); }
+    });
+    on("[data-go]", (x, id) => { if (x.getAttribute("aria-disabled") !== "true") return cnStart(id); });
+    on("[data-test]", async (x, id) => {
+      cnSay(id, "start", T("cn.testing"));
+      const t = await act({action: "check", id}), list = (t.tools || []).slice(0, 6).join(", ") + ((t.tools || []).length > 6 ? ", ..." : "");
+      cnSay(id, t.ok ? "ok" : "bad", t.ok ? T("cn.works", {num: t.tools.length, list: ltr(list)}) : cgSaid(t.error));
+    });
+    on("[data-ghfound]", async (x, id) => { cnSay(id, "start", T("cn.gh_look")); const r = await act({action: "github_found", id}); cnEnd(id, true, T("cg.connected", {name: "GitHub"}), r.connectors); });
+    on("[data-save]", async (x, id, c) => {
+      const f = $("[data-tok]", x.closest("li")), token = f.value.trim(); if (!token) { f.focus(); return; }
+      cnSay(id, "start", T("cg.checking"));
+      const r = await act({action: "token", id, token}), t = await act({action: "check", id});
+      if (t.ok) return cnEnd(id, true, T("cg.connected", {name: c.name}), r.connectors);
+      cnSay(id, "bad", cgSaid(t.error)); draw(r.connectors, id);
+    });
+    $$("[data-tok]", b).forEach(f => f.onkeydown = e => { if (e.key === "Enter") $("[data-save]", f.closest("li")).click(); });
+    on("[data-on]", async (x, id) => { draw((await act({action: "enable", id, on: x.checked})).connectors, id); });
+    on("[data-ro]", async (x, id) => { const to = x.checked, r = await act({action: "read_only", id, on: to}); cnSay(id, "ok", T(to ? "cn.ro_on" : "cn.ro_off")); S.connCache = r.connectors; });
+    on("[data-off]", async (x, id, c) => {
+      if (!await ask({title: T("cn.off_title", {name: cnName(c, true)}), text: T(c.own_client ? "cg.keeps_client" : "cn.off_text"), ok: T(c.auth === "none" ? "cn.turn_off" : "cn.disconnect"), danger: true})) return;
+      const r = await act({action: "disconnect", id}); delete CN_SIGN[id]; if (S.cnJust === id) S.cnJust = ""; draw(r.connectors, id);
+    });
+  };
+  const rows = (await api("/api/connectors")).connectors;
+  Object.keys(CN_SIGN).forEach(k => { if (!cnBusy(k) && k !== at?.id) delete CN_SIGN[k]; });      // said once
+  S.cnDraw = draw; draw(rows);
+  const li = at && cnRow(at.id); if (!li) return;
+  const show = () => { li.scrollIntoView({block: at.only ? "nearest" : "center"}); };
+  requestAnimationFrame(show); show();
+  if (!at.only) { li.classList.add("flash"); setTimeout(() => li.classList.remove("flash"), 1600); }
+  const go = $("[data-go]", li), setup = $("[data-main][aria-expanded=false]", li);
+  if (at.go && go && !cnBusy(at.id)) { go.focus({preventScroll: true}); cnStart(at.id); }
+  else if (at.go && setup) { setup.focus({preventScroll: true}); setup.click(); }
+  else $(".cnst .btn, [data-on], [data-go]:not([hidden]), .cnmore input, button", li)?.focus({preventScroll: true});
 }

@@ -74,8 +74,17 @@ def test_a_failed_microsoft_sign_in_says_so_and_connects_nothing(home, monkeypat
     monkeypatch.setenv("FAKE_LOGIN_RC", "1")
     CN.ms365_start()
     q = _wait()
-    assert q["status"] == "failed" and "Microsoft" in q["error"]
+    assert q == {"status": "failed", "error": "Outlook sign-in did not finish. Try again."}
     assert CN.spec_for("microsoft-365") is None
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the stand-in is a script with a shebang")
+def test_the_shells_own_words_go_to_the_log_only(home, capsys):
+    (home / "npx-fake").write_text("#!/bin/sh\necho 'sh: 1: ms-365-mcp-server: not found'\nexit 127\n")
+    with pytest.raises(ValueError) as e:
+        CN.ms365_start()
+    assert str(e.value) == "Outlook sign-in could not start. Try again."
+    assert "ms-365-mcp-server: not found" in capsys.readouterr().err
 
 
 def test_the_remote_catalog_stays_remote():

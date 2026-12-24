@@ -1269,11 +1269,13 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .dlgerr{color:var(--del);font-size:13px;margin:8px 0 0}
 
 /* connector brand tiles */
-#cnl > li { align-items: center; }
+#cnl > li { align-items: center; flex-wrap: wrap; row-gap: 8px; }
+#cnl > li > .tg { flex: 1 1 200px; } #cnl > li > .btn { flex: none; }
 .clogo { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center;
-  justify-content: center; margin-right: 12px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+  justify-content: center; margin-inline-end: 12px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
 .clogo.mono { background: var(--panel2, #eef0f3); color: var(--fg, #222); font: 600 11px/1 system-ui, sans-serif;
   letter-spacing: .02em; }
+.clogo.mono.outlook { background: #0f6cbd; color: #fff; font-size: var(--fs-l); }
 
 /* QA report (390 px): Export and Show progress fell off the top bar and Undo was clipped under the reply. On a narrow
    window the top bar's buttons keep their icons (their names stay in aria-label and the tooltip) and the reply's
@@ -1312,11 +1314,20 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .acct-card .btn{flex:none}
 @media (max-width:560px){.acct-card{flex-wrap:wrap}.acct-card .btn{width:100%}}
 .field.field-narrow input{max-width:160px}
-#cnRes:not(:empty) { position: sticky; top: -20px; z-index: 2; margin-top: -8px; padding: 20px 0 8px; background: var(--bg); }   /* seen from any card in a long list */
+/* what an app has to say, on its own row under its name and button: starting, the code, connected, what went wrong */
+#cnl :is(.cnmore, .cnst) { flex: 1 0 100%; min-width: 0; box-sizing: border-box; padding-inline-start: 56px; }
+#cnl .cnst:empty, #cnl .cnmore:not(:has(> :not([hidden]))) { display: none; }
+#cnl .cnst { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+#cnl .cnst p { margin: 0; flex: 1 1 100%; } #cnl .cnst .res { min-height: 0; } #cnl .cnst p:has(+ .btn) { flex: 0 1 auto; }
+#cnl :is(.cnst, .cnmore) small { color: var(--ink-3); font-size: var(--fs-xs); }
+.cncode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .cncode .ucode { font-size: var(--fs-xl); padding: 4px 12px; }
+.ucode { user-select: all; }
+.cnacts { display: flex; flex-wrap: wrap; gap: 8px; } .cnacts a.btn { text-decoration: none; } #cnl .cnmore .keyrow { margin: 8px 0 4px; }
+.cnbar .cnall { align-self: flex-start; display: none; } .cnone .cnall { display: block; } .cnone :is(.cnchips, .cnadd) { display: none; }
+.cnadd .res { margin: 8px 0; } .cnadd code { user-select: all; }
+.brw-code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; flex: none; padding: 8px 12px; border-bottom: 1px solid var(--line-2); } .brw-code[hidden] { display: none; }
 /* the set-up guide on a card in the Directory (connectors.js) */
-#cnl > li:has(.cguide:not([hidden])) { align-items: flex-start; }
-#cnl > li:has(.cguide:not([hidden])) > .btn { align-self: flex-start; }
-.cguide { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 12px; font-size: var(--fs-s); }
+.cguide { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; font-size: var(--fs-s); }
 .cguide[hidden] { display: none; }
 .cguide a.btn { text-decoration: none; }
 .cguide p { margin: 0; max-width: 62ch; color: var(--ink-2); }
@@ -1337,4 +1348,4 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .cgfields input { width: 232px; max-width: 100%; border: 1px solid var(--line-3); border-radius: var(--r-s); padding: 8px 12px; background: var(--surface); color: var(--ink); }
 .cgfields input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--pool-soft); }
 .cgfields input[aria-invalid] { border-color: var(--del); }
-@media (max-width: 720px) { #cnl .cguide li { grid-template-columns: 20px minmax(0, 1fr); } .cgpic { display: none; } }
+@media (max-width: 720px) { #cnl .cguide li { grid-template-columns: 20px minmax(0, 1fr); align-items: start; } #cnl .cguide li > :not(.cgpic) { grid-column: 2; } #cnl :is(.cnmore, .cnst) { padding-inline-start: 0; } }

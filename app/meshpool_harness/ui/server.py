@@ -1300,7 +1300,7 @@ class Handler(BaseHTTPRequestHandler):
                 if what == "artifacts":
                     return self._send(200, HUB.artifacts())
                 if what == "scheduled":
-                    return self._send(200, HUB.scheduled())
+                    return self._send(200, HUB.scheduled(runs=True))
                 if what == "search":
                     return self._send(200, HUB.search(q.get("q", ""), q.get("tab", "all")))
                 if what == "account":
@@ -1879,11 +1879,9 @@ class Handler(BaseHTTPRequestHandler):
                     C.load_into_env(override=True)
                     return self._send(200, {"connectors": CN.listing(), "message": f"Connected as {r['login']} ({r['source']})."})
                 if act == "github_device":
-                    r = CN.github_device_start()
-                    return self._send(200, dict(r, inapp=_open_web(r["url"])))
-                if act == "ms365_device":
-                    r = CN.ms365_start(restart=bool(b.get("restart")))
-                    return self._send(200, dict(r, inapp=_open_web(r["url"])))
+                    return self._send(200, CN.github_device_start())
+                if act == "ms365_device":                # the page opens when the person asks, with the code in view
+                    return self._send(200, CN.ms365_start(restart=bool(b.get("restart"))))
                 if act == "terminal_connect":
                     r = CN.terminal_connect(install=bool(b.get("install")))
                     return self._send(200, dict(r, connectors=CN.listing()))
