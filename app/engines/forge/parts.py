@@ -3222,6 +3222,31 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
 WORD_PARTS = ("text", "callout", "quote")
 
 
+def _lone_quote(ctx, sl, n, s: dict) -> bool:
+    """A page that is one quote (a toast, a wish, a customer's sentence) says it large on one dark panel. Read as an argument
+    of one point it was a small line numbered "1" in an empty box: the last page of a wedding."""
+    parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+    words = _txt(parts[0].get("text") or parts[0].get("quote")).strip(" \"\u201c\u201d") if len(parts) == 1 else ""
+    if not words or parts[0].get("type") != "quote" or any(s.get(k) for k in ("bullets", "callout", "takeaway", "footnotes")):
+        return False
+    x, y, w, h = R.LEFT, R.BODY_Y, R.RIGHT - R.LEFT, R.BODY_B - R.BODY_Y
+    who = _txt(parts[0].get("attribution") or "").lstrip("\u2014\u2013 -")
+
+    def said(z):
+        bl = [{"text": words, "size": z, "heading": True, "numbers": False, "color": TC.BACKGROUND_1, "line_spacing": 1.1,
+               "prov": parts[0].get("prov")}]
+        return bl + ([{"text": who, "size": 18, "bold": True, "numbers": False, "color": TC.BACKGROUND_2, "space_before": 18}]
+                     if who else [])
+    z = next((z for z in (44, 40, 36, 32, 28, 24) if R._need(said(z), w - 2.4) <= 0.72 * h), None)
+    if z is None:
+        return False
+    R._header(ctx, s, sl, n)
+    panel = R._fill(sl, x, y, w, h, TC.TEXT_2, "ov_QuoteField")
+    R._rule(sl, R.LEFT + 1.0, y + 0.75, 0.7, TC.ACCENT_1, 3, "ov_QuoteRule")
+    _in_shape(panel, said(z), ctx, n, (1.0, 0.6, 1.0, 0.4), MSO_ANCHOR.MIDDLE)
+    return True
+
+
 def words_only_to_argument(s: dict) -> dict | None:
     """A grid of nothing but words (text, callout, quote parts) has no visual: it becomes the composed argument
     layout, which marks every block with figures, process steps or an icon by its meaning (compose.py), the
@@ -3360,6 +3385,8 @@ def a_grid(ctx, s, sl, n):
     if _pillars_page(ctx, s, sl, n):
         return
     if _insights_page(ctx, s, sl, n):
+        return
+    if _lone_quote(ctx, sl, n, s):
         return
     arg = words_only_to_argument(s)
     if arg is not None:                                  # never a words-only slide: compose it with a visual per block

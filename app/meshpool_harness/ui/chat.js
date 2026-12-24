@@ -373,21 +373,26 @@ function acts010(n, text, ei) {
   // A turn that ended in an error, with no reply: Try again is the one useful action (nothing to copy, check or rate).
   let bad = false; for (let x = f.previousElementSibling; x && !x.classList.contains("msg-user"); x = x.previousElementSibling) if (x.matches(".note.bad")) bad = true;
   if (bad && !text) w.innerHTML = `<button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button>`;
-  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="${T("chat.copy_reply")}" data-tip-pos="above" aria-label="${T("chat.copy_reply")}">${ICON.copy}</button><button class="iconbtn" data-ra="check" data-tip="${T("chat.check_this")}" data-tip-pos="above" aria-label="${T("chat.check_this_label")}">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="${T("chat.good")}" data-tip-pos="above" aria-label="${T("chat.good")}" aria-pressed="false">${UP}</button><button class="iconbtn" data-ra="down" data-tip="${T("chat.not_good")}" data-tip-pos="above" aria-label="${T("chat.not_good")}" aria-pressed="false">${DOWN}</button>`;
+  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="${T("chat.copy_reply")}" data-tip-pos="above" aria-label="${T("chat.copy_reply")}">${ICON.copy}</button><button class="iconbtn" data-ra="check" data-tip="${T("chat.check_this")}" data-tip-pos="above" aria-label="${T("chat.check_this_label")}">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="${T("chat.good")}" data-tip-pos="above" aria-label="${T("chat.good")}" aria-pressed="false">${UP}</button><button class="iconbtn" data-ra="down" data-tip="${T("chat.not_good")}" data-tip-pos="above" aria-label="${T("chat.not_good")}" aria-pressed="false">${DOWN}</button><button class="iconbtn" data-ra="more" data-tip="${T("shell.more")}" data-tip-pos="above" aria-label="${T("shell.more")}" aria-haspopup="menu">${ICON.more}</button>`;
   f.appendChild(w);
   const older = (S.cur?.view?.versions || {})[String(n)] || [];
   const body = S.cur?.lastAi;
+  let source = () => (body && S.cur?.lastAi === body && S.cur.lastText) || text || "";      // the Markdown of the answer that is shown
   if (older.length && body && text) {                // Try again kept the earlier answers: page through them
     const all = [...older, text]; let at = all.length - 1;
     const v = document.createElement("span"); v.className = "ver010";
     v.innerHTML = `<button class="iconbtn" data-vv="-1" aria-label="Earlier answer">‹</button><span class="vn" title="Earlier answers to this message. The chat goes on from the newest."></span><button class="iconbtn" data-vv="1" aria-label="Later answer">›</button>`;
     const show = () => { $(".vn", v).textContent = `${at + 1}/${all.length}`; mdRender(body, all[at]); body.classList.toggle("oldver", at < all.length - 1); };
     v.onclick = e => { const b = e.target.closest("[data-vv]"); if (!b) return; at = Math.max(0, Math.min(all.length - 1, at + +b.dataset.vv)); show(); };
+    const newest = source; source = () => at < all.length - 1 ? all[at] : newest();
     w.prepend(v); $(".vn", v).textContent = `${all.length}/${all.length}`;
   }
   w.onclick = async e => {
     const b = e.target.closest("[data-ra]"); if (!b) return;
-    if (b.dataset.ra === "copy") return navigator.clipboard.writeText(text || "").then(() => toast("Copied"), () => toast("Could not copy."));
+    if (b.dataset.ra === "copy") return copyReply(body, source());
+    if (b.dataset.ra === "more") return ctxMenu({type: "click", currentTarget: b}, [
+      {label: T("chat.copy_reply"), icon: ICON.copy, fn: () => copyReply(body, source())},
+      {label: T("shell.copy_markdown"), icon: ICON.codebr, fn: () => copyMarkdown(source())}]);
     if (b.dataset.ra === "retry") return retry010(ei, n);
     if (b.dataset.ra === "check") return checkThis010(b);
     const on = b.getAttribute("aria-pressed") !== "true";

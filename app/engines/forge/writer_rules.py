@@ -299,8 +299,8 @@ def precheck(slide: dict, density: str | None = "read", rules: dict | None = Non
             if n_w > int(T["max_words"]):
                 out.append(f"[P11] the title has {n_w} words; cut it to at most {T['max_words']}, keeping its number")
             if T.get("require_verb", True):
-                from engines.forge.validate_pptx import _has_verb
-                if not _has_verb(title):
+                from engines.forge.validate_pptx import names_a_topic
+                if names_a_topic(title):
                     out.append(f"[P11] the title \"{title[:70]}\" is a topic label; state the takeaway as a sentence "
                                "with a verb")
         w_cap, b_cap = caps(density, arch, R)

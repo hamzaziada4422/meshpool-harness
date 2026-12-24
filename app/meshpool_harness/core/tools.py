@@ -557,7 +557,9 @@ def shell_script(argv) -> str:
     import shlex
     if isinstance(argv, str):
         return argv
-    argv = [str(a) for a in argv or []]
+    if not isinstance(argv, (list, tuple)):             # a number, true, an object: no script; validate() tells the model
+        return ""
+    argv = [str(a) for a in argv]
     if len(argv) >= 3 and os.path.basename(argv[0]) in ("bash", "sh", "zsh") and argv[1] in ("-c", "-lc"):
         return argv[2]
     if not argv:

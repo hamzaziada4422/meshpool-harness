@@ -204,6 +204,7 @@ def test_csp_on_the_index_page(ui):
     scripts = re.search(r"script-src ([^;]*)", csp).group(1)
     assert "object-src 'none'" in csp and "base-uri 'none'" in csp and "frame-ancestors 'none'" in csp
     assert "default-src 'self'" in csp and "form-action 'self'" in csp
+    assert re.search(r"img-src ([^;]*)", csp).group(1).split() == ["'self'", "data:", "blob:"]      # a picture from another site can carry the reply out
     assert "'unsafe-inline'" not in scripts and "'unsafe-eval'" not in csp and "*" not in scripts
     nonce = re.search(r"'nonce-([^']+)'", scripts).group(1)
     html = body.decode()
