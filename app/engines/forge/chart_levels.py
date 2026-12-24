@@ -57,6 +57,8 @@ _WHOLE = re.compile(rf"(?i)\b(?:every|each|both|all)(?:\s+(?:of\s+)?(?:(?:the|ou
 _NOBODY = re.compile(rf"(?i)\b(?:no|none|neither)\b(?:\s+of\s+the)?(?:\s+{_NUM}\b)?(?:\s+{_NOUN}\b)?")
 _COUNTED = re.compile(rf"(?i)\b(?P<n>{_NUM})(?:\s+{_NOUN})?\s+(?:(?:out\s+)?of|in)\s+(?:(?:the|our|its|these)\s+)?(?P<of>{_NUM})\b(?:\s+{_NOUN}\b)?|"
                       rf"\b(?P<n2>{_NUM})\s+{_NOUN}\b")
+# "Two of the six plants", "All six plants": the noun counted to the number of bars is what the bars are
+_THE_BARS = re.compile(rf"(?i)(\b(?:(?:{_NUM}|none|each|most|half|all)(?:\s+\w+)?\s+(?:out\s+)?of|all)\s+(?:(?:the|our|its|these)\s+)?({_NUM})\s+)[a-z]+s\b")
 _IS_A = re.compile(rf"(?i)\b(?:is|are|remains?|as)\s+(?:the|a|an|one of the|among the)\s+(?:\w+\s+)?(?:{_NUM}\s+)?{_NOUN}\b")
 _ONLY = re.compile(r"(?i)\b(?:only|alone|just)\b|(?<!\w)فقط(?!\w)")
 _TO_COME = re.compile(r"(?i)\b(?:must|should|needs?|has to|have to|aims?|will|would|can|could|may|might|wants?|plans? to|on track|yet to)\b|(?<!\w)(?:يجب|سوف|ينبغي)(?!\w)")
@@ -125,6 +127,7 @@ def reference(text: str, cats: list[str], row: list[float], unit: str, ab: About
     ab = ab or About({"unit": unit}, None, cats)
     text = re.sub(r"(?i)\b(?:falls?|fell) short of\b", "misses", text.translate(CM._DIGITS))
     text = re.sub(r"(?i)\b(?:falls?|fell) (?=(?:well |just |far )?(?:below|under|behind)\b)", "is ", text)
+    text = _THE_BARS.sub(lambda m: m.group(1) + "units" if _count(m.group(2)) == len(cats) else m.group(0), text)
     for rx in _REF:
         for m in rx.finditer(text):
             figs = figures(m.group("fig"))

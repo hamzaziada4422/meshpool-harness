@@ -38,9 +38,9 @@ SPAN = {"year": 1.0, "half": 0.5, "quarter": 0.25, "month": 1 / 12, "week": 7 / 
 # a growth rate of a rate is no figure ("% of sales", "pp", "x EBITDA"), nor is one of a score or a rank
 _PERCENT = re.compile(r"(?i)[%٪]|\bper ?cent(?:age)?\b|(?<!\w)(?:نسبة|ب?المئة|ب?المائة|بالمئة|بالمائة)(?!\w)")
 _RATE = re.compile(r"(?i)\b(?:ppts?|pp|pts?|points?(?!\s+of\s+sale)|bps?)\b|^\s*x\b|^\s*times\b|\bmultiples?\b|\bratio\b|(?<!\w)(?:نقطة|نقاط|مرة|مضاعف)(?!\w)")
-_SCORE = re.compile(r"(?i)\b(?:scores?|ratings?|rank(?:ing)?s?|nps|out of|stars?|grades?)\b|^\s*/\s*\d|(?<!\w)(?:تقييم|درجة|ترتيب|من 5|من 10)(?!\w)")
-_RATE_NAME = re.compile(r"(?i)[%٪]|\b(?:margin|rate|share|ratio|yield|percentage|per ?cent|utili[sz]ation|occupancy|penetration)\b|"
-                        r"(?<!\w)(?:ال)?(?:نسبة|هامش|معدل|حصة)(?!\w)")
+_SCORE = re.compile(r"(?i)\b(?:scores?|ratings?|rank(?:ing)?s?|nps|out of|stars?|grades?|celsius|fahrenheit)\b|°\s*[CF]\b|^\s*/\s*\d|(?<!\w)(?:تقييم|درجة|ترتيب|من 5|من 10)(?!\w)")
+_RATE_NAME = re.compile(r"(?i)[%٪]|\b(?:margin|rate|share|ratio|yield|percentage|per ?cent|utili[sz]ation|occupancy|penetration|inflation(?!-)|unemployment|temperatures?)\b|"
+                        r"(?<!\w)(?:ال)?(?:نسبة|هامش|معدل|حصة|تضخم|بطالة|حرارة)(?!\w)")
 
 
 class When(NamedTuple):

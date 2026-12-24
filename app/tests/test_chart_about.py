@@ -342,3 +342,26 @@ def test_a_measure_and_a_plain_word_never_share_a_form():
     from engines.forge import chart_about as A
     assert not A.MEASURES & A._NEUTRAL
     assert marks("Spans run below target", take="Kenya sits below the company average of 90", name="Average span", unit="reports")
+
+
+@pytest.mark.parametrize("text,label", [
+    ("Two of the six plants run below the 80% target", "Target 80%"),
+    ("Four of our six plants beat the 80% target", "Target 80%"),
+    ("Three of the six plants run below the 80% target", None),
+    ("All six plants beat the 80% target", None),
+    ("Attrition at two of the six plants is below the 80% target", None)])
+def test_a_noun_counted_to_the_number_of_bars_is_what_the_bars_are(text, label):
+    from engines.forge import chart_levels
+    from engines.forge.chart_about import About
+    cats, vals = ["Izmir", "Porto", "Lodz", "Tunis", "Cairo", "Lagos"], [94, 91, 88, 83, 77, 68]
+    ab = About({"unit": "%", "series": [{"name": "Capacity use", "values": vals}]}, None, cats)
+    got = chart_levels.reference(text, cats, vals, "%", ab)
+    assert (got or {}).get("label") == label
+
+
+@pytest.mark.parametrize("unit,name,vals,grows", [
+    ("", "Inflation", [2, 3, 4, 5, 6], False), ("", "التضخم", [2, 3, 4, 5, 6], False),
+    ("°C", "Average temperature", [24.1, 24.9, 25.8, 26.9, 28.0], False), ("$m", "Revenue", [24.1, 24.9, 25.8, 26.9, 28.0], True)])
+def test_inflation_and_temperature_get_no_growth_rate(unit, name, vals, grows):
+    from engines.forge import chart_math
+    assert bool(chart_math.auto_growth(["2021", "2022", "2023", "2024", "2025"], vals, unit, [name])) is grows
