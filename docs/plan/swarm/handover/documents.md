@@ -4,17 +4,17 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 
 | Item | State | Commit |
 |---|---|---|
-| EXCEL | third run: one finding left (`open-EXCEL.json`) | |
+| EXCEL | merged | `caf04ec59` |
 | WORD | merged | `7a8edb159` |
 | STORY | merged | `1830585` |
-| LIBRARY | being fixed | |
-| DOCRULES | being fixed (notes of 21:55 below) | |
-| NEATFILE | being fixed (notes of 22:05 below) | |
-| MASTERS | being fixed | |
-| STORY2 | waiting: next, right after EXCEL and DOCRULES | |
-| O3 | waiting | |
-| DK11 | waiting | |
-| FILECHECK | waiting: after WORD and EXCEL | |
+| LIBRARY | parked, reviewed without a blocker, never merged |  |
+| DOCRULES | merged | `e2863a996` |
+| NEATFILE | parked, built and tested, never reviewed |  |
+| MASTERS | parked, three review findings open |  |
+| STORY2 | parked, not started |  |
+| O3 | parked, not started |  |
+| DK11 | parked, not started |  |
+| FILECHECK | parked, not started (design below) | |
 
 ## Setup notes
 
@@ -53,3 +53,13 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 - 23:40 WORD merged (`7a8edb159`), open points in `done-WORD.json`. 617 tests pass with `swarm/integration` merged in. The merge left out one red test, `test_small_bench.py::test_offline_all_lane_budgets_hold`: it is red without WORD too, on `swarm/integration` as well (2,732 tokens in each call, limit 2,410). It broke with `058aede95` (G1: `make_image` in every chat's tools); its parent passes. For G1's owner; the limit was not touched.
 - 23:50 EXCEL: the two cases of the second run are solved, one is left: `=C3` in a total row over a TRUE/FALSE or date column becomes `=C3+C4`. The default is turned around as for WORD: a single reference is never made a sum, unless the list has one line, the cell surely holds a plain number and the row is named a total.
 - 23:52 STORY2 moves up (the lead): right after EXCEL and DOCRULES. What an Arabic request wants is decided by what is asked, not by a longer word list. The red budget test is fixed by the lead and arrives with the next train.
+
+## Parked on 24 December, 09:30
+
+The weekly limit was reached at night and token use has to come down: no workflows, no parallel agents, one item at a time. The state of the parked work:
+
+- The branches `swarm/LIBRARY`, `swarm/MASTERS` and `swarm/NEATFILE` with these commits exist only in this session's container (the copies on GitHub are older or missing). Each one is saved here as `parked-ID.patch.xz.b64`; I checked that it restores the branch exactly. `git switch -c swarm/ID BASE && base64 -d docs/plan/swarm/handover/parked-ID.patch.xz.b64 | xz -d | git apply --index` (take the file from `swarm/cloud-docs` first). Bases: LIBRARY `c6e50c905`, MASTERS `2ae6fff6a`, NEATFILE `15ccfa53f`. None conflicted with `swarm/cloud-docs` at `e2863a996`.
+- LIBRARY: the last review found no blocker; only the merge is missing. A SWOT or 2x2 is drawn on a real layout, normal decks build about twice as fast. The 40% target is far off (2 of 197 slides). `open-LIBRARY.json`.
+- MASTERS: Arabic pages are mirrored whole, large templates work. Not to be merged before its three findings are fixed (`open-MASTERS.json`, `blockers`): an English slide after an Arabic one gets Arabic words; "of", "Evidence", "Impact" in English on Arabic pages; a Keynote-size deck attached to a request loses its own closing slide.
+- NEATFILE: 39 own tests pass, no review yet. It rewrites people's new files, so review it before it is merged. `open-NEATFILE.json`.
+- EXCEL and DOCRULES: their last fixes were checked with the reviewers' own scripts and the tests, not by another full review. Known and left: a wrong total in a table whose row is named in Arabic (الإجمالي) is still not noticed by W7, as before.
