@@ -1098,7 +1098,7 @@ def search_chats(query: str, limit: int = 8, this_chat: str = "") -> str:
         when = datetime.fromtimestamp(r["updated"]).strftime("%d %b %Y") if r.get("updated") else ""
         found = f"{'user' if h['role'] == 'user' else 'assistant'}: {h['snippet']}" if h["snippet"] else "(its title matched)"
         last = re.sub(r"\s+", " ", FI.last_reply(h["key"])).strip()
-        if last and h["snippet"].strip("…") not in last[:600]:
+        if last and (not h["snippet"] or h["snippet"].strip("…") not in last[:600]):    # only the title matched: how it ended, too
             found += "\n   last reply: " + (last if len(last) <= 600 else last[:600].rstrip() + "...")
         out.append(f"{i}. {' '.join(h['title'].split())} ({when}, folder {r.get('workdir')})\n   {found}")
     more = f"\n\n({got['left']} older chats are still being read, so a match may be missing.)" if got["left"] else ""

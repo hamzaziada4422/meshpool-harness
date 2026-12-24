@@ -264,7 +264,9 @@ def test_chat_search_shows_how_the_chat_ended(tmp_path, monkeypatch):
     could not see any decision."""
     from meshpool_harness import assistant as AS
     from meshpool_harness.agent import core
-    monkeypatch.setattr(core, "SESSIONS", tmp_path / "sessions")
+    from meshpool_harness.ui import agent_api
+    for mod in (core, agent_api):                    # both, else it depends on what ran before which search is tried
+        monkeypatch.setattr(mod, "SESSIONS", tmp_path / "sessions")
     d = tmp_path / "sessions" / "20261127-131641-cce1"
     d.mkdir(parents=True)
     (d / "session.json").write_text(json.dumps({"id": d.name, "updated": 1795785401, "workdir": "/home/u/Q4work",
