@@ -1137,6 +1137,10 @@ def redraw_slides(task: str, deck, given: str = "", *, workdir: str, task_id: st
              else f"saved as {out.name}; {deck.name} is unchanged"
              + (" because it is open in another app" if out != asked else ""))
     missed = which[built:]
+    from pptx.oxml.ns import qn
+    shown = [n for n in done if next(slides[n - 1]._element.iter(qn("p:pic")), None) is not None]
+    lost = (f" The pictures that were on {slides_phrase(shown)} are not on the new version: tell the user, and put back "
+            "with add_picture (edit_office_file) the ones they want.") if shown else ""
     return {"ok": out.exists() and not missed, "artifacts": [str(out)], "evidence": [], "turns": res.get("calls"),
             "reason": None,
             "answer": (f"Rebuilt {slides_phrase(done)} of {deck.name} with the slides engine, from "
@@ -1146,7 +1150,7 @@ def redraw_slides(task: str, deck, given: str = "", *, workdir: str, task_id: st
                        + (f"; {left} items are still flagged by the checks (listed in qa.json)." if left else ".")
                        + (f" {slides_phrase(missed).capitalize()} did not get a new version, so ask for "
                           f"{'it' if len(missed) == 1 else 'them'} again." if missed else "")
-                       + figures_sentence(res))}
+                       + lost + figures_sentence(res))}
 
 
 def _whole_deck_run(deck, jobs) -> Path | None:
