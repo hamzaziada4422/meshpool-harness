@@ -231,6 +231,7 @@ STOPPED = ("Stopped while it was running: this call may or may not have gone thr
 STOPPED_HERE = "Not finished: stopped while it was running. If it writes a file, look at what is there before you run it again."
 # what a result says when nobody knows: ours, the one after a crash (core.RESUMED_UNKNOWN), a command that Stop ended
 _NOT_KNOWN = (STOPPED[:40], "Result lost: the app closed while", "[stopped by the user]")
+SAID_NO = "The user was asked whether to do this call again and said no. Do not do it again; go on with the rest."
 _NOT_THE_PERSON = ("[meshpool]", "[Added by the user", "Image returned by")
 
 
@@ -243,8 +244,8 @@ def stopped_note(name: str, args: dict, root, mcp=None) -> str:
         return STOPPED
 
 
-def unsure(messages: list, root, mcp=None) -> list:
-    """[(name, args)] of the calls since the person's last message whose result nobody knows and that may have left the
+def _lost(messages: list, root, mcp=None) -> list:
+    """[(the result, (name, args))] of the calls since the person's last message whose result nobody knows and that may have left the
     computer. Read from the history, so it holds after Stop, after a crash and in a chat opened again."""
     lost, calls = [], {}
     for m in reversed([m for m in messages or [] if isinstance(m, dict)]):
@@ -252,8 +253,8 @@ def unsure(messages: list, root, mcp=None) -> list:
         text = str(text[0].get("text") or "") if isinstance(text, list) and text and isinstance(text[0], dict) else str(text or "")
         if m.get("role") == "user" and not text.lstrip().startswith(_NOT_THE_PERSON):
             break
-        if m.get("role") == "tool" and any(x in text for x in _NOT_KNOWN):
-            lost.insert(0, m.get("tool_call_id"))
+        if m.get("role") == "tool" and any(x in text for x in _NOT_KNOWN) and SAID_NO not in text:
+            lost.insert(0, m)
         for c in m.get("tool_calls") or []:
             f = c.get("function") or {}
             try:
@@ -261,4 +262,18 @@ def unsure(messages: list, root, mcp=None) -> list:
             except (ValueError, TypeError):
                 args = {}
             calls[c.get("id")] = (str(f.get("name") or ""), args if isinstance(args, dict) else {})
-    return [calls[i] for i in lost if i in calls and leaves(*calls[i], root, mcp)]
+    known = [(m, calls[m.get("tool_call_id")]) for m in lost if m.get("tool_call_id") in calls]
+    return [(m, c) for m, c in known if leaves(*c, root, mcp)]
+
+
+def unsure(messages: list, root, mcp=None) -> list:
+    """[(name, args)] of the calls the person is asked about before the work goes on (_lost)."""
+    return [c for _, c in _lost(messages, root, mcp)]
+
+
+def refuse(messages: list, root, mcp, numbers: list) -> None:
+    """The person said no to these of unsure(): it stands in the history, for the model and so that nobody asks again."""
+    lost = _lost(messages, root, mcp)
+    for i in numbers:
+        if i < len(lost):
+            lost[i][0]["content"] = f"{lost[i][0].get('content') or ''}\n{SAID_NO}"

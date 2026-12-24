@@ -87,14 +87,15 @@ def question(name: str, args: dict, root=None) -> str:
     return _words("again.command", cmd=cmd[:120] + ("..." if len(cmd) > 120 else "")) if cmd else _words("again.step")
 
 
-def ask(session, unsure: list) -> tuple[str, str]:
-    """Put the steps nobody is sure of to the person and wait: (what they wrote themselves, the line for the model). No
-    answer, or Stop, is a no: nothing leaves the computer twice by itself."""
+def ask(session, unsure: list) -> tuple[str, str, list]:
+    """Put the steps nobody is sure of to the person and wait: (what they wrote themselves, the line for the model, the
+    numbers of the steps they said no to). No answer, or Stop, counts as a no for now: nothing leaves the computer twice by
+    itself."""
     agent = session.agent
     names = ", ".join(n for n, _ in unsure)
     if getattr(agent, "_ask", None) is None or not hasattr(agent, "reply") or session._unattended():
         return "", (f"[meshpool] The last {names} call was stopped while it ran and may have gone through already. Do not do it "
-                    "again: say so, and ask the user first.")
+                    "again: say so, and ask the user first."), []
     from meshpool_harness.agent import ask as ASK
     yes, no = _words("again.yes"), _words("again.no")
     qs = [{"question": question(n, a, session.workdir), "header": _words("again.header") if len(unsure) == 1 else f"{i}", "multi": False,
@@ -116,8 +117,9 @@ def ask(session, unsure: list) -> tuple[str, str]:
                             "do it again only if the user's message above says so." if typed else
                             "it may have gone through already. Do not do it again; go on with the rest.")
              for (name, _), a in zip(unsure, answers + [{"selected": []}] * len(unsure))]
+    said_no = [i for i, a in enumerate(answers[:len(qs)]) if source == "user" and not typed and no in a["selected"]]
     return typed, ("[meshpool] A step was stopped while it ran and may have gone through already." + (
-        " The user was asked whether to do it again; the message above is their answer." if typed else "") + "\n" + "\n".join(lines))
+        " The user was asked whether to do it again; the message above is their answer." if typed else "") + "\n" + "\n".join(lines)), said_no
 
 
 def go_on(session, was: Attempt) -> None:
@@ -147,7 +149,10 @@ def settle(session, text: str, token: int) -> tuple[str, str]:
         steps = OUT.unsure(agent.messages, session.workdir, getattr(session, "mcp", None))
     if not steps:
         return text, ""
-    typed, note = ask(session, steps)
+    typed, note, said_no = ask(session, steps)
+    if said_no and getattr(agent, "_begun", None) is not None:      # kept with the call: a model that hangs before it
+        OUT.refuse(agent.messages, session.workdir, getattr(session, "mcp", None), said_no)     # answers asks nobody again
+        agent.save()
     return typed or text, "\n\n\u200b" + note
 
 
