@@ -22,7 +22,7 @@ from meshpool_harness.core.swallowed import swallowed
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from engines.forge.common import a_check, load_rules  # noqa: E402
+from engines.forge.common import a_check, load_rules, rate_years  # noqa: E402
 from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE, normalize as _density  # noqa: E402
 from engines.forge.render import _PERIOD, ARCHETYPES, firm_mode, render  # noqa: E402
 from engines.forge.common import numbers as _numbers  # noqa: E402
@@ -2014,10 +2014,10 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
                         cats = [str(x) for x in v.get("categories") or []]
                         ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
                         vals = (ser[0].get("values") or []) if ser else []
-                        periods = len(cats) >= 3 and all(re.match(r"^(?:FY|CY)?\s?'?\d{2,4}[A-Z]?$", c) for c in cats)
-                        if v.get("cagr") is not False and periods and len(ser) == 1 and len(vals) > 1 and v.get("kind", "column") in (
+                        yrs = rate_years(cats, vals)       # the renderer draws the arrow by the same rule
+                        if v.get("cagr") is not False and yrs and len(ser) == 1 and v.get("kind", "column") in (
                                 "column", "line") and all(isinstance(x, (int, float)) and x > 0 for x in (vals[0], vals[-1])):
-                            g = (vals[-1] / vals[0]) ** (1 / (len(vals) - 1)) - 1
+                            g = (vals[-1] / vals[0]) ** (1 / yrs) - 1
                             texts.append(("the CAGR arrow", f"{g * 100:.1f}%"))
                         continue
                     walk(v, "the title" if k == "title" and where == "slide" else where if where != "slide" else k)

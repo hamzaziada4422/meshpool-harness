@@ -52,7 +52,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
 from . import render as R
-from .common import positive_axis_ids
+from .common import label_year, positive_axis_ids, rate_years
 
 # ------------------------------------------------------------------ kinds
 CHART_KINDS = ("bar", "column", "stacked_column", "stacked_bar", "pct_stacked_column", "pct_stacked_bar", "line",
@@ -610,10 +610,9 @@ class Plan:
 def _years(cats: list, j0: int, j1: int) -> float:
     """The periods a CAGR runs over: the years between two year labels ("2025" to "2032" is 7, also with only those
     two columns drawn; p3 battery: "+207% p.a." for 410 to 1,260 over 2025 to 2032), else the columns between."""
-    m0 = re.fullmatch(r"\s*(?:FY|CY)?\s*((?:19|20)\d\d)\s*[AEFPB]?\s*", str(cats[j0])) if j0 < len(cats) else None
-    m1 = re.fullmatch(r"\s*(?:FY|CY)?\s*((?:19|20)\d\d)\s*[AEFPB]?\s*", str(cats[j1])) if j1 < len(cats) else None
-    if m0 and m1 and int(m1.group(1)) > int(m0.group(1)):
-        return float(int(m1.group(1)) - int(m0.group(1)))
+    a, b = (label_year(cats[j]) if j < len(cats) else None for j in (j0, j1))
+    if a is not None and b is not None and b > a:
+        return float(b - a)
     return float(j1 - j0)
 
 
@@ -737,7 +736,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         _plan_elbow(P, G, obs, j0, j1, br.get("series"), lab, size, prov, dashed=False, arrow=False)
     # CAGR arrows (columns and lines: categories are periods)
     cg = c.get("cagr")
-    periods = G.k >= 3 and all(R._PERIOD.match(cv) for cv in cats)
+    periods = cg is None and vert and rate_years(cats, [G.value_at(j, None) for j in range(G.k)])
     if cg is None and style == "focus" and G.ns == 1 and G.kind == "column" and periods:
         cg = True                                          # a run of periods gets its growth rate, as before
     if cg is None and G.stacked and G.totals_on and vert and G.ns >= 2 and G.kind not in AREAS + PCT and periods:

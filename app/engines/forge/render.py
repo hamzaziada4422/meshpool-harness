@@ -33,7 +33,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-from .common import numbers as number_tokens, open_pptx, positive_axis_ids, replace_file
+from .common import numbers as number_tokens, open_pptx, positive_axis_ids, rate_years, replace_file
 from . import client_frame as CLF
 from .density import condense
 from .shape import settle_in_place
@@ -3158,8 +3158,8 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         tcat_none = True
     else:
         tcat_none = False
-    periods = k >= 3 and all(_PERIOD.match(cv) for cv in cats) and vals[0] > 0 and vals[-1] > 0 \
-        and c.get("cagr", True) is not False
+    n_years = rate_years(cats, vals) if c.get("cagr", True) is not False else None
+    periods = bool(n_years)
     target = c.get("target") if isinstance(c.get("target"), (int, float)) else None
     tcat = [] if tcat_none else [j for j, cv in enumerate(cats) if _TARGET_CAT.search(cv)]
     if tcat and target is not None:                       # a target bar already shows the goal: no second, dashed
@@ -3258,7 +3258,6 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
                    [{"text": str(s_.get("name", "")), "size": T["label"], "numbers": False, "color": TC.TEXT_2}],
                    ctx, n)
     if periods:
-        n_years = k - 1
         g = (vals[-1] / vals[0]) ** (1 / n_years) - 1
         lab = f"CAGR {'+' if g >= 0 else ''}{g * 100:.1f}%"
         ya = yv(top) - max(0.5, lift + 0.2)

@@ -789,3 +789,27 @@ def candidates(v: float, unit: str) -> list[float]:
         return [v, v / 100]
     s = SCALE.get(unit, 1)
     return sorted({v, v * s, v * s / 1e3, v * s / 1e6, v * s / 1e9})
+
+
+_LABEL_YEAR = re.compile(r"(?i)^\s*(?:(?:fy|cy)\s?'?(\d\d)|(?:fy|cy)?\s?((?:19|20)\d\d))\s?[aefpb]?(?:\s+(?!h[12]\b|q[1-4]\b)[a-z]+)?\s*$")
+_GOAL = re.compile(r"(?i)\b(target|goal|aim|ambition)\b")
+
+
+def label_year(label) -> int | None:
+    """The year a chart label names (2024, FY24, FY2024E, "2030 target"); None for a quarter, a half or a name."""
+    m = _LABEL_YEAR.match(str(label))
+    return None if not m else int(m.group(2)) if m.group(2) else 2000 + int(m.group(1)) if int(m.group(1)) < 70 else 1900 + int(m.group(1))
+
+
+def rate_years(cats, vals) -> int | None:
+    """The years a growth rate nobody asked for may run over: read from the first and the last label, never counted from
+    the bars (80 in 1980 to 178 in 2024 was "+30.5%"). None, so no rate, when a year cannot be read, for less than two
+    years, up to a target, and when the peak or the low is in between (21, 27, 16 is no steady fall)."""
+    if len(cats) < 3 or len(vals) != len(cats) or _GOAL.search(str(cats[-1])):
+        return None
+    a, b = label_year(cats[0]), label_year(cats[-1])
+    got = [v for v in vals if isinstance(v, (int, float))]
+    if a is None or b is None or b - a < 2 or len(got) != len(vals) or got[0] <= 0 or got[-1] <= 0:
+        return None
+    lo, hi = min(got[0], got[-1]), max(got[0], got[-1])
+    return None if any(v > hi * 1.1 or v < lo * 0.9 for v in got[1:-1]) else b - a
