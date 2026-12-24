@@ -16,7 +16,7 @@ RECOVERED = [BUSY, {"type": "text_delta", "text": "..."}, {"type": "assistant", 
 
 def _session(goal=""):
     s = A.Session.__new__(A.Session)
-    s.events, s.lock, s.goal, s.id, s.queue, s._stop_req = [], threading.Lock(), goal, "t-outcome", [], False
+    s.events, s.lock, s.goal, s.id, s.queue, s._stop_req = [], threading.RLock(), goal, "t-outcome", [], False
     s.emit = lambda ev: s.events.append(ev)
     s.agent = type("Ag", (), {"_stop": False})()
     s._goal_idle = 0

@@ -221,9 +221,11 @@ def test_loop_reports_any_tool_exception_to_the_model(tmp_path, monkeypatch):
 
 
 
-def _sse_server(first_delay, mid_delay):
-    """A local streaming endpoint: waits first_delay before any byte, then sends one chunk, waits mid_delay, ends."""
+def _sse_server(first_delay, mid_delay, gone=None):
+    """A local streaming endpoint: waits first_delay before any byte, then sends one chunk, waits mid_delay, ends.
+    gone: a list that gets the time at which the client closed the line during mid_delay."""
     import http.server
+    import select
     import threading
     import time
 
@@ -237,7 +239,9 @@ def _sse_server(first_delay, mid_delay):
             chunk = {"choices": [{"delta": {"content": "hi"}, "finish_reason": None}]}
             self.wfile.write(b"data: " + json.dumps(chunk).encode() + b"\n\n")
             self.wfile.flush()
-            time.sleep(mid_delay)
+            if select.select([self.connection], [], [], mid_delay)[0] and gone is not None:
+                gone.append(time.time())
+                return
             done = {"choices": [{"delta": {}, "finish_reason": "stop"}]}
             self.wfile.write(b"data: " + json.dumps(done).encode() + b"\n\ndata: [DONE]\n\n")
 
@@ -400,7 +404,8 @@ def test_stop_closes_the_model_stream_at_once(tmp_path, monkeypatch):
     import time
     monkeypatch.setenv("MH_AGENT_FIRST_BYTE_S", "30")
     a = Agent(str(tmp_path), mode="auto")
-    srv, base = _sse_server(first_delay=0, mid_delay=20)          # streams one chunk, then hangs
+    gone = []
+    srv, base = _sse_server(first_delay=0, mid_delay=20, gone=gone)          # streams one chunk, then hangs
     def stop_soon():
         time.sleep(0.5)
         a._stop = True
@@ -408,7 +413,10 @@ def test_stop_closes_the_model_stream_at_once(tmp_path, monkeypatch):
     t0 = time.time()
     with pytest.raises(core.Interrupted):
         a._wait(a._post, base, "k", {"model": "m", "messages": []}, True)
-    assert time.time() - t0 < 15 and a._live is None              # the socket was shut, not left to hang
+    assert time.time() - t0 < 15 and a._live is None
+    while not gone and time.time() - t0 < 5:
+        time.sleep(0.05)
+    assert gone and gone[0] - t0 < 3                              # the server sees the line close, not only this side
     srv.shutdown()
 
 
