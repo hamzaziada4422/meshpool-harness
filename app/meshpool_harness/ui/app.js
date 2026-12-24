@@ -5126,7 +5126,8 @@ async function restartApp(bootBefore) {
   try { await Promise.all([loadSettings(), loadProjects(), loadHarnesses(), loadSkills(), loadPj()]); }
   catch (e) { reveal(); $("#col").innerHTML = `<div class="hero"><h1>meshpool could not start</h1><p class="sub">${esc(e.message)}</p></div>`; return; }
   applyProfile();                                      // MH_PROFILE=teams: no Code tab, Auto only, Fast or Best (composer.js)
-  await loadThreads();
+  // One failed request must not end start-up here: try again, then go on without the list (its timer below fetches it).
+  await loadThreads().catch(() => new Promise(r => setTimeout(r, 400)).then(loadThreads)).catch(() => {});
   await loadPj();
   // The same window (sessionStorage) on the same server process: the page was reloaded, not the app opened again.
   let reloaded = false;

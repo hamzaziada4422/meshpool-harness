@@ -132,7 +132,7 @@ def refit() -> dict:
     """
     rws, marks = [], []
     try:
-        for line in path().read_text(encoding="utf-8").splitlines():
+        for line in path().read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 r = json.loads(line)
             except ValueError:

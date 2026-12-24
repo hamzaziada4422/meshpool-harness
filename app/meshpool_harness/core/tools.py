@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import codecs
+import errno
 import fnmatch
 import hashlib
 import json
@@ -15,6 +16,8 @@ import threading
 import time
 from pathlib import Path
 
+from meshpool_harness import fsio
+from meshpool_harness import leftovers as _leftovers
 from meshpool_harness import proctree as _proctree
 from meshpool_harness.core import doc_hints
 
@@ -30,8 +33,14 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 OUTPUT_HEAD, OUTPUT_TAIL, OUTPUT_KILL_CHARS = 200_000, 200_000, 64_000_000
 SKIP_DIRS = frozenset({".git", ".jj", ".sl", ".hg", "node_modules", "__pycache__", ".venv", "venv", "build", "dist", "target"})   # H-11
 MAX_GREP_FILE = 5_000_000                       # H-11: bytes read per file by grep
+_WINDOWS = os.name == "nt"
 _WIN_RESERVED = frozenset({"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
                            "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"})
+
+
+def _name_problem(path: str) -> str:
+    from meshpool_harness import winpath
+    return winpath.name_problem(path)
 
 
 def reserved_name(path: str) -> str | None:
@@ -395,7 +404,7 @@ def git_config_runs_programs(root) -> bool:
     keys are fine here, and fsmonitor and hooks are not counted because worktrees.py turns them off on every call."""
     try:
         r = subprocess.run(["git", "-C", str(root), "config", "--name-only", "--list", "--show-scope"],
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
     except (OSError, subprocess.SubprocessError):
         return True
     if r.returncode not in (0, 1):
@@ -504,7 +513,7 @@ def _git_config_check(root) -> tuple[bool, Path | None]:
     """(safe, the hooks folder git uses): git_config_safe without the kept answer."""
     try:
         r = subprocess.run(["git", "-C", str(root), "config", "--name-only", "--list", "--show-scope"],
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
     except (OSError, subprocess.SubprocessError):
         return False, None
     if r.returncode not in (0, 1):
@@ -517,6 +526,7 @@ def _git_config_check(root) -> tuple[bool, Path | None]:
         return False, None
     try:                                                  # hooks in the repo's own .git/hooks run on some reads
         r = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-path", "hooks"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace",
                            timeout=10)
         h = r.stdout.strip()
         hooks = (Path(h) if os.path.isabs(h) else Path(root) / h) if r.returncode == 0 and h else None
@@ -690,7 +700,7 @@ def expand_path(p: str) -> str:
     return os.path.normpath(s) if os.name == "nt" and s != given else s
 
 
-_BG_ALL: set = set()
+_BG_ALL: set = _leftovers.Running()     # the commands running now; also on disk, so a start after a kill ends them
 
 
 def _held() -> int:
@@ -1401,7 +1411,6 @@ def write_src(p: Path, text: str, eol: str = "\n", bom: "bool | tuple[str, bytes
         with p.open("ab") as f:
             f.write(data)
     else:
-        from meshpool_harness import fsio
         try:
             mode = p.stat().st_mode & 0o7777
         except OSError:
@@ -1451,7 +1460,7 @@ def _newer_pythons(path: Path) -> list:
         if exe not in _PY_VERSIONS:
             try:
                 r = subprocess.run([exe, "-c", "import sys;print(sys.version_info[0], sys.version_info[1])"],
-                                   capture_output=True, text=True, timeout=10)
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
                 _PY_VERSIONS[exe] = tuple(int(x) for x in r.stdout.split()[:2]) if r.returncode == 0 else ()
             except (OSError, subprocess.SubprocessError, ValueError):
                 _PY_VERSIONS[exe] = ()
@@ -1464,7 +1473,8 @@ def _parses_with_newer_python(path: Path, text: str) -> bool:
     for exe in _newer_pythons(path):
         try:
             r = subprocess.run([exe, "-c", "import sys; compile(sys.stdin.read(), sys.argv[1], 'exec', dont_inherit=True)",
-                                str(path)], input=text, capture_output=True, text=True, timeout=15)
+                                str(path)], input=text, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=15)
             if r.returncode == 0:
                 return True
         except (OSError, subprocess.SubprocessError):
@@ -1491,6 +1501,19 @@ def _squeeze(text: str, keep: int = 2) -> str:
             out += lines[i:j + 1]
         i = j + 1
     return "\n".join(out)
+
+
+def _write_patched(p: Path, data: bytes) -> None:
+    """A patched file is written whole or not at all (a full disk, a virus scan). In place where a new file cannot take the
+    old one's name without a loss: a folder that takes no new files, a file that belongs to somebody else. A read-only
+    file is refused."""
+    if os.name != "nt" and p.exists():
+        if not os.access(p, os.W_OK):
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(p))
+        if not os.access(p.parent, os.W_OK) or p.stat().st_uid != os.geteuid():
+            p.write_bytes(data)
+            return
+    fsio.atomic_write_bytes(p, data, keep_links=True)
 
 
 def _prune_scratch(tmp: str, max_age_s: float = 86400) -> None:
@@ -1538,6 +1561,8 @@ class Workspace:
             p = expand_path(p)                    # a shell's reading, never a literal "$HOME" or "~" folder
         if write and (bad := reserved_name(p)):
             raise ToolError(f"'{bad}' is a reserved device name on Windows and cannot be used as a file name")
+        if write and (bad := _name_problem(p)):
+            raise ToolError(bad + ". Use another name.")
         q = (self.root / p).resolve() if not os.path.isabs(p) else Path(p).resolve()
         if not write and not q.exists() and _SPILL_NAME.fullmatch(q.name) and getattr(self, "run_dir", None):
             spill = Path(self.run_dir) / q.name      # a truncated output, named alone or with its long path mistyped
@@ -1614,7 +1639,8 @@ class Workspace:
 
     def _cexec(self, args: list[str], input_text: str | None = None, timeout=120):
         cmd = ["docker", "exec"] + (["-i"] if input_text is not None else []) + ["-w", self.cdir, self.container, *args]
-        return subprocess.run(cmd, input=input_text, capture_output=True, text=True, timeout=timeout, errors="replace")
+        return subprocess.run(cmd, input=input_text, capture_output=True, text=True,
+                              encoding="utf-8", timeout=timeout, errors="replace")
 
     def _cread(self, path: str) -> str:
         r = self._cexec(["cat", self._cpath(path)])
@@ -1712,7 +1738,8 @@ class Workspace:
                     timeout=10).returncode != 1:
                 return set()     # 0: the folder searched is itself ignored; 128: not a repo
             r = subprocess.run([git, "-C", str(self.root), "check-ignore", "--stdin", "-z"],
-                               input="\0".join(str(f) for f in files) + "\0", capture_output=True, text=True, timeout=30)
+                               input="\0".join(str(f) for f in files) + "\0", capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=30)
             if r.returncode not in (0, 1):
                 return set()
             return {Path(x) for x in r.stdout.split("\0") if x}
@@ -1963,7 +1990,8 @@ class Workspace:
         try:
             with tempfile.NamedTemporaryFile("w", suffix=suf, delete=False, encoding="utf-8", errors="surrogateescape") as f:
                 f.write(text)
-            r = subprocess.run([node, "--check", f.name], capture_output=True, text=True, timeout=10)
+            r = subprocess.run([node, "--check", f.name], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=10)
         except (OSError, subprocess.SubprocessError):
             return ""
         finally:
@@ -2678,7 +2706,17 @@ class Workspace:
                     while entry["size"] > self.BG_KEEP and len(entry["text"]) > 1:      # keep the newest output
                         entry["size"] -= len(entry["text"].pop(0))
                         entry["read"] = max(0, entry["read"] - 1)
+            p.stdout.close()
+
+        def ended():
+            p.wait()
+            left = _proctree.group_members(p.pid) if os.name != "nt" else []
+            if left:                             # "server &": the shell is gone, what it started runs on
+                _leftovers.note(*left)
+            else:
+                _BG_ALL.discard(p)
         threading.Thread(target=pump, daemon=True).start()
+        threading.Thread(target=ended, daemon=True).start()
         time.sleep(0.4)                                            # a command that fails at once says so now
         return (f"started {bid}{' (' + entry['name'] + ')' if entry['name'] else ''}, pid {p.pid}. "
                 f"Read its output with bash_output id={bid}; stop it with bash_stop id={bid}.\n" + self._bg_read(bid, entry))
@@ -3184,7 +3222,7 @@ class Workspace:
                     _drop_pyc(p)
                 else:
                     p.parent.mkdir(parents=True, exist_ok=True)
-                    p.write_bytes(raw(key, after))
+                    _write_patched(p, raw(key, after))
                     _drop_pyc(p)
         except Exception as e:  # noqa: BLE001
             for key in done:
@@ -3196,7 +3234,7 @@ class Workspace:
                         p.unlink(missing_ok=True)
                     else:
                         p.parent.mkdir(parents=True, exist_ok=True)
-                        p.write_bytes(raw(key, before))
+                        _write_patched(p, raw(key, before))
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "core.tools.Workspace.apply_patch")
             raise ToolError(f"apply_patch failed while writing ({e}); the files written so far were restored") from None
@@ -3238,8 +3276,10 @@ class Workspace:
                          r"shutdown|reboot|kill|pkill|chmod|chown)\b|\brm\s|git\s+(?:push|reset|clean|checkout)")
 
     def _recheckable(self, cmd: str) -> bool:
-        from .permrules import DESTRUCTIVE
-        if self._UNSAFE.search(cmd) or DESTRUCTIVE.search(cmd):
+        from .permrules import DELETES, destructive
+        from .wincmd import forms
+        if self._UNSAFE.search(cmd) or destructive(cmd) or any(self._UNSAFE.search(c) or DELETES.search(c)
+                                                               for c in forms(cmd)):
             return False
         scratch = str(self.__dict__.get("_scratch_dir") or "")              # the task's private $TMPDIR
         return bool(self._TEST_RUNNER.search(cmd)) or bool(scratch and len(scratch) > 4 and scratch in cmd)
@@ -3283,7 +3323,7 @@ class Workspace:
 
     def all_output(self) -> str:
         p = self.run_dir / "commands.log"
-        return p.read_text(errors="replace") if p.exists() else ""
+        return p.read_text(errors="replace", encoding="utf-8") if p.exists() else ""
 
     def todo(self, items):
         self.todos = [{"text": str(i.get("text", ""))[:200], "done": bool(i.get("done"))} for i in items

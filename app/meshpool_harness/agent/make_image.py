@@ -53,7 +53,8 @@ SCHEMA = T._fn(
      "background": {"type": "string", "description": "Optional: transparent, for a clear background"},
      "name": {"type": "string", "description": "Optional: a short file name, without the ending"}}, ["prompt"])
 # Offered until a message is about a picture: enough to know the tool is there, at a fifth of the size on every call.
-SHORT = T._fn(NAME, "Make a picture or change `image`.", {"prompt": T.S, "image": T.S}, ["prompt"])
+SHORT = {"type": "function", "function": {"name": NAME, "description": "Draw a picture.",
+                                          "parameters": {"type": "object", "properties": {"prompt": T.S}}}}
 
 
 # ------------------------------------------------------------------------------------------------ is it asked for

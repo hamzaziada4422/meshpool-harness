@@ -1,6 +1,6 @@
 """G12: search by meaning over chats and files, on this computer, with the matching passage shown.
 
-The searches, their right answers and the scoring are in testkit/search_bench (set.yaml, bench.py). At 73fb768e the
+The searches, their right answers and the scoring are in testkit/search_bench (set.yaml, search_set.py). At 73fb768e the
 search window answers 7 of the 50 with the passage shown: a chat must hold every word as typed, a file is matched by
 its name only and a project's own files are not searched at all. No model and no network here: see _no_network."""
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "testkit" / "search_bench"))
-import bench  # noqa: E402
+import search_set as bench  # noqa: E402
 
 from meshpool_harness import config as C  # noqa: E402
 from meshpool_harness.ui import agent_api as A  # noqa: E402
@@ -88,7 +88,11 @@ def _chat(sid: str, title: str, *turns: str, updated: float | None = None, **met
 
 
 def _items(q: str) -> list[dict]:
-    return [it for g in HUB.search(q)["groups"] for it in g["items"]]
+    r, end = HUB.search(q), time.monotonic() + 60
+    while r.get("left") and time.monotonic() < end:         # a busy computer reads the chats in more than one go; the window asks again too
+        time.sleep(0.2)
+        r = HUB.search(q)
+    return [it for g in r["groups"] for it in g["items"]]
 
 
 # ---------- the set itself ---------------------------------------------------------------------------------------------

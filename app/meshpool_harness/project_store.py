@@ -392,7 +392,13 @@ def _safe_name(name: str) -> str:
     if len(n) > 120:                                       # keep the extension, cut the middle
         stem, dot, ext = n.rpartition(".")
         n = (stem[:100] + dot + ext[:15]) if dot and len(ext) <= 15 and stem else n[:120]
-    return n or "file"
+    return fsio.cut_name(n or "file")
+
+
+def _stored_name(idx: dict, name: str) -> str:
+    """The name a project file is kept under: the exact name when the project has it (an older version kept names of
+    up to 255 bytes), else the name a new file gets."""
+    return name if name in idx else _safe_name(name)
 
 
 def _index(d: Path) -> dict:
@@ -501,7 +507,7 @@ def knowledge_add(pid: str, name: str, data: bytes) -> dict:
         d = _exists(pid)
         k = d / "knowledge"
         idx = _index(d)
-        name = _safe_name(name)
+        name = _stored_name(idx, name)
         if name == ".index.json":
             name = "index.json"
         if name not in idx and len(idx) >= PROJECT_FILES_MAX:
@@ -520,7 +526,7 @@ def knowledge_remove(pid: str, name: str) -> None:
     with _LOCK:
         d = _exists(pid)
         idx = _index(d)
-        name = _safe_name(name)
+        name = _stored_name(idx, name)
         idx.pop(name, None)
         try:
             (d / "knowledge" / name).unlink()
@@ -533,7 +539,7 @@ def knowledge_remove(pid: str, name: str) -> None:
 
 
 def knowledge_path(pid: str, name: str) -> Path:
-    p = _kdir(pid) / _safe_name(name)
+    p = _kdir(pid) / _stored_name(_index(_exists(pid)), name)
     if not p.is_file():
         raise KeyError("That file is not in the project.")
     return p

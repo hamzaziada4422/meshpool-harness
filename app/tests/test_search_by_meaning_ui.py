@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "testkit" / "search_bench"))
-import bench  # noqa: E402
+import search_set as bench  # noqa: E402
 import test_wf_ui018 as UI  # noqa: E402
 from test_wf_ui018 import page  # noqa: E402,F401  (a browser page on the app below)
 

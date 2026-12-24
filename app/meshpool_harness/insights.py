@@ -860,7 +860,7 @@ DETECTORS = {"schedule": detect_schedule, "skill": detect_skill, "project": dete
 def _log_rows() -> list[dict]:
     rows = []
     try:
-        for line in (folder() / "log.jsonl").read_text(encoding="utf-8").splitlines():
+        for line in (folder() / "log.jsonl").read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 rows.append(json.loads(line))
             except ValueError:

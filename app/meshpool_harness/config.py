@@ -237,10 +237,12 @@ def replace_file(src, dst, keep_src: bool = False) -> None:
     file for a moment makes the rename fail with PermissionError, so try again briefly before giving up. A temp file
     the caller just wrote is removed on failure; `keep_src` keeps it (a finished download worth retrying later)."""
     import time
+
+    from meshpool_harness.winlock import raw
     n = (100 if keep_src else 20) if os.name == "nt" else 1
     for i in range(n):
         try:
-            os.replace(src, dst)
+            raw(os.replace)(src, dst)
             return
         except PermissionError:
             if i == n - 1:
@@ -891,7 +893,8 @@ def program_version(exe: str, arg: str = "--version", timeout: float = 3) -> tup
         if key in _VERSIONS:
             return _VERSIONS[key]
     try:
-        r = subprocess.run([exe, arg], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL,
+        r = subprocess.run([exe, arg], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=timeout, stdin=subprocess.DEVNULL,
                            creationflags=0x08000000 if os.name == "nt" else 0)
         lines = (r.stdout or r.stderr or "").strip().splitlines()
         got = (r.returncode, lines[0] if lines else "")
