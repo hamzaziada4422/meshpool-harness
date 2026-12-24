@@ -743,3 +743,31 @@ def test_a_chat_handed_over_while_it_works_goes_on_there_and_the_next_one_is_its
     main.wait_for_function("id => S.cur?.id === id && !cfg().busy && $('#col [data-ra=copy]')", arg=first, timeout=60000)
     assert main.input_value("#input") == "\u0648\u0628\u0639\u062f \u0630\u0644\u0643" and pg.evaluate("() => S.cur.id") != first
     assert pg.stops == [] and "second chat" not in main.inner_text("#col") and not main.errors and not pg.errors
+
+
+def test_closing_the_window_while_it_listens_ends_the_listening_and_keeps_the_words(ctx, app, lang):
+    """The microphone came from another change: a window that was put away went on listening, and another language chosen
+    meanwhile threw the recording away."""
+    held = []
+    ctx.route("**/api/speech**", lambda r: held.append(r) if "/transcribe" in r.request.url else r.fulfill(json={"ok": True}))
+    ctx.add_init_script("""navigator.mediaDevices.getUserMedia = async () => {
+      const a = new AudioContext(), d = a.createMediaStreamDestination(), o = a.createOscillator(); o.connect(d); o.start();
+      window.mic = d.stream; return d.stream; };""")
+    main = _main(ctx, app)
+    pg = _quick(ctx, app)
+    pg.fill("#input", "Please")
+    pg.click("#micBtn")
+    pg.wait_for_function("() => MIC.run?.state === 'listening'", timeout=8000)
+    pg.wait_for_timeout(700)
+    pg.evaluate("() => { window.stay = 1; }")
+    pg.click("#qClose")
+    pg.wait_for_function("() => window.mic.getTracks().every(t => t.readyState === 'ended')", timeout=5000)
+    assert _did(ctx)[-1] == "hide"
+    lang(main, "ar")
+    _eyes(pg, False)
+    pg.wait_for_timeout(4500)
+    assert pg.evaluate("() => window.stay") == 1 and len(held) == 1, "the page loaded again and the recording was lost"
+    held[0].fulfill(json={"text": "send the report"})
+    _in(pg, "ar")
+    _holds(pg, None, "Please send the report", [])
+    assert not pg.errors

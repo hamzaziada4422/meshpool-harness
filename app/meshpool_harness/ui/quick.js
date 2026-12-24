@@ -166,7 +166,9 @@ function quickStart() {
     note.hidden = !text; note.innerHTML = text ? `<span>${esc(text)}</span>${need ? `<button class="btn" data-qneed="${need}">${T("quick.open_settings")}</button>` : ""}` : "";
     if (need) $("button", note).onclick = () => post("/api/permissions", {id: need}).catch(e => say(e.message));
   };
-  const hide = () => { quickFront(true); return quickAsk("hide").catch(e => say(e.message)); };
+  // a window nobody sees does not listen: what was said until then is written into the box
+  const deaf = () => { if (MIC.run?.state === "listening") micEnd(); else if (MIC.run?.state === "starting") micDrop(); };
+  const hide = () => { quickFront(true); deaf(); return quickAsk("hide").catch(e => say(e.message)); };
 
   /* what the main window is for opens there, and this window goes out of the way */
   let moving = false;
@@ -250,6 +252,7 @@ function quickStart() {
   $("#input").addEventListener("input", () => { if (!note.hidden && !$("button", note)) say(""); });
   // set up, another theme or another language in the main window: this one follows
   document.addEventListener("visibilitychange", async () => {
+    if (document.hidden) deaf();
     if (document.hidden || !S.booted || S.cur) return;
     const ready = S.settings?.ready; await loadSettings().catch(() => {});
     if (!ready && S.settings?.ready) { say(""); await loadModels(); }
@@ -258,7 +261,7 @@ function quickStart() {
   // The words are drawn with the page, so another language loads it again: when nothing is under way in it, and later than
   // the change itself only while nobody is at this window. What cannot be put by (no shelf) is not given up for it.
   let lang = false;
-  const free = () => lang && !holds && !taking && !moving && !cfg().busy && !cfg().starting && !$(".scrim");
+  const free = () => lang && !holds && !taking && !moving && !cfg().busy && !cfg().starting && !MIC.going.size && !MIC.lost.length && !$(".scrim");
   const follow = async () => { if (free() && await kept && free()) location.reload(); };
   setInterval(() => { if (!quickHere()) follow(); }, 2000);
   addEventListener("storage", e => {
