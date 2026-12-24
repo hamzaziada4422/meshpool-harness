@@ -1277,20 +1277,22 @@ def _md_note(path, request: str = "") -> str:
             sys.path.insert(0, str(APP))
         from engines.review import asked_for, doc_md
         from engines.forge.units import latest_of                # the user's words decide the kind (memo, not agreement)
-        from meshpool_harness.office_finish import TOLD
+        from meshpool_harness.office_finish import TOLD, _fail
         from meshpool_harness.one_review import Kept, is_change
         asked = latest_of(str(getattr(_CALL, "asked", None) or ""))
         res = doc_md.grade(str(path), request=asked)
         fails = [dict(x, fix="") for x in asked_for.check(str(path), asked)] if not is_change(asked, False) else []
-        fix = re.sub(r"(?m)^\[[\w:]+\] ", "- ", doc_md.fix_text(dict(res, fails=fails + list(res.get("fails") or []))))   # no codes
-        count = (len(fails) + len(res.get("fails") or []),)
+        fails = asked_for.once(fails + list(res.get("fails") or []))
+        fix = re.sub(r"(?m)^\[[\w:]+\] ", "- ", doc_md.fix_text(dict(res, fails=fails)))   # no codes
+        every = [_fail(x["rule"], x["message"], n=x.get("n", 0)) for x in fails]
+        count, said = (len(every), sum(x["n"] for x in every)), [x["message"] for x in every]
         key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip(), str(Path(path).resolve()))
         first = _MD_SENT.pop(key, None)
         if not fix:
             return ""
         if first is not None:
             _MD_SENT[key] = first                                # sent back once: whatever comes later is not again
-            if first.settle(lambda p: count):
+            if first.settle(lambda p: count, said=lambda p: said):
                 return ("\nThis version was not better than the one before it, so the one before it was put back. " + TOLD
                         + ": it is done. Answer as usual. If a fact the user needs is missing from it, say which in one "
                         "plain sentence.")
@@ -1298,7 +1300,7 @@ def _md_note(path, request: str = "") -> str:
                     "have, say which in one plain sentence:\n" + fix)
         while len(_MD_SENT) > 50:
             _MD_SENT.pop(next(iter(_MD_SENT)))
-        _MD_SENT[key] = Kept([path], lambda p: count)
+        _MD_SENT[key] = Kept([path], lambda p: count, said=lambda p: said, asked=fix, request=asked)
         return ("\nThis document is not done yet: fix each point in the text and save again with make_document, under the "
                 "same name (the user's own instructions override a point):\n" + fix)
     except Exception as _e:  # noqa: BLE001 - advice only
@@ -1396,7 +1398,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     clarity_note = ""
     if _clarity and DS:                                    # common misspellings, never a rewording; no model call
         from engines.review.asked_for import fix_spelling
-        markdown, fixed = fix_spelling(markdown)
+        markdown, fixed = fix_spelling(markdown, str(getattr(_CALL, "asked", None) or "").split("\u200b")[0])
         clarity_note = typo_note(fixed)
     lines = markdown.replace("\r\n", "\n").split("\n")
     i = 0

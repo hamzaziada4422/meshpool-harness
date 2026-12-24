@@ -1757,7 +1757,7 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         if st["rounds"] < rounds and not res.get("error") and (
                 verdict is not None or (wanted and st["rounds"] == 0) or (found if kind == "web" else _plainly_wrong(res, target, req))):
             if kind == "doc":
-                st["keep"] = _keep(agent, g, st, target, len(found))
+                st["keep"] = _keep(agent, g, st, target, len(found), verdict, req)
             msg = message(kind, target, res, req, _blind(agent), verdict)
             if st["rounds"]:                               # a later round: lead with what is still wrong
                 _lead_again(msg)
@@ -1810,13 +1810,14 @@ def _checks_of(g: dict) -> dict:
     return {str((Path(gate.root) / f["file"]).resolve()): score(f) for f in gate.report["files"]}
 
 
-def _keep(agent, g: dict, st: dict, target: dict, found: int):
+def _keep(agent, g: dict, st: dict, target: dict, found: int, verdict: dict | None, request: str):
     """The file as it is before the repair the look asks for (one_review.Kept)."""
     from meshpool_harness.one_review import Kept
     now, main = _checks_of(g), Path(target["file"]).resolve()
     st["had"] = set(now)
-    return Kept([main], lambda p: (*now.get(str(p), (0, 0)), found), [] if st.get("evals") else [main],
-                getattr(getattr(agent, "checkpoint", None), "own_write", None))
+    asked = "\n".join(str(p.get("what", "")) for p in (verdict or {}).get("problems") or [])
+    return Kept([main], lambda p: (*now.get(str(p), (0, 0, 0)), found), [] if st.get("evals") else [main],
+                getattr(getattr(agent, "checkpoint", None), "own_write", None), asked=asked, request=request)
 
 
 def _settle(g: dict, st: dict, found: int) -> list:
@@ -1826,7 +1827,7 @@ def _settle(g: dict, st: dict, found: int) -> list:
     if checked:
         gate.settle()
     now = _checks_of(g)
-    back = keep.settle(lambda p: (*now.get(str(p), (0, 0)), found), bool(set(now) - st["had"]))
+    back = keep.settle(lambda p: (*now.get(str(p), (0, 0, 0)), found), bool(set(now) - st["had"]))
     if back and checked:
         gate.settle()
     return back

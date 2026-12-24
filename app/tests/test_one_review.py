@@ -356,3 +356,153 @@ def test_undo_still_takes_back_a_file_whose_first_version_was_put_back(tmp_path,
     cp.end_turn()
     cp.revert_to_before(n)
     assert not p.exists()
+
+
+# ---------- what a second reviewer broke -----------------------------------------------------------------------------------
+D, X = FF.docx, FF.xlsx
+TWO_LEFT = FF.swap(FF.swap(FF.LETTER, "Sara Haddad", "[Your Name]"), "23 December 2026", "[Date]")
+TWO_NAMES = FF.swap(FF.swap(FF.LETTER, "Porter", "Portar"), "Reed", "Reid")
+SEVEN = [("Item", "Cost", "Source")] + [(f"Item {i}", 100 * i, "") for i in range(1, 8)]
+
+
+@pytest.mark.parametrize("file, ask, first, fixed, told, kept", [
+    ("letter.docx", LETTER, D(TWO_LEFT), D(FF.swap(TWO_LEFT, "[Date]", "23 December 2026")), ["[Date]", "[Your Name]"], "23 December 2026"),
+    ("letter.docx", LETTER, D(TWO_NAMES), D(FF.swap(TWO_NAMES, "Reid", "Reed")), ["Reid", "Portar"], "Harlow & Reed"),
+    ("budget.xlsx", "Make an Excel budget model for the office move", X(*SEVEN),
+     X(SEVEN[0], *[(a, b, "Quote" if i < 5 else "") for i, (a, b, _) in enumerate(SEVEN[1:])]), ["7 typed-in"], "Quote")],
+    ids=["placeholders", "names", "sources"])
+def test_a_repair_of_some_of_the_faults_is_kept(tmp_path, monkeypatch, file, ask, first, fixed, told, kept):
+    monkeypatch.setenv("MH_LOOK_REVIEWER", "0")
+    p = tmp_path / file
+    first(p)
+    sent, note = _run(tmp_path, ask, lambda n: fixed(p))
+    assert len(sent) == 1 and all(t in sent[0] for t in told)       # all of them are named at once
+    assert kept in ONE._every_word(p) and "undone" not in note and "still fails" in note
+
+
+def test_a_check_that_names_one_fault_at_a_time_shows_the_next_and_that_is_better(tmp_path):
+    p = tmp_path / "a.docx"
+    D("The first line is odd here.", "The second line is odd too.")(p)
+    keep = ONE.Kept([p], lambda q: (1,), [p], said=lambda q: ['Odd: "first line is odd".'])
+    D("The first line is fine here.", "The second line is odd too.")(p)
+    assert keep.settle(lambda q: (1,), said=lambda q: ['Odd: "second line is odd".']) == []
+    keep = ONE.Kept([p], lambda q: (1,), [p], said=lambda q: ['Odd: "second line is odd".'])
+    D("The first line is fine here.", "The new line is odd too.")(p)
+    assert keep.settle(lambda q: (1,), said=lambda q: ['Odd: "new line is odd".']) == [p]
+
+
+LONG = [*FF.LETTER[:4], *["We have been very happy here and we remember the many good years with great pleasure and much thanks to you all."] * 12,
+        *FF.LETTER[4:]]
+
+
+@pytest.mark.parametrize("what, short, stays", [
+    ("The letter is far too long: cut the repeated thanks so that it fits half a page", FF.LETTER, True),
+    ("The letter is far too long: cut the repeated thanks so that it fits half a page", FF.LETTER[:2], False),
+    ("The letter is far too long: cut the repeated thanks so that it fits half a page", FF.swap(FF.LETTER, "31 March 2027", "spring"), False),
+    ("The tone is cold", FF.LETTER, False)], ids=["asked", "nothing left", "the date is gone", "not asked"])
+def test_a_shorter_file_is_kept_when_the_reader_asked_for_it(tmp_path, monkeypatch, what, short, stays):
+    _reader(monkeypatch, _objects(what))
+    p = tmp_path / "letter.docx"
+    D(LONG)(p)
+    first = p.read_bytes()
+    _, note = _run(tmp_path, LETTER, lambda n: D(short)(p))
+    assert (p.read_bytes() != first) is stays and ("undone" in note) is not stays
+
+
+def test_the_look_keeps_a_shorter_file_its_reader_asked_for(tmp_path, monkeypatch):
+    a = _Agent(tmp_path, monkeypatch, [(D(LONG), "Saved letter.docx."), (D(FF.LETTER), "Shortened it.")],
+               _objects("far too long, cut the repeated thanks so that it fits half a page"))
+    a.agent.send(LETTER)
+    assert ONE._words(a.proj / "letter.docx") < 80
+
+
+@pytest.mark.parametrize("ask, want", [
+    ("Write a letter in Arabic to the school", "Arabic"), ("Write me a short Arabic letter", "Arabic"), ("Translate the lease to Arabic", "Arabic"),
+    ("Write a letter to parents about the open day in Arabic", "Arabic"), ("Translate this letter into English", "English"),
+    ("Write a letter to the school about the Arabic report my son got", ""), ("Write a memo about our move into Arabic markets", ""),
+    ("Write a letter about my son's grade in Arabic", ""), ("Write a letter to my English teacher", ""),
+    ("اكتب رسالة إنجليزية إلى السيد بورتر عن تأخر الشحنة", "English"), ("اكتب لي ايميل باللغة الانجليزيه للعميل", "English"),
+    ("اكتب خطاب بالانجليزى للعميل", "English"), ("ترجم الرسالة إلى الإنجليزية", "English"), ("اكتب رسالة لأولياء الأمور", "Arabic"),
+    ("اكتب رسالة لمعلمة اللغة الإنجليزية", ""), ("اعمل نسخة تانية للسيد خان", ""), ("اكتب رسالة بالفرنسية للعميل", "")])
+def test_the_language_a_file_is_asked_for_in(ask, want):
+    from engines.review.asked_for import _wanted
+    assert _wanted(ask)[0] == want
+
+
+EN = ["Dear Mr Khan,", "We are sorry that your shipment is late. It left the port on Monday and should reach you within five working days."]
+
+
+def test_an_arabic_message_in_a_chat_that_makes_english_letters_does_not_turn_them(tmp_path):
+    from engines.review.asked_for import check
+    ask = "اكتب رسالة للسيد خان عن الشحنة"
+    D(*EN)(tmp_path / "khan.docx")
+    assert [x["rule"] for x in check(tmp_path / "khan.docx", ask)] == ["asked:language"]
+    D(*EN)(tmp_path / "porter.docx")
+    assert not check(tmp_path / "khan.docx", ask)
+
+
+@pytest.mark.parametrize("text", [
+    "Dear Dr Teh, we are glad to see you and the team.", "Voici les adresses des entreprises et le responsable.", "Det är min adress.",
+    "What is it made of of course, and are you there?", 'Write "recieve" on the board for the class.', "Our spelling list: recieve, and the untill."])
+def test_the_spelling_fix_leaves_right_words_alone(text):
+    from engines.review.asked_for import fix_spelling
+    assert fix_spelling(text) == (text, [])
+
+
+def test_the_spelling_fix_still_finds_the_common_ones():
+    from engines.review.asked_for import fix_spelling
+    assert fix_spelling(FF.SPELLING)[0] == "We will receive the crates on Monday. Please label the crates with your desk number."
+    assert fix_spelling("We buy from untill and the rest of it.", "Write a letter to untill")[1] == []
+
+
+MOVED = "Write a memo to staff: the meeting has moved from 12 March 2027 to 19 March 2027"
+SECTIONS = "Write a report{} about the move with sections on budget, risks and timeline"
+
+
+@pytest.mark.parametrize("ask, file, make", [
+    ("Make an Excel invoice: design work 1000 plus 20% VAT", "i.xlsx", X(("Item", "Amount"), ("Design work", 1000), ("Subtotal", 1000), ("VAT 20%", 200), ("Total", 1200))),
+    ("Make an Excel invoice", "i.xlsx", X(("Item", "Amount"), ("Hours", 1000), ("Rooms", 500), ("Discount", 100), ("Total", 1400))),
+    ("Make a sheet of our orders", "o.xlsx", X(("Item", "Price", "Qty"), ("A", 10, 3), ("B", 20, 4), ("Total", 110, 7))),
+    ("Make a sheet of scores", "s.xlsx", X(("Pupil", "Score", "Avg"), ("A", 10, 5), ("B", 20, 7), ("Total", 30, 6))),
+    ("Make a list of people", "p.xlsx", X(("Name", "Age"), ("A", 10), ("B", 20), ("Total", 2))),
+    ("Write a letter with our invoice", "l.docx", D("Dear client,", [["Item", "Amount (£)"], ["Design", "1,000"], ["Subtotal", "1,000"], ["VAT", "200"], ["Total", "1,200"]], "Yours,")),
+    (MOVED, "m.docx", D("The meeting is now on 19 March 2027. It was planned for 12 March 2027; the meeting on 12 March 2027 is cancelled.")),
+    (MOVED, "m.docx", D("The meeting is on 19 March 2027.")),
+    ("Write a memo: training on 4 May 2027 and on 11 May 2027", "m.docx", D("The training on 4 May 2027 is for staff. The training on 11 May 2027 is for managers.")),
+    ("Write a memo about the launch on 5 May 2027", "m.docx", D("The launch is on 5 May 2027.", "The launch party is on 7 May 2027.")),
+    ("Write a memo about training on 4 May 2027", "m.docx", D("The training on 4 May 2027 covers basics. The training continues on 11 May 2027.")),
+    (SECTIONS.format(" in Arabic"), "r.docx", D("# الميزانية", "الميزانية كافية للعام القادم بأكمله وتغطي كل شيء", "# المخاطر", "قد تتأخر الموافقة على المشروع بسبب العطلة", "# الجدول الزمني", "نبدأ في مارس وننتهي في يونيو من نفس العام")),
+    (SECTIONS.format(""), "r.docx", D("# What we spend", "It is five for the year and we pay it.", "# What could go wrong", "Rain.", "# Schedule", "In May.")),
+    ("Write a reference for Maria Costa from Mario Costa", "l.docx", D("Maria Costa worked with me for years.", "Mario Costa")),
+    ("Write a letter to Mr Porter about the meeting on 12 March 2027", "l.docx", D("23 March 2027", "Dear Mr Porter,", "We meet on 12/03/2027 in your office.")),
+    ("Write an invitation to our wedding on 12 June 2027", "l.docx", D("Together with their families", "on the twelfth of June 2027", "RSVP by 12 May 2027")),
+    ("Write a memo on the budget of £65,000 split in two", "m.docx", D("The budget is split in two parts of £32,500 each. Last year it was £56,000.")),
+    ("Write a contract with a signature table", "c.docx", D("The parties agree.", [["Party", "Name", "Signature"], ["Client", "Acme", "-"], ["Supplier", "Bolt", "-"], ["Witness", "", ""]])),
+    ("Make a visitor log with a table", "v.docx", D("Visitor log", [["Name", "Time", "Sign"], ["A", "1", "x"], ["B", "2", "x"], ["C", "", ""]])),
+], ids=lambda x: x[:34] if isinstance(x, str) and " " in x else "")
+def test_an_ordinary_right_file_passes_the_checks_against_the_request(tmp_path, ask, file, make):
+    from engines.review import asked_for as A
+    make(tmp_path / file)
+    assert A.check(tmp_path / file, ask) + (A.table_totals(tmp_path / file) if file.endswith(".docx") else []) == []
+
+
+def test_a_total_that_counts_the_subtotal_twice_is_found(tmp_path):
+    from engines.review import asked_for as A
+    X(("Item", "Amount"), ("Design work", 1000), ("Subtotal", 1000), ("VAT 20%", 200), ("Total", 2200))(tmp_path / "i.xlsx")
+    assert "add up to 1,200" in A.check(tmp_path / "i.xlsx", "Make an Excel invoice")[0]["message"]
+
+
+@pytest.mark.parametrize("ask", [
+    "Convert my notes into a board paper", "Make the client a proposal for the store work", "Sort out a contract for the cleaner",
+    "put these into a proposal for the client", "Make this into an investor deck", "Make the budget for 2027", "Fix up a tenancy agreement",
+    "Update the budget and write a memo to the board", "حول ملاحظاتي إلى عرض للعميل"])
+def test_a_new_paper_that_matters_is_read_whatever_the_first_verb(ask):
+    assert ONE.decide(ask).needed and not ONE.is_change(ask, False)
+
+
+@pytest.mark.parametrize("ask", [
+    "Make the contract shorter", "Add a payment clause to the contract", "Add a budget to the report", "Fix a typo in the contract",
+    "Convert the report to a Word document", "Move the invoices into a folder", "Split the report into two files", "Put a logo on the proposal",
+    "Make the title of the report bigger", "Copy the table to a new sheet in the budget", "غير التاريخ في العقد"])
+def test_a_small_change_is_still_a_change(ask):
+    assert ONE.is_change(ask, False) and not ONE.decide(ask).needed

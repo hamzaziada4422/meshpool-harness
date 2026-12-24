@@ -59,8 +59,15 @@ def changed(root, since: float, limit: int = 12) -> list[str]:
 ASSUMPTION_RULE = "dcf:assumption_unexplained"
 
 
-def _fail(rule: str, message: str, scope: str = "content") -> dict:
-    return {"rule": str(rule), "message": " ".join(str(message or "").split())[:300], "scope": scope}
+# "3 paragraph(s) state figures with no source", "Budget: 7 typed-in numbers ...": the checks count inside one finding.
+_COUNT = re.compile(r"(?:.{1,160}?: )?(\d{1,5}) [a-z]")
+
+
+def _fail(rule: str, message: str, scope: str = "content", n: int = 0) -> dict:
+    """n: in how many places it is wrong; without it, the number the finding itself begins with, or 1."""
+    text = " ".join(str(message or "").split())
+    m = None if n else _COUNT.match(text)
+    return {"rule": str(rule), "message": text[:300], "scope": scope, "n": n or (int(m.group(1)) if m else 1)}
 
 
 def _forge(res: dict, out: dict) -> None:
@@ -120,11 +127,10 @@ def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
             return
         raise
     for x in found:
-        out["fails"].append(_fail(x["rule"], x["message"]))
+        out["fails"].append(_fail(x["rule"], x["message"], n=x["n"]))
+    out["fails"] = asked_for.once(out["fails"])
     if light and p.suffix.lower() == ".docx":
-        from engines.review import doc_md
-        out["fails"] += [_fail(f"md:{x['rule']}", f"{x['message']} {x['fix']}")
-                         for x in doc_md.grade(str(p), request=request.split("\n\n\u200b")[0])["fails"] if x["rule"] == "W7"]
+        out["fails"] += [_fail(x["rule"], x["message"], n=x["n"]) for x in asked_for.table_totals(str(p))]
 
 
 def check_file(root, rel: str, render: bool | None = None, light: bool = False, request: str = "",
@@ -161,7 +167,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                 gaps = _qa.missing_sources(str(p))
                 if gaps:
                     out["fails"].append(_fail("md:source_missing", f"{len(gaps)} typed input(s) have no Source, for example "
-                                              f"{'; '.join(gaps[:3])}. Add a Source column (name, date) or mark each as an assumption."))
+                                              f"{'; '.join(gaps[:3])}. Add a Source column (name, date) or mark each as an assumption.", n=len(gaps)))
             if model:
                 from engines.sheets import qa
                 r = qa.check(str(p))
@@ -323,11 +329,17 @@ def fix_message(report: dict) -> str:
 
 
 def score(f: dict) -> tuple:
-    """How much of a checked file fails, the serious findings first: lower is better."""
+    """How much of a checked file fails: the serious findings, all findings, and in how many places. Lower is better."""
     if f.get("error"):
-        return (99, 99)
-    bad = [stage_of(x) for x in f["fails"] if x["scope"] == "content"]
-    return (sum(s in ("substance", "integrity") for s in bad), len(bad))
+        return (99, 99, 99)
+    bad = [x for x in f["fails"] if x["scope"] == "content"]
+    return (sum(stage_of(x) in ("substance", "integrity") for x in bad), len(bad), sum(x.get("n", 1) for x in bad))
+
+
+def said(f: dict) -> list[str]:
+    """What the checks say of a file, for one_review.Kept: is a finding after a repair a new one, or one that stood
+    behind the one that is gone?"""
+    return [x["message"] for x in f["fails"] if x["scope"] == "content"]
 
 
 def plain(line: str, rule: str = "") -> str:
@@ -410,11 +422,13 @@ class Gate:
     def _look(self) -> dict:
         return review(self.root, self.since, self.render, self.request, self.before, self.scope)
 
-    def hold(self, must: list) -> None:
-        """Keep the files as they are now: a repair starts, asked for by the checks in the files of `must`."""
+    def hold(self, must: list, asked: str) -> None:
+        """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files
+        of `must`."""
         from meshpool_harness.one_review import Kept
-        now = {str(self.root / f["file"]): score(f) for f in self.report["files"]}
-        self.keep = Kept(now, lambda p: now[str(p)], [self.root / m for m in must], self.own)
+        now = {str(self.root / f["file"]): f for f in self.report["files"]}
+        self.keep = Kept(now, lambda p: score(now[str(p)]), [self.root / m for m in must], self.own,
+                         said=lambda p: said(now[str(p)]), asked=asked, request=self.request)
 
     def settle(self) -> list:
         """After a repair: check again, and put back each file it did not make better. Returns the files put back."""
@@ -424,8 +438,10 @@ class Gate:
         self.report = self._look()
         if keep is None:
             return []
-        by = {str(self.root / f["file"]): score(f) for f in self.report["files"]}
-        back = keep.settle(lambda p: by.get(str(p), (0, 0)), any(f["file"] not in old for f in self.report["files"]))
+        by = {str(self.root / f["file"]): f for f in self.report["files"]}
+        none = {"fails": []}
+        back = keep.settle(lambda p: score(by.get(str(p), none)), any(f["file"] not in old for f in self.report["files"]),
+                           said=lambda p: said(by.get(str(p), none)))
         if back:
             self.report = self._look()
         self.report["kept"] = kept + [str(p) for p in back]
@@ -489,9 +505,10 @@ class Gate:
             stages = by_stage(ask)
             first = next(iter(stages), "")              # by_stage keeps review order: the earliest failing stage
             if first and (self.allow is None or self.allow(first, [x for v in stages.values() for x in v], stages)):
-                self.hold([f["file"] for f in fixable(ask)])
+                msg = fix_message(ask)
+                self.hold([f["file"] for f in fixable(ask)], msg)
                 self.rounds += 1
-                return fix_message(ask)
+                return msg
             if self.allow is not None and not first:
                 self.allow("substance", [], by_stage(self.report))     # nothing to send
         elif self.allow is not None:
@@ -499,7 +516,7 @@ class Gate:
         if self.read:
             msg = self._read()
             if msg:
-                self.hold([])
+                self.hold([], msg)
                 self.rounds += 1
                 return msg
         self.done = True

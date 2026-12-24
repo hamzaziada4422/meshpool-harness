@@ -63,10 +63,26 @@ _ASKED_PAGES = re.compile(r"\b(\d{1,3})[- ](?:to[- ]\d{1,3}[- ])?(?:page|slide)s
 _CHANGE = re.compile(
     r"^\W*(?:(?:please|now|ok(?:ay)?|and|also|then|can you|could you|just)\W+)*(?:change|fix|update|replace|move|rename|add|"
     r"remove|delete|insert|correct|sort|filter|swap|make (?:it|the|this|that|them)|bold|highlight|merge|split|convert|get rid of|"
-    r"straighten|crop|rotate|flip|compress|copy|zip|unzip|tidy|sign|put (?:all|these|them|my)|"
+    r"straighten|crop|rotate|flip|compress|copy|zip|unzip|tidy|sign|put (?:all|these|them|my|(?:an?|the) [\w ]{2,30} (?:on|in|around|under|at)\b)|"
     r"export|save(?! money))\b(?!\s+(?:for|on|about|memo|plan|notice)\b)|^\W*(?:غيّ?ر|عدّ?ل|أضف|اضف|احذف|صحح|حوّ?ل)\b", re.I)
 _REWRITE = re.compile(r"\b(?:rewrite|re-?draft|redo|re-?structure|revise|rework|translate|expand|summari[sz]e|write)\b|"
                       r"أعد (?:كتابة|صياغة)|ترجم", re.I)
+
+# "Convert my notes into a board paper", "Make the client a proposal", "Sort out a contract for the cleaner": the first verb is
+# one of a change, and what comes out is a new document. It is named with "a", or as what the thing is made into. What is
+# added to a file ("add a payment clause to the contract") or done to it ("make the contract shorter") is a change.
+_NEW_DOC = (r"(?:papers?|proposals?|contracts?|agreements?|nda|leases?|letters?|memos?|reports?|decks?|presentations?|budgets?|invoices?|"
+            r"plans?|quotes?|quotations?|offers?|models?|cvs?|resumes?|briefs?|polic(?:y|ies)|statements?|summar(?:y|ies)|pitch|forecasts?|"
+            r"tenders?|bids?|minutes|wills?|notices?|valuations?|dcf|lbo|appraisals?|applications?|business case|one-pagers?)"
+            r"(?!\s+(?:clauses?|sections?|slides?|lines?|tables?|columns?|pages?|rows?|headers?|titles?|numbers?|dates?|tabs?|sheets?)\b)")
+_GAP = r"(?:(?!(?:to|in|of|for|the|on|with|from|at|by|and)\b)[\w'&-]+\s+){0,4}"
+_NEW = re.compile(
+    rf"\b(?:make|put|turn|convert|merge|combine|split|copy|save|export|move|sort|fix up|tidy)\b"
+    rf"[^.\n]{{0,80}}?\b(?:an?|new|into|as)\s+(?:(?:an?|our|the|my|new)\s+)*{_GAP}{_NEW_DOC}\b|"
+    rf"\bmake\s+(?:me\s+|us\s+)?(?:the|this|our|my)\s+{_GAP}{_NEW_DOC}\s*(?=(?:for|about|on|to go|covering|based)\b|[.,!?]|$)|"
+    rf"\b(?:make|create|write|draft|prepare|build|produce|draw up|put together)\s+(?:me\s+|us\s+)?an?\s+{_GAP}{_NEW_DOC}\b|"
+    r"\b(?:split|add up)\b[^.\n]{0,80}\b(?:in|into|make|build|create)\s+an?\s+(?:\w+\s+){0,2}(?:spreadsheet|workbook|excel)\b|"
+    r"(?:إلى|الى)\s+(?:مذكرة|تقرير|عرض|عقد|رسالة|خطاب|ورقة|ميزانية|موازنة|فاتورة|اتفاقية|اتفاق|مقترح|خطة)", re.I)
 
 # ---- who reads it -----------------------------------------------------------------------------------------------------
 _BANKING = re.compile(
@@ -170,7 +186,7 @@ def size(path) -> int:
 def is_change(request: str, there: bool) -> bool:
     """A change to a file that exists, not a new one. there: the file was in the folder before this turn."""
     t = ask_of(request)
-    return bool(there or _CHANGE.search(t)) and not _REWRITE.search(t)
+    return (there or bool(_CHANGE.search(t) and not _NEW.search(t))) and not _REWRITE.search(t)
 
 
 def decide(request: str, path=None, changed: bool = False) -> Read:
@@ -295,7 +311,19 @@ def read_file(client, model: str, path, request: str, read: Read, found: list | 
 
 # ---- a repair never makes it worse ------------------------------------------------------------------------------------
 KEEP_BYTES = 60_000_000
-LOST = 0.6                # a repair that leaves less than this share of the content has lost some of it
+LOST = 0.6                # a repair that leaves less than this share of the content has lost some of it,
+CUT = 0.1                 # unless it was asked to cut: then this much, with every name and date of the request in it
+_SHORTER = re.compile(
+    r"\btoo (?:long|wordy|much text|many (?:words|pages|slides|sections))\b|\bshort(?:er|en\w*)\b|\btrim\b|\bcondens\w+|\bconcise\b|"
+    r"\bwordy\b|\bverbose\b|\bpadding\b|\bpadded\b|\bfiller\b|\brambl\w+|\blong-winded\b|\brepetiti\w+|\brepeat(?:s|ed|ing)?\b|"
+    r"\b(?:half a|one|a single|two) pages?\b|\b(?:runs|goes) (?:on|to)\b|\bcut (?!off\b|short\b)(?:\w+ ){0,4}\w+|\bless text\b|"
+    r"\b(?:remove|delete|drop|take out|leave out) (?:\w+ ){0,4}(?:sections?|pages?|paragraphs?|slides?|sheets?|tables?|half|rest|"
+    r"everything|sentences)\b|طويل|اختص|اختصار|تكرار|مكرر", re.I)
+
+
+def asks_shorter(asked: str) -> bool:
+    """What was sent back asks for a shorter file."""
+    return bool(_SHORTER.search(str(asked or "")))
 
 
 def _content(p: Path) -> int:
@@ -309,6 +337,45 @@ def _content(p: Path) -> int:
     return len(text_of(p, 10 ** 9).split())
 
 
+def _cells(p: Path) -> dict:
+    """{(sheet, row, column): value} of a workbook, {} for another file or one that does not open."""
+    if p.suffix.lower() not in (".xlsx", ".xlsm"):
+        return {}
+    from openpyxl import load_workbook
+    try:
+        wb = load_workbook(str(p), read_only=True)
+        try:
+            return {(ws.title, i, j): v for ws in wb.worksheets for i, r in enumerate(ws.iter_rows(max_row=5000, values_only=True))
+                    for j, v in enumerate(r) if v not in (None, "")}
+        finally:
+            wb.close()
+    except Exception:  # noqa: BLE001 - it does not open
+        return {}
+
+
+def _every_word(p: Path) -> str:
+    if p.suffix.lower() in (".xlsx", ".xlsm"):              # the reader's digest of a workbook would recalculate it
+        return "\n".join(str(v) for v in _cells(p).values())
+    return text_of(p, 10 ** 7)
+
+
+def _filled(was: dict, now: dict) -> bool:
+    """Empty cells inside the tables that were there are filled in, and nothing else is touched."""
+    if not was or any(now.get(k) != v for k, v in was.items()):
+        return False
+    rows, cols = {k[:2] for k in was}, {(k[0], k[2]) for k in was}
+    new = [k for k in now if k not in was]
+    return bool(new) and all(k[:2] in rows and (k[0], k[2]) in cols for k in new)
+
+
+def _stood_there(message: str, text: str) -> bool:
+    """What a finding quotes and counts was in this text already."""
+    flat = lambda t: re.sub(r"(?<=\d),(?=\d)", "", " ".join(t.lower().split()))  # noqa: E731
+    message, text = flat(message), flat(text)
+    bits = [a or b for a, b in re.findall(r"\"([^\"]{3,})\"|(?<!\w)'([^']{3,})'(?!\w)", message)] + re.findall(r"\d{3,}", message)
+    return bool(bits) and all(x.strip(" .…") in text for x in bits)
+
+
 def _amount_of(p: Path) -> int:
     try:
         return _content(p)
@@ -319,21 +386,42 @@ def _amount_of(p: Path) -> int:
 class Kept:
     """The files as they stood when a repair was asked for. settle() puts one back when the repair did not help: score(path)
     is what the checks say, lower is better. must: the files whose repair those checks asked for, which have to be better;
-    any other (a reader asked for it, or nobody did) only must not be worse. own: the chat's checkpoints.own_write, so that
-    Undo still knows the file as this turn's."""
+    any other (a reader asked for it, or nobody did) only must not be worse. said(path): the findings as sentences: a check
+    that names one fault at a time shows the next one when the first is put right, and that is a better file. asked: the
+    message that asked for the repair: a file that is to be shorter may lose most of its words. own: the chat's
+    checkpoints.own_write, so that Undo still knows the file as this turn's."""
 
-    def __init__(self, paths, score, must=(), own=None):
+    def __init__(self, paths, score, must=(), own=None, said=lambda p: [], asked: str = "", request: str = ""):
         self.must, self.was, self.own = {str(p) for p in must}, {}, own or (lambda p: contextlib.nullcontext())
+        self.cut, self.request, self.before = asks_shorter(asked), request, {}
         for p in map(Path, paths):
             try:
                 if p.stat().st_size > KEEP_BYTES:
                     continue
                 side = {q: q.read_bytes() for q in p.parent.glob(glob_safe(p.name) + ".*.json")}
                 self.was[p] = (p.read_bytes(), side, score(p), _amount_of(p))
+                self.before[p] = (list(said(p)), _every_word(p), _cells(p))
             except OSError:
                 continue
 
-    def settle(self, score, new_files: bool = False) -> list[Path]:
+    def _further(self, p: Path, now: list[str]) -> bool:
+        """As many findings as before, and still a step on: a finding is gone and the one in its place stood behind it, or
+        empty cells of a workbook are filled in."""
+        old, text, cells = self.before[p]
+        gone, new = set(old) - set(now), set(now) - set(old)
+        return bool(gone and new and all(_stood_there(m, text) for m in new)) or _filled(cells, _cells(p))
+
+    def _whole(self, p: Path, had: int) -> bool:
+        """Nothing that should be there was lost."""
+        left = _amount_of(p)
+        if had < 30 or left >= LOST * had:
+            return True
+        if not self.cut or left < max(20, CUT * had):
+            return False
+        from engines.review.asked_for import facts_lost
+        return not facts_lost(self.request, self.before[p][1], _every_word(p))
+
+    def settle(self, score, new_files: bool = False, said=lambda p: []) -> list[Path]:
         """The files put back. new_files: the repair was saved under another name, so a file that is gone was renamed."""
         from meshpool_harness.fsio import atomic_write_bytes
         back = []
@@ -346,8 +434,8 @@ class Kept:
                     continue
                 else:
                     after = score(p)
-                    better = after < before or (after == before and str(p) not in self.must)
-                    if better and (had < 30 or _amount_of(p) >= LOST * had):
+                    better = after < before or (after == before and (str(p) not in self.must or self._further(p, said(p))))
+                    if better and self._whole(p, had):
                         continue
                 with self.own([p, *side]):
                     atomic_write_bytes(p, data)
