@@ -139,8 +139,11 @@ def chats(k):
                 if v["state"] in ("idle", "error"):
                     break
             stats["turns"] += 1
-        except Exception:
+        except Exception as e:
+            if stop.is_set():
+                return                                   # cut off by the end of the run, as in previews()
             stats["turn_errors"] += 1
+            print(json.dumps({"turn_error": repr(e)[:300]}), flush=True)
             time.sleep(2)
         i += 1
         if i % 10 == 0:                                   # a fresh chat now and then, as people do

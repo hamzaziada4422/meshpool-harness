@@ -75,9 +75,10 @@ def _git(root: Path) -> str:
     try:
         from meshpool_harness.core.tools import safe_git    # the repo's own config runs no program here
         r = subprocess.run([git, *safe_git("log", "--oneline", "--no-textconv", "-5")[1:]], cwd=root,
-                           capture_output=True, text=True, timeout=5)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5)
         log = r.stdout.strip() if r.returncode == 0 else ""
         s = subprocess.run([git, *safe_git("status", "--short")[1:]], cwd=root, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace",
                            timeout=5)
         st = s.stdout.strip()
     except (OSError, subprocess.SubprocessError):

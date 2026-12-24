@@ -950,7 +950,8 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
     stem = name[:-len(ext)] if name.lower().endswith(ext) else name
     while len(stem.encode("utf-8")) > 150:
         stem = stem[:-1]
-    return (stem.strip() or Path(default).stem) + ext
+    from meshpool_harness.winpath import usable_name
+    return usable_name(stem.strip() or Path(default).stem) + ext
 
 
 _WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
@@ -972,16 +973,17 @@ def _mine_this_ask(p) -> bool:
 
 
 def _dest(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
-          hint: str = "") -> Path:
+          hint: str = "", exact: bool = False) -> Path:
     """_dest_new, except that a second save under the same name for the same ask replaces the file this server wrote a
     moment ago: the memo the MD sent back to be fixed was saved as "Memo (2).docx" beside the first one (stress run
     "memo"), and the user got two memos for one ask. A file of the user's, or one from an earlier message, is never
-    replaced."""
+    replaced. exact (a conversion): the name is the source's or the one the call gave, never reworded, and always a
+    new file: 2026/Budget.docx is not a second save of 2025/Budget.docx."""
     key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip())
     mine = _WROTE.setdefault(key, set()) if key[1] else set()
     try:
         given = str(filename or "").strip()
-        if mine and given:
+        if mine and given and not exact:
             name = _safe_name(given, default, ext)
             proj = _project().resolve()
             rel = Path(given).expanduser()
@@ -991,7 +993,7 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
                 return p
     except (OSError, ValueError):
         pass
-    path = _dest_new(filename, default, ext, named, subject, hint)
+    path = _dest_new(filename, default, ext, named, subject, hint, exact)
     if key[1]:
         try:
             mine.add(str(Path(path).resolve()))
@@ -1003,7 +1005,7 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
 
 
 def _dest_new(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
-              hint: str = "") -> Path:
+              hint: str = "", exact: bool = False) -> Path:
     """Where a file made for `filename` goes. A name the user gave (not the tool's default) is written exactly there
     when it is a plain name or a path inside the project folder, so "make report.pdf" gives ./report.pdf; with no
     name (or one outside the project) it goes to the top of the project folder under that name, never into a
@@ -1023,7 +1025,7 @@ def _dest_new(filename: str | None, default: str, ext: str, named: bool | None =
             if not (d == proj or proj in d.parents):
                 d = proj
             d.mkdir(parents=True, exist_ok=True)
-            path, _note = ON.choose(d, name, ext, subject or asked, hint)
+            path, _note = ON.choose(d, name, ext, subject or asked, hint, exact=exact)
             ON.remember(path)
             return path
         except OSError:
@@ -1177,6 +1179,7 @@ def _locale_region() -> str:
     if sys.platform == "darwin":
         try:
             names.append(subprocess.run(["defaults", "read", "-g", "AppleLocale"], capture_output=True, text=True,
+                                        encoding="utf-8", errors="replace",
                                         timeout=2).stdout.strip())
         except (OSError, subprocess.SubprocessError):
             pass
@@ -1377,7 +1380,8 @@ def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> st
 
 
 def make_document(markdown: str, filename: str = "document.docx", title: str | None = None, _clarity: bool = True,
-                  _named: bool | None = None, paper: str | None = None, brand: str | None = None):
+                  _named: bool | None = None, paper: str | None = None, brand: str | None = None,
+                  _path: Path | None = None):
     """brand: the colours, fonts and footer the user asked for, in their words ("navy #14304F, amber #E8A33D,
     Georgia headings, footer 'Ridgeway Advisory | Confidential'"); without it, this chat's deck request is read."""
     from docx import Document
@@ -1500,7 +1504,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         except Exception as _e:  # noqa: BLE001 - the text is all there either way
             swallowed(_e, "agent.office_mcp_server.make_document.rtl")
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
-    path = _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
+    path = _path or _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
     from meshpool_harness import fsio as _FS
     wanted = path
     path = _FS.save_office(doc, path, beside_if_locked=True)   # never a half-written file under the user's name
@@ -1597,12 +1601,14 @@ def _memo_file(key) -> Path | None:
     return reads / "_same" / f"{key[0]}-{h}.txt"
 
 
+_OWN_COPY = re.compile(r"-[0-9a-f]{8}\.md$")         # the end of a name _overflow_file gives
+
+
 def _memo_valid(text: str) -> bool:
-    """A kept read that points at its whole text in the read cache is good only while that file is still there."""
-    for f in re.findall(r"in this chat's folder \(([^()\n]+?\.md)\)", text):
-        if not Path(f).exists():
-            return False
-    return True
+    """A kept read that points at its whole text in the read cache is good only while that file is still there, under
+    a name no other read shares: a copy from before 0.0.53 (report.md) may hold another document of that name."""
+    return all(_OWN_COPY.search(f) and Path(f).exists()
+               for f in re.findall(r"in this chat's folder \((.+?\.md)\)", text))
 
 
 def _memo_get(key) -> str | None:
@@ -1635,7 +1641,7 @@ def _memo_put(key, out) -> None:
     text = out[0]
     if not text.strip() or text.startswith((STILL_READING, "Stop polling", "File not found", "Could not",
                                             "meshpool cannot read", "[meshpool] ", "[Meshpool] ")) \
-            or "OCR did not run" in text:             # a failure or a partial read is tried again, not kept
+            or "OCR did not run" in text or " It could not be transcribed: " in text[:500]:             # a failure or a partial read is tried again, not kept
         return
     with _MEMO_LOCK:
         if len(_MEMO) >= _MEMO_MAX:
@@ -1673,7 +1679,7 @@ def _read_document_now(path: str, sheet: str | None = None, pages: str | None = 
                        ocr: str | None = None):
     from meshpool_harness import docread
     p = Path(path)
-    text = docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto")
+    text = docread.MORE.for_model(docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto"))
     if sheet and len(text) > READ_CHARS and p.suffix.lower() in (".xlsx", ".xlsm"):
         try:                    # a long sheet: its file holds one formula a line, and the result names its sections
             whole, sections = docread.xlsx_sheet_ranges(p, sheet)
@@ -1686,11 +1692,15 @@ def _read_document_now(path: str, sheet: str | None = None, pages: str | None = 
 READ_CHARS = int(os.environ.get("MH_READ_CHARS", "7000") or 7000)   # under the agent's own cut (8000 a tool result)
 
 
-def _overflow_file(src: Path, what: str) -> Path:
+def _overflow_file(src: Path, what: str, text: str) -> Path:
     """Where the whole text of a long read goes: .meshpool/reads/ inside this chat's folder, which the agent reads
     with read_file. The app's own tool-output folder is outside the agent's folder: in the Edita run the agent was
-    pointed there and could not open it."""
-    tag = re.sub(r"[^A-Za-z0-9._-]+", "_", f"{src.stem} {what}".strip())[:80].strip("_") or "read"
+    pointed there and could not open it. The name says which document it is (its folder and name), and a hash of the
+    whole path, the part and the text keeps it this read's own: 2025/report.docx and 2026/report.docx, two Arabic
+    names, or one scan read in two ways each wrote over the other's copy."""
+    from meshpool_harness.fsio import own_name
+    folder = src.parent.name if src.parent != _project() else ""
+    tag = own_name(f"{folder} {src.stem} {what}".strip(), str(src), what, text)
     d = _project() / ".meshpool" / "reads"
     d.mkdir(parents=True, exist_ok=True)
     return d / f"{tag}.md"
@@ -1703,7 +1713,7 @@ def _capped(text: str, src: Path, what: str = "", guide: str = "") -> str:
     if len(text) <= READ_CHARS:
         return text
     try:
-        f = _overflow_file(src, what)
+        f = _overflow_file(src, what, text)
         f.write_text(text, encoding="utf-8")
     except (OSError, ValueError) as e:
         swallowed(e, "agent.office_mcp_server._capped")
@@ -2469,7 +2479,8 @@ def _dcf_first_locked(proj: Path, spread: Path, company: str, NET) -> str:
             return ""
 
     def run(*args):
-        return subprocess.run([py, str(NET.KIT), *args], capture_output=True, text=True, timeout=180, cwd=str(proj))
+        return subprocess.run([py, str(NET.KIT), *args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=180, cwd=str(proj))
     try:
         build.mkdir(parents=True, exist_ok=True)
         try:
@@ -3861,7 +3872,7 @@ def _rtl_para_class():
 
 
 def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = None, _named: bool | None = None,
-             paper: str | None = None):
+             paper: str | None = None, _path: Path | None = None):
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_RIGHT
     from reportlab.lib.pagesizes import A4, LETTER
@@ -3981,7 +3992,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
     flow = compose()
     if isinstance(flow, tuple):
         return flow
-    path = _dest(filename, "document.pdf", ".pdf", _named, subject=title or markdown[:160])
+    path = _path or _dest(filename, "document.pdf", ".pdf", _named, subject=title or markdown[:160])
 
     def build(parts):
         SimpleDocTemplate(str(path), pagesize=page, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=2 * cm,
@@ -4040,18 +4051,38 @@ _CONVERT_NEXT = ("Run convert_document once more: LibreOffice is often slow the 
                  "the user plainly that the file was not converted and why.")
 
 
+def _as_utf8(src: Path, into: Path) -> Path:
+    """src, or for a text or CSV file in an older encoding (Arabic Windows, Excel's "Unicode text") a copy of it in
+    UTF-8 under the same name: LibreOffice reads every text file as UTF-8, and the letters came out as noise."""
+    from meshpool_harness.docread import decode_text, encoding_of
+    if src.suffix.lower() not in (".txt", ".md", ".csv", ".tsv"):
+        return src
+    with open(src, "rb") as fh:
+        head = fh.read(1_000_000)
+        if encoding_of(head, cut=len(head) == 1_000_000)[0] == "utf-8":
+            return src
+        text = decode_text(head + fh.read())
+    into.mkdir()
+    (into / src.name).write_text(text, encoding="utf-8-sig", newline="")
+    return into / src.name
+
+
 def convert_document(path: str, to: str = "pdf", output: str | None = None):
     src = _resolve(path)
     if not src.exists():
         return f"File not found: {src}", True
     to = to.lower().lstrip(".")
+    from meshpool_harness.docread import decode_text
     if src.suffix.lower() in (".md", ".txt") and to in ("pdf", "docx"):
-        text = src.read_text(encoding="utf-8", errors="replace")      # a conversion keeps the words as they are:
-        if to == "pdf":                                                # no clarity rewrite
-            return make_pdf(text, output, _named=True) if output else make_pdf(text, src.stem + ".pdf", _named=False)
-        if output:
-            return make_document(text, output, _clarity=False, _named=True, brand="")
-        return make_document(text, src.stem + ".docx", _clarity=False, _named=False, brand="")
+        text = decode_text(src.read_bytes()).replace("\r\n", "\n").replace("\r", "\n")
+        key = _conversion_key(src, to, output)         # a conversion keeps the words as they are: no clarity rewrite
+        with _convert_lock(key):
+            dst = _own_conversion(key) or _dest(output, f"{src.stem}.{to}", "." + to, bool(output), exact=True)
+            res = (make_pdf(text, dst.name, _path=dst) if to == "pdf" else
+                   make_document(text, dst.name, _clarity=False, brand="", _path=dst))
+            if not res[1]:
+                _remember_conversion(key, dst)
+        return res
     infilter: list[str] = []
     if src.suffix.lower() == ".pdf":
         # LibreOffice opens a PDF in Draw, which has no Word export ("no export filter"). Opened as a text document
@@ -4080,7 +4111,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         # the kept LibreOffice first (no new process); a one-off run with its own profile when it is not available:
         # without one, a LibreOffice the user has open took the job over and then quit
         ends = time.monotonic() + CONVERT_TIMEOUT
-        made = lo_session.convert(exe, str(src), to, tmp, CONVERT_TIMEOUT,
+        feed = _as_utf8(src, Path(tmp) / "utf8")
+        made = lo_session.convert(exe, str(feed), to, tmp, CONVERT_TIMEOUT,
                                   infilter=infilter[0].split("=", 1)[1] if infilter else "")
         if made is None:
             left = ends - time.monotonic()
@@ -4089,7 +4121,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                         f"not converted. {_CONVERT_NEXT}"), True
             try:
                 r = _run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", *infilter,
-                                  "--convert-to", to, "--outdir", tmp, str(src)], left)
+                                  "--convert-to", to, "--outdir", tmp, str(feed)], left)
             except subprocess.TimeoutExpired:
                 # LibreOffice that hangs (a slow first start, a Mac) is as likely as a damaged file: neither is
                 # guessed, and the agent is told what to do next, never that it can be ignored (0.0.23)
@@ -4100,9 +4132,9 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                 from meshpool_harness import lo_run
                 why = lo_run.failure_reason(r.returncode, r.stderr or r.stdout or "", exe)
                 return f"LibreOffice could not convert {src.name}: {why}\nIt was not converted. {_CONVERT_NEXT}", True
-        key = (_scope(), str(src.resolve()), to)
+        key = _conversion_key(src, to, output)
         with _convert_lock(key):
-            dst = _own_conversion(key, output) or _dest(output, made.name, "." + to, bool(output))
+            dst = _own_conversion(key) or _dest(output, made.name, "." + to, bool(output), exact=True)
             shutil.move(str(made), str(dst))
             _remember_conversion(key, dst)
     if src.suffix.lower() in (".xlsx", ".xlsm") and to == "csv":
@@ -4112,7 +4144,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     return f"Saved: {dst}", False
 
 
-# The file each conversion made, per (chat, source, format): a conversion of the same source in the same chat replaces
+# The file each conversion made, per (chat, source, format, name asked for): a conversion of the same source in the same chat replaces
 # its own earlier output instead of adding "name (2).pdf" (Sara: two identical calls made Board_Update_Q3.pdf and
 # Board_Update_Q3 (2).pdf). Only while that file still holds what the conversion wrote: one the user changed stays.
 CONVERTED: dict = {}
@@ -4140,6 +4172,10 @@ def _convert_lock(key):
                 del _CONVERT_LOCKS[key]
 
 
+def _conversion_key(src: Path, to: str, output: str | None) -> tuple:
+    return (_scope(), str(src.resolve()), to, str(_resolve(output or f"{src.stem}.{to}", find=False)))
+
+
 def _remember_conversion(key, dst: Path) -> None:
     sha = _sha_of(dst)
     with _CONVERT_GUARD:
@@ -4157,13 +4193,11 @@ def _sha_of(p: Path) -> str:
         return ""
 
 
-def _own_conversion(key, output: str | None) -> Path | None:
+def _own_conversion(key) -> Path | None:
     prev = CONVERTED.get(key)
     if not prev:
         return None
     old = Path(prev[0])
-    if output and Path(str(output)).name != old.name:
-        return None                                  # a different name was asked for: a file of its own
     if old.is_file() and _sha_of(old) == prev[1]:
         return old
     return None
@@ -4851,7 +4885,8 @@ def _kit_tool(name):
             if src and ext:            # a working file the agent reads (a profile, an id map): kept out of the user's
                 d = _project() / ".meshpool" / "kits"      # folder (0.0.36 client run left "..._profile.json" beside the deck)
                 d.mkdir(parents=True, exist_ok=True)
-                kw["output"] = str(d / (Path(src).stem + "_" + name.split("_", 1)[1] + ext))
+                from meshpool_harness import fsio as FS
+                kw["output"] = str(d / (FS.own_name(Path(src).stem, str(src)) + "_" + name.split("_", 1)[1] + ext))
             elif src and _project().resolve() not in Path(src).resolve().parents:   # an attachment: write in the project
                 kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + Path(src).suffix))
         text, failed = fn(**kw)

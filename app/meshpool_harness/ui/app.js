@@ -269,7 +269,7 @@ async function api(path, opts = {}, again) {
   if (j && j.inapp && r.ok && typeof showSignIn === "function") { try { showSignIn(); } catch (e) { /* the page still opened */ } }   // a sign-in page opened inside Meshpool
   if (!r.ok) {
     if (r.status === 403 && (!j || j.error === "forbidden")) { if (!again && await newKey()) return api(path, opts, true); throw new Error(T('net.lost')); }
-    if (j && typeof j.error === "string" && j.error.trim()) { const er = new Error(j.error); if (typeof j.detail === "string" && j.detail.trim()) er.detail = j.detail; throw er; }   // the server's own plain words; its technical text for a Details toggle
+    if (j && typeof j.error === "string" && j.error.trim()) { const er = new Error(j.error); er.status = r.status; er.data = j; if (typeof j.detail === "string" && j.detail.trim()) er.detail = j.detail; throw er; }   // the server's own plain words; its technical text for a Details toggle
     if (r.status === 404) throw new Error(T('net.unknown_request'));
     throw new Error(T('net.failed', {status: r.status}));
   }
@@ -529,23 +529,24 @@ applyAppearance();
 
 /* ---------- tooltips: a name and its shortcut, after a short pause; never while the pointer is moving through ---------- */
 function initTips() {
-  let tip = null, timer = null, on = null;
+  let tip = null, timer = null, on = null, used = null;       // used: the one just pressed; it stays quiet until the pointer has left it
   const hide = () => { clearTimeout(timer); timer = null; on = null; if (tip) { tip.remove(); tip = null; } };
   const show = el => {
-    const text = el.dataset.tip; if (!text) return;
+    const text = el.dataset.tip, r = el.getBoundingClientRect(); if (!text || !el.isConnected || !r.width || !r.height) return;
     hide(); on = el;
     tip = document.createElement("div"); tip.className = "tip"; tip.setAttribute("role", "tooltip");
     tip.innerHTML = esc(text) + (el.dataset.kbd ? `<kbd>${esc(el.dataset.kbd)}</kbd>` : "");
     document.body.appendChild(tip);
-    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
     const below = r.top < h + 16 || el.dataset.tipPos === "below";
     tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
     tip.style.top = (below ? Math.min(innerHeight - h - 8, r.bottom + 6) : r.top - h - 6) + "px";
     requestAnimationFrame(() => tip && tip.classList.add("on"));
   };
-  document.addEventListener("mouseover", e => { const el = e.target.closest?.("[data-tip]"); if (el === on) return; hide(); if (el) timer = setTimeout(() => show(el), 450); });
+  document.addEventListener("mouseover", e => { const el = e.target.closest?.("[data-tip]"); if (el !== used) used = null; if (el === on || el && el === used) return; hide(); if (el) timer = setTimeout(() => show(el), 450); });
   document.addEventListener("focusin", e => { const el = e.target.closest?.("[data-tip]"); if (el && el.matches(":focus-visible")) show(el); });
-  for (const t of ["focusout", "mousedown", "keydown", "scroll", "wheel"]) document.addEventListener(t, hide, true);
+  for (const t of ["focusout", "mousedown", "click", "keydown", "scroll", "wheel"]) document.addEventListener(t, hide, true);
+  document.addEventListener("mousedown", e => { used = e.target.closest?.("[data-tip]") || null; }, true);
 }
 initTips();
 
@@ -874,7 +875,7 @@ window.mhDropPaths = paths => {
 };
 async function addAttachments(files) {
   for (const f of files) {
-    if (f.size > 150 * 1024 * 1024) { toast(`${f.name} is larger than 150 MB. Put it in the project folder instead.`); continue; }
+    if (f.size > 150 * 1024 * 1024) { toast(T("attach.too_big", {name: ltr(f.name)})); continue; }
     const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.readAsDataURL(f); });
     // Any file goes (the Hermes way, see attach_notes.py): pictures as pictures, everything else saved for the agent
     // with a note saying what it is; a video shows its first frame here.
@@ -887,22 +888,17 @@ async function addAttachments(files) {
 }
 function renderAttach() {
   if (S.attachments.length) clearFileHint();
-  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : a.video && a.url ? `<video src="${esc(a.url)}#t=0.1" muted preload="metadata" aria-hidden="true"></video>` : a.audio ? ICON.audio : a.video ? ICON.film : ICON.file}<span title="${esc(a.name)}${a.size ? ` (${a.size >= 1048576 ? (a.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(a.size / 1024)) + " KB"})` : ""}">${esc(a.name)}</span><button data-i="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
+  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : a.video && a.url ? `<video src="${esc(a.url)}#t=0.1" muted preload="metadata" aria-hidden="true"></video>` : a.audio ? ICON.audio : a.video ? ICON.film : ICON.file}<span title="${esc(a.name)}${a.size ? ` (${a.size >= 1048576 ? (a.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(a.size / 1024)) + " KB"})` : ""}">${esc(a.name)}</span><button data-i="${i}" aria-label="${esc(T("attach.remove", {name: ltr(a.name)}))}">×</button></span>`).join("");
   $$("#attachRow [data-paste] > span").forEach(x => x.onclick = () => {     // put a pasted block back in the box
     const i = +x.parentElement.dataset.paste, a = S.attachments[i], inp = $("#input");
     S.attachments.splice(i, 1); inp.value += (inp.value ? "\n" : "") + a.text; inp.dispatchEvent(new Event("input")); renderAttach();
   });
   $$("#attachRow button").forEach(b => b.onclick = () => { const [a] = S.attachments.splice(+b.dataset.i, 1); if (a?.url) URL.revokeObjectURL(a.url); renderAttach(); });
 }
-// Where each attached file went: one that already lives in the chat's folder is used where it is; any other is a copy,
-// and the note names the copy and the folder it is in.
-function attachNote(list, cur) {
-  if (!list || !list.length) return;
-  const v = cur?.view || {}, where = v.scratch ? "this chat's own folder" : projName(v.workdir || "");
-  const said = list.map(a => a.reused ? `${a.name} is already in ${where} (${a.path}), so it was used there.`
-    : a.attached ? `Attached ${a.name}`          // kept with this chat, not copied into the folder
-    : `A copy of ${a.name} was saved in ${where} as ${a.path}. Your original is unchanged.`);
-  toast(said.join(" "), 7000);
+// The files now kept with this chat. One that was already in the folder needs no word: it is on the message like the others.
+function attachNote(list) {
+  const kept = (list || []).filter(a => a.attached).map(a => ltr(a.name));
+  if (kept.length) toast(T("attach.added", {names: kept.join(T("common.comma"))}), 4000);
 }
 async function stopNow() {
   if (!S.cur || S.stopping) return;
@@ -968,7 +964,7 @@ async function sendNow(interrupt) {
       return;
     }
     const r = await post(`/api/agent/${cur.id}/send`, {text, images, files, since: 1e9, interrupt: !!interrupt});
-    attachNote(r.attached, cur);
+    attachNote(r.attached);
     if (interrupt && !wasStopping) S.stopping = false;
     if (S.cur !== cur) { setTimeout(loadThreads, 500); return; }        // the user moved on: the sent chat keeps running
     if (!interrupt && (r.sent?.after_stop || wasStopping)) toast("Sent. It runs as soon as the current request stops.");
@@ -1491,6 +1487,15 @@ function findInChat(q) {
   if (!el) { S.pinned = true; scrollConv(true); return false; }
   const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let hit = null;
   for (const w of [phrase, ...words]) { tw.currentNode = el; for (let t; (t = tw.nextNode());) { const i = t.data.toLowerCase().indexOf(w); if (i >= 0) { hit = [t, i, w.length]; break; } } if (hit) break; }
+  if (words.length > 3 && !(hit && hit[2] === phrase.length)) {      // a passage with bold words or links in it: its paragraph is marked, not its first "the"
+    const box = $$("p, li, td, tr, h1, h2, h3, h4, blockquote", el).filter(n => text(n).includes(phrase)).pop();
+    if (box) {
+      const go = () => { const b = box.getBoundingClientRect(), cb = conv.getBoundingClientRect(); conv.scrollTop += b.top - cb.top - cb.height / 3; };
+      S.pinned = false; box.classList.add("findline"); go(); setTimeout(go, 250);
+      setTimeout(() => box.classList.remove("findline"), 3500);
+      return true;
+    }
+  }
   S.pinned = false;
   let mk = null;
   if (hit) { const r = document.createRange(); r.setStart(hit[0], hit[1]); r.setEnd(hit[0], hit[1] + hit[2]); mk = document.createElement("mark"); mk.className = "findhit"; r.surroundContents(mk); }
@@ -2143,7 +2148,7 @@ function setupScroll() {
     // line being read), when that leaves it far from the end, as before
     const drawn = S.view === "chat" && !!S.cur && (S.drew || convLen(conv) !== S.convLen);
     if (up && gap > 2 && (reader || gap >= 80 && !drawn)) away();
-    if (gap < 8) S.pinned = true;                       // at the very end: follow it
+    if (gap < 8 && !$(".msg-user.editing")) S.pinned = true;      // at the very end: follow it, unless a message is being changed
     else if (S.pinned && (!up || drawn)) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end
     S.convTop = conv.scrollTop; S.convLen = convLen(conv);
     const g = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
@@ -2992,13 +2997,14 @@ function userText(mu) {
 // fill put there is replaced, not added to: undoing two replies in a row ran both messages together.
 // A message can carry two such lines (files used where they are, and files kept with the chat): all of them go.
 const ATT_LINE = /\n*Attached files \((in [^)\n]*)\): ([^\n]*)/g;
+const OWN_LINE = /\n*The user's own files? (?:is|are) at: [^\n]*do not search for it\./g;      // for the agent; chats saved before 0.0.52 show it
 function splitAtt(text) {
   text = String(text ?? "");
   const files = [], wheres = [];
   const rest = text.replace(ATT_LINE, (m, where, list) => {
     for (const f of list.split(", ").map(x => x.trim()).filter(Boolean)) { files.push(f); wheres.push(where); }
     return "";
-  });
+  }).replace(OWN_LINE, "");
   if (!files.length) return {text, where: "", files: [], wheres: []};
   return {text: rest.replace(/\s+$/, ""), where: wheres[0], files, wheres};
 }
@@ -3032,7 +3038,8 @@ function userBody(text) {
 // opts.back: Undo or Rewind put the message back. The box is focused with the caret at the end, so Enter sends it again
 // (Daniel, round 3: Enter did nothing because the box was not focused), and a note says so.
 function fillInput(text, opts = {}) {
-  const inp = $("#input"); if (!inp || !text) return;
+  const pics = (opts.images || []).filter(p => !p.gone), noPic = (opts.images || []).filter(p => p.gone).map(p => p.name);
+  const inp = $("#input"); if (!inp || !text && !(opts.images || []).length) return;
   const sp = splitAtt(text);
   text = sp.text;
   const norm = x => String(x).replace(/^\.\//, "");
@@ -3045,16 +3052,21 @@ function fillInput(text, opts = {}) {
   if (!draft.trim() || ours) inp.value = text;
   else if (text.trim() && draft.trim() !== text.trim()) inp.value = draft.replace(/\s+$/, "") + "\n\n" + text;
   for (const r of refs) if (!S.attachments.some(a => a.ref && a.path === r)) S.attachments.push({name: baseName(r), path: r, ref: true, where: whereOf.get(r), filled: true});
-  if (refs.length || ours) renderAttach();
+  for (const p of pics) S.attachments.push({...picAtt(p), filled: true});
+  if (refs.length || pics.length || ours) renderAttach();
   S.filled = inp.value; resetInput(inp);
   S.suggSkip = inp.value.trim();        // put back by Undo or Rewind, not typed: no "Use $skill" chips for it
   inp.dispatchEvent(new Event("input"));
   inp.focus();
   if (!opts.back) return;
   try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { /* a box that takes no caret */ }
-  toast("Your message is back in the box. Press Enter to send it again, or edit it first.", 6000, null, "undo");
-  if (lost.length) toast(lost.length === 1 ? `${lost[0]} was removed with the undo. Attach it again if you need it.` : `${lost.join(", ")} were removed with the undo. Attach them again if you need them.`, 8000, null, "undo");
+  toast(T("chat.back_in_box"), 6000, null, "undo");
+  if (lost.length) toast(T(lost.length === 1 ? "attach.undone_one" : "attach.undone", {names: nameList(lost)}), 8000, null, "undo");
+  if (noPic.length) toast(T("attach.gone", {names: nameList(noPic)}), 8000);
 }
+const nameList = xs => xs.map(ltr).join(T("common.comma"));
+// A picture of a message that is sent again (the server reads it back from the chat), as a new attachment.
+const picAtt = p => ({name: p.name, mime: p.mime, data: p.data, size: Math.round((p.data || "").length * .75), image: true});
 async function undoTurn(n) {
   // the files this undo touches: what this reply changed, and every later reply (they are undone too), each once with its folder
   const gone = [...new Set((S.cur.view?.turns || []).filter(x => x.n >= n).flatMap(x => (x.changed || []).map(c => String(c.path || "").replace(/\\/g, "/").replace(/^\.\//, ""))).filter(p => p && !pvBuildFile(p)))];
@@ -3107,18 +3119,18 @@ function afterUndo(root, u) {
 async function rewindFork(kind, el) {
   const cur = S.cur, ei = el && el.dataset.ei !== undefined ? +el.dataset.ei : -1;
   if (!cur || ei < 0) return;
-  if (["working", "waiting"].includes(cur.view?.state)) { toast(kind === "rewind" ? "Stop the agent before rewinding." : "Wait for the reply, or stop it, then fork."); return; }
+  if (["working", "waiting"].includes(cur.view?.state)) { toast(T(kind === "rewind" ? "chat.stop_first" : "chat.fork_wait")); return; }
   try {
     if (kind === "fork") {
       const r = await post(`/api/agent/${cur.id}/fork`, {event_index: ei});
-      await loadThreads(); openThread(r.id); toast("Forked into a new chat. Nothing changed in your files.", 4000); return;
+      await loadThreads(); openThread(r.id); toast(T("chat.forked"), 4000); return;
     }
-    const a = await ask({title: "Rewind to here?", text: "The conversation goes back to just before this message, and the reply and everything after it are removed. The message goes back into the box so you can change it.",
-      ok: "Rewind", danger: true, check: "Also undo the file changes meshpool made from here on"});
+    const a = await ask({title: T("chat.rewind_q"), text: T("chat.rewind_text"),
+      ok: T("chat.rewind_ok"), cancel: T("common.cancel"), danger: true, check: T("chat.rewind_files")});
     if (!a) return;
     const r = await post(`/api/agent/${cur.id}/rewind`, {event_index: ei, files: a.checked, since: 1e9});
-    if (r.forked) { await loadThreads(); openThread(r.forked); toast("This agent cannot go back in place, so the conversation up to there is a new chat.", 5000); return; }
-    if (r.text) fillInput(r.text, {back: true, removed: r.undo?.deleted});
+    if (r.forked) { await loadThreads(); openThread(r.forked); toast(T("chat.rewind_forked"), 5000); return; }
+    if (r.text || r.note || r.images) fillInput((r.text || "") + (r.note || ""), {back: true, removed: r.undo?.deleted, images: r.images});
     if (a.checked) diffTurnGone(null);
     renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); poll(); if (S.panel === "diff") renderPanel();
     afterUndo(cur.view?.workdir || curRoot(), r.undo);
@@ -5114,7 +5126,8 @@ async function restartApp(bootBefore) {
   try { await Promise.all([loadSettings(), loadProjects(), loadHarnesses(), loadSkills(), loadPj()]); }
   catch (e) { reveal(); $("#col").innerHTML = `<div class="hero"><h1>meshpool could not start</h1><p class="sub">${esc(e.message)}</p></div>`; return; }
   applyProfile();                                      // MH_PROFILE=teams: no Code tab, Auto only, Fast or Best (composer.js)
-  await loadThreads();
+  // One failed request must not end start-up here: try again, then go on without the list (its timer below fetches it).
+  await loadThreads().catch(() => new Promise(r => setTimeout(r, 400)).then(loadThreads)).catch(() => {});
   await loadPj();
   // The same window (sessionStorage) on the same server process: the page was reloaded, not the app opened again.
   let reloaded = false;

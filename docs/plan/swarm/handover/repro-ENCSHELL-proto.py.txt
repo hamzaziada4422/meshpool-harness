@@ -1,0 +1,90 @@
+"""Prototype only (not product code): what would the check say for each result."""
+import sys, re, json, time, zlib
+sys.path[:0] = ["/tmp/mp-swarm/wt/ENCSHELL/app", "/tmp/mp-swarm/tmp/ENCSHELL", "/tmp/mp-swarm/wt/ENCSHELL/app/tests"]
+from meshpool_harness.core import tools as T
+from meshpool_harness import text_guess as TG
+def _lines(b): return [x.strip() for x in b.splitlines()]
+def _u8new(raw):  # lines whose non-ASCII bytes are good UTF-8
+    out = set()
+    for ln in raw.split(b"\n"):
+        if not ln.isascii() and b"\0" not in ln:
+            try: ln.decode("utf-8"); out.add(ln)
+            except UnicodeDecodeError: pass
+    return out
+def check(b0, b1, name):
+    """'' nothing to do; ('utf8', bytes) whole text in UTF-8, written back in its own encoding; ('lost', why) put back."""
+    try: b0.decode("utf-8"); u0 = "\0" not in b0[:4000].decode("utf-8", "ignore")
+    except UnicodeDecodeError: u0 = False
+    if u0: return ""
+    text0, eol, own = T._src_text(b0)
+    if not isinstance(own, tuple) or b1.isascii() and not b1: return ""
+    enc, mark = own
+    body0 = b0[len(mark):].decode(enc)
+    wide = enc.startswith("utf-16")
+    try: t1 = b1.decode("utf-8-sig")
+    except UnicodeDecodeError: t1 = None
+    if t1 is None or (wide and b1.startswith(mark) and mark):
+        if wide and not b1.startswith(mark or b"\0"): return ("lost", "bytes changed inside UTF-16")
+        runs = re.compile(rb"(?:[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}){2,}")
+        if _u8new(b1) - _u8new(b0) or len(runs.findall(b1)) > len(runs.findall(b0)): return ("lost", "two encodings in one file")
+        return ""
+    if wide and "\0" in t1: return ("lost", "UTF-16 read as something else")
+    if t1.count("\ufffd") > body0.count("\ufffd"): return ("lost", "letters became U+FFFD")
+    now = {x for x in _lines(t1) if x}
+    odd = [x for x in _lines(body0) if x and not x.isascii()]
+    own_v = {x for x in odd}
+    raw = b0[len(mark):]
+    for how, v in (("ignore", raw.decode("utf-8", "ignore")), ("latin-1", raw.decode("latin-1")), ("cp1252", raw.decode("cp1252", "replace")), ("ascii", raw.decode("ascii", "ignore"))):
+        bad = {x for x in _lines(v) if len(x) > 1} - own_v - {x for x in _lines(body0)}
+        if bad & now and not own_v & now: return ("gone" if how in ("ignore", "ascii") else "lost", "read as " + how)
+        w = (TG._odd_words(v) - TG._odd_words(body0)) & TG._odd_words(t1)
+        if w and len(w) > len(TG._odd_words(body0) & TG._odd_words(t1)): return ("lost", "words read as " + how)
+    if t1.isascii():
+        sk = "".join(c for c in body0 if c.isascii())
+        import difflib
+        return ("gone", "letters gone") if difflib.SequenceMatcher(None, sk[:5000], t1[:5000], False).ratio() > .8 else ""
+    if TG.to_utf8(enc, body0, t1, name): return ""
+    out = T._encode_as(t1.replace("\r\n", "\n").replace("\n", eol), enc, mark, name, body0)
+    return ("utf8", out) if out != b1 else ""
+if __name__ == "__main__":
+    import test_probe as P, subprocess, tempfile, os, collections
+    res = {}
+    for l in open("/tmp/mp-swarm/tmp/ENCSHELL/results.jsonl"):
+        r = json.loads(l); res[r["file"], r["method"]] = r["verdict"]
+    tab = collections.defaultdict(list)
+    for n, m in P.CASES:
+        if m == "apply_patch": continue
+        enc, bom, text = P.FILES[n]; b0 = bom + text.encode(enc)
+        d = tempfile.mkdtemp(dir="/tmp/mp-swarm/tmp/ENCSHELL"); (P.Path(d)/n).write_bytes(b0)
+        subprocess.run(["bash", "-c", P.cmds(n, enc, text)[m][1]], cwd=d, capture_output=True, env={**os.environ, "PYTHONUTF8": "1"})
+        b1 = (P.Path(d)/n).read_bytes()
+        c = check(b0, b1, n) if b1 != b0 else ""
+        if c and c[0] == "utf8": 
+            word = P.cmds(n, enc, text)[m][0]
+            c = "re-encoded: " + ("INTACT" if c[1] == bom + text.replace(*word).encode(enc) else "own encoding, text as the step wrote it" if c[1].startswith(bom) and P.dec(c[1][len(bom):], enc) else "mixed")
+        elif c: c = ("put back (" if c[0] == "lost" else "only said (") + c[1] + ")"
+        tab[m, res[n, m], c or "nothing"].append(n)
+    for k, v in tab.items(): print(" | ".join(k), "|", ", ".join(v))
+    print("--- false alarms")
+    AR, CSV, HTML, FR = P.AR, P.CSV, P.HTML, P.FR
+    w = lambda s, e="cp1256": s.encode(e)
+    en = "Draft: monthly sales report\nThe manager visited Cairo on Sunday.\nTotal 1250\n"
+    F = {
+     "convert only (iconv)": (w(AR), AR.encode(), "a.txt"), "convert html and its charset": (w(HTML), HTML.replace("windows-1256", "utf-8").encode(), "a.html"),
+     "convert and change a word": (w(AR), AR.replace("Draft", "Final").encode(), "a.txt"), "convert with a BOM for Excel": (w(CSV), b"\xef\xbb\xbf" + CSV.encode(), "a.csv"),
+     "translate to English": (w(AR), en.encode(), "a.txt"), "translate fr to ar": (FR.encode("cp1252"), AR.encode(), "a.txt"),
+     "delete the Arabic column": (w(CSV), b"Status,Amount\nDraft,1250\nDone,990.5\nDone,120\n", "a.csv"),
+     "drop the header row and city": (w(CSV), b"Draft,,1250\nDone,,990.5\nDone,,120\n", "a.csv"),
+     "sort rows": (w(CSV), w("\n".join([CSV.split("\n")[0]] + sorted(CSV.split("\n")[1:]))), "a.csv"),
+     "emptied": (w(AR), b"", "a.txt"), "replaced by a zip": (w(AR), b"PK\x03\x04" + os.urandom(400), "a.txt"),
+     "log appended in UTF-8": (w(AR), w(AR) + "سطر جديد\n".encode(), "a.log"), "accents removed": (FR.encode("cp1252"), FR.replace("é","e").replace("â","a").replace("û","u").replace("è","e").replace("à","a").replace("€","EUR").encode(), "a.txt"),
+     "binary changed": (os.urandom(3000), os.urandom(3000), "a.dat"), "utf8 file": (AR.encode(), AR.replace("Draft","Final").encode(), "a.txt"),
+     "cp1252 to emoji": (FR.encode("cp1252"), (FR + "🙂\n").encode(), "a.txt"), "json cp1256 made utf-8": (w('{"a": "القاهرة مدينة"}'), '{"a": "القاهرة مدينة", "b": 1}'.encode(), "a.json"),
+    }
+    for k, (a, b, n) in F.items():
+        c = check(a, b, n); print(k, "|", (c[0], c[1] if c[0] != "utf8" else ("cp1256" if T._own_encoding(c[1]) else "utf-8")) if c else "nothing")
+    for size in (20_000, 2_000_000):
+        a = w(AR * (size // 127)); b = AR.replace("Draft", "Final").encode() 
+        b = b * (size // 127); z = zlib.compress(a, 6)
+        t = time.time(); zlib.decompress(z); t1 = time.time(); check(a, b, "a.txt"); t2 = time.time(); check(b, b, "a.txt"); t3 = time.time()
+        print(size, "bytes: read copy %.1f ms, check %.1f ms, UTF-8 file %.2f ms" % ((t1-t)*1e3, (t2-t1)*1e3, (t3-t2)*1e3))

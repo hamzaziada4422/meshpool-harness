@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import sys
 import threading
 import time
@@ -42,7 +43,7 @@ APP = C.APP
 HERE = Path(__file__).resolve().parent
 RUNS = C.runs_dir()
 UPLOADS = RUNS / "_uploads"
-EXTRA_PREFIXES = ("/api/memory", "/api/xray", "/api/insights", "/api/work", "/api/summaries", "/api/receipt",
+EXTRA_PREFIXES = ("/api/speech", "/api/memory", "/api/xray", "/api/insights", "/api/work", "/api/summaries", "/api/receipt",
                   "/api/checks", "/api/firstrun", "/api/away", "/api/scheduler", "/api/fs", "/api/browser/",
                   "/api/worktree", "/api/trust", "/api/office", "/api/rules", "/api/deckbar",
                   "/api/support")
@@ -561,7 +562,11 @@ def save_upload(name: str, data: bytes) -> dict:
     d = UPLOADS / uuid.uuid4().hex[:8]
     d.mkdir(parents=True, exist_ok=True)
     p = d / safe
-    p.write_bytes(data)
+    try:
+        p.write_bytes(data)
+    except OSError:                                # half a file on a full disk is of no use and holds the last space
+        shutil.rmtree(d, ignore_errors=True)
+        raise
     return {"path": str(p), "name": safe, "size": len(data)}
 
 
@@ -975,7 +980,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
         if m:
             return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
-        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|pictures\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
+        m = re.fullmatch(r"/ui/(speech\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|pictures\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -1798,6 +1803,9 @@ class Handler(BaseHTTPRequestHandler):
                     name = str(b.get("name") or "").strip()
                     if not name or name in (".", "..") or len(name) > 120 or re.search(r"[\\/\x00-\x1f]", name):
                         raise ValueError("Type a name for the new folder. It can't have a slash in it.")
+                    from meshpool_harness.winpath import name_problem, usable_name
+                    if name_problem(name) or (os.name == "nt" and usable_name(name) != name):
+                        raise ValueError((name_problem(name) or f"Windows keeps the name '{name}' for itself") + ".")
                     try:
                         parent = Path(b.get("path") or Path.home()).expanduser().resolve()
                         if not parent.is_dir():
@@ -1968,7 +1976,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"id": s_.fork(int(b.get("event_index", -1)))})
                 r = s_.rewind(int(b.get("event_index", -1)), files=b.get("files") is not False)
                 return self._send(200, dict(s_.view(int(b.get("since", 10**9))), text=r.get("text", ""),
-                                            forked=r.get("forked"), undo=r.get("undo")))
+                                            forked=r.get("forked"), undo=r.get("undo"), images=r.get("images") or [],
+                                            note=r.get("note") or ""))
             m = re.fullmatch(r"/api/agent/([\w-]+)/office", u.path)    # the Office panel ran a document step
             if m:
                 s, b = A.get(m.group(1)), self._json()
@@ -2115,7 +2124,11 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "ui.server.serve")
     if not desktop:                                            # the desktop app has its own single-instance check
-        held = INST.claim()
+        try:
+            held = INST.claim()
+        except OSError as e:
+            print(INST.cannot_start_text(e))
+            return 1
         if held is not None:
             print(INST.already_running_text(held))
             return 1
@@ -2136,6 +2149,10 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         PS.migrate([r.get("workdir") for r in A.listing() if r.get("workdir")])
     except Exception as _e:  # noqa: BLE001 - a failed migration never keeps the app from opening
         swallowed(_e, "ui.server.serve")
+    from meshpool_harness import session_store as _SS
+    _SS.restore_all(A.SESSIONS)                    # chats a damaged file had hidden
+    from meshpool_harness import leftovers as _LO
+    threading.Thread(target=_LO.reap, daemon=True, name="meshpool-leftovers").start()   # commands a killed meshpool left running
     httpd = None
     for p in range(port, port + 20):
         try:
@@ -2168,6 +2185,8 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         from meshpool_harness import lo_shared as _LS
         threading.Thread(target=lambda: (_LS.reap(), _LS.reap_forever()), daemon=True, name="meshpool-lo-reap").start()
     threading.Thread(target=A.scheduler_loop, daemon=True).start()
+    from meshpool_harness.finder import index as FI
+    FI.later(20)                                    # what changed since the last run, for search, once the window is up
     try:
         from meshpool_harness.agent import mcp as _M
         _M.raise_file_limit()                       # 30 chats = hundreds of pipes; macOS allows 256 by default

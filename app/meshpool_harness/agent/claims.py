@@ -190,6 +190,34 @@ _VARIANT = re.compile(r"^(?P<base>.+?)(?:\s*\(updated(?:\s+\d+)?\)|[\s_\-]+(?:fi
 _RUN_DIR = re.compile(r"^mh_out", re.I)
 
 
+_SAVED = re.compile(r"\bSaved: (.+?\.(?:pptx|pptm|xlsx|xlsm|docx|pdf))(?=\.?(?:\s|<|$))|"
+                    r"\bSaved the (?:PDF|Word document): (.+?\.(?:docx|pdf))(?=\.?(?:\s|<|$))", re.I)
+
+
+def note_result(agent, call: dict, out) -> None:
+    """Remember what a conversion made of a file that was there before the turn: it is a result, never a draft of
+    another one ("Offer v1.docx" and "Offer v2.docx" turned into PDFs left one PDF, the other was put away without a
+    word). What was made of a file this turn added is as much a draft as that file."""
+    import json
+    fn = call.get("function") or {}
+    if str(fn.get("name") or "").rsplit("__", 1)[-1] != "convert_document":
+        return
+    m = _SAVED.search(str(out or ""))
+    try:
+        src = json.loads(fn.get("arguments") or "{}").get("path")
+    except (ValueError, TypeError, AttributeError):
+        return
+    if not m or not src:
+        return
+    from meshpool_harness.agent.look import _added
+    root = Path(getattr(agent, "root", "."))
+    src = (root / Path(str(src)).expanduser()).resolve()
+    new = [Path(f).resolve() for f in _added(agent)]
+    if src in new or (not src.exists() and src.name in {f.name for f in new}):     # a path the model mistyped
+        return
+    agent.__dict__.setdefault("_result_files", set()).add(str((root / (m[1] or m[2])).resolve()))
+
+
 def stray_files(added, reply: str, root) -> list[Path]:
     """Files this turn added to the project folder that are not the deliverable: an earlier save of the same file
     under a variant name ("Board (updated).pptx" beside "Board-final.pptx") when the reply names another of them (else

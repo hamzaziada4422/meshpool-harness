@@ -209,7 +209,7 @@ def newest_python() -> str | None:
 def python_version(exe: str) -> str:
     try:
         r = subprocess.run([exe, "-c", "import sys;print('%d.%d' % sys.version_info[:2])"], capture_output=True,
-                           text=True, timeout=10)
+                           text=True, encoding="utf-8", errors="replace", timeout=10)
         return r.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -246,7 +246,7 @@ def changed_files(ws) -> list[str]:
     try:
         from meshpool_harness.core.tools import safe_git
         r = subprocess.run(safe_git("status", "--porcelain", "--untracked-files=all"), cwd=ws.root, capture_output=True,
-                           text=True, timeout=10)
+                           text=True, encoding="utf-8", errors="replace", timeout=10)
         for line in r.stdout.splitlines():
             rel = line[3:].split(" -> ")[-1].strip().strip('"')
             if rel and (ws.root / rel).is_file() and rel not in out:
@@ -282,8 +282,8 @@ def _script(ws, name: str, body: str) -> str:
     d = Path(ws.run_dir) / "checks"
     d.mkdir(parents=True, exist_ok=True)
     p = d / name
-    if not p.exists() or p.read_text() != body:
-        p.write_text(body)
+    if not p.exists() or p.read_text(encoding="utf-8") != body:
+        p.write_text(body, encoding="utf-8")
     return str(p)
 
 
@@ -498,6 +498,7 @@ def _syntax_lines(ws, exe: str, name: str, body: str, rel: str) -> list[str]:
         text = _inline(body, ws.root, rel)
     else:
         text = subprocess.run([exe, _script(ws, name, body), rel], cwd=ws.root, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace",
                               timeout=15).stdout
     return [l for l in text.splitlines() if re.match(r".+:\d+:\d+: ", l)]
 
@@ -523,14 +524,16 @@ def quick_check(ws, path: str) -> str:
             ruff = _tool(ws, "ruff")
             if ruff and not lines:
                 r = subprocess.run([ruff, "check", "--no-fix", "--output-format", "concise", "--select", "F821,F822,F823,F811,F632,F401,E9",
-                                    "--quiet", rel], cwd=ws.root, capture_output=True, text=True, timeout=15)
+                                    "--quiet", rel], cwd=ws.root, capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=15)
                 lines += [l for l in r.stdout.splitlines() if re.match(r".+:\d+:\d+: ", l)]
         elif rel.endswith((".js", ".mjs", ".cjs")):
             from meshpool_harness import bundled
             node = bundled.node_exe()             # the bundled Node (in a source checkout MH_NODE or PATH)
             from meshpool_harness.core.tools import node_check_known
             if node and not node_check_known(p, node):       # the edit tool checked this very text already
-                r = subprocess.run([node, "--check", rel], cwd=ws.root, capture_output=True, text=True, timeout=15)
+                r = subprocess.run([node, "--check", rel], cwd=ws.root, capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=15)
                 if r.returncode:
                     err = next((l.strip() for l in r.stderr.splitlines() if re.match(r"\s*\w*Error:", l)), "syntax error")
                     loc = next((l.strip() for l in r.stderr.splitlines() if re.search(r":\d+$", l.strip())), rel)
@@ -540,7 +543,8 @@ def quick_check(ws, path: str) -> str:
             if exe:
                 lines += _syntax_lines(ws, exe, "config_syntax.py", CONFIG_SYNTAX, rel)
         elif rel.endswith((".sh", ".bash")) and _bash():
-            r = subprocess.run([_bash(), "-n", rel], cwd=ws.root, capture_output=True, text=True, timeout=15)
+            r = subprocess.run([_bash(), "-n", rel], cwd=ws.root, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=15)
             lines += [l.strip() for l in r.stderr.splitlines() if l.strip()][:3]
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -720,7 +724,7 @@ def repo_map(ws, text: str = "", limit: int = 3500, max_files: int = 400) -> str
     rows = []
     for f in files:
         try:
-            src = (ws.root / f).read_text(errors="replace")
+            src = (ws.root / f).read_text(errors="replace", encoding="utf-8")
         except OSError:
             continue
         syms = _py_symbols(src) if f.endswith((".py", ".pyi")) else _js_symbols(src)

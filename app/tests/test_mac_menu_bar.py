@@ -17,7 +17,7 @@ CMD, SHIFT, CTRL = 1 << 20, 1 << 17, 1 << 18
 
 class Item:
     def __init__(self, title="", action=None, key=""):
-        self.title, self.action, self.key, self.mask, self.sub, self.run = title, action, key, CMD, None, None
+        self.name, self.action, self.key, self.mask, self.sub, self.run = title, action, key, CMD, None, None
 
     @classmethod
     def alloc(cls):
@@ -33,6 +33,9 @@ class Item:
     def initWithTitle_action_keyEquivalent_(self, title, action, key):
         self.__init__(title, action, key)
         return self
+
+    def title(self):
+        return self.name
 
     def submenu(self):
         return self.sub
@@ -113,7 +116,7 @@ def mac(monkeypatch):
 
 
 def _rows(menu):
-    return [(i.title, i.key, i.mask) if i.title != "-" else "-" for i in menu.items]
+    return [(i.name, i.key, i.mask) if i.name != "-" else "-" for i in menu.items]
 
 
 def test_undo_redo_settings_and_reload_are_in_the_mac_menus(mac):
@@ -141,6 +144,20 @@ def test_settings_and_reload_act_on_the_page(mac, monkeypatch):
     app.items[2].run()
 
 
+def test_about_never_asks_macos_for_the_icon(mac, monkeypatch):
+    """macOS's own About box loads the app's icon from the system's icon service on the main thread. On an Intel Mac that
+    service did not answer, and the whole window stood still for minutes (device check, 23 Dec 2026)."""
+    ran = []
+    monkeypatch.setattr(D, "WINDOW", [types.SimpleNamespace(run_js=ran.append)])
+    D._mac_default_menus()
+    v = mac.view()
+    for n in (1, 2):
+        items = v._recreate_menus(None).items[0].sub.items
+        assert items[0].name == "Über meshpool" and all(i.action != "orderFrontStandardAboutPanel:" for i in items)
+        items[0].run()
+        assert ran == ["typeof openSettings === 'function' && openSettings('about')"] * n
+
+
 def _refused(script, callback=None):
     raise AssertionError("evaluate_js runs the script through eval(), which the page's security policy refuses")
 
@@ -150,7 +167,7 @@ def test_no_menu_item_goes_through_eval(mac, monkeypatch):
     evaluate_js is one."""
     ran = []
     monkeypatch.setattr(D, "WINDOW", [types.SimpleNamespace(evaluate_js=_refused, run_js=ran.append)])
-    for what, call in (("settings", "openSettings()"), ("report", "reportProblem()"), ("reload", "location.reload()")):
+    for what, call in (("settings", "openSettings()"), ("diagnostics", "showDiagnostics()"), ("about", "openSettings('about')"), ("reload", "location.reload()")):
         D._mac_action(what)
         assert call in ran[-1], what
 
@@ -198,6 +215,16 @@ def test_the_window_asks_for_them_on_a_mac_only(monkeypatch):
 
 pytest.importorskip("playwright.sync_api")
 from test_ui_bugs018 import app, page  # noqa: E402,F401  (the real app and a page on it)
+
+
+@pytest.mark.parametrize("what, shows", [("about", "#updCheck"), ("settings", ".modal #mnavq"), ("diagnostics", ".dlg")])
+def test_what_a_menu_item_runs_opens_something_on_the_real_page(page, monkeypatch, what, shows):  # noqa: F811
+    """Help > Report a problem ran a function the page no longer had since 0.0.47, so it did nothing."""
+    monkeypatch.setattr(D, "WINDOW", [types.SimpleNamespace(run_js=lambda js: page.evaluate(js + "; 1"))])
+    D._mac_action(what)
+    page.wait_for_selector(shows, timeout=5000)
+    if what == "about":
+        assert "meshpool " + __import__("meshpool_harness").__version__ in page.inner_text("#mbody h3")
 
 
 def test_reload_keeps_a_typed_message_and_asks_about_unsaved_edits(page):  # noqa: F811

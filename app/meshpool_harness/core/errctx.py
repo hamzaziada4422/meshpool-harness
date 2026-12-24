@@ -138,7 +138,7 @@ def _context(out: str, ws, command: str) -> str:
             continue
         key, host = r
         try:
-            text = host.read_text(errors="replace") if host is not None else ws._cread(key)
+            text = host.read_text(errors="replace", encoding="utf-8") if host is not None else ws._cread(key)
         except Exception:  # noqa: BLE001 - one unreadable file must not drop the other locations
             continue
         src = text.splitlines()

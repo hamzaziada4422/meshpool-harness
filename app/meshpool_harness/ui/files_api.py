@@ -377,6 +377,24 @@ def _search_lines(root: Path, q: str) -> list:
 
 
 # ---------------------------------------------------------------------------------------------------- read
+def plain_text(p: Path) -> bool:
+    """A file with words in it that is not the kind its name says (notes.key): it is shown and edited as text."""
+    from meshpool_harness.docread import MORE
+    head = MORE.head_of(p)
+    return bool(head) and not MORE.is_document(p) and not MORE.is_binary(head, p.name)
+
+
+def _words(p: Path, base: dict) -> dict:
+    """A database, a Parquet table or an archive: the words the app reads in it, read only, or what to do with it."""
+    from meshpool_harness.ui import previews as P
+    if base["size"] <= MAX_TEXT:
+        base["sha"] = _file_sha(p)
+    m = P._words(p)
+    if "text" in m:
+        return base | {"kind": "text", "eol": "lf", "readonly": True, "text": m["text"], "note": "These are the words meshpool reads in this file, so it is read only here."}
+    return base | {"kind": "binary", "note": m["note"].removeprefix(P.NO_PREVIEW + " ")}
+
+
 def read(root_s: str, rel: str) -> dict:
     root, p = safe(root_s, rel)
     if not p.is_file():
@@ -384,8 +402,11 @@ def read(root_s: str, rel: str) -> dict:
     st = p.stat()
     ext = p.suffix.lower()
     base = {"path": _rel(root, p), "name": p.name, "ext": ext.lstrip("."), "size": st.st_size, "mtime_ns": st.st_mtime_ns}
-    if ext in PREVIEW_EXT:
+    from meshpool_harness import docread
+    if ext in PREVIEW_EXT and not (ext in docread.MORE.IWORK and plain_text(p)):
         return base | {"kind": "preview"}
+    if st.st_size and ext not in PREVIEW_EXT and (ext == ".zip" or (docread.MORE.is_document(p) and docread.opens_as_text(p))):
+        return _words(p, base)
     if st.st_size > MAX_TEXT:
         return base | {"kind": "large", "note": "This file is larger than 2 MB, so it is not opened for editing."}
     try:
@@ -393,7 +414,6 @@ def read(root_s: str, rel: str) -> dict:
     except PermissionError:
         raise ValueError(W._perm_hint(p))
     base["sha"] = _sha(data)
-    from meshpool_harness import docread
     if not data and docread.opens_as_text(p):
         return base | {"kind": "binary", "note": str(docread.MORE.nothing(p))}
     if docread.MORE.is_binary(data[:8000], p.name):
@@ -515,6 +535,8 @@ def save(body: dict) -> dict:
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(str(root), str(p), "editor")
+        from meshpool_harness import project_store as PS
+        PS.knowledge_edited(str(root), p.name)
     except Exception as _e:
         swallowed(_e, "ui.files_api.save")
     st = p.stat()

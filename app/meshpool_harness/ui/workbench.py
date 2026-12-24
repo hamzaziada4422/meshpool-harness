@@ -2,6 +2,7 @@
 browser, Git, a terminal, and usage totals. server.py exposes them as /api/... routes."""
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -18,6 +19,8 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import fsio
+from meshpool_harness import leftovers as LEFT
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.errors import why as _why
 
@@ -142,7 +145,7 @@ def check_root(root: str) -> Path:
         raise ValueError("Choose a folder first.")
     p = Path(root).expanduser().resolve()
     from meshpool_harness import project_store as PS
-    if PS.is_scratch(str(p)):                      # a chat's own private folder
+    if PS.is_scratch(str(p)) or PS.of_knowledge(str(p)):       # a chat's own private folder, a project's own files
         return p
     if not any(p == r.resolve() for r in known_roots()):
         raise ValueError("That folder is not one of your projects.")
@@ -423,7 +426,7 @@ def write_file(root: str, rel: str, text: str) -> dict:
             text = text.replace("\n", "\r\n")
     except OSError:
         pass
-    p.write_bytes(text.encode("utf-8"))
+    fsio.atomic_write_bytes(p, text.encode("utf-8"), keep_links=True)    # a full disk left the user's file cut or empty
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(root, str(p), "workbench")
@@ -464,12 +467,9 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", Path(name or "file").name).strip().rstrip(". ") or "file"
     if name.strip(".") == "":
         name = "file"
-    stem, dot, suf = name.rpartition(".")
-    if dot and stem and len(suf) <= 20 and len(name) > 200:    # keep the extension, cut the rest (255-byte limit)
-        name = stem[:200 - len(suf) - 1] + "." + suf
-    name = name[:200]
-    while len(name.encode("utf-8")) > 200:
-        name = name[:-1]
+    from meshpool_harness.fsio import cut_name
+    from meshpool_harness.winpath import usable_name
+    name = cut_name(usable_name(name))
     if len(data) > 150 * 1024 * 1024:
         raise ValueError("Attachments can be up to 150 MB. Put bigger files in the project folder instead.")
     if reuse:
@@ -477,7 +477,7 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
         if same:
             return {"path": same, "reused": True}
     sub = ""                                     # at the folder's root, so an edit in place lands where the file is
-    base = r / sub if sub else r
+    base, made = r / sub if sub else r, None
     try:
         base.mkdir(exist_ok=True)
         p = base / name
@@ -486,10 +486,14 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
             p = base / f"{stem} ({i}){suf}"
             i += 1
         with open(p, "xb") as f:                 # x: never through a link or over a file made meanwhile
+            made = p
             f.write(data)
     except PermissionError:
         raise ValueError(f"meshpool can't save files in {r}: it is read-only. Choose another folder or change its permissions.")
     except OSError as e:
+        if made:                                 # half a file on a full disk: no use, and it holds the last space
+            with contextlib.suppress(OSError):
+                made.unlink()
         raise ValueError(f"Couldn't save {name}: {e.strerror or e}")
     try:
         from meshpool_harness.checkpoints import note_foreign_write
@@ -872,7 +876,8 @@ def _open_pr(r: Path, body: dict) -> dict:
         try:
             out = proctree.run([gh, "pr", "create", "--title", title, "--body", desc or title,
                                 *(["--draft"] if body.get("draft") else [])], cwd=str(r),
-                               capture_output=True, text=True, timeout=120, creationflags=NO_WINDOW)
+                               capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=120, creationflags=NO_WINDOW)
         except subprocess.TimeoutExpired:
             raise ValueError("GitHub's command line tool did not answer in 2 minutes. Try again.") from None
         if out.returncode != 0:
@@ -934,10 +939,16 @@ def term_run(root: str, command: str, shell: str = "", owner: str = "") -> dict:
     argv = _shell_cmd(command, shell)
     if argv[0] == os.environ.get("MH_BASH"):    # Git Bash on Windows (config.msys_lang)
         C.msys_lang(env)
-    p = subprocess.Popen(argv, cwd=str(r), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         stdin=subprocess.DEVNULL, env=env, creationflags=NO_WINDOW,
-                         **({} if os.name == "nt" else {"start_new_session": True}))
+    try:
+        p = subprocess.Popen(argv, cwd=str(r), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, env=env, creationflags=NO_WINDOW,
+                             **({} if os.name == "nt" else {"start_new_session": True}))
+    except BaseException:
+        with _TERMS_LOCK:                        # never started: listed as running, it kept its chat open for good
+            TERMS.pop(tid, None)
+        raise
     t["p"] = p
+    LEFT.note(p.pid)
 
     def pump():
         for line in iter(p.stdout.readline, b""):
@@ -946,7 +957,9 @@ def term_run(root: str, command: str, shell: str = "", owner: str = "") -> dict:
                 if len(t["out"]) > 5000:             # keep the last lines; "base" keeps every line's number stable
                     del t["out"][:1000]
                     t["base"] += 1000
+        p.stdout.close()                         # the last 20 finished commands are kept: not their pipes
         rc = p.wait()
+        LEFT.done(p.pid)
         with t["lock"]:
             t["rc"] = rc
     threading.Thread(target=pump, daemon=True).start()

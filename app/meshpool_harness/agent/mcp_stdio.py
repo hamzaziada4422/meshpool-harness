@@ -70,8 +70,10 @@ def image_png(data: bytes) -> dict:
 
 
 class Tool:
-    def __init__(self, fn: Callable, description: str, props: dict | None = None, required: list | None = None):
+    def __init__(self, fn: Callable, description: str, props: dict | None = None, required: list | None = None,
+                 words: str = ""):
         self.fn, self.description = fn, description
+        self.words = words                     # the one text argument it needs: words sent under another name are meant for it
         self.schema = {"type": "object", "properties": props or {}, "required": required or []}
         self.annotations: dict = {}            # MCP hints (readOnlyHint, destructiveHint), sent when there are any
 
@@ -250,6 +252,9 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
                     args = {}
                 _CALL.private = {k: args[k] for k in ("_project", "_model", "_chat", "_asked") if k in args}
                 props = t.schema.get("properties") or {}
+                if t.words:
+                    from meshpool_harness.core.toolargs import only_words
+                    args = only_words(args, t.words, props)
                 extra = sorted(k for k in args if k not in props and k not in _CALL.private) if props else []
                 args = {k: v for k, v in args.items() if k not in _CALL.private or k in props}
                 args = {k: v for k, v in args.items() if k not in extra}   # a made-up argument costs a turn

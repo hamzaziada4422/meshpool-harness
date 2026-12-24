@@ -410,3 +410,23 @@ def test_p2_uifront_15b_server_gone_while_history_rebuilds_still_shows_reload(pa
     page.evaluate("stopStream(S.cur); clearTimeout(S.cur.pollT); beginStage(S.cur); S.cur.fails = 1; poll()")
     page.wait_for_selector("#pollErr button", timeout=10000)
     assert page.inner_text("#pollErr button") == "Reload"
+
+
+@pytest.mark.parametrize("fails", [1, 99])
+def test_start_up_survives_a_chat_list_that_does_not_load(page, ui_app, fails):
+    """One failed request for the chat list ended start-up halfway: no chat, no timers, no word (final browser tests, Dec 2026)."""
+    r = page.evaluate("post('/api/agent', {kind: 'chat'})")
+    page.evaluate("async id => { await post(`/api/threads/${id}`, {action: 'rename', title: 'Kept chat'}); }", r["id"])
+    left = [fails]
+
+    def list_fails(route):
+        if route.request.method == "GET" and left[0] > 0:
+            left[0] -= 1
+            return route.abort()
+        route.continue_()
+    page.route(re.compile(r"/api/agent(\?|$)"), list_fails)
+    page.reload()
+    page.wait_for_function("() => typeof S === 'object' && S.booted", timeout=15000)
+    left[0] = 0
+    page.wait_for_function("id => S.threads.some(t => t.id === id)", arg=r["id"], timeout=15000)      # the list comes by itself
+    assert page.errors == [], page.errors

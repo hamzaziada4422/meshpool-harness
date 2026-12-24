@@ -67,7 +67,8 @@ def slug(name: str) -> str:
     raw = name.strip()
     s = NAME_RE.sub("-", raw.lower()).strip("-")[:64]
     if s:
-        return s
+        from meshpool_harness.winpath import RESERVED
+        return s + "-skill" if s in RESERVED else s        # a folder named "con" or "aux" cannot be made on Windows
     if not raw:
         return "skill"
     import hashlib

@@ -274,7 +274,9 @@ def delete(pid: str) -> None:
             MS.on_project_deleted(pid)                  # its facts are archived, never lost with the project
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "project_store.delete")
+        names = list(_index(d))
         shutil.rmtree(d, ignore_errors=True)
+    _forget_text(pid, names)
 
 
 def get_meta(pid: str) -> dict:
@@ -389,7 +391,13 @@ def _safe_name(name: str) -> str:
     if len(n) > 120:                                       # keep the extension, cut the middle
         stem, dot, ext = n.rpartition(".")
         n = (stem[:100] + dot + ext[:15]) if dot and len(ext) <= 15 and stem else n[:120]
-    return n or "file"
+    return fsio.cut_name(n or "file")
+
+
+def _stored_name(idx: dict, name: str) -> str:
+    """The name a project file is kept under: the exact name when the project has it (an older version kept names of
+    up to 255 bytes), else the name a new file gets."""
+    return name if name in idx else _safe_name(name)
 
 
 def _index(d: Path) -> dict:
@@ -416,8 +424,8 @@ def _words_of(p: Path) -> tuple[str, str]:
         if docread.is_document(p):
             text = docread.extract(p, max_chars=400_000)
             return ("", str(text)) if isinstance(text, docread.Unread) else (str(text or ""), "")
-        from meshpool_harness.transcribe import MEDIA_EXT
-        if docread.is_image(p) or p.suffix.lower() in MEDIA_EXT:
+        from meshpool_harness.transcribe import is_media
+        if docread.is_image(p) or is_media(p):
             return "", ""
         if docread.MORE.is_binary(docread.MORE.head_of(p), p.name):
             return "", str(docread.MORE.cannot(p))
@@ -453,6 +461,42 @@ def knowledge_list(pid: str) -> list[dict]:
     return rows
 
 
+def _entry(data: bytes, text: str, why: str = "") -> dict:
+    return {"size": len(data), "hash": hashlib.sha1(data).hexdigest()[:16], "added": time.time(),
+            "chars": len(text), "chunks": _chunks(text)[:200], "head": " ".join(text[:240].split()), **({"why": why} if why else {})}
+
+
+def of_knowledge(path: str) -> str:
+    """The project id when `path` is a project's own files folder, else "". Search opens a project's file from there."""
+    try:
+        p = Path(path).expanduser().resolve()
+        return p.parent.name if p.name == "knowledge" and ID_RX.fullmatch(p.parent.name) and p.parent.parent == root().resolve() else ""
+    except OSError:
+        return ""
+
+
+def knowledge_edited(folder: str, name: str) -> None:
+    """A project's file was changed in the app's editor: the text its chats are given follows."""
+    pid = of_knowledge(folder)
+    if not pid:
+        return
+    with _LOCK:
+        d = _exists(pid)
+        idx, p = _index(d), d / "knowledge" / name
+        if name in idx and p.is_file():
+            idx[name] = _entry(p.read_bytes(), *_words_of(p)) | {"added": idx[name].get("added", 0)}
+            _write(d / "knowledge" / ".index.json", json.dumps(idx))
+
+
+def _forget_text(pid: str, names: list) -> None:
+    """The search on this computer (finder/) lets go of these files' words at once."""
+    try:
+        from meshpool_harness.finder import index as FI
+        FI.forget_files(pid, names)
+    except Exception as _e:  # noqa: BLE001 - the next search drops them too
+        swallowed(_e, "project_store._forget_text")
+
+
 def knowledge_add(pid: str, name: str, data: bytes) -> dict:
     if len(data) > FILE_MAX:
         raise ValueError(f"Knowledge files can be up to {FILE_MAX // (1024 * 1024)} MB.")
@@ -462,7 +506,7 @@ def knowledge_add(pid: str, name: str, data: bytes) -> dict:
         d = _exists(pid)
         k = d / "knowledge"
         idx = _index(d)
-        name = _safe_name(name)
+        name = _stored_name(idx, name)
         if name == ".index.json":
             name = "index.json"
         if name not in idx and len(idx) >= PROJECT_FILES_MAX:
@@ -471,8 +515,7 @@ def knowledge_add(pid: str, name: str, data: bytes) -> dict:
         p = k / name
         fsio.atomic_write_bytes(p, data, private=True)
         text, why = _words_of(p)
-        idx[name] = {"size": len(data), "hash": hashlib.sha1(data).hexdigest()[:16], "added": time.time(),
-                     "chars": len(text), "chunks": _chunks(text)[:200], "head": " ".join(text[:240].split()), **({"why": why} if why else {})}
+        idx[name] = _entry(data, text, why)
         _write(k / ".index.json", json.dumps(idx))
         touch(pid)
         return {"name": name, "size": len(data), "readable": bool(text), "text_chars": len(text)}
@@ -482,7 +525,7 @@ def knowledge_remove(pid: str, name: str) -> None:
     with _LOCK:
         d = _exists(pid)
         idx = _index(d)
-        name = _safe_name(name)
+        name = _stored_name(idx, name)
         idx.pop(name, None)
         try:
             (d / "knowledge" / name).unlink()
@@ -491,10 +534,11 @@ def knowledge_remove(pid: str, name: str) -> None:
         if (d / "knowledge").is_dir():
             _write(d / "knowledge" / ".index.json", json.dumps(idx))
         touch(pid)
+    _forget_text(pid, [name])
 
 
 def knowledge_path(pid: str, name: str) -> Path:
-    p = _kdir(pid) / _safe_name(name)
+    p = _kdir(pid) / _stored_name(_index(_exists(pid)), name)
     if not p.is_file():
         raise KeyError("That file is not in the project.")
     return p
