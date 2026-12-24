@@ -504,8 +504,16 @@ def _paras_text(root) -> str:
                                 if next(x.iterancestors(_W + "p"), None) is None) if t)
 
 
-def _docx_blocks(parent, d, out: list) -> None:
-    """Paragraphs and tables of a body (or a content control inside it) in order, as Markdown."""
+def _docx_blocks(parent, d, out: list, numbers=None) -> None:
+    """Paragraphs and tables of a body (or a content control inside it) in order, as Markdown. The numbers Word draws
+    (a clause's "4.2", "(b)") are read too."""
+    from meshpool_harness.word_numbers import Numbers
+    if numbers is None:
+        try:
+            numbers = Numbers(d)
+        except Exception as e:  # noqa: BLE001 - the text is read without them
+            swallowed(e, "docread.numbers")
+            numbers = False
     from docx.table import Table
     from docx.text.paragraph import Paragraph
     for child in parent.iterchildren():
@@ -514,6 +522,7 @@ def _docx_blocks(parent, d, out: list) -> None:
             t = _w_text(child).strip()
             if not t:
                 continue
+            mark = numbers.of(child) if numbers else None
             para = Paragraph(child, d)
             try:
                 st = (para.style.name if para.style is not None else "") or ""
@@ -521,7 +530,9 @@ def _docx_blocks(parent, d, out: list) -> None:
                 st = ""
             if st.startswith("Heading"):
                 lvl = re.sub(r"\D", "", st) or "1"
-                out.append("#" * min(6, int(lvl) + 1) + " " + t)
+                out.append("#" * min(6, int(lvl) + 1) + " " + (f"{mark[0]} " if mark and mark[0] != "-" else "") + t)
+            elif mark:
+                out.append(f"{'   ' * mark[1]}{mark[0]} {t}")
             elif st.startswith("List") or st.startswith("Bullet"):
                 out.append("- " + t)
             else:
@@ -531,7 +542,7 @@ def _docx_blocks(parent, d, out: list) -> None:
         elif tag in (_W + "sdt", _W + "customXml"):          # content controls: a table of contents, a form field
             content = child.find(_W + "sdtContent") if tag == _W + "sdt" else child
             if content is not None:
-                _docx_blocks(content, d, out)
+                _docx_blocks(content, d, out, numbers)
 
 
 def _docx_notes(p: Path) -> list[str]:

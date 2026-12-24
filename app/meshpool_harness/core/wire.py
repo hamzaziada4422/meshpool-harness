@@ -518,6 +518,7 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
     think text. data_idle: end the read when only keep-alives arrive for that many seconds. check(): once per line."""
     from .stream import ThinkSplitter, iter_sse
     content, reasoning, calls, usage, finish, rid = [], [], {}, {}, None, None
+    declined: list = []
     done, plain, events = False, [], 0
     by_index: dict = {}                                  # provider index -> key of the call slot currently using it
     splitter = ThinkSplitter() if (on_text or on_reasoning) else None
@@ -563,6 +564,8 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
                     content.append(d["content"])
                     if splitter is not None and isinstance(d["content"], str):
                         live(*splitter.feed(d["content"]))
+                if isinstance(d.get("refusal"), str):
+                    declined.append(d["refusal"])
                 rc = d.get("reasoning_content") or (d.get("reasoning") if isinstance(d.get("reasoning"), str) else "")
                 if rc:
                     reasoning.append(rc)
@@ -619,6 +622,8 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
         raise RuntimeError("HTTP 0: the stream ended before the reply was complete"
                            + ("" if events or plain else " (the reply was empty)"))
     msg = {"role": "assistant", "content": "".join(content) or None}
+    if "".join(declined).strip():
+        msg["refusal"] = "".join(declined)               # why the model declined, in its own words
     if reasoning:
         msg["reasoning_content"] = "".join(reasoning)
     if calls:

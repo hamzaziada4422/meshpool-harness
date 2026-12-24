@@ -64,7 +64,9 @@ OFFICE_FRAMES = ("frame-ancestors 'self' https://*.officeapps.live.com https://*
                  # 0.0.35: the panel runs document steps the model wrote (execute_office_js): it may talk to meshpool
                  # here and to Office's own hosts, never to any other site, so a step cannot carry the document away
                  "connect-src 'self' https://*.office.com https://*.office.net https://*.officeapps.live.com "
-                 "https://*.microsoft.com https://*.cloud.microsoft https://*.microsoft365.com; form-action 'none'")
+                 "https://*.microsoft.com https://*.cloud.microsoft https://*.microsoft365.com; form-action 'none'; "
+                 # nor by the address of a picture (Office's own script may show its icons)
+                 "img-src 'self' data: blob: https://*.office.com https://*.office.net https://*.microsoft.com https://*.cloud.microsoft")
 
 
 def app_csp(nonce: str) -> str:
@@ -72,11 +74,12 @@ def app_csp(nonce: str) -> str:
     all reach this page, so a missed escape must not become script). Scripts only from this server, plus the one
     inline script that carries the session token, which has this response's nonce; no eval, no plug-ins, no <base>.
     Styles may be inline (the page sets style attributes). Frames may show any web page (the Preview panel frames the
-    user's own dev server) but never take the page over: they cannot script it."""
+    user's own dev server) but never take the page over: they cannot script it. Pictures only from here: one from another
+    site is a request the page makes by itself, and its address can carry what the reply knows (a diagram's label did that)."""
     return ("default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}'; "
             "style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data: blob: https:; "
+            "img-src 'self' data: blob:; "
             "font-src 'self' data:; "
             "media-src 'self' blob: data:; "
             "connect-src 'self' http://localhost:* http://127.0.0.1:*; "

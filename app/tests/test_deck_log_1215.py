@@ -40,7 +40,7 @@ def test_a_continue_carries_the_last_real_request_in_the_chat_session():
     import threading
     from meshpool_harness.ui.agent_api import Session, RESUME_NEXT
     s = Session.__new__(Session)
-    s.lock = threading.Lock()
+    s.lock = threading.RLock()
     s.events = [{"type": "user", "text": ASK}, {"type": "error", "text": "out of credit"},
                 {"type": "user", "text": RESUME_NEXT}]
     assert s._ask_behind(RESUME_NEXT) == ASK
@@ -111,7 +111,7 @@ def test_a_dropped_file_names_the_users_own_path(tmp_path):
     own.parent.mkdir()
     own.write_bytes(b"PK-deck")
     s = Session.__new__(Session)
-    s.lock = threading.Lock()
+    s.lock = threading.RLock()
     s.workdir = str(tmp_path / "chat")
     Path(s.workdir).mkdir()
     s.attachments_dir = lambda: tmp_path / "box"
