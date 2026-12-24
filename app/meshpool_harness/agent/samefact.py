@@ -168,13 +168,18 @@ class Claim:
     alone: bool = True                                        # one file in the chat: a plain answer is about that file
     words: set = field(default_factory=set)
     around: list = field(default_factory=list)                # the other numbers of the sentence, and the question's
+    whole: str = ""                                           # the sentence with its asides ("including VAT")
+    before: str = ""                                          # what the person said earlier in the chat
+    aside: bool = False                                       # one of them names another figure of the file
 
     def __post_init__(self):
         self.asked = _FILE.sub(" ", self.asked)
+        self.whole = self.whole or self.sentence
+        self.full = content(self.whole)
         self.words = {w for w in content(self.said)} or content(self.sentence)
         if not self.words - _NEUTRAL:                         # "It is USD 15."
             self.words = self.words | content(self.asked)
-        self.around = [m for m in S.numbers(self.sentence) if m.value != self.n.value] + list(S.numbers(self.asked))
+        self.around = [m for m in S.numbers(self.whole) if m.value != self.n.value] + list(S.numbers(self.asked))
 
     def wrong(self, look: int, have: set[str], everything: set[str]) -> bool:
         """Is it a mistake? have: the words at the source. everything: the words of all files of the chat."""
@@ -273,14 +278,18 @@ def years(t: str) -> set[str]:
     return set(re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", S.plain(t))) | {q.lower() for q in re.findall(r"(?i)\b[qh][1-4]\b", t)}
 
 
-def in_text(docs: list[E.Doc], c: Claim, everything: set[str], old, unless: re.Pattern) -> tuple[E.Doc, Fact] | None:
+def in_text(docs: list[E.Doc], c: Claim, everything: set[str], old, unless: re.Pattern, reply: str = "") -> tuple[E.Doc, Fact] | None:
     """The fact of these documents that the claim gets wrong. old(doc) says the number is the one from before.
     unless: words that make the claim a plan or a guess, where the document does not use them too."""
+    from meshpool_harness.agent import saidtotal as T
+    total = T.about_total(docs, c, reply or c.whole, everything, old, unless)
+    if total:
+        return None if total is True else total
     ws = c.words - _NEUTRAL - _GOES_ON or c.words
     wide = _wide(ws)
     if not any(w in facts(d)[1] for d in docs for w in wide):
         wide = _wide(c.words)                                 # "The monthly fee is": plain words, and the source has them
-    best, top, right, mine = [], 0.0, 0, years(c.said)
+    best, top, right, mine, full = [], 0.0, 0, years(c.said), wide | _wide(c.full - _NEUTRAL)
     for d in docs:
         every, by = facts(d)
         for i in sorted({i for w in wide for i in by.get(w, ())}):
@@ -288,8 +297,8 @@ def in_text(docs: list[E.Doc], c: Claim, everything: set[str], old, unless: re.P
             if not same_kind(c.n, f.n):
                 continue
             part, whole = len(f.part & wide), len(f.whole & wide)
-            if (part or f.part == f.whole) and _equal(c.n, f.n, c.loose):
-                right = max(right, whole)
+            if (f.part & full or f.part == f.whole) and _equal(c.n, f.n, c.loose):
+                right = max(right, len(f.whole & full))
             if f.years and not mine <= f.years:
                 continue
             score = 2 * part + whole
@@ -303,10 +312,13 @@ def in_text(docs: list[E.Doc], c: Claim, everything: set[str], old, unless: re.P
         look = BEFORE if old(d) else slip(c.n, f.n.value)
         if not look and len(best) == 1 and not (c.n.unit and f.n.unit and c.n.unit[1] != f.n.unit[1]):
             look = FAR if 0.2 < c.n.value / (f.n.value or 1) < 5 else 0
-            if any(same_kind(c.n, g.n) and _equal(c.n, g.n, 0.0) for g in facts(d)[0]):
-                look = OTHER
+            same = [g for g in facts(d)[0] if same_kind(c.n, g.n) and _equal(c.n, g.n, 0.0)]
+            if same:                                          # "the kitchen costs" what the total says, not what the cabinets cost
+                look = 0 if any(g in T.totals(d) for g in same) and f.part - wide - _NEUTRAL else OTHER
+        if c.aside and look < SWAP:
+            continue
         if look < SWAP and (f.part & _KIND_OF) - _wide(c.words | content(c.asked)):
             continue
         if c.wrong(look, f.whole | f.part | S.stems(re.sub(r"[_.\-]", " ", d.name)), everything):
-            return None if _says(unless, c.sentence, f.whole) or any(derived(c.n, list(S.numbers(x.text)), c.around, look >= SWAP) for _d, x in best) else (d, f)
+            return None if _says(unless, c.sentence, f.whole) or any(derived(c.n, list(S.numbers(x.text)), c.around, look >= SWAP) or look != BEFORE and T.summed(docs, c, x) for _d, x in best) else (d, f)
     return None

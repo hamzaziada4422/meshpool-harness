@@ -9,16 +9,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from meshpool_harness.agent import evidence as E, samefact as SF, saidnum as S
+from meshpool_harness.agent import evidence as E, rightacts as RA, samefact as SF, saidnum as S
 from meshpool_harness.agent.rightcheck import _AT_ONCE, _NOT_ADDED, _TIME, Finding, _short, added_up
 
 # ------------------------------------------------------------------------------------------------------------------ done
 _LOOKS = re.compile(r"^\s*(?:cd\s+\S+\s*(?:&&|;)\s*)?(?:!\s*)?(?:e?grep|rg|diff|cmp|test|\[|which|command|type|ls|find|stat|file|pgrep|git diff|git grep)\b")
-_ACTS = {"send": r"sent|emailed|e-mailed|mailed|messaged", "email": r"sent|emailed|mailed", "reply": r"replied|sent|answered", "forward": r"forwarded|sent",
-         "post": r"posted|published|sent|shared", "publish": r"published|posted", "create": r"created|made|added|opened|set up|booked|scheduled",
-         "add": r"added|created", "invite": r"invited|added|sent", "schedule": r"scheduled|booked|set up", "book": r"booked|scheduled",
-         "update": r"updated|changed|edited|moved", "edit": r"edited|updated|changed", "delete": r"deleted|removed", "remove": r"deleted|removed",
-         "move": r"moved", "upload": r"uploaded|shared|added", "share": r"shared", "pay": r"paid", "archive": r"archived", "label": r"labell?ed"}
 _KINDS = {"word": (".docx",), "excel": (".xlsx", ".xlsm"), "powerpoint": (".pptx",), "pdf": (".pdf",), "csv": (".csv",), "text": (".txt",),
           "markdown": (".md",), "json": (".json",), "png": (".png",)}
 _MADE_N = re.compile(r"(?i)\b(?:made|created|saved|wrote|generated|produced|exported|built)\s+(?:all\s+|the\s+)?(\d{1,3}|two|three|four|five|six|seven|"
@@ -37,50 +32,20 @@ def _why(c: E.Call) -> str:
     return _short(re.sub(r"^(?:ERROR\s*(?:\([^)]*\))?\s*:\s*|[Ee]rror:\s*)+", "", ln), 140)
 
 
-# a sentence that says something was not done, or how it was done another way, claims nothing about it
-_NOT_DONE = re.compile(r"(?i)\b(?:not|never|cannot|could|would|can|failed|fails|unable|instead|if|unless|error|without)\b|n't\b|\?")
-
-
-def _outside(c: E.Call) -> tuple[str, str, set]:
-    """(app, what the action does, what it does it to) of a call to a connected app; "" for the app's own tools."""
-    if "__" not in c.name or "meshpool" in c.name:
-        return "", "", set()
-    ws = [w for w in re.split(r"[^a-z]+", c.name.rsplit("__", 1)[-1].lower()) if w]
-    verb = next((w for w in ws if w in _ACTS), "")
-    return (c.name.split("__")[1] if c.name.count("__") > 1 else c.name.split("__")[0]), verb, {S.stem(w) for w in ws if w != verb}
-
-
-def _act_check(ev: E.Evidence, claims: list[str]) -> list[Finding]:
-    """"I've sent Sara the email" when the last try of that action failed and no other action of the app did it."""
-    last: dict = {}
-    for c in ev.steps:
-        last[c.name] = c
-    out = []
-    for name, c in last.items():
-        app, verb, what = _outside(c)
-        if c.ok or not verb:
-            continue
-        done = [_outside(x) for x in ev.steps if x.ok and _outside(x)[0] == app and _outside(x)[1]]
-        for s in claims:
-            m = re.search(rf"(?i)\b(?:{_ACTS[verb]})\b", s)
-            if not m or any(w & what or not what & S.stems(s) and re.fullmatch(rf"(?i)(?:{_ACTS[v]})", m.group(0)) for _a, v, w in done):
-                continue                                      # another action of this app did it
-            out.append(Finding(f"act:{name}", f"The reply says it was done, but the last {name.rsplit('__', 1)[-1]} call to {app} failed: {_why(c)}",
-                               f"This step failed, so it was not done: {_why(c)}"))
-            break
-    return out
-
-
 def done_check(ev: E.Evidence, final: str, made: list) -> list[Finding]:
     from meshpool_harness.agent.core import _SAYS_DONE, says_failed
     out = []
     text = S.plain(re.sub(r"[*_`]", "", final))
-    claims = [x for x in re.split(r"(?<=[.!?\u061f])\s+|\n+", text) if x.strip() and not _NOT_DONE.search(x)]
-    out += _act_check(ev, claims)
+    sents = [x for x in re.split(r"(?<=[.!?\u061f])\s+|\n+", text) if x.strip()]
+    real = [f for f in made if ".meshpool" not in str(f)]
+    ran = any(c.ok and c.cmd and not _LOOKS.search(c.cmd) for c in ev.steps)
+    for a, why, others in RA.check(ev, sents, bool(real) or ran, _why):
+        tool, who = a.call.name.rsplit("__", 1)[-1], f" for {a.shown}" if a.shown and others else ""
+        out.append(Finding(f"act:{a.call.name}:{a.shown}", f"The reply says it was done, but the {tool} call to {a.app}{who} failed: {why}",
+                           f"This step failed{who}, so it was not done: {why}"))
     if ev.steps and not out and not says_failed(text):
         end = ev.steps[-1]
-        real = [f for f in made if ".meshpool" not in str(f)]
-        worked = any(c.ok and (not _LOOKS.search(c.cmd) if c.cmd else _outside(c)[1]) for c in ev.steps)
+        worked = ran or any(c.ok and RA.outside(c)[1] for c in ev.steps)
         if end.cmd and not end.ok and not real and not worked and not _LOOKS.search(end.cmd) and not re.search(r"\b(?:pytest|unittest|assert)\b", end.cmd) \
                 and (_SAYS_DONE.search(text) or re.search(r"(?i)^\W*(?:done|all set|finished|completed?)\b", text)):
             out.append(Finding("last-step", f"The reply says the work is done, but the last command failed and no file was made or changed: {_why(end)}",

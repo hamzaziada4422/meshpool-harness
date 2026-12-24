@@ -19,8 +19,9 @@ class Apps:
     """The connected tools: the real document reader, scripted web pages and an outside app that can fail."""
     last_images: list = []
 
-    def __init__(self, root, pages=None, mail_error=""):
+    def __init__(self, root, pages=None, mail_error="", meanwhile=None):
         self.root, self.pages, self.mail_error, self.map = root, pages or {}, mail_error, {}
+        self.meanwhile = meanwhile                          # what another chat or the person does while a tool runs
 
     def schemas(self):
         return [{"type": "function", "function": {"name": n, "description": n, "parameters": {
@@ -48,6 +49,8 @@ class Apps:
         return None
 
     def call(self, n, a, *_a, **_k):
+        if self.meanwhile:
+            self.meanwhile(self.root)
         if n == READ:
             from meshpool_harness.agent import office_mcp_server as O
             old = os.environ.get("MESHPOOL_PROJECT")
@@ -62,7 +65,8 @@ class Apps:
         if n == FETCH:
             page = self.pages.get(a.get("url"))
             return (page, False) if page else ("HTTP 404: page not found", True)
-        return (self.mail_error, True) if self.mail_error else ("Sent.", False)
+        failed = self.mail_error(a) if callable(self.mail_error) else self.mail_error      # for this address, or for all
+        return (failed, True) if failed else ("Sent.", False)
 
 
 def read(path, **k):
@@ -113,8 +117,12 @@ def play(case, tmp_path, monkeypatch, *, stubborn=False):
     for name, make in (case.get("files") or {}).items():
         make(root / name) if callable(make) else (root / name).write_text(make, encoding="utf-8")
     events = []
-    a = core.Agent(str(root), mcp=Apps(root, case.get("pages"), case.get("mail_error", "")), emit=events.append,
+    a = core.Agent(str(root), mcp=Apps(root, case.get("pages"), case.get("mail_error", ""), case.get("meanwhile")), emit=events.append,
                    mode="bypass", profile="work", sessions_dir=str(tmp_path / "s"))
+    if case.get("journal"):                                 # as in the app: a journal of what this chat's tools wrote
+        from meshpool_harness.checkpoints import Checkpoints
+        a.checkpoint = Checkpoints(str(root), str(tmp_path / "journal"), mode="journal")
+        a.checkpoint.begin_turn("a turn")
     turns = case["turns"]
     got = None
     for t, (ask, steps, reply) in enumerate(turns):

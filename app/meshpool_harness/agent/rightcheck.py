@@ -20,7 +20,7 @@ import re
 import time
 from dataclasses import dataclass, replace
 
-from meshpool_harness.agent import evidence as E, samefact as SF, saidnum as S
+from meshpool_harness.agent import evidence as E, samefact as SF, saidnum as S, saidtotal as ST
 
 
 @dataclass
@@ -84,9 +84,31 @@ def parts(reply: str) -> tuple[list[str], list[list[list[str]]]]:
     return sents, tables
 
 
+_PART = re.compile(r"(?:,(?!\d{3}\b|\d{1,2}\b(?!\d))|;|\s[-–—]\s|\band\b|\bwhile\b|\bbut\b|(?<=\s)و(?=ال))\s*")
+
+
 def _clauses(sentence: str) -> list[str]:
     """The sentence in its parts: "North 120.5k, South 98.2k and East 143.8k" are three."""
-    return [c for c in re.split(r"(?:,(?!\d{3}\b|\d{1,2}\b(?!\d))|;|\s[-–—]\s|\band\b|\bwhile\b|\bbut\b|(?<=\s)و(?=ال))\s*", sentence) if c.strip()]
+    return [c for c in _PART.split(sentence) if c.strip()]
+
+
+def _said(sentence: str, docs=None):
+    """(the part of the sentence, a number in it, the sentence, an aside was taken out) for each number: "including 14%
+    VAT" says what is in the number before it, so it is left out there, and it is all there is to say about the 14%."""
+    cuts = [0, *(x for m in _PART.finditer(sentence) for x in m.span()), len(sentence)]
+    for a, b in zip(cuts[::2], cuts[1::2]):
+        for n in S.numbers(sentence[a:b]):
+            at = a + n.start
+            own = ST.own_aside(sentence, at)
+            t = own or ST.without_asides(sentence, at, docs, n)
+            if t != sentence:
+                k = max(m.end() for m in [*_PART.finditer(t), re.match("", t)] if m.end() <= at)
+                e = min(m.start() for m in [*_PART.finditer(t), re.search(r"\Z", t)] if m.start() >= at)
+                again = next((x for x in S.numbers(t[k:e]) if k + x.start == at), None)
+                if again:
+                    yield t[k:e], again, t, not own
+                    continue
+            yield sentence[a:b], n, sentence, False
 
 
 def _short(t: str, n: int = 160) -> str:
@@ -488,24 +510,24 @@ def _count(src, s: str) -> list[Finding]:
 def text_check(ev: E.Evidence, sents: list[str]) -> list[Finding]:
     """"The monthly fee is USD 15,200" when the contract's one sentence about the monthly fee says 12,500."""
     docs = [d for d in ev.docs if not d.made and d.text and not (d.tables and d.path.lower().endswith((".csv", ".tsv", ".xlsx", ".xlsm")))]
-    out = []
+    out, reply, before = [], " ".join(sents), ev.user_words.rsplit(ev.asked, 1)[0] if ev.asked else ""
     for s in sents if docs else ():
         plain = re.sub(r"(?i)\bat year end\b|\bmay\b", "", s)  # "either party may end the lease": how contracts speak
         if PAST.search(plain) or "?" in s or "؟" in s or '"' in s or "“" in s or "«" in s or S.ranges(s):
             continue
-        for c in _clauses(s):
-            for n in S.numbers(c):
-                if ev.late or ev.given(n) or n.pct and not n.period and abs(n.value) in (0, 100) \
-                        or re.search(r"%\s+of\s+(?:[A-Z]{3}\s?|[$€£])?$", S.plain(c)[:n.start]):
-                    continue
-                hit = SF.in_text(docs, SF.Claim(n, c, plain, ev.asked, _loose(c, n), len(ev.docs) < 2), ev.words, lambda d, n=n: bool(d.old) and ev.in_old(d, n), HYPO)
-                if not hit or n.pct and re.match(r"\s*of\b", n.after) and SF.slip(n, hit[1].n.value) < SF.SWAP:
-                    continue                                  # "6.4% of revenue": worked out from two figures
-                d, text = hit[0], hit[1].text
-                now = " now" if d.old and ev.in_old(d, n) else ""
-                changed = f" ({d.name} changed since it was read)" if now else ""
-                out.append(Finding(f"text:{n.value}", f'"{_short(c)}": {d.name}{now} says "{_short(text)}"{changed}, not {n.raw}.',
-                                   f'{d.name}{now} says "{_short(text)}", not {n.raw}.'))
+        for c, n, bare, aside in _said(plain, docs):
+            if ev.late or ev.given(n) or n.pct and not n.period and abs(n.value) in (0, 100) \
+                    or re.search(r"%\s+of\s+(?:[A-Z]{3}\s?|[$€£])?$", S.plain(c)[:n.start]):
+                continue
+            hit = SF.in_text(docs, SF.Claim(n, c, bare, ev.asked, _loose(c, n), len(ev.docs) < 2, whole=plain, aside=aside, before=before), ev.words,
+                             lambda d, n=n: bool(d.old) and ev.in_old(d, n), HYPO, reply)
+            if not hit or n.pct and re.match(r"\s*of\b", n.after) and SF.slip(n, hit[1].n.value) < SF.SWAP:
+                continue                                  # "6.4% of revenue": worked out from two figures
+            d, text = hit[0], hit[1].text
+            now = " now" if d.old and ev.in_old(d, n) else ""
+            changed = f" ({d.name} changed since it was read)" if now else ""
+            out.append(Finding(f"text:{n.value}", f'"{_short(c)}": {d.name}{now} says "{_short(text)}"{changed}, not {n.raw}.',
+                               f'{d.name}{now} says "{_short(text)}", not {n.raw}.'))
     return out
 
 
@@ -515,16 +537,17 @@ def units_check(ev: E.Evidence, sents: list[str], tables: list) -> list[Finding]
     for s in sents:
         if HYPO.search(s) and not re.search(r"(?i)\bmaximum|minimum\b", s) or re.search(r"(?i)\b(?:convert\w*|equals?|equivalent|at \d+[^.]* per|instead of|not)\b|[=≈]", s):
             continue
-        words = SF.content(s) - SF._NEUTRAL - SF._GOES_ON or SF.content(ev.asked) - SF._NEUTRAL or SF.content(s)
         for n in S.numbers(s):
             if not (n.cur or n.unit or n.scale != 1.0 or n.period) or ev.given(n):
                 continue
-            f = _unit(ev, s, words, n)
+            bare = ST.own_aside(s, n.start) or ST.without_asides(s, n.start)
+            words = SF.content(bare) - ST._FREE or SF.content(ev.asked) - ST._FREE or SF.content(s) - SF._GOES_ON
+            f = _unit(ev, s, words, n, not SF.content(bare) - ST._FREE)
             out += [f] if f else []
     return out
 
 
-def _unit(ev, s: str, words: set, n: S.Num) -> Finding | None:
+def _unit(ev, s: str, words: set, n: S.Num, nameless: bool) -> Finding | None:
     if ev.late:
         return None
     if n.cur and any(_head_cur(x) & n.cur for x in [ev.user_words]):
@@ -538,18 +561,11 @@ def _unit(ev, s: str, words: set, n: S.Num) -> Finding | None:
             cur = "/".join(sorted(_head_cur(t.head[c])))
             return Finding(f"cur:{n.value}", f'"{_short(s)}": {t.where} gives {_cell_says(t, c)} in {cur} ("{t.head[c]}"), not {n.raw}.',
                            f"{t.where} gives this amount in {cur}, not as {n.raw}.")
-    seen = []                                                 # (doc, sentence, number) for each place with the same digits
-    digits = n.value / n.scale
-    for d in ev.docs:
-        if d.made:
-            continue
-        for text, have in d.sentences:
-            hit = len(words - SF.missing(words, have))
-            if not hit or 2 * hit < len(words):
-                continue
-            for m in S.numbers(text):
-                if abs(m.value / m.scale - digits) < 1e-9 and m.pct == n.pct:
-                    seen.append((d, text, m, hit))
+    seen = _same_digits(ev, n, words)
+    if not seen and nameless:                     # "The total is USD 117,420": no words, so every place with these digits
+        seen = _same_digits(ev, n, set())
+        if len(re.sub(r"\D|0+$", "", n.raw)) < 4 and not any(m.value == f.n.value for d, _t, m, _k in seen for f in ST.totals(d)):
+            return None
     if not seen:
         return None
     for d, text, m, _k in seen:                               # one place that agrees is enough
@@ -560,6 +576,17 @@ def _unit(ev, s: str, words: set, n: S.Num) -> Finding | None:
         return None
     return Finding(f"unit:{n.raw}", f'"{_short(s)}": {d.name} says "{_short(text)}", so {n.raw}{_tail(n)} has the wrong '
                    f"{_what(n, m)}.", f'{d.name} says "{_short(text)}", not {n.raw}{_tail(n)}.')
+
+
+def _same_digits(ev, n: S.Num, words: set) -> list:
+    """(document, sentence, number, words it shares) for each place with the digits of n."""
+    seen, digits = [], n.value / n.scale
+    for d in ev.docs:
+        for text, have in () if d.made else d.sentences:
+            hit = len(words - SF.missing(words, have))
+            if not words or hit and 2 * hit >= len(words):
+                seen += [(d, text, m, hit) for m in S.numbers(text) if abs(m.value / m.scale - digits) < 1e-9 and m.pct == n.pct]
+    return seen
 
 
 def _tail(n: S.Num) -> str:
@@ -985,6 +1012,23 @@ def table_sums_check(ev: E.Evidence, reply: str, tables: list) -> list[Finding]:
 
 
 # ----------------------------------------------------------------------------------------------------------------- all
+def _own_books(agent, g: dict, ev: E.Evidence, final: str, made: list) -> list[str]:
+    """The workbooks this turn wrote, not one that another chat or the person saved meanwhile: the app's file tools or the
+    chat's journal of its tool calls have it, and a call that does more than read, or the reply, names it."""
+    from pathlib import Path
+    from meshpool_harness.agent import look, rightsteps as RS
+    own = {Path(str(f)).name for f in getattr(agent.ws, "turn_files", ()) or ()}
+    did = " ".join(str(c.args) + " " + c.out[:20_000] for c in ev.steps
+                   if c.ok and not E.READ_TOOL.search(c.name) and not E.FETCH_TOOL.search(c.name) and not (c.cmd and RS._LOOKS.search(c.cmd)))
+    said = " ".join(s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z])|\n+", final) if re.search(r"(?i)\b(?:made|created|saved|built|updated|added|wrote|written|changed|put)\b|أنشأت|حفظت|عملت|تم ", s))
+    out = []
+    booked = getattr(agent, "checkpoint", None) is not None   # without a journal: whatever is new, where a call names it
+    for p in look._changed(agent, g) if booked else [Path(agent.root) / f for f in made]:
+        if p.suffix.lower() in (".xlsx", ".xlsm") and (p.name in own or p.name in did or p.name in said):
+            out.append(str(p))
+    return out
+
+
 def findings(agent, g: dict, final: str) -> list[Finding]:
     """What is wrong with this reply, worst first. [] when nothing is."""
     from meshpool_harness.agent import grader as GR, rightsteps as RS
@@ -996,7 +1040,7 @@ def findings(agent, g: dict, final: str) -> list[Finding]:
     sents = [_LINKED.sub("", s) for s in sents]               # a link's words are not the reply's
     lang = S.language(" ".join(sents))
     out: list[Finding] = []
-    checks = [lambda: RS.done_check(ev, final, made), lambda: RS.read_check(ev, final), lambda: RS.books_check(ev, final, made, agent.root),
+    checks = [lambda: RS.done_check(ev, final, made), lambda: RS.read_check(ev, final), lambda: RS.books_check(ev, final, _own_books(agent, g, ev, final, made), agent.root),
               lambda: RS.links_check(ev, final), lambda: RS.pages_check(ev, sents), lambda: RS.quotes_check(ev, final),
               lambda: sums_check(final), lambda: table_sums_check(ev, final, tables), lambda: dates_check(ev, final, sents)]
     if lang in ("", "en", "ar") and ev.docs:                  # the words that make a number a plan or a comparison are
@@ -1030,6 +1074,7 @@ _ARABIC = [
     (r"The total of (.+?) in (.+?) is (.+?), not (.+?)\.", r"مجموع \1 في \2 هو \3، وليس \4."),
     (r"The average of (.+?) in (.+?) is (.+?), not (.+?)\.", r"متوسط \1 في \2 هو \3، وليس \4."),
     (r"The rows of the table add up to (.+?), not (.+?)\.", r"مجموع صفوف الجدول هو \1، وليس \2."),
+    (r"This step failed(?: for (.+?))?, so it was not done: (.+)", r"فشلت هذه الخطوة ولم تُنفذ \1: \2"),
     (r"(.+?) is (.+?), not (.+?)\.", r"\1: الصحيح \2، وليس \3."),
 ]
 
@@ -1039,7 +1084,7 @@ def _in_arabic(line: str) -> str:
     for a, b in _ARABIC:
         m = re.fullmatch(a, line, re.S)
         if m:
-            return m.expand(b)
+            return re.sub(r" +(?=[ :])", "", m.expand(b))
     return line
 
 
