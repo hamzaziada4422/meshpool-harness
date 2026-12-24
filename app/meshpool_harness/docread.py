@@ -17,6 +17,7 @@ import zipfile
 from pathlib import Path
 
 from meshpool_harness import docread_more as MORE
+from meshpool_harness.said import say
 
 Unread = MORE.Unread                     # a sentence instead of the file's text: shown, never kept or stored as its text
 
@@ -168,11 +169,11 @@ def _protected(p: Path) -> str | None:
     """A plain sentence for a password-protected or misnamed Office file (the parsers said "Package not found")."""
     kind = ole_kind(p) if p.suffix.lower() in OOXML else ""
     if kind == "encrypted":
-        return Unread(f"{p.name} is password-protected (encrypted), so its text cannot be read. Ask the user to remove the "
-                      "password (in Office: File, Info, Protect) and save it again, or to share a copy without one.")
+        return Unread(say("read.office_locked", f"{p.name} is password-protected (encrypted), so its text cannot be read. Ask the user to "
+                          "remove the password (in Office: File, Info, Protect) and save it again, or to share a copy without one.", name=p.name))
     if kind == "ole":
-        return Unread(f"{p.name} is an old binary Office file saved with a {p.suffix} name. Open it in Office and save it as "
-                      f"{p.suffix}, or convert it with LibreOffice, then read that.")
+        return Unread(say("read.office_renamed", f"{p.name} is an old binary Office file saved with a {p.suffix} name. Open it in Office and "
+                          f"save it as {p.suffix}, or convert it with LibreOffice, then read that.", name=p.name, ext=p.suffix))
     return None
 
 
@@ -192,8 +193,8 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
           ".html": _html, ".htm": _html, ".epub": _epub, ".msg": _msg,
           ".dotx": _docx, ".ppsx": _pptx, ".potx": _pptx, ".xltx": _xlsx}.get(ext)
     if ext in (".doc", ".ppt"):
-        return Unread(f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert it "
-                      f"with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.")
+        return Unread(say("read.office_old", f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert "
+                          f"it with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.", name=p.name, ext=ext, new=ext + "x"))
     from meshpool_harness import transcribe as TX
     if TX.is_media(p):                           # 0.0.39: speech to text is back, through the model service (transcribe.py)
         try:
@@ -260,7 +261,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             return (f"meshpool's reader could not read part of {p.name} ({type(e).__name__}: {e}). The file itself "  # parse it")
                     "opens: this is a limit of the reader, not a damaged file. Do not tell the user the file is "
                     "broken; read it another way (python-pptx, python-docx or openpyxl in a command).")
-        return Unread(f"Could not read {p.name}: {type(e).__name__}: {e}")
+        return Unread(say("read.damaged", f"Could not read {p.name}: {type(e).__name__}: {e}", name=p.name))
     if len(out) > max_chars:
         out = out[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(out)}. Ask for specific pages or sheets.]"
     if ext in (".pdf", ".docx", ".pptx"):

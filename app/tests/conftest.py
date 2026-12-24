@@ -30,6 +30,7 @@ os.environ.setdefault("MH_FAILURES_LOG", "off")
 os.environ.setdefault("MH_INCIDENTS", "off")      # the incident log has its own tests (test_incidents.py)
 os.environ.setdefault("MH_RECOVER_MIN", "0")        # an outage in a test fails at once instead of waiting 30 min
 os.environ.setdefault("MH_GRADER", "0")            # the independent grader has its own tests (test_grader.py); off elsewhere
+os.environ.setdefault("MH_AGENT_PERMISSIONS", "ask")   # most tests are about asking; test_no_words_for_the_person.py has the shipped default
 os.environ.setdefault("MH_LEARN", "0")
 os.environ.setdefault("MH_LOW_MEMORY", "0")        # the computer's own memory never changes a result; low-memory mode has its own tests (test_lowmem.py)
 # also here, not only in the per-test fixture: an app a module-scoped fixture starts (the f1 UI tests) runs before

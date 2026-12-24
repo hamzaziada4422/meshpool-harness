@@ -20,6 +20,7 @@ import webbrowser
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness.said import say
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -784,7 +785,7 @@ def open_in_office(path: Path) -> str:
     if not app:
         raise ValueError("Only Excel, PowerPoint and Word files open in Office from here.")
     if not path.is_file():
-        raise ValueError("That file is gone.")
+        raise ValueError(say("read.gone", "That file is gone."))
     try:
         if sys.platform == "darwin":
             have = any(Path(d, _MAC_APPS[app] + ".app").exists() for d in ("/Applications", str(Path.home() / "Applications")))
@@ -794,7 +795,9 @@ def open_in_office(path: Path) -> str:
         else:
             subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as e:
-        raise ValueError(f"No app here opens {path.suffix} files ({e.strerror or e}). The file is at: {path}") from None
+        why = e.strerror or e
+        raise ValueError(say("read.no_app", f"No app here opens {path.suffix} files ({why}). The file is at: {path}", ext=path.suffix,
+                             why=why, path=path)) from None
     return app
 
 

@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from meshpool_harness import config as C
 from meshpool_harness import harnesses as HR
+from meshpool_harness import said as SD
 from meshpool_harness.ui import agent_api as A
 from meshpool_harness.ui import instance as INST
 from meshpool_harness.ui import office_pair as OP
@@ -861,7 +862,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             return self._send(*RX.handle(self.command, u, self._body() if self.command == "POST" else b""))
         except (ValueError, KeyError, TypeError, AttributeError, zipfile.BadZipFile) as e:
-            return self._send(400, {"error": _client_error(e)})
+            return self._send(400, SD.fields("error", _client_error(e)))
         except (BrokenPipeError, ConnectionResetError):
             return None
         except Exception as e:  # noqa: BLE001 - keep the app alive, show the cause
@@ -1117,11 +1118,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, PV.meta(q.get("root", [""])[0], q.get("path", [""])[0],
                                                thumb=q.get("thumb", [""])[0] == "1"))
             except (ValueError, OSError, KeyError) as e:
-                return self._send(400, {"error": str(e).strip("'\"") or "Could not preview this file."})
+                return self._send(400, SD.error(e) if isinstance(e, ValueError) and str(e) else
+                                  {"error": str(e).strip("'\"") or "Could not preview this file."})
             except (BrokenPipeError, ConnectionResetError):
                 return None
             except Exception as e:  # noqa: BLE001 - a damaged file must not take the app down
-                return self._send(500, {"error": _preview_error(q, e)})
+                return self._send(500, SD.fields("error", _preview_error(q, e)))
         if self.headers.get("X-Meshpool-Token") != TOKEN:
             return self._send(403, {"error": "forbidden"})
         if u.path == "/api/deck-info":                # the deck viewer: slide signatures, other ways to show, sources
@@ -1336,7 +1338,7 @@ class Handler(BaseHTTPRequestHandler):
         except KeyError:
             return self._send(404, {"error": "Not found."})
         except ValueError as e:
-            return self._send(400, {"error": str(e)})
+            return self._send(400, SD.error(e))
         except (BrokenPipeError, ConnectionResetError):
             return None                    # the page went away mid-answer; nothing left to tell it
         except Exception as e:  # keep the app alive, show the cause
@@ -2005,7 +2007,7 @@ class Handler(BaseHTTPRequestHandler):
                 msg = f"Not found: {msg}."
             return self._send(404, {"error": msg})
         except ValueError as e:
-            return self._send(400, {"error": str(e)})
+            return self._send(400, SD.error(e))
         except zipfile.BadZipFile:
             return self._send(400, {"error": "That file is not a valid zip file."})
         except (TypeError, AttributeError) as e:      # a field of the wrong type in the request body

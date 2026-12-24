@@ -760,7 +760,7 @@ function devPop(e) {
 function chatMarkdown() {
   const out = [`# ${S.cur?.view?.title || "Chat"}`];
   for (const e of S.cur?.log || []) {
-    if (e.type === "user" && !e.steer && !/^Continue (working|where)/.test(e.text || "")) out.push(`**You**\n\n${e.text}`);
+    if (e.type === "user" && !e.steer && !e.own && !/^Continue (working|where)/.test(e.text || "")) out.push(`**You**\n\n${e.text}`);
     else if (e.type === "assistant" && e.text) out.push(`**meshpool**\n\n${stripGoal(e.text)}`);
   }
   return out.join("\n\n---\n\n") + "\n";
