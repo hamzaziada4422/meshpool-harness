@@ -1084,7 +1084,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-media{flex-direction:column;align-items:center;gap:12px}.pv-media video{max-width:100%;max-height:70vh;background:#000}.pv-media audio{width:min(480px,100%)}
 .pv-img img{max-width:100%;height:auto;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:var(--r-s)}
 .pv-sheet{flex:1;min-height:0;overflow:auto;background:var(--surface);outline:none}
-.pv-sheet table{border-collapse:separate;border-spacing:0;font-size:var(--fs-s);min-width:100%}
+.pv-sheet table{border-collapse:separate;border-spacing:0;font-size:var(--fs-xs);min-width:100%}
 .pv-sheet table:focus-visible{outline:none}
 .pv-grid{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
 .pv-grid:has(table:focus-visible)::after{content:"";position:absolute;inset:0;z-index:4;border:2px solid var(--focus);pointer-events:none}   /* over the headings, which stay on top of the sheet */

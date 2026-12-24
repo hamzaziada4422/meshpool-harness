@@ -365,9 +365,9 @@ function repoSelector(anchor) {
 const chatCount = () => (S.threads || []).filter(t => !t.terminal).length;
 const CARDS = () => [
   {id: "key", show: S.settings && !S.settings.has_key && !S.settings.ready, title: T('signin.title'), text: T('signin.card_text'), cta: T('onb.sign_in'), fn: () => openSettings("general")},
+  quickCard(),       // a shortcut over other apps (quick.js), said once
   {id: "github", show: draftIsRepo() && (S.connCache || []).some(c => /github/i.test(c.id || c.name) && !c.connected), title: T('composer.connect_github'), text: T('composer.let_meshpool_work_on_your'), cta: T('onb.connect'), fn: () => openSettings("connectors")},
   {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: T('composer.keep_related_work_together'), text: T('composer.a_project_gives_its_chats'), cta: T("pages.new_project"), fn: () => newProjectFlow()},
-  quickCard(),       // a shortcut over other apps (quick.js), said once
 ];
 // Whether the slide library is empty (asked once per page; the hero is drawn again when the answer comes)
 function slideLibEmpty() {

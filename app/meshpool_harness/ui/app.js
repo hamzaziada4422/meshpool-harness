@@ -1442,8 +1442,8 @@ function leaveChat(cur) {
 }
 /* From a page, a project or the start screen to a chat that takes a moment to draw (0.0.52): what is being left stays as it
    was, whole, and the chat replaces it in one step. Its header and message box used to come first, around the old page.
-   A chat that takes longer (a slow computer) shows its frame, empty, rather than hold the page being left. */
-const ARRIVE_MS = 4000; let arriveT = 0;
+   A chat that takes longer (a slow computer) shows its frame and its shape in grey rather than hold the page being left. */
+let arriveMs = 4000, arriveT = 0;
 function arrive(cur, from) {
   cur.arriving = true;
   if (from === "chat") {                         // the other chat, dimmed, for a moment; then this one's own empty page
@@ -1453,7 +1453,7 @@ function arrive(cur, from) {
   }
   if (from === "home") { $("#col")?.replaceChildren(); clearTimeout(arriveT); arriveT = setTimeout(() => waitCol(cur), 250); return; }
   $("#app").classList.add("arriving"); clearTimeout(arriveT);
-  arriveT = setTimeout(() => { if (S.cur === cur && cur.stage) emptyCol(); arrived(); }, ARRIVE_MS);
+  arriveT = setTimeout(() => { waitCol(cur); arrived(); }, arriveMs);
 }
 // A chat that is not there yet: its shape in grey, so a wait of a second never looks like an empty chat.
 function waitCol(cur) {

@@ -6,7 +6,9 @@ Only the lead edits this page. If the session restarts: read this, `decisions.md
 
 The owner approved the calm direction ("Build this direction"). Its base is in the app: system font, Lucide icons, one set of buttons, new colours in light and dark, the message box, question and approval cards, and Home (greeting, message box, three real decks). The frames are in `boards/new` and on the canvas page "New direction".
 
-Next, one at a time, each after its UX item is in: the preview's bar (UXPREVIEW), files and search (UXFILES), settings, sidebar, message box. Browser tests need `MH_TEST_CHROMIUM` here, or many skip in silence.
+Also in: search as one field and one list, settings (quiet selects and search fields, wider menu), the preview's bar (Open in the Office app filled, Ask for a change as words) and its width (about half the window from 1360px; below that the sidebar folds), the quick window. swarm/integration f28e4987b is merged.
+
+Next, each after its UX item is in: files (UXFILES), the sidebar's details (UXSIDEBAR), the message box (UXCOMPOSER; its note "Answers can be wrong" is cut short beside "Works on its own"). Not looked at yet in the new look: Artifacts, Plugins, Memory, the Code tab, the settings pages other than account, appearance, connectors, permissions, billing and usage.
 
 Working rules: no workflows, no subagents, no review rounds, one thing at a time, few pictures, no live calls.
 
