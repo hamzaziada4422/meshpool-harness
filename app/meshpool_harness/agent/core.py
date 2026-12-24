@@ -3802,7 +3802,8 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
         op = str(o.get("op") or "")
         op = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell": "set_cell", "write_range": "set_range",
               "delete_row": "delete_rows", "remove_rows": "delete_rows", "append_row": "add_row", "clear": "clear_cell",
-              "clear_range": "clear_cell", "create_sheet": "add_sheet", "remove_sheet": "delete_sheet"}.get(op, op)
+              "clear_range": "clear_cell", "create_sheet": "add_sheet", "remove_sheet": "delete_sheet", "insert_row": "insert_rows",
+              "number_format": "set_format", "set_number_format": "set_format", "format_cells": "set_format"}.get(op, op)
         sheet = o.get("sheet")
         try:
             if op == "set_cell":
@@ -3822,6 +3823,14 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
                 n, r = int(o.get("count") or o.get("amount") or 1), o.get("row") or o.get("start") or "?"
                 parts.append(f"delete row {r}" if n == 1 else f"delete rows {r} to {int(r) + n - 1}"
                              if str(r).isdigit() else f"delete {n} rows")
+            elif op == "insert_rows":
+                n, r = int(o.get("count") or o.get("amount") or 1), o.get("row") or o.get("start") or o.get("idx") or "?"
+                parts.append(f"insert a row above row {r}" if n == 1 else f"insert {n} rows above row {r}")
+            elif op == "rename_sheet":
+                parts.append(f"rename the sheet {_q(sheet or 'the first one', 30)} to "
+                             f"{_q(o.get('name') or o.get('title') or o.get('new_sheet'), 30)}")
+            elif op == "set_format":
+                parts.append(f"change how {o.get('range') or o.get('cell') or o.get('start')} is shown")
             elif op == "clear_cell":
                 refs = [r for r in (o.get("cells") or [o.get("cell") or o.get("range")]) if r]
                 parts.append("clear " + ", ".join(map(str, refs[:3])) + (" and more" if len(refs) > 3 else ""))
@@ -9674,7 +9683,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 return (f"Not run: in this chat, a Word, Excel or PowerPoint file the user has is changed with "
                         f"{editor}, not rewritten by a script. It keeps the file's formatting and formulas, and Undo "
                         "can put it back. Excel: set_cell (a value or =formula), set_range, add_row, add_sheet, "
-                        "delete_rows, freeze_panes, set_column_width. Work out the values first with a read-only "
+                        "insert_rows, delete_rows, rename_sheet, set_format, freeze_panes, set_column_width. Work out the values first with a read-only "
                         "command if you need to, then make the change in one call.")
             return ""
         if not (self._OFFICE_FILE.search(text) and self._OFFICE_READ.search(text)) or self._OFFICE_OUT.search(text):

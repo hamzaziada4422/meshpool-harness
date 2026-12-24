@@ -1,0 +1,51 @@
+{
+ "state": "not merged",
+ "summary": "All three of the reviewer's findings were real. They are fixed at the cause and committed as bf559a2b8 on swarm/LIBRARY; git status is clean.\n\n1. Takeaway printed over a full SWOT. The overlap check in visual_check.py measured points without the space set between them and without the bullet indent, so it saw the takeaway as clear of the last points.\n- Both are now counted. The ring layout is refused and the reviewer's slide is drawn as four clean columns again.\n- I swept 135 SWOTs (3 densities, 4 to 14 words a point, 2 to 4 points, no, short or long takeaway). Each one is drawn on the plain quadrants or on the engine's own page, never on the ring.\n\n2. The online library was treated as the client's own. component._own() now asks which library an item comes from, so only the user's and the company's shared libraries count as the client's. The rule that the engine's own page is better for everything but a 2x2 now covers the online library too.\n- With the online library present, decks 04, 10 and 20 have their agenda page numbers back. Deck 18 slide 8 has clean columns and deck 07 slide 8 has its filled rows; I looked at all of these.\n- A SWOT is now recognised when its parts are named 'Internal strengths', 'S: Strengths' or 'Market threats', and it gets the quadrants.\n\n3. Speed with the online library present. The search is skipped again for those kinds of slide.\n- The reviewer's 80-slide script: 27 s and 24 s now, against 86 s and 44 s on the merge-base in alternating runs. The machine was shared.\n- All 197 slides of the 20 briefs: 85 s of processor time now, 122 s on the merge-base.\n\nChecks:\n- The 12 reference decks, rendered with the online library off before and after this change, show 0 changed pages of 112.\n- The new test file has 12 tests; 7 of them fail on the previous commit.\n- The 66 nearby test files gave 1152 passed and 6 skipped.\n- One existing test changed only because a helper was renamed.\n\nShare of library slides, far below the 40% target: 0 of 112 pages in the 12 reference decks, and 2 of 197 slides in the 20 briefs (a SWOT and a fit and value matrix). I did not loosen the comparison to raise it. For the other kinds of slide, the engine's own page was judged the better one.",
+ "tests": [
+  "app/tests/test_library_layout_finish_0053.py",
+  "app/tests/test_library_layouts_usable_0053.py",
+  "app/tests/test_forge_builtin_library.py",
+  "app/tests/test_forge_asset_coverage.py",
+  "app/tests/test_library_guard.py",
+  "app/tests/test_library_page_keeps_every_word_0052.py",
+  "app/tests/test_unit_icons_0035.py",
+  "app/tests/test_deck_0034_visuals.py",
+  "app/tests/test_library_quadrants_0053.py",
+  "app/tests/test_library_kinds.py",
+  "app/tests/test_density.py",
+  "app/tests/test_library_fetched_0053.py",
+  "app/tests/test_phase2_library_pick.py",
+  "app/tests/test_library_online.py"
+ ],
+ "left_open": [
+  "The 40% target for library slides is not met: 0 of 112 pages in the reference decks and 2 of 197 in the briefs. The engine's own page is preferred for every kind except a SWOT or 2x2.",
+  "When a full SWOT with a long takeaway fits no quadrant layout, the engine's four-column page puts the takeaway in the speaker notes, not on the page. The merge-base does the same.",
+  "When the user has their own slide library, the search still runs for every slide, so those decks do not get the speed gain. I did not time that case.",
+  "A SWOT with only the four names and no text is drawn as four nearly empty cells."
+ ],
+ "requests": [
+  "Chart owner: with the online library present, charts take different bar widths and colours than without it. In 08_org_redesign page 4 the three series go from navy, blue and grey to three blues. This showed on 12 of the 112 reference pages when online-on was compared with online-off. It does not come from this change, since the same comparison with the library off in both runs shows 0 changed pages. Before and after pictures: /tmp/mp-swarm/tmp/LIBRARY/r3/k_new/_diff",
+  "Grid page owner: a takeaway on a four-column text page goes only to the notes; it should be shown on the page when there is room."
+ ],
+ "minor": [
+  "The 40% target is far from met. 0 of 112 pages in the 12 reference decks and 2 of 197 slides in the 20 brief decks use a library layout. Only a SWOT or 2x2 ever gets one; text, process and agenda pages always use the engine's own page. This is reported honestly and no worse slide was made to reach a number, but the lead should know that most of the item's wider aim (text and mixed kinds, 3 to 8 items, part of a layout) ended as 'the native page is better'.",
+  "The search for a SWOT layout costs time the first time. A deck of 8 different SWOT slides took 6.3 s and 8.0 s, against 2.4 s and 3.3 s on the merge-base. A single SWOT took about 1.7 s against 0.5 s. Redrawing the same deck was faster than before (1.7 s against 2.5 s). Normal decks are about twice as fast, so the whole is well inside the limit.",
+  "In 'read' density a cell holding five long points is filled to its lower edge: the last line touches the line of the next cell (sweep slide 4, /tmp/mp-swarm/tmp/LIBRARY/atk3/sw_new/read/page_04.png). It is readable and nothing overlaps.",
+  "A full SWOT with a two-line takeaway in 'read' density now falls back to the engine's four columns, and its takeaway is only in the speaker notes. The page is identical to the merge-base (s5 slide 2).",
+  "A SWOT with only the four names draws them in regular weight, not bold, in four nearly empty cells. The merge-base reported an error and drew an empty page, so this is still better.",
+  "The word budget now takes points from the fullest cell, so another point can go to the notes than before. In s.py slide 1 'Day surgery could move 2,300 cases a year' moved to the notes, and a second strength came onto the page instead. The result is better balanced and nothing is lost.",
+  "With a long Arabic takeaway the fallback layout (s011) is four separate white boxes with small text, plainer than the shaded quadrants used elsewhere (sw_new/balanced/page_10.png). It is still clear and correctly mirrored.",
+  "Two of the new tests do not catch the defect they are named after. With the old _own() rule put back, test_an_agenda_keeps_its_page_numbers and test_nothing_is_searched_where_our_page_is_the_better_one still pass. The direct test, test_a_fetched_layout_is_not_the_clients, does fail, so the defect is covered.",
+  "I did not test speed or looks with a client's own slide library installed. The fixer also lists the speed of that case as open."
+ ],
+ "found": [
+  "Fixed here: density.condense cut a process to 6 steps (5 in the 'present' density) before the page was drawn, so 'Eight steps close the books' showed six and the rest went to the notes.",
+  "Not fixed: a cycle slide with 7 or 8 steps is refused with a schema message and drawn as a plain numbered list that splits each step's name from its text and stops at 8 lines, so most of the words are lost.",
+  "Not fixed, also at the branch point: tests/test_sketch.py::test_guard_puts_the_library_back_when_native_is_no_fuller fails when it runs after tests/test_library_guard.py, test_library_kinds.py, test_library_parts.py and test_client_library_pages.py in one process. It passes alone. State left over between tests (library_pick.GUARD_SEEN) is the likely cause, not confirmed.",
+  "Not fixed, also at the branch point: tests/test_check_integrity.py::test_receipt_says_so_when_meshpool_check_passes fails on this machine with 'the check could not run' for a .docx.",
+  "Charts look different depending on whether the online library has been downloaded: bar widths change, and the three series on 08_org_redesign page 4 become three similar blues. I inferred the cause by switching the library off and did not trace it in the code.",
+  "component._own() counts any layout outside the built-in folder as the user's own. From reading the code, downloaded online layouts would then get the looser empty-space limit and skip the 'native page is better' rule. In my renders one online layout (ol_matrix_framework_4deabe1444) was tried on text slides and refused.",
+  "On Arabic slides an English source line stands away from the page edge instead of at the margin (seen on every Arabic page rendered, and already there before this change).",
+  "The test suite runs with the online library off (conftest.py), so no other test sees what users get by default. The new test file puts a stand-in for the fetched library in place for the slide picker only; charts are still not covered."
+ ]
+}

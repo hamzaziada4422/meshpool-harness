@@ -1084,9 +1084,9 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-img img{max-width:100%;height:auto;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:var(--r-s)}
 .pv-sheet{flex:1;min-height:0;overflow:auto;background:var(--surface);outline:none}
 .pv-sheet table{border-collapse:separate;border-spacing:0;font-size:var(--fs-s);min-width:100%}
-.pv-sheet th,.pv-sheet td{border-right:1px solid var(--line-2);border-bottom:1px solid var(--line-2);padding:4px 8px;text-align:left;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--ink)}
+.pv-sheet th,.pv-sheet td{border-inline-end:1px solid var(--line-2);border-bottom:1px solid var(--line-2);padding:4px 8px;text-align:start;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--ink)}
 .pv-sheet thead th{position:sticky;top:0;z-index:2;background:var(--fill);color:var(--ink-3);font-size:var(--fs-xs);text-align:center}
-.pv-sheet th.rn{position:sticky;left:0;z-index:1;background:var(--fill);color:var(--ink-3);font-size:var(--fs-xs);text-align:right;min-width:28px;padding-inline:4px 8px}
+.pv-sheet th.rn{position:sticky;inset-inline-start:0;z-index:1;background:var(--fill);color:var(--ink-3);font-size:var(--fs-xs);text-align:right;min-width:28px;padding-inline:4px 8px}
 .pv-sheet thead th.rn{z-index:3}
 .pv-sheet table.tight td{padding-inline:4px}
 .pv-sheet td.spill{overflow:visible;position:relative}.pv-sheet td.spill>span{position:absolute;top:4px;overflow:hidden;text-overflow:ellipsis}.pv-sheet tr.run td.spill,.pv-sheet tr.run td.spill~td{border-inline-end-color:transparent}
@@ -1094,7 +1094,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-sheet tbody tr.hd td{font-weight:500}
 .pv-sheet thead th.sortable{cursor:pointer;user-select:none}
 .pv-sheet thead th.sortable:hover{color:var(--ink)}
-.pv-grip{position:absolute;top:0;right:0;width:7px;height:100%;cursor:col-resize}
+.pv-grip{position:absolute;top:0;inset-inline-end:0;width:7px;height:100%;cursor:col-resize}
 .pv-grip:hover{background:var(--pool);opacity:.35}
 .pv-sheet td.sel{outline:2px solid var(--pool);outline-offset:-2px}
 .pv-sheet td.unc::after{content:"?";color:var(--ink-3);font-size:var(--fs-xs);font-style:italic}
