@@ -185,7 +185,7 @@ class Health:
         # a past chat for search_chats to find
         ses = C.runs_dir() / "sessions" / "health-old-chat"
         ses.mkdir(parents=True)
-        (ses / "session.json").write_text(json.dumps({"messages": [
+        (ses / "session.json").write_text(json.dumps({"id": "health-old-chat", "messages": [
             {"role": "user", "content": "Plan the zebrafish aquarium budget"},
             {"role": "assistant", "content": "The zebrafish aquarium budget is 300 euros."}]}), encoding="utf-8")
         # sample files for the read tools
