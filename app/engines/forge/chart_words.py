@@ -258,7 +258,8 @@ def _joins(joined: str, after: str, ab: About) -> bool:
         return all(stem(w) in words or stem(w) in own or w.lower() in ("s", "'s") for w in _WORD.findall(text))
     if any(not re.search(r"[,;:\u060c]", joined[m.end():]) and only(joined[m.end():], _GLUE) for m in _AGAINST.finditer(joined)):
         return True
-    return bool(_POSITION.search(joined) or _OVER.search(joined)) and only(joined, _LEADS) and bool(_BEHIND.match(after))
+    # a chart that names no measure takes the slide's own verb: "Enterprise retains best while small business trails"
+    return bool(_POSITION.search(joined) or _OVER.search(joined)) and bool(_BEHIND.match(after)) and (only(joined, _LEADS) or not ab.known)
 
 
 def compared(text: str, cats: list[str], row: list[float], unit: str, title: bool, ab: About | None = None,
