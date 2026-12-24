@@ -200,8 +200,10 @@ _KEEP = {"user", "assistant", "reply_trim", "reply_superseded", "reply_continues
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
          "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
-_STEP_FILE = re.compile(r"[\w][\w ()+-]*\.(?:xlsx|xlsm|xls|csv|tsv|docx|doc|pptx|ppt|pdf|md|txt|html?|json|png|jpe?g|"
-                        r"svg|py|js|ts)\b", re.I)
+# The ending is looked for first and the name is read back from it: one pattern for both took minutes on a page with a
+# picture inside it (300 KB without a blank), and every other chat stood still meanwhile.
+_STEP_FILE = re.compile(r"\.(?:xlsx|xlsm|xls|csv|tsv|docx|doc|pptx|ppt|pdf|md|txt|html?|json|png|jpe?g|svg|py|js|ts)\b", re.I)
+_NAME_BACK = re.compile(r"[\w ()+-]*")
 _MAKER = re.compile(r"^(?:make_|write|edit|create|apply_patch|office_task|add_slides|convert|save)", re.I)
 _SHELL = re.compile(r"bash|shell|exec|command|terminal", re.I)
 
@@ -211,10 +213,12 @@ def _files_named(e: dict) -> set:
     a name may hold spaces, so every tail of the words before the extension is a candidate."""
     args = e.get("args")
     text = " ".join([str(e.get("summary") or ""), json.dumps(args) if isinstance(args, (dict, list)) else str(args or "")])
-    out = set()
+    out, last = set(), 0
     for m in _STEP_FILE.finditer(text):
-        name = re.split(r"[\\/]", m.group(0).strip())[-1]
-        words = name.split()
+        stem = re.sub(r"^\W+", "", _NAME_BACK.match(text[max(last, m.start() - 255):m.start()][::-1]).group()[::-1])
+        if not stem:
+            continue
+        words, last = (stem + m.group(0)).split(), m.end()
         out.update(" ".join(words[i:]).lower() for i in range(len(words)))
     return out
 
