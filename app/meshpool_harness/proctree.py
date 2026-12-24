@@ -41,6 +41,51 @@ def _descendants(pid: int) -> list:
         return []
 
 
+def popen_owned(cmd, **kw) -> subprocess.Popen:
+    """Popen for an engine that starts commands by itself (Hermes, Pi, Codex ...). Windows: it gets a job of its own
+    before it runs, so tree() finds everything it ever started and kill_tree() ends it."""
+    if os.name != "nt":
+        return subprocess.Popen(cmd, **kw)
+    from meshpool_harness import winjob
+    kw["creationflags"] = kw.get("creationflags", 0) | winjob.held()
+    p = subprocess.Popen(cmd, **kw)
+    winjob.confine(p, cap=0)
+    return p
+
+
+def tree(p) -> set:
+    """The ids of every live program under p, p itself not included: along the parent links, and on Windows also what
+    is in p's job (a Git Bash command's programs lose their parent at once)."""
+    pid = getattr(p, "pid", None)
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        return set()
+    out = {c.pid for c in _descendants(pid)}
+    if os.name == "nt":
+        from meshpool_harness import winjob
+        out |= winjob.members(p)
+    return out - {pid}
+
+
+def kill_new(p, before: set) -> None:
+    """End every program under p that is not in `before` (tree() at an earlier time). Never raises."""
+    _kill_ids(tree(p) - set(before))
+
+
+def kill_strays(p, before: set) -> None:
+    """Windows: end what is in p's job, is not in `before` and has lost its parent link to p. Never raises."""
+    pid = getattr(p, "pid", None)
+    if os.name == "nt" and isinstance(pid, int):
+        _kill_ids(tree(p) - {c.pid for c in _descendants(pid)} - set(before))
+
+
+def _kill_ids(pids) -> None:
+    for pid in pids:
+        try:
+            _psutil.Process(pid).kill()
+        except Exception:  # noqa: BLE001, S110 - it has just ended, or there is no psutil
+            pass
+
+
 def _killpg(pid: int, sig) -> bool:
     """Signal the group led by pid. False when there is no such group, or it is one never to signal: ours, or init's
     (group 1: a stand-in process object with pid 1, from a test's fake Popen, took the whole machine down)."""

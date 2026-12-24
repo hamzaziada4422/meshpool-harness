@@ -28,7 +28,7 @@ from pathlib import Path
 
 from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
-from meshpool_harness import leftovers
+from meshpool_harness import leftovers, proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 from meshpool_harness.harnesses.acp import _kill_tree
@@ -481,8 +481,8 @@ class PiAgent:
         from meshpool_harness.logfiles import PipedLog      # H-23: rotates by size while Pi runs
         self._err = PipedLog(log_dir / "pi.log")
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
-        self._p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err,
-                                   cwd=str(self.root), env=env, **kw)
+        self._p = proctree.popen_owned(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err,
+                                       cwd=str(self.root), env=env, **kw)
         leftovers.note(self._p.pid)
         self._err.release()
         self._alive = True
@@ -940,6 +940,7 @@ class PiAgent:
             if images:
                 cmd["images"] = [{"type": "image", "data": im["data"], "mimeType": im.get("mime") or "image/png"}
                                  for im in images[:6]]
+            self._before = proctree.tree(self._p)        # Stop leaves alone what ran before this turn
             self._request(cmd, timeout=120)
             restarted = False
             while not self._done.wait(0.3):
@@ -1078,6 +1079,10 @@ class PiAgent:
                 self._write({"type": "abort"})
             except PiError:
                 pass
+            if os.name == "nt" and getattr(self, "_before", None) is not None:
+                # Pi ends its command along the parent links; what a Git Bash command started has none any more
+                for wait in (0, 1.0):                    # now, and again in a moment for anything just starting
+                    threading.Timer(wait, proctree.kill_strays, args=(self._p, self._before)).start()
 
     def forget_session(self):
         """Undo cut the chat: Pi's own session still holds the undone turns. Set it aside (kept, not deleted) and

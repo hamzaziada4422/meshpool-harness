@@ -80,12 +80,21 @@ def test_er21_connection_check_shows_the_checks_own_words(page):
 
 # ---------------------------------------------------------------------------------------------------- ER-22
 def test_er22_saving_a_file_while_meshpool_is_down_says_so(page):
-    """ER-22: the editor's save went through its own fetch: when the app's server did not answer, the toast read only
-    "Failed to fetch"."""
+    """ER-22: when the app's server did not answer, saving in the editor read only "Failed to fetch". Pressed as a person
+    does it: the editor's own request helper is gone (it left out which chat a file belongs to)."""
+    work = page.app["work"]
+    with open(f"{work}/note.txt", "w") as f:
+        f.write("before\n")
+    _code_chat(page, work)
     page.route(re.compile(r"^https?://[^/]+/api/fs/save"), lambda route, request: route.abort())
-    got = page.evaluate("() => edFetch('POST', '/api/fs/save', {}).then(() => 'saved', e => e.message)")
-    assert got == ("meshpool isn't responding, so nothing was saved. Your text is still here: try again, and if it keeps "
-                   "happening, quit and reopen meshpool."), got
+    page.evaluate("w => openPreview(w, 'note.txt')", work)
+    page.wait_for_selector("#edTa")
+    page.fill("#edTa", "after\n")
+    page.click("#edSave")
+    want = ("meshpool isn't responding, so nothing was saved. Your text is still here: try again, and if it keeps "
+            "happening, quit and reopen meshpool.")
+    page.wait_for_function("w => (document.querySelector('#toasts')?.innerText || '').includes(w)", arg=want)
+    assert page.input_value("#edTa") == "after\n" and open(f"{work}/note.txt").read() == "before\n"
 
 
 # ---------------------------------------------------------------------------------------------------- ER-23

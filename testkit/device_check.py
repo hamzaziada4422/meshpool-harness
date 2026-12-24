@@ -368,11 +368,17 @@ def mac_menus(js):
     drop_check(js)
     about = next((t for t in flat if t.lower().startswith("about")), None)
     if about:
+        t = time.time()
         press(about)
+        took = until(lambda: js("const h = document.querySelector('#mbody h3'); return !!document.querySelector('#updCheck') && h && h.textContent"), 10)
+        took = [took, round(time.time() - t, 1)]
         shot("about")
-        shown = on_main(lambda: len([w for w in AppKit.NSApp.windows() if w.isVisible()]))
-        check("About opens", isinstance(shown, int) and shown >= 2, shown)
-        on_main(lambda: [w.close() for w in AppKit.NSApp.windows() if w.isVisible() and w != getattr(view, "native", None) and "Panel" in w.className()])
+        alive = on_main(lambda: "yes")
+        check("About opens the app's own page and the window stays alive", str(took[0]).startswith("meshpool ") and alive == "yes", took + [alive])
+        js("closeSettings()")
+    press("Copy diagnostics")
+    check("Copy diagnostics opens", until(lambda: js("return !!document.querySelector('.dlg')"), 10))
+    js("document.querySelectorAll('.dlg-scrim').forEach(x => x.remove())")
 
 
 def drop_check(js):

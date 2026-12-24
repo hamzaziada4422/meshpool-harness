@@ -65,7 +65,7 @@ def _wait_pids(f: Path, n: int = 1, seconds: float = 20.0) -> list:
 
 
 def _commands() -> list[str]:
-    """Every process's command line, one string each. /proc where there is one: the ps of some Linux images cuts
+    """Every process as "pid command line", one string each. /proc where there is one: the ps of some Linux images cuts
     or reformats long command lines."""
     proc = Path("/proc")
     if proc.is_dir():
@@ -73,15 +73,17 @@ def _commands() -> list[str]:
         for d in proc.iterdir():
             if d.name.isdigit():
                 try:
-                    out.append((d / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip())
+                    out.append(d.name + " " + (d / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip())
                 except OSError:
                     pass
         return out
-    return subprocess.run(["ps", "-axwwo", "command="], capture_output=True, text=True).stdout.splitlines()
+    return subprocess.run(["ps", "-axwwo", "pid=", "-o", "command="], capture_output=True, text=True).stdout.splitlines()
 
 
 def _guards(owner: int) -> list:
-    return [ln for ln in _commands() if "os.killpg(g" in ln and ln.endswith(f"launcher={owner}")]
+    """"pid command line" of each guard of this owner. (It was the command line alone, and the test that reads the pid
+    failed whenever a guard took a moment to go: Python 3.11 on GitHub, 23 Dec 2026.)"""
+    return [ln.strip() for ln in _commands() if "os.killpg(g" in ln and ln.endswith(f"launcher={owner}")]
 
 
 def _stand_in(tmp_path: Path, name: str = "soffice") -> Path:
@@ -131,11 +133,12 @@ def test_a_caller_killed_with_sigkill_takes_its_libreoffice_with_it(tmp_path):
     p = _caller(tmp_path, f"lo_run._run_once([{str(exe)!r}], 120)\n")
     runs = _wait_pids(tmp_path / "pids")
     assert runs, p.stderr.read() if p.poll() is not None else "the stand-in never started"
-    assert _guards(p.pid), "no guard process for the caller"
+    guards = [int(g.split()[0]) for g in _guards(p.pid)]
+    assert guards and all(_alive(g) for g in guards), "no guard process for the caller"
     p.kill()                                          # SIGKILL: nothing in the caller runs any more
     p.wait(10)
     assert not _gone_within(runs), "LibreOffice outlived the process that started it (SIGKILL)"
-    assert not _gone_within([int(g.split()[0]) for g in _guards(p.pid)], 5), "the guard stayed behind"
+    assert not _gone_within(guards, 5), "the guard stayed behind"
 
 
 def test_a_caller_ended_by_sigterm_ends_its_libreoffice_and_still_exits_by_the_signal(tmp_path):

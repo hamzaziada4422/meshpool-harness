@@ -268,6 +268,7 @@ def _offline_gateway(monkeypatch, tmp_path):
     threads_before = {t.ident for t in threading.enumerate()}
     yield
     _stop_live_chats(threads_before)
+    shutil.rmtree(iso, ignore_errors=True)     # up to 8 MB a test, 25 GB for the whole suite: pytest does not know this folder
     os.environ.clear()                  # e.g. MH_API_WIRE=anthropic from one test sent later agents down the wrong wire
     os.environ.update(env_before)
     GW.reset()
