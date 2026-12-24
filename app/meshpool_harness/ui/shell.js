@@ -200,13 +200,13 @@ async function addFolderProject() {
   toast(`${p ? p.name : "The folder"} is in the sidebar. New chats work in it.`, 4000);
 }
 async function loadThreads() {
-  const was = new Map((S.threads || []).map(t => [t.id, t.state]));
   const pg = await api(`/api/agent?limit=${S.threadLimit || 300}`);        // P-07: the newest chats; "Load more" widens the window
+  const was = new Map((S.threads || []).map(t => [t.id, t.state]));        // read after the wait: two lists asked for at once would both say "Finished"
   S.threads = pg.sessions; S.threadsMore = !!pg.more; S.threadsTotal = pg.total || S.threads.length;
   for (const t of S.threads) {
     const w = was.get(t.id);
-    if (w === "working" && t.state === "waiting") window.notifyEvent?.("wait", t.title);
-    else if (["working", "waiting"].includes(w) && !["working", "waiting"].includes(t.state)) window.notifyEvent?.("done", t.title);
+    if (w === "working" && t.state === "waiting") window.notifyEvent?.("wait", t);
+    else if (["working", "waiting"].includes(w) && !["working", "waiting"].includes(t.state)) window.notifyEvent?.("done", t);
     if (t.unread && S.cur?.id === t.id && S.view === "chat") { t.unread = false; post(`/api/threads/${t.id}`, {action: "seen"}).catch(() => {}); }   // the chat in front of you is read
   }
   renderSide();
@@ -531,40 +531,68 @@ function openSearch(tab = "all", q0 = "") {
   const dev = S.mode === "code" || (S.threads || []).some(isCodeThread);      // the Alt+Enter and Tab hints are for people who use Code
   const sc = document.createElement("div"); sc.className = "scrim srch-scrim"; sc.id = "srch";
   sc.innerHTML = `<div class="srch" role="dialog" aria-modal="true" aria-label="Search">
-    <div class="srch-top"><input id="srchIn" placeholder="Search" aria-label="Search" autocomplete="off" spellcheck="false" value="${esc(q0)}"><span class="spin" id="srchSpin" hidden></span><button class="iconbtn" id="srchX" aria-label="Close search">${ICON.x}</button></div>
+    <div class="srch-top"><input id="srchIn" placeholder="${T("search.hint")}" aria-label="${T("search.hint")}" autocomplete="off" spellcheck="false" value="${esc(q0)}"><span class="spin" id="srchSpin" hidden></span><button class="iconbtn" id="srchX" aria-label="Close search">${ICON.x}</button></div>
     <div class="srch-tabs" role="tablist">${SRCH_TABS.filter(([k]) => k !== "code" || (S.threads || []).some(isCodeThread) || tab === "code").map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${l}</button>`).join("")}</div>
     <div class="srch-list" id="srchList" role="listbox"></div>
     <div class="srch-keys"><span>Close <kbd>Esc</kbd></span><span>Change type <kbd>←</kbd><kbd>→</kbd></span><span>Open <kbd>↵</kbd></span>${dev ? `<span>Actions <kbd>${isMac ? "⌥" : "Alt+"}↵</kbd></span><span class="sp"></span><span>Compose <kbd>Tab</kbd></span>` : ""}</div></div>`;
   document.body.appendChild(sc);
   const inp = $("#srchIn", sc), list = $("#srchList", sc);
-  let items = [], act = 0, seq = 0, timer = null;
+  let items = [], act = 0, seq = 0, timer = null, shown = "";
+  // What the rows on screen answer (has), what is being asked (asks), and an Enter that waits for that answer (enter):
+  // while the list is still the one for other words, Enter must not open a row of it.
+  let has = null, asks = null, enter = null;
+  const tabNow = () => $('.srch-tabs [aria-selected="true"]', sc).dataset.tab, now = () => tabNow() + " " + inp.value.trim();
   const mark = n => { const rows = $$(".sres", list); if (!rows.length) return; act = (n + rows.length) % rows.length; rows.forEach((r, i) => r.classList.toggle("act", i === act)); rows[act].scrollIntoView({block: "nearest"}); };
   const draw = r => {
     items = [];
     if (S.mode !== "code") for (const g of r.groups || []) g.items = g.items.filter(it => it.id !== "new_session");     // Chat mode says "New chat" only
-    list.innerHTML = (r.groups || []).filter(g => g.items.length).map(g => `<div class="sgrp">${esc(g.label)}</div>` + g.items.map(it => { const i = items.push(it) - 1; return `<div class="sres ${i === 0 ? "act" : ""}" role="option" data-i="${i}">${srchIcon(it)}${it.snippet ? `<span class="sbody"><span class="stt">${esc(it.title)}${it.updated ? `<span class="sdate">${esc(srchDate(it.updated))}</span>` : ""}</span><span class="ssn">${srchMark(it.snippet, inp.value)}</span></span>` : `<span class="stt">${esc(it.title)}</span><span class="ssub">${esc(it.sub || "")}</span>`}${it.kind === "chat" || it.kind === "code" ? `<button class="iconbtn smore" aria-label="Actions" tabindex="-1">${ICON.more}</button>` : ""}<span class="sret">↵</span></div>`; }).join("")).join("")
-      || `<div class="sempty">${inp.value.trim() ? `Nothing matches “${esc(inp.value.trim())}”. Try fewer words, or another type.` : "Nothing here yet."}</div>`;
-    act = 0;
+    list.innerHTML = (r.groups || []).filter(g => g.items.length).map(g => `<div class="sgrp">${esc(g.label)}</div>` + g.items.map(it => { const i = items.push(it) - 1; return `<div class="sres ${i === 0 ? "act" : ""}" role="option" data-i="${i}">${srchIcon(it)}${it.snippet ? `<span class="sbody"><span class="stt"><bdi>${esc(it.title)}</bdi>${it.updated || it.where ? `<span class="sdate"><bdi>${esc(it.where || srchDate(it.updated))}</bdi></span>` : ""}</span><span class="ssn" dir="auto">${srchMark(it.snippet, (it.marks || []).join(" ") || inp.value)}</span></span>` : `<span class="stt">${esc(it.title)}</span><span class="ssub">${esc(it.sub || "")}</span>`}${it.kind === "chat" || it.kind === "code" ? `<button class="iconbtn smore" aria-label="Actions" tabindex="-1">${ICON.more}</button>` : ""}<span class="sret">↵</span></div>`; }).join("")).join("")
+      || `<div class="sempty">${inp.value.trim() ? `<bdi>${esc(T("search.none", {q: inp.value.trim()}))}</bdi>` : T("search.empty")}</div>`;
+    if (r.cut?.length) list.insertAdjacentHTML("beforeend", `<p class="sleft">${esc(T("search.cut", {names: r.cut.slice(0, 3).join(", ") + (r.cut.length > 3 ? " …" : "")}))}</p>`);
+    if (r.left) list.insertAdjacentHTML("beforeend", `<p class="sleft" role="status">${T("search.left", {num: r.left})}</p>`);
+    act = 0; shown = JSON.stringify([r.groups, r.cut]);
   };
   const skeleton = () => { list.innerHTML = `<div class="sk-wrap" aria-hidden="true">${[62, 48, 71, 40, 55].map(w => `<div class="sres sk"><span class="sic"><i class="sk-dot"></i></span><span class="sk-bar" style="width:${w}%"></span></div>`).join("")}</div>`; };
   const load = async () => {
-    const mine = ++seq, tb = $('[aria-selected="true"]', $(".srch-tabs", sc)).dataset.tab;
+    clearTimeout(timer);
+    const mine = ++seq, tb = tabNow(), q = inp.value.trim(), key = now();
+    has = enter = null; asks = key;
     $("#srchSpin", sc).hidden = false; skeleton();
-    try { const r = await api(`/api/hub/search?q=${encodeURIComponent(inp.value.trim())}&tab=${tb}`); if (mine === seq && $("#srch")) draw(r); }
-    catch (e) { if (mine === seq) list.innerHTML = `<div class="sempty">${esc(e.message)}</div>`; }
+    const ask = () => api(`/api/hub/search?q=${encodeURIComponent(q)}&tab=${tb}`);
+    // Older chats are still being read (the first search after an update): look again quietly, and never move a list someone is going through.
+    const again = () => setTimeout(async () => {
+      if (mine !== seq || !sc.isConnected) return;
+      let r = null; try { r = await ask(); } catch (e) { /* the list on screen stays */ }
+      if (mine !== seq || !sc.isConnected || !r) return;
+      if (key !== now()) return again();                      // other words are being typed: their own search follows
+      const n = $(".sleft[role]", list); if (n) { n.hidden = !r.left; n.textContent = T("search.left", {num: r.left || 0}); }
+      if (!act && !list.scrollTop && !list.matches(":hover") && JSON.stringify([r.groups, r.cut]) !== shown) draw(r);
+      if (r.left) again();
+    }, 2500);
+    let alt = null;
+    try { const r = await ask(); if (mine === seq && sc.isConnected) { draw(r); has = key; alt = enter; enter = null; if (r.left) again(); } }
+    catch (e) { if (mine === seq) { asks = enter = null; list.innerHTML = `<div class="sempty">${esc(e.message)}</div>`; } }
     if (mine === seq) $("#srchSpin", sc).hidden = true;
+    if (alt !== null) choose(items[0], alt);
   };
   const choose = async (it, alt) => {
     if (!it) return;
     if (alt && (it.kind === "chat" || it.kind === "code")) { const row = $(`.sres[data-i="${items.indexOf(it)}"] .smore`, sc); return threadMenu({type: "click", currentTarget: row}, it.id); }
     closeSearch();
-    if (it.kind === "chat" || it.kind === "code") { S.mode = it.kind === "code" ? "code" : "chat"; store("appmode", S.mode); syncMode(); openThread(it.id, false, inp.value.trim()); }
+    if (it.kind === "chat" || it.kind === "code") { S.mode = it.kind === "code" ? "code" : "chat"; store("appmode", S.mode); syncMode(); openThread(it.id, false, it.find || inp.value.trim()); }
     else if (it.kind === "project") { S.mode = "chat"; syncMode(); openProject(it.id); }
     else if (it.kind === "artifact") openPreview(it.root, it.path);
     else if (it.kind === "scheduled") goPage("scheduled");
     else if (it.id === "new_chat") { S.mode = "chat"; syncMode(); newThread(); }
     else if (it.id === "new_session") { S.mode = "code"; syncMode(); newThread(); }
     else if (it.id === "settings") openSettings();
+  };
+  // Enter on a list that is not up to date asks at once and opens the first row of the answer. An empty box asked for nothing.
+  const go = alt => {
+    if (has === now()) return choose(items[act], alt);
+    if (!inp.value.trim()) return;
+    if (asks !== now()) load(); else clearTimeout(timer);
+    enter = alt;
   };
   const tabTo = d => { const tabs = $$(".srch-tabs [data-tab]", sc), i = tabs.findIndex(b => b.getAttribute("aria-selected") === "true"), n = tabs[(i + d + tabs.length) % tabs.length]; tabs.forEach(b => b.setAttribute("aria-selected", String(b === n))); load(); };
   sc._key = e => {
@@ -573,7 +601,7 @@ function openSearch(tab = "all", q0 = "") {
     else if ($("#ctx")) return;
     else if (e.key === "ArrowDown") { e.preventDefault(); mark(act + 1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); mark(act - 1); }
-    else if (e.key === "Enter") { e.preventDefault(); choose(items[act], e.altKey); }
+    else if (e.key === "Enter") { e.preventDefault(); go(e.altKey); }
     else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !inp.value) { e.preventDefault(); tabTo(e.key === "ArrowRight" ? 1 : -1); }
     else if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); const q = inp.value.trim(); closeSearch(); newThread(); if (q) { $("#input").value = q; $("#input").dispatchEvent(new Event("input")); } $("#input")?.focus(); }
   };
@@ -583,7 +611,7 @@ function openSearch(tab = "all", q0 = "") {
   $$("[data-tab]", sc).forEach(b => b.onclick = () => { $$(".srch-tabs [data-tab]", sc).forEach(x => x.setAttribute("aria-selected", String(x === b))); inp.focus(); load(); });
   list.addEventListener("mousemove", e => { const r = e.target.closest(".sres[data-i]"); if (r && +r.dataset.i !== act) mark(+r.dataset.i); });
   list.addEventListener("click", e => { const r = e.target.closest(".sres[data-i]"); if (!r) return; if (e.target.closest(".smore")) return choose(items[+r.dataset.i], true); choose(items[+r.dataset.i]); });
-  inp.oninput = () => { clearTimeout(timer); timer = setTimeout(load, 180); };
+  inp.oninput = () => { enter = null; clearTimeout(timer); timer = setTimeout(load, 180); };
   inp.focus(); load();
 }
 

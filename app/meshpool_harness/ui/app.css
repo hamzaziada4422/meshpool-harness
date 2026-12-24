@@ -1003,6 +1003,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .klist .ki{color:var(--ink-3);display:inline-grid}
 .klist .kn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .klist .kn small{display:block;color:var(--ink-3);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis}
+.klist .kn .kwhy{white-space:normal;overflow-wrap:anywhere}
 .mem li{padding:4px 0 4px 12px;position:relative;color:var(--ink-2);line-height:1.45}
 .mem li::before{content:"";position:absolute;left:0;top:10px;width:4px;height:4px;border-radius:50%;background:var(--ink-3)}
 .col.drag{outline:2px dashed var(--pool);outline-offset:-8px;background:var(--pool-soft)}
@@ -1073,7 +1074,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-count{font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap;min-width:48px;text-align:right;padding-right:4px}
 .pv-frame{flex:1;width:100%;border:0;background:#fff;color-scheme:light}
 .pv-md{flex:1;overflow:auto;padding:20px 24px;font-size:var(--fs-m);line-height:1.6;color:var(--ink)}
-.pv-md h3{margin:1.2em 0 .5em}.pv-md table{border-collapse:collapse}.pv-md th,.pv-md td{border:1px solid var(--line);padding:4px 12px}
+.pv-md h3{margin:1.2em 0 .5em}.pv-md table{border-collapse:collapse}.pv-md th,.pv-md td{border:1px solid var(--line);padding:4px 12px;unicode-bidi:plaintext}
 .pv-md pre{background:var(--fill);border-radius:var(--r-m);padding:12px 16px;overflow:auto;font:var(--fs-s)/1.55 var(--mono)}
 .pv-code{flex:1;margin:0;overflow:auto;padding:16px;font:var(--fs-s)/1.55 var(--mono);color:var(--ink);background:var(--bg);white-space:pre;tab-size:2;outline:none}
 .pv-img{flex:1;min-height:0;overflow:auto;padding:16px;display:flex;justify-content:center;align-items:flex-start;background:var(--fill)}
@@ -1149,7 +1150,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 /* Preview button on html and svg code blocks */
 /* a header row above the code (language, Preview), so the button never sits on the code */
 .codewrap{margin:12px 0 8px;background:var(--fill);border-radius:var(--r-m);overflow:hidden}
-.codehd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 0 16px;font:var(--fs-xs)/1.4 var(--mono);color:var(--ink-3)}
+.codehd{user-select:none;-webkit-user-select:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 0 16px;font:var(--fs-xs)/1.4 var(--mono);color:var(--ink-3)}
 .msg-ai .codewrap pre{margin:0;border-radius:0}
 .msg-ai .codewrap:last-child{margin-bottom:0}
 .codeacts{display:flex;gap:8px}
@@ -1236,7 +1237,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 :root[data-codecolor="off"] [class^="tk-"],:root[data-codecolor="off"] [class*=" tk-"]{color:inherit;font-style:inherit}
 pre.live{max-height:180px;overflow:auto;opacity:.85}
 .dlgck{display:flex;align-items:center;gap:8px;margin:0 0 16px;font-size:var(--fs-s);color:var(--ink-2)}
-.dlg .dlgck input{width:auto;margin:0}
+.dlg .dlgck input{margin:0}
 
 /* Settings > Permissions: the new-rule field is as tall as its Allow and Deny buttons and fills the row */
 .rulerow{display:flex;align-items:stretch;gap:8px}
@@ -1249,7 +1250,7 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 /* the new-rule row on the Permissions page: the rule field takes the room, the kind menu and Add stay their own size */
 #ruleText{flex:3 1 240px;min-width:0}#ruleList,#ruleAdd{flex:0 0 auto}
 
-.findhit{background:var(--pool-soft);color:inherit;border-radius:var(--r-s);box-shadow:0 0 0 2px var(--pool-soft)}
+.findhit,.findline{background:var(--pool-soft);color:inherit;border-radius:var(--r-s);box-shadow:0 0 0 2px var(--pool-soft)}
 .apone{margin:4px 0 8px}
 .apfile{margin:0 0 8px}
 .apfile .apfn{display:block;font-size:var(--fs-xs);color:var(--ink-3);margin-bottom:4px}

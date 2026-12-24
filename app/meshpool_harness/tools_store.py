@@ -281,7 +281,8 @@ def run_tests(root, timeout: int = TEST_TIMEOUT_S) -> dict:
         env.update(PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(work), MESHPOOL_TOOL_DIR=str(work))
         try:
             from meshpool_harness import proctree     # a timeout ends the tests' whole tree
-            r = proctree.run(run, cwd=str(work), env=env, capture_output=True, text=True, errors="replace",
+            r = proctree.run(run, cwd=str(work), env=env, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace",
                              timeout=timeout, stdin=subprocess.DEVNULL)
             out, ok = (r.stdout or "") + (r.stderr or ""), r.returncode == 0
         except subprocess.TimeoutExpired:

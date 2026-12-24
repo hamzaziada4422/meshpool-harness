@@ -32,6 +32,30 @@ def window_size(webview) -> dict:
         return {"width": w, "height": h, "min_size": (940, 620)}
 
 
+def _quick_window(webview, url: str, win, dark: bool) -> None:
+    """The hidden quick window (quick_window.py). Made as soon as this one shows, before anybody types in it: Windows
+    gives a new window the keyboard for a moment. The app process holds the shortcut and shows it."""
+    import threading
+
+    def later():
+        try:
+            from meshpool_harness import config as C
+            from meshpool_harness.ui import quick_window as QW
+            win.events.closed += lambda: _leave_soon(threading)
+            win.events.shown.wait(30)
+            QW.attach_when_wanted(webview, url, win, C.home(), dark=dark)
+        except Exception as e:  # noqa: BLE001 - never the reason the app does not open
+            swallowed(e, "ui.window._quick_window")
+    threading.Thread(target=later, daemon=True, name="meshpool-quick-start").start()
+
+
+def _leave_soon(threading) -> None:
+    """The main window is closed: this process ends within seconds, whatever the hidden window does."""
+    t = threading.Timer(8, lambda: os._exit(0))
+    t.daemon = True
+    t.start()
+
+
 def main(argv: list[str]) -> int:
     url = argv[0]
     icon = argv[1] if len(argv) > 1 else ""
@@ -40,8 +64,8 @@ def main(argv: list[str]) -> int:
         webview.settings["ALLOW_DOWNLOADS"] = True
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         dark = os.environ.get("MESHPOOL_DARK") == "1"
-        webview.create_window("meshpool", url, background_color="#141415" if dark else "#FBFBFB", text_select=True,
-                              **window_size(webview))
+        win = webview.create_window("meshpool", url, background_color="#141415" if dark else "#FBFBFB", text_select=True,
+                                    **window_size(webview))
         kw = {"gui": "edgechromium", "private_mode": False}
         if os.environ.get("MESHPOOL_WEBVIEW_DATA"):
             kw["storage_path"] = os.environ["MESHPOOL_WEBVIEW_DATA"]
@@ -52,6 +76,9 @@ def main(argv: list[str]) -> int:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Meshpool.Desktop")
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.window.main")
+        quick = os.environ.pop("MESHPOOL_QUICK_URL", "")        # its one-time key: not for the processes started from here
+        if quick:
+            _quick_window(webview, quick, win, dark)
         webview.start(**kw)
         return 0
     except Exception as e:  # noqa: BLE001

@@ -29,6 +29,7 @@ from pathlib import Path
 from meshpool_harness import __version__ as _VERSION
 from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
+from meshpool_harness import leftovers, proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 
@@ -46,7 +47,6 @@ PROTOCOL_VERSION = 1
 
 def _kill_group(proc) -> None:
     """End the process and its whole process group (POSIX, started with start_new_session) or tree (Windows)."""
-    from meshpool_harness import proctree
     proctree.kill_tree(proc)
 
 
@@ -144,7 +144,6 @@ def _kill_tree(proc) -> None:
     process group (killpg, which also reaches children of a leader that already exited) or tree (Windows)."""
     if not proc:
         return
-    from meshpool_harness import proctree
     proctree.kill_tree(proc)
 
 
@@ -700,8 +699,9 @@ class ACPAgent:
         if m.get("start_line"):                 # an engine meshpool starts itself (OpenHands): say what is happening
             self._emit({"type": "status", "text": m["start_line"]})
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
-        self._p = subprocess.Popen([exe, *[str(a) for a in m.get("args", [])]], stdin=subprocess.PIPE,
+        self._p = proctree.popen_owned([exe, *[str(a) for a in m.get("args", [])]], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(self.root), env=env, **kw)
+        leftovers.note(self._p.pid)
         self._alive = True
         self._last_msg = time.time()
         self._err_thread = threading.Thread(target=self._pump_stderr, args=(self._p, self._err), daemon=True)
@@ -985,7 +985,7 @@ class ACPAgent:
         if tc.get("kind") in ("execute", "edit") and reject:
             from meshpool_harness.agent import check_guard as CG
             body = cmd + " " + (_diff_of(tc.get("content")) or _text_of(tc.get("content")) or json.dumps(raw or ""))
-            if CG.dcf_by_hand("bash", {"command": body}, getattr(self, "_asked_text", "")):
+            if CG.dcf_by_hand("bash", {"command": body}, getattr(self, "_asked_text", ""), self.root):
                 # a DCF workbook is built by the DCF kit, never written by hand with openpyxl or xlsxwriter
                 self._emit({"type": "status", "text": CG.NOT_RUN_DCF})
                 return {"outcome": "selected", "optionId": reject["optionId"]}
@@ -1516,8 +1516,7 @@ class ACPAgent:
 
     def _descendants(self) -> set:
         try:
-            import psutil
-            return {c.pid for c in psutil.Process(self._p.pid).children(recursive=True)} if self._p else set()
+            return proctree.tree(self._p) if self._p else set()
         except Exception:  # noqa: BLE001
             return set()
 
@@ -1525,15 +1524,9 @@ class ACPAgent:
         """Stop commands the harness started during this turn (a cancel only stops the agent between steps;
         a long command would otherwise run to the end). MCP servers started earlier are left alone."""
         try:
-            import psutil
-            procs = [c for c in psutil.Process(self._p.pid).children(recursive=True) if c.pid not in before]
-        except Exception:  # noqa: BLE001
-            return
-        for c in procs:
-            try:
-                c.kill()
-            except Exception as _e:  # noqa: BLE001
-                swallowed(_e, "harnesses.acp.ACPAgent._kill_new_children")
+            proctree.kill_new(self._p, before)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "harnesses.acp.ACPAgent._kill_new_children")
 
     def _prompt_call(self, prompt: list) -> dict:
         """One session/prompt request; its usage goes to the ledger once (_record_usage)."""

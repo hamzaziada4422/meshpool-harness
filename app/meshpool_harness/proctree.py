@@ -41,6 +41,51 @@ def _descendants(pid: int) -> list:
         return []
 
 
+def popen_owned(cmd, **kw) -> subprocess.Popen:
+    """Popen for an engine that starts commands by itself (Hermes, Pi, Codex ...). Windows: it gets a job of its own
+    before it runs, so tree() finds everything it ever started and kill_tree() ends it."""
+    if os.name != "nt":
+        return subprocess.Popen(cmd, **kw)
+    from meshpool_harness import winjob
+    kw["creationflags"] = kw.get("creationflags", 0) | winjob.held()
+    p = subprocess.Popen(cmd, **kw)
+    winjob.confine(p, cap=0)
+    return p
+
+
+def tree(p) -> set:
+    """The ids of every live program under p, p itself not included: along the parent links, and on Windows also what
+    is in p's job (a Git Bash command's programs lose their parent at once)."""
+    pid = getattr(p, "pid", None)
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        return set()
+    out = {c.pid for c in _descendants(pid)}
+    if os.name == "nt":
+        from meshpool_harness import winjob
+        out |= winjob.members(p)
+    return out - {pid}
+
+
+def kill_new(p, before: set) -> None:
+    """End every program under p that is not in `before` (tree() at an earlier time). Never raises."""
+    _kill_ids(tree(p) - set(before))
+
+
+def kill_strays(p, before: set) -> None:
+    """Windows: end what is in p's job, is not in `before` and has lost its parent link to p. Never raises."""
+    pid = getattr(p, "pid", None)
+    if os.name == "nt" and isinstance(pid, int):
+        _kill_ids(tree(p) - {c.pid for c in _descendants(pid)} - set(before))
+
+
+def _kill_ids(pids) -> None:
+    for pid in pids:
+        try:
+            _psutil.Process(pid).kill()
+        except Exception:  # noqa: BLE001, S110 - it has just ended, or there is no psutil
+            pass
+
+
 def _killpg(pid: int, sig) -> bool:
     """Signal the group led by pid. False when there is no such group, or it is one never to signal: ours, or init's
     (group 1: a stand-in process object with pid 1, from a test's fake Popen, took the whole machine down)."""
@@ -109,6 +154,54 @@ def kill_tree(p, grace: float = 0.0) -> None:
         p.wait(timeout=5)
     except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
         pass
+    from meshpool_harness import leftovers     # here: it imports this module
+    leftovers.done(pid)
+
+
+def identity(pid) -> str:
+    """What names the process that runs as pid now, and no other one that had or gets the number: "" when it is gone or
+    this cannot be read. Never the time of day: that moves when the clock is set, and with it every start time read
+    from it (Linux counts from the start of the computer instead)."""
+    try:
+        pid = int(pid)
+        if pid <= 1:
+            return ""
+        if os.path.exists("/proc/self/stat"):
+            with open(f"/proc/{pid}/stat", "rb") as f:
+                ticks = f.read().rsplit(b")", 1)[1].split()[19].decode()
+            with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+                return f"{f.read().strip()}:{ticks}"
+        return repr(_psutil.Process(pid).create_time()) if _psutil is not None else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def group_members(pgid: int) -> list[int]:
+    """The processes of a group (POSIX), also when its leader has ended."""
+    out = []
+    for p in _psutil.pids() if _psutil is not None else []:
+        try:
+            if os.getpgid(p) == pgid:
+                out.append(p)
+        except OSError:
+            continue
+    return out
+
+
+def kill_group(pid: int, grace: float = 0.5) -> None:
+    """End a process group and what its leader started, by the leader's pid alone (no Popen object: another meshpool
+    process started it). POSIX only: SIGTERM, then SIGKILL after `grace` seconds."""
+    kids = _descendants(pid)
+    if _killpg(pid, signal.SIGTERM):
+        end = time.monotonic() + grace
+        while time.monotonic() < end and _group_alive(pid):
+            time.sleep(0.05)
+        _killpg(pid, signal.SIGKILL)
+    for k in kids:
+        try:
+            k.kill()
+        except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
+            pass
 
 
 def run(cmd, timeout: float | None = None, *, input=None, capture_output: bool = False, check: bool = False,

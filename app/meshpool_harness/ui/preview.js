@@ -199,7 +199,7 @@ async function openPreview(root, path, quiet, at) {
   PVX.root = root; PVX.path = path; PVX.snippet = null;
   const t = pvType(path), name = path.split("/").pop();
   const id = pvShell(name, t.label, null); PVX.quiet = false;
-  pvNote("Loading the preview...", true);
+  pvNote(T("read.wait"), true);
   let tries = 0;
   const load = async () => {
     let m;
@@ -207,11 +207,11 @@ async function openPreview(root, path, quiet, at) {
     catch (e) { if (id === PVX.id) pvNote(e.message); return; }
     if (id !== PVX.id) return;
     if (m.state === "working") {
-      if (++tries > 150) { pvNote("Preparing the preview is taking too long. Close it and try again in a moment."); return; }
-      pvNote(tries > 3 ? "Preparing the pages. The first time takes a few seconds..." : "Loading the preview...", true);
+      if (++tries > 150) { pvNote(T("read.wait_long")); return; }
+      pvNote(T(tries > 3 ? "read.wait_pages" : "read.wait"), true);
       PVX.poll = setTimeout(load, 1000); return;
     }
-    if (m.kind === "text" || m.kind === "md") return edLoad(root, path, id);      // text and code open in the editor
+    if (m.kind === "text" || (m.kind === "md" && !m.read)) return edLoad(root, path, id);      // text and code open in the editor; words read from a document are only shown
     PVX.m = m; PVX.page = 0;
     if (m.sheets && Number.isInteger(m.active)) PVX.sheet = Math.min(m.active, m.sheets.length - 1);   // the tab Excel opens on
     pvBody();
@@ -230,6 +230,11 @@ async function pvRefresh(root, paths) {
   let m; try { m = await api(`/api/preview?${pvQuery(root, PVX.path)}&fresh=${Date.now()}`); } catch (e) { return; }
   if (id !== PVX.id) return;
   if (m.state === "working") { clearTimeout(PVX.poll); PVX.poll = setTimeout(() => pvRefresh(root, paths), 1000); return; }
+  if (m.state === "error" || PVX.m.state === "error") {         // it can no longer be drawn, or it can again: the pane starts over
+    if (typeof dvFree === "function") dvFree();
+    clearTimeout(PVX.qT); PVX.q = null; $("#pvQ").hidden = true; $("#pvDl").hidden = false; $("#pvType").textContent = pvType(PVX.path).label;
+    PVX.m = m; PVX.page = 0; pvBody(); return;
+  }
   if (m.kind === "pages" && was === "pages") {
     if (typeof DV !== "undefined" && DV.on) { PVX.m = m; dvRefresh(m, id); return; }      // only the slides that changed are drawn again
     PVX.m = m; pvPages(m); pvGo(keep); return;
@@ -254,12 +259,13 @@ function pvBody() {
   const m = PVX.m, st = $("#pvStage"), id = PVX.id;
   if (!m) return;
   $("#pvTabs").hidden = true; $("#pvStrip").hidden = true; $("#pvAlts").hidden = true;
-  const textual = m.kind === "html" || m.kind === "md" || (m.kind === "image" && m.snippet);
+  const textual = m.kind === "html" || (m.kind === "md" && !m.read) || (m.kind === "image" && m.snippet);
   $("#pvSeg").hidden = !textual;
   const alt = $("#pvAlt"), editable = !m.snippet && /^(html?|svg|csv|tsv)$/.test(m.ext || "");   // these open as a preview; Edit shows their text
   alt.hidden = !editable; alt.textContent = "Edit"; alt.onclick = () => edLoad(PVX.root, PVX.path, PVX.id, "src");
   if (textual) { $$("#pvSeg button").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.v === "code") === PVX.code))); $("#pvSeg [data-v=code]").textContent = m.kind === "md" ? "Source" : "Code"; }
   st.innerHTML = "";
+  if (m.state === "error") return pvNote(m.error);         // LibreOffice could not draw it, or is not there: the server's own reason
   if (m.kind === "pages") return pvPages(m);
   if (m.kind === "sheet" || m.sheets) return pvSheets(m);
   if (m.kind === "html") {
@@ -274,7 +280,7 @@ function pvBody() {
     return;
   }
   if (m.kind === "md") {
-    if (PVX.code) return pvCode(m.text);
+    if (PVX.code && !m.read) return pvCode(m.text);
     st.innerHTML = `<div class="pv-md md"></div>`; $(".pv-md", st).innerHTML = md(m.text); return;
   }
   if (m.kind === "image") {
@@ -318,10 +324,10 @@ function pvCode(text) {
 // ---- pages (decks, documents, PDFs)
 function pvPages(m) {
   const n = m.pages || 0, st = $("#pvStage");
-  if (!n) return pvNote("This file has no pages to show.");
+  if (!n) return pvNote(T("read.no_pages"));
   const deck = /^(pptx|ppt|pptm|ppsx|pps|potx|odp|key)$/.test(m.ext);
   if (deck && typeof dvOpen === "function") { $("#pvType").textContent = `Deck, ${n} slide${n === 1 ? "" : "s"}`; return dvOpen(m); }   // the slides, one under the other (deckview.js)
-  st.innerHTML = `<div class="pv-pagewrap"><img class="pv-pg" alt=""></div>${m.total > n ? `<div class="pv-more">Showing the first ${n} of ${m.total} pages.</div>` : ""}`;
+  st.innerHTML = `<div class="pv-pagewrap"><img class="pv-pg" alt=""></div>${m.total > n ? `<div class="pv-more">${esc(T("read.first_pages", {n, total: m.total}))}</div>` : ""}`;
   const img = $(".pv-pg", st);
   img.onload = () => img.classList.remove("loading");
   img.onerror = () => { img.classList.remove("loading"); };
@@ -407,6 +413,7 @@ function pvAlts(i) {
 function pvSheets(m) {
   const sheets = m.sheets || [], st = $("#pvStage"), tabs = $("#pvTabs");
   if (!sheets.length) return pvNote("This file is empty.");
+  sheets.forEach(SAID);
   tabs.hidden = sheets.length < 2;
   if (sheets.length > 1) {
     tabs.innerHTML = "";
@@ -502,8 +509,8 @@ function pvSheets(m) {
   draw();
   t.appendChild(tb); wrap.appendChild(t); st.appendChild(bar); st.appendChild(fbar); st.appendChild(wrap);
   pvFitCols(wrap, t, s.cols, V);
-  const notes = [s.more ? `Showing the first ${s.rows.length} rows.` : "", s.wide ? "Showing the first 50 columns." : ""].filter(Boolean).join(" ");
-  if (notes) st.insertAdjacentHTML("beforeend", `<div class="pv-more">${esc(notes)} Use Open to see the rest.</div>`);
+  const notes = [s.more && SAY([["read.first_rows", {n: s.rows.length}]]), s.wide && T("read.first_columns", {n: 50})].filter(Boolean).join(" ");
+  if (notes) st.insertAdjacentHTML("beforeend", `<div class="pv-more">${esc(notes)} ${esc(T("read.see_rest"))}</div>`);
 }
 
 // Column widths: each column is as wide as its content (up to 280 px) while the sheet fits the pane; a sheet too wide for

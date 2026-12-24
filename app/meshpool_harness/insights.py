@@ -200,13 +200,14 @@ def chat_record(sid: str, meta: dict | None = None, sess: dict | None = None) ->
     if not sess:
         return None
     meta = meta if meta is not None else _jread(d / "meta.json", {})
+    from meshpool_harness.ui import message_files as MF
     texts, tools, outs, ins = [], [], [], []
     reply = ""
     for m in sess.get("messages") or []:
         if m.get("role") == "assistant" and _text_of(m.get("content")):
             reply = _text_of(m.get("content"))                 # the last thing said: what a next-step chip must relate to
         if m.get("role") == "user":
-            t = _text_of(m.get("content"))
+            t = MF.words(_text_of(m.get("content")))         # without the note naming the files that came with it
             if t and not AUTO_TEXT.match(t) and not t.startswith(("[meshpool]", "[Meshpool]")):
                 texts.append(t)
         elif m.get("role") == "assistant":
@@ -859,7 +860,7 @@ DETECTORS = {"schedule": detect_schedule, "skill": detect_skill, "project": dete
 def _log_rows() -> list[dict]:
     rows = []
     try:
-        for line in (folder() / "log.jsonl").read_text(encoding="utf-8").splitlines():
+        for line in (folder() / "log.jsonl").read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 rows.append(json.loads(line))
             except ValueError:

@@ -43,3 +43,5 @@ COMMON RULES. Code paths start at app/meshpool_harness/ (model_hints.json is at 
 8. EDGES. With an empty box about 165 of 820 px are used; the text under the box starts at 472 and the box at 456, the chip ends at 1095 and the line at 1112. Picture P/ux7/shots/90-c6.png. Result: everything under the box lines up with its edges, and there is one small line, not two: 'Answers can be wrong. Check what matters.', replaced by the keys hint while a job runs. Keep the two-row box with its buttons.
 
 9. RECOMMENDED. Contrast is 2.93 to 1 in light and 3.39 to 1 in dark. Picture P/ux6/shots/10-light-input-focus.png. Result: remove opacity:.7 in memory.css line 401; at least 4.5 to 1 in both.
+
+10. FOCUS. ui/shell.js, morphKids: when a chip such as Plan first goes away, a focused button after it loses the keyboard focus (seen in the running app by the features session). Result: the focus stays on the same button, or goes to the box when the button is gone.

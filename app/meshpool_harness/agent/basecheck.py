@@ -51,7 +51,8 @@ def timeout_s(last: dict) -> int:
 
 def _git(root, *args, timeout: int = 20) -> tuple[int, str]:
     try:
-        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return 1, ""
     return r.returncode, r.stdout
