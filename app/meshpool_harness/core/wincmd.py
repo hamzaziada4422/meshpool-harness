@@ -139,6 +139,9 @@ class _Seg:
         self.words, self.piped, self.stdin, self.infile, self.end = words, piped, stdin, infile, end
 
 
+_HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][\w.-]*)\1[^\n]*\n")
+
+
 def _close(text: str, i: int, esc: str) -> int:
     """Where the `)` of a `$(` that starts before i is, quotes and nesting counted; the end of the text when it never
     closes."""
@@ -154,6 +157,10 @@ def _close(text: str, i: int, esc: str) -> int:
             i += 1
         elif ch in "'\"":
             q = ch
+        elif esc == "\\" and ch == "<" and (m := _HEREDOC.match(text, i)):      # its text may hold any quote: "It's done"
+            e = re.compile(rf"^\t*{re.escape(m.group(2))}[ \t\r]*$", re.M).search(text, m.end())
+            i = e.end() if e else m.end()
+            continue
         elif ch == "(":
             depth += 1
         elif ch == ")":

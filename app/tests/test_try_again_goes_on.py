@@ -305,12 +305,20 @@ LOOKS = ["ls -la", "python3 build.py", "cat notes.txt > copy.txt", "zip -q a.zip
          "git fetch", "pip install pandas", "curl -s https://example.com/data.csv -o data.csv", "cargo build", "cargo test", "go build ./...",
          "go test ./...", "gradle build", "./gradlew test", "mvn package", "mvn test", "dotnet build", "dotnet test", "docker build -t x .",
          "npx tsc --noEmit", "uv sync", "gh pr view 3", "gh pr list", "aws s3 ls", "kubectl get pods", "curl -X POST http://localhost:3000/api -d '{}'",
-         "python -m pytest build.py", "npm run build", "make", "echo 'git push'"]
+         "python -m pytest build.py", "npm run build", "make", "echo 'git push'", "npm run build:release", "dotnet build -c Release",
+         "docker build -t app:release .", "aws s3 cp s3://b/f .", "aws s3 sync s3://b ./x", "kubectl port-forward pod 80", "stripe listen",
+         "kubectl -n test get pods", "source venv/bin/activate && pytest", "echo $(date)", "make release-notes", "npm install push-notifications",
+         "cat <<'E' > deploy.sh\ngit push\nE", "wget -T 5 https://x"]
 LEAVES = ["curl -X POST https://example.com -d '{}'", "git push", "sendmail ann@example.com < m.txt", "python3 send.py", "python3 gone.py",
           "scp a.txt host:", "aws s3 cp a.txt s3://b", "git -C sub push", "git -c user.name=x push", "/usr/bin/curl -X POST https://x.com",
           "twine upload dist/*", "python -m twine upload dist/*", "npm run deploy", "make deploy", "wrangler deploy", "npx wrangler deploy",
           "fly deploy", "supabase db push", "supabase functions deploy", "glab mr create", "cd sub && git push", "bash -c 'git push'",
-          "python3 - <<'X'\nimport requests\nrequests.post('https://x')\nX"]
+          "python3 - <<'X'\nimport requests\nrequests.post('https://x')\nX", "sudo -u me git push", "nice -n 5 git push",
+          "timeout -k 5 60 git push", "timeout --signal=KILL 60 git push", "source post.sh", ". ./post.sh", "`git push`", 'echo "$(git push)"',
+          "echo `git push`", "x=$(git push)", "kubectl delete pod test", "helm install test ./c", "aws dynamodb put-item --table-name test",
+          "kubectl -n test delete pod x", "aws --profile dev s3 rm s3://b/f", "kubectl exec test -- rm x", "docker buildx build --push -t x .",
+          "make build deploy", "bash <<E\ngit push\nE", "echo 'git push' | bash", 'cmd /c "git push"',
+          "git commit -m \"$(cat <<'E'\nIt's done\nE\n)\" && git push"]
 
 
 @pytest.mark.parametrize("cmd,left", [(c, False) for c in LOOKS] + [(c, True) for c in LEAVES])
@@ -318,6 +326,9 @@ def test_which_commands_may_have_left_the_computer(tmp_path, cmd, left):
     from meshpool_harness.agent import outside as OUT
     (tmp_path / "build.py").write_text("print(1)\n")
     (tmp_path / "send.py").write_text("import smtplib\nsmtplib.SMTP('x').sendmail('a', 'b', 'c')\n")
+    (tmp_path / "post.sh").write_text("curl -d @f https://x.com\n")
+    (tmp_path / "venv" / "bin").mkdir(parents=True)
+    (tmp_path / "venv" / "bin" / "activate").write_text("export A=1\n")
     assert OUT.command_leaves(cmd, tmp_path) is left
 
 

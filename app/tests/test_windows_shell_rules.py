@@ -313,3 +313,8 @@ def test_skip_permissions_follows_popd_too(folder, monkeypatch):
                 'cmd //c "pushd data & popd & rd /s /q ..\\Other"', "powershell -c 'pushd data; popd; ri ../Other -r'"):
         assert DG.command_reason(cmd, folder), cmd
     assert not DG.command_reason("pushd data; popd; rm -rf data", folder)
+
+
+def test_an_apostrophe_in_a_here_document_does_not_hide_what_follows_it():
+    lx = WC._Lexer("git commit -m \"$(cat <<'E'\nIt's (done\nE\n)\" && rm -rf data", "bash")
+    assert [s.words[0] for s in lx.segs] == ["git", "rm"] and lx.segs[1].words[1:] == ["-rf", "data"]
