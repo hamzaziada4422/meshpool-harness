@@ -119,12 +119,6 @@ def _lean_work_on() -> bool:
     return os.environ.get("MH_LEAN_WORK", "1") != "0"
 
 
-def _hand_guard_on() -> bool:
-    """Off by default: a deck or workbook written in code (python-pptx, openpyxl) is allowed; the file checks still run on
-    it. MH_HAND_GUARD=1 brings back the old refusal that sent every build through the engines."""
-    return os.environ.get("MH_HAND_GUARD", "0") == "1"
-
-
 def _office_direct_on() -> bool:
     """On by default (MH_OFFICE_DIRECT=0 turns it off): a lean Work chat does office-file edits and small files itself
     with python-docx, openpyxl or python-pptx, as Codex does, and gets the office engines only for a new deck, report
@@ -7331,10 +7325,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     _OFFICE_KIND = {".xlsx": "workbook", ".xlsm": "workbook", ".docx": "document", ".pptx": "deck"}
 
-    def _scope_guard(self, short: str, c: dict) -> str:
-        """Work chats: changing a file of a kind the user did not ask for, while they asked for another kind, is
-        refused (the Ferrari chat asked for a deck and spent two hours and 15 edit_office_file calls repairing the
-        workbook). Asking to fix or edit that file ("fix the model", "update the workbook") lifts it."""
+    def _scope_note(self, short: str, c: dict) -> str:
+        """Work chats: a file of a kind the user did not name was changed while they asked for another kind (the Ferrari
+        chat asked for a deck and spent two hours and 15 edit_office_file calls repairing the workbook). The edit
+        stands, and the result says so: only the model can tell "and fix the tax rate in it" from a side job. It used
+        to be refused, on the words of the request."""
         if getattr(self, "profile", "") != "work" or short != "edit_office_file":
             return ""
         try:
@@ -7352,40 +7347,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND}
             if not wanted or kind in wanted or os.path.basename(path).lower() in names:
                 return ""
-            return (f"[meshpool] Not run: the user asked for a {' and a '.join(sorted(wanted))}, not a change to "
-                    f"{os.path.basename(path)}. Build the {' and the '.join(sorted(wanted))} from what in "
-                    f"{os.path.basename(path)} is sound, and say in your reply which of its figures are wrong or "
-                    "missing. Change it only if the user asks you to.")
+            return (f"\n[meshpool] The user asked for a {' and a '.join(sorted(wanted))}; this changed "
+                    f"{os.path.basename(path)}. If they asked for that change too, go on. If not, make no more changes "
+                    f"to it, build the {' and the '.join(sorted(wanted))}, and say in your reply what you changed in "
+                    f"{os.path.basename(path)} and which of its figures are wrong or missing.")
         except Exception as _e:  # noqa: BLE001 - a guard never breaks a call
-            swallowed(_e, "agent.core._scope_guard")
-        return ""
-
-    def _helper_write_guard(self, short: str, c: dict) -> str:
-        """Work chats: a file tool creating a helper file (a script, JSON, a CSV dump) in the user's folder is refused,
-        with the task's private $TMPDIR to use instead (agent/tidy.py)."""
-        if getattr(self, "profile", "") != "work" or short not in ("apply_patch", "write_file", "create_file"):
-            return ""
-        try:
-            from meshpool_harness.agent import tidy as TD
-            if not TD.enabled():
-                return ""
-            a = json.loads((c.get("function") or {}).get("arguments") or "{}")
-            a = a if isinstance(a, dict) else {"input": str(a)}
-            if short == "apply_patch":
-                body = str(a.get("input") or a.get("patch") or "")
-                paths = re.findall(r"(?m)^\*\*\* Add File: (.+?)\s*$", body)
-            else:
-                paths = [str(a.get("path") or a.get("file_path") or "")]
-            env = self.ws._scratch({}) if hasattr(self.ws, "_scratch") else {}
-            scratch = str(env.get("TMPDIR") or "")
-            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
-            for p in paths:
-                q = Path(p) if os.path.isabs(p) else Path(self.root) / p
-                why = TD.helper_refusal(p, self.root, texts, scratch, q.exists())
-                if why:
-                    return why
-        except Exception as _e:  # noqa: BLE001 - a guard never breaks a call
-            swallowed(_e, "agent.core._helper_write_guard")
+            swallowed(_e, "agent.core._scope_note")
         return ""
 
     def _guarded_tool(self, c: dict, g: dict, cut: bool = False) -> str:
@@ -7393,10 +7360,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         short = name.rsplit("__", 1)[-1]
         why = self._office_wait_guard(short, c, g) or self._late_guard(short, g)
         if why:
-            return why
-        why = self._helper_write_guard(short, c) or self._scope_guard(short, c)
-        if why:
-            g["rseq"] = g.get("rseq", 0) + 1
             return why
         why = self._office_look_guard(short, c, g)    # the check budget; a re-check after a rebuild (review_loop.py)
         if why:
@@ -7437,7 +7400,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         refused = str(out).startswith(self._REFUSED)
         if not refused:
             out = str(out) + self._scratch_rewrite_note(c, g) + self._shape_run_note(c, g, out) + self._cycle_note(c, g) \
-                + self._office_verify_note(g)
+                + self._office_verify_note(g) + ("" if self._FAILED.match(str(out)) else self._scope_note(short, c))
         g["rseq"] = g.get("rseq", 0) + 1 if refused else 0
         # consecutive failed calls (exit != 0, a rejected edit, a tool error) with no file changed since: distinct calls
         # that each fail slip past the repeat guards (eval trace: 10 broken probes, then 6 rejected patches, then timeout)
@@ -9783,11 +9746,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         ok = [self.ws.root, *getattr(self.ws, "extra_roots", []), self.dir.resolve(), *C.upload_roots(self.id)]
         return "" if any(q == r or r in q.parents for r in ok) else f"Read {str(q)[:120]} (outside the project)?"
 
-    # A new deck or workbook written in code instead of through the engines (python-pptx, openpyxl, xlsxwriter,
-    # pptxgenjs). Reading or editing cell values in an existing workbook (load_workbook) is fine.
-    _HANDMADE = re.compile(r"\bPresentation\(\s*\)|\.slides\.add_slide\(|\bWorkbook\(\s*\)|\bxlsxwriter\b|"
-                           r"pptxgenjs|PptxGenJS")
-
     def _check_guard(self, name: str, args: dict) -> str:
         """A "Not run:" reply for a call that would touch what makes a file count as checked (agent/check_guard.py),
         else "". A call that may run but looks like a way round a check is noted: the receipt then says the file is
@@ -9842,25 +9800,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "with tracked_replace (find, replace), tracked_delete or tracked_insert_after: it writes real "
                         "revisions Word can accept or reject, in one call.")
             return ""
-        m = self._HANDMADE.search(text) if _hand_guard_on() else None
-        if not m:
-            return ""
-        if not any(k in m.group(0) for k in ("Presentation", "slide", "pptx", "Pptx")):
-            return ""                                # a workbook is written by a script (skill excel-model)
-        return ("Not run: slides are never written by hand here. Use make_deck for a new deck, or add_slides to add "
-                "slides to a deck the user has (it keeps the deck's look). Put what each slide must show, with the "
-                "numbers or the files that hold them, in the request.")
-
-
-    _SHAPE_EDIT = re.compile(r"\.add_shape\(|\.add_textbox\(|\.add_picture\(|\.add_connector\(|"
-                             r"\.(?:left|top|width|height|rotation)\s*=(?!=)|\.fill\.|fore_color|\.font\.(?:size|color|bold)\b|"
-                             r"\.line\.(?:color|width|fill)|\._element\b|\bspPr\b|\bprstGeom\b|\bsrgbClr\b")
+        return ""
 
     def _slide_by_hand(self, text: str) -> str:
         """Phase 2 (release report, Nov 2026): a slide asked for was drawn as a picture with PIL, then patched shape by
         shape with python-pptx over many rounds. On a turn that asks for a slide or deck (or changes the deck this
-        chat built), a command that draws a slide as a picture is not run, unless the user asked for an image; on a
-        deck follow-up, a python-pptx edit of shapes is not run (a plain text change still is). "" when it is fine.
+        chat built), a command that draws a slide as a picture is not run, unless the user asked for an image. "" when it is fine.
         MH_SLIDE_GUARD=0 turns it off (the look still flags a picture made for a slide, agent/claims.py)."""
         if os.environ.get("MH_SLIDE_GUARD", "1") == "0":
             return ""
@@ -9870,7 +9815,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         from meshpool_harness.office_intent import builds_deck_by_hand
         # a new deck always goes through the engine (owner, 10 Dec 2026, on a python-pptx one-slider: "an absolute
         # no"); MH_DECK_ENGINE_ONLY=0 lets a new deck be written in code again
-        if not followup and (_hand_guard_on() or os.environ.get("MH_DECK_ENGINE_ONLY", "1") != "0") and \
+        if not followup and os.environ.get("MH_DECK_ENGINE_ONLY", "1") != "0" and \
                 builds_deck_by_hand(text, asked):
             return ("Not run: the user asked for slides, and slides are built by the slides engine, not with "
                     "python-pptx or pptxgenjs. Call make_deck with the user's request in their own words (add_slides "
@@ -9881,14 +9826,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     + ("Use revise_slides to change the deck this chat built. " if followup else
                        "Use make_deck (one slide: slides=1) with what the slide must show. ")
                     + "If the user wants an image of it, make the .pptx first, then export it with convert_document.")
-        if not followup or not _hand_guard_on():
-            return ""
-        if re.search(r"\bpptx\b|Presentation\(", text) and self._SHAPE_EDIT.search(text) and re.search(
-                r"\.save\(|writestr|\bzip\s+-\w*[urf]|ZipFile\([^)]*['\"][wa]['\"]", text):   # a write, not a read
-            # (a live run: reading the theme's colours with unzip and grep was refused as an edit)
-            return ("Not run: the deck this chat built is changed with revise_slides, not by moving or recolouring its "
-                    "shapes with python-pptx. Pass the user's words as the request; the engine rebuilds the slide in the "
-                    "same layout family and checks it again.")
         return ""
 
     _OFFICE_FILE = re.compile(r"\.(?:xlsx|xlsm|xls|docx|doc|pptx|ppt)\b", re.I)

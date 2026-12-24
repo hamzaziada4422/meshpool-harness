@@ -359,9 +359,8 @@ def test_an_image_asked_for_may_be_drawn(chat, monkeypatch):
 
 
 def test_two_turn_chat_revises_through_the_engine(chat, monkeypatch):
-    monkeypatch.setenv("MH_HAND_GUARD", "1")      # the old refusal, switched on
     """Turn 1 builds the slide; turn 2, the user's follow-up: the note names revise_slides, a python-pptx edit of the
-    shapes is refused, revise_slides rebuilds the slide with the engine and saves the deck in place."""
+    shapes is not refused, revise_slides rebuilds the slide with the engine and saves the deck in place."""
     from meshpool_harness import chat_rules as CR
     from engines.forge import requested as RQ
     from tests.test_look_review import agent
@@ -390,7 +389,7 @@ def test_two_turn_chat_revises_through_the_engine(chat, monkeypatch):
     names = {t["function"]["name"] for t in m.bodies[2].get("tools") or []}
     assert "mcp__meshpool_office__revise_slides" in names, sorted(names)
     outs = _texts(a, "tool")
-    assert any(o.startswith("Not run: the deck this chat built is changed with revise_slides") for o in outs), outs
+    assert not any("Not run" in o for o in outs), outs
     assert [c[0] for c in a.mcp.calls] == ["make_deck", "revise_slides"]
     assert chat["writer"].revisions and "gray" in chat["writer"].revisions[0]["ask"]
     assert deck.read_bytes() != before and sorted(p.name for p in proj.iterdir()) == [deck.name]
@@ -536,9 +535,8 @@ def test_the_office_job_gives_the_engine_the_users_own_deck(monkeypatch, tmp_pat
 
 
 def test_reading_a_built_deck_is_not_refused(tmp_path, monkeypatch):
-    monkeypatch.setenv("MH_HAND_GUARD", "1")      # the old refusal, switched on
     """Live run, turn 2: two read-only looks at the deck (its theme colours with unzip and grep, its XML with
-    ElementTree) were refused as shape edits. Only a command that saves the deck is."""
+    ElementTree) were refused as shape edits. Nor is a small edit in code refused: the model chooses the tool."""
     monkeypatch.setenv("MESHPOOL_API_KEY", "k")
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
     a = core.Agent(str(tmp_path), mode="auto", profile="work", emit=lambda e: None)
@@ -547,4 +545,4 @@ def test_reading_a_built_deck_is_not_refused(tmp_path, monkeypatch):
     parse = ("python3 - <<'PY'\nfrom xml.etree import ElementTree as ET\nimport zipfile\nz = zipfile.ZipFile('deck.pptx')\n"
              "x = ET.fromstring(z.read('ppt/slides/slide1.xml'))\nprint(len(x.findall('.//{*}srgbClr')))\nPY")
     assert a._slide_by_hand(read) == "" and a._slide_by_hand(parse) == ""
-    assert a._slide_by_hand(SHAPES).startswith("Not run: the deck this chat built")
+    assert a._slide_by_hand(SHAPES) == ""

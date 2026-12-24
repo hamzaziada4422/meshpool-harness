@@ -5,8 +5,6 @@ diagnosis scripts, JSON batches, a CSV per sheet, three working copies of the wo
 prompt already said "scratch files go in $TMPDIR"; a model under pressure ignores a sentence. This makes it hold
 whatever the model does:
 
-- a helper file (script, JSON, CSV, text, log) written by a file tool into the user's folder is refused up front,
-  with the private $TMPDIR path to use instead (helper_refusal);
 - at the end of every turn, the files the turn created in the user's folder whose kind the user did not ask for are
   moved to <folder>/.meshpool/work/<stamp>/ (strays, put_away): nothing is deleted, the user's own files and the
   files that were there before the turn are never touched, and the chat says what was moved and where.
@@ -309,33 +307,3 @@ def note(root, folder: Path | None, moved) -> str:
     where = os.path.relpath(folder, root) if folder else ".meshpool/work"
     return (f"Kept only the files you asked for: {len(moved)} working file{'s' if len(moved) != 1 else ''} this turn "
             f"made ({shown}) moved to {where} in this folder.")
-
-
-def helper_refusal(path: str, root, texts, scratch: str, existed: bool) -> str:
-    """A file tool about to create a helper file (a script, JSON, a CSV dump) in the user's folder: refused, with the
-    private folder to use. "" to let the write go ahead (an existing file, a kind the user asked for, a scratch path)."""
-    # 1 refuses a helper script/JSON/CSV written into the user's folder mid-turn. Off by default: the model then runs
-    # the script from the folder anyway and the turn fails (golden replays, Dec 2026); the turn-end tidy moves such
-    # files out of the folder all the same
-    if existed or not path or os.environ.get("MH_HELPER_WRITE_GUARD", "0") != "1":
-        return ""
-    p = Path(path)
-    ext = p.suffix.lower()
-    if ext not in HELPER + (".csv", ".tsv", ".txt"):
-        return ""
-    try:
-        q = (Path(root) / p).resolve() if not p.is_absolute() else p.resolve()
-        if scratch and Path(scratch).resolve() in q.parents:
-            return ""
-        if Path(root).resolve() not in q.parents:
-            return ""
-        if any(x.startswith(".") for x in q.relative_to(Path(root).resolve()).parts[:-1]):
-            return ""
-    except (OSError, ValueError):
-        return ""
-    exts, names = asked(texts)
-    if ext in exts or p.name.lower() in names:
-        return ""
-    where = (str(Path(scratch) / p.name) if scratch else "$TMPDIR/" + p.name)
-    return (f"[meshpool] Not run: {p.name} is a working file, and only the files the user asked for go in their "
-            f"folder. Write it to {where} instead ($TMPDIR is private to this task), and run it from there.")
