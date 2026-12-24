@@ -9323,7 +9323,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         from engines.forge.units import latest_first
         from meshpool_harness.agent import mine as MINE
         full = os.path.join(str(self.root), os.path.expanduser(str(args["path"])))
-        if self._outside_path(full) or not MINE.goes_in_place(
+        if self._outside_path(full) or not MINE.may_replace(
                 full, args.get("output"), latest_first(self._user_texts()[-3:]), str(getattr(getattr(self, "mcp", None), "chat", "") or "")):
             return args
         return {**{k: v for k, v in args.items() if k != "output"}, "in_place": True}

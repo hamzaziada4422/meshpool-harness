@@ -976,25 +976,18 @@ def _mine_this_ask(p) -> bool:
 
 def _dest(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
           hint: str = "") -> Path:
-    """_dest_new, except that a second save under the same name for the same ask replaces the file this server wrote a
-    moment ago: the memo the MD sent back to be fixed was saved as "Memo (2).docx" beside the first one (stress run
-    "memo"), and the user got two memos for one ask. A file of the user's, or one from an earlier message, is never
-    replaced."""
+    """_dest_new, except for a text this chat has made before: _own_earlier_file. A workbook or deck saved again under
+    the same name for the same ask replaces the one this server wrote a moment ago (stress run "memo": "Memo (2).docx"
+    beside the first, two memos for one ask). A file of the user's is never replaced."""
     key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip())
     mine = _WROTE.setdefault(key, set()) if key[1] else set()
-    try:
-        given = str(filename or "").strip()
-        if mine and given:
-            name = _safe_name(given, default, ext)
-            proj = _project().resolve()
-            rel = Path(given).expanduser()
-            d = (rel.parent if rel.is_absolute() else proj / rel.parent).resolve()
-            p = (d / name).resolve()
-            if (d == proj or proj in d.parents) and str(p) in mine and p.is_file():
-                return p
-    except (OSError, ValueError):
-        pass
-    path = _own_earlier_file(filename, default, ext, subject) or _dest_new(filename, default, ext, named, subject, hint)
+    given = str(filename or "").strip()
+    if ext in (".docx", ".pdf"):
+        path = _own_earlier_file(given, default, ext) if key[1] else None
+        apart = getattr(_CALL, "apart", "") if key[1] else ""
+        path = path or (_free(Path(apart)) if apart else _dest_new(filename, default, ext, named, subject, hint))
+    else:
+        path = _made_this_ask(given, default, ext, mine) or _dest_new(filename, default, ext, named, subject, hint)
     if key[1]:
         try:
             mine.add(str(Path(path).resolve()))
@@ -1003,6 +996,21 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
         while len(_WROTE) > 200:
             _WROTE.pop(next(iter(_WROTE)))
     return path
+
+
+def _in_folder(given: str, default: str, ext: str) -> Path | None:
+    """The path a plain name, or one inside the project folder, stands for; None for one outside it."""
+    try:
+        proj, rel = _project().resolve(), Path(given).expanduser()
+        d = (rel.parent if rel.is_absolute() else proj / rel.parent).resolve()
+        return d / _safe_name(given, default, ext) if d == proj or proj in d.parents else None
+    except (OSError, ValueError):
+        return None
+
+
+def _made_this_ask(given: str, default: str, ext: str, mine: set) -> Path | None:
+    p = _in_folder(given, default, ext) if mine and given else None
+    return p if p is not None and str(p.resolve()) in mine and p.is_file() else None
 
 
 def _gaps(markdown) -> str:
@@ -1017,37 +1025,49 @@ def _heading(title, markdown) -> str:
     return " ".join(str(title or (m.group(1) if m else "")).split())
 
 
-def _own_earlier_file(filename, default: str, ext: str, subject: str) -> Path | None:
-    """The memo this chat wrote, when a later message asks for it shorter and the model writes it again as "Memo v2.docx":
-    one memo, under its name (agent/mine.py). None for a new file; _CALL.dest_note then says why, if there is a why."""
+def _own_earlier_file(given: str, default: str, ext: str) -> Path | None:
+    """The memo this chat wrote, when it is made again, shorter: one memo, under its name (agent/mine.py). None for a new
+    file; _CALL.apart is then the name that tells a second one from the first, _CALL.dest_note what the reply has to say."""
     from meshpool_harness.agent import mine as MINE
-    _CALL.dest_note = ""
-    if ext not in (".docx", ".pdf") or not str(filename or "").strip() or not getattr(_CALL, "asked", None):
+    _CALL.dest_note, _CALL.apart, _CALL.was, _CALL.beside = "", "", "", ""
+    want = _in_folder(given or default, default, ext)
+    if want is None:
         return None
+    given = given if given.casefold() != default else ""      # the tool's own name says nothing: then the title does
+    title, gaps = getattr(_CALL, "title", ""), getattr(_CALL, "gaps", "")
     try:
-        name, proj = _safe_name(str(filename), default, ext), _project().resolve()
-        rel = Path(str(filename)).expanduser()
-        d = (rel.parent if rel.is_absolute() else proj / rel.parent).resolve()
-        if not (d == proj or proj in d.parents):
-            return None
-        if Path(str(filename)).name.casefold() in _CALL.asked.casefold() and not (d / name).is_file():
-            return None                              # a name the user typed for it
-        path, _CALL.dest_note = MINE.earlier(d, name, _scope(), _CALL.asked, getattr(_CALL, "text", "") or subject,
-                                              getattr(_CALL, "title", "") or "")
-        if path is not None and getattr(_CALL, "gaps", ""):
-            _CALL.dest_note = (f" The text had a line in place of a part left out ({_CALL.gaps!r}), so {path.name} was kept "
-                               f"as it was and this is a second file. Make the change in {path.name} with "
-                               "edit_office_file, or write the whole text again.")
-            return None
-        return path
+        path, other, tag = MINE.earlier(want.parent, want.name if given else "", ext, _scope(), _CALL.asked, getattr(_CALL, "text", ""), title)
     except (OSError, ValueError):
         return None
+    if path is not None and not gaps:
+        _CALL.was = MINE.sha1(path)
+        _CALL.dest_note = (f" It is the same file as before with the new text in it: the earlier text of {path.name} is replaced. "
+                           "Say so in one line (the file's card has a button that keeps both).")
+        return path
+    if path is None and other is None:
+        return None
+    first = path or Path(other["path"])
+    if given:                                        # "Offer letter (Omar).docx"
+        tag = re.sub(r'[\\/:*?"<>|]+', " ", tag).strip()[:40]
+        _CALL.apart = str(want.with_name(f"{want.stem} ({tag}){ext}")) if tag else ""
+    if not (other and other["same"]) or gaps:
+        _CALL.beside = str(first)
+    _CALL.dest_note = (
+        f" The text had a line in place of a part left out ({gaps!r}), so {first.name} was kept as it was and this is a second "
+        f"file. Make the change in {first.name} with edit_office_file, or write the whole text again." if gaps else
+        f" {first.name} was changed by hand since you made it, so it was left as it is and this one was saved beside it. If the "
+        f"change was meant for {first.name}, make it there with edit_office_file; either way say which file is which."
+        if other["same"] else
+        f" This is a second file: {first.name}, which you made before, reads differently at the top, so it was kept as it was. "
+        "Tell the user that there are two files and what each is.")
+    return None
 
 
-def _wrote(path, subject: str) -> str:
+def _wrote(path) -> str:
     """Remember that this chat wrote `path`, and what the reply has to say about its name."""
     from meshpool_harness.agent import mine as MINE
-    MINE.note(path, _scope(), subject, str(getattr(_CALL, "asked", "") or ""), getattr(_CALL, "title", "") or "")
+    MINE.note(path, _scope(), getattr(_CALL, "text", ""), str(getattr(_CALL, "asked", "") or ""), getattr(_CALL, "title", "") or "",
+              was=getattr(_CALL, "was", ""), of=getattr(_CALL, "beside", ""))
     return getattr(_CALL, "dest_note", "") or ""
 
 
@@ -1431,7 +1451,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     Georgia headings, footer 'Ridgeway Advisory | Confidential'"); without it, this chat's deck request is read."""
     from docx import Document
     from docx.shared import Mm, Pt
-    _CALL.gaps, _CALL.title, _CALL.text = _gaps(markdown), _heading(title, markdown), f"{title or ''} {str(markdown or '')[:600]}"
+    _CALL.gaps, _CALL.title, _CALL.text = _gaps(markdown), _heading(title, markdown), str(markdown or "")
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():                               # golden flows: an empty call wrote a blank .docx and the chat called it done
         return ("Not made: the call had no text, so no document was written. Call make_document again with the whole "
@@ -1556,9 +1576,11 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     path = _FS.save_office(doc, path, beside_if_locked=True)   # never a half-written file under the user's name
     moved = (f" {Path(wanted).name} is open in another program, so this version was saved beside it as {path.name}: "
              "tell the user to close the old one.") if Path(path) != Path(wanted) else ""
+    if moved:
+        _CALL.dest_note = _CALL.was = ""             # nothing was replaced
     pics = (f" Pictures left out: {'; '.join(left_out)}. Tell the user which, and why, in one sentence."
             if left_out else "")
-    moved += _wrote(path, f"{title or ''} {markdown[:600]}")
+    moved += _wrote(path)
     return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}", False
 
 
@@ -2991,13 +3013,6 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         in_place = not output and _in_project(p)
     from meshpool_harness.agent import mine as MINE
     asked = str(getattr(_CALL, "asked", "") or "")
-    if not in_place and _in_project(p) and MINE.goes_in_place(p, output, asked, _scope()):
-        in_place = True                              # "Make it shorter" gave "Memo final v3.docx" beside the memo of this chat
-    if not in_place and _mine_this_ask(p) and not MINE.COPY.search(MINE.latest(asked)) and (
-            not output or MINE.same_document(p, output) and not MINE.asked_by_name(p, output, asked)):
-        # a fix to the file this server wrote for this same ask goes into it: "Tesla_Credit_Memo_fixed.docx" beside
-        # "Tesla_Credit_Memo.docx" gave the user two memos for one ask (stress run "credit-memo", Dec 2026)
-        in_place = True
     if not p.exists():
         return f"File not found: {p}", True
     ext = p.suffix.lower()
@@ -3016,8 +3031,13 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
-    if output and out.exists() and out.resolve() != p.resolve() and MINE.keeps(out, asked, _scope()):
-        out = _free(out)                             # the copy's name is taken by a file of the person, or by another copy
+    # "Memo final v3.docx" for a small change to the memo of this chat: decided once the new text is there (_takes_place)
+    over = p if not in_place and MINE.may_replace(p, output, asked, _scope()) else None
+    if out.exists() and out.resolve() != p.resolve():
+        if over is None and MINE.untouched(out, _scope()) and (_mine_this_ask(out) or MINE.named(out.name, asked)):
+            over = out                               # the name the person gave, or a second try within one message
+        out = _free(out)                             # else it is a file of the person, or another copy
+    was = MINE.sha1(p) if out == p and ext in (".docx", ".pdf") and MINE.untouched(p, _scope()) else ""
     lost, kept_original = [], False
     busy, lock = _open_in(out) if out.exists() else ("", "")
     if busy:                                           # the app holding it open would overwrite (or lose) this edit
@@ -3308,11 +3328,22 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         if errors and not done:                              # nothing was done: no file is written, none is claimed
             part.unlink(missing_ok=True)
             return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(errors), True
-        if out == p:
-            shutil.copymode(p, part)                         # in place: the file keeps its permissions
+        beside, old = "", over or (p if was else None)
+        if old is not None and not lost and not busy and not _open_in(old)[0]:
+            same = MINE.compare(MINE.text_of(old), MINE.text_of(part), asked=asked, at_once=_mine_this_ask(old))[0]
+            if over is None:                                 # the file itself was named; as another letter now, both can be kept
+                was = "" if same else was
+            elif same:
+                out, was = over, MINE.sha1(over)
+            else:
+                beside = str(over)
+        else:
+            was = ""
+        if out.exists():
+            shutil.copymode(out, part)                       # in place: the file keeps its permissions
         os.replace(part, out)
-        if ours or out != p and _in_project(out):            # a copy is a file of this chat: the next change goes into it
-            MINE.note(out, _scope())
+        if ours or out != p and _in_project(out) or was:     # a copy is a file of this chat: the next change goes into it
+            MINE.note(out, _scope(), asked=asked, was=was, of=beside)
         if changes_ and out == p:
             from engines.sheets import assumption_log as _AL2
             for ref_, old_, new_, basis_ in changes_:
@@ -3348,6 +3379,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
             msg += "Undo in meshpool takes this change back; no backup copy is needed. "
         elif out.resolve() != p.resolve():
             msg += f"{p.name} itself was not changed: say which file has the change. "
+        if was:
+            msg += f"The earlier text of {out.name} is replaced, no second file was made (its card has a button that keeps both). "
     msg += "; ".join(done)
     if told:
         msg += f"\n{SAID} {'; '.join(told)}."
@@ -3999,7 +4032,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
     from xml.sax.saxutils import escape
     from meshpool_harness import rtl as RTL
     name = _safe_name(filename, "document.pdf", ".pdf")
-    _CALL.gaps, _CALL.title, _CALL.text = _gaps(markdown), _heading(title, markdown), f"{title or ''} {str(markdown or '')[:600]}"
+    _CALL.gaps, _CALL.title, _CALL.text = _gaps(markdown), _heading(title, markdown), str(markdown or "")
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():
         return ("Not made: the call had no text, so no PDF was written. Call make_pdf again with the whole text as "
@@ -4145,7 +4178,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
         k = lost["markup"]
         note += (f" {k} paragraph{'s' if k != 1 else ''} had formatting the PDF maker could not read (unbalanced ** or "
                  f"*, or a link with a quote mark in it), so {'they show' if k != 1 else 'it shows'} as plain text.")
-    note += _wrote(path, f"{title or ''} {markdown[:600]}")
+    note += _wrote(path)
     return f"Saved the PDF: {path}{note}", False
 
 

@@ -85,9 +85,9 @@ def test_a_second_version_that_was_asked_for_is_made(proj):
     assert texts(proj / "Proposal.docx")[-1] == "Regards, Sara"
     ask("Write a memo about tea")
     O.make_document(LONG, "Tea memo.docx")
-    ask("Now write a second version for children, keep the original")
-    O.make_document(SHORT, "Tea memo.docx")
-    assert "many countries" in read(proj / "Tea memo.docx") and len(visible(proj)) == 4
+    ask("Save the short one as Tea memo v2.docx")
+    O.make_document(SHORT, "Tea memo v2.docx")
+    assert "many countries" in read(proj / "Tea memo.docx") and "everywhere" in read(proj / "Tea memo v2.docx")
 
 
 def test_a_memo_the_person_changed_in_word_is_never_rebuilt_over(proj):

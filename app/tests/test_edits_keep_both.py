@@ -132,10 +132,10 @@ def test_a_change_said_before_is_not_read_into_the_next_message(proj):  # noqa: 
     ask(latest_first([*said, "yes please"]))
     msg, _ = O.make_document(SARA.replace("analyst", "analyst from May"), "Offer letter.docx")
     assert len(visible(proj)) == 2 and "from May" in read(proj / "Offer letter.docx"), msg
-    assert "Omar" in read(proj / "Offer letter v2.docx")
+    assert "Omar" in read(proj / "Offer letter (Omar).docx")
     ask("Make it shorter")                                                     # Omar's, under the name of Sara's
     O.make_document(OMAR.replace("we are glad to", "we"), "Offer letter.docx")
-    assert len(visible(proj)) == 2 and "Sara" in read(proj / "Offer letter.docx") and "we offer" in read(proj / "Offer letter v2.docx")
+    assert len(visible(proj)) == 2 and "Sara" in read(proj / "Offer letter.docx") and "we offer" in read(proj / "Offer letter (Omar).docx")
 
 
 @pytest.mark.parametrize("asked", [
@@ -153,22 +153,28 @@ def test_a_plain_change_is_still_one_file(proj, asked):  # noqa: F811
     assert visible(proj) == ["Memo.docx"] and "lot closed" in read(proj / "Memo.docx") and "earlier text of Memo.docx is replaced" in msg
 
 
-@pytest.mark.parametrize("asked", KEEP[:10] + ["Make it for Omar", "Change the name to Omar, one letter each",
-                                               "اعمل نسخه تانية وغير السعر"])
-def test_a_file_of_the_chat_stays_too_when_the_message_may_ask_for_it(proj, asked):  # noqa: F811
-    d = Document()
-    d.add_paragraph("Regards, Sara")
-    d.save(proj / "Memo.docx")
-    mine.note(proj / "Memo.docx", "chat1")
-    assert mine.goes_in_place(proj / "Memo.docx", None, "Change the sign-off to Omar", "chat1")
-    assert not mine.goes_in_place(proj / "Memo.docx", None, asked, "chat1")
+def test_a_copy_the_model_wants_of_a_file_of_the_chat_is_judged_by_its_text(proj):  # noqa: F811
+    """The message is not read for it ("make it for Omar", "on the side please"): a text that is for somebody else is a
+    second file, a small change is not."""
+    for asked in ("Make it for Omar", "Change the name to Omar, one letter each", "\u062e\u0644\u064a\u0647\u0627 \u0644\u0639\u0645\u0631"):
+        for f in proj.glob("*.docx"):
+            f.unlink()
+        ask("Write a job offer letter for Sara")
+        O.make_document(SARA, "Offer letter.docx")
+        was = (proj / "Offer letter.docx").read_bytes()
+        ask(asked)
+        msg, _ = O.edit_office_file("Offer letter.docx", [{"op": "replace_text", "find": "Dear Sara", "replace": "Dear Omar"}], in_place=False)
+        assert len(visible(proj)) == 2 and (proj / "Offer letter.docx").read_bytes() == was, (asked, msg)
+    ask("The role is manager")
+    msg, _ = O.edit_office_file("Offer letter.docx", [{"op": "replace_text", "find": "analyst", "replace": "manager"}], in_place=False)
+    assert len(visible(proj)) == 2 and "manager" in read(proj / "Offer letter.docx") and "is replaced" in msg
 
 
-def test_an_item_added_by_writing_the_page_again_leaves_the_others(proj, chat):  # noqa: F811
+def test_a_page_written_with_its_items_left_out_keeps_them(proj, chat):  # noqa: F811
     """A Work chat writes a text file with apply_patch: "existing items" in it was written as it stood, the items were gone."""
     page = "<ul>\n  <li>Tea 20</li>\n  <li>Coffee 30</li>\n  <li>Water 10</li>\n</ul>\n"
     (proj / "menu.html").write_text(page)
     _said, tools = chat.turn("Add milk for 10 to the menu page", [("apply_patch", {"input": (
         "*** Begin Patch\n*** Add File: menu.html\n+<ul>\n+  <!-- ... existing items ... -->\n+  <li>Milk 10</li>\n+</ul>\n*** End Patch")})],
-        "I added milk to the menu.")
-    assert (proj / "menu.html").read_text() == page.replace("</ul>", "  <li>Milk 10</li>\n</ul>"), tools
+        "I could not add it.")
+    assert (proj / "menu.html").read_text() == page and "existing items" in str(tools), tools

@@ -56,16 +56,16 @@ def letter(proj, *lines, name="Letter.docx"):
     (("Write the 2024 annual report", "Annual report 2024", "Annual report 2024"), ("And the 2025 one", "Annual report 2025", "Annual report 2025")),
     (("Write the 2024 annual report", "Annual report", "Annual report 2024"), ("And the 2025 one", "Annual report v2", "Annual report 2025")),
     (("Write the January report", "Monthly report", "January report"), ("February too", "Monthly report", "February report")),
-    (("Write an offer letter for Sara", "Offer letter", "Offer letter"), ("And for Omar", "Offer letter", "Offer letter")),
+    (("Write an offer letter for Sara", "Offer letter", "Offer letter", "For Sara, analyst."), ("And for Omar", "Offer letter", "Offer letter", "For Omar, analyst.")),
     (("Write a short and a long bio", "Bio short", "Bio"), ("Write a short and a long bio", "Bio long", "Bio")),
     (("Write the bio in two versions", "Bio shorter", "Bio"), ("Write the bio in two versions", "Bio longer", "Bio")),
     (("اكتب تقرير يناير", "تقرير 1", "تقرير"), ("والآن تقرير فبراير", "تقرير 2", "تقرير")),
 ], ids=["chapters", "quarters", "years", "year-in-title", "months", "person", "short-long", "same-ask", "arabic"])
 def test_the_next_one_of_a_series_is_its_own_file(proj, make, ext, first, then):
     """The name without its number was the same, so the second text went over the first."""
-    write(first[0], first[1] + ext, first[2], "one", make)
+    write(first[0], first[1] + ext, first[2], (*first, "one")[3], make)
     was = {f: (proj / f).read_bytes() for f in visible(proj)}
-    write(then[0], then[1] + ext, then[2], "two", make)
+    write(then[0], then[1] + ext, then[2], (*then, "two")[3], make)
     assert len(visible(proj)) == 2 and all((proj / f).read_bytes() == b for f, b in was.items()), visible(proj)
 
 
@@ -105,17 +105,16 @@ def test_the_file_stays_when_the_edit_goes_into_another(proj, asked, src, out):
     assert len(other) == 1 and texts(proj / other[0]) == ["Z"] and out in (None, other[0]), visible(proj)
 
 
-@pytest.mark.parametrize("asked", [
-    "Change the sign-off to Omar", "please make it shorter", "The total is wrong", "Use our logo", "Make the second paragraph shorter",
-    "Can you put back the old intro", "Now fix the typo in the title", "غير التوقيع إلى عمر", "من فضلك اختصر المقدمة"])
-def test_a_plain_change_goes_into_the_file(proj, asked):
-    """Into one that this chat made: one the person brought is not changed when the model asks for a copy."""
+def test_a_copy_of_the_chats_own_file_may_be_that_file(proj):
+    """One the person brought is not changed when the model asks for a copy; neither is a copy the person named."""
     letter(proj, "Alpha", name="Report.docx")
     p = proj / "Report.docx"
-    assert not mine.goes_in_place(p, None, asked, "chat1")
+    assert not mine.may_replace(p, None, "make it shorter", "chat1")
     mine.note(p, "chat1")
-    assert mine.goes_in_place(p, None, asked, "chat1") and mine.goes_in_place(p, "Report v2.docx", asked, "chat1")
-    assert not mine.goes_in_place(p, None, asked, "chat2")
+    assert mine.may_replace(p, None, "make it shorter", "chat1") and mine.may_replace(p, "Report v2.docx", "make it shorter", "chat1")
+    assert not mine.may_replace(p, None, "make it shorter", "chat2")
+    assert not mine.may_replace(p, "Report v2.docx", "make it shorter and call it v2", "chat1")
+    assert not mine.may_replace(p, "Report 2026.docx", "make it shorter", "chat1")
 
 
 def test_a_letter_made_from_the_one_just_written_does_not_replace_it(proj):
@@ -209,7 +208,8 @@ def test_the_question_names_the_file_that_is_changed(proj, tmp_path, monkeypatch
     assert a._as_it_runs("edit_office_file", args) == args            # the person's own file: a copy is a copy
     mine.note(proj / "Letter.docx", "chat1")
     assert core.office_in_place(a._as_it_runs("edit_office_file", args), proj)
-    a._user_said = ["Show me how it reads with Omar, leave mine alone"]
+    a._user_said = ["Save it as Letter v2.docx, with Omar"]
+    args = {**args, "output": "Letter v2.docx"}
     assert a._as_it_runs("edit_office_file", args) == args
 
 
