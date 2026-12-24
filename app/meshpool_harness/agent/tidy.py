@@ -202,6 +202,9 @@ _PICTURE = r"\b(?:images?|pictures?|png|jpe?g|svg|photos?|logos?|icons?|illustra
 _WORKING_COPY = re.compile(r"(?:^|[\W_])(?:backups?|bak|copy|orig(?:inal)?|old|tmp|temp|before|scratch|working|preview|render|snapshot)(?:$|[\W_\d])",
                            re.I)
 
+# A document or a deck drawn only to be looked at: "check.pdf", "check v2.pdf" and "pages.pdf" were handed over beside the memo
+_LOOK_COPY = re.compile(r"(?:check(?:ed|ing)?|pages?|look|view|test|out(?:put)?|verify|proof)(?:[\W_]*v?\d*)*$", re.I)
+
 
 def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Path]:
     """The files this turn created under root that the user did not ask for (see the module note)."""
@@ -214,6 +217,7 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Pat
     # kind asked for, it is the only thing the user got (a slide drawn as a PNG): it stays, and the review says why
     # it is the wrong kind
     made_asked = any(Path(rel).suffix.lower() in exts for rel in now - before)
+    made_office = any(Path(rel).suffix.lower() in (".pptx", ".docx", ".xlsx", ".xlsm") for rel in now)
     movable = HELPER + (MAYBE if exts and made_asked else ())
     out = []
     for rel in sorted(now - before):
@@ -221,7 +225,8 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Pat
         ext = p.suffix.lower()
         if p.name.lower() in names:
             continue
-        copy_ = ext in MAYBE and bool(_WORKING_COPY.search(p.stem))     # "scores_backup.xlsx", "deck copy.pptx"
+        look = ext in (".pdf", ".png", ".jpg") and made_office and bool(_LOOK_COPY.match(p.stem))
+        copy_ = look or ext in MAYBE and bool(_WORKING_COPY.search(p.stem))     # "scores_backup.xlsx", "deck copy.pptx"
         if not copy_ and (ext not in movable or ext in exts):
             continue
         if p.name.startswith(("~$", ".~lock")):

@@ -2952,6 +2952,7 @@ function applyEvRaw(ev) {
         else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? DOWN_ACTS : ""}`, ev.down ? "note retry" : "note"); if (ev.down) cur.retried = true; bindDownActs(cur, cur.downEl); }
         cur.down = !!ev.down; if (!ev.down) cur.downEl = null;
         break; }
+      if (/^Kept only the files you asked for/.test(ev.text || "")) break;      // its own scratch files put away: housekeeping, not news (it stays in the record)
       if (ev.look) cur.activity = String(ev.text || "").replace(/\.+$/, "");   // the footer names the wait (agent/look.py)
       if (ev.look && ev.persona && cur.lookEl && inCol(cur.lookEl)) { cur.lookEl.textContent = ev.text; break; }   // the same note says who is checking it
       // A model call that is being tried again is one line, updated in place at each attempt (it stacked a new line per

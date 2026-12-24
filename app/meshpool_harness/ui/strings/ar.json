@@ -1851,5 +1851,16 @@
  "quick.not_linux": "في Linux لا يمكن لتطبيق أن يملك اختصارًا يعمل في كل التطبيقات الأخرى، لذلك لا توجد نافذة سريعة هنا.",
  "quick.not_browser": "النافذة السريعة جزء من تطبيق سطح المكتب، ولا تتوفر عندما يعمل meshpool في المتصفح.",
  "quick.tip": "اسأل من أي تطبيق",
- "quick.tip_text": "اضغط {keys} لتفتح نافذة صغيرة فوق ما تعمل عليه، ما دام meshpool مفتوحًا."
+ "quick.tip_text": "اضغط {keys} لتفتح نافذة صغيرة فوق ما تعمل عليه، ما دام meshpool مفتوحًا.",
+ "file.open": "افتح",
+ "file.open_in_powerpoint": "افتح في PowerPoint",
+ "file.one_slide": "شريحة واحدة",
+ "file.n_slides": "الشرائح: {n}",
+ "file.a_deck": "عرض تقديمي",
+ "file.all_slides_checked": "فُحصت الشرائح كلها ({n}).",
+ "file.slide_has_a_figure": "في الشريحة {n} رقم لم يُعثر عليه في ملفاتك.",
+ "file.slides_have_figures": "في الشرائح {list} أرقام لم يُعثر عليها في ملفاتك.",
+ "file.no_checks_ran": "لم يُفحص هذا العرض.",
+ "file.open_slide_n": "افتح الشريحة {n}",
+ "file.n_more": "+{n} أخرى"
 }

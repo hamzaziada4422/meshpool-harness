@@ -184,3 +184,13 @@ def test_the_note_under_an_answer_does_not_speak_of_checks():
                       "unchecked": [], "error": ""}]}
     note = OF.answer_note(rep)
     assert "to look at in Memo.docx" in note and "check" not in note.lower()
+
+
+def test_a_copy_drawn_to_be_looked_at_is_put_away(tmp_path):
+    from meshpool_harness.agent import tidy as TD
+    before = TD.snapshot(tmp_path)
+    for n in ("Memo.docx", "check.pdf", "check v2.pdf", "pages.pdf", "Memo.pdf", "Checklist.pdf"):
+        (tmp_path / n).write_bytes(b"x")
+    got = {p.name for p in TD.strays(tmp_path, before, ["write a one page memo about the office move"])}
+    assert got == {"check.pdf", "check v2.pdf", "pages.pdf"}
+    assert "check.pdf" not in {p.name for p in TD.strays(tmp_path, before, ["write the memo and save it as check.pdf too"])}

@@ -739,14 +739,14 @@ document.addEventListener("click", e => {
 function deckChecks010(ev) {
   const n = Number(ev.slides) || (ev.images || []).length, nc = ev.not_checked || [];
   const bad = [...new Set((ev.details || []).filter(d => /\b(number|figure|source|trace)/i.test(d)).map(d => +(String(d).match(/\bslide\s+(\d+)/i) || [])[1]).filter(Boolean))].sort((a, b) => a - b);
-  if (bad.length) return {ok: false, text: bad.length === 1 ? `Slide ${bad[0]} has a figure that could not be traced to your files.` : `Slides ${bad.slice(0, -1).join(", ")} and ${bad[bad.length - 1]} have figures that could not be traced to your files.`};
+  if (bad.length) return {ok: false, text: bad.length === 1 ? T("file.slide_has_a_figure", {n: bad[0]}) : T("file.slides_have_figures", {list: MP_LANG === "ar" ? bad.join("، ") : `${bad.slice(0, -1).join(", ")} and ${bad[bad.length - 1]}`})};
   if (/\bto look at\b/i.test(ev.checks || "")) return {ok: false, text: String(ev.checks).split(/(?<=\.)\s+/).filter(x => /to look at/i.test(x)).join(" ")};
-  if (!ev.checks && !nc.length) return {ok: false, text: "No checks ran on this deck."};
+  if (!ev.checks && !nc.length) return {ok: false, text: T("file.no_checks_ran")};
   if (nc.length) {                                   // what could not be checked, without the reason's file names and settings
     const plain = nc.map(x => String(x).replace(/\s*\([^)]*\)/g, "").replace(/ in [\w .-]+\.pptx?\b/i, "").replace(/\.$/, "").replace(/^how the slides look when drawn$/i, "how the slides look on screen"));
     return {ok: false, text: `Checked, except ${plain.join("; ")}.`};
   }
-  return {ok: true, text: n ? (n === 1 ? T('file.the_slide_was_checked') : `All ${n} slides checked.`) : T('file.the_deck_was_checked')};
+  return {ok: true, text: n ? (n === 1 ? T('file.the_slide_was_checked') : T("file.all_slides_checked", {n})) : T('file.the_deck_was_checked')};
 }
 function deckResult010(ev) {
   const cur = S.cur; if (!cur) return;
@@ -756,18 +756,18 @@ function deckResult010(ev) {
   (cur.deckAlts ||= {})[ev.deck] = ev.alternatives || {};
   const ck = deckChecks010(ev);
   const th = (f, i) => can
-    ? `<button type="button" class="dr-th" role="listitem" data-slide="${i}" data-tip="Open slide ${i + 1}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></button>`
-    : `<a class="dr-th" role="listitem" href="${url(f)}" target="_blank" rel="noopener" data-tip="Open slide ${i + 1}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></a>`;
-  const thumbs = imgs.length ? `<div class="dr-strip" role="list">${imgs.map(th).join("")}${n > imgs.length ? `<span class="dr-more">+${n - imgs.length} more</span>` : ""}</div>`
+    ? `<button type="button" class="dr-th" role="listitem" data-slide="${i}" data-tip="${esc(T("file.open_slide_n", {n: i + 1}))}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></button>`
+    : `<a class="dr-th" role="listitem" href="${url(f)}" target="_blank" rel="noopener" data-tip="${esc(T("file.open_slide_n", {n: i + 1}))}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></a>`;
+  const thumbs = imgs.length ? `<div class="dr-strip" role="list">${imgs.map(th).join("")}${n > imgs.length ? `<span class="dr-more">${T("file.n_more", {n: n - imgs.length})}</span>` : ""}</div>`
     : `<p class="dr-note" title="${esc(ev.why || "")}">${T('file.pictures_of_the_slides_could')}</p>`;
   const nm = esc(ev.deck);
-  const act = can ? `<div class="dr-act"><button class="btn primary" type="button" data-dr="open">Open</button>${typeof pvOfficeLogo === "function" && pvOfficeApp(rel) ? `<button class="btn dr-native" type="button" data-dr="native" aria-label="Open ${nm} in PowerPoint">${pvOfficeLogo("PowerPoint", 16)}<span>Open in PowerPoint</span></button>` : ""}<button class="iconbtn" type="button" data-dr="dl" aria-label="Download ${nm}" data-tip="${T('file.download')}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn" type="button" data-dr="show" aria-label="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip-pos="above">${ICON.ext}</button></div>` : "";
+  const act = can ? `<div class="dr-act"><button class="btn primary" type="button" data-dr="open">${T("file.open")}</button>${typeof pvOfficeLogo === "function" && pvOfficeApp(rel) ? `<button class="btn dr-native" type="button" data-dr="native" aria-label="Open ${nm} in PowerPoint">${pvOfficeLogo("PowerPoint", 16)}<span>${T("file.open_in_powerpoint")}</span></button>` : ""}<button class="iconbtn" type="button" data-dr="dl" aria-label="Download ${nm}" data-tip="${T('file.download')}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn" type="button" data-dr="show" aria-label="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip-pos="above">${ICON.ext}</button></div>` : "";
   // the build's own steps and permission lines (hidden under the progress card) are folded here, under T('file.details')
   const cards = Object.entries(cur.deckCards || {}).filter(([, c]) => (c.dataset.end === "ok" || c.dataset.bg) && c.isConnected);
   const hid = cards.flatMap(([, c]) => (c._hid || []).filter(x => x.isConnected));
   const has = hid.length || (ev.checks && ev.checks !== ck.text) || (ev.details || []).length;
   const more = has ? `<details class="dr-det"><summary>${T('file.details')}</summary>${ev.checks && ev.checks !== ck.text ? `<p>${esc(ev.checks)}</p>` : ""}${(ev.details || []).length ? `<ul>${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}${hid.length ? `<p class="dr-steps"><button class="linkbtn" type="button" data-dr="steps" aria-expanded="false">${T('file.show_the_steps_meshpool_took')}</button></p>` : ""}</details>` : "";
-  const html = `<div class="dr-head"><div class="dr-ttl"><b title="${nm}">${esc(title)}</b><span>${n ? `${n} slide${n === 1 ? "" : "s"}` : "Deck"}</span></div>${act}</div>${thumbs}<p class="dr-chk ${ck.ok ? "ok" : "warn"}">${ck.ok ? ICON.check2 : ICON.warn}<span>${esc(ck.text)}</span></p>${more}`;
+  const html = `<div class="dr-head"><div class="dr-ttl"><b title="${nm}">${esc(title)}</b><span>${n ? (n === 1 ? T("file.one_slide") : T("file.n_slides", {n})) : T("file.a_deck")}</span></div>${act}</div>${thumbs}<p class="dr-chk ${ck.ok ? "ok" : "warn"}">${ck.ok ? ICON.check2 : ICON.warn}<span>${esc(ck.text)}</span></p>${more}`;
   const d = under010(html, "deckres010"); if (!d) return;
   d.dataset.root = root; d.dataset.rel = rel; d.dataset.deck = String(ev.deck || ""); d._hid = hid;
   if (can && typeof pvOfficeNote === "function" && pvOfficeApp(rel)) { const note = () => pvOfficeNote(d, [pvOfficeApp(rel)], note); note(); }

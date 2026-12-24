@@ -1833,5 +1833,16 @@
  "quick.not_linux": "On Linux an app cannot have a shortcut that works in every other app, so there is no quick window here.",
  "quick.not_browser": "The quick window comes with the desktop app. It is not there when meshpool runs in a browser.",
  "quick.tip": "Ask from any app",
- "quick.tip_text": "Press {keys} and a small window opens over what you are doing, as long as meshpool is open."
+ "quick.tip_text": "Press {keys} and a small window opens over what you are doing, as long as meshpool is open.",
+ "file.open": "Open",
+ "file.open_in_powerpoint": "Open in PowerPoint",
+ "file.one_slide": "1 slide",
+ "file.n_slides": "{n} slides",
+ "file.a_deck": "Deck",
+ "file.all_slides_checked": "All {n} slides checked.",
+ "file.slide_has_a_figure": "Slide {n} has a figure that could not be traced to your files.",
+ "file.slides_have_figures": "Slides {list} have figures that could not be traced to your files.",
+ "file.no_checks_ran": "No checks ran on this deck.",
+ "file.open_slide_n": "Open slide {n}",
+ "file.n_more": "+{n} more"
 }
