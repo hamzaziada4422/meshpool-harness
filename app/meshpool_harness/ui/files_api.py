@@ -400,7 +400,7 @@ def _words(p: Path, base: dict) -> dict:
 def read(root_s: str, rel: str) -> dict:
     root, p = safe(root_s, rel)
     if not p.is_file():
-        raise ValueError(say("read.gone", "That file is gone."))
+        raise ValueError(say("read.gone", f"{p.name} was moved, renamed or deleted.", name=p.name))
     st = p.stat()
     ext = p.suffix.lower()
     base = {"path": _rel(root, p), "name": p.name, "ext": ext.lstrip("."), "size": st.st_size, "mtime_ns": st.st_mtime_ns}
@@ -552,7 +552,7 @@ def reveal(body: dict) -> dict:
     Explorer" from a context menu. It shows the folder (the file selected where the system can); it never opens the file."""
     p = _deliverable(body)
     if not p.exists():
-        raise ValueError(say("read.gone", "That file is gone."))
+        raise ValueError(say("read.gone", f"{p.name} was moved, renamed or deleted.", name=p.name))
     from meshpool_harness.ui.desktop import show_in_folder
     try:
         show_in_folder(p)
@@ -568,6 +568,8 @@ def open_in_office(body: dict) -> dict:
     """A person clicked "Open in Excel" (PowerPoint, Word) on a file card: the file opens in their own Office app.
     Only Office files, only files of this chat (or that a turn reported making); see desktop.open_in_office."""
     p = _deliverable(body)
+    if not p.is_file():
+        raise ValueError(say("read.gone", f"{p.name} was moved, renamed or deleted.", name=p.name))
     from meshpool_harness.ui.desktop import open_in_office as _open
     return {"ok": True, "app": _open(p)}
 

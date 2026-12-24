@@ -836,7 +836,7 @@ def open_in_office(path: Path) -> str:
     if not app:
         raise ValueError("Only Excel, PowerPoint and Word files open in Office from here.")
     if not path.is_file():
-        raise ValueError(say("read.gone", "That file is gone."))
+        raise ValueError(say("read.gone", f"{path.name} was moved, renamed or deleted.", name=path.name))
     try:
         if sys.platform == "darwin":
             have = any(Path(d, _MAC_APPS[app] + ".app").exists() for d in ("/Applications", str(Path.home() / "Applications")))

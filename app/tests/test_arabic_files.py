@@ -326,7 +326,8 @@ def test_every_answer_of_the_file_routes_carries_its_key(app, folder):
 
 def test_a_link_to_a_file_that_is_gone_says_so_in_the_persons_language(app, folder):
     lang, a, root, _ = app
-    w = "لم يعد هذا الملف موجودًا" if lang == "ar" else "That file is gone."
+    words = (lambda n: f"نُقل {n} أو أُعيدت تسميته أو حُذف.") if lang == "ar" else (lambda n: f"{n} was moved, renamed or deleted.")
+    plain = "s => s.replace(/[\\u2066-\\u2069\\u200f]/g, '')"
     with sync_api.sync_playwright() as pw:
         b, pg = new_page(pw, a)
         for n in ("gone.docx", "gone.png", "gone.txt", "gone.py"):
@@ -335,9 +336,9 @@ def test_a_link_to_a_file_that_is_gone_says_so_in_the_persons_language(app, fold
             pg.evaluate("([r, p]) => openPreview(r, p)", [root, "letter.txt"])
             pg.wait_for_function("() => document.querySelector('#edTa')?.value.includes('Déjà vu')")
             pg.evaluate("([r, p]) => openPreview(r, p)", [root, n])
-            pg.wait_for_function("w => document.querySelector('#pvStage .pv-note')?.innerText.includes(w)", arg=w, timeout=30000)
+            pg.wait_for_function(f"w => ({plain})(document.querySelector('#pvStage .pv-note.gone')?.innerText || '').includes(w)", arg=words(n), timeout=30000)
         pg.evaluate("([r, p]) => edReveal(r, p)", [root, "gone.docx"])
-        pg.wait_for_function("w => document.querySelector('#toasts')?.innerText.includes(w)", arg=w, timeout=30000)
+        pg.wait_for_function(f"w => ({plain})(document.querySelector('#toasts')?.innerText || '').includes(w)", arg=words("gone.docx"), timeout=30000)
         # deleted while it is open: the line above the text
         (folder[0] / "here.md").write_text("Total 4711\n", encoding="utf-8")
         pg.evaluate("([r, p]) => openPreview(r, p)", [root, "here.md"])

@@ -35,7 +35,8 @@ from meshpool_harness.said import fields, say
 from meshpool_harness.xl_dates import show_date
 
 MAX_PAGES = 60              # pages offered for one file
-MAX_WIDTH = 1600            # px of a full page image
+PAGE_WIDTH = 1600           # px of a page image in the pane
+MAX_WIDTH = 3200            # px at full size over the whole window, on a sharp screen (fullview.js)
 MIN_WIDTH = 120
 MAX_ROWS, MAX_COLS, MAX_SHEETS = 500, 50, 30
 MAX_TEXT = 2_000_000        # bytes of text sent for html, markdown and code
@@ -111,7 +112,7 @@ def resolve(root: str, rel: str) -> Path:
     from meshpool_harness.ui import files_api as FA
     p = FA.safe(root, rel)[1]
     if not p.is_file():
-        raise ValueError(say("read.gone", "That file is gone."))
+        raise ValueError(say("read.gone", f"{p.name} was moved, renamed or deleted.", name=p.name))
     return p
 
 
@@ -206,6 +207,15 @@ def friendly_error(p: Path, e: BaseException) -> str:
 def _fail(key: str, msg: str) -> None:
     with _JOBS_LOCK:
         _JOBS[key] = {"state": "error", "error": msg, "t": time.time()}
+
+
+def _page_words(p: Path, st: dict, pdf: Path | None = None) -> dict:
+    """The title and the text of each page that is ready to show, for a screen reader (page_words.py)."""
+    if st.get("state") != "ready":
+        return st
+    from meshpool_harness.ui import page_words as PW
+    d = _dir() / (st.get("key") or _key(p))
+    return st | {"words": PW.words(p, pdf or d / "doc.pdf", st["pages"], d / "words.json")}
 
 
 def _office_state(p: Path) -> dict:
@@ -570,7 +580,8 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
         except Exception:  # noqa: BLE001
             raise ValueError(say("read.no_view_pdf", "This PDF is damaged or protected, so it cannot be previewed here. Open it in "
                                  "its app.")) from None
-        return base | {"kind": "pages", "state": "ready", "pages": min(n, MAX_PAGES), "total": n}
+        st = {"state": "ready", "pages": min(n, MAX_PAGES), "total": n}
+        return base | {"kind": "pages"} | (st if thumb else _page_words(p, st, p))
     if k == "office":
         if p.suffix.lower() in (".docx", ".docm", ".dotx", ".pptx", ".pptm", ".ppsx", ".potx"):
             import zipfile
@@ -580,7 +591,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
                                      "its app."))
             if not kind:                                # B6: not even a package: say so before LibreOffice is asked
                 raise ValueError(friendly_error(p, ValueError("not a package")))
-        return base | {"kind": "pages"} | _office_state(p)
+        return base | {"kind": "pages"} | (_office_state(p) if thumb else _page_words(p, _office_state(p)))
     if k == "sheet":
         if st.st_size > SHEET_MAX_BYTES:
             return base | {"kind": "none"} | fields("note", say("read.too_large", "This file is too large to preview. meshpool cannot show it "
@@ -599,7 +610,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
                                          "Open it in its app.")) from None
                 if not kind:
                     raise ValueError(say("read.no_view_book", "This workbook is damaged, so it cannot be previewed. Open it in its app.")) from None
-                return base | {"kind": "pages"} | _office_state(p)
+                return base | {"kind": "pages"} | _page_words(p, _office_state(p))
         return base | {"state": "ready", "sheets": _csv_sheet(p)}
     if k == "image":
         return base | {"state": "ready", "mime": "image/svg+xml" if p.suffix.lower() == ".svg" else None}
@@ -680,7 +691,7 @@ def _keep_page(f: Path, data: bytes) -> None:
         tmp.replace(f)
 
 
-def page_png(root: str, rel: str, page: int, width: int = MAX_WIDTH) -> bytes:
+def page_png(root: str, rel: str, page: int, width: int = PAGE_WIDTH) -> bytes:
     """PNG of one page (0-based `page`), at most MAX_WIDTH wide. Cached by file path, mtime and size."""
     p = resolve(root, rel)
     k = kind_of(p)

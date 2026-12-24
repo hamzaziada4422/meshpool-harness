@@ -27,7 +27,7 @@ const dvBtn = (cls, label, icon, text) => {
 
 function dvFree() {
   DV.tok++; DV.on = false; DV.m = null; DV.info = null; DV.sigs = [];
-  DV.io?.disconnect(); DV.io = null; DV.ro?.disconnect(); DV.ro = null; clearTimeout(DV.rzT); clearTimeout(DV.moving);
+  DV.io?.disconnect(); DV.io = null; DV.ro?.disconnect(); DV.ro = null; clearTimeout(DV.rzT); clearTimeout(DV.clickT); clearTimeout(DV.moving);
   $("#pvp")?.classList.remove("dv-on");
 }
 
@@ -54,6 +54,23 @@ function dvThumb(b, i) {
   im.src = pvPage(PVX.root, PVX.path, i, 200, dvSig(i));
 }
 
+// The small bar over the slides, and over the pages of a document (preview.js): the one before, which one, the next; and the zoom.
+function dvHud(kind) {
+  const hud = dvEl("div", "dv-hud"); hud.setAttribute("role", "group"); hud.setAttribute("aria-label", T("preview.move_zoom"));
+  const prev = dvBtn("dv-hb", T("preview.prev_" + kind), DV_IC.up), next = dvBtn("dv-hb", T("preview.next_" + kind), DV_IC.down);
+  const count = dvEl("span", "dv-count"); count.dir = "ltr"; count.setAttribute("aria-live", "polite");
+  const out = dvBtn("dv-hb dv-zo", T("preview.zoom_out"), DV_IC.minus), into = dvBtn("dv-hb dv-zi", T("preview.zoom_in"), DV_IC.plus), fit = dvEl("button", "dv-zl"); fit.type = "button";
+  fit.setAttribute("aria-label", T(kind === "slide" ? "preview.fit_slides" : "preview.fit_page"));
+  for (const b of [prev, next, out, into, fit]) b.title = b.getAttribute("aria-label");
+  hud.append(prev, count, next, dvEl("i", "dv-sep"), out, fit, into);
+  return {hud, prev, next, count, out, into, fit};
+}
+function dvZoomMarks(root, z) {
+  if (!root) return; root.dataset.zoom = String(z); root.style.setProperty("--z", String(z));
+  $(".dv-zl", root).textContent = z === 1 ? T("preview.fit") : Math.round(z * 100) + "%";
+  $(".dv-zo", root).disabled = z === DV_ZOOMS[0]; $(".dv-zi", root).disabled = z === DV_ZOOMS[DV_ZOOMS.length - 1];
+}
+
 const dvInfoUrl = fresh => `/api/deck-info?chat=${encodeURIComponent(S.cur?.id || "")}&root=${encodeURIComponent(PVX.root)}&path=${encodeURIComponent(PVX.path)}${fresh ? "&fresh=" + Date.now() : ""}`;
 async function dvOpen(m) {
   const st = $("#pvStage"), el = $("#pvp"), id = PVX.id, tok = ++DV.tok;
@@ -64,32 +81,27 @@ async function dvOpen(m) {
   DV.on = true; DV.m = m; DV.n = m.pages; DV.cur = 0; DV.sigs = (first?.sigs || []).slice(); DV.info = first;
   DV.zoom = DV_ZOOMS.includes(Number(store("dvz"))) ? Number(store("dvz")) : 1;
   el.classList.add("dv-on");
-  $("#pvStrip").hidden = true; $("#pvAlts").hidden = true;
+  $("#pvStrip").hidden = true;
   const name = String(PVX.path || "").split("/").pop().replace(/\.[^.]+$/, "");
   st.innerHTML = "";
   const root = dvEl("div", "dv"); root.dataset.zoom = String(DV.zoom);
-  const rail = dvEl("nav", "dv-rail"); rail.setAttribute("aria-label", "Slides");
+  const rail = dvEl("nav", "dv-rail"); rail.setAttribute("aria-label", T("preview.slides"));
   const main = dvEl("div", "dv-main");
   const sc = dvEl("div", "dv-scroll"); sc.tabIndex = 0; sc.setAttribute("role", "region");
-  sc.setAttribute("aria-label", `Slides of ${name}. Use the up and down arrow keys to move from slide to slide.`);
+  sc.setAttribute("aria-label", T("preview.slides_region", {name}));
   const list = dvEl("div", "dv-list");
-  const hud = dvEl("div", "dv-hud"); hud.setAttribute("role", "group"); hud.setAttribute("aria-label", "Move and zoom");
-  const prev = dvBtn("dv-hb", "Previous slide", DV_IC.up), next = dvBtn("dv-hb", "Next slide", DV_IC.down);
-  const count = dvEl("span", "dv-count"); count.setAttribute("aria-live", "polite");
-  const zo = dvBtn("dv-hb", "Zoom out", DV_IC.minus), zi = dvBtn("dv-hb", "Zoom in", DV_IC.plus), zl = dvEl("button", "dv-zl"); zl.type = "button";
-  zl.setAttribute("aria-label", "Fit slides to the width of this pane");
-  hud.append(prev, count, next, dvEl("i", "dv-sep"), zo, zl, zi);
+  const {hud, prev, next, out, into, fit} = dvHud("slide");
   sc.appendChild(list); main.append(sc, hud); root.append(rail, main); st.appendChild(root);
   prev.onclick = () => dvGo(DV.cur - 1); next.onclick = () => dvGo(DV.cur + 1);
-  zo.onclick = () => dvZoom(-1); zi.onclick = () => dvZoom(1); zl.onclick = () => dvZoom(0);
+  out.onclick = () => dvZoom(-1); into.onclick = () => dvZoom(1); fit.onclick = () => dvZoom(0);
   dvRatio(first?.ratio || 16 / 9);
   for (let i = 0; i < DV.n; i++) {
-    const b = dvEl("button", "dv-rt"); b.type = "button"; b.dataset.i = i; b.setAttribute("aria-label", `Go to slide ${i + 1}`);
+    const b = dvEl("button", "dv-rt"); b.type = "button"; b.dataset.i = i; b.setAttribute("aria-label", T("preview.go_to_slide", {n: i + 1}));
     const im = new Image(); im.alt = ""; im.loading = "lazy"; im.decoding = "async"; b.append(im, dvEl("span", "", String(i + 1)));
     b.onclick = () => dvGo(i, true); rail.appendChild(b);
-    list.appendChild(dvSlide(i, name));
+    list.appendChild(dvSlide(i));
   }
-  if (m.total > m.pages) list.appendChild(dvEl("p", "dv-cap", `Showing the first ${m.pages} of ${m.total} slides.`));
+  if (m.total > m.pages) list.appendChild(dvEl("p", "dv-cap", T("preview.first_slides", {n: m.pages, total: m.total})));
   dvZoomDraw();
   // the picture of each slide is asked for once the pane has its width (one frame after it is drawn), not before
   requestAnimationFrame(() => {
@@ -107,26 +119,30 @@ async function dvOpen(m) {
   dvSet(0, false);
   sc.addEventListener("wheel", () => { DV.moving = 0; }, {passive: true});
   list.addEventListener("click", e => {
-    const fr = e.target.closest(".dv-fr"); if (fr) dvGo(+fr.parentElement.dataset.i, true);
+    const fr = e.target.closest(".dv-fr"); if (!fr || e.detail > 1) return;
+    // the slide is picked at once and moves to the middle a moment later: a double-click has to land on the same slide twice
+    const i = +fr.parentElement.dataset.i; DV.hit = i; dvSet(i, true); sc.focus({preventScroll: true});
+    clearTimeout(DV.clickT); DV.clickT = setTimeout(() => { if (tok === DV.tok) dvGo(i); }, 260);
   });
+  list.addEventListener("dblclick", e => { if (!e.target.closest(".dv-fr")) return; clearTimeout(DV.clickT); fvOpen(DV.hit); });
   dvFooters();
   if (PVX.at != null) { const a = PVX.at; PVX.at = null; requestAnimationFrame(() => { if (tok === DV.tok) dvGo(a); }); }
   if (!first) dvInfo(id, tok);                          // the read was slow: the footers come when it is done
 }
 function dvRatio(r) { DV.ratio = r > 0.3 && r < 4 ? r : 16 / 9; $(".dv")?.style.setProperty("--ar", String(DV.ratio)); }
 
-function dvSlide(i, name) {
-  const s = dvEl("section", "dv-s"); s.dataset.i = i; s.setAttribute("aria-label", `Slide ${i + 1} of ${DV.n}`);
-  const fr = dvEl("div", "dv-fr"); fr.title = "Click to focus this slide";
-  const img = new Image(); img.className = "dv-img"; img.alt = `Slide ${i + 1} of ${name}`; img.loading = "lazy"; img.decoding = "async";
+function dvSlide(i) {
+  const s = dvEl("section", "dv-s"); s.dataset.i = i; s.setAttribute("aria-label", T("preview.slide_of", {n: i + 1, total: DV.n}));
+  const fr = dvEl("div", "dv-fr"); fr.title = T("preview.full"); fr.dataset.new = T("preview.updated");
+  const img = new Image(); img.className = "dv-img"; img.loading = "lazy"; img.decoding = "async";
   img.onload = () => { fr.classList.add("ok"); fr.classList.remove("bad"); };
   img.onerror = () => { fr.classList.add("bad"); };
-  const bad = dvEl("button", "dv-retry", "This slide could not be drawn. Try again"); bad.type = "button";
+  const bad = dvEl("button", "dv-retry", T("preview.slide_not_drawn")); bad.type = "button";
   bad.onclick = e => { e.stopPropagation(); fr.classList.remove("bad"); dvLoad(s, true); };
-  fr.append(img, bad);
+  fr.append(img, bad); pvSayPage(fr, img, i, true);
   const ft = dvEl("div", "dv-ft"); ft.appendChild(dvEl("span", "dv-no", String(i + 1)));
   const sp = dvEl("span", "sp");
-  const chg = dvBtn("dv-b dv-chg", `Change slide ${i + 1}`, DV_IC.pen, "Change this slide"); chg.dataset.a = "chg";
+  const chg = dvBtn("dv-b dv-chg", T("preview.change_slide_n", {n: i + 1}), DV_IC.pen, T("preview.change_slide")); chg.dataset.a = "chg";
   ft.append(sp, chg);
   const more = dvEl("div", "dv-more"); more.hidden = true;
   s.append(fr, ft, more);
@@ -146,14 +162,14 @@ function dvSet(i, scrollRail) {
   const hb = $$(".dv-hud .dv-hb");
   if (hb[0]) hb[0].disabled = i === 0; if (hb[1]) hb[1].disabled = i >= DV.n - 1;
 }
-function dvGo(i, focus) {
+function dvGo(i, focus, now) {
   if (!DV.on) return; i = Math.max(0, Math.min(DV.n - 1, i));
   const sc = $(".dv-scroll"), s = $(`.dv-s[data-i="${i}"]`); if (!sc || !s) return;
   const fr = $(".dv-fr", s), room = sc.clientHeight, h = fr.offsetHeight + $(".dv-ft", s).offsetHeight;
   const top = Math.max(0, s.offsetTop - (h < room ? (room - h) / 2 : 16));
   dvSet(i, true);
   DV.target = i; clearTimeout(DV.moving); DV.moving = setTimeout(() => { DV.moving = 0; }, dvReduced() ? 60 : 650);   // the slides passing under the middle on the way do not become the current one
-  sc.scrollTo({top, behavior: dvReduced() ? "auto" : "smooth"});
+  sc.scrollTo({top, behavior: now || dvReduced() ? "auto" : "smooth"});
   if (focus) { sc.focus({preventScroll: true}); }
 }
 function dvZoom(d) {
@@ -161,16 +177,13 @@ function dvZoom(d) {
   if (z === DV.zoom) return; DV.zoom = z; store("dvz", String(z)); dvZoomDraw();
   requestAnimationFrame(() => { dvGo(DV.cur); $$(".dv-s").forEach(s => dvLoad(s)); });
 }
-function dvZoomDraw() {
-  const root = $(".dv"); if (!root) return; root.dataset.zoom = String(DV.zoom); root.style.setProperty("--z", String(DV.zoom));
-  const zl = $(".dv-zl"); if (zl) zl.textContent = DV.zoom === 1 ? "Fit" : Math.round(DV.zoom * 100) + "%";
-  const hb = $$(".dv-hud .dv-hb"); if (hb[2]) hb[2].disabled = DV.zoom === DV_ZOOMS[0]; if (hb[3]) hb[3].disabled = DV.zoom === DV_ZOOMS[DV_ZOOMS.length - 1];
-}
-// Keys, with the pane focused: down, j, PageDown, Space = next; up, k, PageUp = previous; Home, End; + - 0 for zoom.
+function dvZoomDraw() { dvZoomMarks($(".dv"), DV.zoom); }
+// Keys, with the pane focused: down, j, PageDown, Space = next; up, k, PageUp = previous; Home, End; + - 0 for zoom;
+// Enter = this slide at full size.
 // (Esc is handled for every preview, in preview.js.) Returns true when it handled the key.
 function dvKey(e) {
   if (!DV.on || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, textarea, select, a[href]")) return false;
-  const at = DV.moving ? DV.target : DV.cur, k = e.key, inBtn = !!e.target.closest?.("button");
+  const at = DV.moving ? DV.target : DV.cur, k = pvKeyName(e), inBtn = !!e.target.closest?.("button");
   let go = null;
   if (k === "ArrowDown" || k === "j" || k === "J" || k === "PageDown" || k === "ArrowRight" || (k === " " && !inBtn && !e.shiftKey)) go = at + 1;
   else if (k === "ArrowUp" || k === "k" || k === "K" || k === "PageUp" || k === "ArrowLeft" || (k === " " && !inBtn && e.shiftKey)) go = at - 1;
@@ -178,17 +191,31 @@ function dvKey(e) {
   else if (k === "+" || k === "=") { e.preventDefault(); dvZoom(1); return true; }
   else if (k === "-" || k === "_") { e.preventDefault(); dvZoom(-1); return true; }
   else if (k === "0") { e.preventDefault(); dvZoom(0); return true; }
+  else if (k === "Enter" && !inBtn) { e.preventDefault(); fvOpen(at); return true; }
   if (go == null) return false;
   e.preventDefault(); dvGo(go); return true;
 }
 
 // ---- the small bar under each slide
-function dvChange(n) {
+// The words go in the box of the chat the deck belongs to. From another page (Artifacts) that chat opens first, with the deck
+// beside it; when it is gone, a new chat opens with the deck attached. No other chat's box is ever written to.
+async function dvChange(n) {
+  const root = PVX.root, path = PVX.path;
+  if (S.view === "chat" && curRoot() === root) return dvAsk(n);
+  let from = null; try { from = ((await api("/api/hub/artifacts")).artifacts || []).find(a => a.root === root && a.path === path && !S.pendingDelete?.has(a.session_id)); } catch (e) { /* asked in a new chat instead */ }
+  if (!PVX.open || PVX.root !== root || PVX.path !== path) return;               // closed, or another file opened, while it was looked up
+  if (from) { openThread(from.session_id); if (innerWidth > 980) openPreview(root, path, true, n - 1); return dvAsk(n); }
+  let file = null;
+  try { const r = await fetch(`/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, path)}&dl=1`); if (!r.ok) throw 0; file = new File([await r.blob()], path.split("/").pop()); }
+  catch (e) { return toast(T("preview.gone", {name: ltr(path.split("/").pop())})); }
+  newThread(); await addAttachments([file]); dvAsk(n);
+}
+function dvAsk(n) {
   const inp = $("#input"); if (!inp) return;
-  const had = inp.value, pre = `On slide ${n}, `;
-  inp.value = !had.trim() ? pre : /^On slide \d+, /.test(had) ? had.replace(/^On slide \d+, /, pre) : had.replace(/\s+$/, "") + "\n" + pre;
+  const had = inp.value, pre = T("preview.on_slide", {n}), rx = new RegExp("^" + T("preview.on_slide", {n: "\\d+"}));
+  inp.value = !had.trim() ? pre : rx.test(had) ? had.replace(rx, pre) : had.replace(/\s+$/, "") + "\n" + pre;
   inp.dispatchEvent(new Event("input", {bubbles: true}));
-  if (innerWidth <= 980 && typeof closePreview === "function") closePreview(true);      // the pane covers the whole window there: the box must be seen
+  if (innerWidth <= 980) closePreview(true);         // the pane covers the whole window there: the box must be seen
   inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
   inp.scrollTop = inp.scrollHeight;
 }
@@ -202,17 +229,17 @@ function dvMore(sec, kind) {
   more.textContent = "";
   const i = +sec.dataset.i + 1;
   if (kind === "alt") {
-    more.appendChild(dvEl("span", "dv-ml", "Other ways to show this slide"));
+    more.appendChild(dvEl("span", "dv-ml", T("preview.other_ways")));
     const row = dvEl("div", "dv-chips");
     for (const a of ((DV.info?.alternatives || {})[String(i)] || (S.cur?.deckAlts || {})[String(PVX.path || "").split("/").pop()]?.[String(i)] || []).slice(0, 2)) {
-      const b = dvEl("button", "btn dv-alt", a.label); b.type = "button"; b.title = `Redo slide ${i} as: ${a.label}`;
+      const b = dvEl("button", "btn dv-alt", a.label); b.type = "button"; b.title = T("preview.redo_as", {n: i, label: a.label});
       b.onclick = () => { if (typeof deckReshow010 === "function") deckReshow010(i, a.label); };
       row.appendChild(b);
     }
     more.appendChild(row); return;
   }
   const rows = DV.info?.sources?.[String(i)] || [];
-  more.appendChild(dvEl("span", "dv-ml", rows.length === 1 ? "The figure on this slide" : "The figures on this slide"));
+  more.appendChild(dvEl("span", "dv-ml", T(rows.length === 1 ? "preview.the_figure" : "preview.the_figures")));
   const ul = dvEl("ul", "dv-src");
   for (const r of rows) {
     const li = dvEl("li"), ic = dvEl("span", "dv-si"); ic.insertAdjacentHTML("beforeend", DV_IC[r.kind === "web" ? "web" : r.kind === "calc" ? "calc" : "file"]);
@@ -222,7 +249,8 @@ function dvMore(sec, kind) {
     if (r.kind === "web" && /^https?:\/\//i.test(r.url || "")) {
       const a = dvEl("a", "", r.name || r.url); a.href = r.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.title = r.url; from.appendChild(a);
       if (r.where) from.appendChild(document.createTextNode(", " + r.where));
-    } else if (r.kind === "unknown") from.textContent = "Where this came from was not recorded";
+    } else if (r.kind === "unknown") from.textContent = T("preview.not_recorded");
+    else if (r.kind === "calc") from.textContent = T("preview.worked_out");
     else from.textContent = [r.name, r.where].filter(Boolean).join(", ");
     txt.appendChild(from); li.append(ic, fig, txt); ul.appendChild(li);
   }
@@ -236,8 +264,8 @@ function dvFooters() {
     $$(".dv-b[data-a='src'], .dv-b[data-a='alt']", ft).forEach(b => b.remove());
     const rows = ok ? info.sources?.[String(n)] || [] : [], alts = ((info.alternatives || {})[String(n)] || kept[String(n)] || []).slice(0, 2);
     const mk = (kind, label, aria, icon) => { const b = dvBtn("dv-b", aria, icon, label); b.dataset.a = kind; b.title = label; b.setAttribute("aria-expanded", "false"); b.onclick = () => dvMore(sec, kind); return b; };
-    if (rows.length) chg.before(mk("src", "Sources", `Where the figures on slide ${n} came from`, DV_IC.src));
-    if (alts.length) chg.before(mk("alt", "Other ways to show this", `Other ways to show slide ${n}`, DV_IC.alt));
+    if (rows.length) chg.before(mk("src", T("preview.sources"), T("preview.sources_n", {n}), DV_IC.src));
+    if (alts.length) chg.before(mk("alt", T("file.other_ways_to_show_this"), T("preview.other_ways_n", {n}), DV_IC.alt));
     const more = $(".dv-more", sec); if (!more.hidden) { const k = more.dataset.kind; more.hidden = true; more.dataset.kind = ""; if ((k === "src" && rows.length) || (k === "alt" && alts.length)) dvMore(sec, k); }
   });
 }
@@ -262,26 +290,26 @@ async function dvRefresh1(m, id) {
   let info; try { info = await api(dvInfoUrl(true)); } catch (e) { info = null; }
   if (id !== PVX.id || tok !== DV.tok || !DV.on) return;
   DV.info = info || DV.info; DV.sigs = (info?.sigs || []).length ? info.sigs : [];
-  const n = m.pages, list = $(".dv-list"), rail = $(".dv-rail"), name = String(PVX.path || "").split("/").pop().replace(/\.[^.]+$/, "");
+  const n = m.pages, list = $(".dv-list"), rail = $(".dv-rail");
   DV.n = n;
   for (let i = oldN; i < n; i++) {                      // slides the deck grew by
-    const b = dvEl("button", "dv-rt"); b.type = "button"; b.dataset.i = i; b.setAttribute("aria-label", `Go to slide ${i + 1}`);
+    const b = dvEl("button", "dv-rt"); b.type = "button"; b.dataset.i = i; b.setAttribute("aria-label", T("preview.go_to_slide", {n: i + 1}));
     const im = new Image(); im.alt = ""; im.loading = "lazy"; im.decoding = "async"; b.append(im, dvEl("span", "", String(i + 1))); b.onclick = () => dvGo(i, true); rail.appendChild(b);
-    const s = dvSlide(i, name); const cap = $(".dv-cap", list); cap ? cap.before(s) : list.appendChild(s); DV.io?.observe(s);
+    const s = dvSlide(i); const cap = $(".dv-cap", list); cap ? cap.before(s) : list.appendChild(s); DV.io?.observe(s);
   }
   $$(".dv-s", list).forEach(s => { if (+s.dataset.i >= n) { DV.io?.unobserve(s); s.remove(); } });
   $$(".dv-rt", rail).forEach(b => { if (+b.dataset.i >= n) b.remove(); });
   const redrawn = [];
   $$(".dv-s", list).forEach((s, i) => {
-    s.setAttribute("aria-label", `Slide ${i + 1} of ${n}`);
+    s.setAttribute("aria-label", T("preview.slide_of", {n: i + 1, total: n})); pvSayPage($(".dv-fr", s), $("img.dv-img", s), i, true);
     const changed = i >= oldN || !old.length || !DV.sigs.length ? true : old[i] !== DV.sigs[i];
     const fresh = i >= oldN || (DV.sigs.length ? changed : was?.mtime !== m.mtime);
     if (fresh) { const fr = $(".dv-fr", s); redrawn.push(i); dvLoad(s, true); clearTimeout(fr._new); fr.classList.add("new"); fr._new = setTimeout(() => fr.classList.remove("new"), 4000); const b = $(`.dv-rt[data-i="${i}"]`, rail); if (b) dvThumb(b, i); }
     $(".dv-no", s).textContent = String(i + 1);
   });
-  const cap = $(".dv-cap", list); if (cap) cap.textContent = m.total > m.pages ? `Showing the first ${m.pages} of ${m.total} slides.` : "", cap.hidden = !(m.total > m.pages);
+  const cap = $(".dv-cap", list); if (cap) cap.textContent = m.total > m.pages ? T("preview.first_slides", {n: m.pages, total: m.total}) : "", cap.hidden = !(m.total > m.pages);
   if (sc) sc.scrollTop = top;
-  dvSet(Math.min(DV.cur, n - 1), false); dvFooters(); dvJump(redrawn);
+  dvSet(Math.min(DV.cur, n - 1), false); dvFooters(); dvJump(redrawn); if (FV.el) fvShow(FV.i);
 }
 // The place in the deck is the reader's: a change does not scroll it away. When no slide that changed is on the screen,
 // one button names the first and goes there.
@@ -290,7 +318,7 @@ function dvJump(at) {
   const sc = $(".dv-scroll"), box = sc?.getBoundingClientRect(); if (!box || !at.length || at.length === DV.n) return;
   const seen = i => { const r = $(`.dv-s[data-i="${i}"] .dv-fr`)?.getBoundingClientRect(); return !!r && Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) > r.height / 2; };
   if (at.some(seen)) return;
-  const b = dvEl("button", "dv-jump", at.length === 1 ? `Slide ${at[0] + 1} changed. Show it` : `${at.length} slides changed. Show the first`); b.type = "button"; b.setAttribute("role", "status");
+  const b = dvEl("button", "dv-jump", at.length === 1 ? T("preview.slide_changed", {n: at[0] + 1}) : T("preview.slides_changed", {n: at.length})); b.type = "button"; b.setAttribute("role", "status");
   b.onclick = () => { b.remove(); const fr = $(`.dv-s[data-i="${at[0]}"] .dv-fr`); if (fr) { clearTimeout(fr._new); fr.classList.add("new"); fr._new = setTimeout(() => fr.classList.remove("new"), 4000); } dvGo(at[0], true); };
   $(".dv-main").appendChild(b); DV.jumpT = setTimeout(() => b.remove(), 20000);
 }

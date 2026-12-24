@@ -984,7 +984,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
         if m:
             return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
-        m = re.fullmatch(r"/ui/(speech\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|bundle\.js|preview\.js|pictures\.js|quick\.js|quick\.css|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
+        m = re.fullmatch(r"/ui/(speech\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|bundle\.js|preview\.js|pictures\.js|quick\.js|quick\.css|deckview\.js|fullview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -1113,7 +1113,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if "page" in q:
                     png = PV.page_png(q.get("root", [""])[0], q.get("path", [""])[0], int(q["page"][0] or 0),
-                                      int(q.get("w", [PV.MAX_WIDTH])[0] or PV.MAX_WIDTH))
+                                      int(q.get("w", [PV.PAGE_WIDTH])[0] or PV.PAGE_WIDTH))
                     return self._send(200, png, "image/png")
                 return self._send(200, PV.meta(q.get("root", [""])[0], q.get("path", [""])[0],
                                                thumb=q.get("thumb", [""])[0] == "1"))
