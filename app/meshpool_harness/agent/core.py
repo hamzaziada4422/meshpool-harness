@@ -1229,7 +1229,7 @@ def _command_title(script: str, root=None) -> str:
         dsegs = [x for x in steps if PR.deletes(x)] or [s]
         locks = list(dict.fromkeys(m.group(1) for x in dsegs for m in _OFFICE_LOCK.finditer(x)))
         rest = [_OFFICE_LOCK.sub(" ", x) for x in dsegs]
-        gone = CW.deleted(rest)
+        gone = CW.deleted(rest) or CW.deleted([y for x in dsegs for y in PR.read_as(x)])
         if locks and not gone:                    # "~$Budget_2026.xlsx" is Office's lock file, not the workbook
             return "Remove the Office lock file for " + ", ".join(locks[:3]) + "?"
         if locks and gone:

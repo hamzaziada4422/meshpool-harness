@@ -107,7 +107,7 @@ def test_dragging_the_right_edge_resizes_progress_and_the_preview_by_150_px_each
     (_progress if pane == "progress" else _preview)(page, app)
     b = _boxes(page)
     w0 = _right(b)["w"]
-    _close(w0, 460 if pane == "progress" else 624, "default at 1600")      # 1600 less the sidebar (288) and the chat (688)
+    _close(w0, 460 if pane == "progress" else 736, "default at 1600")      # a file gets the larger part beside the sidebar (288); the chat keeps 576
     _drag(page, "#rzRight", -150)               # the edge moves left: the pane gets wider
     b = _boxes(page)
     _close(_right(b)["w"], w0 + 150, "+150"); _glued(b)
