@@ -138,6 +138,8 @@ def odd_master(path) -> Path:
     bg = etree.fromstring('<p:bg xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://'
                           'schemas.openxmlformats.org/drawingml/2006/main"><p:bgPr><a:solidFill><a:srgbClr val="14213D"/>'
                           '</a:solidFill><a:effectLst/></p:bgPr></p:bg>')
+    for old in m._element.cSld.findall(qn("p:bg")):
+        m._element.cSld.remove(old)
     m._element.cSld.insert(0, bg)
     for style in m._element.find(qn("p:txStyles")):
         for fill in style.iter(qn("a:schemeClr")):
