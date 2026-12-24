@@ -771,3 +771,22 @@ def test_closing_the_window_while_it_listens_ends_the_listening_and_keeps_the_wo
     _in(pg, "ar")
     _holds(pg, None, "Please send the report", [])
     assert not pg.errors
+
+
+def test_put_away_by_the_key_without_a_word_to_the_page_the_microphone_is_closed_too(ctx, app):
+    """The key hides the window from outside. Where the page is not told (document.hidden stays false) it went on listening."""
+    ctx.route("**/api/speech**", lambda r: r.fulfill(json={"text": "", "ok": True}))
+    ctx.add_init_script("""navigator.mediaDevices.getUserMedia = async () => {
+      const a = new AudioContext(), d = a.createMediaStreamDestination(), o = a.createOscillator(); o.connect(d); o.start();
+      window.mic = d.stream; return d.stream; };""")
+    pg = _quick(ctx, app)
+    away = []
+    pg.route("**/api/quick", lambda r: r.fulfill(json={"can": True, "on": True, "keys": "", "told": True, "shown": not away})
+             if r.request.method == "GET" else r.fallback())
+    pg.click("#micBtn")
+    pg.wait_for_function("() => MIC.run?.state === 'listening'", timeout=8000)
+    pg.evaluate("() => { document.hasFocus = () => false; }")
+    pg.wait_for_timeout(2500)
+    assert pg.evaluate("() => MIC.run?.state") == "listening", "another app in front is no reason to stop"
+    away.append(1)
+    pg.wait_for_function("() => window.mic.getTracks().every(t => t.readyState === 'ended')", timeout=5000)
