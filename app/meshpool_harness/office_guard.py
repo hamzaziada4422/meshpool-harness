@@ -203,12 +203,24 @@ def plain_command_title(cmd: str) -> str:
         if re.search(r"(?<![2&])>{1,2}\s*(?!&1|/dev/null|/tmp/)\S", step):
             return ""                                  # a redirect that writes somewhere
     if m:
-        fmt = m.group(1).split(":")[0]
-        name = os.path.basename(m.group(2))
-        cp = re.search(r"\bcp\s+(?:-\w+\s+)*['\"]?([^\s'\"]+)['\"]?\s+['\"]?([^\s'\";&|]+)", c)
-        if cp and os.path.basename(cp.group(2)) == name:
-            name = os.path.basename(cp.group(1))      # a scratch copy of the user's file: name the user's file
-        return f"Convert {name} to {fmt.upper()}"
+        from meshpool_harness.agent import command_words as CW
+        from meshpool_harness.core import permrules as PR
+        made_from, names = {}, []
+        for step in PR._segments(c):                   # words as the shell reads them: "Q3 board review.pptx" is one name
+            words = PR.words_of(step) or []
+            at = next((i for i, w in enumerate(words) if CW.base(w).lower().removesuffix(".exe") in ("soffice", "libreoffice", "soffice.bin")), None)
+            if words[:1] == ["cp"]:                    # a scratch copy of the user's file: name the user's file
+                pos = [w for w in words[1:] if not w.startswith("-")]
+                made_from.update({CW.base(pos[-1] if len(pos) == 2 and "." in CW.base(pos[-1]) else p): CW.base(p) for p in pos[:-1]})
+            elif at is not None:
+                skip = False
+                for w in words[at + 1:]:
+                    if skip or w.startswith("-") or re.match(r"\d?>", w):
+                        skip = not skip and w in ("--convert-to", "--outdir", "--infilter", ">", "2>", "--print-to-file")
+                    elif re.search(r"\.\w{2,5}$", w):
+                        names.append(made_from.get(CW.base(w), CW.base(w)))
+        name = CW.listed(list(dict.fromkeys(names))) or os.path.basename(m.group(2))
+        return f"Convert {name} to {m.group(1).split(':')[0].upper()}"
     return ""
 
 

@@ -61,7 +61,8 @@ def test_supervised_still_asks_for_reads_outside_project(tmp_path):
 
 def test_supervised_never_auto_allows_a_compound_command(tmp_path):
     a, asked = _agent(tmp_path)
-    cmds = ["ls; ls", "ls && pwd", "ls | wc -l", "ls || pwd", "ls &", "ls\npwd", "echo $(pwd)", "echo `pwd`"]
+    # a chain where every part only reads needs no question since 0.0.52 (test_read_chains_0052.py); any other does
+    cmds = ["ls; touch x", "ls && touch x", "ls | tee x", "ls || touch x", "ls &", "ls\ntouch x", "echo $(pwd)", "echo `pwd`"]
     for c in cmds:
         assert a._permit("bash", {"command": c})[0] is False
     assert len(asked) == len(cmds)

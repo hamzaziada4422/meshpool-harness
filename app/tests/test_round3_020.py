@@ -202,7 +202,7 @@ def test_a_python_step_card_reads_in_one_plain_line_and_folds_the_code(app, page
     r = _approval(page, "bash", "Run a Python step on price?", PYSTEP)
     assert "/tmp/" not in r["body"] and "openpyxl" not in r["body"], r["body"]
     # polish audit F2: the plain line is the question; "Run a Python step" and its step count are gone
-    assert r["body"].count("\n") <= 3 and "Read price and run a calculation?" in r["body"], r["body"]
+    assert r["body"].count("\n") <= 3 and "Read price list.xlsx and run a calculation?" in r["body"], r["body"]      # the whole name
     assert "Run a Python step" not in r["body"], r["body"]
     assert "openpyxl" in r["details"] and SCRATCH in r["details"]
 

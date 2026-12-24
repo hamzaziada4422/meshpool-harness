@@ -98,7 +98,8 @@ def proj(home):
 
 
 # ---------------------------------------------------------------------------------------------------- OM-01
-OM01_CMDS = ["find . -name '*.py' | head -5 && cat ledgerly/storage.py", "python3 -m pytest -q"]
+# the pipe writes a file: since 0.0.52 a chain that only reads is not refused at all (test_read_chains_0052.py)
+OM01_CMDS = ["find . -name '*.py' | tee files.txt && cat ledgerly/storage.py", "python3 -m pytest -q"]
 
 
 def _om01_run(monkeypatch, proj, capfd):

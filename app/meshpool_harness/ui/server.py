@@ -1680,8 +1680,8 @@ class Handler(BaseHTTPRequestHandler):
                 kind, rule = b.get("kind"), str(b.get("rule") or "")
                 if kind not in ("allow", "deny") or b.get("action") not in ("add", "remove"):
                     return self._send(400, {"error": "action is add or remove, kind is allow or deny"})
-                if b["action"] == "add" and PR.check_rule(rule):
-                    return self._send(400, {"error": PR.check_rule(rule)})
+                if b["action"] == "add" and PR.check_rule(rule, kind):
+                    return self._send(400, {"error": PR.check_rule(rule, kind)})
                 fn = PR.add_rule if b["action"] == "add" else PR.remove_rule
                 return self._send(200, {**fn(PR.user_path(), kind, rule), "path": str(PR.user_path())})
             if u.path == "/api/permissions":

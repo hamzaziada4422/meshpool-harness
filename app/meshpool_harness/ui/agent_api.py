@@ -246,24 +246,25 @@ def _messages_from_events(events: list) -> list:
     return out
 
 
-def _with_plain(e: dict, root=None) -> dict:
+def _with_plain(e: dict, root=None, before: bool = False) -> dict:
     """A step event with its plain title for Chat mode (core.plain_step, built on the approval cards' own titles), so the
-    page shows "Created open-house.html" and keeps the command itself in the step's details."""
+    page shows "Created open-house.html" and keeps the command itself in the step's details. `before`: the step has not
+    run yet (Session.emit), the only time to tell a file it makes from one it changes."""
     if e.get("type") != "tool_start" or "plain" in e:
         return e
     try:
         from meshpool_harness.agent.core import plain_step
-        p = plain_step(e.get("name") or "", e.get("summary") or "", bool(e.get("mcp")), root)
+        p = plain_step(e.get("name") or "", e.get("summary") or "", bool(e.get("mcp")), root, before)
     except Exception:  # noqa: BLE001 - a title is a help, never a second failure
         p = None
     return dict(e, plain=p) if p else e
 
 
-def _approval_view(kind, title, detail, clean=None) -> dict:
+def _approval_view(kind, title, detail, clean=None, root=None) -> dict:
     """The plain line and file preview of an approval card (core.approval_view), redacted like the card's detail."""
     try:
         from meshpool_harness.agent.core import approval_view
-        v = approval_view(kind, title, detail)
+        v = approval_view(kind, title, detail, root)
         if clean and v.get("file"):
             v["file"] = dict(v["file"], text=clean(v["file"]["text"]))
         return v
@@ -1258,6 +1259,8 @@ class Session:
                         e["text"] = str(ev.get("text") or "")
                         break
             return
+        if t == "tool_start":                        # its words, while the folder is as it was before the step
+            ev = _with_plain(ev, getattr(self, "workdir", None), before=True)
         if t == "turn_end":
             self._deliver_files()                    # the files this turn really made, as cards; claims about missing ones
             self._mark_retried_steps()               # failed steps a later step redid: not problems in the count
@@ -1717,7 +1720,7 @@ class Session:
         except Exception as _e:  # noqa: BLE001 - the choice just stays in memory
             swallowed(_e, "ui.agent_api.Session._bind_always")
 
-    def approve(self, kind, title, detail, options=None, scope=""):
+    def approve(self, kind, title, detail, options=None, scope="", save=True):
         sid = getattr(self, "id", None)
         gone = bool(getattr(self, "deleted", False) or getattr(getattr(self, "agent", None), "deleted", False) or (sid and sid in DELETED))
         if not gone:                          # Bypass permissions: no card in any case, an unattended run too
@@ -1732,7 +1735,8 @@ class Session:
             if hasattr(self, "lock") and hasattr(self, "events"):   # a live chat: the card shows it, already closed
                 aid = "ap-" + uuid.uuid4().hex[:10]
                 self.emit({"type": "approval", "id": aid, "kind": kind, "title": title, "detail": detail,
-                           "options": options, "scope": scope, **_approval_view(kind, title, detail)})
+                           "options": options, "scope": scope,
+                           **_approval_view(kind, title, detail, root=getattr(self, "workdir", None))})
                 self.emit({"type": "approval_done", "id": aid, "decision": "no", "reason": note})
             return "no", note
         auto = self._bypass_pick(options) or self._acp_always_pick(kind, detail, options, title)
@@ -1754,7 +1758,7 @@ class Session:
         except Exception:  # noqa: BLE001
             folder = True
         self.emit({"type": "approval", "id": aid, "kind": kind, "title": title, "detail": redact(detail),
-                   "options": options, "scope": scope, "folder": folder, **_approval_view(kind, title, detail, redact),
+                   "options": options, "scope": scope, "folder": folder, "save": bool(save), **_approval_view(kind, title, detail, redact, getattr(self, "workdir", None)),
                    "folder_name": os.path.basename(str(getattr(self, "workdir", "") or "").rstrip("/\\")) if folder else ""})
         if time.time() - getattr(self, "t_turn", time.time()) > 60:
             _notify(f"{self.agent.title or 'A task'} needs your approval", title)

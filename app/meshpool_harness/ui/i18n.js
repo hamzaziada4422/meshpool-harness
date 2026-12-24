@@ -18,12 +18,12 @@
   /* TW(prefix, text): a sentence the server or an agent wrote (an approval title, an error), in the chosen language. The
      English strings under `prefix` are the patterns and their order in en.json is the order they are tried; {name} is a
      part that changes and is kept as it is, left to right. {say..} is itself a sentence with a string: without one the
-     pattern does not count, so a title is never half understood. {may..} is one or more parts, translated where they can be, and {num..} is a number.
+     pattern does not count, so a title is never half understood. {may..} is one or more parts, translated where they can be, and {num..} is a number, a date or a time.
      No pattern: null, and the caller says so. In English the text itself comes back. */
   const books = {};
   const book = p => books[p] ||= Object.keys(S.en || {}).filter(k => k.startsWith(p)).map(k => {
     const names = [];
-    const rx = S.en[k].split(/\{(\w+)\}/).map((x, i) => i % 2 ? (names.push(x), x.startsWith("num") ? "([\\d.]+)" : "(.+?)") : x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("");
+    const rx = S.en[k].split(/\{(\w+)\}/).map((x, i) => i % 2 ? (names.push(x), x.startsWith("num") ? "([\\d.:-]+)" : "(.+?)") : x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("");
     return [k, new RegExp("^" + rx + "$", "s"), names];
   });
   const and = s => s.replace(/(\.\w{1,5}) and (?=\S)/g, "$1 " + t("say.and") + " ").replace(/ and more$/, " " + t("say.and_more"));
@@ -35,7 +35,7 @@
       const v = {};
       if (names.every((n, i) => {
         const x = m[i + 1];
-        v[n] = n.startsWith("say") ? tw(p, x) : n.startsWith("may") ? may(p, x) : ltr(and(x));
+        v[n] = n.startsWith("say") ? tw(p, x) ?? tw(p, x[0].toUpperCase() + x.slice(1)) : n.startsWith("may") ? may(p, x) : ltr(and(x));
         return v[n] !== null;
       })) return t(k, v);
     }
