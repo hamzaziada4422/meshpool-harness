@@ -38,7 +38,7 @@ This was planned as twelve hours with a large team of agents. On the morning of 
 
 ## Tests
 
-Full suite on the joined code, 24 December, on Linux: 22,116 passed, 47 skipped, none failed, one error, in 67 minutes. The error came from the tests' own clean-up, which waited for a thread that had not started yet; the test it followed had passed. The clean-up is repaired, and the files that lean on it most were run again. The app's code did not change after that run. The full suite runs once more, on Linux and Windows, on the release commit before anything is published.
+Full suite on the joined code, 24 December, on Linux: 22,116 passed, 47 skipped, none failed, one error, in 67 minutes. The error came from the tests' own clean-up, which waited for a thread that had not started yet; the test it followed had passed. The clean-up is repaired, and the files that lean on it most were run again. The app's code did not change after that run. A second full run on Python 3.10 gave 22,123 passed, 46 skipped and one failure, in a test's own simulation of a locked file, repaired since. The full suite runs once more, on Linux and Windows, on the release commit before anything is published.
 
 The first full run that day had 54 failures; `decisions.md` says what they were.
 

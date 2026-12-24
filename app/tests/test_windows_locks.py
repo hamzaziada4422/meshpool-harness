@@ -1,6 +1,7 @@
 """Files that antivirus, OneDrive, Excel or Word hold on Windows. Simulated: no Windows here; a held file is an
 os.replace or os.open that raises PermissionError, as Windows' do."""
 import os
+import pathlib
 import types
 
 import pytest
@@ -168,6 +169,8 @@ def _refuse(monkeypatch, name):
         return unlink(p, *a, **k)
     monkeypatch.setattr(fsio, "_replace", replace)
     monkeypatch.setattr(os, "unlink", gone)
+    if hasattr(pathlib, "_NormalAccessor"):                                       # Python 3.10: Path.unlink kept its own copy
+        monkeypatch.setattr(pathlib._NormalAccessor, "unlink", staticmethod(gone))
     return on
 
 
