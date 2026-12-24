@@ -74,7 +74,7 @@ SCALES = {
 LIMITS = {
     "read": None,
     "balanced": {"bullets": 4, "cell_bullets": 1, "block_bullets": 2, "blocks": 3, "callout": 3, "rows": 5,
-                 "table_rows": 12, "steps": 5, "milestones": 2, "parts": 4, "footnotes": 3, "words": 20,
+                 "table_rows": 15, "steps": 5, "milestones": 2, "parts": 4, "footnotes": 3, "words": 20,
                  "part_bullets": 4, "quadrant_items": 3, "stats": 4},
     "present": {"bullets": 3, "cell_bullets": 0, "block_bullets": 1, "blocks": 3, "callout": 2, "rows": 4,
                 "table_rows": 6, "steps": 4, "milestones": 0, "parts": 3, "footnotes": 1, "words": 12,
@@ -155,11 +155,20 @@ def headline(text: str, max_words: int) -> str:
 class _Notes:
     def __init__(self):
         self.lines: list[str] = []
+        self.left: str = ""                                # what the page says when a table does not show all its rows
 
     def add(self, text):
         t = _plain(text) if isinstance(text, str) else _plain(_txt(text))
         if t and t not in self.lines:
             self.lines.append(t)
+
+    def short(self, whole: dict, shown: dict) -> None:
+        """A table cut to the mode's rows says so on the page: a title over 6 of its 15 markets was no longer true."""
+        k, of = len(shown.get("rows") or []), len(whole.get("rows") or [])
+        if k < of:
+            from .common import is_rtl
+            self.left = f"{k} من {of} صفا معروضة، والباقي في ملاحظات المتحدث" if is_rtl(
+                " ".join(_txt(c) for c in whole.get("columns") or [])) else f"{k} of {of} rows shown, the rest are in the speaker notes"
 
 
 def _txt(v) -> str:
@@ -258,6 +267,7 @@ def _part(p: dict, lim: dict, notes: _Notes) -> dict:
         tb = p.get("table") if isinstance(p.get("table"), dict) else None
         if tb:
             p["table"] = _table(tb, lim["table_rows"], notes)
+            notes.short(tb, p["table"])
     elif t == "harvey":
         p["rows"] = _cap(p.get("rows"), lim["table_rows"], notes)
     elif t == "quote" and isinstance(p.get("text"), str):
@@ -334,7 +344,9 @@ def condense(s: dict, mode: str) -> dict:
     if isinstance(co, dict) and isinstance(co.get("bullets"), list):
         s["callout"] = dict(co, bullets=_bullets(co["bullets"], 1 if arg else lim["callout"], lim, notes))
     if a in ("table_focus", "table_highlight") and isinstance(s.get("table"), dict):
-        s["table"] = _table(s["table"], lim["table_rows"], notes)
+        whole = s["table"]
+        s["table"] = _table(whole, lim["table_rows"], notes)
+        notes.short(whole, s["table"])
         if mode == "present":                              # the mode's type scale sets the table size
             s["table"] = {k: v for k, v in s["table"].items() if k != "size"}
     if a in ("closing", "next_steps"):
@@ -370,6 +382,8 @@ def condense(s: dict, mode: str) -> dict:
             notes.add(str(f))
         s["footnotes"] = fn[:lim["footnotes"]]
         s = _drop_markers(s, lim["footnotes"])
+    if notes.left:
+        s["footnotes"] = list(s.get("footnotes") or []) + [notes.left]
     _word_budget(s, mode, a, notes)
     if notes.lines:                                    # plain presenter notes, no label (notes.py)
         from .notes import moved

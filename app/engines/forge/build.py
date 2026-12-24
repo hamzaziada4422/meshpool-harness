@@ -117,7 +117,8 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
 - table_focus: a ranked/benchmark table with ONE highlighted row. "subtitle": measure, source table, year;
   "table": {"groups": optional [{"label","span"}] over value columns, "columns": [...], "rows": [[...]],
   "highlight_rows": [index of the focus row], "italic_rows": [benchmark/average rows], "total_row": bool,
-  "heat": optional {"column index": [all numeric values of that column]} for heat-map shading,
+  "heat": optional {"column index": [all numeric values of that column]} for heat-map shading, "bars": optional
+  [column index] for a bar in each cell of the one column the table is about,
   "size": 12 (10 if more than 14 rows)}; "takeaway": {"text": one bold line}; "bullets": 2-4 lines interpreting
   the table (required when it has fewer than 12 rows: a short table sits beside them).
 - bar_takeaway / column_trend / line_trend / waterfall_bridge: "subtitle" (measure, unit, period), one "chart"

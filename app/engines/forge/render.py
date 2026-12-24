@@ -39,6 +39,7 @@ from .density import condense
 from .shape import settle_in_place
 from . import house as HS
 from . import notes as NT
+from . import table_look as TL
 from .template import default_template, layout
 from meshpool_harness.core.swallowed import swallowed
 
@@ -3667,11 +3668,12 @@ def _drop_na_columns(t: dict) -> dict:
 _UNIT = re.compile(r"[A-Z]{3} (?=[\d.,-]*\d)\S+|\S+")          # "EUR 2.7M" is one word: a code never parts from its figure
 
 
-def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
+def _content_widths(cols, rows, w, size_, f_reg, f_bold, figures=(), bars=(), inset=()) -> list[float]:
     """Column widths by content: each column first gets its longest word (so nothing breaks mid-word), then the rest
     of the width in proportion to what its longest cell still needs on one line. Equal shares wrapped a long
     evidence column to four lines beside a one-word status column (blind review); the old split (a third for the
-    labels, the rest equal) stands when the words alone do not fit."""
+    labels, the rest equal) stands when the words alone do not fit. figures and bars: the columns of numbers and of bars
+    in cells (table_look.share_width); inset: room a column keeps before its words, beyond the usual gutter."""
     from .common import text_width_in
     k = len(cols)
     default = [w * 0.32] + [(w * 0.68) / max(1, k - 1)] * (k - 1)
@@ -3679,32 +3681,58 @@ def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
         return default
     try:
         mins, needs = [], []
+        more = lambda ci: (inset[ci] if ci < len(inset) else 0.0) + (1.6 if ci in bars else 0.0)  # noqa: E731
         for ci in range(k):
             heads = [(wd, size_ + 2, f_bold) for wd in re.findall(r"\S+", _plain(cols[ci]))]
             cells = [(wd, size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)
                      for wd in _UNIT.findall(_plain(r[ci]))]
-            mins.append(max([text_width_in(*a) for a in heads + cells] or [0.3]) / 0.94 + 0.32)
+            mins.append(max([text_width_in(*a) for a in heads + cells] or [0.3]) / 0.94 + 0.32 + more(ci))
             lines = [text_width_in(_plain(r[ci]), size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)]
             needs.append(max(lines + [text_width_in(_plain(cols[ci]), size_ + 2, f_bold) * 0.6] or [0.3]) / 0.94
-                         + 0.3)                     # LibreOffice sets a little wider than measured
+                         + 0.3 + more(ci))          # LibreOffice sets a little wider than measured
     except Exception:  # noqa: BLE001 - the fixed split
         return default
     if sum(mins) > w:
         return default
     extra = [max(0.0, nd - mn) for nd, mn in zip(needs, mins)]
     room = w - sum(mins)
-    if sum(extra) <= room:                                  # everything fits on one line: share the rest evenly
-        return [mn + ex + (room - sum(extra)) / k for mn, ex in zip(mins, extra)]
+    if sum(extra) <= room:                                  # everything fits on one line: the rest goes where it reads best
+        return TL.share_width(mins, extra, room, figures, bars)
     return [mn + room * ex / sum(extra) for mn, ex in zip(mins, extra)]
 
 
 HEAD_AIR = 0.11        # under a table's column heads: they sat on their rule while the rows had air (spacing S11)
 
 
+def _figure_columns(cols, rows) -> list[int]:
+    """The columns of numbers: they align right, words align left."""
+    from .table_check import parse
+    out = []
+    for ci in range(1, len(cols)):
+        body = [str(r[ci]) for r in rows if ci < len(r) and str(r[ci]).strip() not in ("", "n/a", TL.DASH)]
+        # an accounting negative "(97)" is a figure too (P41 reads it so: table_check.parse), and so is "EUR 2.7M"
+        if body and sum(1 for v_ in body if parse(v_) or _NUMCELL.match(_plain(v_).replace("−", "-"))) >= 0.6 * len(body):
+            out.append(ci)
+    return out
+
+
 def _table(ctx, sl, n, t, x, y, w, h, dry=False):
+    """A native table in a box, everything about its look that depends on its words and figures from table_look: a key
+    under its shades, sums under a rule, status marks, bars in cells. Returns its frame, or its height when dry."""
     t = _drop_na_columns(t)
     groups = t.get("groups")
     cols, rows = t["columns"], t["rows"]
+    if not t.get("heat_grid"):
+        rows, marks = TL.status_marks(cols, rows)
+    else:
+        marks = {}
+    key_h = TL.KEY_H + TL.KEY_GAP if TL.shaded(t) and not t.get("_no_key") else 0.0
+    h -= key_h
+    figs = _figure_columns(cols, rows)
+    sums = TL.sum_rows(cols, rows, bool(t.get("total_row")), set(t.get("italic_rows") or [])) if not t.get("heat_grid") else set()
+    bars = TL.bar_spans(cols, rows, t, sums) if not t.get("heat_grid") else {}
+    inset = [TL.GUTTER if ci and ci not in figs and ci - 1 in figs and not t.get("heat_grid") else 0.0
+             for ci in range(len(cols))]                      # words after figures: "8.3%  Medium" read as one cell
     hdr = 2 if groups else 1
     nrows = hdr + len(rows)
     size_ = t.get("size") or T["cell"]
@@ -3716,27 +3744,27 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     widths = t.get("col_widths")
     colw = [w * cw / sum(widths) for cw in widths] if widths else None
     for sz_ in range(int(size_), 9, -1) if colw is None and len(cols) > 1 else ():       # columns by their words in the
-        got = _content_widths(cols, rows, w, sz_, f_reg, f_bold)                         # largest type that lets them
+        got = _content_widths(cols, rows, w, sz_, f_reg, f_bold, figs, bars, inset)      # largest type that lets them
         if got != [w * 0.32] + [(w * 0.68) / (len(cols) - 1)] * (len(cols) - 1):
             colw = got
             break
-    colw = colw or _content_widths(cols, rows, w, size_, f_reg, f_bold)
+    colw = colw or _content_widths(cols, rows, w, size_, f_reg, f_bold, figs, bars, inset)
 
     def col_head_h(sz):
         """Column-header row: as many lines as its most-wrapped (bold, size + 2) heading."""
-        lines = max([wrap_lines(_plain(c), max(0.3, colw[ci] - 0.22), sz + 2, f_bold, 0.97) for ci, c in enumerate(cols)]
+        lines = max([wrap_lines(_plain(c), max(0.3, colw[ci] - 0.22 - inset[ci]), sz + 2, f_bold, 0.97) for ci, c in enumerate(cols)]
                     or [1])
         return lines * (sz + 2) * (lf + 0.10) / 72 + 0.08 + HEAD_AIR
     head_h = lambda sz: col_head_h(sz) + ((2 if any(len(g.get("label", "")) > 14 * g.get("span", 1) for g in groups)
                                             else 1) * (sz + 2) * 1.25 / 72 + 0.08 if groups else 0)
-    bold_rows = set(t.get("highlight_rows") or []) | ({len(rows) - 1} if t.get("total_row") else set())
+    bold_rows = set(t.get("highlight_rows") or []) | sums
 
     def row_heights(sz, base):
         """Each row as tall as its most-wrapped cell (bold rows measured bold)."""
         out = []
         for i, r in enumerate(rows):
             f = f_bold if i in bold_rows else f_reg
-            lines = max([wrap_lines(_plain(c), max(0.3, colw[ci] - 0.22), sz, f, 0.97) for ci, c in enumerate(r[:len(cols)])]
+            lines = max([wrap_lines(_plain(c), max(0.3, colw[ci] - 0.22 - inset[ci]), sz, f, 0.97) for ci, c in enumerate(r[:len(cols)])]
                         or [1])
             out.append(max(base, lines * sz * lf / 72 + pad_r))
         return out
@@ -3755,7 +3783,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     def words_fit(sz):
         """Every word of every heading (bold, sz + 2) and cell (sz) fits its column: else it breaks mid-word."""
         for ci in range(len(cols)):
-            room = max(0.3, colw[ci] - 0.3) * 0.94          # cell margins, and LibreOffice sets wider than measured
+            room = max(0.3, colw[ci] - 0.3 - inset[ci]) * 0.94          # cell margins, and LibreOffice sets wider than measured
             heads = re.findall(r"\S+", _plain(cols[ci]))
             if any(text_width_in(wd, sz + 2, f_bold) > room for wd in heads):
                 return False
@@ -3788,6 +3816,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         rows = rows[:keep]
         nrows = hdr + len(rows)
         t["total_row"] = False                                    # the total row travels with the last part
+        sums = {i for i in sums if i < keep}
     hs = row_heights(size_, row_min(size_))
     room = h - head_h(size_) - sum(hs)                            # rows stretch to fill the space they have,
     if room > 0:                                                  # a little air per row, never stretched rows:
@@ -3796,7 +3825,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         air = [max(0.0, min(pad, pv + 0.24 - hv)) for hv, pv in zip(hs, most)]
         hs = [hv + av * min(1.0, room / max(0.001, sum(air))) for hv, av in zip(hs, air)]
     if dry:
-        return float("inf") if ctx.carry_rows else sum(hs) + head_h(size_)
+        return float("inf") if ctx.carry_rows else sum(hs) + head_h(size_) + key_h
     gf = sl.shapes.add_table(nrows, len(cols), Inches(x), Inches(y), Inches(w), Inches(sum(hs) + head_h(size_)))
     gf.name = "Table"
     tbl = gf.table
@@ -3808,7 +3837,6 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         sid.text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"          # No Style, No Grid
     for ci, cw in enumerate(colw):
         tbl.columns[ci].width = Inches(cw)
-    total = bool(t.get("total_row"))
     for ri, hv in enumerate(hs):
         tbl.rows[hdr + ri].height = Inches(hv)
     gh = 0.0
@@ -3839,14 +3867,11 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
             if r_i_ in set(h_.get("rows") or range(len(rows))):
                 return h_, vv
         return None, []
-    heat = {}
-    for k, v in (t.get("heat") or {}).items():                    # model-supplied heat values: numbers only
-        try:
-            nums = [float(z) for z in v if isinstance(z, (int, float)) or re.match(r"^-?[\d.]+$", str(z))]
-            if nums:
-                heat[int(k)] = nums
-        except (TypeError, ValueError):
-            continue
+    heat = TL.heat_spans(t)
+    shades = None
+    if heat or hgs:
+        from .component import target_theme
+        shades = TL.Shades(target_theme(sl))
     size = size_
 
     def put(cell, text, bold=False, italic=False, align=PP_ALIGN.CENTER, color=TC.TEXT_1, sz=size, anchor=MSO_ANCHOR.MIDDLE):
@@ -3867,16 +3892,14 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                     tbl.cell(0, ci).merge(tbl.cell(0, ci + sp - 1))
                 put(tbl.cell(0, ci), g["label"], True, align=PP_ALIGN.LEFT if g.get("left") else PP_ALIGN.CENTER,
                     sz=size + 2, anchor=MSO_ANCHOR.BOTTOM)
-            for k in range(ci, ci + sp):
-                _borders(tbl.cell(0, k), bottom=("tx1", 0.75) if g.get("label") else None)
+            for k in range(ci, ci + sp):                     # each group under a band of its own, a gap between two: the
+                if g.get("label"):                           # rule under one name ran on into the next one's
+                    tbl.cell(0, k).fill.solid()
+                    tbl.cell(0, k).fill.fore_color.theme_color = TC.BACKGROUND_2
+                _borders(tbl.cell(0, k), left=("bg1", 6.0) if k == ci else None)
             ci += sp
         _borders(tbl.cell(0, 0))
-    def _num_col(ci):                                  # a column of numbers aligns right, words align left
-        body = [str(r[ci]) for r in rows if ci < len(r) and str(r[ci]).strip() and str(r[ci]).strip() != "n/a"]
-        # an accounting negative "(97)" is a figure too (P41 reads it so: table_check.parse), and so is "EUR 2.7M"
-        from .table_check import parse
-        return bool(body) and sum(1 for v_ in body if parse(v_) or _NUMCELL.match(_plain(v_).replace("−", "-"))) >= 0.6 * len(body)
-    col_align = [PP_ALIGN.LEFT if ci == 0 or not _num_col(ci) else PP_ALIGN.RIGHT for ci in range(len(cols))]
+    col_align = [PP_ALIGN.RIGHT if ci in figs else PP_ALIGN.LEFT for ci in range(len(cols))]
     if hgs:                                                # a sensitivity grid's cells are centred: so are its heads
         col_align = [PP_ALIGN.LEFT] + [PP_ALIGN.CENTER] * (len(cols) - 1)
     hl_col = next((j for j, c in enumerate(cols) if j > 0 and re.search(r"(?i)\brecommend", _plain(c))), None) \
@@ -3889,9 +3912,21 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         put(cell, c, True, align=col_align[ci], sz=size + (2 if not groups else 2), anchor=MSO_ANCHOR.BOTTOM,
             color=TC.ACCENT_1 if ci == hl_col else TC.TEXT_1)
         _borders(cell, bottom=("accent1", 1.0))
+    heads = {i for i, r in enumerate(rows) if TL.blank_row(r, len(cols))} if not hgs else set()
+    figure_w = {ci: max([text_width_in(_plain(r[ci]), size_, f_bold) for r in rows if ci < len(r)] or [0]) + 0.3 for ci in bars}
+
+    def rule(r_i, side):
+        """The line over ("top") or under a body row: the marked row between accent rules, a sum under a dark rule, the
+        foot of the table dark, a hairline between the rest. The same line in every column, shaded or not."""
+        if r_i in hl:
+            return ("accent1", 1.5)
+        if side == "top":                                  # statistics (mean, median) under the peers: a rule above them,
+            return ("tx1", 0.75) if r_i in sums or r_i in it and r_i - 1 not in it and r_i > 0 else None   # as on a banker's
+        if r_i == len(rows) - 1 or r_i + 1 in sums:                                                        # comps page
+            return ("tx1", 0.75)
+        return ("accent5", 0.5)
     for r_i, row in enumerate(rows):
         ri = hdr + r_i
-        last = r_i == len(rows) - 1
         for ci in range(len(cols)):
             v = row[ci] if ci < len(row) else ""
             cell = tbl.cell(ri, ci)
@@ -3908,15 +3943,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                 if fv is not None and hg_vals:
                     span_ = max(abs(max(hg_vals) - centre), abs(centre - min(hg_vals)), 1e-9)
                     k_ = (fv - centre) / span_                          # -1 .. 1 around the base case
-                    cell.fill.solid()
-                    if abs(k_) < 0.02 or base:
-                        cell.fill.fore_color.theme_color = TC.BACKGROUND_2
-                    else:
-                        cell.fill.fore_color.theme_color = TC.ACCENT_4 if k_ > 0 else TC.ACCENT_2
-                        a_ = min(1.0, abs(k_))                  # two readable bands, never the mid tint where
-                        cell.fill.fore_color.brightness = round(   # neither dark nor white text reads (under 3 to 1)
-                            0.8 - 0.8 * a_ if a_ <= 0.5 else 0.4 * (1 - a_), 2)
-                    color = TC.BACKGROUND_1 if k_ > 0.5 and not base else TC.TEXT_1   # white only on deep blue
+                    shades.paint(cell.fill, 0.0 if base else abs(k_), below=k_ < 0)      # blue above the base, grey below
                 put(cell, v, base, False, PP_ALIGN.CENTER, color)
                 _borders(cell, bottom=("bg1", 1.5), top=("bg1", 1.5), left=("bg1", 1.5), right=("bg1", 1.5))
                 if base:
@@ -3927,50 +3954,57 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                 cell.fill.solid()
                 cell.fill.fore_color.theme_color = TC.BACKGROUND_2
                 color = TC.ACCENT_1
+            elif ci in heat and r_i not in sums and TL.num(v) is not None:   # a marked row keeps its shade: it is often
+                lo_, hi_ = heat[ci]                      # the very cell the title is about
+                shades.paint(cell.fill, (TL.num(v) - lo_) / (hi_ - lo_) if hi_ > lo_ else 0.0)
             elif on:                                     # the recommended row: a light tint and accent text
                 cell.fill.solid()                        # between accent rules (accent text alone did not mark the
                 cell.fill.fore_color.theme_color = TC.BACKGROUND_2   # winner: blind review)
                 color = TC.ACCENT_1
-            elif ci in heat and not (total and last):
-                vals = sorted(heat[ci])
-                try:
-                    fv = _cellnum(v)
-                    q = sum(1 for z in vals if z <= fv) / len(vals)
-                    band = min(3, int(q * 4 - 1e-9))
-                    # one hue, light to dark: on a client's theme accent 3 and 4 can be unrelated colours (a mint,
-                    # a green and a blue in one grid read as categories, not as more and less)
-                    shade = [(TC.ACCENT_1, 0.85), (TC.ACCENT_1, 0.6), (TC.ACCENT_1, 0.0), (TC.ACCENT_1, -0.4)][band]
-                    cell.fill.solid()
-                    cell.fill.fore_color.theme_color = shade[0]
-                    if shade[1]:
-                        cell.fill.fore_color.brightness = shade[1]
-                    color = TC.BACKGROUND_1 if band >= 2 else TC.TEXT_1   # band 1 is the bright accent: white on it is 2 to 1
-                except ValueError:
-                    cell.fill.background()
             else:
                 cell.fill.background()
-            put(cell, v, on or (total and last), r_i in it, col_align[ci], color)
-            if ci in heat and not on:
-                # white gutters between heat cells, like separate bars
-                _borders(cell, bottom=("bg1", 2.0), top=("bg1", 2.0), left=("bg1", 3.0), right=("bg1", 3.0))
-            elif on:
-                _borders(cell, top=("accent1", 1.5), bottom=("accent1", 1.5))
-            elif r_i in it and r_i - 1 not in it and r_i > 0:   # statistics (mean, median) under the peers: a
-                _borders(cell, top=("tx1", 0.75),               # rule above them, as on a banker's comps page
-                         bottom=("tx1", 0.75) if last else ("accent5", 0.5))
-            else:
-                _borders(cell, bottom=("tx1", 0.75) if last else ("accent5", 0.5))
+            put(cell, v, on or r_i in sums or (r_i in heads and ci == 0), r_i in it, col_align[ci],
+                TC.TEXT_1 if (r_i, ci) in marks else color)
+            if inset[ci]:
+                cell.margin_left = Inches(0.1 + inset[ci])
+            if (r_i, ci) in marks:
+                TL.paint_mark(cell, marks[(r_i, ci)])
+            if ci in bars and r_i not in sums and TL.num(v) is not None:
+                lo_, hi_ = bars[ci]                          # the bar stops before the figure, which stands at the right
+                reach = max(0.2, min(0.75, 1 - figure_w[ci] / colw[ci])) / (hi_ - lo_)
+                zero, end = -lo_ * reach, (TL.num(v) - lo_) * reach
+                TL.bar_fill(cell, end, (min(zero, end), max(zero, end)) if lo_ < 0 else None, on, on)
+            gap_ = ("bg1", 2.0) if ci in heat and ci - 1 in heat else None      # two shaded columns side by side stay two
+            plain_ = lambda i: i in hl or i in sums or not 0 <= i < len(rows)      # noqa: E731
+            air = ("bg1", 5.0) if ci in bars and not plain_(r_i) else None      # bars stand apart, as in a chart
+            _borders(cell, top=air if air and not plain_(r_i - 1) else rule(r_i, "top"),
+                     bottom=air if air and not plain_(r_i + 1) else rule(r_i, "bottom"), left=gap_)
             ctx.track(n, str(v), t.get("prov"))
     if os.environ.get("MH_LIBRARY_TABLES", "1") != "0":        # the library's table look, colours as theme slots; the
         try:                                                   # text, numbers, alignment and widths stay as drawn
             from .library import style_table
-            style_table(gf, nrows, len(cols), header_rows=hdr)
+            style_table(gf, nrows, len(cols), header_rows=hdr, plain_names=bool(sums or heads))
         except Exception as _swx:                              # noqa: BLE001
             swallowed(_swx, "forge.render._table")
     for cell in gf.table.rows[hdr - 1].cells:                       # whatever the look: the heads keep off their rule
         cell.margin_bottom = max(cell.margin_bottom, Inches(HEAD_AIR))
+    for ci in range(1, len(cols)):
+        if inset[ci]:                                               # the heading over its words, on their line
+            gf.table.cell(hdr - 1, ci).margin_left = Inches(0.1 + inset[ci])
+    for a_, b_ in TL.same_names(rows, hl, sums) if not hgs else ():     # one name over the rows it belongs to
+        for r_i in range(a_ + 1, b_ + 1):
+            gf.table.cell(hdr + r_i, 0).text_frame.clear()
+        gf.table.cell(hdr + a_, 0).merge(gf.table.cell(hdr + b_, 0))
     _alt(gf, t.get("alt") or "Table")
-    gf.rendered_h = sum(hs) + hh + gh
+    gf.rendered_h = sum(hs) + hh + gh + key_h
+    if key_h:
+        def patch(kx, ky, kw, kh, name):
+            return _fill(sl, kx, ky, kw, kh, TC.ACCENT_1, name)
+
+        def said(kx, ky, kw, kh, text, align, name):
+            _write(_box(sl, kx, ky, kw, kh, name, MSO_ANCHOR.MIDDLE), [{"text": text, "size": min(12, size_), "numbers": False, "align": align}])
+        TL.draw_key(x, y + sum(hs) + hh + gh + TL.KEY_GAP, w, t, shades, min(12, size_), said, patch,
+                    lambda text, z: text_width_in(text, z, f_reg) * 1.06)
     return gf
 
 
@@ -4136,10 +4170,10 @@ _ROLE_HEAD = re.compile(r"(?i)^\s*(?:owners?|owner and timing|responsib\w*|accou
 
 
 def _role_columns(t: dict, s: dict) -> dict:
-    """An owner or timing column (an action table's "Owner", "Timing", "Due") is drawn only when every row fills it,
-    as on the next-steps page: grounding takes out the owners and dates the sources do not give, and a column blank in
-    rows 3 to 5 shipped (live run, Dec 2026, P24). A column with a hole goes; the values it had are footnoted, so
-    nothing sourced is lost and nothing is made up."""
+    """An owner or timing column (an action table's "Owner", "Timing", "Due") goes when half of its rows or more have
+    none: grounding takes out the owners and dates the sources do not give, and a column blank in rows 3 to 5 shipped
+    (live run, Dec 2026, P24). All the values it had are footnoted, so nothing sourced is lost and nothing is made up.
+    One missing owner among five is a dash in its cell: it does not cost the other four."""
     cols, rows = list(t.get("columns") or []), [list(r) for r in t.get("rows") or [] if isinstance(r, list)]
     if len(cols) < 3 or len(rows) < 2 or t.get("groups") or t.get("heat_grid"):
         return t
@@ -4147,16 +4181,16 @@ def _role_columns(t: dict, s: dict) -> dict:
     drop, feet = [], []
     for ci in range(1, len(cols)):
         col = [r[ci] if ci < len(r) else "" for r in rows]
-        if not _ROLE_HEAD.match(_plain(cols[ci])) or not any(empty(c) for c in col) or len(cols) - len(drop) <= 2:
+        if not _ROLE_HEAD.match(_plain(cols[ci])) or 2 * sum(empty(c) for c in col) < len(col) or len(cols) - len(drop) <= 2:
             continue
         drop.append(ci)
         have = [(re.sub(r"\*\*", "", str(r[0])), r[ci]) for r in rows if ci < len(r) and not empty(r[ci])]
         if have:
-            feet.append(f"{_plain(cols[ci])}: " + "; ".join(f"{b} for {a}" for a, b in have[:3]))   # printed: a
+            feet.append(f"{_plain(cols[ci])}: " + "; ".join(f"{b} for {a}" for a, b in have))   # printed: a
             # note that says what the sources lack is for the presenter only (_META_NOTE)
     if not drop:
         return t
-    NT.qa(s, "table columns left out, not filled in every row: " + ", ".join(_plain(cols[ci]) for ci in drop))
+    NT.qa(s, "table columns left out, not filled in most rows: " + ", ".join(_plain(cols[ci]) for ci in drop))
     keepc = [ci for ci in range(len(cols)) if ci not in drop]
     t = dict(t, columns=[cols[ci] for ci in keepc], rows=[[r[ci] for ci in keepc if ci < len(r)] for r in rows])
     if t.get("col_widths") and len(t["col_widths"]) == len(cols):
@@ -4175,8 +4209,10 @@ def _table_gaps(t: dict, s: dict) -> dict:
     t = _role_columns(dict(t), s)
     cols, rows = list(t.get("columns") or []), [list(r) for r in t.get("rows") or []]
     gapped = any(_GAPCELL.search(c) for r in rows for c in r)
-    if not rows or len(cols) < 2 or not any(_GAPCELL.search(c) or _is_na(c) for r in rows for c in r[1:]):
+    if not rows or len(cols) < 2:
         return t
+    if not any(_GAPCELL.search(c) or _is_na(c) for r in rows for c in r[1:]):
+        return _dashes(t, s, set())
     rows = [[_GAPCELL.sub("N/A", c) if _GAPCELL.search(c) and _is_na(c) else _GAPCELL.sub("not available", c)
              for c in r] for r in rows]
     na = lambda c: _is_na(c)                               # noqa: E731
@@ -4207,8 +4243,8 @@ def _table_gaps(t: dict, s: dict) -> dict:
             if k >= 2 and k / len(col) >= 0.5 and len(cols) - len(drop) > 2:   # half or more N/A: the column goes
                 drop.append(ci)
                 have = [(re.sub(r"\*\*", "", str(r[0])), r[ci]) for r in rows if ci < len(r) and not na(r[ci])]
-                feet.append(f"{cols[ci]}: " + ("; ".join(f"{b} for {a}" for a, b in have[:3]) + "; " if have else "")
-                            + "not available in the source data for the other rows")
+                feet.append(f"{cols[ci]}: " + ("; ".join(f"{b} for {a}" for a, b in have) + "; " if have else "")
+                            + "no figure for the other rows")   # printed: "not available" is read as a remark (_META_NOTE)
         if drop:
             note("table columns left out, mostly not available: " + ", ".join(cols[ci] for ci in drop))
             keepc = [ci for ci in range(len(cols)) if ci not in drop]
@@ -4236,16 +4272,24 @@ def _table_gaps(t: dict, s: dict) -> dict:
             if t.get("total_row") and len(rows) - 1 in thin:
                 t["total_row"] = False
             rows = [rows[i] for i in keep]
+    kinds: set = set()
     if any(na(c) for r in rows for c in r[1:]):
         # never "N/A" on a slide (house style): a missing value is a dash, as in a financial table, footnoted once
         # (a footnote only when the gap is the sources': an "n/a" the facts themselves give is a plain dash)
         if gapped:
-            feet.append("\u2013 not reported in the source")
+            kinds.add("source")
             note("table contains values not available in the sources")
         rows = [[r[0]] + ["\u2013" if na(c) else c for c in r[1:]] for r in rows]
     if feet:
         s["footnotes"] = list(s.get("footnotes") or []) + feet
     t["columns"], t["rows"] = cols, rows
+    return _dashes(t, s, kinds)
+
+
+def _dashes(t: dict, s: dict, kinds: set) -> dict:
+    """Every cell still empty as a dash, and one line at the foot that says what the slide's dashes stand for."""
+    t["rows"], blanks = TL.fill_blanks(t["columns"], t["rows"], bool(t.get("total_row")))
+    TL.dash_note(s, kinds | blanks, " ".join([str(s.get("title") or "")] + [str(c) for c in t["columns"]]))
     return t
 
 
@@ -6066,7 +6110,8 @@ def a_table_focus(ctx, s, sl, n):
     bottom = FOOT_RULE_Y - 0.04 - notes_h - tk_h
     ctx.carry_rows = None
     from .table_check import limits as _table_limits
-    t = dict(t, _max_rows=_table_limits()["rows"])         # past the P40 row limit the table continues overleaf
+    t = dict(TL.scales(t), _no_key=not TL.key_wanted(t, s),
+             _max_rows=_table_limits()["rows"])            # past the P40 row limit the table continues overleaf
     bullets = [b if isinstance(b, dict) else {"text": b} for b in s.get("bullets") or []]
     natural = _table(ctx, sl, n, dict(t), LEFT, y, RIGHT - LEFT, bottom - y, dry=True)
     ctx.carry_rows = None
@@ -6170,7 +6215,8 @@ def a_table_focus(ctx, s, sl, n):
     gf = _table(ctx, sl, n, t, LEFT, y, RIGHT - LEFT, bottom - y)
     lead, bl = said(zt)
     if ctx.carry_rows:
-        ctx.carry = dict(s, table=dict(s["table"], rows=ctx.carry_rows, highlight_rows=[]), bullets=[],
+        ctx.carry = dict(s, table=dict(s["table"], rows=ctx.carry_rows, highlight_rows=[], _heat_span=t.get("_heat_span"),
+                                             _bar_span=t.get("_bar_span")), bullets=[],
                          title=_cont_title(s["title"]), _cont=True)
     ptop = min(bottom + 0.1, y + gf.rendered_h + 0.2)
     if lead or bl:                                      # what the grown panel leaves: a larger gap above it (capped)
@@ -7054,6 +7100,8 @@ def apply_rtl(prs) -> int:
                 geom = sh._element.find(f".//{A}prstGeom")
                 from .chrome import mirrored_align
                 mirrored_align(sh)
+                if getattr(sh, "has_table", False) and sh.has_table:
+                    TL.turn(sh.table)                          # its columns run from the right too
                 if geom is not None and geom.get("prst") in DIRECTIONAL:     # arrows and chevrons point the other way
                     xfrm = sh._element.find(f".//{A}xfrm")
                     if xfrm is not None:

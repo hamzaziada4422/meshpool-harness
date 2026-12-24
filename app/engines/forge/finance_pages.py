@@ -401,7 +401,7 @@ def _sens_takeaway(vals, axis: str) -> dict:
                     f"{other}{only} {fmt_value(small, '$')}"}
 
 
-_HEAT_NOTE = "Heat map around the base case (boxed): darker cells are further from it"
+_HEAT_NOTE = "Heat map around the base case (boxed): blue is above it, grey below, darker is further from it"
 
 
 def dcf_sensitivity(bk: Book, prefix: str = "dcf_") -> dict | None:
@@ -1019,7 +1019,7 @@ def merger_page(bk: Book) -> dict | None:
                        "table": {"columns": cols, "rows": rows, "keep_table": True,
                                  "heat_grid": {"center": 0.0, "base": [2, 3]}}},
                       {"type": "stats", "heading": "Base case", "items": tiles}],
-            "footnotes": ["Heat map: blue accretive, orange dilutive, boxed cell = the proposed terms"],
+            "footnotes": ["Heat map: blue accretive, grey dilutive, boxed cell = the proposed terms"],
             "source": {"text": f"{bk.src} ({ws.title} tab)", "prov": prov}}
 
 

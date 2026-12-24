@@ -475,6 +475,7 @@ def p_table(ctx, sl, n, part, box, look, i, s, card):
     t["columns"] = [R._txt(c) for c in t.get("columns") or []]
     rows = [[R._cell(c) for c in R._row_list(r, t["columns"])] for r in t.get("rows") or []]
     from .table_check import is_total_label, limits
+    t["_no_key"] = not R.TL.key_wanted(t, s)
     t["_max_rows"] = limits()["rows"]                       # P40: a region holds no more rows than a slide
     dropped = []
 

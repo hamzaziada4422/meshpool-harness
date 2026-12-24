@@ -91,7 +91,8 @@ def test_the_skill_is_well_formed_and_states_the_limits_the_checker_uses():
 
 def test_the_skill_names_only_fields_the_renderer_reads():
     """The fields the skill lists for "table" are the ones render._table and a_table_focus read."""
-    src = (Path(__file__).resolve().parents[1] / "engines" / "forge" / "render.py").read_text(encoding="utf-8")
+    forge = Path(__file__).resolve().parents[1] / "engines" / "forge"
+    src = "".join((forge / name).read_text(encoding="utf-8") for name in ("render.py", "table_look.py"))
     body = SKILL.read_text(encoding="utf-8")
     listed = re.search(r"Fields the renderer reads on `table`: (.*?)\. On the slide", body, re.S).group(1)
     for field in re.findall(r"`([a-z_]+)`", listed):

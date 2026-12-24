@@ -57,7 +57,8 @@ _NOT_ADDED = re.compile(r"(?i)\b(?:mean|median|average|avg|percentile|memo|of wh
 _LESS = re.compile(r"(?i)^\s*(?:less\b|minus\b|deduct\b|−|-\s)")
 _NOT_SUMMED_HEAD = re.compile(r"(?i)margin|growth|cagr|\brate\b|yield|ratio|multiple|\bprice\b|per share|per unit|"
                               r"average|\bavg\b|\bmean\b|median|\bx\)|\(x\)|\bindex\b|score|rank|\bdays\b|"
-                              r"\byear\b|\bdate\b|\bage\b")
+                              r"\byear\b|\bdate\b|\bage\b|\bper (?!cent)\w")
+_PERCENT_HEAD = re.compile(r"(?i)%|\bper ?cent\b|\bpp\b")     # the unit is in the heading: "Change on 2024 (%)", "Share (%)"
 # periods as column headings (2024, 2025E, FY24, Q1 25, H1 2025, LTM): each row is then one measure over time
 _PERIOD = re.compile(r"(?i)^\s*(?:(?:FY|CY)\s?'?\d{2}(?:\d{2})?(?:/\d{2})?|'?(?:19|20)\d{2}(?:/\d{2})?|"
                      r"(?:Q[1-4]|H[12]|[1-4]Q|9M|6M)\s?(?:FY|CY)?\s?'?(?:(?:19|20)\d{2}|\d{2})|LTM|NTM|TTM|YTD)"
@@ -65,6 +66,8 @@ _PERIOD = re.compile(r"(?i)^\s*(?:(?:FY|CY)\s?'?\d{2}(?:\d{2})?(?:/\d{2})?|'?(?:
 # a table whose rows are measures, one value column (deal terms, a key-figures table): each row has its own unit
 _MEASURE_HEAD = re.compile(r"(?i)^\s*(?:metric|measure|kpi|indicator|item|line item|term|terms|parameter|assumption|"
                            r"key figures?|figure|)\s*$")
+_HEAD_UNIT = re.compile(r"(?i)[%$€£]|\b(?:" + _CODES + r")\b|\((?:x|k|mm?|bn|pp|bps?|days?|weeks?|months?|years?|hours?|minutes?|"
+                        r"ha|k?m[23]?|mm3|kg|tonnes?|[mgt]wh|units?|people|staff|fte)\)")   # the unit a heading names: "Amount ($)"
 _VALUE_HEAD = re.compile(r"(?i)^\s*(?:value|amount|figure|terms?|number|result|detail|details|)\s*$")
 
 
@@ -216,7 +219,7 @@ def totals(g: Grid) -> list[tuple[str, str]]:
             if not tot:
                 continue
             head = g.header[j]
-            unit = tot["key"][2]
+            unit = tot["key"][2] or ("%" if _PERCENT_HEAD.search(head) else "")
             if unit in ("x", "bp", "pp") or (unit == "%" and abs(tot["v"] - 100) > 1e-9):
                 continue                                   # rates and multiples do not add; a share column sums to 100%
             if _NOT_SUMMED_HEAD.search(head):
@@ -267,6 +270,9 @@ def _lines(g: Grid):
         bad_r = sum(1 for r in g.rows if len({p["key"] for p in (parse(r[j]) for j in vals if j < len(r)) if p}) > 1)
         if bad_c > bad_r:
             by_row, cols = vals, []
+    units = [m.group(0).lower() for j in figs for m in [_HEAD_UNIT.search(g.header[j])] if m]
+    if by_row and by_row != periods and len(units) == len(figs) and len(set(units)) > 1:
+        by_row, cols = [], vals                            # "Item | Amount ($) | Share (%)": each column names its unit
     for j in cols:
         cells = [(g.label(i), parse(r[j]), (i, j)) for i, r in enumerate(g.rows) if j < len(r)]
         yield "column", j, [c for c in cells if c[1]]
@@ -382,6 +388,12 @@ def _header_rows(tb) -> int:
     return 1
 
 
+def reading_order(tb) -> list[list]:
+    """A table's cells row by row, the names of the rows first, whichever side they stand on (table_look.turn)."""
+    from .table_look import grid
+    return grid(tb)
+
+
 def _key(t) -> str:
     return re.sub(r"[^a-z0-9]+", "", plain(t).lower())
 
@@ -409,10 +421,11 @@ def file_grids(prs, plan: dict | None = None) -> list[tuple[int, object, Grid]]:
             if len(tb.rows) < 2 or len(tb.columns) < 2:
                 continue
             h = _header_rows(tb)
-            header = [tb.cell(h - 1, c).text for c in range(len(tb.columns))]
-            rows = [[tb.cell(r, c).text for c in range(len(tb.columns))] for r in range(h, len(tb.rows))]
-            align = [[_align_of(tb.cell(r, c)) for c in range(len(tb.columns))] for r in range(h, len(tb.rows))]
-            italic = [i for i, r in enumerate(range(h, len(tb.rows))) if _italic(tb.cell(r, 0))]
+            cells = reading_order(tb)                      # an Arabic table's names stand in its last column
+            header = [c.text for c in cells[h - 1]]
+            rows = [[c.text for c in r] for r in cells[h:]]
+            align = [[_align_of(c) for c in r] for r in cells[h:]]
+            italic = [i for i, r in enumerate(cells[h:]) if _italic(r[0])]
             total_last = False
             hk = [_key(x) for x in header]
             for t in tabs:
@@ -420,7 +433,7 @@ def file_grids(prs, plan: dict | None = None) -> list[tuple[int, object, Grid]]:
                         sum(1 for c in t.get("columns") or [] if _key(c) in hk) >= min(2, len(hk)):
                     # the renderer draws a total row bold: a plain last row is not the total the plan named
                     total_last = _key(t["rows"][-1][0] if t["rows"][-1] else "") == _key(rows[-1][0]) and \
-                        _bold(tb.cell(len(tb.rows) - 1, 0))
+                        _bold(cells[-1][0])
             sig = "|".join(hk)
             carried = tails.get(sig, (None, []))
             g = Grid(header, rows, sh.name, total_last, italic, align, sh.width / 914400,

@@ -363,7 +363,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                "stands_for": (re.search(r"\bas:(\S+)", cname).group(1) if re.search(r"\bas:(\S+)", cname) else None),
                "node": (node_re.search(cname).group(1) if node_re.search(cname) else None),
                "shapes": [], "charts": [], "tables": 0, "table_words": 0, "pictures": 0, "icons": [],
-               "gradients": len(sx.findall(".//a:gradFill", NS)), "max_group_depth": 0, "decorative_lines": 0,
+               "gradients": sum(not _cell_bar(g) for g in sx.findall(".//a:gradFill", NS)), "max_group_depth": 0, "decorative_lines": 0,
                "emoji": 0, "scheme_colors": s_scheme, "srgb_colors": len(s_srgb_vals),
                "srgb_values": s_srgb_vals, "slide_number": False, "locks": []}
         rec["font_sizes"] = {k: Counter() for k in size_hist}   # per slide, so P4 can count per density mode

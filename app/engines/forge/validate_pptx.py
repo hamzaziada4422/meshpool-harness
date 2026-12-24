@@ -426,7 +426,8 @@ def plan_cell_gaps(path: str, plan: dict) -> list[dict]:
         for sh in sl.shapes:
             if getattr(sh, "has_table", False) and sh.has_table and tables:
                 tb = sh.table
-                cells = [[tb.cell(r, c).text.strip() for c in range(len(tb.columns))] for r in range(len(tb.rows))]
+                from .table_check import reading_order
+                cells = [[c.text.strip() for c in r] for r in reading_order(tb)]
                 best = None                                # the plan table and the header row this table shows
                 for t in tables:
                     cols = [_key(c) for c in t["columns"]]

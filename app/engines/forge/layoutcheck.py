@@ -300,7 +300,8 @@ def findings(path, sources=None) -> list[tuple[int, str]]:
                 if getattr(sh, "has_chart", False) and sh.has_chart:
                     series += [[float(v) for v in s_.values if v is not None] for s_ in sh.chart.plots[0].series]
                 elif getattr(sh, "has_table", False) and sh.has_table:
-                    rows = [[c.text for c in r.cells] for r in sh.table.rows][1:]
+                    from .table_check import reading_order
+                    rows = [[c.text for c in r] for r in reading_order(sh.table)][1:]
                     for j in range(1, len(rows[0]) if rows else 0):
                         col = [float(_re0.sub(r"[^0-9.\-]", "", r_[j])) for r_ in rows if _re0.search(r"\d", r_[j])]
                         if len(col) >= 3 and len(col) == len(rows):

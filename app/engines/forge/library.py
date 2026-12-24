@@ -1255,12 +1255,13 @@ def _table_rank(pr: dict) -> int:
     return rank
 
 
-def style_table(table_shape, n_rows: int, n_cols: int, header_rows: int = 1) -> bool:
+def style_table(table_shape, n_rows: int, n_cols: int, header_rows: int = 1, plain_names: bool = False) -> bool:
     """Style a native table Forge drew after the library's table preset that fits it best (table_presets): header
     fill, text colour and weight, banded rows, first-column emphasis, rules and cell margins. Colours are theme slots
     only, every text reads on its fill (4.5:1) and is never grey, and nothing casts a shadow. The deck's text, numbers,
     alignment and column widths are never changed, margins never grow (the rows were sized to the text), and cells
-    Forge filled to mean something (the recommended row or column, a heat scale) keep their fill, text and rules.
+    Forge filled to mean something (the recommended row or column, a heat scale, a bar) keep their fill, text and rules.
+    plain_names: the table has totals or headings among its rows, so the other names are not bold and those stand out.
     True when a preset was applied."""
     if os.environ.get("MH_LIBRARY_TABLES", "1") == "0":
         return False
@@ -1295,9 +1296,11 @@ def style_table(table_shape, n_rows: int, n_cols: int, header_rows: int = 1) -> 
 
     def marked(tc):                                        # a cell Forge filled: its fill means something
         pr = tc.find(_a("tcPr"))
-        return pr is not None and pr.find(_a("solidFill")) is not None
+        return pr is not None and (pr.find(_a("solidFill")) is not None or pr.find(_a("gradFill")) is not None)
 
     ncol = len(widths)
+    edge = {0, ncol - 1}                                   # an outer column with a filled cell keeps its margin: the
+    edge &= {c for tr in trs for c, tc in enumerate(tr.findall(_a("tc"))) if marked(tc)}   # words stand off the colour
 
     def margins(tc):
         pr = _tcpr(tc)
@@ -1307,9 +1310,9 @@ def style_table(table_shape, n_rows: int, n_cols: int, header_rows: int = 1) -> 
             cur = int(pr.get(k)) if (pr.get(k) or "").isdigit() else d
             new = max(0, min(int(v), cur))
             # a preset with no side margins set a right-aligned figure against the next column's words ("5.3%U.S.
-            # Treasury", Dec 2026): between two columns the gutter stays 0.2 in (S15); the outer edges may be flush
-            inner = (k == "marL" and ci > 0) or (k == "marR" and ci < ncol - 1)
-            pr.set(k, str(max(new, min(cur, 91440)) if inner else new))
+            # Treasury", Dec 2026): between two columns the gutter stays as drawn (0.2 in or more, S15); the outer
+            inner = (k == "marL" and (ci > 0 or 0 in edge)) or (k == "marR" and (ci < ncol - 1 or ci in edge))   # edges may
+            pr.set(k, str(cur if inner else new))                                                              # be flush
     line, kind = plan["line"], plan["kind"]
     body = trs[hdr:]
     any_marked = any(marked(tc) for tr in body for tc in tr.findall(_a("tc")))
@@ -1329,7 +1332,7 @@ def style_table(table_shape, n_rows: int, n_cols: int, header_rows: int = 1) -> 
     for tr in trs[:hdr - 1]:                                # a group row over the headings: margins only
         for tc in tr.findall(_a("tc")):
             margins(tc)
-    first_bold = plan["first_bold"] and _bold_fits(
+    first_bold = plan["first_bold"] and not plain_names and _bold_fits(
         [tr.findall(_a("tc"))[0] for tr in body if tr.findall(_a("tc")) and not marked(tr.findall(_a("tc"))[0])],
         widths[0] if widths else 0)
     for r_i, tr in enumerate(body):

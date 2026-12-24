@@ -144,7 +144,8 @@ def test_mostly_gap_column_goes_with_a_footnote_that_keeps_its_values():
     t = n["table"]
     assert t["columns"] == ["Target", "Value", "Status"] and t["col_widths"] == [3, 2, 2]
     assert [r[0] for r in t["rows"]] == ["Core Scientific", "ZT Systems", "Mellanox"]   # an all-gap row goes
-    assert any(f.startswith("Premium: 66% for Core Scientific; not available") for f in n["footnotes"])
+    note = next(f for f in n["footnotes"] if f.startswith("Premium: 66% for Core Scientific; no figure"))
+    assert not R._META_NOTE.search(note)       # worded "not available", it was taken for a remark and never printed
     qa = " ".join(n.get("_qa") or [])
     assert "Groq" in qa and "Premium" in qa
 

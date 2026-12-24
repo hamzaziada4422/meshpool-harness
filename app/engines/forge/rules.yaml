@@ -87,7 +87,8 @@ pptx:
                                 # diagram archetypes draw a grid part (diagrams/): their labels take the grid's floor
     overflow_tolerance_in: 0.04
   colors:                       # P6
-    srgb_exceptions: []         # hex values allowed as hardcoded colours (e.g. "FFFFFF" for knockout text)
+    srgb_exceptions: ["2E7D4F", "E69F00", "C0392B"]   # hex values allowed as hardcoded colours: green, amber and red
+                                # of a status mark (table_look.py), the same in every palette
     check_charts: true
   layout:                       # P7, P8
     grid_columns: 24
