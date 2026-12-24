@@ -86,6 +86,7 @@ def _claim_working(sess) -> None:
         sess.state = "working"
 LOCK = threading.Lock()
 _SKIP = {"text_delta", "stream_reset", "model_start", "model_end", "usage", "context", "queued", "tool_output",
+         "review_start",            # "Check this" is running: the page's line, until the review event
          "goal"}                    # "goal": a live ping for the goal card, which reads goal_state from every view
 # A text_delta of a finished reply (Session._fold_deltas): one shared, never-mutated marker in place of each, so event
 # positions stay put. It has no "i"; outward views (Session.view, the event stream) leave it out.
@@ -194,7 +195,8 @@ RESUME_CONN_WAIT_S = 5
 _CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|timed out|urlopen error|did not answer|"
                       r"getaddrinfo|Name or service not known|connection (?:reset|lost)|stream ended|cut off", re.I)
 
-_KEEP = {"user", "assistant", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
+_REPLY = ("assistant", "reply_trim")        # the words of an answer, and the same answer corrected
+_KEEP = {"user", "assistant", "reply_trim", "reply_superseded", "reply_continues", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
          "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
@@ -384,17 +386,28 @@ def undo_message(r: dict) -> tuple[str, str]:
 
 def events_from_messages(messages: list) -> list:
     """Rebuild a transcript from saved messages (for sessions reopened after the app restarted)."""
-    evs, outputs = [], {m.get("tool_call_id"): m.get("content", "") for m in messages if m.get("role") == "tool"}
+    from meshpool_harness.agent import sendback as SB
+    evs, outputs, first = [], {m.get("tool_call_id"): m.get("content", "") for m in messages if m.get("role") == "tool"}, ""
     for m in messages:
         r = m.get("role")
         if r == "user":
             c = m.get("content", "")
             if isinstance(c, list):
                 c = " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
+            if SB.is_note(c):                         # meshpool's own note to the model: never the user's words
+                if evs and evs[-1]["type"] == "assistant":
+                    how = SB.kind(c)
+                    first = evs[-1]["text"] if how == "goes_on" else ""
+                    evs.append({"type": "reply_continues"} if first else {"type": "reply_superseded", "kind": how})
+                continue
+            first = ""
             evs.append({"type": "user", "text": str(c).split("\n\n\u200b")[0]})
         elif r == "assistant":
             if m.get("content") and m["content"] != "(no reply)":
-                evs.append({"type": "assistant", "text": m["content"], "streamed": False})
+                evs.append({"type": "assistant", "text": SB.glue(first, m["content"]), "streamed": False,
+                            **({"has_tools": True} if m.get("tool_calls") else {}), **({"whole": True} if first else {}),
+                            **({"partial": True} if SB.CUT_OFF.search(m["content"]) else {})})
+                first = ""
             for c in m.get("tool_calls") or []:
                 f = c.get("function") or {}
                 try:
@@ -1196,6 +1209,75 @@ class Session:
         except Exception:  # noqa: BLE001
             return ev
 
+    def _corrected(self, ev: dict) -> dict | None:
+        """reply_trim: the answer of this turn with a line added or a promise taken out. The saved answer is changed in
+        place and the event goes on to the page, so an open chat and a reopened one read the same. The turn's own
+        "Checked: ..." line and the independent check's section are shown apart from the answer: they are left out.
+        None when there is nothing to change."""
+        text, a = str(ev.get("text") or ""), getattr(self, "agent", None)
+        from meshpool_harness.replytext import dashless
+        for part in ((getattr(a, "last_look", None) or {}).get("line"), (getattr(a, "last_review", None) or {}).get("text")):
+            part = dashless(str(part or "")).strip()
+            if part and "\n\n" + part in text:
+                text = text.replace("\n\n" + part, "", 1)
+        text = text.strip()
+        if not text:
+            return None
+        with self.lock:
+            for i in range(len(self.events) - 1, -1, -1):
+                e = self.events[i]
+                if e.get("type") == "user" and not e.get("steer"):
+                    break
+                if e.get("type") == "assistant" and not e.get("has_tools") and not e.get("look"):
+                    if str(e.get("text") or "").strip() == text:
+                        return None
+                    e["text"] = text
+                    return dict(ev, text=text)
+        return None
+
+    def _answered_before_added(self) -> bool:
+        """A message the user added while it worked was read after the last answer: that answer stands, and the next one
+        is about the added message. It does not take the first one's place."""
+        with self.lock:
+            for e in reversed(self.events):
+                t = e.get("type")
+                if t == "steer_read":
+                    return True
+                if t == "user" or (t == "assistant" and not e.get("has_tools")):
+                    return False
+        return False
+
+    def _first_part(self) -> str:
+        """The answer that was cut at the output limit and is being continued now ("": the next text is a new one)."""
+        with self.lock:
+            goes_on = False
+            for e in reversed(self.events):
+                t = e.get("type")
+                if t == "reply_continues":
+                    goes_on = True
+                elif t == "user" and not e.get("steer") or t == "assistant" and not goes_on:
+                    return ""
+                elif t == "assistant":
+                    return str(e.get("text") or "")
+        return ""
+
+    def _keep_partial(self) -> None:
+        """A stop in the middle of an answer: what was written so far is saved as an answer, before the "Stopped" line,
+        so it is there when the chat is reopened. text_delta events are never saved."""
+        with self.lock:
+            now = "".join(str(self.events[p].get("text") or "") for p in (self._open_deltas or ())
+                          if 0 <= p < len(self.events) and not self.events[p].get("gone"))
+            text = max(now, str(self.__dict__.pop("_held_text", "") or ""), key=len)
+        if text.strip():
+            self._emit_piece(text.rstrip(), True)
+
+    def _emit_piece(self, text: str, streamed: bool) -> None:
+        """An answer that stopped half way. partial: it does not take the place of a finished answer before it."""
+        from meshpool_harness.agent import sendback as SB
+        first = self._first_part()
+        self.emit({"type": "assistant", "text": SB.glue(first, text), "streamed": streamed, "has_tools": False,
+                   "partial": True, **({"whole": True} if first else {})})
+
     def emit(self, ev: dict):
         self._question_state(ev)
         t = ev.get("type")
@@ -1223,44 +1305,47 @@ class Session:
             plain, raw = ET.outside(str(ev.get("text") or ""))
             if raw:
                 ev = dict(ev, text=plain, detail=raw)
-        if t == "assistant" and ("\u200b" in str(ev.get("text") or "") or "Today is " in str(ev.get("text") or "")):
+        if t in _REPLY and ("\u200b" in str(ev.get("text") or "") or "Today is " in str(ev.get("text") or "")):
             from meshpool_harness import assistant as _AS     # U-C4: an echo of the hidden context is never shown
             clean = _AS.strip_hidden(str(ev["text"]))
             if clean != ev["text"]:
                 ev = dict(ev, text=clean)
-        if t == "assistant" and "eshpool]" in str(ev.get("text") or ""):
+        if t in _REPLY and "eshpool]" in str(ev.get("text") or ""):
             from meshpool_harness import assistant as _AS     # N5: nor a meshpool note the model quoted back
             clean = _AS.strip_notes(str(ev["text"]))
             if clean != ev["text"]:
                 ev = dict(ev, text=clean)
-        if t == "assistant" and "<" in str(ev.get("text") or ""):
+        if t in _REPLY and "<" in str(ev.get("text") or ""):
             # tool markup the model wrote as text (Maya, round 3: "<invoke_placeholder> </invoke_placeholder>" three
             # times in a reply, kept in the transcript): never shown, never saved as the reply
             from meshpool_harness.core import textcalls as TC
             clean = TC.display_safe(str(ev["text"]))
             if clean != ev["text"]:
                 ev = dict(ev, text=clean)
-        if t == "assistant" and "—" in str(ev.get("text") or ""):
+        if t in _REPLY and "—" in str(ev.get("text") or ""):
             from meshpool_harness import replytext as RT        # no em dashes in what the user reads (phase 2, item 6)
             ev = dict(ev, text=RT.dashless(str(ev["text"])))
         offer = False
-        if t == "assistant" and ev.get("text") and self._no_folder_chat():
+        if t in _REPLY and ev.get("text") and self._no_folder_chat():
             from meshpool_harness import nofolder as NF          # "run this in a session that has a shell": a plain
             made = self._turn_made_file()                         # offer and an "Add a folder" button instead,
             offer = NF.wants_folder(ev["text"], made)             # unless this turn made a file
             if offer:
                 ev = dict(ev, text=NF.plain(ev["text"], made))
-        if t == "assistant" and "/" in str(ev.get("text") or ""):
+        if t in _REPLY and "/" in str(ev.get("text") or ""):
             ev = self._no_dead_links(ev)
-        if t == "reply_trim":                         # the answer without its trailing promise (core): not a new bubble
-            with self.lock:
-                for e in reversed(self.events):
-                    if e.get("type") == "assistant" and not e.get("has_tools"):
-                        e["text"] = str(ev.get("text") or "")
-                        break
+        if t == "reply_trim":                         # the answer as corrected at the end of the turn: not a new bubble
+            ev = self._corrected(ev)
+            if ev is None:
+                return
+        if t == "reply_superseded" and self._answered_before_added():
             return
         if t == "tool_start":                        # its words, while the folder is as it was before the step
             ev = _with_plain(ev, getattr(self, "workdir", None), before=True)
+        if t == "interrupted":
+            self._keep_partial()
+        if t == "review" and ev.get("forced") and "ask" not in ev:
+            ev = dict(ev, ask=self.__dict__.get("_grade_ask") or 0)      # which answer "Check this" was pressed on
         if t == "turn_end":
             self._deliver_files()                    # the files this turn really made, as cards; claims about missing ones
             self._mark_retried_steps()               # failed steps a later step redid: not problems in the count
@@ -1294,7 +1379,13 @@ class Session:
                     self._open_deltas = []
                 self._open_deltas.append(ev["i"])
             elif self._open_deltas and t in ("assistant", "stream_reset", "turn_end"):
+                if t == "stream_reset":              # the page keeps the longest try on the screen: so does a stop
+                    was = "".join(str(self.events[p].get("text") or "") for p in self._open_deltas
+                                  if 0 <= p < len(self.events) and not self.events[p].get("gone"))
+                    self._held_text = max(was, str(self.__dict__.get("_held_text") or ""), key=len)
                 self._fold_deltas(final=t != "turn_end")
+            if t in ("assistant", "user", "turn_end"):
+                self.__dict__.pop("_held_text", None)
             if t == "thought" and not ev.get("final"):
                 if not isinstance(self._open_thoughts, list):
                     self._open_thoughts = []
@@ -1507,9 +1598,12 @@ class Session:
             j = k
             while j + 1 < len(idx) and idx[j + 1] == idx[j] + 1:
                 j += 1
+            first = idx[k]
+            evs[first] = dict(evs[first], kept=True)     # saved with the chat: there is no other copy of these words
+            if first < (self.__dict__.get("_tlog_n") or 0):
+                self._tlog_n = None                      # its place is already on disk: write the file again
             if j > k:
-                first = idx[k]
-                evs[first] = dict(evs[first], text="".join(str(evs[p].get("text") or "") for p in idx[k:j + 1]))
+                evs[first]["text"] = "".join(str(evs[p].get("text") or "") for p in idx[k:j + 1])
                 for p in idx[k + 1:j + 1]:
                     evs[p] = _DELTA_GONE
             k = j + 1
@@ -1549,7 +1643,7 @@ class Session:
                 self.agent.save()
             except Exception as e:  # noqa: BLE001 - the chat still shows the text
                 _LOG.warning("could not save the restored reply: %s", e)
-        self.emit({"type": "assistant", "text": kept, "streamed": False, "has_tools": False})
+        self._emit_piece(kept, False)
         return True
 
     def _persist_soon(self):
@@ -1589,8 +1683,8 @@ class Session:
                     # the reply still streaming, so a restart mid-reply keeps what was written (polish audit F12)
                     partial = "".join(str(self.events[p].get("text") or "") for p in (self._open_deltas or ())
                                       if 0 <= p < total and not self.events[p].get("gone")) if run else ""
-                    evs = [{k: v for k, v in e.items() if k != "i"} for e in src if e.get("type") not in _SKIP
-                           and not e.get("gone")
+                    evs = [{k: v for k, v in e.items() if k != "i"} for e in src
+                           if (e.get("type") not in _SKIP or e.get("kept")) and not e.get("gone")
                            and not (e.get("type") == "subagent" and e.get("kind") == "tool")]   # live only
                 if replace:
                     log.rewrite(evs[-3000:], run)
@@ -3534,24 +3628,43 @@ class Session:
             if began:
                 self._end_cp_turn()
 
-    def grade(self) -> dict:
-        """"Check this": an independent review of the chat's last piece of work, on demand (works with the switch off).
-        Runs beside nothing else: the chat must be idle. The result arrives as a review event."""
-        busy = "Wait for the reply to finish, or stop it, then check it."
+    def grade(self, ask: float = 0) -> dict:
+        """"Check this": an independent review of one answer, on demand (works with the switch off). ask: the time of the
+        user message it answers (0: the last one). Runs beside nothing else: the chat must be idle. What comes of it is
+        always one review event with that time, so the page puts it under the answer it is about."""
+        busy = "meshpool is busy with another message"
         if self.state in _BUSY:
             raise ValueError(busy)
-        if not hasattr(self.agent, "grade_now"):
-            raise ValueError("This agent cannot be checked by meshpool's reviewer.")
         token = self._claim_turn()
         if token is None:
             raise ValueError(busy)
+        with self.lock:
+            asks = [i for i, e in enumerate(self.events) if e.get("type") == "user" and not e.get("steer")]
+            pos = next((i for i in asks if ask and abs(float(self.events[i].get("t") or 0) - float(ask)) < 1e-3),
+                       asks[-1] if asks else None)
+            ask = self.events[pos].get("t") or 0 if pos is not None else 0
+
+        def fail(why: str, error: str = ""):
+            self.emit({"type": "review", "verdict": "error", "forced": True, "ask": ask, "why_not": why,
+                       "error": error, "text": "This could not be checked" + (f": {error}" if error else "") + ".",
+                       "items": [], "met": 0, "total": 0})
+        self._grade_ask = ask
+        self.emit({"type": "review_start", "ask": ask})
 
         def go():
             try:
-                self.agent.grade_now()
+                if not hasattr(self.agent, "grade_now"):
+                    fail("agent", "meshpool's reviewer does not work with this agent")
+                elif pos is None or pos == asks[-1]:
+                    self.agent.grade_now()
+                else:
+                    from meshpool_harness import chat_rewind as CR
+                    self.agent.grade_now(CR.message_for_event(self, pos))
             except Exception as e:  # noqa: BLE001
-                self.emit({"type": "error", "text": "The check could not run: " + str(e)[:160]})
+                from meshpool_harness.agent.core import Interrupted
+                fail(*(("stopped", "it was stopped") if isinstance(e, Interrupted) else ("", str(e)[:160].rstrip("."))))
             finally:
+                self._grade_ask = None
                 self._end_turn(token, notice=False)
         threading.Thread(target=go, daemon=True, name="meshpool-grade").start()
         return {"started": True}
@@ -5280,7 +5393,7 @@ def session_action(sid: str, act: str, b: dict) -> dict:
     if act == "stop":
         s.stop()
     elif act == "grade":
-        s.grade()
+        s.grade(float(b.get("ask") or 0))
     elif act == "answer":
         s.answer(str(b.get("id", "")), b.get("decision", "no"), b.get("note", ""))   # ap-<hex> ids (ws09)
     elif act == "run_report":                       # Report this run: one zip of what went in, what ran and what came out

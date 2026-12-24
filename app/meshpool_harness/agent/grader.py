@@ -27,6 +27,8 @@ import threading
 import time
 from pathlib import Path
 
+from meshpool_harness.agent.sendback import REVIEWER
+
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
@@ -89,8 +91,8 @@ Finish with ONE JSON object and nothing else (no code fence), in plain words, sh
 CHECK = ("The agent says it is finished. Do not take its word for it: grade it now. Look at the real result, then reply "
          "with the JSON object only.")
 REPAIR = "Reply again with only the JSON object described in your instructions. No other text, no code fence."
-INJECT = ("[Independent review] A reviewer who did not do this work checked it against what you were asked. These are "
-          "not done:\n{items}\n\nFix them, check your fixes yourself by looking only (read files, run tests, call read-only tools; never create, send, book, update or delete anything in a live system just to test it, and never run again a connected-app call that already succeeded this turn: it is done once), then finish with your answer. Do not say anything "
+INJECT = (REVIEWER + " checked it against what you were asked. These are "
+          "not done:\n{items}\n\nFix them, check your fixes yourself by looking only (read files, run tests, call read-only tools; never create, send, book, update or delete anything in a live system just to test it, and never run again a connected-app call that already succeeded this turn: it is done once), then write your whole answer again, as the user will read it. Do not say anything "
           "is done unless you checked it. If one of them cannot be done, say plainly why.")
 
 
@@ -140,7 +142,7 @@ def requests(messages: list, start: int, before: int = 2) -> list[str]:
             continue
         raw = m.get("content")
         txt = clean_text(raw)
-        if txt.startswith(("[Independent review]", "[meshpool]", "[Meshpool]")) or not txt:
+        if txt.startswith((REVIEWER, "[meshpool]", "[Meshpool]")) or not txt:
             continue
         if txt.startswith("[Added by the user while you were working]"):
             txt = txt.replace("[Added by the user while you were working]", "(added while it worked)", 1).strip()

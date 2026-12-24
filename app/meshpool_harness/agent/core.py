@@ -384,6 +384,7 @@ def _trim_codex(text: str) -> str:
 T.SCHEMAS.setdefault("ask_user", ASK.SCHEMA)
 from meshpool_harness.agent import planning as _PLAN  # noqa: E402
 from meshpool_harness.agent import critic as _CRITIC  # noqa: E402
+from meshpool_harness.agent import sendback as _SB  # noqa: E402
 from meshpool_harness.hrouter import packs as _PACKS  # noqa: E402  language packs: the diagnostics tool
 T.SCHEMAS.setdefault("diagnostics", _PACKS.SCHEMA)
 T.SCHEMAS.setdefault("find_skill", T._fn(
@@ -5708,7 +5709,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         turn = self._turn_usage = {"in": 0, "cached": 0, "out": 0, "calls": 0}   # sub-agents add theirs
         self.budget_stopped = False
         self._begin_usage()
-        final, said = "", ""                         # said: reply text before an output-limit cut-off
+        final, said, goes_on = "", "", False         # said: reply text before an output-limit cut-off
         self._todo_touched = False
         self.ws.turn_files = set()
         self.ws.turn_new = set()
@@ -5813,15 +5814,20 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             for step in (range(cap) if cap else itertools.count()):
                 self._check_stop()                 # the spending limit: usage.reserve raises BudgetExceeded
                 self._take_inbox()
+                goes_on = False                    # this reply is the rest of the one before it (cut at the output limit)
                 if (step and len(self.messages) >= 2 and len(self.messages) - 2 > g["msg0"]
                         and g.get("superseded_at") != len(self.messages)
                         and self.messages[-1].get("role") == "user"
                         and self.messages[-2].get("role") == "assistant"
                         and not self.messages[-2].get("tool_calls")
                         and str(self.messages[-2].get("content") or "").strip()):
-                    g["superseded_at"] = len(self.messages)   # a reply sent back for another try (a finish check, a
-                    self.emit({"type": "reply_superseded"})   # nudge): -p prints only the answer that ends the turn
+                    g["superseded_at"] = len(self.messages)   # a reply that did not end the turn: what the next one is to it
+                    how = _SB.kind(self.messages[-1].get("content"))
+                    goes_on = bool(said) and how == "goes_on"
+                    self.emit({"type": "reply_continues"} if goes_on else {"type": "reply_superseded", "kind": how})
                     self._keep_offer_pending()                # it offered a next step: the send-back must not take it up
+                if not goes_on:
+                    said = ""
                 if time.time() - getattr(self, "_saved_at", 0) > 4:        # a crash or power loss keeps the work so far
                     self._saved_at = time.time()
                     self._running = True                  # saved as unfinished: a crash here is resumed, not lost
@@ -5851,6 +5857,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 tools_off = bool(getattr(self, "_no_tools", False))
                 try:
                     msg, streamed = self._chat(turn)
+                    self._partial_text = ""           # this call came back whole: the pieces of its failed tries are history
                 finally:
                     self._no_tools = False
                 native = bool(msg.get("tool_calls"))
@@ -5988,18 +5995,19 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if msg.get("reasoning_content") and self._keeps_reasoning():
                         keep["reasoning_content"] = msg["reasoning_content"]   # thinking models want it back in the turn
                 self.messages.append(keep)
-                self.emit({"type": "assistant", "text": content, "streamed": streamed, "has_tools": bool(calls)})
+                self.emit({"type": "assistant", "text": _SB.glue(said, content), "streamed": streamed, "has_tools": bool(calls),
+                           **({"whole": True} if goes_on else {}), **({"part": content} if goes_on and not streamed else {})})
                 if calls and self._pace_wrapped:
                     done = self._refuse_wrapped_calls(calls, g)
                     if done:
-                        final = said + content if content.strip() else done
+                        final = _SB.glue(said, content) if content.strip() else done
                         if not content.strip():
                             self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                             self.messages.append({"role": "assistant", "content": done})
                         break
                     continue
                 if not calls:
-                    final = said + content
+                    final = _SB.glue(said, content)
                     if g.get("turn_out"):
                         final = self._turn_out_final(g, final)   # past the hard limit: no finish check sends it back
                         break
@@ -6017,17 +6025,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if cut_off and content and g.get("cont", 0) < 3:
                         g["cont"] = g.get("cont", 0) + 1   # a long reply cut off mid-way: let it continue
                         said = final
-                        self.messages.append({"role": "user", "content": (
-                            "[meshpool] Your reply was cut off at the output limit. Continue exactly where it "
-                            "stopped, without repeating anything.")})
+                        self.messages.append({"role": "user", "content": _SB.CUT_NOTE})
                         continue
                     if cut_off and content and g.get("cont", 0) >= 3:
                         # still cut after three continuations: never end silently on half an answer
                         note = ("\n\n(This reply was cut off at the model's output limit and could not be continued "
                                 "further. Send \"continue\", or ask for it in smaller parts.)")
                         final += note
-                        self.messages[-1]["content"] = (self.messages[-1].get("content") or "") + note
-                        self.emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
+                        self._add_note(final, note)
                     if self.has_steers():           # the user added something while this reply was written
                         continue
                     if PRULE.send_back(self, g, final, tools_off):   # a picture was asked for and make_image was not called (G1)
@@ -6049,13 +6054,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                 "[meshpool] Your reply says " + ", ".join(gone[:5]) + (" was" if len(gone) == 1 else " were")
                                 + " made, but no such file exists on disk (checked). Do not say a file exists until you "
                                 "have checked it. Make it now with the right tool and check that it exists and is not "
-                                "empty, or say plainly that it was not made and why.")})
+                                "empty, or say plainly that it was not made and why." + _SB.WHOLE)})
                             continue
                         if gone:
                             note = ("\n\n(I could not confirm that " + ", ".join(gone[:5]) + (" exists" if len(gone) == 1 else " exist")
                                     + " on your computer, so treat " + ("it" if len(gone) == 1 else "them") + " as not made.)")
                             final += note
-                            self.emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
+                            self._add_note(final, note)
                     if g.get("cut_pending") and not tools_off and not self._pace_wrapped and g.get("cut_nudges", 0) < 3:
                         g["cut_nudges"] = g.get("cut_nudges", 0) + 1
                         what = g["cut_pending"]
@@ -6098,15 +6103,15 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             figs = [r for r in off if r.get("kind", "figures_match") == "figures_match"]
                             other = [x for r in off if r.get("kind", "figures_match") != "figures_match"
                                      for x in r["off"][:6]]
-                            said = ("The figures in these documents do not match any value in the workbook this "
+                            wrong_ = ("The figures in these documents do not match any value in the workbook this "
                                     "turn wrote: " + "; ".join(f"{r['doc']}: {', '.join(r['off'][:8])}" for r in figs)
                                     + ". ") if figs else ""
                             if other:                     # rows against the source data, a stale PDF, an empty chart
-                                said += "These do not check out: " + "; ".join(other[:10]) + ". "
+                                wrong_ += "These do not check out: " + "; ".join(other[:10]) + ". "
                             self.messages.append({"role": "user", "content": (
-                                "[meshpool] " + said + "Check which is right and fix the document or the workbook. "
+                                "[meshpool] " + wrong_ + "Check which is right and fix the document or the workbook. "
                                 "If they are meant to differ, say so in one plain sentence. Do not say the figures "
-                                "were checked or verified while they disagree.")})
+                                "were checked or verified while they disagree." + _SB.WHOLE)})
                             continue
                     # 0 stops sending back a memo that does not name its workbook's open points when it is not ready
                     if os.environ.get("MH_MEMO_OPEN_POINTS", "1") != "0" and not g.get("memo_points_checked"):
@@ -6141,7 +6146,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.messages.append({"role": "user", "content": (
                                 "[meshpool] These sources could not be read: " + ", ".join(unread[:8]) + ". Say so "
                                 "plainly in your answer, name each one, and do not present the work as complete or "
-                                "checked where it depends on them.")})
+                                "checked where it depends on them." + _SB.WHOLE)})
                             continue
                     if self._office_direct() and not g.get("office_check_nudged") \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
@@ -6172,7 +6177,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         g["xl_scan"] = g.get("xl_scan", 0) + 1       # up to three send-backs, then it is delivered with the note
                         miss = _formula_result_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0))
                         if miss:
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
                             continue
                     if self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
                         # the request's own terms, checked on the files written this turn; each check speaks once
@@ -6194,7 +6199,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                     done.add(key)
                                     break
                         if miss:
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
                             continue
                     if (getattr(self, "office_c171", False) or self._office_direct()) \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0" \
@@ -6204,7 +6209,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         miss = _docx_hidden_text_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0))
                         if miss:
                             g["office_checks"].add("hidden")
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
                             continue
                     if (getattr(self, "office_c171", False) or self._office_direct()) \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0" \
@@ -6212,7 +6217,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         miss = _pptx_orphan_slides_miss(self.root, g.get("t0", 0))     # deleted slides left in the file
                         if miss:
                             g["office_checks"].add("orphan")
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
                             continue
                     back = Agent._gate_send_back(self, g)    # meshpool's own final check failed: back to the model
                     if back and self._send_back_ok(g, back, "integrity"):   # in review order (agent/review_loop.py)
@@ -6745,7 +6750,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self._partial_text = ""
                 kept = cut.rstrip() + "\n\n(This reply was cut off: the connection dropped.)"
                 self.messages.append({"role": "assistant", "content": kept})
-                self.emit({"type": "assistant", "text": kept, "streamed": False, "has_tools": False})
+                self.emit({"type": "assistant", "text": _SB.glue(said, kept), "streamed": False, "has_tools": False,
+                           "partial": True, **({"whole": True, "part": kept} if goes_on else {})})
             # an outage or a rate limit ends the turn with Try again: the app no longer retries a chat by itself (N2)
             net = bool(re.search(r"HTTP 0|connection problem|timed out|urlopen error|HTTP 429|HTTP 5\d\d|rate.?limit|"
                                  r"overloaded|Can't reach|Couldn't reach", raw, re.I))
@@ -7789,7 +7795,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 "the job is not finished. Fix every problem below now, and do not tell the user it is done while any "
                 "remain.\n" + "\n".join(lines) + "\n" + how
                 + "For a workbook or document, fix the file and check it again. If a problem truly cannot be fixed, "
-                  "say which one and why in one line of your reply.")
+                  "say which one and why in one line of your reply." + _SB.WHOLE)
 
     def _final_gate_line(self, files: list, check: str) -> str:
         """After a turn that made or changed a deck, workbook or document, meshpool itself runs the matching checker,
@@ -11537,6 +11543,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return WEB.format_page(WEB.fetch(url), start, max(2000, min(int(max_chars or 15000), 60000)), links)
         except WEB.WebError as e:
             raise ToolError(str(e))
+
+    def _add_note(self, final: str, note: str) -> None:
+        """A line of meshpool's at the end of the answer the model just gave: the same answer, not another one."""
+        self.messages[-1]["content"] = (self.messages[-1].get("content") or "") + note
+        self.emit({"type": "reply_trim", "text": final, "note": note})
 
     def _mark_stopped(self, n0: int) -> None:
         """OM-06: a turn the user stopped ends in the history with what the reply had said so far and a mark that it
