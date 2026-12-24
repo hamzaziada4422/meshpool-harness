@@ -2940,7 +2940,7 @@ class Session:
                     body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
                 if caps:                                # every agent, every office turn: the owner's working rules
                     from meshpool_harness import capabilities as CAP
-                    body += CAP.WORK_RULES
+                    body += CAP.work_rules(own_tools=not codex_office)
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work

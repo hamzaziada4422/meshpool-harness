@@ -262,6 +262,14 @@ Replying:
 - When the user says "give me the file", reply with the file name and path only.
 - Ask the user something only when you cannot go on without the answer. In Bypass mode, pick the sensible option and keep going.
 - Never say a file was made unless it is on disk now."""
+_MISSING = " If a tool you expect (make_deck, add_slides, revise_slides, read_document, check_deck, the DCF kit) is missing, say so in one line and stop."
+
+
+def work_rules(own_tools: bool = True) -> str:
+    """own_tools=False: a chat on Codex's request (core.Agent.office_c171_for) works through exec_command alone. The
+    named tools are always missing there, so the rule told it to stop on every office job."""
+    return WORK_RULES if own_tools else WORK_RULES.replace(_MISSING, "")
+
 
 
 def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "") -> str:
