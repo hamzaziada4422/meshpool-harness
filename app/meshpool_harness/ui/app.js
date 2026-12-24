@@ -2783,6 +2783,7 @@ function applyEvRaw(ev) {
         else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? DOWN_ACTS : ""}`, ev.down ? "note retry" : "note"); if (ev.down) cur.retried = true; bindDownActs(cur, cur.downEl); }
         cur.down = !!ev.down; if (!ev.down) cur.downEl = null;
         break; }
+      if (/^Waiting: the model is busy with other requests/.test(ev.text || "")) break;      // the "gate" event says it, and takes it away when the wait is over
       if (/^Kept only the files you asked for/.test(ev.text || "")) break;      // its own scratch files put away: housekeeping, not news (it stays in the record)
       if (ev.look) cur.activity = String(ev.text || "").replace(/\.+$/, "");   // the footer names the wait (agent/look.py)
       if (ev.look && ev.persona && cur.lookEl && inCol(cur.lookEl)) { cur.lookEl.textContent = ev.text; break; }   // the same note says who is checking it
@@ -2796,7 +2797,7 @@ function applyEvRaw(ev) {
       { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
         if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retried = true; cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
-      if (cur.gateEl && !inCol(cur.gateEl)) cur.gateEl = null;
+      if (cur.gateEl && !inCol(cur.gateEl)) { cur.gateEl.remove(); cur.gateEl = null; }
       if (ev.state === "waiting") {
         const t = ev.reason ? T("wait.gate_reason", {reason: ev.reason}) : T("wait.gate");
         if (cur.gateEl) cur.gateEl.innerHTML = esc(t); else cur.gateEl = add(esc(t), "note gate");
@@ -3233,7 +3234,7 @@ function togglePanel(name, force, auto) {
    an overlay, and at 760 px and under the sidebar is one: they have no handle there. */
 const PANE_CHAT_MIN = 420, PANE_SIDE = [200, 480], PANE_RIGHT_MIN = 320, PANE_SIDE_DEFAULT = 288;
 const PANE = {drag: null};     // {key, w}: the width under the pointer while a drag runs; every layout uses it until the drop
-const PANE_LABEL = {sw: "Resize the sidebar", pw: "Resize the side panel", pvw: "Resize the preview"};
+const PANE_LABEL = {get sw() { return T("shell.resize_side"); }, get pw() { return T("shell.resize_panel"); }, get pvw() { return T("shell.resize_preview"); }};
 function paneRightKey() { return typeof PVX !== "undefined" && PVX.open ? "pvw" : (S.panel ? "pw" : null); }
 // The widths before anyone drags (the 0.0.20 rule: what the window leaves after the sidebar and a 688px chat). s0 is the
 // sidebar as that rule sees it, 288 or 0, never a dragged width: dragging the sidebar does not move the right pane.
@@ -3308,7 +3309,7 @@ function paneHandle(id, isSide) {
   Object.assign(h, {id, className: "pane-rz", tabIndex: 0, hidden: true});
   h.setAttribute("role", "separator"); h.setAttribute("aria-orientation", "vertical");
   h.setAttribute("aria-label", isSide ? PANE_LABEL.sw : PANE_LABEL.pw); h.setAttribute("aria-controls", isSide ? "side" : "panel");
-  h.title = "Drag to resize. Double-click for the default width.";
+  h.title = T("shell.drag_width");
   const keyOf = () => isSide ? "sw" : paneRightKey();
   const widthOf = z => isSide ? z.s : z.p;
   h.addEventListener("pointerdown", e => {

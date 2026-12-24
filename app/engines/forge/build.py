@@ -4245,6 +4245,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         (out / "facts.json").write_text(json.dumps(facts, indent=1))
         ck("facts", {"facts": facts, "findings": findings, "sizing_method": sizing_method, "fact_notes": fact_notes,
                      "answer_hyp": answer_hyp, "dossier": dossier, "calls": calls}, files=[out / "facts.json"])
+    from engines.forge.validate_pptx import know as _know
+    _know(rules, facts)                           # which figures are the user's own: the check of words against charts needs them
     # ---- stage 1c: synthesis. The analysis the deck argues, before any slide is planned (engines/forge/synthesis.py):
     # the question, the governing thought, 3-5 arguments with evidence, reasoning and implication, the drivers,
     # causes, risks, scenarios and surprises, the counter-argument and the recommendation
@@ -5126,6 +5128,8 @@ built by the engine: do not write them.""",
             fails.setdefault(n, []).extend(f"[fill] {m}" for m in msgs)
         for n, msgs in chart_checks(slides).items():
             fails.setdefault(n, []).extend(f"[chart] {m}" for m in msgs)
+        for n, msgs in data_claims.not_the_top(slides, facts).items():      # "the five best" that are not, a row left out unsaid
+            fails.setdefault(n, []).extend(f"[P14] {m}" if m.startswith("the slide says") else f"[chart] {m}" for m in msgs)
         for n, msgs in restated_figures(slides).items():
             fails.setdefault(n, []).extend(f"[restated] {m}" for m in msgs)
         for n, msgs in lone_exhibits(slides).items():

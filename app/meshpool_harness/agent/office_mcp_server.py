@@ -728,6 +728,9 @@ def _note_deck_check(p: Path, out) -> None:
         swallowed(_e, "office_mcp_server.note_deck_check")
 
 
+LONG_BUILD_S = 270                               # a first build longer than this is handed over, not run again for its notes
+
+
 def _revise_unasked(deck: str) -> str:
     """B8: the model called revise_slides on a deck it had just built, unasked, and one deck cost 1.6 builds of time.
     A deck built for this very message is not revised in the same turn: the engine already ran its own checks. Only a
@@ -744,6 +747,15 @@ def _revise_unasked(deck: str) -> str:
         key = (scope, asked, _deck_key(_resolve(deck)))  # (0.0.36 gate: refused four times, so the agent rebuilt it)
     except (OSError, ValueError):
         key = None
+    seen_ = (r"(?i)^(?!\s*none)[^.]*?(overlap|runs off|fits its box|collides|clear of the bars|empty box|cut off|"
+             r"opens and follows)")               # what a reader sees on the slide, against what only a check finds
+    first = next((j for j in jobs if "[revise deck:" not in str(j.get("request", "")) and j.get("done") and j.get("result")), None)
+    if first and not revised and float(first.get("done") or 0) - float(first.get("started") or 0) > LONG_BUILD_S:
+        said = str(first["result"]).split("Checks that did not fully pass:", 1)
+        if not (len(said) == 2 and re.search(seen_, said[1][:400])):
+            return ("Not revised: this deck took several minutes to build, the user has been waiting all that time, and nothing left on it "
+                    "is a fault they would see on the slide. Finish now: tell the user where the deck is, what it contains, and in plain "
+                    "words anything in it they should check. Do not rebuild it or edit it another way.")
     if key is not None and key in _DECK_CHECK_FAILED and not revised:
         return ""
     for j in jobs:
@@ -756,9 +768,7 @@ def _revise_unasked(deck: str) -> str:
             # named to the user, not rebuilt; a deck that is not ready to send, or whose open checks are defects a
             # reader sees (overlaps, text off its box, cut-off sentences, empty boxes), gets its one revision
             open_ = r_.split("Checks that did not fully pass:", 1)[1][:400] if "Checks that did not fully pass:" in r_ else ""
-            if not revised and (re.search(r"(?i)\bnot ready\b", r_) or re.search(
-                    r"(?i)^(?!\s*none)[^.]*?(overlap|runs off|fits its box|collides|clear of the bars|empty box|cut off|"
-                    r"opens and follows)", open_)):
+            if not revised and (re.search(r"(?i)\bnot ready\b", r_) or re.search(seen_, open_)):
                 return ""
             if revised:                          # 0.0.36 gate: told only "not revised", the agent tried deck_fill
                 return ("Not revised: this deck already had its one revision in this turn, and further rounds are not "  # and
@@ -4319,7 +4329,7 @@ TOOLS = {
                    "theme": {"type": "string", "description": "Only when the user asks for one"},
                    "icon_set": S, "opening": S, "closing": S,
                    "sources": S, "brief_ok": {"type": "boolean", "description": "Build with the recommendations"},
-                   "save_as": {"type": "string", "description": "The file name the user asked for, e.g. deck.pptx"}},
+                   "save_as": {"type": "string", "description": "The file name the user asked for, or a short one in the language they write in, e.g. deck.pptx"}},
                   ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
@@ -4436,6 +4446,8 @@ def _forge_tool(name):
             if not all(_readable(f) for f in df):
                 return "A data file is outside the project. Ask the user to attach it and check from there.", True
             kw["data_files"] = [str(f) for f in df]
+        if name == "check_deck":                    # the facts of the build that made it: its own figures are not "in no file"
+            kw["jobs"] = str(OJ.scratch_root(_scope()))
         out = fn(str(p), **kw)
         if name == "check_deck":
             _note_deck_check(p, out)

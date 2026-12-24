@@ -106,11 +106,20 @@ def _money(text: str) -> set[tuple[str, str]]:
     return out
 
 
+_PER = r"\bper\b|/|\ba\b|لكل|للمتر"
+_EACH = (r"sq\.?\s?m\w*|m2|m²|م²|م2|square met\w+|(?:ال|لل)?متر(?:\s(?:ال)?مربع)?", r"months?|شهر\w*", r"years?|yr|سنة|سنوي\w*", r"days?|يوم\w*", r"units?|وحدة")
+
+
 def _says_it(said: str, unit: str) -> bool:
     """The words over a chart name its unit in another spelling ("Run-rate savings, USD million, $M" said it twice)."""
     whole = re.fullmatch(rf"({'|'.join(_WORDS.values())})", unit.lower())
     if whole:                                              # "millions" over "customers, million"
         return any(re.fullmatch(w, unit.lower()) and re.search(rf"(?<!\w)(?:{w})(?!\w)", said.lower()) for w in _WORDS.values())
+    rate = re.fullmatch(r"\s*([^/]+?)\s*/\s*([^/]+?)\s*", unit)
+    if rate and re.search(_PER, said, re.I):                # "ريال لكل متر مربع سنوياً" over "ريال/م²" (24 Dec 2026)
+        top, each = rate.groups()
+        named = any(c == cur for cur, _ in _money(top) for c, _ in _money(said)) or top.lower() in said.lower()
+        return named and any(re.fullmatch(r, each, re.I) and re.search(r, said, re.I) for r in _EACH + (re.escape(each),))
     mine = _money(unit)
     if len(mine) != 1 or re.search(r"[/%]| per ", unit):    # "$ per tonne" is more than its currency
         return False
@@ -128,6 +137,10 @@ def _unnamed(c, *texts) -> str:
     return "" if unit.lower() in said or unit.lower() in names or _says_it(said + " " + names, unit) else unit
 
 
+def _comma(text: str) -> str:
+    return "،" if re.search(r"[\u0600-\u06ff]", text) else ","
+
+
 def name_units(s: dict) -> dict:
     """The slide with the unit of each chart in its heading: bars of 12, 14 and 19 with no "$M" anywhere say nothing."""
     if not isinstance(s, dict):
@@ -137,14 +150,14 @@ def name_units(s: dict) -> dict:
         sub = str(s.get("subtitle") or "").strip()
         names = [str(se.get("name") or "").strip() for se in s["chart"]["series"] if isinstance(se, dict)]
         lead = sub or (f"**{names[0]}**" if len(names) == 1 and names[0] else "")
-        s = dict(s, subtitle=f"{lead}, {unit}" if lead else unit)
+        s = dict(s, subtitle=f"{lead}{_comma(lead)} {unit}" if lead else unit)
     if isinstance(s.get("parts"), list):
         out = []
         for p in s["parts"]:
             unit = _unnamed(p.get("chart"), p.get("heading"), p.get("unit")) if isinstance(p, dict) else ""
             if unit:
                 head = str(p.get("heading") or "").strip()
-                p = dict(p, heading=f"{head}, {unit}") if head else dict(p, unit=unit)
+                p = dict(p, heading=f"{head}{_comma(head)} {unit}") if head else dict(p, unit=unit)
             out.append(p)
         s = dict(s, parts=out)
     return s

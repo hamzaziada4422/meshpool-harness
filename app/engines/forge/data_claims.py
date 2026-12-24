@@ -107,6 +107,81 @@ def derived_facts(facts: list[dict]) -> list[dict]:
         for c in cols if len(t) <= MAX_ROWS else []:
             out.append({"id": f"W{len(out) + 1}", "calc": True,
                         "text": f"{c}, worked out from the table - " + ", ".join(f"{_name(r, label[:1])} {r[c]}" for r in more)})
+        for line in orders(t) if len(t) <= MAX_ROWS else []:
+            out.append({"id": f"W{len(out) + 1}", "calc": True, "text": f"The order of the table, worked out from it - {line}"})
+    return out
+
+
+def _ranked(rows: list[dict], c: str) -> list[tuple] | None:
+    """(value, row) of a column in its order: numbers from the highest, dates from the earliest. None for a column of words."""
+    for read in (_num, _date):
+        keyed = [(read(r.get(c, "")), r) for r in rows]
+        if sum(k is not None for k, _ in keyed) >= max(3, 0.7 * len(rows)):
+            return sorted((x for x in keyed if x[0] is not None), key=lambda x: x[0], reverse=read is _num)
+    return None
+
+
+def orders(rows: list[dict]) -> list[str]:
+    """Who stands where in every column, and who is in which group. A writer who had to sort 14 rows in their head left the fourth
+    best site out of "the five best" and put the sixth in (24 Dec 2026)."""
+    cols = list(rows[0])
+    label, out = _label(rows, cols)[:1], []
+    for c in cols:
+        got = None if c in label else _ranked(rows, c)
+        if got and len({k for k, _ in got}) > 2:
+            how = "from the highest" if isinstance(got[0][0], float) else "from the earliest"
+            line = ", ".join(f"{i}. {_name(r, label)} {r[c]}" for i, (_, r) in enumerate(got[:20], 1))
+            out.append(f"{c} {how}: {line}" + (f" and {len(got) - 20} more" if len(got) > 20 else ""))
+        elif c not in label:
+            by: dict = {}
+            for r in rows:
+                by.setdefault(r.get(c, ""), []).append(_name(r, label))
+            if 1 < len(by) <= 6 and max(map(len, by.values())) > 1:
+                out.append(f"{c}: " + "; ".join(f"{v or 'empty'} ({len(ns)}): {', '.join(ns[:20])}" for v, ns in by.items()))
+    return out
+
+
+_COUNT = {w: i for i, ws in enumerate(("two|موقعين", "three|ثلاثة|ثلاث", "four|أربعة|أربع", "five|خمسة|خمس", "six|ستة|ست", "seven|سبعة|سبع",
+                                       "eight|ثمانية|ثماني", "nine|تسعة|تسع", "ten|عشرة|عشر"), 2) for w in ws.split("|")}
+_BEST = re.compile(r"(?i)\b(?:top|best|highest|leading|strongest)\b|أفضل|أعلى|أقوى")
+_WORST = re.compile(r"(?i)\b(?:bottom|worst|lowest|weakest|cheapest)\b|أدنى|أضعف|أقل|أرخص|أسوأ")
+_PICKED = re.compile(r"(?i)recommend|shortlist|proposed|select|موصى|مقترح|مختار")
+
+
+def not_the_top(slides: list[dict], facts: list[dict]) -> dict[int, list[str]]:
+    """{slide number: messages} for an exhibit called "the five best" that is not the first five of the column it shows, and for one
+    that shows most rows of the table and leaves a few out without a word."""
+    tables = [t for t in rows_of(facts) if len(t) <= MAX_ROWS]
+    out: dict[int, list[str]] = {}
+    for n, s in enumerate(slides or [], 1):
+        parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+        for x, head in [(s.get("chart"), ""), (s.get("table"), "")] + [(p.get("chart"), p.get("heading")) for p in parts] + [(p, p.get("heading")) for p in parts if p.get("rows")]:
+            if not isinstance(x, dict):
+                continue
+            names = [str(c).strip() for c in x.get("categories") or [r.get("label") if isinstance(r, dict) else (r or [""])[0] for r in x.get("rows") or []]]
+            for t in tables:
+                key = _label(t, list(t[0]))[0]
+                at = {r[key].lower(): r for r in t if r.get(key)}
+                shown = [r for c in names if (r := at.get(c.lower()) or next((r for k, r in at.items() if re.search(rf"(?<!\w){re.escape(k)}(?!\w)", c.lower())), None))]
+                if len(shown) < 2 or len(shown) < len(names) or len(shown) == len(t):
+                    continue
+                said = " ".join(str(v or "") for v in (s.get("topic"), s.get("title"), s.get("subtitle"), head, x.get("title")))
+                count = {len(shown)} & ({int(v) for v in re.findall(r"(?<![\d.,-])\d{1,2}(?![\d.,-])", said)} | {_COUNT[w] for w in re.findall(r"\w+", said.lower()) if w in _COUNT})
+                vals = [_num(str(v)) for v in ((x.get("series") or [{}])[0].get("values") or [])] if len(x.get("series") or []) == 1 else []
+                col = next((c for c in t[0] if vals and len(vals) == len(shown) and all(v is not None and _num(r.get(c, "")) == v for v, r in zip(vals, shown))), None)
+                side = 1 if _BEST.search(said) else -1 if _WORST.search(said) else 0
+                if col and count and side and not _PICKED.search(said):
+                    order = [r for _, r in _ranked(t, col) or []][::side]
+                    k = len(shown)
+                    if len(order) > k and sorted(vals, reverse=side > 0) != sorted((_num(r[col]) for r in order[:k]), reverse=side > 0):
+                        true = ", ".join(f"{r[key]} {r[col]}" for r in order[:k])
+                        out.setdefault(n, []).append(
+                            f"the slide says these are the {k} {'highest' if side > 0 else 'lowest'} by {col}; the table's are {true}. Show those {k}, in the "
+                            "chart and in every line, or say in the title and the subtitle by what else the ones shown were picked")
+                elif 0.6 * len(t) <= len(shown) and not count and not _PICKED.search(said) and not re.search(rf"(?<![\d.,]){len(t)}(?![.,]?\d)", " ".join([said] + [str(f) for f in s.get("footnotes") or []])):
+                    left = [r[key] for r in t if r not in shown]
+                    out.setdefault(n, []).append(f"the exhibit shows {len(shown)} of the {len(t)} rows of the table and does not say so: add {', '.join(left[:8])}, "
+                                                 f"or say in the subtitle that it shows {len(shown)} of {len(t)} and which were left out")
     return out
 
 
@@ -274,6 +349,33 @@ place in the order. Say "yes" only when the values prove the line as it stands f
 Say "no" when the line is a recommendation, a plan or an opinion, when it can be read as true, or when the change names another row
 than the reader of the slide should act on. Return ONLY JSON: {"items": [{"id": "s2.3", "answer": "yes"}]}"""
 PART = 6                                                     # lines per call
+ALONE = """
+
+The writer had nothing but this table and the words under GIVEN: no web page, no other file, no talk with anyone. So a line is also false
+when it states as a fact something neither of them says: a rent about to rise, a limit or a target nobody set, a step already agreed or
+signed, a date the table gives for something else (an opening date told as the signing date), a reason why a row's value is what it is.
+Correct it to what the table does say, or give "". What anyone can see in the table, a sum or a difference of its figures, and a
+recommendation, a condition or a next step worded as one stay as they are."""
+ALONE_YES = """
+
+The writer had nothing but this table and the words under GIVEN. "Yes" also when the line as it stands tells as a fact something neither of
+them says, and the changed line leaves it out."""
+
+
+def given_words(facts: list[dict]) -> str | None:
+    """The words the writer had beside the user's tables; None when they are more than a request (another file, pages from the web), so
+    that a line the table does not bear out may well come from there."""
+    rows = {tuple(r.items()) for t in rows_of(facts) for r in t}
+    rest = []
+    for f in facts or []:
+        if not isinstance(f, dict) or f.get("agent_asserted") or f.get("calc") or f.get("option"):
+            continue
+        if f.get("url") or re.search(r"https?://", str(f.get("text") or "")):
+            return None
+        if tuple((k.strip(), v.strip()) for k, v in _PAIR.findall(str(f.get("text") or ""))) not in rows:
+            rest.append(str(f.get("text") or "").strip())
+    words = "\n".join(rest)
+    return words if len(rest) <= 25 and len(words) <= 4000 else None
 
 
 def _near(item: tuple, items: list, tables: list) -> list[str]:
@@ -292,12 +394,12 @@ def _near(item: tuple, items: list, tables: list) -> list[str]:
     return []
 
 
-def _parts(items: list, tables: list) -> list[list[str]]:
+def _parts(items: list, tables: list, alone: bool = False) -> list[list[str]]:
     """The lines a table can bear out or not, in calls of PART lines, each line with its rows' values under it."""
     out = []
     for i, p, t in items:
         near = _near((i, p, t), items, tables)
-        if _CLAIM.search(t) and (near or _NUM.search(t)):       # "Cheaper sites cannot open as early": than which, its page says
+        if (alone or _CLAIM.search(t)) and (near or _NUM.search(t)):       # "Cheaper sites cannot open as early": than which, its page says
             out.append(f"{i}: {t}" + "".join(f"\n    {b}" for b in near))
     return [out[k:k + PART] for k in range(0, len(out), PART)]
 
@@ -318,6 +420,9 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
             items.remove((i, p, t))
     text = "\n\n".join("TABLE\n" + "\n".join("; ".join(f"{k}: {v}" for k, v in r.items()) for r in t)
                        + "\n\nWORKED OUT FROM IT\n" + worked_out(t) for t in tables)
+    given = given_words(facts)
+    if given is not None:
+        text = text[:19000] + "\n\nGIVEN\n" + given
     allowed = {n.replace(",", "") for n in _NUM.findall(text)} | {str(n) for n in range(1, max(map(len, tables)) + 1)}
     allowed |= {f"{float(n):.0f}" for n in allowed if re.fullmatch(r"\d+\.\d", n)}
     from meshpool_harness.core.models import reviewer_models
@@ -341,9 +446,9 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
         return None
 
     def one(part: list[str]) -> list | None:
-        return ask(PROMPT, text[:24000] + "\n\nTHE DECK'S LINES\n" + "\n".join(part), "edits", 8000)
+        return ask(PROMPT + (ALONE if given is not None else ""), text[:24000] + "\n\nTHE DECK'S LINES\n" + "\n".join(part), "edits", 8000)
 
-    parts = _parts(items, tables)
+    parts = _parts(items, tables, given is not None)
     with ThreadPoolExecutor(max_workers=6) as ex:
         answers = list(ex.map(one, parts))
     edits = [e for a in answers for e in a or []]
@@ -356,7 +461,7 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
                             f"the first reader's reason: {e.get('why') or ''}\n    " + "\n    ".join(
                                 dict.fromkeys(_near((e["id"], *by_id[e["id"]]), items, tables) + [b for b in (beside(str(e.get("text") or ""), x) for x in tables) if b]))
                             for e in edits)
-        said = ask(CONFIRM, text[:24000] + "\n\nTHE CHANGES\n" + shown, "items", 8000)
+        said = ask(CONFIRM + (ALONE_YES if given is not None else ""), text[:24000] + "\n\nTHE CHANGES\n" + shown, "items", 8000)
         agreed = {x.get("id") for x in said or [] if isinstance(x, dict) and str(x.get("answer")).lower() == "yes"}
         rep["rejected"] += [{"id": e["id"], "old": by_id[e["id"]][1], "new": str(e.get("text") or ""), "why": "the second reader did not agree"}
                             for e in edits if e["id"] not in agreed]

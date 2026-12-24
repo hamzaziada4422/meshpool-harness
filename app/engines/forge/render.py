@@ -1376,10 +1376,16 @@ def _title_size(text: str, width: float, lines_max: int = 2):
     """25 pt, then 22, then 20: the largest size at which the title fits in two lines (Georgia Bold metrics)."""
     from .common import wrap_lines
     f = _font("head", True)
-    for size in (T["title"], 22, 20):
-        if wrap_lines(text, width - 0.2, size, f, 0.97) <= lines_max:
+    arabic = _arabic(text)                                 # joined letters set wider than their measure: "NR-06" stood alone on a
+    for size in (T["title"], 22, 20):                      # third line, at the very top of the slide (24 Dec 2026)
+        if wrap_lines(text, width - 0.2, size, f, 0.9 if arabic else 0.97) <= lines_max:
             return size
     return None
+
+
+def _arabic(text: str) -> bool:
+    from .common import is_rtl
+    return is_rtl(re.sub(r"[A-Za-z]{1,4}-?\d+", "", text))
 
 
 _TITLE_CUTS = (r"[:;]\s", r"\s[–—]\s", r",\s(?:so|and so|which|leaving|but|while|and)\s", r",\s")
@@ -1421,6 +1427,12 @@ def _short_title(text: str, width: float) -> str:
             return bare
         if _title_size(bare, width) and _figure(bare) >= _figure(text):
             return bare
+    if _arabic(text):                                      # no verb list for Arabic: whole clauses go, a list is never cut in two
+        for m in re.finditer(r"[،؛]\s", text):
+            head, gone = text[:m.start()], re.split(r"[،؛]", text[m.end():])[0].split()
+            if not whole and len(head[lead:].split()) >= 5 and len(gone) >= 4 and _figure(head) >= _figure(text) and fits(head) and len(head) > len(best):
+                best = head
+        return best
     for pat in _TITLE_CUTS:
         for m in re.finditer(pat, text):
             head = text[:m.start()].rstrip(" ,;:")
@@ -3040,8 +3052,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         s.data_labels.show_value = True
         s.data_labels.number_format = f'{fmt}" {look.mark[k]}"' if k in look.mark else fmt
         s.data_labels.number_format_is_linked = False
-        s.data_labels.font.size = Pt(T["label"])
-        _no_wrap(s.data_labels)
+        s.data_labels.font.size = Pt(_bar_label_size(cats, w, h) if kind == "bar" else T["label"])   # as its names: values
+        _no_wrap(s.data_labels)                                                   # taller than their row ran into each other
         lp = _LABEL_POS.get(str(c.get("label_pos") or ""))   # a re-layout may move the labels (relayout.py)
         if kind in ("column", "bar"):                     # clustered too: labels outside, in text colour
             s.data_labels.position = lp or XL_LABEL_POSITION.OUTSIDE_END
@@ -7115,6 +7127,55 @@ DIRECTIONAL = {"homePlate", "chevron", "rightArrow", "leftArrow", "notchedRightA
                "rightArrowCallout", "leftArrowCallout", "pentagon", "triangle", "rtTriangle", "curvedRightArrow"}
 
 
+_TIME_CAT = re.compile(r"(?i)(?:FY|Q[1-4]|H[12]|W\d)?\W*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\W*)?(?:19|20)?\d\d\w{0,2}"
+                       r"|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|Q[1-4]|H[12]|(?:يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|"
+                       r"أكتوبر|نوفمبر|ديسمبر)\W*\d*|(?:الربع|النصف)\s.*")
+
+
+def _turn_charts(sl) -> list[tuple]:
+    """The charts of a mirrored slide read from the right as well: the bars grow from the right edge and the first column stands
+    there. What is drawn over a chart (a bracket, a callout) is mirrored with the slide, so on a chart left as it was the bracket's
+    head struck the wrong value and the callout lay on the bars (24 Dec 2026). A chart over time, a pie or a waterfall keeps its own
+    direction: its frame is returned, and what lies on it moves with it."""
+    stay = []
+    for sh in sl.shapes:
+        if not getattr(sh, "has_chart", False):
+            continue
+        cs = sh.chart._chartSpace
+        cats = [v.text or "" for c in list(cs.iter(qn("c:cat")))[:1] for v in c.iter(qn("c:v"))]
+        kinds = {e.tag.split("}")[-1] for e in cs.iter() if isinstance(e.tag, str) and e.tag.endswith("Chart") and e.tag != qn("c:autoTitleDeleted")}
+        if kinds != {"barChart"} or not cats or all(_TIME_CAT.fullmatch(x.strip()) for x in cats) or (sh.name or "").lower().startswith("waterfall") \
+                or any(e.get("val") == "stacked" for e in cs.iter(qn("c:grouping"))) and any(s.find(f".//{qn('a:noFill')}") is not None for s in cs.iter(qn("c:ser"))):
+            stay.append((sh.left, sh.top, sh.width, sh.height))
+            continue
+        for ax in cs.iter(qn("c:catAx"), qn("c:valAx"), qn("c:dateAx")):
+            pos, o = ax.find(qn("c:axPos")), ax.find(f"{qn('c:scaling')}/{qn('c:orientation')}")
+            if pos is not None and pos.get("val") in ("b", "t"):
+                if o is None:
+                    sc = ax.find(qn("c:scaling"))
+                    o = sc.makeelement(qn("c:orientation"), {"val": "minMax"})
+                    log = sc.find(qn("c:logBase"))
+                    log.addnext(o) if log is not None else sc.insert(0, o)
+                o.set("val", "minMax" if o.get("val") == "maxMin" else "maxMin")
+        for ml in cs.iter(qn("c:manualLayout")):
+            x, w = ml.find(qn("c:x")), ml.find(qn("c:w"))
+            if x is not None and w is not None:
+                x.set("val", str(round(1 - float(x.get("val")) - float(w.get("val")), 4)))
+            elif x is not None and ml.find(qn("c:xMode")) is None:      # a label moved by hand: the other way
+                x.set("val", str(-float(x.get("val"))))
+        for tag, a, b in (("c:legendPos", "l", "r"), ("c:dLblPos", "l", "r")):
+            for e in cs.iter(qn(tag)):
+                e.set("val", {a: b, b: a}.get(e.get("val"), e.get("val")))
+    return stay
+
+
+def _on_chart(sh, frame) -> bool:
+    """The chart itself, or a mark drawn on it: inside its width, and touching its height."""
+    x, y, w, h = frame
+    slack = 91440 // 2
+    return sh.left >= x - slack and sh.left + sh.width <= x + w + slack and sh.top < y + h - slack and sh.top + (sh.height or 0) > y + slack
+
+
 def _turn_table(tbl) -> None:
     """The columns of a table in reading order from the right. The file's own right-to-left mark is honoured by PowerPoint and
     ignored by other programs and by the app's preview, so the columns themselves change places."""
@@ -7170,8 +7231,13 @@ def apply_rtl(prs) -> int:
         if not ttext:                        # first column, step 1 and the panel order start on the right
             ttext = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)[:400]
         if is_rtl(ttext) and not any((sh.name or "").startswith("rtl:mirrored") for sh in sl.shapes):
+            stay = _turn_charts(sl)
             for sh in sl.shapes:
                 if sh.left is not None and sh.width is not None:
+                    chart = next((c for c in stay if _on_chart(sh, c)), None)
+                    if chart is not None:                # an arrow over a chart that keeps its time order keeps its place on it
+                        sh.left = int(sh.left + W - 2 * chart[0] - chart[2])
+                        continue
                     sh.left = int(W - sh.left - sh.width)
                 geom = sh._element.find(f".//{A}prstGeom")
                 from .chrome import mirrored_align

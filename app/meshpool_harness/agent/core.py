@@ -5574,6 +5574,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                      # a chat into it (the system prompt's "ask before" rules stay
                                                      # byte-stable for the cache, so this note overrides them)
         body = self.fit_notes(body)
+        if not any(m.get("role") == "user" for m in self.messages) and not getattr(self, "_is_grader", False):
+            from meshpool_harness.replytext import language_note
+            body += language_note(asked)             # once, on the chat's first message
         body += self._ci_note(text)
         body += self._repro_note(text)
         body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
@@ -7797,7 +7800,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 key = (f, st.st_mtime_ns, st.st_size)
                 if key not in cache:
                     from engines.forge.integrity import final_gate
-                    cache[key] = final_gate(f)
+                    cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None)
             except Exception as e:  # noqa: BLE001
                 swallowed(e, "agent.gate_send_back")
                 continue
@@ -7838,7 +7841,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 key = (f, st.st_mtime_ns, st.st_size)
                 if key not in cache:
                     from engines.forge.integrity import final_gate
-                    cache[key] = final_gate(f)
+                    cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None)
                 results.append(cache[key])
             except Exception as e:  # noqa: BLE001 - the gate never stops the receipt
                 swallowed(e, "agent.final_gate")

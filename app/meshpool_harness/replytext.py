@@ -276,6 +276,18 @@ def language_asked(message: str) -> str:
         NAMES[script].replace(" script", "")
 
 
+def language_note(text: str) -> str:
+    """The note that goes with a chat's first message when it is not in Latin letters: an Arabic request was answered "I'll build a
+    3-slide management deck" and its file got an English name, though the last reply came in Arabic (24 December 2026)."""
+    text = re.sub(r"(?m)^Attached files \(.*$", "", str(text or ""))
+    us, share = _main(scripts(text), 8)
+    if not us or us == "latin" or share < 0.6 or _TRANSLATE.search(text) or re.search(r"(?i)" + _ASKS["latin"], text):
+        return ""
+    return (f"\n\n\u200b[meshpool] The user writes in {language_name([text], us)}. Every sentence they see is in their language, also the "
+            "line before a tool call and the options of a question. A new file gets a short name in their language, passed as save_as, "
+            "unless they named it. What goes into a file is in their language too, unless they say otherwise.")
+
+
 def language_nudge(user_lang: str, reply_lang: str) -> str:
     """The one finish note that asks for the reply again in the user's language."""
     if user_lang == "the language of their messages":

@@ -3442,6 +3442,14 @@ def a_grid(ctx, s, sl, n):
     if beside:                                           # three bars over a list over a box: bars of a third of an inch in
         parts, lay = beside[0], "main_side"                               # an empty band (live deck, 23 Dec 2026)
     bar = beside[1] if beside else s.get("_so_what")     # set for an exhibit set or a lone process (render)
+    if not bar and foot is None and lay in ("main_side", "side_main", "halves") and len(parts) == 2:
+        said = next((p for p in parts if p.get("type") == "callout"), None)      # one line beside a ten-row matrix left a third of
+        rest = [p for p in parts if p is not said]                               # the page blank: it goes under it, across the page
+        words = [_txt(b) for b in (said or {}).get("bullets") or []] or [_txt((said or {}).get("text") or (said or {}).get("lead") or "")]
+        if said and rest[0].get("type") in ("harvey", "table", "heatmap", "matrix") and len(words) == 1 and words[0].strip() \
+                and not any(said.get(k) for k in ("items", "metrics", "value")) and measure(said, R.span24(16, 23)[1], look)[1] < 0.35 * (bottom - R.BODY_Y):
+            parts, lay = rest, "full"
+            bar = {"text": words[0], "prov": said.get("prov") or next((b.get("prov") for b in said.get("bullets") or [] if isinstance(b, dict)), None)}
     bar_h = 0.0
     if bar:                                              # one so-what across the page under the exhibits
         bp = {"type": "callout", "text": bar["text"], **({"prov": bar["prov"]} if bar.get("prov") else {}),
@@ -3701,7 +3709,7 @@ def _insights_page(ctx, s, sl, n) -> bool:
         if form == "notes" and _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom):
             break
         if form == "panel" and _panel_page(ctx, sl, n, s, parts, items, head, look, top, bottom,
-                                           mirror=used.count("panel") % 2 == 1, strict=len(order) > 1):
+                                           mirror=used.count("panel") % 2 == 1, strict=len(order) > 1 and not _long_list(s)):
             break
     else:
         form = "panel"
@@ -3711,6 +3719,12 @@ def _insights_page(ctx, s, sl, n) -> bool:
 
 
 INSIGHT_FORMS = ("panel", "band", "notes")
+
+
+def _long_list(s) -> bool:
+    """A long list of bars needs the height of the page: 14 of them between a strip and a row of cards named every second one."""
+    charts = [p.get("chart") for p in s.get("parts") or [] if isinstance(p, dict)] + [s.get("chart")]
+    return any(isinstance(c, dict) and c.get("kind") in ("bar", "stacked_bar") and len(c.get("categories") or []) > 8 for c in charts)
 
 
 def insight_forms(s, used) -> list[str]:
@@ -3728,7 +3742,8 @@ def insight_forms(s, used) -> list[str]:
         return ["panel"]
     last = used[-1] if used else None
     order = sorted((f for f in INSIGHT_FORMS if f != last), key=lambda f: (used.count(f), INSIGHT_FORMS.index(f)))
-    return order + ([last] if last else [])
+    order += [last] if last else []
+    return [f for f in order if f != "band"] + ["band"] if _long_list(s) else order
 
 
 def _panel_page(ctx, sl, n, s, parts, items, head, look, top, bottom, mirror=False, strict=False) -> bool:

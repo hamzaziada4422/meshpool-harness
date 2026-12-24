@@ -243,7 +243,7 @@ def _record_gone(deck: Path) -> bool:
     return False
 
 
-def final_gate(path: str | Path) -> dict:
+def final_gate(path: str | Path, jobs: str | Path | None = None) -> dict:
     """The harness's own check of a finished file: built-in rules only, on a copy in a private folder, with only the
     check files an engine signed (copied beside it under the same names, so the signatures still hold). Returns
     {"file", "status": "pass" | "fail" | "not_run", "why"}. It never reads a rules override, a command line or
@@ -277,7 +277,7 @@ def final_gate(path: str | Path) -> dict:
                     "problems": [str(x)[:200] for x in r["problems"][:12]]}
         if ext == ".pptx":
             from .validate_pptx import validate
-            res = validate(str(d), brief=tools._sidecar(d, "brief"), provenance=tools._sidecar(d, "provenance"),
+            res = validate(str(d), tools.rules_for(p, jobs), brief=tools._sidecar(d, "brief"), provenance=tools._sidecar(d, "provenance"),
                            storyline=tools._sidecar(d, "storyline"), render=False)
         else:
             from .validate_xlsx import validate

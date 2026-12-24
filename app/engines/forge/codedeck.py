@@ -422,6 +422,10 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
             for mm in re.finditer(r"\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:/|÷|×|x|\+|-|–)\s*\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:=|≈)?\s*(\d[\d,]*(?:\.\d+)?)?", page):
                 for nm_ in re.findall(r"\d[\d,]*(?:\.\d+)?", mm.group(0)):      # the operands of shown arithmetic are shown, not invented
                     made.add(nm_.replace(",", ""))
+            for x in texts:                            # the key of a scoring table on the page ("85+ = 4; 80-84 = 3; 76-79 = 2") sets
+                steps = re.findall(r"(\d[\d,.]*)?\s*[-–+]?\s*(\d[\d,.]*)?[^\d=؛،;]{0,24}=\s?[0-5](?![\d.,]*\d)", x)      # its own limits: no fact has them
+                if len(steps) >= 3:
+                    made.update(g.rstrip(".,").replace(",", "") for st in steps for g in st if g)
             pcts = pct_vals + [float(v.replace(",", "")) for v in re.findall(r"(\d[\d,]*(?:\.\d+)?)\s*%", page)]
             bad = set()
             for t in texts:

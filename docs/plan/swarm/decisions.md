@@ -72,3 +72,8 @@ The rule behind both: a wrong guess may cost a click or one more call, never a l
 - The truth check of a deck changes a sentence only when a second reading agrees. Alone it changed a right site code to a wrong one in an Arabic deck.
 - Rents and other products of two columns are worked out by the program and given to the writer and the checks as facts, so that a true figure is not sent back as unsourced.
 - The owner's word on the 24th, about 17:15 UTC: merge and make the new release once testing is done. The release rule needs GitHub's own test run on the release commit, so Actions minutes are used for that run, for the builds and for nothing else.
+- B5, B8 and D5 were complete on their branches and small once read, so they went in. D6, D7, T2 and T3 stay out: their branches are unfinished or conflict.
+- An Arabic deck marked 1 of 10 held the release back. What it met is repaired: the chart of an Arabic slide reads from the right, and time charts keep their direction; the order of every column is a fact the writer gets; "the five best" is checked against the table; a figure of the user's own file is not called unsourced; a deck that took more than four and a half minutes is not built a second time for something nobody would see.
+- When a table and the request are the only sources, a line that tells something neither says is corrected, still only when the second reader agrees.
+- The waiting note in a chat was sent twice and one of the two stayed for ever. It is drawn once and goes when the wait is over. No stage of a deck build is shown, as the owner asked for 0.0.37.
+- A chat that starts in a script other than Latin gets one hidden note about the language, so that the first line and the file name are in it too.

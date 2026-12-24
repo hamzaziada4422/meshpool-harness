@@ -61,14 +61,30 @@ def _p22(path: str, data_files, request) -> list[dict]:
     return data_pages.check_data(path, expect)
 
 
+def rules_for(deck: Path, jobs) -> dict | None:
+    """The deck rules, with the figures of the facts this deck was built from when one of the chat's own builds (jobs: their
+    folder) made it. The build had them and passed; the same check asked for a second time without them failed the deck."""
+    if not jobs:
+        return None
+    try:
+        from .engine import source_run
+        from .validate_pptx import know, load_rules
+        run = source_run(deck, jobs)
+        return know(load_rules(), json.loads((run / "facts.json").read_text(encoding="utf-8"))) if run else None
+    except Exception as e:  # noqa: BLE001 - the check runs as it does for any other deck
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "forge.tools.rules_for")
+        return None
+
+
 def check_deck(path: str, slide_count: int | None = None, render: bool = True, data_files=None,
-               request: str | None = None) -> tuple[str, bool]:
+               request: str | None = None, jobs: str | None = None) -> tuple[str, bool]:
     from .validate_pptx import report_text, validate
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
     brief = {"slide_count": int(slide_count)} if slide_count else _sidecar(p, "brief")
-    res = validate(str(p), brief=brief, provenance=_sidecar(p, "provenance"), storyline=_sidecar(p, "storyline"),
+    res = validate(str(p), rules_for(p, jobs), brief=brief, provenance=_sidecar(p, "provenance"), storyline=_sidecar(p, "storyline"),
                    render=render)
     p22 = _p22(str(p), data_files, request)
     _untrusted_note(res, "P13", "provenance", p)

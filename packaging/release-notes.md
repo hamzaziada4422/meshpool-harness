@@ -15,21 +15,20 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **A new, quieter look.** Your chats are on the left, and Home shows three example decks to start from. There is one search over your chats and your code, one set of buttons and icons, and one line for thinking. The work log and the calendar are gone.
 - **Finished files stay where they are.** A clean-up could move a file you had asked for into a hidden folder. It no longer does, and every file the reply names has a card.
 - **Bring any PowerPoint file and change it slide by slide.** Ask for less text, a new title or your logo in your own words, in English or Arabic. "Make this slide lighter" now makes it lighter.
-- **Decks are read against your own table.** Sentences that rank, compare or count are checked against the rows, and a correction is made only when a second reading agrees. Growth rates run over the real years, a unit is written once, and scores are no longer added up. It is still a model: read the figures before you send a deck.
-- **Text no longer runs into other text or breaks inside a word.** This covers drawn shapes, tables, Venn slides and Arabic slides, whose margins and table columns now follow the right-to-left page.
+- **Decks are read against your own table.** Sentences that rank, compare or count are checked against the rows, and a correction is made only when a second reading agrees. "The five best" on a slide are the five best in your file. Growth rates run over the real years, a unit is written once, and scores are no longer added up. It is still a model: read the figures before you send a deck.
+- **Text no longer runs into other text or breaks inside a word.** This covers drawn shapes, tables, Venn slides and Arabic slides, whose margins, table columns and bar charts now follow the right-to-left page.
 - **Workbooks open tidy.** Charts no longer cover figures or notes, a wide sheet prints on one page, and the preview shows the charts and says when there are more columns.
 - **Letters and memos read as asked.** One page means one page. What only you can fill in is left as a clear blank.
 - **Files you attach stay on the message**, and are sent again when you change it.
-- **Copy a reply into Word, Outlook or Google Docs with its formatting.**
-- **More of the app is in Arabic**: the steps, the checks and the notes in a chat.
+- **Copy a reply into Word, Outlook or Google Docs with its formatting.** Lists, tables, footnotes and formulas in a reply are drawn properly.
+- **A website made of several files opens in the preview as one page**, with its styles, pictures and links between pages.
+- **Green, amber and red stay green, amber and red** on a slide, whatever the deck's own colours.
+- **More of the app is in Arabic**: the steps, the checks, the notes in a chat, the sidebar and the Appearance page. meshpool answers an Arabic message in Arabic from its first line and gives a new file an Arabic name.
 - **A chat no longer stays on "Working" after the work is done, and Stop ends it.**
 
 **Known issues**
 - A deck takes minutes, not seconds, and a long one can take more than ten.
-- A website made of several files does not preview as one page yet.
-- Some lists, footnotes and formulas in replies are drawn plainly.
-- The status colours green, amber and red can come out in other colours on a slide.
-- Arabic is a draft: a native speaker has not reviewed it yet. Parts of the settings and some pages are still in English.
+- Arabic is a draft: a native speaker has not reviewed it yet. Most of Settings, apart from Appearance, is still in English.
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
 - Mac: in a long session LibreOffice can still, rarely, stop with an "uncaught exception". It was not seen in our 0.0.32 tests. meshpool retries once in a fresh LibreOffice and still delivers the file.
 - Mac: the deck checks measure text set in Segoe UI with a slightly wider font, so a deck can get a "text runs past its box" note that PowerPoint would not show. The deck itself is unchanged.

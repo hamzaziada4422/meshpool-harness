@@ -288,6 +288,7 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
             ch = [(t, (a * k_in, b * k_in, c * k_in, d * k_in)) for t, (a, b, c, d) in spans
                   if any(f[0] <= (a + c) / 2 * k_in <= f[0] + f[2] and f[1] <= (b + d) / 2 * k_in <= f[1] + f[3]
                          for f in fr if len(f) > 4 and f[4] == "chart")]
+            ch = [(t, b) for t, b in ch if any(c.isalnum() for c in t)]     # the "/" of an Arabic unit comes back as a piece of its own
             for i, (ta, a) in enumerate(ch):
                 for tb, b in ch[i + 1:]:
                     ix = min(a[2], b[2]) - max(a[0], b[0])

@@ -158,6 +158,16 @@ C_NS = {"c": "http://schemas.openxmlformats.org/drawingml/2006/chart"}
 
 
 def _bars(gf) -> list[tuple]:
+    """_columns(), where the reader sees them: from the right when the chart reads from the right (an Arabic slide)."""
+    out = _columns(gf)
+    if not out or gf.chart._chartSpace.find(".//c:catAx/c:scaling/c:orientation[@val='maxMin']", C_NS) is None:
+        return out
+    fx, fw = (_float(gf.chart._chartSpace.find(".//c:plotArea/c:layout/c:manualLayout", C_NS), f"c:{k}", C_NS) for k in ("x", "w"))
+    ends = 2 * gf.left / EMU + gf.width / EMU * (2 * fx + fw)          # the plot's two edges, added: x and its mirror sum to it
+    return [(ends - x1, y0, ends - x0, y1, name) for x0, y0, x1, y1, name in out]
+
+
+def _columns(gf) -> list[tuple]:
     """Bar rectangles (x0, y0, x1, y1, label) of a clustered column chart whose plot area and value axis are fixed
     (the forge's annotated charts). Charts laid out by PowerPoint itself are skipped: their geometry is not known."""
     try:

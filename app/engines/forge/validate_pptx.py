@@ -301,6 +301,15 @@ def _with_unit(s: dict) -> list:
     return out
 
 
+def know(rules: dict, facts: list) -> dict:
+    """`rules` with every figure the facts state, so that the check of a slide's words against its chart can tell a figure of the
+    user's file from one that is in neither."""
+    said = {float(n.replace(",", "")) for f in facts or [] if isinstance(f, dict) and not f.get("agent_asserted")
+            for n in re.findall(r"(?<![\w.])\d[\d,]*(?:\.\d+)?", str(f.get("text") or ""))}
+    rules.setdefault("pptx", {}).setdefault("agreement", {})["known"] = sorted(said)
+    return rules
+
+
 def unplotted(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[str]:
     """The figures quoted in texts (a slide's title and body) that its charts do not hold (P14): not a value, not a
     figure read off the chart (_chart_holds), and not a quote of another measure (a "+$3.4B" beside a chart of shares is not a
@@ -403,7 +412,13 @@ def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | 
                                            for c in _candidates(abs(q[1]), q[2]))}
     quoted = [q for _, q in allq if q[0] not in bench | other | inside]
     held = {abs(x) for x in derived}
-    return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u)
+    known = A.get("known") or ()
+    bars = [abs(d) for c in charts for se in c.get("series") or [] for d in se.get("values") or [] if isinstance(d, (int, float)) and d] if known else []
+
+    def stated(v):                             # a figure of the user's own file, said beside a chart of another column: "14,200 homes" beside
+        x = abs(v)                             # the scores. Near a bar's value it may still be that bar misread (24 Dec 2026)
+        return any(abs(k - x) <= 1e-9 * max(1.0, x) for k in known) and not any(abs(d - x) <= 0.15 * max(d, x) for d in bars)
+    return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u) and not stated(v)
             and not any(agree(raw, abs(v), u, c, d) for c in _candidates(abs(v), u) for d in held)]
 
 
@@ -780,6 +795,8 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                 sound deck was built a second time for it (24 December 2026). Text of two boxes is still measured."""
                 if not (ARABIC.search(a[4]) or ARABIC.search(b[4])):
                     return False
+                if not (re.search(r"\w", a[4]) and re.search(r"\w", b[4])):      # the "/" of a unit comes back as a piece of its own
+                    return True
                 held = [[i for i, sh in enumerate(texts) if sh["x"] <= (t[0] + t[2]) / 2 <= sh["x"] + sh["w"]
                          and sh["y"] <= (t[1] + t[3]) / 2 <= sh["y"] + sh["h"]] for t in (a, b)]
                 return len(held[0]) == 1 and held[0] == held[1]
@@ -830,6 +847,8 @@ def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict
                    if sh["x"] is not None and sh["role"] in ("chart", "table")] for s in m["slides"]]
         pills = {render_qa.label_key(sh["text"]) for s in m["slides"] for sh in s["shapes"]
                  if sh["text"] and sh["name"].startswith(_PILL)} | {""}
+        pills |= {render_qa.label_key(w) for s in m["slides"] for sh in s["shapes"]     # an Arabic label is drawn word by word
+                  if sh["text"] and sh["name"].startswith(_PILL) and ARABIC.search(sh["text"]) for w in sh["text"].split()}
         found = render_qa.analyse(pdf, frames, m["slide_size_in"][0], master_text, pills)
     except Exception as e:  # noqa: BLE001 - a check that could not run is said, never a pass
         failures.append(_unchecked(F("P1", "render_pixels", "Not checked: the drawn pages could not be measured for "
