@@ -738,7 +738,7 @@ document.addEventListener("click", e => {
 /* the result: title, slide count, Open and Show, a strip of the slides and one plain line on the checks */
 function deckChecks010(ev) {
   const n = Number(ev.slides) || (ev.images || []).length, nc = ev.not_checked || [];
-  const bad = [...new Set((ev.details || []).filter(d => /\b(number|figure|source|trace)/i.test(d)).map(d => +(String(d).match(/\bslide\s+(\d+)/i) || [])[1]).filter(Boolean))].sort((a, b) => a - b);
+  const bad = [...new Set((ev.details || []).filter(d => /\b(number|figure|source|trace)/i.test(d) && !/without a source line/i.test(d)).map(d => +(String(d).match(/\bslide\s+(\d+)/i) || [])[1]).filter(Boolean))].sort((a, b) => a - b);
   if (bad.length) return {ok: false, text: bad.length === 1 ? T("file.slide_has_a_figure", {n: bad[0]}) : T("file.slides_have_figures", {list: MP_LANG === "ar" ? bad.join("، ") : `${bad.slice(0, -1).join(", ")} and ${bad[bad.length - 1]}`})};
   if (/\bto look at\b/i.test(ev.checks || "")) return {ok: false, text: chkSay(String(ev.checks).split(/(?<=\.)\s+/).filter(x => /to look at/i.test(x)).join(" "))};
   if (!ev.checks && !nc.length) return {ok: false, text: T("file.no_checks_ran")};
@@ -766,8 +766,8 @@ function deckResult010(ev) {
   const cards = Object.entries(cur.deckCards || {}).filter(([, c]) => (c.dataset.end === "ok" || c.dataset.bg) && c.isConnected);
   const hid = cards.flatMap(([, c]) => (c._hid || []).filter(x => x.isConnected));
   const has = hid.length || (ev.checks && ev.checks !== ck.text) || (ev.details || []).length;
-  const more = has ? `<details class="dr-det"><summary>${T('file.details')}</summary>${ev.checks && ev.checks !== ck.text ? `<p>${esc(ev.checks)}</p>` : ""}${(ev.details || []).length ? `<ul>${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}${hid.length ? `<p class="dr-steps"><button class="linkbtn" type="button" data-dr="steps" aria-expanded="false">${T('file.show_the_steps_meshpool_took')}</button></p>` : ""}</details>` : "";
-  const html = `<div class="dr-head"><div class="dr-ttl"><b title="${nm}">${esc(title)}</b><span>${n ? (n === 1 ? T("file.one_slide") : T("file.n_slides", {n})) : T("file.a_deck")}</span></div>${act}</div>${thumbs}<p class="dr-chk ${ck.ok ? "ok" : "warn"}">${ck.ok ? ICON.check2 : ICON.warn}<span>${esc(ck.text)}</span></p>${more}`;
+  const more = has ? `<details class="dr-det"><summary>${T('file.details')}</summary>${ev.checks && ev.checks !== ck.text ? `<p>${esc(chkSay(ev.checks))}</p>` : ""}${(ev.details || []).length ? `<ul>${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}${hid.length ? `<p class="dr-steps"><button class="linkbtn" type="button" data-dr="steps" aria-expanded="false">${T('file.show_the_steps_meshpool_took')}</button></p>` : ""}</details>` : "";
+  const html = `<div class="dr-head"><div class="dr-ttl"><b title="${nm}">${esc(title)}</b><span>${n ? (n === 1 ? T("file.one_slide") : T("file.n_slides", {n})) : T("file.a_deck")}${ev.hidden ? T("file.n_hidden", {n: ev.hidden}) : ""}</span></div>${act}</div>${thumbs}<p class="dr-chk ${ck.ok ? "ok" : "warn"}">${ck.ok ? ICON.check2 : ICON.warn}<span>${esc(ck.text)}</span></p>${more}`;
   const d = under010(html, "deckres010"); if (!d) return;
   d.dataset.root = root; d.dataset.rel = rel; d.dataset.deck = String(ev.deck || ""); d._hid = hid;
   if (can && typeof pvOfficeNote === "function" && pvOfficeApp(rel)) { const note = () => pvOfficeNote(d, [pvOfficeApp(rel)], note); note(); }

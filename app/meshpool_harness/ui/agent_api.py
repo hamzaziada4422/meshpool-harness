@@ -2814,7 +2814,7 @@ class Session:
             except (ValueError, OSError, AttributeError, TypeError):
                 pass
             self.emit({"type": "deck_preview", "deck": Path(g["deck"]).name, "path": g["deck"], "rel": rel,
-                       "slides": g.get("slides") or 0, "images": g["images"], "why": g.get("why", ""),
+                       "slides": g.get("slides") or 0, "hidden": g.get("hidden") or 0, "images": g["images"], "why": g.get("why", ""),
                        "checks": str(sm.get("line") or ""), "not_checked": list(sm.get("not_checked") or []),
                        "failed": int(sm.get("failed") or 0), "details": list(sm.get("details") or [])[:6],
                        "alternatives": OJ.slide_alternatives(self.id, g.get("job", ""))})

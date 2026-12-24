@@ -554,6 +554,9 @@ function pvSheets(m) {
       im.src = `/api/preview?${pvQuery(PVX.root, PVX.path)}&chart=${n}&v=${m.mtime || 0}&t=${encodeURIComponent(MP.token)}`; box.appendChild(im); });
   }
   pvFitCols(wrap, t, s.cols, V);
+  // More columns past the edge: a soft shade on that side says so (a scroll bar shows only while it moves)
+  const edge = () => grid.classList.toggle("more", wrap.scrollWidth - wrap.clientWidth - Math.abs(wrap.scrollLeft) > 8);
+  wrap.addEventListener("scroll", edge, {passive: true}); new ResizeObserver(edge).observe(wrap); new ResizeObserver(edge).observe(t);
   const notes = [s.more && SAY([["read.first_rows", {n: s.rows.length}]]), s.wide && T("read.first_columns", {n: 50})].filter(Boolean).join(" ");
   if (notes) st.insertAdjacentHTML("beforeend", `<div class="pv-more">${esc(notes)}${pvOfficeApp(PVX.path) ? " " + T("preview.rest_in_excel") : ""}</div>`);
 }
@@ -574,7 +577,7 @@ function pvFitCols(wrap, t, cols, V) {
   const ths = [...t.querySelectorAll("thead th")];
   const nat = ths.slice(1).map(th => th.getBoundingClientRect().width), rn = ths[0]?.getBoundingClientRect().width || 0;
   if (!nat.length || nat.some(w => !w)) return;
-  const FLOOR = 72, WHOLE = 150, CAP = 280, PAD = 17;       // words up to WHOLE wide are never cut: the sheet scrolls instead
+  const FLOOR = 72, WHOLE = 200, CAP = 280, PAD = 17;       // words up to WHOLE wide are never cut: the sheet scrolls instead
   // What is written takes this much, as drawn: numbers are never cut, and the spare room of a table stretched over the
   // pane goes before any word is cut.
   const nums = nat.map(() => 0), words = nat.map(() => 0), pen = document.createRange();

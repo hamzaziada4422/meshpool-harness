@@ -279,7 +279,7 @@
 .deckprog010.bad .dk-note{margin-top:8px;color:var(--ink-2)}
 
 .deckres010 .dr-ttl{min-width:0;display:flex;flex-direction:column;gap:2px}
-.deckres010 .dr-ttl b{font-size:var(--fs-m);font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deckres010 .dr-ttl b{font-size:var(--fs-m);font-weight:600;color:var(--ink);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .deckres010 .dr-ttl span{font-size:var(--fs-xs);color:var(--ink-3)}
 .deckres010 .dr-act{display:flex;gap:8px;flex:none}
 .deckres010 .dr-strip{display:flex;gap:8px;margin:16px -20px 0;padding:2px 20px 8px;overflow-x:auto;scroll-snap-type:x proximity}

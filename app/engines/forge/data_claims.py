@@ -30,6 +30,8 @@ wrong "highest", "lowest", "first", "last", "only", "none", "all", "every", "bef
 date of the wrong row, a figure given to the wrong row, or a note that data is missing when the table has it.
 Read a line as its reader would. A line that is true, or that the table cannot settle, is left out. A comparison that does not say
 with what is left out too; one that says "every other site", "of the group", "on the list" or "none" is read against all of them.
+A recommendation, a request, a plan or an opinion is not a claim about the table: it stays, with the rows it names. A figure
+you cannot work out exactly from the table stays too.
 The deck has other sources: a part of a line the table says nothing about stays word for word in the corrected line.
 For each false line give the corrected line: the same language, style, bold marks (**) and about the same length, true by the table,
 only with names (as the table writes them) and figures from the table. When nothing true is left to say, give "" and the line is taken out.
@@ -61,6 +63,74 @@ def _date(v: str) -> tuple | None:
         return int(m.group(3)), MONTHS[m.group(2).lower()], int(m.group(1) or 0)
     m = re.fullmatch(r"((?:19|20)\d\d)-(\d\d)(?:-(\d\d))?(?:[ T].*)?", str(v).strip())
     return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else None
+
+
+_SIZE = (r"\b(?:sq\w* ?m\w*|square met\w*|sqm|m2|m²|area|size)\b|المساحة|م²", r"\b(?:units?|qty|quantity|how many|pieces|number|count)\b|الكمية|العدد",
+         r"\b(?:heads?|headcount|staff|employees|people|persons?)\b|الموظف", r"\bhours?\b|ساع", r"\bmonths?\b|شهر", r"\b(?:days?|nights?)\b|يوم|ليلة")
+_RATE = re.compile(r"(?i)^(.+?)\s*(?:\bper\b|/|لكل|\bللـ?)\s*(.+)$|^((?:unit|price|cost).*)$")
+_NOT_COUNTED = re.compile(r"(?i)score|rating|rank|year|grade|index|%|percent|\bid\b|درجة|تقييم|سنة|نسبة")
+
+
+def with_worked_out(rows: list[dict]) -> list[dict]:
+    """The rows with what follows from them: the total where the table holds a size and a rate ("Square metres" x "Rent SAR per
+    sqm") and that total for each one of what is counted ("for each of Homes within 1.5 km"). A deck was given 190 riyals "per
+    1,000 homes" for 190 a home, and the reader who had no such column "corrected" the right figure (24 Dec 2026)."""
+    cols = list(dict.fromkeys(k for r in rows for k in r))
+    nums = {c: [_num(r.get(c, "")) for r in rows] for c in cols}
+    whole = [c for c in cols if all(v is not None for v in nums[c])]
+    for rate in whole:
+        m = _RATE.match(rate)
+        if not m:
+            continue
+        unit = m.group(2) or "unit"
+        kind = next((k for k in _SIZE if re.search(k, unit, re.I)), None)
+        size = next((c for c in whole if kind and c != rate and not _RATE.match(c) and re.search(kind, c, re.I)), None)
+        if not size:
+            continue
+        total = f"{(m.group(1) or rate).strip()} in total ({size} x {rate})"
+        out = [dict(r, **{total: f"{a * b:,.0f}"}) for r, a, b in zip(rows, nums[size], nums[rate])]
+        for c in whole:
+            if c not in (rate, size) and not _RATE.match(c) and not _NOT_COUNTED.search(c) and min(nums[c]) >= 100:
+                for r, a, b, n in zip(out, nums[size], nums[rate], nums[c]):
+                    r[f"that total for each one of {c}"] = f"{a * b / n:,.1f}"
+        return out
+    return rows
+
+
+def derived_facts(facts: list[dict]) -> list[dict]:
+    """The worked-out columns as facts, so a writer copies them and the figure check knows them."""
+    out = []
+    for t in rows_of(facts):
+        more = with_worked_out(t)
+        cols = [c for c in more[0] if c not in t[0]]
+        label = _label(t, list(t[0]))
+        for c in cols if len(t) <= MAX_ROWS else []:
+            out.append({"id": f"W{len(out) + 1}", "calc": True,
+                        "text": f"{c}, worked out from the table - " + ", ".join(f"{_name(r, label[:1])} {r[c]}" for r in more)})
+    return out
+
+
+_PER_1000 = re.compile(r"(?i)((?:\bper|\bfor every|لكل|/)\s*)(\**)(?:1[,.]?000|(?:a )?thousand|ألف)(\**\s+)(homes|people|customers|residents|households|units|visits)?")
+_ONE = {"homes": "home", "people": "person", "customers": "customer", "residents": "resident", "households": "household", "units": "unit", "visits": "visit"}
+
+
+def right_scale(slides: list[dict], tables: list[list[dict]], only=None) -> list[dict]:
+    """"190 riyals per 1,000 homes" where the table gives 190 for each home: the thousand goes, in every line of the deck."""
+    rates = [v for t in tables for c in t[0] if c.startswith("that total for each one of ") for r in t if (v := _num(r[c]))]
+    if not rates:
+        return []
+    from .clarity import _set
+    found = [(i, p, t, [float(n.replace(",", "")) for n in _NUM.findall(_PER_1000.sub(" ", t))]) for i, p, t in all_lines(slides, only) if _PER_1000.search(t)]
+    is_one = lambda x: any(abs(x - r) <= max(0.6, r * 0.01) for r in rates)              # noqa: E731
+    is_thousand = lambda x: any(abs(x - r * 1000) <= r * 20 for r in rates)               # noqa: E731
+    if not any(is_one(x) for *_, ns in found for x in ns) or any(is_thousand(x) for *_, ns in found for x in ns):
+        return []
+    out = []
+    for i, p, t, _ in found:
+        new = _PER_1000.sub(lambda m: m.group(1) + m.group(2) + (m.group(3) if m.group(2) else m.group(3).lstrip()) + _ONE.get((m.group(4) or "").lower(), m.group(4) or ""), t)
+        _set(slides, p, new)
+        out.append({"id": i, "old": t, "new": new, "issue": "the table gives this for one, not for a thousand"})
+    return out
 
 
 def _name(row: dict, keys: list[str]) -> str:
@@ -198,14 +268,35 @@ _CLAIM = re.compile(r"(?i)\b(?:cheap\w*|dear\w*|costl\w+|high(?:er|est)|low(?:er
                     r"none|no|not|never|all|every|each|both|before|after|earl(?:y|ier|iest)|lat(?:er|est)|more|less|fewer|most|least|above|below|"
                     r"behind|ahead|best|worst|top|half|missing|same|rank\w*|lead\w*|than|beats?|between|neither|any|other|alone)\b"
                     r"|أعلى|أقل|أدنى|أكبر|أصغر|أول|آخر|الأخير|قبل|بعد|جميع|(?<!\w)كل(?!\w)|(?<!\w)لا(?!\w)|ليس|فقط|أكثر|أرخص|أغلى|فوق|تحت|دون|أفضل|أسوأ")
+CONFIRM = """You are the second reader. A first reader wants to change lines of a slide deck because the user's table shows them to be
+false. The first reader is often wrong. For each item you get the line as it stands, the change, and the rows' own values with their
+place in the order. Say "yes" only when the values prove the line as it stands false AND prove every part of the changed line true.
+Say "no" when the line is a recommendation, a plan or an opinion, when it can be read as true, or when the change names another row
+than the reader of the slide should act on. Return ONLY JSON: {"items": [{"id": "s2.3", "answer": "yes"}]}"""
 PART = 6                                                     # lines per call
+
+
+def _near(item: tuple, items: list, tables: list) -> list[str]:
+    """The values of the rows a line speaks of; a line that names none ("Bring the visit forward") speaks of the row named in the
+    same block of the slide."""
+    _, path, text = item
+    got = [b for b in (beside(text, x) for x in tables) if b]
+    if got:
+        return got
+    for depth in range(len(path) - 1, 2, -1):
+        for _, p, t in items:
+            if p[:depth] == path[:depth] and p != path:
+                got = [b for b in (beside(t, x) for x in tables) if b]
+                if got:
+                    return got
+    return []
 
 
 def _parts(items: list, tables: list) -> list[list[str]]:
     """The lines a table can bear out or not, in calls of PART lines, each line with its rows' values under it."""
     out = []
-    for i, _, t in items:
-        near = [b for b in (beside(t, x) for x in tables) if b]
+    for i, p, t in items:
+        near = _near((i, p, t), items, tables)
         if _CLAIM.search(t) and (near or _NUM.search(t)):       # "Cheaper sites cannot open as early": than which, its page says
             out.append(f"{i}: {t}" + "".join(f"\n    {b}" for b in near))
     return [out[k:k + PART] for k in range(0, len(out), PART)]
@@ -215,9 +306,10 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
            task_id: str = "claims") -> dict:
     """Edit `slides` in place. Returns {"checked", "changed", "edits", "rejected"[, "status", "errors"]}."""
     from .clarity import _set
-    tables = [t for t in rows_of(facts) if len(t) <= MAX_ROWS]
+    tables = [with_worked_out(t) for t in rows_of(facts) if len(t) <= MAX_ROWS]
+    scaled = right_scale(slides, tables, only)
     items = all_lines(slides, only) if tables else []
-    rep: dict = {"kind": "claims", "checked": len(items), "changed": 0, "edits": [], "rejected": [], "errors": []}
+    rep: dict = {"kind": "claims", "checked": len(items), "changed": 0, "edits": scaled, "rejected": [], "errors": []}
     if not items:
         return rep
     for i, p, t in list(items):                             # plain to see without a model
@@ -227,26 +319,29 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
     text = "\n\n".join("TABLE\n" + "\n".join("; ".join(f"{k}: {v}" for k, v in r.items()) for r in t)
                        + "\n\nWORKED OUT FROM IT\n" + worked_out(t) for t in tables)
     allowed = {n.replace(",", "") for n in _NUM.findall(text)} | {str(n) for n in range(1, max(map(len, tables)) + 1)}
+    allowed |= {f"{float(n):.0f}" for n in allowed if re.fullmatch(r"\d+\.\d", n)}
     from meshpool_harness.core.models import reviewer_models
     models = reviewer_models(None, main_model) or ([main_model] if main_model else [])
 
-    def one(part: list[str]) -> list | None:
+    def ask(system: str, user: str, key: str, limit: int) -> list | None:
         for m in [*models, *models[:1]]:                    # the first one again at the end: a cut answer is often whole the second time
             try:
                 r = client.chat(model=m, messages=[
-                    {"role": "system", "content": PROMPT},
-                    {"role": "user", "content": text[:24000] + "\n\nTHE DECK'S LINES\n" + "\n".join(part)
-                     + f"\n<run id=\"{uuid.uuid4().hex[:8]}\"/>"}],
-                    max_tokens=8000, temperature=0.0, task_id=task_id, role="verifier", extra={"response_format": {"type": "json_object"}})
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user + f"\n<run id=\"{uuid.uuid4().hex[:8]}\"/>"}],
+                    max_tokens=limit, temperature=0.0, task_id=task_id, role="verifier", extra={"response_format": {"type": "json_object"}})
                 txt = r["choices"][0]["message"].get("content") or ""
                 if "{" not in txt:                          # all of it spent on thinking: not the same as "nothing is wrong"
                     raise RuntimeError("no answer")
-                got = json.loads(txt[txt.find("{"): txt.rfind("}") + 1]).get("edits") or []
+                got = json.loads(txt[txt.find("{"): txt.rfind("}") + 1]).get(key) or []
                 rep["model"] = m
                 return got if isinstance(got, list) else []
             except Exception as e:  # noqa: BLE001 - the next model; said in the report when none answers
                 rep["errors"].append(f"{m}: {type(e).__name__}")
         return None
+
+    def one(part: list[str]) -> list | None:
+        return ask(PROMPT, text[:24000] + "\n\nTHE DECK'S LINES\n" + "\n".join(part), "edits", 8000)
 
     parts = _parts(items, tables)
     with ThreadPoolExecutor(max_workers=6) as ex:
@@ -255,9 +350,18 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
     if any(a is None for a in answers):
         rep["status"] = "not_run" if all(a is None for a in answers) else "partly_run"
     by_id = {i: (p, t) for i, p, t in items}
+    edits = [e for e in edits if isinstance(e, dict) and e.get("id") in by_id and str(e.get("text") or "").strip() != by_id[e["id"]][1].strip()]
+    if edits:                                               # a second reader has to agree: a wrong correction is worse than none
+        shown = "\n\n".join(f"{e['id']}\nas it stands: {by_id[e['id']][1]}\nchanged to: {str(e.get('text') or '(taken out)').strip()}\n"
+                            f"the first reader's reason: {e.get('why') or ''}\n    " + "\n    ".join(
+                                dict.fromkeys(_near((e["id"], *by_id[e["id"]]), items, tables) + [b for b in (beside(str(e.get("text") or ""), x) for x in tables) if b]))
+                            for e in edits)
+        said = ask(CONFIRM, text[:24000] + "\n\nTHE CHANGES\n" + shown, "items", 8000)
+        agreed = {x.get("id") for x in said or [] if isinstance(x, dict) and str(x.get("answer")).lower() == "yes"}
+        rep["rejected"] += [{"id": e["id"], "old": by_id[e["id"]][1], "new": str(e.get("text") or ""), "why": "the second reader did not agree"}
+                            for e in edits if e["id"] not in agreed]
+        edits = [e for e in edits if e["id"] in agreed]
     for e in edits:
-        if not isinstance(e, dict) or e.get("id") not in by_id:
-            continue
         path, old = by_id[e["id"]]
         new = str(e.get("text") or "").strip()
         if new == old.strip():

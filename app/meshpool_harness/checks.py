@@ -430,7 +430,8 @@ def _unchecked(run_id: str, plain: bool) -> list[str]:
 
 # How a deck is put together inside, which nobody outside this app can see or use: "Slide 5: node D1 is not in the approved
 # outline", "1 hardcoded colours (C02020); use theme colour slots" stood under a client's own deck (24 December 2026).
-_OUR_OWN = re.compile(r"(?i)\bnode\b|\bhard-?coded\b|\btheme colou?r slots?\b|\barchetypes?\b|\boff the grid\b|\boutline node\b")
+_OUR_OWN = re.compile(r"(?i)\bnode\b|\bhard-?coded\b|\btheme colou?r slots?\b|\barchetypes?\b|\boff the grid\b|\boutline node\b|\bgroups nested\b|\bbody text uses \d+ sizes\b|"
+                      r"\boutside the safe margins\b|\bdata slide without a source line\b")
 
 
 def _details(run_id: str) -> list[str]:

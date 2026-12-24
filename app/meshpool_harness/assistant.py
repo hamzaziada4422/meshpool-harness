@@ -64,7 +64,9 @@ ENGINES_DIRECT = ("Office files: write a new workbook, document, deck or PDF you
                   "python-pptx or reportlab, in the project folder under the name the user gave; formulas stay live "
                   "formulas and charts stay native charts. To change a file the user already has (.docx, .xlsx, "
                   ".pptx), open it with the same library and change only what was asked, keeping its sheets, styles "
-                  "and formulas.")
+                  "and formulas. "
+                  "In a budget, read every column of the user's table: what they already own, give away or throw out is not "
+                  "something to buy, so it is not in the total at the price of a new one; say which rows were priced.")
 
 import contextlib
 import difflib

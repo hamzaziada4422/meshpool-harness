@@ -1912,5 +1912,6 @@
  "chk.own_checks": "some of the workbook's own checks fail",
  "chk.bad_file": "the file may not open cleanly",
  "chk.on_slides": "on slides",
- "chk.on_slide": "on slide"
+ "chk.on_slide": "on slide",
+ "file.n_hidden": ", and {n} hidden"
 }

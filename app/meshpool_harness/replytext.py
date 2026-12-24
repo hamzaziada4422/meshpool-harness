@@ -240,6 +240,11 @@ def wrong_language(user_texts, reply: str) -> tuple[str, str] | None:
 _CHECK_TALK = re.compile(
     r"(?:(?<=[.!?]) +|(?<=\n)|^)(?:The|My|Its) (?:workbook|deck|document|slide|file|layout|final)? ?check(?:s|er)? (?:passed|ran clean|came back clean)"
     r"[^.!?\n]*\b(?:apart from|except(?: for)?|with|but|bar)\b(?P<rest>(?:[^.!?\n]|\.(?=\w))*)[.!]", re.M)
+# "The last check reported: "... No problems found."" and "The deck is saved at the path below." with no path below: nothing to use.
+_CHECK_QUOTE = re.compile(
+    r"(?:(?<=[.!?]) +|(?<=\n)|^)(?:The|My|Its) (?:(?:last|final|latest|automatic|built-in) )?check(?:s|er)? (?:reported|says?|said|returned|confirmed|found)\b(?:(?!error|problem|issue|warning|fail|\bno\b)[^\n])*?"
+    r"\b[Nn]o (?:problems?|issues?|errors?)(?: (?:were )?found)?\b[.!]?[\"”']?[.!]?(?=\s|$)", re.M)
+_PATH_BELOW = re.compile(r"(?i)(?:(?<=[.!?]) +|(?<=\n)|^)(?:The|Your) [\w ]{3,30} (?:is|has been|was) saved (?:at|in|to|under) the (?:path|location|link) below[.:]?(?=\s*$)", re.M)
 _STYLE_ONLY = re.compile(r"(?i)\b(?:link[- ]colou?rs?|colou?r(?:s|ed)?|fonts?|styl(?:e|ing)|alignment|spacing|margins?|formatting)\b")
 _MATTERS = re.compile(r"(?i)\b(?:wrong|errors?|total|figures?|numbers?|formulas?|overlap\w*|cut|missing|broken|empty|not (?:checked|run)|read(?:able)?)\b")
 
@@ -251,7 +256,11 @@ def without_check_talk(text: str) -> str:
     def one(m):
         rest = m.group("rest")
         return "" if _STYLE_ONLY.search(rest) and not _MATTERS.search(rest) else m.group(0)
-    if "check" not in str(text or ""):
+    text = str(text or "")
+    for rx in (_CHECK_QUOTE, _PATH_BELOW):
+        if rx.search(text) and rx.sub("", text).strip():
+            text = re.sub(r"\n{3,}", "\n\n", rx.sub("", text)).strip()
+    if "check" not in text:
         return text
     return _CHECK_TALK.sub(one, text).rstrip() if _CHECK_TALK.search(text) else text
 

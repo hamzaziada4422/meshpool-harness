@@ -7183,7 +7183,8 @@ def apply_rtl(prs) -> int:
                 for t in ts[1:] if new in AR_WORDS.values() else []:
                     t.text = ""
             text = "".join(t.text or "" for t in p.iter(f"{A}t"))
-            if not own and not is_rtl(text):
+            first = next((c for c in text if c.isalpha()), "")            # "سرّعوا SR-01 Al Aziziyah" on an Arabic slide starts from the right
+            if not own and not is_rtl(text) and not (turned and is_rtl(first)):
                 ppr = p.find(f"{A}pPr")                    # "01" over an Arabic name: on the side the name starts from
                 if turned and p not in edge and re.fullmatch(r"[\d\W_]*\d[\d\W_]*", text) and (ppr is None or ppr.get("algn") in (None, "l", "just")):
                     if ppr is None:

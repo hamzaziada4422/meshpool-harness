@@ -414,6 +414,10 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
             made = set()                               # numbers the page itself derives: 'a / b = c', 'a x b = c'
             for mm in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*(?:[=≈]|equals|is about)\s*(\d[\d,]*(?:\.\d+)?)", page):
                 made.add(mm.group(2).replace(",", ""))
+            for mm in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*=\s*(\d[\d,]*(?:\.\d+)?)[^\d=.]{1,40}?(?:-|−|–|\bminus\b|\bless\b|ناقص|\+|\bplus\b|زائد|\bوبعد طرح\b)[^\d=.]{0,10}(\d[\d,]*(?:\.\d+)?)", page):
+                c, a, b = (float(g.replace(",", "")) for g in mm.groups())
+                if min(abs(a - b - c), abs(a + b - c)) <= 0.06:           # "5.3 = 85 for the agreed sites minus 79.7", when it is so
+                    made.update(g.replace(",", "") for g in mm.groups())
             for mm in re.finditer(r"\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:/|÷|×|x|\+|-|–)\s*\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:=|≈)?\s*(\d[\d,]*(?:\.\d+)?)?", page):
                 for nm_ in re.findall(r"\d[\d,]*(?:\.\d+)?", mm.group(0)):      # the operands of shown arithmetic are shown, not invented
                     made.add(nm_.replace(",", ""))

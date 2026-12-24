@@ -55,6 +55,26 @@ def _row_pt(ws, r: int) -> float:
     return _DEFAULT_H if d is None or d.height is None else d.height
 
 
+def _filled(ws) -> set:
+    """The cells with something in them, and the empty ones their words run over: a long note under a table was hidden from
+    "change the" on by a chart that covered no filled cell at all."""
+    out = set()
+    for row in ws.iter_rows():
+        base = row[0].column - 1
+        for c in row:
+            v = c.value
+            if v in (None, ""):
+                continue
+            out.add((c.column - 1, c.row - 1))
+            if isinstance(v, str) and not v.startswith("=") and not c.alignment.wrap_text and c.alignment.horizontal in (None, "general", "left"):
+                left, k = len(v) * 0.95 * (c.font.sz or 11) / 11 * 5.25 - _col_pt(ws, c.column - 1), c.column
+                while left > 0 and k < c.column + 40 and (k - base >= len(row) or row[k - base].value in (None, "")):
+                    out.add((k, c.row - 1))
+                    left -= _col_pt(ws, k)
+                    k += 1
+    return out
+
+
 def _covers(box, filled) -> bool:
     c0, r0, c1, r1 = box
     return any(c0 <= c <= c1 and r0 <= r <= r1 for c, r in filled)
@@ -76,7 +96,7 @@ def moves(path) -> dict:
             charts = [(ch, _box(ch, ws)) for ch in ws._charts]
             if not charts or ws._images or any(b is None for _, b in charts):
                 continue
-            filled = {(c.column - 1, c.row - 1) for row in ws.iter_rows() for c in row if c.value not in (None, "")}
+            filled = _filled(ws)
             if not any(_covers(b, filled) for _, b in charts):
                 continue
             part = parts.get(ws.title, "")
@@ -93,6 +113,9 @@ def moves(path) -> dict:
                 w, h = b[2] - b[0], b[3] - b[1]
                 col = max((c for c, r in filled if b[1] <= r <= b[3]), default=-1) + 2     # one free column between
                 row, box = b[1], None
+                under = max((r for c, r in filled if b[0] <= c <= b[2] and b[1] <= r <= b[3]), default=-1)
+                if under >= 0 and under - b[1] <= 3 and not any(r > under for _, r in filled):    # only the last lines of the sheet
+                    col, row = b[0], under + 2                                                      # are in its way: just below them
                 for _ in range(200):
                     box = (col, row, col + w, row + h)
                     hit = next((p for p in placed if not _apart(box, p)), None)

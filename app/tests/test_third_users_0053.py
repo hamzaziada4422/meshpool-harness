@@ -29,7 +29,7 @@ class Says:
 
     def chat(self, **k):
         self.asked.append(k["messages"][1]["content"])
-        return {"choices": [{"message": {"content": json.dumps({"edits": self.edits})}}]}
+        return {"choices": [{"message": {"content": json.dumps({"edits": self.edits, "items": [{"id": e["id"], "answer": "yes"} for e in self.edits]})}}]}
 
 
 def deck():
@@ -45,7 +45,7 @@ def test_a_false_sentence_about_the_table_is_corrected_and_a_false_gap_goes():
     ids = {t: i for i, _, t in D.all_lines(s)}
     c = Says([{"id": ids["WR-02 scores 71, below SR-02 on a lower rent"], "text": "WR-02 scores 71, above SR-02 on a higher rent", "why": "66"}])
     rep = D.review(s, facts(), c, main_model="m")
-    assert rep["changed"] == 2 and len(c.asked) == 1
+    assert rep["changed"] == 2 and len(c.asked) == 2          # the reader, and the one who has to agree
     assert s[0]["bullets"][0]["text"] == "WR-02 scores 71, above SR-02 on a higher rent"
     assert s[0]["footnotes"] == ["Scores as supplied."]
     assert "Score, highest to lowest: NR-01 Al Narjis 88" in c.asked[0] and "every cell has a value" in c.asked[0]
@@ -305,3 +305,76 @@ def test_a_source_line_names_each_source_once(tmp_path):
     R.render([slide], str(tmp_path / "d.pptx"))
     said = " ".join(x.text_frame.text for x in Presentation(tmp_path / "d.pptx").slides[0].shapes if x.has_text_frame)
     assert said.count("Sites.csv") == 1
+
+
+FOUR = [("NR-03", "Al Qirawan", 610, 980, 8900, 81, "In talks"), ("WR-01", "Dhahrat Laban", 600, 760, 12100, 78, "In talks"),
+         ("SR-01", "Al Aziziyah", 580, 690, 13900, 74, "Visited"), ("SR-02", "Al Shifa", 600, 650, 12600, 66, "To visit")]
+
+
+def _site_facts():
+    return [{"id": f"F{i}", "text": f"Site: {s}; District: {d}; Square metres: {m}; Rent SAR per sqm: {r}; Homes within 1.5 km: {h}; Score: {c}; Status: {t}"}
+            for i, (s, d, m, r, h, c, t) in enumerate(FOUR)]
+
+
+def test_size_times_rate_is_worked_out_and_traced(tmp_path):
+    from pptx import Presentation
+    from engines.forge import data_claims as D, deck_gates as G
+    got = D.derived_facts(_site_facts())
+    assert any("NR-03" in f["text"] and "597,800" in f["text"] for f in got)
+    assert any("SR-01" in f["text"] and "28.8" in f["text"] for f in got)
+    p = Presentation(); s = p.slides.add_slide(p.slide_layouts[1])
+    s.shapes.title.text = "NR-03 costs 597,800 a year"
+    s.placeholders[1].text = "5.3 = 85 for the agreed sites minus 79.7"
+    p.save(tmp_path / "d.pptx")
+    assert G.numbers_unsupported(tmp_path / "d.pptx", _site_facts() + got) == []
+
+
+def test_a_rate_for_one_is_not_told_as_per_thousand():
+    from engines.forge import data_claims as D
+    slides = [{"title": "T", "bullets": [{"text": "SR-01 costs **29** riyals per 1,000 homes"}, {"text": "WR-01 costs 38 riyals per 1,000 homes"}]}]
+    D.right_scale(slides, [D.with_worked_out(t) for t in D.rows_of(_site_facts())])
+    assert [b["text"] for b in slides[0]["bullets"]] == ["SR-01 costs **29** riyals per home", "WR-01 costs 38 riyals per home"]
+
+
+def test_a_correction_needs_a_second_reader():
+    import copy
+    from engines.forge import data_claims as D
+    deck = [{"title": "Sites", "bullets": [{"text": "Pause SR-02 and renegotiate WR-01, the worst value"}, {"text": "SR-01 is cheaper than SR-02"}]}]
+
+    class Client:
+        def __init__(self, agree): self.agree = agree
+        def chat(self, messages, **_k):
+            if "second reader" in messages[0]["content"]:
+                body = {"items": [{"id": i, "answer": "yes" if self.agree else "no"} for i in ("s1.0", "s1.1", "s1.2", "s1.3")]}
+            else:
+                body = {"edits": [{"id": i, "text": "SR-02 is cheaper than SR-01", "why": "650 is below 690"} for i in ("s1.0", "s1.1", "s1.2", "s1.3")
+                                  if f"{i}: SR-01 is cheaper" in messages[1]["content"]]}
+            return {"choices": [{"message": {"content": json.dumps(body)}}]}
+    for agree in (True, False):
+        s = copy.deepcopy(deck)
+        D.review(s, _site_facts(), Client(agree), main_model="m")
+        assert (s[0]["bullets"][1]["text"] == "SR-02 is cheaper than SR-01") is agree
+
+
+def test_a_chart_never_hides_the_note_under_a_table(tmp_path):
+    from openpyxl import Workbook, load_workbook
+    from openpyxl.chart import BarChart, Reference
+    from meshpool_harness import xl_charts as X
+    wb = Workbook(); ws = wb.active
+    for r in (("Category", "Total"), ("Desks", 5), ("Chairs", 7)):
+        ws.append(r)
+    ws["A5"] = "Unit costs are rough estimates in pounds; change them on the first sheet and the totals follow"
+    ch = BarChart(); ch.add_data(Reference(ws, min_col=2, min_row=1, max_row=3), titles_from_data=True); ws.add_chart(ch, "C5")
+    wb.save(tmp_path / "b.xlsx")
+    assert X.free_charts(tmp_path / "b.xlsx") == 1
+    at = load_workbook(tmp_path / "b.xlsx").active._charts[0].anchor._from
+    assert (at.col, at.row) == (2, 6)
+
+
+def test_the_reply_does_not_quote_the_check_or_point_below():
+    from meshpool_harness.replytext import without_check_talk as W
+    assert W('It covers the move. The last check reported: "checked that the file opens. No problems found."\n\nPlease confirm the date.') == \
+        "It covers the move.\n\nPlease confirm the date."
+    assert W("The rest is as it was. The deck is saved at the path below.") == "The rest is as it was."
+    said = "The check found three errors in the totals, no errors in the rest."
+    assert W(said) == said

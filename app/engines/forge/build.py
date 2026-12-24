@@ -4239,6 +4239,9 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         fact_notes, answer_hyp = list(kept_f.get("fact_notes") or []), str(kept_f.get("answer_hyp") or "")
         dossier, calls = kept_f.get("dossier", dossier), int(kept_f.get("calls") or 0)
     else:                                         # the facts as the slides will use them, on disk from here on
+        if not any(str(f.get("id") or "").startswith("W") and f.get("calc") for f in facts):
+            from engines.forge.data_claims import derived_facts     # size x rate for every row: a true 456,000 was "in no fact",
+            facts.extend(derived_facts(facts))                      # and three slides were written again for it
         (out / "facts.json").write_text(json.dumps(facts, indent=1))
         ck("facts", {"facts": facts, "findings": findings, "sizing_method": sizing_method, "fact_notes": fact_notes,
                      "answer_hyp": answer_hyp, "dossier": dossier, "calls": calls}, files=[out / "facts.json"])

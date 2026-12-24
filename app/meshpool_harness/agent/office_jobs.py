@@ -2023,7 +2023,9 @@ def previews(j: dict) -> list[str]:
     idx = {"deck": str(decks[0]), "t": time.time(), "images": [], "slides": 0}
     try:
         from pptx import Presentation
-        idx["slides"] = len(Presentation(str(decks[0])).slides)
+        every = list(Presentation(str(decks[0])).slides)
+        idx["hidden"] = sum(s._element.get("show") in ("0", "false") for s in every)     # the pictures leave these out too: "7 slides"
+        idx["slides"] = len(every) - idx["hidden"]                                         # stood over a strip and a viewer of 6
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "agent.office_jobs.previews")
     try:
@@ -2065,7 +2067,7 @@ def turn_previews(scope: str, since: float) -> list[dict]:
                              if str(f).lower().endswith(".pptx")), deck)
             except (OSError, ValueError):
                 pass
-        out.append({"job": d.name, "deck": deck, "slides": idx.get("slides", 0),
+        out.append({"job": d.name, "deck": deck, "slides": idx.get("slides", 0), "hidden": idx.get("hidden", 0),
                     "images": [f"{d.name}/preview/{n}" for n in idx.get("images") or []],
                     **({"why": idx["why"]} if idx.get("why") else {})})
     return out

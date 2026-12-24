@@ -1930,5 +1930,6 @@
  "chk.own_checks": "بعض فحوص ملف Excel نفسه لا تنجح",
  "chk.bad_file": "قد لا يُفتح الملف دون مشكلة",
  "chk.on_slides": "في الشرائح",
- "chk.on_slide": "في الشريحة"
+ "chk.on_slide": "في الشريحة",
+ "file.n_hidden": "، ومخفية: {n}"
 }
