@@ -340,7 +340,7 @@ REPORT = {"files": [{"file": MADE, "tool": "check_deck", "unchecked": [], "error
 
 def test_the_office_check_line_names_no_rule_code():
     note = OF.answer_note(REPORT)
-    assert "still fails 2 of meshpool's checks" in note and "the title wraps to three lines" in note
+    assert "2 things to look at in " in note and "the title wraps to three lines" in note
     assert not CODE.search(note), note
 
 

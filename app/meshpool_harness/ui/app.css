@@ -1158,7 +1158,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .bdlist .nm{flex:1;min-width:0;overflow-wrap:anywhere}.bdlist em{display:block;font-style:normal;color:var(--warn)}.bdlist small{flex:none;color:var(--ink-3)}
 .pvmore{align-self:center;font-size:var(--fs-xs);color:var(--ink-3)}
 /* Office files: the app's badge, "Open in Excel" under the card, and the line saying meshpool works in that app */
-.pvwrap.office{flex-direction:column;align-items:stretch}
+.pvwrap:is(.office,.ext){flex-direction:column;align-items:stretch}.pvacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}   /* under the card, never over its words */
 .pvwrap.office .pvcard{border-bottom-left-radius:0;border-bottom-right-radius:0}
 .pvth{position:relative}
 .pvbadge{position:absolute;inset-inline-start:4px;bottom:4px;display:flex;border-radius:4px;box-shadow:0 0 0 1px var(--bg)}

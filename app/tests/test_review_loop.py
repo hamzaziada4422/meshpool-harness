@@ -396,7 +396,7 @@ def test_held_office_findings_already_in_the_answer_note_are_not_listed_twice(tm
          "review": {"fails": {"presentation": ["model.xlsx: [X10] no number formats"]}, "polish": 1,
                     "held": [("presentation", "model.xlsx: [X10] no number formats")]}}
     reply = "Done.\n\n" + OF.answer_note(gate.report)
-    assert "model.xlsx still fails 2 of meshpool's checks, for example: no formats." in reply
+    assert "2 things to look at in model.xlsx, first: no formats." in reply
     out = a._review_closing(g, reply)
     assert out.count("no number formats") == 0 and "X10" not in out
     assert out == reply + " Shall I keep polishing these?"        # one short line with the question, not three sentences

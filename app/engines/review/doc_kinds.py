@@ -214,7 +214,10 @@ def brief(kind: str) -> str:
               "do not have write one short field in square brackets, such as [Landlord's name], and say in the answer which to fill in. "
               "Never invent one, never write a line of dots in the text, and leave out what the text reads well without."
               if kind in OWN_FACTS else
-              "Every number has its source beside it; if you do not have one, say so in the text, never invent it."))
+              "Every number has its source beside it; if you do not have one, say so in the text, never invent it. A date, time, place, "
+              "rule or arrangement of the user's own organization that they did not give (when a lease ends, who can work from home) is "
+              "not yours to write: leave it out, and name in the answer what they may want to add. Add no section they did not ask for "
+              "to a short document."))
     try:                                    # what this user's earlier reviews and comments taught (the memory page)
         from engines.review.memory import lessons_block
         les = lessons_block("docs")

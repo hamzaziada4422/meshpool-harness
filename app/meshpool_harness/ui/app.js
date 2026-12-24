@@ -56,6 +56,18 @@ function fmtCost(x) {
   if (frac.length < 2) t += "0".repeat(2 - frac.length);
   return sign + "$" + t;
 }
+// Copy works where the system clipboard is refused too (an app window without that permission): "Could not copy." under a
+// plain answer looked like a broken button. The old way copies a selected, hidden text.
+(() => {
+  const byHand = t => new Promise((ok, no) => {
+    const at = document.activeElement, x = document.createElement("textarea");
+    x.value = String(t); x.style.cssText = "position:fixed;opacity:0;inset:0 auto auto 0"; document.body.append(x); x.select();
+    let done = false; try { done = document.execCommand("copy"); } catch (e) { done = false; }
+    x.remove(); at?.focus?.({preventScroll: true}); done ? ok() : no(new Error("copy"));
+  });
+  const c = navigator.clipboard, real = c?.writeText?.bind(c);
+  try { if (c) c.writeText = t => real(t).catch(() => byHand(t)); else Object.defineProperty(navigator, "clipboard", {value: {writeText: byHand}, configurable: true}); } catch (e) { /* the browser's own stays */ }
+})();
 function fmtDur(s) {
   s = Number(s); if (!(s >= 0)) return ""; if (s < 1) return "<1 s";
   s = Math.round(s); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` + (s % 60 ? ` ${s % 60} s` : "") : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
@@ -2966,7 +2978,7 @@ function applyEvRaw(ev) {
       const n = add(esc(errWords(errSay)) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">${T("chat.try_again")}</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">${T("chat.open_settings")}</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => t && toast(t, bad ? 8000 : 4000), n); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": evInterrupted(ev, cur, add); break;
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
-      for (const f of ev.files || []) { if (f.inside) { if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
+      for (const f of ev.files || []) { if (f.inside) { (cur.sent ||= new Set()).add(String(f.path).replace(/\\/g, "/")); if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];
       const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => String(n).split(/[\\/]/).pop()).filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n)).map(n => `${n} (it does not exist)`)];   // the app's own saved tool results are never a file to deliver
       if (bad.length) add(esc(`I could not find a usable file for: ${bad.join(", ")}. Treat ${bad.length === 1 ? "it" : "them"} as not made, and ask me to make ${bad.length === 1 ? "it" : "them"} again.`), "note warn");
@@ -2979,7 +2991,7 @@ function applyEvRaw(ev) {
       // files the turn saved and then deleted (a preview PDF): no card, no entry in the outputs list (Daniel, 0.0.18)
       if (ev.gone && ev.gone.length) { const g = new Set(ev.gone); ev.gone.forEach(p => (cur.gone ||= new Set()).add(p)); cur.tpaths = (cur.tpaths || []).filter(p => !g.has(p)); if (cur.lastFoot) safe(() => pvTurnCards(cur, cur.lastFoot, t ? t.n : 0)); }
       // the count is of the user's files: an engine's build and check files (qa.json, slides.json...) are not counted
-      const nf = t && t.changed ? (t.changed.filter(c => !pvBuildFile(c.path)).length || t.changed.length) : 0;
+      const nf = t && t.changed ? (t.changed.filter(c => !pvBuildFile(c.path) && !pvScratch(cur, c.path)).length || (t.changed.some(c => !pvScratch(cur, c.path)) ? t.changed.length : 0)) : 0;
       if (t && cur.lastFoot && nf && !$("[data-diff]", cur.lastFoot)) { cur.lastFoot.dataset.turn = t.n; safe(() => pvTurnCards(cur, cur.lastFoot, t.n)); cur.lastFoot.insertAdjacentHTML("beforeend", `<button data-diff="${t.n}">${ICON.diff} ${T(nf === 1 ? "chat.file_changed" : "chat.files_changed", {n: nf})}</button><button data-undo="${t.n}">${ICON.undo} ${T("chat.undo")}</button>`); bindFoot(cur.lastFoot); }
       if (t && t.changed && typeof pvRefresh === "function") safe(() => pvRefresh(curRoot(), t.changed.map(c => c.path)));   // an open preview of a changed file
       break; }

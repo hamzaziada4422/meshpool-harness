@@ -310,7 +310,7 @@ def test_the_office_line_is_one_short_line():
     fail = {"rule": "P5", "scope": "content", "message": "Slide 1: after rendering, text runs past its box: Revenue 2025 and a very long t "
             "(Title 1); over many lines (Title 1). Shorten it."}
     rep = {"files": [{"file": "CFO deck.pptx", "tool": "check_deck", "fails": [fail, fail], "unchecked": [], "error": ""}]}
-    assert OF.answer_note(rep) == ("Office checks: CFO deck.pptx still fails 2 of meshpool's checks, for example: Slide 1: "
+    assert OF.answer_note(rep) == ("2 things to look at in CFO deck.pptx, first: Slide 1: "
                                    "text runs past its box.")
 
 

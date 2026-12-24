@@ -321,18 +321,18 @@ def answer_note(report: dict) -> str:
         if all(x["rule"] == "md:review" for x in f["fails"]):         # a reader's remark, not a failed check
             parts.append(f"One thing to look at in {f['file']}: {first}.")
             continue
-        parts.append(f"{f['file']} still fails {n} of meshpool's checks, for example: {first}.")
+        parts.append(f"{n if n > 1 else 'One'} thing{'s' if n > 1 else ''} to look at in {f['file']}{', first' if n > 1 else ''}: {first}.")
     unchecked = [(f["file"], u) for f in report.get("files") or [] for u in f["unchecked"]]
     errors = [(f["file"], f["error"]) for f in report.get("files") or [] if f["error"]]
     if len(parts) > 2:
-        parts = parts[:2] + [f"{len(parts) - 2} more file{'s' if len(parts) > 3 else ''} also failed a check."]
+        parts = parts[:2] + [f"{len(parts) - 2} more file{'s have' if len(parts) > 3 else ' has'} something to look at."]
     gaps = unchecked + errors
     if gaps:
         more = f", and {len(gaps) - 1} more" if len(gaps) > 1 else ""
         parts.append(f"Not checked in {gaps[0][0]}: {gaps[0][1].rstrip('.')}{more}.")
     if unchecked and not office_runtime.find_soffice():
         parts.append(f"To check values, LibreOffice is needed, and {office_runtime.plain_reason()}.")
-    return ("Office checks: " + " ".join(parts)) if parts else ""
+    return " ".join(parts)
 
 
 def record(session_dir, report: dict, rounds: int) -> dict:

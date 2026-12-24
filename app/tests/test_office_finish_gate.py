@@ -115,7 +115,7 @@ def test_two_rounds_of_fix_instructions_then_the_answer_and_qa_json(tmp_path):
     asked = []
     note = OF.run(proj, t0, asked.append, sess)
     assert len(asked) == 2 and "round 1 of 2" in asked[0] and "round 2 of 2" in asked[1]
-    assert note.startswith("Office checks: bad.docx still fails")
+    assert "to look at in bad.docx" in note and "meshpool's checks" not in note
     qa = json.loads((sess / "qa.json").read_text())
     assert qa["office_gate"]["rounds"] == 2 and qa["office_gate"]["still_failing"] >= 1
     assert qa["office_gate"]["passed"] is False
@@ -168,7 +168,7 @@ def test_the_native_agent_is_sent_back_twice_then_says_what_still_fails(tmp_path
     nudges = [m["content"] for m in a.messages if m.get("role") == "user"
               and str(m.get("content", "")).startswith("[meshpool] Before you finish")]
     assert len(nudges) == 2 and "report.docx (check_document)" in nudges[0]
-    assert "Office checks: report.docx still fails" in final
+    assert "to look at in report.docx" in final
     assert json.loads((a.dir / "qa.json").read_text())["office_gate"]["rounds"] == 2
 
 
@@ -191,7 +191,7 @@ def test_the_native_agent_turn_ends_quietly_when_the_file_passes(tmp_path, monke
     a._post = fake
     a.emit = lambda e: None
     final = a.send("Write a short report as report.docx")
-    assert "Office checks" not in final
+    assert "to look at in" not in final
     assert not any(str(m.get("content", "")).startswith("[meshpool] Before you finish") for m in a.messages)
 
 
@@ -231,8 +231,8 @@ def test_acp_harnesses_get_the_same_gate(tmp_path, fix):
     if fix:
         assert len(a.prompts) == 1 and final == "Fixed the broken picture link."
     else:
-        assert len(a.prompts) == 2 and "Office checks: report.docx still fails" in final
-        assert "Office checks" in "".join(a._text)              # shown with the answer
+        assert len(a.prompts) == 2 and "to look at in report.docx" in final
+        assert "to look at in" in "".join(a._text)              # shown with the answer
     assert json.loads((tmp_path / "sess" / "qa.json").read_text())["office_gate"]["rounds"] == len(a.prompts)
 
 
@@ -260,7 +260,7 @@ def test_pi_gets_the_same_gate(tmp_path):
             return {}
     p = Pi()
     note = PiAgent._office_finish(p)
-    assert [c["type"] for c in p.sent] == ["prompt", "prompt"] and "Office checks: report.docx" in note
+    assert [c["type"] for c in p.sent] == ["prompt", "prompt"] and "to look at in report.docx" in note
 
 
 def test_any_workbook_with_a_typed_input_and_no_source_fails_the_gate(tmp_path):

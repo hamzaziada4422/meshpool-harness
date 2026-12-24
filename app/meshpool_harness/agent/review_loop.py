@@ -393,7 +393,7 @@ _ASK_POLISH = "Shall I keep polishing these?"
 
 def _said(line: str, reply: str, noted: set = frozenset()) -> bool:
     """A held finding the reply already carries: its words, or its (file, rule) among the ones the office gate's answer
-    note counted ("model.xlsx still fails 2 of meshpool's checks")."""
+    note counted ("2 things to look at in model.xlsx")."""
     from meshpool_harness.office_finish import plain
     m = re.match(r"(.+?): \[([^\]]+)\]", line)
     if m and (Path(m.group(1)).name, m.group(2)) in noted:
@@ -537,7 +537,8 @@ class ReviewLoopMixin:
                     out = (out.rstrip() + "\n\nThe file works and is saved as it stands. The review also found these "
                            "smaller points, not fixed yet:\n" + "\n".join(f"- {ln}" for ln in lines) + "\n\n" + _ASK_POLISH)
                 else:                                  # the office line above says them: one line, with the question
-                    named = out.rstrip().rsplit("\n\n", 1)[-1].startswith("Office checks: ")
+                    named = out.rstrip().rsplit("\n\n", 1)[-1].startswith(("One thing to look at in ", "Not checked in ")) or \
+                        bool(re.match(r"\d+ things to look at in ", out.rstrip().rsplit("\n\n", 1)[-1]))
                     out = out.rstrip() + (" " if named else "\n\nThe smaller points above are not fixed yet. ") + _ASK_POLISH
             elif lines:
                 out = (out.rstrip() + "\n\nThe review also found these, held until the problems above are fixed:\n"

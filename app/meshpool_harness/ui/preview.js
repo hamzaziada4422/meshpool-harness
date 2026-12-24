@@ -145,7 +145,7 @@ async function pvDownload(root, path, abs) {
 // Downloads or shows it in Finder. It cannot be previewed here; the file is where the reply said.
 function pvExternalCards(add, files) {
   for (const f of files) {
-    const el = add(`<span class="pvwrap"><span class="pvcard"><span class="pvth"><span class="pvi">${pvIcon(pvExt(f.name))}</span></span><span class="pvcm"><b title="${esc(f.abs)}">${esc(pvShortName(f.name))}</b><small>${esc(f.abs.replace(/[^\\/]*$/, ""))}</small></span></span><button class="pvalt" data-xshow="1">${T("preview.show")}</button><button class="pvalt" data-xdl="1">${T("preview.save_downloads")}</button></span>` + bdZipNotes(S.cur?.bd?.zips, [f.abs]), "pvcards");
+    const el = add(`<span class="pvwrap ext"><span class="pvcard"><span class="pvth"><span class="pvi">${pvIcon(pvExt(f.name))}</span></span><span class="pvcm"><b title="${esc(f.abs)}">${esc(pvShortName(f.name))}</b><small class="pvwhere">${esc(f.abs.split(/[\\/]/).slice(-2, -1)[0] || "")}</small></span></span><span class="pvacts"><button class="btn sm" data-xshow="1">${T("preview.show")}</button><button class="btn sm" data-xdl="1">${T("preview.save_downloads")}</button></span></span>` + bdZipNotes(S.cur?.bd?.zips, [f.abs]), "pvcards");
     const root = typeof curRoot === "function" ? curRoot() : "";
     $("[data-xshow]", el)?.addEventListener("click", () => post("/api/fs/reveal", {abs: f.abs}).catch(e => toast(e.message)));
     $("[data-xdl]", el)?.addEventListener("click", () => pvDownload(root, "", f.abs));
@@ -598,6 +598,9 @@ const PV_THUMB_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|pdf|xlsx|xlsm|xls|ods)
 // when the turn's file list arrives (checkpoint), it fills the same row.
 // A file an engine keeps for its build and checks (qa.json, slides.json, deck.provenance.json...), not the user's
 // deliverable: left out of the cards and the "files changed" count (server side: workbench.is_build_file).
+// A file in a "tmp" folder is a scratch copy of the work (new.pptx had a card beside the deck it was made for), unless the
+// server sent it as a result: then the reply or the user named it.
+const pvScratch = (cur, p) => { p = String(p || "").replace(/\\/g, "/"); return /^te?mp\//i.test(p) && !cur?.sent?.has(p); };
 const pvBuildFile = p => { p = String(p || "").replace(/\\/g, "/"); return /\.provenance\.json$/i.test(p) || /(^|\/)meshpool outputs\/(.+\/)?[^/]+\.(json|jsonl|log|run|py)$/i.test(p); };
 // The same picture in two formats (Maya, round 4: "Bouquet price chart.pdf" and "Bouquet price chart.png" were two cards):
 // one card, shown by its picture, with the other format beside it. {main: path, alts: [paths]} per card, in order.
@@ -653,7 +656,7 @@ function pvTurnCards(cur, foot, turn) {
     if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);   // a full path inside the chat's folder is a file of this chat
     if (typeof deckHasResult010 === "function" && deckHasResult010(foot, p.split("/").pop())) return;     // a deck with its own result card: one card
     if (bdTheirs(cur, foot, p)) return;
-    if (p && PV_CARD_RX.test(p) && !pvBuildFile(p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
+    if (p && PV_CARD_RX.test(p) && !pvBuildFile(p) && !pvScratch(cur, p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
   // Drawn again later (a note, a picture that failed) the row keeps its own reply's files: the first reply showed the zip of the second.
   foot._ct ??= cur.turn; const now = foot._ct === cur.turn;
   if (now) foot._tp = cur.tpaths || [];

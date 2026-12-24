@@ -258,13 +258,33 @@ def compare_reply(res: dict, final: str, deliverable: str = "") -> str:
             f"\"{ex}\".{said}")
 
 
-def verify_turn(root: Path, files, messages: list, final: str, chat=None) -> dict:
-    """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}."""
+def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
+    """The text of each file as it stood before this turn: a figure the user's own deck already had is theirs (24 December
+    2026: "6 figures in Board update.pptx could not be traced to your files" under an edit of their own chart's labels)."""
+    import tempfile
+    out = []
+    for p in ds if before else []:
+        try:
+            old = before(p)
+            if old:
+                with tempfile.TemporaryDirectory() as d:
+                    q = Path(d) / p.name
+                    q.write_bytes(old)
+                    out.append((f"{p.name}, as the user gave it", read_text(q, 40000)))
+        except Exception as e:  # noqa: BLE001 - without it the figures are looked up as before
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "agent.honesty.as_it_was")
+    return out
+
+
+def verify_turn(root: Path, files, messages: list, final: str, chat=None, before=None) -> dict:
+    """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
+    file's bytes from before the turn, or None."""
     ds = deliverables([f if Path(f).is_absolute() else Path(root) / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
-    res = blind_verify(figs, source_texts(root, ds, messages), chat)
+    res = blind_verify(figs, source_texts(root, ds, messages) + _as_it_was(ds, before), chat)
     return {"line": compare_reply(res, final, ds[0].name), "result": res, "figures": len(figs)}
 
 

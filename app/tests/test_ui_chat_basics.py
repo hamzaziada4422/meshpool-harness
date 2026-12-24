@@ -70,3 +70,26 @@ def test_at_finds_the_files_of_the_project_folder_in_a_new_chat(page, app):
     page.wait_for_selector("#pop", timeout=5000)
     text = page.inner_text("#pop")
     assert "comparison.txt" in text and "company_list.xlsx" in text, text
+
+
+def test_every_chat_is_in_the_list_while_its_folder_is_closed(page):
+    """24 December 2026: with a folder pinned, Recents said "Everything is pinned or inside a project above" and a chat pinned
+    there was in no list at all."""
+    page.evaluate("""() => { S.mode = 'chat'; S.pj = [{id: 'p_aaaaaaaaaa', name: 'Bakery', pinned: true, updated: 3}]; S.pjOpen = new Set();
+        S.threads = [{id: 't1', title: 'Bread prices', project_id: 'p_aaaaaaaaaa', updated: 5, pinned: false},
+                     {id: 't2', title: 'Pinned in project', project_id: 'p_aaaaaaaaaa', updated: 4, pinned: true},
+                     {id: 't3', title: 'Loose chat', project_id: '', updated: 2}];
+        renderSide(); }""")
+    ids = "s => [...document.querySelectorAll(s)].map(x => x.dataset.id)"
+    assert page.evaluate(ids, "#sideList ul.prj > li.th[data-id]") == ["t2"]
+    assert page.evaluate(ids, "#sideList ul.threads:not(.prj):not(.sub) > li.th") == ["t1", "t3"]
+
+
+def test_a_card_for_a_file_elsewhere_has_no_button_over_its_words(page, tmp_path):
+    page.evaluate("""() => { const c = document.createElement('div'); c.id = 'xc'; c.style.width = '640px'; document.body.append(c);
+        const add = (h, k) => { const d = document.createElement('div'); d.className = k; d.innerHTML = h; c.append(d); return d; };
+        pvExternalCards(add, [{name: 'Quarterly plan for the northern region.txt', abs: '/home/someone/a/very/long/folder/that/goes/on/and/on/Quarterly plan for the northern region.txt'}]); }""")
+    got = page.evaluate("""() => { const r = x => x.getBoundingClientRect(), c = document.querySelector('#xc'), t = [...c.querySelectorAll('.pvcm b, .pvcm small')].map(r), b = [...c.querySelectorAll('button')].map(r);
+        const hit = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
+        return {n: b.length, over: b.some(x => t.some(y => hit(x, y))) || hit(b[0], b[1]), text: c.querySelector('.pvcm small').textContent}; }""")
+    assert got == {"n": 2, "over": False, "text": "on"}, got

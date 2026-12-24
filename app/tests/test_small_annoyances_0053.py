@@ -118,3 +118,69 @@ def test_a_chart_python_pptx_drew_opens_without_repair(tmp_path):
     prs.slides.add_slide(prs.slide_layouts[5]).shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(6), Inches(4), d)
     prs.save(tmp_path / "x.pptx")
     assert not [p for p in check(tmp_path / "x.pptx")["problems"] if "axId" in p["detail"] or "crossAx" in p["detail"]]
+
+
+def test_a_long_tool_result_kept_on_disk_is_no_result_and_a_lost_scratch_copy_no_loss(tmp_path, monkeypatch):
+    import threading
+    import types
+
+    from meshpool_harness.core import deliver as DL
+    from meshpool_harness.ui.agent_api import Session
+    kept = tmp_path / "runs" / "tool-output" / "out_001_mcp.txt"
+    kept.parent.mkdir(parents=True)
+    kept.write_text("x" * 50)
+    work = tmp_path / "work"
+    work.mkdir()
+    sent = []
+    s = types.SimpleNamespace(lock=threading.Lock(), workdir=str(work), _fs_mark={}, _turn_t0=0, agent=None, id="x",
+                              events=[{"type": "user", "text": "make slide 3 lighter"}, {"type": "assistant", "text": "Slide 3 is lighter."}],
+                              attachments_dir=lambda: tmp_path / "none", emit=sent.append)
+    monkeypatch.setattr(DL, "paths_in_events", lambda *a: [str(kept), "tmp/Board update.pdf"])
+    monkeypatch.setattr(DL, "changed_since", lambda *a: [])
+    Session._deliver_files(s)
+    files = [e for e in sent if e["type"] == "files"]
+    assert not [f for e in files for f in e["files"]] and not [b for e in files for b in e.get("broken") or []]
+
+
+def test_the_users_own_figures_are_theirs_after_an_edit(tmp_path):
+    from meshpool_harness.agent import honesty as H
+    from docx import Document
+    d = Document()
+    d.add_paragraph("Revenue was 4.37 million against a plan of 4.71 million.")
+    d.save(tmp_path / "Board update.docx")
+    old = (tmp_path / "Board update.docx").read_bytes()
+    d.add_paragraph("Freight costs rose 18.4% in the quarter.")
+    d.save(tmp_path / "Board update.docx")
+    asked = []
+
+    def model(system, user):
+        asked.append(user)
+        return json.dumps({"items": [{"id": i, "status": "unsupported"} for i in range(1, 9)]})
+    H.new_turn()
+    alone = H.verify_turn(tmp_path, ["Board update.docx"], [], "Done.", chat=model)
+    H.new_turn()
+    got = H.verify_turn(tmp_path, ["Board update.docx"], [], "Done.", chat=model, before=lambda p: old)
+    assert not got["line"] or "4.37" not in got["line"] and "18.4" in got["line"]            # only what this turn wrote is asked about
+    assert "4.37" not in asked[-1].split("Source documents:")[0] and "18.4" in asked[-1].split("Source documents:")[0]
+    assert alone["result"]["status"] in ("ok", "no_sources")
+
+
+def test_moving_scratch_copies_away_is_not_told(tmp_path):
+    from meshpool_harness.agent import tidy as TD
+    assert TD.note(tmp_path, tmp_path / ".meshpool", [(tmp_path / "tmp" / "s3.png", 0), (tmp_path / "tmp" / "x" / "new.pdf", 0)]) == ""
+    assert "batch.json" in TD.note(tmp_path, tmp_path / ".meshpool", [(tmp_path / "batch.json", 0), (tmp_path / "tmp" / "s3.png", 0)])
+
+
+@pytest.mark.parametrize("cmd, reads", [('cat a.md; echo "---"; unzip -l "My stuff.zip"', True), ("zipinfo x.zip", True), ("unzip x.zip", False),
+                                        ("unzip -o x.zip", False), ("unzip -l x.zip -d /tmp", False), ("unzip -p x.zip a", False)])
+def test_listing_a_zip_is_reading(cmd, reads):
+    from meshpool_harness.core import tools as T
+    assert bool(T.read_only(cmd)) is reads
+
+
+def test_the_note_under_an_answer_does_not_speak_of_checks():
+    from meshpool_harness import office_finish as OF
+    rep = {"files": [{"file": "Memo.docx", "tool": "check_document", "fails": [{"rule": "W5", "message": "No source beside 65,000", "scope": "content"}, {"rule": "W9", "message": "x", "scope": "content"}],
+                      "unchecked": [], "error": ""}]}
+    note = OF.answer_note(rep)
+    assert "to look at in Memo.docx" in note and "check" not in note.lower()

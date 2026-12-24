@@ -7117,7 +7117,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if cur:
                     setattr(self.ws, attr, {f for f in cur if str(f) not in gone
                                             and str(Path(self.root) / f) not in gone})
-            self.emit({"type": "status", "text": TD.note(self.root, folder, moved)})
+            said = TD.note(self.root, folder, moved)
+            if said:
+                self.emit({"type": "status", "text": said})
         except Exception as _e:  # noqa: BLE001 - tidying never breaks a turn
             swallowed(_e, "agent.core._tidy_outputs")
 

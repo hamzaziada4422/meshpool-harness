@@ -303,6 +303,8 @@ def note(root, folder: Path | None, moved) -> str:
         return ""
     root = Path(root)
     names = [os.path.relpath(a, root) for a, _ in moved]
+    if all(re.match(r"te?mp[/\\]", n, re.I) for n in names):
+        return ""                                          # scratch copies in a scratch folder: nothing the user has to know
     shown = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
     where = os.path.relpath(folder, root) if folder else ".meshpool/work"
     return (f"Kept only the files you asked for: {len(moved)} working file{'s' if len(moved) != 1 else ''} this turn "

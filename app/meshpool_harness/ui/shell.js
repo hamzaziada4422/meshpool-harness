@@ -362,8 +362,8 @@ function renderSide() {
     if (open("recents")) html += list.length ? (by === "folder" ? codeGroupsHTML(list) : `<ul class="threads">${list.map(t => thHTML(t)).join("")}</ul>`)
       : `<div class="empty-side">${mine.length ? "Nothing matches." : "Sessions show up here, grouped by folder. Start one with New."}</div>`;
   } else {
-    const pjs = pinnedPj(), inPj = new Set(pjs.map(p => p.id));
-    const underPj = t => !!t.project_id && inPj.has(t.project_id);   // shown under its pinned project: not again in Pinned or Recents
+    const pjs = pinnedPj(), inPj = new Set(pjs.map(p => p.id).filter(id => S.pjOpen.has(id) && open("pinned")));
+    const underPj = t => !!t.project_id && inPj.has(t.project_id);   // in sight under its open project: not again below. Every other chat is in the list, whatever folder it works in
     const pinnedChats = mine.filter(t => t.pinned && !underPj(t)), rest = mine.filter(t => !t.pinned && !underPj(t));
     if (pjs.length || pinnedChats.length) {
       html += secHead("pinned", T("shell.pinned"));

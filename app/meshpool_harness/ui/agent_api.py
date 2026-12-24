@@ -1476,6 +1476,7 @@ class Session:
             good, bad = DL.verified(seen + DL.shown(turn, reply, root, asked), root)   # a deck shown as pictures: the file too
             from meshpool_harness.ui import workbench as _WB
             good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
+            good = [g for g in good if not DL._INTERNAL_RX.search(str(g.get("abs") or g["path"]))]   # a long tool result kept on disk
             named = (reply + "\n" + asked).lower()            # a conversion made only to look at it: "check.pdf" had a card
             good = [g for g in good if not (g["inside"] and re.match(r"te?mp[/\\]", str(g["path"]), re.I)      # above the memo
                                             and Path(str(g["path"])).name.lower() not in named)]
@@ -1487,6 +1488,10 @@ class Session:
             due = {x for k in (FN.KINDS if asked.startswith(FN.WRITE_NEXT) else FN.wanted(asked)) for x in FN.KINDS[k]}
             past = [f for f in old if f.get("new", True) and Path(str(f.get("name") or "")).suffix.lower() not in due]
             bad = DL.still_broken(bad, turn, root, good, reply, asked, t0)
+            # a scratch copy that is gone is no loss ("I could not find a usable file for: Board update.pdf", 24 December)
+            bad = [b for b in bad if not re.search(r"(?:^|[/\\])te?mp[/\\]", os.path.relpath(str(b["path"]), root)
+                                                   if os.path.isabs(str(b["path"])) else str(b["path"]), re.I)
+                   and not DL._INTERNAL_RX.search(str(b["path"]))]
             told = {Path(str(b["path"])).name.lower() for b in bad}              # each file is named once
             missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before, past) if Path(m).name.lower() not in told]
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
