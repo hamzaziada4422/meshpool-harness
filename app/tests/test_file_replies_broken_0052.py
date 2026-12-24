@@ -36,5 +36,7 @@ def test_a_file_that_cannot_be_opened_is_said(tmp_path, monkeypatch, name, ask, 
     a, final, live, disk, _ = T._turn(tmp_path, monkeypatch, ask, name, [reply] * 8, [])
     assert final.startswith(reply) and said in final
     assert T._shown(live) == T._shown(disk) == [final]
+    foot = [e["text"] for e in live if e["type"] == "checks_line"]
+    assert foot and not any("all good" in x for x in foot)                 # the line under it does not say the opposite
     back = [str(m["content"]) for m in a.messages if m.get("role") == "user" and "Before you finish" in str(m.get("content"))]
     assert back and all(("not a readable Office file" in b or "not a valid Office file" in b) and "could not look" not in final and not T.CODES.search(b) for b in back)

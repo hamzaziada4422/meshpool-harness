@@ -319,10 +319,11 @@ def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
 
 def to_footer(report: dict) -> None:
     """What is left, by its words, under "Checked" in the footer. The deck and workbook rules book their own results when they
-    run (checks.rules_ran); this adds the points only this gate finds: the document's, the sources, the valuation's."""
+    run (checks.rules_ran); this adds the points only this gate finds: the document's, the sources, the valuation's, a file
+    that does not open (the light look at an edit books nothing: "all good" stood under a broken deck)."""
     from meshpool_harness import checks as CK
     for f in report.get("files") or []:
-        left = [plain(x["message"], x["rule"]) for x in f["fails"] if ":" in x["rule"]]
+        left = [plain(x["message"], x["rule"]) for x in f["fails"] if not re.fullmatch(r"[XP]\d+", x["rule"])]
         if left:
             name = Path(f["file"]).name
             CK.failed("file_points", "points in the file", len(left), name)
