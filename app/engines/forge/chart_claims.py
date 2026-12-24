@@ -30,21 +30,21 @@ _FLOW = {"hired", "recruited", "repaid"}                       # what came in or
 _BY = re.compile(rf"(?i)\b(?:{_UP}|{_DOWN}|changed|moved|(?:slow|fast|quick|cheap|dear|high|low|long|short|small|large)e?r|bigger|better|worse)\b.*\bby\s+(?:\w+\s+)?$")
 _AR_BY = re.compile(r"(?:ارتفع|زاد|نما|نمت|انخفض|تراجع|هبط|قفز|تقلص)\w*\b.*(?:بنسبة|بمقدار|بنحو)\s+$|\b(?:ارتفع|زاد|نما|نمت|انخفض|تراجع|هبط)\w*(?:\s+\w+){0,4}\s+$")
 _AR_TO = re.compile(r"(?:إلى|الى|بلغ\w*|وصل\w*)(?:\s+\w+){0,3}\s+$")
-_MORE = re.compile(r"(?i)^\s*(?:(?!of\b|in\b|a\b|an\b|the\b|to\b|and\b|from\b|per\b|at\b|for\b|on\b|by\b)[a-z-]+\s+){0,2}?"
+_MORE = re.compile(r"(?i)^\s*(?:(?:an?|per|each|every)\s+\w+\s+)?(?:(?!of\b|in\b|a\b|an\b|the\b|to\b|and\b|from\b|per\b|at\b|for\b|on\b|by\b)[a-z-]+\s+){0,2}?"
                    r"(?:more|less|fewer|higher|lower|bigger|smaller|larger|longer|shorter|faster|slower|cheaper|dearer|better|worse|ahead|behind|above|below|"
                    r"sooner|earlier|later|quicker|growth|increase|rise|jump|gain|decline|decrease|drop|fall|cut|improvement|uplift|saving|short)\b|"
-                   r"^\s*(?:over|under)\b(?!\s+(?:the\s+)?(?:(?:last|past|next|same)\s+)?(?:\w+\s+)?(?:years?|quarters?|months?|weeks?|days?|decade|period)\b)")
+                   r"^\s*(?:over|under)\b(?=\s*(?:[,.;)]|$)|\s+(?:(?:the|its|their|our|a)\s+)?(?:[$€£]|\d|(?:" + "|".join(sorted(CW.PLAN)) + r"|what|last year|previous|prior)\b))")
 # one series against the other: "than planned", "missed the target by", "the brewery saved"
 _APART = re.compile(r"(?i)\b(?:saved|saves?|over(?:spent|spends?|ran|runs?|shot|shoots?)|under(?:spent|shot|ran)|exceed(?:s|ed)?|miss(?:es|ed)?|beats?|beaten|short of|ahead of|behind (?:plan|target|budget|schedule))\b[^$€£\d]*[$€£]?$")
 _AGAINST = re.compile(r"(?i)\b(?:than|ahead|behind|versus|vs|against|compared|above|below|over|under|short|within|miss(?:es|ed)?|beats?|to|up|down)\b")
 _THAN = re.compile(r"(?i)\b(?:than|ahead|behind|versus|vs|against|compared|above|below|over|under)\b|(?:من|مقارنة)")
-_GAP = re.compile(r"(?i)\b(?:gap|difference|lead|margin|advantage|rise|increase|gain|drop|fall|decline|cut|growth)\s+(?:of|is|was)\s+(?:\w+\s+)?$")
+_GAP = re.compile(r"(?i)\b(?:gap|difference|margin)\s+between\b.*\b(?:is|was|of)\s+$|" r"\b(?:gap|difference|lead|margin|advantage|rise|increase|gain|drop|fall|decline|cut|growth)\s+(?:of|is|was)\s+(?:\w+\s+)?$")
 _POINTS = re.compile(r"(?i)^\s*(?:percentage[ -])?(?:points?|pts?)\b|^\s*(?:نقطة|نقاط)")
 _TIMES = re.compile(r"(?i)^\s*(?:times|x)\s+(?:as|the|more|what|that|its|higher|larger|bigger|faster|longer)\b")
 _YEARLY = re.compile(r"(?i)\b(?:CAGR|p\.?a\.?|a year|per year|each year|every year|yearly|annually|annual|on average)\b|سنويا")
 _SPAN = re.compile(r"(?i)\b(?:in|over|within|for|after|across)\s+(?:the\s+)?(?:last\s+|past\s+)?(\d+|" + "|".join(NUMBER) + r")\s+(?:years|quarters|months|weeks|days)\b")
 _LAST = re.compile(r"(?i)\b(?:last|latest|this|past|final)\s+(?:year|quarter|month|week|period)\b")
-_SINCE = re.compile(r"(?i)\b(?:since|from|than in|compared with|compared to|against|versus|vs)\s+(?:\w+\s+)?$")
+_SINCE = re.compile(r"(?i)\b(?:since|from|(?:above|below|up on|down on|than|over|under)(?:\s+(?:in|its|the|their|our))*|compared with|compared to|against|versus|vs)\s+(?:\w+\s+)?$")
 _ALL = re.compile(r"(?i)\b(?:total\w*|overall|altogether|combined|in all|sum|adds? up|the (?:whole|entire|full)|comes? to|came to)\b|(?:إجمالي|مجموع)")
 _MOST = re.compile(r"(?i)\b(?:largest|biggest|highest|greatest|top|main|most|costliest|smallest|lowest|least|cheapest|longest|shortest)\b")
 _OF = re.compile(r"(?i)^\s*of\b|^\s*من\b")
@@ -68,7 +68,7 @@ asks asked request requests win wins won sign signs signed donate donates donate
 _OUTLAY = {"cost", "costs", "spend", "spends", "spent"}
 PRICES = set("pay price prices wage wages salary salaries cost costs rent rents fee fees fare fares margin margins tax taxes profit profits revenue debt".split())
 _OUTLAYS = {"cost", "costs", "spend", "spending", "budget", "capex", "expense", "expenses", "price", "outlay"}
-_VERBISH = set("""outsell outsells outsold outnumber outperform outpace outearn grew fell rose won lost made drove led took gave held paid spent sold built brought came went cut hit beat split set kept left met drew sank
+_VERBISH = set("""outsell outsells outsold outnumber outperform outpace outearn grew fell rose won lost made drove led took gave held paid spent sold build built brought came went cut hit beat split set kept left met drew sank
 shrank swung stood began became saw found got ran is are was were has have had will would can could may might must should does did do score scores scored
 emit emits emitted stand stands missed missing beat beats overspent overran overshot undershot exceeded repaid paid hired""".split())
 
@@ -186,7 +186,10 @@ def _pairs(n: int, hits: list[int], dated: bool, cl: str, year) -> list[tuple[in
         if k:
             far = [(a, b) for a, b in every if (year[b] - year[a] if year[a] and year[b] else b - a) == k]
             return far + ([(0, n - 1)] if k == n else []) or every
-        return [(n - 2, n - 1)] if _LAST.search(cl) and n > 1 else every
+        ago = _LAST.search(cl)
+        if ago and "year" in ago.group(0).lower() and (None in year or len(set(year)) < n):         # "on the same quarter last year"
+            return every
+        return [(n - 2, n - 1)] if ago and n > 1 else every
     if hits:
         return [q for i in range(n) if i != hits[0] for q in ((hits[0], i), (i, hits[0]))]
     return []
@@ -282,7 +285,11 @@ def read(c: dict, C: Clause, fig: tuple, at: int, hits: list[int], named: list[i
             return None
         won = [abs(r[i]) for r in table_ for i in hits if i < len(r) and r[i] is not None] if re.search(
             r"(?i)\b(?:adds?|added|gain(?:s|ed)?|lost|loses?|cut)\s+(?:\w+\s+)?[$€£]?$", before) else []       # "Q4 adds 42K units": its bar
-        return [abs(b - a) for a, b, _k in two()] + won or None
+        steps = two()
+        paced = [abs(b - a) / k for a, b, k in steps if k > 1] if _YEARLY.search(after) else []         # "up about 7 points a year"
+        lots = [table[k] for k in named] if len(named) > 1 else []                                      # "boleto and cash lost 21 points between them"
+        both = [sum(abs(r[b] - r[a]) for r in lots) for a, b in _pairs(len(lots[0]), hits, dated, C.text, year) if all(None not in (r[a], r[b]) for r in lots)] if lots else []
+        return [abs(b - a) for a, b, _k in steps] + paced + both + won or None
     if kind == "pct" and (more or moved or gap):
         if not (hits and compare and not dated or over_time):
             return None
@@ -294,7 +301,11 @@ def read(c: dict, C: Clause, fig: tuple, at: int, hits: list[int], named: list[i
         if not _OF.match(after) or not (hits or named) or C.pronoun and not C.on_bar:           # "we hold 3% of the coffee market"
             return None
         whole = {C.stem(w) for w in _toks(after)[1:4]}
+        if {C.stem(w) for w in ("average", "price", "rate", "score", "fare")} & C.topic and not {i for i, x in enumerate(c["categories"]) if whole & {C.stem(w) for w in _toks(str(x))}} - set(hits):
+            return None                                    # averages do not add up to a whole
         base = [i for i, x in enumerate(c["categories"]) if whole & {C.stem(w) for w in _toks(str(x))} and i not in hits]
+        if len(table) == 1 and C.on_bar and re.match(r"(?i)\s*of\s+(?:its|their)\b", after):
+            return None                                    # "Porto scraps 4% of its units": a part of the bar
         out = [abs(r[p]) / abs(r[q]) * 100 for r in table for q in base for p in hits if max(p, q) < len(r) and r[p] is not None and r[q]]
         if out:                                            # "9% of visits end in an order"
             return out

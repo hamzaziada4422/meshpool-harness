@@ -22,7 +22,7 @@ owe: debt debts owe owes owed borrowing borrowings repay repays repaid repayment
 give: donation donations donate donates donated donor donors give gives gave given giving gift gifts raise raises raised
 build: build builds built building construction completion completions
 kilo: kilo kilos kg kilogram kilograms
-emit: emission emissions emit emits emitted
+emit: carbon co2 footprint emission emissions emit emits emitted
 make: output production produce produces produced producing make makes made
 deliver: arrive arrives arrived deliver delivers delivered delivery deliveries
 use: use uses used using usage consume consumes consumed consumption
@@ -32,10 +32,17 @@ reader: subscriber subscribers subscription subscriptions reader readers
 client: customer customers client clients buyer buyers shopper shoppers
 crash: injury injuries injured hurt accident accidents crash crashes incident incidents
 fault: defect defects defective fault faults faulty error errors
+stock: stock stocks inventory inventories
+resolve: resolve resolves resolved resolving resolution settle settles settled settling solve solves solved
+play: performance performances show shows
+road: road roads
+member: member members membership memberships
+crop: crop crops harvest harvests harvested
+vacant: vacancy vacancies vacant
 rain: rain rainfall rained rains rainy
 bike: bike bikes bicycle bicycles cycle cycles cycled cycling cyclist cyclists
 forget: forget forgets forgot forgotten forgetting
-occupy: occupancy occupied occupy occupies
+occupy: fill fills filled full fuller taken occupancy occupied occupy occupies
 spend: spend spends spent spending
 cost: cost costs costing costed
 grow: grow grows grew grown growth
@@ -48,7 +55,7 @@ switzerland swiss|china chinese|japan japanese|india indian indians|korea korean
 morocco moroccan moroccans|jordan jordanian jordanians|lebanon lebanese|kuwait kuwaiti kuwaitis|qatar qatari qataris|nigeria nigerian nigerians|kenya kenyan kenyans|brazil brazilian brazilians
 mexico mexican mexicans|canada canadian canadians|america american americans|australia australian australians|russia russian russians|europe european europeans|asia asian asians|africa african africans"""
 WORD = {w: line.split(":")[0] for line in _SAME.strip().splitlines() for w in line.split(":")[1].split()} | {w: g.split()[0] for g in re.split(r"[|\n]", _LANDS) for w in g.split()}
-PLAN = set("plan plans planned planning budget budgets budgeted target targets targeted goal goals forecast forecasts forecasted expected".split())
+PLAN = set("plan plans planned planning budget budgets budgeted target targets targeted goal goals forecast forecasts forecasted expected estimate estimates estimated quoted quote allowed allowance limit limits quota".split())
 DONE = set("actual actuals actually achieved outturn result results real".split())
 # measures said in more than one way: revenue beside a chart of sales is the same measure
 _MEASURE = {"revenue": "sales", "earnings": "profit", "spend": "cost", "spending": "cost", "capex": "cost", "employees": "headcount", "salary": "wage",
@@ -69,13 +76,13 @@ provide provides provided take takes took give gives gave sell sells sold drive 
 reached hit hits stand stands stood get gets got see sees saw produce produces produced ship ships shipped carry carries carried handle handles handled
 send sends sent come comes came push pushes pushed form forms formed cover covers covered attract attracts attracted draw draws drew pay pays
 paid use uses used collect collects collected average averages averaged end ends ended start starts started open opens close closes closed finish finishes finished total totals totalled totaled yield yields yielded raise raises raised lose loses lost
-serve serves served win wins won need needs needed fall falls fell drop drops dropped rise rises rose slip slips slipped sink sinks sank climb climbs climbed jump jumps jumped dip dips dipped peak peaks peaked bottom bottomed amount amounts remain remains
+serve serves served win wins won need needs needed fall falls fell drop drops dropped rise rises rose slip slips slipped sink sinks sank climb climbs climbed jump jumps jumped dip dips dipped trail trails trailed lead leads led follow follows followed fill fills filled peak peaks peaked bottom bottomed amount amounts remain remains
 remained emit emits emitted employ employs employed score scores scored host hosts hosted teach teaches taught treat treats treated""".split())
 
 # two words that do the work of one
 _TWO = [(re.compile(rf"(?i)\b{a}\b"), b) for a, b in (
-    (r"turn(?:s|ed)? out(?= [$€£\d])", "produced"), (r"pa(?:y|ys|id) (?:off|down|back)", "repaid"), (r"put(?:s)? up(?= [$€£\d])", "built"), (r"put(?:s)? in(?= [$€£\d])", "gave"),
-    (r"(?:bring|brings|brought) in", "brought"), (r"took on(?= \d)", "hired"), (r"make(?:s)? up", "makes"), (r"made up", "made"))]
+    (r"turn(?:s|ed)? over(?= [$€£\d])", "sells"), (r"turn(?:s|ed)? out(?= [$€£\d])", "produced"), (r"pa(?:y|ys|id) (?:off|down|back)", "repaid"), (r"put(?:s)? up(?= [$€£\d])", "built"), (r"put(?:s)? in(?= [$€£\d])", "gave"),
+    (r"(?:bring|brings|brought) in", "brought"), (r"took on(?= \d)", "hired"), (r"make(?:s)? up", "makes"), (r"(?:takes?|took|eats?|uses?|used) up", "takes"), (r"(?<=was |ere )up(?= \d[\d.]*% of)", "at"), (r"made up", "made"))]
 
 
 def plainly(text: str) -> str:

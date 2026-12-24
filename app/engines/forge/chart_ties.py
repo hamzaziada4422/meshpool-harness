@@ -55,9 +55,11 @@ def values(c: dict, hit: list[int], dated: bool, share: bool, both: bool = False
 def tied(c: dict, C: CC.Clause, cl: str, q: tuple, at: int, hit: list[int], dated: bool, kind: str, chart_kind: str, noun: list[str], known: set,
          topical: bool, about: str) -> list | None:
     """The values this figure can only mean, or None when it may well be a figure of something else."""
+    if _elsewhen(c, cl):
+        return None
     got = _placed(c, C, cl, q, at, hit, dated, kind, chart_kind, noun, known, topical, about)
     if got is None and not C.arabic and kind == chart_kind and (topical or hit) and not _strange(C, cl, known) and not (
-            kind == "pct" and not dated and CC._CHANGED.search(cl[:at])) and not _elsewhen(c, cl) and not re.search(r"(?i)\bsav(?:es?|ed|ing)\b", cl) and not re.match(
+            kind == "pct" and not dated and CC._CHANGED.search(cl[:at])) and not re.search(r"(?i)\bsav(?:es?|ed|ing)\b", cl) and not re.match(
             r"(?i)\s*\w+\s+(?:an?|per|every)\s+(?:day|week|month|hour)\b(?!.*\bper\b)", "" if re.search(r"(?i)\b(?:day|week|month|hour)", about + str(c.get("unit") or "")) else cl[at + len(q[0]):]) and (kind != "plain" or set(noun) & (known | C.bars) or q[2] or hit and not noun):
         return _any_reading(c, hit, kind == "pct", bool(re.search(r"(?i)\band\b|&", cl)))         # every word is the chart's own: it speaks of nothing else
     return got
@@ -80,7 +82,7 @@ def _placed(c: dict, C: CC.Clause, cl: str, q: tuple, at: int, hit: list[int], d
         return [abs(r[a] - r[b]) for r in CC.rows(c) for a in hit for b in hit if a != b and max(a, b) < len(r) and None not in (r[a], r[b])]
     bare = {C.stem(w) for w in C.main if w not in CC._SMALL}
     moved = CC._CHANGED.search(before)
-    if CC._MORE.match(after) and not first or CC._BY.search(before) or CC._APART.search(before) or moved and not re.search(
+    if CC._MORE.match(after) or re.match(r"(?i)\s*of\s+(?:the|its|their|this)\s+(?:gain|growth|rise|increase|drop|fall|decline|change|gap|shortfall)\b", after) or CC._BY.search(before) or CC._APART.search(before) or moved and not re.search(
             r"(?i)\b(?:to|at)\b", moved.group(1)) and (moved.group(0).split()[0].lower() == verb or verb in ("is", "are", "was", "were", "has", "have")) and (
             dated or not re.match(r"(?i)add|gain|lose|lost", moved.group(0))):
         return None                                        # a change or a gap, not where a bar stands
@@ -95,6 +97,8 @@ def _placed(c: dict, C: CC.Clause, cl: str, q: tuple, at: int, hit: list[int], d
         of = re.match(r"(?i)\s*of\s+(?:the\s+|all\s+)?(\w+)", after)
         if share and hit and of and of.group(1).lower() in CC._toks(str(c.get("unit") or "")):
             return values(c, hit, dated, True, bool(re.search(r"(?i)\band\b|&", cl)))          # "only 28% of the week selling", unit "% of the week"
+        if hit and topical and noun and noun[0] in known:
+            return values(c, hit, dated, False)            # "planes fly 91% full in summer"
         if not share or not hit or dated:
             return None
         if verb and not first and verb not in CW.HOLDS and C.stem(verb) not in known and not re.search(r"(?i)\bof\b", after):
@@ -123,6 +127,8 @@ def _placed(c: dict, C: CC.Clause, cl: str, q: tuple, at: int, hit: list[int], d
             return values(c, hit, dated, False) + _steps_to(c, hit)
         return None
     whole = values(c, [], dated, False)
+    if not dated and (holds or verb in ("run", "runs", "ran", "last", "lasts", "lasted")) and noun and set(noun) & {C.stem(w) for w in CC._toks(str(c.get("unit") or ""))} and C.main and set(C.main) <= CC._SMALL | CW.OURS and not C.pronoun:
+        return [sum(x for x in r if x is not None) for r in CC.rows(c)] + whole[-1:]           # "the project runs for 62 weeks"
     if not dated and verb and C.stem(verb) in known and C.main[:1] == ["the"] and len(C.main) == 2 and (set(noun) & known or u):
         return [sum(x for x in r if x is not None) for r in CC.rows(c)] + whole[-1:]           # "the fleet caught 1.36 million tonnes"
     if CC._ALL.search(cl) and holds or topical and holds and (C.group or C.stem(verb) in known and set(C.main) <= CC._SMALL | CW.OURS or C.main and all(
