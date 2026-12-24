@@ -31,6 +31,20 @@ def _drawn(page, html: str):
     page.evaluate("h => { [...document.querySelectorAll('.msg-ai')].pop().innerHTML = h; }", html)
 
 
+def _allow_web_pictures(page):
+    """The app's page itself loads no picture from another site (ui/server.py app_csp). This is about the copy of one
+    that is there, so the rule is opened for this page only."""
+    here = page.url
+
+    def opened(route):
+        r = route.fetch()
+        h = {**r.headers, "content-security-policy": r.headers["content-security-policy"].replace("img-src ", "img-src https: ")}
+        route.fulfill(response=r, headers=h)
+    page.route(here, opened)
+    page.goto(here)
+    page.wait_for_function("() => typeof S === 'object' && S.settings && S.settings.ready !== undefined")
+
+
 def _press_copy(page) -> dict:
     page.evaluate("async () => { await navigator.clipboard.writeText('what was there before'); document.activeElement?.blur(); }")
     page.keyboard.press("Control+C")
@@ -74,6 +88,7 @@ def test_a_reply_that_is_only_a_web_picture_is_not_copied_as_nothing(page, how):
 def test_a_web_picture_the_person_has_loaded_goes_along_with_its_address(page):
     """Its pixels cannot be read (another site), so the picture was replaced by its bare name."""
     page.route("https://example.com/**", lambda r: r.fulfill(status=200, content_type="image/png", body=PNG))
+    _allow_web_pictures(page)
     _drawn(page, f'<p><img class="mdimg" alt="Store map" src="{MAP}"></p><p><img class="mdimg" alt="" src="{MAP}?b"></p><p><a href="https://example.com/run"><img class="mdimg" alt="passing" src="{MAP}?c"></a></p>')
     page.wait_for_function("() => [...document.querySelectorAll('.msg-ai img')].every(i => i.naturalWidth)")
     for got in (_copy(page), _all(page)):

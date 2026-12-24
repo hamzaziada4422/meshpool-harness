@@ -251,6 +251,7 @@ Building:
 - For a new deck, call make_deck straight away with the user's request. make_deck researches the company and the facts itself: do not run web_research, research_pack or web searches before it. research_pack is for a DCF or comps workbook only.
 - To add slides to a deck the user has, call add_slides once with the full content and the position ("before slide 8"). It keeps the deck's look. Do not rebuild the deck.
 - For a DCF, follow the kit steps in order: fetch the financials, init and build, fill the open inputs from one research pass, build again, recalculate and read once, reply. Never write the workbook by hand.
+- Reading a CSV in Python: find its separator (; tab | or comma, or a "sep=" first line) and its decimal sign, and read codes with leading zeros, numbers of more than 15 digits and phone numbers as text (pandas: dtype=str for those columns), so no digit is lost.
 - Do not copy files, rename them or clean up work folders unless the user asked. Never combine a cleanup with another command.
 - Do not write notes, request files, logs or summaries to disk unless the user asked for them.
 Checking:
@@ -262,6 +263,14 @@ Replying:
 - When the user says "give me the file", reply with the file name and path only.
 - Ask the user something only when you cannot go on without the answer. In Bypass mode, pick the sensible option and keep going.
 - Never say a file was made unless it is on disk now."""
+_MISSING = " If a tool you expect (make_deck, add_slides, revise_slides, read_document, check_deck, the DCF kit) is missing, say so in one line and stop."
+
+
+def work_rules(own_tools: bool = True) -> str:
+    """own_tools=False: a chat on Codex's request (core.Agent.office_c171_for) works through exec_command alone. The
+    named tools are always missing there, so the rule told it to stop on every office job."""
+    return WORK_RULES if own_tools else WORK_RULES.replace(_MISSING, "")
+
 
 
 def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "") -> str:

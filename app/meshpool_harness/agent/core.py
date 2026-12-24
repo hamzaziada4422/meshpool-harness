@@ -36,8 +36,10 @@ from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import after_build as AB
 from meshpool_harness.agent import ask as ASK
+from meshpool_harness.agent import outside as OUT
 from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
+from meshpool_harness.core import nocure as NC
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.core import permrules as PR
 from meshpool_harness.core import wincmd as WC
@@ -676,6 +678,7 @@ class _TrackHTTPS(_Track, urllib.request.HTTPSHandler):
     pass
 
 
+_GIVEN = object()                  # this call's place in the queue is given back already (Agent._post_slotted)
 _ABORT: contextvars.ContextVar = contextvars.ContextVar("meshpool_abort", default=None)   # see _post_slotted
 
 
@@ -2230,6 +2233,9 @@ def _risky_extra_dir(p: Path) -> str:
     return ""
 
 
+_DRAWS_PAGES = tuple(f"mcp__{s}__{t}" for s in ("browser", "meshpool_browser") for t in ("view_output", "ui_audit", "ui_smoke"))
+
+
 def mark_untrusted(text: str, src: str) -> str:
     """text inside untrusted_content markers. A marker inside the text is defused first, so a page cannot close
     the block early and go on as if it were trusted."""
@@ -3188,11 +3194,11 @@ def _volatile_date_miss(asked: str, root, since: float) -> str:
         return ""                              # "today's date": asked for; a named year ("the current year (2023)") wins
     hits = []
     try:
-        import openpyxl
+        from meshpool_harness import xl_open
         for f in _recent_office(root, since, ".xlsx"):
             if any(x.lower() == "meshpool outputs" for x in f.parts):
                 continue
-            wb = openpyxl.load_workbook(f, read_only=True)
+            wb = xl_open.open_rows(f, sized=False)
             try:
                 for ws in wb.worksheets:
                     hit = next((c.coordinate for row in ws.iter_rows() for c in row
@@ -3532,15 +3538,16 @@ def _check_figures(root, since: float, cp=None) -> list:
         return []
 
 
-def _cache_formula_values(root, since: float, cp=None) -> int:
+def _cache_formula_values(root, since: float, cp=None, notes: list | None = None) -> int:
     """Workbooks written or changed this turn whose formulas have no stored result (openpyxl writes none) get the
     results written in, calculated once by the kept LibreOffice: Quick Look, phones and mail show numbers, not blanks.
     Formulas and formatting stay as they are. Never stops a turn. `cp`, the chat's checkpoints: each rewrite is booked
     to the open turn, so Undo of the turn puts the file back as it was before the turn (the persona run: the rewrite
-    came after the edit was booked, and Undo kept the file as "changed since")."""
+    came after the edit was booked, and Undo kept the file as "changed since"). `notes` gets a sentence for results
+    LibreOffice cannot calculate, which keep their value from before the turn (xl_keep.py)."""
     n = 0
     try:
-        from meshpool_harness import xl_values
+        from meshpool_harness import xl_keep, xl_values
         files = _recent_office(root, since, ".xlsx")
         wrote = cp.turn_written() if cp is not None else None
         if wrote is not None:                        # only what this turn wrote: never a workbook it only read
@@ -3550,7 +3557,7 @@ def _cache_formula_values(root, since: float, cp=None) -> int:
             if f.name.startswith("~$"):
                 continue
             with (cp.own_write(f) if cp is not None else contextlib.nullcontext()):
-                n += xl_values.fill(f)
+                n += xl_values.fill(f, before=xl_keep.before_turn(cp, f), notes=notes)
             if xl_values.missing_after_fill(f):       # still blank: said under the reply, never left out
                 try:
                     from meshpool_harness import checks as _CK
@@ -3568,6 +3575,7 @@ def _formula_result_miss(asked: str, root, since: float) -> str:
     out as an Excel error, or (when the request says its formula is wrong) a changed formula whose result is the same
     as the original's; as a note, else "". SpreadsheetBench sb-56921: the direct route checks formulas by their text,
     and 3 of 6 runs handed back a fix that gave #VALUE! or the same 511 the user called wrong."""
+    from meshpool_harness import xl_cells as XC
     from meshpool_harness.capabilities import SEP as _SEP
     import tempfile
     text = str(asked or "").split(_SEP)[0]
@@ -3608,6 +3616,8 @@ def _formula_result_miss(asked: str, root, since: float) -> str:
                         continue                          # a formula the turn left alone is not its doing
                     old = base.get(k)
                     if isinstance(val, str) and (val.strip() in _XL_ERRORS or val.strip().startswith("Err:")):
+                        if val.strip() == "#NAME?" and XC.unknown_functions(form):
+                            continue                      # XLOOKUP, an add-in: LibreOffice does not know it, Excel does
                         errors.append(f"{f.name} {k[0]}!{k[1]} = {val.strip()}")
                     elif says_wrong and old is not None and val is not None and val == old[1]:
                         same.append(f"{f.name} {k[0]}!{k[1]} = {val!r}")
@@ -4237,6 +4247,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self.trace: list = []                  # every tool call: name, seconds, ok, argument summary (benchmarks)
         self._trace_lock = threading.Lock()
         self._open_calls: dict = {}                    # tool_start sent, tool_end not yet: id -> name
+        self._begun: dict = {}                         # allowed and running, no result yet: id -> (name, args, mcp)
         self.route = None                      # hrouter.Route: the specialised harness this chat runs as
         self.effort = ""                       # this chat's reasoning effort (/effort, --effort); "" = the setting
         self._effort_noted = ""
@@ -5195,6 +5206,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     def steer(self, text: str, images: list | None = None):
         """Add to the request while the agent works. It reads this before its next step."""
         self.picture_on = self.picture_on or bool(images) or MI.wanted(text.split("\u200b")[0])
+        self._origin_typed(text)
         with self._inbox_lock:
             self._inbox.append((text, images or []))
         self.emit({"type": "user", "text": text.split("\n\n\u200b")[0],
@@ -5255,6 +5267,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self.usage = {"in": 0, "cached": 0, "out": 0, "calls": 0}
         self._todos = []
         self.unfinished = False
+        self.__dict__.pop("_origin_led", None)         # what the last chat read stays with it
         self.messages = [{"role": "system", "content": self.system_prompt()}]
         self.ws = Workspace(str(self.root), str(self.dir / "tool-output"))
         self.ws.engine_libs = False                    # the user's project runs its own Python (core/tools._py_env)
@@ -5384,6 +5397,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if note:
             text += "\n\n[Hook]\n" + note
         text = EX.expand_mentions(text, self.root)          # @file attaches the file
+        self._origin_typed(text)
         text += self._claims_pre(asked)                      # a figure the user gave against their own file; "are you sure?"
         try:                                                # a message about an office file brings the office tools
             from meshpool_harness import capabilities as CAP
@@ -5446,6 +5460,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                      # Skip permissions: on every lane, and again once the user moves
                                                      # a chat into it (the system prompt's "ask before" rules stay
                                                      # byte-stable for the cache, so this note overrides them)
+        body = self.fit_notes(body)
         body += self._ci_note(text)
         body += self._repro_note(text)
         body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
@@ -5989,7 +6004,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.messages.append({"role": "user", "content": "[meshpool] " + rep})
                             continue
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
-                        _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
+                        kept: list = []
+                        _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None), kept)
+                        for text in kept:
+                            self.emit({"type": "status", "text": text})
                     if os.environ.get("MH_FIGURES_CHECK", "1") != "0" and not g.get("figures_checked"):
                         g["figures_checked"] = True       # once per turn, after the workbook's values are stored
                         off = [r for r in _check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
@@ -6543,6 +6561,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except (Interrupted, KeyboardInterrupt):
             n0 = len(self.messages)
             self._repair()
+            self._begun.clear()
             self._mark_stopped(n0)
             for cid, nm in list(self._open_calls.items()):       # no card stays "running" after a Stop
                 self._open_calls.pop(cid, None)
@@ -6560,10 +6579,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception as e:
             self._repair("Not run: the turn ended on an error before this call ran. Run it again if still needed.")
             self.unfinished = True                   # the next message picks the task up where it stopped
-            msg = raw = str(e)
+            msg = raw = str(e.args[0]) if isinstance(e, NC.Silent) else str(e)
             down_err = False
             quota = False
-            if "endpoint could not take this request" in msg:
+            no_cure = NC.sentence(e, **self._error_where())
+            if no_cure:                              # reached, and waiting cannot help: the reason, once (core/nocure.py)
+                msg = no_cure
+            elif "endpoint could not take this request" in msg:
                 head = msg.split(" (HTTP", 1)[0]         # already says what to do; keep only the status
                 code = re.search(r"HTTP \d+", msg)
                 msg = raw = head + (f" ({code.group(0)})" if code else "")
@@ -6594,6 +6616,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 _h = "the model service" if (not _h or re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|localhost(?::\d+)?|\[.*\](?::\d+)?|.*:\d+", _h)) else _h
                 msg = (f"Can't reach {_h}. It did not answer for {waited} min, so meshpool stopped waiting. Press Try again, "
                        "or check the connection in Settings.")
+                from meshpool_harness.core import errtext as _ETr
+                why = _ETr.reason(raw)
+                if "name could not be found" in why:     # "did not answer" was untrue: the address was never found
+                    msg = (f"Can't reach {_h}: {why}. meshpool tried for {waited} min, then stopped waiting. Press Try again, "
+                           "or check the connection in Settings.")
                 down_err = True
             elif re.search(r"HTTP 0|connection problem|timed out|urlopen error", msg, re.I) and \
                     "answers small requests" not in msg and self._recover_off():
@@ -6620,7 +6647,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self.rotate_route()
             where = self._error_where()
             from meshpool_harness.core import errtext as ET
-            if quota or down_err:                      # short and plain; the service's words go under Details, scrubbed
+            if quota or down_err or no_cure:           # short and plain; the service's words go under Details, scrubbed
                 pass
             elif msg == raw:                           # no plain sentence above: say what the reply itself said
                 msg = ET.explain(raw, **where)
@@ -6629,7 +6656,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             else:                                      # the detail, for support and the command line: the status,
                 msg += f" ({_clip(ET.detail(raw, **where), 220)})"   # where, and the service's words, never a raw body
             rid = getattr(self, "last_request_id", "")
-            if rid and rid not in msg and not quota:
+            if rid and rid not in msg and not quota and not no_cure:
                 msg += f" Request id: {rid}."
             cut = getattr(self, "_partial_text", "") or ""
             if cut.strip():                            # what arrived before the connection dropped: kept, marked
@@ -6643,6 +6670,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if quota:
                 self.emit({"type": "error", "text": msg, "again": True, "settings": "billing", "quota": True,
                            "detail": ET.scrub(ET.detail(raw[len("QUOTA: "):], **where), where.get("key", ""))})
+            elif no_cure:
+                self.emit({"type": "error", "text": msg, "again": True, "resume": False, "host": self._endpoint_host(),
+                           **({"silent": True} if isinstance(e, NC.Silent) else {"settings": True}),
+                           "detail": ET.scrub(ET.detail(raw, **where), where.get("key", ""))})
             elif msg.startswith("Your meshpool sign-in on this computer has ended"):
                 self.emit({"type": "error", "text": msg, "signin": True, "again": True})
             else:
@@ -7336,8 +7367,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         30-50 near-identical inspection commands (byte dumps of an unchanged file) that a note alone never stopped;
         refusing the repeat, with the reason, is what breaks the loop. An edit in between resets the count, so
         rerunning a check after changing code is never refused."""
-        try:
-            f = c.get("function", {})
+        run = self._repeat_guard
+        try:                                       # decides only: the call runs below. Run in here, a Stop during a mail or
+            f = c.get("function", {})              # a payment was swallowed with the guard's own errors and it ran once more
             name, args = f.get("name", ""), str(f.get("arguments", ""))
             if _ELIDED.search(args):
                 # the model copied a past call whose long text compaction shortened (_shrink_args): run, it writes the
@@ -7347,12 +7379,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "compaction]\", copied from an earlier call that was shortened to save space. That text is not "
                         "the content. Write the full content again (or edit only the part to change) and call again.")
             if name == "write_stdin":                  # a poll of a running command: its output changes with no edit,
-                return self._run_tool(c, cut=cut)      # so the same call again is not a repeat
+                run = self._run_tool                  # so the same call again is not a repeat
             bg = self.ws.__dict__.get("_bg") or {}
-            if any(e["p"].poll() is None for e in list(bg.values())) or not self._inspection(name, args):
-                # a background command is running (its output changes with no edit), or the call is not a read-only
-                # look: a flaky check or an MCP call can rightly repeat with no edit
-                return self._repeat_guard(c, g, cut)
+            # a background command is running (its output changes with no edit), or the call is not a read-only
+            # look: a flaky check or an MCP call can rightly repeat with no edit
+            count = name != "write_stdin" and not any(e["p"].poll() is None for e in list(bg.values())) \
+                and self._inspection(name, args)
             exact = name + ":" + args[:2000]
             # numbers-only variation (od -c | sed -n '8,9p', '9,10p') is a loop for shell commands only: read_file on
             # other line ranges or files numbered chunk_01, chunk_02 is real progress through a file
@@ -7360,7 +7392,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                      if name in ("bash", "bash_many", "shell", "exec_command") else exact)
             book = g.setdefault("loop", {})
             edits = self.ws.edits
-            for key, limit in ((exact, self._LOOP_EXACT), (shape, self._LOOP_SHAPE)):
+            for key, limit in ((exact, self._LOOP_EXACT), (shape, self._LOOP_SHAPE)) if count else ():
                 runs = [e for e in book.get(key, []) if e == edits]
                 if len(runs) + 1 >= limit and name not in ("todo_write", "update_plan", "ask_user", "finish"):
                     g["refused"] = g.get("refused", 0) + 1
@@ -7371,11 +7403,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             f"same. The file contents are exactly {shown} (plain text, no hidden "
                             "characters unless a tool says so). Act on what you have: make the change, run your "
                             "check, or answer.")
-            for key in {exact, shape}:                 # one count per run, also when the two keys are equal
+            for key in {exact, shape} if count else ():   # one count per run, also when the two keys are equal
                 book.setdefault(key, []).append(edits)
         except Exception:  # noqa: BLE001, S110 - the guard must never break a turn
             pass
-        return self._repeat_guard(c, g, cut)
+        return run(c, cut=cut) if run == self._run_tool else run(c, g, cut)
 
     _POLL = re.compile(r"\b(gh\s+(run|pr|workflow)|curl|wget|kubectl\s+\w+|docker\s+(ps|logs|inspect|compose\s+ps)|systemctl\s+"
                        r"status|squeue|tail\s+-f|sleep|ping|watch|aws|gcloud|az|ssh|nslookup|dig|pgrep|ps|lsof|netstat|ss|"
@@ -8302,6 +8334,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         rl_waited, rl_budget, rl_told = 0.0, self._rate_budget(), -1e9
         rl_long = max(rl_budget, _rate_limit_budget())     # a wait the service states itself may take this long
         self._first_scale = 1.0
+        proxy_tries = 0
         silent, silent_budget = 0.0, None                  # seconds spent on requests that ended in silence
         fixed: set = set()                                 # (action, field) refusals already fixed in this call
         filtered = False                                   # a reply a content filter emptied is asked for once more, not nine times
@@ -8327,8 +8360,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     from meshpool_harness.core import chatgpt as CG
                     from meshpool_harness.core.wire import from_responses
 
-                    def on_text(t):
+                    def on_text(t, gen=getattr(self, "_gen", 0)):
                         nonlocal streamed
+                        if self._stop or getattr(self, "_gen", 0) != gen:      # abandoned: it says nothing more, and ends
+                            raise Interrupted()
                         streamed = True
                         self._delta(t)
                     resp = from_responses(self._wait(CG.chat, body, task_id=self.id, on_text=on_text,
@@ -8348,10 +8383,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         why = getattr(h, "last_why", "")         # what its last probe said (DNS, refused ...)
                         raise _EndpointDown("HTTP 0: the model endpoint did not come back" + (f" ({why})" if why else ""))
                     slot = h.acquire(self._check_stop, self.emit)
-                    tok: dict = {}                         # the worker gives the slot back when the request ends
                     sent = True
-                    resp, streamed = self._wait(self._post_slotted, h, slot, base, key, body, stream, tok,
-                                                on_abandon=lambda: tok.__setitem__("abort", True))
+                    resp, streamed = self._post_slotted(h, slot, base, key, body, stream)
                 sent = False
                 usage.record(body["model"], (resp or {}).get("usage"), base="" if wire == "chatgpt" else base,
                              source=self._src(), task=task, reservation=res,
@@ -8369,6 +8402,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     body = self._body()
                     body["model"] = PV.split(body["model"])[1]
                     continue
+                self._partial_text = ""                    # a retry that worked: what the dropped try said is not the reply
                 self._ok_len = len(self.messages)          # the gateway took all of this: no later 400 is its fault
                 break
             except (Interrupted, KeyboardInterrupt):
@@ -8409,13 +8443,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     # QA report: a connection that sends nothing (no first byte, or text then silence) stayed open
                     # 555 to 600+ s over a dozen retries. Silence has one budget per call: past it the turn ends
                     # with what happened, instead of waiting on a provider that does not answer.
-                    silent += max(0.0, time.time() - t_try)
+                    silent += min(max(0.0, time.time() - t_try),       # a laptop asleep is not a silent model: a try adds
+                                  max(self._quiet_limits(base, body.get("model", ""))))      # at most its own timeout
                     if silent_budget is None:
                         silent_budget = _silence_budget(base, body.get("model", ""))
                     if silent_budget and silent >= silent_budget:
-                        raise RuntimeError(f"HTTP 0: {PV.host(base) or 'the provider'} sent nothing back for "
-                                           f"{_dur(silent)} over {attempt} tries, so this step was stopped. Send "
-                                           "the message again, or pick another model. (" + msg[:120] + ")") from e
+                        raise NC.Silent(f"HTTP 0: {PV.host(base) or 'the provider'} sent nothing back for "
+                                        f"{_dur(silent)} over {attempt} tries, so this step was stopped. Send "
+                                        "the message again, or pick another model. (" + msg[:120] + ")", _dur(silent)) from e
                 if self._model_switched() and kind not in ("tls", "auth", "quota"):
                     # MP-00: the error belongs to the model the request went to, not to the one picked since. Nothing
                     # is learned about the new model (no window, no throttle) and nothing is shortened: the top of the
@@ -8437,6 +8472,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     #                                        a resend gets the same answer, so say it now
                 if kind == "tls":                          # an untrusted certificate: no probe, no waiting (S-11)
                     raise RuntimeError(self._tls_text(base, msg))
+                if NC.cause(msg) == "proxy":           # the proxy wants a sign-in: a few short tries, then the same
+                    if proxy_tries >= len(NC.PROXY_WAITS_S):
+                        raise
+                    proxy_tries += 1
+                    self._sleep(NC.PROXY_WAITS_S[proxy_tries - 1])
+                    continue
                 fix = self._diagnose(kind, msg, body)
                 if fix:
                     if not self._apply_fix(fix, fixed, base, body):
@@ -8843,9 +8884,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             res = usage.reserve(model, request_chars=len(system) + ulen, max_tokens=max_tokens, base=base, task=task)
             try:
                 slot = h.acquire(self._check_stop, self.emit)
-                tok: dict = {}
-                resp, _s = self._wait(self._post_slotted, h, slot, base, key, body, False, tok,
-                                      on_abandon=lambda: tok.__setitem__("abort", True))
+                resp, _s = self._post_slotted(h, slot, base, key, body, False)
                 usage.record(model, resp.get("usage"), base=base, source=source, task=task, reservation=res,
                              request_chars=len(system) + ulen, reply_chars=_reply_chars(resp),
                              extra=usage.key_spend_extra(resp, key))
@@ -8975,7 +9014,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         c, self._live = getattr(self, "_live", None), None
         if c is not None:
             c._mh_abort = True                           # still connecting: checked_connect closes it (_post)
-        sock = getattr(c, "sock", None)
+        sock = getattr(c, "_mh_sock", None) or getattr(c, "sock", None)     # urllib drops c.sock once the headers are in
         if sock is not None:
             try:
                 import socket
@@ -9112,17 +9151,45 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 return                             # another model was picked: stop waiting for this one
             time.sleep(0.25)
 
-    def _post_slotted(self, h, slot, base: str, key: str, body: dict, stream: bool, tok: dict):
-        """_post, then give the gate slot back when the request really ends. It runs in _wait's worker, so a Stop
-        that abandons the call does not free the slot while the request is still on its way (MH_MAX_INFLIGHT)."""
-        ok = False
-        _ABORT.set(tok)                                    # _post reads it (it keeps its four-argument calls)
-        try:
-            out = self._post(base, key, body, stream)
-            ok = True
-            return out
-        finally:
-            h.release(ok, slot)
+    def _post_slotted(self, h, slot, base: str, key: str, body: dict, stream: bool) -> tuple[dict, bool]:
+        """_post in _wait's worker, then the call's place in the queue given back: by the worker when the request ends,
+        or by Stop, which shuts the request's socket (_abort_live) and does not wait for the worker to see it. Two chats
+        stopped on a silent model kept both places of a model on this computer for minutes."""
+        tok: dict = {"slot": slot}
+
+        def give_back(ok: bool):
+            s = tok.pop("slot", _GIVEN)                    # whoever is first
+            if s is not _GIVEN:
+                h.release(ok, s)
+
+        def run():
+            ok = False
+            _ABORT.set(tok)                                # _post reads it (it keeps its four-argument calls)
+            try:
+                out = self._post(base, key, body, stream)
+                ok = True
+                return out
+            finally:
+                give_back(ok)
+
+        def hang_up():
+            tok["abort"] = True
+            give_back(False)
+        return self._wait(run, on_abandon=hang_up)
+
+    def _quiet_limits(self, base: str, model: str) -> tuple[float, float]:
+        """How long one try may be quiet: (before its first byte, between two bytes), in seconds."""
+        from meshpool_harness import providers as PV
+        from meshpool_harness.core import modelcaps as MC
+        # Two clocks: a large context can take minutes before the first byte (prefill, a queue upstream), while a
+        # stream that goes quiet mid-reply is stuck. Waiting only 120 s for the first byte failed every retry of a
+        # long task the same way ("The read operation timed out").
+        idle = float(os.environ.get("MH_AGENT_IDLE_S", "120"))
+        first = max(idle, float(os.environ.get("MH_AGENT_FIRST_BYTE_S", "120"))) * getattr(self, "_first_scale", 1.0)
+        first = MC.first_byte_timeout(base, PV.split(model or "")[1], first)     # a local server loads the model first (H-06)
+        if MC.is_local(base):
+            idle = max(idle, float(os.environ.get("MH_LOCAL_IDLE_S", "300")))
+        return first, idle
 
     def _post(self, base: str, key: str, body: dict, stream: bool, tok: dict | None = None) -> tuple[dict, bool]:
         tok = tok if tok is not None else _ABORT.get()    # Stop's token: set when the call was abandoned
@@ -9157,19 +9224,15 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         hdrs = {**hdrs, "Content-Type": "application/json", **({"Accept": "text/event-stream"} if stream else {})}
         req = urllib.request.Request(url, data=ST.encode_body(b), method="POST",
                                      headers={**hdrs, "X-Harness-Task-Id": self.route_id(), "session_id": self.route_id()})
-        # Two clocks: a large context can take minutes before the first byte (prefill, a queue upstream), while a
-        # stream that goes quiet mid-reply is stuck. Waiting only 120 s for the first byte failed every retry of a
-        # long task the same way ("The read operation timed out").
-        idle = float(os.environ.get("MH_AGENT_IDLE_S", "120"))
-        first = max(idle, float(os.environ.get("MH_AGENT_FIRST_BYTE_S", "120"))) * getattr(self, "_first_scale", 1.0)
         _bare = _PV.split(b.get("model", ""))[1]
-        first = _MC.first_byte_timeout(base, _bare, first)     # a local server loads the model first (H-06)
-        if _MC.is_local(base):
-            idle = max(idle, float(os.environ.get("MH_LOCAL_IDLE_S", "300")))
+        first, idle = self._quiet_limits(base, _bare)
         t_sent = time.time()
         got_text = False
         gen = getattr(self, "_gen", 0)
         live = []
+
+        def left() -> bool:                              # Stop abandoned this call: from now on it says and keeps nothing,
+            return self._stop or getattr(self, "_gen", 0) != gen or bool(tok and tok.get("abort"))   # in the next turn either
         aux = getattr(_AUX, "on", False)                 # a /btw side question: not the turn's own request
 
         def sink(c):
@@ -9183,6 +9246,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     c.close()
                     raise ConnectionAbortedError("stopped before connecting")
                 connect()
+                c._mh_sock = getattr(c, "sock", None)    # for Stop (_abort_live), after the headers too
                 if getattr(c, "_mh_abort", False) or (tok and tok.get("abort")):
                     c.close()
                     raise ConnectionAbortedError("stopped while connecting")
@@ -9214,6 +9278,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
                 def on_text(t):
                     nonlocal got_text
+                    check()
                     if not got_text:
                         flush_thought()
                     got_text = True
@@ -9221,6 +9286,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     self._delta(t)
 
                 def on_reasoning(t):
+                    check()
                     if not thinking and not got_text:
                         thinking.append(1)
                         self.emit({"type": "status", "text": "Thinking…"})
@@ -9230,7 +9296,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self.emit({"type": "thought", "text": t, "delta": True})   # live only
 
                 def check():
-                    if self._stop or getattr(self, "_gen", 0) != gen or (tok and tok.get("abort")):
+                    if left():
                         raise Interrupted()
 
                 def lines():
@@ -9266,7 +9332,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         return _tag(sse_to_chat(raw_body.splitlines(keepends=True))), False
                     raise RuntimeError(f"HTTP 0: the endpoint sent an unreadable reply ({raw_body[:80]!r})")
         except RuntimeError:
-            if got_text:                             # a reply cut short after some text: the retry starts clean
+            if got_text and not left():              # a reply cut short after some text: the retry starts clean
                 self._keep_partial(locals().get("parts"))
                 self.emit({"type": "stream_reset"})
             raise
@@ -9278,7 +9344,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             raise RuntimeError(f"HTTP {e.code}: {e.read()[:400].decode('utf-8', 'replace')}"
                                + (f" [retry-after: {ra:g}]" if ra is not None else "") + (f" [request id: {rid}]" if rid else ""))
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, http.client.HTTPException) as e:
-            if got_text:                             # HTTPException: e.g. IncompleteRead, the stream dropped mid-reply
+            if got_text and not left():              # HTTPException: e.g. IncompleteRead, the stream dropped mid-reply
                 self._keep_partial(locals().get("parts"))
                 self.emit({"type": "stream_reset"})
             raise RuntimeError(f"HTTP 0: connection problem ({_mhttp.explain(e, url)})")
@@ -9513,6 +9579,89 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return ""
         return self._outside_path(p)
 
+    def _origin(self):
+        """What this chat read and what its person typed (agent/origin.py). Sub-agents share their chat's."""
+        from meshpool_harness.agent import origin as OR
+        top = getattr(self, "_delegate_top", None) or self
+        led = top.__dict__.get("_origin_led")
+        if led is None:
+            led = top.__dict__.setdefault("_origin_led", OR.from_messages(
+                top.messages, lambda n, a: _untrusted_source(n, a, n.startswith("mcp__"), top.ws.run_dir)))
+        return led
+
+    def _origin_typed(self, text: str) -> None:
+        """The person's message goes into the record: their words, and what they attached. It never breaks the turn."""
+        try:
+            if getattr(self, "_delegate_top", None):      # a sub-agent's task is written by the model
+                return
+            if "(From the connected app's prompt: " in text:
+                self._origin().read(text, "a connected app's prompt", outside=True)
+            else:
+                self._origin().typed(text)
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.core._origin_typed")
+
+    def _origin_note(self, name: str, args, out: str) -> None:
+        """A tool's result goes into the chat's record of what it read. It never breaks the call."""
+        from meshpool_harness.agent import origin as OR
+        try:
+            OR.note_result(self._origin(), name, args, out, _untrusted_source(
+                name, args, name.startswith("mcp__"), self.ws.run_dir), C.upload_roots(self.id))
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.core._origin_note")
+
+    def _carried(self, name: str, args: dict) -> tuple[str, str]:
+        """(question, what a yes for the chat covers) for an address that carries something this chat read, or a memory
+        that comes from outside content; ("", "") when there is nothing to ask. agent/origin.py says what counts."""
+        from meshpool_harness.agent import origin as OR
+        n = name.replace("-", "_")
+        try:
+            if n in ("mcp__meshpool_assistant__memory_save", "mcp__meshpool_assistant__project_note"):
+                src = self._origin().foreign(args.get("fact") or args.get("note") or "")
+                what = "Remember this in every chat" if n.endswith("memory_save") else "Save this note for the project"
+                return (f"{what}? Most of its words come from {src}, not from you.", "once") if src else ("", "")
+            url = str(args.get("url") or args.get("path") or "").strip()
+            if not (n in OR._PAGE_TOOLS or n.endswith(("__ui_audit", "__ui_smoke", "__view_output"))) or \
+                    not (n in OR._PAGE_TOOLS or re.match(r"https?://", url, re.I)):
+                return "", ""
+            url = url if "://" in url else "https://" + url
+            led = self._origin()
+            led.sync(self.messages)
+            got = led.carried(url, OR.own_keys())
+            if not got:
+                return "", ""
+            from urllib.parse import urlsplit
+            host = urlsplit(url).hostname or "a website"
+            if got[0].kind == "own":
+                return f"Send this to {host}? The address carries meshpool's own key ({got[0].shown}).", "once"
+            what = " and ".join(f"\u201c{x.shown}\u201d" for x in got[:2]) + (f" and {len(got) - 2} more" if len(got) > 2 else "")
+            return f"Send this to {host}? The address carries {what}, read from {got[0].source}.", f"addresses at {host}"
+        except Exception as e:  # noqa: BLE001 - a fault here asks nothing more than before
+            swallowed(e, "agent.core._carried")
+            return "", ""
+
+    def _page_draw(self):
+        """The record a page the agent made is checked against while meshpool draws it (page_gate.py); None in Full
+        access and Skip, where nothing changes."""
+        if self.mode in C.FULL_MODES:
+            return None
+        from meshpool_harness import page_gate as PG
+        from meshpool_harness.agent import origin as OR
+        led = self._origin()
+        led.sync(self.messages)
+        return PG.Draw(led, OR.own_keys())
+
+    @contextlib.contextmanager
+    def _page_gate(self, name: str):
+        """For the tools that draw a page: how the browser's process asks about its requests; None for the rest."""
+        draw = self._page_draw() if name.replace("-", "_") in _DRAWS_PAGES else None
+        if draw is None:
+            yield None
+            return
+        from meshpool_harness import page_gate as PG
+        with PG.spec(draw) as gate:
+            yield gate
+
     _OFFICE_MCP = "mcp__meshpool_office__"
     _OFFICE_PATH_KEYS = ("path", "paths", "file", "files", "file_path", "filename", "to", "deck")
 
@@ -9666,6 +9815,18 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "")
         except Exception:  # noqa: BLE001
             return ""
+
+    def fit_notes(self, text: str) -> str:
+        """The notes about attached files, without read_document in a turn that does not offer it (attach_notes.py)."""
+        if "read_document" not in text:
+            return text
+        full = getattr(self, "_tools_full", False)              # looking at the list decides nothing about it
+        offered = self._offered_tool("read_document")
+        self._tools_full = full
+        if offered or any(n.endswith("read_document") for n in getattr(self, "_lazy_hidden", None) or ()):
+            return text                                         # (hidden: found through the tool search)
+        from meshpool_harness import attach_notes as AN
+        return AN.without_reader(text)
 
     def _office_read_steer(self, name: str, args: dict) -> str:
         """Chat mode with read_document offered: a command that only reads a Word, Excel or PowerPoint file (unzip and
@@ -9890,6 +10051,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if _allow_hit(rules["allow"], name, args) and not _destructive(args, self.root):
             return True, ""
         risky = self._outside(name, args) if self.mode != "auto" else ""
+        sends, sends_scope = self._carried(name, args) if self.mode != "auto" else ("", "")
+        risky = sends or risky                    # what it carries says more than how long it is
         destr = self._mcp_destructive(name)       # the connector itself says this deletes or overwrites
         # 0.0.19: an office tool that writes a file follows the rule for shell edits in the folder: a new file, or a
         # change Undo can put back, needs no question in sandbox-auto and Accept edits; "Before every command and
@@ -9929,7 +10092,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         group = ("edit" if name in ("edit", "write_file", "apply_patch", "notebook_edit")
                  else "bash" if name in ("bash_many", "bash_start", "probe", "trace", "shell", "exec_command") else name)
         if risky:
-            group = "outside-" + name
+            group = "outside-" + name + (" " + sends_scope if sends else "")
         cmds = PR.commands_of(name, args) if group == "bash" and not risky else []
         wd, wd_ok = None, True                     # shell and exec_command run in their workdir: paths start there
         if cmds and name in ("shell", "exec_command") and args.get("workdir"):
@@ -9969,7 +10132,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if cmds and not _destructive(args, self.root) and all(PR.granted(c, pats) for c in cmds):
                 return True, ""                # the chat grant covers only the command patterns the user allowed
         elif group in self.always and risky != "destructive" and not _destructive(args, self.root) and not destr \
-                and not orisk:
+                and not orisk and sends_scope != "once":
             return True, ""                    # a chat grant never covers a destructive command (OSS-18)
         if self._judged_safe(name, args, group, cmds, wd, wd_ok, risky, destr):
             return True, ""                    # MH_COMMAND_JUDGE: a second opinion turned this question into a yes
@@ -9981,6 +10144,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             kind, title, detail = "bash", "Run this destructive command?", wd + "\n".join(shown)
         elif risky and office_w:
             kind, title, detail = "mcp", risky, office_detail(name, args, self.root)
+        elif sends and (args.get("fact") or args.get("note")):     # a memory: its words, not a call
+            kind, title, detail = "read", risky, str(args.get("fact") or args.get("note"))[:3000]
         elif risky:
             kind, title, detail = "read", risky, json.dumps(args, indent=1, ensure_ascii=False)[:3000]
         elif office_w and not args.get("markdown"):
@@ -10052,7 +10217,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         folder = folder and not outside_edit
         if folder:                                 # why this asks: said once in the app, with the fix where there is one
             self._say_no_sandbox()
-        scope = ("once" if risky == "destructive" or _destructive(args, self.root) or orisk or outside_edit else   # a destructive command: this once only
+        scope = (sends_scope if sends else
+                 "once" if risky == "destructive" or _destructive(args, self.root) or orisk or outside_edit else   # a destructive command: this once only
                  # no sandbox: one yes for the chat. Said plainly (review, 0.0.18): nothing isolates these commands
                  "ordinary steps in this folder" if folder else
                  "all file edits" if group == "edit" else "this tool" if group != "bash" else
@@ -10668,6 +10834,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if pre is not None and isinstance(out, str):
             out += _rename_generic_outputs(self, t0, pre)
         RT.tool(self, f.get("name", ""), a, out, t0)
+        self._origin_note(f.get("name", ""), a, out)
         return out
 
     def _run_tool_raw(self, c: dict, cut: bool = False) -> str:
@@ -10803,6 +10970,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 allowed, note = MI.agree(self, picture, cid)
             if allowed and not steer and not bad:      # a push, PR, release or deploy: reviewed first (cicd.py)
                 steer, ci_note = self._ci_gate(name, args)
+            if allowed and not steer and name != "ask_user":   # an open question is not a step that ran
+                self._begun[cid] = (name, args, is_mcp)    # from here on it may have gone through (agent/outside.py)
             if cp_ctx and allowed and not steer:
                 cp_ctx.__enter__()
                 cp_on = True
@@ -10861,7 +11030,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     words = latest_first(self._user_texts()[-3:])
                     if words:
                         args = {**args, "_asked": words}
-                out, err = self._wait(self.mcp.call, name, args, on_stop=getattr(self.mcp, "abort_calls", None))
+                with self._page_gate(name) as gate:
+                    out, err = self._wait(self.mcp.call, name, {**args, "_gate": gate} if gate else args,
+                                          on_stop=getattr(self.mcp, "abort_calls", None))
                 paged = self.__dict__.setdefault("_paged", set())
                 pre, post, ok = MA.classify(str(out), bool(err), name in paged)
                 self._saved_tool_result(name, ok, str(out))
@@ -11066,6 +11237,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             except Exception as _swx:  # noqa: BLE001
                 swallowed(_swx, "agent.core._run_tool")
         self._open_calls.pop(cid, None)
+        self._begun.pop(cid, None)
         if name == "read_file" and isinstance(args, dict) and isinstance(getattr(self, "_turn_unread", None), list):
             src = str(args.get("path") or "")            # QA report: a source that could not be read went unflagged
             if src and isinstance(out, str) and out.lstrip().startswith(("Could not read ", "meshpool cannot read")):
@@ -11262,10 +11434,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """OM-06: a turn the user stopped ends in the history with what the reply had said so far and a mark that it
         was stopped, so the next message (also after -c) reads it as a stopped request, not one still to answer.
         n0: the number of messages when Stop came; the streamed text counts only if its call started then."""
-        cut = getattr(self, "_partial_text", "") or ""
         sp = self.__dict__.pop("_stream_parts", None)
-        if not cut.strip() and sp and sp[0] == n0:
-            cut = "".join(sp[1])
+        cut = "".join(sp[1]) if sp and sp[0] == n0 else ""      # what stands in the chat now, before a dropped try's words
+        cut = cut if cut.strip() else getattr(self, "_partial_text", "") or ""
         self._partial_text = ""
         last = self.messages[-1] if self.messages else {}
         if last.get("role") in ("user", "tool"):
@@ -11282,8 +11453,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if c["id"] not in have:
                         partial = (self.__dict__.pop("_delegate_partial", None)
                                    if (c.get("function") or {}).get("name") == "delegate_task" else None)
-                        self.messages.append({"role": "tool", "tool_call_id": c["id"],
-                                              "content": partial or note})
+                        begun = getattr(self, "_begun", {}).get(c["id"])     # it had started: "not run" may be untrue
+                        self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": partial or (
+                            OUT.stopped_note(*begun[:2], self.root, self.mcp) if begun else note)})
                 break
             if m.get("role") == "user":
                 break
@@ -11380,7 +11552,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if "messages" not in best:                       # only the chat that won is read in full
             best = SS.read(best_dir) or best
         kw.setdefault("profile", "work" if best.get("harness") == "meshpool-work" else "code")
-        a = cls(best["workdir"], session_id=best["id"], **kw)
+        from meshpool_harness.project_store import moved_home
+        a = cls(moved_home(best["workdir"]), session_id=best["id"], **kw)
         if isinstance(best.get("route"), dict):
             try:
                 from meshpool_harness.hrouter.route import Route

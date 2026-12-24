@@ -109,6 +109,7 @@ def test_save_to_downloads_says_why_when_macos_blocks_it(tmp_path, monkeypatch):
     def deny(*a, **k):
         raise PermissionError(1, "Operation not permitted")
     monkeypatch.setattr(DL.shutil, "copyfile", deny)
+    monkeypatch.setattr(DL.sys, "platform", "darwin")          # elsewhere the sentence names no macOS setting
     with pytest.raises(DL.SaveError, match="Privacy & Security"):
         DL.save_to_downloads(src, tmp_path / "dl")
 

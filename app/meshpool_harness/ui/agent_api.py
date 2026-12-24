@@ -27,6 +27,7 @@ from meshpool_harness import harnesses as HR
 from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
+from meshpool_harness.ui import carry_on as CARRY
 from meshpool_harness.ui import message_files as MF
 from meshpool_harness.ui import waiting as WAIT
 
@@ -153,8 +154,9 @@ def _turn_outcome(evs: list) -> dict:
             acted = True
         if t == "assistant":
             reply = e.get("text") or ""
-    return {"error": err, "interrupted": any(e.get("type") == "interrupted" for e in evs),
-            "net": bool(err and _NET_RE.search(err.get("text") or "")), "acted": acted, "reply": reply}
+    return {"error": err, "silent": bool(err and err.get("silent")), "interrupted": any(e.get("type") == "interrupted" for e in evs),
+            # "resume": False: the service was reached, and only a person can go on (core/nocure.py)
+            "net": bool(err and err.get("resume") is not False and _NET_RE.search(err.get("text") or "")), "acted": acted, "reply": reply}
 # A turn cut off by a rate limit or an outage (no goal set) in an unattended run (a scheduled task): the chat waits,
 # then picks the task up by itself, up to RESUME_TRIES times in a row (30 s, 1, 2, 4, 5 min). Typing a message or
 # pressing Stop takes over at once. A chat someone is in stops at the error, which has Try again (audit 0.0.23, N2: the
@@ -1211,6 +1213,8 @@ class Session:
                 and getattr(self, "state", None) in _BUSY):
             self._interrupting = None                # the new message is being answered: do not say "send a message"
             ev = dict(ev, text="Stopped the previous request.")
+        elif t == "interrupted" and getattr(self, "_going_on", None) == self._turn_id:
+            ev = dict(ev, text=CARRY.GOES_ON)        # Try again: it goes on by itself, nothing to send
         if t == "error" and not ev.get("detail") and (getattr(self, "harness", None) or {}).get("type") in ("acp", "pi"):
             # An outside engine's own error ("unexpected status 404 Not Found: ..., url: http://...") in plain words;
             # its raw text goes in the Details fold (core/errtext.outside).
@@ -1297,14 +1301,7 @@ class Session:
             elif self._open_thoughts and t == "turn_end":
                 self._open_thoughts = []             # no saved copy came (a stop, or a harness that sends none): kept
             self.changed.notify_all()
-        lease = getattr(self, "_lease", None)
-        if lease and time.time() - getattr(self, "_lease_beat", 0) > 60:      # a working run keeps its task claimed
-            self._lease_beat = time.time()
-
-            def beat(tid=lease[0], tok=lease[1]):
-                from meshpool_harness import assistant as AS
-                AS.renew(tid, tok)
-            threading.Thread(target=beat, daemon=True).start()
+        self._keep_lease()
         if ev.get("type") == "user" and not ev.get("steer"):
             try:
                 from meshpool_harness.core import deliver as _DL
@@ -1332,6 +1329,17 @@ class Session:
                 self.emit(after)
         if offer:                                    # the reply offered a folder: the app shows the button under it
             self.emit({"type": "offer", "action": "add_folder", "label": "Add a folder"})
+
+    def _keep_lease(self) -> None:
+        """A run that works, or waits to go on, keeps its scheduled task claimed: another process must not start it too."""
+        lease = getattr(self, "_lease", None)
+        if lease and time.time() - getattr(self, "_lease_beat", 0) > 60:
+            self._lease_beat = time.time()
+
+            def beat(tid=lease[0], tok=lease[1]):
+                from meshpool_harness import assistant as AS
+                AS.renew(tid, tok)
+            threading.Thread(target=beat, daemon=True).start()
 
     def _box(self) -> WAIT.Box:
         """The messages taken but not yet saved as part of the chat (ui/waiting.py)."""
@@ -1936,6 +1944,8 @@ class Session:
             text = self._save_images(text, images)
         if files:                                    # saved first: if it fails, nothing was emitted or started
             text = self._save_files(text, files, shown_before=len(images or []))
+            if getattr(self, "state", "idle") in _BUSY and hasattr(self.agent, "fit_notes"):
+                text = self.agent.fit_notes(text)    # added to a running turn: its tools are known
             images = [*(images or []), *getattr(self, "_file_images", [])] or None   # BMP, TIFF, HEIC...: as PNG
             with contextlib.suppress(AttributeError):             # the run trace lists the attachments (core/runtrace.py)
                 self.agent._trace_files = [n.get("path") for n in (getattr(self, "_attached", None) or []) if n.get("path")]
@@ -2870,12 +2880,16 @@ class Session:
         def stopped_before_start():                  # Stop pressed before the agent started: never start it
             if not self._stop_req:
                 return False
+            if text in (RESUME_NEXT, GOAL_NEXT):         # meshpool's own words to go on: the person never wrote them
+                self.emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
+                return True
             self.emit({"type": "user", "text": text.split("\u200b")[0].strip(), "images": []})
             self.emit({"type": "interrupted", "text": "Stopped before it started. Your message is kept "
                                                       "above; send it again to run it."})
             return True
 
         def go():
+            nonlocal text
             synthetic, cp_begun, nxt = False, False, None
             try:
                 try:
@@ -2888,6 +2902,7 @@ class Session:
                     self.emit({"type": "error", "text": bad})
                     synthetic = True
                     return
+                text, asked = CARRY.settle(self, text, token)     # a step nobody is sure of: the person is asked first
                 caps = self._capability_turn(text)
                 self._read_ahead(text)
                 self._wait_mcp(token)
@@ -2914,7 +2929,7 @@ class Session:
                         self.emit({"type": "status", "text": f"Could not record a checkpoint: {e}"})
                 if images:                              # reading a scan takes seconds: the message shows first (qa1-001)
                     self._pre_user(text, images)
-                body = self._body(text, images)
+                body = self._body(text, images) + asked
                 body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 from meshpool_harness import dcf_agent as DCFA
@@ -2927,7 +2942,7 @@ class Session:
                     body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
                 if caps:                                # every agent, every office turn: the owner's working rules
                     from meshpool_harness import capabilities as CAP
-                    body += CAP.WORK_RULES
+                    body += CAP.work_rules(own_tools=not codex_office)
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work
@@ -3372,7 +3387,7 @@ class Session:
         wrote = self.cp.turn_written()
         if not wrote:
             return 0
-        from meshpool_harness import xl_values
+        from meshpool_harness import xl_keep, xl_values
         n = 0
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
@@ -3383,7 +3398,10 @@ class Session:
                     xl_values.link_text_refs(p)
                 except Exception as _e:  # noqa: BLE001 - the fill still runs
                     swallowed(_e, "ui.agent_api.Session._finish_values.link")
-                n += xl_values.fill(p)
+                kept: list = []
+                n += xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
+            for text in kept:
+                self.emit({"type": "status", "text": text})
         return n
 
     def _end_cp_turn(self):
@@ -4010,7 +4028,7 @@ class Session:
                 needs = tail[-400:]
         blocker = rest if word == GL.BLOCKED else ((out["error"] or {}).get("text") or "") if err == "other" else ""
         pending = str(getattr(getattr(self, "agent", None), "cap_pending", "") or "")
-        return {"interrupted": out["interrupted"], "error": err, "acted": out["acted"],
+        return {"interrupted": out["interrupted"], "silent": out["silent"], "error": err, "acted": out["acted"],
                 "ready": word == GL.READY and not err and not out["interrupted"], "needs": needs, "blocker": blocker,
                 "loop": loop, "changed": self._goal_files_changed(out["acted"]), "word": word,
                 "approval_pending": pending}
@@ -4073,6 +4091,18 @@ class Session:
                                                  f"{wait:.0f} s (try {n}). Press Stop or clear the goal to end it."})
             return self._pause(wait, GOAL_NEXT, lambda: bool(self.goal) and self.gs is st
                                and st.get("status") == "working")
+        if out["silent"] and not out["interrupted"] and not GL.exhausted(st) and not st.get("tampered"):
+            st["silent_n"] = int(st.get("silent_n") or 0) + 1      # kept with the goal: a restart does not start the count again
+            self._goal_save()
+            again = CARRY.after_silence(self, st["silent_n"], GOAL_NEXT, lambda: bool(self.goal) and self.gs is st
+                                        and st.get("status") == "working")
+            if again or st["silent_n"] <= CARRY.SILENT_TRIES or st.get("status") != "working":
+                return again
+            st.pop("silent_n", None)                 # Resume starts a new count; quiet turns are not "stuck"
+            st["idle"] = 0
+            return self._goal_apply({"action": "paused", "reason": "the model is not answering", "question": "", "findings": {}}, None)
+        elif not out["silent"]:
+            st.pop("silent_n", None)
         if not out["error"]:
             self._goal_net = 0
         check = None
@@ -4212,6 +4242,7 @@ class Session:
         when the wait runs out, or what the user wrote meanwhile; None when Stop is pressed or keep() turns false."""
         end = time.time() + wait
         while time.time() < end:
+            self._keep_lease()                       # a long wait (15 min after a silent model) outlives the claim
             if not keep() or getattr(self, "_stop_req", False) or getattr(self.agent, "_stop", False):
                 return None
             if hasattr(self.agent, "has_steers") and self.agent.has_steers():
@@ -4234,8 +4265,14 @@ class Session:
             evs = self.events[ev0:]
         out = _turn_outcome(evs)
         if out["interrupted"]:
-            self._resume_n = 0
+            self._resume_n = self._silent_n = 0
             return None
+        if out["silent"] and self._unattended():     # nobody is there to press Try again: twice more, then it ends
+            self._silent_n = getattr(self, "_silent_n", 0) + 1
+            again = CARRY.after_silence(self, self._silent_n, RESUME_NEXT)
+            self._silent_n = self._silent_n if again else 0
+            return again
+        self._silent_n = 0
         if not out["net"]:
             self._resume_n = 0                       # a good turn (or another kind of error): start the count again
             return None
@@ -4440,11 +4477,15 @@ class Session:
         """Try again (the page's line under a long wait): stop the turn if one runs, wait for it to end, then run the
         user's last message again in place of that attempt, with the images it had. The attempt leaves the chat, so
         the message shows once and no "Stopped. Send a message to continue." line is left behind (Maya: Try again
-        posted the message twice under "Stopped."). Files stay as they are.
+        posted the message twice under "Stopped."). Files stay as they are. An attempt that has already done something is not run
+        again: it stops and goes on from there (ui/carry_on.py).
 
         A turn that is still running is waited for in the background: the request returns at once ({"retrying":
         True}) and the new attempt streams in like any turn; a failure shows as an error line in the chat. Otherwise
         returns what send returns."""
+        q = self.agent.pending_question() if hasattr(self.agent, "pending_question") else None
+        if q:                                          # it waits for the person's answer, not for the model
+            return {"retrying": False, "question": q["id"]}
         with self.lock:
             pos = next((i for i in range(len(self.events) - 1, -1, -1) if self.events[i].get("type") == "user"
                         and not self.events[i].get("steer")
@@ -4453,18 +4494,24 @@ class Session:
             raise ValueError("There is no message to send again.")
         if self._ended_on_outage(pos):                 # nothing wrong with the request: carry on, never start over
             return self._resume_in_place()
+        was = CARRY.Attempt(self, pos)
         if getattr(self, "state", "idle") not in _BUSY:
-            return self._retry_from(pos)
-        self.stop()
+            if was.happened and was.finished:          # it came to its end just as the button was pressed
+                return {"retrying": False, "finished": True}
+            return CARRY.go_on(self, was) or {"retrying": True, "resumed": True} if was.happened else self._retry_from(pos)
+        self.stop(going_on=was.turn)
 
         def later():
             try:
                 end = time.time() + float(os.environ.get("MH_RETRY_STOP_S", "25"))
-                while getattr(self, "state", "idle") in _BUSY and time.time() < end:
+                while getattr(self, "state", "idle") in _BUSY and self._turn_id == was.turn and time.time() < end:
                     time.sleep(0.1)
+                if self._turn_id != was.turn or self._going_on != was.turn:
+                    return                           # a message sent meanwhile took over, or Stop was pressed
                 if getattr(self, "state", "idle") in _BUSY:
                     raise ValueError("It is still stopping. Press Try again in a moment.")
-                self._retry_from(pos)
+                self._going_on = None
+                CARRY.go_on(self, was) if was.happened else self._retry_from(pos)
             except Exception as e:  # noqa: BLE001 - shown in the chat: the request has already returned
                 self.emit({"type": "error", "text": str(e) or "Try again did not work. Send the message again."})
         threading.Thread(target=later, daemon=True, name=f"retry-{self.id}").start()
@@ -4535,7 +4582,9 @@ class Session:
         from meshpool_harness import chat_rewind as CR
         return CR.fork(self.id, CR.message_for_event(self, int(event_index)), session=self)
 
-    def stop(self):
+    def stop(self, going_on=None):
+        """Stop the turn. going_on: the turn Try again stops to carry on from it (ui/carry_on.py)."""
+        self._going_on = going_on
         gs = self.gs
         if gs and gs.get("auto") and gs.get("status") in ("drafting", "review") and not gs.get("turns"):
             self.set_goal("", resend=False)          # Stop before an automatic goal started: it does not start
@@ -5394,6 +5443,7 @@ def _disk_rows() -> tuple:
         if hit is not None and time.monotonic() - t < _LIST_TTL and _LIST_CACHE[2:] == [str(SESSIONS)]:
             return hit
         rows = {}
+        from meshpool_harness import project_store as PS
         if SESSIONS.exists():
             for p in SESSIONS.glob("*/session.json"):
                 if p.parent.name.startswith("sub-"):
@@ -5409,7 +5459,8 @@ def _disk_rows() -> tuple:
                     continue
                 if not isinstance(d, dict) or not isinstance(d.get("id"), str) or not d["id"]:
                     continue
-                row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"), "workdir": d.get("workdir"),
+                row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"),
+                       "workdir": PS.moved_home(d.get("workdir")) if d.get("workdir") else d.get("workdir"),
                        "updated": d.get("updated", 0), "created": d.get("created") or 0, "state": "saved",
                        "kind": d.get("kind") or "code",
                        "harness": HR.retired(d.get("harness") or "") or d.get("harness") or "meshpool-code",
@@ -6139,10 +6190,13 @@ def scheduler_loop():
 
 
 def _saved(sid: str) -> dict | None:
+    from meshpool_harness import project_store as PS
     try:
         d = SS.read(SESSIONS / sid)
         if d and isinstance(d.get("messages"), list):
             d["messages"] = repair_tool_pairs(d["messages"])[0]       # a saved chat never loads with an orphan
+        if d and d.get("workdir"):
+            d["workdir"] = PS.moved_home(d["workdir"])
         return d
     except OSError:
         return None

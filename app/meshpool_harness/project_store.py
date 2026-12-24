@@ -682,6 +682,19 @@ def rebind_chat(path: str, pid: str) -> None:
                 shutil.copy2(k / n, d / "knowledge" / n)
 
 
+def moved_home(path) -> str:
+    """The folder of a chat without one of its own, where it is now: a chat keeps the full path, and on a computer with
+    another user name (or a moved data folder) that path is gone while the folder is there, under the same name in this
+    app's own chats folder. Any other path comes back as it is."""
+    old = str(path or "")
+    parts = re.split(r"[\\/]", old.rstrip("\\/"))
+    if len(parts) > 2 and parts[-2] == "chats" and re.fullmatch(r"[0-9a-f]{12}", parts[-1]) and not Path(old).is_dir():
+        here = chats_root() / parts[-1]
+        if here.is_dir() and not here.is_symlink():
+            return str(here)
+    return old
+
+
 def is_scratch(path: str) -> bool:
     try:
         p = Path(path).expanduser().resolve()

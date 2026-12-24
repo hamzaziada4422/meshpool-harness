@@ -250,7 +250,7 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
                 args = p.get("arguments") or {}
                 if not isinstance(args, dict):
                     args = {}
-                _CALL.private = {k: args[k] for k in ("_project", "_model", "_chat", "_asked") if k in args}
+                _CALL.private = {k: args[k] for k in ("_project", "_model", "_chat", "_asked", "_gate") if k in args}
                 props = t.schema.get("properties") or {}
                 if t.words:
                     from meshpool_harness.core.toolargs import only_words

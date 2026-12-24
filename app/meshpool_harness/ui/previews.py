@@ -433,6 +433,8 @@ def _xlsx_sheets(p: Path) -> list[dict]:
     import openpyxl
     wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
     wf = openpyxl.load_workbook(p, read_only=True, data_only=False)     # F-24: formulas with no cached value show as text
+    from meshpool_harness import xl_open
+    xl_open.real_sizes(wb, wf)                                          # never the size the file states (reset_dimensions)
     out = []
     try:
         try:
@@ -518,6 +520,7 @@ def _xlsx_sheets(p: Path) -> list[dict]:
 
 
 def _csv_sheet(p: Path) -> list[dict]:
+    from meshpool_harness.csv_shape import without_sep_line
     from meshpool_harness.docread import decode_text, sniff_delimiter
     with open(p, "rb") as fh:
         raw = fh.read(SHEET_MAX_BYTES)
@@ -528,7 +531,7 @@ def _csv_sheet(p: Path) -> list[dict]:
     except (OverflowError, ValueError):
         pass
     rows, cols, more = [], 0, False
-    for i, row in enumerate(csv.reader(io.StringIO(text), delimiter=delim)):
+    for i, row in enumerate(csv.reader(io.StringIO(without_sep_line(text)), delimiter=delim)):
         if i >= MAX_ROWS:
             more = True
             break
@@ -584,7 +587,10 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
                                                                        "here."))
         if p.suffix.lower() in (".xlsx", ".xlsm"):
             try:
-                return base | {"state": "ready", "sheets": _xlsx_sheets(p), "active": _active_sheet(p)}
+                sheets = _xlsx_sheets(p)
+                if not sheets:                     # "Strict Open XML": not empty, LibreOffice draws it below
+                    raise ValueError("no sheet found")
+                return base | {"state": "ready", "sheets": sheets, "active": _active_sheet(p)}
             except Exception:  # noqa: BLE001 - a workbook openpyxl cannot read: let LibreOffice draw it
                 import zipfile
                 kind = "zip" if zipfile.is_zipfile(p) else ole_kind(p)

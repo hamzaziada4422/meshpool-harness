@@ -2872,6 +2872,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
     done, errors, broken = [], list(misfits), []
+    kept: list = []                                          # results LibreOffice cannot calculate (xl_keep)
+    was = p.read_bytes() if ext in (".xlsx", ".xlsm") else None
     changes_ = []                                            # key assumptions set with their basis (assumption_log)
     words0 = _docx_words(p) if ext == ".docx" else None
     try:
@@ -3134,7 +3136,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         # DCF run, Dec 2026: the model read "Value per share [=dcf_per_share]" with no value and kept editing)
         try:
             from meshpool_harness import xl_values
-            xl_values.fill(out)
+            xl_values.fill(out, before=was, notes=kept)
         except Exception as _e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
             swallowed(_e, "edit_office_file.fill")
         scan = _workbook_scan(out)                  # that was a recalculation: every error cell and broken formula
@@ -3166,6 +3168,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     if lost:
         msg += (f"\nThe copy lacks the original's {what} (openpyxl cannot keep them). Tell the user before the copy "
                 "replaces the original.")
+    for x in kept:
+        msg += f"\n{x} Tell the user that in one sentence; there is nothing to fix."
     if scan:
         msg += "\n" + scan
     return msg + (("\nNot done: " + "; ".join(errors)) if errors else ""), bool(errors) and not done
@@ -3182,7 +3186,7 @@ def _workbook_scan(path) -> str:
         vals = load_workbook(str(path), data_only=True)
         errs = XC.error_cells(vals)
         if errs:
-            out.insert(0, XC.error_report(errs))
+            out.insert(0, XC.error_report(errs, forms=forms))
         return "\n".join(x for x in out if x)
     except Exception as e:  # noqa: BLE001 - a note, never a failed edit
         swallowed(e, "agent.office_mcp_server._workbook_scan")
@@ -3647,7 +3651,8 @@ def _as_utf8(src: Path, into: Path) -> Path:
     """src, or for a text or CSV file in an older encoding (Arabic Windows, Excel's "Unicode text") a copy of it in
     UTF-8 under the same name: LibreOffice reads every text file as UTF-8, and the letters came out as noise."""
     from meshpool_harness.docread import decode_text, encoding_of
-    if src.suffix.lower() not in (".txt", ".md", ".csv", ".tsv"):
+    from meshpool_harness.odd_sheets import kind
+    if src.suffix.lower() not in (".txt", ".md", ".csv", ".tsv") and kind(src) != "text":
         return src
     with open(src, "rb") as fh:
         head = fh.read(1_000_000)
@@ -3675,6 +3680,9 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
             if not res[1]:
                 _remember_conversion(key, dst)
         return res
+    from meshpool_harness import convert_notes
+    if locked := convert_notes.locked(src):
+        return f"Not converted: {locked}", True
     infilter: list[str] = []
     if src.suffix.lower() == ".pdf":
         # LibreOffice opens a PDF in Draw, which has no Word export ("no export filter"). Opened as a text document
@@ -3684,6 +3692,11 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         elif to not in ("png", "jpg", "jpeg", "svg"):
             return (f"A PDF can be converted to Word (docx, odt, rtf) or to a picture (png, jpg, svg), not to {to}. "
                     "Use read_document to read it, then build that file (make_deck for a deck, make_document for Word)."), True
+    from meshpool_harness import odd_sheets
+    is_csv = src.suffix.lower() in (".csv", ".tsv") or odd_sheets.kind(src) == "text"     # an export named .xls
+    if is_csv:
+        from meshpool_harness import csv_shape
+        infilter = [f"--infilter={csv_shape.calc_filter(decode_text(src.read_bytes()))}"]
     from meshpool_harness import lo_run
     damaged = lo_run.bad_input(src)
     if damaged:          # LibreOffice would read it as text for minutes, or fail; running it again changes nothing
@@ -3704,8 +3717,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         # without one, a LibreOffice the user has open took the job over and then quit
         ends = time.monotonic() + CONVERT_TIMEOUT
         feed = _as_utf8(src, Path(tmp) / "utf8")
-        made = lo_session.convert(exe, str(feed), to, tmp, CONVERT_TIMEOUT,
-                                  infilter=infilter[0].split("=", 1)[1] if infilter else "")
+        made = None if is_csv else lo_session.convert(              # a CSV's options go with a run of its own
+            exe, str(feed), to, tmp, CONVERT_TIMEOUT, infilter=infilter[0].split("=", 1)[1] if infilter else "")
         if made is None:
             left = ends - time.monotonic()
             if left < min(CONVERT_MIN_TRY, CONVERT_TIMEOUT / 2):
@@ -3733,7 +3746,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         scan = _csv_scan(src, Path(dst))
         if scan:
             return _capped(f"Saved: {dst}\n{scan}", src, "convert"), False
-    return f"Saved: {dst}", False
+    lost = convert_notes.left_out(src, to)
+    return f"Saved: {dst}" + (f"\nTell the user: {lost}" if lost else ""), False
 
 
 # The file each conversion made, per (chat, source, format, name asked for): a conversion of the same source in the same chat replaces
@@ -4139,7 +4153,7 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
                     "not checked." + (f"\n{note}" if note else "")), False
         vals = load_workbook(made, data_only=True)
     lines = [f"Recalculated by LibreOffice (the file itself is unchanged): {p.name}",
-             XC.error_report(XC.error_cells(vals))]        # first: an error cell makes every value it feeds wrong
+             XC.error_report(XC.error_cells(vals), forms=forms)]   # first: an error cell makes every value it feeds wrong
     note = XC.lint_report(lint)
     if note:
         lines.append(note)
