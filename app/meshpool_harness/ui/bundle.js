@@ -12,7 +12,7 @@ const bdBody = b => esc(JSON.stringify(b));
 // wanted is said here, with a button for the one thing the app can do about it.
 function bdEvent(cur, ev, add) {
   const z = ev.bundle || {}, zips = z.zips || [];
-  cur.bd = {turn: cur.turn, at: ev.i, uses: ev.uses || null, zips};
+  cur.bd = {turn: cur.turn, at: ev.i, uses: ev.uses || null, zips, theirs: ev.shared?.theirs || [], not: [...(ev.shared?.theirs || []), ...(ev.shared?.unsure || [])]};
   zips.forEach(x => (cur.bdz ||= new Map()).set(x.path, x));
   if (z.left_out?.length) add(esc(T("bundle.not_in_zip", {files: bdLeft(z.left_out)})), "note warn");
   if (z.error) add(esc(z.error), "note warn");
@@ -20,9 +20,12 @@ function bdEvent(cur, ev, add) {
 }
 const bdChatAll = () => `<button type="button" class="linkbtn" data-bd="{}"><span>${T("bundle.chat_all")}</span></button>`;
 function bdLeft(list) {
-  const why = {gone: "bundle.why_gone", locked: "bundle.why_locked", link: "bundle.why_link", hidden: "bundle.why_hidden", other: "bundle.why_other"};
+  const why = {gone: "bundle.why_gone", locked: "bundle.why_locked", link: "bundle.why_link", hidden: "bundle.why_hidden", other: "bundle.why_other", shared: "bundle.why_shared"};
   return list.slice(0, 3).map(x => `${ltr(bdBase(String(x.name)))} (${T(why[x.why] || why.locked)})`).join(T("bundle.comma")) + (list.length > 3 ? " " + T("bundle.and_more", {n: list.length - 3}) : "");
 }
+
+// A file that another chat in this folder wrote while the reply was running is no card of this reply.
+const bdTheirs = (cur, foot, p) => (foot._bd || (cur.bd?.turn === foot._ct ? cur.bd : null))?.theirs?.includes(p);
 
 // A reply's files, as cards: {packs: [a website or a folder], rest: paths that keep a card of their own, all: the button}.
 function bdGroup(cur, foot, t, base, cards) {
@@ -56,7 +59,7 @@ function bdGroup(cur, foot, t, base, cards) {
     packs.push({kind: "folder", id: d, name: d, n: files.filter(p => p.startsWith(d + "/")).length, body: {...at, folder: d}});
   }
   const rest = cards.filter(p => !done.has(p));
-  const own = files.filter(p => !isZip(p) && !mine.read.includes(p)).length + mine.out;
+  const own = files.filter(p => !isZip(p) && !mine.read.includes(p) && !mine.not?.includes(p)).length + mine.out;
   // One card that is everything, or a whole zip of these files, has its own Download.
   const all = own > 1 && !zips.some(z => !z.state && !z.lacks && !z.differs && z.count - (z.hiddens || 0) >= own) && !(packs.length === 1 && !rest.length && !mine.out)
     ? `<span class="bdall"><button type="button" class="linkbtn" data-dlall data-bd="${bdBody(at)}">${ICON.dl}<span>${T("bundle.download_all")}</span></button></span>` : "";

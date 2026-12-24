@@ -434,3 +434,22 @@ def test_a_zip_a_website_offers_is_the_websites(A, down, ask):  # noqa: F811
     s, zips, _ = _asked(A, ask, work, "The page links to files.zip.", ("a site", SITE, "Done."))
     assert set(_zip(A.PROJ / "files.zip")) == {"price.md", "menu.md"} and len(list(A.PROJ.glob("*.zip"))) == 1
     assert not _told(s)
+
+
+# ------------------------------------------------------------------------------------------ one merged file is no zip
+@pytest.mark.parametrize("ask", ["combine these into one file", "put them in one file", "save all these in a folder", "اجمع هذه الملفات في ملف واحد"])
+@pytest.mark.parametrize("made", [{}, {"Combined.md": "memo letter"}])
+def test_one_merged_file_gets_no_zip_and_no_note(A, down, ask, made):  # noqa: F811
+    s, zips, ev = _asked(A, ask, made, "All of it is in Combined.md." if made else "Which order?")
+    assert zips == [] and "bundle" not in ev and not _told(s) and not list(A.PROJ.glob("*.zip"))
+    assert [f["name"] for f in ev["files"]] == list(made)
+
+
+def test_a_key_in_the_apps_own_zip_is_said_like_in_any_other(A, save, down):  # noqa: F811
+    s = _chat(A, [("a tool", {"list.md": "x", "server.md": "-----BEGIN PRIVATE KEY-----", "notes.md": "n"}, "Done."), ("zip these", {}, "Ok."), ("zip these", {}, "Ok.")])
+    ev = _zips(s)[1]
+    assert ev["bundle"]["zips"][0] == {"path": "Bakery plan.zip", "count": 3, "hidden": ["server.md"], "hiddens": 1}
+    assert len(list(A.PROJ.glob("*.zip"))) == 1
+    assert set(_zip(save(chat=s.id, zip="Bakery plan.zip")[1]["path"])) == {"list.md", "notes.md"}
+    st, r = save(chat=s.id)
+    assert st == 200 and r["left_out"] == [], "the app's own zip was called a zip of someone else's files"

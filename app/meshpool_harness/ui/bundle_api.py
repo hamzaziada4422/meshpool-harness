@@ -18,6 +18,7 @@ from pathlib import Path
 from meshpool_harness import bundle as B
 from meshpool_harness.core import deliver as DL
 from meshpool_harness.ui import bundle_held as BH
+from meshpool_harness.ui import bundle_whose as BW
 from meshpool_harness.ui.bundle_pages import PICTURE, _ext, own, page_files
 
 _SAVING = threading.Lock()                           # one at a time: two saves never take the same name
@@ -92,16 +93,19 @@ def _attached(text: str, root: Path) -> list[dict]:
 
 
 def replies(evs: list, root) -> list[dict]:
-    """[{n, at: (first, last event), files: {path: row}, dropped, zips, wrote, attached}] for each reply of a chat, oldest
-    first. zips: the ones its cards were checked for. wrote: other files it wrote (hidden, an engine's own)."""
+    """[{n, at: (first, last event), files: {path: row}, dropped, zips, wrote, attached, unsure}] for each reply of a chat,
+    oldest first. zips: the ones its cards were checked for. wrote: other files it wrote (hidden, an engine's own). unsure:
+    files that another chat in this folder may have written (bundle_whose.py)."""
     root, out = Path(root), []
     for a, part in _steps(evs):
         r = {"n": 0, "at": (a, a + len(part)), "files": {}, "dropped": set(), "zips": [], "wrote": [],
-             "attached": _attached(part[0].get("text"), root)}
+             "attached": _attached(part[0].get("text"), root), "unsure": []}
+        shared = next((e["shared"] for e in part if e.get("type") == "files" and e.get("shared")), None)
         for e in part:
             if e.get("type") == "files":
                 _add(r["files"], e.get("files") or [], part, root)
                 r["zips"] += [str(z["path"]) for z in (e.get("bundle") or {}).get("zips") or []]
+                _not_ours(r, e.get("shared"))
             elif e.get("type") == "checkpoint":
                 for t in e.get("turns") or []:
                     r["n"] = int(t.get("n") or 0) or r["n"]
@@ -110,7 +114,9 @@ def replies(evs: list, root) -> list[dict]:
                         if c.get("status") == "deleted":
                             r["dropped"].add(rel)
                             r["files"].pop(rel, None)
-                        elif own(rel) and not c.get("ambiguous"):          # ambiguous: someone else wrote it meanwhile
+                        elif rel not in shared["ours"] if shared else c.get("ambiguous"):
+                            _not_ours(r, {"unsure": [] if shared and rel in shared["theirs"] else [rel]})
+                        elif own(rel):
                             r["files"].setdefault(rel, _row(root / rel, rel, root))
                         else:
                             r["wrote"].append(_row(root / rel, rel, root))
@@ -118,6 +124,19 @@ def replies(evs: list, root) -> list[dict]:
                     r["files"].pop(str(rel), None)
         out.append(r)
     return out
+
+
+def _not_ours(r: dict, shared: dict | None) -> None:
+    """Take out of a reply what another chat wrote, or may have written."""
+    for rel in [*(shared or {}).get("theirs", []), *(shared or {}).get("unsure", [])]:
+        r["files"].pop(rel, None)
+    r["unsure"] += [rel for rel in (shared or {}).get("unsure", []) if rel not in r["unsure"]]
+
+
+def _unsure(rs: list[dict], files: dict, root) -> list[dict]:
+    """What is left out because it may be another chat's, for the person to read."""
+    return [{"name": rel, "why": "shared"} for rel in dict.fromkeys(x for r in rs for x in r["unsure"])
+            if rel not in files and own(rel) and (Path(root) / rel).is_file()]
 
 
 def _together(rs: list[dict]) -> dict:
@@ -144,7 +163,7 @@ def _unpacked(files: dict, ours: list) -> tuple[dict, list]:
             out[p] = r
             continue
         c = BH.check(r["src"], [x for x in ours if x[0] != r["src"]])
-        if c["other"] or c["hidden"]:
+        if c["other"] or {BH.base(n) for n in c["hidden"]} - {BH.base(n) for _, n in ours}:
             left.append({"name": r["name"], "why": "other"})
     return out, left
 
@@ -232,10 +251,12 @@ def _chat_items(b: dict) -> tuple[list, str, list]:
         mine = [r for r in rs if (r["n"] == n if n else r["at"][0] <= at < r["at"][1])]
         if not mine:
             raise ValueError("That reply is no longer in this chat. Open the chat again and try once more.")
-        files = _together(mine)
     else:
-        files = _together(rs)
+        mine = rs
+    files = _together(mine)
+    maybe = _unsure(mine, files, root)
     files, left = _unpacked(files, _ours(rs, root))
+    left += maybe
     folder, page = str(b.get("folder") or "").strip("/"), str(b.get("page") or "")
     if folder:
         items = [i for i in _whole({p: r for p, r in files.items() if p.startswith(folder + "/")}, root)]
@@ -265,7 +286,9 @@ def _project_items(pid: str) -> tuple[list, str, list]:
         except _NoChat:
             continue
         rs = replies(evs, root)
-        files, out = _unpacked(_together(rs), _ours(rs, root))
+        files = _together(rs)
+        left += _unsure(rs, files, root)
+        files, out = _unpacked(files, _ours(rs, root))
         got = _whole(files, root)
         left += out
         if got:
@@ -316,7 +339,9 @@ def save(b: dict) -> tuple[int, dict]:
     except OSError as e:
         raise ValueError(f"The zip could not be saved: {e.strerror or e}.") from e
     if not items:
-        raise ValueError("There are no files to save here yet.")
+        unclear = [x["name"] for x in left if x["why"] == "shared"]
+        raise ValueError("Another chat was working in this folder at the same time, so meshpool cannot tell whose these files are: "
+                         f"{', '.join(unclear[:3])}. Download each one from its own card." if unclear else "There are no files to save here yet.")
     d = DL.downloads_dir()
     try:
         with _SAVING:
@@ -388,19 +413,23 @@ def _lacks(said: str, zips: list[dict], files: dict) -> None:
                 of[0]["lacks"].append(n)
 
 
-def _this_reply(session, turn: list, good: list) -> dict:
+def _this_reply(session, turn: list, good: list, bad=()) -> dict:
     root = Path(session.workdir)
-    r = {"files": {}, "dropped": set(), "zips": [], "wrote": [], "attached": _attached(_asked(turn), root)}
+    r = {"files": {}, "dropped": set(), "zips": [], "wrote": [], "attached": _attached(_asked(turn), root), "unsure": []}
     _add(r["files"], good, turn, root)
     try:
         wrote = (session.cp.turn_written() if session.cp else None) or []     # what is no document (a site's css)
     except Exception:  # noqa: BLE001 - Undo's record is a help here, not a need
         wrote = []
+    zips = [_rel(DL._resolve(b["path"], root) or root, root) for b in bad if str(b.get("path")).lower().endswith(".zip")]
+    r["shared"] = BW.sort_out(session, turn, [*[g["path"] for g in good if g.get("inside") and g.get("new")], *wrote, *zips])
+    r["not"] = {p for k in ("theirs", "unsure") for p in (r["shared"] or {}).get(k, [])}
     for rel in wrote:
         if own(rel) and (root / rel).is_file():
             r["files"].setdefault(rel, _row(root / rel, rel, root))
-        else:
+        elif rel not in r["not"]:
             r["wrote"].append(_row(root / rel, rel, root))
+    _not_ours(r, r["shared"])
     return r
 
 
@@ -419,7 +448,7 @@ def _reference(session) -> list[tuple]:
         return []
 
 
-def zip_for_reply(session, turn: list, good: list, missing: list, bad: list) -> dict | None:
+def zip_for_reply(session, turn: list, now: dict, good: list, missing: list, bad: list) -> dict | None:
     """The "bundle" of a reply's event. Each zip the model made is checked and stays as it is: {zips: [{path, count, ...}]}
     (bundle_held.check). No zip and a plain ask for everything: the app makes it, and adds its row to `good`. No zip and
     another message that wants one: {none: how many files the chat has}, and the page says that there is none."""
@@ -428,16 +457,18 @@ def zip_for_reply(session, turn: list, good: list, missing: list, bad: list) -> 
     with session.lock:
         evs = list(session.events)
     start = max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0)
-    rs, now = replies(evs[:start], root), _this_reply(session, turn, good)
+    rs = replies(evs[:start], root)
     for b in [b for b in bad if str(b.get("path")).lower().endswith(".zip")]:
         p = DL._resolve(b["path"], root)             # one that does not open has a card too, and the card says so
         row = {"path": _rel(p, root), "abs": str(p), "name": p.name, "size": 0, "inside": not Path(_rel(p, root)).is_absolute()}
-        if p.is_file() and not any(g["abs"] == row["abs"] for g in good):
+        if row["path"] in now["not"]:                # another chat's, perhaps still being written
+            bad.remove(b)
+        elif p.is_file() and not any(g["abs"] == row["abs"] for g in good):
             DL.mark_new([row], session.__dict__.get("_fs_mark"), session.__dict__.get("_turn_t0"))
             if row["new"]:
                 good.append({**row, "size": p.stat().st_size})
                 bad.remove(b)
-    mine = [g for g in good if g.get("new") and g["name"].lower().endswith(".zip")]
+    mine = [g for g in good if g.get("new") and g["name"].lower().endswith(".zip") and g["path"] not in now["not"]]
     everything = B.plain_ask(text)
     if mine:
         ours, before = _ours([*rs, now], root) + _reference(session), session.__dict__.get("_fs_mark") or {}
@@ -476,20 +507,23 @@ def _all(rs: list[dict], now: dict, root: Path) -> tuple[dict, list]:
 def _make(session, text: str, said: str, rs: list, now: dict, good: list, missing: list) -> dict | None:
     root = Path(session.workdir)
     files, left = _all(rs, now, root)
+    left += _unsure([*rs, now], files, root)
     items = _whole(files, root)
+    ours = [(s, n) for s, n, _ in items]
     if not items:
         return {"none": 0} if B.wants_zip(text) else None
     if _one_file(items, text):                       # "send me everything" and there is one file: that file
         _show(good, items[0][0], root, new=False)
         return None
     for z in dict.fromkeys(z for r in reversed(rs) for z in r["zips"]):        # asked for twice: the same zip, once
-        c = BH.check(root / z, [(s, n) for s, n, _ in items])
-        if c["count"] == len(items) and not (c["state"] or c["other"] or c["differs"] or c["hidden"]):
+        c = BH.check(root / z, ours)
+        if c["count"] == len(items) and not (c["state"] or c["other"] or c["differs"]):
             _show(good, root / z, root, new=False)
-            return {"zips": [{"path": z, "count": c["count"]}]}
+            return {"zips": [{"path": z, **BH.for_card(c)}]}
     named = [n for t in (*_sentences(said), text) for n in _names(t) if n.lower().endswith(".zip")]
     try:
         dst = DL._unique(root, _stem(named[0][:-4] if named else _title(session.id)) + ".zip")
+        BW.MADE[os.path.abspath(dst)] = session.id
         if session.cp:
             with session.cp.own_write([str(dst)]):
                 r = B.write_zip(dst, items)
@@ -499,7 +533,9 @@ def _make(session, text: str, said: str, rs: list, now: dict, good: list, missin
         return {"error": str(e)}
     _show(good, dst, root, new=True)
     missing[:] = [m for m in missing if not str(m).lower().endswith(".zip")]
-    return {"zips": [{"path": _rel(dst, root), "count": r["count"]}], "left_out": r["left_out"] + left}
+    if now["shared"]:
+        now["shared"]["ours"].append(_rel(dst, root))
+    return {"zips": [{"path": _rel(dst, root), **BH.for_card(BH.check(dst, ours))}], "left_out": r["left_out"] + left}
 
 
 def _one_file(items: list, text: str) -> bool:
@@ -511,14 +547,21 @@ def for_event(session, turn: list, good: list, missing: list, bad: list) -> dict
     from meshpool_harness.ui.workbench import swallowed
     out: dict = {}
     try:
-        got = zip_for_reply(session, turn, good, missing, bad)
+        now = _this_reply(session, turn, good, bad)
+        if now["shared"]:
+            out["shared"] = now["shared"]
+    except Exception as e:  # noqa: BLE001 - the reply's own files must still arrive
+        swallowed(e, "ui.bundle_api.for_event")
+        return out
+    try:
+        got = zip_for_reply(session, turn, now, good, missing, bad)
         if got:
             out["bundle"] = got
     except Exception as e:  # noqa: BLE001 - the reply's own files must still arrive
         swallowed(e, "ui.bundle_api.zip_for_reply")
     try:
         if any(str(g["path"]).lower().endswith(_PAGE) for g in good):
-            got = uses(_this_reply(session, turn, good)["files"], session.workdir)
+            got = uses(now["files"], session.workdir)
             if got:
                 out["uses"] = got
     except Exception as e:  # noqa: BLE001

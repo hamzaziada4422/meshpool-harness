@@ -213,3 +213,25 @@ def test_the_words_are_there_in_both_languages():
     assert en.get("bundle.download_all") == "Download all"
     assert keys == {k for k in ar if k.startswith("bundle.")}
     assert not any("\u2014" in en[k] or "\u2014" in ar[k] or en[k] == ar[k] for k in keys)
+
+
+def test_download_all_on_a_reply_whose_files_have_no_card(page):  # noqa: F811
+    """A small tool: app.py, config.yaml, run.sh. "11 files changed" and no way to save them (the last review)."""
+    _fake_chat(page, "t-bd-code", view={"workdir": page.app["work"]})
+    page.evaluate(DRAW, [["app.py", "config.yaml", "run.sh", "q.sql"], {}])
+    page.wait_for_selector("#col .pvcards [data-dlall]")
+    assert page.locator("#col .pvcards .pvcard").count() == 0
+    page.evaluate(STUB, OK)
+    page.focus("#col [data-dlall]")
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => window._calls.length")
+    assert page.evaluate("window._calls[0][1]") == {"chat": "t-bd-code", "turn": 1}
+    _fake_chat(page, "t-bd-code1", view={"workdir": page.app["work"]})
+    page.evaluate(DRAW, [["app.py"], {}])
+    assert page.locator("#col .pvcards").count() == 0 and page.errors == []
+
+
+def test_another_chats_files_are_not_counted(page):  # noqa: F811
+    _draw(page, "t-bd-shared", ["a.docx", "b.docx"], shared={"ours": ["a.docx"], "theirs": ["b.docx"], "unsure": []})
+    assert _shown(page) == ["a.docx"]
+    assert page.locator("#col [data-dlall]").count() == 0

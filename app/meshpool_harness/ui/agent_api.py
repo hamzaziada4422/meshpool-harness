@@ -3354,7 +3354,10 @@ class Session:
                         made.setdefault(str(c["path"]), {"path": str(c["path"])})
             for o in W.outputs_from(evs or [], [], root):
                 made.setdefault(o["path"], o)
+            from meshpool_harness.ui import bundle_whose as BW
             with self.lock:                        # a file the user attached is theirs, not something this chat made
+                for p in BW.strangers(self.events, turns):      # nor is one that another chat in this folder wrote
+                    made.pop(p, None)
                 said = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
             attached = {x.strip() for t in said for line in re.findall(r"Attached files \(in [^)]*\): ([^\n]+)", t)
                         for x in line.split(", ")}

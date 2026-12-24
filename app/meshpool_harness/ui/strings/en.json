@@ -822,6 +822,7 @@
  "bundle.none_no_files": "There is no zip in this reply, and this chat has not made any files yet.",
  "bundle.chat_all": "Download all files of this chat",
  "bundle.why_hidden": "hidden, or can hold a key",
+ "bundle.why_shared": "another chat was working in this folder, so it may belong to that one",
  "bundle.why_other": "it holds files that are not from this chat",
  "bundle.zip_broken": "This zip is damaged and does not open.",
  "bundle.zip_empty": "This zip is empty.",

@@ -618,6 +618,7 @@ function pvTurnCards(cur, foot, turn) {
   const add = p => { p = String(p || "").replace(/\\/g, "/");
     if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);   // a full path inside the chat's folder is a file of this chat
     if (typeof deckHasResult010 === "function" && deckHasResult010(foot, p.split("/").pop())) return;     // a deck with its own result card: one card
+    if (bdTheirs(cur, foot, p)) return;
     if (p && PV_CARD_RX.test(p) && !pvBuildFile(p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
   // Drawn again later (a note, a picture that failed) the row keeps its own reply's files: the first reply showed the zip of the second.
   foot._ct ??= cur.turn; const now = foot._ct === cur.turn;
@@ -637,7 +638,8 @@ function pvTurnCards(cur, foot, turn) {
   // added (Sara: the PDF card twice). One turn, one row.
   let row = null;
   for (let n = foot.nextElementSibling; n && !n.classList.contains("turnfoot"); n = n.nextElementSibling) if (n.classList.contains("pvcards")) { row = n; break; }
-  if (!(paths.length || packs.length) || !root) { if (row?.nextElementSibling?.classList.contains("pvbigs")) row.nextElementSibling.remove(); row?.remove(); return; }
+  if (!(paths.length || packs.length || pack.all) || !root) {      // code and settings have no card, but they are downloaded too
+    if (row?.nextElementSibling?.classList.contains("pvbigs")) row.nextElementSibling.remove(); row?.remove(); return; }
   if (!row) { row = document.createElement("div"); row.className = "pvcards"; foot.after(row); }
   row._redraw = () => { if (row.isConnected) pvTurnCards(cur, foot, turn); };   // a large picture that did not load: its card
   // A picture shown large in the reply is not also a card in the row under it (the chart was there twice).
