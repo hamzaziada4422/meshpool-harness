@@ -588,15 +588,21 @@ def work_title(paths: list, ask: str = "", shown: str | None = None) -> str:
     return (" ".join(common) + ": " + tail)[:80]
 
 
+def _apps_own(text) -> bool:
+    """A follow-up the app itself sends to the agent (save the file, fill the DCF's open points). GO_ON: chats saved up to
+    0.0.53, where Bypass permissions answered a question for the person."""
+    from meshpool_harness import dcf_net as NET
+    from meshpool_harness import file_net as FN
+    return str(text or "").strip().startswith((FN.WRITE_NEXT[:40], FN.GO_ON, NET.FILL_TAG))
+
+
 def _carries_on(text: str) -> bool:
     """A message that only goes on with the one before it: "Continue where you left off." (Try again, a resume), the
     goal's next step, meshpool's own follow-ups (file_net, dcf_net), or a typed "resume" or "go on" (0.0.36 DCF: "resume"
     lost the DCF note and the net)."""
-    from meshpool_harness import dcf_net as NET
-    from meshpool_harness import file_net as FN
     t = str(text or "").strip()
     return (t in (RESUME_NEXT, GOAL_NEXT) or bool(_TYPED_RESUME.fullmatch(t))
-            or t.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)))
+            or _apps_own(t))
 
 
 def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "",
@@ -1190,6 +1196,8 @@ class Session:
     def emit(self, ev: dict):
         self._question_state(ev)
         t = ev.get("type")
+        if t == "user" and _apps_own(ev.get("text")):
+            ev["own"] = True                         # a next step of the app's: the page never shows it as the person's words
         if "down" not in ev:
             self._last_ev_at = time.time()           # what the outside agent's endpoint watch counts quiet from
         if t == "model_wait":                        # a note for the terminal (waiting for the model): not part of the chat,
@@ -1632,8 +1640,9 @@ class Session:
         return "acp:" + str(kind) + ":" + str(title or "").strip()[:200]
 
     def _bypass_pick(self, options):
-        """Bypass permissions: no card ever, for any agent (Codex, Claude Code, Hermes, OpenCode, Pi, a sub-agent). The
-        answer is the agent's own allow option (allow once first), else the first choice it offered, else yes. Deny
+        """Bypass permissions: no permission card ever, for any agent (Codex, Claude Code, Hermes, OpenCode, Pi, a
+        sub-agent). The answer is the agent's own allow option (allow once first), else yes. A choice between things
+        (options that neither allow nor reject) is a question, not a permission: it goes to the person. Deny
         rules are the agents' own and meshpool's (core._permit) and run before any ask. Owner, Dec 2026: "absolutely
         zero permission on one mode". None in every other mode."""
         try:
@@ -1646,8 +1655,7 @@ class Session:
         if not opts:
             return "yes"
         pick = (next((o for o in opts if o.get("kind") == "allow_once"), None)
-                or next((o for o in opts if str(o.get("kind") or "").startswith("allow")), None)
-                or next((o for o in opts if not str(o.get("kind") or "").startswith("reject")), None))
+                or next((o for o in opts if str(o.get("kind") or "").startswith("allow")), None))
         return pick["id"] if pick else None
 
     def _acp_always_pick(self, kind, detail, options, title=""):
@@ -3107,7 +3115,6 @@ class Session:
         again = guard(self._dcf_net, ev0) or None    # a DCF asked for and no workbook written: meshpool builds it,
         # then the agent gets one short turn to research the open inputs and rebuild (dcf_net.fill_next)
         again = again or guard(self._file_net, ev0)  # a file asked for and none saved: once more, then meshpool saves it
-        again = again or guard(self._bypass_go, ev0)    # Bypass: a turn that stops to ask for a go-ahead carries on
         if not again:
             guard(self._job_failed, ev0)             # a deck or workbook build that ended without its file says so
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn
@@ -3314,31 +3321,6 @@ class Session:
         for r in last.values():
             if r["job"] not in shown:
                 self.emit({"type": "error", "text": r["error"], "job": r["job"]})
-
-    def _bypass_go(self, ev0: int):
-        """Bypass permissions means nothing waits for the user: a turn that ends asking "shall I go ahead?" or for a
-        choice is told to carry on with the sensible option (file_net.GO_ON), at most GO_ON_MAX times in a row for one
-        message. Any other mode, a goal (it has its own next turn), Stop, an interrupted or failed turn: None."""
-        from meshpool_harness import file_net as FN
-        if C.effective_mode(getattr(self.agent, "mode", None) or self.mode) != "bypass":
-            return None
-        if getattr(self.agent, "_stop", False) or self._stop_req or self.goal or (
-                self.gs is not None and self.gs.get("status") in ("working", "checking")):
-            return None
-        with self.lock:
-            evs = list(self.events[ev0:])
-        out = _turn_outcome(evs)
-        if out["interrupted"] or out["error"]:
-            return None
-        said = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0].strip()
-        if said not in (FN.GO_ON, FN.WRITE_NEXT):
-            self._go_count = 0                       # a message of the user's own: the count starts again
-        if not FN.asks_back(out["reply"]) or getattr(self, "_go_count", 0) >= FN.GO_ON_MAX:
-            return None
-        self._go_count = getattr(self, "_go_count", 0) + 1
-        self.emit({"type": "status", "text": "Bypass permissions: the agent stopped to ask, so meshpool told it to go "
-                                             "ahead with the sensible option."})
-        return (FN.GO_ON, None)
 
     def _dcf_net(self, ev0: int):
         """A turn that asked for a DCF and ended without a DCF workbook gets one built by meshpool with the DCF kit

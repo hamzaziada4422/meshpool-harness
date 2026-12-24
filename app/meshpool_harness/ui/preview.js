@@ -749,7 +749,7 @@ document.addEventListener("click", e => {
   PVX.opener = b; openPreviewCode(b.dataset.pvcode, code);
 });
 window.addEventListener("keydown", e => {            // Esc closes the pane first, unless a menu or dialog is open over it
-  if (e.key !== "Escape" || !PVX.open || $("#pop, #ctx, .scrim, #srch, #onb") || e.target.closest?.("#edTa, #edFq, .fs-q")) return;
+  if (e.key !== "Escape" || !PVX.open || $("#pop, #ctx, .mem-pop, .scrim, #srch, #onb, .app.sideopen") || e.target.closest?.("#edTa, #edFq, .fs-q")) return;
   e.preventDefault(); e.stopPropagation(); closePreview();
 }, true);
 
@@ -772,7 +772,7 @@ function browserAutoOpen(chat) {
   if (!chat || BRW.opened[chat.id]) return;
   BRW.opened[chat.id] = true;
   if (S.cur !== chat || S.panel === "browser") return;
-  BRW.src = "chat"; BRW.known = ""; togglePanel("browser", true);
+  BRW.src = "chat"; BRW.known = ""; togglePanel("browser", true, true);
 }
 async function brwSend(body) {
   BRW.fast = Date.now() + 4000;

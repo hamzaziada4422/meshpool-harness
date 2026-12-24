@@ -89,7 +89,18 @@ function shell() {
   syncMode();
   let wasNarrow = narrow();
   addEventListener("resize", () => { if (narrow() !== wasNarrow) { wasNarrow = narrow(); $("#app").classList.remove("sideopen"); renderTop(); } });
-  document.addEventListener("mousedown", e => { if ($("#app").classList.contains("sideopen") && !e.target.closest(".side, #showSide, #ctx, #pop, .scrim")) $("#app").classList.remove("sideopen"); });
+  document.addEventListener("mousedown", e => {                    // a press beside a sidebar or panel that lies over the chat closes it
+    if (e.target.closest(".side, #showSide, #ctx, #pop, .mem-pop, .scrim")) return;
+    if ($("#app").classList.contains("sideopen")) return toggleSide();
+    if (!overChat() || !e.target.closest("#app") || e.target.closest(".panel")) return;
+    togglePanel(S.panel);
+    // The chat was inert, so the press did not find what is under it. What a person sees and presses there still gets it.
+    const at = ev => document.elementFromPoint(ev.clientX, ev.clientY)?.closest("textarea, input, button, a[href], summary, [contenteditable=true]"), it = !e.button && at(e);
+    if (!it || it.id === "panelBtn") return;      // that button closes the panel: done
+    e.preventDefault(); it.focus({preventScroll: true});
+    if (it.id !== "input") document.addEventListener("mouseup", ev => { if (at(ev) === it) it.click(); }, {once: true});
+  });
+  for (const [el, a] of [[$("#app"), "class"], [$("#panel"), "hidden"]]) new MutationObserver(() => syncOver()).observe(el, {attributes: true, attributeFilter: [a]});
 }
 const narrow = () => innerWidth <= 760;
 function setAppMode() { /* kept for old test scripts: the shell has Chat and Code modes now (setAppMode3) */ }
@@ -119,7 +130,7 @@ function toggleSteps() {
 function toggleSide() {
   const a = $("#app");
   if (a.classList.contains("autoside")) { S.keepSide = true; flipLayout(() => { a.classList.remove("autoside"); paneLayout(); renderTop(); }); return; }
-  if (narrow()) { a.classList.toggle("sideopen"); return; }
+  if (narrow()) { syncOver(!a.classList.toggle("sideopen")); return; }
   flipLayout(() => { a.classList.toggle("noside"); store("sidehidden", a.classList.contains("noside")); paneLayout(); renderTop(); });
 }
 // The shortcuts, on a sheet of their own: Ctrl or Cmd and / opens and closes it.
@@ -127,7 +138,7 @@ function showKeys() {
   const was = $("#keysDlg"); if (was) return byeScrim(was);
   if ($(".scrim") || $("#onb")) return;
   const back = document.activeElement, sc = document.createElement("div"); sc.className = "scrim dlg-scrim"; sc.id = "keysDlg";
-  sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="keysH"><h3 id="keysH">Keyboard shortcuts</h3>${keysHTML()}<div class="row"><button class="btn primary" id="keysOk">Done</button></div></div>`;
+  sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="keysH"><h3 id="keysH">${T("shell.keys")}</h3>${keysHTML()}<div class="row"><button class="btn primary" id="keysOk">${T("panel.done")}</button></div></div>`;
   document.body.appendChild(sc);
   const close = () => { byeScrim(sc); back?.focus?.({preventScroll: true}); };
   sc.addEventListener("mousedown", e => { if (e.target === sc) close(); });
@@ -136,17 +147,18 @@ function showKeys() {
 }
 function globalKeys(e) {
   const m = isMac ? e.metaKey : e.ctrlKey;
-  if (e.key === "Escape") {
-    // Esc closes the top-most thing that is open; with nothing open it stops the running task, wherever focus is.
-    const open = $("#pop") || $("#ctx") || $(".scrim") || $("#onb") || $("#srch");
-    closePop(); closeCtx(); closeSearch(); const sc = $(".scrim:not(.dlg-scrim)"); if (sc && !$("#onb") && !$(".dlg-scrim")) byeScrim(sc);
-    const typing = e.target?.closest?.("input, textarea, select, [contenteditable=true]") && e.target.id !== "input";
-    if (!open && !typing && e.target?.id !== "input" && cfg().busy) { e.preventDefault(); stopNow(); }
+  // Esc: only with nothing open does it stop the running task, and only if the setting says so (escstop). A held key, or
+  // one that something used already (the terminal, a field that went away), does neither.
+  if (e.key === "Escape" && !e.repeat && !e.isComposing && !e.defaultPrevented && e.target.isConnected && !e.target.closest(".xterm")) {
+    const f = e.target.closest("input, textarea, select, [contenteditable=true]"), other = f && f.id !== "input";
+    if (other && (f.value || f.isContentEditable) && !$("#ctx, #pop, #srch, .scrim, .mem-pop, .routemenu")) return;      // what is typed there stays
+    if (escClose()) e.preventDefault();
+    else if (!other && cfg().busy && store("escstop") !== "off") { e.preventDefault(); stopNow(); }
   }
   if (!m) return;
   if (!isMac && e.target?.closest?.(".xterm")) return;      // Ctrl+K, Ctrl+U, Ctrl+E... belong to the shell in the Terminal tab
-  const k = e.key.toLowerCase();
-  if (k === "n" && !e.shiftKey) { e.preventDefault(); newThread(); }
+  const k = keyOf(e);
+  if (k === "n" && !e.shiftKey) { e.preventDefault(); if (overChat()) escClose(); newThread(); }
   else if (k === "k") { e.preventDefault(); openSearch(); }
   else if (k === "," || (k === "," && e.shiftKey)) { e.preventDefault(); openSettings(); }
   else if (k === "/") { e.preventDefault(); showKeys(); }
@@ -397,12 +409,12 @@ function paintAccount() {
 }
 // One set of listeners for the whole list (it is rebuilt often): click, right-click, keyboard.
 function bindSide() {
-  const el = $("#sideList");
+  const el = $("#sideList"), fresh = g => { $("#app").classList.remove("sideopen"); newThread(g); };
   el.addEventListener("input", e => { if (e.target.id === "codeQ") { S.codeQ = e.target.value; clearTimeout(S.codeQT); S.codeQT = setTimeout(() => { renderSide(); const i = $("#codeQ"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 90); } });
   el.addEventListener("keydown", e => { if (e.target.id === "codeQ" && e.key === "Escape") { S.codeQ = ""; S.codeFind = false; renderSide(); } });
   el.addEventListener("click", e => {
     const cgt = e.target.closest("[data-cgtog]"); if (cgt) { const key = "cg:" + cgt.dataset.cgtog; S.collapsed.has(key) ? S.collapsed.delete(key) : S.collapsed.add(key); store("collapsed", [...S.collapsed]); return renderSide(); }
-    const cgn = e.target.closest("[data-cgnew]"); if (cgn) { e.stopPropagation(); return newThread(cgn.dataset.cgnew); }
+    const cgn = e.target.closest("[data-cgnew]"); if (cgn) { e.stopPropagation(); return fresh(cgn.dataset.cgnew); }
     const cgm = e.target.closest("[data-cgmore]"); if (cgm) { (S.cgAll = S.cgAll || new Set()).add(cgm.dataset.cgmore); return renderSide(); }
     const wt = e.target.closest("[data-waits]"); if (wt) return openThread(wt.dataset.waits);
     const cfl = e.target.closest("[data-cfilter]"); if (cfl) { S.codeFilter = cfl.dataset.cfilter; return renderSide(); }
@@ -411,7 +423,7 @@ function bindSide() {
     const pm = e.target.closest("[data-pmenu]"); if (pm) { e.stopPropagation(); return projMenu({type: "click", currentTarget: pm}, pm.dataset.pmenu); }
     const nvAdd = e.target.closest("[data-nv-add]"); if (nvAdd) { e.stopPropagation(); return newArtifact?.(); }
     const nv = e.target.closest("[data-nv]");
-    if (nv) { const id = nv.dataset.nv; return id === "new" ? newThread() : id === "search" ? openSearch() : id === "more" ? moreMenu(nv) : goPage(id); }
+    if (nv) { const id = nv.dataset.nv; return id === "new" ? fresh() : id === "search" ? openSearch() : id === "more" ? moreMenu(nv) : goPage(id); }
     const sec = e.target.closest("[data-sec]"); if (sec) { const k = sec.dataset.sec; S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k); store("collapsed", [...S.collapsed]); return renderSide(); }
     if (e.target.closest("#codeFilter")) return codeFilterMenu(e.target.closest("#codeFilter"));
     if (e.target.closest("#togArch")) { S.showArchived = !S.showArchived; return renderSide(); }
@@ -507,8 +519,9 @@ function goPage(name) {
 }
 
 /* ================================== search dialog ================================== */
-const SRCH_TABS = [["all", "All"], ["artifacts", "Artifacts"], ["sessions", "Chats"], ["code", "Code"], ["projects", "Projects"], ["scheduled", "Scheduled"]];
-function closeSearch() { const s = $("#srch"); if (!s) return; s.remove(); document.removeEventListener("keydown", s._key, true); }
+const SRCH_TABS = ["all", "artifacts", "sessions", "code", "projects", "scheduled"];
+// chosen: a result was opened, so the keyboard goes to the message box and not back to what opened Search.
+function closeSearch(chosen) { const s = $("#srch"); if (!s) return; s._toBox = chosen === true; s.remove(); document.removeEventListener("keydown", s._key, true); }
 function srchIcon(it) {
   const ic = {chat: ICON.chat, code: ICON.codebr, project: ICON.stack, artifact: ICON.cube, scheduled: ICON.clock, action: it.id === "new_session" ? ICON.codebr : it.id === "settings" ? ICON.gear : ICON.plus}[it.kind] || ICON.chat;
   return `<span class="sic">${ic}${it.unread || it.waiting ? `<i class="bdot ${it.waiting ? "wait" : ""}"></i>` : ""}</span>`;
@@ -516,7 +529,7 @@ function srchIcon(it) {
 // The date of the chat a snippet is from: "Mar 4", with the year when it is not this year.
 function srchDate(t) {
   const d = new Date(t * 1000);
-  return d.toLocaleDateString("en", {month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? {year: "numeric"} : {})});
+  return d.toLocaleDateString(MP_LANG === "ar" ? "ar-EG-u-nu-latn" : "en", {month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? {year: "numeric"} : {})});
 }
 // The match in a snippet, marked (the words of the query, in any order). Matched on the text itself and escaped
 // piece by piece: matching the escaped HTML marked inside "&amp;" and "&lt;" for a search for "amp" or "lt".
@@ -528,13 +541,13 @@ function srchMark(text, q) {
 }
 function openSearch(tab = "all", q0 = "") {
   closePop(); closeCtx(); closeSearch(); $(".scrim:not(.dlg-scrim)")?.remove();
-  const dev = S.mode === "code" || (S.threads || []).some(isCodeThread);      // the Alt+Enter and Tab hints are for people who use Code
+  const code = (S.threads || []).some(isCodeThread), dev = S.mode === "code" || code;      // the Alt+Enter hint is for people who use Code
   const sc = document.createElement("div"); sc.className = "scrim srch-scrim"; sc.id = "srch";
-  sc.innerHTML = `<div class="srch" role="dialog" aria-modal="true" aria-label="Search">
-    <div class="srch-top"><input id="srchIn" placeholder="${T("search.hint")}" aria-label="${T("search.hint")}" autocomplete="off" spellcheck="false" value="${esc(q0)}"><span class="spin" id="srchSpin" hidden></span><button class="iconbtn" id="srchX" aria-label="Close search">${ICON.x}</button></div>
-    <div class="srch-tabs" role="tablist">${SRCH_TABS.filter(([k]) => k !== "code" || (S.threads || []).some(isCodeThread) || tab === "code").map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${l}</button>`).join("")}</div>
-    <div class="srch-list" id="srchList" role="listbox"></div>
-    <div class="srch-keys"><span>Close <kbd>Esc</kbd></span><span>Change type <kbd>←</kbd><kbd>→</kbd></span><span>Open <kbd>↵</kbd></span>${dev ? `<span>Actions <kbd>${isMac ? "⌥" : "Alt+"}↵</kbd></span><span class="sp"></span><span>Compose <kbd>Tab</kbd></span>` : ""}</div></div>`;
+  sc.innerHTML = `<div class="srch" role="dialog" aria-modal="true" aria-label="${T("shell.search")}">
+    <div class="srch-top"><input id="srchIn" placeholder="${T("search.hint")}" aria-label="${T("search.hint")}" autocomplete="off" spellcheck="false" value="${esc(q0)}"><span class="spin" id="srchSpin" hidden></span><button class="iconbtn" id="srchX" aria-label="${T("srch.close_search")}">${ICON.x}</button></div>
+    <div class="srch-tabs" role="tablist" aria-label="${T("srch.type")}">${SRCH_TABS.filter(k => k !== "code" || code || tab === "code").map(k => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${T("srch.tab_" + k)}</button>`).join("")}</div>
+    <div class="srch-list" id="srchList"></div>
+    <div class="srch-keys"><span>${T("srch.close")} <kbd>Esc</kbd></span><span>${T("srch.change_type")} <kbd>←</kbd><kbd>→</kbd></span><span>${T("srch.open")} <kbd>↵</kbd></span>${dev ? `<span>${T("srch.actions")} <kbd>${isMac ? "⌥" : "Alt+"}↵</kbd></span>` : ""}</div></div>`;
   document.body.appendChild(sc);
   const inp = $("#srchIn", sc), list = $("#srchList", sc);
   let items = [], act = 0, seq = 0, timer = null, shown = "";
@@ -542,15 +555,17 @@ function openSearch(tab = "all", q0 = "") {
   // while the list is still the one for other words, Enter must not open a row of it.
   let has = null, asks = null, enter = null;
   const tabNow = () => $('.srch-tabs [aria-selected="true"]', sc).dataset.tab, now = () => tabNow() + " " + inp.value.trim();
-  const mark = n => { const rows = $$(".sres", list); if (!rows.length) return; act = (n + rows.length) % rows.length; rows.forEach((r, i) => r.classList.toggle("act", i === act)); rows[act].scrollIntoView({block: "nearest"}); };
+  const say = () => comboList(inp, list, $$(".sres[data-i]", list), act, T("srch.results"));
+  const mark = n => { const rows = $$(".sres[data-i]", list); if (!rows.length) return; act = (n + rows.length) % rows.length; rows.forEach((r, i) => r.classList.toggle("act", i === act)); rows[act].scrollIntoView({block: "nearest"}); say(); };
+  const word = (k, s) => { const w = T(k); return w === k ? s : w; };      // the server names groups and actions in English
   const draw = r => {
-    items = [];
+    items = []; shown = JSON.stringify([r.groups, r.cut]);      // as it came: the names are changed below
     if (S.mode !== "code") for (const g of r.groups || []) g.items = g.items.filter(it => it.id !== "new_session");     // Chat mode says "New chat" only
-    list.innerHTML = (r.groups || []).filter(g => g.items.length).map(g => `<div class="sgrp">${esc(g.label)}</div>` + g.items.map(it => { const i = items.push(it) - 1; return `<div class="sres ${i === 0 ? "act" : ""}" role="option" data-i="${i}">${srchIcon(it)}${it.snippet ? `<span class="sbody"><span class="stt"><bdi>${esc(it.title)}</bdi>${it.updated || it.where ? `<span class="sdate"><bdi>${esc(it.where || srchDate(it.updated))}</bdi></span>` : ""}</span><span class="ssn" dir="auto">${srchMark(it.snippet, (it.marks || []).join(" ") || inp.value)}</span></span>` : `<span class="stt">${esc(it.title)}</span><span class="ssub">${esc(it.sub || "")}</span>`}${it.kind === "chat" || it.kind === "code" ? `<button class="iconbtn smore" aria-label="Actions" tabindex="-1">${ICON.more}</button>` : ""}<span class="sret">↵</span></div>`; }).join("")).join("")
-      || `<div class="sempty">${inp.value.trim() ? `<bdi>${esc(T("search.none", {q: inp.value.trim()}))}</bdi>` : T("search.empty")}</div>`;
+    list.innerHTML = (r.groups || []).filter(g => g.items.length).map(g => `<div class="sgrp" role="presentation">${esc(word("srch.group_" + g.key, g.label))}</div>` + g.items.map(it => { const i = items.push(it) - 1; if (it.kind === "action") it.title = word("srch.do_" + it.id, it.title); return `<div class="sres ${i === 0 ? "act" : ""}" data-i="${i}">${srchIcon(it)}${it.snippet ? `<span class="sbody"><span class="stt"><bdi>${esc(it.title)}</bdi>${it.updated || it.where ? `<span class="sdate"><bdi>${esc(it.where || srchDate(it.updated))}</bdi></span>` : ""}</span><span class="ssn" dir="auto">${srchMark(it.snippet, (it.marks || []).join(" ") || inp.value)}</span></span>` : `<span class="stt">${esc(it.title)}</span><span class="ssub">${esc(it.sub || "")}</span>`}${it.kind === "chat" || it.kind === "code" ? `<button class="iconbtn smore" aria-label="${T("srch.actions")}" aria-hidden="true" tabindex="-1">${ICON.more}</button>` : ""}<span class="sret" aria-hidden="true">↵</span></div>`; }).join("")).join("")
+      || `<div class="sempty" role="status">${inp.value.trim() ? `<bdi>${esc(T("search.none", {q: inp.value.trim()}))}</bdi>` : T("search.empty")}</div>`;
     if (r.cut?.length) list.insertAdjacentHTML("beforeend", `<p class="sleft">${esc(T("search.cut", {names: r.cut.slice(0, 3).join(", ") + (r.cut.length > 3 ? " …" : "")}))}</p>`);
     if (r.left) list.insertAdjacentHTML("beforeend", `<p class="sleft" role="status">${T("search.left", {num: r.left})}</p>`);
-    act = 0; shown = JSON.stringify([r.groups, r.cut]);
+    act = 0; say();
   };
   const skeleton = () => { list.innerHTML = `<div class="sk-wrap" aria-hidden="true">${[62, 48, 71, 40, 55].map(w => `<div class="sres sk"><span class="sic"><i class="sk-dot"></i></span><span class="sk-bar" style="width:${w}%"></span></div>`).join("")}</div>`; };
   const load = async () => {
@@ -578,7 +593,7 @@ function openSearch(tab = "all", q0 = "") {
   const choose = async (it, alt) => {
     if (!it) return;
     if (alt && (it.kind === "chat" || it.kind === "code")) { const row = $(`.sres[data-i="${items.indexOf(it)}"] .smore`, sc); return threadMenu({type: "click", currentTarget: row}, it.id); }
-    closeSearch();
+    closeSearch(true);
     if (it.kind === "chat" || it.kind === "code") { S.mode = it.kind === "code" ? "code" : "chat"; store("appmode", S.mode); syncMode(); openThread(it.id, false, it.find || inp.value.trim()); }
     else if (it.kind === "project") { S.mode = "chat"; syncMode(); openProject(it.id); }
     else if (it.kind === "artifact") openPreview(it.root, it.path);
@@ -598,16 +613,15 @@ function openSearch(tab = "all", q0 = "") {
   sc._key = e => {
     if (!$("#srch")) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if ($("#ctx")) closeCtx(); else closeSearch(); }
-    else if ($("#ctx")) return;
+    else if (e.target !== inp || e.isComposing) return;      // on a button or a tab the keys are its own
     else if (e.key === "ArrowDown") { e.preventDefault(); mark(act + 1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); mark(act - 1); }
     else if (e.key === "Enter") { e.preventDefault(); go(e.altKey); }
-    else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !inp.value) { e.preventDefault(); tabTo(e.key === "ArrowRight" ? 1 : -1); }
-    else if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); const q = inp.value.trim(); closeSearch(); newThread(); if (q) { $("#input").value = q; $("#input").dispatchEvent(new Event("input")); } $("#input")?.focus(); }
+    else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !inp.value) { e.preventDefault(); tabTo((e.key === "ArrowRight") === rtl() ? -1 : 1); }
   };
   document.addEventListener("keydown", sc._key, true);
   sc.addEventListener("mousedown", e => { if (e.target === sc) closeSearch(); });
-  $("#srchX", sc).onclick = closeSearch;
+  $("#srchX", sc).onclick = () => closeSearch();
   $$("[data-tab]", sc).forEach(b => b.onclick = () => { $$(".srch-tabs [data-tab]", sc).forEach(x => x.setAttribute("aria-selected", String(x === b))); inp.focus(); load(); });
   list.addEventListener("mousemove", e => { const r = e.target.closest(".sres[data-i]"); if (r && +r.dataset.i !== act) mark(+r.dataset.i); });
   list.addEventListener("click", e => { const r = e.target.closest(".sres[data-i]"); if (!r) return; if (e.target.closest(".smore")) return choose(items[+r.dataset.i], true); choose(items[+r.dataset.i]); });
@@ -760,7 +774,7 @@ function devPop(e) {
 function chatMarkdown() {
   const out = [`# ${S.cur?.view?.title || "Chat"}`];
   for (const e of S.cur?.log || []) {
-    if (e.type === "user" && !e.steer && !/^Continue (working|where)/.test(e.text || "")) out.push(`**You**\n\n${e.text}`);
+    if (e.type === "user" && !e.steer && !e.own && !/^Continue (working|where)/.test(e.text || "")) out.push(`**You**\n\n${e.text}`);
     else if (e.type === "assistant" && e.text) out.push(`**meshpool**\n\n${stripGoal(e.text)}`);
   }
   return out.join("\n\n---\n\n") + "\n";
@@ -836,11 +850,43 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
     const modal = top();
     if (modal) {
       app.inert = true;
-      if (!modal.contains(document.activeElement)) { const t = modal.querySelector('[autofocus],.modal,[role=dialog]'); if (t) { if (!t.hasAttribute("tabindex") && !/^(BUTTON|INPUT|A)$/.test(t.tagName)) t.setAttribute("tabindex", "-1"); t.focus?.({preventScroll: true}); } }
+      if (!modal.contains(document.activeElement) && !document.activeElement?.closest("#ctx,#pop")) { const t = modal.querySelector('[autofocus],.modal,[role=dialog]'); if (t) { if (!t.hasAttribute("tabindex") && !/^(BUTTON|INPUT|A)$/.test(t.tagName)) t.setAttribute("tabindex", "-1"); t.focus?.({preventScroll: true}); } }
     } else app.inert = false;
   };
   // The keyboard goes back to what opened the window, whether it is taken away at once or fades (byeScrim).
-  const giveBack = n => { const o = openers.get(n); if (o && o.isConnected && !top()) setTimeout(() => { const a = document.activeElement; if (!top() && (!a || a === document.body || n.contains(a))) o.focus?.({preventScroll: true}); }, 0); };
+  const giveBack = n => { const o = n._toBox ? toBox : openers.get(n); if (o && (n._toBox || o.isConnected) && !top()) setTimeout(() => { const a = document.activeElement; if (!top() && (!a || a === document.body || n.contains(a))) n._toBox ? toBox() : o.focus?.({preventScroll: true}); }, 0); };
+  const seen = x => !!x?.isConnected && x.getClientRects().length > 0;
+  // Where typing goes: the message box, or the page when there is none.
+  const toBox = () => { const i = $("#input"); (seen(i) ? i : $("#conv"))?.focus({preventScroll: true}); };
+  // A sidebar or side panel that lies over the chat (a small window) works like a window: the keyboard goes into it, the
+  // chat behind is inert, and closing it (back) gives the keyboard to what opened it. A panel counts only where it leaves too
+  // little of the chat to work in (300px, which is what the usual panel leaves at 760px); in half a screen the chat beside it stays in use.
+  // One that meshpool opened itself (S.panelOver false) never counts.
+  let was = null, from = null;
+  const beside = p => { const m = $("#main"), l = m.offsetLeft, r = p.offsetLeft; return Math.max(r - l, l + m.offsetWidth - r - p.offsetWidth); };     // how much of the chat it leaves
+  window.overChat = () => {
+    const a = $("#app"), p = $("#panel"); if (!a || !p) return null;
+    if (narrow() && a.classList.contains("sideopen")) return $("#side");
+    return S.panelOver !== false && innerWidth <= 980 && !p.hidden && !a.classList.contains("pvopen") && !(beside(p) > 300) ? p : null;
+  };
+  // Beside a chat still in use the panel can lie over the button that opened it: the keyboard goes on in the panel then.
+  window.panelHides = () => {
+    const p = $("#panel"), b = document.activeElement?.closest("#main button"); if (!b || innerWidth > 980 || overChat()) return;
+    let x = 0; for (let n = b; n; n = n.offsetParent) x += n.offsetLeft;      // where it will stand: the bar may still slide
+    const l = p.offsetLeft; if (x + b.offsetWidth > l && x < l + p.offsetWidth) $("[role=tab][aria-selected=true]", p)?.focus({preventScroll: true});
+  };
+  window.syncOver = back => {
+    const el = overChat(), a = document.activeElement, lost = () => { const x = document.activeElement; return !x || x === document.body || !seen(x) || !!x.closest("[inert]"); };
+    if (el && el !== was && !was) from = a && a !== document.body && !el.contains(a) ? a : null;
+    for (const k of $("#app")?.children || []) { const off = !!el && k !== el && !(k.id === "side" && innerWidth > 760); if (k.inert !== off) k.inert = off; }
+    if (el && el !== was) { if (!top() && !el.contains(a)) ($("[role=tab][aria-selected=true]", el) || $("button", el))?.focus({preventScroll: true}); }
+    else if (back || (was && !el)) {
+      const to = [was ? from : S.panelFrom, $("#showSide"), $("#panelBtn")];
+      setTimeout(() => { if (!top() && lost()) { const t = back && to.find(x => seen(x) && !x.closest("[inert]")); t ? t.focus({preventScroll: true}) : toBox(); } }, 0);
+    }
+    was = el;
+  };
+  addEventListener("resize", () => syncOver());
   new MutationObserver(ms => {
     syncInert();
     for (const m of ms) {
@@ -852,7 +898,10 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
   document.addEventListener("focusin", e => { if (!e.target.closest?.(".scrim, .onb")) lastFocus = e.target; }, true);
   document.addEventListener("keydown", e => {
     if (e.key !== "Tab") return;
-    const sc = top(); if (!sc) return;
+    // Tab in a menu closes it and goes on from what opened it; a list with a search box or buttons is left at its ends.
+    const mn = $("#ctx, #pop:not(.inline)");
+    if (mn?.contains(e.target)) { const f = [...mn.querySelectorAll(FOC)].filter(x => x.offsetParent !== null); if (mn.id === "ctx" || e.target === f[e.shiftKey ? 0 : f.length - 1]) { closeCtx(); closePop(); } else return; }
+    const ov = overChat(), sc = top() || (ov?.contains(document.activeElement) ? ov : null); if (!sc) return;
     const f = [...sc.querySelectorAll(FOC)].filter(x => x.offsetParent !== null || x === document.activeElement);
     if (!f.length) return;
     const first = f[0], last = f[f.length - 1], a = document.activeElement;

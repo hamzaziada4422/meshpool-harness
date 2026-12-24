@@ -552,6 +552,8 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .fblist{list-style:none;margin:0 0 12px;padding:0;height:300px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-m)}
 .fblist button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:8px 12px;text-align:start;color:var(--ink);cursor:pointer}
 .fblist button.act{background:var(--sel)}
+#fbList button:hover:not(.act){background:var(--hover)}#fbList button:focus-visible{outline-offset:-2px}
+.fbgone{margin:0 0 8px;font-size:var(--fs-s);color:var(--ink)}
 .fblist svg{width:16px;height:16px;flex:none;color:var(--ink-3)}
 .fblist button[data-up] svg{transform:rotate(90deg)}
 .fbsel{margin-right:auto;font-size:var(--fs-xs);color:var(--ink-3);align-self:center}
@@ -610,7 +612,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 /* one width rule for Progress and the preview: what is left of the window after the sidebar and a 672px chat (340px at the least).
    app.js (paneLayout) works it out, with the width a person dragged to, and sets --rw; this is the first paint before that. */
 @media (max-width:1439px) and (min-width:981px){.panel{width:var(--rw,min(var(--pw,460px),max(340px,calc(100vw - var(--sw,288px) - 672px))))}}
-@media (max-width:980px){.panel{position:fixed;right:0;top:0;bottom:0;z-index:30;box-shadow:var(--shadow);width:min(var(--pw,460px),100vw)}}
+@media (max-width:980px){.panel{position:fixed;inset-inline-end:0;top:0;bottom:0;z-index:30;box-shadow:var(--shadow);width:min(var(--pw,460px),100vw)}}
 @media (max-width:760px){.chg ul{max-height:none;overflow:visible}.app.sideopen::after{content:"";position:fixed;inset:0;background:var(--scrim);z-index:34}.app{--sw:0px}.side{display:none}.app.sideopen .side{display:flex;position:fixed;inset:0 auto 0 0;width:264px;z-index:35;box-shadow:var(--shadow)}.col{padding:16px}.composer-wrap{padding:0 12px 12px}
   /* settings on a phone: full screen, sections in a scrolling row on top */
   .scrim:not(.dlg-scrim){padding:0}.modal{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100%;border-radius:0;border:0}
