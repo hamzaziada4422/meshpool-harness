@@ -105,7 +105,7 @@ function plusMenu(anchor) {
     {label: T('composer.upload_or_add_files'), icon: ICON.clip, kbd: `${MOD}U`, fn: () => $("#fileIn").click()},
     ...(noNetNow() ? [] : [{label: T("pic.menu"), icon: ICON.fimg, desc: T("pic.menu_text"), fn: picStart}]),
     {label: T('composer.plan_first'), icon: ICON.plan, checked: !!c.plan, desc: T('composer.write_a_plan_and_wait'), fn: () => setPlan(!cfg().plan)},
-    {label: T("composer.style"), icon: ICON.pencil, note: styleOf(styleId()).name, sub: styleMenuItems()},
+    {label: T("composer.style"), icon: ICON.pencil, note: styleName(styleOf(styleId())), sub: styleMenuItems()},
     {label: T("composer.memory"), icon: ICON.brain, note: T(capOn("memory") ? "composer.on" : "composer.off"), sub: [
       {label: "Use memory in new chats", checked: capOn("memory") ? true : undefined, fn: async () => { try { await post("/api/capabilities", {id: "memory", on: !capOn("memory")}); await loadCaps(); toast(capOn("memory") ? T('composer.memory_is_on_for_new') : T('composer.memory_is_off_for_new')); } catch (e) { toast(e.message); } }},
       {label: "What meshpool remembers", icon: ICON.eye, desc: "What it knows and will use in this chat", fn: () => xray010(anchor)}]},
@@ -122,7 +122,8 @@ function plusMenu(anchor) {
 
 /* ---------- writing styles: how Meshpool words its replies; per chat, new chats start with the default ---------- */
 async function loadStyles() { try { S.styles = await api("/api/styles"); } catch (e) { S.styles = S.styles || {styles: [], default: "normal"}; } }
-const styleOf = id => (S.styles?.styles || []).find(x => x.id === id) || {id: "normal", name: "Normal"};
+const styleOf = id => (S.styles?.styles || []).find(x => x.id === id) || {id: "normal", name: "Normal", preset: true};
+const styleName = x => x.preset ? T(`style.${x.id}`) : x.name, styleDesc = x => x.preset ? T(`style.${x.id}_desc`) : x.desc || clip(x.instruction || "", 60);
 const styleId = () => cfg().style || S.styles?.default || "normal";
 async function setStyle(id) {
   if (S.cur) { try { await post(`/api/agent/${S.cur.id}/style`, {style: id, since: 1e9}); S.cur.view.style = id; } catch (e) { return toast(e.message); } }
@@ -131,7 +132,7 @@ async function setStyle(id) {
 }
 function styleMenuItems() {
   const cur = styleId();
-  return [...(S.styles?.styles || [{id: "normal", name: "Normal"}]).map(x => ({label: x.name, desc: x.desc || clip(x.instruction || "", 60), checked: x.id === cur ? true : undefined, fn: () => setStyle(x.id)})),
+  return [...(S.styles?.styles || [styleOf("normal")]).map(x => ({label: styleName(x), desc: styleDesc(x), checked: x.id === cur ? true : undefined, fn: () => setStyle(x.id)})),
     {sep: true}, {label: T('composer.manage_styles'), icon: ICON.gear, fn: () => openSettings("styles")}];
 }
 function styleMenu(anchor) {
@@ -265,7 +266,7 @@ function renderSel() {
   let left = "";
   if (home && !code && pj) left = `<button class="sel" id="projSel" aria-haspopup="listbox" data-tip="${T('composer.the_project_the_next_chat')}" data-tip-pos="above">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
   else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="${T('composer.the_folder_it_works_in')}" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "meshpool folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="${T('composer.the_repository_it_works_on')}" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
-  else if (!home) left = `<span class="disc">${T('composer.answers_can_be_wrong_check').split(/(?<=\.) /).map(x => `<span>${x}</span>`).join("")}</span>`;
+  else if (!home) left = `<span class="disc">${T('composer.answers_can_be_wrong_check').split(/(?<=\.) /).map(x => `<span>${x}</span>`).join(" ")}</span>`;
   // Work keeps one chip, the model: the access level is in its menu, and its own chip shows only when it is not the
   // default, so a riskier setting is always in sight (polish brief, Phase 3). Code keeps the access chip.
   const showPerm = code || !!teamsModels() || (c.mode || defaultMode()) !== defaultMode() || ["auto", "skip", "bypass"].includes(c.mode);   // the teams profile keeps its access chip
@@ -288,7 +289,7 @@ function renderBar() {
   const barHTML = `
     <button class="pill icon" id="attBtn" aria-haspopup="menu" data-tip="${T('composer.add_files_turn_on_plan')}" data-kbd="${MOD}U" data-tip-pos="above" aria-label="${T('composer.add_files_turn_on_plan')}">${ICON.plus}</button>
     ${c.plan ? `<button class="pill planchip" id="planChip" data-tip="${T('composer.plan_first_is_on_click')}" aria-label="${T('composer.plan_first_is_on')}">${ICON.plan}<span>${T('composer.plan_first')}</span></button>` : ""}
-    ${styleId() !== "normal" ? `<button class="pill stylechip" id="styleChip" aria-haspopup="menu" data-tip="Writing style: ${esc(styleOf(styleId()).name)}. Click to change." data-tip-pos="above" aria-label="Writing style: ${esc(styleOf(styleId()).name)}">${ICON.pencil}<span class="lbl">${esc(clip(styleOf(styleId()).name, 24))}</span></button>` : ""}
+    ${styleId() !== "normal" ? `<button class="pill stylechip" id="styleChip" aria-haspopup="menu" data-tip="Writing style: ${esc(styleName(styleOf(styleId())))}. Click to change." data-tip-pos="above" aria-label="Writing style: ${esc(styleOf(styleId()).name)}">${ICON.pencil}<span class="lbl">${esc(clip(styleOf(styleId()).name, 24))}</span></button>` : ""}
     ${window.cbar010 ? cbar010() : ""}
     <span class="sp"></span>
     ${window.micHTML ? micHTML() : ""}

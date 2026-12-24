@@ -69,8 +69,9 @@ function fmtCost(x) {
   try { if (c) c.writeText = t => real(t).catch(() => byHand(t)); else Object.defineProperty(navigator, "clipboard", {value: {writeText: byHand}, configurable: true}); } catch (e) { /* the browser's own stays */ }
 })();
 function fmtDur(s) {
-  s = Number(s); if (!(s >= 0)) return ""; if (s < 1) return "<1 s";
-  s = Math.round(s); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` + (s % 60 ? ` ${s % 60} s` : "") : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
+  s = Number(s); if (!(s >= 0)) return ""; if (s < 1) return "<" + T("busy.sec", {n: 1});
+  s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60, S_ = () => T("busy.sec", {n: sec}), M_ = () => T("busy.min", {n: m});
+  return s < 60 ? S_() : h ? `${T("dur.h", {n: h})} ${M_()}` : M_() + (sec ? " " + S_() : "");
 }
 function ago(t) {
   if (typeof t === "string") t = isNaN(Number(t)) ? Date.parse(t) / 1000 : Number(t);   // ISO or numeric text
@@ -3463,7 +3464,7 @@ function outputFiles() {
   const seen = new Map(), rel = relPath;
   for (const t of S.cur?.view?.turns || []) for (const c of t.changed || []) if (c.status !== "deleted") seen.set(rel(c.path), {path: rel(c.path), turn: t.n});
   for (const e of threadLog()) if (e.type === "tool_end" && e.output) for (const m of String(e.output).matchAll(OUT_RX)) { const r = rel(m[1]); if (!r.startsWith("/") && !/^[A-Za-z]:/.test(r)) seen.set(r, {path: r}); }
-  return [...seen.values()].filter(o => !pvBuildFile(o.path) && !S.cur?.gone?.has(o.path));   // the user's files, not an engine's build files or one since deleted
+  return [...seen.values()].filter(o => !pvBuildFile(o.path) && !pvScratch(S.cur, o.path) && !S.cur?.gone?.has(o.path));   // the user's files, not an engine's build files or one since deleted
 }
 function fileIcon(p) { return ICON.files; }
 // The chat's folder as people know it: a chat with its own folder is named after the chat, not its id ("dab817694f87").

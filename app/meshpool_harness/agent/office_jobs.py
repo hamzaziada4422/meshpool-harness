@@ -2014,16 +2014,17 @@ def previews(j: dict) -> list[str]:
     if os.environ.get("MH_DECK_PREVIEW", "1") == "0" or j.get("engine") != "slides" or j.get("stopped"):
         return []
     decks = [m for m in _made(j) if m.suffix.lower() == ".pptx"]
-    if not decks:
-        return []
-    out = Path(j["out"]) / "preview"
+    return _draw_slides(decks[0], Path(j["out"]) / "preview") if decks else []
+
+
+def _draw_slides(deck: Path, out: Path) -> list[str]:
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("slide_*.png"):
         old.unlink()
-    idx = {"deck": str(decks[0]), "t": time.time(), "images": [], "slides": 0}
+    idx = {"deck": str(deck), "t": time.time(), "images": [], "slides": 0}
     try:
         from pptx import Presentation
-        every = list(Presentation(str(decks[0])).slides)
+        every = list(Presentation(str(deck)).slides)
         idx["hidden"] = sum(s._element.get("show") in ("0", "false") for s in every)     # the pictures leave these out too: "7 slides"
         idx["slides"] = len(every) - idx["hidden"]                                         # stood over a strip and a viewer of 6
     except Exception as _e:  # noqa: BLE001
@@ -2033,7 +2034,7 @@ def previews(j: dict) -> list[str]:
             sys.path.insert(0, str(APP))
         from engines.forge.review import render_pngs
         n = idx["slides"] or PREVIEW_SLIDES
-        got = render_pngs(str(decks[0]), str(out), PREVIEW_WIDTH, pages=list(range(1, min(n, PREVIEW_SLIDES) + 1)))
+        got = render_pngs(str(deck), str(out), PREVIEW_WIDTH, pages=list(range(1, min(n, PREVIEW_SLIDES) + 1)))
         idx["images"] = [p.name for _, p in got if Path(p).is_file()]
         for f in out.glob("*.pdf"):                   # the PDF it drew them from is not kept
             f.unlink()
@@ -2067,6 +2068,12 @@ def turn_previews(scope: str, since: float) -> list[dict]:
                              if str(f).lower().endswith(".pptx")), deck)
             except (OSError, ValueError):
                 pass
+        try:                                          # changed after the build, by an edit in the same turn: the card showed the
+            if os.path.getmtime(deck) > float(idx["t"]) + 1 and idx.get("images"):       # slides as they were before it
+                _draw_slides(Path(deck), d / "preview")
+                idx = json.loads((d / "preview" / "index.json").read_text(encoding="utf-8"))
+        except Exception as _e:  # noqa: BLE001 - the pictures there are
+            swallowed(_e, "agent.office_jobs.turn_previews")
         out.append({"job": d.name, "deck": deck, "slides": idx.get("slides", 0), "hidden": idx.get("hidden", 0),
                     "images": [f"{d.name}/preview/{n}" for n in idx.get("images") or []],
                     **({"why": idx["why"]} if idx.get("why") else {})})

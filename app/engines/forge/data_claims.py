@@ -208,6 +208,107 @@ def right_scale(slides: list[dict], tables: list[list[dict]], only=None) -> list
     return out
 
 
+ALIAS = "also written"
+_N = r"(\d{1,2}|" + "|".join(sorted((w for w in _COUNT if w != "موقعين"), key=len, reverse=True)) + ")"
+_TOP = re.compile(rf"(?i)\b(?:top|best|highest[- ](?:scoring|rated|ranked))\s+{_N}\b|\b{_N}\s+(?:best|top|highest[- ](?:scoring|rated|ranked))\b|"
+                  rf"(?<!\w)(?:ال)?{_N}\s+(?:الأوائل|الأولى|الأوَل|الأفضل)|(?:أفضل|أعلى)\s+{_N}(?!\w)")
+_RANKS = re.compile(r"(?i)\bscore\b|\brating\b|\bpoints\b|درجة|تقييم")
+_NOT_IN = re.compile(r"(?i)(?:\b(?:not|never|nor|cannot)|n't)\s+(?:(?:yet|be|rank|make|enter|reach|belong|get|come|one|of|part|in|into|among|to|within|on|the)\s+)*$|"
+                     r"\b(?:outside|misses|falls out of|drops out of|out of)\s+(?:the\s+)?$|"
+                     r"(?<!\w)(?:لا|لم|لن|ليس|ليست)\s+(?:(?:يدخل|تدخل|يكون|تكون|يصل|تصل|يبلغ|من|ضمن|في|بين|إلى|المواقع|قائمة)\s+)*$|(?<!\w)خارج\s+(?:(?:المواقع|قائمة)\s+)*$")
+_ONLY_IF = re.compile(r"(?i)^\s+(?:only (?:if|with|at|when)\b|إلا\b)")
+_BY_ELSE = re.compile(r"(?i)^\s+(?:sites?\s+|rows?\s+)?(?:by|for|in terms of|من حيث|حسب)\s+(?!(?:the\s+)?(?:score|rating|الدرجة|التقييم))")
+_SUM = re.compile(r"(?i)(?<![\w.,])(\d[\d,]*(?:\.\d+)?)(\s*)(million|mn|m|مليون|ملايين)?(?![\w²])")
+
+
+def also_written(tables: list[list[dict]], facts: list[dict]) -> list[list[dict]]:
+    """The rows with the name another script gives them: "NR-03 القيروان (...)" in the request, "Al Qirawan" in the table. A line that
+    said "القيروان" was read with no values beside it, and a wrong rank was put in the place of a wrong sentence (24 Dec 2026)."""
+    said = "\n".join(str(f.get("text") or "") for f in facts or [] if isinstance(f, dict) and not f.get("calc"))
+    out = []
+    for t in tables:
+        key, rows = next(iter(t[0])), []
+        for r in t:
+            k = r.get(key, "")
+            got: dict = {}
+            for m in re.finditer(rf"(?<![\w-]){re.escape(k)}\s+([^\W\d_][^\n(،؛,;:.]{{1,40}}?)\s*[(،؛,:]", said) if len(k) > 2 else ():
+                w = m.group(1).strip()
+                if len(w.split()) <= 3 and not w.isascii():
+                    got[w] = got.get(w, 0) + 1
+            rows.append({**r, ALIAS: max(got, key=got.get)} if got else dict(r))
+        out.append(rows)
+    return out
+
+
+def _named(text: str, rows: list[dict], label: list[str]) -> list[dict]:
+    """The rows a line names, by a name of the table or by the one the request writes, with the little words Arabic joins to it."""
+    def there(v: str) -> bool:
+        w = re.escape(v)
+        joined = rf"(?:[وفبلك]{{0,2}}{w}" + (rf"|[وف]?لل{re.escape(v[2:])}" if v.startswith("ال") else "") + ")" if not v.isascii() else w
+        return len(v) > 2 and bool(re.search(rf"(?<!\w){joined}(?!\w)", text, re.I))
+    return [r for r in rows if any(there(r.get(c, "")) for c in [*label, ALIAS])]
+
+
+def top_count(text: str) -> int | None:
+    """6 for "the top six", "six best sites", "الستة الأوائل", "أفضل 6"."""
+    for m in _TOP.finditer(text or ""):
+        w = next(g for g in m.groups() if g).lower()
+        n = int(w) if w.isdigit() else _COUNT[w]
+        if 2 <= n <= 20:
+            return n
+    return None
+
+
+def _best(rows: list[dict], n: int) -> list[dict]:
+    """The first n rows by the table's own score, [] when it has none or the n-th place is shared."""
+    c = next((c for c in rows[0] if _RANKS.search(c) and _ranked(rows, c)), None)
+    got = _ranked(rows, c) if c else None
+    if not got or len(got) <= n or got[n - 1][0] == got[n][0]:
+        return []
+    return [r for _, r in got[:n]]
+
+
+def false_rank(text: str, tables: list[list[dict]]) -> bool:
+    """ "Al Qirawan is not in the top six" of a site that is fourth: false, whatever reason the line gives for it."""
+    n = top_count(text)
+    if not n or not any((_NOT_IN.search(text[:m.start()]) or _ONLY_IF.search(text[m.end():])) and not _BY_ELSE.search(text[m.end():])
+                        for m in _TOP.finditer(text)):
+        return False
+    for t in tables:
+        said, best = _named(text, t, _label(t, list(t[0]))), _best(t, n)
+        if best and len(said) == 1 and said[0] in best:
+            return True
+    return False
+
+
+def right_totals(text: str, tables: list[list[dict]]) -> str:
+    """The total of "the top six" is the sum of six rows: 5.57 million was the sum of the first five. Changed only where the figure
+    said is exactly the sum of another number of the same rows, so nothing else is touched."""
+    def of_line(line: str) -> str:
+        n = top_count(line)
+        if not n or not re.search(r"\d", line):
+            return line
+        for t in tables:
+            best = _best(t, n)
+            for c in list(t[0]) if best else []:
+                vals = [_num(r.get(c, "")) for _, r in _ranked(t, next(k for k in t[0] if _RANKS.search(k) and _ranked(t, k)))]
+                if _RATE.match(c) and " in total (" not in c or _NOT_COUNTED.search(c) or any(v is None for v in vals) or min(vals) < 100:
+                    continue
+                sums = {k: sum(vals[:k]) for k in range(1, len(vals) + 1)}
+
+                def put(m, sums=sums):
+                    v, unit = float(m.group(1).replace(",", "")), 1e6 if m.group(3) else 1
+                    d = len(m.group(1).partition(".")[2])
+                    same = [k for k, s in sums.items() if round(s / unit, d) == v]
+                    if v * unit < 1000 or len(same) != 1 or same[0] == n or abs(same[0] - n) > 2 or same[0] < 2 or \
+                            any(w.isdigit() and int(w) == same[0] or _COUNT.get(w.removeprefix("ال")) == same[0] for w in re.findall(r"(?<![\w.,])\w+(?![.,]\d)", line.lower())):
+                        return m.group(0)
+                    return f"{sums[n] / unit:,.{d}f}{m.group(2)}{m.group(3) or ''}"
+                line = _SUM.sub(put, line)
+        return line
+    return "".join(of_line(x) for x in re.split(r"(?<=[.؛;!?])(\s+)|(\n)", text or "") if x)
+
+
 def _name(row: dict, keys: list[str]) -> str:
     return " ".join(row.get(k, "") for k in keys).strip()
 
@@ -222,7 +323,7 @@ def beside(text: str, rows: list[dict]) -> str:
     lowest); Opens Aug 2027 (4 of 14 from the earliest)". Read beside the line, not looked up in a list."""
     cols = list(dict.fromkeys(k for r in rows for k in r))
     label = _label(rows, cols)
-    said = [r for r in rows if any(len(r.get(c, "")) > 2 and re.search(rf"(?<!\w){re.escape(r[c])}(?!\w)", text, re.I) for c in label)]
+    said = _named(text, rows, label)
     if not 0 < len(said) <= 8:
         return ""
     order = {}
@@ -237,18 +338,18 @@ def beside(text: str, rows: list[dict]) -> str:
         cells = []
         for c in cols:
             v = r.get(c, "")
-            if c in label or not v:
+            if c in label or c == ALIAS or not v:
                 continue
             read, word, ranked = order.get(c, (None, "", []))
             k = read(v) if read else None
             cells.append(f"{c} {v}" + (f" ({ranked.index(k) + 1} of {len(ranked)} from the {word})" if k is not None else ""))
-        out.append(f"{_name(r, label)}: " + "; ".join(cells))
+        out.append(f"{_name(r, label)}{' (' + r[ALIAS] + ')' if r.get(ALIAS) else ''}: " + "; ".join(cells))
     return "\n    ".join(out)
 
 
 def worked_out(rows: list[dict]) -> str:
     """The order of each column, the groups and the empty cells, in words a reader cannot get wrong."""
-    cols = list(dict.fromkeys(k for r in rows for k in r))
+    cols = list(dict.fromkeys(k for r in rows for k in r if k != ALIAS))
     label = _label(rows, cols)
     out = [f"{len(rows)} rows."]
     for c in cols:
@@ -290,14 +391,14 @@ def false_gap(text: str, tables: list[list[dict]]) -> bool:
 
 
 def _drop(slides, path) -> bool:
-    """Take a line out of the list it stands in; a list never loses its last line unless it is the footnotes."""
+    """Take a line out of the list it stands in; a list never loses its last line unless it is the footnotes or a step's milestones."""
     k = next((i for i in range(len(path) - 1, -1, -1) if isinstance(path[i], int)), None)
     if not k:
         return False
     obj = slides
     for p in path[:k]:
         obj = obj[p]
-    if not isinstance(obj, list) or (len(obj) < 2 and path[k - 1] != "footnotes") or k == 0:
+    if not isinstance(obj, list) or (len(obj) < 2 and path[k - 1] not in ("footnotes", "milestones")) or k == 0:
         return False
     obj[path[k]] = None                                    # taken out at the end, so the other paths still hold
     return True
@@ -306,7 +407,7 @@ def _drop(slides, path) -> bool:
 def _sweep(obj):
     if isinstance(obj, dict):
         for k, v in list(obj.items()):
-            if isinstance(v, list) and any(x is None for x in v) and k in ("bullets", "footnotes", "points", "items"):
+            if isinstance(v, list) and any(x is None for x in v) and k in ("bullets", "footnotes", "points", "items", "milestones"):
                 obj[k] = [x for x in v if x is not None]
             _sweep(obj[k])
     elif isinstance(obj, list):
@@ -408,7 +509,7 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
            task_id: str = "claims") -> dict:
     """Edit `slides` in place. Returns {"checked", "changed", "edits", "rejected"[, "status", "errors"]}."""
     from .clarity import _set
-    tables = [with_worked_out(t) for t in rows_of(facts) if len(t) <= MAX_ROWS]
+    tables = also_written([with_worked_out(t) for t in rows_of(facts) if len(t) <= MAX_ROWS], facts)
     scaled = right_scale(slides, tables, only)
     items = all_lines(slides, only) if tables else []
     rep: dict = {"kind": "claims", "checked": len(items), "changed": 0, "edits": scaled, "rejected": [], "errors": []}
@@ -418,6 +519,13 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
         if "footnotes" in p and false_gap(t, tables) and _drop(slides, p):
             rep["edits"].append({"id": i, "old": t, "new": "", "issue": "the table has this data"})
             items.remove((i, p, t))
+        elif false_rank(t, tables) and _drop(slides, p):
+            rep["edits"].append({"id": i, "old": t, "new": "", "issue": "the row is among the first ones of the table"})
+            items.remove((i, p, t))
+        elif (new_ := right_totals(t, tables)) != t:
+            _set(slides, p, new_)
+            rep["edits"].append({"id": i, "old": t, "new": new_, "issue": "the total of these rows in the table"})
+            items[items.index((i, p, t))] = (i, p, new_)
     text = "\n\n".join("TABLE\n" + "\n".join("; ".join(f"{k}: {v}" for k, v in r.items()) for r in t)
                        + "\n\nWORKED OUT FROM IT\n" + worked_out(t) for t in tables)
     given = given_words(facts)

@@ -932,7 +932,7 @@ def assign(plan: list[dict], facts: list[dict], constraints: dict | None = None,
             p, d, h = FIXED_PATTERN[arch]
             slots.append([{"form": None, "kind": None, "annotations": [], "score": 0.0, "conf": 1.0, "arch": arch, "pattern": p,
                            "family": "fixed", "dens": d, "hero": h, "label": arch, "why": "fixed page", "layout": None}])
-        elif arch in PROTECTED or s.get("fixed") or (not ev and arch in KEEP_WITHOUT_EVIDENCE):
+        elif arch in PROTECTED or s.get("fixed") or s.get("exhibit_asked") or (not ev and arch in KEEP_WITHOUT_EVIDENCE):
             slots.append([{"form": None, "kind": None, "annotations": [], "score": 0.0, "conf": 1.0, "arch": arch,
                            "pattern": f"{arch}:{s.get('layout') or ''}", "family": "diagram" if arch not in ("benchmark", "football_field")
                            else "chart", "dens": "mid", "hero": False, "label": arch, "why": "the storyline's own form is kept",

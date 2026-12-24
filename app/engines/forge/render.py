@@ -5390,7 +5390,7 @@ def a_closing(ctx, s, sl, n):
         a = [{"text": st.get("action", ""), "size": size + (4 if size > T["body"] else 2), "bold": True, "numbers": False,
               "prov": st.get("prov")}]                         # an action that names an amount cites it (P13)
         d = [{"text": st.get("detail", ""), "size": size, "prov": st.get("prov")}] if st.get("detail") else []
-        d += [{"text": m if isinstance(m, str) else _txt(m), "size": size - 1, "bullet": True, "space_before": 3,
+        d += [{"text": m if isinstance(m, str) else _txt(m), "size": size, "bullet": True, "space_before": 3,
                "prov": st.get("prov")} for m in (st.get("milestones") or [])[:3]]
         if under:                                             # no column of details: the step's own lines go
             a += [dict(b_, space_before=b_.get("space_before", 3), size=b_["size"] - (0 if b_.get("bullet") else 1))

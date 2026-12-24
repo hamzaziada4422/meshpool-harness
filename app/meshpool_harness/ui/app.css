@@ -444,6 +444,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .cwbusy{color:var(--pool-text)} .cwdone{color:var(--add)} .cwstop{color:var(--ink-3);font-weight:500;font-size:var(--fs-xs)}
 .stepl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .stepl li{display:flex;gap:8px;align-items:flex-start;padding:4px 2px;font-size:var(--fs-s);line-height:1.4;color:var(--ink)}
+.stepl .stx{unicode-bidi:plaintext;text-align:start}
 .stepl li.completed span:last-child{color:var(--ink-2)}
 .stepl li.failed span:last-child{color:var(--del)}
 .pi{flex:none;width:16px;height:16px;display:grid;place-items:center;color:var(--ink-3);margin-top:0}

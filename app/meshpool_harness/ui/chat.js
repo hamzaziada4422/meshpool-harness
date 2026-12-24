@@ -214,17 +214,19 @@ function lastGood010(f) {
   for (let x = f.previousElementSibling; x && !(x.classList.contains("msg-user") && !x.classList.contains("steer")); x = x.previousElementSibling) if (x.matches(".note.bad, .note[data-stopped]")) return false;
   return true;
 }
+const NEXT_STEPS = new Set(["notes", "memo", "sens", "chart", "onepager", "cover", "verify", "tests", "pr"]);     // insights.py FOLLOWUPS, in the words of the interface
 function insightUnder010(c) {
   if (c.type === "followup") {            // one card per chip: they share one row under the reply
     const f = foot010(); if (!f || !lastGood010(f)) return;
     const box = under010("", "chips010 schips"); if (!box) return;
     const row = box.parentElement.querySelector(".chips010") || box;
-    const used = (S.cur.usedChips ||= new Set()), label = c.action?.label || c.title;
+    const used = (S.cur.usedChips ||= new Set()), known = NEXT_STEPS.has(c.action?.payload?.chip) && c.action.payload.chip,
+      label = known ? T(`nextstep.${known}`) : c.action?.label || c.title;
     if (used.has(label)) { if (!row.children.length) box.parentElement?.remove(); return; }       // already used: it does not come back
     const b = document.createElement("button"); b.className = "schip"; b.textContent = label;
     b.onclick = () => {
       used.add(label); b.remove(); if (!$(".schip", row)) (row.closest(".after010 > .chips010") || row).remove();     // a used chip goes at once
-      post("/api/insights/act", {id: c.id, event: "accepted"}).catch(() => {}); $("#input").value = c.action?.payload?.text || label; sendNow(false); };
+      post("/api/insights/act", {id: c.id, event: "accepted"}).catch(() => {}); $("#input").value = known ? T(`nextstep.${known}_ask`) : c.action?.payload?.text || label; sendNow(false); };
     row.appendChild(b);
     if (S.cur.ready && !S.cur.stage) post("/api/insights/act", {id: c.id, event: "shown"}).catch(() => {});     // not again when a chat is reopened
     return;

@@ -269,6 +269,8 @@ CONSULTING = """House style (always, whatever the brief says about look):
   by side as calcs from the facts (return on capital = operating income after tax / (equity + debt); a buyback's
   return = EPS / share price; idle cash earns the Treasury yield), and any score in a grid follows from numbers shown
   on the page, never asserted. One recommendation, the same amount on every slide.
+- An action the user did not ask for is a recommendation with its reason ("We recommend reopening the rent on ..."), never a
+  decision already taken; and it carries no limit, target, price or date that nobody gave.
 - Fact, calc and option ids (F7, S2O1) go in prov only, never in the words the reader sees.
 - Never invent a number. Missing evidence is marked [GAP: what] for the checks and is not worded as N/A on the slide.
 - Write no caveats about anything the request did not ask about (how many plants a board member oversees, what the
@@ -649,6 +651,10 @@ def asked_outline(brief: str, n: int) -> list[str]:
     than n. p3 battery: a 5-slide deck asked for those five topics came back as a cover, an executive summary and
     three of them; the reply still listed all five."""
     req = (brief or "").split("\n--- ", 1)[0]
+    from engines.forge import slide_by_slide as SBS       # titles, tables and charts named slide by slide, in any language
+    said = SBS.read(brief)
+    if len(said) == n:
+        return [SBS.topic(x) for x in said]
     items: dict[int, str] = {}
     for m in _OUTLINE_RE.finditer(req):
         items.setdefault(int(m.group(1)), m.group(2))
@@ -3893,6 +3899,16 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     TLN._T["persist"] = _keep_notes
     WR.reset()
     facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
+    try:                          # "the top six cost 5.57 million" in the assistant's own request was the sum of five of them
+        from engines.forge import data_claims as DC_
+        tables_ = [DC_.with_worked_out(t_) for t_ in DC_.rows_of(facts) if len(t_) <= DC_.MAX_ROWS]
+        head_, sep_, files_ = brief.partition("\n--- ")
+        said_ = DC_.right_totals(head_, tables_) if tables_ else head_
+        if said_ != head_:
+            brief = said_ + sep_ + files_
+            facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
+    except Exception as _rt:  # noqa: BLE001 - the request as it was written
+        swallowed(_rt, "forge.build.right_totals")
     start = Path(os.environ["FORGE_START_FROM"]) if os.environ.get("FORGE_START_FROM") else None
     if start:                     # build on a previous run: its facts, storyline and slides; only the review loop runs
         facts = json.loads((start / "facts.json").read_text())
@@ -3951,9 +3967,15 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     ends = bookends(brief) if not insert else {"opening": False, "closing": False}
     bare = not insert and no_cover(brief)
     outline = asked_outline(brief, narrative_n) if not insert and not fixed else []
+    from engines.forge import slide_by_slide as SBS
+    each_asked = SBS.read(brief) if outline else []            # what the request says about each slide, for its plan and its writer
+    each_asked = each_asked if len(each_asked) == len(outline) else []
     if outline:                                   # the user named every slide: those slides, in that order
-        bare = bare or not re.match(r"(?i)^\W*(?:title|cover)(?:\s+(?:slide|page))?\W*(?:$|:)", outline[0])
-        summed = any(re.search(r"(?i)\bsummary\b", t) for t in outline)
+        bare = bare or not (SBS.is_cover(each_asked[0]) if each_asked else
+                            re.match(r"(?i)^\W*(?:title|cover)(?:\s+(?:slide|page))?\W*(?:$|:)", outline[0]))
+        summed = any(SBS.is_summary(x) for x in each_asked) or any(re.search(r"(?i)\bsummary\b", t) for t in outline)
+    if each_asked:                                # nothing is put before or after the slides the request names
+        ends = dict(ends, opening=not bare, closing=ends["closing"] and SBS.is_closing(each_asked[-1]))
     opening = ('slide 1 MUST be the cover (node "0", archetype cover; the brief asks for an opening slide); '
                if ends["opening"] else "no cover slide (the brief says so); " if bare
                else 'slide 1 is the cover (node "0"); ')
@@ -4330,6 +4352,8 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     frame = cp.get("frame")
     if not isinstance(frame, dict):
         frame = frame_brief(brief, slides_wanted, intent)
+        if each_asked:                                    # the request's own slides, not the stock ones of this kind of deck
+            frame.update(no_cover=bare, skeleton=[SBS.topic(x) for x in each_asked[0 if bare else 1:]])
         ck("frame", frame)
     frame_txt = frame_block(frame)
     (out / "frame.json").write_text(json.dumps(frame, indent=1))
@@ -4617,6 +4641,8 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
                               and not (bare and x.get("archetype") == "cover")
                               and not (outline and not summed and x.get("archetype") == "executive_summary")], ends)
     # a brief that says "no cover" gets none, even when the model plans one (live build)
+    if each_asked and not start:                 # each slide as the request describes it, with the words it uses for it
+        plan = SBS.settle([x for x in story.get("slides", []) if isinstance(x, dict) and x.get("archetype") != "agenda"], each_asked)
     if fixed and required_topics and len(plan) > narrative_n:
         # the user's list decides what stays: the cover, then the slides on the topics they named (a live trim kept
         # the executive summary and dropped the situation overview the request listed first)
@@ -4739,7 +4765,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
 {SLIDE_SHAPE}
 {SY.writer_rules() if syn_txt and not plain_deck else ""}{rubric("deck")}
 {wr_block(density, x.get("archetype"), rules)}{TS.block(x)}
-{help_}{spec_txt}{VG.spec_text(x)}""", (f"The deck's analysis (what this slide's insight serves):\n{syn_txt}\n\n"
+{help_}{spec_txt}{VG.spec_text(x)}{SBS.writer_note(x)}""", (f"The deck's analysis (what this slide's insight serves):\n{syn_txt}\n\n"
                                          if syn_txt else "")
                 + "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
                 + f"\n\n{fig_sheet}"
@@ -4776,6 +4802,12 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
                               "stages in order; not a tree, a table or cards."))
                 got_ = r2 if isinstance(r2, dict) and r2.get("archetype") == "cycle" else ASK.as_picture(r, x)
             r = got_ or r
+        want_ = x.get("exhibit_asked")
+        if want_ and isinstance(r, dict) and r.get("archetype") not in OPENERS and not SBS.holds(r, want_):
+            retried.append(x.get("node"))                 # the request names a table and the page came back without one
+            r2 = one(dict(x, needs=(x.get("needs") or "") + f" The request asks for a {want_} on this slide and your last reply had none."))
+            if isinstance(r2, dict) and r2.get("archetype") not in OPENERS and SBS.holds(r2, want_):
+                r = r2
         if isinstance(r, dict) and planned not in OPENERS and planned != "agenda" and r.get("archetype") not in OPENERS \
                 and blank_body(r):
             retried.append(x.get("node"))
@@ -4824,7 +4856,7 @@ and quote only from that list; the same quantity has one value on one basis on e
 {SLIDE_SHAPE}
 {SY.writer_rules() if syn_txt and not plain_deck else ""}{rubric("deck")}
 {wr_block(density, deck=True, rules=rules)}{TS.block(*body)}
-{help_}{skill_txt}
+{help_}{skill_txt}{next((SBS.writer_note(x_) for x_ in body if x_.get("the_request_says")), "")}
 Return ONLY JSON: {{"figures": [{{"name": str, "value": str, "basis": str, "facts": [ids]}}], "slides": [one slide JSON
 for each planned slide below, in order, with its node]}}. Planned slides that are agendas or section dividers are
 built by the engine: do not write them.""",
