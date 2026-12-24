@@ -53,7 +53,7 @@ def _session_files(r: dict) -> list[dict]:
     # the cache follows the transcript and the checkpoints (a turn's files, an Undo): either one changing means new
     # rows. With session.json alone, Artifacts kept a file Undo had removed and missed a deck an edit had changed.
     for p in (A.SESSIONS / sid / "session.json", A.SESSIONS / sid / "checkpoints" / "turns.json",
-              A.SESSIONS / sid / "transcript.jsonl"):
+              A.SESSIONS / sid / "transcript.jsonl", A.SESSIONS / sid / "charts.json"):
         try:
             stamp.append(p.stat().st_mtime_ns)
         except OSError:
@@ -69,6 +69,8 @@ def _session_files(r: dict) -> list[dict]:
         turns = Checkpoints(root, A.SESSIONS / sid / "checkpoints").turns()
     except Exception:  # noqa: BLE001
         turns = []
+    from meshpool_harness.ui.chart_api import made as charts      # charts of a reply opened as a page (G4)
+    turns = [*turns, *charts(sid)]
     rows = []
     for o in W.outputs_from(_events(sid), turns, Path(root).resolve()):     # files that still exist, user files only
         ext = o["path"].rsplit(".", 1)[-1].lower() if "." in o["path"] else ""

@@ -55,3 +55,17 @@ def test_a_formula_is_never_run_as_code(page, formula):  # noqa: F811
     assert page.evaluate("() => window.hit === undefined") and not [u for u in page.asked if "evil" in u]
     t = page.inner_text(".calc-box")
     assert "NaN" not in t and "undefined" not in t and "Total" in t and not page.errors
+
+
+def test_a_calculator_the_reply_stopped_in_is_one_sentence(page):  # noqa: F811
+    half = block(LOAN, "calculator")[:180]
+    page.evaluate("t => { applyEv({type: 'user', text: 'go', i: 0}); applyEv({type: 'assistant', text: t, i: 1}); applyEv({type: 'turn_end', i: 2}); }", half)
+    t = page.inner_text(".calc-box")
+    assert "stopped" in t and "{" not in t and not page.query_selector(".calc-box input")
+
+
+@pytest.mark.parametrize("formula,value", [("2 + 3 * 4", "14"), ("-2 ^ 2", "-4"), ("2 ^ 3 ^ 2", "512"), ("(1 + 2) * 3 / 2", "4.5"), ("round(amount / 3)", "333"), ("max(1, 7, 3) - min(2, 5)", "5"),
+                                           ("10 - 2 - 3", "5"), ("amount * 5%", "50")])
+def test_the_sums_are_right(page, formula, value):  # noqa: F811
+    _calc(page, dict(LOAN, results=[{"label": "R", "formula": formula}]))
+    assert page.inner_text("output[data-r]") == value

@@ -285,6 +285,12 @@ GOOD = [("text numbers", {"type": "column", "labels": CITIES, "values": ["$1,200
         ("json chart fence", {"type": "column", "labels": CITIES, "values": [1200, 950, 40]}, "json chart"),
         ("comments and commas", '{"type": "column", // sales\n "labels": ["Cairo", "Dubai", "Oman",], "values": [1200, 950, 40,],}', "chart"),
         ("csv", "City,Sales\nCairo,1200\nDubai,950\nOman,40", "chart"),
+        ("records", {"type": "column", "data": [{"city": "Cairo", "sales": 1200}, {"city": "Dubai", "sales": 950}, {"city": "Oman", "sales": 40}]}, "chart"),
+        ("names to values", {"type": "column", "values": {"Cairo": 1200, "Dubai": "950", "Oman": 40}}, "chart"),
+        ("a table", "| City | Sales |\n|---|---:|\n| Cairo | $1,200 |\n| Dubai | $950 |\n| Oman | $40 |", "chart"),
+        ("lines of keys", 'type: column\ntitle: Sales\nlabels: [Cairo, Dubai, Oman]\nvalues: [1200, 950, 40]', "chart"),
+        ("single quotes and bare keys", "{type: 'column', labels: ['Cairo', 'Dubai', 'Oman'], values: [1200, 950, 40]}", "chart"),
+        ("thousands", {"type": "column", "labels": CITIES, "values": ["$1.2k", "$0.95k", "$40"]}, "chart"),
         ("blank lines", '{"type": "column",\n\n"labels": ["Cairo", "Dubai", "Oman"],\n\n"values": [1200, 950, 40]}', "chart")]
 
 
@@ -306,6 +312,7 @@ BAD = [("fewer values", {"type": "column", "labels": CITIES, "values": [120, 95]
        ("words", {"type": "column", "labels": CITIES, "values": ["high", "low", "about 40"]}, ["high", "about 40"]),
        ("two units", {"type": "column", "labels": CITIES, "values": ["$120", "95%", "40"]}, ["$120", "95%"]),
        ("ambiguous", {"type": "column", "labels": CITIES, "values": ["1.200,5", "2", "3"]}, ["1.200,5"]),
+       ("1.200 is 1.2 or 1200", {"type": "column", "labels": CITIES, "values": ["1.200", "3.400", "2.100"]}, ["1.200", "3.400"]),
        ("nested", {"type": "column", "labels": CITIES, "values": [{"v": 120}, [95], 40]}, ["Cairo", "40"]),
        ("all zero pie", {"type": "pie", "labels": CITIES, "values": [0, 0, 0]}, ["Cairo", "0"]),
        ("all missing", {"type": "column", "labels": CITIES, "values": [None, None, None]}, ["Cairo"]),
@@ -388,6 +395,26 @@ def test_a_block_the_reply_stopped_in_says_so(page, end):
     assert c["state"] == "table" and not c["marks"] and len(c["note"]) == 1 and "{" not in c["said"]
     assert [r[0] for r in c["rows"]] == ["Cairo"], "95 may be the start of 950"
     assert num(c["rows"][0][1]) == 120
+
+
+def test_a_finished_block_without_its_last_fence_is_the_whole_chart(page):
+    reply(page, "Here:\n\n```chart\n" + json.dumps(BASE))
+    c = page.evaluate(LOOK)[0]
+    assert c["state"] == "drawn" and len(marks(c, "col")) == 3 and not c["note"]
+
+
+def test_a_chart_written_again_is_not_shown_while_it_is_written(page):
+    text = "One.\n\n" + block(BASE) + "\n\nAgain:\n\n" + block(BASE)
+    seen = _stream(page, text, look="() => $$('.chart-box').filter(b => b.offsetHeight).length")
+    assert max(seen) == 1, seen
+
+
+def test_words_right_after_the_block_do_not_draw_it_again(page):
+    """The text goes on in the same block: the chart above it is kept, not made again with each letter."""
+    text = block(BASE) + "\nCairo leads, and Dubai comes second."
+    seen = _stream(page, text, step=4, look="() => { const s = $('.ch-svg'); if (s) (window._s ||= []).includes(s) || _s.push(s); return (window._s || []).length; }")
+    page.evaluate("() => { delete window._s; }")
+    assert max(seen) == 1 and "comes second" in page.inner_text(".msg-ai"), seen
 
 
 # ------------------------------------------------------------------------------------- hover, keyboard, screen reader
@@ -607,3 +634,20 @@ def test_the_words_are_in_both_languages():
     en, ar = (json.loads((UI / "strings" / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
     keys = [k for k in en if k.startswith("chart.")]
     assert len(keys) >= 8 and all(ar.get(k) and ar[k] != en[k] for k in keys)
+
+
+def test_a_page_of_a_chart_stays_in_artifacts_and_is_not_made_twice(tmp_path, monkeypatch):
+    from meshpool_harness.ui import agent_api as A, chart_api as CA
+    root = tmp_path / "work"
+    root.mkdir()
+    monkeypatch.setattr(A, "SESSIONS", tmp_path / "s")
+    (tmp_path / "s" / "c1").mkdir(parents=True)
+    monkeypatch.setattr(A, "get", lambda sid: type("S", (), {"workdir": str(root)})())
+    ask = lambda html, name="Sales": CA.artifact({"chat": "c1", "name": name, "html": "<!doctype html>" + html})["path"]  # noqa: E731
+    (root / "Sales.html").write_text("mine", encoding="utf-8")
+    assert ask("a") == "Sales (2).html" == ask("a") and ask("b") == "Sales (3).html"
+    assert (root / "Sales.html").read_text(encoding="utf-8") == "mine", "a file of the person is never written over"
+    assert [c["path"] for t in CA.made("c1") for c in t["changed"]] == ["Sales (2).html", "Sales (3).html"]
+    assert ask("c", "../../x/evil") == "x evil.html" and (root / "x evil.html").is_file()
+    with pytest.raises(ValueError):
+        ask("<script>1</script>")

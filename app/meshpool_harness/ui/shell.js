@@ -643,6 +643,7 @@ function morphNode(a, b) {
     return;
   }
   if (a.isEqualNode(b)) return;                    // native and quick: most kept elements did not change at all
+  if (a._key && a.matches(".chart-box, .calc-box")) { for (const k of ["chart", "calc", "open"]) if (b.dataset[k] === undefined) delete a.dataset[k]; else if (a.dataset[k] !== b.dataset[k]) a.dataset[k] = b.dataset[k]; return; }   // charts.js draws what is inside
   const aa = a.attributes, ba = b.attributes;
   for (let i = aa.length - 1; i >= 0; i--) if (!b.hasAttribute(aa[i].name)) a.removeAttribute(aa[i].name);
   for (let i = 0; i < ba.length; i++) { const at = ba[i]; if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value); }

@@ -1922,7 +1922,8 @@ def session_outputs(s, root: Path) -> list[dict]:
         turns = own_changes(s.cp.turns(), s.cp.root) if s.cp else []
     except Exception:  # noqa: BLE001
         turns = []
-    return outputs_from(evs, turns, root, found)
+    from meshpool_harness.ui.chart_api import made as charts       # charts of a reply opened as a page (G4)
+    return outputs_from(evs, [*turns, *charts(getattr(s, "id", ""))], root, found)
 
 
 def session_connectors(s) -> dict:

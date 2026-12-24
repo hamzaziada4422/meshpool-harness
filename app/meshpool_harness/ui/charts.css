@@ -1,0 +1,56 @@
+/* Charts and the calculator in a reply (charts.js, calculator.js). The eight colours keep their order: neighbours stay
+   apart for the three kinds of colour blindness (checked in tests/test_reply_charts.py). */
+.chart-box,.calc-box{--ch-1:#257de0;--ch-2:#f47230;--ch-3:#00b894;--ch-4:#f2a600;--ch-5:#ee7fac;--ch-6:#008a17;--ch-7:#6a4ce2;--ch-8:#ec4647;
+  --ch-ink:var(--ink);--ch-ink2:var(--ink-3);--ch-grid:var(--line-2);--ch-zero:var(--line-3);--ch-bg:var(--bg);position:relative;margin:12px 0 16px;font-size:var(--fs-s);line-height:1.4}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) :is(.chart-box,.calc-box){--ch-1:#338ced;--ch-2:#e76624;--ch-3:#00a888;--ch-4:#d28e05;--ch-5:#e24d8b;--ch-6:#0aac23;--ch-7:#9887ef;--ch-8:#eb6263}}
+:root[data-theme="dark"] :is(.chart-box,.calc-box){--ch-1:#338ced;--ch-2:#e76624;--ch-3:#00a888;--ch-4:#d28e05;--ch-5:#e24d8b;--ch-6:#0aac23;--ch-7:#9887ef;--ch-8:#eb6263}
+.chart-box[data-state="loading"]{min-height:340px;display:flex}
+.chart-box:not([data-state]){min-height:340px}
+.ch-wait{flex:1;display:grid;place-items:center;border-radius:var(--r-m);background:var(--fill);color:var(--ink-3)}
+.calc-box .ch-wait{min-height:120px}
+.ch-main{display:flex;flex-direction:column;gap:6px}
+/* a title in the other language still stands where its chart starts */
+:is(.chart-box,.calc-box)[dir=rtl] :is(.ch-title,th[scope=row],.calc-in span){text-align:right}
+:is(.chart-box,.calc-box)[dir=ltr] :is(.ch-title,th[scope=row],.calc-in span){text-align:left}
+.ch-title{font-weight:600;font-size:var(--fs-m);color:var(--ink);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;flex:none}
+.ch-legend{display:flex;flex-wrap:wrap;gap:2px 16px;color:var(--ink-2);flex:none}
+.ch-legend span{display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.ch-legend i,.ch-tip i{width:10px;height:10px;border-radius:2px;flex:none;display:inline-block}
+.ch-plot{position:relative;flex:1;min-height:0;border-radius:var(--r-s);outline-offset:-2px}
+.ch-plot:focus-visible{outline:2px solid var(--focus)}
+.ch-pics{position:absolute;inset:0;direction:ltr;overflow:hidden}
+.ch-svg{display:block;font-family:var(--body);font-variant-numeric:tabular-nums}
+.ch-hot rect{fill:var(--ink);opacity:.05}
+.ch-hot rect.ch-cross{opacity:.35}
+.ch-hot circle{fill:var(--ink);opacity:.14}
+.ch-dim{opacity:.35}
+.ch-tip{position:absolute;z-index:2;pointer-events:none;max-width:min(280px,90%);padding:6px 10px;border-radius:var(--r-s);background:var(--raise);border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink-2);overflow-wrap:anywhere}
+.ch-tip:empty{padding:0;border:0;box-shadow:none;background:none}
+.ch-tip strong{display:block;font-weight:600;color:var(--ink)}
+.ch-tip div{display:flex;align-items:center;gap:6px}
+.ch-tip b{margin-inline-start:auto;padding-inline-start:8px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ch-note{color:var(--ink-3);flex:none}.ch-note:empty{display:none}
+.ch-acts{display:flex;flex-wrap:wrap;gap:0 16px;flex:none}
+.ch-acts .linkbtn{text-decoration:none;color:var(--ink-3);min-height:24px;padding:2px 0}
+.ch-acts .linkbtn:hover,.ch-acts .linkbtn:focus-visible{color:var(--ink);text-decoration:underline}
+/* the numbers are always there for a screen reader, and for everyone when asked for or when there is no chart */
+.ch-tablew{overflow-x:auto;max-width:100%}
+.ch-tablew:not(.on){position:absolute;top:0;inset-inline-start:0;width:200px;height:200px;overflow:hidden;transform:scale(.001);transform-origin:0 0;pointer-events:none}
+.msg-ai .ch-tablew table{margin:8px 0 0}
+.ch-table td{font-variant-numeric:tabular-nums}
+.chart-box[data-state="drawn"] .ch-table td{text-align:end}
+.msg-ai .ch-table :is(th,td){padding:4px 12px;font-weight:400}
+.msg-ai .ch-table thead th{font-weight:600}
+.calc-box{border:1px solid var(--line);border-radius:var(--r-m);padding:12px 16px;display:grid;gap:10px;color:var(--ink-2)}
+.calc-in{display:grid;grid-template-columns:minmax(0,9em) minmax(60px,1fr) minmax(5em,auto);align-items:center;gap:12px}
+.calc-in input{appearance:none;-webkit-appearance:none;width:100%;margin:0;height:24px;background:none;--at:50%}
+.calc-in input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--pool) var(--at),var(--line-3) var(--at))}
+.calc-box[dir=rtl] .calc-in input::-webkit-slider-runnable-track{background:linear-gradient(to left,var(--pool) var(--at),var(--line-3) var(--at))}
+.calc-in input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:var(--pool);border:2px solid var(--surface);box-shadow:0 0 0 1px var(--pool)}
+.calc-in input:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--r-s)}
+.calc-in b,.calc-outs output{font-weight:600;color:var(--ink);text-align:end;font-variant-numeric:tabular-nums}
+.calc-outs{border-top:1px solid var(--line-2);padding-top:8px;display:grid;gap:4px}
+.calc-outs div{display:flex;justify-content:space-between;gap:16px}
+.calc-outs output{font-size:var(--fs-m)}
+@media (max-width:480px){.calc-in{grid-template-columns:minmax(0,1fr) auto}.calc-in input{grid-row:2;grid-column:1/-1}}
+@media (forced-colors:active){.ch-svg,.ch-legend i,.ch-tip i{forced-color-adjust:none}}

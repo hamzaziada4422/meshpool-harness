@@ -2342,7 +2342,8 @@ function md(src) {
   const parts = String(src || "").split(/```/);
   return parts.map((p, i) => {
     if (i % 2) {
-      const lang = (/^([\w+.#-]*)\n/.exec(p) || [, ""])[1].toLowerCase(), body = p.replace(/^[\w+.#-]*\n/, ""), pre = `<pre><code>${codeHTML(body, lang)}</code></pre>`;
+      const lang = (/^([\w+.#-]*)\n/.exec(p) || [, ""])[1].toLowerCase(), chart = chartFence(p, i < parts.length - 1); if (chart) return chart;      // charts.js: a chart or a calculator, drawn from its data
+      const body = p.replace(/^[\w+.#-]*\n/, ""), pre = `<pre><code>${codeHTML(body, lang)}</code></pre>`;
       if (lang === "mermaid" && i < parts.length - 1) { const src = p.replace(/^[\w+.#-]*\n/, ""); return `<div class="mermaid-box" data-mermaid="${esc(src)}"><pre><code>${esc(src)}</code></pre></div>`; }
       const closed = i < parts.length - 1;          // a closed fence only: not while it streams
       const prev = (lang === "html" || lang === "svg") && closed ? `<button class="pvbtn" type="button" data-pvcode="${lang}" title="Preview this ${lang.toUpperCase()}">Preview</button>` : "";
