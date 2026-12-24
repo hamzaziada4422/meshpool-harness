@@ -131,11 +131,14 @@ def test_put_back_reaches_the_folder_through_the_running_app(page):
     away = work / ".meshpool" / "work" / "20261223-101500" / "steps"
     away.mkdir(parents=True)
     (away / "diag_1.py").write_text("print(1)")
-    got = page.evaluate("""async d => { await post('/api/projects', {action: 'add', path: d});
-        const s = await post('/api/agent', {workdir: d, harness: 'meshpool-work', kind: 'cowork'});
-        const v = await post(`/api/agent/${s.id}/put_back`, {away: '20261223-101500', since: 0});
-        return v.events.filter(e => e.type === 'put_back').map(e => [e.back, e.stay]); }""", str(work))
-    assert got == [[["steps/diag_1.py"], []]], got
+    sid = page.evaluate("""async d => { await post('/api/projects', {action: 'add', path: d});
+        const s = await post('/api/agent', {workdir: d, harness: 'meshpool-work', kind: 'cowork'}); openThread(s.id, true); return s.id; }""", str(work))
+    page.wait_for_function("id => S.cur && S.cur.id === id && S.cur.view && S.cur.ready", arg=sid)
+    page.wait_for_timeout(1500)
+    page.evaluate(TURN, [["steps/diag_1.py"], 0, "20261223-101500"])
+    page.click("[data-putback]")
+    page.wait_for_function("() => document.querySelector('.pvsbtn').innerText.trim() === '1 working file'", timeout=5000)      # at once, not on the next visit
+    assert "back" in page.inner_text(".toast")
     assert (work / "steps" / "diag_1.py").read_text() == "print(1)" and not (work / ".meshpool" / "work" / "20261223-101500").exists()
 
 

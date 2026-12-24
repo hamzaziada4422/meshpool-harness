@@ -669,7 +669,7 @@ function pvSteps(cur, foot, root) {
   btn.onclick = () => { row.hidden = !row.hidden; btn.setAttribute("aria-expanded", String(!row.hidden)); if (!row.hidden) { S.pinned = false; cards(); } };      // open to read: the line stays where it was clicked
   back.onclick = async () => {
     back.setAttribute("aria-disabled", "true");
-    try { await post(`/api/agent/${cur.id}/put_back`, {away: w.away, since: 1e9}); }
+    try { await post(`/api/agent/${cur.id}/put_back`, {away: w.away, since: 1e9}); if (S.cur === cur) { clearTimeout(cur.pollT); poll(); } }
     catch (e) { toast(e.message || T("file.put_back_failed")); }
     back.removeAttribute("aria-disabled");
   };
