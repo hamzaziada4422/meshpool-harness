@@ -12,15 +12,9 @@ import pytest
 from meshpool_harness.ui import firstrun_api as F
 from test_ws09_ui import app, page  # noqa: F401 - app and page are fixtures
 
-MAIL = """(rows) => { S.connCache = [{id: 'google-gmail', name: 'Gmail', auth: 'oauth', needs_client: true, own_client: false},
-    {id: 'microsoft-365', name: 'Microsoft 365', auth: 'device'}].map(c => Object.assign(c, rows[c.id])); S.officeSt = Object.assign({manifest: ''}, rows.office);
-    S.settings.ready = true; if (rows.off !== undefined) store('cards_off', rows.off); if (S.view !== 'chat' || S.cur) newThread(); else renderHero(); }"""
-
-
-def _cards(page, **rows):  # noqa: F811
-    page.evaluate(MAIL, {"off": [], **rows})
-    page.wait_for_timeout(700)
-    return page.evaluate("() => $$('.setup2 .setupcard').map(c => $('.sct b', c).firstChild.textContent.trim())")
+HOME = "() => { S.settings.ready = true; store('firstrun_done', true); S.draft.project = ''; S.mode = 'chat'; if (S.view !== 'chat' || S.cur) newThread(); else renderHero(); }"
+TIP = """off => { S.threads = [1, 2, 3].map(i => ({id: 'x' + i, title: 'Chat ' + i, state: 'saved', updated: i})); S.pj = [];
+    store('cards_off', off); renderHero(); const c = $('.setupcard[data-card=project]'); return !!c && !!c.offsetHeight; }"""
 
 
 @pytest.fixture(autouse=True)
@@ -48,44 +42,41 @@ def test_home_reads_no_folder_nobody_chose(page):  # noqa: F811
     assert asked == []
 
 
-def test_home_recommends_email_then_office(page):  # noqa: F811
-    assert _cards(page) == ["Connect Outlook", "Add to PowerPoint or Excel"]        # no Google sign-in in this build: never its developer steps
-    assert _cards(page, **{"google-gmail": {"needs_client": False}}) == ["Connect Gmail", "Add to PowerPoint or Excel"]
-    assert page.locator(".setup2 .badge").count() == 1
-    text = page.inner_text(".setup2")
-    assert not any(w in text for w in ("Claude", "ChatGPT", "markdown", ".md")), text
+def test_home_is_the_box_and_three_deck_examples(page):  # noqa: F811
+    """Email and Office cards stood on Home; the owner asked for the greeting, the box and real examples only
+    (24 December 2026). Email and Office are in Settings. A click puts words in the box and sends nothing."""
+    page.evaluate(HOME)
+    page.wait_for_selector(".examples")
+    page.wait_for_function("() => $$('.examples img').every(i => i.complete && i.naturalWidth > 300)")
+    assert page.locator(".examples button").count() == 3 and page.locator("#homeBelow .setupcard").count() == 0
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if r.method == "POST" and "/api/agent" in r.url else None)
+    page.click(".examples [data-eg=pricing]")
+    assert "pricing review" in page.input_value("#input") and sent == []
+    assert page.evaluate("() => document.activeElement.id") == "input"
+    page.evaluate("() => { $('#input').value = ''; $('#input').dispatchEvent(new Event('input')); }")
 
 
-def test_a_card_goes_when_done_or_closed(page):  # noqa: F811
-    assert _cards(page, **{"microsoft-365": {"connected": True}}) == ["Add to PowerPoint or Excel"]
-    assert _cards(page, office={"manifest": "/x/manifest.xml"}) == ["Connect Outlook"]
-    assert _cards(page) == ["Connect Outlook", "Add to PowerPoint or Excel"]
-    page.click(".setupcard[data-card=mail] [data-x]")
-    page.wait_for_timeout(300)
-    assert page.locator(".setup2 .setupcard").count() == 1
-    page.click(".setupcard[data-card=office] [data-x]")
-    page.wait_for_timeout(300)
-    assert page.locator(".setup2").count() == 0
+def test_a_tip_closed_on_home_stays_closed(page):  # noqa: F811
+    page.evaluate(HOME)
+    page.evaluate(TIP, [])
+    page.click(".setupcard[data-card=project] #cardX")
     page.evaluate("() => renderHero()")
-    page.wait_for_timeout(400)
-    assert page.locator(".setup2").count() == 0
+    assert page.locator("#homeBelow .setupcard").count() == 0 and page.locator(".examples").count() == 1
+    page.evaluate("() => loadThreads()")
 
 
-def test_an_older_tip_waits_until_the_first_steps_are_gone(page):  # noqa: F811
-    seen = """off => { S.threads = [1, 2, 3].map(i => ({id: 'x' + i, title: 'Chat ' + i, state: 'saved', updated: i})); S.pj = [];
-        S.connCache = null; S.officeSt = null; store('cards_off', off); renderHero(); const c = $('.setupcard[data-card=project]'); return !!c && !!c.offsetHeight; }"""
-    page.evaluate("() => { S.settings.ready = true; if (S.view !== 'chat' || S.cur) newThread(); }")
-    assert page.evaluate(seen, []) is False                # not even for a moment while the page asks what is set up
-    page.wait_for_selector(".setup2")
-    assert page.locator(".setupcard[data-card=project]").count() == 0
-    page.evaluate(seen, ["mail", "office"])
-    page.wait_for_selector(".setupcard[data-card=project]", state="visible", timeout=5000)
+def test_a_tip_stands_above_the_examples_and_never_twice(page):  # noqa: F811
+    page.evaluate(HOME)
+    assert page.evaluate(TIP, []) is True
+    page.evaluate("() => { renderHero(); renderHero(); }")
+    page.wait_for_selector(".examples")
+    assert page.evaluate("() => [...$('#homeBelow').children].filter(e => e.offsetHeight).map(e => e.className)") == ["setupcard", "examples"]
     page.evaluate("() => loadThreads()")
 
 
 def test_add_to_powerpoint_opens_one_step_at_a_time(page):  # noqa: F811
-    _cards(page)
-    page.click(".setupcard[data-card=office] [data-do]")
+    page.evaluate("() => openSettings('office')")
     page.wait_for_selector("#ofInstall", state="visible", timeout=15000)
     page.wait_for_function("() => $$('#ofSteps li').length === 4")
     assert page.evaluate("() => $$('#ofSteps li').map(l => l.classList.contains('later'))") == [False, True, True, True]

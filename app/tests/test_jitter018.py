@@ -60,8 +60,9 @@ def test_the_chat_glides_when_the_file_preview_opens_or_closes(app, page, width,
     got = {"preview open": _shift(page, "() => pvShell('notes.txt', 'Text')"),
            "preview close": _shift(page, "() => closePreview()")}
     # at 1024 there is no room for the preview beside a full-width chat, so the text wraps again (narrower): that part
-    # is a real change of shape a glide cannot hide; it was 0.45 before. 1366 and 1280 keep the width and only move.
-    limit = 0.2 if width <= 1024 else 0.02
+    # is a real change of shape a glide cannot hide; it was 0.45 before. So it is from 1360, where a file gets about half
+    # the window (approved on 24 December 2026). 1280 keeps the width and only moves.
+    limit = 0.02 if 1024 < width < 1360 else 0.2
     assert all(v < limit for v in got.values()), got
     assert page.errors == [], page.errors
 
@@ -166,7 +167,7 @@ def test_the_review_fold_is_a_quiet_note_and_its_text_reads_at_the_reply_size(ap
                 inner: c(inner).fontSize, reply: c(final).fontSize, text: sm.textContent}; }""")
     assert got["text"] == "Draft before meshpool checked it", got
     assert got["sum"]["color"] == got["note"]["color"] and got["sum"]["line"] == "none" and got["sum"]["size"] == got["note"]["size"], got
-    assert got["inner"] == got["reply"] and got["reply"] == "14px", got
+    assert got["inner"] == got["reply"] and got["reply"] == "15px", got
 
 
 # ---------------------------------------------------------------------------------------------------- J-05

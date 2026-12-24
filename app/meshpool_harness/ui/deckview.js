@@ -6,18 +6,6 @@
 const DV = {on: false, m: null, n: 0, cur: 0, zoom: 1, info: null, sigs: [], ratio: 16 / 9, tok: 0, io: null, ro: null, rzT: 0, want: 0, moving: 0};
 const DV_ZOOMS = [1, 1.25, 1.5, 2];
 const DV_BUCKETS = [640, 960, 1280, 1600];           // widths the server draws a slide at: few, so each is drawn once and kept
-const DV_IC = {
-  up: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>`,
-  down: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
-  plus: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,
-  minus: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>`,
-  src: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M14 4v5h5M8 13h8M8 17h5"/></svg>`,
-  alt: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/><path d="M14 7h7M3 17h7"/></svg>`,
-  pen: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>`,
-  web: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>`,
-  file: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>`,
-  calc: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M16 12h0M8 16h2M12 16h2"/></svg>`,
-};
 const dvReduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const dvEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const dvBtn = (cls, label, icon, text) => {
@@ -57,9 +45,9 @@ function dvThumb(b, i) {
 // The small bar over the slides, and over the pages of a document (preview.js): the one before, which one, the next; and the zoom.
 function dvHud(kind) {
   const hud = dvEl("div", "dv-hud"); hud.setAttribute("role", "group"); hud.setAttribute("aria-label", T("preview.move_zoom"));
-  const prev = dvBtn("dv-hb", T("preview.prev_" + kind), DV_IC.up), next = dvBtn("dv-hb", T("preview.next_" + kind), DV_IC.down);
+  const prev = dvBtn("dv-hb", T("preview.prev_" + kind), ICON.up), next = dvBtn("dv-hb", T("preview.next_" + kind), ICON.down);
   const count = dvEl("span", "dv-count"); count.dir = "ltr"; count.setAttribute("aria-live", "polite");
-  const out = dvBtn("dv-hb dv-zo", T("preview.zoom_out"), DV_IC.minus), into = dvBtn("dv-hb dv-zi", T("preview.zoom_in"), DV_IC.plus), fit = dvEl("button", "dv-zl"); fit.type = "button";
+  const out = dvBtn("dv-hb dv-zo", T("preview.zoom_out"), ICON.less), into = dvBtn("dv-hb dv-zi", T("preview.zoom_in"), ICON.new), fit = dvEl("button", "dv-zl"); fit.type = "button";
   fit.setAttribute("aria-label", T(kind === "slide" ? "preview.fit_slides" : "preview.fit_page"));
   for (const b of [prev, next, out, into, fit]) b.title = b.getAttribute("aria-label");
   hud.append(prev, count, next, dvEl("i", "dv-sep"), out, fit, into);
@@ -142,7 +130,7 @@ function dvSlide(i) {
   fr.append(img, bad); pvSayPage(fr, img, i, true);
   const ft = dvEl("div", "dv-ft"); ft.appendChild(dvEl("span", "dv-no", String(i + 1)));
   const sp = dvEl("span", "sp");
-  const chg = dvBtn("dv-b dv-chg", T("preview.change_slide_n", {n: i + 1}), DV_IC.pen, T("preview.change_slide")); chg.dataset.a = "chg";
+  const chg = dvBtn("dv-b dv-chg", T("preview.change_slide_n", {n: i + 1}), ICON.mark, T("preview.change_slide")); chg.dataset.a = "chg";
   ft.append(sp, chg);
   const more = dvEl("div", "dv-more"); more.hidden = true;
   s.append(fr, ft, more);
@@ -199,21 +187,21 @@ function dvKey(e) {
 // ---- the small bar under each slide
 // The words go in the box of the chat the deck belongs to. From another page (Artifacts) that chat opens first, with the deck
 // beside it; when it is gone, a new chat opens with the deck attached. No other chat's box is ever written to.
-async function dvChange(n) {
+async function dvChange(n) {                       // n: the slide, or 0 for the whole file ("Ask for a change" in the bar)
   const root = PVX.root, path = PVX.path;
-  if (S.view === "chat" && curRoot() === root) return dvAsk(n);
+  if (S.view === "chat" && curRoot() === root) return dvAsk(n, path);
   let from = null; try { from = ((await api("/api/hub/artifacts")).artifacts || []).find(a => a.root === root && a.path === path && !S.pendingDelete?.has(a.session_id)); } catch (e) { /* asked in a new chat instead */ }
   if (!PVX.open || PVX.root !== root || PVX.path !== path) return;               // closed, or another file opened, while it was looked up
-  if (from) { openThread(from.session_id); if (innerWidth > 980) openPreview(root, path, true, n - 1); return dvAsk(n); }
+  if (from) { openThread(from.session_id); if (innerWidth > 980) openPreview(root, path, true, n ? n - 1 : undefined); return dvAsk(n, path); }
   let file = null;
   try { const r = await fetch(`/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, path)}&dl=1`); if (!r.ok) throw 0; file = new File([await r.blob()], path.split("/").pop()); }
   catch (e) { return toast(T("preview.gone", {name: ltr(path.split("/").pop())})); }
-  newThread(); await addAttachments([file]); dvAsk(n);
+  newThread(); await addAttachments([file]); dvAsk(n, path);
 }
-function dvAsk(n) {
+function dvAsk(n, path) {
   const inp = $("#input"); if (!inp) return;
-  const had = inp.value, pre = T("preview.on_slide", {n}), rx = new RegExp("^" + T("preview.on_slide", {n: "\\d+"}));
-  inp.value = !had.trim() ? pre : rx.test(had) ? had.replace(rx, pre) : had.replace(/\s+$/, "") + "\n" + pre;
+  const had = inp.value, pre = n ? T("preview.on_slide", {n}) : T("preview.in_file", {name: path.split("/").pop()}), rx = new RegExp("^" + T("preview.on_slide", {n: "\\d+"}));
+  inp.value = !had.trim() || had === pre ? pre : n && rx.test(had) ? had.replace(rx, pre) : had.replace(/\s+$/, "") + "\n" + pre;
   inp.dispatchEvent(new Event("input", {bubbles: true}));
   if (innerWidth <= 980) closePreview(true);         // the pane covers the whole window there: the box must be seen
   inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
@@ -242,7 +230,7 @@ function dvMore(sec, kind) {
   more.appendChild(dvEl("span", "dv-ml", T(rows.length === 1 ? "preview.the_figure" : "preview.the_figures")));
   const ul = dvEl("ul", "dv-src");
   for (const r of rows) {
-    const li = dvEl("li"), ic = dvEl("span", "dv-si"); ic.insertAdjacentHTML("beforeend", DV_IC[r.kind === "web" ? "web" : r.kind === "calc" ? "calc" : "file"]);
+    const li = dvEl("li"), ic = dvEl("span", "dv-si"); ic.insertAdjacentHTML("beforeend", ICON[r.kind === "web" ? "online" : r.kind === "calc" ? "workbook" : "file"]);
     const fig = dvEl("b", "dv-fig", r.figure), txt = dvEl("span", "dv-st");
     if (r.label) txt.appendChild(dvEl("span", "dv-lab", r.label));
     const from = dvEl("span", "dv-from");
@@ -264,8 +252,8 @@ function dvFooters() {
     $$(".dv-b[data-a='src'], .dv-b[data-a='alt']", ft).forEach(b => b.remove());
     const rows = ok ? info.sources?.[String(n)] || [] : [], alts = ((info.alternatives || {})[String(n)] || kept[String(n)] || []).slice(0, 2);
     const mk = (kind, label, aria, icon) => { const b = dvBtn("dv-b", aria, icon, label); b.dataset.a = kind; b.title = label; b.setAttribute("aria-expanded", "false"); b.onclick = () => dvMore(sec, kind); return b; };
-    if (rows.length) chg.before(mk("src", T("preview.sources"), T("preview.sources_n", {n}), DV_IC.src));
-    if (alts.length) chg.before(mk("alt", T("file.other_ways_to_show_this"), T("preview.other_ways_n", {n}), DV_IC.alt));
+    if (rows.length) chg.before(mk("src", T("preview.sources"), T("preview.sources_n", {n}), ICON.document));
+    if (alts.length) chg.before(mk("alt", T("file.other_ways_to_show_this"), T("preview.other_ways_n", {n}), ICON.slides));
     const more = $(".dv-more", sec); if (!more.hidden) { const k = more.dataset.kind; more.hidden = true; more.dataset.kind = ""; if ((k === "src" && rows.length) || (k === "alt" && alts.length)) dvMore(sec, k); }
   });
 }

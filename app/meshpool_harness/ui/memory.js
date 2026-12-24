@@ -5,7 +5,6 @@
 "use strict";
 
 PAGE_TITLE.memory = T("pages.memory");
-ICON.memory = ICON.brain;
 const MEM = {tab: "memory", q: "", cat: "", scope: "", kind: "", unused: false, d: null, hl: new Set(), editing: "", sel: "", drag: ""};
 const MEM_KIND = {stated: "You said it", learned: "Learned", noticed: "Noticed"};
 const MEM_ROW_H = 84, MEM_HEAD_H = 40, MEM_VIRTUAL = 150;
@@ -233,8 +232,8 @@ function bindMemory(d) {
   $("#memOn")?.addEventListener("click", async () => { await post("/api/memory", {action: "settings", memory_on: true}); memLoad(true); });
   // One menu for the rarely used actions: import chats (the card), import a memory file, and the two exports.
   $("#memMore")?.addEventListener("click", e => ctxMenu({type: "click", currentTarget: e.currentTarget}, [
-    ...($("#memImpCard") ? [] : [{label: T('memimp.button'), icon: ICON.upload, fn: () => { MIMP.open = true; pageMemory(true).then(() => $("#memImpCard")?.scrollIntoView({block: "start"})); }}]),
-    {label: "Import a memory file", icon: ICON.upload, fn: memImpAsk},
+    ...($("#memImpCard") ? [] : [{label: T('memimp.button'), icon: ICON.attach, fn: () => { MIMP.open = true; pageMemory(true).then(() => $("#memImpCard")?.scrollIntoView({block: "start"})); }}]),
+    {label: "Import a memory file", icon: ICON.attach, fn: memImpAsk},
     {label: "Export all", icon: ICON.dl, fn: () => memExport("md")}, {label: "Export how I work (1 page)", icon: ICON.dl, fn: () => memExport("onepager")}]));
   async function memImpAsk() {
     const go = await ask({title: "Import memory", ok: "Choose file", text: "Choose a .md, .txt or .json file. Where to get one: another meshpool (Export all, then copy the file over, for example through a cloud drive); ChatGPT (Settings, Personalization, Manage memories: copy the list into a .txt file); Claude (Settings, Capabilities, View memory: copy it into a file). No model reads it. A meshpool export goes straight into your memory; any other file waits in the tray for you to confirm."});

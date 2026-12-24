@@ -50,10 +50,10 @@ function quickRecord(btn, done) {
 }
 
 /* ---------- the home page says it once ---------- */
-function quickCard() {                                   // a row for setupCards (home.js), or null
-  const q = S.quick; if (!q?.can || !q.on || q.told) return null;
-  return ["quick", `<span class="clogo mono" aria-hidden="true">${ICON.bolt}</span>`, T("quick.tip"), q.taken ? quickWhy("taken", q.keys) : T("quick.tip_text", {keys: quickKeys(q.keys)}), T("quick.change"),
-    () => { openSettings("appearance"); $("#qkRow")?.scrollIntoView({block: "center"}); $("#qkKeys")?.focus({preventScroll: true}); }];
+function quickCard() {                                   // a tip for CARDS (composer.js): the shortcut works in every app, so it is said once
+  const q = S.quick, show = !!(q?.can && q.on && !q.told);
+  return {id: "quick", show, title: T("quick.tip"), text: show ? q.taken ? quickWhy("taken", q.keys) : T("quick.tip_text", {keys: quickKeys(q.keys)}) : "", cta: T("quick.change"),
+    fn: () => { openSettings("appearance"); $("#qkRow")?.scrollIntoView({block: "center"}); $("#qkKeys")?.focus({preventScroll: true}); }};
 }
 function quickTold() { if (S.quick) S.quick.told = true; quickAsk("told").catch(() => {}); }
 
@@ -119,7 +119,7 @@ addEventListener("storage", e => { if (e.key === "mp_quick_open" && e.newValue) 
 addEventListener("focus", quickTake);
 
 if (!QUICK) {
-  quickLoad().then(() => { if (S.booted && quickCard() && !S.cur && S.view === "chat") renderHero(); });
+  quickLoad().then(() => { if (S.booted && quickCard().show && !S.cur && S.view === "chat") renderHero(); });
   // the shortcut was used meanwhile: the card has nothing left to say
   addEventListener("focus", () => { if (S.quick?.can && !S.quick.told) quickLoad().then(q => { if (q.told) $("[data-card=quick]")?.remove(); }); });
   store("ui_lang", MP_LANG);
@@ -193,14 +193,14 @@ function quickStart() {
   openPreview = (root, path, quiet, at) => { if (!quiet) file(root, path, quiet, at); };      // quiet: a finished deck that would open by itself. Nobody asked for the main window: its card waits here
   openProject = there("openProject");
   // the main window asks, tells and remembers; this one would say everything a second time
-  togglePanel = toggleSide = showKeys = checkUpdate = updStatus = officePairs = storageNotice = rememberWhere = setupCards = () => {};
+  togglePanel = toggleSide = showKeys = checkUpdate = updStatus = officePairs = storageNotice = rememberWhere = () => {};
   lastWhere = () => ({project: "", pid: ""});
   showOnboarding = () => { say(T("quick.setup_first")); };
   renderHero = () => { const col = $("#col"); if (S.cur || !col) return; col.innerHTML = `<div class="hero"><h1><img class="mlogo-mark" src="/brand/mark.png" alt="" width="28" height="28">${esc(heroTitle())}</h1></div>`; $("#homeBelow").innerHTML = ""; };
 
   /* a picture of the screen, the words selected in the other app: only on the click, and shown before anything is sent */
   const was = {bar: window.cbar010, bind: window.cbar010bind, render: renderBar, attach: renderAttach, stop: stopNow};
-  window.cbar010 = () => `<button class="pill" id="qPic" data-tip="${T("quick.picture_tip")}" data-tip-pos="above" aria-label="${T("quick.picture_tip")}">${I('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/>')}<span>${T("quick.picture")}</span></button><button class="pill" id="qSel" data-tip="${T("quick.selection_tip")}" data-tip-pos="above" aria-label="${T("quick.selection_tip")}">${I('<path d="M8 4v16M5 4h6M5 20h6M14 8h6M14 12h6M14 16h4"/>')}<span>${T("quick.selection")}</span></button>` + (was.bar?.() || "");
+  window.cbar010 = () => `<button class="pill" id="qPic" data-tip="${T("quick.picture_tip")}" data-tip-pos="above" aria-label="${T("quick.picture_tip")}">${ICON.capture}<span>${T("quick.picture")}</span></button><button class="pill" id="qSel" data-tip="${T("quick.selection_tip")}" data-tip-pos="above" aria-label="${T("quick.selection_tip")}">${ICON.selection}<span>${T("quick.selection")}</span></button>` + (was.bar?.() || "");
   let taking = false;
   async function take(what) {
     if (taking) return; taking = true; say("");

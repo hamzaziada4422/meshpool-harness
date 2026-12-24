@@ -57,7 +57,7 @@ async function pvOpenInOffice(root, path, btn) {
 }
 // The icon of a kind of file (a spreadsheet looks like a sheet, a deck like a screen), not one page for everything.
 function pvIcon(ext) {
-  return /^html?$/.test(ext) ? ICON.globe : PV_GROUPS[2][0].test(ext) ? ICON.fsheet : PV_GROUPS[1][0].test(ext) ? ICON.fdoc
+  return /^html?$/.test(ext) ? ICON.webpage : PV_GROUPS[2][0].test(ext) ? ICON.fsheet : PV_GROUPS[1][0].test(ext) ? ICON.fdoc
     : PV_GROUPS[0][0].test(ext) ? ICON.fdeck : PV_GROUPS[6][0].test(ext) ? ICON.fimg : ICON.files;
 }
 // A long name is kept in two lines and ends in an ellipsis, with the end of the name and its extension still showing:
@@ -89,7 +89,7 @@ function pvEnsure() {
   const ic = (id, icon, key, tip, more = "") => `<button class="iconbtn${more}" id="${id}" aria-label="${T(key)}" title="${T(tip)}">${icon}</button>`;
   el.innerHTML = `<div class="pv-bar">${ic("pvBack", ICON.chev, "preview.back", "preview.back", " pv-back")}<span class="pv-ic">${ICON.files}</span><b class="pv-name" id="pvName"></b><span class="pv-type" id="pvType"></span><span class="sp"></span>
     <span class="pv-seg" id="pvSeg" role="group" aria-label="${T("preview.view")}" hidden><button data-v="view" aria-pressed="true">${T("preview.preview")}</button><button data-v="code" aria-pressed="false">${T("preview.code")}</button></span>
-    <button class="btn pv-nat" id="pvNat" hidden></button><button class="btn" id="pvAlt" hidden></button>${ic("pvDl", ICON.dl, "file.download", "file.download")}${ic("pvMore", ICON.more, "preview.more_file", "preview.more")}${ic("pvClose", ICON.x, "preview.close", "preview.close_esc")}</div>
+    <button class="btn plain" id="pvAlt" hidden></button><button class="btn plain" id="pvAsk" hidden>${T("preview.ask")}</button><button class="btn primary pv-nat" id="pvNat" hidden></button>${ic("pvDl", ICON.dl, "file.download", "file.download")}${ic("pvMore", ICON.more, "preview.more_file", "preview.more")}${ic("pvClose", ICON.x, "preview.close", "preview.close_esc")}</div>
     <div class="pv-tabs" id="pvTabs" role="tablist" aria-label="${T("preview.sheets")}" hidden></div>
     <div class="pv-stage" id="pvStage"></div>
     <div class="pv-strip" id="pvStrip" hidden><div class="pv-thumbs" id="pvThumbs"></div></div>`;
@@ -97,6 +97,7 @@ function pvEnsure() {
   $("#pvClose").onclick = () => closePreview();
   $("#pvDl").onclick = () => { if (PVX.root && PVX.path) pvDownload(PVX.root, PVX.path); };
   $("#pvNat").onclick = e => { if (PVX.root && PVX.path) pvOpenInOffice(PVX.root, PVX.path, e.currentTarget); };
+  $("#pvAsk").onclick = () => dvChange(0);
   $$("#pvSeg button").forEach(b => b.onclick = () => { if (PVX.m?.kind === "editor") return edMode(b.dataset.v === "code" ? "src" : "view"); PVX.code = b.dataset.v === "code"; pvBody(); });
   $("#pvBack").onclick = async () => { const b = PVX.back; if (b && await edGuard()) edFolderPane(b.root, b.rel, b.file); };
   // The only route to the system file manager: a menu item a person picks on purpose, never a click on the file itself.
@@ -164,7 +165,7 @@ function pvShell(name, type, altLabel) {
   else { const keep = readerAnchor(); show(); keep(); }     // the reader keeps their place when the panel takes room
   $("#pvName").textContent = name; $("#pvName").title = PVX.path || name; $("#pvType").textContent = type === "Folder" ? T("preview.type_folder") : type;
   const file = !!(PVX.root && PVX.path) && type !== "Folder";
-  $("#pvDl").hidden = !file;
+  $("#pvDl").hidden = $("#pvAsk").hidden = !file;
   const nat = $("#pvNat"), app1 = file ? pvOfficeApp(PVX.path) : "", said = T("file.open_in", {app: ltr(app1)});       // the same button as under the file's card
   nat.hidden = !app1; nat.disabled = false; nat.title = said; nat.setAttribute("aria-label", T("file.open_named_in", {name: ltr(name), app: ltr(app1)}));
   nat.innerHTML = app1 ? `${pvOfficeLogo(app1, 16)}<span>${said}</span>` : "";
@@ -228,7 +229,7 @@ async function openPreview(root, path, quiet, at) {
 const pvIsGone = e => !!e.data?.error_say?.some(p => p[0] === "read.gone");   // by its key: the words are in the person's language
 function pvGone(root, path, text) {
   pvNote(errWords(text));
-  $("#pvNat").hidden = $("#pvDl").hidden = true;
+  $("#pvNat").hidden = $("#pvDl").hidden = $("#pvAsk").hidden = true;
   const box = $("#pvStage .pv-note"), last = (S.cur?.view?.turns || []).filter(t => typeof curRoot === "function" && curRoot() === root && (t.changed || []).some(c => c.path === path)).pop();
   box.classList.add("gone");
   if ((last?.changed || []).some(c => c.path === path && c.status === "deleted")) { const p = document.createElement("span"); p.textContent = T("preview.gone_undo"); box.appendChild(p); }
@@ -552,11 +553,16 @@ function pvFitCols(wrap, t, cols, V) {
   const ths = [...t.querySelectorAll("thead th")];
   const nat = ths.slice(1).map(th => th.getBoundingClientRect().width), rn = ths[0]?.getBoundingClientRect().width || 0;
   if (!nat.length || nat.some(w => !w)) return;
-  const FLOOR = 72, CAP = 280, PAD = 17, cs = getComputedStyle(t), pen = document.createElement("canvas").getContext("2d");
-  pen.font = `400 ${cs.fontSize} ${cs.fontFamily}`;
-  const long = nat.map(() => "");                            // the longest number of each column: it is never cut (all digits are as wide as 0)
-  t.querySelectorAll("td.num").forEach(td => { const c = +td.dataset.c; if (td.textContent.length > (long[c] || "").length) long[c] = td.textContent; });
-  const nums = long.map(x => x ? pen.measureText(x.replace(/\d/g, "0")).width + PAD + 1 : 0);
+  const FLOOR = 72, CAP = 280, PAD = 17;
+  // What is written takes this much, as drawn: numbers are never cut, and the spare room of a table stretched over the
+  // pane goes before any word is cut.
+  const nums = nat.map(() => 0), words = nat.map(() => 0), pen = document.createRange();
+  t.querySelectorAll("tbody td:not(.spill)").forEach(td => {
+    if (!td.textContent) return;
+    pen.selectNodeContents(td);
+    const c = +td.dataset.c, w = pen.getBoundingClientRect().width + PAD + 1;
+    words[c] = Math.max(words[c], w); if (td.classList.contains("num")) nums[c] = Math.max(nums[c], w);
+  });
   const fit = () => {
     const room = wrap.clientWidth - rn - 1;
     if (room <= 0) return;
@@ -564,13 +570,13 @@ function pvFitCols(wrap, t, cols, V) {
       const z = x => x ? Math.ceil(x - less) : 0;
       return {w: nat.map((x, i) => Math.max(FLOOR, Math.min(CAP, z(x)), z(nums[i]))), low: nat.map((x, i) => z(nums[i]) || Math.min(FLOOR, z(x)))};
     };
-    const sum = l => l.reduce((a, x) => a + x, 0), LESS = 8;
-    let {w, low} = at(0);
-    const tight = sum(low) > room && sum(at(LESS).low) <= room;      // a sheet a little too wide fits with less space in its cells
-    if (tight) ({w, low} = at(LESS));
-    t.classList.toggle("tight", tight);
+    const sum = l => l.reduce((a, x) => a + x, 0), need = less => sum(words.map(x => Math.ceil(x - less)));
+    // a sheet a little too wide fits with less space in its cells: 8, then 4, then 2 px beside the words
+    const less = [0, 8, 12].find(l => need(l) <= room) ?? (sum(at(0).low) > room && sum(at(8).low) <= room ? 8 : 0);
+    const {w, low} = at(less);
+    t.style.setProperty("--cell", (16 - less) / 2 + "px");
     let over = sum(w) - room;                                // too wide for the pane: empty room goes first, then the widest columns give way
-    for (const least of [nat.map((x, i) => Math.max(low[i], Math.ceil(x - (tight ? LESS : 0)))), low])
+    for (const least of [words.map((x, i) => Math.max(low[i], Math.ceil(x - less))), low])
       while (over > 0) { let k = -1; w.forEach((x, i) => { if (x > least[i] && (k < 0 || x > w[k])) k = i; }); if (k < 0) break; w[k]--; over--; }
     t._pvBase = [Math.ceil(rn), ...w]; t._pvNat = nat;
     if (!t.querySelector("colgroup")) t.prepend(document.createElement("colgroup"));

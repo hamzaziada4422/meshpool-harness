@@ -1,0 +1,42 @@
+#!/bin/bash
+# item new ID            make the worktree $WT/ID on branch swarm/ID from $BASE
+# item check ID TEST...  rebase onto $BASE, lint, run these tests (paths under app/), print one line per step
+# item merge ID TEST...  the same, then fast-forward $BASE and push it. One merge at a time (lock).
+# item drop ID           remove the worktree (the branch stays)
+set -u; BASE="${SWARM_BASE:?set SWARM_BASE to your session branch, for example swarm/cloud-docs}"
+MAIN=/home/user/meshpool-harness; WT=/tmp/mp-swarm/wt; LOCK=/tmp/mp-merge.lock
+cmd="$1"; id="$2"; shift 2; d="$WT/$id"
+sync() {
+  [ -z "$(git -C "$d" status --porcelain)" ] || { echo "FAIL uncommitted changes in $d"; git -C "$d" status --short | head; return 1; }
+  git -C "$d" rebase $BASE > /tmp/mp-rebase-$id.log 2>&1 || { echo "FAIL rebase conflict (still open in $d: resolve, git rebase --continue, run again)"; git -C "$d" status --short | grep -E '^(UU|AA|DU|UD)'; return 1; }
+  echo "ok rebase onto $(git -C "$MAIN" rev-parse --short $BASE)"
+}
+lint() {
+  ( cd "$d" && . testkit/swarm_env.sh && cd app && ruff check -q && python ../testkit/ui_lint.py > /tmp/mp-ui-$id.log 2>&1 && python ../testkit/flags_doc.py --check > /tmp/mp-fl-$id.log 2>&1 ) \
+    && echo "ok lint" || { echo "FAIL lint"; tail -5 /tmp/mp-ui-$id.log /tmp/mp-fl-$id.log 2>/dev/null; return 1; }
+}
+tests() {
+  [ $# -gt 0 ] || { echo "FAIL name the tests to run"; return 1; }
+  ( cd "$d" && . testkit/swarm_env.sh && cd app && ../testkit/heavy.sh python -m pytest -q -n 2 --dist loadfile -p no:cacheprovider --timeout 600 "$@" > /tmp/mp-test-$id.log 2>&1 ) \
+    && echo "ok tests: $(tail -1 /tmp/mp-test-$id.log)" || { echo "FAIL tests (/tmp/mp-test-$id.log)"; grep -E '^(FAILED|ERROR)|passed|failed' /tmp/mp-test-$id.log | tail -15; return 1; }
+}
+case "$cmd" in
+new)
+  [ -d "$d" ] && { echo "exists $d"; exit 0; }
+  git -C "$MAIN" worktree add -q -b "design/$id" "$d" $BASE 2>/dev/null || git -C "$MAIN" worktree add -q "$d" "design/$id" || exit 1
+  cp -r "$MAIN/app/engines/forge/schemas/ooxml" "$d/app/engines/forge/schemas/" 2>/dev/null
+  git -C "$d" merge-base --is-ancestor 73fb768e HEAD || { echo "WRONG BASE"; exit 1; }
+  echo "$d" ;;
+check) sync && lint && tests "$@" ;;
+merge)
+  sync && lint && tests "$@" || exit 1
+  tested="$(git -C "$MAIN" rev-parse $BASE)"
+  exec 9> "$LOCK"; flock -w 1500 9 || { echo "FAIL lock busy 25 minutes"; exit 1; }
+  if [ "$(git -C "$MAIN" rev-parse $BASE)" != "$tested" ]; then   # someone merged meanwhile
+    echo "integration moved: again on the new base"; sync && lint && tests "$@" || exit 1
+  fi
+  git -C "$MAIN" merge -q --ff-only "design/$id" || { echo "FAIL ff merge"; git -C "$MAIN" status -sb | head -5; exit 1; }
+  for i in 1 2 3; do git -C "$MAIN" push -q origin $BASE && break; sleep $((i*3)); done
+  echo "MERGED $(git -C "$MAIN" rev-parse --short HEAD)"; echo "$(date -u +%H:%M) $id $(git -C "$MAIN" rev-parse --short HEAD)" >> $WT/../merges.log ;;
+drop) git -C "$MAIN" worktree remove --force "$d" && echo dropped ;;
+esac

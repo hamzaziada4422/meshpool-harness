@@ -187,10 +187,11 @@ def test_the_chat_column_only_narrows_when_there_is_no_room(app, width):
           "left", r["before"]["left"], r["open"]["left"], "shift open (all, not tied to the click)", [round(x, 3) for x in r["shift_open"]],
           "close", [round(x, 3) for x in r["shift_close"]])
     assert r["closed"] == r["before"]                       # closing puts everything back
-    if width in (1366, 1280, 1920):
+    if width in (1280, 1920):
         assert r["open"]["width"] == r["before"]["width"], r      # the text keeps its line length: no re-wrap
     else:
-        assert r["open"]["width"] >= 540, r                     # no room for more: a narrower column, not a squeezed one
+        # 1024 has no room for more; from 1360 a file gets about half the window (the drawing approved on 24 December 2026)
+        assert r["open"]["width"] >= (540 if width == 1024 else 480), r
 
 
 def test_a_new_chat_button_stays_in_the_top_bar_while_the_sidebar_is_folded(app):

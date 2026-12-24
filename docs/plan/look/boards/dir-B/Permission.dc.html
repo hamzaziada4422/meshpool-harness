@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Permission to send an email</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&amp;family=IBM+Plex+Sans+Arabic:wght@400;600&amp;display=swap">
+<style>
+:root{--desk:#E9EDF1;--desk-2:#DDE3E9;--sheet:#FFFFFF;--mat:#EEF1F4;--raise:#FFFFFF;--ink:#0F1720;--ink-2:#3E4A57;--ink-3:#55616E;--line:#D9DFE5;--line-2:#BCC5CE;--blue:#1A62C6;--blue-ink:#FFFFFF;--blue-text:#1556B2;--blue-soft:#E4EDFA;--red:#B3261E;--amber:#8A5300;--amber-soft:#FBF0DC;--green:#17693D;--page-line:rgba(15,23,32,.10);--sh-page:0 1px 2px rgba(15,23,32,.10),0 10px 24px -8px rgba(15,23,32,.22);--sh-raise:0 1px 2px rgba(15,23,32,.06),0 12px 32px -12px rgba(15,23,32,.20);--dim:1}
+.dark{--desk:#0A0E13;--desk-2:#1B232C;--sheet:#151C24;--mat:#0E141A;--raise:#222C37;--ink:#E8ECF1;--ink-2:#B7C0CA;--ink-3:#93A0AD;--line:#28323D;--line-2:#435060;--blue:#2A72D8;--blue-text:#82B4F5;--blue-soft:#1A2C45;--red:#F2938A;--amber:#EDB45C;--amber-soft:#33291A;--green:#74C796;--page-line:rgba(0,0,0,.4);--sh-page:0 2px 4px rgba(0,0,0,.4),0 16px 32px -8px rgba(0,0,0,.6);--sh-raise:0 1px 0 rgba(255,255,255,.04) inset,0 12px 32px -8px rgba(0,0,0,.6);--dim:.93}
+body{margin:0}
+a{color:inherit;text-decoration:none}
+.app{width:1440px;height:900px;overflow:hidden;position:relative;background:var(--desk);color:var(--ink);font:400 15px/1.5 "Archivo","IBM Plex Sans Arabic",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.app *{box-sizing:border-box}
+.app button,.app input{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:start;cursor:pointer}
+.app h1,.app h2,.app h3,.app p{margin:0}
+.w{font-stretch:112.5%;font-weight:600;letter-spacing:-.012em}
+svg{display:block;flex:none}
+.mast{position:absolute;left:0;top:0;width:1440px;height:60px;display:flex;align-items:center;padding:0 20px;gap:4px}
+.mast .logo{width:275px;flex:none}.mast .logo img{height:23px;display:block}
+.nav{height:60px;padding:0 13px;display:flex;align-items:center;color:var(--ink-2);font-size:15px;font-weight:550;position:relative}
+.nav.on{color:var(--ink)}.nav.on:after{content:"";position:absolute;left:13px;right:13px;bottom:0;height:3px;background:var(--ink)}
+.find{margin-inline-start:auto;width:248px;height:36px;border-radius:6px;background:var(--desk-2);display:flex;align-items:center;gap:9px;padding:0 11px;color:var(--ink-2)}
+.find input{flex:1;min-width:0;font-size:14px}.find input::placeholder{color:var(--ink-2);opacity:1}.find kbd{font:500 13px "Archivo",sans-serif;color:var(--ink-3)}
+.seg{display:flex;height:36px;padding:3px;border-radius:6px;background:var(--desk-2);margin-inline-start:12px}
+.app .seg button{height:30px;padding:0 12px;border-radius:4px;font-size:14px;font-weight:500;color:var(--ink-2)}.app .seg .on{background:var(--raise);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(15,23,32,.14)}
+.app .ib{width:36px;height:36px;display:grid;place-items:center;border-radius:6px;color:var(--ink-2)}.app .ib{display:grid}
+.rail{position:absolute;left:0;top:60px;width:272px;height:840px;padding:14px 20px 0}
+.new{width:100%;height:40px;border-radius:6px;background:var(--raise);border:1px solid var(--line-2);display:flex;align-items:center;gap:9px;padding:0 12px;font-weight:600}
+.app .new{font-weight:600;display:flex;background:var(--raise);border:1px solid var(--line-2);padding:0 12px}.new kbd{margin-inline-start:auto;font:500 13px "Archivo",sans-serif;color:var(--ink-3)}
+.mon{display:flex;align-items:center;margin:20px 0 6px;height:28px}.mon h2{font-size:17px;flex:1}.app .mon .ib{width:28px;height:28px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);margin:0 -5px}
+.cal span{font-size:13px;color:var(--ink-3);text-align:center;height:22px}
+.app .cal button{height:37px;border-radius:6px;font-size:15px;font-weight:500;text-align:center;position:relative;padding-bottom:7px;color:var(--ink-3)}
+.app .cal .had{color:var(--ink);font-weight:600}
+.cal i{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);height:3px;background:var(--ink-2);opacity:.75}
+.app .cal .plan i{background:none;border:1px solid var(--ink-3);height:4px;opacity:1}
+.app .cal .sel{background:var(--raise);box-shadow:inset 0 0 0 2px var(--ink)}
+.app .cal .now{background:var(--ink);color:var(--desk)}.cal .now i{background:var(--desk);opacity:.9}
+.app .day{font-size:15px;margin:20px 0 5px;display:grid;grid-template-columns:48px 1fr auto;align-items:baseline}.day i{font-style:normal;font-size:19px;letter-spacing:-.02em}
+.day small{font:400 13px "Archivo",sans-serif;letter-spacing:0;color:var(--ink-3)}
+.ln{display:grid;grid-template-columns:48px 1fr;padding:5px 10px;margin:0 -10px;border-radius:6px;font-size:14.5px;line-height:20px}
+.ln time,.ln .t{font-size:13px;color:var(--ink-3)}.ln.on{background:var(--raise);font-weight:600;box-shadow:0 1px 2px rgba(15,23,32,.12)}
+.foot{position:absolute;left:20px;right:20px;bottom:0;height:50px;display:flex;align-items:center;gap:10px;border-top:1px solid var(--line-2);background:var(--desk);font-size:14px}
+.foot b{font-weight:600}.foot span{margin-inline-start:auto;color:var(--ink-2)}
+.sheet{position:absolute;left:272px;top:60px;width:1168px;height:840px;background:var(--sheet);border-top-left-radius:10px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+.hang{color:var(--ink-3);font-size:14px;line-height:20px}.hang b{display:block;color:var(--ink);font-weight:600;font-size:15px}
+.num{display:block;font-stretch:120%;font-weight:600;letter-spacing:-.03em;color:var(--ink);font-size:30px;line-height:30px;margin-bottom:5px}
+.big{font-stretch:114%;font-weight:600;font-size:62px;line-height:72px;letter-spacing:-.034em;white-space:nowrap}.app h1.big{display:grid;grid-template-columns:112px auto;margin-inline-start:-3px}
+.stt{display:block;font-size:13px;line-height:17px;font-weight:600}
+.app .btn{height:36px;border-radius:6px;font-size:15px;font-weight:600;align-items:center;gap:8px;white-space:nowrap;padding:0 14px;border:1px solid var(--line-2);background:var(--raise);display:inline-flex}.app .btn.pri{background:var(--blue);border-color:var(--blue);color:var(--blue-ink)}
+.app .lk{color:var(--blue-text);font-weight:600}
+.dark .seg .on{background:#33404E}
+.app .send.q0{background:var(--desk-2);color:var(--ink-3)}
+.app .comp.foc{border:2px solid var(--blue)}
+.pg{display:block;background:#fff;box-shadow:0 0 0 1px var(--page-line),var(--sh-page);filter:brightness(var(--dim))}
+.comp{border:1.5px solid var(--ink-2);border-radius:10px;background:var(--raise);box-shadow:var(--sh-raise);display:flex;flex-direction:column}
+.dark .comp{border-color:var(--line-2)}
+.comp .in{flex:1;padding:15px 18px;font-size:19px;line-height:27px;color:var(--ink-3)}
+.app .comp input{width:100%;font-size:inherit;cursor:text}.comp input::placeholder{color:var(--ink-3);opacity:1}
+.bar{display:flex;align-items:center;height:50px;padding:0 8px;gap:2px}
+.app .ch{height:34px;padding:0 9px;border-radius:6px;display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:500;color:var(--ink-2);white-space:nowrap}
+.app .send{margin-inline-start:auto;width:40px;height:36px;border-radius:6px;background:var(--blue);color:#fff;display:grid;place-items:center}
+.nm{font-size:15px;font-weight:600;line-height:20px}.mt{font-size:14px;line-height:20px;color:var(--ink-3)}
+
+.hd{position:absolute;left:0;top:0;width:1168px;height:68px;padding:0 30px 0 152px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);background:var(--sheet)}.hd h1{font-size:22px}
+.turn{position:absolute;left:40px;width:640px;display:grid;grid-template-columns:112px 528px}
+.q{font-size:22px;line-height:29px;font-weight:600;font-stretch:104%;letter-spacing:-.015em;text-wrap:pretty}
+.a{font-size:18px;line-height:28px;color:var(--ink);text-wrap:pretty}
+.lg{display:grid;grid-template-columns:112px 528px;font-size:15px;line-height:24px;color:var(--ink-2)}.lg time{color:var(--ink-3);font-size:14px}.lg a{color:var(--ink);font-weight:500;text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:3px}
+.mat{position:absolute;margin:0;background:var(--mat);border-top:1px solid var(--line);border-inline-start:1px solid var(--line)}
+
+.perm{position:absolute;left:152px;top:242px;width:976px;height:450px;border:2px solid var(--ink);border-radius:10px;background:var(--raise);box-shadow:var(--sh-raise);overflow:hidden}
+.perm dl{margin:16px 0 0;display:grid;grid-template-columns:88px 1fr;row-gap:8px;font-size:16.5px;line-height:25px}.perm dt{color:var(--ink-3);font-size:15px}.perm dd{margin:0}.perm dd b{font-weight:600}
+.pf{position:absolute;left:0;right:0;bottom:0;height:72px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 28px;background:var(--mat)}.app .pf .btn{height:42px;padding:0 18px}
+</style>
+</helmet>
+<div class="app" style="width:1440px;height:900px;overflow:hidden">
+<header class="mast"><a class="logo" href="#"><img src="asset/logo-light.png" alt="meshpool"></a><a class="nav" href="#">Home</a><a class="nav" href="#">Projects</a><a class="nav" href="#">Artifacts</a><a class="nav" href="#">Scheduled</a><a class="nav" href="#">Memory</a><a class="nav" href="#">Plugins</a><label class="find"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3zM12 12l4 4"></path></svg><input type="text" placeholder="Search all your work" aria-label="Search all your work"><kbd>Ctrl K</kbd></label><div class="seg" role="group" aria-label="Chat or code"><button class="on">Chat</button><button>Code</button></div><button class="ib" aria-label="Settings" style="margin-inline-start:6px"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2 5h7M13 5h3M2 13h3M9 13h7M11 3v4M7 11v4"></path></svg></button></header><nav class="rail" aria-label="Your work by day"><button class="new"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9 3v12M3 9h12"></path></svg>New chat<kbd>Ctrl N</kbd></button><div class="mon"><h2 class="w">December 2026</h2><button class="ib" aria-label="Earlier month"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M11 4.500 6.500 9 11 13.500"></path></svg></button><button class="ib" aria-label="Later month"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M7 4.500 11.500 9 7 13.500"></path></svg></button></div><div class="cal"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span><button aria-label="30 November">30</button><button class="" aria-label="1 December">1</button><button class="had" aria-label="2 December">2<i style="width:4px"></i></button><button class="had" aria-label="3 December">3<i style="width:4px"></i></button><button class="had" aria-label="4 December">4<i style="width:6px"></i></button><button class="" aria-label="5 December">5</button><button class="" aria-label="6 December">6</button><button class="had" aria-label="7 December">7<i style="width:6px"></i></button><button class="had" aria-label="8 December">8<i style="width:6px"></i></button><button class="had" aria-label="9 December">9<i style="width:4px"></i></button><button class="had" aria-label="10 December">10<i style="width:6px"></i></button><button class="had" aria-label="11 December">11<i style="width:9px"></i></button><button class="" aria-label="12 December">12</button><button class="" aria-label="13 December">13</button><button class="had" aria-label="14 December">14<i style="width:6px"></i></button><button class="had" aria-label="15 December">15<i style="width:9px"></i></button><button class="had" aria-label="16 December">16<i style="width:13px"></i></button><button class="had" aria-label="17 December">17<i style="width:11px"></i></button><button class="had" aria-label="18 December">18<i style="width:15px"></i></button><button class="" aria-label="19 December">19</button><button class="" aria-label="20 December">20</button><button class="had" aria-label="21 December">21<i style="width:17px"></i></button><button class="had" aria-label="22 December">22<i style="width:22px"></i></button><button class="had now sel" aria-label="23 December">23<i style="width:11px"></i></button><button class="" aria-label="24 December">24</button><button class="plan" aria-label="25 December">25<i style="width:8px"></i></button><button class="" aria-label="26 December">26</button><button class="" aria-label="27 December">27</button><button class="plan" aria-label="28 December">28<i style="width:8px"></i></button><button class="" aria-label="29 December">29</button><button class="" aria-label="30 December">30</button><button class="" aria-label="31 December">31</button><button class="" aria-label="1 January">1</button><button class="" aria-label="2 January">2</button><button class="" aria-label="3 January">3</button></div><h3 class="day w"><i>23</i><span>Today</span><small>4 chats</small></h3><a class="ln on" href="#"><time>09:51</time><span>Office move memo<span class="stt" style="color:var(--amber)">Waiting for you</span></span></a><a class="ln" href="#"><time>09:44</time><span>Speaker notes, growth plan<span class="stt" style="color:var(--blue-text)">Running</span></span></a><a class="ln" href="#"><time>09:31</time><span>Compare supplier spend<span class="stt" style="color:var(--red)">Did not finish</span></span></a><a class="ln" href="#"><time>09:18</time><span>Growth plan for the board</span></a>
+<h3 class="day w"><i>22</i><span>Tuesday</span><small>9 chats</small></h3><a class="ln" href="#"><time>18:20</time><span>Steering group update</span></a><a class="ln" href="#"><time>17:12</time><span>Savings tracker, new totals</span></a><a class="ln" href="#"><time>15:38</time><span>Westgate proposal</span></a><a class="ln" href="#"><time>14:05</time><span>Cover letter to Westgate</span></a><a class="ln" href="#"><time>13:25</time><span>Arabic summary of the plan</span></a><a class="ln" href="#"><time>11:32</time><span>Fee calculator</span></a><div class="foot"><b>Sara Haddad</b><span>$0.84 today</span></div></nav><main class="sheet"><header class="hd"><h1 class="w">Office move memo</h1><a class="ch" href="#"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M2 14.500v-11h5l1.500 2H16v9z"></path></svg>Office move</a><button class="btn" style="margin-inline-start:auto">Export</button><button class="ib" aria-label="Chat options"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="miter" aria-hidden="true"><path d="M3 9h.01M9 9h.01M15 9h.01"></path></svg></button></header>
+<div class="turn" style="top:86px;width:1088px;grid-template-columns:112px 976px"><div class="hang"><span class="num">16</span><b>11:30</b></div><div style="display:flex;align-items:center;gap:16px"><img class="pg" src="asset/office-move-memo-1.png" alt="" style="width:40px;height:57px;"><div style="flex:1"><div class="nm">Office move memo.docx</div><div class="mt">Written for all staff, 2 pages</div></div><button class="btn">Open</button></div></div>
+<div style="position:absolute;left:40px;top:161px;width:1088px;height:2px;background:var(--ink)"></div>
+<div class="turn" style="top:180px;width:1088px;grid-template-columns:112px 976px"><div class="hang"><span class="num">23</span><b>09:51</b></div><h2 class="q">Send the memo to everyone from my Outlook</h2></div>
+<div class="hang" style="position:absolute;left:40px;top:270px;width:108px"><b>09:52</b><span style="color:var(--amber);font-weight:600">Waiting for you</span></div>
+<section class="perm" aria-label="Permission needed"><div style="padding:24px 28px 0;width:680px"><h2 class="w" style="font-size:32px;line-height:39px;letter-spacing:-.022em">Send this email to all 40 people at Harlow &amp; Reed?</h2>
+<dl><dt>To</dt><dd><b>all-staff@harlowreed.example</b></dd><dt>From</dt><dd>You, from your Outlook</dd><dt>Subject</dt><dd>We are moving to Aldgate</dd><dt>Message</dt><dd>Hello everyone,<br>We move to Mitre Yard in Aldgate on Monday 22 March. The memo says what to pack and by when.<br>Sara</dd><dt>Attached</dt><dd>Office move memo.docx, 2 pages</dd></dl></div>
+<div style="position:absolute;right:28px;top:24px"><img class="pg" src="asset/office-move-memo-1.png" alt="First page of the attached memo" style="width:234px;height:331px;"></div>
+<div class="pf"><button class="btn" style="outline:3px solid var(--blue);outline-offset:2px">Do not send<kbd style="font:500 13px Archivo,sans-serif;color:var(--ink-3)">Esc</kbd></button><button class="btn">Save to Outlook drafts</button><span style="margin-inline-start:auto;font-size:15px;color:var(--ink-2);padding-inline-end:8px">It goes at once and cannot be called back.</span><button class="btn pri">Send to 40 people</button></div></section>
+<div style="position:absolute;left:152px;top:712px;width:976px"><div class="comp" style="height:56px;flex-direction:row;align-items:center;padding:0 8px"><button class="ch" aria-label="Add files" style="padding:0 8px"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M14 8.5 8.6 14a3.2 3.2 0 0 1-4.6-4.6L10 3.500a2.100 2.100 0 0 1 3 3L7.300 12.200a1 1 0 0 1-1.500-1.500L11 5.600"></path></svg></button><label class="in" style="font-size:17px;padding:0 6px"><input type="text" placeholder="Or say what to change first" aria-label="Message"></label><button class="send q0" aria-label="Send"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M9 15V3M4 8l5-5 5 5"></path></svg></button></div><p style="font-size:13px;line-height:20px;color:var(--ink-3);padding-top:8px">Answers can be wrong. Check what matters.</p></div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

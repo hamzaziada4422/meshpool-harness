@@ -3,7 +3,7 @@
 html[data-quick] :is(#side,#topbar,#panel,.homebelow,#selrow .sl,.hl-hint){display:none}
 html[data-quick] .app{--sw:0px;display:block}html[data-quick] .main{height:100%}
 #qbar{flex:none;display:flex;align-items:center;gap:4px;padding:8px}
-#qbar .sp{flex:1}#qbar .btn{padding:6px 12px}
+#qbar .sp{flex:1}#qbar .btn{padding:4px 12px}
 /* A long text or several pictures never push Send out of the window: the empty page gives way first, then the pictures and
    the text scroll, each in its own place. An answer keeps a fifth of the height. */
 html[data-quick] .conv{min-height:20vh}

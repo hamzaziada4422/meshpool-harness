@@ -201,3 +201,16 @@ def test_a_file_that_is_gone_says_so_by_name(page, app):  # noqa: F811
     page.click(".pv-note.gone .btn")
     page.wait_for_function("() => document.querySelector('#pvName').textContent === 'alpha' && /keep.txt/.test(document.querySelector('#pvStage').innerText)")
     assert page.errors == [], page.errors
+
+
+def test_ask_for_a_change_starts_a_message_about_the_file(page):
+    """The bar of the preview, as approved on 24 December 2026: Open in the Office app is the one filled button, Ask for a
+    change is words alone. It writes in the message box and sends nothing."""
+    page.set_viewport_size({"width": 1440, "height": 860})
+    got = page.evaluate("""() => { const root = curRoot() || '/x'; const real = curRoot; window.curRoot = () => root; S.view = 'chat';
+        pvShell('Board plan.pptx', 'Deck'); PVX.root = root; PVX.path = 'decks/Board plan.pptx'; pvShell('Board plan.pptx', 'Deck');
+        const i = document.querySelector('#input'); i.value = ''; const b = document.querySelector('#pvAsk'), n = document.querySelector('#pvNat');
+        const r = {ask: !b.hidden && b.offsetWidth > 0, nat: n.className, text: n.innerText.trim()};
+        b.click(); b.click(); r.box = i.value; i.value = ''; i.dispatchEvent(new Event('input')); window.curRoot = real; closePreview(true); return r; }""")
+    assert got["ask"] and "primary" in got["nat"] and got["text"] == "Open in PowerPoint", got
+    assert got["box"] == "In Board plan.pptx, ", got

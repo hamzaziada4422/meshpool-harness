@@ -234,7 +234,7 @@ def _box(page, sel):
     return page.evaluate("s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return {x: r.left, w: r.width, v: !!e.offsetParent}; }", sel)
 
 
-def test_the_sidebar_stays_beside_progress_and_the_preview_at_1366_with_one_width(app, page):
+def test_the_sidebar_stays_beside_progress_and_the_preview_at_1366(app, page):
     ids = _chats(app, page, 1)
     page.set_viewport_size({"width": 1366, "height": 768})
     page.evaluate("id => openThread(id)", ids[0])
@@ -249,11 +249,12 @@ def test_the_sidebar_stays_beside_progress_and_the_preview_at_1366_with_one_widt
     page.wait_for_timeout(600)
     pv = _box(page, "#pvp")
     assert not page.evaluate("() => document.querySelector('#app').classList.contains('autoside')"), "the sidebar folded for the preview"
-    assert abs(pv["w"] - prog["w"]) <= 8, (prog, pv)                           # one width rule: 437 and 628 before
-    assert page.evaluate("() => document.querySelector('#col').offsetWidth") >= 656
+    # a file gets the larger half, as in the drawing the owner approved (24 December 2026); the chat stays readable
+    assert pv["w"] >= 540 > prog["w"], (prog, pv)
+    assert page.evaluate("() => document.querySelector('#main').offsetWidth") >= 512
 
 
-def test_the_preview_is_wider_than_progress_only_when_the_chat_keeps_its_column(app, page):
+def test_the_chat_keeps_its_column_beside_the_preview_at_1280(app, page):
     ids = _chats(app, page, 1)
     page.set_viewport_size({"width": 1280, "height": 800})
     page.evaluate("id => openThread(id)", ids[0])
@@ -261,7 +262,7 @@ def test_the_preview_is_wider_than_progress_only_when_the_chat_keeps_its_column(
     page.evaluate("() => pvShell('notes.txt', 'Text')")
     page.wait_for_timeout(600)
     room = page.evaluate("() => document.querySelector('#main').offsetWidth")
-    assert room >= 672, room                                                   # the chat keeps its column beside the preview
+    assert room >= 672, room                                                   # the sidebar folds for it
 
 
 @pytest.mark.parametrize("width", [1366, 1280])

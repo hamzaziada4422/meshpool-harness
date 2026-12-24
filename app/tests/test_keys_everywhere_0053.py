@@ -305,7 +305,7 @@ def test_search_tab_moves_and_enter_does_what_the_focus_says(browser):
     pg.wait_for_selector("#srchList .sres[data-i]")
     press(pg, "Tab")
     assert pg.evaluate("() => !!$('#srch') && S.cur?.id") == now and pg.evaluate(FOCUS) == "srchX"
-    assert "Tab" not in pg.inner_text(".srch-keys")
+    assert pg.locator(".srch-keys").count() == 0                # no bar of key hints (owner, 24 December 2026)
     press(pg, "Enter")
     assert pg.evaluate("() => !$('#srch') && S.cur?.id") == now, "Enter on Close search closes it and opens nothing"
     assert pg.errors == []
@@ -426,14 +426,9 @@ def test_left_and_right_go_the_way_they_point_in_arabic(browser):
     pg = browser("ar", chat=False)
     press(pg, "Control+k")
     pg.wait_for_selector("#srchList .sres[data-i]")
-    on = "() => { const t = $('.srch-tabs [aria-selected=true]'); return [t.dataset.tab, Math.round(t.getBoundingClientRect().x)]; }"
-    a = pg.evaluate(on)
+    # one list and no row of kinds since 24 December 2026: Left and Right stay with the text, Down goes to the next result
     press(pg, "ArrowLeft")
-    b = pg.evaluate(on)
-    assert b[0] != a[0] and b[1] < a[1], (a, b)
-    pg.focus(".srch-tabs [aria-selected=true]")                  # the same on the tab itself
-    press(pg, "ArrowRight")
-    assert pg.evaluate(on) == a
+    assert pg.evaluate("() => $('#srchList .sres.act').dataset.i") == "0" and pg.locator(".srch-tabs").count() == 0
     # title and date stand apart
     pg.evaluate("() => { $('#srchList').innerHTML = '<div class=\"sres\" data-i=\"0\"><span class=\"sbody\"><span class=\"stt\">\u0627\u0644\u0646\u0645\u0648<span class=\"sdate\">23</span></span></span></div>'; }")
     gap = pg.evaluate("() => { const t = $('#srchList .stt'), r = document.createRange(); r.selectNode(t.firstChild); return r.getBoundingClientRect().left - $('.sdate').getBoundingClientRect().right; }")

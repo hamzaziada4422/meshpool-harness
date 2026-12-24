@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Artifacts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;family=IBM+Plex+Sans+Arabic:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+.mp{
+--desk:#E3E0D9;--tray:#F8F7F5;--tool:#FFFFFF;--paper:#FFFFFF;
+--hover:#D2CEC5;--fill:#EAE8E4;--line:#D5D2CB;--line-2:#ACA79D;
+--ink:#211E1A;--ink-2:#4A453E;--ink-3:#57524A;
+--blue:#1F6FD0;--blue-ink:#FFFFFF;--link:#114F9E;--focus:#1F6FD0;
+--stop:#A3271A;--ok:#1A6A40;
+--sh-rest:0 1px 1px rgba(52,40,22,.20),0 5px 10px -3px rgba(52,40,22,.20);
+--sh-top:0 1px 2px rgba(52,40,22,.20),0 16px 28px -10px rgba(52,40,22,.36);
+--sh-tool:0 1px 2px rgba(52,40,22,.16),0 10px 24px -8px rgba(52,40,22,.22);
+--dim:1;--press:#FFFFFF;
+--r-paper:2px;--r-ctl:8px;--r-tool:16px;
+background:var(--desk);color:var(--ink);font:400 15px/1.5 "Hanken Grotesk","IBM Plex Sans Arabic",sans-serif}
+.mp.dark{
+--desk:#171614;--tray:#24221F;--tool:#33302C;--paper:#FFFFFF;
+--hover:#33302C;--fill:#33302C;--line:#3D3A35;--line-2:#5C5750;
+--ink:#F0EDE8;--ink-2:#CCC7BF;--ink-3:#ABA59B;
+--blue:#2A72CF;--blue-ink:#FFFFFF;--link:#8FBEF5;--focus:#8FBEF5;
+--stop:#F29A8E;--ok:#7CCB9E;
+--sh-rest:0 0 0 1px rgba(0,0,0,.5),0 6px 12px -2px rgba(0,0,0,.6);
+--sh-top:0 0 0 1px rgba(0,0,0,.5),0 20px 36px -8px rgba(0,0,0,.85);
+--sh-tool:0 1px 2px rgba(0,0,0,.4),0 10px 24px -8px rgba(0,0,0,.6);
+--dim:.9;--press:#544F48}
+.mp *{box-sizing:border-box}
+.mp h1,.mp h2,.mp h3,.mp p,.mp ul,.mp dl,.mp dd{margin:0;padding:0}
+.mp ul{list-style:none}
+.mp a{color:inherit;text-decoration:none}
+.mp a.link,.mp .link{color:var(--link);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.mp a:hover{color:var(--link)}
+.mp button,.mp input,.mp textarea,.mp select{font:inherit;color:inherit}
+.mp button{border:0;background:none;padding:0;cursor:pointer;white-space:nowrap}
+.mp svg{flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.bar{height:60px;padding:0 32px 0 40px;display:flex;align-items:center;gap:12px}
+.logo{display:flex;margin-inline-end:16px}
+.bar nav{display:flex;gap:2px;margin-inline-end:auto}
+.bar nav a{height:36px;padding:0 11px;display:flex;align-items:center;gap:3px;border-radius:var(--r-ctl);color:var(--ink-2);font-weight:500}
+.bar nav a[aria-current]{color:var(--ink);font-weight:700}
+.find{width:190px;height:36px;display:flex;align-items:center;gap:8px;padding:0 10px!important;border-radius:var(--r-ctl);border:1px solid var(--line-2)!important;color:var(--ink-3)!important}
+.find kbd{font:500 13px "Hanken Grotesk",sans-serif;margin-inline-start:auto}
+.btn{height:36px;padding:0 14px!important;border-radius:var(--r-ctl);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600!important;border:1px solid var(--line-2)!important}
+.btn.main{background:var(--blue);color:var(--blue-ink)!important;border-color:var(--blue)!important}
+.btn.tall{height:44px;padding:0 20px!important;font-size:16px!important}
+.ib{width:36px;height:36px;border-radius:var(--r-ctl);display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2)!important}
+.sheet{position:absolute;display:block;background:var(--paper);border-radius:var(--r-paper);box-shadow:var(--sh-rest);overflow:hidden}
+.sheet img{display:block;width:100%;height:auto;filter:brightness(var(--dim))}
+.sheet.top{box-shadow:var(--sh-top)}
+.fname{font-weight:600;font-size:15px;line-height:21px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{color:var(--ink-3);font-size:14px;line-height:20px;display:block}
+.composer{background:var(--tool);border-radius:var(--r-tool);box-shadow:var(--sh-tool);display:flex;flex-direction:column}
+.composer textarea{flex:1;border:0;outline:0;background:none;resize:none;padding:14px 18px 4px;font-size:16px;line-height:24px;height:46px}
+.composer textarea::placeholder{color:var(--ink-3);opacity:1}
+.composer.big textarea{font-size:19px;line-height:28px;padding:20px 24px 4px}
+.tools{display:flex;align-items:center;gap:2px;padding:6px 10px 10px}
+.opt{height:36px;padding:0 7px!important;border-radius:var(--r-ctl);display:inline-flex;align-items:center;gap:5px;color:var(--ink-2)!important;font-weight:500!important}
+.cost{margin-inline-start:auto;margin-inline-end:12px;color:var(--ink-3);font-size:14px;font-variant-numeric:tabular-nums}
+.send{width:40px;height:36px;border-radius:var(--r-ctl);background:var(--blue)!important;color:var(--blue-ink)!important;display:inline-flex;align-items:center;justify-content:center}
+.send.idle{background:none!important;border:1px solid var(--line-2)!important;color:var(--ink-3)!important}
+.log{position:absolute;right:12px;top:60px;width:588px;height:828px;background:var(--tray);border-radius:var(--r-tool);padding:0 28px 20px;display:flex;flex-direction:column}
+.loghead{height:58px;display:flex;align-items:center;gap:4px;margin-inline-end:-9px}
+.loghead h1{font-size:17px;font-weight:600;margin-inline-end:auto}
+.mp .ask{display:flex;gap:28px;align-items:baseline;border-top:1px solid var(--line);padding-top:16px;font-size:16px;line-height:24px;font-weight:600}
+.mp .ask span{margin-inline-start:auto;flex:none;color:var(--ink-3);font-size:14px;font-weight:400}
+.say{font-size:16px;line-height:25px;max-width:560px}
+.lead{font-size:20px;line-height:29px;font-weight:500;max-width:570px;letter-spacing:-.005em}
+.steps{display:inline-flex!important;align-items:center;gap:4px;color:var(--ink-3)!important;font-size:15px!important;}
+.quiet{display:flex;align-items:center;gap:2px;color:var(--ink-3);font-size:14px;margin-inline-start:0;font-variant-numeric:tabular-nums}
+.quiet .sp{margin-inline-end:auto}
+.run{display:flex;align-items:center;gap:8px;color:var(--ink-2);font-weight:500;margin-inline-end:8px}
+.run i{width:8px;height:8px;border-radius:50%;background:var(--blue)}
+.btn.small{height:32px;padding:0 12px!important;font-size:14px!important}
+.proj{font-size:15px;line-height:20px;font-weight:500;color:var(--ink-2)}
+.head{position:absolute;left:40px;right:31px;top:68px;display:flex;align-items:center;gap:6px}
+.head h1{font-size:28px;line-height:44px;font-weight:600;letter-spacing:-.015em;margin-inline-end:20px}
+.kinds{display:flex;gap:2px;margin-inline-end:auto}
+.kinds button{height:36px;padding:0 11px;border-radius:var(--r-ctl);font-weight:500;color:var(--ink-2)}
+.kinds button[aria-pressed=true]{background:var(--hover);color:var(--ink);font-weight:600}
+.row{margin-bottom:22px}
+.row h2{position:absolute;top:0;font-size:20px;line-height:26px;font-weight:600;white-space:nowrap}
+.clus{display:flex;gap:54px;align-items:flex-start}
+.clu{position:relative;padding-top:34px}
+.clu ul{display:flex;gap:18px;align-items:flex-start}
+.stand{height:198px;display:flex;align-items:flex-end}
+.stand .sheet{position:relative;width:100%}
+.clu li .fname{margin-top:36px;white-space:normal}
+.clu h3{position:absolute;top:244px;white-space:nowrap}
+</style>
+</helmet>
+<div class="mp" style="width: 1440px; height: 900px; overflow: hidden; position: relative">
+<header class="bar">
+<a class="logo" href="#" aria-label="meshpool, home"><img src="asset/logo-light.png" alt="meshpool" width="123" height="24"></a>
+<nav aria-label="Main"><a href="#">Home</a><a href="#">Chats<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></a><a href="#">Projects</a><a href="#" aria-current="page">Artifacts</a><a href="#">Scheduled</a><a href="#">More<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></a></nav>
+<a class="run" href="#"><i></i>1 job running</a>
+<button class="find" type="button" style="width: 330px"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/></svg><span>Search names and what is inside</span><kbd>Ctrl K</kbd></button>
+<button class="btn" type="button"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>New chat</button>
+<button class="ib" type="button" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button>
+</header>
+<main>
+<div class="head"><h1>Artifacts</h1><div class="kinds" role="group" aria-label="Kind of file"><button type="button" aria-pressed="true">All</button><button type="button" aria-pressed="false">Documents</button><button type="button" aria-pressed="false">Workbooks</button><button type="button" aria-pressed="false">Slides</button><button type="button" aria-pressed="false">PDFs</button><button type="button" aria-pressed="false">Web pages</button><button type="button" aria-pressed="false">Pictures</button></div><button class="opt" type="button"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15.500v-11h5l1.800 2H17v9z"/></svg>All projects<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button><button class="opt" type="button">By day<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button></div>
+<div style="position: absolute; left: 40px; top: 132px; width: 1400px">
+<section class="row"><div class="clus"><section class="clu"><h2>Today</h2><h3 class="proj">Najd Grocers growth plan</h3><ul><li style="width: 260px"><a href="#"><span class="stand"><span class="sheet" style="height: 146px"><img src="asset/growth-plan-for-the-board-1.png" alt=""></span></span><span class="fname">Growth plan for the board</span><span class="meta">Slides, 09:18</span></a></li></ul></section><section class="clu"><h2>Yesterday</h2><h3 class="proj">Harbourline cost review</h3><ul><li style="width: 260px"><a href="#"><span class="stand"><span class="sheet" style="height: 146px"><img src="asset/steering-group-update-1.png" alt=""></span></span><span class="fname">Steering group update</span><span class="meta">Slides, 18:20</span></a></li><li style="width: 260px"><a href="#"><span class="stand"><span class="sheet" style="height: 167px"><img src="asset/savings-dashboard-html-1.png" alt=""></span></span><span class="fname">Savings dashboard</span><span class="meta">Web page, 17:30</span></a></li></ul></section><section class="clu"><h3 class="proj">Najd Grocers growth plan</h3><ul><li style="width: 140px"><a href="#"><span class="stand"><span class="sheet" style="height: 198px"><img src="asset/growth-plan-summary-arabic-1.png" alt=""></span></span><span class="fname" dir="rtl" lang="ar" style="text-align: left">ملخص خطة النمو</span><span class="meta">Word, 13:25</span></a></li></ul></section><section class="clu"><h3 class="proj">Proposals</h3><ul><li style="width: 260px"><a href="#"><span class="stand"><span class="sheet" style="height: 146px"><img src="asset/proposal-for-westgate-hospitals-1.png" alt=""></span></span><span class="fname">Proposal for Westgate Hospitals</span><span class="meta">Slides, 15:38</span></a></li></ul></section></div></section>
+<section class="row"><div class="clus"><section class="clu"><h2>Monday 21 December</h2><h3 class="proj">Najd Grocers growth plan</h3><ul><li style="width: 140px"><a href="#"><span class="stand"><span class="sheet" style="height: 198px"><img src="asset/board-paper-on-store-openings-1.png" alt=""></span></span><span class="fname">Board paper on store openings</span><span class="meta">Word, 16:42</span></a></li><li style="width: 260px"><a href="#"><span class="stand"><span class="sheet" style="height: 146px"><img src="asset/store-economics-model-1.png" alt=""></span></span><span class="fname">Store economics model</span><span class="meta">Excel, 14:10</span></a></li></ul></section><section class="clu"><h3 class="proj">Office move</h3><ul><li style="width: 140px"><a href="#"><span class="stand"><span class="sheet" style="height: 198px"><img src="asset/welcome-to-aldgate-pdf-1.png" alt=""></span></span><span class="fname">Welcome to Aldgate</span><span class="meta">PDF, 17:05</span></a></li><li style="width: 260px"><a href="#"><span class="stand"><span class="sheet" style="height: 182px"><img src="asset/move-budget-1.png" alt=""></span></span><span class="fname">Move budget</span><span class="meta">Excel, 12:33</span></a></li></ul></section><section class="clu"><h3 class="proj">Proposals</h3><ul><li style="width: 140px"><a href="#"><span class="stand"><span class="sheet" style="height: 198px"><img src="asset/team-cvs-1.png" alt=""></span></span><span class="fname">Team CVs</span><span class="meta">Word, 13:50</span></a></li></ul></section><section class="clu"><h3 class="proj">Harbourline cost review</h3><ul><li style="width: 140px"><a href="#"><span class="stand"><span class="sheet" style="height: 198px"><img src="asset/letter-to-suppliers-1.png" alt=""></span></span><span class="fname">Letter to suppliers</span><span class="meta">Word, 10:26</span></a></li></ul></section></div></section>
+<section class="row"><div class="clus"><section class="clu"><h2>Friday 18 December</h2><h3 class="proj">Harbourline cost review</h3><ul><li style="width: 140px"><a href="#"><span class="stand"><span class="sheet" style="height: 198px"><img src="asset/cost-review-interim-report-pdf-1.png" alt=""></span></span><span class="fname">Cost review interim report</span><span class="meta">PDF, 13:05</span></a></li><li style="width: 260px"><a href="#"><span class="stand"><span class="sheet" style="height: 167px"><img src="asset/savings-by-kind-of-spend-png-1.png" alt=""></span></span><span class="fname">Savings by kind of spend</span><span class="meta">Picture, 11:22</span></a></li><li style="width: 140px"><a href="#"><span class="stand"><span class="sheet" style="height: 198px"><img src="asset/weekly-savings-summary-18-december-md-1.png" alt=""></span></span><span class="fname">Weekly savings summary</span><span class="meta">Text, 16:03</span></a></li></ul></section><section class="clu"><h3 class="proj">Najd Grocers growth plan</h3><ul><li style="width: 140px"><a href="#"><span class="stand"><span class="sheet" style="height: 198px"><img src="asset/questions-from-the-chair-1.png" alt=""></span></span><span class="fname">Questions from the chair</span><span class="meta">Word, 15:40</span></a></li><li style="width: 260px"><a href="#"><span class="stand"><span class="sheet" style="height: 167px"><img src="asset/openings-by-area-png-1.png" alt=""></span></span><span class="fname">Openings by area</span><span class="meta">Picture, 12:09</span></a></li></ul></section><section class="clu"><h3 class="proj">Office move</h3><ul><li style="width: 140px"><a href="#"><span class="stand"><span class="sheet" style="height: 198px"><img src="asset/moving-day-checklist-1.png" alt=""></span></span><span class="fname">Moving day checklist</span><span class="meta">Word, 14:20</span></a></li></ul></section></div></section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

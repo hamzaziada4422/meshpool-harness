@@ -178,76 +178,6 @@ const RES = id => document.getElementById(id) || {className: "", textContent: ""
 const folderOrNone = v => typeof v === "string" ? v : "";
 function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem("mp_" + k)); localStorage.setItem("mp_" + k, JSON.stringify(v)); } catch (e) { return null; } }
 
-const I = (p, w = 16) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
-const ICON = {
-  pin: I('<path d="M12 17v5"/><path d="M9 4h6l-1 5.5 3 3.5H7l3-3.5z"/>'), trash: I('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
-  archive: I('<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/>'), book: I('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>'),
-  brain: I('<path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/><circle cx="12" cy="12" r="2.5"/>'),
-  sliders: I('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
-  pencil: I('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/>'), link: I('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
-  upload: I('<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>'),
-  plus: I('<path d="M12 5v14M5 12h14"/>'), search: I('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
-  folder: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
-  chev: I('<path d="m6 9 6 6 6-6"/>'), chevR: I('<path d="m9 6 6 6-6 6"/>'),
-  cloud: I('<path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9.5a4.2 4.2 0 0 1-.5 8.5z"/>'),
-  gear: I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
-  send: I('<path d="M12 19V5M5 12l7-7 7 7"/>'), stop: I('<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>'),
-  clip: I('<path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.5-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.3-2.3l7.9-8"/>'),
-  fsheet: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h8M12 11v8"/>'),
-  fdoc: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>'),
-  fdeck: I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>'),
-  film: I('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>'),
-  audio: I('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
-  fimg: I('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-8 9"/>'),
-  diff: I('<path d="M12 3v14M5 10h14M5 21h14"/>'), files: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'),
-  term: I('<path d="m4 17 6-5-6-5M12 19h8"/>'), globe: I('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
-  branch: I('<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9a6 6 0 0 1-6 6H6"/>'),
-  more: I('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'),
-  side: I('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>'),
-  star: I('<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'),
-  check: I('<path d="m5 12 5 5 9-10"/>'), x: I('<path d="M6 6l12 12M18 6 6 18"/>'),
-  cpu: I('<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'),
-  bolt: I('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), shield: I('<path d="M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6z"/>'),
-  list: I('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'), user: I('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
-  tool: I('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>'),
-  edit: I('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/>'), run: I('<path d="m4 17 6-5-6-5M12 19h8"/>'),
-  read: I('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
-  skill: I('<path d="M12 2 2 7l10 5 10-5z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>'),
-  refresh: I('<path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/>'), undo: I('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/>'),
-  chat: I('<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.4A8 8 0 1 1 21 12z"/>'),
-  check2: I('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'),
-  ring: I('<circle cx="12" cy="12" r="9"/>'),
-  pr: I('<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M6 8v8M18 16V9a3 3 0 0 0-3-3h-4m0 0 2-2m-2 2 2 2"/>'),
-  eye: I('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
-  plug: I('<path d="M9 2v6M15 2v6M7 8h10v4a5 5 0 0 1-10 0zM12 17v5"/>'),
-  card: I('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>'),
-  palette: I('<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-1.3-1-1.5-1-2.6 0-.9.7-1.7 1.7-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/>'),
-  bell: I('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>'),
-  sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'),
-  moon: I('<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>'),
-  stack: I('<rect x="4" y="3" width="16" height="6" rx="2"/><path d="M6 9v3a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V9M8 14v5a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-5"/>'),
-  cube: I('<path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>'),
-  clock: I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
-  codebr: I('<path d="m8 8-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>'),
-  filter: I('<path d="M4 6h16M7 12h10M10 18h4"/>'),
-  monitor: I('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'),
-  ext: I('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
-  grid: I('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'),
-  lines: I('<path d="M4 6h16M4 12h16M4 18h16"/>'),
-  sort: I('<path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/>'),
-  warn: I('<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.5v.01"/>'),
-  lock: I('<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'),
-  copy: I('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
-  flag: I('<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'),
-  folderopen: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H7l-4 8z"/><path d="M3 17l3-7h17l-3 7z"/>'),
-  help: I('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.01"/>'),
-  logout: I('<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H9"/>'),
-  globe2: I('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
-  share: I('<path d="M12 15V4M8 8l4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/>'),
-  dl: I('<path d="M12 4v11M8 11l4 4 4-4M5 19h14"/>'),
-  file: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>'), dir: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
-};
-
 /* meshpool was started again while this page stayed open (0.0.52): the page still sent the old key, every request came
    back "forbidden", and "Reconnecting" never did. The page asks for the new key, as a reload would, and goes on: what is
    written in the box and the place in the chat stay. */
@@ -516,10 +446,9 @@ function applyAppearance() {
   document.documentElement.style.setProperty("--colw", {narrow: "656px", normal: "760px", wide: "960px"}[w] || "656px");
   if (d === "compact") document.documentElement.dataset.density = "compact"; else document.documentElement.removeAttribute("data-density");
   document.querySelectorAll(".mlogo").forEach(i => i.src = logoSrc());
-  const R = document.documentElement, ff = store("font") || "plex", rf = store("rfont") || "match";
-  R.style.setProperty("--body", ff === "system" ? 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif' : '"IBM Plex Sans","Segoe UI",system-ui,sans-serif');
+  const R = document.documentElement, rf = store("rfont") || "match";
   R.style.setProperty("--resp", rf === "serif" ? 'Georgia,"Times New Roman",serif' : rf === "system" ? 'system-ui,-apple-system,"Segoe UI",sans-serif' : "inherit");
-  R.style.setProperty("--mono", store("codefont") ? `${store("codefont")},"IBM Plex Mono",ui-monospace,Consolas,monospace` : '"IBM Plex Mono",ui-monospace,Consolas,"SFMono-Regular",monospace');
+  if (store("codefont")) R.style.setProperty("--mono", `${store("codefont")},"IBM Plex Mono",ui-monospace,Consolas,monospace`); else R.style.removeProperty("--mono");
   R.style.setProperty("--code-fs", (store("codesize") || 13) + "px");
   for (const [k, a, d] of [["motion", "motion", "system"], ["contrast", "contrast", "system"], ["thinking", "thinking", "show"], ["codecolor", "codecolor", "on"]]) { const v = store(k) || d; if (v === "system") R.removeAttribute("data-" + a); else R.dataset[a] = v; }
   const t = store("theme") || "system", z = store("size") || "normal";
@@ -657,15 +586,15 @@ function threadMenu(e, id) {
   const t = S.threads.find(x => x.id === id) || (S.cur?.id === id ? {id, ...S.cur.view} : {});
   const inPj = t.project_id && S.pj.find(p => p.id === t.project_id);
   const projects = [
-    ...S.pj.map(p => ({label: p.name, icon: ICON.folder, checked: p.id === t.project_id && t.project_linked !== false ? true : undefined, fn: () => (p.id === t.project_id && t.project_linked !== false) || moveChat(id, p.id)})),
+    ...S.pj.map(p => ({label: p.name, icon: ICON.projects, checked: p.id === t.project_id && t.project_linked !== false ? true : undefined, fn: () => (p.id === t.project_id && t.project_linked !== false) || moveChat(id, p.id)})),
     ...(S.pj.length ? [{sep: true}] : []),
     {label: T("shell.new_project_dots"), icon: ICON.plus, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) moveChat(id, pid); }},
     ...(inPj ? [{label: T("shell.remove_from_project"), icon: ICON.x, fn: () => moveChat(id, "")}] : []),
   ];
   ctxMenu(e, [
-    {label: T("shell.rename"), icon: ICON.pencil, key: "r", kbd: "R", fn: () => startRename(id)},      // the same order and keys as the menu behind the chat's name (shell.js chatMenu); F2 on a row renames too
+    {label: T("shell.rename"), icon: ICON.rename, key: "r", kbd: "R", fn: () => startRename(id)},      // the same order and keys as the menu behind the chat's name (shell.js chatMenu); F2 on a row renames too
     {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(id, t.pinned ? "unpin" : "pin")},
-    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.stack, sub: projects},
+    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.move, sub: projects},
     {sep: true},
     {label: T(t.archived ? "shell.restore" : "shell.archive"), icon: ICON.archive, key: "a", kbd: "A", fn: () => threadAct(id, t.archived ? "unarchive" : "archive")},
     {label: T("shell.delete"), icon: ICON.trash, danger: true, key: "d", kbd: "D", fn: () => confirmDelete(id)},
@@ -1125,7 +1054,7 @@ async function suggestNow() {
   S.suggOff = S.suggOff || new Set();
   const items = (r.suggestions || []).filter(x => !S.suggOff.has(x.type + ":" + x.id));
   box.hidden = !items.length; if (!items.length) return;
-  const ic = {connect: ICON.plug, enable: ICON.plug, skill: ICON.skill, agent: ICON.cpu, command: ICON.bolt};
+  const ic = {connect: ICON.plug, enable: ICON.plug, skill: ICON.skill, agent: ICON.cpu, command: ICON.terminal};
   box.innerHTML = items.map((x, i) => `<button class="schip" data-i="${i}" title="${esc(x.why || "")}">${ic[x.type] || ""}<span>${esc(x.label)}</span></button>`).join("")
     + `<button class="iconbtn sx" id="suggX" title="Hide suggestions" aria-label="Hide suggestions">${ICON.x}</button>`;
   $$(".schip", box).forEach(b => b.onclick = () => useSuggestion(items[+b.dataset.i]));
@@ -1513,8 +1442,8 @@ function leaveChat(cur) {
 }
 /* From a page, a project or the start screen to a chat that takes a moment to draw (0.0.52): what is being left stays as it
    was, whole, and the chat replaces it in one step. Its header and message box used to come first, around the old page.
-   A chat that takes longer (a slow computer) shows its frame, empty, rather than hold the page being left. */
-const ARRIVE_MS = 4000; let arriveT = 0;
+   A chat that takes longer (a slow computer) shows its frame and its shape in grey rather than hold the page being left. */
+let arriveMs = 4000, arriveT = 0;
 function arrive(cur, from) {
   cur.arriving = true;
   if (from === "chat") {                         // the other chat, dimmed, for a moment; then this one's own empty page
@@ -1524,7 +1453,7 @@ function arrive(cur, from) {
   }
   if (from === "home") { $("#col")?.replaceChildren(); clearTimeout(arriveT); arriveT = setTimeout(() => waitCol(cur), 250); return; }
   $("#app").classList.add("arriving"); clearTimeout(arriveT);
-  arriveT = setTimeout(() => { if (S.cur === cur && cur.stage) emptyCol(); arrived(); }, ARRIVE_MS);
+  arriveT = setTimeout(() => { waitCol(cur); arrived(); }, arriveMs);
 }
 // A chat that is not there yet: its shape in grey, so a wait of a second never looks like an empty chat.
 function waitCol(cur) {
@@ -3069,8 +2998,8 @@ function questionEv(ev, add) {
 // sends. Answered, it folds into one line (its height eases down, so nothing jumps).
 const qId = ev => "q-" + String(ev.id).replace(/[^\w-]/g, "");
 // The choice mark on the left of a row: a radio (one answer) or a checkbox (any number); its tick shows when chosen.
-const QIND = `<span class="qind" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12.5 4 4 8-9"/></svg></span>`;
-const QCHECK = `<svg class="qck" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
+const QIND = `<span class="qind" aria-hidden="true">${ICON.done}</span>`;
+const QCHECK = `<span class="qck">${ICON.done}</span>`;
 function questionCard(ev, add) {
   const qs = ev.questions || [], cid = qId(ev), many = qs.length > 1;
   const html = qs.map((q, i) => {
@@ -3457,7 +3386,7 @@ function paneRightKey() { return typeof PVX !== "undefined" && PVX.open ? "pvw" 
 // sidebar as that rule sees it, 288 or 0, never a dragged width: dragging the sidebar does not move the right pane.
 function paneDefault(key, vw, s0) {
   if (key === "sw") return PANE_SIDE_DEFAULT;
-  if (key === "pvw") return Math.min(Math.min(920, Math.max(480, vw * 0.46)), Math.max(vw - s0 - CHAT_ROOM_MIN, 384));
+  if (key === "pvw") return Math.min(Math.min(920, Math.max(480, vw * 0.46)), Math.max(vw - s0 - chatBeside(vw, true), 384));
   return vw < 1440 ? Math.min(460, Math.max(336, vw - s0 - CHAT_ROOM_MIN)) : 460;
 }
 function paneWant(key, vw, s0) {
@@ -3581,13 +3510,16 @@ function setupPanes() {
 // The room the chat would have with the sidebar kept and the side panel (or the preview) open: the sidebar folds only
 // when that drops under about 640px, not at a fixed window width (priya018). The panel widths are the default ones
 // (paneDefault), worked out for the sidebar being open so the answer does not flip when it folds.
+// Beside a file in a window of 1360px or more the file gets about half of it, as in the drawing the owner approved
+// (24 December 2026). In a smaller one the sidebar folds instead: the file has as much room and no line of the chat wraps again.
+const chatBeside = (vw, file) => file && vw >= 1360 ? 520 : CHAT_ROOM_MIN;
 const CHAT_ROOM_MIN = 688;      // the 656px text column and its 16px gutters: opening a panel never wraps the text again
 function chatRoomWithSide() {
   const vw = innerWidth, side = 288, pv = typeof PVX !== "undefined" && PVX.open;
   let w = 0;
   if (vw > 980) {
-    // one rule for both panels (paneDefault): what the window leaves after the sidebar and a 688px chat. Progress takes 336px at
-    // the least and the preview 384px; the sidebar folds only when the chat would be narrower than 688px even then.
+    // paneDefault: what the window leaves after the sidebar and the chat (chatBeside). Progress takes 336px at
+    // the least and the preview 384px; the sidebar folds only when the chat would be narrower than that even then.
     // The default widths, never the dragged ones (paneDefault): a drag does not fold or unfold the sidebar.
     w = paneDefault(pv ? "pvw" : "pw", vw, side);
   }
@@ -3597,7 +3529,7 @@ function fitPanel() {
   // The sidebar folds while the panel or the preview is open wherever the chat column would otherwise get narrower than
   // it is (656px): the text keeps its width and the column only moves, which is also what keeps the open and close smooth.
   const pv = typeof PVX !== "undefined" && PVX.open;
-  const want = (!!S.panel || pv) && innerWidth > 760 && !S.keepSide && chatRoomWithSide() < CHAT_ROOM_MIN;
+  const want = (!!S.panel || pv) && innerWidth > 760 && !S.keepSide && chatRoomWithSide() < chatBeside(innerWidth, pv);
   if ($("#app").classList.contains("autoside") !== want) { $("#app").classList.toggle("autoside", want); renderTop(); }
   paneLayout();
 }
@@ -3849,11 +3781,11 @@ function ptyTheme() {
   const de = document.documentElement, cs = getComputedStyle(de), v = n => cs.getPropertyValue(n).trim();
   const dark = de.dataset.theme === "dark" || (de.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
   // ANSI colours that read on the panel's own background: darker ones on light, the usual ones on dark
-  const pal = dark ? ["#2e2e32", "#f0716a", "#5fd38d", "#e6c35c", "#6aa8f0", "#c792ea", "#5cc8d6", "#d6d6d8", "#6e6e74", "#ff8f87", "#7ee2a8", "#f2d57e", "#8dbdf5", "#d8aef2", "#7fd9e4", "#ffffff"]
-    : ["#1f1f1f", "#c4271d", "#18794e", "#8a6100", "#1559b0", "#8e3ab8", "#0b7285", "#6a6a6a", "#5c5c5c", "#d93a2f", "#22915f", "#a87900", "#1f6fd0", "#a64fd1", "#138a9e", "#3a3a3a"];
+  const pal = dark ? ["#3a4653", "#f0716a", "#5fd38d", "#e6c35c", "#6aa8f0", "#c792ea", "#5cc8d6", "#d6d6d8", "#8b949e", "#ff8f87", "#7ee2a8", "#f2d57e", "#8dbdf5", "#d8aef2", "#7fd9e4", "#ffffff"]
+    : ["#1f1f1f", "#c4271d", "#18794e", "#8a5300", "#1556b2", "#8e3ab8", "#0b7285", "#6a6a6a", "#5c5c5c", "#d93a2f", "#22915f", "#a87900", "#1a62c6", "#a64fd1", "#138a9e", "#3a3a3a"];
   const names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite"];
-  const t = {background: v("--surface") || (dark ? "#19191b" : "#ffffff"), foreground: v("--ink") || (dark ? "#ededed" : "#171717"),
-    cursor: v("--ink") || "#171717", cursorAccent: v("--surface") || "#ffffff", selectionBackground: dark ? "#2b4a70" : "#bcd6f5"};
+  const t = {background: v("--surface"), foreground: v("--ink"),
+    cursor: v("--ink"), cursorAccent: v("--surface"), selectionBackground: dark ? "#2b4a70" : "#bcd6f5"};
   names.forEach((n, i) => { t[n] = pal[i]; });
   return t;
 }
@@ -4392,7 +4324,7 @@ async function renderSection(sec) {
     b.innerHTML = `${close}<img class="logo" src="${logoSrc()}" alt="meshpool" style="height:30px;margin-bottom:12px"><h3>meshpool ${esc(a.version)}${/^0\./.test(a.version) ? " beta" : ""}</h3>
       <p class="lead">Made by meshpool. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <button class="linkbtn" id="aboutDiag">Copy diagnostics</button></p>
       <div class="updbox" id="updBox"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="updCheck">Check for updates</button><span class="res" id="updRes" style="margin:0"></span></div><div id="updMore"></div></div>
-      <details style="margin-top:16px"><summary class="linkbtn" style="display:inline">Third-party software</summary><pre class="lic">${esc(a.third_party)}</pre></details>`;
+      <details style="margin-top:16px"><summary class="linkbtn" style="display:inline-block">Third-party software</summary><pre class="lic">${esc(a.third_party)}</pre></details>`;
     $("#aboutDiag").onclick = () => showDiagnostics();
     updatePanel(S.upd);
     $("#updCheck").onclick = async () => { RES("updRes").className = "res"; RES("updRes").textContent = "Checking..."; updatePanel(await checkUpdate(true)); };

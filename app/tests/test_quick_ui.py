@@ -638,7 +638,7 @@ def test_a_new_user_is_told_once(ctx, app):
     except sync_api.TimeoutError:
         pytest.fail("the home page says nothing of the quick window")
     assert "M" in card.inner_text()
-    card.locator("[data-x]").click()
+    card.locator("#cardX").click()
     pg.evaluate("() => newThread()")
     pg.wait_for_timeout(600)
     assert _did(ctx) == ["told"] and card.count() == 0

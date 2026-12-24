@@ -318,7 +318,7 @@ def _native_window(url: str) -> bool:
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         dark = _prefers_dark()
         from meshpool_harness.ui.window import window_size
-        win = webview.create_window("meshpool", url, background_color="#141415" if dark else "#FBFBFB",
+        win = webview.create_window("meshpool", url, background_color="#1C1D20" if dark else "#FFFFFF",
                                     text_select=True, **window_size(webview))
         WINDOW[0] = win
         _drop_paths(win)

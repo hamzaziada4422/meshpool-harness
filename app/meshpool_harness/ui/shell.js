@@ -253,8 +253,8 @@ const fileAt = (root, path) => OWN_DIR.test(root || "") ? path : root + "/" + pa
 /* ================================== sidebar ================================== */
 const NAV = {
   // Work keeps four pages in sight; the rest are one click away under More (polish brief, Phase 3: F17).
-  chat: [["new", T("shell.new"), "plus"], ["search", T("shell.search"), "search"], ["projects", T("shell.projects"), "stack"], ["artifacts", T("shell.artifacts"), "cube"], ["more", T("shell.more"), "more"]],
-  code: [["new", T("shell.new"), "plus"], ["search", T("shell.search"), "search"], ["artifacts", T("shell.artifacts"), "cube"], ["plugins", T("shell.plugins"), "plug"], ["more", T("shell.more"), "more"]],
+  chat: [["new", T("shell.new"), "compose"], ["search", T("shell.search"), "search"], ["projects", T("shell.projects"), "stack"], ["artifacts", T("shell.artifacts"), "cube"], ["more", T("shell.more"), "more"]],
+  code: [["new", T("shell.new"), "compose"], ["search", T("shell.search"), "search"], ["artifacts", T("shell.artifacts"), "cube"], ["plugins", T("shell.plugins"), "plug"], ["more", T("shell.more"), "more"]],
 };
 // A chat's state as the sidebar draws it: running (a pool blue dot that fades), waiting for you (amber), finished and unread (pool blue).
 const stateOf = t => t.state === "working" ? "run" : t.state === "waiting" ? "wait" : t.unread && !(S.cur?.id === t.id && S.view === "chat") ? "done" : "";
@@ -309,7 +309,7 @@ function thHTML(t, o = {}) {
   const st = stateOf(t), code = isCodeThread(t);
   const pj = t.project_id && S.pj.find(p => p.id === t.project_id);
   const icons = code ? `${t.pr ? `<span class="si pr" data-prtip="${esc(t.id)}" aria-label="Pull request #${t.pr.number}">${ICON.pr}</span>` : ""}${isMgd(t.workdir) ? `<span class="si" title="GitHub workspace">${ICON.cloud}</span>` : ""}` : "";   // waiting shows as the row's one amber dot, not a second warning icon
-  return `<li class="th ${S.view === "chat" && S.cur?.id === t.id ? "on" : ""}" data-id="${esc(t.id)}" data-nav tabindex="0" title="${esc(t.title + (pj ? " · " + pj.name : ""))}">${t.scheduled ? `<span class="pi bolt" title="Started by a scheduled task">${ICON.bolt}</span>` : ""}<span class="tt">${esc(t.title)}${false && pj ? `<small class="tf">${esc(pj.name)}</small>` : ""}</span><span class="end">${icons}<span class="dot ${st}"></span><button class="iconbtn more" data-tmenu="${esc(t.id)}" aria-label="Options for ${esc(t.title)}" aria-haspopup="menu">${ICON.more}</button></span></li>`;
+  return `<li class="th ${S.view === "chat" && S.cur?.id === t.id ? "on" : ""}" data-id="${esc(t.id)}" data-nav tabindex="0" title="${esc(t.title + (pj ? " · " + pj.name : ""))}">${t.scheduled ? `<span class="pi bolt" title="Started by a scheduled task">${ICON.scheduled}</span>` : ""}<span class="tt">${esc(t.title)}${false && pj ? `<small class="tf">${esc(pj.name)}</small>` : ""}</span><span class="end">${icons}<span class="dot ${st}"></span><button class="iconbtn more" data-tmenu="${esc(t.id)}" aria-label="Options for ${esc(t.title)}" aria-haspopup="menu">${ICON.more}</button></span></li>`;
 }
 
 /* Code sessions grouped by folder: the folder with the newest activity first, pinned sessions on top, each folder
@@ -469,7 +469,7 @@ function bindSide() {
   });
   el.addEventListener("mouseout", e => { if (e.target.closest("[data-prtip]")) { clearTimeout(tipT); closePrCard(); } });
 }
-const MORE_PAGES = {chat: [["scheduled", T("shell.scheduled"), "clock"], ["memory", T("shell.memory"), "brain"], ["work", T("shell.recap"), "star"], ["plugins", T("shell.plugins"), "plug"]],
+const MORE_PAGES = {chat: [["scheduled", T("shell.scheduled"), "clock"], ["memory", T("shell.memory"), "brain"], ["work", T("shell.recap"), "recap"], ["plugins", T("shell.plugins"), "plug"]],
   code: [["scheduled", T("shell.scheduled"), "clock"], ["projects", T("shell.projects"), "stack"]]};
 const moreMenu = anchor => ctxMenu({type: "click", currentTarget: anchor},
   MORE_PAGES[S.mode === "code" ? "code" : "chat"].map(([id, label, ic]) => ({label, icon: ICON[ic], note: id === "scheduled" && S.acct?.scheduled_unread ? "New" : undefined, fn: () => goPage(id)})));
@@ -519,7 +519,6 @@ function goPage(name) {
 }
 
 /* ================================== search dialog ================================== */
-const SRCH_TABS = ["all", "artifacts", "sessions", "code", "projects", "scheduled"];
 // chosen: a result was opened, so the keyboard goes to the message box and not back to what opened Search.
 function closeSearch(chosen) { const s = $("#srch"); if (!s) return; s._toBox = chosen === true; s.remove(); document.removeEventListener("keydown", s._key, true); }
 function srchIcon(it) {
@@ -539,22 +538,20 @@ function srchMark(text, q) {
   if (!words.length) return esc(t);
   return t.split(new RegExp("(" + words.join("|") + ")", "gi")).map((part, i) => i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join("");
 }
+// One field, one list: chats, code, files, projects and tasks together, under quiet headings (owner, 24 December 2026).
 function openSearch(tab = "all", q0 = "") {
   closePop(); closeCtx(); closeSearch(); $(".scrim:not(.dlg-scrim)")?.remove();
-  const code = (S.threads || []).some(isCodeThread), dev = S.mode === "code" || code;      // the Alt+Enter hint is for people who use Code
   const sc = document.createElement("div"); sc.className = "scrim srch-scrim"; sc.id = "srch";
   sc.innerHTML = `<div class="srch" role="dialog" aria-modal="true" aria-label="${T("shell.search")}">
-    <div class="srch-top"><input id="srchIn" placeholder="${T("search.hint")}" aria-label="${T("search.hint")}" autocomplete="off" spellcheck="false" value="${esc(q0)}"><span class="spin" id="srchSpin" hidden></span><button class="iconbtn" id="srchX" aria-label="${T("srch.close_search")}">${ICON.x}</button></div>
-    <div class="srch-tabs" role="tablist" aria-label="${T("srch.type")}">${SRCH_TABS.filter(k => k !== "code" || code || tab === "code").map(k => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${T("srch.tab_" + k)}</button>`).join("")}</div>
-    <div class="srch-list" id="srchList"></div>
-    <div class="srch-keys"><span>${T("srch.close")} <kbd>Esc</kbd></span><span>${T("srch.change_type")} <kbd>←</kbd><kbd>→</kbd></span><span>${T("srch.open")} <kbd>↵</kbd></span>${dev ? `<span>${T("srch.actions")} <kbd>${isMac ? "⌥" : "Alt+"}↵</kbd></span>` : ""}</div></div>`;
+    <div class="srch-top">${ICON.search}<input id="srchIn" placeholder="${T("search.hint")}" aria-label="${T("search.hint")}" autocomplete="off" spellcheck="false" value="${esc(q0)}"><span class="spin" id="srchSpin" hidden></span><button class="iconbtn" id="srchX" aria-label="${T("srch.close_search")}">${ICON.x}</button></div>
+    <div class="srch-list" id="srchList"></div></div>`;
   document.body.appendChild(sc);
   const inp = $("#srchIn", sc), list = $("#srchList", sc);
   let items = [], act = 0, seq = 0, timer = null, shown = "";
   // What the rows on screen answer (has), what is being asked (asks), and an Enter that waits for that answer (enter):
   // while the list is still the one for other words, Enter must not open a row of it.
   let has = null, asks = null, enter = null;
-  const tabNow = () => $('.srch-tabs [aria-selected="true"]', sc).dataset.tab, now = () => tabNow() + " " + inp.value.trim();
+  const now = () => tab + " " + inp.value.trim();
   const say = () => comboList(inp, list, $$(".sres[data-i]", list), act, T("srch.results"));
   const mark = n => { const rows = $$(".sres[data-i]", list); if (!rows.length) return; act = (n + rows.length) % rows.length; rows.forEach((r, i) => r.classList.toggle("act", i === act)); rows[act].scrollIntoView({block: "nearest"}); say(); };
   const word = (k, s) => { const w = T(k); return w === k ? s : w; };      // the server names groups and actions in English
@@ -570,10 +567,10 @@ function openSearch(tab = "all", q0 = "") {
   const skeleton = () => { list.innerHTML = `<div class="sk-wrap" aria-hidden="true">${[62, 48, 71, 40, 55].map(w => `<div class="sres sk"><span class="sic"><i class="sk-dot"></i></span><span class="sk-bar" style="width:${w}%"></span></div>`).join("")}</div>`; };
   const load = async () => {
     clearTimeout(timer);
-    const mine = ++seq, tb = tabNow(), q = inp.value.trim(), key = now();
+    const mine = ++seq, q = inp.value.trim(), key = now();
     has = enter = null; asks = key;
     $("#srchSpin", sc).hidden = false; skeleton();
-    const ask = () => api(`/api/hub/search?q=${encodeURIComponent(q)}&tab=${tb}`);
+    const ask = () => api(`/api/hub/search?q=${encodeURIComponent(q)}&tab=${tab}`);
     // Older chats are still being read (the first search after an update): look again quietly, and never move a list someone is going through.
     const again = () => setTimeout(async () => {
       if (mine !== seq || !sc.isConnected) return;
@@ -609,20 +606,17 @@ function openSearch(tab = "all", q0 = "") {
     if (asks !== now()) load(); else clearTimeout(timer);
     enter = alt;
   };
-  const tabTo = d => { const tabs = $$(".srch-tabs [data-tab]", sc), i = tabs.findIndex(b => b.getAttribute("aria-selected") === "true"), n = tabs[(i + d + tabs.length) % tabs.length]; tabs.forEach(b => b.setAttribute("aria-selected", String(b === n))); load(); };
   sc._key = e => {
     if (!$("#srch")) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if ($("#ctx")) closeCtx(); else closeSearch(); }
-    else if (e.target !== inp || e.isComposing) return;      // on a button or a tab the keys are its own
+    else if (e.target !== inp || e.isComposing) return;      // on a button the keys are its own
     else if (e.key === "ArrowDown") { e.preventDefault(); mark(act + 1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); mark(act - 1); }
     else if (e.key === "Enter") { e.preventDefault(); go(e.altKey); }
-    else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !inp.value) { e.preventDefault(); tabTo((e.key === "ArrowRight") === rtl() ? -1 : 1); }
   };
   document.addEventListener("keydown", sc._key, true);
   sc.addEventListener("mousedown", e => { if (e.target === sc) closeSearch(); });
   $("#srchX", sc).onclick = () => closeSearch();
-  $$("[data-tab]", sc).forEach(b => b.onclick = () => { $$(".srch-tabs [data-tab]", sc).forEach(x => x.setAttribute("aria-selected", String(x === b))); inp.focus(); load(); });
   list.addEventListener("mousemove", e => { const r = e.target.closest(".sres[data-i]"); if (r && +r.dataset.i !== act) mark(+r.dataset.i); });
   list.addEventListener("click", e => { const r = e.target.closest(".sres[data-i]"); if (!r) return; if (e.target.closest(".smore")) return choose(items[+r.dataset.i], true); choose(items[+r.dataset.i]); });
   inp.oninput = () => { enter = null; clearTimeout(timer); timer = setTimeout(load, 180); };
@@ -737,7 +731,7 @@ function chatMenu(e) {
   ctxMenu(e, [
     {label: T("shell.rename"), icon: ICON.pencil, key: "r", kbd: "R", fn: renameTop},
     {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(v.id, t.pinned ? "unpin" : "pin")},
-    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.stack, sub: projects},
+    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.move, sub: projects},
     {label: T("shell.export_chat"), icon: ICON.share, fn: () => exportMenu({type: "click", currentTarget: $("#shareBtn") || $("#ttl")})},
     {label: T("shell.show_steps"), icon: ICON.list, checked: !!S.steps, kbd: `${MOD}E`, fn: toggleSteps},
     {sep: true},
