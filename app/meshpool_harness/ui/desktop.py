@@ -294,6 +294,7 @@ def _bundled_tools() -> None:
 
 
 WINDOW: list = [None]
+QUICK_URL: list = [""]                     # the address of the quick window's page (ui/quick_window.py), "": no such window
 
 
 def _native_window(url: str) -> bool:
@@ -333,6 +334,8 @@ def _native_window(url: str) -> bool:
         menu = mac_menus(webview) if sys.platform == "darwin" else None
         if sys.platform == "darwin":
             _mac_default_menus()
+        if QUICK_URL[0]:
+            _quick_window(webview, win, dark)
         try:
             webview.start(**kw, **({"menu": menu} if menu else {}))
         except TypeError:                          # a pywebview without menus: the window still opens
@@ -342,6 +345,32 @@ def _native_window(url: str) -> bool:
         WINDOW[0] = None
         print(f"Native window failed ({type(e).__name__}: {e}); using a browser window.")
         return False
+
+
+def _quick_window(webview, main, dark: bool) -> None:
+    """The small window a shortcut opens over other apps. It is made once the main window has loaded, and never the
+    reason the app does not open."""
+    from meshpool_harness.ui import quick_window as QW
+
+    def later():
+        try:
+            while not main.events.loaded.wait(5):
+                if WINDOW[0] is not main:      # it could not open: a browser window took its place
+                    return
+            q = QW.begin(C.home(), show_window)
+            if q is None:
+                return
+            q.start()
+
+            def ready(w):
+                _drop_paths(w)
+                q.window.win = w
+            QW.attach_when_wanted(webview, QUICK_URL[0], main, C.home(), ready, dark=dark,
+                                  hide=lambda: threading.Thread(target=q.hide, daemon=True).start())
+        except Exception as e:  # noqa: BLE001
+            print(f"No quick window ({type(e).__name__}: {e}).")
+            QW.end()
+    threading.Thread(target=later, daemon=True, name="meshpool-quick-start").start()
 
 
 def run_in_page(win, script: str):
@@ -379,12 +408,17 @@ def _drop_paths(win) -> None:
     except Exception:  # noqa: BLE001
         return
 
+    before = getattr(_dnd_state["paths"], "wins", [])      # every window of ours: which one took the drop is not said,
+    wins = [*before, win]                                  # and a page only uses the path of a file it was given
+
     def tell(paths):
-        try:
-            run_in_page(win, "window.mhDropPaths && window.mhDropPaths(" + json.dumps(paths) + ")")
-        except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "ui.desktop._drop_paths")
+        for w in wins:
+            try:
+                run_in_page(w, "window.mhDropPaths && window.mhDropPaths(" + json.dumps(paths) + ")")
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.desktop._drop_paths")
     _dnd_state["paths"] = _Dropped(tell)
+    _dnd_state["paths"].wins = wins
     _dnd_state["num_listeners"] = 1            # the window only looks for paths when somebody wants them
 
 
@@ -533,13 +567,26 @@ CHILD: list = [None]                       # Windows: the window process
 QUITTING = [False]                         # the app is quitting (Quit button or idle): a closed window is expected
 
 
+def _quick_key() -> None:
+    """Windows: the quick window's key is held here, where the page's requests come in; the window is in the other
+    process (window.py) and is found by its title."""
+    from meshpool_harness.ui import quick_window as QW
+    try:
+        q = QW.begin(C.home(), show_window) if QUICK_URL[0] else None
+        if q is not None:
+            q.start()
+    except Exception as e:  # noqa: BLE001 - never the reason the app does not open
+        print(f"No quick window ({type(e).__name__}: {e}).")
+        QW.end()
+
+
 def _window_process(url: str) -> str:
     """Windows: show the window in a child process. Returns 'closed' when the user closed it, 'failed' when it could
     not open (no working WebView2), so the caller can fall back to an Edge app window."""
     import time
     env = dict(os.environ, MESHPOOL_DARK="1" if _prefers_dark() else "0",
                MESHPOOL_WEBVIEW_DATA=str(C.runs_dir() / "webview"),
-               MESHPOOL_WINDOW_LOG=str(C.runs_dir() / "window.log"))
+               MESHPOOL_WINDOW_LOG=str(C.runs_dir() / "window.log"), MESHPOOL_QUICK_URL=QUICK_URL[0])
     exe = sys.executable
     pw = Path(exe).with_name("pythonw.exe")
     if pw.exists():
@@ -553,8 +600,11 @@ def _window_process(url: str) -> str:
         print(f"Native window failed to start: {e}")
         return "failed"
     CHILD[0] = p
+    _quick_key()
     rc = p.wait()
     CHILD[0] = None
+    from meshpool_harness.ui import quick_window as QW
+    QW.end()                                   # an Edge window opened in its place has no quick window
     if QUITTING[0] or (rc == 0 and time.time() - t0 > 2):
         return "closed"
     print(f"Native window exited with code {rc}; using a browser window.")
@@ -666,6 +716,7 @@ def run() -> int:
             print("The meshpool server did not start. See the lines above.")
             return 1
         url = SV.open_url(box["port"])                 # a one-time key: only this window gets the API token
+        QUICK_URL[0] = SV.open_url(box["port"]) + "#quick"
         if os.name == "nt":
             shown = _window_process(url) == "closed"    # blocks until the window closes
         else:

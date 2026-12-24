@@ -89,7 +89,7 @@
           <section class="card" aria-label="Instructions"><div class="chd"><span class="ci">${ICON.pencil}</span><h3>Instructions</h3><button class="linkbtn" id="pjInsEdit">${d.instructions ? "Edit" : "Add"}</button></div>
             ${d.instructions ? `<p class="clamp">${esc(d.instructions)}</p>` : `<p class="muted">Tell meshpool how to work here: the tone, the format, what to avoid. Every chat in this project follows it.</p>`}</section>
           <section class="card" aria-label="Internet"><label class="switchrow"><input type="checkbox" id="pjNoNet" ${d.no_internet ? "checked" : ""}> No internet in this project</label><p class="muted">New chats here never search the web or open web pages.</p></section>
-          <section class="card" aria-label="Files"><div class="chd"><span class="ci">${ICON.book}</span><h3>Files</h3><span class="cnt">${d.knowledge.length || ""}</span><button class="linkbtn" id="pjAddFiles">Add files</button></div>
+          <section class="card" aria-label="Files"><div class="chd"><span class="ci">${ICON.book}</span><h3>Files</h3><span class="cnt">${d.knowledge.length || ""}</span>${chats.length || d.knowledge.length ? `<button class="linkbtn" id="pjAll" data-bd="${bdBody({project: pid})}" data-tip="${T("bundle.project_tip")}">${T("bundle.download_all")}</button>` : ""}<button class="linkbtn" id="pjAddFiles">Add files</button></div>
             <input type="file" id="pjFileIn" multiple hidden>
             ${link && !link.missing ? `<div class="pjgrp" id="pjFolderGrp"><h4>In this folder</h4><ul class="pjfiles" id="pjFiles" aria-label="Files in this folder"><li class="muted">Looking at the folder...</li></ul></div>` : ""}
             ${link && !link.missing ? `<h4 class="pjgh">Reference files you added</h4>` : ""}
