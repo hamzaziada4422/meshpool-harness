@@ -4102,15 +4102,16 @@ class Session:
             wait = min(10 * GOAL_NET_WAIT_S, GOAL_NET_WAIT_S * 2 ** (n - 1))
             self.emit({"type": "status", "text": f"Goal: the model connection failed. Picking the goal up again in "
                                                  f"{wait:.0f} s (try {n}). Press Stop or clear the goal to end it."})
-            return self._pause(wait, GOAL_NEXT, lambda: bool(self.goal) and self.gs is st
-                               and st.get("status") == "working")
+            again = self._pause(wait, GOAL_NEXT, lambda: bool(self.goal) and self.gs is st
+                                and st.get("status") == "working")
+            return again or self._goal_stopped_waiting(st, out)
         if out["silent"] and not out["interrupted"] and not GL.exhausted(st) and not st.get("tampered"):
             st["silent_n"] = int(st.get("silent_n") or 0) + 1      # kept with the goal: a restart does not start the count again
             self._goal_save()
             again = CARRY.after_silence(self, st["silent_n"], GOAL_NEXT, lambda: bool(self.goal) and self.gs is st
                                         and st.get("status") == "working")
             if again or st["silent_n"] <= CARRY.SILENT_TRIES or st.get("status") != "working":
-                return again
+                return again or self._goal_stopped_waiting(st, out)
             st.pop("silent_n", None)                 # Resume starts a new count; quiet turns are not "stuck"
             st["idle"] = 0
             return self._goal_apply({"action": "paused", "reason": "the model is not answering", "question": "", "findings": {}}, None)
@@ -4127,6 +4128,15 @@ class Session:
                     out["interrupted"] = True
         d = GL.decide(st, out, check)
         return self._goal_apply(d, check)
+
+    def _goal_stopped_waiting(self, st: dict, out: dict):
+        """The wait before the goal's next turn ended without one. Stop pauses the goal, as it does while a turn runs: it
+        stayed "working" with nothing that worked on it."""
+        if self.gs is not st or st.get("status") != "working" or not (
+                getattr(self, "_stop_req", False) or getattr(self.agent, "_stop", False)):
+            return None
+        st.pop("silent_n", None)
+        return self._goal_apply(GL.decide(st, {**out, "interrupted": True}), None)
 
     def _goal_apply(self, d: dict, check):
         st = self.gs

@@ -265,7 +265,7 @@ def test_a_scheduled_task_stays_claimed_during_the_long_wait(monkeypatch):
     assert beats == [("task", "token")]
 
 
-def test_a_goal_tries_twice_more_then_pauses_with_the_reason(monkeypatch):
+def _goal(monkeypatch):
     from meshpool_harness.agent import goal as GL
     s = _session()
     s.id, s.agent.budget_stopped, waited = "g", False, []
@@ -277,6 +277,21 @@ def test_a_goal_tries_twice_more_then_pauses_with_the_reason(monkeypatch):
         monkeypatch.setattr(s, name, lambda: None)
     monkeypatch.setattr(s, "_goal_hold", lambda on: None)
     monkeypatch.setattr(s, "_goal_spent", lambda: 0)
+    return s, st, waited
+
+
+@pytest.mark.parametrize("why", ["silent", "net"])
+def test_stop_while_a_goal_waits_pauses_the_goal(monkeypatch, why):
+    s, st, _ = _goal(monkeypatch)
+    err = SILENT if why == "silent" else {"type": "error", "text": "Couldn't reach the model. (HTTP 0: timed out)"}
+    s.events += [{"type": "user", "text": "go"}, err, {"type": "turn_end"}]
+    threading.Timer(0.3, lambda: setattr(s, "_stop_req", True)).start()
+    assert s._goal_next(0) is None
+    assert st["status"] == "paused" and st["reason"] == "you stopped it" and "silent_n" not in st, st
+
+
+def test_a_goal_tries_twice_more_then_pauses_with_the_reason(monkeypatch):
+    s, st, waited = _goal(monkeypatch)
     s._pause = lambda wait, then, keep=None: waited.append(wait) or (then, [])
 
     def turn():
