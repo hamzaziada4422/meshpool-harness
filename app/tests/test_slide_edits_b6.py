@@ -525,3 +525,32 @@ def test_undo_puts_the_deck_back_byte_for_byte(board, office, tmp_path, monkeypa
     assert len(s) == 6 and s[1].shapes.title.text == "Revenue beat plan by 6%"
     r = cp.revert_to_before(1)
     assert board.read_bytes() == raw and r["restored"] == ["Board.pptx"], r
+
+
+def test_two_named_slides_of_a_deck_without_a_run_are_both_rebuilt(tmp_path, board, monkeypatch):
+    from engines.forge import engine as E
+    monkeypatch.delenv("MH_CHECKPOINT_ROOT", raising=False)
+    job, seen = tmp_path / "jobs" / "j1-slides", []
+
+    def build(brief, workdir, n, **kw):
+        seen.append((str(brief), n))
+        prs = Presentation()
+        for i in range(n):
+            prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = f"Redrawn {i + 1}"
+        prs.save(str(Path(workdir) / "deck.pptx"))
+        (Path(workdir) / "slides.json").write_text(json.dumps([{"title": "Redrawn"}] * n))
+        (Path(workdir) / "qa.json").write_text('{"unresolved": {}}')
+        return {"pptx": str(Path(workdir) / "deck.pptx"), "calls": 0, "rounds": 0, "rules": {}, "not_checked": [],
+                "unresolved": {}, "review": None, "panel": {"status": "off"}}
+    job.mkdir(parents=True)
+    monkeypatch.setattr("engines.forge.build.build", build)
+    b = F.slide_bytes(board)
+    r = E.revise_deck("compare value for each on slide 2 and on slide 3", str(board), workdir=str(job), task_id="t",
+                      root=str(board.parent))
+    assert r["ok"], r["answer"]
+    brief, n = seen[0]
+    assert n == 2 and "Two carriers left the Suez route" in brief and "Q3 5.3" in brief       # words and chart figures
+    s = slides(board)
+    assert [s[1].shapes.title.text, s[2].shapes.title.text] == ["Redrawn 1", "Redrawn 2"]
+    assert "remove the old" not in r["answer"]
+    same(b, board, changed=[2, 3])
