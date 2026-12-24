@@ -56,7 +56,7 @@ WRITES = [
     ("python3 fix.py", "Change budget.csv"),
     ("python3 look.py > 'my out.txt'", "Make my out.txt"),
     ("node -e \"require('fs').writeFileSync('budget.csv', 'x')\"", "Change budget.csv"),
-    (py("import subprocess\nsubprocess.run(['rm', 'budget.csv'])"), CAN),
+    (py("import subprocess\nsubprocess.run(['rm', 'budget.csv'])"), "Delete budget.csv"),
     (py("import shutil\nshutil.move('budget.csv', 'old.csv')"), CAN),
     (py("import os\nos.rename('budget.csv', 'old.csv')"), CAN),
     (py("name = input()\nopen(name, 'w').write('x')"), CAN),
