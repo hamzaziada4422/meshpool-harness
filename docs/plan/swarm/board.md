@@ -49,8 +49,8 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | NEATFILE | D9 | New Word and Excel files are put in order without a model call | documents session, after WORD | |
 | T2 second half | A2 | Checks that refused good commands and files | merged d9088fcc4 | platform session |
 | STORY | D1 | A wedding, a class or a training deck is planned as what it is | merged d9088fcc4 | documents session; STORY2 (Arabic) open |
-| P1, P2, P-files | F4, F5 | Kill and restart, Windows, documents of the same name | train 2, in test | platform session; Windows only simulated |
-| G2, G8B, G12 | C2, C5 | Speak and read aloud; files opened the wrong way; search by meaning | train 2, in test | features session; no real microphone tried |
+| P1, P2, P-files | F4, F5 | Kill and restart, Windows, documents of the same name | merged 97098ac83 | platform session; Windows only simulated |
+| G2, G8B, G12 | C2, C5 | Speak and read aloud; files opened the wrong way; search by meaning | merged 97098ac83 | features session; no real microphone tried |
 | WORD | D9 | Letters, contracts and forms keep their lines and numbers | ready, train 3 | documents session; only LibreOffice |
 | INTENT2 | A1 | In Bypass permissions a finished email with "please send me everything" is taken for a question and written twice more; a two-part question answered by half | after INTENT | |
 | UX study | lead | 162 reports, 155 stand, 14 items in `ux/` | done | |
