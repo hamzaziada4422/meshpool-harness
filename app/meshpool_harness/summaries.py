@@ -111,6 +111,7 @@ def _hash(*parts) -> str:
 def chat_digest(sid: str) -> dict | None:
     """What a summary is made from: the user's messages, the last reply, the turn count. None when the chat is
     missing, has no turns, or is incognito (nothing is read for those beyond the flag)."""
+    from meshpool_harness.ui import message_files as MF
     A = _A()
     meta = A.read_meta(sid)
     if meta.get("incognito"):
@@ -118,26 +119,26 @@ def chat_digest(sid: str) -> dict | None:
     d = A._saved(sid)
     if not d:
         return None
-    users, replies = [], []
+    users, sent, replies = [], [], []
     for m in _nosys(d.get("messages")):
         c = m.get("content")
         if isinstance(c, list):
             c = " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
         if m.get("role") == "user" and isinstance(c, str):
-            t = c.split(SPLIT)[0].strip()
+            t = c.split(SPLIT)[0].strip()                      # the note naming its files is not the person's words
             if t:
-                users.append(t)
+                sent.append(t)
+                users.append(MF.words(t) or t)
         elif m.get("role") == "assistant" and isinstance(c, str) and c.strip() and c != "(no reply)":
             replies.append(c.strip())
     if not users:
         return None
     return {"id": sid, "title": d.get("title") or "", "users": users, "replies": replies, "turns": len(users),
             "updated": d.get("updated", 0), "project_id": meta.get("project_id") or "",
-            "harness": d.get("harness") or "", "model": d.get("model") or ""}
-
-
-def _chat_hash(dg: dict) -> str:
-    return _hash(dg["title"], dg["turns"], *[u[:300] for u in dg["users"][:6]], (dg["replies"] or [""])[-1][:500])
+            "harness": d.get("harness") or "", "model": d.get("model") or "",
+            # of the messages as they were sent: a line made before the note was left out is cleaned when it is read
+            # (_all), not made again on the model
+            "hash": _hash(d.get("title") or "", len(users), *[u[:300] for u in sent[:6]], (replies or [""])[-1][:500])}
 
 
 def _rule_line(dg: dict) -> str:
@@ -151,7 +152,13 @@ def _chats_file() -> Path:
 
 
 def _all() -> dict:
-    return _read_json(_chats_file(), {})
+    """The stored lines. Those made before 0.0.52 could end in meshpool's own note naming the attached files."""
+    from meshpool_harness.ui import message_files as MF
+    rows = _read_json(_chats_file(), {})
+    for r in rows.values():
+        if isinstance(r, dict) and "Attached" in str(r.get("summary") or ""):
+            r["summary"] = MF.without_cut_note(r["summary"])
+    return rows
 
 
 def summary_for(sid: str) -> str:
@@ -171,7 +178,7 @@ def summarise_chat(sid: str, client=None, force: bool = False) -> str:
                     rows.pop(sid)
                     _write_json(_chats_file(), rows)
             return ""
-        h = _chat_hash(dg)
+        h = dg["hash"]
         with _LOCK:
             cur = _all().get(sid)
         if cur and cur.get("hash") == h and not force:
