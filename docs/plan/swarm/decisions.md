@@ -67,3 +67,8 @@ The rule behind both: a wrong guess may cost a click or one more call, never a l
 - An attached deck, when it is the only one, brings its slides and the slide tools into the message, like a deck built in the chat.
 - Chat shows no suggestions of skills or agents by name above the box; the app picks them itself.
 - The allowed live spending is used up by its own cautious count, so the last repairs are checked on saved chats and files, not with the model. The cap was not raised.
+- Later on the 24th the owner allowed up to 5 USD more for a last live round, so the guard stops at 14.47 by its own cautious count.
+- "Make this slide lighter" works on the slide itself, not through a new build.
+- The truth check of a deck changes a sentence only when a second reading agrees. Alone it changed a right site code to a wrong one in an Arabic deck.
+- Rents and other products of two columns are worked out by the program and given to the writer and the checks as facts, so that a true figure is not sent back as unsourced.
+- The owner's word on the 24th, about 17:15 UTC: merge and make the new release once testing is done. The release rule needs GitHub's own test run on the release commit, so Actions minutes are used for that run, for the builds and for nothing else.
