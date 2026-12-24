@@ -180,7 +180,7 @@ function ev010(ev) {
     if (ev.warn && S.cur && S.cur.ready && typeof announce === "function") announce(ev.text);   // a warning is said, not only shown
     // "Checked · all good": a short muted line in the footer; what was looked at and found is in the fold
     const openChk = ev.warn || /not checked|to look at/i.test(ev.text || "");   // M37: a warning shows its reason without a click; "all good" stays one quiet line
-    under010(`<details class="chkline${ev.warn ? " warn" : ""}"${openChk ? " open" : ""}><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(ev.text)}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(ev.summary)}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
+    under010(`<details class="chkline${ev.warn ? " warn" : ""}"${openChk ? " open" : ""}><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(chkSay(ev.text))}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(chkSay(ev.summary))}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
   }
   if (ev.type === "deck_preview") { deckResult010(ev); return; }    // the result card (below)
   if (ev.type === "task_receipt") {
@@ -359,11 +359,11 @@ const _status010 = new MutationObserver(ms => {
   for (const m of ms) for (const a of m.addedNodes) if (a.nodeType === 1) { if (a.matches?.(".note")) seen.add(a); a.querySelectorAll?.(".note:not([data-u010])").forEach(x => seen.add(x)); }
   seen.forEach(n => {
     if (n.dataset.u010) return;
-    if (!/^Noted for next time/.test(n.textContent)) return;
+    if (!n.dataset.undo && !/^Noted for next time/.test(n.textContent)) return;
     n.dataset.u010 = "1";
     const ids = n.dataset.undo ? JSON.parse(n.dataset.undo) : null; if (!ids) return;
-    const b = document.createElement("button"); b.className = "linkbtn"; b.textContent = "Undo"; b.style.marginLeft = "8px";
-    b.onclick = async () => { await post("/api/memory", {action: "undo_noted", ids}); b.remove(); n.textContent += " (undone)"; };
+    const b = document.createElement("button"); b.className = "linkbtn"; b.textContent = T("chat.undo"); b.style.marginInlineStart = "8px";
+    b.onclick = async () => { await post("/api/memory", {action: "undo_noted", ids}); b.remove(); n.textContent += " " + T("note.undone"); };
     n.appendChild(b);
   });
 });
@@ -740,7 +740,7 @@ function deckChecks010(ev) {
   const n = Number(ev.slides) || (ev.images || []).length, nc = ev.not_checked || [];
   const bad = [...new Set((ev.details || []).filter(d => /\b(number|figure|source|trace)/i.test(d)).map(d => +(String(d).match(/\bslide\s+(\d+)/i) || [])[1]).filter(Boolean))].sort((a, b) => a - b);
   if (bad.length) return {ok: false, text: bad.length === 1 ? T("file.slide_has_a_figure", {n: bad[0]}) : T("file.slides_have_figures", {list: MP_LANG === "ar" ? bad.join("، ") : `${bad.slice(0, -1).join(", ")} and ${bad[bad.length - 1]}`})};
-  if (/\bto look at\b/i.test(ev.checks || "")) return {ok: false, text: String(ev.checks).split(/(?<=\.)\s+/).filter(x => /to look at/i.test(x)).join(" ")};
+  if (/\bto look at\b/i.test(ev.checks || "")) return {ok: false, text: chkSay(String(ev.checks).split(/(?<=\.)\s+/).filter(x => /to look at/i.test(x)).join(" "))};
   if (!ev.checks && !nc.length) return {ok: false, text: T("file.no_checks_ran")};
   if (nc.length) {                                   // what could not be checked, without the reason's file names and settings
     const plain = nc.map(x => String(x).replace(/\s*\([^)]*\)/g, "").replace(/ in [\w .-]+\.pptx?\b/i, "").replace(/\.$/, "").replace(/^how the slides look when drawn$/i, "how the slides look on screen"));

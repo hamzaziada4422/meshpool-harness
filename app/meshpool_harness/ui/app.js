@@ -40,7 +40,7 @@ function routeMenu(anchor) {
 // "Summarized 12 earlier messages so the task can keep going." (agent/core.py) in the words of the chat.
 // A note's details hold nothing technical: a line that names a folder of saved copies (a checkpoint path) is left out.
 const plainDetail = t => String(t || "").split("\n").filter(l => !/[\/\\]checkpoints[\/\\]/.test(l)).join("\n").trim();
-const plainStatus = t => /^Making .{1,20} for about \$/.test(t) ? TW("pic.", t) ?? t : String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.");
+const plainStatus = t => /^Making .{1,20} for about \$/.test(t) ? TW("pic.", t) ?? t : String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.").replace(/^Noted for next time:/, T("note.noted")).replace(/^Waiting: the model is busy with other requests right now\. Yours starts as soon as there is room\.$/, T("wait.gate"));
 // Every account and billing link goes to the meshpool account sign-in (U-S1); a new user's "No key yet?" goes
 // to sign-up (MP_SIGNUP, U-OB1). Never to the chat site.
 const ACCOUNT_URL = "https://meshpool.ai/auth/signin";
@@ -2002,6 +2002,9 @@ function setWorking(text, secs) {
 // WK: a step or status in the chosen language. The words come from Python and from the lists below in English; the
 // strings under "work." are their patterns.
 const WK = s => TW("work.", s) ?? s;
+// chkSay: the line on a file's checks (checks.py puts it together from whole phrases), phrase by phrase in the chosen language.
+const CHK_KEYS = Object.keys(window.MP_STRINGS?.en || {}).filter(k => k.startsWith("chk.")).sort((a, b) => MP_STRINGS.en[b].length - MP_STRINGS.en[a].length);
+const chkSay = s => MP_LANG === "en" || !s ? s : CHK_KEYS.reduce((x, k) => x.split(MP_STRINGS.en[k]).join(T(k)), String(s)).replace(/, and (?=[\u0600-\u06ff])/g, "، و").replace(/, (?=[\u0600-\u06ff])/g, "، ").replace(/; /g, "؛ ").replace(/(\d) and (\d)/g, "$1 و$2");
 const STATUS_TOOL = [
   [/^(read_document|read_file|read_financials|excel_map|read_pdf|read_spreadsheet|docread|view_output|read_range)$/, "Reading your file"],
   [/^(web_search|search_web)$|web_search$/, "Searching the web"], [/(^|_)(web_fetch|fetch_url|browser_open)$/, "Reading a page"],
@@ -2462,7 +2465,7 @@ function markRetried(d) {
   for (const o of $$(".tool", g)) {
     if (o === d) break;
     const st = $(".st.bad", o);
-    if (st && key(o) === k) { st.className = "st"; st.textContent = "retried"; o.classList.add("retried"); }
+    if (st && key(o) === k) { st.className = "st"; st.textContent = T("work.retried"); o.classList.add("retried"); }
   }
 }
 // A failed step is a problem only when the turn ended with it, or when the reply says so. A find that found nothing, or a
@@ -3001,7 +3004,7 @@ function applyEvRaw(ev) {
     case "steps_retried": {                              // the server found failed steps that a later step redid: not problems
       for (const id of ev.ids || []) {
         const d = cur.tools?.[id] || document.getElementById("tool-" + id); if (!d) continue;
-        const st = $(".st.bad", d); if (st) { st.className = "st"; st.textContent = "retried"; d.classList.add("retried"); }
+        const st = $(".st.bad", d); if (st) { st.className = "st"; st.textContent = T("work.retried"); d.classList.add("retried"); }
       }
       $$(".work", col).forEach(g => bumpGroup(g));
       break; }
