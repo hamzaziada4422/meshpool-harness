@@ -2,7 +2,7 @@
 file that another chat, a program it left running, or the person saved meanwhile is in it too, and may be private.
 
 In a folder of its own (meshpool made it for this chat) all of it is the chat's. In any other folder a file is the chat's
-only when a step of the chat says so (bundle_steps.py). What another chat's step says is that chat's. The rest is left out
+only when a step of the chat says so (bundle_steps.py), and one that was there before only when a step surely writes it. What another chat's step says is that chat's. The rest is left out
 of each zip the app makes and is named, with a click to include it. The rules are in tests/test_bundle_whose.py."""
 from __future__ import annotations
 
@@ -72,18 +72,38 @@ def sort_out(session, rels, before=()) -> dict | None:
         evs = list(session.events)
     mine = BS.steps_of(session, evs)
     now, reply = time.time(), sum(e.get("type") == "user" and not e.get("steer") for e in evs) - 1
-    whole = _new_folders(root, rels, before)
+    whole, was_there = _new_folders(root, rels, before), _from_before(session, before)
     out = {"ours": [], "theirs": [], "unsure": [], "with": {}, "both": []}
     for rel in rels:
         if made[rel]:
             out["ours" if made[rel] == session.id else "theirs"].append(rel)
             continue
-        kind, who, both = _one(root / rel, rel, mine, others, whole, reply, now)
+        kind, who, both = _one(root / rel, rel, mine, others, whole, reply, now, was_there(rel))
         out[kind].append(rel)
         if kind == "unsure" and who:
             out["with"][rel] = who
             out["both"] += [rel] if both else []
     return out
+
+
+def _from_before(session, before):
+    """rel -> was it in the folder before this reply, and not made by an earlier one of this chat? Such a file is the
+    person's: that a step names it is not enough. When nobody knows, it was."""
+    from meshpool_harness.core import deliver as DL
+    mark, mine = session.__dict__.get("_fs_mark"), {BS.fold(x) for x in before}
+    try:
+        t = next((t for t in reversed(session.cp.turns()) if not t.get("done")), {}) if session.cp else {}
+        status = {str(c["path"]): c.get("status") for c in t.get("changed") or []}
+    except Exception:  # noqa: BLE001 - a help here, not a need
+        status = {}
+
+    def was_there(rel: str) -> bool:
+        if BS.fold(rel) in mine or status.get(rel) == "added":
+            return False
+        if status.get(rel) or mark is None:
+            return True
+        return rel in mark or not DL._shown_kind(rel.split("/")[-1])
+    return was_there
 
 
 def _new_folders(root: Path, rels: list, before) -> set[str]:
@@ -102,7 +122,8 @@ def _new_folders(root: Path, rels: list, before) -> set[str]:
     return out
 
 
-def _one(p: Path, rel: str, mine: list, others: dict, whole: set, reply: int, now: float) -> tuple[str, list, bool]:
+def _one(p: Path, rel: str, mine: list, others: dict, whole: set, reply: int, now: float,
+         person: bool = False) -> tuple[str, list, bool]:
     try:
         st = p.stat()
     except OSError:
@@ -110,14 +131,17 @@ def _one(p: Path, rel: str, mine: list, others: dict, whole: set, reply: int, no
     at, full = max(st.st_mtime, st.st_ctime), BS.fold(os.path.normpath(p))
 
     def says(s, folders=frozenset()):
-        return BS.names(s["text"], p) or BS.pattern(s["text"], rel) or bool(folders and BS.folder(s["text"], rel, folders))
+        return BS.names(s, p) or BS.pattern(s, rel) or bool(folders and BS.folder(s["text"], rel, folders))
+
+    def makes(s):                                    # a file from before the chat's reply: only a step that surely writes it
+        return BS.writes(s, p, rel) if person else not s["reads"] and says(s, whole)
 
     def running(s):
-        return s["a"] - _SLACK <= at <= (now if s["goes_on"] or not s["z"] else s["z"]) + _SLACK
+        return s["a"] - _SLACK <= at <= (now if s["goes_on"] or not s["z"] else s["until"] or s["z"]) + _SLACK
     if any(full in s["sure"] and s["reply"] == reply for s in mine):
         return "ours", [], False                     # written with a tool that takes the file's name
-    said = [s for s in mine if s["a"] - _SLACK <= at and (s["reply"] == reply or s["goes_on"]) and says(s, whole)]
-    last = max((s["z"] or now for s in mine if s["reply"] == reply), default=now)
+    said = [s for s in mine if s["a"] - _SLACK <= at and (s["reply"] == reply or running(s)) and makes(s)]
+    last = max((s["until"] or s["z"] or now for s in mine if s["reply"] == reply), default=now)
     we = any(running(s) for s in said) or bool(said) and at > last            # after its last step the app finishes its files
     they = [k for k, steps in others.items() if any(running(s) and (full in s["sure"] or says(s)) for s in steps)]
     if we and not they:

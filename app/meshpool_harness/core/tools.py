@@ -2777,6 +2777,7 @@ class Workspace:
             if left:                             # "server &": the shell is gone, what it started runs on
                 _leftovers.note(*left)
             else:
+                entry["end"] = time.time()       # a file written after this is not its work (ui/bundle_steps.py)
                 _BG_ALL.discard(p)
         threading.Thread(target=pump, daemon=True).start()
         threading.Thread(target=ended, daemon=True).start()

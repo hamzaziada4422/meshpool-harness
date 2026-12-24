@@ -498,6 +498,16 @@ def error_cells(values_wb) -> dict:
 def unknown_functions(formula) -> list[str]:
     """The functions of a formula that a calculator other than Excel may not know: an add-in's or a company's own (BDP),
     the data model's (CUBEVALUE), and those newer than the 2007 list ("_xlfn.": XLOOKUP, STOCKHISTORY)."""
+    return list(dict.fromkeys(n.replace("_XLFN.", "").replace("_XLWS.", "") for n in _not_in_2007(formula)))
+
+
+def own_functions(formula) -> list[str]:
+    """Those of them that Excel does not have either: an add-in's, a company's own, or a misspelled one. A newer Excel
+    function stands in the file with "_xlfn."; without it Excel shows #NAME? too."""
+    return [n for n in dict.fromkeys(_not_in_2007(formula)) if not n.startswith(("_XLFN.", "_XLWS.", "CUBE"))]
+
+
+def _not_in_2007(formula) -> list[str]:
     from openpyxl.formula import Tokenizer
     from openpyxl.utils import FORMULAE
     f = str(getattr(formula, "text", formula) or "")
@@ -507,8 +517,7 @@ def unknown_functions(formula) -> list[str]:
         got = [t.value[:-1].upper() for t in Tokenizer(f).items if t.type == "FUNC" and t.subtype == "OPEN"]
     except Exception:  # noqa: BLE001 - a formula it cannot take apart
         return []
-    return list(dict.fromkeys(n.replace("_XLFN.", "").replace("_XLWS.", "") for n in got
-                              if n not in FORMULAE or n.startswith("CUBE")))
+    return [n for n in got if n not in FORMULAE or n.startswith("CUBE")]
 
 
 def cells_text(keys, cap: int = 6) -> str:
