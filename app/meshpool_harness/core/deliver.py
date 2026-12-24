@@ -29,6 +29,21 @@ OUT_RX = re.compile(
     r"[\"'`]?((?:[A-Za-z]:)?(?:~|/)?[^\n\"'`<>():|*?]{1,400}?\.(?:" + _EXT + r"))(?![\w]|\.\w)", re.I)
 # A run of blanks lets OUT_RX start in a very large number of ways: a step that printed 551 spaces beside the word "file"
 # kept a finished chat on "Working" for good, with Stop doing nothing (test user Nora, 24 December 2026).
+# a part of an Office file unpacked to work on it: never a file of the person's (24 December 2026: "Microsoft_Excel_Sheet2.xlsx"
+# had a card with "Open in Excel" beside the deck whose third slide had been made lighter)
+OFFICE_PART_RX = re.compile(r"(?:^|/)(?:ppt|word|xl)/embeddings/|(?:^|/)Microsoft_(?:Excel|Word|PowerPoint)_\w+\.\w+$", re.I)
+
+
+def only_scratch(path: str, turn: list, named: str) -> bool:
+    """Whether a file that is not there was only ever a scratch copy: the turn's steps name it inside tmp/, and neither
+    the reply nor the message names it. ("ls tmp" prints "orig.pdf" with no folder: the page said it could not find it.)"""
+    name = re.split(r"[/\\]", str(path))[-1]
+    if not name or name.lower() in named:
+        return False
+    rx = re.compile(r"(?:^|[\s'\"=(/\\])te?mp[/\\](?:[^\s'\"]*[/\\])?" + re.escape(name), re.I)
+    return any(e.get("type") == "tool_start" and rx.search(str(e.get("summary") or "")) for e in turn)
+
+
 _BLANKS = re.compile(r"\s{4,}")
 
 

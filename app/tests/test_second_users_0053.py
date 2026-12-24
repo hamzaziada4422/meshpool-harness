@@ -167,3 +167,19 @@ def test_long_blanks_in_a_command_or_a_cell_are_read_at_once():
     assert xl_edit._as_number(blank + "x", "", False) is None and xl_edit._as_number(" $5 ", "", True)
     assert reply.real(" 7% ") is not None
     assert time.time() - t < 1
+
+
+def test_a_scratch_file_that_is_gone_is_not_reported():
+    """Nora: "I could not find a usable file for: orig.pdf", under a finished slide. The step had made tmp/orig.pdf."""
+    turn = [{"type": "tool_start", "summary": "soffice --convert-to pdf --outdir tmp tmp/orig.pptx && pdftoppm tmp/orig.pdf tmp/s3 && ls tmp"},
+            {"type": "tool_start", "summary": "python3 make.py report.pdf"}]
+    assert DL.only_scratch("orig.pdf", turn, "slide 3 is lighter")
+    assert not DL.only_scratch("orig.pdf", turn, "i saved orig.pdf")          # the reply speaks of it
+    assert not DL.only_scratch("report.pdf", turn, "slide 3 is lighter")
+
+
+def test_words_keep_their_hyphens_close():
+    """Aligned figures on the whole page also widened every hyphen: "a one - slide summary"."""
+    css = (Path(DL.__file__).parents[1] / "ui" / "app.css").read_text(encoding="utf-8")
+    body = next(ln for ln in css.split("\n") if ln.startswith("body{background"))
+    assert "tabular-nums" not in body

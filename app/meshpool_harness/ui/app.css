@@ -6,7 +6,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 html{background:var(--bg)}
-body{background:var(--bg);color:var(--ink);font:var(--fs-m)/1.5 var(--body);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:var(--fs-m)/1.5 var(--body);-webkit-font-smoothing:antialiased;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 ::placeholder{color:var(--ink-3);opacity:1}
@@ -121,7 +121,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .msg-ai table{border-collapse:collapse;margin:8px 0 12px;font-size:var(--fs-s)}
 .msg-ai .tblw>table{margin:0}
 .msg-ai th,.msg-ai td{border:1px solid var(--line);padding:8px 12px;text-align:start;vertical-align:top;word-break:normal;overflow-wrap:normal;min-width:4.5em}   /* break between words only: .msg-ai's break-word let auto layout squeeze a column to one letter */
-.msg-ai .tblw>table{width:max-content}.msg-ai .tblw :is(th,td){max-width:24em}   /* words get up to 24em before they wrap (columns of two words a line were towers); figures keep to one line and take no more than they need */
+.msg-ai td.fig{font-variant-numeric:tabular-nums}.msg-ai .tblw>table{width:max-content}.msg-ai .tblw :is(th,td){max-width:24em}   /* words get up to 24em before they wrap (columns of two words a line were towers); figures keep to one line and take no more than they need */
 .msg-ai .tblw>table:not(:has(:is(th,td):nth-child(5))){width:auto}.msg-ai .tblw>table:not(:has(:is(th,td):nth-child(5))) td:not(:first-child){min-width:7em}   /* up to four columns share the chat's width: no scrolling to compare two options */
 .msg-ai td a,.msg-ai td code:not(.nw){overflow-wrap:anywhere;word-break:break-all}   /* a long link or path breaks; words never do */
 .msg-ai blockquote{margin:8px 0;padding-inline-start:12px;border-inline-start:2px solid var(--line);color:var(--ink-2)}

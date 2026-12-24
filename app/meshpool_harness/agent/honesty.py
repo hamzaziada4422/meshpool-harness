@@ -20,6 +20,8 @@ import re
 import time
 from pathlib import Path
 
+from meshpool_harness.core.deliver import OFFICE_PART_RX
+
 DELIVERABLE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
 SOURCE_EXT = (".pdf", ".docx", ".xlsx", ".xlsm", ".csv", ".txt", ".md", ".pptx", ".png", ".jpg", ".jpeg")
 _SKIP_DIRS = {".git", ".meshpool", ".run", "node_modules", "__pycache__", ".venv", "venv"}
@@ -53,14 +55,9 @@ def read_text(path: Path, cap: int = 60000) -> str:
         return ""
 
 
-# a part of an Office file unpacked to work on it ("1 figure in Microsoft_Excel_Sheet2.xlsx could not be traced to your
-# files", under a change to one slide): the person has no such file
-_INSIDE_A_FILE = re.compile(r"/(?:ppt|word|xl)/embeddings/|/Microsoft_(?:Excel|Word|PowerPoint)_\w+\.\w+$", re.I)
-
-
 def deliverables(files) -> list[Path]:
     return [Path(f) for f in files or [] if str(f).lower().endswith(DELIVERABLE_EXT)
-            and not re.search(r"\.(recompute|provenance|brief)\.json$", str(f)) and not _INSIDE_A_FILE.search(str(f).replace("\\", "/"))]
+            and not re.search(r"\.(recompute|provenance|brief)\.json$", str(f)) and not OFFICE_PART_RX.search(str(f).replace("\\", "/"))]
 
 
 # a workbook input row that carries its own source (a link, a filing, a publisher with a date) or says what it is (the
