@@ -71,3 +71,14 @@ def test_a_copy_made_to_look_at_is_no_result(tmp_path, monkeypatch):
 
 def test_no_line_about_an_agent_the_user_never_chose():
     assert "Hermes agent, which is not available" not in (UI / "agent_api.py").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("ask, new", [
+    ("Make a 6 slide deck for the Najd Grocers board about the new store openings, use the files in this folder", True),
+    ("\u0627\u0639\u0645\u0644 \u0639\u0631\u0636 \u0645\u0646 3 \u0634\u0631\u0627\u0626\u062d \u0644\u0644\u0625\u062f\u0627\u0631\u0629", True),
+    ("Use our template Board update.pptx to make a deck on the stores", False), ("Make a deck like Board update.pptx for the new stores", False),
+    ("Fill in Board update.pptx with the Q4 numbers", False), ("Make slide 3 lighter", False), ("", False)])
+def test_last_quarters_deck_is_a_source_not_a_template(monkeypatch, ask, new):
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setattr(O._CALL, "asked", ask, raising=False)
+    assert O._new_deck_from("Board update.pptx") is new

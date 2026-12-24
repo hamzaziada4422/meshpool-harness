@@ -4537,11 +4537,29 @@ def _kit_tool(name):
             elif src and _project().resolve() not in Path(src).resolve().parents:   # an attachment: write in the project
                 kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + Path(src).suffix))
         text, failed = fn(**kw)
+        if name == "deck_profile" and not failed and _new_deck_from(kw.get("path")):
+            text = text.split("\nNext: this is a supplied template")[0] + _NEW_DECK_NEXT
         out = kw.get("output")
         if not failed and out and Path(out).suffix.lower() == ".pptx":   # a deck this chat now made
             _CHAT_WROTE.setdefault(str(getattr(_CALL, "chat", "") or ""), set()).add(str(Path(out).resolve()))
         return text, failed
     return call
+
+
+_NEW_DECK_NEXT = ("\nNext: the user asked for a new deck, and this file is one of their sources, not a template they asked to have filled. "
+                  "Call make_deck now with their request, this file and their other files in `files`, brief_ok=true and save_as. Do not "
+                  "copy this deck and overwrite its slides.")
+
+
+def _new_deck_from(path) -> bool:
+    """The user asked for a new deck and did not ask for this one's look: "make a 6 slide deck about the new stores, use the
+    files in this folder" was built by overwriting last quarter's board deck, shape by shape (24 December 2026)."""
+    from engines.forge.engine import asks_for_look
+    from engines.forge.units import latest_of
+    from meshpool_harness import office_intent as OI
+    asked = latest_of(str(getattr(_CALL, "asked", None) or "")).split(OI.SEP)[0].strip()
+    return bool(asked and OI.styled_deliverable(asked) and OI._DECK_NEW.search(asked) and not asks_for_look(asked, [path])
+                and not re.search(r"\b(?:like|based on|copy of|same as|start(?:ing)? from)\b[^.]{0,40}(?:\.pptx\b|\bdeck\b|\bone\b)", asked, re.I))
 
 
 _KIT_WORKING = {"deck_profile": ".json", "excel_style": ".json", "deck_idmap": ".png"}
