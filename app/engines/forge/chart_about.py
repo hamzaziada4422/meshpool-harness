@@ -296,7 +296,8 @@ forecast planned needs need topped added brought delivered lifted pushed helped 
 
 def _growth_ended(text: str) -> bool:
     """"Growth has dried up", "growth tailed off": growth is what the clause speaks of, and it does not go on."""
-    return any(stem(m.group("did")) not in _GOES_ON and not re.match(r"over\s*\d", text[m.start("did"):]) and (m.group("aux") or m.group("did").endswith("ed")) for m in _GROWTH_DID.finditer(text))
+    return any(stem(m.group("did")) not in _GOES_ON and (m.group("aux") or m.group("did").endswith("ed"))
+               and not re.match(r"over\s*\d", text[m.start("did"):]) for m in _GROWTH_DID.finditer(text))
 
 
 def says_moved(text: str) -> int | None:
@@ -321,6 +322,10 @@ def _rates(texts: list[str]) -> list[float]:
     return [float(next(filter(None, hit))) for t in texts for hit in _BY_YEAR.findall(t.translate(CM._DIGITS))]
 
 
+def _same_rate(said: float, pct: float) -> bool:
+    return abs(said - abs(pct)) <= (0.5 if said.is_integer() else 0.15) + 1e-9
+
+
 _OTHERS = _set("market markets sector industry economy competitor competitors rival rivals peer peers other others rest country region "
                "سوق قطاع اقتصاد منافسين منافسون")
 
@@ -343,7 +348,7 @@ def growth_fits(ab: About, said: list[tuple], pct: float, series: str = "", othe
     `others`: the other series, which may well have done something else."""
     head = [t for where, t in said if where in ("title", "takeaway")]
     rates = _rates(head)
-    if rates and not any(abs(r - abs(pct)) <= (0.5 if r.is_integer() else 0.15) + 1e-9 for r in rates):
+    if rates and not any(_same_rate(r, pct) for r in rates):
         return False
     way, agree, against, owner = 1 if pct > 0 else -1, False, False, "ours"
     from .chart_words import names_in
@@ -371,5 +376,7 @@ def growth_fits(ab: About, said: list[tuple], pct: float, series: str = "", othe
         return False
     rest = [c for where, t in said if where == "other" for c in _CUT.split(t)]
     rest = [c for c in rest if series and names_in(c, [series]) and not ab.foreign(c, True) or _is_its_growth(ab, c)]
-    return not any(says_moved(c) == 0 for c in rest) and all(
-        any(abs(r - abs(pct)) <= (0.5 if r.is_integer() else 0.15) + 1e-9 for r in _rates([c])) for c in rest if _rates([c]) and not ab.foreign(_GROWTH.sub(" ", c)))
+    if any(says_moved(c) == 0 for c in rest):
+        return False
+    rates = [r for c in rest if not ab.foreign(_GROWTH.sub(" ", c)) for r in _rates([c])]
+    return not rates or any(_same_rate(r, pct) for r in rates)

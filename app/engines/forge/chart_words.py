@@ -242,8 +242,10 @@ def stated_change(text: str, a: float, b: float, unit: str) -> Stated:
 
 def _yardstick(text: str, ab: About) -> bool:
     """Is something other than a bar what a sentence compares with? "Average" in front of the measure is part of it."""
-    return any(not (m.group(0).lower() in ("average", "mean", "median") and (w := _WORD.match(text, m.end() + 1)) and stem(w.group(0)) in ab.words)
-               for m in _YARDSTICK.finditer(text))
+    def of_measure(m):
+        after = _WORD.match(text, m.end() + 1)
+        return m.group(0).lower() in ("average", "mean", "median") and after and stem(after.group(0)) in ab.words
+    return any(not of_measure(m) for m in _YARDSTICK.finditer(text))
 
 
 def _joins(joined: str, after: str, ab: About) -> bool:
@@ -312,10 +314,12 @@ def compared(text: str, cats: list[str], row: list[float], unit: str, title: boo
             part = re.sub(rf"(?i)(?<!\w){re.escape(c)}(?!\w)", "\x01", part)
         return re.sub(r"(?i)\b(?:last|previous|prior) year\b", "\x01", part) if runs else part
     blank = bare(text)
-    if _yardstick(bare(joined), ab) or not st.figure and (_yardstick(blank, ab) and not (runs and _MOVED.search(text)) or
-                                                 len(cats) > 2 and not _BETWEEN.search(text) and not _joins(joined, after_2, ab) or
-                                                 _MARGIN.search(joined) and re.search(r"(?i)\bthan\b", joined)):
+    if _yardstick(bare(joined), ab):
         return None                                        # held against the plan, not against each other
+    if not st.figure and (_yardstick(blank, ab) and not (runs and _MOVED.search(text)) or
+                          len(cats) > 2 and not _BETWEEN.search(text) and not _joins(joined, after_2, ab) or
+                          _MARGIN.search(joined) and re.search(r"(?i)\bthan\b", joined)):    # "Kenya's lead is wider than Ghana's"
+        return None
     if (ab.words & LESS_IS_BETTER or ab.time) and _JUDGES.search(blank) and not st.figure:
         return None                                        # "ahead" on waiting time: is that the longer bar?
     # a figure the bars give is the sentence's proof, unless it speaks of a pace or of another measure by name
@@ -333,6 +337,9 @@ def compared(text: str, cats: list[str], row: list[float], unit: str, title: boo
     if st.how and not (st.how == "abs" and CM.is_rate(unit)):    # a rate's difference is in points as it is
         out["format"] = st.how
     return out
+
+
+_THE_REST = re.compile(r"(?i)\b(?:(?:more|larger|bigger)\b.*\bthan|outsell\w*|exceed\w*|outweigh\w*)\b.*\b(?:others?|rest|remaining)\b")
 
 
 def added_up(text: str, cats: list[str], row: list[float], unit: str, title: bool, ab: About | None = None,
@@ -356,8 +363,9 @@ def added_up(text: str, cats: list[str], row: list[float], unit: str, title: boo
         return None
     if any(_is(f, total, unit) for f in figs):
         return (js[0], js[-1]) if not ab.known or not ab.foreign(text, measures_only=True) else None
-    if not title or any(f.kind == "money" for f in figs) or _SHARE.search(text) or _yardstick(ab._blank(text), ab) or ab.scope(text, _ADDED.search, before) is None:
+    if not title or any(f.kind == "money" for f in figs) or _SHARE.search(text) or _yardstick(ab._blank(text), ab) or \
+            ab.scope(text, _ADDED.search, before) is None:
         return None
-    if re.search(r"(?i)\b(?:more|larger|bigger)\b.*\bthan\b.*\b(?:others?|rest|remaining)\b|\b(?:outsell|exceed|outweigh)\w*\b.*\b(?:others?|rest|remaining)\b", text) and total <= sum(row) - total:
+    if _THE_REST.search(text) and total <= sum(row) - total:
         return None
     return js[0], js[-1]

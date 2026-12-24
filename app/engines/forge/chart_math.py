@@ -175,10 +175,10 @@ def turns(vals) -> bool:
 def steady(cats, vals) -> bool:
     """Does one rate from end to end describe the run? Not when it is about nil, when it has stopped or turned by the
     end (30%, 27%, 1% and 1% are no "14% a year"), or when one step made nearly all of it."""
-    whole = math.log(vals[-1] / vals[0])
-    if abs(vals[-1] / vals[0] - 1) < 0.05 or min(vals) <= 0:
-        return False
     at = [read(c).at for c in cats]
+    if min(vals) <= 0 or abs(vals[-1] / vals[0] - 1) < 0.05 or None in at or any(t1 <= t0 for t0, t1 in zip(at, at[1:])):
+        return False
+    whole = math.log(vals[-1] / vals[0])
     steps = [(math.log(q / p), t1 - t0) for p, q, t0, t1 in zip(vals, vals[1:], at, at[1:])]
     last = steps[-1][0] / steps[-1][1] / (whole / (at[-1] - at[0]))
     return last >= 0.25 and max(s / whole for s, _ in steps) <= 0.85
