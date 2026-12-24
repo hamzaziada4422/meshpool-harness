@@ -194,7 +194,7 @@
 .app.pageview .composer-wrap{display:none}
 .app.pageview .jumpdown{display:none}
 @container main (max-width:640px){.selrow .disc{display:none}.sel{padding:0 8px}}
-@container main (max-width:520px){.sel .lbl{max-width:110px}}
+@container main (max-width:480px){.sel .lbl{max-width:110px}}
 
 /* ---------- menus and popovers ---------- */
 .ctx,.pop{background:var(--raise);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow);padding:4px}
@@ -552,7 +552,7 @@
 .sel>span{overflow:hidden;text-overflow:ellipsis}
 /* "Auto" and the full model name stay while the side panel is open (a 580 px column at 1280 px); they give way only
    on a column under 520 px */
-@container main (max-width:520px){.sel.mdl em{display:none}.sel>span{max-width:90px}.sel .lbl{max-width:96px}}
+@container main (max-width:480px){.sel.mdl em{display:none}.sel>span{max-width:90px}.sel .lbl{max-width:96px}}
 .gh h1{font-size:var(--fs-2xl)}
 @media (max-width:640px){.gh h1{font-size:var(--fs-xl)}}
 @media (max-width:760px){.app.sideopen .side{width:min(300px,88vw)}.side-in{width:100%}}

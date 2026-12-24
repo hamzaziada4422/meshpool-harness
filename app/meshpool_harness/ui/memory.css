@@ -354,7 +354,7 @@
 .dv-from{color:var(--ink-3);font-size:var(--fs-xs);overflow-wrap:anywhere}
 .dv-from a{color:var(--pool-text);text-decoration:none}.dv-from a:hover{text-decoration:underline}
 .dv-cap{margin:0;text-align:center;font-size:var(--fs-xs);color:var(--ink-3)}
-.dv-hud{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;border:1px solid var(--line-3);border-radius:999px;background:var(--raise);box-shadow:var(--shadow);z-index:3}
+.dv-hud{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;border:1px solid var(--line);border-radius:999px;background:var(--raise);box-shadow:var(--shadow);z-index:3}
 .dv-hb{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ink-2);cursor:pointer;transition:background var(--t-hover) var(--ease)}
 .dv-hb svg{width:16px;height:16px}
 .dv-hb:hover:not(:disabled){background:var(--hover);color:var(--ink)}.dv-hb:disabled{opacity:.35;cursor:default}

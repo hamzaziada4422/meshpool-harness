@@ -1031,16 +1031,17 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 @media (max-width:640px){.rows2 li:has(.stact){flex-wrap:wrap}.rows2 li .stact{margin-left:0}}
 
 /* ---------- previews: the viewer pane, the cards under a reply, the Preview button on code ---------- */
-.pvp{grid-column:3;width:var(--rw,min(clamp(480px,46vw,920px),max(calc(100vw - var(--sw,288px) - 672px),400px)));border-left:1px solid var(--line-2);background:var(--bg);display:flex;flex-direction:column;min-width:0;min-height:0;position:relative;outline:none}
+.pvp{grid-column:3;width:var(--rw,min(clamp(480px,46vw,920px),max(calc(100vw - var(--sw,288px) - 520px),384px)));border-left:1px solid var(--line-2);background:var(--bg);display:flex;flex-direction:column;min-width:0;min-height:0;position:relative;outline:none}
 .app.pvopen>.panel{display:none}
 .pvp:not([hidden]){animation:mp-fade var(--t-menu) var(--ease) both}
 .pv-bar{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 16px;border-bottom:1px solid var(--line-2);background:var(--surface);min-height:48px}
 .pv-bar .sp{flex:1}
 .pv-bar{container:pvbar/inline-size}
 .pv-bar .btn{flex:none;white-space:nowrap}.pv-bar .btn[hidden]{display:none}.pv-nat svg{display:none}
-@container pvbar (max-width:600px){.pv-type{display:none}}
-@container pvbar (max-width:560px){#pvDl{display:none}}      /* it is under More too */
-@container pvbar (max-width:440px){.pv-bar #pvAsk,.pv-nat span{display:none}.pv-nat svg{display:block}.pv-nat{padding:4px 8px;min-width:0}}
+@container pvbar (max-width:760px){.pv-type{display:none}}
+@container pvbar (max-width:700px){#pvDl,.pv-bar .pv-ic{display:none}}      /* it is under More too */
+@container pvbar (max-width:480px){.pv-bar #pvAsk{display:none}}
+@container pvbar (max-width:360px){.pv-nat span{display:none}.pv-nat svg{display:block}.pv-nat{padding:4px 8px;min-width:0}}
 .pv-ic{color:var(--ink-3);display:inline-grid}.pv-ic svg{width:16px;height:16px}
 .pv-name{font-size:var(--fs-m);font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pv-type{font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap;flex:none}
