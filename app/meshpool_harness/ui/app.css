@@ -683,13 +683,11 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 
 /* Connectors: search, categories, own sign-in client (the same tokens and sizes as the rest of Settings) */
 .cnbar{display:flex;flex-direction:column;gap:8px;margin:4px 0 12px}
-.cnbar input{width:100%;padding:8px 12px;border:1px solid var(--line-3);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-s)}
+.cnbar input{width:100%;padding:8px 12px;border:1px solid transparent;border-radius:var(--r-m);background:var(--btn);color:var(--ink);font:inherit;font-size:var(--fs-s)}
 .cnbar input:focus,.cform input:focus,#cnl .keyrow input:focus,details .keyrow input:focus{outline:none;border-color:var(--focus);box-shadow:0 0 0 3px var(--pool-soft)}
 details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--line-3);border-radius:var(--r-s);background:var(--surface);color:var(--ink)}
 .cnchips{display:flex;gap:8px;flex-wrap:wrap}
-.cnchips .btn{min-height:0;height:28px;padding:0 12px;border-radius:999px;font-size:var(--fs-s);font-weight:500;line-height:26px}
-.cnchips .btn:not(.primary){background:var(--surface);color:var(--ink-2)}
-.cnchips .btn:not(.primary):hover{background:var(--hover);color:var(--ink)}
+.cnchips .btn{min-height:28px;background:none;color:var(--ink-2);font-weight:400}.cnchips .btn:hover{background:var(--hover)}.cnchips .btn.primary{background:var(--sel);color:var(--ink);font-weight:500}      /* kinds to pick from: blue is for the one main action */
 
 /* Import chats and context: one card per way in */
 .ctx-steps{list-style:none;padding:0;margin:16px 0 0;display:flex;flex-direction:column;gap:12px}

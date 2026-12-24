@@ -174,13 +174,9 @@ def test_top_bar_computer_menu_and_search_tabs_use_plain_words(app, page):
     assert "vm" not in menu and "Connected" not in menu and "meshpool editor" not in menu and "This computer" in menu, menu
     page.keyboard.press("Escape")
     page.evaluate("() => { S.threads = (S.threads || []).filter(t => !isCodeThread(t)); openSearch(); }")
-    page.wait_for_selector(".srch-tabs [data-tab]")
-    tabs = page.evaluate("() => [...document.querySelectorAll('.srch-tabs [data-tab]')].map(b => b.textContent.trim())")
-    assert "Chats" in tabs and "Sessions" not in tabs and "Code" not in tabs, tabs
-    page.keyboard.press("Escape")
-    page.evaluate("() => { S.threads = [...S.threads, {id: 'zz1', kind: 'code', title: 'x', scratch: false, code_mode: true}]; openSearch(); }")
-    page.wait_for_selector(".srch-tabs [data-tab]")
-    assert "Code" in page.evaluate("() => [...document.querySelectorAll('.srch-tabs [data-tab]')].map(b => b.textContent.trim())")
+    page.wait_for_selector("#srchList .sgrp")
+    heads = page.evaluate("() => [...document.querySelectorAll('#srchList .sgrp')].map(b => b.textContent.trim())")
+    assert "Sessions" not in heads and "Artifacts" not in heads and page.locator(".srch-tabs").count() == 0, heads
     page.keyboard.press("Escape")
 
 

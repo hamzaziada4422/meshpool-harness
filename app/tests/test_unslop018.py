@@ -450,8 +450,7 @@ def test_hover_and_selected_read_apart_in_both_themes():
 def test_one_tab_style_and_no_focus_ring_until_the_keyboard():
     """US-12: four selected styles (a blue underline, grey tabs, a black Memory chip, the nav fill) become one --sel
     fill with ink text; the settings sub-tab underline is ink; the settings search rings only when reached by Tab."""
-    for sel in (r'\.srch-tabs button:hover\{[^}]*\}\.srch-tabs button\[aria-selected="true"\]',
-                r'\.gtabs button:hover\{[^}]*\}\.gtabs button\[aria-selected="true"\]',
+    for sel in (r'\.gtabs button:hover\{[^}]*\}\.gtabs button\[aria-selected="true"\]',
                 r'\.ptabs \.sp\{[^}]*\}\.ptabs button\[aria-selected="true"\]', r'\.mem-chips \.chip\.on'):
         assert "background:var(--sel)" in _block(sel), sel
     assert "border-bottom-color:var(--ink)" in _block(r'\.subtabs button\[aria-selected="true"\]')
