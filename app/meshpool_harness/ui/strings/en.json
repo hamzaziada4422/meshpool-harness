@@ -785,6 +785,8 @@
  "chat.just_now": "just now",
  "chat.copy": "Copy",
  "chat.copy_reply": "Copy reply",
+ "chat.copied": "Copied",
+ "chat.not_copied": "Could not copy.",
  "chat.check_this": "Check this",
  "chat.check_this_label": "Check this: have an independent reviewer check the result",
  "chat.try_again": "Try again",

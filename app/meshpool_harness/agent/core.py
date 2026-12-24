@@ -3709,6 +3709,10 @@ def _cache_hints_ok(base: str) -> bool:
         return False
 
 
+# Finish reasons that mean the provider declined: the same request again gets the same answer, and costs again.
+_DECLINED = {"content_filter", "refusal", "safety", "prohibited_content", "blocked", "blocklist", "sensitive", "recitation", "spii"}
+
+
 def _bad_reply(resp) -> str:
     """Why a successful HTTP reply is not a model reply (an error body, no choices, a null message, a content filter
     with nothing in it), or "" when it is one."""
@@ -4578,6 +4582,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def tool_schemas(self) -> list:
         out = self._tool_schemas()
+        if not self.picture_on:              # every call carries the list: the picture tool in short until it is needed
+            out = [MI.SHORT if x["function"]["name"] == MI.NAME else x for x in out]
         if not self.plan and not self._codex() and not getattr(self, "_is_grader", False) and not getattr(self, "_delegate_depth", 0) \
                 and not any(x["function"]["name"] == "report_blocker" for x in out) \
                 and os.environ.get("MH_REPORT_BLOCKER", "1") != "0" and "report_blocker" in T.SCHEMAS \
@@ -5775,7 +5781,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.emit({"type": "stream_reset"})
                             streamed = False
                 cut_off = self._finish == "length"     # the reply hit the output limit (max_tokens)
-                refused = msg.get("refusal") or (self._finish in ("content_filter", "refusal") and not msg.get("tool_calls"))
+                refused = msg.get("refusal") or (str(self._finish or "").lower() in _DECLINED and not msg.get("tool_calls"))
                 if (refused and not tools_off and g.get("refusal_retry", 0) < 2
                         and any(m_.get("role") == "tool" for m_ in self.messages[self._last_user_index():])):
                     # 0.0.32 live run: DeepSeek's filter stopped one reply mid-way through "a DCF and an investment
@@ -5868,6 +5874,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     self.messages.append({"role": "user", "content": (
                         "[meshpool] Your last reply was empty. Carry on with the task from where you were: call the next tool, "
                         "or say in a sentence what is done and what is not.")})
+                    continue
+                if (not calls and not content.strip() and not said and self._finish in (None, "stop") and not tools_off and not g.get("empty_first")
+                        and self.messages[-1].get("role") == "user" and self._last_user_index() == len(self.messages) - 1):
+                    g["empty_first"] = True             # the first reply of a turn: the same request once more, before the person has to
                     continue
                 if not calls and not content.strip() and not said:
                     # nothing said and nothing asked for: not a reply to keep in the history
@@ -7860,6 +7870,27 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 f = max(f, x.spent() / x.budget)
         return f
 
+    CLOSING = 400                                    # tokens the closing reply is priced with: a few sentences
+    _closing = False                                 # the next call is that reply
+
+    def _closing_fits(self, step: float) -> bool:
+        """Whether, after one more step like the last one (step: its share of the limit), the closing reply is still let
+        through by the spending limit. usage.reserve() prices every call before it goes out, and high: at $1 the limit
+        refused the very reply this rule exists for, and the turn ended on "Spending limit reached"."""
+        from meshpool_harness import providers as PV
+        prov, model = PV.split(self.current_model())
+        base = PV.endpoint(prov)[0] if prov != "chatgpt" else ""
+        chars, t = _context_size(self.messages), getattr(self, "_task", None)
+
+        def price(out: int) -> float:
+            return usage.budget_cost(model, usage.estimate(chars, out * 3), base)
+        for x in (t.chain() if t else []):
+            if x.budget > 0:
+                left = x.budget - x.spent()
+                if left < price(4096) or left - 1.3 * step * x.budget < price(self.CLOSING):
+                    return False
+        return True
+
     def _budget_wrap(self, g: dict) -> None:
         """A long build ran into the spending limit and stopped mid-file (0.0.36 gate: three DCFs out of four stopped at
         the $5 limit, on 0.0.35 too). At 80% of the limit the model is told to finish with what it has; at 93% the
@@ -7868,6 +7899,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if os.environ.get("MH_BUDGET_WRAP", "1") == "0":
             return
         stage = g.get("budget_wrap", 0)
+        self._closing = stage >= 2
         if stage >= 2:
             self._no_tools = True
             return
@@ -7877,8 +7909,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(e, "agent.core._budget_wrap")
             return
         inc, g["budget_f"] = max(0.0, f - g.get("budget_f", f)), f     # what the last step cost, as a share
-        if f >= self.BUDGET_LAST or (f >= self.BUDGET_SOON and f + 2 * inc >= 1.0):   # the answer must still fit
-            g["budget_wrap"] = 2
+        if f >= self.BUDGET_LAST or (f >= self.BUDGET_SOON and f + 2 * inc >= 1.0) or f > 0 and not self._closing_fits(inc):
+            g["budget_wrap"], self._closing = 2, True
             self.messages.append({"role": "user", "content": (
                 "[meshpool] This task has almost reached its spending limit. Do not call more tools. Reply now: what "
                 "is done, where the file is, what is still open, and that sending \"carry on\" finishes it.")})
@@ -8281,6 +8313,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         proxy_tries = 0
         silent, silent_budget = 0.0, None                  # seconds spent on requests that ended in silence
         fixed: set = set()                                 # (action, field) refusals already fixed in this call
+        filtered = False                                   # a reply a content filter emptied is asked for once more, not nine times
         cut_resent = False                                 # a silently cut prompt is resent once per call (H-02)
         task = self._ensure_task()
         while True:
@@ -8298,7 +8331,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             try:
                 # the spending limit: refuse before the call; the call that crosses it is still used
                 res = usage.reserve(body["model"], request_chars=_context_size(body["messages"]),
-                                    max_tokens=body.get("max_tokens") or 0, base=base, task=task)
+                                    max_tokens=self.CLOSING if self._closing else body.get("max_tokens") or 0, base=base, task=task)
                 if wire == "chatgpt":                  # the user's ChatGPT sign-in (core/chatgpt.py)
                     from meshpool_harness.core import chatgpt as CG
                     from meshpool_harness.core.wire import from_responses
@@ -8375,6 +8408,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self._sleep(wait)
                         continue
                     raise
+                if "blocked by a content filter" in msg:
+                    if filtered:
+                        raise
+                    filtered = True
                 if type(e).__name__ == "NotSignedIn":     # no sign-in: retrying cannot help
                     raise
                 kind = classify_error(msg)                 # the same reading as LiveClient.chat (core/client.py)

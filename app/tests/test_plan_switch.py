@@ -58,7 +58,7 @@ def test_agent_plan_is_plain_outside_a_turn(tmp_path):
 
 def _session(state):
     s = A.Session.__new__(A.Session)
-    s.events, s.lock, s.id, s.plan, s.state = [], threading.Lock(), "t-plan", False, state
+    s.events, s.lock, s.id, s.plan, s.state = [], threading.RLock(), "t-plan", False, state
     s.emit = lambda ev: s.events.append(ev)
     s.agent = type("Ag", (), {"plan": False, "modes": 0, "apply_mode": lambda self: setattr(self, "modes", self.modes + 1)})()
     return s
