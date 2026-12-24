@@ -4,7 +4,7 @@ This was planned as twelve hours with a large team of agents. On the morning of 
 
 ## What a user can do now that they could not do before
 
-- Work without being stopped. A new installation starts in Skip permissions. It asks before it deletes, and before something private is sent out of the computer. meshpool never writes a message as the person, and a real question always goes to the person, in every mode. A saved choice or a company policy still wins.
+- Work without being stopped. A new installation starts in Skip permissions. It asks before real destruction (a database, a whole folder elsewhere, a disk, cloud resources, uncommitted work) and before something private is sent out of the computer. Deleting one file in the folder does not ask; Undo brings it back. meshpool never writes a message as the person, and a real question always goes to the person, in every mode. A saved choice or a company policy still wins.
 - Use a new interface: the chat list on the left like other assistants, a Home page with example decks, one set of buttons and icons, new question cards, one simple search over chats and code. The work log, the calendar and the icon tiles are gone.
 - Bring any PowerPoint file and change it slide by slide. This was the 77-step chat that ended with no file.
 - Ask for the usual follow-ups on a finished deck in their own words ("less text", "add my logo"), in English and Arabic.

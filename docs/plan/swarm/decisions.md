@@ -35,7 +35,7 @@ The rule behind both: a wrong guess may cost a click or one more call, never a l
 ## 24 December, morning: the owner's new direction
 
 - Token use goes down a lot. No workflows, no review rounds, one agent at a time at most, in every session. No new items or bug hunts.
-- A new installation starts in Skip permissions (config.py, onboard.py; the owner approved this on the 24th, in place of Bypass). It asks before deletes and, once for each destination, before something private is sent out. A saved choice and a machine policy still win. The app never writes a message as the person, and a real question goes to the person in every mode, Bypass too.
+- A new installation starts in Skip permissions (config.py, onboard.py; the owner approved this on the 24th, in place of Bypass). It asks before real destruction (databases, whole folders outside the chat's folder, disks, cloud resources, uncommitted work) and, once for each destination, before something private is sent out. Correction, 15:30 UTC: this line said "asks before deletes"; deleting one file in the chat's folder does not ask, and Undo brings it back. A saved choice and a machine policy still win. The app never writes a message as the person, and a real question goes to the person in every mode, Bypass too.
 - Because of that default, INTENT may not go in with its rule that runs a command found in the reply's text (`block_meant`): it would run without a question.
 - Look: the work log, the calendar and the icon tiles are dropped. Chat list on the left, chat in the middle, preview beside it, two or three deck examples on the home page, one set of buttons, one icon family, new question cards. The owner sees four frames before anything is built.
 - For the release: what is reviewed or fixed and tested goes in, one at a time. Dropped until later: LIBRARY, MASTERS, NEATFILE, STORY2, G4, G5, G6, ENCSHELL, P-long, P-mac, RIGHTCHART, CHARTCRAFT, ASKBANK, and UX items that were not started, except UXSTEPS (the repeated "Thinking" lines the owner's pictures show) and UXCARD (question cards), which follow the new look.
@@ -49,3 +49,16 @@ The rule behind both: a wrong guess may cost a click or one more call, never a l
 - main (0.0.52) was one squashed commit with the same files as f73ca47e4, so only its history was joined (merge with our files kept).
 - First full run of TRAIN12: 20,205 passed, 14 failed. 8 were needless questions about Windows commands in Ask mode (repaired), 3 described the old look, 3 pass alone and fail under load.
 - Known risk in this release (ENCSHELL dropped): a shell step can ruin a file in an old Arabic encoding, and Undo does not bring it back outside the chat's folder.
+
+## 24 December, afternoon: usability with test users
+
+- The owner: "the test should be for usability and how good it actually is". Four test users (small models that see the screen and click) used the app with the real model; what they hit is repaired before the merge. Results and marks are in the report.
+- A deck already in the folder is a source for a new deck, not a template to write over.
+- Recents lists every chat, whatever its folder; a chat already visible under an open pinned folder is not listed twice.
+- A memo, a plan or a document is read once by a second reader like a letter, because the first memo held invented facts.
+- Nothing about the app's own checks, tools or scratch files is said in the chat. "Kept only the files you asked for" stays in the record and is not drawn.
+- On Arabic slides the columns of a table change places in the file itself: PowerPoint's own right-to-left mark is ignored by other programs and by the preview.
+- A CSV reaches the deck writer with each figure under its column's name; bare rows made it claim a wrong lowest rent.
+- Stopping a change to a deck leaves the deck as it was and hands over no half-made copy.
+- The Arabic settings pages are still partly in English. Arabic stays marked a draft.
+- The full run of 74c48713e was stopped at 20% because the code had moved on; the final code gets the full run.
