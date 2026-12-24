@@ -7539,7 +7539,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if not self._IMG_HINT.search(json.dumps(args, default=str)[:20000] + str(out)[-4000:]):
             return ""                                  # no picture in sight: no walk of the folder
         try:
-            got = [p for p in _recent_files(self.root, t0 - 0.05, IMG_SUFFIXES) if not self.ws._in_scratch(p)][:4]
+            got = [p for p in _recent_files(self.root, t0 - 0.05, IMG_SUFFIXES) if not self.ws._in_scratch(p)
+                   and not re.match(r"te?mp[/\\]", os.path.relpath(p, self.root), re.I)][:4]
         except Exception:  # noqa: BLE001 - a note never breaks a tool
             return ""
         if not got:

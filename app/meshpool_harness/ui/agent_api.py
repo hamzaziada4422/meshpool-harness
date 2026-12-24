@@ -1476,6 +1476,9 @@ class Session:
             good, bad = DL.verified(seen + DL.shown(turn, reply, root, asked), root)   # a deck shown as pictures: the file too
             from meshpool_harness.ui import workbench as _WB
             good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
+            named = (reply + "\n" + asked).lower()            # a conversion made only to look at it: "check.pdf" had a card
+            good = [g for g in good if not (g["inside"] and re.match(r"te?mp[/\\]", str(g["path"]), re.I)      # above the memo
+                                            and Path(str(g["path"])).name.lower() not in named)]
             DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
             t0 = float(self.__dict__.get("_turn_t0") or 0)
             old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
@@ -2432,8 +2435,8 @@ class Session:
                 return True
             if k == "deck":                          # the chat's own agent builds it with the same engine
                 return False
-            self.emit({"type": "status", "text": "Excel and Word work run on the Hermes agent, which is not available here. "
-                                                 "Check Settings, Agents."})
+            # the chat's own agent does it with the same office tools: nothing for the user to know or to set (a line about
+            # an agent they had never heard of stood above every letter and memo, 24 December 2026)
         except Exception as _e:  # noqa: BLE001 - the current agent still answers
             swallowed(_e, "ui.agent_api.Session._excel_to_agent")
         return False
@@ -2827,7 +2830,8 @@ class Session:
             try:                                    # Hermes's review loop: facts and skills from the whole turn
                 from meshpool_harness import skill_learn as SL
                 SL.review_async(self.id, list(getattr(self.agent, "messages", None) or []), text0,
-                                on_learned=lambda lines: [self.emit({"type": "status", "text": x}) for x in lines])
+                                on_learned=lambda lines: [self.emit({"type": "status", "text": x}) for x in lines
+                                                          if not x.startswith(("Learned a skill", "Improved a skill"))])   # Memory, Learned lists them
             except Exception as _e:  # noqa: BLE001 - learning never touches the turn
                 swallowed(_e, "ui.agent_api.Session._after_turn")
         try:                                        # the receipt: time, cost and the agent Auto chose

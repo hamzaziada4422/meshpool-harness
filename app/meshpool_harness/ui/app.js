@@ -1979,12 +1979,16 @@ function setWorking(text, secs) {
   const mu = [...col.querySelectorAll(":scope > .msg-user")].pop();        // the top of this turn's reply
   if (mu) { if (wk.previousElementSibling !== mu || wk.parentNode !== col) mu.after(wk); }
   else if (wk.parentNode !== col) col.prepend(wk);
+  text = WK(text);
   const wt = $(".wt", wk), el = $(".el", wk);
   if (wt.textContent !== text) wt.textContent = text;
   const e = secs == null ? "" : fmtDur(secs); if (el.textContent !== e) el.textContent = e;
 }
 // What the engine is doing, in a client's words. Each entry is a step the engine reports (a tool by name, a deck
 // stage line); a step not listed keeps its own label; nothing known is "Thinking".
+// WK: a step or status in the chosen language. The words come from Python and from the lists below in English; the
+// strings under "work." are their patterns.
+const WK = s => TW("work.", s) ?? s;
 const STATUS_TOOL = [
   [/^(read_document|read_file|read_financials|excel_map|read_pdf|read_spreadsheet|docread|view_output|read_range)$/, "Reading your file"],
   [/^(web_search|search_web)$|web_search$/, "Searching the web"], [/(^|_)(web_fetch|fetch_url|browser_open)$/, "Reading a page"],
@@ -2110,8 +2114,8 @@ function waitNote(secs, stuck, again, text) {
   }
   // The last step in plain words, so a long wait says where the work stands ("Last step: converted. Waiting for the
   // model's next move."), not only that it waits (Sara, round 3).
-  const ls = String(S.cur?.lastStep || "").trim().replace(/\.$/, ""), lw = ls ? `Last step: ${ls.charAt(0).toLowerCase() + ls.slice(1)}. ` : "";
-  setTxt($(".wn", n), text ? text : stuck ? `${lw}This is taking longer than it should. Try again?` : lw ? `${lw}Waiting for the model's next move (${t}). You can stop it any time.` : `Still waiting for the model (${t}). Some answers take a while; you can stop it any time.`);
+  const ls = String(S.cur?.lastStep || "").trim().replace(/\.$/, ""), lw = ls ? T("wait.last", {step: MP_LANG === "en" ? ls.charAt(0).toLowerCase() + ls.slice(1) : ls}) + " " : "";
+  setTxt($(".wn", n), text ? text : stuck ? lw + T("wait.stuck") : lw ? lw + T("wait.next", {time: t}) : T("wait.still", {time: t}));
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
 }
 // ---- scrolling: follow the end while the reader is at the end; never pull them back once they scroll up
@@ -2361,6 +2365,8 @@ function md(src) {
       return `<div class="codewrap"><div class="codehd"><span>${esc(CODE_LABEL[lang] || lang || "text")}</span><span class="codeacts">${prev}<button class="pvbtn" type="button" data-copycode="1" title="Copy this code" aria-label="Copy this code">Copy</button></span></div>${pre}</div>`;
     }
     const b64 = b64utf8;
+    // a file named and then given again with its whole path is named once, with the link (24 December 2026: "File: x.pptx.x.pptx")
+    p = p.replace(/(`|\*\*)([^`*\n\/\\]+\.\w{2,5})\1(?:,? (?:which is )?(?:saved )?(?:at|in|here:?)|[.,:]?)\s*(`(?:[^`\n]*[\/\\])\2`)/g, "$3");
     p = p.replace(/(^|\n)([ \t]*)\$\$([\s\S]+?)\$\$/g, (_, pre, sp, t) => `${pre}${sp}\u0001M${b64(t)}\u0002`).replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => `\u0001M${b64(t)}\u0002`)
       .replace(/\\\(([^\n]+?)\\\)/g, (_, t) => `\u0001m${b64(t)}\u0002`);
     const lines = esc(p).split("\n"); let out = "", list = null, para = [], table = [];
@@ -2399,10 +2405,11 @@ const TOOL_LABEL = {bash: "Ran", read_file: "Read", write_file: "Wrote", edit: "
 Object.assign(TOOL_RUN, {exec_command: "Running a command", shell: "Running a command", terminal: "Running a command", apply_patch: "Editing files", write: "Writing", read: "Reading", write_stdin: "Answering a command", view_image: "Looking at an image"});
 Object.assign(TOOL_LABEL, {exec_command: "Ran a command", shell: "Ran a command", terminal: "Ran a command", apply_patch: "Edited files", write: "Wrote", read: "Read", write_stdin: "Answered a command", view_image: "Looked at an image"});
 Object.assign(TOOL_BASE, {exec_command: "Run a command", shell: "Run a command", terminal: "Run a command", apply_patch: "Edit files"});
+if (MP_LANG !== "en") for (const m of [TOOL_RUN, TOOL_BASE, TOOL_DONE, TOOL_LABEL]) for (const k in m) m[k] = WK(m[k]);
 // A tool no table above knows is not named by its internal name ("Using ui smoke"): a connector's tool is "a connector",
 // and the name stays in the step's tooltip.
 function plainTool(nm, mcp, st) {
-  if (mcp) return st === "done" ? "Used a connector" : st === "base" ? "Connector step" : "Using a connector";
+  if (mcp) return WK(st === "done" ? "Used a connector" : st === "base" ? "Connector step" : "Using a connector");
   return String(nm || "").replace(/_/g, " ");
 }
 // What a command step shows in its header: its first line, short. The whole script goes in the body under it.
@@ -2789,7 +2796,7 @@ function applyEvRaw(ev) {
       const pl = chatMode() && ev.plain ? ev.plain : null;      // Chat mode: the server's plain title; the raw command stays in the details
       const label = pl ? pl.run : TOOL_RUN[name] || TOOL_LABEL[name] || plainTool(name, ev.mcp, "run");
       const d = document.createElement("details"); d.className = "tool"; d.id = "tool-" + ev.id; d.dataset.name = name; if (ev.mcp) d.dataset.mcp = "1";
-      if (pl) { d.dataset.pdone = pl.done; d.dataset.pbase = pl.base; d.dataset.prun = pl.run; }
+      if (pl) { d.dataset.pdone = WK(pl.done); d.dataset.pbase = WK(pl.base); d.dataset.prun = WK(pl.run); }
       const st0 = pl ? {title: "", full: pl.done === "Used a connector" ? "" : stepSummary(name, ev).trim()} : stepTitle(stepSummary(name, ev));     // a long script is a short title; the whole script is in the body
       d.innerHTML = `<summary><span class="ic">${TOOL_ICON(name)}</span><span class="tn"${ev.mcp ? ` title="${esc(name.replace(/_/g, " "))}"` : ""}>${esc(label)}</span><span class="ts">${esc(st0.title)}</span><span class="st run"></span></summary>${st0.full ? `<pre class="script">${esc(st0.full)}</pre>` : ""}${ev.diff ? `<pre>${diffLines(ev.diff)}</pre>` : ""}`;
       $(".rows", g).appendChild(d); cur.tools[ev.id] = d; bumpGroup(g);
@@ -2866,7 +2873,7 @@ function applyEvRaw(ev) {
         if (rest && cur.thought && inCol(cur.thought)) { const tdr = $("div", cur.thought); tdr.textContent += rest; }
         break; }
       if (ev.delta) { cur.thoughtLive = true; cur.thoughtSeen = (cur.thoughtSeen || "") + ev.text; }
-      if (!cur.thought || !inCol(cur.thought)) { closeGroup(); cur.thought = add(`<details ${S.steps ? "open" : ""}><summary>Thinking</summary><div></div></details>`, "think"); }
+      if (!cur.thought || !inCol(cur.thought)) { closeGroup(); cur.thought = add(`<details ${S.steps ? "open" : ""}><summary>${T("chat.reasoning")}</summary><div></div></details>`, "think"); }
       // Appended, not rewritten, and scrolled once per frame (frame()): reading scrollHeight here forced a layout of the
       // whole chat for every streamed piece of reasoning.
       const td = $("div", cur.thought), tn = td.lastChild;
