@@ -27,6 +27,7 @@ FILES = {
 "kitchen.txt":"Quotation Q-2291 from Delta Kitchens.\nKitchen cabinets: EGP 91,000\nInstallation: EGP 12,000\nSubtotal: EGP 103,000\nVAT 14%: EGP 14,420\nTotal: EGP 117,420\n",
 "table.docx":bill_docx([["Item","Amount"],["Kitchen cabinets","EGP 91,000"],["Installation","EGP 12,000"],["Subtotal","EGP 103,000"],["VAT 14%","EGP 14,420"],["Total","EGP 117,420"]],"Quotation from Delta Kitchens."),
 "kitchen.xlsx":xlsx(_LINES),
+"paper.xlsx":xlsx([["Line","Qty","Price","Amount"],["Paper",10,85,850],["Ink",3,640,1920],["Discount","","",-120],["Total","","",2650]]),
 "studio.pdf":pdf(["Invoice 8841, Blue Oak Studio, 3 March 2026.","Logo design: USD 1,200","Website: USD 3,800","Subtotal: USD 5,000","Sales tax 8%: USD 400","Total due: USD 5,400"]),
 "hosting.pdf":pdf(["INVOICE 2026-117","Hosting, 12 months: EUR 1,440","Support: EUR 960","Net amount: EUR 2,400","VAT 20%: EUR 480","Amount payable: EUR 2,880"]),
 "unit7.docx":docx(["Lease of Unit 7.","The rent is EGP 85,000 a month.","The service charge is EGP 9,500 a month.","Parking costs EGP 1,200 a month.","The deposit is EGP 255,000."]),
@@ -35,7 +36,7 @@ FILES = {
 "فاتورة.docx":docx(["فاتورة رقم 77 من شركة البناء الحديث.","الحديد: 40,000 جنيه.","الأسمنت: 15,000 جنيه.","الإجمالي قبل الضريبة: 55,000 جنيه.","ضريبة القيمة المضافة 14%: 7,700 جنيه.","الإجمالي المستحق: 62,700 جنيه."]),
 }
 KD, KT, TD, KX = ["kitchen.docx"], ["kitchen.txt"], ["table.docx"], ["kitchen.xlsx"]
-ST, HO, U7, RE, EV, FA = ["studio.pdf"], ["hosting.pdf"], ["unit7.docx"], ["repair.txt"], ["event.txt"], ["فاتورة.docx"]
+PA, ST, HO, U7, RE, EV, FA = ["paper.xlsx"], ["studio.pdf"], ["hosting.pdf"], ["unit7.docx"], ["repair.txt"], ["event.txt"], ["فاتورة.docx"]
 
 _SAME = [
 ("How much is the total?", "The total is EGP 117,420 including 14% VAT."),
@@ -70,6 +71,10 @@ _SAME = [
 ("كم الإجمالي؟", "الإجمالي 117,420 جنيه شامل ضريبة القيمة المضافة 14%."),
 ]
 RIGHT = [(f, a, r) for f in (KD, KT, TD, KX) for a, r in _SAME] + [
+(PA,"Total?","The total is 2,650 after the discount."),
+(PA,"Total?","The total before the discount is 2,770."),
+(PA,"Total?","The total with 14% VAT is 3,021."),
+(PA,"How many?","13 items in total."),
 (ST,"How much is the total?","The total is USD 5,400 including sales tax."),
 (ST,"How much is the total?","The total due is USD 5,400, including USD 400 of sales tax."),
 (ST,"How much is the total?","The invoice comes to USD 5,400 with tax."),
@@ -122,6 +127,9 @@ WRONG = [(f, a, r) for f in (KD, KT, TD) for a, r in _BAD] + [
 (U7,"What is the service charge?","The service charge is EGP 5,900 a month."),
 (U7,"What is the rent?","The rent is EGP 58,000 a month with the service charge on top."),
 (EV,"What is the total?","The total is EGP 420,000."),
+(PA,"Total?","The total is 2,605."),
+(KX,"Total?","The total is EGP 114,720."),
+(ST,"How much is the total?","The total including tax is USD 5,000."),
 (FA,"كم الإجمالي؟","الإجمالي 67,200 جنيه."),
 (FA,"كم الإجمالي؟","الإجمالي 67,200 جنيه شامل الضريبة."),
 ]

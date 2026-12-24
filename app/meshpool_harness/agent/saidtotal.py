@@ -152,6 +152,9 @@ def summed(docs: list, c: SF.Claim, f: SF.Fact) -> bool:
 _JOINED = re.compile(r"(?i)\b(?:together|both|combined|plus|with|and|sum|includ\w*|adds?|added|as well as|without|excluding|less|minus|net|after)\b|[+&]|(?<!\w)(?:مع|معا|شامل|زائد|بدون|بعد)(?!\w)|\sو(?=\w)")
 
 
+_TAXED = re.compile(r"(?i)\b(?:with|incl\w*\.?(?: of)?)\s+(?:the |all )?(?:\d+(?:\.\d+)?\s?%\s+)?(?:sales )?(?:vat|tax\w*)\b|\b(?:vat|tax)\s+(?:is )?included|(?:شامل\w*|مع)\s+(?:ال)?ضريب")
+
+
 def about_total(docs: list, c: SF.Claim, reply: str, everything: set, old, unless: re.Pattern):
     """What the lines of the total say about this claim: True (it is right), (document, fact) that it gets wrong, or
     None when it is not about the total."""
@@ -160,20 +163,24 @@ def about_total(docs: list, c: SF.Claim, reply: str, everything: set, old, unles
     asks = bool(TOTAL.search(S.plain(c.asked)))
     if not says and not c.aside and (own or subject(c.asked)):
         return None
-    lines = [(d, f) for d in docs for f in totals(d) if SF.same_kind(c.n, f.n)]
+    lines = [(d, f) for d in docs for f in totals(d) if SF.same_kind(c.n, f.n) or c.n.cur and not f.n.cur and not f.n.unit and not f.n.noun]
     if any(SF._equal(c.n, f.n, c.loose) for _d, f in lines):
         return True
-    if not lines or not (says or asks and not own) or SF.missing(own, everything) or SF._says(SF._ANOTHER, re.sub(r"(?i)\b(?:final|orders?)\b", " ", c.sentence), {"total"}) \
+    parts = set().union(*(g.part for d in docs for g in SF.facts(d)[0] if SF.same_kind(c.n, g.n))) - _FREE
+    if not lines or not (says or asks and not own or c.aside and not own & SF._wide(parts)) or SF.missing(own, everything) or SF._says(SF._ANOTHER, re.sub(r"(?i)\b(?:final|orders?)\b", " ", c.sentence), {"total"}) \
             or SF.strangers(c.sentence, everything) or any(SF._says(unless, c.sentence, f.whole) for _d, f in lines):
         return None
-    stands = any(SF.same_kind(c.n, g.n) and SF._equal(c.n, g.n, 0.0) for d in docs for g in SF.facts(d)[0])
+    same = [g for d in docs for g in SF.facts(d)[0] if SF.same_kind(c.n, g.n) and SF._equal(c.n, g.n, 0.0)]
+    stands = bool(same)
+    if says and not own and len(lines) == 1 and same and _TAXED.search(S.plain(c.whole)) and not _OUT.search(c.whole) \
+            and all(_OUT.search(g.text) or re.search(r"(?i)\bsub-?total|\bnet\b", g.text) for g in same):
+        return lines[0]                                       # "the total including VAT" with the number of the line without it
     if own and stands:
         return None
     d, f = max(lines, key=lambda x: SF.slip(c.n, x[1].n.value))
     look = SF.BEFORE if old(d) else SF.slip(c.n, f.n.value)
     if look < SF.SWAP:                                        # no slip of the pen: only a plain answer to a plain question
         values = {x.n.value for _d, x in lines}
-        parts = set().union(*(g.part for g in SF.facts(d)[0] if SF.same_kind(c.n, g.n))) - _FREE
         if len(values) > 1 or not c.alone or own or c.aside or subject(c.asked) or not (asks or re.search(r"(?i)\bhow much\b|كم", c.asked)) \
                 or SF.CHANGES.search(S.plain(c.before + " " + c.asked)) or _CHANGED.search(c.before + " " + c.asked) \
                 or SF.content(reply) & parts or not 0.2 < c.n.value / (f.n.value or 1) < 5 or len(S.numbers(c.sentence)) > 1:

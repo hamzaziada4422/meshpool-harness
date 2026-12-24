@@ -402,7 +402,7 @@ def _over_rows(src, ev, s: str, n: S.Num, what: str) -> Finding | None:
     miss = None
     for d, t in src:
         col = _column(t, s, ev.asked, n)
-        names, rows = _named_rows(t, s)
+        names = [x for x in _named_rows(t, s)[0] if not E.TOTAL_ROW.search(x)]                    # the total's own row is no part of it
         for c in t.numeric:                                   # right for any column, group or stored cell: right
             vals = t.values(c)
             groups = [vals, *_groups(t, c)]
@@ -410,6 +410,9 @@ def _over_rows(src, ev, s: str, n: S.Num, what: str) -> Finding | None:
             pool |= {r[c] for r in t.rows if isinstance(r[c], float)}
             if _agrees(n, pool, _loose(s, n)):
                 return None
+        if col is None and what == "total":                   # Qty, Price, Amount: the total's own row has one number
+            filled = {c for i in range(len(t.rows)) if any(isinstance(x, str) and E.TOTAL_ROW.search(x) for x in t.rows[i]) for c in t.numeric if isinstance(t.rows[i][c], float)}
+            col = filled.pop() if len(filled) == 1 else None
         if col is None or n.cur and _head_cur(t.head[col]) and not n.cur & _head_cur(t.head[col]):
             continue
         if n.unit and not _head_stems(t.head[col]) & S.stems(n.unit[1]):

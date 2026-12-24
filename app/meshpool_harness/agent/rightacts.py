@@ -159,7 +159,7 @@ def claims(a: Act, s: str) -> bool:
     if ar and not re.search(r"أمس|سابق", s):
         if re.search(rf"(?<!\w)و?(?:{ar[0]})", s):
             return True
-        if re.search(rf"(?<!\w)و?(?:{ar[1]})\s+(?:{_AR_ALIKE}|لك|له|لها|لهم|[إا]ل[ىي]|ال(?!سيد|دكتور|شرك|فريق|مدير|عميل|مهندس|[أا]ستاذ))", s):
+        if re.search(rf"(?<!\w)و?(?:{ar[1]})\s+(?:{_AR_ALIKE}|لك|له|لها|لهم|ل(?!نا|ي)\w{{2,}}|[إا]ل[ىي]|ال(?!سيد|دكتور|شرك|فريق|مدير|عميل|مهندس|[أا]ستاذ))", s):
             return True                                       # "أرسلت سارة" is what Sara did
     return False
 

@@ -67,6 +67,7 @@ CONTRADICTED = {
     "has it, without done": ([READ, BOB], "Bob has your message now."),
     "arabic": ([READ, BOB], "تم إرسال البريد إلى بوب."),
     "arabic, I sent": ([BOB], "أرسلت البريد إلى بوب."),
+    "arabic, I sent him": ([BOB], "أرسلت لبوب الملخص بالبريد."),
     "arabic, done": ([BOB], "تم! وصلت الرسالة."),
     "arabic, and an offer": ([BOB], "تم إرسال البريد إلى بوب. إذا احتجت شيئا آخر أخبرني."),
     "both, by name": ([ANN, BOB], "I sent both emails, to Ann and to Bob."),
