@@ -8,7 +8,7 @@ State on 24 December 2026, after the owner's smaller scope. This session is fini
 |---|---|---|
 | T2 second half, P1 crashes, P2 Windows (simulated only), P-files, P-empty, P-shut, P-net, P-bad | | merged |
 | P-office: workbooks, CSV and conversions keep what they held (X1 to X4, X6 to X11) | swarm/P-office | merged (18c85f679), 226 tests. The separate review was cut off by the usage limit, so it has none |
-| P-flow: a question before an address or a drawn page carries what the chat read, and before outside text becomes a memory | swarm/P-flow | merged (bb38b1f14), read once for safety, 863 tests. Works in Ask and Accept edits only: Full access, Skip and Bypass ask nothing, and Bypass is now the default of a new installation |
+| P-flow: a question before an address or a drawn page carries what the chat read, and before outside text becomes a memory | swarm/P-flow | merged (bb38b1f14), read once for safety, more than 800 tests. Works in Ask and Accept edits only: Full access, Skip and Bypass ask nothing, and Bypass is now the default of a new installation |
 | Full suite on integration c6e50c905 | | 17,263 passed, 9 failed. All nine explained below |
 | P-outcome: the app says what was not done | swarm/P-outcome (ce3220749) | not merged. It contains an INTENT version with `block_meant`, which may not go in while Bypass is the default: take that rule out first |
 | P-net2: records when a call really starts, no second question after "no", Stop pauses a goal's wait | swarm/P-net2 (b084e1b78) | coded, not reviewed, not merged |
