@@ -891,6 +891,50 @@ class GuardsMixin:
                     "once more, and answer. Do not write new probe scripts.")
         return ""
 
+    _LOOKED_FILE = re.compile(r"([^\\/\"'\n=(]*\.(?:pptx|docx|xlsx|xlsm))\b", re.I)
+
+    def _same_file_looks(self, calls: list, g: dict) -> str:
+        """Step after step that only looks at the same Office file. "Slide 3 has too much text, make it lighter" on a slide
+        with four words: a real model read the file 25 times in seven minutes, each time with a new command, changed
+        nothing and said nothing (24 December 2026). New files and new commands are exploring, so no other guard saw it.
+        After six looks the model is told to change it or say what it found; much later tools go off and it answers."""
+        import json as _json
+        try:
+            named = set()
+            for c in calls:
+                raw = str(c.get("function", {}).get("arguments", "") or "")
+                try:
+                    vals = _json.loads(raw)
+                    raw = "\n".join(str(v) for v in vals.values()) if isinstance(vals, dict) else raw
+                except ValueError:
+                    pass
+                named |= {m.group(1).strip().lower() for m in self._LOOKED_FILE.finditer(raw)}
+            now = tuple(sorted((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in Path(self.root).iterdir()
+                               if p.suffix.lower() in (".pptx", ".docx", ".xlsx", ".xlsm") and not p.name.startswith("~$")))
+        except OSError:
+            return ""
+        edits = self.ws.edits
+        if g.get("look_sig") != (now, edits):                  # a file was made or changed: that is work, not looking
+            g["look_sig"], g["looks"] = (now, edits), {}
+            return ""
+        looks = g.setdefault("looks", {})
+        for n in named:
+            looks[n] = looks.get(n, 0) + 1
+        if not named or g.get("hard_wrap"):
+            return ""
+        name = max(named, key=lambda n: looks[n])
+        n, book = looks[name], name.endswith(("xlsx", "xlsm"))      # a workbook is also read to answer questions about it
+        first, last = (12, 30) if book else (6, 14)
+        if n == last:
+            g["hard_wrap"] = True
+            return (f"You have looked at {name} in {n} steps and changed nothing. Tools are off now. Answer the user: what the file "
+                    "really has where they pointed, what you would change, and one short question if you need their choice.")
+        if n in (first, first + 4):
+            return (f"You have looked at {name} in {n} steps and changed nothing. You know enough. Make the smallest change that does "
+                    "what the user asked, now. If the file is not as they describe it (the slide they call crowded has four words), "
+                    "do not look further: tell them what is there, say what you suggest, and ask one short question.")
+        return ""
+
     def _step_budget(self, g: dict) -> str:
         """Lean lane: a dynamic step budget (arXiv 2510.16786: start low, extend once; 24-68% less cost at about the same
         solve rate). The runaway budget above only sees steps that change nothing; a run of distinct probes that all

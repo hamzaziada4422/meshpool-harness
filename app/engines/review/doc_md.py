@@ -17,6 +17,11 @@ from engines.review.doc_news import gives_the_news
 PLACEHOLDER = re.compile(rf"\b(TBD|TBC|TODO|FIXME|lorem ipsum|XXX+|to be confirmed|to be determined|{DW.BLANK}|"
                          r"your (?:company|name) here|company name here)\b|\[(?:insert|name|company|date|client|your)[^\]]*\]|"
                          r"\{\{[^}]*\}\}|\?{3,}|#(REF|DIV/0|VALUE|NAME|N/A)[!?]?", re.I)
+# [Your name], [Landlord's address], [Postcode]: in the user's own letter or agreement a field for a detail only the user
+# has is right. Sent back as an error it became dotted lines and "the tenant named in the lease" (24 December 2026).
+OWN_FIELD = re.compile(r"\[(?!insert\b)[^\]\d]{0,40}\b(?:names?|address|post ?code|zip(?: code)?|e-?mail|phone|telephone|mobile|contact details|"
+                       r"signature|job title|position|(?:reference|account|policy|company|lease|contract) (?:number|no\.?|date)|clause(?: number)?|"
+                       r"date of (?:birth|the lease|the contract|the agreement))\b[^\]\d]{0,20}\]", re.I)
 MD_LEAK = re.compile(r"(\*\*[^*\n]+\*\*|^#{1,6}\s|```|^\s*\|?\s*:?-{3,}:?\s*\|)", re.M)
 AI_TELL = re.compile(r"\b(as an ai|i hope this (?:email )?finds you|certainly!|"
                      r"in today'?s fast[- ]paced|it is important to note that|delve into|rich tapestry)\b", re.I)
@@ -134,7 +139,9 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
         fails.append(_fail("W1", "No title or headings: the reader cannot see what this is or navigate it.",
                            "Add a title and Heading styles for the sections."))
     # W3 placeholders and leftovers
-    for m in list(PLACEHOLDER.finditer(full))[:5]:
+    own = kind in K.OWN_FACTS
+    fields = list(dict.fromkeys(m.group(0) for m in OWN_FIELD.finditer(full))) if own else []
+    for m in [x for x in PLACEHOLDER.finditer(full) if x.group(0) not in fields][:5]:
         fails.append(_fail("W3", f"Placeholder or error left in the text: '{m.group(0)}'.", "Write the real content or remove it."))
     leak = MD_LEAK.search(full)
     if leak:
@@ -350,7 +357,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
             fails.append(_fail("W19", f"Claim with no evidence: '{m.group(0)}' in \"{t[:70]}...\".", "Give the figure and its source, or say it plainly."))
             break
     stats = {"words": words, "paragraphs": len(texts), "tables": sum(1 for b in blocks if b[0] == "t"), "headings": len(heads)}
-    return {"kind": kind, "fails": fails, "notes": notes, "passed": not fails, "stats": stats}
+    return {"kind": kind, "fails": fails, "notes": notes, "passed": not fails, "stats": stats, "fields": fields}
 
 
 def fix_text(res: dict, limit: int = 8) -> str:

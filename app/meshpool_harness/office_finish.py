@@ -318,6 +318,9 @@ def answer_note(report: dict) -> str:
         first = plain(f["fails"][0]["message"], f["fails"][0]["rule"]).split(". ")[0].split("; ")[0].rstrip(".")
         first = ": ".join(first.replace("after rendering, ", "").split(": ")[:2])       # where and what, not the text it quotes
         first = first if len(first) <= 100 else first[:97].rsplit(" ", 1)[0].rstrip(" ,:") + "..."
+        if all(x["rule"] == "md:review" for x in f["fails"]):         # a reader's remark, not a failed check
+            parts.append(f"One thing to look at in {f['file']}: {first}.")
+            continue
         parts.append(f"{f['file']} still fails {n} of meshpool's checks, for example: {first}.")
     unchecked = [(f["file"], u) for f in report.get("files") or [] for u in f["unchecked"]]
     errors = [(f["file"], f["error"]) for f in report.get("files") or [] if f["error"]]
@@ -393,7 +396,8 @@ class Gate:
                 for f in self.report["files"]:
                     if f["fails"] or f["error"] or not f["tool"] or f.get("light") or f.get("engine_built"):
                         continue          # an edit is the user's file; an engine's deck had its own review this turn
-                    rv = maker_md.review(client, reviewer_models()[0], str(self.root / f["file"]), project=self.root)
+                    rv = maker_md.review(client, reviewer_models()[0], str(self.root / f["file"]),
+                                         request=self.request.split("\n\n\u200b")[0], project=self.root)
                     for o in rv["objections"]:
                         if o["blocking"]:
                             f["fails"].append(_fail("md:review", f"{o['where']}: {o['issue']} Fix: {o['fix']}"))

@@ -1227,6 +1227,9 @@ def _md_note(path, request: str = "") -> str:
         key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip(), str(Path(path).resolve()))
         if not fix:
             _MD_ROUNDS.pop(key, None)
+            if res.get("fields"):
+                return ("\nThe document is done. It leaves these fields for the user to fill in, because only they know them. Name them in "
+                        "one short sentence of your answer: " + ", ".join(res["fields"][:8]))
             return ""
         n = _MD_ROUNDS[key] = _MD_ROUNDS.get(key, 0) + 1
         while len(_MD_ROUNDS) > 500:

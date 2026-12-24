@@ -47,6 +47,16 @@ client would reject. The user's own request overrides your taste. If it is ready
 Return JSON only: {{"accept": true|false, "objections": [{{"where": "...", "issue": "...", "fix": "...", "blocking": true|false}}]}}"""
 
 
+OWN_REVIEW = """You read the finished {label} the user asked for, as the careful person who would send it. Judge it against the
+user's REQUEST only: does it say what they asked, are the names, dates and figures they gave right, does it claim nothing they
+did not say, and does it read naturally at a fitting length?
+A detail the request does not give (a legal name, an address, a postcode, a clause or reference number) is the user's to add: a
+field in square brackets is right, so never object to one, and never ask for a detail the request does not have. Do not ask for
+legal points, clauses or sections the user did not ask for. Object only to what would embarrass the sender: a wrong fact, an
+invented claim, a contradiction, a missing part of the request. Raise at most 4, each quoting the text with the exact fix.
+Return JSON only: {{"accept": true|false, "objections": [{{"where": "...", "issue": "...", "fix": "...", "blocking": true|false}}]}}"""
+
+
 def auto() -> bool:
     """The automatic hooks (a workbook job's brief, the finish gate's review) run only with the office gate on: the test
     suite turns the gate off, so no test reaches for a model by accident."""
@@ -152,7 +162,8 @@ def review(client, model: str, path: str, request: str = "", brief: str = "", ki
         office = K.office_of(str(path)) or "word"
         kind = kind or K.classify(request, office)
         label = (K.KINDS.get(kind) or K.KINDS["document"])["label"]
-        d = _call(client, model, P.PERSONAS["md"]["who"] + " " + P.PERSONAS["md"]["voice"] + "\n\n" + REVIEW.format(label=label),
+        d = _call(client, model, P.PERSONAS["md"]["who"] + " " + P.PERSONAS["md"]["voice"] + "\n\n" + REVIEW.format(label=label)
+                  if kind not in K.OWN_FACTS else OWN_REVIEW.format(label=label),
                   f"REQUEST:\n{request[:3000]}\n\nYOUR BRIEF:\n{brief[:5000]}\n\nTHE MD'S STANDARD:\n{K.brief(kind)}\n\n"
                   f"{_context(project, kind)}THE FILE ({Path(path).name}):\n{material(path)}", task_id, VERDICT, 2000)
     except Exception:  # noqa: BLE001 - advice only

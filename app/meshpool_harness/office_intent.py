@@ -542,7 +542,8 @@ def deck_followup(text: str, deck) -> bool:
 
 
 # A command that draws a picture with code (PIL, matplotlib, cairo, an HTML-to-image tool) and saves it.
-PICTURE_DRAW = re.compile(r"\bImageDraw\b|\bfrom PIL\b|\bimport PIL\b|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
+# opening a picture to read its size draws nothing (24 December 2026: refused three times in one turn)
+PICTURE_DRAW = re.compile(r"\bImageDraw\b|\.new\(\s*['\"](?:RGBA?|L|P|CMYK)['\"]|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
                           r"\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
 PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
 
