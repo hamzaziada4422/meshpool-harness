@@ -17,11 +17,13 @@ WHOLE = " Then write your whole answer again, as the user will read it."
 # Only a note that says so takes an answer away. Every other one asks for one more step (run the tests, say why a check
 # failed), and what was written stays: a note nobody thought of here must never cost the person an answer.
 _ASKS_AGAIN = re.compile(r"\b(?:write|give) (?:your(?: whole)? answer|the(?: same)? reply) again\b|"
-                         r"\bend with your answer(?: to the user)? as before\b", re.I)
+                         r"\bend with your answer(?: to the user)? as before\b|\bas if it were the first one\b", re.I)
 _WAS_WRONG = tuple("[meshpool] " + x for x in (               # the answer claimed something that is not so, or was none
     "Your reply says ", "Your reply tells the user to ignore a failure", "Every tool call in this turn failed",
     "Your last message was a command, not an answer"))
-_NOTES = ("[meshpool]", "[Independent review]")
+REVIEWER = "[Independent review] A reviewer who did not do this work"      # how the grader's note begins (agent/grader.INJECT)
+# Not the tag alone: "Ask for these to be fixed" sent the person's own message with it, and a fork left that one out.
+_NOTES = ("[meshpool]", REVIEWER)
 
 
 def is_note(text) -> bool:

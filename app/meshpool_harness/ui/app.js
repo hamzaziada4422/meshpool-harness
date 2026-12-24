@@ -2510,19 +2510,28 @@ const clearBusy = () => $$(".note.retry[data-busy]", colEl()).forEach(n => n.rem
 const clearRetry = () => { const cur = S.cur; if (!cur?.retried) return; cur.retried = false; $$(".note.retry", colEl()).forEach(n => n.remove()); };
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
 function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpool: could not draw part of this chat", e); } catch (_) {} } }
-// The words of an answer, to tell a repeat from a new one; the line that says a piece was cut off is not among them.
-const wordsOf = t => new Set(String(t || "").replace(/\(This reply was cut off[^)]*\)\s*$/, "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
+const CUT_LINE = /\(This reply was cut off[^)]*\)\s*$/;                       // the line that says a piece was cut off is not part of the answer
+// The words of an answer, to tell a repeat from a new one.
+const wordsOf = t => new Set(String(t || "").replace(CUT_LINE, "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
 function sharedWords(a, b) { let n = 0; for (const w of a) if (b.has(w)) n++; return n; }
-const saysNothingNew = (t, other) => { const a = wordsOf(t); return sharedWords(a, wordsOf(other)) >= a.size * 0.8; };
+// Is every sentence of t in other too, word for word? Only then can t go and nothing is lost: a share of the words is
+// not enough, a warning or a "not" is a few words in a long answer. Marks, bullets and capitals do not count; a sign or a
+// currency does. piece: t may stop in the middle of a word.
+function saidIn(t, other, piece) {
+  const plain = x => " " + x.toLowerCase().replace(/(?<![\p{L}\p{N}])[-−–](?=\p{N})/gu, "−").replace(/(?<=\p{N})[.,:/٫٬](?=\p{N})/gu, "¦").replace(/[^\p{L}\p{M}\p{N}\p{S}%]+|[|`^~]+/gu, " ").trim() + " ";
+  const lines = x => String(x || "").replace(CUT_LINE, "").replace(/^\s*(?:>\s*)*(?:[-*+•]|\d{1,2}[.)])\s+/gm, "").trim();
+  const all = plain(lines(other)), parts = lines(t).split(/[.!?؟…]+(?=\s|$)|[。！？]|\n/);
+  return parts.every((x, i) => { const p = plain(x); return !p.trim() || all.includes(piece && i === parts.length - 1 ? p.trimEnd() : p); });
+}
 const LONG_ANSWER = 80;
 // The next answer is in: does it stand in for the one before it? It does when that one was sent back to be written again
 // or says the same (qa1-006). A long answer is never swapped for a line: it stays one click away. An answer that was only
-// asked to go on stays as it is, with the rest under it.
+// asked to go on stays as it is, with the rest under it, unless the new one says all of it.
 function dropRepeatedFold(cur, finalText) {
   const d = cur.foldEl, first = cur.foldText, how = cur.foldHow, e = cur.foldLog; cur.foldEl = null;
   if (!inCol(d)) return;
   const a = wordsOf(first), b = wordsOf(finalText), same = sharedWords(a, b);
-  const repeat = a.size && b.size && (same / a.size >= 0.8 || same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5);
+  const repeat = how === "more" ? saidIn(first, finalText) : a.size && b.size && (same / a.size >= 0.8 || same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5);
   if (repeat || how === "again" && (first.length < LONG_ANSWER || finalText.length * 2 >= first.length)) { dropReply(d); if (e) e.folded = true; }
   else if (how === "again") { hideReply(d, false); foldUp(d, "keep"); }
   else if (how === "more" && e) e.kept = true;
@@ -2556,7 +2565,7 @@ function keepDraft(cur) {                        // the turn is over, or its rep
 function pieceEnds(cur, el, txt, e) {
   if (!inCol(cur.foldEl) || cur.draft) return;
   const first = cur.foldLog; keepDraft(cur);
-  if (saysNothingNew(txt, cur.lastText)) { el.remove(); if (e) e.folded = true; return; }
+  if (saidIn(txt, cur.lastText, true)) { el.remove(); if (e) e.folded = true; return; }
   cur.lastAi = el; cur.lastText = txt; if (first) first.kept = true;
 }
 // What Copy takes: the last answer, after the ones of this turn that stand above it.
@@ -2659,7 +2668,7 @@ function evReviewRound(ev, cur) {                               // the reply abo
 // it is the answer (keepDraft).
 function evReplySuperseded(ev, cur) {
   settleLive(cur);
-  if (cur.draft) { if (ev.kind === "again") cur.draft.how = "again"; return; }
+  if (cur.draft) { cur.draft.how = ev.kind || ""; return; }
   const el = cur.lastAi; if (!inCol(el) || cur.lastTools || el.closest("details")) return;
   foldDraft(cur);
   const e = lastAnswer(cur), how = ev.kind === "again" ? "again" : "more"; if (e && how === "again") e.folded = true;      // Copy and Export read the one that stays

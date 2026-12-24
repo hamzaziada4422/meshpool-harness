@@ -3,8 +3,12 @@
 each test plays them both ways and compares what stands there."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
+from meshpool_harness.ui import agent_api as A
 from test_look_polish_ui import _reply
 from test_ui_bugs018 import _fake_chat, app, page  # noqa: F401 - app and page are fixtures
 
@@ -185,6 +189,37 @@ def test_a_short_answer_stays_when_one_more_step_was_asked_for(page):  # noqa: F
     assert _both(page, [ASK, _reply(first), AGAIN, _reply(line), END])[1:] == ["notedet: Draft before meshpool checked it" + first, "msg-ai: " + line]
 
 
+RATE = ("price.py now rounds the total once, at the end, with Decimal instead of float, and the discount is taken before the tax, "
+        "not after it. ")
+WARN = "Please check the 14 percent rate: I took it from the old file and it may be out of date."
+
+
+@pytest.mark.parametrize("first,last,stays", [
+    (RATE + WARN, "The tests pass. " + RATE, True),                                  # the warning is only in the first one
+    (LONG + " The rate is old.", "The tests pass. " + LONG, True),                       # a few words in a long answer
+    ("The tax is not included. " + RATE, "The tests pass. The tax is included. " + RATE, True),
+    ("It costs 12. " + RATE, "It costs 123. " + RATE, True), ("It costs 12. " + RATE, "It costs 12.5 now. " + RATE, True),
+    ("It costs -5. " + RATE, "It costs 5. " + RATE, True),
+    ("السعر لا يشمل الضريبة. راجع النسبة.", "نجحت الاختبارات. السعر لا يشمل الضريبة.", True), ("价格不含税。请检查税率。", "测试通过。价格不含税。", True),
+    ("**Two changes**\n\n- The total is rounded once\n- The tax comes last", "The tests pass.\n\nTwo changes:\n1. The total is rounded once.\n2. The tax comes last.", False),
+    (RATE + WARN, "The tests pass. " + WARN + " " + RATE, False), ("价格不含税。请检查税率。", "测试通过。价格不含税。请检查税率。", False)])
+def test_what_only_the_first_answer_said_is_never_lost(page, first, last, stays):  # noqa: F811
+    evs = [ASK, _reply(first), MORE, _d(last), _reply(last), END]
+    n = len([x for x in _both(page, evs) if x.startswith("msg-ai")])
+    assert n == (2 if stays else 1)
+    both = [first.strip(), last.strip()] if stays else [last.strip()]
+    assert page.evaluate(COPY) == "\n\n".join(both) and len(page.evaluate(OUT)) == n
+    # the same when the answer was looked at before the note came
+    assert len([x for x in _both(page, [ASK, _reply(first), {"type": "review_round", "round": 1}, *evs[2:]]) if x.startswith("msg-ai")]) == n
+
+
+@pytest.mark.parametrize("sent", [AGAIN, MORE])
+def test_a_piece_that_says_something_of_its_own_stays(page, sent):  # noqa: F811
+    piece = "The tests fail. " + RATE[:90]
+    assert [x for x in _both(page, [ASK, _reply(RATE + WARN), sent, _d(piece), _reply(piece, partial=True), STOP, END])
+            if x.startswith("msg-ai")] == ["msg-ai: " + RATE + WARN, "msg-ai: " + piece]
+
+
 def test_a_long_answer_replaced_by_a_line_is_one_click_away(page):  # noqa: F811
     line = "The totals on page 3 were wrong and are fixed."
     got = _both(page, [ASK, _reply(LONG), AGAIN, _reply(line), END])
@@ -243,6 +278,17 @@ def test_the_check_is_one_line_under_the_answer_it_was_pressed_on(page):  # noqa
     fail = {"type": "review", "forced": True, "ask": 200.5, "verdict": "error", "why_not": "time", "error": "it ran out of time"}
     _both(page, [*two, start, done, dict(fail)])
     assert _box(page)[1] == ["This could not be checked: it took too long."]
+
+
+def test_asking_for_the_open_points_is_the_persons_own_message(page):  # noqa: F811
+    item = {"requirement": "It names a source", "status": "not_met", "evidence": "no source"}
+    done = {"type": "review", "forced": True, "ask": 100.5, "verdict": "partial", "met": 1, "total": 2, "items": [item], "fix": ["Name a source"]}
+    _live(page, [ASK, _reply("Lakes."), END, done])
+    for lang, begins in (("en", "These points are not done:"), ("ar", "هذه النقاط لم تكتمل:")):
+        words = json.loads((Path(A.__file__).parent / "strings" / f"{lang}.json").read_text(encoding="utf-8"))
+        said = page.evaluate("""words => { const was = [window.sendNow, window.T]; window.sendNow = () => {}; window.T = k => words[k];
+            $('#col .check010 [data-rv=fix]').click(); [window.sendNow, window.T] = was; const t = $('#input').value; $('#input').value = ''; return t; }""", words)
+        assert said.startswith(begins) and "- It names a source (no source)" in said and "- Name a source" in said and "[" not in said, said
 
 
 # ------------------------------------------------------------------------------------------------ 9. next steps

@@ -121,6 +121,21 @@ def test_a_chat_rebuilt_from_its_messages_has_no_notes_of_meshpool():
     assert evs[2]["kind"] == "more" and evs[3]["partial"]
 
 
+@pytest.mark.parametrize("asked", [
+    "[Independent review] These are not done:\n- It names a source\n\nFix them, check your fixes yourself, then finish.",   # chats saved before
+    "These points are not done:\n- It names a source\n\nFix them, check the result, then finish."])
+def test_what_the_person_asked_after_a_check_is_in_a_rebuilt_chat(asked):
+    """A fork is built from the messages: the message sent by "Ask for these to be fixed" was missing in it."""
+    from meshpool_harness.agent import grader as GR
+    msgs = [{"role": "user", "content": "make a small table"}, {"role": "assistant", "content": "Cairo 22"},
+            {"role": "user", "content": asked}, {"role": "assistant", "content": "I added the source."},
+            {"role": "user", "content": GR.INJECT.format(items="- x")}, {"role": "assistant", "content": "Now it has two."}]
+    assert [(e["type"], e.get("text") or e.get("kind")) for e in A.events_from_messages(msgs)] == [
+        ("user", "make a small table"), ("assistant", "Cairo 22"), ("user", asked), ("assistant", "I added the source."),
+        ("reply_superseded", "again"), ("assistant", "Now it has two.")]
+    assert GR.requests(msgs, 2) == ["Earlier in this chat: make a small table", asked]     # and the next check knows it was asked
+
+
 # ------------------------------------------------------------------------------------------------ what a send-back asks for
 def _run(tmp_path, replies, finish=None):
     """One turn of the real agent on written replies: the events it sends."""
@@ -202,7 +217,7 @@ def test_a_stop_in_the_rest_of_a_long_answer_saves_all_of_it(sess):
 def test_only_a_note_that_asks_for_the_answer_again_takes_it_away(tmp_path):
     """By default an answer stays (it was the other way round, and a note missing from a list cost the person the answer)."""
     from meshpool_harness import replytext as RT
-    from meshpool_harness.agent import critic as CR, grader as GR, keyfigures as KF, look as LK
+    from meshpool_harness.agent import claims as CL, critic as CR, grader as GR, keyfigures as KF, look as LK
     from meshpool_harness.core import review as RV, textcalls as TC
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     ran = [{"cmd": "pytest -q", "code": 0, "after_edit": 1}]
@@ -216,7 +231,7 @@ def test_only_a_note_that_asks_for_the_answer_again_takes_it_away(tmp_path):
     look = LK.message("doc", target, {"findings": []}, "make a deck", True)
     again = [core.FAILED_STEPS_NUDGE, core.UNCHECKED_NUDGE.format(what="x", items="y"), core.IGNORE_NUDGE.format(what="x", items="y"),
              TC.MALFORMED_NUDGE, RT.language_nudge("English", "Chinese"), RT.language_nudge("the language of their messages", "Chinese"),
-             KF.sendback([], [], []), GR.INJECT.format(items="- x"), look["content"], LK.not_looked_message(target, "did not open"),
+             KF.sendback([], [], []), CL.nudge([("x", "y")]), CL.deck_nudge([("x", "y")]), GR.INJECT.format(items="- x"), look["content"], LK.not_looked_message(target, "did not open"),
              [{"type": "text", "text": look["content"]}],
              OF.fix_message({"files": [{"file": "a.xlsx", "tool": "check_workbook", "fails": [
                  {"rule": "X1", "message": "B3 is an error", "scope": "content"}]}]}, 1)]

@@ -111,8 +111,8 @@ function checkLine010(ask, ev) {
 }
 window.checkStart010 = ask => checkLine010(ask, null);
 function askFix010(ev, open) {
-  const todo = open.map(i => `- ${i.requirement}${i.evidence ? " (" + i.evidence + ")" : ""}`).join("\n"), fixes = (ev.fix || []).map(f => `- ${f}`).join("\n");
-  $("#input").value = "[Independent review] These are not done:\n" + todo + (fixes ? "\n\nHow to fix:\n" + fixes : "") + "\n\nFix them, check your fixes yourself, then finish.";
+  const list = (k, x) => x.length ? T(k) + "\n- " + x.join("\n- ") + "\n\n" : "";      // the person's own message: in their language, no tag of meshpool's
+  $("#input").value = list("chat.check_todo", open.map(i => i.requirement + (i.evidence ? ` (${i.evidence})` : ""))) + list("chat.check_how", ev.fix || []) + T("chat.check_then");
   sendNow(false);
 }
 async function checkThis010(btn) {
