@@ -20,6 +20,7 @@ in the conversation rebuilt from its events (``agent_api._messages_from_events``
 from __future__ import annotations
 
 import copy
+import re
 import time
 import uuid
 from pathlib import Path
@@ -28,6 +29,8 @@ from meshpool_harness import session_store as SS
 
 STEER = "[Added by the user while you were working]"
 SUMMARY = "[Earlier steps of this task were summarized"
+_SUMMARIZED = "Summarized "            # the status line a summary leaves in the transcript (agent/core.compact_now)
+_PICTURE = re.compile(r"\[The user attached an image[:,] '(.*?)'(?=[.,]| \()")
 _HIDDEN = "\n\n​"
 _META_KEEP = ("kind", "mode", "model", "style", "project_id", "plan", "route", "route_label", "route_profile", "routed",
               "incognito", "memory_exclude")
@@ -54,6 +57,30 @@ def _is_steer(m: dict) -> bool:
 def _is_summary(m: dict) -> bool:
     """The note compaction leaves in place of older steps: a user-role message the user never wrote."""
     return str(m.get("content") if not isinstance(m.get("content"), list) else "").startswith(SUMMARY)
+
+
+def _pictures(m: dict):
+    """The names of the pictures of a message sent without a word ([] when its notes do not name them), or None for
+    any other message."""
+    c = m.get("content")
+    if m.get("role") != "user" or _text(c).strip():
+        return None
+    said = str(c or "") if not isinstance(c, list) else " ".join(
+        str(x.get("text") or "") for x in c if isinstance(x, dict) and x.get("type") == "text")
+    names = _PICTURE.findall(said)
+    has = names or isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "image_url" for x in c)
+    return names if has else None
+
+
+def _wordless(ev: dict) -> bool:
+    """The event of a picture sent without a word."""
+    return ev.get("type") == "user" and bool(ev.get("images")) and not str(ev.get("text") or "").strip()
+
+
+def _shows(ev: dict, names) -> bool:
+    """These pictures of a message are the ones the event shows (a photo can go to the model under another ending)."""
+    have = {Path(str(n)).stem for n in ev.get("images") or []}
+    return names is not None and all(Path(n).stem in have for n in names)
 
 
 def _same(a: str, b: str) -> bool:
@@ -158,10 +185,44 @@ class _State:
                 continue
             t = _text(m.get("content"))
             prev = self.messages[i - 1]
-            if prev.get("role") == "user" and out and out[-1][0] == i - 1 and out[-1][1] == t:
+            if prev.get("role") == "user" and out and out[-1][0] == i - 1 and out[-1][1] == t \
+                    and (t or _is_summary(self.messages[i - 2])):        # two pictures sent in a row are two messages
                 continue              # compaction puts the current task back after its summary: one message, not two
             out.append((i, t, _is_steer(m)))
         return out
+
+    def message_of(self, pos: int):
+        """The message_index of the user message the event at `pos` shows, or None when the conversation no longer has
+        it. The number stamped on the event (``mi``) counts only while no summary has renumbered the messages since.
+        Otherwise the message is found by its order among those that say the same (a picture sent without a word: among
+        those with the same pictures). A summary takes messages out of the middle, so what stands before it is counted
+        from the start and what stands after it from the end."""
+        ev, note = self.events[pos], next((i for i, m in enumerate(self.messages) if i and _is_summary(m)), None)
+        users = [(i, t) for i, t, steer in self.user_messages() if not steer]
+        if _wordless(ev):
+            bare = {i: n for i, t in users if not t and (n := _pictures(self.messages[i])) is not None}
+            named = all(bare.values())                    # notes of old chats do not always name the pictures
+            same = [i for i, n in bare.items() if not named or _shows(ev, n)]
+            alike = [p for p, e in enumerate(self.events) if _wordless(e) and not e.get("steer")
+                     and (not named or {*map(str, e["images"])} == {*map(str, ev["images"])})]
+        else:
+            same = [i for i, t in users if _same(ev.get("text"), t)]
+            alike = [p for p, e in enumerate(self.events) if e.get("type") == "user" and not e.get("steer")
+                     and _same(e.get("text"), ev.get("text"))]
+        cut = [p for p, e in enumerate(self.events) if e.get("type") == "status"
+               and str(e.get("text") or "").startswith(_SUMMARIZED)]
+        if ev.get("mi") in same and (note is None or cut and cut[-1] < pos):
+            return int(ev["mi"])
+        if pos not in alike:
+            return None
+        k = alike.index(pos)
+        left = len(alike) - k
+        if note is None:                                  # fewer messages than events: one never got as far as the agent
+            if _wordless(ev):
+                return same[-left] if len(same) >= len(alike) else None
+            return same[k] if k < len(same) else None
+        head, tail = [i for i in same if i < note], [i for i in same if i > note]
+        return tail[-left] if left <= len(tail) else head[k] if k < len(head) else None
 
     def event_pos(self, message_index: int):
         """Position in the transcript of the user event that shows this message, or None."""
@@ -174,6 +235,8 @@ class _State:
                     n += 1
             return None
         text = next((t for i, t, _ in self.user_messages() if i == message_index), "")
+        if not text and 0 < message_index < len(self.messages) and _pictures(self.messages[message_index]) is not None:
+            return next((p for p, e in enumerate(self.events) if _wordless(e) and self.message_of(p) == message_index), None)
         for p, e in enumerate(self.events):
             if e.get("type") == "user" and e.get("mi") == message_index and _same(e.get("text"), text):
                 return p
@@ -252,20 +315,14 @@ def message_for_event(session, event_index: int) -> int:
         evs = list(session.events)
     if not (0 <= event_index < len(evs)) or evs[event_index].get("type") != "user" or evs[event_index].get("steer"):
         raise ValueError("Pick one of your own messages.")
-    ev = evs[event_index]
-    users = st.user_messages()
     if not st.outside:
-        by = dict((i, t) for i, t, _ in users)
-        if ev.get("mi") in by and _same(ev.get("text"), by[ev["mi"]]):
-            return int(ev["mi"])
-        # compaction renumbers messages: find it by what was said (the k-th time the user said it)
-        k = sum(1 for e in evs[:event_index] if e.get("type") == "user" and not e.get("steer")
-                and _same(e.get("text"), ev.get("text")))
-        same = [i for i, t, steer in users if not steer and _same(ev.get("text"), t)]
-        if k < len(same):
-            return same[k]
-        raise ValueError("That message was summarized away to save space, so meshpool cannot go back to it. "
-                         "Pick a later message.")
+        mi = st.message_of(event_index)
+        if mi is not None:
+            return mi
+        if any(_is_summary(m) for m in st.messages[1:]):
+            raise ValueError("That message was summarized away to save space, so meshpool cannot go back to it. "
+                             "Pick a later message.")
+        raise ValueError("meshpool cannot find that message in this chat any more. Pick another message.")
     # an outside agent: the number of conversation entries before the event
     n = 0
     for e in evs[:event_index]:
@@ -274,37 +331,41 @@ def message_for_event(session, event_index: int) -> int:
     return n
 
 
-def rewind(sid: str, message_index: int, files: bool = True, session=None, held: bool = False) -> dict:
+def rewind(sid: str, message_index: int, files: bool = True, session=None, held: bool = False,
+           event_index=None) -> dict:
     """See the module notes. On a live session the rewind holds the session's turn while it runs (``held``: the caller
-    already holds it), so no turn starts meanwhile and a message sent meanwhile is queued and runs after it."""
+    already holds it), so no turn starts meanwhile and a message sent meanwhile is queued and runs after it.
+    ``event_index``: the event that shows the message, when the caller knows it."""
     session = session or _live(sid)
     if session is None or held:
-        return _rewind(sid, message_index, files, session)
+        return _rewind(sid, message_index, files, session, event_index)
     if not hasattr(session, "_hold_turn"):              # a stand-in session (tests): the plain state check
         if session.state in ("working", "waiting"):
             raise ValueError("Stop the agent before rewinding.")
-        return _rewind(sid, message_index, files, session)
+        return _rewind(sid, message_index, files, session, event_index)
     token = session._hold_turn("Stop the agent before rewinding.")
     try:
-        return _rewind(sid, message_index, files, session)
+        return _rewind(sid, message_index, files, session, event_index)
     finally:
         session._end_turn(token, notice=False)
 
 
-def _rewind(sid: str, message_index: int, files: bool, session) -> dict:
+def _rewind(sid: str, message_index: int, files: bool, session, pos=None) -> dict:
     st = _State(sid, session)
     mi = int(message_index)
     found = next(((i, t, s) for i, t, s in st.user_messages() if i == mi), None)
+    if st.outside and pos is not None:                      # cut at the event: a picture alone has no number of its own
+        found = (mi, str(st.events[pos].get("text") or ""), False)
     if not found:
         raise ValueError("That message is not in this chat.")
     text = found[1]
-    pos = st.event_pos(mi)
+    pos = st.event_pos(mi) if pos is None else pos
     undo = None
     turn = st.turn_from(mi, pos)
     if files and turn and st.cp:
         undo = st.cp.revert_to_before(turn["n"])            # may refuse (too old): then nothing else changes
     if st.outside and not _restart_outside(st, pos, session):
-        new = _fork_state(st, mi, before=True)
+        new = _fork_state(st, mi, before=True, pos=pos)
         return {"forked": new, "text": text, "undo": undo}
     _cut(st, mi, pos, session)
     if session is None:
@@ -401,17 +462,17 @@ def _restart_outside(st: _State, pos, session) -> bool:
 
 
 # ---------- fork ------------------------------------------------------------------------------------------------------
-def _fork_state(st: _State, message_index, before: bool = False) -> str:
+def _fork_state(st: _State, message_index, before: bool = False, pos=None) -> str:
     A = _api()
     users = st.user_messages()
     if message_index is None:
         end_msg, end_pos = None, None
     else:
-        if not any(i == message_index for i, _, _ in users):
+        if pos is None and not any(i == message_index for i, _, _ in users):
             raise ValueError("That message is not in this chat.")
         nxt = next((i for i, _, steer in users if i > message_index and not steer), None) if not before else message_index
         end_msg = nxt
-        end_pos = st.event_pos(nxt) if nxt is not None else None
+        end_pos = pos if pos is not None else st.event_pos(nxt) if nxt is not None else None
     if st.outside:
         from meshpool_harness.ui.agent_api import _messages_from_events
         evs = st.events if end_msg is None else (st.events[:end_pos] if end_pos is not None else st.events)

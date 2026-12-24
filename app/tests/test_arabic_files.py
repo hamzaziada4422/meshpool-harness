@@ -344,7 +344,7 @@ def test_a_link_to_a_file_that_is_gone_says_so_in_the_persons_language(app, fold
         pg.wait_for_function("() => document.querySelector('#edTa')?.value.includes('4711')")
         (folder[0] / "here.md").unlink()
         pg.evaluate("edCheckDisk()")
-        gone = "لم يعد هذا الملف موجودًا في المجلد" if lang == "ar" else "This file is gone from the folder."
+        gone = "لم يعد هذا الملف في المجلد" if lang == "ar" else "This file is gone from the folder."
         pg.wait_for_function("w => document.querySelector('#edWarn')?.innerText.includes(w)", arg=gone, timeout=30000)
         assert pg.errors == []
         b.close()

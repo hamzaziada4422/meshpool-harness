@@ -3,7 +3,7 @@
    its Markdown, and builds a new small document from the tags below, so nothing that only works in the app goes along:
    buttons, icons, a code block's header, and the address of a picture (it holds this session's key). Whatever draws the
    reply can mark a control of its own with data-nocopy. */
-const CR_KEEP = new Set("P H1 H2 H3 H4 H5 H6 UL OL LI BLOCKQUOTE PRE CODE TABLE CAPTION THEAD TBODY TFOOT TR TH TD STRONG B EM I S DEL INS U SUP SUB KBD BR HR DL DT DD DIV".split(" "));
+const CR_KEEP = new Set("p h1 h2 h3 h4 h5 h6 ul ol li blockquote pre code table caption thead tbody tfoot tr th td strong b em i s del ins u sup sub kbd br hr dl dt dd div".toUpperCase().split(" "));
 const CR_SKIP = "button:not(.flink), svg, style, script, template, select, textarea, video, audio, iframe, canvas, .codehd, .mm-err, .footnote-backref, .turnfoot, .macts, [data-nocopy], [hidden], [aria-hidden='true']";
 const CR_BLOCK = /^(P|H[1-6]|UL|OL|LI|BLOCKQUOTE|PRE|TABLE|CAPTION|TR|HR|DL|DT|DD|DIV)$/;
 const CR_SIGN = /^[=+\-\u2212\u00b1\u00d7\u00f7\u2264\u2265\u2260\u2248<>\u2192]$/;       // signs with a space on each side
@@ -132,7 +132,7 @@ function crPlain({box, plain}) {
     if (tag === "IMG") { if (n.alt) put(n.alt); return; }
     if (tag === "A") { each(n, d); const t = n.textContent.trim() || n.querySelector("img")?.alt, h = n.getAttribute("href").replace(/^mailto:|^tel:/i, ""), bare = x => x.replace(/^https?:\/\/|\/$/gi, ""); if (!t) put(h); else if (bare(h) !== bare(t)) { sp = true; put(`(${h})`); } return; }
     if (!CR_BLOCK.test(tag)) return each(n, d);
-    if (tag === "TABLE") {
+    if (n.localName === "table") {
       const was = lead; lead = ""; brk(g);
       for (const r of n.querySelectorAll("caption, tr")) { put(r.cells ? [...r.cells].map(cell).join("\t") : cell(r)); brk(1); }
       lead = was; return brk(g);

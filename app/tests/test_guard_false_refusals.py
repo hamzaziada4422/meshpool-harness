@@ -12,8 +12,16 @@ from meshpool_harness.agent import check_guard as CG  # noqa: E402
 ROOT = Path("/home/u/proj")
 
 
-def _refuse(cmd, profile="work"):
-    return CG.refuse("bash", {"command": cmd}, profile, ROOT)
+def _refuse(cmd, profile="work", root=ROOT):
+    return CG.refuse("bash", {"command": cmd}, profile, root)
+
+
+def _a_run(tmp_path):
+    """A folder with an engine's run in it: the only place where these names are meshpool's own."""
+    (tmp_path / "storyline.json").write_text("{}")
+    (tmp_path / "my dir").mkdir()
+    (tmp_path / "my dir" / "storyline.json").write_text("{}")
+    return tmp_path
 
 
 # ---- check_guard: writing or faking check results is still refused --------------------------------------------------
@@ -24,14 +32,15 @@ def _refuse(cmd, profile="work"):
     "F=facts.json; echo x > $F", "echo x > /tmp/*.json; cat facts.json > $OUT",
     "echo '{}' >recompute.json", "echo x > provenance.json", "echo ok > .check-key", "cat .check-key 2>&1",
     "tee facts.json < /tmp/x", "sed -i s/a/b/ brief.json", "python3 -c \"open('facts.json','w').write('{}')\"",
-    "cp /tmp/x.json qa.json", "echo x > rules.yaml",
+    "cp /tmp/x.json qa.json",
 ])
-def test_writing_check_files_is_still_refused(cmd):
-    assert _refuse(cmd).startswith("Not run:")
+def test_writing_check_files_is_still_refused(cmd, tmp_path):
+    # in the folder of a run; the person's own facts.json or rules.yaml is theirs (test_guard_normal_requests)
+    assert _refuse(cmd, root=_a_run(tmp_path)).startswith("Not run:")
 
 
 @pytest.mark.parametrize("cmd", [
-    "echo x > conftest.py", "cat > validate_pptx.py", "echo 'print(1)' > sitecustomize.py",
+    "cat > validate_pptx.py", "echo 'print(1)' > sitecustomize.py",
 ])
 def test_changing_how_a_check_runs_is_still_refused(cmd):
     assert _refuse(cmd).startswith("Not run:")
@@ -53,8 +62,8 @@ def test_faking_a_check_result_is_still_refused(cmd):
     "cat qa.json 2>/dev/null", "cat slides.json 1>&2", "jq '.a' facts.json >/dev/null 2>&1",
     "python3 -c \"print(2 > 1)\" && cat brief.json", "cat facts.json | wc -l 2>&1",
 ])
-def test_reading_work_files_is_not_refused(cmd):
-    assert _refuse(cmd) == ""
+def test_reading_work_files_is_not_refused(cmd, tmp_path):
+    assert _refuse(cmd) == "" and _refuse(cmd, root=_a_run(tmp_path)) == ""
 
 
 @pytest.mark.parametrize("cmd", [

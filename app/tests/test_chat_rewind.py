@@ -166,6 +166,21 @@ def test_rewind_outside_agent_chat_restarts_its_session(home, monkeypatch):
     assert [e["type"] for e in A._transcript(sid)["events"]] == ["user", "assistant", "turn_end"]
 
 
+@pytest.mark.parametrize("reply", [True, False])
+def test_rewind_outside_agent_chat_to_a_picture_without_words(home, monkeypatch, reply):
+    """It has no number of its own in the conversation of an outside agent: the cut is at its event."""
+    sid = _outside_chat(home)
+    monkeypatch.setattr(CR, "_outside_type", lambda h: True)
+    d = SS.read(A.SESSIONS / sid)
+    d["events"] += [{"type": "user", "text": "", "images": ["p1.png"]}, *([{"type": "assistant", "text": "A shop."}] if reply else []),
+                    {"type": "turn_end"}, {"type": "user", "text": "last"}]
+    SS.write_snapshot(A.SESSIONS / sid, d)
+    SS.TranscriptLog(A.SESSIONS / sid).rewrite(d["events"], False)
+    pos = next(p for p, e in enumerate(d["events"]) if e.get("images"))
+    r = CR.rewind(sid, 4, event_index=pos)
+    assert r["text"] == "" and SS.read(A.SESSIONS / sid)["events"] == d["events"][:pos]
+
+
 def test_rewind_outside_agent_that_cannot_restart_forks(home, monkeypatch):
     sid = _outside_chat(home)
     monkeypatch.setattr(CR, "_outside_type", lambda h: True)

@@ -479,7 +479,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_SESSION_ID` |  | `agent/core.py`, `cli.py` | Set by meshpool from --session-id: the id of the new session. |
 | `MH_SESSION_NAME` |  | `agent/core.py`, `cli.py` | Set by meshpool from --name: the session's title. |
 | `MH_SHAPE_NUDGE` | `4` | `agent/agent_guards.py` | Runs in a row of the same command with only its numbers changed before a note (default 4). 0: off. |
-| `MH_SHAPE_WRAP` | `8` | `agent/agent_guards.py` | Runs in a row of the same command with only its numbers changed before tools go off (default 8). 0: off. |
+| `MH_SHAPE_WRAP` | `20` | `agent/agent_guards.py` | Runs in a row of the same command with only its numbers changed before tools go off (default 20), when all they report is a time. 0: off. |
 | `MH_SHARED_LIBRARY` | empty | `cli_app.py`, `engines/forge/kb.py`, `engines/forge/library.py` and 1 more | A folder, or the https address of an exported slide library, that a company shares. meshpool library sync downloads it. |
 | `MH_SHARED_LIBRARY_SHA256` | empty | `cli_app.py`, `engines/forge/library_share.py` | The SHA-256 of the archive in MH_SHARED_LIBRARY. Unset: the first word of <address>.sha256. |
 | `MH_SHARED_SLOTS` | `1` | `core/gateway.py` | 1 (default) shares model request slots across meshpool processes. Anything else keeps them per process. |

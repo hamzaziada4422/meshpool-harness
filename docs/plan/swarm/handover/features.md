@@ -6,7 +6,7 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 | Item | State | Commit | Open points |
 |---|---|---|---|
 | G8 more file types | merged, with the lead; G8B (weak models) merged here, handed to the lead | 386bf366, 4df11b34 and the commit after it | A part of a long table carries a line meant for the model into the search index (`finder/index.py` should ask for `person=True`) |
-| ARFILES sentences about files in Arabic | being built | | Asked by the lead |
+| ARFILES sentences about files in Arabic | merged, handed to the lead | 7b4cfa86 | A file that may not be read (no permission) still shows Python's English text, and a Word or PDF file then is called damaged |
 | G11 connectors | merged | 3ad3aa35, and the commit after it | See below |
 | G1 pictures in chat | merged here; G1B (weak models, and the small points of the last review) still open; the lead was told | 1538f5f7 | By choice, a logo or icon asked for in a Code chat on Codex or Pi stays there |
 | G2 speech | merged, handed to the lead | 7824fd47 | Try with a real microphone on a Mac and on Windows |
@@ -16,7 +16,7 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 | G6 sharing and export | being built | | |
 | F2 bundles, Download all (G7) | four reviews passed Download all and the cards, and failed the guessing of which files a sentence means; that part is being taken out | | |
 | G5 artifacts | waiting for B5 | | |
-| ENCSHELL old encodings and the shell | being built: only the check | | `repro-ENCSHELL.md` |
+| ENCSHELL old encodings and the shell | not merged: four reviews each found a right edit thrown away or a slow case; being cut down to what is certain | | `repro-ENCSHELL.md` |
 | PARITY task table | merged | 3adaf805 | Rows are updated as items land |
 
 ## G11, open
@@ -46,3 +46,4 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 
 - F2: the app never replaces a zip the model made on a reading of the words. It names what is in it that the chat did not make, and leaves out hidden files and keys unless the person clicks to include them. It makes a zip by itself only for a plain ask for everything.
 - With every new or changed tool, run `tests/test_small_bench.py` and `tests/test_fix_tokens_agent.py` (the size of the calls). The lead gave make_image a short form until a message is about a picture: G1B has to keep it when it merges. Check F2, G3, G4 and G6 for this before the handover.
+- ENCSHELL: a right edit is never thrown away. Bytes are put back only on proof; a doubt gives a sentence, or nothing.
