@@ -814,7 +814,7 @@
  "file.show_named": "إظهار {name} في مجلده",
  "file.in_this_chat": "في هذه المحادثة",
  "file.copy_in_this_chat": "نسخة من ملفك، في هذه المحادثة",
- "file.twin_replaced": "حلّت هذه النسخة محل النسخة السابقة.",
+ "file.twin_replaced": "حلّ محل النسخة السابقة.",
  "file.twin_second": "هذا ملف ثانٍ.",
  "file.keep_both": "الاحتفاظ بالاثنين",
  "file.replace_earlier": "استبدال الملف السابق",

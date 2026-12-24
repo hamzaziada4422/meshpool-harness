@@ -4324,7 +4324,8 @@ class Session:
         token = self._hold_turn("Wait for the reply to finish first.")
         try:
             r = TW.choose(self.cp, self.id, path)
-            self.emit({"type": "twin", "turn": r["turn"], "gone": r["gone"], "name": r["name"]})
+            self.emit({"type": "twin", "turn": r["turn"], "left": r["gone"], "name": r["name"]})
+            self._persist(running=False)
             self.note_undo(r["note"])
         finally:
             self._end_turn(token, notice=False)

@@ -813,7 +813,7 @@
  "file.show_named": "Show {name} in its folder",
  "file.in_this_chat": "In this chat",
  "file.copy_in_this_chat": "Copy of your file, in this chat",
- "file.twin_replaced": "This took the place of the earlier version.",
+ "file.twin_replaced": "Replaced the earlier version.",
  "file.twin_second": "This is a second file.",
  "file.keep_both": "Keep both",
  "file.replace_earlier": "Replace the earlier one",

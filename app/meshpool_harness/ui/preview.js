@@ -679,12 +679,12 @@ function pvTwinLines(cur, row, twins) {
 }
 function pvTwin(cur, col, ev) {
   const foot = $$(".turnfoot", col).find(f => f.dataset.turn === String(ev.turn)), of = foot?._of; if (!of) return;
-  const stays = p => !(ev.gone || []).some(g => p === g || String(p).replace(/\\/g, "/").endsWith("/" + g));
+  const stays = p => !(ev.left || []).some(g => p === g || String(p).replace(/\\/g, "/").endsWith("/" + g));
   of.tpaths = (of.tpaths || []).filter(stays);
   if (foot === cur.lastFoot) cur.tpaths = of.tpaths;
   const had = document.activeElement?.closest(".pvtwin");
   pvTurnCards({...of, view: cur.view}, foot, ev.turn);
-  if (cur.ready) toast(T(ev.gone?.length ? "file.twin_did_replace" : "file.twin_did_keep", {name: ev.name}));
+  if (cur.ready) toast(T(ev.left?.length ? "file.twin_did_replace" : "file.twin_did_keep", {name: ev.name}));
   if (had) { const cards = $$(".pvcard", foot.parentElement).filter(b => b.dataset.pv.split("/").pop() === ev.name); cards.pop()?.focus({preventScroll: true}); }
 }
 // A picture the turn made, shown large in the reply when the person asked to see it ("show me the chart here") or when
