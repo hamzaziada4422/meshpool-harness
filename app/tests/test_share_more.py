@@ -28,16 +28,30 @@ SCHEMAS = Path(__file__).resolve().parents[1] / "engines/office_kits/deck/third_
     ("file:///Users/sara/My%20notes.html", "My%20notes.html"), ("~/Documents/a.txt", "a.txt"), ("/mnt/c/Users/sara/a.txt", "a.txt"),
     ("cat /etc/hosts and /api/v1/home", "cat /etc/hosts and /api/v1/home"), ("https://x.example/home/sara/a", "https://x.example/home/sara/a"),
     ("and/or 1/2 km/h 24/12/2026", "and/or 1/2 km/h 24/12/2026"), ("Use a:b or A: yes", "Use a:b or A: yes"), ("data/costs.csv", "data/costs.csv"),
-    ("Keep /tmp free", "Keep /tmp free")])
+    ("Keep /tmp free", "Keep /tmp free"),
+    # after a colon, after an option of one letter, right after an Arabic word, a small drive letter
+    ("docker run -v /home/sara/data:/home/sara/out app", "docker run -v data:out app"), ("PATH=/usr/bin:/home/sara/.local/bin", "PATH=/usr/bin:bin"),
+    ("الملف:/home/sara/عمل/x.csv", "الملف:x.csv"), ("Saved to:/srv/work/acme/x.csv", "Saved to:x.csv"), ("gcc -I/home/sara/inc -L/srv/work/acme/lib", "gcc -Iinc -Llib"),
+    (r"d:\clients\acme\x.xlsx", "x.xlsx"), ("d:/clients/acme/x.xlsx", "x.xlsx"), ("/c/Users/sara/x.txt", "x.txt"),
+    (r"print('x:\n\tname\n')", r"print('x:\n\tname\n')"), (r"f:\mathbb{R} \to Y", r"f:\mathbb{R} \to Y"), ("http://localhost:3000/home/users", "http://localhost:3000/home/users"),
+    ("redirect:/home", "redirect:/home")])
 def test_folders_go_and_words_stay(text, want):
     from meshpool_harness.share_read import Cleaner
-    assert Cleaner().text(text).rstrip(".") == want.rstrip(".")
+    assert Cleaner(["/srv/work/acme"]).text(text).rstrip(".") == want.rstrip(".")
 
 
 @pytest.mark.parametrize("text,gone", [
     ("password: **hunter22**", "hunter22"), ("API key: `abcd1234efgh`", "abcd1234efgh"), ("DB_PASSWORD='correct horse'", "correct"),
     ("postgres://bob:s3cr3t@db.example/x", "s3cr3t"), ("Authorization: Bearer abcdefgh12345678", "abcdefgh12345678"),
-    ("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG", "wJalrXUtnFEMI")])
+    ("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG", "wJalrXUtnFEMI"),
+    ("كلمة المرور: hunter22x", "hunter22x"), ("كلمة السر هي Zx9!kkw2", "Zx9"), ("الرقم السري: Zx9!kkw2", "Zx9"), ("**كلمة المرور:** `hunter22x`", "hunter22x"),
+    ("كلمة مرور الواي فاي: abc12345", "abc12345"), ("الرقم السري هو 4821", "4821"), ("اسم المستخدم: sara\nكلمة المرور: sunshine", "sunshine"),
+    ("The password is Qw7rtyuu.", "Qw7rtyuu"), ("The password for the router is Qw7rtyuu", "Qw7rtyuu"), ("Password hunter22x", "hunter22x"), ("pass: hunter22x", "hunter22x"),
+    ("| Password | hunter22x |", "hunter22x"), ("| Service | Password |\n|---|---|\n| Mail | Zx9kkw2pp |", "Zx9kkw2pp"),
+    ("| الخدمة | كلمة المرور |\n|---|---|\n| البريد | sunshine |", "sunshine"), ("| Item | Value |\n|---|---|\n| Password | Zx9kkw2pp |", "Zx9kkw2pp"),
+    ("service,user,password\nmail,sara,Zx9kkw2pp", "Zx9kkw2pp"), ("Passwords:\n- Mail: Zx9kkw2pp", "Zx9kkw2pp"), ("Password:\n\n```\nhunter22x\n```", "hunter22x"),
+    ("password changed from Old1pass to New1pass", "Old1pass"), ("password changed from Old1pass to New1pass", "New1pass"), ("password: Password123!", "123"),
+    ("Username: sara\nPassword: sunshine", "sunshine"), ("PIN: 482913", "482913"), ("password: Zx9,kk2;pp", "kk2")])
 def test_keys_and_passwords_go(text, gone):
     from meshpool_harness.share_read import Cleaner
     assert gone not in Cleaner().secrets(text)
@@ -45,7 +59,13 @@ def test_keys_and_passwords_go(text, gone):
 
 @pytest.mark.parametrize("text", [
     "max_tokens = 128000", "The token: something that stands for a word", "api_key = os.environ['API_KEY']", "export TOKEN=$TOKEN",
-    "password=your-password-here", "Author: Mona Hassan", "The secret of good bread is time", "## Password rules\n\n- 12 letters"])
+    "password=your-password-here", "Author: Mona Hassan", "The secret of good bread is time", "## Password rules\n\n- 12 letters",
+    "interface Login { user: string; password: string; accessToken: string; }", "password: SecretStr\ntoken: Optional[str] = None", "Password: required.",
+    "secret_name: my-app-config", "Forgot password: https://x.com/reset", "The secret: patience.", "password VARCHAR(255) NOT NULL", "password: 8-64 characters",
+    "The password is 12 characters long", "The token limit is 128000", "password = form1.password", "password1 == password2", "password: z.string().min(8)",
+    "Authorization: `Bearer ${token}`", "<Row Key=customerId>", "{password: 'Too short'}", "username: required\npassword: needed", "token: u64",
+    "| Field | Type |\n|---|---|\n| password | string |\n| token | uuid4 |", "| Password | Rule |\n|---|---|\n| required | at least 8 characters |",
+    "كلمة المرور: مطلوبة", "كلمة المرور يجب أن تكون 12 حرفا", "كلمة السر في النجاح هي الصبر", "postgres://user:password@localhost/db"])
 def test_what_only_looks_like_a_key_stays(text):
     from meshpool_harness.share_read import Cleaner
     assert Cleaner().secrets(text) == text
@@ -129,3 +149,32 @@ def test_the_request_can_be_anything(A, ask):  # noqa: F811
     for bad in ({"reply": True}, {"reply": "0"}, {"reply": 1}, {"chat": None}, {"chat": 5}):
         st, r = ask("/api/share/save", **{"chat": s.id, "format": "html", **bad})
         assert st in (400, 404) and re.fullmatch(r"[A-Z][^{}<>]{10,200}\.", r["error"]), (bad, st, r)
+
+
+def test_a_chat_with_logins_paths_and_code(A, ask):  # noqa: F811
+    """All of it at once, in the file a colleague opens: what is private is gone and the code is as it was."""
+    code = "interface Login {\n  user: string;\n  password: string;\n  accessToken: string;\n}"
+    s = one(A, f"كلمة المرور: hunter22x\n\n| Service | Password |\n|---|---|\n| Mail | Zx9kkw2pp |\n\nThe password is Qw7rtyuu.\n\n```ts\n{code}\n```\n\n"
+            "```sh\ndocker run -v /home/sara/a:/home/sara/b x\n```", question="كلمة السر هي Zx9!kkw2")
+    for fmt in ("html", "docx"):
+        t = got(ask, s, fmt).text
+        assert not [x for x in ("hunter22x", "Zx9kkw2pp", "Qw7rtyuu", "Zx9!kkw2", "sara") if x in t], t
+        assert "password: string; accessToken: string;" in " ".join(t.split()) and "docker run -v a:b x" in t and "Mail" in t
+
+
+def test_the_dialog_does_not_promise_that_all_passwords_are_gone():
+    import json
+    d = Path(__file__).resolve().parents[1] / "meshpool_harness/ui/strings"
+    en, ar = (json.loads((d / f"{x}.json").read_text(encoding="utf-8"))["share.left_out"] for x in ("en", "ar"))
+    assert "recognizes" in en and "before you send" in en and "يتعرف" in ar and "قبل إرساله" in ar
+
+
+def test_a_long_text_full_of_names_is_quick():
+    import time
+
+    from meshpool_harness.share_read import Cleaner
+    t, c = time.time(), Cleaner()
+    for x in ("password " * 9000, "password:" * 9000, "a_password_" * 5000, "password" + " " * 30000, "| password | b |\n|---|---|\n" + "| x1y2z3 | b |\n" * 5000, "كلمة " * 20000,
+              "d:" + "\\nab" * 9000, "token: " + "a-" * 20000):
+        c.text(c.secrets(x))
+    assert time.time() - t < 15

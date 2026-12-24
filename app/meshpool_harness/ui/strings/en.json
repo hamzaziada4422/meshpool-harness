@@ -754,7 +754,7 @@
  "share.html": "Web page",
  "share.html_for": "opens in any browser",
  "share.steps": "Include the steps",
- "share.left_out": "Folder names, keys and passwords are left out.",
+ "share.left_out": "Folder names are left out, and so are the keys and passwords meshpool recognizes. Look through the file before you send it.",
  "share.save": "Save to Downloads",
  "share.making": "Making the file...",
  "share.saved": "Saved {name} to Downloads.",

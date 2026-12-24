@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from meshpool_harness import share_md as MD
-from meshpool_harness.redact import _BEARER, _PATTERNS, _URL_PASS, HIDDEN
+from meshpool_harness import share_secrets as SE
 
 _ATT = re.compile(r"\n*Attached files \((in [^)\n]*)\): ([^\n]*)")
 _GOES_ON = {"Continue working toward the goal.", "Continue where you left off."}      # sent by the app, not a question
@@ -41,18 +41,19 @@ def is_rtl(text: str, base: bool = False) -> bool:
 
 
 # ---------------------------------------------------------------------------------------------- what is taken out
-_NAME = (r"[A-Za-z0-9_.-]*(?:api[ _-]?key|access[ _-]?key|secret|token|passw(?:or)?d|passphrase|pwd|private[ _-]?key|auth[ _-]?key)s?"
-         r"(?:_[A-Za-z0-9_]+|\d+)?")
-_ASSIGN = re.compile(r"(?i)(?<![A-Za-z0-9_.-])(" + _NAME + r")([\"'`*_]{0,3}\s*(=|:)\s*[\"'`*]{0,3})(?!(?:bearer|token|basic)\b)([^\s\"'`*,;|<>()]{6,})(.?)")
-_NOT_A_SECRET = re.compile(r"[$%{\[]|your|xxx|\.\.\.|\u2026|[A-Za-z_][\w.]*[(\[]", re.I)      # $TOKEN, YOUR_KEY, a placeholder, a call in code
 _SEG = r"[^\s/\\:*?\"'<>|`()\[\],;\u060c\u061b]+"
 _WINSEG = _SEG + r"(?: " + _SEG + r"){0,4}"
-_NIXSEG = _SEG + r"(?: (?=[A-Z0-9(&-])" + _SEG + r"){0,4}"
+_NIXSEG = _SEG + r"(?: (?=[A-Z0-9(&-])(?!--?\w*[/=])" + _SEG + r"){0,4}"
 _USER = {"home", "users"}
+# a path starts after a space, a quote, a colon, a dash, or an option of one letter (-I/home/x), never inside an address
+_FREE = r"(?:(?<![A-Za-z0-9_./\\~%])|(?<=[\s\"'`(=]-[A-Za-z])|(?<=^-[A-Za-z]))"
+_PART = r"[^\s/\\:*?\"'<>|`()\[\],;\u060c\u061b]{2,}"
 _START = (r"(?:file:/{2,3}(?:localhost/)?(?=[/A-Za-z])/?(?:[A-Za-z]:/)?"
-          r"|(?<![\w.:/\\~%-])(?:/(?:private/)?(?:home|Users|root|tmp|var/folders|var/tmp|mnt|media|Volumes)(?![\w.-])"
+          r"|" + _FREE + r"(?:/(?:private/)?(?:home|Users|root|tmp|var/folders|var/tmp|mnt|media|Volumes)(?![\w.-])|/[A-Za-z](?=/Users/)"
           r"|~(?=[/\\]\w))"
-          r"|(?<![A-Za-z0-9])(?:[A-Z]:[\\/](?![\\/]?\s)|[a-z]:[\\/](?=[Uu]sers[\\/])))")
+          r"|(?<![A-Za-z0-9])(?:[A-Z]:[\\/](?![\\/]?\s)|[a-z]:[\\/](?=[Uu]sers[\\/])"
+          # d:\clients\acme and d:/a.xlsx, not "x:\n\tname\n" in code: every part there begins with an escape
+          r"|[a-z]:(?!(?:\\[nrtvfb0]\w*)+(?:[^\w\\]|$))[\\/]{1,2}(?=" + _PART + r"(?:[\\/]{1,2}" + _PART + r")|[^\s/\\:*?\"'<>|]+\.\w{2,5}\b)))")
 _PATH = re.compile(_START + r"(?:[/\\]*" + _WINSEG + r"(?=\\)|[/\\]*" + _NIXSEG + r"(?=/))*(?:[/\\]*" + _SEG + r")?[/\\]*")
 _UNC = re.compile(r"\\\\[\w.-]+(?:\\" + _WINSEG + r")*\\(" + _SEG + r"\.\w{1,5})\b")
 
@@ -67,30 +68,13 @@ class Cleaner:
                 if len(x) > 4 and x not in self.roots:
                     self.roots += [x, x.replace("\\", "/")] if "\\" in x else [x]
         self.roots.sort(key=len, reverse=True)
-        self.root_rx = re.compile("(?<![\\w.:/\\\\-])(?:" + "|".join(map(re.escape, self.roots)) + r")(?![\w.-])" if self.roots else r"(?!)")
+        self.root_rx = re.compile(_FREE + "(?:" + "|".join(map(re.escape, self.roots)) + r")(?![\w.-])" if self.roots else r"(?!)")
         self.homes = {_home(), _real(_home())}
         self.keys = sorted(_own_keys(), key=len, reverse=True)
 
     def secrets(self, text: str) -> str:
         """Keys and passwords, before the text is read as Markdown: "password: **hunter22**" is one thing."""
-        for k in self.keys:
-            text = text.replace(k, HIDDEN)
-        for rx in _PATTERNS:
-            text = rx.sub(HIDDEN, text)
-        text = _URL_PASS.sub(r"\1" + HIDDEN + r"\3", _BEARER.sub(r"\1" + HIDDEN, text))
-        return _ASSIGN.sub(self._value, text)
-
-    @staticmethod
-    def _value(m) -> str:
-        value, after = m.group(4), m.group(5)
-        if value == HIDDEN or _NOT_A_SECRET.match(value) or after == "(" or value.lower().startswith(m.group(1).lower()):
-            return m.group(0)
-        if value.isdigit() and len(value) < 9 and "pass" not in m.group(1).lower() and "pwd" not in m.group(1).lower():
-            return m.group(0)                                   # max_tokens = 128000
-        if value.rstrip(".").isalpha() and m.group(3) == ":" and after == " ":
-            return m.group(0)                                   # "Token: something that ...": a sentence, not a value
-        end = value[len(value.rstrip(".")):]
-        return m.group(1) + m.group(2) + HIDDEN + end + after
+        return SE.hide(text, self.keys)
 
     def text(self, s: str) -> str:
         """The folders of this computer: only the name at the end of a path stays."""
@@ -110,11 +94,13 @@ def _last(m) -> str:
         xs = xs[1:]
     if xs and xs[0].lower() == "mnt" and len(xs) > 2 and len(xs[1]) == 1:       # /mnt/c/Users/...
         xs = xs[2:]
+    if len(xs) > 2 and len(xs[0]) == 1 and xs[1] == "Users":                     # /c/Users/... in Git Bash
+        xs = xs[1:]
     if not xs:
         return m.group(0)
-    if xs[0].lower() in _USER and len(xs) <= 2 or xs == ["root"]:
+    if xs[0].lower() in _USER and len(xs) == 2 or xs == ["root"]:
         return "~" + end
-    if xs[0] == "~" and len(xs) == 1 or len(xs) == 1 and xs[0] in ("tmp", "mnt", "media", "Volumes"):
+    if xs[0] == "~" and len(xs) == 1 or len(xs) == 1 and xs[0] in ("tmp", "mnt", "media", "Volumes", "home", "Users"):
         return m.group(0)
     return xs[-1] + end
 

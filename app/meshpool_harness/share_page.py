@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import base64
 import html
+import json
 import mimetypes
+import os
 import posixpath
 import re
 import zipfile
@@ -15,13 +17,13 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, unquote
 
+from meshpool_harness import share_refs as R
+
 ONE_MAX = 25_000_000                # a file larger than this stays outside the page (a long video)
 ALL_MAX = 90_000_000                # and so does what comes after this much in all
 _FAR = re.compile(r"(?i)(?:https?:)?//")
 _SCHEME = re.compile(r"(?i)[a-z][a-z0-9+.-]*:")
 _CSS_REF = re.compile(r"/\*.*?\*/|@import\s+(?:url\(\s*)?(?:\"([^\"]*)\"|'([^']*)'|([^\s\"');]+))\s*\)?([^;]*);?|url\(\s*(?:\"([^\"]*)\"|'([^']*)'|([^\"')]*?))\s*\)", re.S | re.I)
-_JS_REF = re.compile(r"(?:\bfrom\s*|\bimport\s*\(?\s*|\bfetch\(\s*|\bnew\s+(?:Worker|Audio|URL)\(\s*|\bimportScripts\(\s*|\.(?:src|href)\s*=\s*|\.(?:json|csv|tsv|getJSON|get|load)\(\s*)"
-                     r"[\"'`]([^\"'`\n$<>]{1,300})[\"'`]")
 _ATTR = r"(\s{}\s*=\s*)(\"[^\"]*\"|'[^']*'|[^\s>]+)"
 _TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff",
           ".ttf": "font/ttf", ".otf": "font/otf", ".webp": "image/webp", ".avif": "image/avif", ".ico": "image/x-icon", ".json": "application/json"}
@@ -48,7 +50,21 @@ class _Site:
         self.root, self.page = root, page
         self.used: list = [page]            # every file the page needs, in the order they are met
         self.missing: list = []
-        self.total = 0
+        self.apart: set = set()             # documents and tables a script only names: said, never sent along by themselves
+        self.start(page)
+
+    def start(self, page: Path) -> None:
+        self.page, self.total = page, 0
+        self.held: dict = {}                # what the page's scripts name, by that name: the file as an address
+        self.parts: list = []               # names a script puts together: (before, after, is it surely one)
+        self.said: list = []                # every text of the page and its scripts, to know which of those are meant
+        self.drawn: set = set()
+        self.near = {".", ".."}
+        for d in {page.parent, self.root}:
+            try:
+                self.near.update(os.listdir(d))
+            except OSError:
+                continue
 
     def miss(self, ref: str) -> None:
         ref = re.sub(r"(?i)^file:.*[\\/]", "", ref.strip())      # never a folder of this computer
@@ -115,13 +131,125 @@ class _Site:
         return _CSS_REF.sub(put, text)
 
     def script(self, text: str, base: Path) -> None:
-        """What a script loads by itself cannot be put into one file: it is named. Names that only look like files are not."""
-        for m in _JS_REF.finditer(text):
-            ref = m.group(1)
-            if _FAR.match(ref) and re.match(r"\s*(?:from|import)", m.group(0)):
+        """What a script names. A picture, a sound, a style or data it loads is held for it (share_refs.INSIDE gives it to
+        the page); another script it loads by itself, a page and a document cannot be: they are named."""
+        self.said.append(text)
+        n = R.names(text)
+        for ref in n.code:
+            if _FAR.match(ref) or not _SCHEME.match(ref) and (p := self.find(ref, base)) and p != self.page:
                 self.miss(ref)
-            elif not _SCHEME.match(ref) and (p := self.find(ref, base)) and p != self.page:
+        for ref in n.plain:
+            kind = R.ext(ref)
+            if _FAR.match(ref):
+                if kind in R.MEDIA or ref in n.loads:
+                    self.miss(ref)
+                continue
+            if unquote(ref).replace("\\", "/").lstrip("/").split("/")[0].split("?")[0].split("#")[0] not in self.near or ref in n.code:
+                continue
+            p = self.find(ref, self.page.parent)
+            if p is None:
+                if ref.strip("./") and self.folder(ref):
+                    self.parts.append((ref.rstrip("/") + "/", "", ref.endswith("/")))
+            elif p == self.page:
+                continue
+            elif kind in R.MEDIA or ref in n.loads and kind not in ("html", "htm"):
+                self.hold(ref, p)
+            else:
                 self.miss(ref)
+                if kind not in ("html", "htm", "js", "mjs"):
+                    self.apart.add(ref)
+        self.parts += [(a, b, True) for a, b in n.parts]
+
+    def hold(self, ref: str, p: Path) -> None:
+        if ref in self.held:
+            return
+        same = next((n for n in self.held if self.find(n, self.page.parent) == p), None)
+        if same:
+            self.held[ref] = self.held[same]
+        elif p.suffix.lower() == ".css":
+            self.use(p)
+            self.held[ref] = "data:text/css;charset=utf-8," + quote(self.css(_read(p), p.parent, (p,)))
+        elif got := self.data(ref, self.page.parent):
+            self.held[ref] = got
+            if p.suffix.lower() in (".json", ".js"):
+                self.script(_read(p), self.page.parent)
+
+    def folder(self, ref: str) -> Path | None:
+        try:
+            d = ((self.root if ref.startswith("/") else self.page.parent) / unquote(ref).lstrip("/")).resolve()
+            return d if (d == self.root or self.root in d.parents) and d.is_dir() and not any(x.startswith(".") for x in d.relative_to(self.root).parts) else None
+        except (OSError, ValueError, RuntimeError):
+            return None
+
+    def sprite(self, ref: str, base: Path) -> str:
+        """The drawings a <use> takes its shape from, put before it: a browser does not take them from an address."""
+        p = self.find(ref, base)
+        if p is None:
+            self.miss(ref)
+        if p is None or p in self.drawn:
+            return ""
+        self.drawn.add(p)
+        self.use(p)
+        svg = re.sub(r"(?s)^.*?(?=<svg[\s>])", "", _read(p), count=1)
+        return f'<svg style="display:none">{svg}</svg>'
+
+    def joined(self) -> None:
+        """The files whose names a script puts together: of the folder it names, those that the page speaks of."""
+        said = R.words("\n".join(self.said))
+        for before, after, sure in list(dict.fromkeys(self.parts)):
+            at, start = posixpath.split(before)
+            after = re.split(r"[?#]", after)[0]
+            d = self.folder(at or ".") if not _SCHEME.match(before) and not before.startswith("//") else None
+            if d is None:
+                continue
+            there = held = False
+            for name in _under(d, deep=not after and bool(at.strip("./"))):
+                if not name.startswith(start) or not name.endswith(after) or len(name) < len(start) + len(after) \
+                        or R.ext(name) not in R.MEDIA and R.ext(after) != "json":
+                    continue
+                there = True
+                middle = name[len(start):len(name) - len(after)]
+                if R.is_said(posixpath.basename(middle), said):
+                    ref = posixpath.join(at, name)
+                    if p := self.find(quote(ref), self.page.parent):
+                        held = True
+                        self.hold(quote(ref), p)
+            if there and not held and sure and at.strip("./"):
+                self.miss(at + "/")
+
+    def modules(self, text: str, base: Path) -> str:
+        """An import map with the scripts it names inside it."""
+        try:
+            tree = json.loads(text)
+            maps = [tree.get("imports") or {}, *(tree.get("scopes") or {}).values()]
+        except (ValueError, AttributeError):
+            return text
+        for m in maps:
+            for k, v in m.items() if isinstance(m, dict) else ():
+                p = self.find(v, base) if isinstance(v, str) and not _FAR.match(v) else None
+                if p is None:
+                    self.miss(str(v))
+                    continue
+                self.use(p)
+                js = _read(p)
+                self.script(js, p.parent)
+                m[k] = _js(js)
+        return json.dumps(tree, ensure_ascii=False).replace("<", "\\u003c")
+
+
+def _under(d: Path, deep: bool) -> list:
+    """The names of the files in a folder, and with `deep` of those in its folders: "teas/green.png"."""
+    out = []
+    for at, dirs, names in os.walk(d):
+        dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x != "node_modules") if deep else []
+        out += [(Path(at) / n).relative_to(d).as_posix() for n in sorted(names) if not n.startswith(".")]
+        if len(out) > 5000:
+            break
+    return out
+
+
+def _js(text: str) -> str:
+    return "data:text/javascript;charset=utf-8," + quote(text, safe=" !*'();:@&=+$,/?[]~.-_{}|^`")
 
 
 def _read(p: Path) -> str:
@@ -144,12 +272,19 @@ def _set(raw: str, name: str, value: str | None) -> str:
 
 def one_file(site: _Site) -> str:
     text, base = _read(site.page), site.page.parent
+    site.start(site.page)
+    site.said.append(text)
     out, at = [], 0
     for tag, a, pos, raw in _Tags(text).tags:
         if pos < at or not raw:
             continue
         new, end = raw, pos + len(raw)
         rel = a.get("rel", "").lower().split()
+        for k, v in a.items():
+            if v and k.startswith("data-"):
+                site.script(f'"{v}"', base)
+            elif v and k.startswith("on"):
+                site.script(v, base)
         if a.get("style") and "url(" in a["style"].lower():
             new = _set(new, "style", site.css(a["style"], base))
         if tag == "link" and a.get("href"):
@@ -177,13 +312,17 @@ def one_file(site: _Site) -> str:
             src = a.get("src")
             if not src:
                 close = re.compile(r"</script", re.I).search(text, end)
-                site.script(text[end:close.start() if close else len(text)], base)
+                stop, kind = close.start() if close else len(text), a.get("type", "").lower()
+                if kind == "importmap":
+                    new, end = new + site.modules(text[end:stop], base), stop
+                elif kind != "application/ld+json":                  # that one is for search engines
+                    site.script(text[end:stop], base)
             elif p := site.find(src, base) if not _FAR.match(src) else None:
                 site.use(p)
                 js = _read(p)
                 site.script(js, p.parent if a.get("type", "").lower() == "module" else base)
                 # an address and not text in the tag: `defer` still waits for the page, and "</script>" in a string ends nothing
-                new = _set(new, "src", "data:text/javascript;charset=utf-8," + quote(js, safe=" !*'();:@&=+$,/?[]~.-_{}|^`"))
+                new = _set(new, "src", _js(js))
                 new = _set(_set(new, "integrity", None), "crossorigin", None)
             elif not src.lower().startswith("data:"):
                 site.miss(src)
@@ -192,10 +331,14 @@ def one_file(site: _Site) -> str:
             if href and not href.startswith("#") and (not _SCHEME.match(href) or href.lower().startswith("file:")) and not _FAR.match(href):
                 if site.find(href, base) != site.page:
                     site.miss(href)                                  # another page: the zip has it
+        elif tag == "use":
+            k = "href" if a.get("href") else "xlink:href"
+            if (v := a.get(k, "").strip()) and not v.startswith("#"):
+                new = site.sprite(v, base) + _set(new, k, "#" + v.partition("#")[2])
         else:
             for k in ("src", "poster", "data", "href", "xlink:href", "background"):
                 v = a.get(k, "").strip()
-                if not v or v.startswith("#") or tag == "base" or k in ("href", "xlink:href") and tag not in ("image", "use", "feimage") \
+                if not v or v.startswith("#") or tag == "base" or k in ("href", "xlink:href") and tag not in ("image", "feimage") \
                         or k == "data" and tag != "object" or k == "background" and tag not in ("body", "table", "td", "th"):
                     continue
                 if re.match(r"(?i)(?:data|blob|about|javascript|mailto):", v):
@@ -213,7 +356,8 @@ def one_file(site: _Site) -> str:
             out += [text[at:pos], new]
             at = end
     text = "".join([*out, text[at:]])
-    return _utf8(text)
+    site.joined()
+    return _utf8(text, R.inside(site.held) if site.held else "")
 
 
 def _srcset(site: _Site, value: str, base: Path) -> str:
@@ -225,50 +369,58 @@ def _srcset(site: _Site, value: str, base: Path) -> str:
     return ", ".join(out)
 
 
-def _utf8(text: str) -> str:
-    """The file says how it is written: opened from a disk there is no server to say it."""
+def _utf8(text: str, first: str = "") -> str:
+    """The file says how it is written: opened from a disk there is no server to say it. `first` runs before all of the page."""
     head = text[:4096]
     if re.search(r"(?i)<meta[^>]+charset", head):
-        return re.sub(r"(?i)(<meta[^>]+charset\s*=\s*[\"']?)[\w-]+", r"\1utf-8", text, count=1)
-    m = re.search(r"(?i)<head[^>]*>", head) or re.search(r"(?i)<html[^>]*>", head) or re.search(r"(?i)<!doctype[^>]*>", head)
+        text = re.sub(r"(?i)(<meta[^>]+charset\s*=\s*[\"']?)[\w-]+", r"\1utf-8", text, count=1)
+        if not first:
+            return text
+        head = text[:4096]
+    m = re.search(r"(?i)<head(?:\s[^>]*)?>", head) or re.search(r"(?i)<html[^>]*>", head) or re.search(r"(?i)<!doctype[^>]*>", head)
     at = m.end() if m else 0
-    return text[:at] + '<meta charset="utf-8">' + text[at:]
+    return text[:at] + '<meta charset="utf-8">' + first + text[at:]
 
 
 def _pages(site: _Site) -> None:
     """The pages this page links to, and theirs: all of what a zip needs."""
-    todo, seen = [site.page], set()
-    first = site.page
+    todo, seen, first, met = [site.page], set(), site.page, set()
     while todo and len(seen) < 300:
         p = todo.pop(0)
         if p in seen:
             continue
         seen.add(p)
-        site.page, site.total = p, 0
+        site.page = p
         site.use(p)
-        gone = site.missing
-        site.missing = []
+        gone, site.missing = site.missing, []
         one_file(site)
         here, site.missing = site.missing, gone
         for ref in here:                                             # not in the one file, but it is on the disk: the zip has it
             q = site.find(ref, p.parent)
-            if q is None:
+            if q is None and (d := site.folder(ref)) and ref.endswith("/"):      # "lib/": "./lib/" in an import map
+                scripts = [d / n for n in _under(d, True) if R.ext(n) in ("js", "mjs")]
+                for q in scripts:
+                    site.use(q)
+                if scripts:
+                    continue
+            if q is None or ref in site.apart:
                 site.miss(ref)
                 continue
             site.use(q)
             if q.suffix.lower() in (".html", ".htm"):
                 todo.append(q)
-            elif q.suffix.lower() in (".js", ".mjs"):
-                _scripts(site, q, set())
+        for q in list(site.used):
+            if q.suffix.lower() in (".js", ".mjs"):
+                _scripts(site, q, met)
     site.page = first
 
 
 def _scripts(site: _Site, js: Path, seen: set) -> None:
-    if js in seen or len(seen) > 300:
+    if js in seen or len(seen) > 1000:
         return
     seen.add(js)
-    for m in _JS_REF.finditer(_read(js)):
-        if not _SCHEME.match(m.group(1)) and (q := site.find(m.group(1), js.parent) or site.find(m.group(1), site.page.parent)):
+    for ref in R.names(_read(js)).code:
+        if not _SCHEME.match(ref) and (q := site.find(ref, js.parent) or site.find(ref, site.page.parent)):
             site.use(q)
             if q.suffix.lower() in (".js", ".mjs"):
                 _scripts(site, q, seen)

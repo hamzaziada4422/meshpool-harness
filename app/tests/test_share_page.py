@@ -5,7 +5,8 @@ THE CONTRACT. POST /api/share/page {root, path, format: "html"|"zip"} -> 200 {ok
   file outside the folder, by .. or by a link, is never read, also not when the page names it.
   html  styles, scripts, pictures and fonts of the page's own folder go into the file, a picture named in a style sheet
         too (read from the style sheet's own place). The page's scripts still run: it is the person's page. Nothing is
-        fetched: what lies on the internet stays an address and is in `missing`, as is what is not on disk, a second page
+        fetched when the file is opened. What a script names (a list of pictures drawn later, a name it puts together, data
+        it loads) goes in too, and the page's script gets it from inside the file: what lies on the internet stays an address and is in `missing`, as is what is not on disk, a second page
         that is linked to, and a script module that loads another file. The page says it in one line and offers the zip.
         The person's files are not changed.
   zip   the page and what it uses, at the same places, the other pages it links to included, and nothing else of the
@@ -100,6 +101,53 @@ def test_a_module_that_loads_another_file_is_said(A, ask, site):  # noqa: F811
     (site / "js/a.js").write_text("export const a = () => 1;")
     st, r = _ask(ask, site, path="m.html", format="html")
     assert st == 200 and any("a.js" in m for m in r["missing"]), r
+
+
+SHOP = """const products = [{name: 'Green tea', img: 'img/green.png'}, {name: 'Black tea', img: 'img/black.png'}]; // not img/bg.png
+g.innerHTML = products.map(p => '<img src="' + p.img + '">').join('');"""
+
+
+def _write(site, files):
+    for n, t in files.items():
+        (site / n).parent.mkdir(parents=True, exist_ok=True)
+        (site / n).write_bytes(t if isinstance(t, bytes) else t.encode())
+
+
+@pytest.mark.parametrize("js", [
+    SHOP, SHOP.replace("'img/green.png'", "'green.png'").replace("'img/black.png'", "'black.png'").replace('src="', 'src="img/'),
+    "['green', 'black'].map(n => `<img src=\"img/${n}.png\">`)", "const names = ['Green', 'Black']; x.src = 'img/' + names[0].toLowerCase() + '.png';"])
+def test_a_script_that_names_its_pictures_in_data_keeps_them(A, ask, site, js):  # noqa: F811
+    _write(site, {"shop.html": "<!doctype html><title>Tea</title><div id=g></div><script src='app.js'></script>", "app.js": js,
+                  "img/green.png": png(60, 60, (0, 150, 0)), "img/black.png": png(61, 61)})
+    st, r = _ask(ask, site, path="shop.html", format="html")
+    text = Path(r["path"]).read_text(encoding="utf-8")
+    assert st == 200 and r["missing"] == []
+    assert all(base64.b64encode(p).decode() in text for p in (png(60, 60, (0, 150, 0)), png(61, 61)))
+    assert base64.b64encode(png(9, 9)).decode() not in text, "a picture that only a comment names, or nothing"
+    st, r = _ask(ask, site, path="shop.html", format="zip")
+    with zipfile.ZipFile(r["path"]) as z:
+        assert {n.split("/", 1)[1] for n in z.namelist()} == {"shop.html", "app.js", "img/green.png", "img/black.png"} and r["missing"] == []
+
+
+@pytest.mark.parametrize("fmt", ["html", "zip"])
+def test_what_a_script_names_and_is_not_inside_is_said(A, ask, site, fmt):  # noqa: F811
+    """A document the page only names is the person's to send. A folder whose files cannot be told apart is said too."""
+    _write(site, {"list.html": "<!doctype html><script>const f = ['salaries.xlsx', 'https://cdn.example.com/a.png']; const s = 'see notes.txt for more';"
+                  "show('pics/' + load());</script>", "pics/one.png": png()})
+    st, r = _ask(ask, site, path="list.html", format=fmt)
+    assert st == 200 and sorted(r["missing"]) == ["https://cdn.example.com/a.png", "pics/", "salaries.xlsx"], r
+
+
+@pytest.mark.parametrize("fmt", ["html", "zip"])
+def test_the_scripts_of_an_import_map_are_inside(A, ask, site, fmt):  # noqa: F811
+    _write(site, {"map.html": '<!doctype html><script type="importmap">{"imports":{"n":"./js/n.js"}}</script><script type=module>import {v} from "n";</script>',
+                  "js/n.js": "export const v = 'IN-THE-MAP';"})
+    st, r = _ask(ask, site, path="map.html", format=fmt)
+    assert st == 200 and r["missing"] == []
+    if fmt == "zip":
+        assert any(n.endswith("js/n.js") for n in zipfile.ZipFile(r["path"]).namelist())
+    else:
+        assert "IN-THE-MAP" in Path(r["path"]).read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("path,fmt", [("../private.png", "html"), ("notes.txt", "html"), ("gone.html", "zip"), ("index.html", "exe")])
