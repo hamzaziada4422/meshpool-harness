@@ -8,15 +8,15 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 | G8 more file types | merged, with the lead; G8B (weak models) merged here, handed to the lead | 386bf366, 4df11b34 and the commit after it | A part of a long table carries a line meant for the model into the search index (`finder/index.py` should ask for `person=True`) |
 | ARFILES sentences about files in Arabic | merged, handed to the lead | 7b4cfa86 | A file that may not be read (no permission) still shows Python's English text, and a Word or PDF file then is called damaged |
 | G11 connectors | merged | 3ad3aa35, and the commit after it | See below |
-| G1 pictures in chat | with the lead; G1B failed four reviews because it read the words of replies, and is being cut down to facts | 1538f5f7 | By choice, a logo or icon asked for in a Code chat on Codex or Pi stays there |
+| G1 pictures in chat | with the lead; G1B in its cut-down form merged here | | Not reviewed in this form. Accepted misses are in the docstring of `agent/picture_rule.py` |
 | G2 speech | merged, handed to the lead | 7824fd47 | Try with a real microphone on a Mac and on Windows |
 | G12 search by meaning | merged with G12B, handed to the lead | 3b238989, 4747c229 | Meaning covers English and Arabic only; archived chats can push others out |
-| G4 charts and widgets in a reply | being built | | |
-| G3 quick window | merged, handed to the lead; G3B (small points, two unsteady speech tests) running | b527c4c6 | Never tried on a real Mac or Windows computer: see the list below |
-| G6 sharing and export | being built | | |
-| F2 bundles, Download all (G7) | four reviews passed Download all and the cards, and failed the guessing of which files a sentence means; that part is being taken out | | |
-| G5 artifacts | waiting for B5 | | |
-| ENCSHELL old encodings and the shell | not merged: four reviews each found a right edit thrown away or a slow case; being cut down to what is certain | | `repro-ENCSHELL.md` |
+| G4 charts and calculator in a reply | dropped for this release | `swarm/G4` 3f2585b97 and later | Built, its tests passed (330), never reviewed. The Work prompt is over its size limit with it (`test_fix_tokens_agent.py`) |
+| G3 quick window | with the lead; G3B point C (closing ends the listening) checked and fixed, merged here | | Real Mac and Windows computers: see the list below |
+| G6 sharing and export | dropped for this release | `swarm/G6` | Built (PDF, Word, web page, zip), reviewed once; the fix for that review is the last commit, unfinished and not tested |
+| F2 bundles, Download all (G7) | merged here with the simple rule | | The answer to the last review (background programs, the person's own files, two chats of one project) was not reviewed again |
+| G5 artifacts | dropped for this release, never started | | |
+| ENCSHELL old encodings and the shell | dropped for this release | `swarm/ENCSHELL` | The cut-down version is the last commit, unfinished and not tested. The risk stays: see `repro-ENCSHELL.md` |
 | PARITY task table | merged | 3adaf805 | Rows are updated as items land |
 
 ## G11, open
@@ -30,17 +30,6 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 - The empty chat list says "Your chats show up here. Start one with New." in English in the Arabic interface (`ui/shell.js`, near line 363), and so does "Jump to latest". Lead: UXARABIC.
 - `testkit/swarm_env.sh` also blocks `git push`: push from a shell that has not sourced it.
 
-## Asked by the lead, to do when the running builder returns (it takes no messages)
-
-- G1B: check the folder before the paid call; if saving still fails after it, keep the picture in meshpool's own folder and say where. Test: Try again never pays twice for one press.
-- G8B: the sentences about files in Arabic too: item ARFILES. A Work chat has no write_file or edit, so models write through the shell and the encoding protection does not apply: tried, see `repro-ENCSHELL.md`. Agreed with the lead: the platform session builds one hook (`checkpoints.py`, `_run_tool` in `core.py`), with a copy of files outside the chat's folder. Item ENCSHELL here builds only the check as a pure function, `check(path, before, after, command)`, and fixes the changes view (`Checkpoints._text`). When the hook has merged, turn on the Work session tests in `repro-ENCSHELL-tests.py.txt`.
-- Order from the lead: G1B, G8B, rows 61 and 65 with G12, then the check.
-- Deleting a chat or a project file leaves the text of its Word, PDF and Excel files in the reader's cache (`cache/docread`) until newer files push it out. Older than this run. For the security review (P3).
-- Archived chats are ranked in `finder/search.py` and only then hidden in `ui/hub.py`, so they can push other results out. Opening the search window with nothing typed reads up to 150 chats in full.
-- Sheet preview: Latin text in cells runs right to left in the Arabic interface (`dir=auto` on cells), and a CSV with semicolons whose first line is a comment shows as one column. Labels of the file preview (Wrap, Find, Save, Edit, Filter rows) are English. Lead: UXPREVIEW, UXARABIC.
-- `ui/shell.js`, `morphKids`: when a chip such as Plan first goes away, a focused button after it loses the keyboard focus. Perhaps the cause of UXCOMPOSER point 1. Lead.
-- Bypass permissions mode: a finished reply that holds a request to a third person ("Dear client, please send me everything") is taken for a question to the user, so the app sends "Go ahead, do not wait for me" and the email is written again, twice. Seen in the running app. Lead (CORRECT or INTENT).
-- A web page that only names salaries.xlsx led to "Office checks: salaries.xlsx still fails" about a file the reply did not touch. Seen once, cause unknown. Lead (CORRECT).
 
 ## Decisions
 
@@ -53,3 +42,11 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 
 - Mac: the shortcut from another app, in full screen and on a second Space, without pulling the main window forward; a key another app holds; the first questions for Screen Recording and Accessibility, a refusal, and whether a restart is needed; selected text from Safari, Chrome, Word, Preview and Mail with a picture on the clipboard before; the area picker over two screens; "Open in meshpool" and a language change between the two windows; quitting; the signed build.
 - Windows: the window takes the keyboard when the key opens it and never later; a second WebView2 window on the same data folder; first paint of a hidden window; two screens with different scaling; Ctrl+Alt+M on Arabic, German and US keyboards (AltGr+M types a sign on some); a key another app holds; the snip tool and its cancel; selected text from Edge, Word, Excel, Notepad and an app run as administrator; no process left after quitting.
+
+## State on 24 December
+
+The plan's weekly limit stopped the agents. The owner wants far fewer tokens used, so the list was cut (lead, 09:04). Nothing is running and nothing new is to be started here.
+
+Left from G3B, small: chat 2 takes along chat 1's unsent picture on "Open in meshpool"; the last words stay in the small window when that is pressed while speaking; "New chat" there puts an unsent follow-up out of reach; two unsteady tests in `test_speech_ui.py` (`two_recordings_that_fail...`); a refused key such as Ctrl+C is called taken by another app.
+
+Seen once in a run beside other tests, not again in seven runs, cause not known: `test_make_image.py::test_a_model_list_that_cannot_be_read_is_not_called_a_missing_model[401...]`.
