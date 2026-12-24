@@ -1,6 +1,6 @@
 """Phase 3, item 1: the reply comes in the user's language. A real run (DeepSeek V4.1 Flash, Nov 2026) answered the
 English follow-up "I don't want any gray text ever, and make the funnel look better" in Chinese. The system prompt
-now says "Reply in the language the user writes in.", and a finish check (a character count, no model call) sends a
+now says "Reply, first line included, in the user's language.", and a finish check (a character count, no model call) sends a
 reply mostly in another script back once, before the turn ends.
 
 Each test fails on the code before the change. No network and no paid model: the model is a script."""
@@ -63,7 +63,7 @@ def test_other_scripts_both_ways():
 
 def test_the_prompt_says_it():
     from meshpool_harness import assistant as A
-    assert "Reply in the language the user writes in." in A.PLAIN
+    assert A.LANGUAGE == "Reply, first line included, in the user's language." and A.LANGUAGE in A.PLAIN
     assert "in the user's language" in A.LEAN_RULES and len(A.LEAN_RULES) <= 450
 
 
@@ -95,7 +95,7 @@ def test_a_reply_in_another_language_is_sent_back_once(env, monkeypatch):
     got = _nudges(a)
     assert len(got) == 1 and "in English" in got[0], got
     assert final == EN and len(m.bodies) == 2
-    assert "Reply in the language the user writes in." in json.dumps(m.bodies[0]["messages"][0])   # Work chats
+    assert "Reply, first line included, in the user's language." in json.dumps(m.bodies[0]["messages"][0])   # Work chats
 
 
 def test_only_the_users_own_words_count(env, monkeypatch):
