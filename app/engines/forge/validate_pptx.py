@@ -1196,10 +1196,11 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                                   slide=n, shape=sh["name"], measured=min(small), limit=floor))
 
         # ---------------- P6 colours
-        bad = [v for v in s["srgb_values"] if v.upper() not in {e.upper() for e in R["colors"]["srgb_exceptions"]}]
+        from .meaning import FIXED                         # green, amber and red of a status: the same in every palette
+        known = {e.upper() for e in R["colors"]["srgb_exceptions"]} | FIXED
+        bad = [v for v in s["srgb_values"] if v.upper() not in known]
         if R["colors"]["check_charts"]:
-            bad += [v for c in s["charts"] for v in c["srgb_values"]
-                    if v.upper() not in {e.upper() for e in R["colors"]["srgb_exceptions"]}]
+            bad += [v for c in s["charts"] for v in c["srgb_values"] if v.upper() not in known]
         if bad:
             failures.append(F("P6", "hardcoded_color", f"Slide {n}: {len(bad)} hardcoded colours "
                               f"({', '.join(sorted(set(bad))[:5])}); use theme colour slots.", slide=n,

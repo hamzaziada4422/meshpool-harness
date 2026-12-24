@@ -849,8 +849,8 @@ def style_chart(sl, gf, kind: str, n_series: int, only: str | None = None) -> bo
         return False
     kind = base                                            # from here on: the library style kind
     gap_only = mode == "gap" or only == "gap"
-    if gap_only:
-        n_series = 1                                       # no colours are borrowed: any preset's gap will do
+    if mode == "gap":                                      # no colours are borrowed: any preset's gap will do; a stacked
+        n_series = 1                                       # chart told "gap" keeps the gap of the preset it would have had
     from pptx.enum.dml import MSO_THEME_COLOR as TC
     from .component import _lum, _ratio, target_theme
     theme = target_theme(sl)

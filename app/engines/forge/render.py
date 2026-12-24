@@ -39,6 +39,7 @@ from .density import condense
 from .shape import settle_in_place
 from . import house as HS
 from . import notes as NT
+from . import meaning as MG
 from .template import default_template, layout
 from meshpool_harness.core.swallowed import swallowed
 
@@ -533,8 +534,7 @@ def _fill(sl, x, y, w, h, color, name, shape=MSO_SHAPE.RECTANGLE):
     s = sl.shapes.add_shape(shape, Inches(x), Inches(y), Inches(w), Inches(h))
     s.name = name
     _strip_style(s)
-    s.fill.solid()
-    s.fill.fore_color.theme_color = color
+    MG.fill(s.fill, color)
     s.line.fill.background()
     return s
 
@@ -2776,21 +2776,24 @@ def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     CF._pill(ctx, sl, n, (x0 + x1) / 2, yr, lab, f"ov_{tag}Label", prov, T["label"])
 
 
-def _waterfall_style(plot, vals, spans, dec, usfx, hl=(), money=False):
-    """Totals grey, increases and decreases in their own colours; each bar labelled once with its signed value."""
+def _waterfall_style(plot, vals, spans, dec, usfx, hl=(), money=False, bad=False):
+    """Totals grey, increases and decreases in their own colours; each bar labelled once with its signed value.
+    `bad`: the falls are bad news (what pulled a profit down), so they are red."""
+    from .chartforms import THEME
+    rise = MG.calm([TC.ACCENT_4, TC.ACCENT_1, TC.TEXT_2], THEME.get()) if bad else TC.ACCENT_4
+    fall = MG.RED if bad else TC.ACCENT_6
     base, above, below = plot.series
     base.format.fill.background()
     base.format.line.fill.background()
     totals, _ = _wf_totals(vals)
     for j, v in enumerate(vals):
         total = j in totals
-        colr = (TC.ACCENT_1 if j in hl else TC.TEXT_2) if total else (TC.ACCENT_4 if v >= 0 else TC.ACCENT_6)
+        colr = (TC.ACCENT_1 if j in hl else TC.TEXT_2) if total else (rise if v >= 0 else fall)
         # a decrease in a mid grey-blue with a dark label, never the palest tint (low contrast: blind review)
         lo, hi = spans[j]
         for se in (above, below):
             f = se.points[j].format
-            f.fill.solid()
-            f.fill.fore_color.theme_color = colr
+            MG.fill(f.fill, colr)
         num = f"{abs(v):,.{dec}f}{_step_sfx(usfx, total)}"
         txt = wf_label(v, num, total, money)
         lab_se = above if hi > 0 or lo == hi else below
@@ -2854,6 +2857,12 @@ def _no_wrap(dl) -> None:
         pass
 
 
+def head_of(ctx, spec: dict) -> tuple[str, str]:
+    """(what the page says its chart or table measures: the part's own heading and the subtitle, a line each; its title).
+    Apart, since a title is a sentence about many things: "water use fell while sales grew" measures no sales."""
+    return "\n".join(str(t) for t in (spec.get("_head"), getattr(ctx, "slide_head", None)) if t), getattr(ctx, "slide_title", None) or ""
+
+
 def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     c = scale_order(_clean_chart(c))
     if _small_multiples(c):                               # one chart per measure, each on its own scale
@@ -2908,6 +2917,11 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     fmt = "#,##0" + ("." + "0" * dec if dec else "")
     u = str(c.get("unit", "")).strip()
     usfx = {"%": "%", "x": "x", "pp": " pp"}.get(u.lower(), "")
+    look = MG.read(dict(c, kind=kind), *head_of(ctx, c), theme=CF.THEME.get())   # status words, losses, actual and plan
+    if look.mark:                                              # a status mark beside each figure, where the bar holds it
+        slot = w / len(cats) / (len(series) + 0.6) if kind == "column" else 9.0
+        if kind == "line" or max([CF._txt_w(f"{v:,.{dec}f}{usfx} ●", T["label"]) for v in allv] or [0]) > slot:
+            look.mark = {}
     if usfx:                                                   # the unit rides on the label: 38%
         fmt = f'{fmt}"{usfx}";-{fmt}"{usfx}"'
     if kind == "waterfall":
@@ -2936,8 +2950,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         cd.add_series(series[0]["name"], above, fmt)
         cd.add_series(series[0]["name"] + " (below zero)", below, fmt)
     else:
-        for se in series:
-            cd.add_series(se["name"], [None if v is None else float(v) for v in se["values"]], fmt)
+        for i, se in enumerate(series):
+            cd.add_series(look.name(i, se["name"]), [None if v is None else float(v) for v in se["values"]], fmt)
     gf = sl.shapes.add_chart(_KIND[kind], Inches(x), Inches(y), Inches(w), Inches(h), cd)
     positive_axis_ids(gf.chart)
     gf.name = name
@@ -2994,7 +3008,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     # three blues (accent 4 is a mid blue in the stock palette: a fourth line in it read as the accent's twin)
     if kind == "waterfall":
         money = bool(re.match(r"\s*[$\u20ac\u00a3]", u))       # a cash or value bridge: falls in parentheses
-        _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl], money)
+        _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl], money,
+                         MG.bridge_falls(c, head_of(ctx, c)[0]))
         want_delta = isinstance(c.get("delta"), dict) or bool(c.get("deltas")) or bool(c.get("brackets"))
         G = _wf_connectors(ch, sl, vals, spans, x, y, w, h, room=0.85 if want_delta else 0.3)
         if G is not None:
@@ -3006,13 +3021,13 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         return gf
     for i, s in enumerate(plot.series):
         k = i
+        col = look.fill.get(k) or look.positive or palette[k % 4]
         if kind == "line":
-            s.format.line.color.theme_color = palette[k % 4]
+            MG.ink(s.format.line.color, col)
             s.format.line.width = Pt(2)
             s.smooth = False
         else:
-            s.format.fill.solid()
-            s.format.fill.fore_color.theme_color = palette[k % 4]
+            MG.fill(s.format.fill, col)
             if not multi and hl:                          # one accent bar, the context in light grey
                 s.format.fill.fore_color.theme_color = TC.ACCENT_5
             if not multi:
@@ -3020,9 +3035,10 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     if cat in hl:                         # the focus point in the accent; every other bar keeps the
                         f = s.points[j].format            # series colour, a fall included (a pale amber bar beside
                         f.fill.solid()                    # navy and grey ones read as random: Daniel, 0.0.19)
-                        f.fill.fore_color.theme_color = TC.ACCENT_1
+                        f.fill.fore_color.theme_color = look.positive or TC.ACCENT_1
+        look.paint(s, k)
         s.data_labels.show_value = True
-        s.data_labels.number_format = fmt
+        s.data_labels.number_format = f'{fmt}" {look.mark[k]}"' if k in look.mark else fmt
         s.data_labels.number_format_is_linked = False
         s.data_labels.font.size = Pt(T["label"])
         _no_wrap(s.data_labels)
@@ -3030,7 +3046,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         if kind in ("column", "bar"):                     # clustered too: labels outside, in text colour
             s.data_labels.position = lp or XL_LABEL_POSITION.OUTSIDE_END
             inside = lp in (XL_LABEL_POSITION.INSIDE_END, XL_LABEL_POSITION.INSIDE_BASE, XL_LABEL_POSITION.CENTER)
-            s.data_labels.font.color.theme_color = TC.TEXT_1 if not inside else ink_for(palette[k % 4])
+            s.data_labels.font.color.theme_color = TC.TEXT_1 if not inside else ink_for(col)
         elif kind == "line":
             s.data_labels.position = lp if lp in (XL_LABEL_POSITION.ABOVE, XL_LABEL_POSITION.BELOW,
                                                    XL_LABEL_POSITION.RIGHT, XL_LABEL_POSITION.LEFT) else XL_LABEL_POSITION.ABOVE
@@ -3065,8 +3081,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     dl.position = XL_LABEL_POSITION.RIGHT if multi else XL_LABEL_POSITION.ABOVE
                     dl.font.size = Pt(T["label"])
                     dl.font.bold = j == nums[-1][0]
-                    if multi:
-                        dl.font.color.theme_color = palette[k % 4]
+                    if multi:                             # (an amber or a pale grey line's figure stays dark)
+                        MG.ink(dl.font.color, col if MG.reads(col, CF.THEME.get()) else TC.TEXT_1)
             if multi:                                     # lines that meet: one label above, one below, none between
                 from .chartforms import _crowded_line_label, _delete_label, _point_label_pos
                 for j in sorted(keep) if ends else range(len(vals)):
@@ -3078,10 +3094,10 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                                          else XL_LABEL_POSITION.BELOW)
             _line_events(s, k, series, cats, c, T["label"])   # after the crowding pass: an event's label stays
         else:                                             # inside a stacked segment: the colour that reads on its fill
-            s.data_labels.font.color.theme_color = ink_for(palette[k % 4])
+            s.data_labels.font.color.theme_color = ink_for(col)
     try:                                                  # the user's slide library: a chart preset of this kind
         from .library import style_chart                  # styles it (colours as theme slots, gap); the numbers,
-        if style_chart(sl, gf, kind, len(series)):        # format and labels stay the deck's own
+        if style_chart(sl, gf, kind, len(series), "gap" if look else None):   # format and labels stay the deck's own
             c["_gap"] = plot.gap_width / 100
     except Exception as _swx:                                     # noqa: BLE001 - a preset never breaks the chart
         swallowed(_swx, "forge.render._chart")
@@ -3633,21 +3649,26 @@ def _echoes(desc: str, cat: str, val) -> bool:
     return not re.sub(r"[\d,.$€£%:;\-–—()\s]", "", t)
 
 
-def unarrow(v):
+def unarrow(v, cells=False):
     """Typed arrows out of slide text, deep: "A → B" becomes "A to B", "↑ 5%" becomes "up 5%". Arrows on a slide
     are drawn as shapes (difference arrows, pointers, chevrons); a typed one reads as a generated deck. Right-to-left
-    text is left as written."""
+    text is left as written. A table cell that opens with one ("▼ Better") keeps it: there it is the trend's mark,
+    drawn in its colour, and all that is left of it in black and white."""
     if isinstance(v, str):
         from .common import is_rtl
         if is_rtl(v) or not re.search(r"[→➜➔➝➞⟶⇒↑↓▲▼]|\s[-=]>\s", v):
             return v
+        if cells and MG.trend_text(v):
+            return MG.trend_text(v)
         v = _TYPED_ARROW.sub(" to ", v)
         v = _TYPED_UPDOWN.sub(lambda m: "up " if m.group(1) in "↑▲" else "down ", v)
         return re.sub(r"^\s*to\s+", "", re.sub(r"\s+to\s*$", "", v)).strip() if v.strip() else v
     if isinstance(v, list):
-        return [unarrow(x) for x in v]
+        return [unarrow(x, cells) for x in v]
     if isinstance(v, dict):
-        return {k: (x if k in ("prov", "notes", "calcs") else unarrow(x)) for k, x in v.items()}
+        grid = isinstance(v.get("columns"), list)
+        return {k: (x if k in ("prov", "notes", "calcs") else unarrow(x, cells or grid and k == "rows"))
+                for k, x in v.items()}
     return v
 
 
@@ -3744,6 +3765,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     t = _drop_na_columns(t)
     groups = t.get("groups")
     cols, rows = t["columns"], t["rows"]
+    rows, marks = MG.mark_cells(cols, t["rows"], *head_of(ctx, t), known=t.get("_marks"))   # a status, a rating or a trend: a coloured mark before its word
     hdr = 2 if groups else 1
     nrows = hdr + len(rows)
     size_ = t.get("size") or T["cell"]
@@ -3823,7 +3845,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         fit = min(max(3, fit), cap or len(rows))
         parts = -(-len(rows) // fit)                              # split evenly: never a stub continuation
         keep = max(3, -(-len(rows) // parts))
-        ctx.carry_rows = rows[keep:] if not dry else ["dry"]
+        ctx.carry_rows, ctx.carry_marks = MG.carried(t["rows"], marks, keep) if not dry else (["dry"], None)
         rows = rows[:keep]
         nrows = hdr + len(rows)
         t["total_row"] = False                                    # the total row travels with the last part
@@ -3988,7 +4010,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                     cell.fill.background()
             else:
                 cell.fill.background()
-            put(cell, v, on or (total and last), r_i in it, col_align[ci], color)
+            put(cell, v, on or (total and last), r_i in it, col_align[ci], TC.TEXT_1 if (r_i, ci) in marks else color)
             if ci in heat and not on:
                 # white gutters between heat cells, like separate bars
                 _borders(cell, bottom=("bg1", 2.0), top=("bg1", 2.0), left=("bg1", 3.0), right=("bg1", 3.0))
@@ -4006,6 +4028,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
             style_table(gf, nrows, len(cols), header_rows=hdr)
         except Exception as _swx:                              # noqa: BLE001
             swallowed(_swx, "forge.render._table")
+    MG.paint_marks(gf.table, marks, hdr)
     for cell in gf.table.rows[hdr - 1].cells:                       # whatever the look: the heads keep off their rule
         cell.margin_bottom = max(cell.margin_bottom, Inches(HEAD_AIR))
     _alt(gf, t.get("alt") or "Table")
@@ -6226,7 +6249,7 @@ def a_table_focus(ctx, s, sl, n):
     gf = _table(ctx, sl, n, t, LEFT, y, RIGHT - LEFT, bottom - y)
     lead, bl = said(zt)
     if ctx.carry_rows:
-        ctx.carry = dict(s, table=dict(s["table"], rows=ctx.carry_rows, highlight_rows=[]), bullets=[],
+        ctx.carry = dict(s, table=dict(s["table"], rows=ctx.carry_rows, _marks=ctx.carry_marks, highlight_rows=[]), bullets=[],
                          title=_cont_title(s["title"]), _cont=True)
     ptop = min(bottom + 0.1, y + gf.rendered_h + 0.2)
     if lead or bl:                                      # what the grown panel leaves: a larger gap above it (capped)
@@ -7867,6 +7890,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         ctx.slide_prov = chart_.get("prov") or s.get("title_prov") or src_.get("prov")   # what derived figures
                                                                                           # drawn on the slide cite
         ctx.slide_words = _words_of({k: v for k, v in s.items() if k not in ("chart", "notes")})
+        ctx.slide_head, ctx.slide_title = _txt(s.get("subtitle")).strip(), _txt(s.get("title")).strip()   # what is measured, what is said
         global BODY_B
         body_b0 = BODY_B
         if src_.get("text") and s.get("footnotes"):         # a note that only repeats the source line goes: slide 7

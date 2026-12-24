@@ -451,7 +451,7 @@ def p_chart(ctx, sl, n, part, box, look, i, s, card):
     if c.get("kind") == "stats":
         return p_stats(ctx, sl, n, {"items": c.get("items") or []}, (x, y, w, h), look, i, s, card)
     k0 = len(sl.shapes)
-    gf = R._chart(ctx, sl, n, c, x, y, w, h, name=f"Chart{i}")
+    gf = R._chart(ctx, sl, n, dict(c, _head=_txt(part.get("heading"))), x, y, w, h, name=f"Chart{i}")
     # 0.0.41 (spacing v2, S2 rhythm): a chart drawn shorter than its region (bars keep a set thickness) sits in its
     # middle, its annotations with it, when nothing heads it: at the top it left one loose gap under it (1.9in on
     # the churn page) instead of even air around a framed exhibit
@@ -472,6 +472,7 @@ def p_table(ctx, sl, n, part, box, look, i, s, card):
         #                                                    first. At its usual size it hung in the lower half (owner)
     if part.get("_level"):                                  # beside a panel of words its rows open, so both end on one line
         t["_pad"] = TABLE_ROW_AIR
+    t["_head"] = _txt(part.get("heading"))
     t["columns"] = [R._txt(c) for c in t.get("columns") or []]
     rows = [[R._cell(c) for c in R._row_list(r, t["columns"])] for r in t.get("rows") or []]
     from .table_check import is_total_label, limits
