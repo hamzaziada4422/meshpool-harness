@@ -2807,6 +2807,7 @@ function applyEvRaw(ev) {
       if (t && cur.lastFoot && nf && !$("[data-diff]", cur.lastFoot)) { cur.lastFoot.dataset.turn = t.n; safe(() => pvTurnCards(cur, cur.lastFoot, t.n)); cur.lastFoot.insertAdjacentHTML("beforeend", `<button data-diff="${t.n}">${ICON.diff} ${T(nf === 1 ? "chat.file_changed" : "chat.files_changed", {n: nf})}</button><button data-undo="${t.n}">${ICON.undo} ${T("chat.undo")}</button>`); bindFoot(cur.lastFoot); }
       if (t && t.changed && typeof pvRefresh === "function") safe(() => pvRefresh(curRoot(), t.changed.map(c => c.path)));   // an open preview of a changed file
       break; }
+    case "twin": { safe(() => pvTwin(cur, col, ev)); break; }      // "Keep both" or "Replace the earlier one" on a file's card
     case "steps_retried": {                              // the server found failed steps that a later step redid: not problems
       for (const id of ev.ids || []) {
         const d = cur.tools?.[id] || document.getElementById("tool-" + id); if (!d) continue;

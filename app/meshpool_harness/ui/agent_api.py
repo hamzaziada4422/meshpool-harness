@@ -20,7 +20,7 @@ from meshpool_harness import chat_titles as CT
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent.core import SESSIONS, Agent
-from meshpool_harness.agent import goal as GL
+from meshpool_harness.agent import goal as GL, twins as TW
 from meshpool_harness import harnesses as HR
 from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
@@ -190,7 +190,7 @@ _CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|ti
 
 _KEEP = {"user", "assistant", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files"}
+         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files", "twin"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 _STEP_FILE = re.compile(r"[\w][\w ()+-]*\.(?:xlsx|xlsm|xls|csv|tsv|docx|doc|pptx|ppt|pdf|md|txt|html?|json|png|jpe?g|"
                         r"svg|py|js|ts)\b", re.I)
@@ -3316,7 +3316,7 @@ class Session:
             write_meta(self.id, turn_seq=self.cp.seq)
             from meshpool_harness.ui import workbench as W
             turns = self.cp.turns()
-            ev = {"type": "checkpoint", "turns": W.own_changes(turns[-1:], self.cp.root)}
+            ev = {"type": "checkpoint", "turns": TW.mark(W.own_changes(turns[-1:], self.cp.root), self.cp, self.id)}
             try:                                   # files the turn said it saved and then deleted: no card for them
                 with self.lock:
                     evs = list(self.events[int((turns[-1] if turns else {}).get("event_index") or 0):])
@@ -4317,6 +4317,18 @@ class Session:
             self.note_undo(undo_note(r, undone))
         return r
 
+    def twin(self, path: str) -> None:
+        """"Keep both" or "Replace the earlier one" on a file's card (agent/twins.py)."""
+        if not self.cp:
+            raise ValueError("No checkpoints for this chat.")
+        token = self._hold_turn("Wait for the reply to finish first.")
+        try:
+            r = TW.choose(self.cp, self.id, path)
+            self.emit({"type": "twin", "turn": r["turn"], "gone": r["gone"], "name": r["name"]})
+            self.note_undo(r["note"])
+        finally:
+            self._end_turn(token, notice=False)
+
     def note_undo(self, note: str) -> None:
         """What Undo did, for the model: it rides, hidden, on the next message (see _start_turn), as the other notes
         do. Without it the conversation was rewound with no trace, and "did my prices go back?" got a confused answer
@@ -4517,7 +4529,7 @@ class Session:
                 "style": self.style_id() or _default_style(), "incognito": bool(self.incognito),
                 "no_internet": bool(self.no_internet), "internet_off": self.internet_off(),
                 "worktree": meta.get("worktree") or None, "versions": meta.get("versions") or {},
-                "epoch": self.epoch, "turns": _own_turns(self.cp),
+                "epoch": self.epoch, "turns": _own_turns(self.cp, self.id),
                 "checkpoints_note": self.cp.disabled if self.cp else "",
                 "events": evs, "total": since + len(raw) if since <= n else n,
                 "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir)}
@@ -5079,7 +5091,7 @@ def get(sid: str, no_mcp: bool = False) -> Session:
 
 
 def session_action(sid: str, act: str, b: dict) -> dict:
-    """What the app's /api/agent/<id>/(send|stop|answer|mode|compact|grade|model|plan|goal|revert|route|harness|style|
+    """What the app's /api/agent/<id>/(send|stop|answer|mode|compact|grade|model|plan|goal|revert|twin|route|harness|style|
     effort) routes do; the terminal's slash commands and `meshpool chats` call it too. Returns the chat's view."""
     s = get(sid)
     since = int(b.get("since", 10 ** 9))
@@ -5140,6 +5152,8 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         s.set_style(b.get("style", ""))
     elif act == "effort":
         s.set_effort(b.get("effort", ""))
+    elif act == "twin":                              # a file's card: keep both, or replace the earlier one
+        s.twin(str(b.get("path") or ""))
     elif act == "undo_plan":                         # what Undo would do, touching nothing (the dialog before it)
         if not s.cp:
             raise ValueError("No checkpoints for this chat.")
@@ -5304,12 +5318,13 @@ def _disk_rows() -> tuple:
         return res
 
 
-def _own_turns(cp) -> list:
-    """The checkpoint turns for the page: copies of unchanged files left out of "changed" (workbench.own_changes)."""
+def _own_turns(cp, chat: str = "") -> list:
+    """The checkpoint turns for the page: copies of unchanged files left out of "changed" (workbench.own_changes), and
+    the files whose card offers a choice (agent/twins.py)."""
     if not cp:
         return []
     from meshpool_harness.ui import workbench as W
-    return W.own_changes(cp.turns(), cp.root)
+    return TW.mark(W.own_changes(cp.turns(), cp.root), cp, chat)
 
 
 def listing() -> list:

@@ -611,6 +611,7 @@ function pvExpectNote(cur, foot, turn, paths) {
 }
 function pvTurnCards(cur, foot, turn) {
   if (!foot || !cur) return;
+  if (foot === cur.lastFoot) foot._of = {...cur};                 // the turn's files, for a card that changes later (pvTwin)
   const root = typeof curRoot === "function" ? curRoot() : "";
   const seen = new Set(), base = String(root).replace(/\\/g, "/").replace(/\/+$/, "") + "/";
   const add = p => { p = String(p || "").replace(/\\/g, "/");
@@ -636,7 +637,8 @@ function pvTurnCards(cur, foot, turn) {
   row._redraw = () => { if (row.isConnected) pvTurnCards(cur, foot, turn); };   // a large picture that did not load: its card
   // A picture shown large in the reply is not also a card in the row under it (the chart was there twice).
   const bigs = pvBigImages(row, root, paths, cur.pics || {});
-  const shown = paths.filter(p => !bigs.has(p)).slice(0, 6), key = shown.join("|") + "#" + [...bigs].join("|");
+  const twins = Object.fromEntries((t?.changed || []).filter(c => c.twin).map(c => [c.path, c.twin]));
+  const shown = paths.filter(p => !bigs.has(p)).slice(0, 6), key = shown.map(p => p + (twins[p] || "")).join("|") + "#" + [...bigs].join("|");
   row.hidden = !shown.length;
   if (row.dataset.k === key) return;
   row.dataset.k = key; row.dataset.root = root;
@@ -655,7 +657,35 @@ function pvTurnCards(cur, foot, turn) {
   $$("[data-pvdl]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvDownload(root, b.dataset.pvdl); });
   $$("[data-pvshow]", row).forEach(b => b.onclick = e => { e.stopPropagation(); post("/api/fs/reveal", {root, path: b.dataset.pvshow}).catch(err => toast(err.message || "Could not open the folder.")); });
   $$("[data-pvnative]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvOpenInOffice(root, b.dataset.pvnative, b); });
+  pvTwinLines(cur, row, twins);
   pvOfficeNote(row, [...new Set(shown.map(pvOfficeApp).filter(Boolean))], () => { row.dataset.k = ""; row._redraw(); });
+}
+// A document this chat made again: whether it took the place of the earlier one was decided by comparing the two texts
+// (agent/mine.py), and one click under its card puts that right (agent/twins.py).
+function pvTwinLines(cur, row, twins) {
+  for (const [p, what] of Object.entries(twins)) {
+    const w = $$(".pvcard", row).find(b => b.dataset.pv === p)?.parentElement; if (!w) continue;
+    const both = what === "both"; w.classList.add("twin");
+    w.insertAdjacentHTML("beforeend", `<span class="pvtwin"><span>${esc(T(both ? "file.twin_replaced" : "file.twin_second"))}</span><button type="button" class="linkbtn">${esc(T(both ? "file.keep_both" : "file.replace_earlier"))}</button></span>`);
+    const b = $(".pvtwin button", w);
+    b.onclick = async () => {
+      if (b.getAttribute("aria-disabled")) return;
+      b.setAttribute("aria-disabled", "true");
+      try { const v = await post(`/api/agent/${cur.id}/twin`, {path: p, since: 1e9}); if (S.cur?.id === cur.id) { S.cur.view.turns = v.turns; clearTimeout(S.cur.pollT); poll(); } }
+      catch (e) { toast(e.message || T("file.twin_failed")); }
+      b.removeAttribute("aria-disabled");
+    };
+  }
+}
+function pvTwin(cur, col, ev) {
+  const foot = $$(".turnfoot", col).find(f => f.dataset.turn === String(ev.turn)), of = foot?._of; if (!of) return;
+  const stays = p => !(ev.gone || []).some(g => p === g || String(p).replace(/\\/g, "/").endsWith("/" + g));
+  of.tpaths = (of.tpaths || []).filter(stays);
+  if (foot === cur.lastFoot) cur.tpaths = of.tpaths;
+  const had = document.activeElement?.closest(".pvtwin");
+  pvTurnCards({...of, view: cur.view}, foot, ev.turn);
+  if (cur.ready) toast(T(ev.gone?.length ? "file.twin_did_replace" : "file.twin_did_keep", {name: ev.name}));
+  if (had) { const cards = $$(".pvcard", foot.parentElement).filter(b => b.dataset.pv.split("/").pop() === ev.name); cards.pop()?.focus({preventScroll: true}); }
 }
 // A picture the turn made, shown large in the reply when the person asked to see it ("show me the chart here") or when
 // pictures are all the turn made. The file card stays; the picture is capped at the column's width, loads lazily and

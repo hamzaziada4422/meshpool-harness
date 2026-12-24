@@ -1141,6 +1141,8 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pvnative:hover,.pvnative:focus-visible{background:var(--hover);border-color:var(--line-3)}
 .pvnative:disabled{opacity:.6;cursor:default}
 .pvlogo{flex:none;display:block}
+.pvwrap.twin{flex-direction:column;align-items:stretch}
+.pvtwin{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;padding:4px 12px 0;font-size:var(--fs-xs);color:var(--ink-3)}
 .pvoffice{flex-basis:100%;display:flex;align-items:flex-start;gap:8px;margin:0;font-size:var(--fs-xs);color:var(--ink-3)}
 .pvoffice .pvlogos{display:flex;gap:4px;height:18px;align-items:center}
 .pvoffice b{color:var(--ink-2);font-weight:600}

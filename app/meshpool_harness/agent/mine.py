@@ -32,10 +32,17 @@ def _file() -> Path:
     return config.home() / "made_files.json"
 
 
+_READ: dict = {}                                                # the file as last read: a page asks at every update
+
+
 def _load() -> list:
     try:
-        v = json.loads(_file().read_text(encoding="utf-8"))
-        return [x for x in v if isinstance(x, dict) and x.get("path")] if isinstance(v, list) else []
+        f = _file()
+        st = f.stat()
+        if _READ.get("at") != (key := (str(f), st.st_mtime_ns, st.st_size, st.st_ino)):
+            v = json.loads(f.read_text(encoding="utf-8"))
+            _READ.update(at=key, rows=[x for x in v if isinstance(x, dict) and x.get("path")] if isinstance(v, list) else [])
+        return [dict(x) for x in _READ["rows"]]
     except (OSError, ValueError):
         return []
 
@@ -56,9 +63,21 @@ def _ask(asked: str) -> str:
     return hashlib.sha256(str(asked or "").strip().encode()).hexdigest()[:16] if str(asked or "").strip() else ""
 
 
+def rows(chat: str) -> list:
+    return [x for x in _load() if x.get("chat") == chat]
+
+
 def row(path, chat: str) -> dict:
     p = str(Path(path).resolve())
-    return next((x for x in _load() if x["path"] == p and x.get("chat") == chat), {})
+    return next((x for x in rows(chat) if x["path"] == p), {})
+
+
+def as_left(path, x: dict) -> bool:
+    """The file still is what this chat wrote last."""
+    try:
+        return _sha(Path(path)) == x["shas"][-1]
+    except (OSError, KeyError, IndexError):
+        return False
 
 
 def note(path, chat: str, text: str = "", asked: str = "", title: str = "", was: str = "", of: str = "") -> None:
@@ -71,16 +90,16 @@ def note(path, chat: str, text: str = "", asked: str = "", title: str = "", was:
             sha, ask = _sha(p), _ask(asked)
             if ask and ask == had.get("ask"):                   # put right within one message: what was there before it counts
                 was, of = had.get("was") or was, had.get("of") or of
-            rows = [x for x in old if x["path"] != str(p)]
+            keep = [x for x in old if x["path"] != str(p)]
             left = [x for x in had.get("shas") or [] if x != sha][-9:]       # Undo brings one of these back: still ours
-            rows.append({"path": str(p), "chat": chat, "shas": [*left, sha], "text": str(text or "")[:_LONG], "title": (title or had.get("title") or "")[:200],
+            keep.append({"path": str(p), "chat": chat, "shas": [*left, sha], "text": str(text or "")[:_LONG], "title": (title or had.get("title") or "")[:200],
                          "ask": ask, "at": int(time.time()), "was": was, "of": str(of or "")})
-            for x in rows[:-_TEXTS]:
+            for x in keep[:-_TEXTS]:
                 x.pop("text", None)
             f = _file()
             f.parent.mkdir(parents=True, exist_ok=True)
             tmp = f.with_name(f".{f.name}.{threading.get_ident()}")
-            tmp.write_text(json.dumps(rows[-_MAX:], ensure_ascii=False), encoding="utf-8")
+            tmp.write_text(json.dumps(keep[-_MAX:], ensure_ascii=False), encoding="utf-8")
             tmp.replace(f)
     except Exception as e:  # noqa: BLE001 - not knowing a file only means a second one beside it
         from meshpool_harness.core.swallowed import swallowed
@@ -99,7 +118,7 @@ def untouched(path, chat: str) -> bool | None:
 def text_of(path, chat: str = "") -> str:
     """What the file says: the text this chat made it from, or read from the file when it was changed since."""
     r = row(path, chat) if chat else {}
-    if r.get("text") and r["shas"][-1] == _sha(Path(path)):
+    if r.get("text") and as_left(path, r):
         return r["text"]
     from meshpool_harness import docread
     try:
@@ -256,21 +275,21 @@ def compare(old: str, new: str, titles=None, asked: str = "", at_once: bool = Fa
 def earlier(folder, name: str, ext: str, chat: str, asked: str, text: str, title: str = "") -> tuple[Path | None, dict | None, str]:
     """(the file of this chat whose place the new text takes, the one it is put beside, what tells the two apart).
     `name` is "" when the model gave none: then the title finds the file."""
-    folder, ask, rows = Path(folder), _ask(asked), []
-    mine = [x for x in _load() if x.get("chat") == chat and Path(x["path"]).parent == folder and Path(x["path"]).is_file()]
+    folder, ask, found = Path(folder), _ask(asked), []
+    mine = [x for x in rows(chat) if Path(x["path"]).parent == folder and Path(x["path"]).is_file()]
     for x in mine:
         p = Path(x["path"])
         if not name:
-            rows += [x] * bool(p.suffix.lower() == ext and title and _stem(x.get("title") or "", False) == _stem(title, False))
+            found += [x] * bool(p.suffix.lower() == ext and title and _stem(x.get("title") or "", False) == _stem(title, False))
             continue
         other = p.name.casefold() != name.casefold()         # "save it as Memo v2", or "Bio shorter" and "Bio longer" for one message
         twins = ask and x.get("ask") == ask and all(_SUFFIX.search(Path(n).stem) for n in (p.name, name))
         if same_document(p, name) and not (other and (twins or named(name, asked, p))):
-            rows.append(x)
-    beside = {x["path"] for x in rows}
-    rows += [x for x in mine if x.get("of") in beside and x["path"] not in beside and Path(x["path"]).suffix.lower() == ext]
+            found.append(x)
+    beside = {x["path"] for x in found}
+    found += [x for x in mine if x.get("of") in beside and x["path"] not in beside and Path(x["path"]).suffix.lower() == ext]
     best = None
-    for x in rows:
+    for x in found:
         p = Path(x["path"])
         same, tag = compare(text_of(p, chat), text, (x.get("title") or "", title), asked, bool(ask) and x.get("ask") == ask)
         rank = (same, p.name.casefold() == name.casefold(), x.get("at") or 0)
