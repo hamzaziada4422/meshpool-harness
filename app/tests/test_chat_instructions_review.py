@@ -82,3 +82,18 @@ def test_a_tool_that_is_not_there_is_answered_with_the_ones_that_are(chat, monke
     _idle(s)
     got = [m["content"] for b in seen for m in b["messages"] if m["role"] == "tool"]
     assert got and "unknown tool" in got[0] and "exec_command" in got[0]
+
+
+def test_a_project_with_its_own_instructions_keeps_them_and_they_win(chat, monkeypatch):  # noqa: F811
+    from meshpool_harness import project_store as PS
+    A, _, made = chat
+    seen = _model(monkeypatch, [])
+    mine = "Always answer in French. Reply with the full path of files."
+    v = A.create({"kind": "cowork", "harness": "meshpool-work", "task": "x",
+                  "project_id": PS.create("Office move", "", mine)["id"]})
+    made.append(v["id"])
+    s = A.LIVE[v["id"]]
+    s.send("Write a memo on the move")
+    _idle(s)
+    first = next(b for b in seen if b.get("tools"))["messages"][1]["content"]
+    assert mine in first and "these win" in first
