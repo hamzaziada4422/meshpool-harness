@@ -712,6 +712,8 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
     for d in ds:
         j0, j1 = _cat_index(cats, d.get("from")), _cat_index(cats, d.get("to"))
         which = d.get("series")
+        if which is None and G.ns >= 2 and not G.stacked:
+            which = 0                                      # the first series is the one it measures: it stands on its bars
         if j0 is None or j1 is None or j0 == j1:
             P.notes.append(f"a difference arrow needs two different categories (got {d.get('from')!r}, "
                            f"{d.get('to')!r})")
