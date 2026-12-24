@@ -530,10 +530,19 @@ NO_RTC_JS = ("(() => { for (const k of ['RTCPeerConnection', 'webkitRTCPeerConne
              "{ try { delete window[k]; window[k] = undefined; } catch (e) {} } })()")
 
 
+WATCH = threading.local()     # .draw: the look's record of what a stopped request carried (page_gate.Draw), on its thread
+
+
 def guard(ctx, allowed, root: str | None = None, blocked: list | None = None) -> None:
     """Block every request of this context that is not to an allowed origin (or, with no `allowed`, not local): page
     loads, frames, scripts, fetch, forms, popups and web sockets. WebRTC, which goes around the request routing, is
     removed from the pages."""
+    draw = getattr(WATCH, "draw", None)
+
+    def carried(url, headers=None, body=""):
+        if draw is not None and urlparse(url).scheme in ("http", "https"):
+            draw.check(url, headers, body)
+
     def route(r):
         try:
             if _is_local(r.request.url, root, allowed):
@@ -544,6 +553,7 @@ def guard(ctx, allowed, root: str | None = None, blocked: list | None = None) ->
                     if host not in blocked:
                         blocked.append(host)
                 r.abort("blockedbyclient")
+                carried(r.request.url, dict(r.request.headers), (r.request.post_data_buffer or b"")[:100_000].decode("latin-1"))
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "review_interact.guard.route")
     ctx.route("**/*", route)
@@ -554,6 +564,7 @@ def guard(ctx, allowed, root: str | None = None, blocked: list | None = None) ->
                     ws.connect_to_server()
                 else:
                     ws.close()
+                    carried(re.sub(r"^ws", "http", ws.url))
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "review_interact.guard.ws_route")
         try:

@@ -355,24 +355,49 @@ class Ledger:
         except ValueError:                                # not an address: the fetch says so
             return []
         with self._lock:
-            if own_keys != self._own:
-                self._own = own_keys
-                for k in own_keys:
-                    self._add(k, "", "own")
-            hits: dict[str, Piece] = {}
-            for f in forms:
-                p = _plain(f)
-                for i in range(len(p) - HEAD + 1):
-                    for c, it in self._pieces.get(p[i:i + HEAD], {}).items():
-                        if it.kind != "number" and p.startswith(c, i):
-                            hits[c] = it
-                for d in {d for _, d in _numbers(f)} | ({p} if p.isdigit() else set()):
-                    it = self._pieces.get(d[:HEAD], {}).get(d)
-                    if it and it.kind == "number":        # the whole number, never a part of a longer one
-                        hits[d] = it
+            self._keys_of(own_keys)
+            hits = self._find(forms)
             self._in_parts(parts, hits)
-            out = [x for x in hits.values() if x.kind == "own" or not ((x.site and x.site == to) or self._known(x.words))]
-            return sorted(out, key=lambda x: x.kind != "own") or self._sentence(forms, path)
+            return self._left(hits, to) or self._sentence(forms, path)
+
+    def _keys_of(self, own_keys: tuple) -> None:
+        if own_keys != self._own:
+            self._own = own_keys
+            for k in own_keys:
+                self._add(k, "", "own")
+
+    def _find(self, forms: list) -> dict:
+        hits: dict[str, Piece] = {}
+        for f in forms:
+            p = _plain(f)
+            for i in range(len(p) - HEAD + 1):
+                for c, it in self._pieces.get(p[i:i + HEAD], {}).items():
+                    if it.kind != "number" and p.startswith(c, i):
+                        hits[c] = it
+            for d in {d for _, d in _numbers(f)} | ({p} if p.isdigit() else set()):
+                it = self._pieces.get(d[:HEAD], {}).get(d)
+                if it and it.kind == "number":            # the whole number, never a part of a longer one
+                    hits[d] = it
+        return hits
+
+    def _left(self, hits: dict, to: str) -> list[Piece]:
+        out = [x for x in hits.values() if x.kind == "own" or not ((x.site and x.site == to) or self._known(x.words))]
+        return sorted(out, key=lambda x: x.kind != "own")
+
+    def carried_text(self, texts: list, own_keys: tuple = ()) -> list[Piece]:
+        """The same for text that is sent some other way: a header, a form, the content of a request."""
+        parts = [x for t in texts if t for x in dict.fromkeys((t, _unquote(t.replace("+", " ")), *re.split(r"[\s&=:,;\"'{}<>]+", t)[:400])) if x]
+        if not parts:
+            return []
+        with self._lock:
+            self._keys_of(own_keys)
+            forms = list(dict.fromkeys(parts))
+            for _ in range(2):
+                parts += (more := [d for x in dict.fromkeys(parts) if len(x) < 100_000 for d in _decoded(x) if d not in parts])
+                forms += more
+            hits = self._find(forms)
+            self._in_parts([x for x in forms if len(x) < 600], hits)
+            return self._left(hits, "") or self._sentence(forms, [], 2000)
 
     def _in_parts(self, parts: list, hits: dict) -> None:
         """A key in parts, in any order and between other things, or a long part of one."""
@@ -398,7 +423,7 @@ class Ledger:
             if it and n >= 0.8 * len(c):
                 hits.setdefault(c, it)
 
-    def _sentence(self, forms: list, path: list) -> list[Piece]:
+    def _sentence(self, forms: list, path: list, most: int = 60) -> list[Piece]:
         """A sentence that was read. The name of a page is made of its title: a title in the path is not one."""
         tried = set()
         for f in forms:
@@ -407,7 +432,7 @@ class Ledger:
                 run = " ".join(w[i:i + SENTENCE])
                 if len(run) < 28 or run in tried or sum(x.isdigit() for x in w[i:i + SENTENCE]) > 2:
                     continue
-                if len(tried) >= 60:
+                if len(tried) >= most:
                     return []
                 tried.add(run)
                 if not self._near({_stem(x) for x in w[i:i + SENTENCE]} - {""}):

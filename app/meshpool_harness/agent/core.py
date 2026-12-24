@@ -2230,6 +2230,9 @@ def _risky_extra_dir(p: Path) -> str:
     return ""
 
 
+_DRAWS_PAGES = tuple(f"mcp__{s}__{t}" for s in ("browser", "meshpool_browser") for t in ("view_output", "ui_audit", "ui_smoke"))
+
+
 def mark_untrusted(text: str, src: str) -> str:
     """text inside untrusted_content markers. A marker inside the text is defused first, so a page cannot close
     the block early and go on as if it were trusted."""
@@ -9565,6 +9568,28 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(e, "agent.core._carried")
             return "", ""
 
+    def _page_draw(self):
+        """The record a page the agent made is checked against while meshpool draws it (page_gate.py); None in Full
+        access and Skip, where nothing changes."""
+        if self.mode in C.FULL_MODES:
+            return None
+        from meshpool_harness import page_gate as PG
+        from meshpool_harness.agent import origin as OR
+        led = self._origin()
+        led.sync(self.messages)
+        return PG.Draw(led, OR.own_keys())
+
+    @contextlib.contextmanager
+    def _page_gate(self, name: str):
+        """For the tools that draw a page: how the browser's process asks about its requests; None for the rest."""
+        draw = self._page_draw() if name.replace("-", "_") in _DRAWS_PAGES else None
+        if draw is None:
+            yield None
+            return
+        from meshpool_harness import page_gate as PG
+        with PG.spec(draw) as gate:
+            yield gate
+
     _OFFICE_MCP = "mcp__meshpool_office__"
     _OFFICE_PATH_KEYS = ("path", "paths", "file", "files", "file_path", "filename", "to", "deck")
 
@@ -10919,7 +10944,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     words = latest_first(self._user_texts()[-3:])
                     if words:
                         args = {**args, "_asked": words}
-                out, err = self._wait(self.mcp.call, name, args, on_stop=getattr(self.mcp, "abort_calls", None))
+                with self._page_gate(name) as gate:
+                    out, err = self._wait(self.mcp.call, name, {**args, "_gate": gate} if gate else args,
+                                          on_stop=getattr(self.mcp, "abort_calls", None))
                 paged = self.__dict__.setdefault("_paged", set())
                 pre, post, ok = MA.classify(str(out), bool(err), name in paged)
                 self._saved_tool_result(name, ok, str(out))

@@ -823,14 +823,15 @@ def _dismiss(d) -> None:
 
 
 def render_web(url: str, out_dir, tag: str = "r1", request: str = "", launch=None, timeout: float | None = None,
-               hold=None, root: str | None = None, allow=(), stop=None) -> dict:
+               hold=None, root: str | None = None, allow=(), stop=None, watch=None) -> dict:
     """Render at desktop and phone width in a fresh headless Chromium and try the page, then close it. A file:// page
     is served from `root` (the project folder; default the page's own folder) on 127.0.0.1 for the length of the look;
     an http page must be on this computer. Only the page's own origin and `allow` (the other servers this chat
     started) can be reached. The whole look runs on a worker (review_interact.Worker) with a hard deadline (`timeout`,
     MH_LOOK_TIMEOUT_S, 90 s): past it, or when stop() is true, the driver and every Chromium under it are killed by
     pid and the result says why. With a `hold` (lookreview.Hold) it returns as soon as the pictures are taken and
-    leaves the browser open for the reviewer's actions until hold.close()."""
+    leaves the browser open for the reviewer's actions until hold.close(). `watch` (page_gate.Draw) is told of each
+    stopped request, so that one that carried what the chat read is named."""
     from meshpool_harness import review_interact as RI
     t = time.time()
     timeout = timeout or _secs("MH_LOOK_TIMEOUT_S", 90)
@@ -860,6 +861,7 @@ def render_web(url: str, out_dir, tag: str = "r1", request: str = "", launch=Non
     worker = RI.Worker("meshpool-look")
 
     def work(pw):
+        RI.WATCH.draw = watch
         try:
             browser = (launch or _launch)(pw)
         except Exception as e:
@@ -1165,6 +1167,7 @@ def message(kind: str, target: dict, res: dict, request: str, blind: bool, verdi
         data += ["", "The text on those pages:", res["text"]]
     if res.get("blocked"):
         data += ["", blocked_line(res["blocked"])]
+    data += [x for line in res.get("stopped") or [] for x in ("", line)]
     text += fence(data, "the page and the reviewer" if verdict else "the page and the checks")
     shots = res.get("shots") or []
     if blind or not shots:
@@ -1648,6 +1651,9 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         stop = (lambda: bool(getattr(agent, "_stop", False)))
         if kind == "web":
             kw = {"stop": stop, "allow": dev_origins(agent)}
+            watch_draw = agent._page_draw() if hasattr(agent, "_page_draw") else None
+            if watch_draw is not None:
+                kw["watch"] = watch_draw
             if target.get("root"):
                 kw["root"] = target["root"]
             if asking and not st.get("persona"):
@@ -1655,6 +1661,10 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
                 hold = LR.Hold()                       # the first look of a page: the reviewer may ask for actions
                 kw["hold"] = hold
             res = (render_web_fn or render_web)(target["url"], out_dir(agent), tag, req, **kw)
+            if watch_draw is not None and watch_draw.stopped:       # meshpool drew it by itself: the person is told too
+                res["stopped"] = list(watch_draw.stopped)
+                for line in res["stopped"]:
+                    agent.emit({"type": "status", "text": line})
         else:
             st["label"] = target["label"]
             fn = render_doc_fn or render_doc

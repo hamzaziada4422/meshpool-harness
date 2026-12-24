@@ -255,17 +255,29 @@ def _smoke_cmd(pages: list[str]) -> list[str]:
     return [sys.executable, "-m", "meshpool_harness.ui_smoke", *pages]
 
 
-def smoke_evidence(info: dict, seconds: float = 100.0) -> str:
+def smoke_evidence(info: dict, seconds: float = 100.0, agent=None) -> str:
     """Click-through of the web pages the agent made (ui_smoke.py), run here so the grader always sees it. One browser
     for all the pages, in a process of its own: past `seconds` it is ended with everything it started (Playwright's
     driver and Chromium), never left running in an abandoned thread."""
     pages = _web_files(info)
     if not pages or os.environ.get("MH_GRADER_SMOKE", "1") in ("0", "off"):
         return ""
+    draw = agent._page_draw() if hasattr(agent, "_page_draw") else None
+    if draw is None:
+        return _smoke_run(pages, seconds, {})
+    from meshpool_harness import page_gate as PG
+    with PG.spec(draw) as gate:
+        out = _smoke_run(pages, seconds, {"MESHPOOL_PAGE_GATE": json.dumps(gate)})
+    for line in draw.stopped:                              # meshpool drew it by itself: the person is told too
+        agent.emit({"type": "status", "text": line})
+    return "\n".join([out, *draw.stopped])
+
+
+def _smoke_run(pages: list[str], seconds: float, more: dict) -> str:
     import subprocess
     from meshpool_harness import config as C, proctree
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in (str(C.APP), os.environ.get("PYTHONPATH", "")) if x),
-               PYTHONIOENCODING="utf-8")
+               PYTHONIOENCODING="utf-8", **more)
     try:
         r = proctree.run(_smoke_cmd([str(Path(p).resolve()) for p in pages]), timeout=seconds, capture_output=True,
                          text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, cwd=str(C.APP),
@@ -868,7 +880,7 @@ def run(parent, info: dict, commands: list, *, on_event=None, rubric: list | Non
         timer.start()
         try:
             info = dict(info)
-            info["facts"] = "\n".join(x for x in (code_facts(info), smoke_evidence(info)) if x)
+            info["facts"] = "\n".join(x for x in (code_facts(info), smoke_evidence(info, agent=parent)) if x)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.grader.run")
         if rubric:

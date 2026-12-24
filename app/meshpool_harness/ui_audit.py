@@ -133,11 +133,11 @@ AUDIT_JS = r"""
 """
 
 
-def launcher(pw):
+def launcher(pw, args=None):
     """Opens a headless Chromium the way every launch in meshpool does (browser_use.launch_chromium)."""
     def launch():
         from meshpool_harness import browser_use as BU
-        return BU.launch_chromium(pw, headless=True)
+        return BU.launch_chromium(pw, headless=True, **({"args": args} if args else {}))
     return launch
 
 
