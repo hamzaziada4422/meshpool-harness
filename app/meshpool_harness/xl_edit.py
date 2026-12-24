@@ -139,11 +139,11 @@ def _as_date(t: str, fmt: str, dated: bool):
 
 def _as_number(t: str, fmt: str, sure: bool):
     """(number, the format to show it with when the cell has none), or None when t is words, a code or a phone number."""
-    m = _EURO.fullmatch(t)
+    m = _EURO.fullmatch(t.strip())
     if m:
         v = float(m.group("n").replace(".", "").replace(",", "."))
         return (-v if m.group("s") else v), ('"€"#,##0.00' if m.group("c1") or m.group("c2") else "#,##0.00")
-    m = _AMOUNT.fullmatch(t)
+    m = _AMOUNT.fullmatch(t.strip())
     if not m or bool(m.group("open")) != bool(m.group("close")):
         return None
     num, cur, tail = m.group("num"), m.group("cur"), m.group("tail")

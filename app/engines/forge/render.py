@@ -1455,7 +1455,8 @@ def _whole_words(blocks, w, least=9.0):
             size = b.get("size", T["body"])
             room = w * 0.9 - 0.02                          # a computer without the font draws letters up to 8% wider
             if word * size > room:
-                b["size"] = min(size, max(least, int(room / word * 2) / 2))
+                fits = max(least, int(room / word * 2) / 2)
+                b["size"] = min(size, 10 if fits < 10 and (word * 10 <= w * 0.98 or word * least > room) else fits)   # under 10 pt only when that keeps the word whole
     return blocks
 
 

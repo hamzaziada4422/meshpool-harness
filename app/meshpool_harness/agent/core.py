@@ -1293,6 +1293,10 @@ _STEP_FORMS = [
     (r"Change (.+)", r"Change \1", r"Changing \1", r"Changed \1"),
     (r"Convert (.+) to (\w+)", r"Convert \1 to \2", r"Converting \1 to \2", r"Converted \1 to \2"),
     (r"Write (.+)", r"Create \1", r"Creating \1", r"Created \1"),
+    # what is removed is not known by name: often the step's own scratch files. "Last step: deleted files? (8 steps:
+    # python3, rm, ...)" under a finished slide read as a loss of the person's files (24 December 2026)
+    (r"Delete files\??(?: \(.*)?", "Run a step that can change files in this folder", "Running a step that can change files in this folder",
+     "Ran a step that can change files in this folder"),
     (r"Delete (.+)", r"Delete \1", r"Deleting \1", r"Deleted \1"),
     (r"Run an? (\w+) step(?: on (.+?))?(?: \(.*)?", None, None, None),
     (r"Install software.*", "Install software", "Installing software", "Installed software"),
@@ -3609,6 +3613,12 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
             if f.name.startswith("~$"):
                 continue
             with (cp.own_write(f) if cp is not None else contextlib.nullcontext()):
+                if xl_keep.made_this_turn(cp, f):       # a workbook the person had keeps its charts where they are
+                    try:
+                        from meshpool_harness import xl_charts
+                        xl_charts.free_charts(f)
+                    except Exception as _swx:  # noqa: BLE001 - the workbook stays as it was written
+                        swallowed(_swx, "agent.core.free_charts")
                 n += xl_values.fill(f, before=xl_keep.before_turn(cp, f), notes=notes)
             if xl_values.missing_after_fill(f):       # still blank: said under the reply, never left out
                 try:
@@ -4474,6 +4484,26 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             deck = deck if deck and Path(deck).is_file() else self._deck_from_messages()
             return deck if deck and not self._office_live_host() else ""
         except Exception:  # noqa: BLE001
+            return ""
+
+    def attached_deck(self, text: str = "") -> str:
+        """The one PowerPoint file the person sent into this chat, when no deck was built here; "" when there are none or
+        several. 24 December 2026: "make slide 3 lighter" with a deck attached took 37 steps of code on the file's parts,
+        because only a deck built in the chat brought its slides and the tools for it into the message."""
+        try:
+            if self._office_live_host():
+                return ""
+            said = [m.get("content") for m in self.messages if m.get("role") == "user"] + [str(text or "")]
+            said = [c if isinstance(c, str) else " ".join(str(x.get("text", "")) for x in c or [] if isinstance(x, dict)) for c in said]
+            names = [n.strip() for c in said for line in re.findall(r"(?m)^Attached files \(in [^)\n]*\): ?([^\n]*)$", c)
+                     for n in line.split(", ")]
+            decks = list(dict.fromkeys(n for n in names if n.lower().endswith(".pptx")))
+            if len(decks) != 1:
+                return ""
+            p = Path(decks[0])
+            p = p if p.is_absolute() else Path(self.root) / p
+            return str(p) if p.is_file() else ""
+        except Exception:  # noqa: BLE001 - a note never blocks a message
             return ""
 
     def deck_followup_for(self, asked: str) -> str:
@@ -5496,7 +5526,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: the slide guard (phase 2)
-        deck = self.deck_in_chat()                           # a chat with a deck: its tools, whatever the words are
+        deck = self.deck_in_chat() or self.attached_deck(text)   # a chat with a deck: its tools, whatever the words are
         if deck:
             self.office_on = True
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn

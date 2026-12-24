@@ -912,7 +912,7 @@ def read_as(cmd: str) -> tuple:
 def deletes(cmd: str) -> bool:
     """Some step of the command deletes, however it is written (/bin/rm, rm.exe, cmd /c del, bash -c 'rm x'): its yes is
     for this once, never for a folder or a chat."""
-    if _ONLY_ASKS.fullmatch(cmd or ""):
+    if _ONLY_ASKS.fullmatch((cmd or "").strip()):
         return False
     if DELETES.search(cmd or ""):
         return True
@@ -1245,7 +1245,7 @@ def destructive(cmd: str) -> bool:
 
 
 def _sandbox_auto_ok(cmd: str, root, cwd, made, touched) -> bool:
-    if _ONLY_ASKS.fullmatch(cmd or ""):
+    if _ONLY_ASKS.fullmatch((cmd or "").strip()):
         return True
     if not cmd or not cmd.strip() or NETWORK.search(cmd) or _HOME_REF.search(cmd) or GIT_ASK.search(cmd) or \
             url_argument(cmd):

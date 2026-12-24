@@ -1169,6 +1169,16 @@ def _near_text(a: str, b: str) -> bool:
     return (min(len(x), len(y)) >= 2 and (x <= y or y <= x)) or len(x & y) / len(x | y) >= 0.6
 
 
+_DEAR = re.compile(r"(?mi)^\s*(?:dear\b|to whom it may concern\b|(?:السادة|السيد|السيدة|عزيزي|عزيزتي|حضرة|تحية طيبة)(?=\s|[،,/:]))")
+
+
+def _is_letter(markdown: str) -> bool:
+    """The text opens as a letter: a salutation among its first lines, and no section headings before it."""
+    lines = [ln.strip() for ln in str(markdown or "").split("\n") if ln.strip()][:16]
+    at = next((i for i, ln in enumerate(lines) if _DEAR.match(ln)), -1)
+    return at >= 0 and not any(re.match(r"#{2,6}\s", ln) for ln in lines[:at])
+
+
 def _drop_title_heading(markdown: str, title: str | None) -> str:
     """The markdown without its first heading when that heading is the title again. Priya's client update showed
     "Library Extension: Client Update" twice at the top: the Title paragraph, then a Heading 1 with the same words.
@@ -1401,6 +1411,10 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         return ("Not made: the call had no text, so no document was written. Call make_document again with the whole "
                 "text as Markdown in `markdown` (headings, paragraphs, tables).", True)
     markdown = _drop_title_heading(markdown, title)
+    # "Letter to Harrow Estates" in large type over a rule, above the date: no letter looks like that (24 December 2026)
+    letter = _clarity and _is_letter(markdown)
+    if letter:
+        markdown = re.sub(r"\A\s*#\s+[^\n]*(?:letter|خطاب|رسالة)[^\n]*\n", "", markdown, flags=re.I)
     doc = Document()
     doc.styles["Normal"].font.name = "Calibri"
     doc.styles["Normal"].font.size = Pt(11)
@@ -1422,7 +1436,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         markdown, label = DS.footer_lines(markdown, spec.get("footer"))      # "Confidential" is a footer, not a
         footer = spec.get("footer") or label                                 # heading (Daniel, round 2)
         DS.apply_brand(doc, spec)
-    if title:
+    if title and not letter:
         doc.add_heading(title, level=0)
     clarity_note = ""
     if _clarity and os.environ.get("MH_CLARITY", "1") != "0":   # a second, smaller model proofreads the prose:

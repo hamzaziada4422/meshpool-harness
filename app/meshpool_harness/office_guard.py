@@ -227,7 +227,7 @@ def plain_command_title(cmd: str) -> str:
 # ---------------------------------------------------------------- links to files nobody can open here
 _TEMP = re.compile(r"(?:(?:/private)?/(?:tmp|var/tmp|var/folders)/|[A-Za-z]:\\(?:[^\\]+\\)*?Temp\\)")  # the page's TEMP_PATH_RX (app.js)
 # a file path in a reply: /unix/style/name.ext (group 3) or C:\windows\style\name.ext (group 4); group 2 is the whole path
-_ABS = re.compile(r"(`?)((?:(?:/[^\s`'\"<>()\[\]]+)+/([^\s`'\"<>()\[\]/]+\.\w{1,6})"
+_ABS = re.compile(r"(`?)((?:(?:/+[^\s`'\"<>()\[\]/]+)+/+([^\s`'\"<>()\[\]/]+\.\w{1,6})"
                   r"|[A-Za-z]:\\(?:[^\s`'\"<>()\[\]\\]+\\)+([^\s`'\"<>()\[\]\\]+\.\w{1,6})))\1(?![\w/\\])")
 
 

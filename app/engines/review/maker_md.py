@@ -133,6 +133,27 @@ def with_brief(request: str, res: dict) -> str:
     return (f"{request}\n\nMD BUILD BRIEF (build to this; the request above overrides it where they differ):\n{res['brief']}{ask}{sk}")
 
 
+def _on_slide(shapes) -> list[str]:
+    """What stands on a slide, in words: its text, the cells of its tables, its charts and pictures, groups opened."""
+    out = []
+    for sh in shapes:
+        if sh.shape_type == 6:                              # a group
+            out += _on_slide(sh.shapes)
+        elif getattr(sh, "has_table", False) and sh.has_table:
+            out.append("TABLE: " + " ; ".join(" | ".join(c.text.strip() for c in r.cells) for r in sh.table.rows))
+        elif getattr(sh, "has_chart", False) and sh.has_chart:
+            try:
+                p = sh.chart.plots[0]
+                out.append("CHART: " + "; ".join(f"{x.name}: " + ", ".join(f"{c} {v}" for c, v in zip(p.categories, x.values)) for x in p.series))
+            except Exception:  # noqa: BLE001 - a chart kind python-pptx does not read: it is there
+                out.append("CHART")
+        elif sh.shape_type == 13:
+            out.append("PICTURE")
+        elif sh.has_text_frame:
+            out.append(sh.text_frame.text.strip().replace("\n", " "))
+    return out
+
+
 def material(path: str) -> str:
     """What the MD reads of a finished file."""
     p = Path(path)
@@ -143,16 +164,23 @@ def material(path: str) -> str:
     if ext == ".docx":
         from docx import Document
         d = Document(str(p))
-        parts = [f"[{x.style.name}] {x.text}" for x in d.paragraphs if x.text.strip()]
-        for i, t in enumerate(d.tables, 1):
-            parts.append(f"TABLE {i}:\n" + "\n".join(" | ".join(c.text.strip() for c in r.cells) for r in t.rows))
+        # in the order of the page: with every table at the end, the reader said "nothing appears under When we move" about a
+        # memo whose dates stood in a table under that heading, and it was written again (24 December 2026)
+        parts, i = [], 0
+        for x in d.iter_inner_content():
+            if hasattr(x, "rows"):
+                i += 1
+                parts.append(f"TABLE {i}:\n" + "\n".join(" | ".join(c.text.strip() for c in r.cells) for r in x.rows))
+            else:
+                pic = " (a picture or chart stands here)" if x._p.xpath(".//w:drawing | .//w:pict") else ""
+                if x.text.strip() or pic:
+                    parts.append(f"[{x.style.name}] {x.text}{pic}")
         return "\n".join(parts)[:22000]
     if ext == ".pptx":
         from pptx import Presentation
         out = []
         for n, s in enumerate(Presentation(str(p)).slides, 1):
-            out.append(f"SLIDE {n}: " + " / ".join(sh.text_frame.text.replace("\n", " ") for sh in s.shapes
-                                                     if sh.has_text_frame and sh.text_frame.text.strip()))
+            out.append(f"SLIDE {n}: " + " / ".join(x for x in _on_slide(s.shapes) if x))
         return "\n".join(out)[:22000]
     return ""
 

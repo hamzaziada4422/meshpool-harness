@@ -26,7 +26,16 @@ _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cac
 OUT_RX = re.compile(
     r"(?:\b(?:[Ss]aved|[Ww]rote|[Cc]reated|[Ee]xported|[Gg]enerated|[Bb]uilt|[Ww]ritten|[Oo]utput|[Ff]ile)\b"
     r"(?:\s+(?:the\s+)?[\w -]{0,30}?)?(?:\s+(?:to|as|at|in|into)\b)?\s*[:=]?\s*)"
-    r"[\"'`]?((?:[A-Za-z]:)?(?:~|/)?[^\n\"'`<>():|*?]+?\.(?:" + _EXT + r"))(?![\w]|\.\w)", re.I)
+    r"[\"'`]?((?:[A-Za-z]:)?(?:~|/)?[^\n\"'`<>():|*?]{1,400}?\.(?:" + _EXT + r"))(?![\w]|\.\w)", re.I)
+# A run of blanks lets OUT_RX start in a very large number of ways: a step that printed 551 spaces beside the word "file"
+# kept a finished chat on "Working" for good, with Stop doing nothing (test user Nora, 24 December 2026).
+_BLANKS = re.compile(r"\s{4,}")
+
+
+def _written(text) -> list:
+    """OUT_RX's matches in a step's output, in time that grows with its length only."""
+    return list(OUT_RX.finditer(_BLANKS.sub(lambda m: "\n" if "\n" in m.group() else "  ", str(text))))
+
 
 # A reply says it made the file: a creation word and a file name in the same sentence.
 _CLAIM_WORD = re.compile(r"\b(?:creat|sav|wrote|writ|made|mak|built|build|generat|export|produc|attach|ready|done|"
@@ -108,7 +117,7 @@ def paths_in_events(evs, root) -> list[str]:
             if s:
                 out.append(s)
         elif t == "tool_end" and e.get("ok") and e.get("output"):
-            out += [_best(m.group(1).strip(), Path(root)) for m in OUT_RX.finditer(str(e["output"]))
+            out += [_best(m.group(1).strip(), Path(root)) for m in _written(e["output"])
                     if not _prose(m.group(1))]
     return list(dict.fromkeys(out))
 
@@ -123,7 +132,7 @@ def _written_names(evs) -> set[str]:
            and e.get("name") in ("write_file", "edit", "write", "append_file")}
     for e in evs:
         if e.get("type") == "tool_end" and e.get("ok") and e.get("output"):
-            for m in OUT_RX.finditer(str(e["output"])):
+            for m in _written(e["output"]):
                 name = _base(m.group(1)).split(" ")[-1]
                 if _WROTE.search(m.group(0)[:len(m.group(0)) - len(name)]):
                     out |= {_base(m.group(1)), name}

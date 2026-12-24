@@ -319,6 +319,11 @@ def answer_note(report: dict) -> str:
         first = ": ".join(first.replace("after rendering, ", "").split(": ")[:2])       # where and what, not the text it quotes
         first = first if len(first) <= 100 else first[:97].rsplit(" ", 1)[0].rstrip(" ,:") + "..."
         if all(x["rule"] == "md:review" for x in f["fails"]):         # a reader's remark, not a failed check
+            # what is wrong, not where: "One thing to look at in memo.docx: Final paragraph: "The coffee machine is coming with us."."
+            said = re.split(r"(?<=[.!?])\s+(?=[A-Z\u0600-\u06ff])", str(f["fails"][0].get("issue") or "").strip())[0].rstrip(".")
+            if said and len(said) <= 180:
+                parts.append(f"One thing to look at in {f['file']}: {said[0].lower() + said[1:] if said[1:2].islower() else said}.")
+                continue
             parts.append(f"One thing to look at in {f['file']}: {first}.")
             continue
         parts.append(f"{n if n > 1 else 'One'} thing{'s' if n > 1 else ''} to look at in {f['file']}{', first' if n > 1 else ''}: {first}.")
@@ -400,7 +405,7 @@ class Gate:
                                          request=self.request.split("\n\n\u200b")[0], project=self.root)
                     for o in rv["objections"]:
                         if o["blocking"]:
-                            f["fails"].append(_fail("md:review", f"{o['where']}: {o['issue']} Fix: {o['fix']}"))
+                            f["fails"].append(dict(_fail("md:review", f"{o['where']}: {o['issue']} Fix: {o['fix']}"), issue=o["issue"]))
             t = threading.Thread(target=work, daemon=True)
             t.start()
             t.join(MD_WAIT_S)                          # an unreachable model never holds the end of a turn longer

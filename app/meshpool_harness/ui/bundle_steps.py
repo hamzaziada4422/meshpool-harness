@@ -65,7 +65,7 @@ def _doing(cmd: str) -> str:
 
 def _saved(output: str, root: Path) -> list[str]:
     """What the output says was saved ("Saved x.docx"), not what it only names ("File: x.docx")."""
-    return [DL._best(m.group(1).strip(), root) for m in DL.OUT_RX.finditer(output)
+    return [DL._best(m.group(1).strip(), root) for m in DL._written(output)
             if DL._WROTE.search(m.group(0)[:m.start(1) - m.start()]) and not DL._prose(m.group(1))]
 
 

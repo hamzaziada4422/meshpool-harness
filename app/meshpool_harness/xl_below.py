@@ -39,7 +39,7 @@ def is_extra(values) -> bool:
     row = [v for v in values if v not in (None, "")]
     figures = [v for v in row if not isinstance(v, str) or XE.reads_as_figure(v)]
     words = [v for v in row if isinstance(v, str) and not v.startswith("=") and not XE.reads_as_figure(v)]
-    return len(words) == 1 and bool(_ONLY.fullmatch(words[0])) and (len(figures) < 2 or any(R._is_formula(v) for v in row))
+    return len(words) == 1 and bool(_ONLY.fullmatch(words[0].strip())) and (len(figures) < 2 or any(R._is_formula(v) for v in row))
 
 
 def _shape(v) -> str:

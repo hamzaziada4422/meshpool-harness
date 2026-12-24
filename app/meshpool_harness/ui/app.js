@@ -1066,7 +1066,8 @@ async function suggestNow() {
   let r; try { r = await post("/api/suggest", {text, harness: cfg().harness, kind: curMode(), new: !S.cur}); } catch (e) { return; }
   if ($("#input").value.trim() !== text) return;                 // typed on meanwhile: the next pause asks again
   S.suggOff = S.suggOff || new Set();
-  const items = (r.suggestions || []).filter(x => !S.suggOff.has(x.type + ":" + x.id));
+  // In Chat the app picks the skill and the agent by itself: "Use $excel-model" above the box meant nothing to a client
+  const items = (r.suggestions || []).filter(x => !S.suggOff.has(x.type + ":" + x.id) && !(chatMode() && (x.type === "skill" || x.type === "agent")));
   box.hidden = !items.length; if (!items.length) return;
   const ic = {connect: ICON.plug, enable: ICON.plug, skill: ICON.skill, agent: ICON.cpu, command: ICON.terminal};
   box.innerHTML = items.map((x, i) => `<button class="schip" data-i="${i}" title="${esc(x.why || "")}">${ic[x.type] || ""}<span>${esc(x.label)}</span></button>`).join("")

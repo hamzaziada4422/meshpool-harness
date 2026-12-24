@@ -719,8 +719,6 @@ class ReviewLoopMixin:
                 vals = ", ".join(f"{k} {v:,.4g}" if isinstance(v, float) else f"{k} {v}" for k, v in shown.items())
                 g["build_stalled"] = {"file": p.name, "rebuilds": same}
                 g["hard_wrap"] = True
-                self.emit({"type": "status", "text": f"The last {same} rebuilds of {p.name} changed nothing: "
-                                                     "stopping the build and reporting what is blocked."})
                 self._trace_note("loop_breaker", f"{p.name}: {same} rebuilds, no change")
                 self.messages.append({"role": "user", "content": STALL_NOTE.format(
                     n=same, file=p.name, values=f" ({vals})" if vals else "",
