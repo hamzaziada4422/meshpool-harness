@@ -539,32 +539,36 @@ _SLIDE_NAMED = re.compile(r"""['"][^'"\n]*(?:slide|deck)[^'"\n]*\.(?:png|jpe?g|s
 
 
 DECK_BY_HAND = re.compile(r"\bPresentation\(\s*\)|\.slides\.add_slide\(|pptxgenjs|PptxGenJS")
-_CODE_ASKED = re.compile(r"python-pptx|pptxgenjs|\bby hand\b|\bwith (?:a )?(?:python )?(?:script|code)\b", re.I)
+_CODE_ASKED = re.compile(r"python-pptx|pptxgenjs|\bby hand\b|\bwith (?:a )?python (?:script|code)\b|"
+                         r"\bwith (?:a script|code)(?=\s*(?:[.,;!?\n]|$))", re.I)
 _BLANK_ASKED = re.compile(r"(?<!\bno )(?<!\bwithout )\b(?:empty|blank)\s+(?:[\w-]+\s+){0,2}?(?:decks?|slides?|presentations?|power ?points?|pptx?)\b", re.I)
 _PUTS_ON_SLIDE = re.compile(r"\.text\b|\.add_run\(|add_(?:textbox|table|chart|shape)\(|\.add(?:Text|Table|Chart|Shape)\(")     # a logo is no content
 _NEW_WORDS = re.compile(r"\.text\s*=(?!=)|\.add_run\(|add_(?:textbox|table|chart)\(")
 _COPY = re.compile(r"\bdeepcopy\(|\b_spTree\.(?:append|insert_element_before)\(")
 _DECK_OPEN = re.compile(r"\bPresentation\(\s*([^,)\s][^,)]*)")
 _DECK_SAVE = re.compile(r"\.save\(\s*([^,)]+)")
-_A_DECK = r"(?:\.pptx?\b|\b(?:slides?|decks?|presentations?|power ?points?)\b)"
-_COPY_ASKED = re.compile(
-    r"\b(?:merg(?:e|ing)|combin(?:e|ing)|join|duplicate|split|append|stitch)\b(?:(?!\babout\b)[^;\n]){0,60}?" + _A_DECK +
-    r"|\b(?:copy|move|clone)\s+(?:the\s+)?(?:\w+\s+){0,3}?slides?\b"
-    r"|" + _A_DECK + r"[^;\n]{0,60}?\b(?:together|into (?:one|a single|separate)|(?:in|as) (?:one|a single|separate) (?:decks?|files?|presentations?|power ?points?))\b", re.I)
+# every shape of a slide is taken over, not one logo: a loop over its shapes, or the slide's own tree
+_WHOLE_SLIDE = re.compile(r"\bfor\s+[\w, ()]+?\s+in\s+[^:\n]*?(?:\bshapes\b|spTree|\.element\b|_element\b|iterchildren)|"
+                          r"\bdeepcopy\(\s*\w*(?:slides?\w*(?:\[[^\]]*\])?)\.(?:shapes\.)?(?:_element|element|_spTree)\b")
+# a chart, against a page of words and boxes drawn with matplotlib
+_CHART_CALL = re.compile(r"\.(?:barh?|pie|hist2?d?|scatter|boxplot|fill_between|imshow|errorbar|step|(?!\w*subplot)\w*plot\w*)\(|\bsns\.\w+\(")
+_DRAWING_ASKED = re.compile(r"\b(?:diagrams?|flow ?charts?|org(?:ani[sz]ation)? charts?|timelines?|infographics?|drawings?|figures?|maps?)\b", re.I)
 
 
 def _copies_slides(script: str, asked: str) -> bool:
     """Slides that exist are put in another place: two decks merged, a slide duplicated. The script opens a deck it did not
-    save itself, copies what is on its slides, and writes no words of its own unless the user asked for that copying.
-    Sending a background picture to the back of a new slide, or opening the new file to check it, is not that."""
-    if not _COPY.search(script):
+    save itself, copies all that is on a slide of it, and writes no words of its own unless the user asked for that copying.
+    Taking the logo from a template, sending a background picture to the back, or opening the new file to check it, is not
+    that."""
+    if not _COPY.search(script) or not _WHOLE_SLIDE.search(script):
         return False
     def norm(x: str) -> str:
         return re.split(r"[\\/]", x.strip().strip("'\""))[-1]
     saved = [(norm(m.group(1)), m.start()) for m in _DECK_SAVE.finditer(script)]
     if not any(all(name != norm(m.group(1)) or at > m.start() for name, at in saved) for m in _DECK_OPEN.finditer(script)):
         return False
-    return bool(_COPY_ASKED.search(asked)) or not _NEW_WORDS.search(script)
+    from meshpool_harness.asked_thing import asks_to_copy_slides
+    return not _NEW_WORDS.search(script) or asks_to_copy_slides(asked)
 
 
 def builds_deck_by_hand(command: str, asked: str) -> bool:
@@ -600,6 +604,8 @@ def draws_slide_picture(command: str, asked: str, followup: bool = False) -> boo
         from meshpool_harness.asked_thing import asks_for_document
         if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_graphics([asked]):
             return False
-        return bool(canvas or _SLIDE_NAMED.search(t)) or not (asks_for_document(asked) or _TO_PASTE.search(asked))
+        if canvas or _SLIDE_NAMED.search(t) or not (_CHART_CALL.search(t) or _DRAWING_ASKED.search(asked)):
+            return True
+        return not (asks_for_document(asked) or _TO_PASTE.search(asked))
     except Exception:  # noqa: BLE001
         return False

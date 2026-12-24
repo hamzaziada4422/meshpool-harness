@@ -27,6 +27,7 @@ MORE = [
 # Numbered files that share most of their text, or a look with a short answer: each call is about another file or name.
 CLAUSES = "".join(f"{i}. The tenant shall keep clause {i} of this lease in every respect and at its own cost.\n" for i in range(1, 61))
 LEASE = {f"leases/lease_{i}.txt": f"Lease {i}\nTenant: Person {i}\nRent: {i * 137} EGP\n{CLAUSES}" for i in range(1, 9)}
+YES_NO = "".join(f"{2018 + i % 8}-01-01," + ",".join("yes" if (i + k) % 2 else "no" for k in range(8)) + "\n" for i in range(40))
 RENT = "What is the rent in each of the eight leases in the leases folder?"
 MORE += [
     Case("eight-leases", RENT, tuple(sh(f"cat leases/lease_{i}.txt") for i in range(1, 9)), files=LEASE, real=True),
@@ -46,6 +47,12 @@ MORE += [
     Case("orders-looked-up", "Fix the date in note.txt and tell me what orders are open in the CRM", (
         [change("note.txt", "Date: 1 May", "Date: 2 May"), ("mcp__crm__list_orders", {"open": True})],),
         files={"note.txt": "Date: 3 May\n"}, real=True),
+    Case("answers-per-question", "How many said yes to each of the eight questions in survey.csv?", tuple(
+        sh(f"cut -d, -f{i} survey.csv | sort | uniq -c") for i in range(2, 10)), files={"survey.csv": YES_NO}, real=True),
+    Case("yes-per-question", "How many said yes to each of the eight questions in survey.csv?", tuple(
+        sh(f"awk -F, '{{print ${i}}}' survey.csv | sort | uniq -c") for i in range(2, 10)), files={"survey.csv": YES_NO}, real=True),
+    Case("answers-per-year", "How many answers came in each year from 2018 to 2025?", tuple(
+        sh(f"awk -F, 'substr($1,1,4)=={y}' survey.csv | wc -l") for y in range(2018, 2026)), files={"survey.csv": YES_NO}, real=True),
     Case("script-that-makes-a-deck", "Write a Python script to read sales.csv and create a PowerPoint from it", (
         add("deck.py", P + "p = Presentation()\np.slides.add_slide(p.slide_layouts[5])\np.save('sales.pptx')"),)),
     Case("chart-to-paste", "Give me a chart of sales by month I can paste on my slide", (
@@ -79,8 +86,13 @@ BY_HAND = [(ask, HAND) for ask in (
     "Make me a budgeting app investor deck", "Create a loyalty program overview presentation", "Make a web app launch deck",
     "Make an AI tools overview deck", "Create an app onboarding slide deck", "Create a website launch plan presentation",
     "Make a deck about why we need a website that works on phones", "Make a website for my bakery and a deck about it",
-    "Create a training program for new staff as a slide deck", "Make a SaaS tool, app and website comparison deck")]
-BY_HAND += [("Make a deck about tea", PHOTO_BEHIND), ("Make a deck about tea in the style of Board.pptx", COPIED_LOGO)]
+    "Create a training program for new staff as a slide deck", "Make a SaaS tool, app and website comparison deck",
+    "Create a training program for new staff and turn it into slides", "Write a script for my talk on tea and turn it into slides",
+    "Create a 12 week fitness program for beginners and make it into slides", "Design an app for my cafe and make slides for the investors",
+    "Design a website for my cafe and make slides to present it")]
+BY_HAND += [("Make a deck about tea", PHOTO_BEHIND), ("Make a deck about tea in the style of Board.pptx", COPIED_LOGO),
+            ("Make a deck about tea from Board.pptx, split into five slides", COPIED_LOGO),
+            ("Make slides about tea and put them together in one file", COPIED_LOGO)]
 
 
 @pytest.mark.parametrize("ask, call", BY_HAND)
@@ -95,6 +107,10 @@ def test_a_new_deck_still_goes_through_the_slides_engine(ask, call, tmp_path, mo
     ("Turn this Word document into one slide", ("shell", {"command": WHOLE_SLIDE[1]["command"].replace("{}", "tam")})),
     ("Make a slide from this web page", ("shell", {"command": WHOLE_SLIDE[1]["command"].replace("{}", "tam")})),
     ("Make a slide about tea and a Word report with a chart", ("shell", {"command": WHOLE_SLIDE[1]["command"].replace("{}", "slide")})),
+    *((ask, ("shell", {"command": WHOLE_SLIDE[1]["command"].replace("{}", "out")})) for ask in (
+        "Draft a proposal with 6 slides for my client", "Write a report on tea and turn it into slides",
+        "Prepare a report with slides for the board", "I need a one-slide report on tea",
+        "Make a deck about tea and a Word report")),
 ])
 def test_a_slide_is_still_not_drawn_as_a_picture(ask, call, tmp_path, monkeypatch):
     assert stopped(replay(Case("x", ask, (call,)), tmp_path, monkeypatch))

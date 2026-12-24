@@ -67,9 +67,9 @@ def brought_new(lines: set[str], before: set[str]) -> bool:
 # commands whose numbers say which part to show; elsewhere a number is a name or what is looked for ("ls 2021")
 _WINDOW = re.compile(r"\A\s*(?:head|tail|sed|awk|gawk|od|xxd|hexdump|cut|dd|nl|fold|split|sleep|timeout|column|python3?\s+-(?:c\b|\s|$)|"
                      r"python3?\s*<<|node\s+-e)")
-# words that name something, digits and all: a file, a path, a pattern between slashes
+# words that name something, digits and all: a file, a path, a pattern between slashes, a column, a year looked for
 _NAMED = re.compile(r"(?<=['\",\s!])/[^/\n]*[A-Za-z][^/\n]*/|(?<![\w-])[A-Za-z_~./][\w./~-]*|"
-                    r"(?<![\w-])\d[\w-]*[./][\w./-]*[A-Za-z][\w./-]*")
+                    r"(?<![\w-])\d[\w-]*[./][\w./-]*[A-Za-z][\w./-]*|(?<=\s)-f\s*\d+|\$\d+|(?<!NR)(?<!NR )==\s*\d+")
 _PARTS = re.compile(r"""(?:'[^']*'|"(?:\\.|[^"\\])*"|[^|;&\n'"]|['"])+?(?=[|;&\n]|\Z)|[|;&\n]""")       # a pipe in quotes splits nothing
 
 
@@ -213,7 +213,7 @@ def deck_built(tally: dict, names) -> None:
 # a whole opening tag, as it stands in a file: a pattern that looks for one ("<w:ins [^>]*>") or takes it out is not that
 _NEW_REVISION = re.compile(r"""<w:(?:ins|del)(?:\s+w:\w+=\\?["'][^"'\[\]*]*\\?["'])*\s*>(?!["']\s*,\s*(?:''|""))|"""
                            r"""<w:(?:ins|del)\s[^>\[\]*\n]{0,200}>\s*<w:(?:r|t|delText)\b|"""        # its number put together in code
-                           r"""(?:OxmlElement|makeelement|SubElement|Element)\([^)\n]*?(?:w:|\})(?:ins|del)\b""")
+                           r"""(?:OxmlElement|makeelement|SubElement|Element)\([^)\n]{0,200}?(?:w:|\})(?:ins|del)\b""")
 _WRITES = re.compile(r"\.write\(|writestr|(?<!['\"\w=\]*?/-])>\s*[\w./~$'\"]|sed\s+-i|\.save\(|ZipFile\([^)]*['\"][wa]['\"]")
 
 
