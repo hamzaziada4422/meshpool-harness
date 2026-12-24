@@ -294,3 +294,14 @@ def test_every_phrase_of_the_checks_line_has_arabic():
     for x in {*C._WHAT.values(), *C._REAL.values(), *C._REAL_DECK.values(), "Things to look at:", "One thing to look at:"}:
         assert x in said, x
         assert any("\u0600" <= ch <= "\u06ff" for ch in ar[said[x]]), x
+
+
+def test_a_source_line_names_each_source_once(tmp_path):
+    from pptx import Presentation
+    from engines.forge import render as R
+    slide = {"archetype": "bar_takeaway", "title": "Riyadh leads at 42", "takeaway": {"text": "Riyadh leads"},
+             "chart": {"kind": "column", "categories": ["Riyadh", "Jeddah"], "unit": "", "series": [{"name": "Stores", "values": [42, 30]}]},
+             "source": {"text": "Sites.csv, Notes.md; Sites.csv, Notes.md"}}
+    R.render([slide], str(tmp_path / "d.pptx"))
+    said = " ".join(x.text_frame.text for x in Presentation(tmp_path / "d.pptx").slides[0].shapes if x.has_text_frame)
+    assert said.count("Sites.csv") == 1

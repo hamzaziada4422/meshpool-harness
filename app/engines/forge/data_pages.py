@@ -471,7 +471,7 @@ def pages(request: str, paths) -> tuple[list[dict], list[dict], list[dict]]:
                                                                 if spec.get("series") else "")
             prov = ids[:4] or list(ftot.values())[:1]
             page = {"archetype": "line_trend" if line else "bar_takeaway", "fixed": True, "node": f"D{len(pgs) + 1}",
-                    "section": "The data", "rank": 0, "title": title, "title_prov": prov,
+                    "section": spec["measure"][:1].upper() + spec["measure"][1:], "rank": 0, "title": title, "title_prov": prov,
                     "chart": {"kind": "line" if line else "column", "categories": cats, "unit": "", "decimals": dec, "gaps": any(v is None for x in ser for v in x["values"]),
                               "series": ser},
                     "takeaway": {"text": what},

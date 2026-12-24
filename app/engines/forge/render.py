@@ -1931,6 +1931,7 @@ def _notes_and_source(ctx, s, sl, n):
     if src.get("text"):
         _rule(sl, LEFT, FOOT_RULE_Y, RIGHT - LEFT, TC.TEXT_1, 0.5, "SourceRule")
         from .common import is_rtl as _rtl
+        src = dict(src, text="; ".join(dict.fromkeys(x for x in re.split(r"\s*;\s*", src["text"].strip()) if x)))   # each source once
         t = (src["text"] if re.match(r"(?i)^(sources?|notes?|المصدر|المصادر|ملاحظة|ملاحظات)\s*[:：]", src["text"].strip()) else
              ("المصدر: " if _rtl(src["text"]) else "Source: ") + src["text"])
         sx, sw = span(0, 9)
