@@ -285,6 +285,8 @@ def test_p0_catches_broken_relationship_and_duplicate_ids(decks, tmp_path):
 
 @pytest.mark.skipif(not HAS_XSD, reason="ECMA-376 schemas not installed (ooxml_check --install-schemas)")
 def test_p0_schema_catches_what_powerpoint_repairs(decks, tmp_path):
+    import zipfile
+
     from pptx import Presentation
     from pptx.chart.data import CategoryChartData
     from pptx.enum.chart import XL_CHART_TYPE
@@ -299,7 +301,11 @@ def test_p0_schema_catches_what_powerpoint_repairs(decks, tmp_path):
     s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(1), Inches(4), Inches(3), cd)
     raw = tmp_path / "raw.pptx"
     prs.save(raw)
-    assert any("axId" in p["detail"] for p in OX.check(str(raw))["problems"])
+    assert OX.check(str(raw))["ok"]                         # Office itself writes such ids and opens them without a repair
+    broken = tmp_path / "broken.pptx"                      # an id that is no 32-bit number is still caught
+    chart = next(n for n in zipfile.ZipFile(raw).namelist() if n.startswith("ppt/charts/chart"))
+    _rewrite(raw, broken, chart, lambda b: re.sub(rb'(<c:axId val=")[^"]*', rb"\1abc", b))
+    assert any("axId" in p["detail"] for p in OX.check(str(broken))["problems"])
     order = tmp_path / "order.pptx"                        # child elements out of schema order
     _rewrite(good, order, "ppt/slides/slide2.xml", lambda b: b.replace(b"<p:spTree>", b"<p:spTree><p:extLst/>", 1))
     assert VP.validate(str(order), render=False)["rules"]["P0"] == "fail"

@@ -415,10 +415,12 @@ def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | 
     known = A.get("known") or ()
     bars = [abs(d) for c in charts for se in c.get("series") or [] for d in se.get("values") or [] if isinstance(d, (int, float)) and d] if known else []
 
-    def stated(v):                             # a figure of the user's own file, said beside a chart of another column: "14,200 homes" beside
+    def stated(raw, v):                        # a figure of the user's own file, said beside a chart of another column: "14,200 homes" beside
         x = abs(v)                             # the scores. Near a bar's value it may still be that bar misread (24 Dec 2026)
+        if "amount" in kinds and re.search(r"[$€£]", raw):      # net debt beside bars of revenue: read as one of them, so it goes under
+            return False                                        # the chart
         return any(abs(k - x) <= 1e-9 * max(1.0, x) for k in known) and not any(abs(d - x) <= 0.15 * max(d, x) for d in bars)
-    return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u) and not stated(v)
+    return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u) and not stated(raw, v)
             and not any(agree(raw, abs(v), u, c, d) for c in _candidates(abs(v), u) for d in held)]
 
 

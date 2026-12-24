@@ -463,6 +463,8 @@ def test_one_area_is_a_light_field_under_a_line(tmp_path):
 
 def test_a_falling_bar_has_a_readable_label(tmp_path):
     """"(249)" was dark on the dark grey of a falling step."""
+    from pptx.enum.dml import MSO_COLOR_TYPE
+
     from engines.forge.chartforms import ink
     spec = _bars([500, -249, 88, 339], "$M")
     spec["chart"]["kind"] = "waterfall"
@@ -470,7 +472,9 @@ def test_a_falling_bar_has_a_readable_label(tmp_path):
              if se.points[1].data_label.has_text_frame and se.points[1].data_label.text_frame.text]
     assert steps
     for pt in steps:
-        assert pt.data_label.text_frame.paragraphs[0].runs[0].font.color.theme_color == ink(pt.format.fill.fore_color.theme_color)
+        fill = pt.format.fill.fore_color                  # a loss has the fixed red of a status, or a slot of the theme
+        assert pt.data_label.text_frame.paragraphs[0].runs[0].font.color.theme_color == \
+            ink(str(fill.rgb) if fill.type == MSO_COLOR_TYPE.RGB else fill.theme_color)
 
 
 def test_five_bars_use_the_page(tmp_path):

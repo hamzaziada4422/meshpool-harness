@@ -429,8 +429,11 @@ def test_the_legend_has_room_for_a_dashed_key(tmp_path):
         s = _chart("line", ["Q1", "Q2", "Q3", "Q4"], list(zip(names, ([42, 47, 45, 55], [40, 44, 48, 52]))), title="Sales grew all year")
         _, sl, _ = _draw([s], tmp_path)
         cs = next(sh for sh in sl.shapes if sh.has_chart).chart._chartSpace
-        wide.append(float(cs.find(".//" + qn("c:legend")).find(".//" + qn("c:w")).get("val")))
-    assert wide[0] > wide[1] * 1.2
+        legend = cs.find(".//" + qn("c:legend"))
+        w = legend.find(".//" + qn("c:w"))
+        assert legend.find(qn("c:overlay")).get("val") == "0"
+        wide.append(None if w is None else float(w.get("val")))
+    assert wide == [None, None] or wide[0] > wide[1] * 1.2      # no width of ours: Office makes the room its keys and names need
 
 
 def test_a_status_chart_keeps_the_bars_as_thick_as_any_other_chart(tmp_path):
