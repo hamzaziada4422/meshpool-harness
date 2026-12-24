@@ -1,5 +1,17 @@
 """A slide drawn from the library that fails a layout check is drawn natively on the next pass (library_pick.regressed)."""
+import pytest
+
 from engines.forge import library_pick as LP
+
+
+@pytest.fixture(autouse=True)
+def _a_new_deck():
+    """What prefer() clears before each deck: a client's page drawn by an earlier test would keep its white space."""
+    for kept in (LP.CHOSEN, LP.OWN, LP.GUARD_SEEN):
+        kept.clear()
+    yield
+    for kept in (LP.CHOSEN, LP.OWN, LP.GUARD_SEEN):
+        kept.clear()
 
 
 def _res(*fails):
