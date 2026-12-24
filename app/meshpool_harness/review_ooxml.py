@@ -113,7 +113,7 @@ class Package:
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             for n in self.names():
-                info = self.infos.get(n)
+                info = copy.copy(self.infos.get(n))               # writing an entry notes its new place in it
                 if info is None:
                     info = zipfile.ZipInfo(n, (1980, 1, 1, 0, 0, 0))
                     info.compress_type = zipfile.ZIP_DEFLATED

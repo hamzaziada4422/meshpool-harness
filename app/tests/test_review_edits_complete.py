@@ -17,7 +17,7 @@ from docx.enum.section import WD_ORIENT
 from openpyxl.chart import LineChart, Reference
 from openpyxl.comments import Comment
 from openpyxl.formatting.rule import CellIsRule
-from openpyxl.styles import PatternFill
+from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 from pptx import Presentation
 from test_review_edits import READ, Chat
@@ -109,20 +109,83 @@ def test_one_of_two_changes_of_a_later_reply_stays_back_after_an_earlier_one(cha
     assert (got["B2"], got["B3"], got["B4"]) == (10, 20, 30)
 
 
-def test_a_row_under_a_later_replys_edits_waits_for_them_and_says_so(chat):
-    """Taking the row out would move cells a later reply rewrote: refused with nothing touched, and possible once those are back."""
+def _later(ws):
+    """What a later reply, or the person, does to the sheet: a value, a formula, a look, a merge, comments, a rule, a height."""
+    ws["B4"], ws["C5"], ws["C4"] = 22, "=B4*2", "note"
+    ws["A5"].font = Font(bold=True)
+    ws.merge_cells("F5:G5")
+    ws["A4"].comment = Comment("ask Sara", "me")
+    ws.conditional_formatting.add("B2:B5", CellIsRule(operator="lessThan", formula=["15"], fill=PatternFill("solid", bgColor="FF0000")))
+    ws.row_dimensions[5].height = 40
+
+
+def test_all_that_was_done_to_a_sheet_since_stays_when_a_row_goes(chat):
+    """The sheet is written again when its rows move back: a comment, a bold cell, a merge made since must go along."""
     p = chat.d / "Budget.xlsx"
-    old = R.cells(p)
 
     def row(w):
         ws = w["Prices"]
         ws.insert_rows(2)
         ws["A2"], ws["B2"], ws["B6"] = "Orchids", 5, "=SUM(B2:B5)"
+        ws._charts = []
+        ch = LineChart()
+        ch.add_data(Reference(ws, min_col=2, min_row=1, max_row=5), titles_from_data=True)
+        ws.add_chart(ch, "D2")
+        w["Notes"]["A5"] = "=Prices!B5"
     a = chat.turn(lambda: _book(p, row))
-    b = chat.turn(lambda: _book(p, lambda w: w["Prices"].__setitem__("B4", 22)))
+    b = chat.turn(lambda: _book(p, lambda w: (_later(w["Prices"]), w["Notes"].__setitem__("A6", "=Prices!B4+Prices!B5"))))
+    first = chat.file(b, p.name)["changes"]
+    ch = chat.file(a, p.name)["changes"]
+    assert ch[0]["where"]["type"] == "rows" and not RE.put_back(chat.cp, a, p.name, ch[0]["id"])["why"]
+    w = openpyxl.load_workbook(p)
+    ws, got = w["Prices"], R.cells(p)
+    assert got == {"A1": "Item", "B1": "Price", "A2": "Roses", "B2": 10, "A3": "Tulips", "B3": 22, "C3": "note", "A4": "Lilies", "B4": 30, "C4": "=B3*2", "B5": "=SUM(B2:B4)"}
+    assert ws["A4"].font.b and not ws["A3"].font.b and [str(x) for x in ws.merged_cells.ranges] == ["F4:G4"] and ws.row_dimensions[4].height == 40
+    assert ws["A3"].comment.text == "ask Sara" and [str(x.sqref) for x in ws.conditional_formatting] == ["B2:B4"]
+    assert (w["Notes"]["A5"].value, w["Notes"]["A6"].value) == ("=Prices!B4", "=Prices!B3+Prices!B4")
+    assert ws._charts[0].series[0].val.numRef.f.replace("$", "").replace("'", "") == "Prices!B2:B4"     # not the total under it
+    now = chat.file(b, p.name)["changes"]                           # the later reply still lists all of its own changes
+    assert len(now) == len(first) and {c["state"] for c in now} == {"kept"}
+    assert not RE.put_back(chat.cp, b, p.name)["why"] and not RE.put_back(chat.cp, a, p.name)["why"]
+    ws = openpyxl.load_workbook(p)["Prices"]
+    assert R.cells(p)["B3"] == 20 and not ws["A4"].font.b and ws["A3"].comment is None and not ws.merged_cells.ranges
+
+
+def test_a_row_somebody_wrote_in_since_is_not_taken_out(chat):
+    p = chat.d / "Budget.xlsx"
+    a = chat.turn(lambda: _book(p, lambda w: (w["Prices"].insert_rows(2), w["Prices"].__setitem__("A2", "Orchids"), w["Prices"].__setitem__("B2", 5))))
+    _book(p, lambda w: setattr(w["Prices"]["A2"], "comment", Comment("keep these", "me")))
     was = p.read_bytes()
     assert RE.put_back(chat.cp, a, p.name)["why"] == {p.name: "edited"} and p.read_bytes() == was
-    assert not RE.put_back(chat.cp, b, p.name)["why"] and not RE.put_back(chat.cp, a, p.name)["why"] and R.cells(p) == old
+
+
+def test_a_sheet_somebody_commented_on_since_is_not_taken_out(chat):
+    p = chat.d / "Budget.xlsx"
+    a = chat.turn(lambda: _book(p, lambda w: w.create_sheet("Plan").__setitem__("A1", "Buy bulbs")))
+    _book(p, lambda w: setattr(w["Plan"]["A1"], "comment", Comment("which ones?", "me")))
+    was = p.read_bytes()
+    assert RE.put_back(chat.cp, a, p.name)["why"] == {p.name: "edited"} and p.read_bytes() == was
+    _book(p, lambda w: setattr(w["Plan"]["A1"], "comment", None))
+    assert not RE.put_back(chat.cp, a, p.name)["why"] and openpyxl.load_workbook(p).sheetnames == ["Prices", "Notes"]
+
+
+def test_a_cell_is_found_where_a_later_reply_moved_it(chat):
+    """Every total reads =B*C of its own row. A later reply put a row in above: the old formula went to the new row's cell."""
+    p = chat.d / "S.xlsx"
+    _sales(p)
+    a = chat.turn(lambda: _book(p, lambda w: (w["Sales"].__setitem__("D5", "=B5*C5*2"), w["Sales"].__setitem__("B6", 400))))
+
+    def row(w):
+        ws = w["Sales"]
+        ws.insert_rows(5)
+        for i, v in enumerate(["Orchids", 3, 50, "=B5*C5*2"]):
+            ws.cell(5, i + 1).value = v
+        ws["D6"], ws["D7"], ws["D8"], w["Summary"]["A1"] = "=B6*C6*2", "=B7*C7", "=SUM(D2:D7)", "=Sales!D8*2"
+    b = chat.turn(lambda: _book(p, row))
+    assert not RE.put_back(chat.cp, a, "S.xlsx")["why"]
+    got = _all(p)["Sales"]
+    assert (got["A5"], got["D5"], got["D6"], got["B7"]) == ("Orchids", "=B5*C5*2", "=B6*C6", 4)
+    assert [(c["where"]["type"], c["state"]) for c in chat.file(b, "S.xlsx")["changes"]] == [("rows", "kept")]
 
 
 def test_a_new_file_that_was_removed_does_not_come_back_with_a_later_reply(chat):

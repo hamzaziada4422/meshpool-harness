@@ -542,6 +542,35 @@ class Workbook:
             return False
         return not (x and y and x.kind == y.kind == "f" and self._followed(o, x, s, y))
 
+    def _since(self, now) -> dict:
+        """The sheets whose lines somebody else moved after this reply: a cell is looked for where it went."""
+        if now.since is None:
+            gone, out = self._gone(now), {}
+            for o, s in self.pairs:
+                sh = now.book.sheet(s.name) or now.book.sheet(o.name)
+                x = o if s.name in gone else s
+                m = next((m for m in (SH.find(_lines(x, axis), _lines(sh, axis), axis, _line_like) for axis in (0, 1)) if m), None) if sh is not None else None
+                if m:
+                    out[s.name] = m
+            now.since = out
+        return now.since
+
+    def _place(self, now, s, rc, *cells) -> tuple:
+        """(where the cell rc is by now, the given contents as they read there)."""
+        moved = self._since(now)
+        if not moved:
+            return rc, *cells
+        here, out = moved[s.name].cell(rc, back=True) if s.name in moved else rc, []
+        for c in cells:
+            if c is not None and c.kind == "f":
+                text = SH.formula(c.val, s.name, moved, back=True)
+                c = Cell("f", text, c.style, attrs=c.attrs) if text is not None else None
+                here = here if c is not None else None
+            out.append(c)
+        if here is None:
+            raise Conflict()                                      # its row is gone
+        return here, *out
+
     # ---- one sheet
     def _sheet(self, o: Sheet, s: Sheet) -> None:
         shift = self.shifts.get(s.name)
@@ -609,10 +638,11 @@ class Workbook:
             sh, gone = self._here(now, o, s), self._gone(now)
             put = []
             for rc, p in pairs:
-                here, want, x = p if s.name in gone else rc, self._is(o, p, s, rc, gone), sh.values.get(p if s.name in gone else rc)
+                here, want, old = self._place(now, s, p if s.name in gone else rc, self._is(o, p, s, rc, gone), self._was(o, p, gone))
+                x = sh.values.get(here)
                 if (x.key if x else None) != (want.key if want is not None and want.kind else None):
                     raise Conflict()
-                put.append((here, rc, p, self._was(o, p, gone)))
+                put.append((here, rc, p, old))
             for here, rc, p, cell in put:
                 same = (o.cells[p].style, s.cells[rc].style) if p in o.cells and rc in s.cells else None
                 sh.put(here, o, p, keep_style=bool(same) and self.old.styles.look(same[0]) == self.new.styles.look(same[1]), cell=cell)
@@ -642,9 +672,12 @@ class Workbook:
 
     # ---- rows or columns put in or taken out in the middle: everything after them moved
     def _rebuild(self, o, s, shift, rows):
-        """Rows went in or out: the sheet as it was, with the other changes that are kept written into it again."""
+        """Rows went in or out: the sheet as it was, with the other changes that are kept written into it again, and all
+        that somebody else did to it since."""
         def back(now):
             sh, pkg = self._here(now, o, s), now.book.pkg
+            if s.name in self._since(now):
+                raise Conflict()                                  # its rows moved again since: nobody can tell which is which
             before, after = self._gone(now), self._gone(now, rows)
             isback = lambda c: c in now.back or c in now.done
             want = {}
@@ -653,65 +686,134 @@ class Workbook:
                 cell = self._was(o, p, before) if c is not None and isback(c) else self._is(o, p, s, rc, before)
                 if cell is not None and cell.kind:
                     want[rc] = cell.key
-            if want != {rc: c.key for rc, c in sh.values.items()}:
-                raise Conflict()
+            theirs = [(rc, self._carried(shift, s, rc, sh.values.get(rc))) for rc in sorted(want.keys() | sh.values.keys())
+                      if want.get(rc) != (sh.values[rc].key if rc in sh.values else None)]
+            dressed = self._dressed(now, o, s, sh, shift, isback)
             keep = [(p, rc, self._is(o, p, s, rc, after)) for (n, rc), c in self.of_cell.items() if n == s.name and not isback(c)
                     and c not in now.todo for p in [shift.cell(rc)]]
-            others = self._readers(now, s, before, after)
+            others = self._readers(now, s, sh, shift, before, after)
             looks = self.look is not None and s.name in self.look.where["sheets"] and not isback(self.look) and self.look not in now.todo
+            was = _Before(now.book, sh.name)
+            self._charts_follow(now, o, s, shift)
             notes = ST.Comments(sh)
             if notes.els or ST.Comments(o).els:
-                self._notes_again(now, o, s, shift, notes, isback)
+                self._notes_again(now, o, s, shift, notes, isback, was)
+            ours = [name for name, same in (
+                ("cols", _norm(sh.child("cols")) in (_norm(s.child("cols")), _norm(o.child("cols")))),
+                ("merges", _merged(o, sh, shift) or _refs_of(sh) == _refs_of(s)),
+                ("heights", _same_heights(self.old, o, now.book, sh, shift) or _same_heights(self.new, s, now.book, sh, None))) if same]
+            if shift.axis and "cols" not in ours:
+                raise Conflict()
             for rc in sorted(sh.values.keys() | sh.cells.keys()):
                 if rc not in o.cells:
                     sh.put(rc, o, rc)
             for rc in o.cells:
                 sh.put(rc, o, rc, cell=self._was(o, rc, after))
-            _swap_child(sh, s if looks and shift.axis == 0 else o, "cols")
-            _merges(sh, s if looks else o, ST.Refs(shift) if looks else ST.Refs())
-            _heights(sh, s if looks else o, (lambda n: shift.new(n)) if looks and shift.axis == 0 else (lambda n: n))
+            if "cols" in ours:
+                _swap_child(sh, s if looks and shift.axis == 0 else o, "cols")
+            if "merges" in ours:
+                _merges(sh, s if looks else o, ST.Refs(shift) if looks else ST.Refs())
+            else:
+                _merges(sh, was.sheet, ST.Refs(shift))
+            if "heights" in ours:
+                _heights(sh, s if looks else o, (lambda n: shift.new(n)) if looks and shift.axis == 0 else (lambda n: n))
+            else:
+                _heights(sh, was.sheet, shift.new if shift.axis == 0 else (lambda n: n))
             for what in ("rules", "lists", "filter", "links", "tables"):
                 c = self.sets.get((s.name, what))
                 kept = c is not None and not isback(c) and c not in now.todo
                 if ST.VALUE[what](sh, ST.Refs()) in (ST.VALUE[what](s, ST.Refs()), ST.VALUE[what](o, ST.Refs(shift, back=True)), ST.VALUE[what](o, ST.Refs())):
                     ST.write(what, sh, s if kept else o, ST.Refs(shift) if kept else ST.Refs())
+                else:
+                    ST.write(what, sh, was.sheet, ST.Refs(shift))
             for p, rc, cell in keep:
                 sh.put(p, s, rc, cell=cell)
             if looks:
                 for rc, p in self.styled.get(s.name, ()):
                     if p in sh.cells:
                         sh._el(p, make=True).set("s", str(now.book.styles.bring(self.new.styles, s.cells[rc].style)))
-            for sh2, at_, src, cell in others:
-                sh2.put(at_, src, at_, keep_style=True, cell=cell)
+            for rc, (p, cell) in theirs:
+                sh.put(p, was.sheet, None if cell is None else rc, cell=cell)
+            for p, style in dressed:
+                sh._el(p, make=True).set("s", str(style))
+            for sh2, at_, cell in others:
+                sh2.put(at_, sh2, at_, keep_style=True, cell=cell)
             _rename_refs(now.book, self.old, self.new, s, o, shift, self.sets.get(("", "names")), isback, now)
             pkg.touch(sh.part)
             now.changed[None] = set()                             # everything moved: every result is calculated again
         return back
 
-    def _readers(self, now, s, before, after) -> list:
-        """The formulas of the other sheets that read this one: (sheet, cell, source, what it holds once the rows are back)."""
-        out = []
+    @staticmethod
+    def _carried(shift, s, rc, c) -> tuple:
+        """Somebody else's cell, in its place once the rows are back: (where, what)."""
+        p = shift.cell(rc)
+        if p is None:
+            raise Conflict()                                      # it is in a row that goes
+        if c is not None and c.kind == "f":
+            text = SH.formula(c.val, s.name, {s.name: shift})
+            if text is None:
+                raise Conflict()
+            c = Cell("f", text, c.style, attrs=c.attrs)
+        return p, c
+
+    def _dressed(self, now, o, s, sh, shift, isback) -> list:
+        """The cells somebody else gave another look since: (where they go, the number of their look)."""
+        out, styled = [], {rc for rc, _p in self.styled.get(s.name, ())}
+        for rc, c in sh.cells.items():
+            p, ch = shift.cell(rc), self.of_cell.get((s.name, rc))
+            old = p in o.cells and (isback(ch) if ch is not None else rc in styled and isback(self.look))
+            x = self.old.styles.look(o.cells[p].style) if old else self.new.styles.look(s.cells[rc].style) if s.cells.get(rc) else None
+            y = now.book.styles.look(c.style) if c is not None else None
+            if y != x and not (x is None and y == now.book.styles.look(0)):
+                if p is None:
+                    raise Conflict()
+                out.append((p, c.style))
+        return out
+
+    def _readers(self, now, s, sh, shift, before, after) -> list:
+        """The formulas of the other sheets that read this one: (sheet, cell, what it holds once the rows are back)."""
+        out, known = [], {}
+        reads = lambda c: c.kind == "f" and (s.name in c.val or s.name.replace("'", "''") in c.val)
         for o2, s2 in self.pairs:
             if s2 is s:
                 continue
-            shift, sh = self.shifts.get(s2.name), None
+            moved = self.shifts.get(s2.name)
             for rc, c2 in s2.values.items():
-                if c2.kind != "f" or not (s.name in c2.val or s.name.replace("'", "''") in c2.val):
+                if not reads(c2):
                     continue
-                p, c = shift.cell(rc) if shift else rc, self.of_cell.get((s2.name, rc))
+                p, c = moved.cell(rc) if moved else rc, self.of_cell.get((s2.name, rc))
                 if c is not None and (c in now.back or c in now.done):
                     x, y = self._was(o2, p, before), self._was(o2, p, after)
                 else:
                     x, y = self._is(o2, p, s2, rc, before), self._is(o2, p, s2, rc, after)
-                if x is None or y is None or x.key == y.key:
-                    continue
-                sh = sh or self._here(now, o2, s2)
-                spot = p if s2.name in before else rc
-                have = sh.values.get(spot)
-                if have is None or have.key != x.key:
-                    raise Conflict()
-                out.append((sh, spot, s2, y))
+                if x is not None and y is not None:
+                    known[(self._here(now, o2, s2).name, p if s2.name in before else rc)] = x.key, y
+        for sh2 in now.book.sheets:
+            for rc, c in sh2.values.items() if sh2 is not sh else ():
+                x, y = known.get((sh2.name, rc)) or (None, None)
+                if x == c.key:
+                    if y.key != x:
+                        out.append((sh2, rc, y))
+                elif reads(c):                                    # written since, or in a sheet this reply made
+                    text = SH.formula(c.val, sh2.name, {s.name: shift})
+                    if text is None:
+                        raise Conflict("linked" if any(x2.name == sh2.name for x2 in self.new.sheets) and not any(s2.name == sh2.name for _o, s2 in self.pairs) else "edited")
+                    if text != c.val:
+                        out.append((sh2, rc, Cell("f", text, c.style, attrs=c.attrs)))
         return out
+
+    def _charts_follow(self, now, o, s, shift) -> None:
+        """A chart that is kept draws the same rows once they are back in their places."""
+        pkg = now.book.pkg
+        olds = {x[1] for o2 in self.old.sheets for x in _anchors(self.old.pkg, o2.part) if x[2] == "chart"}
+        for sh2 in now.book.sheets:
+            for x in _anchors(pkg, sh2.part):
+                if x[2] != "chart" or x[1] in olds:               # as it always was: it says the old places already
+                    continue
+                part = _chart_part(pkg, x)
+                for f in [f for f in pkg.tree(part).iter() if local(f) == "f"]:
+                    f.text = SH.formula(f.text or "", "", {s.name: shift}) or f.text
+                pkg.touch(part)
 
     # ---- looks
     def _sheet_looks(self, o, s, pairs, shift) -> None:
@@ -728,7 +830,13 @@ class Workbook:
             if rows is not None and rows in now.done:
                 return                                            # the sheet has just been written as it was
             sh, undone = self._here(now, o, s), rows is not None and rows in now.back
-            spots = [(p if undone else rc, rc, p) for rc, p in cells]
+            spots = [(self._place(now, s, p if undone else rc)[0], rc, p) for rc, p in cells]
+            if parts and s.name in self._since(now):
+                raise Conflict()
+            through = shift if undone else None
+            if ("cols" in parts and _norm(sh.child("cols")) != _norm(s.child("cols")) or "mergeCells" in parts and _refs_of(sh) != _refs_of(s, ST.Refs(through))
+                    or "heights" in parts and not (_same_heights(now.book, sh, self.new, s, through) if undone else _same_heights(self.new, s, now.book, sh, None))):
+                raise Conflict()                                  # somebody set them again since
             for here, rc, _p in spots:
                 if here not in sh.cells or now.book.styles.look(sh.cells[here].style) != sb.look(s.cells[rc].style):
                     raise Conflict()
@@ -762,7 +870,7 @@ class Workbook:
 
             def back(now, rc=rc, p=p, y=y):
                 sh = self._here(now, o, s)
-                here, cur = p if s.name in self._gone(now) else rc, ST.Comments(sh)
+                here, cur = self._place(now, s, p if s.name in self._gone(now) else rc)[0], ST.Comments(sh)
                 if cur.words.get(here, "") != y:
                     raise Conflict()
                 if p in a.words:
@@ -772,10 +880,14 @@ class Workbook:
             ch.back = back
             self.changes.append(ch)
 
-    def _notes_again(self, now, o, s, shift, notes, isback) -> None:
-        """The comments of a sheet whose rows go back to their places."""
+    def _notes_again(self, now, o, s, shift, notes, isback, was) -> None:
+        """The comments of a sheet whose rows go back to their places; one that somebody wrote since goes along."""
         a, b = ST.Comments(o), ST.Comments(s)
         mine = {c.note: c for c in self.changes if getattr(c, "note", None) and c.where["sheet"] == s.name}
+        have = {rc: w for rc, w in b.words.items()}               # what this reply left, less what is back
+        for rc, c in mine.items():
+            if isback(c):
+                have[rc] = a.words.get(shift.cell(rc), "")
         want = {p: (a, p) for p in a.words if shift.cell(p, back=True) not in mine}
         for rc, c in mine.items():
             p = shift.cell(rc)
@@ -784,9 +896,18 @@ class Workbook:
                     want[p] = (a, p)
             elif rc in b.words:
                 want[p] = (b, rc)
+        cur = ST.Comments(was.sheet) if any(notes.words.get(rc, "") != have.get(rc, "") for rc in notes.words.keys() | have.keys()) else notes
+        for rc in cur.words.keys() | have.keys() if cur is not notes else ():
+            if cur.words.get(rc, "") != have.get(rc, ""):
+                p = shift.cell(rc)
+                if p is None:
+                    raise Conflict()
+                want.pop(p, None)
+                if rc in cur.words:
+                    want[p] = (cur, rc)
         for rc in list(notes.els):
             notes.take(rc)
-        for p, (src, q) in sorted(want.items()):
+        for p, (src, q) in sorted(want.items(), key=lambda w: w[0]):
             notes.give(p, src, q)
 
     def _setting(self, what, o, s) -> None:
@@ -890,22 +1011,35 @@ class Workbook:
     def _anchor_swap(self, o, s, x, y, q):
         def back(now):
             pkg, sh = now.book.pkg, self._here(now, o, s)
-            hit = next((h for h in _anchors(pkg, sh.part) if h[1] == y[1] and _chart(pkg, h) == q), None)
+            reads = {y[1], _chart_reads(self.new.pkg, y, self._gone(now))}      # it followed the rows that are back
+            hit = next((h for h in _anchors(pkg, sh.part) if h[1] in reads and _chart(pkg, h) == q), None)
             if hit is None:
                 raise Conflict()
             old = next(c for c in hit[0].iter() if local(c) == "chart" and c.get(RID))
             rel = pkg.rel(hit[4], old.get(RID))
-            swap(hit[0], pkg.bring(self.old.pkg, x[4], x[0], hit[4]))
+            new = pkg.bring(self.old.pkg, x[4], x[0], hit[4])
+            swap(hit[0], new)
+            self._chart_here(now, (new, "", "chart", "", hit[4]))
             rel.getparent().remove(rel)
             pkg.touch(rels_name(hit[4]))
             pkg.drop(pkg.target(hit[4], rel))
             pkg.touch(hit[4])
         return back
 
+    def _chart_here(self, now, anchor) -> None:
+        """An old chart comes back into a workbook whose rows are still moved: it draws them where they are."""
+        live = {o.name: self.shifts[s.name] for o, s in self.pairs if s.name in self._live(now)}
+        part = _chart_part(now.book.pkg, anchor) if live else ""
+        for f in [f for f in now.book.pkg.tree(part).iter() if local(f) == "f"] if part else ():
+            f.text = SH.formula(f.text or "", "", live, back=True) or f.text
+        if part:
+            now.book.pkg.touch(part)
+
     def _anchor_out(self, o, s, mine):
         def back(now):
             pkg, sh = now.book.pkg, self._here(now, o, s)
-            hit = next((x for x in _anchors(pkg, sh.part) if x[1] == mine[1]), None)
+            reads = {mine[1], _chart_reads(self.new.pkg, mine, self._gone(now)) if mine[2] == "chart" else mine[1]}
+            hit = next((x for x in _anchors(pkg, sh.part) if x[1] in reads), None)
             if hit is None:
                 raise Conflict()
             box = hit[0].getparent()
@@ -935,7 +1069,10 @@ class Workbook:
                 el.set(RID, pkg.add_rel(sh.part, uri, part))
                 ST.insert(sh.root, el)
                 pkg.touch(sh.part)
-            pkg.tree(part).append(pkg.bring(self.old.pkg, old[4], old[0], part))
+            new = pkg.bring(self.old.pkg, old[4], old[0], part)
+            pkg.tree(part).append(new)
+            if old[2] == "chart":
+                self._chart_here(now, (new, "", "chart", "", part))
             pkg.touch(part)
         return back
 
@@ -956,6 +1093,8 @@ class Workbook:
             sh = book.sheet(s.name)
             if sh is None or {k: c.key for k, c in sh.values.items()} != {k: c.key for k, c in s.values.items()} or len(book.sheets) < 2:
                 raise Conflict()
+            if ST.Comments(sh).words != ST.Comments(s).words or [x[1] for x in _anchors(pkg, sh.part)] != [x[1] for x in _anchors(self.new.pkg, s.part)]:
+                raise Conflict()                                  # somebody put a comment or a chart in it since
             i = [x for x in pkg.tree(book.main).iter(f"{{{S}}}sheet")].index(sh.el)
             rel = pkg.rel(book.main, sh.el.get(RID))
             rel.getparent().remove(rel)
@@ -1002,7 +1141,7 @@ class Workbook:
     def open(self, data: bytes) -> Now:
         now = Now(None)
         now.book = Book(data)
-        now.pkg, now.changed = now.book.pkg, {}
+        now.pkg, now.changed, now.since = now.book.pkg, {}, None
         return now
 
     @staticmethod
@@ -1065,10 +1204,14 @@ def _swap_child(sh: Sheet, o: Sheet, name: str) -> None:
     sh.book.pkg.touch(sh.part)
 
 
+def _refs_of(sh, r=None) -> list:
+    """The merged cells of a sheet."""
+    box, r = sh.child("mergeCells"), r or ST.Refs()
+    return sorted(y for y in (r.cells(x.get("ref")) for x in box if isinstance(x.tag, str)) if y) if box is not None else []
+
+
 def _merged(o, s, shift) -> bool:
-    def of(sh, r):
-        return sorted(r.cells(x.get("ref")) for x in sh.child("mergeCells") if isinstance(x.tag, str)) if sh.child("mergeCells") is not None else []
-    return of(o, ST.Refs()) == of(s, ST.Refs()) or bool(shift) and of(o, ST.Refs(shift, there_and_back=True)) == of(s, ST.Refs(shift))
+    return _refs_of(o) == _refs_of(s) or bool(shift) and _refs_of(o, ST.Refs(shift, there_and_back=True)) == _refs_of(s, ST.Refs(shift))
 
 
 def _merges(sh, src, r) -> None:
@@ -1169,11 +1312,35 @@ def _rename_refs(book, old, new, s, o, shift, change, isback, now) -> None:
         book.pkg.touch(book.main)
 
 
-def _chart(pkg, anchor) -> dict:
+class _Before:
+    """The sheet as it was just before this change went back, read again only when something of it is carried over."""
+
+    def __init__(self, book, name):
+        self.data, self.name, self._sheet = book.pkg.save(), name, None
+
+    @property
+    def sheet(self) -> Sheet:
+        self._sheet = self._sheet or Book(self.data).sheet(self.name)
+        return self._sheet
+
+
+def _chart_part(pkg, anchor) -> str:
     c = next(c for c in anchor[0].iter() if local(c) == "chart" and c.get(RID))
     rel = pkg.rel(anchor[4], c.get(RID))
     t = pkg.target(anchor[4], rel) if rel is not None else ""
-    return ST.chart_facts(pkg.tree(t)) if pkg.has(t) else {"kind": "", "title": "", "look": []}
+    return t if pkg.has(t) else ""
+
+
+def _chart_reads(pkg, anchor, shifts) -> str:
+    """What a chart is known by (_anchors), read through moved rows."""
+    part = _chart_part(pkg, anchor)
+    fs = [SH.formula(f.text or "", "", shifts) or f.text or "" for f in pkg.tree(part).iter() if local(f) == "f"] if part else []
+    return "chart " + " ".join(sorted(f.replace("$", "").replace("'", "") for f in fs))
+
+
+def _chart(pkg, anchor) -> dict:
+    t = _chart_part(pkg, anchor)
+    return ST.chart_facts(pkg.tree(t)) if t else {"kind": "", "title": "", "look": []}
 
 
 def _anchors(pkg, part) -> list:

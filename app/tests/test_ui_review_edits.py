@@ -197,6 +197,10 @@ def test_languages_themes_and_a_small_window(app, chat, pw, lang, theme, width, 
 
 
 MIXED = """
+import os, sys
+if os.path.exists(__file__ + ".done"):                  # the scripted model repeats its command when a later message quotes the request
+    sys.exit()
+open(__file__ + ".done", "w").close()
 import openpyxl, docx
 from docx.enum.section import WD_ORIENT
 from openpyxl.chart import LineChart, Reference
@@ -268,7 +272,7 @@ def test_putting_back_a_later_reply_does_not_bring_back_an_earlier_one(app, tmp_
     R.make_files(d)
     sid = app.new_chat(d)
     py = f'cd "{d}" && "{sys.executable}" -c "import docx; d = docx.Document(\'Proposal.docx\'); d.paragraphs[%d].runs[0].text = \'%s\'; d.save(\'Proposal.docx\')"'
-    app.ask(sid, "Raise the price", [py % (1, "The price is 120 pounds a month.")])
+    app.ask(sid, "Make the offer dearer", [py % (1, "The price is 120 pounds a month.")])
     turns = [t["n"] for t in app.ask(sid, "Shorten the payment term", [py % (3, "Payment is due in 14 days.")])["turns"]]
     pg = _open(pw, app, sid)
     old = list(R.PARAS)

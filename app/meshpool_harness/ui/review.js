@@ -62,6 +62,7 @@ function rvMarks(a, b) {
 function rvText(c, code) {
   const w = c.where, a = c.before || "", b = c.after || "", cls = code ? " code" : "", dir = code ? "ltr" : "auto";
   const one = (k, html) => `<div class="rv-t ${k}${cls}"><span class="rv-l">${T(k === "old" ? "rv.before" : "rv.now")}</span><span class="rv-w" dir="${dir}">${html}</span></div>`;
+  if (c.state === "put_back" && w.how && w.was) return `<div class="rv-t same">${T("rv.is_" + w.was)}</div>`;
   if (c.state === "put_back") return a && w.type !== "look" ? `<div class="rv-t same${cls}"><span class="rv-w" dir="${dir}">${esc(a)}</span></div>` : "";
   if (w.type === "look") return `<div class="rv-n">${T("rv.look_note")}</div>`;
   if (w.how && w.was && w.now) return `<div class="rv-t short"><del>${T("rv.is_" + w.was)}</del><span class="rv-arrow" aria-hidden="true">→</span><span class="sr">${T("rv.now")}: </span><ins>${T("rv.is_" + w.now)}</ins></div>` + (a || b ? rvText({...c, where: {type: w.type}}, code) : "");

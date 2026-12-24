@@ -253,6 +253,12 @@ def _alike(p, x: bytes, y: bytes) -> bool:
     return cmp is not None and len(cmp.changes) == 1 and cmp.changes[0].where["type"] == "look" and cmp.changes[0].back is None
 
 
+def _reads_as(cp, p, v, w) -> bool:
+    """Two recorded versions say the same, though a put back in a later reply wrote one of them another way."""
+    x, y = _bytes(cp, v), _bytes(cp, w)
+    return x is not None and y is not None and _alike(p, x, y)
+
+
 # ---- reading ----------------------------------------------------------------------------------------------------------------------
 def _bytes(cp, v) -> bytes | None:
     """The stored contents of a recorded value; None when they were never stored or are lost."""
@@ -403,7 +409,9 @@ def _one(cp, t, p, change, again, out) -> tuple:
         return "unsaved", False
     back = set((t.get("back") or {}).get(p) or [])
     cmp = compare(p, da, db) if a is not None and b is not None and da is not None and db is not None and da != db else None
-    same = CP._same(cur, left)                                    # nobody edited it since, and what this reply left (less
+    exact = CP._same(cur, left)
+    same = exact or cmp is not None and None not in (cur, left) and _reads_as(cp, p, cur, left)
+    #                                                               nobody edited it since, and what this reply left (less
     mine = same and _explains(cp, p, a, b, da, db, cmp, back, left)     # what was put back) is what is there
     if cmp is None or (cmp.changes[0].where["type"] == "look" and len(cmp.changes) == 1 and cmp.changes[0].back is None):
         ids = {c.id for c in cmp.changes} if cmp else {"all"}
@@ -414,7 +422,7 @@ def _one(cp, t, p, change, again, out) -> tuple:
             return "", True                                       # it is that way already
         if not mine:
             return ("", _note_back(cp, t, p, ids, again, out)) if CP._same(cur, v) else ("earlier" if again and same else "edited", False)
-        now = _write(cp, p, goal if v is not None else None, v, cur, out, keep=False)
+        now = _write(cp, p, goal if v is not None else None, v, cur, out, keep=not exact)
         _remember(cp, t, p, set() if again else ids, now, cur)
         _said(out, p, cmp.changes if cmp else [], again)
         if a is None:
@@ -438,7 +446,7 @@ def _one(cp, t, p, change, again, out) -> tuple:
             return next(iter(whys.values()), "edited"), False
         if set(whys) - pick:                                      # one put back before cannot be kept back beside this one
             return "linked", False
-        now = _write(cp, p, data, v, cur, out, keep=False)
+        now = _write(cp, p, data, v, cur, out, keep=not exact)
     else:
         if cur is None:
             return "earlier" if again and same else "edited", False
