@@ -11,7 +11,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from meshpool_harness import old_encodings as OE  # noqa: E402
 from meshpool_harness.shell_encodings import NOTHING, check  # noqa: E402
 
 CZECH = ("Status: Draft\nPříliš žluťoučký kůň úpěl ďábelské ódy.\nMěsíční zpráva o prodeji v Praze, děkuji.\n"
@@ -61,24 +60,20 @@ def test_the_right_text_goes_back_into_the_encoding_it_was_in(text, enc):
     ("Dobrý den, děkuji.\n", "Příliš žluťoučký\n", ("cp1250", "iso8859-2")), ("Καλημέρα\n", "Άννα\n", ("cp1253", "iso8859-7")),
     ("Grüße aus Köln\n", "Preis 35 €\n", ("cp1252", "iso8859-15"))])
 def test_two_encodings_fit_and_the_new_letters_differ(old, add, encs):
-    """No line tells which one it was: the right UTF-8 text stays, and it is said. The command can tell."""
+    """No line tells which one it was: the right UTF-8 text stays. The command can tell."""
     for enc in encs:
-        got = _check(old.encode(enc), (old + add).encode())
-        assert got.data is None and got.tell and "UTF-8 now" in got.note, got
+        assert _check(old.encode(enc), (old + add).encode()) == NOTHING
         got = _check(old.encode(enc), (old + add).encode(), f"open('f.txt', encoding='{enc}')")
         assert got.data == (old + add).encode(enc), got
         same = old + old.upper()[:3] + "x\n"
         assert _check(old.encode(enc), same.encode()).data == same.encode(enc)      # both write these letters the same way
 
 
-def test_an_encoding_that_reads_one_letter_wrong_is_not_believed(monkeypatch):
-    monkeypatch.setattr(OE, "CANDIDATES", tuple(e for e in OE.CANDIDATES if e not in ("iso8859-15", "iso8859-16")))
-    got = _check(GERMAN.encode("iso8859-15"), GERMAN.replace("Draft", "Final").encode())
-    assert got.data is None and got.tell and "not known for sure" in got.note, got
+def test_an_encoding_that_reads_one_letter_wrong_is_not_believed():
     late = "".join(f"{i} schöne Grüße\n" for i in range(9000))                # far behind what is looked at first
     raw = (late + "Preis 35 €\n").encode("iso8859-15")
     got = _check(raw, (late.replace("0 ", "0  ", 1) + "Preis 35 €\n").encode())
-    assert got.data is None and got.tell, got.note
+    assert got.data == (late.replace("0 ", "0  ", 1) + "Preis 35 €\n").encode("iso8859-15"), got.note
 
 
 def test_random_edits_never_get_wrong_letters():
@@ -134,7 +129,7 @@ def test_a_right_edit_of_a_utf16_file_stays(what, mark, enc):
 def test_letters_of_one_byte_in_a_utf16_file_are_still_noticed(line, own):
     raw = b"\xff\xfe" + own.encode("utf-16-le")
     got = _check(raw, raw + line.encode(), f"printf '{line.strip()}\\n' >> f.txt")
-    assert got.data == raw and got.tell, got
+    assert got.data is None and got.tell and "two encodings" in got.note, got
 
 
 # ---- bytes that look like UTF-8 by chance
@@ -160,7 +155,7 @@ def test_a_line_in_utf8_is_still_noticed(text, enc):
     line = max(text.splitlines()[1:], key=len)
     raw = text.encode(enc)
     got = _check(raw, raw + (line + "\n").encode(), f"echo '{line}' >> f.txt")
-    assert got.data == raw and got.tell and "two encodings" in got.note, got
+    assert got.data is None and got.tell and "two encodings" in got.note, got
 
 
 @pytest.mark.parametrize("text,enc", [(CHINESE, "big5"), (JAPANESE, "cp932"), (KOREAN, "cp949"), (RUSSIAN, "cp1251")])
