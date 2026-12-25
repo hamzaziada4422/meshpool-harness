@@ -12,3 +12,4 @@
 - `swarm_env.sh` finds the block on paid calls beside itself and shuts the way out first. One test run of A4 went without the block; its model was scripted and its address a dead one, and there is no ledger, so nothing was spent through the guard.
 - Job sheet: the reading model decides what was meant and which earlier line changes; code only checks the words and whose they are. The fallback in code informs the agent and never holds a turn open or tells the person that something is missing. The reader runs beside the first call, so nobody waits for it.
 - P14, the text of a slide against its chart, has one owner (A5) and one version. S1 took its own out.
+- The agents' branches are saved on the remote as `finance/w-*`, each up to a commit with the skip mark, because this machine isn't kept. The exam cases, their keys and the pairs stay outside git, as the brief says, so they exist only on this machine.
