@@ -2776,9 +2776,13 @@ class Workspace:
             left = _proctree.group_members(p.pid) if os.name != "nt" else []
             if left:                             # "server &": the shell is gone, what it started runs on
                 _leftovers.note(*left)
-            else:
-                entry["end"] = time.time()       # a file written after this is not its work (ui/bundle_steps.py)
-                _BG_ALL.discard(p)
+            wait = 0.05                          # or it is closing down (bubblewrap's inner process ends last)
+            while left and _proctree.group_members(p.pid):
+                time.sleep(wait)
+                wait = min(wait * 1.5, 1.0)
+            entry["end"] = time.time()           # a file written after this is not its work (ui/bundle_steps.py)
+            _leftovers.done(*left)
+            _BG_ALL.discard(p)
         threading.Thread(target=pump, daemon=True).start()
         threading.Thread(target=ended, daemon=True).start()
         time.sleep(0.4)                                            # a command that fails at once says so now

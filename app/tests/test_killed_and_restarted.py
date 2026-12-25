@@ -19,6 +19,7 @@ import pytest
 from meshpool_harness import leftovers as LO
 from meshpool_harness import proctree as PT
 from meshpool_harness import session_store as SS
+from meshpool_harness.core import tools as T
 
 APP = Path(__file__).resolve().parents[1]
 posix = pytest.mark.skipif(os.name == "nt", reason="on Windows the app's Job Object ends everything with it")
@@ -115,6 +116,25 @@ def test_what_has_ended_and_was_not_collected_yet_is_not_running():
         assert PT.group_members(p.pid) == []
     finally:
         p.wait()
+
+
+@posix
+def test_a_command_whose_last_process_closes_after_its_shell_is_marked_ended(tmp_path):
+    """bubblewrap's inner process is often still closing when the command itself is gone: looked at once, in that
+    moment, the command counted as running for good."""
+    ws = T.Workspace(str(tmp_path), str(tmp_path / ".run"))
+    try:
+        ws.bash_start("sleep 1.5 & sleep 0.1")
+        e = ws._bg["bg1"]
+        assert e["p"].wait(10) == 0
+        if PT.group_members(e["p"].pid):                          # not in the sandbox: that ends both at once
+            assert not e.get("end")
+        end = time.time() + 15
+        while not e.get("end") and time.time() < end:
+            time.sleep(0.05)
+        assert e.get("end") and PT.group_members(e["p"].pid) == [] and e["p"] not in T._BG_ALL
+    finally:
+        ws.bash_stop()
 
 
 def _dead_list(home: Path, run) -> None:
