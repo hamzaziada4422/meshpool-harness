@@ -8,6 +8,7 @@ alone: it is an answer. What a reply says about figures and sources is rightchec
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import re
@@ -131,7 +132,7 @@ def _changed(root: Path, t0: float, turn_files=()) -> list[Path]:
 # ------------------------------------------------------------------------------------------- asked values
 _VALUE = re.compile(
     r"\b(?i:to|as|with|into)\s+(?:be\s+)?(?:[\"\u201c\u00ab]([^\"\u201d\u00bb\n]{1,160})[\"\u201d\u00bb]|'([^'\n]{2,160})'(?!\w)|"
-    r"((?:[A-Z][\w&.\-]*|\d[\w.,%:/\-]*|[$\u20ac\u00a3]\s?\d[\d.,]*)(?:\s+(?:[A-Z][\w&\-]*|\d[\w.,%:/\-]*|of|de|per))*))|"
+    r"((?:[A-Z][\w&.\-]*|[$\u20ac\u00a3]?\s?\d[\d.,]*\s(?:thousand|million|billion|bps|percent|[kmbx]n?)\b|\d[\w.,%:/\-]*|[$\u20ac\u00a3]\s?\d[\d.,]*)(?:\s+(?:[A-Z][\w&\-]*|\d[\w.,%:/\-]*|of|de|per))*))|"
     r"(?:إلى|الى|لـ|بـ)\s*(?:[\"\u201c\u00ab]([^\"\u201d\u00bb\n]{1,160})[\"\u201d\u00bb]|(\d[\d.,%٪/]*))")
 
 
@@ -191,7 +192,7 @@ def _read_text(p: Path) -> str | None:
                             if v is not None:
                                 out.append(v.strftime("%Y-%m-%d %d %B %d %b %Y") if hasattr(v, "strftime") else str(v))
                                 if isinstance(v, (int, float)) and not isinstance(v, bool):
-                                    out += [f"{v:g}", f"{v * 100:.10g}%", f"{v:,.10g}"]
+                                    out += [f"{v:.12g}", f"{v * 100:.10g}%"]
                 return "\n".join(out)
             finally:
                 wb.close()
@@ -230,13 +231,31 @@ def _plain(t: str) -> str:
     return re.sub(r"\s+", " ", t).casefold()
 
 
+_UNITS = {"%": 0.01, "\u066a": 0.01, "percent": 0.01, "per cent": 0.01, "bps": 0.0001, "basis points": 0.0001, "x": 1, "k": 1e3, "thousand": 1e3,
+          "m": 1e6, "mm": 1e6, "mn": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9}
+_AMOUNT = re.compile(r"(?<![\w.,])[-(]?[$\u20ac\u00a3]?\s?(\d+(?:[,\u066c]\d{3})*(?:[.\u066b]\d+)?)(?![\d]|[.,]\d)"
+                     r"(?:\s?(%|\u066a|(?:" + "|".join(sorted((u for u in _UNITS if u[0].isalpha()), key=len, reverse=True)) + r")\b))?", re.I)
+
+
+@functools.lru_cache(maxsize=24)
+def _amounts(text: str) -> frozenset:
+    """Every figure in a text as a number, so 9%, 0.09 and 900 bps are one, and 9 is not in 9.5 or 19."""
+    out = set()
+    for m in _AMOUNT.finditer(text):
+        n = float(re.sub("[,\u066c]", "", m[1]).replace("\u066b", "."))
+        out.add(float(f"{n * _UNITS.get((m[2] or '').lower(), 1):.10g}"))
+    return frozenset(out)
+
+
 def _holds(text: str, value: str) -> bool:
-    t, v = (re.sub(r"(?<=\d),(?=\d{3})", "", _plain(x)) for x in (text, value))           # 4,200 and 4200
+    t, v = _plain(text), _plain(value).strip()
+    if _AMOUNT.fullmatch(v):
+        return bool(_amounts(v) & _amounts(t))
+    t, v = (re.sub(r"(?<=\d),(?=\d{3})", "", x) for x in (t, v))           # 4,200 and 4200
     if v in t:
         return True
-    d = re.sub(r"[^\d.]", "", v)                          # 4,200 and 4200; 14% and 14 %
-    return bool(d.strip(".")) and not re.search(r"[^\W\d_]{2,}", v) and re.search(r"(?<![\d.])" + re.escape(d) + r"(?![\d])", t.replace(",", "")) is not None \
-        or bool(re.search(r"[a-z]", v)) and bool(re.search(r"\d", v)) and all(re.search(r"(?<!\w)" + re.escape(w[:3] if w.isalpha() else w), t) for w in v.split())
+    return bool(re.search(r"[a-z]", v)) and bool(re.search(r"\d", v)) and all(
+        re.search(r"(?<!\w)" + re.escape(w[:3]) if w.isalpha() else r"(?<![\w.,])" + re.escape(w) + r"(?!\d|[.,]\d)", t) for w in v.split())
 
 
 # --------------------------------------------------------------------------------------------- language, broken ends
@@ -323,7 +342,7 @@ def _problems(asked: str, final: str, root: Path, t0: float, turn_files, seen: s
             out += [Problem(f"unchanged:{n}", f"لم يتغير {n}." if ar else f"{n} was not changed.",
                             f"{n} was asked to be changed and has not changed on disk. Make the change now.") for n, _ in have[:3]]
     elif change and not make and have and values:
-        out += _missing(asked, values, have, before, ar)
+        out += _missing(asked, values, have, before, ar) or _one_of_two(asked, values, now, before, root, ar)
     if make and all_seen and not now:
         for m in _FILE.finditer(asked):
             n, lead = (m[1] or m[2]).strip(), asked[max(0, m.start() - 60):m.start()]
@@ -386,13 +405,45 @@ def _missing(asked: str, values: list[str], have, before, ar: bool) -> list[Prob
     return []
 
 
+_JOINS = re.compile(r"[\"'\u201d\u2019\u00bb]?\s*(?:[,\u060c&+/]|\b(?:and|et|y|und)\b|\u0648)?\s*(?:in\s+)?(?:the\s+)?[\"'\u201c\u2018\u00ab]?", re.I)
+
+
+def _one_of_two(asked: str, values: list[str], now, before, root: Path, ar: bool) -> list[Problem]:
+    """A change asked for in files named in one breath ("in Model.xlsx and Memo.docx") that one of them has and another has
+    not. A file that does not speak of the matter has nothing to change: the words of the request that the changed file
+    had are not in it."""
+    ms = list(_FILE.finditer(asked))
+    groups, last = [], None
+    for m in ms:
+        if last is not None and _JOINS.fullmatch(asked[last.end():m.start()]):
+            groups[-1].append(m)
+        else:
+            groups.append([m])
+        last = m
+    done, out = {_key(p) for p in now}, []
+    olds = {_key(new): _text(Path(old)) for _, old, new in before or ()}
+    about = {w for w in re.findall(r"[^\W\d_]{4,}", _plain(_FILE.sub(" ", asked))) if w not in _COMMON}
+    for g in groups:
+        files = [((m[1] or m[2]).strip(), _find(root, (m[1] or m[2]).strip())) for m in g]
+        files = [(n, p) for n, p in files if p]
+        had = _plain(" ".join(olds.get(_key(p)) or "" for _, p in files if _key(p) in done))
+        spoke = {w for w in about if w in had}
+        for n, p in files if any(_key(p) in done for _, p in files) else []:
+            text = None if _key(p) in done else _text(p)
+            if text is None or all(_holds(text, v) for v in values) or spoke and not any(w in _plain(text) for w in spoke):
+                continue
+            out.append(Problem(f"unchanged:{n}", f"\u0644\u0645 \u064a\u062a\u063a\u064a\u0631 {n}." if ar else f"{n} was not changed.",
+                               f"The change was asked for in {n} too, and that file has not changed on disk. Make it there now."))
+    return out[:3]
+
+
 def _in_piece(piece: str, value: str) -> bool:
     """A changed place has the value, or is a part of it: "10" of "10 April"."""
     if not piece.strip():
         return False
     try:
         x = float(piece)
-        piece += f" {x:g} {x * 100:.10g}%"
+        piece += f" {x:.12g} {x * 100:.10g}%"
     except ValueError:
         pass
     return _holds(piece, value) or bool(re.search(r"(?<!\w)" + re.escape(_plain(piece).strip()) + r"(?!\w)", _plain(value)))
@@ -527,7 +578,7 @@ def unasked(asked: str, final: str, changed: list[tuple[str, Path, Path]]) -> li
             where, a, b = p
             words = [w.lstrip("0") or "0" for w in re.findall(r"\d+(?:[.,]\d+)*|[^\W\d_]{3,}", _plain(f"{a} {b}"))]      # 09 and 9
             line = [w for w in re.findall(r"[^\W\d_]{%d,}" % (3 if sheet else 4), _plain(where)) if w not in _COMMON]
-            return bool(_FIGURE.search(a)) and not _FOLLOWS.search(where) and not any(re.search(r"(?<!\w)" + re.escape(w) + r"(?!\w)", told) for w in words) \
+            return not any(_in_piece(b, v) for v in values) and bool(_FIGURE.search(a)) and not _FOLLOWS.search(where) and not any(re.search(r"(?<!\w)" + re.escape(w) + r"(?!\w)", told) for w in words) \
                 and where not in mine and not any(re.search(r"(?<!\w)" + re.escape(w), told) for w in line) and not re.match(r"\s*\d+[.)]?\s", where[:6])
         found = [p for p in ps if odd(p)]
         for where, a, b in found if len(found) <= 3 else []:
