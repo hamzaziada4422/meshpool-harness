@@ -113,6 +113,42 @@ def test_two_concurrent_sends_run_one_turn(A):
     idle(s)
 
 
+def test_a_message_added_while_the_chat_is_saved_does_not_freeze_it(A, monkeypatch):
+    """The save waited for the chat's lock, and the message held that lock and waited for the save: neither ever went
+    on, and the app answered nothing any more (GitHub's run on the 0.0.53 commit)."""
+    s = mk(A)
+    t = Turns(s)
+    s.send("first")
+    wait_for(lambda: len(t.sent) == 1, what="the turn")
+    saving, added = threading.Event(), threading.Event()
+    real_append, real_steer = SS.TranscriptLog.append, s.agent.steer
+
+    def append(self, evs):
+        if threading.current_thread() is saver:
+            saving.set()
+            added.wait(5)                                            # the message has the chat's lock by now
+        return real_append(self, evs)
+
+    def steer(body, images=None):
+        added.set()
+        time.sleep(0.3)                                              # the save goes on, and needs the chat's lock
+        real_steer(body, images=images)
+    monkeypatch.setattr(SS.TranscriptLog, "append", append)
+    s.agent.steer = steer
+    s.emit({"type": "assistant", "text": "a step"})
+    saver = threading.Thread(target=s._persist, daemon=True)
+    saver.start()
+    assert saving.wait(5)
+    got = []
+    sender = threading.Thread(target=lambda: got.append(s.send("and this")), daemon=True)
+    sender.start()
+    sender.join(10)
+    assert got and got[0].get("added") and not saver.is_alive()
+    assert [e["text"] for e in SS.TranscriptLog(s.agent.dir).read()["events"] if e["type"] == "user"] == ["first", "and this"]
+    t.release()
+    idle(s)
+
+
 # ---- M01-03 -----------------------------------------------------------------------------------------------------
 def test_epilogue_exception_still_ends_the_turn(A, monkeypatch):
     s = mk(A)

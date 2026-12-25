@@ -45,7 +45,6 @@ NEAR = 0.8                         # share of the budget at which the proposal a
 STALE_DAYS = 90                    # not given for this long: proposed for archiving
 REVIEW_DAYS = 60                   # not given for this long: "Still true?"
 MAX_TEXT = 400
-_LOCK = threading.RLock()
 _CACHE: dict = {}
 
 
@@ -242,10 +241,9 @@ def ensure() -> None:
     key = str(p)
     if key in _ENSURED and p.exists():
         return
-    with _LOCK:
-        if not p.exists():
-            migrate()
-        _ENSURED.add(key)
+    if not p.exists():
+        migrate()                                    # looks again under the memory file lock, the only lock here: with
+    _ENSURED.add(key)                                # one of its own, a first read and a first save waited for each other
 
 
 def migrate() -> dict:

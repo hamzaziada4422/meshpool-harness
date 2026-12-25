@@ -1,6 +1,7 @@
 """Memory v3: migration from real 0.0.9 data, every old function, no silent loss, scope rules, pending facts,
 expiry, conflicts, history, usage tracking."""
 import json
+import threading
 import time
 
 import pytest
@@ -346,3 +347,32 @@ def test_a_thousand_facts_load_the_whole_page_data_in_well_under_a_second(home):
     assert time.time() - t < 5.0 and len(d["facts"]) == 1000 and d["health"]["near"]
     assert len(MS.search("topic 7")) < 1000                       # search reads words, not timestamps
     assert MS.consolidation()["merges"] == []                     # a thousand different facts: nothing to merge
+
+
+def test_a_first_read_and_a_first_save_at_the_same_moment_do_not_wait_for_each_other(home, monkeypatch):
+    """Each held the lock the other one needed, for good: from then on every chat that read the memory stood still."""
+    (home / "memory" / "facts.jsonl").unlink(missing_ok=True)
+    MS._ENSURED.clear()
+    real, saving, read = MS._load_rw, threading.Event(), threading.Event()
+    migrate = MS.migrate
+
+    def slow_save():
+        saving.set()                                                 # the save has the file's lock
+        read.wait(2)
+        time.sleep(0.2)
+        return real()
+
+    def slow_migrate():
+        read.set()                                                   # the read is on its way to the same lock
+        return migrate()
+    monkeypatch.setattr(MS, "_load_rw", slow_save)
+    monkeypatch.setattr(MS, "migrate", slow_migrate)
+    got = []
+    a = threading.Thread(target=lambda: got.append(MS.add("Works in Riyadh")), daemon=True)
+    a.start()
+    assert saving.wait(5)
+    b = threading.Thread(target=lambda: got.append(MS.lines()), daemon=True)
+    b.start()
+    a.join(10)
+    b.join(10)
+    assert len(got) == 2 and MS.lines() == ["Works in Riyadh"]
