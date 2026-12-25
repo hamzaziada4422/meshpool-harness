@@ -9788,7 +9788,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if str(out).startswith(("Not run", "ERROR")) or getattr(self, "deck_followup", ""):
             return ""
         from meshpool_harness.office_intent import builds_deck_by_hand
-        if not builds_deck_by_hand(self._code_of(args), str(getattr(self, "_asked_text", "") or "")):
+        if not builds_deck_by_hand(Agent._code_of(args), str(getattr(self, "_asked_text", "") or "")):
             return ""
         return ("\n[meshpool] This program builds slides in code. If the user asked for the program, go on. If they asked for "
                 "the slides, do not run it: call make_deck with their request, which plans the story, draws the charts and "
@@ -9807,7 +9807,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch", "exec_command",
                         "mcp__filesystem__write_file", "mcp__filesystem__append_file", "mcp__filesystem__edit_file"):
             return ""
-        text = self._code_of(args)
+        text = Agent._code_of(args)
         if name in ("bash", "bash_many", "shell", "exec_command") and not text.lstrip().startswith("apply_patch"):
             # a program that is only written makes no slide (_deck_code_note)
             slide_note = self._slide_by_hand(text)

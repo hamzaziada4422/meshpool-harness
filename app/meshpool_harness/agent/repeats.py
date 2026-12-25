@@ -104,7 +104,8 @@ def long_run(st: dict | None, key: str, state) -> str:
     look, at = _lines(key)
     was = st.get("lines", {}).get(look, [])
     if at and len(was) >= SAME_LINES - 1 and _seen(at, was):
-        return (f"you have looked at these lines {len(was)} times, moved a little each time, and no file changed. They are plain "
+        was.append(at)                       # refused, and still counted: the next small move is refused too
+        return (f"you have looked at these lines {len(was) - 1} times, moved a little each time, and no file changed. They are plain "
                 "text, with no hidden characters unless a tool says so. Make the change, run your check, or answer.")
     if st.get("kind_n", 0) >= MANY and st["kind"][0] == re.sub(r"\d+", "#", key):
         return (f"this command has run {MANY} times with only its numbers changed, and the answers differ only in numbers. Do the "

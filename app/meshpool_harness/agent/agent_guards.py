@@ -395,10 +395,15 @@ class GuardsMixin:
             self._grade_gate(g, turn, final, force=True)
         return getattr(self, "last_review", None) or {}
 
+    _tree_own = None
+
     def _tree_sig(self):
         """A fingerprint of the project's files except the ones the agent makes only to probe with (_probe.py, check_*.py,
-        scratch files): None for a very large tree. Equal fingerprints mean no task file changed in between."""
-        h, n = 0, 0
+        scratch files): None for a very large tree. Equal fingerprints mean no task file changed in between.
+        _tree_own is the same without the chats' own folder: inside the project, that one changes with every call."""
+        h, n, own = 0, 0, 0
+        self._tree_own = None
+        chats = str(self.dir.parent) + os.sep
         skip = {".git", "node_modules", "__pycache__", ".run", ".meshpool", ".venv", "venv", ".pytest_cache", ".mypy_cache"}
         try:
             for dp, dn, fn in os.walk(self.root):
@@ -408,12 +413,15 @@ class GuardsMixin:
                     if self._SCRATCH.search(rel):
                         continue
                     st = os.stat(os.path.join(dp, f))
-                    h ^= hash((rel, st.st_mtime_ns, st.st_size))
+                    one = hash((rel, st.st_mtime_ns, st.st_size))
+                    h ^= one
+                    own ^= 0 if os.path.join(dp, f).startswith(chats) else one
                     n += 1
                     if n > 4000:
                         return None
         except OSError:
             return None
+        self._tree_own = own
         return h
 
     @staticmethod
@@ -470,20 +478,24 @@ class GuardsMixin:
                 self._inspection(nm, str(f.get("arguments", ""))) or look):
             bg = self.ws.__dict__.get("_bg") or {}
             prev = [r for r in runs if r[0] == key and r[2] == edits]
+            at = 5
             if len(prev) >= 2 and nm in ("bash", "bash_many", "shell", "exec_command"):
-                seen0 = self._tree_sig()
+                self._tree_sig()
+                seen0, at = self._tree_own, 9
             news = (look and len(prev) < 10 and time.time() - prev[-1][7] > RP.LATER_S if prev else False) or \
-                any(r[5] is not None and r[5] != seen0 for r in prev[-2:])     # changed by the person or by time
+                any(r[at] is not None and r[at] != seen0 for r in prev[-2:])     # changed by the person or by time
             if not news and not wanted and (not prev or RP.still_there(self.messages, prev[-1][4])) and not any(e["p"].poll() is None for e in list(bg.values())) and len(prev) >= 2 and \
-                    len({r[1] for r in prev}) == 1:
+                    len({r[8] for r in prev}) == 1:      # [8]: every answer of exec_command has its own number and time
                 # the same look, nothing changed since, the same result twice already: a third run says nothing new
                 g["refused"] = g.get("refused", 0) + 1
-                runs.append((key, prev[-1][1], edits, False, prev[-1][4], seen0, False, prev[-1][7]))   # counts toward the 5th ask
+                runs.append((key, prev[-1][1], edits, False, prev[-1][4], prev[-1][5], False, prev[-1][7],
+                             prev[-1][8], prev[-1][9]))   # counts toward the 5th ask
                 del runs[:-12]
                 more = (" You have asked this " + str(len(prev) + 1) + " times. Change your approach: edit, run the "
                         "tests, or answer with what you have." if len(prev) >= 4 else "")
                 return ("[meshpool] Not run: you already ran this; the result is unchanged and no file changed since. "
-                        "It was: " + str(prev[-1][4])[:200].replace("\n", " ") + more)
+                        "This is what " + ("the command printed" if at == 9 else "it showed") + ", with no hidden "
+                        "characters: " + str(prev[-1][4])[:200].replace("\n", " ") + more)
         if nm in ("shell", "exec_command", "bash", "bash_many") and os.environ.get("MH_REPEAT_SHELL", "1") != "0" \
                 and not self._POLL.search(str(f.get("arguments", ""))):
             # the same command three times in a row with no file changed between them and the same answer but for its
@@ -544,7 +556,7 @@ class GuardsMixin:
                     return ("[meshpool] Not run: you already ran this command; the result is unchanged and no project file "
                             "changed since. It was: " + str(same[-1][4])[:200].replace("\n", " "))
         if sh and not wanted:
-            why = RP.long_run(g.get("long"), key, (edits, sig))
+            why = RP.long_run(g.get("long"), key, (edits, self._tree_own))
             if why:
                 g["refused"] = g.get("refused", 0) + 1
                 return "[meshpool] Not run: " + why
@@ -589,7 +601,7 @@ class GuardsMixin:
             sq = {"sig": sig2, "h": h, "n": sq["n"] + 1} if sq and sq.get("sig") == sig2 and sq.get("h") == h and sig2 is not None \
                 else {"sig": sig2, "h": h, "n": 1}
             g["sseq"] = sq
-            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, sig2), out)
+            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, self._tree_own), out)
             if sq["n"] in (6, 12, 24) and RP.says_something(out):     # a note only: ten files converted all say "Done"
                 wnote += ("\n[meshpool] Your last " + str(sq["n"]) + " commands gave the same result. If they are checks, they "
                           "keep giving the same result: change approach or answer. If each did its own part of the work, go on.")
@@ -599,7 +611,8 @@ class GuardsMixin:
         # words "timed out" or "Killed" anywhere in a log (a passing test_request_timed_out)
         oom = bool(re.search(r"\[exit (137|124)\]|\brc=(137|124)\b|exit(?:ed with)? code (137|124)\b|"
                              r"(?m:^|\d\s+)Killed\b|\[timed out after \d+s\]", str(out)))
-        runs.append((key, h, edits, failed, str(out)[:240], sig if sh else seen0, oom, time.time(), RP.same_but_for_time(out)))   # a failed call counts for the failure breaker; a read for the read breaker
+        runs.append((key, h, edits, failed, str(out)[:240], sig if sh else seen0, oom, time.time(), RP.same_but_for_time(out),
+                     self._tree_own if sh else None))   # a failed call counts for the failure breaker; a read for the read breaker
         del runs[:-12]
         return out
 
