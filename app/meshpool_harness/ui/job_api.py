@@ -205,7 +205,7 @@ def _apply(sheet: dict, b: dict) -> str:
                 raise ValueError("Give the file a name.")
             kind = b.get("kind") if b.get("kind") in UNIT else "document"
             f = {"id": _new_id(files, "f"), "kind": kind, "what": what, "limit": None, "unit": UNIT[kind], "hard": True, "reader": "", "lang": "", "path": "",
-                 "state": "asked", "quote": "", "source": "message"}
+                 "state": "asked", "quote": "", "source": "message", "by": "screen"}
             files.append(f)
             was = ""
         else:
@@ -215,6 +215,7 @@ def _apply(sheet: dict, b: dict) -> str:
             f["what"] = what
         if "limit" in b:
             f["limit"], f["hard"] = _limit(b["limit"]), True
+        f["by"] = "screen"                                      # set by the person's own hand: nothing read later changes it
         if b.get("unit") in UNIT.values():
             f["unit"] = b["unit"]
         now = f"{f['what']}, {_most(f)}"
@@ -226,9 +227,15 @@ def _apply(sheet: dict, b: dict) -> str:
         return f"{now} (it was: {was})." if now != was else ""
     if op == "drop_file":
         f = _find(files, b)
-        f["state"] = "dropped"
+        f["state"], f["by"] = "dropped", "screen"
         sheet.setdefault("dropped", []).append({"what": str(f.get("what") or ""), "why": TOOK_BACK})
         return f"{f.get('what')} is no longer wanted. Do not make it."
+    if op == "back_file":
+        f = _find(files, b)
+        f["state"] = "stale" if f.get("path") else "asked"
+        lost = sheet.get("dropped") or []
+        sheet["dropped"] = [x for x in lost if not (x.get("why") == TOOK_BACK and x.get("what") == f.get("what"))]
+        return f"{f.get('what')} is wanted after all, {_most(f)}. Make it."
     if op in ("ask", "add_ask", "drop_ask"):
         if op == "drop_ask":
             d = _find(asks, b)
@@ -237,10 +244,10 @@ def _apply(sheet: dict, b: dict) -> str:
         if not what:
             raise ValueError("Write the question.")
         if op == "add_ask":
-            asks.append({"id": _new_id(asks, "d"), "question": what, "options": [], "answer": "", "reasons": [], "worst": "", "first": [], "quote": "", "source": "message"})
+            asks.append({"id": _new_id(asks, "d"), "question": what, "options": [], "answer": "", "reasons": [], "worst": "", "first": [], "quote": "", "source": "message", "by": "screen"})
             return f"A question was added: {what}"
         d = _find(asks, b)
-        was, d["question"], d["answer"] = d.get("question"), what, ""
+        was, d["question"], d["answer"], d["by"] = d.get("question"), what, "", "screen"
         return f"The question is now: {what} (it was: {was})" if was != what else ""
     if op == "assumed":
         rows, i, value = sheet.setdefault("assumed", []), b.get("i"), " ".join(str(b.get("value") or "").split())[:200]
@@ -249,7 +256,7 @@ def _apply(sheet: dict, b: dict) -> str:
         if not value:
             raise ValueError("Write what to use instead.")
         a = rows.pop(i)
-        sheet.setdefault("terms", []).append({"what": a.get("what"), "value": value, "quote": value, "source": "message"})
+        sheet.setdefault("terms", []).append({"what": a.get("what"), "value": value, "quote": value, "source": "message", "by": "screen"})
         return f"{a.get('what')}: {value}, fixed by the person (assumed before: {a.get('value') or 'nothing'})."
     raise ValueError("Unknown change.")
 

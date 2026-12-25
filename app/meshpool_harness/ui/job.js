@@ -19,7 +19,7 @@ function jobSays(f) {
   const len = JOB_LEN(f.unit, f.length), over = jobOver(f);
   return over ? [T("job.len_over", {len, n: jobNum(over)}), "over"] : f.limit ? [T("job.len_limit", {len, n: jobNum(f.limit)}), ""] : [len, ""];
 }
-const jobKey = cur => { const j = jobOf(cur); return j ? JSON.stringify(j.files.map(f => [f.path, f.length, f.limit, f.unit, f.state, f.why])) : ""; };
+const jobKey = cur => { const j = jobOf(cur); return j ? JSON.stringify(j.files.map(f => [f.path, f.length, f.limit, f.unit, f.state, f.why])) : ""; };       // what the cards show
 const jobRank = (cur, p) => { const f = jobFile(cur, p); return f ? jobOf(cur).files.indexOf(f) : 1e6; };
 // A file that was asked for and is not there has a card too, in its place.
 const jobMissing = cur => (jobOf(cur)?.files || []).filter(f => f.state === "failed");
@@ -52,10 +52,11 @@ async function jobChange(cur, body, btn) {
 }
 // Called with every view of the chat (app.js ingest): the cards on the page are drawn again when the sheet says something else.
 function jobSync(cur) {
-  const k = jobKey(cur) + (cur.view?.state || ""), had = cur.jobK; if (had === k) return;
+  const k = JSON.stringify(jobOf(cur)) + (cur.view?.state || ""), had = cur.jobK; if (had === k) return;
   cur.jobK = k;
   if (had === undefined && !jobOf(cur)) return;
   for (const row of $$("#col .pvcards")) row._redraw?.();
+  jobSheet(cur);
 }
 
 // ---- the work, file by file ----
@@ -76,7 +77,7 @@ function jobRow(cur, f, on) {
 const jobNow = cur => WK((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the connection" : cur.view?.rate_wait ? T("busy.footer") : cur.view?.state === "waiting" ? T("job.waiting_you") : statusWords(cur));
 function jobProgress(cur) {
   const col = colEl(), j = jobOf(cur), st = cur.view?.state; let el = $("#jobNow");
-  const mine = j && j.files.length > 1 && cur.jobTurn === cur.turn && !cur.stage, on = mine && JOB_BUSY.has(st) && !cur.overAt;
+  const read = jobSheetTick(cur), mine = !read && j && j.files.length > 1 && cur.jobTurn === cur.turn && !cur.stage, on = mine && JOB_BUSY.has(st) && !cur.overAt;
   const kept = mine && !JOB_BUSY.has(st) && cur.stopped && j.files.some(jobOpen);
   if (!on && !kept) { if (!(mine && cur.overAt && JOB_BUSY.has(st))) el?.remove(); return false; }
   if (!el) {
@@ -103,4 +104,83 @@ function jobProgress(cur) {
   const b = $("button", el); setTxt(b, T(on ? "composer.stop" : "job.go_on")); b.classList.toggle("primary", !on);
   if (kept) for (const n of $$(":scope > .note[data-stopped]", col)) if (mu && mu.compareDocumentPosition(n) & 4) n.hidden = true;      // the card says it, with the same button
   return on;
+}
+
+// ---- what it will make, before it starts ----
+// Under the message that began the job: the files with their lengths, the questions it will answer and what was settled without asking. Any line can
+// be changed, before and during the work. It folds into one line by itself once it was there to read, never while it is being used, and one click
+// brings it back. A request for one file with nothing to decide has no card.
+const JOB_READ = 12000, JOB_KINDS = {document: "page", deck: "slide", workbook: "sheet", email: "word"};
+const jobShown = j => j && (j.files.length > 1 || j.decisions.length > 0);
+function jobPlace(cur, ev) {                                    // the sheet's own event: where the card goes
+  const col = colEl(), mu = [...col.querySelectorAll(":scope > .msg-user:not(.steer)")].pop(), again = cur.jobSeen;
+  cur.jobTurn = cur.turn; cur.jobSeen = [ev.files, ev.questions].join();
+  col.querySelectorAll(":scope > .jobat").forEach(x => x.remove());
+  const at = document.createElement("div"); at.className = "jobat"; at.hidden = true; mu ? mu.after(at) : col.append(at);
+  if (cur.ready && !cur.stage && (!again || again.split(",")[0] !== String(ev.files))) at._until = Date.now() + JOB_READ;
+}
+const jobLim = f => f.limit ? T("job.at_most", {len: JOB_LEN(f.unit, f.limit)}) : T("job.no_limit");
+function jobSheet(cur) {
+  const at = colEl()?.querySelector(":scope > .jobat"), j = jobOf(cur); if (!at) return;
+  at.hidden = !jobShown(j); if (at.hidden) { at.dataset.k = ""; return; }
+  const open = at._open || at._until > 0, k = JSON.stringify([open, at._more, at._edit, at._said, at._edit ? 0 : [j.files, j.decisions, j.settled]]);
+  if (at.dataset.k === k) return;
+  at.dataset.k = k;
+  if (!open) {
+    const n = (key, n) => ({say: [["job." + key, {n}]]});
+    at.innerHTML = `<button type="button" class="jobline" aria-expanded="false">${ICON.chevR}<span>${esc(SAY([[j.decisions.length ? "job.line" : "job.line_files", {files: n("files", j.files.length), asks: n("asks", j.decisions.length)}]]))}</span></button>`;
+    $("button", at).onclick = () => { at._open = true; jobSheet(cur); $("[data-fold]", at)?.focus(); };
+    return;
+  }
+  const line = (key, html, right, name) => at._edit === key ? `<li class="edit">${jobEdit(j, key)}</li>`
+    : `<li><button type="button" class="ln" data-line="${esc(key)}" aria-label="${esc(T("job.change_named", {name}))}">${html}${right ? `<span class="rt">${right}</span>` : ""}<i class="pen" aria-hidden="true">${ICON.pencil}</i></button></li>`;
+  const set = j.settled.map(s => s.kind === "assumed"
+    ? line("a" + s.i, `<span class="nm">${esc(s.what)}: ${esc(s.value)}<small>${esc(T("job.assumed", {why: s.why || T("job.not_in_files")}))}</small></span>`, "", s.what)
+    : `<li class="still"><span class="nm">${esc(s.what)}<small>${esc(T("job.not_used", {why: s.why}))}</small></span></li>`);
+  const few = set.length > 3 && !at._more && !/^a/.test(at._edit || "") ? set.slice(0, 2) : set;
+  at.innerHTML = `<section class="job sheet" aria-label="${T("job.making")}"><header><b>${T("job.making")}</b><small>${at._said || T("job.change_any")}</small><button type="button" class="iconbtn" data-fold aria-expanded="true" aria-label="${T("job.fold")}" data-tip="${T("job.fold")}">${ICON.up}</button></header>
+    <ul>${j.files.map(f => line("f" + f.id, `${jobIcon(f.kind)}<span class="nm">${esc(f.what)}</span>`, esc(jobLim(f)), f.what)).join("")}${at._edit === "+f" ? `<li class="edit">${jobEdit(j, "+f")}</li>` : ""}</ul>
+    ${j.decisions.length || at._edit === "+d" ? `<h4>${esc(SAY([["job.answers", {n: Math.max(1, j.decisions.length)}]]))}</h4><ul>${j.decisions.map(d => line("d" + d.id, `<span class="nm">${esc(d.question)}</span>`, "", d.question)).join("")}${at._edit === "+d" ? `<li class="edit">${jobEdit(j, "+d")}</li>` : ""}</ul>` : ""}
+    ${set.length ? `<h4>${T("job.settled")}${few.length < set.length ? `<button type="button" class="linkbtn" data-more>${esc(SAY([["job.more", {n: set.length - few.length}]]))}</button>` : ""}</h4><ul>${few.join("")}</ul>` : ""}
+    <footer><button type="button" class="linkbtn" data-line="+f">${T("job.add_file")}</button><button type="button" class="linkbtn" data-line="+d">${T("job.add_question")}</button></footer></section>`;
+  const go = (edit, focus) => { at._edit = edit; jobSheet(cur); (focus ? $(focus, at) : $(".edit input", at))?.focus(); };
+  $("[data-fold]", at).onclick = () => { at._open = false; at._until = 0; at._edit = ""; at._said = ""; jobSheet(cur); $(".jobline", at)?.focus(); };
+  if ($("[data-more]", at)) $("[data-more]", at).onclick = () => { at._more = true; jobSheet(cur); $$("h4", at).pop()?.nextElementSibling?.querySelector("button")?.focus(); };
+  $$("[data-line]", at).forEach(b => b.onclick = () => { go(b.dataset.line); const i = $(".edit [data-e=limit]", at) || $(".edit input", at); i?.focus(); i?.select(); });
+  const form = $(".edit form", at); if (!form) return;
+  S.pinned = false; requestAnimationFrame(() => bringUp($(".edit", at)));      // the line in hand stays in view, whatever comes in below
+  const key = at._edit, back = `[data-line="${CSS.escape(key)}"]`, id = key.slice(1), v = n => $(`[data-e=${n}]`, form)?.value.trim();
+  const send = async (body, said) => {
+    const ok = await jobChange(cur, body, $("[type=submit]", form)); if (!ok) return;
+    at._said = esc(said || T(JOB_BUSY.has(cur.view.state) ? "job.follows" : "job.follows_next")); if (body.op === "drop_file") at._said += ` <button type="button" class="linkbtn" data-undrop="${esc(id)}">${T("job.put_back")}</button>`;
+    go("", back); announce(at._said.replace(/<[^>]*>/g, ""));
+    const u = $("[data-undrop]", at); if (u) { u.focus(); u.onclick = async () => { if (await jobChange(cur, {op: "back_file", id})) { at._said = ""; at.dataset.k = ""; go("", back); } }; }
+  };
+  form.onsubmit = e => { e.preventDefault();
+    if (key[0] === "f") send({op: "file", id, what: v("what"), limit: v("limit"), unit: v("unit")});
+    else if (key === "+f") send({op: "add_file", what: v("what"), kind: v("kind"), limit: v("limit")});
+    else if (key[0] === "d") send({op: "ask", id, what: v("what")});
+    else if (key === "+d") send({op: "add_ask", what: v("what")});
+    else send({op: "assumed", i: +id, was: j.settled.find(s => s.i === +id && s.kind === "assumed")?.what, value: v("what")});
+  };
+  $("[data-cancel]", form).onclick = () => go("", back);
+  form.onkeydown = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); go("", back); } };      // Esc leaves the line, it does not stop the work
+  const drop = $("[data-drop]", form); if (drop) drop.onclick = () => key[0] === "f" ? send({op: "drop_file", id}, T("job.left_out", {file: j.files.find(f => f.id === id)?.what || ""})) : send({op: "drop_ask", id});
+}
+// The line being changed: what it is, how long it may be, and the way to leave it out.
+function jobEdit(j, key) {
+  const f = j.files.find(x => "f" + x.id === key), d = j.decisions.find(x => "d" + x.id === key), a = j.settled.find(s => s.kind === "assumed" && "a" + s.i === key);
+  const box = (name, label, value, more = "") => `<label><span>${label}</span><input data-e="${name}" value="${esc(value ?? "")}" autocomplete="off" ${more}></label>`;
+  const pick = (name, label, list, on) => `<label><span>${label}</span><select data-e="${name}">${list.map(([v, t]) => `<option value="${v}"${v === on ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+  const units = ["page", "slide", "word", "sheet"].map(u => [u, T("job.in_" + u)]), kinds = Object.keys(JOB_KINDS).map(k => [k, T("job.kind_" + k)]);
+  const body = f || key === "+f" ? box("what", T("job.file"), f?.what) + box("limit", T("job.most"), f?.limit, `inputmode="numeric" size="4" placeholder="${T("job.none")}"`) + (f ? pick("unit", T("job.counted"), units, f.unit) : pick("kind", T("job.kind"), kinds, "document"))
+    : a ? box("what", esc(a.what), a.value) : box("what", T("job.question"), d?.question);
+  return `<form class="${f || key === "+f" ? "three" : ""}">${body}<div class="acts"><button type="submit" class="btn primary sm">${T("job.save")}</button><button type="button" class="btn sm" data-cancel>${T("job.cancel")}</button>${f && j.files.length > 1 || d ? `<button type="button" class="btn plain sm" data-drop>${T(f ? "job.leave_out" : "job.do_not_ask")}</button>` : ""}</div></form>`;
+}
+// Folds by itself after it was there to read, and not under a hand or a cursor.
+function jobSheetTick(cur) {
+  const at = colEl()?.querySelector(":scope > .jobat"); if (!at) return false;
+  if (at._until > 0 && Date.now() > at._until && !at._edit && !at.matches(":hover") && !at.contains(document.activeElement)) { at._until = 0; at._said = ""; }
+  jobSheet(cur);
+  return at._until > 0 && !at.hidden;                           // still being read: the plain working line is enough
 }

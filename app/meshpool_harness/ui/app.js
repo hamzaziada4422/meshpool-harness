@@ -1977,7 +1977,8 @@ function setWorking(text, secs) {
   if (text == null) { wk?.remove(); return; }
   if (!wk) { wk = document.createElement("div"); wk.id = "working"; wk.className = "working wtop"; wk.setAttribute("role", "status"); wk.setAttribute("aria-live", "polite"); wk.innerHTML = `<span class="wk-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="wt"></span><span class="el" aria-hidden="true"></span>`; }
   const mu = [...col.querySelectorAll(":scope > .msg-user")].pop();        // the top of this turn's reply
-  if (mu) { if (wk.previousElementSibling !== mu || wk.parentNode !== col) mu.after(wk); }
+  const at = mu?.nextElementSibling?.matches(".jobat") ? mu.nextElementSibling : mu;      // under what it will make (job.js)
+  if (mu) { if (wk.previousElementSibling !== at || wk.parentNode !== col) at.after(wk); }
   else if (wk.parentNode !== col) col.prepend(wk);
   text = WK(text);
   const wt = $(".wt", wk), el = $(".el", wk);
@@ -2512,6 +2513,7 @@ const cutGap = (a, b) => /(?:[\p{L},;:!?،؛؟]|(?:^|[^\p{N}])\.)$/u.test(a) && 
 const dropStopLinks = col => col.querySelectorAll(".note [data-cont], .note [data-resend], .note [data-again], .note [data-conthint]").forEach(x => x.remove());
 function evUser(ev, cur, add) {
   const col = colEl();
+  if (ev.own && ev.steer) return;                       // a line of the job sheet changed on the screen: the agent reads it, the turn goes on
   if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; return; }   // the app's own next step: never shown as the person's words, nor as a second "Thinking"
   if (!ev.steer) {
     settleLive(cur); keepDraft(cur); dropStopLinks(col); cur.kept = null; cur.askT = ev.t || 0;
@@ -2846,7 +2848,7 @@ function applyEvRaw(ev) {
       break; }
     case "steps_failed": { stepsFailed(cur, ev); break; }
     case "turn_end": evTurnEnd(ev, cur, add); setTimeout(pvFreshThumbs, 2500); break;
-    case "job": cur.jobTurn = cur.turn; break;                 // the sheet of this turn's job was read: its card stands here
+    case "job": jobPlace(cur, ev); break;                      // the sheet of this turn's job was read: its card stands here
   }
 }
 // "1 file made", "2 files changed", "1 made, 2 deleted": what the reply did to the files, in its button.
