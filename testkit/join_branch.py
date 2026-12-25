@@ -29,11 +29,13 @@ def tests_for(branch: str, base: str) -> list[str]:
         if f in text or not f.startswith("app/") or not f.endswith((".py", ".js")):
             continue
         stem = Path(f).stem
-        hits = {n for n, t in text.items() if re.search(rf"\b{re.escape(stem)}\b", t)}
+        named = re.compile(rf"\bimport [^\n]*\b{stem}\b|\b(?:from|import) [\w.]*\b{stem}\b|\b{re.escape(Path(f).name)}\b")
+        hits = {n for n, t in text.items() if named.search(t)}
         if stem in ("__init__", "core", "app", "server", "tools", "engine", "build") or len(hits) > WIDE:
             diff = git("diff", "-U0", span, "--", f)
             funcs = set(re.findall(r"(?m)^@@.*?\bdef (\w{4,})", diff)) | set(re.findall(r"(?m)^[+-]\s*def (\w{4,})", diff))
-            hits = {n for n, t in text.items() if any(re.search(rf"\b{x}\b", t) for x in funcs)}
+            by = [{n for n, t in text.items() if re.search(rf"\b{x}\b", t)} for x in funcs]
+            hits = set().union(*(h for h in by if len(h) <= WIDE // 3))       # a common word names no function
         out |= hits
     return sorted(x.removeprefix("app/") for x in out)
 
