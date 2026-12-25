@@ -136,7 +136,25 @@ def test_a_pdf_is_laid_out_again_from_its_references(desk):
 
 def test_a_difference_told_beside_its_two_figures_follows_too(desk):
     model(desk.proj / "Model.xlsx")
-    desk("make_document", markdown="# Cover\n\nDSCR falls from {{DSCR | Base}} to {{DSCR | Rents fall 30%}}, 0.39x lower, if rents fall 30%.", filename="Memo.docx")
+    desk("make_document", markdown="# Cover\n\nDSCR falls from {{DSCR | Base}} to {{DSCR | Rents fall 30%}}, 0.39x lower, if rents fall 30%. The gap is \u22120.39x.", filename="Memo.docx")
     desk("edit_office_file", path="Model.xlsx", operations=NINE)
-    assert "DSCR falls from 1.21x to 0.85x, 0.36x lower, if rents fall 30%." in text(desk.proj / "Memo.docx")
+    assert "DSCR falls from 1.21x to 0.85x, 0.36x lower, if rents fall 30%. The gap is \u22120.36x." in text(desk.proj / "Memo.docx")
     assert B.stale(CHAT) == []
+
+
+def test_a_minus_sign_is_written_once_and_a_loss_that_becomes_a_gain_goes_back_to_the_writer(desk):
+    from openpyxl import Workbook, load_workbook
+    p = desk.proj / "Cash.xlsx"
+    wb = Workbook()
+    for r in (("$m", "Base"), ("Free cash flow", -12), ("Working capital", -4)):
+        wb.active.append(r)
+    wb.save(p)
+    desk("make_document", markdown="# Cash\n\nFree cash flow is {{Free cash flow}}.\n\nWorking capital takes {{Working capital}}.", filename="Memo.docx")
+    was = text(desk.proj / "Memo.docx")
+    wb = load_workbook(p)
+    wb.active["B2"], wb.active["B3"] = -13, 5
+    wb.save(p)
+    got = B.sync(CHAT, desk.proj)
+    now = text(desk.proj / "Memo.docx")
+    assert "--" not in was + now and "13" in now and "takes -$4" in now, (was, now)
+    assert [m["text"] for x in B.marks(CHAT) for m in x["figures"]] and "Out of date: Memo.docx" in got["line"]

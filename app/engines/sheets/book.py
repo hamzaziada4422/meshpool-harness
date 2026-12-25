@@ -1176,8 +1176,8 @@ def record(chat, root, path, used=None, ids=None, made=None) -> list[dict]:
         taken.add((i, s.start))
         u = {"file": k, "where": pls[i].where, "id": f["id"], "book": f["file"], "text": pls[i].text[s.start:s.end], "at": s.start, "around": _around(pls[i].text, s.start, s.end),
              "mult": m, "places": s.places, "ref": bool(ref)}
-        if (float(f["value"]) < 0) != s.neg:
-            u["abs"] = True
+        if float(f["value"]) < 0 or s.neg:                 # the words or a sign before the figure say "less"
+            u["sign"] = -1 if float(f["value"]) < 0 else 1
         uses.append(u)
     if used:
         whole = _Letters(pls)
@@ -1227,7 +1227,7 @@ def record(chat, root, path, used=None, ids=None, made=None) -> list[dict]:
         pair = next(((a, b) for a in near for b in near if a is not b and (f := by[a["book"], a["id"]])["unit"] == (g := by[b["book"], b["id"]])["unit"]
                      and S.Index([{**f, "value": float(f["value"]) - float(g["value"])}]).fits(s) and float(f["value"]) > float(g["value"])), None)
         if pair:
-            a, b = pair
+            a, b = reversed(pair) if s.neg else pair       # an arrow with a minus sign: the lower less the higher
             f = {**by[a["book"], a["id"]], "value": float(by[a["book"], a["id"]]["value"]) - float(by[b["book"], b["id"]]["value"])}
             if _mult(s.n, s.places, f["value"]) is not None:
                 note(i, s, f, a["ref"] and b["ref"])
@@ -1271,9 +1271,8 @@ def _now_written(u: dict, f: dict) -> str | None:
     """The figure as this place writes it, with the value it has now; None when it cannot be put in without the words changing."""
     text = u["text"]
     v = float(f["value"]) * u["mult"]
-    if u.get("abs"):
-        was = (float(f["value"]) < 0)
-        if not was:
+    if u.get("sign"):
+        if (v < 0) != (u["sign"] < 0):
             return None                                    # "a loss of $12m" is a gain now
         v = abs(v)
     west = U.western(text)

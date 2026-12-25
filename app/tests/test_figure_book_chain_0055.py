@@ -31,7 +31,7 @@ class Slides:
         self.asked = ""
 
     def chat(self, *, model, messages, **kw):
-        sys_, user = messages[0]["content"], messages[-1]["content"]
+        sys_ = messages[0]["content"]
         said = "\n".join(str(m["content"]) for m in messages)
         if "DSCR is" in said:
             self.asked = said
@@ -39,14 +39,11 @@ class Slides:
         loan = re.search(r"Loan amount (\S+), interest rate (\S+), yearly interest (\S+), debt service (\$[\d.]+m)", self.asked).groups()
         one = {"node": "1", "title": f"Cash flow covers debt service {x[0]}x, but only {x[1]}x if rents fall 30%", "archetype": "chart_takeaway",
                "chart": {"kind": "column", "categories": ["Base", "Rents fall 30%"], "series": [{"name": "DSCR, x", "values": [float(v) for v in x]}], "unit": "x"},
-               "takeaway": {"text": f"A 30% fall in rents leaves cover at {x[1]}x, so the loan needs a reserve"}, "source": {"text": "Harrow Quay loan model"}}
-        two = {"node": "2", "title": f"At {loan[1]} the {loan[0]} loan costs {loan[2]} a year in interest", "archetype": "table_highlight",
-               "table": {"columns": ["Term", "Value"], "rows": [["Loan amount", loan[0]], ["Interest rate", loan[1]], ["Yearly interest", loan[2]], ["Debt service", loan[3]]]},
-               "source": {"text": "Harrow Quay loan model"}}
+               "takeaway": {"text": f"The {loan[0]} loan costs {loan[2]} a year in interest and {loan[3]} with repayments, so a 30% fall in rents leaves cover at {x[1]}x"}, "source": {"text": "Harrow Quay loan model"}}
         if "engagement manager" in sys_:
-            body = {"governing_thought": one["title"], "structure": "SCR", "slides": [{k: s[k] for k in ("node", "title", "archetype")} for s in (one, two)]}
+            body = {"governing_thought": one["title"], "structure": "SCR", "slides": [{k: s[k] for k in ("node", "title", "archetype")} for s in (one,)]}
         elif "ONE consulting slide" in sys_:
-            body = two if two["title"] in user else one
+            body = one
         else:
             body = {"edits": []}
         return {"choices": [{"message": {"content": json.dumps(body)}, "finish_reason": "stop"}]}
