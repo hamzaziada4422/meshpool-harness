@@ -508,7 +508,10 @@ class Gate:
         if not miss:
             return msg
         from engines.review import job
-        return (msg + "\n\n" if msg else "[meshpool] Before you finish: ") + job.send_back(miss) + ("" if msg else "\n" + REPLY_AGAIN)
+        start, rest = "[meshpool] Before you finish: ", msg.partition(": ")[2] if msg else REPLY_AGAIN
+        if msg:                                         # the new files come first; what "nothing else" is about is said
+            rest = "\nBesides, " + rest.replace("Change nothing else.", "Change nothing else in these files.", 1)
+        return start + job.send_back(miss) + "\n" + rest
 
     def hold(self, must: list, asked: str) -> None:
         """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files

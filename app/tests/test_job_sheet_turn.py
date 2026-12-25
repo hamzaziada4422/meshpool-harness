@@ -342,3 +342,19 @@ def test_an_outside_agent_hears_only_the_job_sheet_too(tmp_path, monkeypatch):
     J.home("c1").joinpath("job.json").unlink()
     said = S()._file_notes("A deck of 2 slides", ["presentation"], False, "A deck of 2 slides")
     assert DS.HEAD in said and CAP.note(["presentation"], S.harness, asked="A deck of 2 slides") in said and "call make_deck straight away" in said
+
+
+def test_what_is_missing_and_what_is_wrong_are_one_message_that_agrees_with_itself(tmp_path):
+    """A run of the whole app: "change nothing else ... then write your answer" came first, and "the memo is not made yet" after it."""
+    chat, proj, asked = tmp_path / "chat", tmp_path / "proj", []
+    proj.mkdir()
+    J.begin(chat, [ASK], proj, says(READ))
+    deck(proj / "Acme.pptx", *"Pumps Prices Peers".split())
+    wb = __import__("openpyxl").Workbook()
+    wb.active["A1"], wb.active["B1"] = "Debt", "=1/0"
+    wb.save(proj / "Acme model.xlsx")
+    OF.run(proj, time.time() - 5, asked.append, chat, request=ASK)
+    m = asked[0]
+    assert len(asked) == 1 and m.startswith("[meshpool] Before you finish") and m.count("Before you finish") == 1
+    assert 0 < m.index("The credit memo is not made yet") < m.index("Acme model.xlsx:") < m.index("Then write your whole answer again")
+    assert "Change nothing else in these files." in m
