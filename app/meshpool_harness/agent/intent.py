@@ -53,14 +53,18 @@ def turns(agent) -> list:
         return []
 
 
+def _by_time(agent, g: dict) -> list:
+    from meshpool_harness.file_net import written_since
+    return written_since(Path(agent.root), g.get("t0", 0) + 1)
+
+
 def wrote(agent, g: dict | None = None) -> list:
     """The files this turn has written so far, relative to the folder."""
     cp = getattr(agent, "checkpoint", None)
     try:
         got = cp.turn_written() if cp else None
         if got is None and g is not None:                      # Undo is off: by the time on the files
-            from meshpool_harness.file_net import written_since
-            got = written_since(Path(agent.root), g.get("t0", 0) + 1)
+            got = _by_time(agent, g)
         return [p for p in got or [] if _own(p)]
     except Exception:  # noqa: BLE001
         return []
@@ -440,7 +444,7 @@ def idle(agent, g: dict, asked: str, final: str) -> str:
     for, owns up or says a good deal is an answer."""
     from meshpool_harness.agent.outcome import owns_up
     if agent._tool_msgs_since(g.get("msg0", 0)) or len(final) > 1200 or re.search(r"[?\u061f]\s*$", final.strip()) or wrote(agent, g) \
-            or is_the_text(asked, final):
+            or _by_time(agent, g) or is_the_text(asked, final):
         return ""
     if says_it_will(final) and not says_it_will(asked):       # "text mum that I'll do it": the promise is the text
         return "will"
@@ -454,8 +458,9 @@ def _nothing_yet(agent, g: dict, asked: str, final: str) -> str:
         return ""
     g["empty_n"] = g.get("empty_n", 0) + 1
     what = " ".join(asked.split())[:300]
+    left = [x for x in FIN.unaddressed(asked, final, agent.root) if x.startswith("write ")]       # a file named that is not there
     return (f"[meshpool] Nothing has been done yet: no tool was called, so there is no work behind your reply. The user asked: "
-            f"\"{what}\". Call a tool now and do it. Reply only when it is done. If it truly cannot be done, say why.")
+            f"\"{what}\"." + (f" Still missing: {'; '.join(left)}." if left else "") + " Call a tool now and do it. Reply only when it is done. If it truly cannot be done, say why.")
 
 
 # ---------- the list of what was asked for (agent/asked.py) ---------------------------------------------------------------
