@@ -6,11 +6,13 @@ core.py unchanged, except that names core itself defines are read as _c.NAME at 
 core.NAME still reaches them."""
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
 from pathlib import Path
 import re
+import tempfile
 import time
 
 from meshpool_harness.agent import mcp_assist as MA
@@ -553,10 +555,12 @@ class GuardsMixin:
         self.__dict__.pop("_sig_post", None)
         self._sig_pre = (id(c), sig) if sh else None
         count[key] = count.get(key, 0) + 1
+        self._hand_before()
         try:
             out = self._run_tool(c, cut=cut)
         finally:
             self._sig_pre = None
+        out = self._hand_after(f, out)
         import hashlib
         h = hashlib.md5(str(out).encode("utf-8", "replace")).hexdigest()
         failed = bool(re.search(r"\[exit (?!0\b)\d+\]|Process exited with code (?!0\b)-?\d+|timed out|Traceback|Error|"
@@ -612,6 +616,28 @@ class GuardsMixin:
         except (ValueError, AttributeError):
             return None
         return RP.file_state(self.root, path) if name == "read_file" and path else self._tree_sig()
+
+    def _hand_before(self) -> None:
+        """Files the person changed by hand since the model last saw them (agent/handmade.py)."""
+        try:
+            from meshpool_harness.agent import handmade as HM
+            st = self.__dict__.setdefault("_hand", HM.State())
+            bg = self.ws.__dict__.get("_bg") or {}
+            HM.before(st, any(e["p"].poll() is None for e in list(bg.values())), getattr(getattr(self, "checkpoint", None), "own_stamps", None))
+        except Exception as e:  # noqa: BLE001 - never the reason a call does not run
+            swallowed(e, "agent.handmade.before")
+
+    def _hand_after(self, f: dict, out):
+        try:
+            from meshpool_harness.agent import handmade as HM
+            st = self.__dict__.setdefault("_hand", HM.State())
+            known = "\n".join(str(m.get("content") or "") for m in self.messages[-60:] if m.get("role") in ("tool", "user")) if st.hand else ""
+            asked = str(getattr(self, "_asked_text", "") or "").split("\u200b")[0]
+            note = HM.after(st, self.root, str(f.get("arguments", "")), str(out), getattr(self.ws, "turn_files", ()), known, asked)
+            return str(out) + note if note else out
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.handmade.after")
+            return out
 
     @staticmethod
     def _tool_error(out: str) -> bool:
@@ -1079,6 +1105,60 @@ class GuardsMixin:
             swallowed(e, "agent.core._claims_pre")
             return ""
 
+    def _outcome_found(self, g: dict, final: str) -> tuple[str, list]:
+        """(the request, what this turn did not do of it or did beyond it), from the files on the disk (agent/outcome.py)."""
+        if self.plan or getattr(self, "goal_active", False) or getattr(self, "_delegate_depth", 0) or not self._turn_ask_is_own(g):
+            return "", []
+        from meshpool_harness.agent import outcome as OC
+        asked, t0 = getattr(self, "_asked_text", ""), g.get("t0", self.created)
+        kept = self.__dict__.get("_outcome_ask")
+        if kept and OC.goes_on(asked):                       # "try again", or the app's own "go ahead": the same request
+            asked, t0 = kept
+        elif not kept or kept != (asked, t0):
+            self._outcome_ask = (asked, t0)
+        seen = "\n".join(str(m.get("content") or "")[:4000] + json.dumps(m.get("tool_calls") or "", ensure_ascii=False)[:4000]
+                         for m in self.messages if m.get("role") == "tool" or m.get("tool_calls"))
+        seen += "\n".join(str(m.get("content") or "").partition("\u200b")[2][:20000] for m in self.messages if m.get("role") == "user")   # attached files
+        with tempfile.TemporaryDirectory(prefix="mp-before-") as tmp:
+            before = self._own_files_before(Path(tmp))
+            found = OC.problems(asked, final, self.root, t0, getattr(self.ws, "turn_files", ()), seen, getattr(self, "_finish", None) or "stop", before)
+            if not found:
+                hand = getattr(self.__dict__.get("_hand"), "ever", ())       # changed outside this chat: not this turn's work
+                found = OC.unasked(asked, final, [b for b in before if str(b[2]) not in hand and os.path.realpath(b[2]) not in hand])
+        return asked, found
+
+    def _own_files_before(self, tmp: Path) -> list:
+        """(name, the file as it was before this turn, the file now) for the person's files this turn wrote."""
+        cp, out = getattr(self, "checkpoint", None), []
+        t = cp._open_turn() if cp is not None else None
+        if t is None or t.get("mode") != "journal":
+            return []
+        for i, (rel, v) in enumerate(sorted((t.get("pre") or {}).items())[:20]):
+            now = Path(self.root) / rel
+            if not v or str(v).startswith("!") or not now.is_file():
+                continue
+            old = tmp / f"{i}{now.suffix}"
+            old.write_bytes(cp._get(str(v).partition(":")[0]))
+            out.append((now.name, old, now))
+        return out
+
+    def _outcome(self, g: dict, final: str) -> str:
+        """The reply with a plain line when the turn did not do what was asked, or did more (agent/outcome.py)."""
+        from meshpool_harness.agent import outcome as OC
+        asked, found = self._outcome_found(g, final)
+        t0 = (self.__dict__.get("_outcome_ask") or ("", 0))[1]
+        done = sorted({p.name for p in OC._changed(self.root, t0, getattr(self.ws, "turn_files", ())) if p.is_file()}) if found else []
+        out = OC.closing(asked, final, found, done)
+        hand = self.__dict__.get("_hand")
+        if hand is not None:
+            from meshpool_harness.agent import handmade as HM
+            where, cp = HM.copies(hand), getattr(self, "checkpoint", None)
+            with cp.own_write([c for _, _, c in where]) if where and cp is not None else contextlib.nullcontext():      # Undo takes the copy away too
+                HM.finish(hand, where)
+        if hand is not None and hand.kept:
+            out = out.rstrip() + "\n\n" + HM.line(hand, OC._arabic(OC.own_words(asked)))
+        return out
+
     def _claims_gate(self, g: dict, final: str) -> str:
         """The last look at the reply (agent/claims.py): the one plain line about a figure the user gave, sentences that
         say something was checked when no tool looked, and one sentence when a figure in a file made this turn could
@@ -1090,7 +1170,7 @@ class GuardsMixin:
                     or getattr(self, "_delegate_depth", 0) or not str(final or "").strip() or final.strip() == "(no reply)"):
                 return final
             msgs = self.messages[g.get("msg0", 0):]
-            out = final
+            out = self._outcome(g, final)
             bad = CL.unbacked_claims(out, msgs, self.root)
             if bad:
                 out = CL.rewrite_unbacked(out, bad)
@@ -1107,6 +1187,7 @@ class GuardsMixin:
             from meshpool_harness.filereply import language
             from meshpool_harness import xl_keep as XK
             cp = getattr(self, "checkpoint", None)
+            blind = [f for f in blind if " (your version" not in str(f)]          # a copy of the person's own file (handmade.py)
             res = CL.verify_turn(self.root, blind, msgs, out, lang=language(self._user_texts()),
                                  before=(lambda p: XK.before_turn(cp, p)) if cp else None)
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says

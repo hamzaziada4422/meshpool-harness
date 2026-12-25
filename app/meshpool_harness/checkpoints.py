@@ -581,6 +581,7 @@ class Checkpoints:
         self.index_path = self.store / "turns.json"
         self.bak_path = self.store / "turns.json.bak"
         self.seq_path = self.store / "seq"
+        self.own_stamps: dict = {}             # path -> stamp of the last write meshpool made itself (own_write)
         self.disabled = ""
         self.warning = ""
         self.seq_floor = int(seq_floor or 0)
@@ -1206,11 +1207,19 @@ class Checkpoints:
             r = _rel_in_root(self.root, p)
             if r and r not in rels:
                 rels.append(r)
-        if t is None or not rels:
-            yield
-            return
-        with self._journal_paths(t, rels):
-            yield
+        try:
+            if t is None or not rels:
+                yield
+            else:
+                with self._journal_paths(t, rels):
+                    yield
+        finally:                                          # agent/handmade.py: this change is not the person's
+            for r in rels:
+                try:
+                    st = os.stat(os.path.realpath(os.path.join(self.root, r)))
+                    self.own_stamps[os.path.realpath(os.path.join(self.root, r))] = (st.st_mtime_ns, st.st_size)
+                except OSError:
+                    pass
 
     def _note_outside(self, t: dict, name: str, args: dict) -> None:
         """A write to a file outside this folder: Undo cannot put it back, so the turn keeps its path and Undo names it
