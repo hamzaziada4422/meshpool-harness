@@ -18,7 +18,8 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | D6 second pair of eyes | D6 | open | | |
 | E pages that carry a decision | E1 | working | | |
 | F who does the thinking | F1 | working | | |
-| G desktop | G1 | working | ten tasks | |
+| G desktop: old faults | G1 | in the wide run | 26 of 62 fixed, 4 gone, 13 still there | `finance/w-G1` |
+| G desktop: the ten tasks | G1 | drawings approved, being built | ten tasks, two testers each | |
 | K case bank | K1, K2 | merged | 28 cases here, 12 exam cases outside the repository | |
 | S1 false alarms and slips of the deck and workbook checks (found.md 3 to 5, 7 to 12) | S1 | working | | |
 | Fewer rules (gate 8): the branches add about 240 patterns before the old ones go | after B and C are merged | open | `rule_count.py` below 2741, 63, 795 | |
