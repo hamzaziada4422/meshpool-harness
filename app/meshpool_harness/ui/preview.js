@@ -153,7 +153,7 @@ async function pvDownload(root, path, abs) {
     if (typeof toast === "function") toast(T("preview.saved", {name: ltr(r.name)}), 6000, {label: T("preview.show"), fn: () => post("/api/fs/reveal", {abs: r.path, root, path: ""}).catch(() => post("/api/fs/reveal", {abs}).catch(() => {}))});
   } catch (e) {
     if (typeof toast === "function") toast(errWords(e.message) || T("preview.not_saved"), 8000);
-    fallback();
+    if (e.data?.gone !== "file") fallback();
   }
 }
 // A file a turn made outside the chat's folder (the person asked for it on the Desktop, say): a card that saves it to

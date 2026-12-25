@@ -1492,7 +1492,7 @@ class Session:
             DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
             if getattr(self, "kind", "") != "code":
                 good = DL.without_side_files(good, reply, asked)
-                DL.mark_named(good, reply)
+                DL.mark_named(good, reply, asked)
             t0 = float(self.__dict__.get("_turn_t0") or 0)
             old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
             before = {str(f.get("name") or "").lower() for f in old}
@@ -1995,6 +1995,23 @@ class Session:
             from meshpool_harness import deck_state as DS
             return DS.note(deck, self.workdir, text)
         except Exception:  # noqa: BLE001 - a note never blocks a message
+            return ""
+
+    def _brief_note(self, text: str) -> str:
+        """What an attached brief asks for (engines/review/asks.py), hidden on the message it came with; on a later message of that chat,
+        the lengths that still hold."""
+        try:
+            from engines.forge.units import latest_first
+            from engines.review import asks as AK
+            now = str(text or "").split("\n\n\u200b")[0]
+            if got := AK.note(now, self.workdir):
+                return got
+            if len(now) < 4 or not AK.ABOUT_FILES.search(now):
+                return ""
+            every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user" and str(e.get("text") or "").strip() != now.strip()]
+            return AK.again(latest_first([x for x in every if "Attached files (in " in x][-2:] + [now]), self.workdir)
+        except Exception as e:  # noqa: BLE001 - a note never blocks a message
+            swallowed(e, "ui.agent_api.Session._brief_note")
             return ""
 
     def _chat_text(self) -> bool:
@@ -3053,6 +3070,7 @@ class Session:
                 from meshpool_harness.ui import bundle_api as BA
                 body += BA.note(self, text)             # "zip these": hidden, the app makes the zip
                 body += self._deck_followup(text)       # the chat's deck as it is now, and its tools
+                body += self._brief_note(text)          # what the attached brief asks for, and its lengths
                 own_text = self._chat_text()
                 from meshpool_harness import dcf_agent as DCFA
                 asked_for = self._ask_behind(text)      # "resume" keeps the request's own notes

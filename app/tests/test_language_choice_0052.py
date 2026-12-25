@@ -1,6 +1,6 @@
-"""Choosing the language (0.0.52): a plain choice in Settings, Appearance and on the sign-in screen, each language named in
-its own words, found by searching Settings in either language. The page reloads by itself and comes back to the same
-chat, with the draft and a running chat as they were."""
+"""The interface is in English for everyone (0.0.54): no choice of language in Settings, in its search or on the sign-in screen, and
+a choice of Arabic from an older version gives English. Arabic a person writes or asks for is as before: their words, the
+answer and the files run from the right."""
 from __future__ import annotations
 
 import socket
@@ -20,97 +20,74 @@ def _port() -> int:
 def app(tmp_path):
     mock = _port()
     a = App(tmp_path, _port(), mock, extra_env={"MESHPOOL_BASE_URL": f"http://127.0.0.1:{mock}/v1",
-                                                         "MESHPOOL_API_KEY": "test-key-1234"})   # conftest points both nowhere
+                                                "MESHPOOL_API_KEY": "test-key-1234", "MH_UI_LANG": "ar"})   # chosen in 0.0.53
+    a.api("/api/settings", {"values": {"MH_UI_LANG": "ar"}})
     yield a
     a.stop()
 
 
 def _lang(pg):
-    return pg.evaluate("[document.documentElement.lang, document.documentElement.dir]")
+    return pg.evaluate("[document.documentElement.lang, document.documentElement.dir, MP_LANG]")
 
 
-def _reloaded(pg, want):
-    pg.wait_for_function("w => document.documentElement.lang === w && typeof S !== 'undefined' && S.booted", arg=want, timeout=30000)
-
-
-def test_settings_finds_and_changes_the_language_and_keeps_the_draft(app):
+def test_an_old_choice_of_arabic_gives_english_and_no_setting_offers_it(app):
     with sync_api.sync_playwright() as pw:
         b, pg = new_page(pw, app)
-        pg.fill("#input", "what is two plus two")
-        pg.click("#sendBtn")
-        pg.wait_for_function("() => S.cur && !S.cur.working && document.querySelector('.msg-ai')", timeout=60000)
-        first = pg.evaluate("S.cur.id")
-        pg.evaluate("() => newThread()")
-        pg.fill("#input", "half a thought")                        # a new chat's draft, while another chat was the last one open
-        for words in ("language", "Arabic", "لغة", "العربية"):
-            pg.evaluate("() => openSettings('profile')")
-            pg.fill("#mnavq", words)
-            shown = pg.evaluate("() => $$('.mnav [data-g]').filter(x => !x.hidden).map(x => x.dataset.g)")
-            assert "appearance" in shown, (words, shown)
-        pg.evaluate("() => $('.mnav [data-g=appearance]').click()")
-        pg.wait_for_selector("#apLang")
-        assert pg.evaluate("() => [...$('#apLang').options].map(o => o.textContent)") == ["English", "العربية"]
-        pg.select_option("#apLang", "ar")
-        _reloaded(pg, "ar")
-        assert _lang(pg) == ["ar", "rtl"]
-        assert pg.evaluate("() => [S.cur, $('#input').value]") == [None, "half a thought"]
-        pg.wait_for_selector("#apLang")                            # Settings comes back on the same page, to change it back
-        pg.evaluate("id => { closeSettings(); return openThread(id); }", first)
-        pg.fill("#input", "a reply not sent")
+        assert _lang(pg) == ["en", "ltr", "en"]
+        assert "MH_UI_LANG" not in str(app.api("/api/settings"))
         pg.evaluate("() => openSettings('appearance')")
-        pg.select_option("#apLang", "en")
-        _reloaded(pg, "en")
-        pg.wait_for_function("id => S.cur && S.cur.id === id", arg=first)
-        assert pg.input_value("#input") == "a reply not sent"
+        pg.wait_for_selector("#apSize")
+        assert pg.evaluate("() => /[\u0600-\u06ff]|Arabic/.test($('.modal, .setpage, #col')?.innerText || document.body.innerText)") is False
+        assert pg.locator("#apLang").count() == 0
+        for words in ("Arabic", "العربية"):
+            pg.fill("#mnavq", words)
+            assert pg.evaluate("() => $$('.mnav [data-g]').filter(x => !x.hidden).map(x => x.dataset.g)") == [], words
         assert pg.errors == [], pg.errors
         b.close()
 
 
-def test_a_running_chat_goes_on_and_attached_files_are_asked_about(app):
-    with sync_api.sync_playwright() as pw:
-        b, pg = new_page(pw, app)
-        pg.fill("#input", "check the website")                     # the mock model asks to use the internet: the chat waits
-        pg.click("#sendBtn")
-        pg.wait_for_selector(".appr", timeout=60000)
-        sid = pg.evaluate("S.cur.id")
-        pg.evaluate("() => { S.attachments = [{name: 'a.txt', data: 'eA==', size: 1}]; renderAttach(); }")
-        pg.evaluate("() => { window.stay = 1; openSettings('appearance'); }")
-        pg.select_option("#apLang", "ar")
-        pg.click(".dlg-scrim .btn:not(.primary):not(.danger)")     # Cancel: nothing changes, the choice goes back
-        pg.wait_for_function("() => $('#apLang').value === 'en'")
-        assert pg.evaluate("() => [window.stay, S.attachments.length]") == [1, 1]
-        pg.evaluate("() => { S.attachments = []; renderAttach(); }")
-        pg.select_option("#apLang", "ar")
-        _reloaded(pg, "ar")
-        pg.wait_for_function("id => S.cur && S.cur.id === id", arg=sid)
-        pg.wait_for_selector(".appr:not(.done) button", state="attached")
-        assert pg.evaluate("S.cur.view.state") == "waiting"
-        b.close()
-
-
-def test_the_sign_in_screen_offers_both_languages(app):
+def test_the_sign_in_screen_is_in_english_with_no_choice(app):
     with sync_api.sync_playwright() as pw:
         b, pg = new_page(pw, app)
         pg.evaluate("() => { store('onbFull', 1); showOnboarding(); }")
-        assert pg.evaluate("() => $$('#onb .onb-lang button').map(b => [b.textContent, b.lang, b.getAttribute('aria-pressed')])") == \
-            [["English", "en", "true"], ["العربية", "ar", "false"]]
-        pg.click("#onb .onb-lang [lang=ar]")
-        _reloaded(pg, "ar")
-        assert _lang(pg) == ["ar", "rtl"]
+        pg.wait_for_selector("#oMpSign")
+        assert pg.locator(".onb-lang").count() == 0
+        assert pg.evaluate("() => /[\u0600-\u06ff]/.test($('#onb').innerText)") is False
         b.close()
 
 
-def test_a_project_page_comes_back_with_its_draft(app):
-    """Changing the language on a project's page opened an empty new chat instead."""
+def test_what_a_person_writes_in_arabic_still_runs_from_the_right(app):
     with sync_api.sync_playwright() as pw:
         b, pg = new_page(pw, app)
-        pid = pg.evaluate("async () => { const r = await post('/api/pj', {name: 'Alpha'}); await loadPj(); return S.pj[0].id; }")
-        pg.evaluate("p => openProject(p)", pid)
-        pg.fill("#input", "for this project")
-        pg.evaluate("() => openSettings('appearance')")
-        pg.select_option("#apLang", "ar")
-        _reloaded(pg, "ar")
-        pg.wait_for_selector("#apLang")
-        assert pg.evaluate("() => [S.view, S.pjId, $('#input').value]") == ["project", pid, "for this project"]
+        pg.fill("#input", "لخص هذا التقرير الطويل عن مبيعات الربع الثالث من فضلك ثم قارنه بالربع الثاني")
+        assert pg.evaluate("() => getComputedStyle($('#input')).direction") == "rtl"
+        pg.click("#sendBtn")
+        pg.wait_for_function("() => S.cur && !S.cur.working && $('.msg-ai')", timeout=60000)
+        # where the first letter and the last are drawn: from the right in the message, in the list and above the chat
+        run = """q => { const e = [...document.querySelectorAll(q)].find(x => x.textContent.includes('لخص')), w = document.createTreeWalker(e, 4); let t;
+          while ((t = w.nextNode()) && !t.data.includes('لخص')); const k = t.data.indexOf('لخص'), at = i => { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 1); return r.getBoundingClientRect(); };
+          const first = at(k), box = e.getBoundingClientRect(); return [first.x > at(k + 6).x, first.right <= box.right + 1]; }"""
+        for q in (".msg-user .b", "#side .th .tt", "#ttl"):
+            pg.wait_for_function("q => [...document.querySelectorAll(q)].some(x => x.textContent.includes('لخص'))", arg=q, timeout=10000)
+            assert pg.evaluate(run, q) == [True, True], q
+        # the open chat's menu button does not cover the first word
+        assert pg.evaluate("""() => { const li = document.querySelector('#side .th.on'), e = li.querySelector('.tt'), r = document.createRange(), t = e.firstChild; r.setStart(t, 0); r.setEnd(t, 1);
+          return r.getBoundingClientRect().right <= li.querySelector('.more').getBoundingClientRect().left && getComputedStyle(e).maskImage === 'none'; }""")
+        assert _lang(pg) == ["en", "ltr", "en"]
+        b.close()
+
+
+def test_words_typed_while_the_app_starts_stay_in_a_new_chat(app):
+    """The start-up line this shared with the change of language is still there for a draft."""
+    with sync_api.sync_playwright() as pw:
+        b, pg = new_page(pw, app)
+        pg.fill("#input", "what is two plus two")
+        pg.click("#sendBtn")
+        pg.wait_for_function("() => S.cur && !S.cur.working && $('.msg-ai')", timeout=60000)
+        pg.evaluate("() => newThread()")
+        pg.fill("#input", "half a thought")
+        pg.reload()
+        pg.wait_for_function("() => typeof S !== 'undefined' && S.booted", timeout=40000)
+        assert pg.input_value("#input") == "half a thought" or pg.evaluate("() => { newThread(); return $('#input').value; }") == "half a thought"
         assert pg.errors == [], pg.errors
         b.close()

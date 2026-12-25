@@ -38,7 +38,7 @@ def _port() -> int:
 @pytest.fixture(scope="module", params=["en", "ar"])
 def page(request, tmp_path_factory):
     tmp = tmp_path_factory.mktemp("mkimg-" + request.param)
-    app = App(tmp, _port(), _port(), extra_env={"MH_UI_LANG": request.param})
+    app = App(tmp, _port(), _port(), extra_env={"MH_TEST_UI_LANG": request.param})
     try:
         (tmp / "proj").mkdir()
         for i in range(1, 5):

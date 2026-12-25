@@ -15,7 +15,7 @@ PORT = {"en": 20521, "ar": 20522}
 @pytest.fixture(scope="module", params=["en", "ar"])
 def page(request, tmp_path_factory):
     app = App(tmp_path_factory.mktemp("guide"), PORT[request.param], None, base_url="http://127.0.0.1:9/v1",
-              extra_env={"MH_UI_LANG": request.param})
+              extra_env={"MH_TEST_UI_LANG": request.param})
     with sync_api.sync_playwright() as pw:
         b, pg = new_page(pw, app, 1280, 860)
         pg.lang = request.param

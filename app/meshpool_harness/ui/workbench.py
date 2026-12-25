@@ -140,6 +140,18 @@ def known_roots() -> list[Path]:
     return roots
 
 
+def _chat_folder() -> Path | None:
+    """The folder of the chat on the screen, also when the app has put that chat away and its folder is in no list (a
+    folder taken off the list, one the terminal started in): its files keep their previews and downloads."""
+    from meshpool_harness.ui import agent_api as A
+    from meshpool_harness.ui import files_api as FA
+    cid = FA.CHAT.get()
+    if not cid or cid in A.DELETED or not A.exists(cid) or A.read_meta(cid).get("deleted"):
+        return None
+    folder = (A._disk_rows()[0].get(cid) or {}).get("workdir")
+    return Path(folder).resolve() if folder else None
+
+
 def check_root(root: str) -> Path:
     """Only folders the user added as projects (or a live session's folder) are browsable from the page."""
     if not str(root or "").strip():                # "" would resolve to the app's own working folder
@@ -148,7 +160,7 @@ def check_root(root: str) -> Path:
     from meshpool_harness import project_store as PS
     if PS.is_scratch(str(p)) or PS.of_knowledge(str(p)):       # a chat's own private folder, a project's own files
         return p
-    if not any(p == r.resolve() for r in known_roots()):
+    if not any(p == r.resolve() for r in known_roots()) and p != _chat_folder():
         raise ValueError(say("read.not_project", "That folder is not one of your projects."))
     return p
 

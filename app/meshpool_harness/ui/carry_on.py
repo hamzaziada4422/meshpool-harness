@@ -18,9 +18,9 @@ GOES_ON = "Resuming where it stopped. Everything done so far is kept."
 
 
 def _words(key: str, **kw) -> str:
-    """An interface sentence for a card made here, in the person's language (ui/strings)."""
+    """An interface sentence for a card made here, in the interface's language (ui/strings)."""
     from meshpool_harness import config as C
-    lang = str(C.read().get("MH_UI_LANG") or os.environ.get("MH_UI_LANG") or "en").strip().lower()
+    lang = C.ui_lang()
     folder = Path(__file__).resolve().parent / "strings"
     for name in (lang, "en"):
         try:

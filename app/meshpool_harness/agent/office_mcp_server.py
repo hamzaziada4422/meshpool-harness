@@ -307,7 +307,7 @@ def _asked_file() -> str:
     """The user's latest messages that an outside agent's chat wrote for this server (acp.asked_file), or ""."""
     f = os.environ.get("MESHPOOL_ASKED_FILE")
     try:
-        return Path(f).read_text(encoding="utf-8")[:3000] if f else ""
+        return Path(f).read_text(encoding="utf-8")[:6000] if f else ""
     except OSError:
         return ""
 
@@ -576,6 +576,10 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
         from engines.forge import brief as BR
     except Exception:  # noqa: BLE001  engines not shipped: build from the request as it is
         return _engine("slides", request, files, save_as)
+    own = _asked_length("deck", f"{save_as or ''} {request[:200]}")
+    if own:                                        # the user's message or the brief they attached, not the agent's own count
+        fields["slides"] = own.n
+        request = _own_count(request, own)
     qs = BR.questions(request, files, fields)
     if qs and not (brief_ok or BR.wants_defaults(request) or os.environ.get("MH_ASK_AUTO") == "1"):
         return BR.needed_text(qs, "make_deck"), False
@@ -584,6 +588,28 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
         if ask:
             return ask, False
     return _engine("slides", BR.complete(request, files, fields), files, save_as)
+
+
+def _asked_length(kind: str, called: str = "", name: str = ""):
+    """engines/review/asks.py: the length the user's messages or their brief give this file, or None. called: what the file is about; a backup
+    or an appendix made beside it has none."""
+    try:
+        from engines.review import asks as AK
+        if AK.beside(called):
+            return None
+        words = str(getattr(_CALL, "asked", None) or "").strip() or _asked_file()
+        return AK.length(kind, words, _project(), called=name)
+    except Exception as e:  # noqa: BLE001 - the file is made as called
+        swallowed(e, "office_mcp_server.asked_length")
+        return None
+
+
+def _own_count(request: str, own) -> str:
+    """The agent's wording with the asked number of slides in place of its own ("Twelve-slide deck" for a brief of two pages)."""
+    from engines.review import asks as AK
+    out = AK._LEN.sub(lambda m: f"{own.n}-slide" if AK._unit(m.group("unit")) == "slide" and AK._int(m.group("n")) != own.n and re.search(r"[-\u2010\u2011]", m.group(0)) else m.group(0), request)
+    where = f"{own.source}, the brief the user attached," if own.source else "The user"
+    return f"{out.rstrip()}\n\n{where} asks for {own.words()} in all. That is the whole deck: no cover, agenda or closing page on top." if own.n <= 5 else out
 
 
 _ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): (.+)$")
@@ -640,7 +666,7 @@ def _memo_not_deck() -> str:
         t = str(getattr(_CALL, "asked", "") or "")
         if not t or not tidy.enabled():
             return ""
-        exts, names = tidy.asked([t])
+        exts, names = tidy.asked([t], [m.group(0) for m in re.finditer(r"[^/,\n]+\.\w{2,5}(?=, |$)", "\n".join(_ATTACHED.findall(t)), re.M)])
         if ".docx" not in exts or exts & {".pptx", ".ppt", ".odp"}:
             return ""
     except Exception as e:  # noqa: BLE001 - a guard on the kind, never a reason not to build
@@ -1288,6 +1314,29 @@ def _one_page_note(path) -> str:
             "not ask for first, never the facts they gave) and save it again with make_document.")
 
 
+def _pages_of(path) -> int:
+    """How many pages a document has, 0 when nothing here can draw it."""
+    from engines.review.asks import size_of
+    got = size_of(path)
+    return got[0] if got else 0
+
+
+def _length_note(path, title: str = "", text: str = "") -> str:
+    """The length the user's message or their brief gives this document, when it has more: "2-page investment memo" in the attached case
+    study, and the memo had three pages (25 December 2026). "" when it fits or no length is given."""
+    name = f"{Path(path).stem} {title or ''}"
+    own = _asked_length("document", name, name)
+    if own is None:
+        return ""
+    n = len(re.findall(r"\w+", text)) if own.unit == "word" else _pages_of(path)
+    if n <= own.n:
+        return ""
+    where = f"{own.source}, the brief the user attached," if own.source else "The user"
+    return (f"\n{where} asks for {own.words()} and this has {n:,} {own.unit}s. Cut it to about {round(100 * own.n / n)}% of its length and save it again under the same "
+            "name: keep the decisions, what carries them, the worst case and the conditions; put figures from running text into one short table; drop what repeats. "
+            "Never a smaller type or narrower margins.")
+
+
 def _md_note(path, request: str = "") -> str:
     """The free checks of the Word file just written: what to fix before telling the user it is done ("" when it passes).
     One document is sent back once per ask: a point the agent cannot clear (a figure with no source to give) sent it back
@@ -1492,7 +1541,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     if not numbered:
         pics += (" The contents list has links but no page numbers yet: Word adds them with a right-click on it, Update "
                  "field. Tell the user so.")
-    return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}{_one_page_note(path)}", False
+    return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}{_one_page_note(path) or _length_note(path, title or '', markdown)}", False
 
 
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
@@ -3681,7 +3730,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
         note = (f" The first try failed because {why}, so it was made again with {n} part{'s' if n != 1 else ''} "
                 "left out; tell the user which part is missing and offer to add it in a smaller form.") if n else \
             f" The first try failed because {why}; the second try worked."
-    return f"Saved the PDF: {path}{_pictures_note(pages.left_out)}{note}", False
+    return f"Saved the PDF: {path}{_pictures_note(pages.left_out)}{note}{_length_note(path, title or '', markdown) if brand != '' else ''}", False
 
 
 def _pictures_note(left_out: list) -> str:

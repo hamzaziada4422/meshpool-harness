@@ -1589,7 +1589,8 @@ class ACPAgent:
         try:                                             # the user's own words for the office server (asked_file)
             from engines.forge.units import latest_first
             from meshpool_harness import fsio
-            prev = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"][-2:]
+            every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
+            prev = [x for x in every[:-2] if "Attached files (in " in x][-2:] + every[-2:]     # the brief stays, however long the chat
             fsio.atomic_write_text(asked_file(self.id), latest_first(prev + [shown]), fsync=False)
         except Exception as _e:  # noqa: BLE001 - a nicety for the slides engine; the turn goes on without it
             swallowed(_e, "harnesses.acp.ACPAgent.send")

@@ -241,14 +241,33 @@ def _dcf_substance(p: Path, out: dict) -> None:
         swallowed(e, "office_finish.dcf_substance")
 
 
+def _words(scope: str, request: str) -> str:
+    """The person's recent messages with the files they attached, as the chat wrote them for the office tools (harnesses/acp.py asked_file)."""
+    try:
+        from meshpool_harness.harnesses.acp import asked_file
+        got = asked_file(scope).read_text(encoding="utf-8") if scope else ""
+    except Exception:  # noqa: BLE001 - no such chat: this turn's words
+        got = ""
+    return got or str(request or "")
+
+
 def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
-           scope: str = "") -> dict:
+           scope: str = "", words: str = "") -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
     this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
     from meshpool_harness.one_review import is_change
     rels = changed(root, since)
     files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
                         new=not is_change(request, before is not None and rel in before)) for rel in rels]
+    words = words or _words(scope, request)
+    for f in files:                                    # its length against the message and the brief attached to it
+        try:
+            from engines.review.asks import too_long
+            long_ = too_long(Path(root) / f["file"], words, root)
+        except Exception:  # noqa: BLE001 - the other checks stand
+            long_ = None
+        if long_:
+            f["fails"].append(_fail(long_["rule"], long_["message"], n=long_["n"]))
     if len(rels) > 1:                                  # a part the request lists may be in the other file
         for f in files:
             f["fails"] = [x for x in f["fails"] if x["rule"] != "asked:section"]
@@ -413,7 +432,8 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None, read: bool = True,
-                 told=lambda name: False, own=None):
+                 told=lambda name: False, own=None, words: str = ""):
+        self.words = str(words or "")      # the person's recent messages, with the files they attached
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
@@ -431,7 +451,7 @@ class Gate:
         self.note = ""
 
     def _look(self) -> dict:
-        return review(self.root, self.since, self.render, self.request, self.before, self.scope)
+        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words)
 
     def hold(self, must: list, asked: str) -> None:
         """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files

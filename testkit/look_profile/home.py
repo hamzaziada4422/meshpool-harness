@@ -162,7 +162,7 @@ def fill(home, docs, port=8911, lang="en"):
         p = home / name
         shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
     home.mkdir(parents=True, exist_ok=True)
-    (home / "meshpool.config").write_text(f"MESHPOOL_BASE_URL=http://127.0.0.1:{port}/v1\nMESHPOOL_API_KEY=test-key-1234\nMH_ONBOARDED=1\nMH_UI_LANG={lang}\n")
+    (home / "meshpool.config").write_text(f"MESHPOOL_BASE_URL=http://127.0.0.1:{port}/v1\nMESHPOOL_API_KEY=test-key-1234\nMH_ONBOARDED=1\n")
     app, rnd = _app(home), random.Random(23)
     app.sessions.mkdir(parents=True, exist_ok=True)
     app.ACC.save_profile(name="Sara Haddad", address="Sara")

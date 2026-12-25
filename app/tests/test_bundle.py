@@ -27,7 +27,9 @@ app/meshpool_harness/ui/bundle_api.py, one line in routes_extra.AREAS and one in
       and the checkpoint turns of that chat, without build files (workbench.is_build_file) and without what the chat
       deleted, plus what a web page of that list loads (its css, scripts, pictures) inside the chat's folder; a file whose name
       only stands in the page's text, a comment or a sentence is not used by it (ui/bundle_pages.py).
-      turn: only that reply (at: the same by the number of one of its events, before its checkpoint is there). folder: only what that reply made in that folder. page: a web page with what it uses.
+      turn: only that reply, with what its message had made until that turn ended (a message can have two turns). at, t: the
+      same by the place and the time of its "files" event, before its checkpoint is there; the time decides, places move.
+      A reply that is gone: 400 with gone: "reply", and the page offers the whole chat. folder: only what that reply made in that folder. page: a web page with what it uses.
       Names in the zip are the paths in the chat's folder; a file saved elsewhere (Desktop) is at the top.
       project: each chat's files in a folder named after the chat, the files added to the project in "Reference files".
       The linked folder itself is not copied: it is on the person's computer already.

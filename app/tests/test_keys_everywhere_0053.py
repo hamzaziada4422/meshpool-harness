@@ -23,7 +23,7 @@ def _port() -> int:
 
 def _serve(tmp, lang):
     mock = _port()       # conftest points every test at a dead address, and the environment wins over the settings file
-    app = App(tmp, _port(), mock, extra_env={"MH_UI_LANG": lang, "MESHPOOL_BASE_URL": f"http://127.0.0.1:{mock}/v1"})
+    app = App(tmp, _port(), mock, extra_env={"MH_TEST_UI_LANG": lang, "MESHPOOL_BASE_URL": f"http://127.0.0.1:{mock}/v1"})
     for n in ("Bakery", "Clients", "Photos"):
         (tmp / "home" / n).mkdir()
     for n in ("Lemon prices", "Orange prices"):
@@ -99,6 +99,19 @@ def test_esc_closes_the_side_panel_first_and_stops_the_job_only_after(browser):
     pg.evaluate("() => { store('escstop', 'on'); }")
     press(pg, "Escape")
     assert pg.evaluate("() => window.stops") == 2              # from the message box once, not twice
+    assert pg.errors == []
+
+
+def test_esc_in_the_message_box_stops_the_job_and_leaves_the_side_panel_open(browser):
+    pg = browser()
+    pg.evaluate(JOB)
+    pg.click("#panelBtn")
+    pg.click("#input")
+    press(pg, "Escape")
+    assert pg.evaluate("() => [S.panel, window.stops]") == ["progress", 1], "the panel beside the chat took the key, and the task ran on"
+    pg.evaluate("() => { store('escstop', 'off'); }")
+    press(pg, "Escape")
+    assert pg.evaluate("() => [S.panel, window.stops]") == [None, 1]
     assert pg.errors == []
 
 

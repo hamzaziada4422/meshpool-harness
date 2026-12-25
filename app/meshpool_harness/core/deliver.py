@@ -274,11 +274,12 @@ _ALWAYS_A_CARD = (".pptx", ".docx", ".xlsx", ".xlsm", ".pdf", ".csv", ".tsv", ".
                   ".webp", ".zip", ".odt", ".ods", ".odp", ".rtf")
 
 
-def mark_named(rows: list[dict], reply: str) -> None:
+def mark_named(rows: list[dict], reply: str, asked: str = "") -> None:
     """named: True on the rows the page draws a card for though their kind has none by itself (preview.js PV_CARD_RX): the
-    notes in notes.txt, an audio file, a schema.json, when the reply speaks of them or they are all there is."""
-    low = reply.lower()
-    said = [r for r in rows if str(r["name"]).lower() in low]
+    notes in notes.txt, an audio file, a schema.json, when the reply speaks of them, the person asked for them by name
+    or they are all there is."""
+    low, ask = reply.lower(), asked.lower()
+    said = [r for r in rows if str(r["name"]).lower() in low or (r.get("new", True) and str(r["name"]).lower() in ask)]
     if not said and not any(str(r["name"]).lower().endswith(_ALWAYS_A_CARD) for r in rows) and len(rows) <= 10:
         said = rows
     for r in said:

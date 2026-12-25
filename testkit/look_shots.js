@@ -117,12 +117,12 @@ async function boot(kind, lang) {
     } } finally { fs.rmSync(HOME + ".lock", {recursive: true, force: true}); }
     fs.cpSync(path.join(HOME, "previews"), path.join(home, "previews"), {recursive: true});
     run(["testkit/look_profile.py", "home", home, "--docs", docs, "--port", String(PORT + 1), "--lang", lang]);
-  } else fs.writeFileSync(path.join(home, "meshpool.config"), `MH_UI_LANG=${lang}\n` + (kind === "empty" ? `MESHPOOL_BASE_URL=http://127.0.0.1:${PORT + 1}/v1\nMESHPOOL_API_KEY=test-key-1234\nMH_ONBOARDED=1\n` : ""));
+  } else fs.writeFileSync(path.join(home, "meshpool.config"), (kind === "empty" ? `MESHPOOL_BASE_URL=http://127.0.0.1:${PORT + 1}/v1\nMESHPOOL_API_KEY=test-key-1234\nMH_ONBOARDED=1\n` : ""));
   const go = (args, cwd, env, log) => { const k = spawn("python3", args, {cwd, env: {...process.env, ...env}, stdio: ["ignore", fs.openSync(path.join(home, log), "a"), fs.openSync(path.join(home, log), "a")]}); kids.push(k); return k; };
   go(["testkit/look_profile/model.py", String(PORT + 1), path.join(home, "model.jsonl")], ROOT, {}, "model.log");
   fs.mkdirSync(path.join(home, "user"), {recursive: true});
   go(["-m", "meshpool_harness", "ui", "--port", String(PORT), "--no-browser"], path.join(ROOT, "app"),
-     {MESHPOOL_HOME: home, HOME: kind === "sara" ? path.join(HOME, "user") : path.join(home, "user"), MH_UI_OPEN_PAGE: "1", MH_BROWSER_HEADLESS: "1", MH_LEARN: "0", MH_APPROVAL_TIMEOUT_S: "0"}, "app.log");
+     {MESHPOOL_HOME: home, HOME: kind === "sara" ? path.join(HOME, "user") : path.join(home, "user"), MH_UI_OPEN_PAGE: "1", MH_BROWSER_HEADLESS: "1", MH_LEARN: "0", MH_APPROVAL_TIMEOUT_S: "0", MH_TEST_UI_LANG: lang}, "app.log");
   for (let i = 0; i < 80 && !(await up(`http://127.0.0.1:${PORT}/`)); i++) await sleep(250);
   const said = fs.readFileSync(path.join(home, "app.log"), "utf8");
   if (!said.includes(`127.0.0.1:${PORT}/`)) throw new Error(`port ${PORT} is taken, or the app did not start:\n${said.slice(-600)}`);
