@@ -51,6 +51,16 @@ Workbook rules:
   Outputs -> Checks with colored tabs and a linked tab map. Put middle tabs in that order; add tabs only when needed
   (e.g. Historicals/Model/DCF/Valuation inputs, or Comps/Precedents), passing middle=(...). Use B.section(ws, row, "Revenue build")
   bands to group rows.
+- A workbook that carries a decision or a comparison opens on it: when every other tab is written, call
+  B.summary_tab(wb, "Lend EUR 40.0 million: cover holds in three cases of four", about=..., decisions=..., outputs=...,
+  cases=..., charts=..., side=...). It writes one printed page in front of the Cover, every figure a link:
+    decisions=[{{"question","answer","why"}}]
+    outputs=[{{"label","cell":"Model!C9","limit":"Inputs!C7","test":">=","note"}}]   (test: which side of the limit is right)
+    cases={{"columns":["Base","Rents fall 30%"],"rows":[{{"label","cells":["Cases!B9","Cases!C9"],"limit","test"}}]}}
+    charts=[{{"title","kind":"column"|"bar"|"line","categories":"Cash!B3:M3","series":[{{"name","values":"Cash!B9:M9"}}],"limit"}}]
+    side=[{{"head":"Conditions","lines":[...]}}]
+  The title says what to do and why; a chart title says what the chart shows; the worst case is one of the cases. A
+  text whose figures should move with the model is a formula ("=\"Lend \"&TEXT(Model!C4,\"0.0\")&\" million\"").
 - Add at least one tie-out check with B.add_check(wb, "Summary ties to Calc", "=Outputs!B4-Calc!D5"); every check
   must show OK.
 - Labels in plain words with units ("Revenue ($K)", "Growth per year (%)"). No jargon.

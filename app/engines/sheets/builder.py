@@ -447,6 +447,12 @@ def banker_workbook(title_text: str, purpose: str, author: str = "", date: str =
     return wb
 
 
+def summary_tab(wb, title: str, name: str = "", **page) -> str:
+    """The first tab of a workbook that carries a decision, its figures linked to the model (engines/sheets/front.py says what goes in)."""
+    from . import front
+    return front.add(wb, {"title": title, **page}, name)
+
+
 def section(ws, row, text, ncols=6):
     """Shaded section band, e.g. 'Revenue build'."""
     for col in range(1, ncols + 1):

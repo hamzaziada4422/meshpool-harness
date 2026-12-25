@@ -2734,7 +2734,7 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     return "\n".join(msg), False
 
 
-XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, set_format, insert_rows, delete_rows, "
+XLSX_OPS = ("add_summary, add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, set_format, insert_rows, delete_rows, "
             "add_sheet, rename_sheet, delete_sheet, freeze_panes, set_column_width")
 # names models reach for (seen in office1-3 transcripts: set_formula 58x, delete_rows 34x, set_value 30x, clear_cell 28x)
 _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell": "set_cell", "delete_row": "delete_rows",
@@ -2865,7 +2865,7 @@ _STEP = {**{k: _T for k in ("op find replace text author style sheet cell range 
                             "format source reason basis fcf_sheet wacc growth shares per_share ev equity path color font align").split()},
          "start": _V, "value": _V, "after": _I, "to": _I, "left_in": _N, "top_in": _N, "width_in": _N, "height_in": _N, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
          "wacc_step": _N, "g_step": _N, "table": _V, "size": _N, **{k: _V for k in ("bold", "italic", "underline", "strike", "highlight", "checked")},
-         "fields": {"type": "object"}, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
+         "fields": {"type": "object"}, "summary": {"type": "object"}, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
 _CELL = {"ref": _T, "value": _V, "role": _T, "format": _T}          # one of write_cells' cells
 def _in_sheet(ref: str) -> tuple:
     """(first column, first row, last column, last row) of a reference, None where it is open; ValueError when it is no
@@ -3018,7 +3018,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 "add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
                 "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, set_format{sheet,range,format}, add_sheet{name}, "
                 "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
-                "set_column_width{sheet,column,width}. " + SLIDE_STEPS), True
+                "set_column_width{sheet,column,width}, add_summary{summary: {title, about, decisions, outputs, cases, charts, side}} (the first tab: "
+                "the decision and the figures it turns on, each a cell such as Model!C9; skill excel-model has the fields). " + SLIDE_STEPS), True
     operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
@@ -3239,6 +3240,17 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                         done.append(_add_sensitivity(wb, o))
                     except ValueError as e:
                         errors.append(f"add_sensitivity: {e}")
+                elif op == "add_summary":
+                    from engines.sheets import front
+                    try:
+                        tab = front.add(wb, o.get("summary") or {}, o.get("name") or "")
+                    except ValueError as e:
+                        errors.append(f"add_summary: {e}")
+                        continue
+                    wide = front.page_ready(wb)
+                    done.append(f"wrote the first tab {tab!r}, one printed page, its figures linked to the model" + (f"; {', '.join(wide)} print one page wide" if wide else ""))
+                    notes_ = front.faults(wb)
+                    done += [f"to put right in the workbook: {t}" for t in notes_]
                 elif op == "add_row":
                     said = new_rows.add(wb, ws, o)
                     (done if said else errors).append(said or "add_row needs values: one row's cells")

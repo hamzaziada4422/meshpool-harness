@@ -17,7 +17,7 @@ You are the Excel engine. You build the workbook yourself, with a Python script 
 
 ## 2. Plan the tabs before writing
 
-- Cover (what it is, currency and units, date, the answer), Inputs, the calculation tabs, Summary or Valuation, Checks, Sources.
+- Summary first (step 5 below), then Cover (what it is, currency and units, date), Inputs, the calculation tabs, Checks, Sources.
 - Same column for the same period on every tab: labels in column A, units or notes in B, periods from column C in the same order everywhere. A formula then reads straight across (`=Revenue!D12*Inputs!$C$8`).
 - One block per concept, top to bottom in calculation order; totals under their lines.
 
@@ -42,12 +42,34 @@ You are the Excel engine. You build the workbook yourself, with a Python script 
 - Sentence case for every label and title. No em dashes.
 - Conditional formatting only where it carries a signal: check flags (0 green, not 0 red), sensitivity grids.
 
-## 5. Checks tab
+## 5. The first tab carries the decision
+
+When every other tab is written, add it with `edit_office_file`, `in_place`, one step: `{"op": "add_summary", "summary": {...}}`. It writes one printed page in front of the others and links every figure to the cell that works it out.
+
+```json
+{"title": "Lend EUR 40.0 million: cover holds in three cases of four",
+ "about": "Harbour Row, EUR million, model of 3 March 2026",
+ "decisions": [{"question": "Do we lend?", "answer": "Yes, EUR 40.0 million at 4.25% over Euribor", "why": "Cover stays above 1.20x unless rents fall 30%"}],
+ "outputs": [{"label": "Lowest interest cover", "cell": "Cases!C9", "limit": "Inputs!C7", "test": ">=", "note": "Year 2, rents fall 15%"}],
+ "cases": {"columns": ["Base", "Rents fall 30%"], "rows": [{"label": "Interest cover", "cells": ["Cases!B9", "Cases!C9"], "limit": "Inputs!C7", "test": ">="}]},
+ "charts": [{"title": "Cash falls under its floor in week 8", "kind": "line", "categories": "Cash!B3:M3", "series": [{"name": "Cash", "values": "Cash!B9:M9"}], "limit": "Inputs!C8", "limit_name": "Floor"}],
+ "side": [{"head": "Conditions", "lines": ["Cash is swept below 1.35x cover"]}]}
+```
+
+- The title says what to do and why. The answers are the ones in the memo and the slides, word for word.
+- Outputs: the four to six figures the decision turns on, each against its limit where there is one. `test` is the side of the limit that is right.
+- Cases side by side, the base first and the worst one always there.
+- Two to four charts, each titled with what it shows. One figure is not a chart.
+- A sentence whose figures should move with the model is a formula: `="Lend EUR "&TEXT(Model!C4,"0.0")&" million"`.
+- The reply lists inputs that are not in blue or have no source beside them: put those right in the script, run it again and add the tab again.
+- Look at the printed page before you deliver it.
+
+## 6. Checks tab
 
 - One row per check, each a formula that is 0 when right: balance sheet balances, totals equal the printed totals, cash ties to the balance sheet, sources and uses tie, no error cells (`=SUMPRODUCT(--ISERROR(range))`).
-- A master check at the top: the sum of the absolute values of all checks, shown on the Cover.
+- A master check at the top: the sum of the absolute values of all checks, shown on the Summary.
 
-## 6. Verify, then deliver
+## 7. Verify, then deliver
 
 - `recalc_and_read` on the file: fix every error cell and broken formula it lists, rerun the script, recalculate again until clean.
 - `excel_audit`: no hard-coded numbers in calculation rows, no broken rows, no errors. `check_workbook` for the final read of the outputs.

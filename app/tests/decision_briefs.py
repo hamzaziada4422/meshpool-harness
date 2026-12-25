@@ -121,7 +121,7 @@ TREASURY = {
              ex("table", "The credit line costs least and can start now", "Cost of $10 million for eight weeks",
                 columns=["Way", "Cost, $000", "Ready in"], rows=[["Credit line", "92", "2 days"], ["Sell receivables", "148", "3 weeks"], ["Pay suppliers later", "210", "Now"]], mark="Credit line")],
          "side": [
-             {"head": "To approve", "lines": ["Draw $10.0 million on 8 February", "Repay it from week 12, when cash is back above $12 million", "Tell the bank by 5 February: it asks for three working days"]},
+             {"head": "To approve", "lines": ["Draw $10.0 million on 8 February", "Repay it in week 14, once cash without it is back at $13 million", "Tell the bank by 5 February: it asks for three working days"]},
              {"head": "Limits", "lines": ["$25.0 million stays free on the line", "The line needs $5.0 million of cash at every month end"]},
              {"head": "Worst case", "lines": ["Orbel pays two weeks late and the dollar rises 5%: cash is $11.9 million at its lowest"]}],
          "source": "13-week cash forecast, 11 December 2026; credit line agreement, clause 14"}],
