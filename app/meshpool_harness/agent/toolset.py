@@ -48,6 +48,7 @@ JOBS = {
     "logo": ("company_logo",),
     "later": ("schedule_task", "list_scheduled_tasks", "delete_scheduled_task"),
     "memory": ("memory_view", "memory_forget"),
+    "decision": ("settle_decision",),                       # the job sheet names one (for_sheet)
     "browser": (),                                          # every tool of the browser server
 }
 ORDER = list(dict.fromkeys(n for names in JOBS.values() for n in names))
@@ -388,6 +389,16 @@ def start(agent, asked: str, deck: str = "") -> None:
     if not office and (re.search(_WEB_ASK, own, re.I) or follows and _on_the_web(said)):
         want.add("browser")
     agent._tools_for, agent._tools_found = want, []
+
+
+def for_sheet(agent, sheet: dict | None) -> None:
+    """The tools of every file on the chat's job sheet, when this message is about that work: "complete the attached" names none of them."""
+    if not sheet or not sheet.get("now"):
+        return
+    want = {n for f in sheet["files"] if f.get("state") != "dropped" and not f.get("optional") for n in JOBS.get(f["kind"], ())}
+    if sheet["decisions"]:
+        want.add("settle_decision")
+    agent._tools_for = (getattr(agent, "_tools_for", None) or set()) | want
 
 
 def add(agent, text: str) -> None:

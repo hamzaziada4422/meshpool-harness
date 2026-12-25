@@ -5520,6 +5520,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if self.office_revisions:
                     self.office_on = True
         TS.start(self, asked, deck)                          # this message's tools: fixed for the turn, they only grow
+        job_note = self._job_sheet()
         if self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171":
             want = self.office_c171_for(asked)
             self.office_c171 = want                      # another tool list, the same instructions
@@ -5565,6 +5566,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if deck:
             from meshpool_harness import deck_state as DS
             body += DS.note(deck, self.root, asked)  # the deck as it is now; the model chooses the tool
+        body += job_note                             # what was asked for: files, limits, decisions
         lean = self._lean() or self._bare_codex()
         if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_KEEP_NOTE", "1") != "0" \
                 and _KEEP.search(text):
@@ -6976,6 +6978,22 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         from engines.forge.units import latest_first
         return latest_first([str(t).split("\u200b")[0] for t in getattr(self, "_user_said", None) or []])
 
+    def _job_sheet(self) -> str:
+        """The chat's job sheet (engines/review/job.py) brought up to date from this message, and its hidden note. The tools for its files join."""
+        if (self.profile != "work" or self.plan or getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0)
+                or getattr(self, "reports_to_agent", False)):
+            return ""
+        try:
+            from engines.review import job
+            note = job.begin(self.dir, [str(t) for t in self._user_said], self.root, job.model())
+            TS.for_sheet(self, job.load(self.dir))
+            return note
+        except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
+            raise
+        except Exception as e:  # noqa: BLE001 - the work goes on without it
+            swallowed(e, "agent.core._job_sheet")
+            return ""
+
     def _office_finish_gate(self, g: dict, final: str, tools_off: bool = False) -> tuple[bool, str]:
         """office_finish: every .pptx/.xlsx/.docx written or changed in this turn checked with meshpool's validators.
         (True, final) after sending fix instructions back (once; the reader of the file is in the look); else (False, final),
@@ -7371,8 +7389,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             kind = self._OFFICE_KIND.get(ext)
             if not kind:
                 return ""
-            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
-            exts, names = TD.asked(texts)
+            exts, names = TD.asked(TD._said(self))
             wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND}
             if not wanted or kind in wanted or os.path.basename(path).lower() in names:
                 return ""

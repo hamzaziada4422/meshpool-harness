@@ -251,23 +251,37 @@ def _words(scope: str, request: str) -> str:
     return got or str(request or "")
 
 
+def _sheet(chat, words: str = "", root=None) -> dict | None:
+    """The chat's job sheet; from the words alone when the chat has none and there are words."""
+    try:
+        _engines()
+        from engines.review import job
+        return job.load(chat) or (job.read_request(words, root) if words else None)
+    except Exception as e:  # noqa: BLE001 - the other checks stand
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "office_finish.sheet")
+        return None
+
+
 def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
-           scope: str = "", words: str = "") -> dict:
+           scope: str = "", words: str = "", sheet: dict | None = None) -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
     this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
     from meshpool_harness.one_review import is_change
     rels = changed(root, since)
     files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
                         new=not is_change(request, before is not None and rel in before)) for rel in rels]
-    words = words or _words(scope, request)
-    for f in files:                                    # its length against the message and the brief attached to it
+    sheet = sheet or _sheet(None, words or _words(scope, request), root)
+    for f in files:                                    # its length against what was asked for
         try:
-            from engines.review.asks import too_long
-            long_ = too_long(Path(root) / f["file"], words, root)
-        except Exception:  # noqa: BLE001 - the other checks stand
-            long_ = None
+            from engines.review import job
+            long_ = job.too_long(sheet, Path(root) / f["file"], root)
+        except Exception as e:  # noqa: BLE001 - the other checks stand
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "office_finish.too_long")
+            long_ = ""
         if long_:
-            f["fails"].append(_fail(long_["rule"], long_["message"], n=long_["n"]))
+            f["fails"].append(_fail("asked:length", f"{long_} {job.AGAIN_SHORTER}", n=1))
     if len(rels) > 1:                                  # a part the request lists may be in the other file
         for f in files:
             f["fails"] = [x for x in f["fails"] if x["rule"] != "asked:section"]
@@ -382,8 +396,14 @@ def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
     recalculated, in one plain sentence each and in their language ("" for none). Small points, and every detail, are under
     "Checked" in the turn's footer (to_footer). said: the reply, so nothing is said twice."""
     from meshpool_harness.filereply import problems
-    return problems({"files": [dict(f, fails=[x for x in f["fails"] if x["scope"] == "content"]) for f in report.get("files") or []]},
+    counted = {m["file"] for m in report.get("missing") or [] if m["rule"] == "asked:length"}      # said below, with its number of pages
+    note = problems({"files": [dict(f, fails=[x for x in f["fails"] if x["scope"] == "content" and not (x["rule"] == "asked:length" and Path(f["file"]).name in counted)])
+                               for f in report.get("files") or []]},
                     lang, said)
+    if report.get("missing"):                          # what the job sheet still wants: always said, whatever the reply says
+        from engines.review import job
+        note = "\n\n".join(x for x in (note, job.told(report["missing"], lang)) if x)
+    return note
 
 
 def to_footer(report: dict) -> None:
@@ -407,7 +427,8 @@ def record(session_dir, report: dict, rounds: int) -> dict:
             "files": [{"file": f["file"], "tool": f["tool"], "fails": f["fails"], "unchecked": f["unchecked"],
                        **({"error": f["error"]} if f["error"] else {})} for f in report.get("files") or []],
             "still_failing": sum(len(f["fails"]) for f in fixable(report, all_files=True)),
-            "passed": not fixable(report) and not any(f["unchecked"] or f["error"] for f in report.get("files") or [])}
+            **({"missing": [m["message"] for m in report["missing"]]} if report.get("missing") else {}),
+            "passed": not fixable(report) and not report.get("missing") and not any(f["unchecked"] or f["error"] for f in report.get("files") or [])}
     try:
         d = Path(session_dir)
         d.mkdir(parents=True, exist_ok=True)
@@ -427,7 +448,7 @@ def record(session_dir, report: dict, rounds: int) -> dict:
 class Gate:
     """One turn's gate. step() after each finished reply: a fix message to send back (then the agent works and
     replies again), or "" when the turn may end; note is then what to add to the answer. At most two messages: what the
-    free checks found, once, and what the one reader found, once. read: the reader runs here (an outside agent's file, or
+    free checks found and what the job sheet still wants, once, and what the one reader found, once. read: the reader runs here (an outside agent's file, or
     the look is off); meshpool's own agent has it in the look."""
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
@@ -446,12 +467,48 @@ class Gate:
         self.rounds = 0
         self.report: dict | None = None
         self.checked = False     # the free checks had their round
+        self.asked = False       # the agent was told what the job sheet still wants
         self.keep = None         # the files before the repair that is being made (one_review.Kept)
         self.done = False
         self.note = ""
 
     def _look(self) -> dict:
-        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words)
+        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, _sheet(self.session_dir) if self.session_dir else None)
+
+    def _open(self) -> list[dict]:
+        """What the chat's job sheet still wants (engines/review/job.py), when this turn is about that work. A file an engine is still
+        building in the background is not missing yet."""
+        try:
+            _engines()
+            from engines.review import job
+            sheet = job.load(self.session_dir) if self.session_dir else None
+            if not sheet or not sheet.get("now"):
+                return []
+            from meshpool_harness.agent.office_jobs import unfinished
+            if self.scope and unfinished(self.scope):
+                return []
+            out = job.missing(sheet, self.root)
+            paths = {f["id"]: (f.get("path", ""), f["state"]) for f in sheet["files"]}
+
+            def put(s):
+                for f in s["files"]:
+                    if f["id"] in paths and f["state"] != "dropped":
+                        f["path"], f["state"] = paths[f["id"]]
+            job.update(self.session_dir, put)
+            return out
+        except Exception as e:  # noqa: BLE001 - a gate never breaks the turn
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "office_finish.open")
+            return []
+
+    def _send(self, msg: str, miss: list[dict]) -> str:
+        """One message for the agent: what the checks found in its files, and what is not there yet."""
+        here = {Path(f["file"]).name for f in fixable(self.report)} if msg else set()
+        miss = [m for m in miss if not (m["rule"] == "asked:length" and m["file"] in here)]
+        if not miss:
+            return msg
+        from engines.review import job
+        return (msg + "\n\n" if msg else "[meshpool] Before you finish: ") + job.send_back(miss) + ("" if msg else "\n" + REPLY_AGAIN)
 
     def hold(self, must: list, asked: str) -> None:
         """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files
@@ -529,9 +586,16 @@ class Gate:
         if self.done:
             return ""
         self.settle()
+        miss = self._open()
+        if miss and not self.asked:
+            self.asked = True                          # sent back once, also when no file was made at all; then the person is told
+        else:
+            self.report["missing"] = [m for m in miss if m.get("sure", True)]
+            miss = []
         if not self.report["files"]:
-            self.done = True
-            return ""
+            if miss:
+                return self._back("", miss, [])
+            return self._end()
         if not self.checked:
             self.checked = True
             ask = {"files": [dict(f, fails=[x for x in f["fails"] if not x["rule"].startswith(("md:W", "asked:"))])
@@ -539,20 +603,28 @@ class Gate:
             stages = by_stage(ask)
             first = next(iter(stages), "")              # by_stage keeps review order: the earliest failing stage
             if first and (self.allow is None or self.allow(first, [x for v in stages.values() for x in v], stages)):
-                msg = fix_message(ask)
-                self.hold([f["file"] for f in fixable(ask)], msg)
-                self.rounds += 1
-                return msg
+                return self._back(fix_message(ask), miss, [f["file"] for f in fixable(ask)])
             if self.allow is not None and not first:
                 self.allow("substance", [], by_stage(self.report))     # nothing to send
         elif self.allow is not None:
             self.allow("substance", [], by_stage(self.report))    # what still fails is known to the agent
+        if miss:
+            return self._back("", miss, [])
         if self.read:
             msg = self._read()
             if msg:
                 self.hold([], msg)
                 self.rounds += 1
                 return msg
+        return self._end()
+
+    def _back(self, msg: str, miss: list[dict], must: list) -> str:
+        msg = self._send(msg, miss)
+        self.hold(must, msg)
+        self.rounds += 1
+        return msg
+
+    def _end(self) -> str:
         self.done = True
         for f in self.report["files"]:                  # the repair the reader asked for did not help: its point still stands
             p = self.remarks.get(f["file"])
@@ -560,7 +632,7 @@ class Gate:
                 f["fails"].append(dict(_fail("md:review", (f"{p['where']}: " if p["where"] else "") + p["what"]), issue=p["what"]))
         self.note = answer_note(self.report, self.lang)
         to_footer(self.report)
-        if self.session_dir:
+        if self.session_dir and (self.report["files"] or self.report.get("missing")):
             record(self.session_dir, self.report, self.rounds)
         return ""
 
