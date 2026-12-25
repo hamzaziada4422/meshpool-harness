@@ -513,6 +513,11 @@ _SOURCE = re.compile(r"(?i)\b(?:sources?|source\u00a0)\s*:\s*(.{3,})|\u0627\u064
 _SENT = re.compile(r"(?<=[.!?;\u061f\u061b])\s+(?=[^\s\d]|\d)|\n+")
 
 
+# "a 100 bps rise", "each 5% fall": a step somebody tries, not a figure of the model
+_ONE = re.compile(r"(?i)\b(?:an?|each|every|per|une?|chaque|\u0643\u0644)\s+$")
+_MOVE = re.compile(r"(?i)\s*(?:rise|increase|fall|drop|change|shock|move|cut|decline|shift|fluctuation|hausse|baisse|variation|\u0627\u0631\u062a\u0641\u0627\u0639|\u0627\u0646\u062e\u0641\u0627\u0636)\b")
+
+
 def _sentences(t: str) -> list[tuple[int, int]]:
     out, at = [], 0
     for m in _SENT.finditer(t):
@@ -549,20 +554,22 @@ class Given:
         return False
 
 
-def _worked_out(s: Said, idx: Index, names: list, beside: list[Said], sums: list[float]) -> bool:
-    """A figure the writer made from booked or written ones: a sum, a difference, a share, a multiple, a growth rate, an average."""
-    tol = s.half * 1.02 + 1e-12 if not s.about else .05 * s.value
+def _worked_out(s: Said, idx: Index, names: list, beside: list[Said], sums: list[float], used=(), mine=(), have=frozenset()) -> bool:
+    """A figure the writer made from booked or written ones: a sum, a difference, a share, a multiple, a growth rate, an average.
+    mine: the booked figures of the name it stands at. A level given for a name is not a chance ratio of two other figures."""
     v = s.value
+    tol = .05 * v if s.about else s.half * (2.2 if s.kind in ("money", "num") else 1.1) + 1e-12
     near_ = lambda x: abs(abs(x) - v) <= tol  # noqa: E731
+    fine = len(re.sub(r"\D", "", f"{s.n:.{s.places}f}").strip("0")) >= 3
     written = list(dict.fromkeys(x.value for x in beside if x is not s))[:24]
     if s.kind == "money" and any(near_(x) for x in sums):
         return True
 
-    def pair(a: float, b: float) -> bool:
-        if s.kind == "money" or s.kind == "num":
-            return near_(a + b) or near_(a - b) or near_(a * b) and (abs(a) < 20 or abs(b) < 20)
-        if not a or not b:
-            return s.kind in ("%", "x", "bps") and near_(a - b)
+    def pair(a: float, b: float, level: bool = bool(mine)) -> bool:
+        if s.kind in ("money", "num"):
+            return near_(a + b) or near_(a - b) or not level and (abs(a) < 20 or abs(b) < 20) and near_(a * b)
+        if level or not a or not b:
+            return max(abs(a), abs(b)) < 20 and (near_(a - b) or s.kind == "%" and near_(a + b))
         if s.kind == "x":
             return near_(a / b) or near_(b / a) or near_(a - b) or near_(a + b)
         return near_(a / b) or near_(b / a) or near_(a / b - 1) or near_(b / a - 1) or max(abs(a), abs(b)) < 1.6 and (near_(a - b) or near_(a + b) or near_(1 - a) or near_(a * b))
@@ -570,27 +577,36 @@ def _worked_out(s: Said, idx: Index, names: list, beside: list[Said], sums: list
         return True
     if s.kind == "money" and len(written) > 2 and near_(sum(x.value for x in beside if x is not s and x.kind == "money")):
         return True
+    if s.kind == "money" and fine and any(near_(a - b) or near_(a + b) for vals in used for i, a in enumerate(vals) for b in vals[i + 1:]):
+        return True
+    if not mine and have:                                   # "KSA Core missed by $21,000": the target less the sales of the row it names
+        rows: dict = defaultdict(list)
+        for i, f in enumerate(idx.figs):
+            if f["case"] and s.kind in (idx.kind[i], "%", "x") and _set(f["case"]) <= have:
+                rows[f["sheet"], f["case"], f["date"], idx.kind[i]].append(base(f)[1])
+        if any(pair(a, b) for r in list(rows.values())[:20] if len(r) < 8 for i, a in enumerate(r) for b in r[i + 1:]):
+            return True
     groups = []
     for core in names:
-        figs = [(idx.figs[i], base(idx.figs[i])) for i in idx.names.get(core, ())]
+        figs = [(f, *base(f)) for i in idx.names.get(core, ()) for f in [idx.figs[i]]]
         lines: dict = defaultdict(list)
-        for f, (k, x, _) in figs:
-            lines[f["case"], f["sheet"], f.get("section", "")].append((U.key(f["date"]) if f["date"] else (0, ""), x, k))
-        vals = list(dict.fromkeys(x for _, (_, x, _) in figs))[:40]
-        groups.append(vals)
+        for f, _, x, _ in figs:
+            lines[f["case"], f["sheet"], f.get("section", "")].append((U.key(f["date"]) if f["date"] else (0, ""), x))
+        vals = list(dict.fromkeys(x for _, _, x, _ in figs))[:40]
+        groups.append(figs[:60])
         if any(pair(a, b) for i, a in enumerate(vals) for b in vals[i + 1:]) or any(pair(a, b) for a in vals for b in written) or s.kind == "%" and any(near_(1 - x) for x in vals if 0 < x < 1):
             return True
-        for line in lines.values():
-            xs = [x for _, x, _ in sorted(line, key=lambda z: (z[0][0], z[0][1]))][:40]
+        for run in lines.values():
+            xs = [x for _, x in sorted(run, key=lambda z: (z[0][0], z[0][1]))][:40]
             for i in range(len(xs)):
                 total = xs[i]
                 for j in range(i + 1, len(xs)):
                     total += xs[j]
                     if near_(total) or near_(total / (j - i + 1)) or xs[i] and xs[j] / xs[i] > 0 and near_((xs[j] / xs[i]) ** (1 / (j - i)) - 1):
                         return True
-    for i, a in enumerate(groups):                          # two booked figures of the same case or year, "net debt is 1.4x EBITDA"
+    for i, a in enumerate(groups):                          # two booked figures of one case and year: "net debt is 1.4x EBITDA"
         for b in groups[i + 1:]:
-            if len(a) * len(b) <= 400 and any(pair(x, y) for x in a for y in b):
+            if any(pair(x[2], y[2]) for x in a for y in b if (x[0]["case"] == y[0]["case"] or not x[0]["case"] or not y[0]["case"]) and (x[0]["date"] == y[0]["date"] or not x[0]["date"] or not y[0]["date"])):
                 return True
     return False
 
@@ -640,6 +656,14 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
         found.append({"rule": rule, "file": path.name, "where": p.here, "said": s.text if p.value is None else f"{p.value:g}", "should": should, "why": why,
                       "message": message, "scope": "content"})
 
+    # two figures this file writes that stand on one sheet, for one case and year: their difference or share needs no cell of its own
+    pools: dict = defaultdict(set)
+    for p in pls:
+        for s in said_in(p):
+            if s.kind == "money" and len(re.sub(r"\D", "", s.text).strip("0")) > 1:
+                for j in idx.fits(s)[:6]:
+                    pools[idx.figs[j]["sheet"], idx.figs[j]["case"], idx.figs[j]["date"]].add(base(idx.figs[j])[1])
+    used = [sorted(v)[:12] for v in pools.values() if len(v) > 1]
     facts: list = []
     for i, p in enumerate(pls):
         if not re.search(r"\d", U.western(p.text)) or _SOURCE.match(p.text.strip()):
@@ -659,14 +683,17 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
                 mine = [j for j in idx.names.get(core, ()) if core and _alike(idx.kind[j], s.kind)] if core else []
                 fit = idx.fits(s)
                 good = [j for j in mine if j in fit]
-                if s.counts and not mine:
+                if s.counts and not mine or _MOVE.match(p.text[s.end:s.end + 30]) and _ONE.search(p.text[max(0, s.start - 8):s.start]):
                     continue
                 if not good:
                     if labels.has(s) and not mine or given.has(s):
                         continue
                     have = _set(ctx + " " + p.head)
-                    if any(_cover(idx.words[j], have) >= .5 for j in fit) and (not mine or any(idx.words[j] > set(core) for j in fit)) or fit and not mine:
-                        good = [j for j in fit if _cover(idx.words[j], have) >= .5]
+                    named = [j for j in fit if _cover(idx.words[j], have) >= .5 and (not mine or idx.words[j] > set(core) or idx.figs[j]["case"] and _cover(idx.case_words(j)[0], have) >= .6)
+                             or idx.figs[j]["case"] and _cover(_set(idx.figs[j]["case"]), have) >= .99 or idx.figs[j].get("grid")
+                             or idx.figs[j].get("axis") and idx.words[j] & have]
+                    if named or fit and not mine:
+                        good = [j for j in named if _cover(idx.words[j], have) >= .5]
                         if not good:
                             continue
                     else:
@@ -675,13 +702,14 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
                         if cell:
                             tb = by_table[p.table]
                             row = [x for (r, c), v in tb.items() if r == p.rc[0] and c != p.rc[1] for x in v]
-                            col = [x for (r, c), v in sorted(tb.items()) if c == p.rc[1] and r != p.rc[0] for x in v if x.kind == s.kind]
+                            col = [x for (r, c), v in sorted(tb.items()) if c == p.rc[1] and r != p.rc[0] for x in v]
                             up = [x.value * (-1 if x.neg else 1) for (r, c), v in sorted(tb.items()) if c == p.rc[1] and r < p.rc[0] for x in v if x.kind == s.kind]
                             sums = [sum(up[k:]) for k in range(len(up))]
                             beside = [s, *row, *col]
                         else:
-                            beside = [x for x in said]
-                        if _worked_out(s, idx, cores, beside, sums) or cited(p, sent, i):
+                            beside = here if s.kind != "money" else list(said)
+                        level = cell and mine and _level(idx, mine, p)
+                        if (any(abs(x - s.value) <= 2.2 * s.half for x in sums) if level else _worked_out(s, idx, cores, beside, sums, used, mine, _set(ctx)) or any(abs(abs(x.value - y.value) - s.value) <= 1.1 * s.half for n, x in enumerate(said) for y in said[n + 1:] if x.kind == y.kind == s.kind)) or cited(p, sent, i):
                             continue
                         if cell and not mine and s.kind == "num":
                             continue
@@ -710,6 +738,14 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
             owned.add(f["id"])
             add("assumed", p, s, "", "an assumption told as a fact", f"{p.here}: {_q(sent)} tells {s.text} as a fact. {f['file']} lists {_label(f)} as an assumption ({f['id']}). Call it an assumption, or use a figure that is known.")
     return found
+
+
+def _level(idx: Index, mine: list[int], p: Place) -> bool:
+    """The cell stands where the model has a figure of its own: at the same name, and at its case, its year or its only value."""
+    have = _set(f"{p.row} {p.col}")
+    when = periods(f"{p.col} | {p.row}")
+    figs = [idx.figs[j] for j in mine]
+    return len({f["value"] for f in figs}) == 1 or any(f["date"] and any(U.same_period(f["date"], w) for w in when) or f["case"] and _cover(idx.case_words(j)[0], have) >= .6 for j, f in zip(mine, figs))
 
 
 def _alike(kind: str, said: str) -> bool:

@@ -270,3 +270,17 @@ def test_two_workbooks_with_the_same_cell(chat):
     book = B.load(chat)
     assert B.fill("{{[Other.xlsx]Scenarios!B2}}", book)[0] == "$77m"
     assert B.fill("{{Capex}}", book)[0] == "$77m" and B.fill("{{Scenarios!B2}}", book)[0] == "$77m"
+
+
+def test_a_real_note_on_a_full_model_raises_nothing_and_a_wrong_figure_in_it_does(tmp_path):
+    """The kit's own DCF, read as an equity analyst writes about it: other years, methods, a grid, a peer multiple with its source."""
+    kit = Path(__file__).resolve().parents[1] / "engines/office_kits/excel/examples/Example_DCF.xlsx"
+    book = {"figures": B.build(kit)}
+    text = ["# Hold: the shares are worth EGP 10.86, 48% below the price",
+            "Our DCF gives EGP 10.86 a share against a price of EGP 20.80, a downside of 47.8%. The exit multiple method gives EGP 14.69.",
+            "Enterprise value is EGP 23.7bn and equity value EGP 22.6bn after net debt and other claims of EGP 1,066m. WACC is 23.9%, with a cost of equity of 24.7%.",
+            "Revenue reaches EGP 30.5bn in FY2027, up from EGP 25bn in FY2026. At a WACC of 21.9% and growth of 9.0% the shares are worth EGP 12.63.",
+            "Peers trade at 6.4x forward EBITDA according to Northlake Research. The stock closed on 24 December 2026."]
+    assert faults(tmp_path, book, *text) == []
+    got = faults(tmp_path, book, *[t.replace("23.9%", "22.4%").replace("EGP 30.5bn", "EGP 35.0bn") for t in text])
+    assert [f["said"] for f in got] == ["22.4%", "EGP 35.0bn"] and "23.9%" in got[0]["message"]

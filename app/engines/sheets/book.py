@@ -386,7 +386,7 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
             while (r, c0 - 1) in sh.v and sh.kind[r, c0 - 1] == "n":
                 c0 -= 1
             name = section or (titles[-1] if titles else "")
-            if not name or not (r0 < r or c0 < c):
+            if not name or not (r0 < r or c0 < c or sh.kind.get((r, c + 1)) == "n" or sh.kind.get((r + 1, c)) == "n"):
                 continue
             grid = True
             if r0 < r and c0 < c and (r0, c0) not in sh.v or r0 < r and c0 < c and sh.kind[r0, c0] == "t":
@@ -455,6 +455,8 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
             fig["column"] = col_head
         if axis:
             fig["axis"] = True
+        if grid and not axis:
+            fig["grid"] = True
         if ws.sheet_state != "visible" or getattr(ws.row_dimensions.get(r), "hidden", False) or _hidden_col(ws, c):
             fig["hidden"] = True
         if m := _LINK.match(formula):
@@ -465,8 +467,9 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
             here = [t for _, t in beside] + [full, *origin, *heads]
             around = [section, corner, sh.title, *titles]
             says = next((t for t in here if _ASSUMED_CELL.match(t) or _ASSUMED.search(t)), "")
+            when = fig["date"]
             real = next((t for t in here if _REPORTED.search(t)), "") or (when if re.search(r"(?i)\d(?:A| actual)$", when) else "")
-            if says or not real and not note and (says := next((t for t in around if _ASSUMED.search(t)), "")):
+            if says or not real and not note and not _past(when) and (says := next((t for t in around if _ASSUMED.search(t)), "")):
                 fig["from"], fig["mark"] = "assumed", says[:120]
             elif real or note or link:
                 fig["from"] = "reported"
