@@ -1139,15 +1139,41 @@ def fact_numbers(text: str) -> list:
     return out
 
 
+_LINE_UNIT = re.compile(r"(?i)^(?:all (?:figures|amounts) )?(?:are )?(?:in )?(?:[£$€]|[A-Z]{3}\b)?\s?(thousand|million|billion)s?\b")
+_FULL = re.compile(r"\d{1,3}(?:,\d{3})+")                     # a figure written out in full: 161,000
+
+
+def _sheet_units(facts) -> dict[str, str]:
+    """{the title a sheet's rows start with: k, m or b}, from its line of units: "Kiln or rent: Thousands of pounds, after tax"."""
+    out = {}
+    for f in facts:
+        head, sep, rest = str(f.get("text") or "").partition(": ")
+        m = _LINE_UNIT.match(rest) if sep else None
+        if m:
+            out[head + sep] = m.group(1)[0].lower().replace("t", "k")
+    return out
+
+
 def _fact_values(facts, ids, ignore) -> list[tuple[float, str]]:
-    return [(abs(v), u) for f in facts if f["id"] in ids and not f.get("agent_asserted")
-            for _, v, u in fact_numbers(f["text"])]
+    out, units = [], _sheet_units(facts)
+    for f in facts:
+        if f["id"] in ids and not f.get("agent_asserted"):
+            unit = next((u for head, u in units.items() if str(f["text"]).startswith(head)), "")
+            for _, v, u in fact_numbers(f["text"]):
+                out += [(abs(v), u)] + ([(abs(v), "sheet " + unit)] if unit and not u else [])
+    return out
 
 
 def _same_number(raw: str, v: float, u: str, fv: float, fu: str) -> bool:
     """Is the quoted number (raw, v, unit u) the fact's value (fv, fu)? Within 0.6% or the rounding of the decimals
     shown ($7m matches $7.2m, never $45m), and only through same-unit scalings ($7.2m = 7,200,000; never $7.2bn)."""
     v = abs(v)
+    if fu.startswith("sheet "):                               # a bare cell of a sheet in thousands: £161,000 written in full, or £161k
+        scale = _RANGE_SCALE[fu[6:]]
+        if u in ("%", "pp", "x") or not u and not _FULL.search(raw):
+            return False
+        zeros = len(re.sub(r"\D", "", raw)) - len(re.sub(r"\D", "", raw).rstrip("0")) if not u else 0
+        return abs(v * _RANGE_SCALE.get(u, 1) - fv * scale) <= max(0.006 * fv * scale, 0.5 * 10 ** zeros if v >= 1e4 else 0)
     m = re.search(r"\.(\d+)", raw)
     half = 0.5 * 10 ** -(len(m.group(1)) if m else 0) + 1e-9   # a figure shown with d decimals is rounded to d
     # (the epsilon: 3.6 - 3.55 is 0.0500000000000003 in floating point, and 3.6x was refused for 7.1 / 2)
@@ -1203,7 +1229,7 @@ def number_checks(slides, facts, rules) -> dict[int, list[str]]:
                 else:
                     walk(n, v, f"{where}[{i}]", prov)
     for n, s in enumerate(slides, 1):
-        check(n, "title", s.get("title"), s.get("title_prov"))
+        check(n, "title", s.get("title"), s.get("title_prov") or s.get("prov"))
         walk(n, s, "slide")
     return out
 
@@ -1674,9 +1700,13 @@ def fill_checks(slides, density: str = "read", facts=None, more: bool = True) ->
                             "that figure on the slide or drop the note")
         if a not in ("cover", "executive_summary", "closing", "next_steps", "agenda", "section_divider", "end") \
                 and s.get("title"):                        # the title's figures are proved on the page: a title
+            units_t = " ".join(str(x) for x in ((s.get("exhibit") or {}).get("unit"), c.get("unit"), s.get("subtitle"),
+                                                *[(se or {}).get("name") for se in c.get("series") or [] if isinstance(se, dict)]) if x)   # a
+            # bar of 350 in £ thousand shows the title's £350,000
             body_t = json.dumps({k: v for k, v in s.items() if k not in ("title", "notes", "calcs", "source",
                                                                           "title_prov")}, ensure_ascii=False)
-            shown = [v for _, v, _u in _numbers(body_t, None)]
+            shown = [v * k for _, v, _u in _numbers(body_t, None) for k in (1, 1e3, 1e6, 1e9)
+                     if k == 1 or re.search({1e3: r"thousand|[£$€]k\b|000s?\b", 1e6: r"million|[£$€]m\b", 1e9: r"billion|[£$€]bn\b"}[k], units_t)]
             for ch_ in [s.get("chart")] + [p_.get("chart") for p_ in s.get("parts") or [] if isinstance(p_, dict)]:
                 for se_ in (ch_ or {}).get("series") or [] if isinstance(ch_, dict) else []:
                     vv = [float(x) for x in (se_ or {}).get("values") or [] if isinstance(x, (int, float)) and x]
@@ -2139,7 +2169,7 @@ def lone_exhibits(slides) -> dict[int, list[str]]:
     """A content slide whose body is one chart and nothing else: the reference decks pair every exhibit with its
     argument (what to read off it, why it matters), so the reader is never left to work out the point alone."""
     out: dict[int, list[str]] = {}
-    talk = ("bullets", "takeaway", "callout", "text", "items", "stats", "metrics", "points", "body", "insight", "rows")
+    talk = ("blocks", "bullets", "takeaway", "callout", "text", "items", "stats", "metrics", "points", "body", "insight", "rows")
     for n, s in enumerate(slides, 1):
         if not isinstance(s, dict) or s.get("archetype") in ("cover", "agenda", "section_divider", "appendix") \
                 or s.get("fixed"):
@@ -2241,7 +2271,8 @@ def chart_checks(slides) -> dict[int, list[str]]:
                         f"a football field with {len(cats)} method is not a valuation range; it needs >= 2 methods "
                         "(ideally 3+) in the same unit as the offer; with fewer, state the one range in the text")
             if kind != "range":
-                pct = [bool(re.search(r"%|percent|\bpp\b", cat, re.I)) for cat in cats]
+                pct = [bool(re.search(r"%|percent|\bpp\b", re.sub(r"\d\s?(?:%|percent)", "", cat), re.I))
+                       for cat in cats]                    # "Margin %" is a measure; "Orders 20% lower" is a case with a name
                 if any(pct) and not all(pct):
                     out.setdefault(n, []).append(
                         f"chart puts a percentage ({cats[pct.index(True)]}) on the same axis as amounts "

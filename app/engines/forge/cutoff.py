@@ -66,7 +66,7 @@ def phrase_end(ws: list[str]) -> bool:
     if len(ws) < 2:
         return False
     last, prev = ws[-1].lower().strip("'"), ws[-2].lower().strip("'")
-    if last in DEMONSTRATIVE and prev in PREPS:
+    if last in DEMONSTRATIVE and prev in PREPS or (prev, last) == ("or", "not"):
         return True
     verbs = PHRASAL.get(last)
     return bool(verbs and _stem(prev) & verbs)
@@ -92,8 +92,8 @@ def dangling(t: str, as_cut: bool = False) -> bool:
         return True
     ws = _words(s)
     last = ws[-1].lower().strip("'")
-    if last in STOP:
-        return not phrase_end(ws)
+    if last in STOP:                       # a sentence its writer ended with a full stop is whole; a cut by code has none to trust
+        return not phrase_end(ws) and (as_cut or not re.search(r"[.!?][\"'”’)\]]*$", s))
     return as_cut and last in VERBS
 
 
@@ -164,5 +164,5 @@ def findings(path, sources=None) -> list[tuple[int, str]]:
             why = "is the front of a longer sentence that was cut"
         if why and (n, t) not in seen:
             seen.add((n, t))
-            out.append((n, f"the text '{t[:60]}' is cut off ({why}): write it as a whole sentence or phrase"))
+            out.append((n, f"the text '{t if len(t) <= 60 else '...' + t[-57:]}' is cut off ({why}): write it as a whole sentence or phrase"))
     return out

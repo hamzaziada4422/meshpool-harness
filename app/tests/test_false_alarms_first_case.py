@@ -200,3 +200,57 @@ def test_a_figure_that_reads_as_the_charts_and_is_not_is_still_caught(slide, whe
 def test_a_title_may_ask_for_the_amount_and_give_the_charts_figure():
     from engines.forge import writer_rules as WR
     assert WR.unplotted(dict(KILN, title="Approve £5.38 million for the kiln: it leaves us £412,000 better off")) == []
+
+
+# ---- row 8: the review of a slide names only faults that are there ---------------------------------------------------
+KILN_FACTS = [{"id": "F1", "text": "Kiln or rent, 2027 to 2031: Thousands of pounds, after tax. Every figure is a link to the sheets behind it."},
+              {"id": "F2", "text": "Kiln or rent, 2027 to 2031: Plan [=Inputs!A9]; 412.2268 [='Plan'!B33]; Buy; 2.5254 [='Plan'!B34]; 655.0312; 5380"},
+              {"id": "F3", "text": "Kiln or rent, 2027 to 2031: Orders a fifth lower; 161.4872 [='Down'!B33]; Buy; 2.5877 [='Down'!B34]"},
+              {"id": "F4", "text": "Staff: Kilns fired in a year; 731"}]
+
+
+def _cited():
+    return dict(_with(KILN, 0, "Orders a fifth lower: buying still wins by **£161,000**, whether we fire at the weekend or not.", prov=["F3"]),
+                prov=["F2", "F3"])
+
+
+def _review(slide, facts=KILN_FACTS):
+    import copy
+    from engines.forge import build as B
+    from engines.forge.common import load_rules
+    s, rules = copy.deepcopy(slide), load_rules()
+    B.auto_prov([s], facts, rules)
+    return [m for got in (B.number_checks([s], facts, rules), B.fill_checks([s], "read", facts, more=False), B.chart_checks([s]), B.lone_exhibits([s]))
+            for m in got.get(1, [])]
+
+
+def test_a_right_slide_in_pounds_over_a_chart_in_thousands_gets_no_finding():
+    named = _cited()
+    named["chart"] = dict(named["chart"], categories=["Plan", "Orders 20% lower", "Orders 20% lower, no minimum", "Plan, no resale"])
+    assert _review(_cited()) == [] and _review(named) == []
+
+
+def test_the_faults_the_same_checks_are_for_are_still_found():
+    wrong = _review(dict(_cited(), title="Buying the kiln beats renting by £530,000 on the plan"))
+    assert any("title: 530,000 not found" in m for m in wrong) and any("the title states 530,000" in m for m in wrong)
+    assert any("731,000 not found" in m for m in _review(_with(_cited(), 1, "We fire £731,000.", prov=["F4"])))       # a count, on a sheet with no unit
+    mixed = dict(_cited(), chart=dict(KILN["chart"], categories=["Gain, £ thousand", "Margin %", "Rent, £ thousand", "Resale, £ thousand"]))
+    assert any("percentage (Margin %)" in m for m in _review(mixed))
+    alone = {k: v for k, v in _cited().items() if k not in ("blocks", "callout")}
+    assert any("one chart and nothing else" in m for m in _review(alone))
+
+
+def test_a_whole_sentence_is_not_cut_off_whatever_word_it_ends_on(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import cutoff
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    texts = ["Buying still wins by £161,000, because the maker bills its minimum whether we fire or not.",
+             "Pay for the kiln, whether orders fall or not", "This is the rent the landlord settled at.",
+             "Buying still wins by £161,000 on the plan the board has seen, because the maker bills the"]
+    for i, t in enumerate(texts):
+        sl.shapes.add_textbox(Inches(1), Inches(1 + i), Inches(8), Inches(0.5)).text_frame.text = t
+    prs.save(tmp_path / "d.pptx")
+    got = cutoff.findings(tmp_path / "d.pptx")
+    assert len(got) == 1 and "because the maker bills the' is cut off" in got[0][1]          # shown where it stops
