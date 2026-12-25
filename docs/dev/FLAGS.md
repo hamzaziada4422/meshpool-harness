@@ -176,7 +176,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_DCF_NET` | `1` | `dcf_net.py` | When a DCF request ends without a model file, meshpool builds the workbook with the DCF kit and lists the open inputs on the Cover (default 1; 0 = off). |
 | `MH_DEBUG` |  | `cli.py`, `core/swallowed.py`, `core/toolerr.py` and 1 more | 1 keeps full tracebacks in the terminal and writes swallowed errors to the app log. |
 | `MH_DEBUG_MAXTOK` |  | `agent/core.py`, `core/client.py` | Developer diagnosis: print to stderr the output token limit each model request really sends (agent and client). Off unless set; the DCF bench script sets it. |
-| `MH_DECK_EDITS_PER_TURN` |  | `agent/core.py` | Edita, 0.0.29: 16 revise_slides in one turn, 51 minutes for a deck the engine made in 14. A deck finished in this turn has its own count... |
+| `MH_DECK_EDITS_PER_TURN` |  | `agent/core.py` | Times the same slides of a deck may be drawn again in one turn before the next is refused (default 8, 0 off). |
 | `MH_DECK_PREVIEW` | `1` | `agent/office_jobs.py` | 0 turns off the slide thumbnails shown for a deck a slides job made. |
 | `MH_DECK_SMALL_FAST` | `1` | `engines/forge/build.py` | 0 keeps the analysis stage (synthesis and the MD consult) and the peer set in a one- or two-slide deck; by default they are skipped (the peer set unless the... |
 | `MH_DEEP_S` | `120` | `agent/core.py`, `web.py` | Longest a deep research run may take, in seconds (default 240). |
@@ -480,7 +480,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_SIZE_NOTICE_GB` |  | `ui/account_api.py` | ---------- a large data folder: one prompt to set how long chats are kept (audit 0.0.23, retention) -------------------- The default keeps everything, so... |
 | `MH_SKILLS` | empty | `skills.py` | Above this many enabled skills the system prompt lists names only and the agent searches descriptions with find_skill. With ~100 skills the full list was... |
 | `MH_SKILL_ARCHIVE_DAYS` |  | `skill_learn.py` | learned skill unused: archived |
-| `MH_SLIDE_GUARD` | `1` | `agent/core.py`, `harnesses/acp.py` | 0: commands that draw a requested slide as a picture, or patch deck shapes by hand, are no longer refused. |
+| `MH_SLIDE_GUARD` | `1` | `agent/core.py`, `harnesses/acp.py` | 0: commands that draw a requested slide as a picture, or build a requested deck in code, are no longer refused. |
 | `MH_SLOTS_DIR` |  | `core/gateway.py` | Folder for the lock files meshpool processes share for model request slots and down markers. |
 | `MH_SLOW_MAX_S` | `0` | `agent/office_mcp_server.py` | Hard limit in seconds of a background scanned-report job; past it the last saved workbook is returned (default 900). |
 | `MH_SLOW_WAIT_S` | `100` | `agent/office_mcp_server.py` | Seconds one call of a background office job waits before it answers still building (default 100, never more than OFFICE_WAIT_S). |

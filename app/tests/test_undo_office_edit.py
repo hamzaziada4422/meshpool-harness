@@ -224,3 +224,26 @@ def test_an_explicit_copy_is_still_a_copy(proj):
     msg, err = O.edit_office_file(BOOK, [{"op": "set_cell", "sheet": "Inputs", "cell": "C4", "value": 1}],
                                   in_place=False)
     assert not err and (proj / EDITED).exists() and _prices(proj / BOOK) == PRICES, msg
+
+
+def test_undo_of_a_script_that_rewrote_the_workbook(proj, monkeypatch, tmp_path):
+    """A script that sorts or restyles her workbook in Chat mode runs since 0.0.53 (it was refused before). What protects the
+    file instead: she is asked first, and Undo puts back exactly what was there."""
+    before = (proj / BOOK).read_bytes()
+    code = (f"import openpyxl\nwb = openpyxl.load_workbook('{BOOK}')\nfor r in range(4, 16):\n"
+            f"    wb['Inputs'].cell(r, 3).value = 1\nwb.save('{BOOK}')")
+    asked = []
+    a = core.Agent(str(proj), emit=lambda e: None, mode="ask", profile="work",
+                   approve=lambda *x, **k: (asked.append(x[1]), ("yes", ""))[1])
+    a.chat_mode = True
+    tool = next(n for n in ("exec_command", "shell", "bash") if n in a._tool_names())
+    cmd = f"{sys.executable} - <<'PY'\n{code}\nPY"
+    args = {"exec_command": {"cmd": cmd}, "shell": {"command": ["bash", "-lc", cmd]}, "bash": {"command": cmd}}[tool]
+    _script(monkeypatch, [_call(tool, args, "c1"), {"role": "assistant", "content": "Every price is 1."}])
+    a.checkpoint = cp = Checkpoints(str(proj), tmp_path / "store", mode="journal")
+    cp.begin_turn("Set every price to 1", 1, 0)
+    a.send("Set every price to 1")
+    cp.end_turn()
+    assert asked and _prices(proj / BOOK) == [1] * 12
+    r = cp.revert_to_before(1)
+    assert (proj / BOOK).read_bytes() == before and r["restored"] == [BOOK], r
