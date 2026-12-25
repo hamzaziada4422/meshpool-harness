@@ -36,7 +36,7 @@ _MOST = re.compile(r"(?i)(?:\bmax(?:imum)?\.?(?: of| length)?|\bup to|\bat most|
 _MOST_AFTER = re.compile(r"(?i)^\s*\)?\s*(?:max(?:imum)?\b|at most|or (?:fewer|less)|limit\b)")
 # "add 2 slides", "the last 3 slides", "our 40-page report": a length of something else than the new file
 _NOT_NEW = re.compile(r"(?i)\b(?:add|adds?ing|insert|append|remove|delete|drop|cut|merge|move|first|last|next|other|more|extra|these|those|this|our|my|their|its|his|her|attached|existing|current|"
-                      r"see|from|previous|old)\s+(?:the\s+|a\s+|an\s+|last\s+|first\s+|attached\s+)*$|\b(?:summari[sz]e|read|review|translate|shorten|check)\s+(?:the|this|that|my|our|a|an)\s+(?:attached\s+)?$")
+                      r"see|from|previous|old)\s+(?:the\s+|a\s+|an\s+|last\s+|first\s+|attached\s+)*$|\b(?:summari[sz]e|read|review|translate|shorten|check)\s+(?:the|this|that|my|our|a|an)\s+(?:attached\s+)?$|(?:^|\s)\u0639\u0646\s*$")     # Arabic "about 3 ...": what it is about
 _ITEM = re.compile(r"\n|;|\u2022|(?<=[a-z)])\.\s+(?=[A-Z])")
 
 
