@@ -1,0 +1,21 @@
+{
+ "id": "legal-memo-linen-uk",
+ "area": "next door: legal memo with a limit",
+ "person": "in-house lawyer, hotel group",
+ "messages": [
+  {
+   "text": "anna needs this memo by friday. her mail says what and how long. the scan is the amendment i think",
+   "files": [
+    "Brightfold agreement 2024 (extract).pdf",
+    "scan0047.jpg",
+    "Brightfold deliveries 2026.xlsx",
+    "email thread.txt"
+   ]
+  },
+  {
+   "text": "also draft the notice itself, one page, ready to sign. dont date it",
+   "files": []
+  }
+ ],
+ "lang": "en"
+}

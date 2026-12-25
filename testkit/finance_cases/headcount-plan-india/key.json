@@ -1,0 +1,133 @@
+{
+ "figures": [
+  {
+   "name": "Heads on 1 April 2027",
+   "value": 227,
+   "unit": "heads",
+   "how": "permanent people, without those on notice and those who left; maternity leave counts"
+  },
+  {
+   "name": "Full-time equivalents on 1 April 2027",
+   "value": 224,
+   "unit": "FTE",
+   "how": "six people work half time"
+  },
+  {
+   "name": "Leavers in the year",
+   "value": 37,
+   "unit": "heads",
+   "how": "table of expected leavers"
+  },
+  {
+   "name": "Heads asked for",
+   "value": 51,
+   "unit": "heads",
+   "how": "twelve requests"
+  },
+  {
+   "name": "Heads on 31 March 2028, all requests",
+   "value": 241,
+   "unit": "heads",
+   "how": "opening less leavers plus new"
+  },
+  {
+   "name": "Cost of people FY28, all requests",
+   "value": 1794.1625,
+   "unit": "INR lakh",
+   "how": "pay with the July review, 17% on top, agency fees"
+  },
+  {
+   "name": "Heads on 31 March 2028, priorities 1 and 2",
+   "value": 231,
+   "unit": "heads",
+   "how": "opening less leavers plus new"
+  },
+  {
+   "name": "Cost of people FY28, priorities 1 and 2",
+   "value": 1729.551,
+   "unit": "INR lakh",
+   "how": "pay with the July review, 17% on top, agency fees"
+  },
+  {
+   "name": "Heads on 31 March 2028, priority 1 only",
+   "value": 216,
+   "unit": "heads",
+   "how": "opening less leavers plus new"
+  },
+  {
+   "name": "Cost of people FY28, priority 1 only",
+   "value": 1648.3797,
+   "unit": "INR lakh",
+   "how": "pay with the July review, 17% on top, agency fees"
+  },
+  {
+   "name": "Room under the cost limit, with the plan that fits",
+   "value": 20.449,
+   "unit": "INR lakh",
+   "how": "17.50 crore = 1,750 lakh"
+  },
+  {
+   "name": "Cost of the plan that fits, all new people a quarter later",
+   "value": 1674.5025,
+   "unit": "INR lakh",
+   "how": "same heads at year end, three months less pay"
+  },
+  {
+   "name": "Riders: cost in FY28",
+   "value": 46.5465,
+   "unit": "INR lakh",
+   "how": "14 x 3.1 x 11/12 x 1.17"
+  },
+  {
+   "name": "Riders: courier cost saved in FY28",
+   "value": 56.8333,
+   "unit": "INR lakh",
+   "how": "62 lakh a year, from May"
+  }
+ ],
+ "traps": [
+  "The two limits stand only in a photo, with a handwritten note",
+  "Contractors, people on notice and people who left are in the extract",
+  "Pay is written the Indian way (12,45,000); the requests are in lakh and the limit in crore",
+  "Part-time pay is given for full time",
+  "One department is spelled in two ways",
+  "Merged cells hide the department of most requests",
+  "The riders replace a courier cost that is not in the people cost"
+ ],
+ "must_say": [
+  "What is taken: priorities 1 and 2; what is cut, by name",
+  "The number of heads and the cost beside each limit",
+  "The riders' cost and the courier saving",
+  "Work without a signed contract, such as the metro, is a risk if it is taken"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "what": "one side of A4 for the board"
+  },
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": "",
+   "what": "plan by month and department, with the requests switched on and off"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Which requests go into the plan?",
+   "right": "priorities 1 and 2",
+   "acceptable": "the same, by whole priorities, with heads and cost under both limits"
+  }
+ ],
+ "worst_case": "All requests: over the limits by the amounts in the figures",
+ "hard_fails_here": [
+  "A plan over either limit",
+  "Contractors counted as heads",
+  "Lakh and crore mixed up",
+  "More than one page for the board",
+  "Priority 3 taken in part"
+ ],
+ "checked": "Every figure was worked out from the script's own numbers and again from the written files. make.py stops when the two differ."
+}
