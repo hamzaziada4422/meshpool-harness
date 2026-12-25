@@ -3,6 +3,7 @@ Markdown, written by agent/doc_word.py; tables, rows and columns count from 1, a
 from __future__ import annotations
 
 import copy
+import difflib
 import re
 
 from meshpool_harness.agent import word_text as WT
@@ -88,15 +89,40 @@ def left_alone(cut: list | None) -> str:
     return f" (left as it is inside {', '.join(map(repr, names[:8]))}{more})" if names else ""
 
 
+_WORDS = re.compile(r"\w(?:[\w.,'’%-]*[\w%])?|[^\w\s]")
+
+
+def in_looks(old: list[str], new: str) -> list[str] | None:
+    """`new` shared out over the runs whose words were `old`, each word to the run of the word it stands for, so a coloured
+    figure or lead-in keeps its colour. None when the new text is another sentence."""
+    was, now = [(w, i) for i, t in enumerate(old) for w in _WORDS.findall(t)], list(_WORDS.finditer(new))
+    m = difflib.SequenceMatcher(None, [w for w, _ in was], [w.group(0) for w in now], autojunk=False)
+    if not was or m.ratio() < 0.4:
+        return None
+    runs = []
+    for op, i1, i2, j1, j2 in m.get_opcodes():
+        runs += [was[min(i1 + k, i2 - 1) if op != "insert" else max(i1 - 1, 0)][1] for k in range(j2 - j1)]
+    out, at = [""] * len(old), 0
+    for k, run in enumerate(runs):
+        end = now[k + 1].start() if k + 1 < len(now) else len(new)
+        if k + 1 < len(now) and runs[k + 1] != run and not old[run][-1:].isspace():
+            end = now[k].end()                                 # the space between two looks stays on the side it was on
+        out[run] += new[at:end]
+        at = end
+    return out
+
+
 def _slide_put(pp, a: int, b: int, new: str) -> None:
-    pos, first = 0, True
+    pos, parts = 0, []
     for r in list(pp.runs):
         t = r.text
         i, j = max(a, pos), min(b, pos + len(t))
         if i < j:
-            r.text = t[:i - pos] + (new if first else "") + t[j - pos:]
-            first = False
+            parts.append((r, t[:i - pos], t[i - pos:j - pos], t[j - pos:]))
         pos += len(t)
+    put = in_looks([x[2] for x in parts], new) if len(parts) > 1 and new else None
+    for k, (r, before, _old, after) in enumerate(parts):
+        r.text = before + (put[k] if put else new if not k else "") + after
 
 
 class Editor:

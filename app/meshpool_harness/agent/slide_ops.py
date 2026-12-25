@@ -116,7 +116,16 @@ def _main_rpr(p):
 
 
 def _para_text(p, text: str):
-    """One paragraph's words replaced; its level, bullet and the look of its longest run stay."""
+    """One paragraph's words replaced; its level and bullet stay, and each word's look, or that of the longest run when it is
+    another sentence."""
+    runs = p.findall(qn("a:r"))
+    put = word_edit.in_looks([r.findtext(qn("a:t")) or "" for r in runs], text) if len(runs) > 1 and text else None
+    if put and not [c for c in p if c.tag not in (qn("a:r"), qn("a:pPr"), qn("a:endParaRPr"))]:
+        for r, t in zip(runs, put):
+            r.find(qn("a:t")).text = t
+            if not t:
+                p.remove(r)
+        return
     rpr, end = _main_rpr(p), p.find(qn("a:endParaRPr"))
     for c in list(p):
         if c.tag != qn("a:pPr"):
@@ -278,6 +287,8 @@ def _set_chart_data(prs, o, ctx):
     slide, n = _slide(prs, o)
     chart = _named(slide, n, o.get("shape"), lambda s: s.has_chart, "chart").chart
     series = o.get("series")
+    if isinstance(series, list) and series and all(isinstance(x, dict) and isinstance(x.get("values"), list) for x in series):
+        series = {str(x.get("name") or f"Series {i}"): x["values"] for i, x in enumerate(series, 1)}     # as make_deck takes it
     if not isinstance(series, dict) or not series or not all(isinstance(v, list) for v in series.values()):
         raise NotDone('set_chart_data needs `series` like {"name": [figures]}')
     fmt = next((e.text for e in chart._chartSpace.iter(qn("c:formatCode")) if e.text), "General")

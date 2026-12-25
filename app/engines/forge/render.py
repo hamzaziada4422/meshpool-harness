@@ -5656,7 +5656,11 @@ def a_exhibit_argument(ctx, s, sl, n):
     ctx.chart_marks = None
     blocks = []
     for blk in s.get("blocks") or []:
-        blocks.append({"text": blk["text"], "size": ARGUMENT["intro"], "numbers": False, "space_before": 8, "prov": blk.get("prov")})
+        head = str(blk.get("label") or "").strip()     # written as text the point keeps its header, as in the cards
+        if head:
+            blocks.append({"text": head, "size": ARGUMENT["intro"], "bold": True, "numbers": False, "space_before": 8, "color": TC.TEXT_2,
+                           "point_header": True})
+        blocks.append({"text": blk["text"], "size": ARGUMENT["intro"], "numbers": False, "space_before": 1 if head else 8, "prov": blk.get("prov")})
         for b in blk.get("bullets") or []:
             b = b if isinstance(b, dict) else {"text": b}
             blocks.append({"text": b["text"], "size": ARGUMENT["bullet"], "bullet": True, "level": 1, "space_before": 3,
@@ -5687,6 +5691,8 @@ def a_exhibit_argument(ctx, s, sl, n):
     if not ok:
         ctx.miss(n, "the argument column", max(5, int(sum(len(b["text"].split()) for b in blocks) * 0.15)))
         blocks, dropped = _trim_to_fit(blocks, rw - 0.1, space, 10)
+        if blocks and blocks[-1].get("point_header"):     # its sentence went to the notes: no header over nothing
+            dropped.insert(0, blocks.pop()["text"])
         _cut_note(s, dropped)
         ok = True
     fitted = min((b["size"] for b in blocks if b.get("bullet")), default=ARGUMENT["bullet"])

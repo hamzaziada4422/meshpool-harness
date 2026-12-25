@@ -302,3 +302,76 @@ def test_a_page_whose_labels_are_clear_is_said_to_be_ready(tmp_path, monkeypatch
     assert fails == []
     got = _answer(tmp_path, monkeypatch, fails)
     assert "finished and the file is ready" in got and "nothing to put right" in got and "Put right" not in got
+
+
+# ---- row 10: a point keeps its header, and a changed title its colour --------------------------------------------------
+FULL = dict(KILN, callout={"bullets": ["**Renting wins** if the maker does not take the kiln back.",
+                                       "**Renting wins** if Tarnow drops its minimum and orders fall by a fifth.",
+                                       "**Before we order,** Tarnow should be asked once for a price without a yearly minimum."]},
+            footnotes=["Resale at the end of 2031: £1.1 million. Tarnow's minimum: 700,000 pieces a year."],
+            blocks=[{"label": "With fewer orders", "text": "The gain falls from **£412,000** to **£161,000** and buying still wins, because Tarnow "
+                     "bills its yearly minimum however few pieces we fire."},
+                    {"label": "What changes the answer", "text": "Both ways cost the same if Tarnow asks **£2.53** a piece and not £2.65, or if "
+                     "the kiln costs **£655,000** more."},
+                    {"label": "Asked of the board", "text": "Approve the purchase, paid at the end of 2026, on condition that the maker's "
+                     "resale promise is in the purchase contract."}])
+
+
+def test_points_that_do_not_fit_as_cards_keep_their_headers(tmp_path):
+    from engines.forge.render import render
+    from pptx import Presentation
+    render([FULL], str(tmp_path / "d.pptx"), fix_labels=False)
+    shapes = {s.name: s for s in Presentation(str(tmp_path / "d.pptx")).slides[0].shapes}
+    assert "ov_PointCard1" not in shapes                                                  # written as text: no room for cards
+    lines = [p.text for p in shapes["ov_ArgumentPanel"].text_frame.paragraphs if p.text]
+    assert lines[0::2] == [b["label"] for b in FULL["blocks"]] and lines[1].startswith("The gain falls")
+
+
+def _edit(tmp_path, *steps):
+    from meshpool_harness.agent import slide_ops
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.util import Inches
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[5])
+
+    def put(shape, *runs):
+        p = shape.text_frame.paragraphs[0]
+        for text, blue in runs:
+            r = p.add_run()
+            r.text, r.font.color.rgb = text, RGBColor(0, 0, 255) if blue else RGBColor(0, 0, 0)
+    put(sl.shapes.title, ("Kiln | ", True), ("Buying beats renting by £412,000 on the plan", False))
+    put(sl.shapes.add_textbox(Inches(1), Inches(3), Inches(6), Inches(1)),
+        ("The gain falls from ", False), ("£412,000", True), (" to ", False), ("£161,000", True), (" with fewer orders.", False))
+    prs.save(tmp_path / "a.pptx")
+    done, errors, _n = slide_ops.run(str(tmp_path / "a.pptx"), str(tmp_path / "b.pptx"), list(steps), None, None)
+    assert done and not errors
+    return [[(r.text, str(r.font.color.rgb) == "0000FF") for r in s.text_frame.paragraphs[0].runs if r.text]
+            for s in Presentation(str(tmp_path / "b.pptx")).slides[0].shapes]
+
+
+def test_new_words_take_the_look_of_the_words_they_stand_for(tmp_path):
+    title, body = _edit(tmp_path, {"op": "set_title", "slide": 1, "text": "Kiln | Buying beats renting by £220,000 on the plan"},
+                        {"op": "replace_text", "find": "The gain falls from £412,000 to £161,000 with fewer orders.",
+                         "replace": "The gain falls from £220,000 to £4,000 with fewer orders."})
+    assert title == [("Kiln | ", True), ("Buying beats renting by £220,000 on the plan", False)]
+    assert body == [("The gain falls from ", False), ("£220,000", True), (" to ", False), ("£4,000", True), (" with fewer orders.", False)]
+
+
+def test_another_sentence_does_not_take_colours_at_random(tmp_path):
+    title, _ = _edit(tmp_path, {"op": "set_title", "slide": 1, "text": "Tarnow must sign the resale promise before we order anything"})
+    assert title == [("Tarnow must sign the resale promise before we order anything", False)]
+
+
+def test_a_charts_series_may_come_as_make_deck_takes_them(tmp_path):
+    from engines.forge.render import render
+    from meshpool_harness.agent import slide_ops
+    from pptx import Presentation
+    render([KILN], str(tmp_path / "a.pptx"), fix_labels=False)
+    step = {"op": "set_chart_data", "slide": 1, "series": [{"name": "Gain", "values": [220, 4, -1960, -350]}]}
+    done, errors, _n = slide_ops.run(str(tmp_path / "a.pptx"), str(tmp_path / "b.pptx"), [step], None, None)
+    assert done and not errors
+    chart = next(s for s in Presentation(str(tmp_path / "b.pptx")).slides[0].shapes if s.has_chart).chart
+    assert list(chart.plots[0].series[0].values) == [220, 4, -1960, -350]
+    bad = dict(step, series=[{"name": "Gain", "values": [220, 4]}])
+    assert slide_ops.run(str(tmp_path / "a.pptx"), str(tmp_path / "c.pptx"), [bad], None, None)[1]           # two figures for four bars
