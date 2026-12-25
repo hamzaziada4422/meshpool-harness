@@ -1,0 +1,773 @@
+"""The figures a memo, a slide or a reply says, and where they come from. Used by the figure book (engines/sheets/book.py). Code only.
+
+    mentions(text) -> [Said]             "$412.6m", "8,5 %", "1.27x", "1,250": the number, what it counts and how finely it is written
+    places(path) -> [Place]              every paragraph, cell and chart value of a document or a deck, with an address that can be written to
+    Index(figures).find(said, near)      the figure of the book it is
+    check(paths, figures, given, ...)    findings: from nowhere, beside another case or year, an assumption told as a fact"""
+from __future__ import annotations
+
+import re
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from engines.sheets import units as U
+
+# ---- numbers as they are written -------------------------------------------------------------------------------------------
+_WORDS = r"millions?|billions?|thousands?|milliards?|milliers|bn|mn|mm|m|k|\u0645\u0644\u064a\u0648\u0646|\u0645\u0644\u0627\u064a\u064a\u0646|\u0645\u0644\u064a\u0627\u0631|\u0623\u0644\u0641"
+_CUR = r"US\$|[$\u20ac\u00a3]|USD|EUR|GBP|" + "|".join(U._CODES)
+_CUR_AFTER = r"[$\u20ac\u00a3]|USD|EUR|GBP|euros?|dollars?|\u062f\u0648\u0644\u0627\u0631|\u064a\u0648\u0631\u0648|\u062c\u0646\u064a\u0647|\u0631\u064a\u0627\u0644|\u062f\u0631\u0647\u0645|" + "|".join(U._CODES)
+_SAID = re.compile(rf"""(?x)(?<![\w.,/])(?P<neg>[-\u2212(]\s?)?(?P<cur>(?:{_CUR})\s?)?(?P<neg2>[-\u2212(])?
+    (?P<n>\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?|\d{{1,3}}(?:[\u00a0\u202f\ ]\d{{3}})+(?:,\d+)?(?!\d)|\d+(?:[.,]\d+)?)
+    (?:(?P<s>\s?(?:{_WORDS}))(?![^\W\d_]))?
+    (?:(?P<u>\s?(?:%|\u066a|per\ ?cent|pour\ cent|percentage\ points?|pp|bps|basis\ points|x|\u00d7|times)(?![^\W\d_])))?
+    (?:\s?(?:d['\u2019]|de\s)?(?P<cur2>{_CUR_AFTER})(?![^\W\d_]))?""")
+_MONTH = "|".join(sorted((re.escape(m) for m in U._MONTHS if len(m) > 2), key=len, reverse=True))
+_DATES = re.compile(rf"""(?ix)\b\d{{1,2}}(?:st|nd|rd|th|er)?\s+(?:of\s+)?(?:{_MONTH})\b\.?(?:,?\s+(?:19|20)\d\d)?|\b(?:{_MONTH})\.?\s+\d{{1,2}}(?:st|nd|rd|th)?(?:,?\s+(?:19|20)\d\d)?\b
+    |\b\d{{1,2}}[/.-]\d{{1,2}}[/.-](?:19|20)?\d\d\b|\b(?:19|20)\d\d-\d\d(?:-\d\d)?\b|\b(?:19|20)\d\d\s?[/\u2013-]\s?(?:(?:19|20)?\d\d)\b(?!\s?%)|\b\d{{1,2}}:\d\d\b|\b\d{{1,2}}\s?(?:am|pm)\b""")
+# a number that names a place or a thing: page 12, note 4, tranche 2, article 5
+_NAMES = re.compile(r"(?i)\b(?:pages?|pp?\.|slides?|sections?|sect\.|clauses?|articles?|art\.|chapters?|appendix|annex(?:e)?|exhibits?|figures?|fig\.|tables?|charts?|notes?|items?|steps?|phases?|stages?|parts?|"
+                    r"tranches?|series|class|type|tier|level|option|version|rules?|ifrs|ias|asc|gaap|no\.?|n[\u00b0o]|#|unit|building|week|day|month|year|quarter|round|lot|case|scenario|"
+                    r"\u0635\u0641\u062d\u0629|\u0634\u0631\u064a\u062d\u0629|\u0627\u0644\u0628\u0646\u062f|\u0627\u0644\u0645\u0627\u062f\u0629)\s*$")
+_ABOUT = re.compile(r"(?i)(?:\b(?:about|around|roughly|approximately|approx\.?|circa|ca\.?|c\.|some|nearly|almost|close to|over|above|under|below|more than|less than|just|well|at least|at most|up to|"
+                    r"environ|pr\u00e8s de|plus de|moins de)|~|\u2248|>|<|\u2265|\u2264|\u062d\u0648\u0627\u0644\u064a|\u0646\u062d\u0648|\u0623\u0643\u062b\u0631 \u0645\u0646|\u0623\u0642\u0644 \u0645\u0646)\s*$")
+
+
+@dataclass
+class Said:
+    start: int
+    end: int
+    text: str
+    n: float                        # the number as written, without its sign
+    places: int
+    kind: str                       # money, %, x, bps, num
+    scale: float                    # what one of it is worth: 1e6 for "$1.2m", .01 for a percentage
+    cur: str = ""
+    neg: bool = False
+    about: bool = False
+    sep: bool = False               # written with thousands separators
+
+    @property
+    def value(self) -> float:
+        return self.n * self.scale
+
+    @property
+    def half(self) -> float:
+        return .505 * 10 ** -self.places * self.scale
+
+    @property
+    def counts(self) -> bool:
+        """A bare whole number: how many of something, not a figure of the model."""
+        return self.kind == "num" and not self.places
+
+
+def _number(t: str) -> tuple[float, int, bool]:
+    if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", t):
+        return float(t.replace(",", "")), len(t.partition(".")[2]), True
+    if re.search(r"[\u00a0\u202f ]", t):
+        a, _, b = re.sub(r"[\u00a0\u202f ]", "", t).partition(",")
+        return float(a + ("." + b if b else "")), len(b), True
+    a, _, b = t.replace(",", ".").partition(".")
+    return float(a + ("." + b if b else "")), len(b), False
+
+
+def mentions(text: str) -> list[Said]:
+    """The figures in a text. Dates, years, page numbers, list numbers and the like are none."""
+    t = U.western(text)
+    if not re.search(r"\d", t):
+        return []
+    taken = [m.span() for m in _DATES.finditer(t)] + [m.span() for m in re.finditer(r"https?://\S+|\S+@\S+|\[\d+(?:,\s?\d+)*\]|\w+\.(?:xlsx|docx|pptx|pdf)\b", t)]
+    out: list[Said] = []
+    for m in _SAID.finditer(t):
+        a, b = m.start("n"), m.end()
+        raw, unit, cur = m.group("n"), (m.group("u") or "").strip().lower(), (m.group("cur") or m.group("cur2") or "").strip()
+        if any(x < m.end("n") and a < y for x, y in taken):
+            continue
+        spaced = " " in raw and "," not in raw and not (m.group("s") or unit or cur)
+        n, places, sep = _number(raw.split(" ")[0] if spaced else raw)
+        if spaced:
+            b = a + len(raw.split(" ")[0])
+        after, before = t[b:b + 24], t[:m.start()]
+        plain = not (m.group("s") or unit or cur)
+        if plain and (re.match(r"[-\u2010\u2011]?[A-Za-z]|(?:st|nd|rd|th)\b|[-\u2010\u2011/]\d", after) and not re.match(r"[-\u2013\u2014]\s?[$\u20ac\u00a3]?\d[\d.,]*\s?(?:%|x\b|m\b|bn\b)", after)
+                      or places == 0 and not sep and 1900 <= n <= 2100 or _NAMES.search(before) or re.search(r"[A-Za-z][-\u2010\u2011&]$", before)
+                      or re.match(r"\s*\d+[.)]\s", t[max(0, a - 1):a + 6].lstrip()) and not before.strip() and re.match(r"[.)]\s", after)
+                      or not before.strip() and re.match(r"(?:\.\d+)*[.)]?\s+[A-Z]", after) and places and n < 30):
+            continue
+        s = (m.group("s") or "").strip().lower()
+        scale = U._SCALE.get(s, 1.0)
+        kind = "%" if unit.startswith(("%", "\u066a", "per", "pour", "pp")) else "bps" if unit.startswith(("bps", "basis")) else "x" if unit else "money" if cur or s else "num"
+        scale = .01 if kind == "%" else 1e-4 if kind == "bps" else scale
+        neg = bool(m.group("neg") or m.group("neg2")) and ("(" not in (m.group("neg") or "") + (m.group("neg2") or "") or t[b:b + 1] == ")" and not re.search(r"[A-Za-z]\s?$", before))
+        start = m.start("cur") if m.group("cur") else a
+        out.append(Said(start, b, text[start:b], n, places, kind, scale, U._CUR.get(cur.lower(), cur.upper() if len(cur) == 3 else ""), neg, bool(_ABOUT.search(t[max(0, start - 16):start])), sep))
+    for x, y in zip(out, out[1:]):                          # "3 to 5%", "$10-12m": the first has the unit of the second
+        if re.fullmatch(r"\s?(?:-|\u2013|\u2014|to|and|\u00e0|et|\u0625\u0644\u0649)\s?", t[x.end:y.start]) and y.kind != "num" and (x.kind == "num" or x.kind == y.kind == "money" and x.scale == 1 < y.scale):
+            x.kind, x.scale, x.cur = y.kind, y.scale, x.cur or y.cur
+    return out
+
+
+# ---- words -----------------------------------------------------------------------------------------------------------------
+_SMALL = set("the a an of in on at to for and or by with from is are was be as per its our we this that les des du de la le et en au aux un une sur pour total value year years".split())
+
+
+def _stem(w: str) -> str:
+    for end in ("ing", "ed", "es", "s"):
+        if w.endswith(end) and len(w) - len(end) >= 3 and not w.endswith("ss"):
+            return w[:-len(end)] if end != "es" else w[:-1]
+    return w
+
+
+def toks(t: str) -> list[str]:
+    t = re.sub(r"(?<=\d),(?=\d{3})", "", U.western(t).lower())
+    return [_stem(w) for w in re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+", t)]
+
+
+def _set(t: str) -> set[str]:
+    return set(toks(t)) - _SMALL
+
+
+def _cover(want: set, have: set) -> float:
+    return len(want & have) / len(want) if want else 0.0
+
+
+# ---- the figures of the book, ready to be looked up --------------------------------------------------------------------------
+def base(fig: dict) -> tuple[str, float, str]:
+    """(kind, what the figure is worth, its currency): ("money", 412.6e6, "$")."""
+    u, v = fig.get("unit") or "", float(fig["value"])
+    if u == "%":
+        return "%", v, ""
+    if u == "x":
+        return "x", v, ""
+    if u == "bps":
+        return "%", v / 1e4, ""
+    if u and U.money(u):
+        cur, scale = U.parts(u)
+        return "money", v * scale, cur
+    return "num", v, ""
+
+
+class Index:
+    def __init__(self, figures):
+        self.figs = [f for f in figures if isinstance(f.get("value"), (int, float))]
+        self.kind, self.cur, vals = [], [], []
+        for i, f in enumerate(self.figs):
+            k, v, c = base(f)
+            self.kind.append(k), self.cur.append(c)
+            vals.append((abs(v), i))
+        vals.sort()
+        self.vals, self.at = [v for v, _ in vals], [i for _, i in vals]
+        self.own = [abs(float(f["value"])) for f in self.figs]
+        order = sorted(range(len(self.figs)), key=lambda i: self.own[i])
+        self.own_vals, self.own_at = [self.own[i] for i in order], order
+        self.names: dict = defaultdict(list)               # the words of a name, in order -> its figures
+        self.words = []
+        for i, f in enumerate(self.figs):
+            core = _core(f)
+            self.words.append(set(core) or _set(f["name"]))
+            if core and not f.get("axis"):
+                self.names[core].append(i)
+        self.first: dict = defaultdict(list)
+        for core in self.names:
+            self.first[core[0]].append(core)
+        for v in self.first.values():
+            v.sort(key=len, reverse=True)
+
+    def _between(self, vals, at, lo, hi):
+        return [at[j] for j in range(bisect_left(vals, lo), bisect_right(vals, hi))]
+
+    def fits(self, s: Said) -> list[int]:
+        """The figures this may be: the same at the places it is written with, whatever scale it is written in."""
+        tol = max(s.half, .05 * s.value if s.about else 0.0) + 1e-12 * max(1.0, s.value)
+        out = []
+        for i in self._between(self.vals, self.at, s.value - tol, s.value + tol):
+            k = self.kind[i]
+            if k == s.kind or s.kind == "bps" and k == "%" or {k, s.kind} == {"%", "x"} and self.own[i] < 1.5 or k == "num" and s.kind != "x" and s.kind != "%" or s.kind == "num" and s.scale == 1:
+                if not (s.cur and self.cur[i] and s.cur != self.cur[i]):
+                    out.append(i)
+        if s.kind in ("num", "money"):                       # the number of the cell itself: a table that gives the unit once, a sheet that gives none
+            tol = max(.505 * 10 ** -s.places, .05 * s.n if s.about else 0.0) + 1e-9 * max(1.0, s.n)
+            for i in self._between(self.own_vals, self.own_at, s.n - tol, s.n + tol):
+                if i not in out and (s.kind == "num" or self.kind[i] == "num" and s.scale > 1):
+                    out.append(i)
+            if s.kind == "num" and s.n <= 1000:
+                out += [i for i in self._between(self.vals, self.at, (s.n - tol) / 100, (s.n + tol) / 100) if self.kind[i] == "%" and i not in out]
+        return out
+
+    def bound(self, text: str) -> list[tuple[int, int, tuple]]:
+        """[(start, end, name)] of the names of the book in a text, the longest at each place."""
+        ws = [(m.start(), m.end(), _stem(m.group(0))) for m in re.finditer(r"\d+(?:\.\d+)?|[^\W\d_]+", U.western(text).lower())]
+        out, i = [], 0
+        while i < len(ws):
+            hit = 0
+            for core in self.first.get(ws[i][2], ()):
+                j, k = i, 0
+                while j < len(ws) and k < len(core) and j - i < len(core) + 3:
+                    if ws[j][2] == core[k]:
+                        k += 1
+                    elif ws[j][2] not in _SMALL:
+                        break
+                    j += 1
+                if k == len(core):
+                    out.append((ws[i][0], ws[j - 1][1], core))
+                    hit = j - i
+                    break
+            i += hit or 1
+        return out
+
+    def score(self, i: int, near: set, text: str = "") -> tuple:
+        f = self.figs[i]
+        name = _cover(self.words[i], near)
+        case = 0.0
+        if f["case"]:
+            mine, others = self.case_words(i)
+            case = 1.0 if mine and _cover(mine, near) >= .6 else -1.0 if any(_cover(o, near) >= .6 for o in others) else 0.0
+        when = 0.0
+        if f["date"] and (ps := periods(text)):
+            when = 1.0 if any(U.same_period(f["date"], p) for p in ps) else -1.0
+        return (round(name, 2), case + when, not f.get("hidden"), not f.get("axis"), not f.get("link"))
+
+    def case_words(self, i: int) -> tuple[set, list[set]]:
+        """What tells this case from the other cases of the same figure: (its words, the words of the others)."""
+        if not hasattr(self, "_cases"):
+            self._cases: dict = {}
+        core = _core(self.figs[i])
+        if core not in self._cases:
+            sets = {}
+            for j in self.names.get(core, ()):
+                if c := self.figs[j]["case"]:
+                    sets.setdefault(c, set(toks(c)) - _SMALL or set(toks(c)))
+            common = set.intersection(*sets.values()) if len(sets) > 1 else set()
+            self._cases[core] = {c: (s - common or s) for c, s in sets.items()}
+        d = self._cases[core]
+        c = self.figs[i]["case"]
+        return d.get(c, set(toks(c))), [s for k, s in d.items() if k != c]
+
+    def find(self, s: Said, near: str, only=None):
+        got = [i for i in self.fits(s) if only is None or self.figs[i]["id"] in only]
+        if not got:
+            return None
+        have = _set(near)
+        ranked = sorted(((self.score(i, have, near), -n, i) for n, i in enumerate(got)), reverse=True)
+        best = ranked[0]
+        if best[0][0] >= .5 and best[0][1] >= 0 or best[0][0] >= .5 and only is not None:
+            return self.figs[best[2]]
+        names = {(_core(self.figs[i]), self.figs[i]["case"], self.figs[i]["date"]) for i in got}
+        exact = len(re.sub(r"\D", "", f"{s.n:.{s.places}f}").strip("0")) >= 3 and s.kind != "num"
+        if len(names) == 1 and (exact or only is not None) and best[0][1] >= 0 and (only is not None or best[0][0] > 0):
+            return self.figs[got[0]]
+        return None
+
+
+_PER_YEAR = re.compile(r"(?i)(?<!\d)(?:FY|CY|FYE )?(?:19|20)\d\d(?:[/\u2013-](?:20)?\d\d)?[AEFBP]?(?!\d)")
+
+
+def _core(fig: dict) -> tuple:
+    """The words of a name in order, without its year and unit."""
+    n = _PER_YEAR.sub(" ", U.western(U.label_unit(fig["name"])[0]))
+    n = re.sub(r"\([^()]*\)", " ", n)
+    return tuple(w for w in toks(n) if w not in _SMALL) or tuple(toks(n))
+
+
+def periods(text: str) -> list[str]:
+    t = U.western(text)
+    out = [m.group(0) for m in re.finditer(r"(?i)\b(?:(?:Q[1-4]|H[12]|[1-4]Q)[\s,.]*)?(?:FY|CY)?\s?(?:19|20)\d\d(?:[/\u2013-]\d\d)?(?:[AEFBP]\b)?(?!\d|\s?%)|\b(?:Q[1-4]|H[12]|FY)\s?['\u2019]?\d\d\b|\byear \d{1,2}\b", t)]
+    out += [m.group(0) for m in re.finditer(rf"(?i)\b(?:{_MONTH})\.?\s+(?:19|20)\d\d\b", t)]
+    return [p for x in out if (p := U.period(x.strip()))]
+
+
+# ---- the places of a file ----------------------------------------------------------------------------------------------------
+@dataclass
+class Place:
+    where: str                      # an address: "p12", "s2/h5/p0", "s2/h7/r1c2p0", "s2/h8/v0.1"
+    text: str
+    here: str                       # the place in plain words: slide 2, "Returns"
+    nodes: list = field(default_factory=list)
+    title: bool = False
+    head: str = ""                  # the heading or slide title it stands under
+    row: str = ""                   # of a cell or a chart value: the name of its row, of its column, and the unit the table gives
+    col: str = ""
+    unit: str = ""
+    table: object = None
+    rc: tuple = ()
+    value: float | None = None      # of a chart value
+
+
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+_SKIP = ("}Fallback", "}del", "}moveFrom")
+
+
+def _own(el, tag_p: str, tag_t: str) -> list:
+    """The text nodes of a paragraph, not those of a box inside it."""
+    out = []
+    for t in el.iter(tag_t):
+        up = t.getparent()
+        while up is not None and up.tag != tag_p and not up.tag.endswith(_SKIP):
+            up = up.getparent()
+        if up is el:
+            out.append(t)
+    return out
+
+
+def _joined(nodes) -> str:
+    return "".join(n.text or "" for n in nodes)
+
+
+def _grid(cells: dict, corner: str = "") -> dict:
+    """{(r, c): (row name, column name, unit)} of a table given as {(r, c): text}."""
+    out = {}
+    cols = {c for _, c in cells}
+    for (r, c), t in cells.items():
+        head = next((cells[q, c] for q in range(r - 1, -1, -1) if (cells.get((q, c)) or "").strip() and not _bare(cells[q, c])), "")
+        over = " ".join(dict.fromkeys(x for q in range(0, r) if (x := (cells.get((q, c)) or "").strip()) and not _bare(x)))
+        name = next((cells[r, x] for x in range(0, c) if (cells.get((r, x)) or "").strip() and not _bare(cells[r, x])), "")
+        unit = next((u for x in sorted(cols) if x != c and (u := U.parse_unit(cells.get((r, x), "")))), "") or U.label_unit(name)[1] or U.parse_unit(head) or U.label_unit(head)[1] or U.parse_unit(cells.get((0, 0), ""))
+        out[r, c] = (name.strip(), (over or head).strip(), unit)
+    return out
+
+
+def _bare(t: str) -> bool:
+    return bool(re.fullmatch(r"\W*(?:[A-Z]{3}\s?)?[\d.,\s]+\W*(?:%|x|bn|m|mn|k|bps)?\W*", U.western(t).strip())) and not U.period(t.strip())
+
+
+def open_file(path):
+    ext = Path(path).suffix.lower()
+    if ext == ".docx":
+        from docx import Document
+        return Document(str(path))
+    from pptx import Presentation
+    return Presentation(str(path))
+
+
+def places(path, doc=None) -> list[Place]:
+    ext = Path(path).suffix.lower()
+    if ext == ".docx":
+        return _word(doc or open_file(path))
+    if ext == ".pptx":
+        return _deck(doc or open_file(path))
+    if ext == ".pdf":
+        from meshpool_harness import docread
+        out, head = [], ""
+        for i, x in enumerate(docread.extract(path, max_chars=120_000, ocr="never").splitlines()):
+            if x.strip():
+                head = x.lstrip("# ").strip() if x.startswith("#") else head
+                out.append(Place(f"l{i}", x.strip(), f"\u201c{head[:60]}\u201d" if head else "", title=x.startswith("#"), head=head))
+        return out
+    return []
+
+
+def _word(doc) -> list[Place]:
+    out, head = [], ""
+    heads = {s.style_id for s in doc.styles if re.match(r"(?i)heading|title", s.name or "")}
+    tables: dict = {}
+    for i, p in enumerate(doc.element.body.iter(W + "p")):
+        nodes = _own(p, W + "p", W + "t")
+        text = _joined(nodes)
+        up = p.getparent()
+        while up is not None and up.tag not in (W + "tc", W + "body"):
+            if up.tag.endswith(_SKIP):
+                break
+            up = up.getparent()
+        if up is not None and up.tag.endswith(_SKIP):
+            continue
+        pl = Place(f"p{i}", text, f"\u201c{head[:60]}\u201d" if head else f"paragraph {i + 1}", nodes, head=head)
+        if up is not None and up.tag == W + "tc":
+            tr = up.getparent()
+            tb = tr.getparent()
+            while tb is not None and tb.tag != W + "tbl":
+                tb = tb.getparent()
+            if tr.tag == W + "tr" and tb is not None:
+                col = 0
+                for tc in tr.iterchildren(W + "tc"):
+                    if tc is up:
+                        break
+                    span = tc.find(f"{W}tcPr/{W}gridSpan")
+                    col += int(span.get(W + "val") or 1) if span is not None else 1
+                tables.setdefault(tb, []).append(pl)
+                pl.table, pl.rc = id(tb), (list(tb.iterchildren(W + "tr")).index(tr), col)
+        elif text.strip():
+            st = p.find(f"{W}pPr/{W}pStyle")
+            if st is not None and st.get(W + "val") in heads:
+                pl.title, head = True, text.strip()
+                pl.head, pl.here = head, f"\u201c{head[:60]}\u201d"
+        out.append(pl)
+    for pls in tables.values():
+        _name_cells(pls)
+    return out
+
+
+def _name_cells(pls: list[Place]) -> None:
+    cells: dict = {}
+    for p in pls:
+        cells[p.rc] = (cells.get(p.rc, "") + " " + p.text).strip()
+    grid = _grid(cells)
+    for p in pls:
+        p.row, p.col, p.unit = grid[p.rc]
+        if name := " / ".join(x for x in (p.row, p.col) if x):
+            p.here = f"table: {name[:70]}" if not p.here or p.here.startswith("paragraph") else f"{p.here}, table: {name[:70]}"
+
+
+def _shapes(tree):
+    for sh in tree:
+        if getattr(sh, "shape_type", None) == 6:
+            yield from _shapes(sh.shapes)
+        else:
+            yield sh
+
+
+def _deck(prs) -> list[Place]:
+    out: list[Place] = []
+    for n, s in enumerate(prs.slides, 1):
+        shapes = list(_shapes(s.shapes))
+        boxes = [x for x in shapes if x.has_text_frame and x.text_frame.text.strip()]
+        own = s.shapes.title
+        tall = [x for x in boxes if x.top is not None and len(x.text_frame.text.split()) >= 4]
+        top = own if own is not None and own.text_frame.text.strip() else min(tall, key=lambda x: x.top, default=None)
+        head = " ".join(top.text_frame.text.split()) if top is not None else ""
+        for x in shapes:
+            at = f"s{n}/h{x.shape_id}"
+            if x.has_text_frame:
+                for j, p in enumerate(x.text_frame._txBody.iter(A + "p")):
+                    nodes = _own(p, A + "p", A + "t")
+                    out.append(Place(f"{at}/p{j}", _joined(nodes), f"slide {n}", nodes, title=top is not None and x.shape_id == top.shape_id, head=head))
+            elif getattr(x, "has_table", False) and x.has_table:
+                pls = []
+                for r, row in enumerate(x.table._tbl.tr_lst):
+                    for c, tc in enumerate(row.tc_lst):
+                        for j, p in enumerate(tc.iter(A + "p")):
+                            nodes = _own(p, A + "p", A + "t")
+                            pls.append(Place(f"{at}/r{r}c{c}p{j}", _joined(nodes), f"slide {n}", nodes, head=head, table=(n, x.shape_id), rc=(r, c)))
+                if pls:
+                    _name_cells(pls)
+                    out += pls
+            elif getattr(x, "has_chart", False) and x.has_chart:
+                out += _chart(x, n, at, head)
+        if s.has_notes_slide and s.notes_slide.notes_text_frame is not None:
+            for j, p in enumerate(s.notes_slide.notes_text_frame._txBody.iter(A + "p")):
+                nodes = _own(p, A + "p", A + "t")
+                out.append(Place(f"s{n}/n/p{j}", _joined(nodes), f"slide {n}, notes", nodes, head=head))
+    return out
+
+
+def _chart(x, n: int, at: str, head: str) -> list[Place]:
+    out = []
+    root = x.chart._chartSpace
+    title = " ".join(_joined([t]) for tt in root.iter(C + "title") for t in tt.iter(A + "t"))
+    fmt = ""
+    for k, ser in enumerate(root.iter(C + "ser")):
+        name = " ".join(v.text or "" for v in ser.findall(f"{C}tx//{C}v"))
+        cats = {pt.get("idx"): (pt.findtext(C + "v") or "") for c in (ser.find(C + "cat"), ser.find(C + "xVal")) if c is not None for pt in c.iter(C + "pt")}
+        for vals in (ser.find(C + "val"), ser.find(C + "yVal")):
+            if vals is None:
+                continue
+            fmt = next((e.text or "" for e in vals.iter(C + "formatCode")), "")
+            for pt in vals.iter(C + "pt"):
+                v = pt.find(C + "v")
+                try:
+                    num = float(v.text)
+                except (AttributeError, TypeError, ValueError):
+                    continue
+                unit = U.format_unit(fmt)[0] or U.parse_unit(title, loose=True) or U.label_unit(name)[1]
+                out.append(Place(f"{at}/v{k}.{pt.get('idx')}", v.text, f"slide {n}, chart: {(name + ' / ' + cats.get(pt.get('idx'), ''))[:70]}", [v], head=head, row=name or title, col=cats.get(pt.get("idx"), ""),
+                                 unit=unit, table=(n, x.shape_id, k), rc=(k + 1, int(pt.get("idx") or 0)), value=num))
+    for j, p in enumerate(root.iter(A + "p")):
+        nodes = _own(p, A + "p", A + "t")
+        if nodes:
+            out.append(Place(f"{at}/t{j}", _joined(nodes), f"slide {n}, chart", nodes, head=head))
+    return out
+
+
+def near(p: Place) -> str:
+    return " | ".join(x for x in (p.text, p.row, p.col, p.head if not p.table else "") if x)
+
+
+def said_in(p: Place) -> list[Said]:
+    """The figures of a place. The bare number of a cell has the unit its table gives."""
+    if p.value is not None:
+        t = f"{p.value:.10g}"
+        s = Said(0, len(p.text), p.text, abs(p.value), len(t.partition(".")[2]) if "e" not in t else 6, "num", 1.0, neg=p.value < 0)
+        got = [s]
+    else:
+        got = mentions(p.text)
+    if p.table is not None and p.unit and len(got) == 1 and got[0].kind == "num":
+        s = got[0]
+        if p.unit == "%":
+            if p.value is None or s.n > 1.5:
+                s.kind, s.scale = "%", .01
+        elif p.unit in ("x", "bps"):
+            s.kind, s.scale = p.unit, 1.0 if p.unit == "x" else 1e-4
+        elif U.money(p.unit):
+            s.cur, s.scale = U.parts(p.unit)
+            s.kind = "money"
+    return got
+
+
+# ---- check -------------------------------------------------------------------------------------------------------------------
+_OWNS = re.compile(r"(?i)\b(?:assum\w+|if|scenario|case|estimat\w*|expect\w*|would|could|might|our (?:view|model)|forecast\w*|project(?:ed|ion|ions|s)|model(?:l?ed|s)?|sensitivit\w+|stress\w*|judge?ment|target\w*|plan(?:ned)?|"
+                   r"hypoth[\u00e8e]ses?|suppos\w+|sc\u00e9nario|estim\w+|pr\u00e9v\w+|si)\b|\u0627\u0641\u062a\u0631\u0627\u0636|\u0646\u0641\u062a\u0631\u0636|\u0633\u064a\u0646\u0627\u0631\u064a\u0648|\u062a\u0642\u062f\u064a\u0631|\u0645\u062a\u0648\u0642\u0639|\u0625\u0630\u0627")
+_CITED = re.compile(r"(?i)https?://|\bwww\.|\[\d+\]|\baccording to\b|\b(?:selon|d'apr\u00e8s)\b|\u0648\u0641\u0642\u0627\u064b? \u0644|\((?:source|see)?\W*[A-Z][^()]{2,60},?\s(?:19|20)\d\d\)")
+_SOURCE = re.compile(r"(?i)\b(?:sources?|source\u00a0)\s*:\s*(.{3,})|\u0627\u0644\u0645\u0635\u062f\u0631\s*:\s*(.{3,})")
+_SENT = re.compile(r"(?<=[.!?;\u061f\u061b])\s+(?=[^\s\d]|\d)|\n+")
+
+
+def _sentences(t: str) -> list[tuple[int, int]]:
+    out, at = [], 0
+    for m in _SENT.finditer(t):
+        if re.search(r"(?i)\b(?:approx|ca|c|no|vs|e\.g|i\.e|fig|inc|ltd|co|mr|ms|dr|st)\.$", t[at:m.start()]):
+            continue
+        out.append((at, m.start()))
+        at = m.end()
+    return [*out, (at, len(t))]
+
+
+def show_place(p: Place) -> str:
+    return p.here
+
+
+def _q(t: str, n: int = 130) -> str:
+    t = " ".join(str(t).split())
+    return "\u201c" + (t if len(t) <= n else t[:n].rsplit(" ", 1)[0] + " \u2026") + "\u201d"
+
+
+class Given:
+    """The numbers of the request, its attachments and the labels of the workbook: nobody has to find these in the model."""
+
+    def __init__(self, texts):
+        self.texts = [t for t in texts if t]
+        self.nums = [s for t in self.texts for s in mentions(t)]
+
+    def has(self, s: Said) -> bool:
+        for g in self.nums:
+            if (g.kind == s.kind or "num" in (g.kind, s.kind)) and not (g.cur and s.cur and g.cur != s.cur):
+                a, b = (g.value, s.value) if g.kind == s.kind else (g.n, s.n)
+                tol = max(s.half, g.half) if g.kind == s.kind else .505 * 10 ** -min(g.places, s.places)
+                if abs(a - b) <= max(tol, .05 * b if s.about else 0) + 1e-12:
+                    return True
+        return False
+
+
+def _worked_out(s: Said, idx: Index, names: list, beside: list[Said], sums: list[float]) -> bool:
+    """A figure the writer made from booked or written ones: a sum, a difference, a share, a multiple, a growth rate, an average."""
+    tol = s.half * 1.02 + 1e-12 if not s.about else .05 * s.value
+    v = s.value
+    near_ = lambda x: abs(abs(x) - v) <= tol  # noqa: E731
+    written = list(dict.fromkeys(x.value for x in beside if x is not s))[:24]
+    if s.kind == "money" and any(near_(x) for x in sums):
+        return True
+
+    def pair(a: float, b: float) -> bool:
+        if s.kind == "money" or s.kind == "num":
+            return near_(a + b) or near_(a - b) or near_(a * b) and (abs(a) < 20 or abs(b) < 20)
+        if not a or not b:
+            return s.kind in ("%", "x", "bps") and near_(a - b)
+        if s.kind == "x":
+            return near_(a / b) or near_(b / a) or near_(a - b) or near_(a + b)
+        return near_(a / b) or near_(b / a) or near_(a / b - 1) or near_(b / a - 1) or max(abs(a), abs(b)) < 1.6 and (near_(a - b) or near_(a + b) or near_(1 - a) or near_(a * b))
+    if s.kind == "%" and any(near_(1 - x) for x in written if x < 1) or any(pair(a, b) for i, a in enumerate(written) for b in written[i + 1:]):
+        return True
+    if s.kind == "money" and len(written) > 2 and near_(sum(x.value for x in beside if x is not s and x.kind == "money")):
+        return True
+    groups = []
+    for core in names:
+        figs = [(idx.figs[i], base(idx.figs[i])) for i in idx.names.get(core, ())]
+        lines: dict = defaultdict(list)
+        for f, (k, x, _) in figs:
+            lines[f["case"], f["sheet"], f.get("section", "")].append((U.key(f["date"]) if f["date"] else (0, ""), x, k))
+        vals = list(dict.fromkeys(x for _, (_, x, _) in figs))[:40]
+        groups.append(vals)
+        if any(pair(a, b) for i, a in enumerate(vals) for b in vals[i + 1:]) or any(pair(a, b) for a in vals for b in written) or s.kind == "%" and any(near_(1 - x) for x in vals if 0 < x < 1):
+            return True
+        for line in lines.values():
+            xs = [x for _, x, _ in sorted(line, key=lambda z: (z[0][0], z[0][1]))][:40]
+            for i in range(len(xs)):
+                total = xs[i]
+                for j in range(i + 1, len(xs)):
+                    total += xs[j]
+                    if near_(total) or near_(total / (j - i + 1)) or xs[i] and xs[j] / xs[i] > 0 and near_((xs[j] / xs[i]) ** (1 / (j - i)) - 1):
+                        return True
+    for i, a in enumerate(groups):                          # two booked figures of the same case or year, "net debt is 1.4x EBITDA"
+        for b in groups[i + 1:]:
+            if len(a) * len(b) <= 400 and any(pair(x, y) for x in a for y in b):
+                return True
+    return False
+
+
+def check(paths, figures, given: Given, show) -> list[dict]:
+    idx = Index(figures)
+    if not idx.figs:
+        return []
+    out = []
+    books = {f["file"] for f in idx.figs}
+    labels = Given(sorted({x for f in idx.figs for x in (f["name"], f["case"], f.get("section", ""), f.get("source", ""), f.get("mark", "")) if re.search(r"\d", x or "")}))
+    for path in paths:
+        p = Path(path)
+        try:
+            pls = places(p)
+        except Exception:  # noqa: BLE001 - a file that does not open is told by its own check
+            continue
+        out += _file(p, pls, idx, given, labels, show, books)
+    return out
+
+
+def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given, show, books: set) -> list[dict]:
+    found: list[dict] = []
+    model = " and ".join(sorted(books)[:2])
+    by_table: dict = defaultdict(dict)
+    owned: set = set()                                     # assumptions the file calls so somewhere
+    per_slide: dict = defaultdict(str)
+    for p in pls:
+        if p.table is not None:
+            by_table[p.table].setdefault(p.rc, []).extend(said_in(p))
+        if m := _SOURCE.search(p.text):
+            per_slide[p.where.split("/")[0] if "/" in p.where else p.where] = m.group(1) or m.group(2)
+
+    def cited(p: Place, sent: str, i: int) -> bool:
+        if _CITED.search(sent):
+            return True
+        src = [m.group(1) or m.group(2) for m in [_SOURCE.search(p.text)] if m]
+        if "/" in p.where:
+            src.append(per_slide.get(p.where.split("/")[0], ""))
+        else:
+            src += [m.group(1) or m.group(2) for q in pls[i + 1:i + (60 if p.table is not None else 2)] if (p.table is None or q.table != p.table) for m in [_SOURCE.search(q.text)] if m][:1]
+        return any(x and not re.fullmatch(r"(?i)\W*(?:(?:the|our|own|meshpool)\s+)*(?:model|workbook|analysis|calculations?|" + "|".join(re.escape(b) for b in books) + r")\W*(?:\([^)]*\)\W*)?", x.strip()) for x in src)
+
+    def add(rule, p, s, should, why, message):
+        if any(f["rule"] == rule and f["said"] == s.text and f["where"] == p.here for f in found):
+            return
+        found.append({"rule": rule, "file": path.name, "where": p.here, "said": s.text if p.value is None else f"{p.value:g}", "should": should, "why": why,
+                      "message": message, "scope": "content"})
+
+    facts: list = []
+    for i, p in enumerate(pls):
+        if not re.search(r"\d", U.western(p.text)) or _SOURCE.match(p.text.strip()):
+            continue
+        cell = p.table is not None
+        said = said_in(p)
+        for a, b in [(0, len(p.text))] if cell or p.value is not None else _sentences(p.text):
+            here = [s for s in said if a <= s.start < b]
+            sent = p.text[a:b]
+            ctx = near(p) if cell else sent
+            names = idx.bound(f"{p.row} | {p.col}" if cell else sent)
+            spots = idx.bound(sent) if not cell else []
+            for s in here:
+                if s.counts and not cell or s.kind in ("%", "x") and s.value in (0.0, 1.0) or s.value == 0:
+                    continue
+                core = _name_of(s, spots, here, a) if not cell else (names[0][2] if names else None)
+                mine = [j for j in idx.names.get(core, ()) if core and _alike(idx.kind[j], s.kind)] if core else []
+                fit = idx.fits(s)
+                good = [j for j in mine if j in fit]
+                if s.counts and not mine:
+                    continue
+                if not good:
+                    if labels.has(s) and not mine or given.has(s):
+                        continue
+                    have = _set(ctx + " " + p.head)
+                    if any(_cover(idx.words[j], have) >= .5 for j in fit) and (not mine or any(idx.words[j] > set(core) for j in fit)) or fit and not mine:
+                        good = [j for j in fit if _cover(idx.words[j], have) >= .5]
+                        if not good:
+                            continue
+                    else:
+                        cores = [n for _, _, n in names]
+                        beside, sums = here, []
+                        if cell:
+                            tb = by_table[p.table]
+                            row = [x for (r, c), v in tb.items() if r == p.rc[0] and c != p.rc[1] for x in v]
+                            col = [x for (r, c), v in sorted(tb.items()) if c == p.rc[1] and r != p.rc[0] for x in v if x.kind == s.kind]
+                            up = [x.value * (-1 if x.neg else 1) for (r, c), v in sorted(tb.items()) if c == p.rc[1] and r < p.rc[0] for x in v if x.kind == s.kind]
+                            sums = [sum(up[k:]) for k in range(len(up))]
+                            beside = [s, *row, *col]
+                        else:
+                            beside = [x for x in said]
+                        if _worked_out(s, idx, cores, beside, sums) or cited(p, sent, i):
+                            continue
+                        if cell and not mine and s.kind == "num":
+                            continue
+                        f = _meant(idx, mine, ctx) if mine else None
+                        if f:
+                            add("figure", p, s, show(f), "not the figure of the model",
+                                f"{p.here}: {_q(sent) if not cell else ''}{' says ' if not cell else ''}{s.text}. {f['file']} has {_label(f)} at {show(f)} ({f['id']}). {s.text} is not in the model, the request or a source."
+                                .replace(": . ", ": ").strip())
+                        else:
+                            add("figure", p, s, "", "from nowhere", f"{p.here}: {_q(sent) + ' says ' if not cell else ''}{s.text}. This figure is not in {model}, the request or a source. Take it from the model, name its source, or leave it out.")
+                        continue
+                # ---- the right figure, but of another case or year
+                wrong = _beside(idx, good, ctx if cell else sent, [x for x in here if x is not s], cell, p)
+                if wrong:
+                    f, g, what = wrong
+                    add("case", p, s, show(g), f"the figure of {what}", f"{p.here}: {_q(sent) + ' says ' if not cell else ''}{s.text}, which is {_label(f)} in {f['file']}. {_label(g)} is {show(g)} ({g['id']}).")
+                    continue
+                f = max((idx.figs[j] for j in good), key=lambda f: (f.get("from") != "assumed", bool(f.get("mark"))))
+                if f.get("from") == "assumed" and f.get("mark") and not given.has(s) and _cover(set(_core(f)), _set(ctx)) >= .99:
+                    if _OWNS.search(ctx) or _OWNS.search(p.head) and not p.title:
+                        owned.add(f["id"])
+                    elif not cell:
+                        facts.append((p, s, sent, f))
+    for p, s, sent, f in facts:                            # a title is read alone; a sentence is not, when the file says it elsewhere
+        if p.title or f["id"] not in owned:
+            owned.add(f["id"])
+            add("assumed", p, s, "", "an assumption told as a fact", f"{p.here}: {_q(sent)} tells {s.text} as a fact. {f['file']} lists {_label(f)} as an assumption ({f['id']}). Call it an assumption, or use a figure that is known.")
+    return found
+
+
+def _alike(kind: str, said: str) -> bool:
+    return kind == said or "num" in (kind, said) or {kind, said} <= {"%", "bps"}
+
+
+def _label(f: dict) -> str:
+    return ", ".join(x for x in (f["name"], f["case"], f["date"] if f["date"] not in f["name"] else "") if x)
+
+
+def _name_of(s: Said, spots: list, here: list[Said], at: int):
+    """The name of the book a figure in a sentence belongs to: the nearest one, with no other figure in between."""
+    a, b = s.start - at, s.end - at
+    best = None
+    for x, y, core in spots:
+        gap, lo, hi = (a - y, y, a) if y <= a else (x - b, b, x) if x >= b else (0, a, a)
+        if x < b and a < y:                                 # the number is part of the name
+            return None
+        between = [q for q in here if q is not s and lo <= q.start - at < hi]
+        if between or gap > (60 if y <= a else 24):
+            continue
+        if best is None or gap < best[0]:
+            best = (gap, core)
+    return best[1] if best else None
+
+
+def _meant(idx: Index, mine: list[int], ctx: str):
+    have = _set(ctx)
+    ranked = sorted(((idx.score(j, have, ctx), -n, j) for n, j in enumerate(mine)), reverse=True)
+    return idx.figs[ranked[0][2]] if ranked else None
+
+
+def _beside(idx: Index, good: list[int], text: str, others: list[Said], cell: bool, p: Place):
+    """(the figure said, the one that belongs there, what differs) when the words around it name another case or another year than the figure has."""
+    have = _set(f"{p.row} {p.col}" if cell else text)
+    when = periods(f"{p.col} | {p.row}" if cell else text)
+    for j in good:                                          # any reading that fits the words is fine
+        f = idx.figs[j]
+        mine, rest = idx.case_words(j) if f["case"] else (set(), [])
+        ok_case = not f["case"] or _cover(mine, have) >= .6 or not any(_cover(o, have) >= .6 for o in rest)
+        ok_when = not f["date"] or not when or any(U.same_period(f["date"], w) for w in when)
+        if ok_case and ok_when:
+            return None
+    f = idx.figs[good[0]]
+    other = set()
+    for s in others:
+        other |= set(idx.fits(s))
+    twins = idx.names.get(_core(f), ())
+    best = None
+    for j in twins:
+        g = idx.figs[j]
+        if j in good or g["sheet"] != f["sheet"] or idx.kind[j] != idx.kind[good[0]]:
+            continue
+        gc = idx.case_words(j)[0] if g["case"] else set()
+        c_ok = g["case"] == f["case"] or gc and _cover(gc, have) >= .6
+        w_ok = (g["date"] == f["date"] or bool(when)) and (not when or not g["date"] or any(U.same_period(g["date"], w) for w in when))
+        if c_ok and w_ok:
+            if j in other:                                  # the figure that belongs to those words is in the sentence too
+                return None
+            best = best or g
+    return (f, best, best["case"] and f["case"] != best["case"] and (f["case"] or "another case") or f["date"]) if best else None
