@@ -6971,6 +6971,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001
             return False
 
+    def _said_words(self) -> str:
+        """The person's messages, the latest first, with the lines that name their files."""
+        from engines.forge.units import latest_first
+        return latest_first([str(t).split("\u200b")[0] for t in getattr(self, "_user_said", None) or []])
+
     def _office_finish_gate(self, g: dict, final: str, tools_off: bool = False) -> tuple[bool, str]:
         """office_finish: every .pptx/.xlsx/.docx written or changed in this turn checked with meshpool's validators.
         (True, final) after sending fix instructions back (once; the reader of the file is in the look); else (False, final),
@@ -6985,6 +6990,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if gate is None:
                 gate = g["office_gate"] = OF.Gate(self.root, g.get("t0", 0), getattr(self, "dir", None),
                                                   request=getattr(self, "_asked_text", "") or "",   # this turn's ask
+                                                  words=self._said_words(),
                                                   before=getattr(self, "_tidy_before", None),
                                                   scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""),
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),

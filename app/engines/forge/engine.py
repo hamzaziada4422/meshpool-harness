@@ -2210,7 +2210,11 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     # an open brief (audience, density, length, look) gets the recommended answers (engines/forge/brief.py)
     n = (options or {}).get("slides")                           # an explicit slides field wins over the wording
     if not n and words:                                         # ...and so does a count in the user's latest message
-        n = slide_count(_UN.latest_of(words))                   # ("one slide", "3 slides"), over the agent's wording
+        n = slide_count(re.sub(r"(?m)^Attached files \(in .+$", " ", _UN.latest_of(words)))   # ("one slide", "3 slides"), over the agent's wording
+        if not n:                                               # ...then the brief they attached: "2-page presentation"
+            from engines.forge.brief import of_brief
+            from engines.review.asks import beside
+            n = getattr(None if beside(task[-400:]) else of_brief(None, words), "n", None)
     task = complete(task, attached, {"slides": n} if n else None)
     from engines.forge import follow as FW
     example = FW.example_in(words or task, attached) if client is not None else None
@@ -2277,7 +2281,12 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     # 0.0.39: a deck of 8 or more keeps a fourth page for the executive summary (12 slides from a DCF came back as cover,
     # agenda, nine model pages and next steps, with no summary, once the model review added its pages)
     room = slides - (4 if slides >= 8 else 3)
-    if fixed and len(fixed) > room:
+    if fixed and slides <= 3 and slide_count(task):
+        # one to three slides asked for: the count holds. The writer makes them, each a page that argues for a decision, from the
+        # model's figures (extra); a computed page stays only where the person named it, and one slide is left for the argument
+        # (a two-page brief with a workbook beside it came to five slides)
+        fixed = sorted([p for p in fixed if p.get("rank", 99) < 0], key=lambda p: p.get("rank", 99))[:slides - 1]
+    elif fixed and len(fixed) > room:
         keep = {id(p) for p in sorted(fixed, key=lambda p: p.get("rank", 99))[:max(2, room)]}
         fixed = [p for p in fixed if id(p) in keep]               # the most useful pages, still in deck order
     look, prof = brand_from(task, attached)
@@ -2307,7 +2316,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     one = slides == 1 and not fixed
     # the count asked for is the count (P16): a floor of 3 turned "slides: 2" into a cover, the slide and a closing
     # page nobody asked for (p3 battery, timeline and Mekko); the floor stays only for decks with computed pages
-    wanted = 1 if one else max(slides, len(fixed) + 3) if fixed else slides
+    wanted = 1 if one else max(slides, len(fixed) + 3) if fixed and slides > 3 else slides
     _tsrc = ((look or {}).get("brand") or {}).get("template_file")
     if _tsrc and prof and not one and wanted >= 6 and Path(str(_tsrc)).is_file():
         try:                                     # the template's closing slide is added after the build: the writer gets

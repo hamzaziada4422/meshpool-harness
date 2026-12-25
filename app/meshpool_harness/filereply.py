@@ -627,6 +627,7 @@ _SAY = {
              "يوجد تاريخ في «{f}» يختلف عن الذي ذكرته. صحّحه قبل إرسال الملف."),
     "amount": ("An amount in {f} is not the one you gave. Correct it before you send the file.",
                "يوجد مبلغ في «{f}» يختلف عن الذي ذكرته. صحّحه قبل إرسال الملف."),
+    "length": ("{f} is longer than you asked for.", "الملف «{f}» أطول مما طلبت."),
     "language": ("{f} is not in the language you asked for.", "الملف «{f}» ليس باللغة التي طلبتها."),
     "settle": ("One thing to look at in {f}: something in it is missing or does not agree. Read it through before you send it.",
                "ما زال في «{f}» شيء ناقص أو غير متسق. اقرأه قبل إرساله."),
@@ -644,7 +645,7 @@ _UNSETTLED = re.compile(r"(?i)\b(?:missing|never (?:gives?|says?|names?|states?)
                         r"does(?:n['’]t| not) (?:match|agree|add up|give|say|name)|differs?|wrong|incorrect|placeholder|to an address|left blank)\b")
 
 
-_AGAINST = {"name": "name", "date": "date", "weekday": "date", "amount": "amount", "language": "language", "section": "part",
+_AGAINST = {"length": "length", "name": "name", "date": "date", "weekday": "date", "amount": "amount", "language": "language", "section": "part",
           "stops": "part", "placeholder": "blank", "table": "total"}
 
 
