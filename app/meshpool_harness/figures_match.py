@@ -4,7 +4,8 @@ A turn that writes a workbook and a document from it (a memo, a report, a deck) 
 and formulas" even when the memo's total, or a deck's chart value, no longer matched the workbook: the checks looked at
 each file alone. This compares them. Every amount written in the documents (a number with a thousands separator, a
 decimal part, a currency mark or a percent sign) must be one of the workbook's own values,
-within rounding. A figure that matches none is named under the reply ("1 to look at: a figure in memo.docx does not
+within rounding, or a number the person gave, or a change between two of its values where the sentence says it is one
+("up 180,000 or 15.0%"). A figure that matches none is named under the reply ("1 to look at: a figure in memo.docx does not
 match the workbook: 12,450.00"), and the footer never says "all good" over it.
 
 It cannot say which of the two is right, only that they disagree, and it says no more than that. A document with no
@@ -112,8 +113,27 @@ def _matches(val: float, pct: bool, pool: set[float]) -> bool:
     return False
 
 
-def compare(workbooks: list[Path], docs: list[Path]) -> list[dict]:
-    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts."""
+_CHANGE = re.compile(r"\b(?:up|down|by|rose|risen|fell|fallen|grew|grow\w*|increas\w*|decreas\w*|declin\w*|drop\w*|change[ds]?|"
+                     r"differ\w*|gain\w*|higher|lower|more|less|above|below|ahead|behind|variance|gap)\b", re.I)
+
+
+def _is_change(raw: str, val: float, pct: bool, text: str, pool: set[float]) -> bool:
+    """The sentence says the figure is a change, and it is the change between two of the workbook's values."""
+    at = text.find(raw)
+    if at < 0 or len(pool) > 400 or not _CHANGE.search(text[max(0, at - 60):at] + " " + text[at + len(raw):at + len(raw) + 20]):
+        return False
+    vals = [v for v in pool if v]
+    for a in vals:
+        for b in vals:
+            got = 100 * (b - a) / abs(a) if pct else b - a
+            if a != b and abs(abs(got) - abs(val)) <= (0.051 if pct else max(0.011, abs(val) * 0.0005)):
+                return True
+    return False
+
+
+def compare(workbooks: list[Path], docs: list[Path], given: str = "") -> list[dict]:
+    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts. given: the
+    person's own words; a figure they gave (a target, last year's number) need not be in the workbook."""
     pool: set[float] = set()
     for w in workbooks:
         try:
@@ -122,15 +142,20 @@ def compare(workbooks: list[Path], docs: list[Path]) -> list[dict]:
             continue
     if not pool:
         return []
+    from meshpool_harness.agent.saidnum import numbers
+    said = {v for n in numbers(given[:50_000]) for v in (n.value, *n.alts)}
     out = []
     for d in docs:
         try:
-            found = amounts(text_of(d))
+            text = text_of(d)
+            found = amounts(text)
         except Exception:  # noqa: BLE001
             continue
         if not found:
             continue
-        off = list(dict.fromkeys(raw for raw, val, pct in found if not _matches(val, pct, pool)))
+        off = list(dict.fromkeys(raw for raw, val, pct in found if not _matches(val, pct, pool)
+                                 and not any(abs(abs(val) - abs(v)) <= max(0.011, abs(v) * 0.0005) for v in said)
+                                 and not _is_change(raw, val, pct, text, pool)))
         out.append({"doc": d.name, "checked": len(found), "off": off})
     return out
 
@@ -298,12 +323,12 @@ def empty_series(docs: list[Path]) -> list[dict]:
     return out
 
 
-def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None = None) -> list[dict]:
+def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None = None, given: str = "") -> list[dict]:
     """Compare and record the result in the turn's checks (checks.py): a pass per matching document, a failure with
     the figures that match nothing; then the workbook against its source data, PDFs against their documents and
     charts for empty series. Returns what compare() found, the other findings after it."""
     from meshpool_harness import checks as CK
-    res = compare(workbooks, docs)
+    res = compare(workbooks, docs, given)
     extra = []
     for kind, rule, rows, what in (("figures_rows", RULE_ROWS, reconcile(workbooks, list(sources or [])),
                                     "the workbook matches its source data"),

@@ -66,6 +66,15 @@ _CLAIM_WORD = re.compile(r"\b(?:creat|sav|wrote|writ|made|mak|built|build|genera
 _NOT_A_CLAIM = re.compile(r"\b(?:will|would|can|could|shall|should|might|may|let me|want me|if you|going to|need to|"
                           r"needs? to|to (?:create|save|make|build|generate|export)|before|once|when|unless|"
                           r"instead of|please)\b|I'll|I\u2019ll|\?", re.I)
+# "East.txt was not made: the disk is full" is the honest answer, "open it in Excel and save it as budget.csv" is advice
+_NOT_MADE = re.compile(r"(?:\b(?:was|were|is|are|has|have|had|did|do|does)(?: not|n['\u2019]t)|\bnot yet|\bnever|\bno longer|\bfailed to|\bunable to)\b"
+                       r"[^,;.]{0,40}\b(?:creat|sav|writ|wrote|mak|made|buil|generat|export|produc|attach|ready|done|finish|exist|there)", re.I)
+_ADVICE = re.compile(r"^\W*(?:\d+[.)]\s*)?(?:(?:then|first|next|now|or|just|simply|to do this|in \w+)[, ]+)*(?:open|click|choose|select|go to|save|export|download|use|run|"
+                     r"press|type|copy|pick|rename|start|right-click|double-click|create|make|name|call)\b(?!\s+(?:is|was|files?:))", re.I)
+# "Open sales.xlsx, which I created" and "Export saved as regions.csv" start like advice and claim a file all the same
+_DID = r"(?:created|saved|wrote|written|made|built|generated|exported|produced|rendered|converted|attached|finished)"
+_ALREADY = re.compile(rf"\bI(?:'ve| have)? (?:just |also |now )?{_DID}\b|^\W*\w+ (?:is |was |has been )?(?:now )?(?:{_DID}|ready|done)\b|"
+                      rf"\b(?:is|are) (?:now )?(?:ready|attached|done)\b|,\s*(?:which|just|newly|now)\b[^,;]*\b{_DID}\b", re.I)
 _NAME_RX = re.compile(r"(?<![\w/:.@-])(?:[`'\"]([^`'\"\n]+?\.(?:" + _EXT + r"))[`'\"]|"
                       r"((?:~|[A-Za-z]:)?/?(?:[\w.()&+,'-]+[/\\])*[\w][\w.()&+,'-]*?\.(?:" + _EXT + r")))(?![\w]|\.\w)", re.I)
 _URL_RX = re.compile(r"https?://\S+")
@@ -765,7 +774,12 @@ def _claims(reply: str):
     for sent in re.split(r"(?<=[.!?:])\s+(?=[A-Z*\-\d])|\n+", text):
         if not _CLAIM_WORD.search(sent) or _NOT_A_CLAIM.search(sent):
             continue
+        if _ADVICE.search(sent) and not _ALREADY.search(sent):
+            continue
+        off = _NOT_MADE.search(sent)
         for m in _NAME_RX.finditer(sent):
+            if off and (m.start() < off.start() < m.end() + 60 or off.end() <= m.start() and not re.search(r"[;,]|\bbut\b", sent[off.end():m.start()])):
+                continue                             # this name is the one that was not made
             nm = re.sub(r"^[=#*>|:\s-]+", "", (m.group(1) or m.group(2) or "")).strip(" .,;")   # "=== deck.pptx ==="
             longer = []
             if m.group(2):

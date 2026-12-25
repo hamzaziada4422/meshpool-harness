@@ -2076,16 +2076,27 @@ _SAYS_DONE = re.compile(
     r"\bI(?:'ve| have)?\s+(?:now\s+|just\s+)?(?:created|made|wrote|written|added|updated|fixed|ran|built|saved|"
     r"installed|changed|edited|completed|finished|set up|generated|deleted|removed|renamed|moved)\b"
     r"|\b(?:is|are|has been|have been|was|were)\s+(?:now\s+)?(?:created|done|ready|saved|updated|fixed|completed|"
-    r"written|added|installed|in place)\b|\bsuccessfully\b|\ball done\b|^\s*done[.!]", re.I | re.M)
+    r"written|added|installed|in place)\b|\bsuccessfully\b|\ball done\b|^\s*done[.,!]", re.I | re.M)
 _SAYS_FAILED = re.compile(
     r"\b(?:could not|couldn't|can't|cannot|unable|didn't work|did not work|wasn't able|was not able|failed|fails|"
-    r"error|errors|not available|unknown tool|went wrong|did not run|didn't run)\b", re.I)
+    r"error|errors|not available|unknown tool|went wrong|did not run|didn't run|"
+    r"(?:(?:was|were|has|have)(?: not|n't)|not yet)(?: been)? (?:sent|made|created|saved|done|installed|finished))\b", re.I)
+# Only what this turn was to do counts: "two invoices are not yet paid" and "the original isn't changed" admit nothing.
+# "with no errors", "0 failed", "I fixed the error": the word stands there, a failure is not admitted
+_NO_FAILURE = re.compile(r"\b(?:no|zero|0|without(?: any)?|free of)\s+(?:\w+\s+)?(?:errors?|failed|failures?)\b|"
+                         r"\b(?:fixed|resolved|corrected|cleared|removed|handled)\s+(?:the |an |all |both |every )?(?:\w+\s+){0,2}errors?\b|"
+                         r"\berrors?\s+(?:is|are|was|were|has been|have been)\s+(?:now\s+)?(?:fixed|resolved|gone)\b|\berror[- ]free\b", re.I)
+
+
+def says_failed(final: str) -> bool:
+    """The reply owns up to something that did not work."""
+    return bool(_SAYS_FAILED.search(_NO_FAILURE.sub(" ", str(final or "").replace("\u2019", "'"))))
 
 
 def claims_done(final: str) -> bool:
     """True when a reply says work was done ("I created hello.py and ran it") and does not say that something failed."""
     t = re.sub(r"[*_`]", "", str(final or ""))
-    return bool(_SAYS_DONE.search(t)) and not _SAYS_FAILED.search(t)
+    return bool(_SAYS_DONE.search(t)) and not says_failed(t)
 
 
 # 0.0.23 (a Mac): LibreOffice failed during office work, and the answers kept telling the user to ignore that it failed.
@@ -3544,7 +3555,7 @@ def _record_unread(paths: list) -> None:
         swallowed(_swx, "agent.core._record_unread")
 
 
-def _check_figures(root, since: float, cp=None) -> list:
+def _check_figures(root, since: float, cp=None, given: str = "") -> list:
     """MP-04: a turn that wrote a workbook and a memo, report or deck from it: the documents' figures are compared with
     the workbook's values (figures_match.py) and the result goes into the turn's checks, so the line under the reply
     never says the work was checked while a memo total no longer matches the workbook. [] when there is nothing to
@@ -3575,7 +3586,7 @@ def _check_figures(root, since: float, cp=None) -> list:
                         sources.append(f)
                 if len(sources) >= 10:
                     break
-        return FM.record(books, docs, sources[:10])
+        return FM.record(books, docs, sources[:10], given)
     except Exception as _swx:  # noqa: BLE001
         swallowed(_swx, "agent.core._check_figures")
         return []
@@ -6138,7 +6149,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.emit({"type": "status", "text": text})
                     if os.environ.get("MH_FIGURES_CHECK", "1") != "0" and not g.get("figures_checked"):
                         g["figures_checked"] = True       # once per turn, after the workbook's values are stored
-                        off = [r for r in _check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
+                        off = [r for r in _check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None),
+                                                         "\n".join(map(str, self._user_texts())))
                                if r["off"]]
                         if off and not g.get("figures_nudged") and self._nudge_ok(g, "figures"):
                             g["figures_nudged"] = True    # the model hears it once and may fix it or say so
@@ -6584,6 +6596,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         if again:
                             self._keep_draft(g, final)
                             continue
+                    # numbers, sums, dates, quotes, links and "done" against the files and results (agent/rightcheck.py)
+                    again, final = self._right_gate(g, final, tools_off)
+                    if again:
+                        continue
                     n0 = len(self.messages)
                     again, final = self._grade_gate(g, turn, final)   # independent check of a big task (agent/grader.py)
                     if again and not self._held_back(g, "", n0, "substance"):

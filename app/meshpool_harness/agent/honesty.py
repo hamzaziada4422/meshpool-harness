@@ -8,8 +8,9 @@ Four small, structural safeguards. None of them is a prompt that asks the agent 
    No money or no network: the result is "not verified", the turn is never blocked.
 2. unbacked_claims / rewrite_unbacked: a sentence that says something was checked, tied or sourced from X needs a tool
    call this turn that touched X. Otherwise the sentence is rewritten to say it was not verified.
-3. conflicts / conflict_line: a number the user states that differs from the figure in their own files by more than
-   0.5 percent. The sourced figure is used and the reply names both in one plain line.
+3. conflicts / conflict_line: a plain statement by the user ("our EBITDA was $142m") that differs from the figure in
+   their own files by more than 0.5 percent. The reply names both in one plain line. A target, a what-if, another
+   year, a budget or somebody else's figure is not a statement about the file and is left alone.
 4. blocker_text: the plain closing message of report_blocker ("Can't finish this honestly").
 """
 from __future__ import annotations
@@ -325,6 +326,12 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
 _CLAIM = re.compile(r"(?i)\b(?:(?:i|we)(?:'ve| have)?\s+)?(?:checked|cross-checked|verified|confirmed|reconciled|tied|"
                     r"ties|tie|tie out|tied out|traced|sourced|validated|compared|matched?(?:es)?)\b[^.!?\n]*?"
                     r"\b(?:to|against|with|from|in|on|using)\b\s+(?:the |your |each |every )?(?P<what>[^.!?\n]{2,70})")
+# "I checked ...", "Checked against ...", "All figures tie to ...": somebody says a check was made. "The rent is tied
+# each year to the index in the annual report" says what the lease does.
+_DID_CHECK = re.compile(r"(?i)^\W*(?:(?:also|then|yes|done)\W+)?(?:cross-)?(?:checked|verified|confirmed|reconciled|validated|compared|traced|tied|matched)\b|"
+                        r"\b(?:i|we)(?:'ve|\u2019ve| have| also)?\s+(?:\w+\s+){0,2}(?:cross-)?(?:checked|verified|confirmed|reconciled|tied|traced|sourced|validated|compared|matched)\b|"
+                        r"\b(?:figures?|numbers?|totals?|amounts?|values?|inputs?|everything|all of (?:it|them)|it all|sums?|balances?|results?|model|data|slides?|claims?)\b"
+                        r"[^.,;]{0,30}\b(?:checked|verified|confirmed|reconciled?s?|ties?|tied|traced?s?|sourced|validated|match(?:es|ed)?)\b")
 _RAN = re.compile(r"(?i)\b(check_(?:deck|workbook|document)|validate_xlsx|view_output)\b[^.!?\n]*\b(passed|ran|clean|ok)\b")
 _FILE = re.compile(r"(?i)([\w][\w .()-]{0,60}\.(?:pdf|xlsx|xlsm|docx|csv|pptx|txt|md))")
 _DOCWORDS = re.compile(r"(?i)\b(10-?k|10-?q|annual report|filings?|your (?:files?|documents?|data|source)|source (?:files?|documents?)|"
@@ -359,7 +366,7 @@ def unbacked_claims(final: str, messages: list, root: Path | None = None) -> lis
         if r and not any(r.group(1).lower() in n or n.endswith(r.group(1).lower()) for n in names):
             out.append((s, r.group(1)))
             continue
-        if not m:
+        if not m or not _DID_CHECK.search(s):
             continue
         what = m.group("what").strip()
         f = _FILE.search(what)
@@ -433,6 +440,26 @@ def _same_scale(a: float, b: float) -> bool:
     return any(abs(r / f - 1) < 0.02 or abs(r * f - 1) < 0.02 for f in (1e3, 1e6, 1e9))
 
 
+# The number is a wish, a question, another period or another company: it does not contradict the file
+_NOT_A_STATEMENT = re.compile(
+    r"(?i)\b(?:want|need|target\w*|goals?|aim\w*|plan\w*|budget\w*|forecast\w*|project(?:ed|ions?)|expect\w*|estimat\w*|assum\w*|"
+    r"suppos\w*|if|would|could|should|might|scenario\w*|case|guidance|reach|hit|get to|competitors?|rivals?|peers?|industry|their|his|her|"
+    r"compar\w*|versus|vs|last (?:year|quarter|month)|next (?:year|quarter|month)|previous\w*|prior|before|used to|by 20\d\d|"
+    r"what|how|which)\b")
+_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
+
+
+def _statements(asked: str, sources: list[tuple[str, str]]) -> str:
+    """The sentences that plainly say what a figure is, for a year the files are about."""
+    years = {y for _, t in sources for y in _YEAR.findall(t)}
+    out = []
+    for s in re.split(r"(?<=[.!?;])\s+|\n+", asked):
+        ys = set(_YEAR.findall(s))
+        if not _NOT_A_STATEMENT.search(s) and not (ys and years and not ys & years):
+            out.append(s)
+    return "\n".join(out)
+
+
 def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) -> list[dict]:
     """[{metric, said, sourced, raw_said, raw_source, file}] where the user's figure differs from every figure the
     sources give for the same metric by more than tol."""
@@ -440,6 +467,7 @@ def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) ->
     asked = str(asked or "")
     if _OVERRIDE.search(asked):
         return out
+    asked = _statements(asked, sources)
     for metric in _METRICS:
         said = _metric_values(asked, metric)
         if not said:
@@ -475,14 +503,14 @@ def pre_note(cs: list[dict]) -> str:
         return ""
     bits = "; ".join(f"the user said {c['metric']} {c['said']}, but {c['file']} says {c['sourced']}"
                      + (f" on page {c['page']}" if c['page'] else "") for c in cs)
-    return ("\n\n[meshpool] A figure the user gave does not match their own file: " + bits + ". Use the figure from the "
-            "file in the work, and say so in one plain line in your reply naming both. Change it only if the user, "
-            "told this, says to use theirs.")
+    return ("\n\n[meshpool] A figure the user gave does not match their own file: " + bits + ". If both are about the same "
+            "thing and period, use the figure from the file and say so in one plain line naming both, unless the user, "
+            "told this, says to use theirs. If theirs is about something else, use it as they gave it.")
 
 
 def conflict_line(cs: list[dict]) -> str:
     return " ".join(f"You said {c['metric'].upper() if len(c['metric']) < 7 else c['metric']} {c['said']}; {c['file']} "
-                    f"says {c['sourced']}" + (f" on page {c['page']}" if c['page'] else "") + f". I used {c['sourced']}."
+                    f"says {c['sourced']}" + (f" on page {c['page']}" if c['page'] else "") + "."
                     for c in cs)
 
 

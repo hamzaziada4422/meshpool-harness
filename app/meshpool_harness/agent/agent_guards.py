@@ -1163,6 +1163,34 @@ class GuardsMixin:
             out = out.rstrip() + "\n\n" + HM.line(hand, OC._arabic(OC.own_words(asked)))
         return out
 
+    def _right_gate(self, g: dict, final: str, tools_off: bool = False) -> tuple[bool, str]:
+        """Is the reply right (agent/rightcheck.py)? (send back, reply): sent back with everything that does not agree
+        with the files and results, or, when the mistake stays, delivered with a plain line. Never raises."""
+        try:
+            from meshpool_harness.agent import rightcheck as RC
+            late = tools_off or self._pace_wrapped or g.get("finals", 0) >= self._sendback_cap()
+            note, out = RC.gate(self, g, final, not late)
+        except (_c.Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
+            raise
+        except Exception as e:  # noqa: BLE001 - a guard must never break the turn
+            swallowed(e, "agent.core._right_gate")
+            return False, final
+        if note:
+            self.messages.append({"role": "user", "content": note})
+            return True, final
+        if out != final:
+            self._reword_final(final, out)
+        return False, out
+
+    def _reword_final(self, was: str, out: str) -> None:
+        """The last reply, in the history and on the page, with these words."""
+        for m in reversed(self.messages):
+            if m.get("role") == "assistant" and not m.get("tool_calls"):
+                if isinstance(m.get("content"), str) and m["content"].strip() == str(was).strip():
+                    m["content"] = out
+                break
+        self.emit({"type": "reply_trim", "text": out})
+
     def _claims_gate(self, g: dict, final: str) -> str:
         """The last look at the reply (agent/claims.py): the one plain line about a figure the user gave, sentences that
         say something was checked when no tool looked, and one sentence when a figure in a file made this turn could
@@ -1210,12 +1238,7 @@ class GuardsMixin:
                     k: v for k, v in res["result"].items() if k != "unsupported"} | {
                     "unsupported": [u["line"] for u in res["result"].get("unsupported") or []]}})
             if out != final:
-                for m in reversed(self.messages):
-                    if m.get("role") == "assistant" and not m.get("tool_calls"):
-                        if isinstance(m.get("content"), str) and m["content"].strip() == str(final).strip():
-                            m["content"] = out
-                        break
-                self.emit({"type": "reply_trim", "text": out})
+                self._reword_final(final, out)
             return out
         except (_c.Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise
