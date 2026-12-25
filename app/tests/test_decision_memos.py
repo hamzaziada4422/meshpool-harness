@@ -95,11 +95,12 @@ def test_an_exhibit_that_cannot_be_drawn_gives_its_figures_and_never_its_code(tm
     assert "json" not in "\n".join(p.text for p in d.paragraphs)
 
 
-def test_the_pdf_shows_the_figures_of_an_exhibit_and_never_its_code(tmp_path):
+def test_the_pdf_shows_the_figures_of_an_exhibit_and_never_its_code(tmp_path, monkeypatch):
     from pypdf import PdfReader
+    monkeypatch.setattr(OM, "_project", lambda: tmp_path)
     text, err = OM.make_pdf(M.BUDGET["md"], str(tmp_path / "b.pdf"), M.BUDGET["title"])
     assert not err, text
-    f = next(p for p in (tmp_path / "b.pdf", *Path(re.search(r"(/\S.*?\.pdf)", text).group(1)).parent.glob("b*.pdf")) if p.exists())
+    f = tmp_path / "b.pdf"
     said = "\n".join(p.extract_text() for p in PdfReader(f).pages)
     assert "Freight" in said and '"kind"' not in said
 
