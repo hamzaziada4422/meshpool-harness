@@ -27,7 +27,7 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter, ran
 from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
-from .plain_budget import is_plain_budget, literals, verdict
+from .plain_budget import counted_word, is_plain_budget, literals, verdict
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
 
@@ -865,6 +865,11 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             # flags below it, which are FALSE by design and explained on the Cover (0.0.36: "Master flag is True but
             # the AND of 10 checks is False" on a workbook whose eight checks all held)
             covered = _master_cells(wb, master[0]) if master else set()
+            word = counted_word(_formula_at(wb, master[0])) if master else None
+            if word:                                 # "yes" and "no", or words of another language: the master knows
+                known = {loc for loc, _ in flags}
+                flags += [(loc, (str(v(*loc)).strip().casefold() == word[0]) == word[1]) for loc in sorted(covered - known)
+                          if isinstance(v(*loc), str) and isinstance(_formula_at(wb, loc), str)]
             held = {loc for loc, _ in flags}
             for _ in range(2):                       # a master that counts reads the counts, and they read the checks
                 if covered and not covered & held:
@@ -884,7 +889,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             expect = all(others) if others else None
             mv = master[1] if master else expect
             mv_b = mv if isinstance(mv, bool) else (bool(mv) if _is_num(mv) else str(mv).upper() == "TRUE"
-                                                    or bool(master and verdict(mv, _formula_at(wb, master[0]))))
+                                                    or bool(master and verdict(mv, _formula_at(wb, master[0])))
+                                                    or bool(word) and str(mv).strip().casefold() == word[2])
             if expect is None and master is None:
                 pass                                 # a budget with a checks tab of figures to read
             elif expect is None:
@@ -934,6 +940,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                             has_total = has_total or "SUM(" in c.value.upper() or "SUBTOTAL(" in c.value.upper()
                         elif re.match(r"\s*(?:grand\s+|sub)?totals?\b", c.value, re.I):
                             has_total = True
+        checks.fact("workbook_checks_fail", any(f["rule"] == "X12" and f.get("status") == "fail" and f.get("check") in (
+            "checks_failing", "master_flag_wrong") for f in failures), os.path.basename(str(path)))
         checks.fact("workbook_totals", has_total, os.path.basename(str(path)))
         checks.fact("workbook_formulas", has_formula, os.path.basename(str(path)))
     except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation

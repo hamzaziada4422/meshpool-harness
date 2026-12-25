@@ -482,7 +482,6 @@ _REAL_DECK = {"The file opens and follows Office's format": "the file may not op
               "Titles wrap without a lone last word": "a title leaves one word alone on its last line",
               "No stamp the brief did not ask for": "there is a stamp you did not ask for",
               "The brand the request asks for (footer, colours, fonts)": "something the brand asks for is missing"}
-_REAL_X12 = re.compile(r"integrity checks are FALSE|Master flag", re.I)   # the workbook's own checks fail
 
 
 def _problems(run_id: str, kinds: dict) -> list[str]:
@@ -519,8 +518,10 @@ def _problems(run_id: str, kinds: dict) -> list[str]:
                 add(msg.strip().rstrip(".")[:160])
             elif rule == "R1":                           # agent/core._record_unread: a source that could not be read
                 add(msg.strip().rstrip(".")[:140])
-            elif rule == "X12" and _REAL_X12.search(msg):
-                add("some of the workbook's own checks fail")
+    # by what the validator found, not by the words of its message: the rule's own name holds "master flag"
+    failing = {r.get("subject"): r["ok"] for r in _rows(run_id) if r.get("kind") == "fact" and r.get("label") == "workbook_checks_fail"}
+    if any(failing.values()):
+        add("some of the workbook's own checks fail")
     for kind in ("office_structure", "office_schema"):
         k = kinds.get(kind)
         if k and k["badrow"] and not k["okrow"]:
