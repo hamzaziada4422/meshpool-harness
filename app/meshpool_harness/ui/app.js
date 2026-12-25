@@ -2042,10 +2042,13 @@ function workTick(cur) {
   if (!cur) return;
   // The reply is over and the server is still putting things away: that is not work the reader waits for. Anything new
   // (applyEvRaw) or 3 s of it is, and the line comes back.
-  if (cur.overAt && Date.now() - cur.overAt < 3000) { setWorking(null); return; }
+  const job = jobProgress(cur);                    // a job of several files has its own card in the line's place (job.js)
+  if (job || cur.overAt && Date.now() - cur.overAt < 3000) setWorking(null);
+  if (!job && cur.overAt && Date.now() - cur.overAt < 3000) return;
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
-  if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(cur.jobStage ? statusWords(cur) : "Drafting slides");   // the deck card keeps its own time
+  if (job) { /* said there */ }
+  else if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(cur.jobStage ? statusWords(cur) : "Drafting slides");   // the deck card keeps its own time
   else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.view?.rate_wait ? T("busy.footer") : cur.jobStage && !cur.live ? statusWords(cur) : pd ? planLine(pd) : cur.live ? "Writing the answer" : statusWords(cur), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
   else if (cur.view?.state !== "starting" && Date.now() > (S.sendHold || 0)) setWorking(null);
   // A long wait on the model (no reply text, no step running) gets a line in the chat after 20 s, with Stop. It is
@@ -2512,6 +2515,8 @@ function evUser(ev, cur, add) {
   if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; return; }   // the app's own next step: never shown as the person's words, nor as a second "Thinking"
   if (!ev.steer) {
     settleLive(cur); keepDraft(cur); dropStopLinks(col); cur.kept = null; cur.askT = ev.t || 0;
+    if (cur.stopped && String(ev.text).trim() === RESUME_NEXT && cur.jobTurn === cur.turn) cur.jobTurn += 1;     // Go on: the same job
+    cur.stopped = "";
     for (const x of col.querySelectorAll(".after010 .chips010")) x.remove();      // next steps are for the last answer only
   }
   if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
@@ -2590,7 +2595,7 @@ function evInterrupted(ev, cur, add) {
   const n = add((ev.restarted ? closed : esc(words))
     + (ev.restarted ? btn("cont", "chat.continue") : "") + (ev.resend ? btn("resend", "chat.put_back") : "")
     + (ev.restarted || ev.resend || next || added ? "" : btn("again", "chat.try_again")), "note warn");
-  n.dataset.stopped = "1";
+  n.dataset.stopped = "1"; cur.stopped = ev.restarted ? "closed" : "stopped"; cur.stopTook = cur.askT && ev.t && !ev.restarted ? Math.round(ev.t - cur.askT) : 0;
   const on = (k, fn) => $(`[data-${k}]`, n)?.addEventListener("click", e => { if (!e.currentTarget.isConnected || k !== "resend" && cfg().busy) return; dropStopLinks(n); fn(); });
   const fill = t => { const inp = $("#input"); inp.value = t; inp.dispatchEvent(new Event("input")); return inp; };
   on("cont", () => { fill(RESUME_NEXT); sendNow(false); });
@@ -2841,6 +2846,7 @@ function applyEvRaw(ev) {
       break; }
     case "steps_failed": { stepsFailed(cur, ev); break; }
     case "turn_end": evTurnEnd(ev, cur, add); setTimeout(pvFreshThumbs, 2500); break;
+    case "job": cur.jobTurn = cur.turn; break;                 // the sheet of this turn's job was read: its card stands here
   }
 }
 // "1 file made", "2 files changed", "1 made, 2 deleted": what the reply did to the files, in its button.

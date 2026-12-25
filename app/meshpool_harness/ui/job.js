@@ -57,3 +57,50 @@ function jobSync(cur) {
   if (had === undefined && !jobOf(cur)) return;
   for (const row of $$("#col .pvcards")) row._redraw?.();
 }
+
+// ---- the work, file by file ----
+// While a job of several files runs, this card stands where the working line does: each file in the order asked for, what is being done to the
+// one in hand, how long jobs like it took here, and Stop. Stopped, it stays with what is kept and Go on. The place in the chat comes with
+// the sheet's own event ("job"), so a question asked later in the same chat has the plain working line.
+const jobOpen = f => ["asked", "making", "stale"].includes(f.state);
+const jobMins = s => fmtDur(s < 60 ? s : s - s % 60);
+function jobRow(cur, f, on) {
+  const j = jobOf(cur), book = j.files.some(x => x !== f && x.kind === "workbook" && jobOpen(x));
+  if (f.state === "made") return [T(on ? f.length != null ? "job.done_len" : "job.done" : "job.done_kept", {len: f.length != null ? JOB_LEN(f.unit, f.length) : ""}), ""];
+  if (f.state === "failed") return [T("job.not_made"), "bad"];
+  if (!on) return [T(f.state === "making" ? "job.unfinished" : f.state === "stale" ? "job.stale" : "job.not_started"), ""];
+  if (f.state === "making") return [jobNow(cur), "run"];
+  return [T(f.state === "stale" ? "job.stale" : f.kind !== "workbook" && book ? "job.after_workbook" : "job.not_started"), ""];
+}
+// The step in hand, in the words of the working line; a lost connection or a busy service says so in its place.
+const jobNow = cur => WK((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the connection" : cur.view?.rate_wait ? T("busy.footer") : cur.view?.state === "waiting" ? T("job.waiting_you") : statusWords(cur));
+function jobProgress(cur) {
+  const col = colEl(), j = jobOf(cur), st = cur.view?.state; let el = $("#jobNow");
+  const mine = j && j.files.length > 1 && cur.jobTurn === cur.turn && !cur.stage, on = mine && JOB_BUSY.has(st) && !cur.overAt;
+  const kept = mine && !JOB_BUSY.has(st) && cur.stopped && j.files.some(jobOpen);
+  if (!on && !kept) { if (!(mine && cur.overAt && JOB_BUSY.has(st))) el?.remove(); return false; }
+  if (!el) {
+    el = document.createElement("section"); el.id = "jobNow"; el.className = "job"; el.setAttribute("aria-label", T("job.progress"));
+    el.innerHTML = `<header><b></b><small></small></header><p class="say"><span class="dot run"></span><span></span></p><ul></ul><footer><span class="ft"></span><button class="btn sm" type="button"></button></footer>`;
+    $("button", el).onclick = () => { if (!el.classList.contains("off")) return stopNow(); jobAsk(RESUME_NEXT); };
+  }
+  const mu = [...col.querySelectorAll(":scope > .msg-user")].pop(), line = mu?.nextElementSibling?.matches(".jobat") ? mu.nextElementSibling : mu;
+  if (on && line && el.previousElementSibling !== line) line.after(el);
+  if (kept && el !== col.lastElementChild) col.append(el);
+  const secs = Math.max(0, Math.round((Date.now() - (cur.since || Date.now())) / 1000)), any = on && j.files.some(f => f.state === "making");
+  el.classList.toggle("off", !on);
+  setTxt($("header b", el), on ? SAY([["job.working_on", {n: j.files.length}]]) : T(cur.stopped === "closed" ? "job.stopped_closed" : "job.stopped"));
+  setTxt($("header small", el), on ? jobMins(secs) : cur.stopTook ? T("job.after_time", {time: jobMins(cur.stopTook)}) : "");
+  const say = $(".say", el); say.hidden = !on || any; if (!say.hidden) setTxt($("span:last-child", say), jobNow(cur));
+  const rows = j.files.map(f => [f, ...jobRow(cur, f, on)]), k = rows.map(r => r[0].id + r[0].what + r[2]).join("|"), ul = $("ul", el);
+  if (ul.dataset.k !== k) { ul.dataset.k = k; ul.innerHTML = rows.map(([f, , c]) => `<li>${jobIcon(f.kind)}<span class="nm">${esc(f.what)}</span><span class="rt ${c}">${c === "run" ? `<span class="dot run"></span>` : ""}<span></span></span></li>`).join(""); }
+  $$("li", ul).forEach((li, i) => setTxt($(".rt > span:last-child", li), rows[i][1]));
+  const done = rows.filter(r => r[0].state === "made").map(r => r[0].id).join();
+  if (on && cur.jobDone !== undefined && cur.jobDone !== done) for (const f of j.files) if (f.state === "made" && !cur.jobDone.split(",").includes(f.id)) announce(T("job.is_done", {file: f.what}));
+  cur.jobDone = done;
+  const u = j.usual, m = s => Math.max(1, Math.round(s / 60));
+  setTxt($(".ft", el), !on ? T("job.go_on_or") : !u ? T("job.no_usual") : m(u[0]) === m(u[1]) ? T("job.usual_one", {time: T("busy.min", {n: m(u[1])})}) : T("job.usual", {from: m(u[0]), time: T("busy.min", {n: m(u[1])})}));
+  const b = $("button", el); setTxt(b, T(on ? "composer.stop" : "job.go_on")); b.classList.toggle("primary", !on);
+  if (kept) for (const n of $$(":scope > .note[data-stopped]", col)) if (mu && mu.compareDocumentPosition(n) & 4) n.hidden = true;      // the card says it, with the same button
+  return on;
+}
