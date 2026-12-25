@@ -8,6 +8,7 @@ workbook; every other cell is left out, with all that depends on it, and the not
 from __future__ import annotations
 
 import math
+import operator
 import time
 from collections import defaultdict
 
@@ -37,6 +38,7 @@ class Machine:
         self.lost: set = set()
         self._cells: dict = {}
         self._reach: dict = {}
+        self._needs: dict = {}
         self._order()
         if not self.why:
             self._calibrate()
@@ -125,10 +127,16 @@ class Machine:
             return v
         if t == "o":
             op, a, c = n[1], self._ev(n[2], x), self._ev(n[3], x)
+            if type(a) is float and type(c) is float and op in _FAST:
+                return _FAST[op](a, c)
             if op == "&":
                 return _txt(self._one(a)) + _txt(self._one(c))
             if not isinstance(a, _Rng) and not isinstance(c, _Rng):
                 return _arith(op, a, c) if op in "+-*/^" else _cmp(op, a, c)
+            if op in _FAST:
+                fast = _vector(_FAST[op], a, c)
+                if fast is not None:
+                    return fast
             return _each((lambda p, q: _arith(op, p, q)) if op in "+-*/^" else (lambda p, q: _cmp(op, p, q)), a, c)
         if t == "u":
             return _each((lambda p: -_num(p)) if n[1] == "-" else (lambda p: _num(p) / 100), self._ev(n[2], x))
@@ -208,6 +216,12 @@ class Machine:
     def b_has_values(self) -> bool:
         return any(x.v is not None for x in self.b.formulas[:50])
 
+    def needs(self, key) -> tuple:
+        """The formulas a formula reads."""
+        if key not in self._needs:
+            self._needs[key] = tuple({y.key for y in self.b.reads(self.b.cells[key]) if y.f})
+        return self._needs[key]
+
     def reach(self, key) -> list:
         """The formulas behind an input, in the order they are worked out."""
         if key not in self._reach:
@@ -220,9 +234,19 @@ class Machine:
             self._reach[key] = sorted(seen, key=self.at.get)
         return self._reach[key]
 
-    def move(self, changes: dict) -> dict:
-        """{cell: new figure} for every formula that the changed inputs reach. The workbook's own figures stand again afterwards."""
+    def move(self, changes: dict, wanted=None) -> dict:
+        """{cell: new figure} for the formulas that the changed inputs reach; with `wanted`, only those that lead to one of these cells.
+        The workbook's own figures stand again afterwards."""
         ks = self.reach(next(iter(changes))) if len(changes) == 1 else sorted({k for c in changes for k in self.reach(c)}, key=self.at.get)
+        if wanted is not None:
+            inside, lead = set(ks), set()
+            todo = [k for k in ks if k in wanted]
+            while todo:
+                k = todo.pop()
+                if k not in lead:
+                    lead.add(k)
+                    todo += [q for q in self.needs(k) if q in inside]
+            ks = [k for k in ks if k in lead]
         keep = {k: self.v.get(k) for k in [*ks, *changes]}
         out = {}
         try:
@@ -262,6 +286,25 @@ class Machine:
             return None
         finally:
             self.v.update(keep)
+
+
+_FAST = {"+": operator.add, "-": operator.sub, "*": operator.mul}
+
+
+def _vector(fn, a, c):
+    """a + b, a - b, a * b over ranges that hold numbers alone; None when they hold anything else."""
+    u, w = a if isinstance(a, _Rng) else [a], c if isinstance(c, _Rng) else [c]
+    if not (all(type(p) is float for p in u) and all(type(p) is float for p in w)):
+        return None
+    if len(u) == len(w):
+        out = _Rng(map(fn, u, w))
+    elif len(w) == 1:
+        out = _Rng(fn(p, w[0]) for p in u)
+    elif len(u) == 1:
+        out = _Rng(fn(u[0], q) for q in w)
+    else:
+        return None
+    return out
 
 
 def _plain(v):
@@ -362,7 +405,7 @@ class Shake(Logic):
                 self.say("check_fixed", x, f"{x.f[:70]} says {str(x.v).upper()} whatever its figures are, so this check can never fail", "Every figure it reads was changed and the answer stayed",
                          "Compare two figures, with a small tolerance, and let the answer depend on it")
                 continue
-            loose = self._tolerance(x)
+            loose = self._tolerance(x) if not W._has(b.label(x), _WITHIN) else None
             if loose:
                 self.say("check_loose", x, f"{x.f[:70]} lets a difference of {show(loose[0])} pass", f"The figure it guards is {show(loose[1])}", "Allow a rounding difference and no more")
             if named:
@@ -386,7 +429,8 @@ class Shake(Logic):
         m = self.m
         for y in reads[:60]:
             v = m.v.get(y.key)
-            tries = [not v] if isinstance(v, bool) else [_opposite(v), "x"] if isinstance(v, str) else [XlError("#REF!")] if isinstance(v, XlError) else \
+            words = [n[1] for q in (x, y) if q.tree is not None for n in walk(q.tree) if n[0] == "s"][:12]
+            tries = [not v] if isinstance(v, bool) else [_opposite(v), "x", *words] if isinstance(v, str) else [XlError("#REF!")] if isinstance(v, XlError) else \
                 [v * 1.1 + 1, v * 10 + 100, -v - 1, 0.0, v * 1e6 + 1e6, "x"] if isinstance(v, (int, float)) else [1.0, 1e6]
             for w in tries:
                 got = m.alone(x, {y.key: w})
@@ -413,7 +457,7 @@ class Shake(Logic):
                     return None
             if not isinstance(tol, (int, float)) or len(vals) < 2 or not max(vals):
                 continue
-            if tol > 0.01 * max(vals) and tol > 1e-6 and not any(v <= 1 for v in vals if v):
+            if tol > 0.01 * max(vals) and (tol > 1 or tol > 0.1 * max(vals)) and min(vals) > 1:
                 return tol, max(vals)
         return None
 
@@ -477,7 +521,8 @@ class Shake(Logic):
         b = self.b
         lab = b.named(x)[0]
         k = b.kind(x)
-        if W._has(lab, _SHOCK) or W.shock(lab) or k in ("price", "rent", "volume", "revenue") and b.unit(x)[0] == "pct":
+        if W._has(lab, _SHOCK) or W.base(lab) or W.shock(lab) or k in ("price", "rent", "volume", "revenue", "debt", "invested", "entry_price", "shares") and b.unit(x)[0] == "pct" or (
+                k in ("growth", "margin", "tax_rate", "discount", "rate", "vacancy", "occupancy", "churn") and x.v in (0, 1, 2, 3) and b.unit(x)[0] != "pct"):
             return ""                                              # a change to a figure, not the figure
         if k == "growth":
             s = next((kk for kk in ("cost", "price", "rent", "volume", "capex", "nwc") if W._has(lab, dict(W._KINDS)[kk])), "")
@@ -500,6 +545,10 @@ class Shake(Logic):
             turn[k] += 1
         done = 0
         said: set = set()
+        by = defaultdict(set)
+        for y in b.formulas:
+            if y.num and not is_check(y):
+                by[b.kind(y)].add(y.key)
         for _, _, _, k, x in sorted(order, key=lambda t: t[:3]):
             if time.monotonic() > m.end:
                 break
@@ -507,7 +556,7 @@ class Shake(Logic):
             v = float(x.v)
             up = v * 1.1 if k in ("cost", "capex", "debt", "cost_price", "price", "volume", "invested", "entry_price", "shares", "revenue", "rent") or abs(v) > 1 else v + 0.1 * abs(v)
             try:
-                new = m.move({x.key: up})
+                new = m.move({x.key: up}, set().union(*(by[kk] for kk in W.MOVES[k])))
             except TimeoutError:
                 break
             self._judge(k, x, up, new, said)
@@ -520,7 +569,7 @@ class Shake(Logic):
         lines: dict = defaultdict(list)
         for key, v in new.items():
             y = b.cells[key]
-            if not isinstance(v, float) or not y.num or is_check(y):
+            if not isinstance(v, float) or not y.num or is_check(y) or W._has(y.sheet, W.CHECK):
                 continue
             kk = b.kind(y)
             if kk not in want:
@@ -539,13 +588,40 @@ class Shake(Logic):
             if any(y.v < 0 for _, y, _ in old) and not size and kk in ("leverage", "icr", "dscr", "ltv", "margin", "tv", "ev", "equity_value", "per_share", "revenue", "irr", "npv", "net_income", "ebt"):
                 continue
             _, y, v = min(old, key=lambda t: t[0])
-            if y.key in said or f"{y.where}" in self.known or self._explained(y) or self._mixed(k, kk, x, y, new):
+            if y.key in said or f"{y.where}" in self.known or self._explained(y) or self._mixed(k, kk, x, y, new) or not self._one_way(x, up, y, new):
                 continue
             said.update(z.key for _, z, _ in old)
             said.update(z for z in m.reach(y.key))
             self.say("moves_wrong", y, f"when {b.called(x)} ({x.where}) goes from {show(x.v, x)} to {show(up, x)}, it goes from {show(y.v, y)} to {show(v, y)}",
                      f"More {_NAME.get(k, k.replace('_', ' '))} has to give {'more' if sign > 0 else 'less'} {_NAME.get(kk, kk.replace('_', ' '))}",
                      f"Look for a turned sign or division in {(y.f or '')[:50]}")
+
+    def _one_way(self, x: Cell, up: float, y: Cell, new: dict) -> bool:
+        """Every way in which the input reaches a result pushes it to the same side. Two that pull against each other (a margin that raises the
+        profit and the loan that was sized on it) can end up either side, and nothing is said of that."""
+        m = self.m
+        moved = {**{k: v for k, v in new.items() if isinstance(v, float)}, x.key: up}
+        todo, seen, steps = [y.key], set(), 0
+        while todo and steps < 400:
+            k = todo.pop()
+            if k in seen or k == x.key:
+                continue
+            seen.add(k)
+            steps += 1
+            was, sides = m.v.get(k), set()
+            for z in self.b.reads(self.b.cells[k]):
+                v = moved.get(z.key)
+                if v is None or not z.num or abs(v - z.v) <= 1e-9 * max(1e-6, abs(z.v)):
+                    continue
+                got = m.alone(self.b.cells[k], {z.key: v})
+                if not isinstance(got, float) or not isinstance(was, float):
+                    return False
+                if abs(got - was) > 1e-9 * max(1e-6, abs(was)):
+                    sides.add(got > was)
+                    todo.append(z.key)
+            if len(sides) > 1:
+                return False
+        return steps < 400
 
     def _explained(self, y: Cell) -> bool:
         """A finding already names a cell that this result is worked out from."""
@@ -566,8 +642,9 @@ class Shake(Logic):
         return k == "rate" and kk in ("net_income", "ebt", "dscr", "icr") and any(b.kind(b.cells[z]) in ("base_rate", "interest_income") for z in new)
 
 
-_NEITHER = W._phrases("change|variance|difference|growth of|per cent of|% of|as % of|days|check|saving|shield|income on|received|loss|headroom|sensitivity|ecart|variation|التغير|الفرق|income")
+_NEITHER = W._phrases("gap|v|versus|change|variance|difference|growth of|per cent of|% of|as % of|days|check|saving|shield|income on|received|loss|headroom|sensitivity|ecart|variation|التغير|الفرق|income")
 _SHOCK = W._phrases("shock|stress|sensitivity|delta|change|fall|drop|cut|step|choc|صدمة|تغير|اختبار الضغط")
+_WITHIN = W._phrases("within|range|close to|reasonable|proche|dans la fourchette|ضمن")
 _BREACH = W._phrases("breach|shortfall|fail|default|trap|lock up|lockup|below|exceed|violation|rupture|depassement|اخلال|خرق|مخالفة")
 _MEETS = W._phrases("met|meet|comply|complies|compliance|pass|covenant ok|within|respecte|conforme|ملتزم|الالتزام|مستوفى")
 _NAME = {"rate": "interest rate", "dscr": "debt service cover", "icr": "interest cover", "tv": "terminal value", "ev": "enterprise value", "irr": "IRR", "npv": "NPV", "ebitda": "EBITDA", "moic": "money multiple",
@@ -594,4 +671,31 @@ def findings(b: Book, known: list = (), seconds: float = SECONDS) -> tuple:
     return s.run(), s.note
 
 
+def check(path: str) -> tuple:
+    """(findings, what could not be tested) for a workbook file: its structure (logic.py), then its inputs moved. A workbook without a model
+    in it (a list, a data extract, a few sums) has nothing to test: ([], "")."""
+    from openpyxl import load_workbook
+
+    from engines.sheets import logic, qa
+    wb = load_workbook(path)
+    n = 0
+    for ws in wb.worksheets:
+        n += sum(1 for c in getattr(ws, "_cells", {}).values() if c.data_type == "f")
+    if n < MIN_FORMULAS:
+        return [], ""
+    vals, why = qa.values_or_why(path)
+    if vals is None:
+        vals = load_workbook(path, data_only=True)             # what the file itself remembers; without it nothing can be said
+        first = next((c for ws in wb.worksheets for c in getattr(ws, "_cells", {}).values() if c.data_type == "f"), None)
+        if first is None or vals[first.parent.title][first.coordinate].value is None:
+            return [], f"the logic of the model was not tested: {why}"
+    b = Book(wb, vals)
+    if b.too_big:
+        return [], "the logic of the model was not tested: the workbook holds too many cells"
+    out = logic.findings(wb, vals, b)
+    more, note = findings(b, out)
+    return out + more, note
+
+
+MIN_FORMULAS = 6
 __all__ = ["Machine", "Shake", "digits", "findings"]

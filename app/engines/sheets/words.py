@@ -40,7 +40,7 @@ def _phrases(text: str) -> tuple:
 # (kind, its names). The first that is found names the row, so the particular stands before the general: "debt / ebitda"
 # before "debt", "tax rate" before "tax". RATIO kinds have no currency; the others are amounts unless said.
 _KINDS = [(k, _phrases(p)) for k, p in (
-    ("tax", "tax on|impot sur les societe|impot sur le resultat|ضريبة على"),
+    ("tax", "tax on|taxe on|cash taxe|impot sur les societe|impot sur le resultat|ضريبة على"),
     ("interest_income", "interest income|interest on cash|interest received|income on deposit|produit financier|produit d'interet|دخل الفوائد|فوائد دائنة"),
     ("probability_default", "probability of default|default probability|probabilite de defaut|احتمال التعثر"),
     ("probability", "probability|probabilities|prob|likelihood|probabilite|احتمال|احتمالية|الاحتمالية|احتمالات"),
@@ -122,7 +122,7 @@ _KINDS = [(k, _phrases(p)) for k, p in (
     ("ebt", "profit before tax|pbt|ebt|pre tax profit|earning before tax|income before tax|resultat avant impot|الربح قبل الضريبة|الدخل قبل الضريبة|الربح قبل الزكاة"),
     ("net_income", "net income|net profit|profit after tax|pat|net earning|profit for the year|profit for the period|resultat net|benefice net|صافي الربح|صافي الدخل"),
     ("ebit", "ebit|operating profit|operating income|profit from operation|resultat d'exploitation|resultat operationnel|الربح التشغيلي|ربح التشغيل"),
-    ("tax", "tax|income tax|zakat|cash tax|impot|impot sur les societes|الضريبة|ضريبة|الزكاة"),
+    ("tax", "tax|taxe|income tax|zakat|cash tax|impot|impot sur les societes|الضريبة|ضريبة|الزكاة"),
     ("interest", "interest expense|interest paid|cash interest|interest payable|interest charge|finance cost|finance charge|interest|financing cost|interet|"
                  "charge d'interet|charge financiere|frais financier|الفائدة|الفوائد|مصروف الفائدة|تكاليف التمويل|اعباء التمويل"),
     ("drawdown", "drawdown|draw|new borrowing|new debt|debt drawn|proceed from borrowing|debt raised|tirage|سحب|السحوبات"),
@@ -193,7 +193,7 @@ PAYABLE = _phrases("payable|creditor|supplier|dpo|fournisseur|الدائنين|�
 _PENDING = _phrases("not closed|not yet closed|unsigned|not signed|not yet signed|term sheet|pending|proposed|uncommitted|not yet received|subject to closing|expected round|"
                     "planned round|unclosed|non signe|non encore recu|en cours de negociation|غير موقع|لم يغلق|لم يستلم|قيد التفاوض|مقترح")
 _IF = _phrases("pro forma|if|including|assuming|proforma|after closing|y compris|بافتراض|liquidity|sources|uses|total")
-_TERMINAL = _phrases("terminal|normalised|normalized|perpetuity|n 1|normatif|steady state|final year")
+_TERMINAL = _phrases("terminal|normalised|normalized|perpetuity|n 1|normatif|steady state|final year|after forecast|next year|following year|year after|annee suivante|السنة التالية")
 
 
 def _has(text: str, phrases: tuple) -> str:
@@ -207,9 +207,15 @@ def kind(text) -> str:
     ("EBITDA (operating profit + depreciation)") counts only when the rest names nothing."""
     t = str(text)
     bare = re.sub(r"\([^()]*\)", " ", t).strip(" :-,")
+    head = _HEAD.split(bare, maxsplit=1)[0].strip(" ,")             # "Final-year NOPAT: EBIT less tax on EBIT" is a NOPAT
+    if head and head != bare:
+        return _kind(head) or ("" if ":" not in bare and "=" not in bare else _kind(bare))
     if bare and bare != t:
         return kind(bare) or _kind(t)
     return _kind(t)
+
+
+_HEAD = re.compile(r"(?<=\w)\)?[\s,]*(?::|=|\b(?:less|excluding|excl|net of|hors)\b)", re.I)
 
 
 def _kind(text) -> str:
@@ -225,12 +231,18 @@ def _kind(text) -> str:
     return ""
 
 
+@lru_cache(maxsize=20000)
+def _bare(t) -> str:
+    """A label without what it explains in brackets; "Debt (opening)" keeps its one word."""
+    return re.sub(r"\(([^()]*)\)", lambda m: m.group(0) if len(m.group(1).split()) <= 2 else " ", str(t))
+
+
 def opening(t) -> bool:
-    return bool(_has(t, _OPENING))
+    return bool(_has(_bare(t), _OPENING))
 
 
 def closing(t) -> bool:
-    return bool(_has(t, _CLOSING)) and not opening(t)
+    return bool(_has(_bare(t), _CLOSING)) and not opening(t)
 
 
 def total(t) -> bool:
@@ -244,6 +256,10 @@ def lagged(t) -> bool:
 def limit(t) -> bool:
     """A figure to compare with (a covenant, a hurdle, a peer), not one that drives the model."""
     return bool(_has(t, _LIMIT))
+
+
+def base(t) -> bool:
+    return bool(_has(t, _BASE))
 
 
 def pending(t) -> bool:
@@ -405,7 +421,7 @@ def period(v) -> tuple | None:
 def step(text) -> bool:
     """A row or column that counts periods: 'Period', 'Year', 'Month'."""
     ws = norm(text).split()
-    return bool(ws) and ws[0] in _STEP and len(ws) <= 3
+    return 0 < len(ws) <= 3 and any(w in _STEP for w in ws)
 
 
 @lru_cache(maxsize=20000)

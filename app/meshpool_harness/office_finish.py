@@ -182,6 +182,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                     where = f" ({i['cell']})" if i.get("cell") else ""
                     out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
                 _dcf_substance(p, out)
+            _logic(p, out)
         elif ext == ".docx":
             from engines.forge.ooxml_check import check
             from engines.forge.tools import _problem_words
@@ -217,6 +218,27 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             out["unchecked"].append(f"formula values: {why}, so they were not recalculated")
     out["unchecked"] = list(dict.fromkeys(out["unchecked"]))
     return out
+
+
+def _logic(p: Path, out: dict) -> None:
+    """What the model means, whoever built it and whatever its tabs are called: its structure (engines/sheets/logic.py) and what happens when an
+    input moves (shake.py). At most three findings of a kind; the fourth and later are counted in the third."""
+    from engines.sheets import shake
+    found, note = shake.check(str(p))
+    if note:
+        out["unchecked"].append(note)
+    kinds: dict = {}
+    for f in found:
+        kinds.setdefault(f["rule"], []).append(f)
+    new = []
+    for rule, fs in kinds.items():
+        for k, f in enumerate(fs[:3]):
+            more = f" The same in {len(fs) - 3} more: {', '.join(x['where'] for x in fs[3:8])}." if k == 2 and len(fs) > 3 else ""
+            new.append({**_fail(f"logic:{rule}", f["message"], n=len(fs) - 2 if more else 1), **{q: f[q] for q in ("where", "said", "should", "why")},
+                        "message": " ".join((f["message"] + more).split())[:600]})
+    # the pattern check of the workbook rules (X8) names a whole row; the finding above says which cell and what is wrong with it
+    rows = {(f["where"].rpartition("!")[0], re.sub(r"\D", "", f["where"].rpartition("!")[2])) for f in found if f["rule"] in ("odd_one", "typed")}
+    out["fails"] = [x for x in out["fails"] if not (x["rule"] == "X8" and any(x["message"].startswith(f"{s} row {r} ") for s, r in rows))] + new
 
 
 def _dcf_substance(p: Path, out: dict) -> None:
@@ -298,14 +320,17 @@ def _engine_built(root, rel: str, scope: str, since: float) -> bool:
         return False
 
 
+_MEANING = ("logic:", "asked:")
+
+
 def fixable(report: dict, all_files: bool = False) -> list[dict]:
-    """[(file, failures the author can fix)] that still fail. A deck the engine built this turn is left out unless
-    all_files (the answer's note still reports it)."""
+    """[(file, failures the author can fix)] that still fail. For a file an engine built this turn: what it says (the logic of the model,
+    what the person asked for), not how it is laid out, unless all_files (the answer's note still reports that)."""
     out = []
     for f in report.get("files") or []:
         bad = [x for x in f["fails"] if x["scope"] == "content"]
-        if f.get("engine_built") and not all_files:      # a hand edit after the engine's build is still the author's
-            bad = [x for x in bad if x["rule"] == ASSUMPTION_RULE]
+        if f.get("engine_built") and not all_files:      # its look is the engine's; what it says is the author's, whoever built it
+            bad = [x for x in bad if x["rule"] == ASSUMPTION_RULE or x["rule"].startswith(_MEANING)]
         if bad:
             out.append({"file": f["file"], "tool": f["tool"], "fails": bad})
     return out
@@ -313,6 +338,8 @@ def fixable(report: dict, all_files: bool = False) -> list[dict]:
 
 def stage_of(fail: dict) -> str:
     from meshpool_harness.agent.review_loop import stage_of as _stage
+    if str(fail.get("rule", "")).startswith("logic:"):
+        return "integrity"
     return _stage(fail.get("rule", ""), fail.get("message", ""),
                   "substance" if str(fail.get("rule", "")).startswith("asked:") else "hygiene")
 

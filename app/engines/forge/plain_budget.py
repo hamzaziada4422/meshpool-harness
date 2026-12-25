@@ -113,9 +113,36 @@ def _is_tolerance(toks: list, k: int, x: float) -> bool:
     return x <= 1 if size else x <= 0.01 and any(t.type == Token.OP_IN and t.value == "-" for t in other)
 
 
-def literals(formula: str, tolerance: bool = False) -> list[float]:
+def _is_count(toks: list, k: int, x: float) -> bool:
+    """The number at k counts something in a check: periods or items (3*Inputs!C7, COUNTIF(B2:B9,"OK")=8), or is the 0 or 1 of a flag."""
+    if not (x == int(x) and 0 <= x <= 60):
+        return False
+    before, after = (toks[j].value if 0 <= j < len(toks) and toks[j].type == Token.OP_IN else "" for j in (k - 1, k + 1))
+    if before == "*" or after == "*":
+        return True
+    if before in (*_COMPARES, "=", "<>"):
+        return any(t.type == Token.FUNC and t.value.upper().startswith("COUNT") for t in _side(toks, k - 2, -1))
+    return False
+
+
+def is_check(formula: str) -> bool:
+    """A cell that answers yes or no: a comparison, or AND, OR and NOT over comparisons."""
+    toks = _tokens(formula)
+    if toks and toks[0].type == Token.FUNC and toks[0].value.upper() in ("AND(", "OR(", "NOT("):
+        return True
+    depth = 0
+    for t in toks:
+        if t.type in (Token.FUNC, Token.PAREN, Token.ARRAY):
+            depth += 1 if t.subtype == Token.OPEN else -1
+        elif not depth and t.type == Token.OP_IN and t.value in (*_COMPARES, "=", "<>"):
+            return True
+    return False
+
+
+def literals(formula: str, tolerance: bool = False, check: bool = False) -> list[float]:
     """The numbers typed in a formula. Not the parts of a DATE(2026,12,31), which are one date; with `tolerance`, not
-    what a check allows for rounding either."""
+    what a check allows for rounding either; with `check` (the cell is a check), not what it counts either."""
+    tolerance = tolerance or check
     toks, out, funcs = _tokens(formula), [], []
     for k, t in enumerate(toks):
         if t.type in (Token.FUNC, Token.PAREN):
@@ -128,7 +155,8 @@ def literals(formula: str, tolerance: bool = False) -> list[float]:
                 x = float(t.value)
             except ValueError:
                 continue
-            if not (funcs and funcs[-1] == "DATE(") and not (tolerance and _is_tolerance(toks, k, x)):
+            if not (funcs and funcs[-1] == "DATE(") and not (tolerance and _is_tolerance(toks, k, x)) \
+                    and not (check and _is_count(toks, k, x)):
                 out.append(x)
     return out
 

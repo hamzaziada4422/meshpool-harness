@@ -27,7 +27,7 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter, ran
 from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
-from .plain_budget import is_plain_budget, literals, verdict
+from .plain_budget import is_check, is_plain_budget, literals, verdict
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
 
@@ -441,7 +441,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     if "[" in val and re.search(r"\[[^\]]+\.(xls|xlsx|xlsm)\]|\[\d+\]", val):
                         st["external_refs"] += 1
                         ext_cells.append(c.coordinate)
-                    bad = [x for x in literals(val, tolerance=plain_budget) if x not in allowed_lit]
+                    bad = [x for x in literals(val, tolerance=plain_budget, check=role == "checks" or is_check(val)) if x not in allowed_lit]
                     if bad:
                         literal_cells.append((c.coordinate, val, bad))
                     if c.column in pcols and c.row != hdr_row:
