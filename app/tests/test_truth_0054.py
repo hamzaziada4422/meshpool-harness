@@ -223,3 +223,32 @@ def test_no_false_line_reaches_the_file_whatever_the_writer_does(tmp_path, deck_
     chart = next(s.chart for p in Presentation(res["pptx"]).slides for s in p.shapes if s.has_chart)
     assert sorted(chart.plots[0].categories) == ["DP-01", "DP-02", "DP-03", "DP-04"]
     assert res["truth"]["removed"] >= 3 and not any("[truth]" in m for v in res["unresolved"].values() for m in v)
+
+
+class Works(Stubborn):
+    """The same writer, with a reader that shows its working of each line."""
+    ways = {"lowest rent": 'min(T1, key=lambda r: r["Rent EUR per sqm"])["Depot"] == "DP-04"', "Two leases": 'len([r for r in T1 if r["Status"] == "Lease agreed"]) == 2',
+            "best four": 'sorted(r["Score"] for r in T1)[-4] >= n1'}
+
+    def chat(self, *, model, messages, **kw):
+        if "show how each line" in str(messages[0].get("content")):
+            import re
+            lines = re.findall(r"(?m)^(\d+\.\d+): (.*)$", messages[1]["content"].rpartition("LINES\n")[2])
+            assert not any("60" in t or "79" in t for _, t in lines), "the figures are hidden"
+            self.seen = getattr(self, "seen", 0) + len(lines)
+            return {"choices": [{"message": {"content": json.dumps({"lines": [{"id": i, "n": {}, "tests": [w for k, w in self.ways.items() if k in t],
+                                                                              "outside": "The executive committee sets" if "committee" in t else ""} for i, t in lines]})}}]}
+        return super().chat(model=model, messages=messages, **kw)
+
+
+def test_the_workings_of_every_line_reach_the_last_gate_of_a_whole_build(tmp_path, deck_env):  # noqa: F811
+    from pptx import Presentation
+    from engines.forge import build as B
+    brief = ASK + "\n--- depots.csv ---\n" + "\n".join(["| " + " | ".join(DEPOTS.splitlines()[0].split(",")) + " |", "|" + "---|" * 9]
+                                                       + ["| " + " | ".join(x.split(",")) + " |" for x in DEPOTS.strip().splitlines()[1:]])
+    client = Works()
+    res = B.build(brief, str(tmp_path), 2, client=client, task_id="t")
+    said = " ".join(s.text_frame.text for p in Presentation(res["pptx"]).slides for s in p.shapes if s.has_text_frame)
+    ran = {x["line"]: x["says"] for x in json.loads((tmp_path / "workings.json").read_text())}
+    assert client.seen and "true" in ran.values() and "false" in ran.values()
+    assert "Two leases are agreed" in said and "lowest rent" not in said and "committee" not in said

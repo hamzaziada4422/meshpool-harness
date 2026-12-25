@@ -15,6 +15,7 @@ import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
+from .whole import MONTH  # noqa: E402
 MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
 _PAIR = re.compile(r"([^:;]{1,40}): ([^;]*)(?:;|$)")
 _NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
@@ -71,9 +72,9 @@ def _num(v: str) -> float | None:
 
 
 def _date(v: str) -> tuple | None:
-    m = re.fullmatch(r"(?i)(?:(\d{1,2})\s+)?([a-z]{3})[a-z]*\.?\s+((?:19|20)\d\d)", str(v).strip())
-    if m and m.group(2).lower() in MONTHS:
-        return int(m.group(3)), MONTHS[m.group(2).lower()], int(m.group(1) or 0)
+    m = re.fullmatch(rf"(?i)(?:(\d{{1,2}})\s+)?({MONTH})\.?\s+((?:19|20)\d\d)", str(v).strip())       # "Marketing 2027" is no March
+    if m:
+        return int(m.group(3)), MONTHS[m.group(2)[:3].lower()], int(m.group(1) or 0)
     m = re.fullmatch(r"((?:19|20)\d\d)-(\d\d)(?:-(\d\d))?(?:[ T].*)?", str(v).strip())
     return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else None
 

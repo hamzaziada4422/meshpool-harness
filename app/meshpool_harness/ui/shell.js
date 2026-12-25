@@ -152,8 +152,11 @@ function globalKeys(e) {
   if (e.key === "Escape" && !e.repeat && !e.isComposing && !e.defaultPrevented && e.target.isConnected && !e.target.closest(".xterm")) {
     const f = e.target.closest("input, textarea, select, [contenteditable=true]"), other = f && f.id !== "input";
     if (other && (f.value || f.isContentEditable) && !$("#ctx, #pop, #srch, .scrim, .mem-pop, .routemenu")) return;      // what is typed there stays
-    if (escClose()) e.preventDefault();
-    else if (!other && cfg().busy && store("escstop") !== "off") { e.preventDefault(); stopNow(); }
+    // the panel beside the chat covers nothing: pressed in the message box, Esc stops the task and leaves the panel open
+    const stops = !other && cfg().busy && store("escstop") !== "off", over = $("#ctx, #pop, #srch, .scrim, #onb:not([hidden]), .mem-pop, .routemenu") || narrow();
+    if (stops && f && !over) { e.preventDefault(); stopNow(); }
+    else if (escClose()) e.preventDefault();
+    else if (stops) { e.preventDefault(); stopNow(); }
   }
   if (!m) return;
   if (!isMac && e.target?.closest?.(".xterm")) return;      // Ctrl+K, Ctrl+U, Ctrl+E... belong to the shell in the Terminal tab

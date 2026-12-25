@@ -208,3 +208,26 @@ def test_every_download_all_on_the_page_gives_what_its_cards_show(A, base, down,
                 pg.evaluate("document.querySelectorAll('#toasts .toast').forEach(t => t.remove())")
         finally:
             br.close()
+
+
+def test_a_file_that_was_moved_or_deleted_is_said_so_once_and_no_second_save_is_tried(A, base, down):  # noqa: F811
+    from playwright.sync_api import sync_playwright
+    from test_wf_ui018 import _launch
+    s = _chat(A, [("write a memo and a letter", DECK, "Done.")])
+    (Path(s.workdir) / "Lambda deck.md").unlink()
+    st, r = _fetch(base + "/api/fs/save_downloads", s.id, {"root": s.workdir, "path": "Lambda deck.md"})
+    assert st == 400 and r["gone"] == "file" and r["error"] == "Lambda deck.md is no longer in its folder. It was moved, renamed or deleted."
+    with sync_playwright() as pw:
+        br = _launch(pw)
+        try:
+            pg = br.new_page()
+            raw = []
+            pg.on("request", lambda q: "/raw" in q.url and "dl=1" in q.url and raw.append(q.url))
+            pg.goto(f"{base}/#/c/{s.id}")
+            pg.locator("#input").wait_for()
+            pg.evaluate("a => pvDownload(...a)", [s.workdir, "Lambda deck.md"])
+            pg.locator("#toasts :text('no longer in its folder')").wait_for()
+            pg.wait_for_timeout(300)
+            assert not raw, "the browser was asked for a file that is not there"
+        finally:
+            br.close()

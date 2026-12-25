@@ -102,6 +102,19 @@ def test_esc_closes_the_side_panel_first_and_stops_the_job_only_after(browser):
     assert pg.errors == []
 
 
+def test_esc_in_the_message_box_stops_the_job_and_leaves_the_side_panel_open(browser):
+    pg = browser()
+    pg.evaluate(JOB)
+    pg.click("#panelBtn")
+    pg.click("#input")
+    press(pg, "Escape")
+    assert pg.evaluate("() => [S.panel, window.stops]") == ["progress", 1], "the panel beside the chat took the key, and the task ran on"
+    pg.evaluate("() => { store('escstop', 'off'); }")
+    press(pg, "Escape")
+    assert pg.evaluate("() => [S.panel, window.stops]") == [None, 1]
+    assert pg.errors == []
+
+
 def test_esc_closes_one_thing_at_a_time_and_a_held_key_stops_nothing(browser):
     pg = browser()
     pg.evaluate(JOB)

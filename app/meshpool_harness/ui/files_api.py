@@ -602,6 +602,8 @@ def save_downloads(body: dict) -> dict:
     macOS privacy block, a full disk, a missing file) is one plain sentence; the page then offers the browser save."""
     from meshpool_harness.core import deliver as DL
     p = _deliverable(body)
+    if not os.path.lexists(p):
+        return {"error": f"{p.name} is no longer in its folder. It was moved, renamed or deleted.", "gone": "file"}
     try:
         r = DL.save_to_downloads(p)
     except DL.SaveError as e:
@@ -655,5 +657,6 @@ def handle(method: str, u, body: bytes = b""):
     if p == "/api/fs/open_in_office":
         return 200, open_in_office(b)
     if p == "/api/fs/save_downloads":
-        return 200, save_downloads(b)
+        r = save_downloads(b)
+        return (200 if r.get("ok") else 400), r
     return 404, {"error": "Not found."}

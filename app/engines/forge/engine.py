@@ -65,6 +65,21 @@ def figures_sentence(res: dict) -> str:
                                                                   if res.get("web_sources") else "") + ".")
 
 
+BRIEF_CHARS = 20000                                          # of one attached file
+
+
+def _long_table(p: Path) -> str:
+    """A table of more rows than the brief can show, added up by code from every row (whole.py); "" for any other file."""
+    if p.suffix.lower() not in (".csv", ".tsv", ".xlsx", ".xlsm"):
+        return ""
+    try:
+        from engines.forge import whole
+        return whole.in_brief(p, BRIEF_CHARS)
+    except Exception as e:  # noqa: BLE001 - the plain reader still reads it
+        swallowed(e, "forge.engine.long_table")
+        return ""
+
+
 def _brief(task: str, workdir: str, files: list[str] | None) -> str:
     import time
     # the model does not know the date: without this a cover reads "March 2026" in November
@@ -77,10 +92,13 @@ def _brief(task: str, workdir: str, files: list[str] | None) -> str:
                 text = p.read_text(errors="replace")
             else:
                 from meshpool_harness import docread
-                text = docread.extract(p)
+                text = _long_table(p) or docread.extract(p)
         except Exception as e:  # an unreadable input is reported, not fatal
             text = f"[could not read {p.name}: {type(e).__name__}]"
-        parts.append(f"\n--- {p.name} ---\n{text[:20000]}")
+        if len(text) > BRIEF_CHARS:                           # said, not hidden: the writer took a part for the whole
+            text = text[:BRIEF_CHARS].rsplit("\n", 1)[0] + (f"\n[{p.name} goes on: only its first part is here. State no total, count, \"only\" or "
+                                                             "\"none\" of the whole file, and say on the slide that it covers the first part]")
+        parts.append(f"\n--- {p.name} ---\n{text}")
     return "\n".join(parts)
 
 

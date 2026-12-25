@@ -123,7 +123,9 @@ def test_fork_up_to_a_message(home):
     m = A.read_meta(new)
     assert m["title"] == "Fork of Two files" and m["forked_from"] == {"sid": sid, "message_index": 1}
     assert m["kind"] == "code" and m["mode"] == "edits" and m["style"] == "plain" and m["project_id"] == "p1"
-    assert [e["type"] for e in A._transcript(new)["events"]] == ["user", "assistant"]
+    evs = A._transcript(new)["events"]                 # what the first chat showed, without the numbers of its undo record
+    assert [e["type"] for e in evs] == ["user", "assistant", "turn_end", "checkpoint"]
+    assert all("n" not in t for t in evs[-1]["turns"])
     assert not (A.SESSIONS / new / "checkpoints" / "turns.json").exists()       # no checkpoints copied
     assert (home / "two.txt").exists() and (A.SESSIONS / sid / "session.json").read_text() == before
     whole = CR.fork(sid)

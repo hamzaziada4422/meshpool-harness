@@ -5131,8 +5131,30 @@ built by the engine: do not write them.""",
     from engines.forge import truth as TRU
     doubted: set[str] = set()                                  # lines both readers call false that no correction could put right
 
+    from engines.forge import workings as WK                   # every line with its working shown, run on the table in code
+    worked: dict = {}
+    wk_errors: list[str] = []
+
     def known_true():
-        return TRU.sources(facts, brief.partition("\n--- ")[2], _user_words())
+        src_ = TRU.sources(facts, brief.partition("\n--- ")[2], _user_words())
+        src_.proved = worked
+        return src_
+
+    def work_out(slides_):
+        """The lines not worked out yet: nothing to do, and no call, when the files hold no table."""
+        nonlocal calls
+        src_ = known_true()
+        if src_:
+            had = len(worked)
+            WK.judge(slides_, src_, WK.asker(client, MODEL, task_id + "-workings", wk_errors), worked)
+            calls += len(worked) > had
+
+    def work_quietly(slides_):
+        try:
+            work_out(slides_)
+        except Exception as _wx:  # noqa: BLE001 - the rules in code still read every line
+            swallowed(_wx, "forge.build.workings")
+            wk_errors.append(type(_wx).__name__)
 
     def true_to_table(only, tag):
         """The lines read against the user's table (nothing to do, and no call, when the files hold none)."""
@@ -5159,6 +5181,8 @@ built by the engine: do not write them.""",
         ck("clarity", {"slides": slides, "report": _cl})
         if _cl.get("status") == "not_run" and not any("no reviewer model" in str(e) for e in _cl.get("errors") or []):
             TLN.lost("The clarity read of every line", "; ".join(str(e) for e in (_cl.get("errors") or [])[:2]))
+    wk_ahead = _threading.Thread(target=lambda s_=json.loads(json.dumps(slides, default=str)): work_quietly(s_), daemon=True)      # while the pages are drawn and looked at
+    wk_ahead.start()
     gate_tries: dict[int, int] = {}                        # slide -> rework attempts by the quality gate (Q1)
 
     _gate_deep = [False]                                   # the rendered-text check runs in the close-out rounds only (one more render each)
@@ -6265,6 +6289,8 @@ slide JSON.
     try:
         for k in range(2):                                   # drawing again may touch the text once more (one value per figure)
             before = _copy.deepcopy(slides)
+            wk_ahead.join(240)
+            work_quietly(slides)                            # what the rewrites changed since
             got_ = TRU.gate(slides, known_true(), doubted)
             for i_, s_ in enumerate(before):
                 if is_fixed(i_):                             # the user's own page
@@ -6275,6 +6301,10 @@ slide JSON.
                 break
             _stage("taking out what the file does not bear out")
             r, res = draw()
+        if wk_errors and not worked and known_true():
+            TLN.lost("The working out of every statement on the table", "; ".join(dict.fromkeys(wk_errors[:3])))
+        if worked:
+            (out / "workings.json").write_text(json.dumps([{"slide": n_, "line": t_, "says": v_.says or "open", "why": v_.why} for (n_, t_), v_ in worked.items()], indent=1, ensure_ascii=False))
         if truth_rep and truth_rep["edits"]:
             (out / "truth.json").write_text(json.dumps(truth_rep, indent=1, ensure_ascii=False))
         fails = {n: [m for m in v if not str(m).startswith("[truth]")] for n, v in fails.items()}

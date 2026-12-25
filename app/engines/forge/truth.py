@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from itertools import combinations
 
 from . import data_claims as D
+from . import follows as FO
 
 _AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
 _SCALE = {"million": 1e6, "mn": 1e6, "m": 1e6, "مليون": 1e6, "ملايين": 1e6, "billion": 1e9, "bn": 1e9, "b": 1e9, "مليار": 1e9,
@@ -44,6 +45,11 @@ class Sources:
     facts: list = field(default_factory=list)
     text: str = ""                                         # the user's words and files, lower case
     numbers: set = field(default_factory=set)              # every figure of them that is no cell of a table
+    read: list = field(default_factory=list)               # the tables as follows.py reads them, and each added up by its groups
+    kin: list = field(default_factory=list)                # the same, each table with its own groups
+    given: str = ""                                        # the user's words, and what the files say outside their tables
+    proved: dict = field(default_factory=dict)             # {(slide, line): workings.Verdict}: worked out on the table, and run
+    words: str = ""                                        # what the tables say, lower case
 
     def __bool__(self) -> bool:
         return bool(self.tables)
@@ -68,7 +74,12 @@ def sources(facts: list[dict], files_text: str = "", user_words: str | None = No
     nums |= {(v, u) for _, v, u, _ in figures(str(user_words or ""))}
     for t in tables:
         nums |= {(v, u) for c in t[0] for _, v, u, _ in figures(c)}
-    return Sources(tables, list(facts or []), "\n".join(said).lower(), nums)
+    told = [str(user_words or "")] + [str(f.get("text") or "") for f in facts or [] if isinstance(f, dict) and not f.get("agent_asserted") and not (f.get("agent_said") and user_words is not None)
+                                      and not str(f.get("id") or "").startswith("W") and tuple((k.strip(), v.strip()) for k, v in D._PAIR.findall(str(f.get("text") or ""))) not in rows]
+    told += [x for x in str(files_text or "").splitlines() if x.strip() and "|" not in x and len(re.findall(r"[,;\t]", x)) < max(1, len(tables[0][0]) - 1 if tables else 9)]
+    kin = [[FO.table(t, D._label(t, list(t[0]))), *FO.by_group(t, D._label(t, list(t[0])))] for t in tables]
+    return Sources(tables, list(facts or []), "\n".join(said).lower(), nums, [x for g in kin for x in g], kin,
+                   words=" ".join(f"{k} {v}" for t in tables for r in t for k, v in r.items()).lower(), given="\n".join(dict.fromkeys(x.strip() for x in told if x.strip())))
 
 
 def figures(text: str, tables: list | None = None) -> list[tuple[str, float, str, int]]:
@@ -79,7 +90,7 @@ def figures(text: str, tables: list | None = None) -> list[tuple[str, float, str
             k = next(iter(r.values()), "")
             if re.search(r"\d", k):
                 t = re.sub(rf"(?i)(?<![A-Za-z0-9]){re.escape(k)}(?![A-Za-z0-9])", lambda m: " " * len(m.group(0)), t)
-    for pat in (_DATE, _PERIOD, re.compile(r"\^\w+"), re.compile(r"\b[A-Za-z]+-?\d[\w-]*")):
+    for pat in (_DATE, re.compile(r"(?i)\b\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"), _PERIOD, re.compile(r"\^\w+"), re.compile(r"\b[A-Za-z]+-?\d[\w-]*")):
         t = pat.sub(lambda m: " " * len(m.group(0)), t)
     out = []
     for m in _FIG.finditer(t):
@@ -369,6 +380,14 @@ def line_problem(text: str, src: Sources, near: list[list[int]] | None = None) -
         return "the table has this data"
     if "[GAP" in flat and any(all(t[i].values()) for t in src.tables for i in _said(flat, t)):
         return "the table has this data"
+    if why := FO.unheard(flat, src.text + " " + src.words, src.read):
+        return why
+    if not re.search(r"[؀-ۿ]", flat) and src.read:            # the tables that hold the names of the line judge it: all of them say it is false, or it stays
+        fam = [[(FO.speaks_of(flat, t), t) for t in g] for g in src.kin]
+        most = max(max(n for n, _ in g) for g in fam)
+        whys = [next((w for n, t in g if (not t.of_groups or n == 2) and (w := FO.wrong(flat, t, _near_of(t, near, src)))), "") for g in fam if max(n for n, _ in g) == most]
+        if whys and all(whys):
+            return whys[0]
     borne: list[tuple[set, set]] = []
     spans: list = []
     for k, t in enumerate(src.tables):
@@ -391,29 +410,51 @@ def line_problem(text: str, src: Sources, near: list[list[int]] | None = None) -
         parts = [own for a, b in _spans(flat) if len(own := _said(flat[a:b], t)) > 1 and own != said]
         borne.append(_borne_out(t, said, beside_, count, parts, bool(_COMPARES.search(flat))))
         spans.append([(a, b, None if (own := _said(flat[a:b], t)) or not said else _borne_out(t, [], sorted({*said, *beside_}), count, None, bool(_COMPARES.search(flat)))) for a, b in _spans(flat)])
-    if not re.search(r"(?i)\b[qh][1-4]\b|الربع|النصف|quarter", src.text) and (m := _PERIOD.search(flat)):
+    if not re.search(r"(?i)\b[qh][1-4]\b|الربع|النصف|quarter", src.text) and (m := _PERIOD.search(flat)) and not any(FO.spans_of_time(flat, t) for t in src.read) and \
+            not (FO.asks(flat) and not re.search(r"\d{4}", m.group(0))):
         return f"{m.group(0)}: no such period in the table or the request"
     have = {m.group(0).lower() for m in _DATE.finditer(src.text)} | {str(v).lower() for t in src.tables for r in t for v in r.values() if D._date(v)}
     for m in _DATE.finditer(flat):
         if D._date(m.group(0)) not in {D._date(x) for x in have}:
             return f"{m.group(0)}: no such date in the table or the request"
+    lit = [t for t in src.read if FO.speaks_of(flat, t) == 2 or not t.of_groups]
+    lit = lit if any(FO.speaks_of(flat, t) == 2 or FO.groups(flat, t) for t in lit) else src.read
     figs, good = figures(flat, src.tables), []
     left = []
     for raw, v, u, at in figs:
         about = bool(_ABOUT.search(flat[:at]))
+        side = re.search(r"(?i)\b(?:(over|more than|above|exceed\w*|at least|well over)|(under|less than|fewer than|below|almost|nearly|just under))\s+(?:USD |EUR |AED |SAR |GBP |[$€£])?$", flat[:at])
         if u != "%" and v < 10 and "." not in raw or re.fullmatch(r"(?:19|20)\d\d", raw) and _year_known(raw, src):
             continue
-        ok = any(fu == u and _close(raw, v, fv, about) for fv, fu in src.numbers) or \
+        ok = any(fu == u and _close(raw, v, fv, about) for fv, fu in src.numbers) or bool(re.search(r"[؀-ۿ]", flat)) and \
             any(_close(raw, v, x, about) for plain, pct in [*borne, *(b for sp in spans for a, e, b in sp if b and a <= at < e)] for x in (pct if u == "%" else plain))
         if not ok and u != "%" and _LIMIT.search(flat[:at]):  # a cap set at what another row pays: the user's own figure, in a proposal
             ok = any(x is not None and _close(raw, v, x) for t in src.tables for vals in _cols(t).values() for x in vals)
+        ok = ok or any(FO.bears(flat, at, lambda x, raw=raw, v=v, about=about, side=side: _close(raw, v, x, about and not side) or bool(side and v) and (1 <= abs(x) / v <= 1.2 if side.group(1) else 0.85 <= abs(x) / v <= 1), u, t, _near_of(t, near, src)) for t in lit)
+        if not ok:
+            ok = _proposed(flat, at, src.read) or any(FO.bounded(flat, at, t) for t in lit)
         (good if ok else left).append((raw, v, u))
+    sums_ = re.search(r"(?i)\b(?:less|minus|plus|times|divided|difference|gap|points|equals|makes|leaves|or|i\.e\.)\b|[=+×]|\d \(|[؀-ۿ]", flat)
     for raw, v, u in left:                                  # worked out in the line itself: "85 less 79.7 is 5.3"
         ops = [x for (_, a, _), (_, b, _) in combinations(good, 2) for x in (a - b, a + b, a * b, *((a / b, b / a) if u != "%" else (a / b * 100, b / a * 100, abs(a - b) / b * 100, abs(a - b) / a * 100))) if b and a]
-        if not any(_close(raw, v, x) for x in ops):
+        if not sums_ or not any(_close(raw, v, x) for x in ops):
             who = ", ".join(next(iter(src.tables[0][i].values())) for i in _said(flat, src.tables[0])[:6])
             return f"{raw}{u} is not in the table or the request, nor worked out from them" + (f" for {who}" if who else "")
     return ""
+
+
+_GOAL = re.compile(r"(?i)\b(?:the|our|this|its|their|these)\s+(?:USD|EUR|AED|SAR|GBP|[$€£])?\s*$")
+
+
+def _near_of(t, near, src) -> list[int]:
+    k = next((k for k, x in enumerate(src.tables) if x is t.rows), None)
+    return near[k] if near and k is not None else []
+
+
+def _proposed(text: str, at: int, tabs: list = ()) -> bool:
+    """A figure of a proposal ("cap the rent at EUR 95", "target 60%") is what is asked for, not a fact; "cut the 500k overspend" states one."""
+    asks = FO.asks(text) and all(FO.asks(text, t) for t in tabs) or re.search(r"(?i)\b(?:should|could|must|aim(?:ing)? (?:to|for)|target(?:ing)?|we (?:propose|recommend|suggest)|goal)\b", text[:at])
+    return bool(asks) and not _GOAL.search(text[:at])
 
 
 def _spans(text: str) -> list[tuple[int, int]]:
@@ -429,6 +470,9 @@ def _year_known(raw: str, src: Sources) -> bool:
 
 
 # ---- where the lines stand
+SENTENCE = re.compile(r"(?<=[.!?؟])\s+")
+
+
 def _walk(obj, path, out):
     if isinstance(obj, dict):
         v, lab = obj.get("value"), next((obj[k] for k in ("label", "text", "name") if isinstance(obj.get(k), str)), "")
@@ -484,8 +528,10 @@ def problems(slides: list[dict], src: Sources, doubted: set[str] | None = None, 
     found = lines(slides)
     out = []
     for p, text in found:
-        why = line_problem(text, src, [_nearby(p, found, t) for t in src.tables]) if src else ""
-        if not why and text.strip() in (doubted or ()):
+        ran = src.proved.get((p[0] + 1, text))
+        sure = ran is not None and ran.says == "true"
+        why = "" if sure or not src else ran.why if ran is not None and ran.says == "false" else line_problem(text, src, [_nearby(p, found, t) for t in src.tables])
+        if not why and not sure and text.strip() in (doubted or ()):
             why = "the readers could not agree that it is true"
         if not why and _stale(text, p[0] + 1, stale, src):
             why = "true only of the chart as it stood before it was put right"
@@ -770,7 +816,8 @@ def _notes(slides: list[dict], src: Sources, edits: list[dict], stale: set = fro
         if not isinstance(t, str) or not t.strip():
             continue
         near = [_nearby([i - 1, "notes"], lines(slides), x) for x in src.tables]
-        said = [(x, line_problem(x, src, near) or ("true only of the chart as it stood" if _stale(x, i, stale, src) else "")) for x in re.split(r"(?<=[.!?؟])\s+", t)]
+        ran = lambda x: src.proved.get((i, x))              # noqa: E731,B023
+        said = [(x, ("" if ran(x) and ran(x).says == "true" else ran(x).why if ran(x) and ran(x).says == "false" else line_problem(x, src, near)) or ("true only of the chart as it stood" if _stale(x, i, stale, src) else "")) for x in SENTENCE.split(t)]
         if any(why for _, why in said):
             s["notes"] = " ".join(x for x, why in said if not why)
             edits += [{"id": f"s{i}.notes", "old": x, "new": "", "issue": why, "notes": True} for x, why in said if why]
