@@ -15,3 +15,4 @@
 - The agents' branches are saved on the remote as `finance/w-*`, each up to a commit with the skip mark, because this machine isn't kept. The exam cases, their keys and the pairs stay outside git, as the brief says, so they exist only on this machine.
 - Gate 8 counts patterns written inside a call too (4,572 at the start), not only the compiled ones (2,741). Otherwise moving a pattern would count as removing it. The gate now asks for fewer of both together, which is stricter than the brief.
 - Exam keys: a checker who had the finished solutions corrected three keys. The corrections stand only if an agent who saw neither the solutions nor the old keys gets the same figures from the case files.
+- The three corrected exam keys stand: an agent who worked blind got every corrected figure from the case files. The scripts that would write the old keys again are put out of use, and the exam gets checksums.
