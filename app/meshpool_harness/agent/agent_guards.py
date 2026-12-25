@@ -1125,6 +1125,10 @@ class GuardsMixin:
             if not found:
                 hand = getattr(self.__dict__.get("_hand"), "ever", ())       # changed outside this chat: not this turn's work
                 found = OC.unasked(asked, final, [b for b in before if str(b[2]) not in hand and os.path.realpath(b[2]) not in hand])
+        if not found and g.get("empty_n"):                   # told that nothing was done, and it still is not
+            from meshpool_harness.agent import intent as INT
+            if INT.idle(self, g, OC.own_words(asked), final):
+                found = [OC.nothing(asked)]
         return asked, found
 
     def _own_files_before(self, tmp: Path) -> list:

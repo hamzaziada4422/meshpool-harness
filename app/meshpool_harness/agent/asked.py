@@ -6,16 +6,22 @@ the grammar of a list and what a document is (agent/things.py), whatever it is a
 - The model is told once when something is missing and the reply gives no reason (agent/intent.py).
 - It is kept with the chat, so "go on" after a restart, or in the next message, knows what is still open.
 
-A list that cannot be read with confidence is no list: one thing asked for needs none."""
+A list that cannot be read with confidence is no list: one thing asked for needs none.
+
+Where it is called, for the day the job sheet (engines/review/job.py) takes its place:
+- agent/intent.py: the section "the list of what was asked for", and nothing else there;
+- agent/core.py: `self.asked`, made in Agent.__init__ and reset, written in the session file and loaded from it;
+- ui/agent_api.py: `Session.view` ("asked", drawn by #pgAsked in ui/app.js) and `undone` when a turn is taken back;
+- chat_rewind.py: `undone`; pace.py: `split`, so three small jobs are not hurried."""
 from __future__ import annotations
 
 import os
 import re
 from pathlib import Path
 
-from meshpool_harness.agent.things import FILE, MOSTLY_PARTS, goes_back, goes_in, led, many, stands, thing, things
+from meshpool_harness.agent.things import (FILE, MOSTLY_PARTS, POLITE as _POLITE, SEP, alike as _alike, goes_back, goes_in, led, many, norm as _norm, stands,
+                                            thing, things, words)
 
-SEP = "\u200b"
 MAX_ITEMS, KEEP_FOR = 12, 3          # KEEP_FOR: messages after it that a list with open items stays on the model's mind
 
 _FENCE = re.compile(r"```.*?(?:```|$)", re.S)
@@ -31,9 +37,6 @@ _TELLS = re.compile(r"^\s*(?:(?:i|we|you)\s+(?:(?:also|just|still)\s+)?(?!need\b
                     r"|(?:the|my|our|your)\s+(?:[\w'-]+\s+){1,3}?(?:also\s+)?(?:needs?|has|have|had|is|are|was|were|should|must|will|does|did|wants?)\b)", re.I)
 _EXPLAIN = re.compile(r"\s*(?:explain|describe|compare|define|tell me (?:what|how|why|if|which|about))\b"
                       r"|\s*(?:\u0627\u0634\u0631\u062d|\u0642\u0627\u0631\u0646)", re.I)
-_POLITE = re.compile(r"^\s*(?:(?:please|pls|plz|hi|hello|hey|ok|okay|so|now|and|also|then|next|finally|plus|first|"
-                     r"(?:can|could|would|will) (?:you|u)|(?:can|could|may) (?:i|we)(?: (?:also|just|please))*(?: (?:get|have))?|(?:i|we)(?:['\u2019]d(?: also)? like| (?:(?:also|just|still) )?(?:need|want|would (?:also )?like))(?: you)?(?: to)?|\u0645\u0646 \u0641\u0636\u0644\u0643|"
-                     r"\u0644\u0648 \u0633\u0645\u062d\u062a|\u0645\u062d\u062a\u0627\u062c|\u0639\u0627\u064a\u0632|\u0639\u0627\u0648\u0632|\u0623\u0631\u064a\u062f|\u0627\u0631\u064a\u062f|\u0648?\u0643\u0645\u0627\u0646|\u062b\u0645)\b[,:]?\s*)+", re.I)
 # words that go on with what came before: "..., as text files", "..., for the move", "..., keep it short"
 _GOES_ON = re.compile(r"^(?:\d[\d.,]*|one|as|in|into|on|at|for|from|with|without|to|by|per|of|or|but|not|no|each|all|both of|which|that|who|"
                       r"where|when|while|if|because|since|so|using|based|including|like|such|e\.?g|i\.?e|etc|about|under|over|"
@@ -212,43 +215,11 @@ def _cut(s: str) -> tuple:
 
 
 # ---------- what is there -------------------------------------------------------------------------------------------------
-_STOP = frozenset("""the and for with from into that this then also make made write create draft prepare build give
-send add put get need want file files folder separate short long new list text word excel page copy one two three each some
-your our her his its their about after before who all please own number""".split())
 _KINDS = ((("zip", "\u0632\u064a\u0628", "\u0645\u0636\u063a\u0648\u0637"), (".zip", ".7z", ".tar", ".gz")),
           (("pdf",), (".pdf",)), (("csv",), (".csv",)),
           (("excel", "spreadsheet", "workbook", "sheet", "\u0627\u0643\u0633\u0644", "\u0625\u0643\u0633\u0644", "\u0627\u0643\u0633\u064a\u0644", "\u0634\u064a\u062a"), (".xlsx", ".xlsm", ".csv", ".ods")),
           (("word", "\u0648\u0648\u0631\u062f", "\u0648\u0631\u062f"), (".docx", ".doc", ".odt")),
           (("powerpoint", "deck", "slides", "presentation"), (".pptx", ".odp")))
-
-
-def _norm(w: str) -> str:
-    w = re.sub(r"[\u064b-\u0652\u0640]", "", w.lower())
-    w = re.sub("[\u0623\u0625\u0622]", "\u0627", w).replace("\u0629", "\u0647").replace("\u0649", "\u064a")
-    if re.match("[\u0621-\u064a]", w):
-        w = re.sub("^(?:\u0648|\u0641)?(?:\u0628\u0627\u0644|\u0643\u0627\u0644|\u0644\u0644|\u0627\u0644)(?=..)", "", w)
-    return w
-
-
-def words(text: str) -> list:
-    """The words that carry a text's subject, in a form that "answer"/"answers" and "العقد"/"للعقد" share."""
-    out = []
-    for w in re.findall(r"[^\W_]+", str(text or "")):
-        n = _norm(w)
-        if len(n) >= 2 and n not in _STOP and not n.isdigit() and n not in out:
-            out.append(n)
-    return out
-
-
-def _alike(a: str, b: str) -> bool:
-    if a == b:
-        return True
-    if min(len(a), len(b)) < 3:
-        return False
-    if re.match("[\u0621-\u064a]", a):
-        s, long = sorted((a, b), key=len)
-        return s in long or len(s) >= 4 and a[:4] == b[:4]
-    return min(len(a), len(b)) >= 4 and a[:4] == b[:4]
 
 
 def _score(item: str, name: str) -> int:

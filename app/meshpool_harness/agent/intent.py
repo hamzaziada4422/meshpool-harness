@@ -15,8 +15,7 @@ import os
 import re
 from pathlib import Path
 
-from meshpool_harness.agent.things import FILE, led, makes, thing
-from meshpool_harness.agent.asked import _alike, _POLITE, SEP, split, words
+from meshpool_harness.agent.things import FILE, POLITE as _POLITE, SEP, alike as _alike, led, makes, thing, words
 from meshpool_harness import pace as PACE
 from meshpool_harness.core import finishing as FIN
 from meshpool_harness.core.swallowed import swallowed
@@ -139,23 +138,11 @@ def before(agent, asked: str, mi: int) -> str:
     """The hidden notes for this message ("" when there is nothing to say), and the list of things it asks for."""
     if getattr(agent, "_delegate_depth", 0) or getattr(agent, "_is_grader", False):
         return ""
-    out = []
-    lst = getattr(agent, "asked", None)
-    if lst is not None:
-        out.append(lst.hear(asked, mi))
+    out = [_list_note(agent, asked, mi)]
     note = files_note(agent)
     if note and not any(note in str(m.get("content") or "") for m in agent.messages if m.get("role") == "user"):
         out.append(note)
     return "".join("\n\n" + SEP + x for x in out if x)
-
-
-# ---------- during the turn --------------------------------------------------------------------------------------------------------
-@_never_raises(None)
-def step(agent, g: dict | None = None) -> None:
-    """After each round of calls: what is there now is ticked off (the Progress tab shows it as it happens)."""
-    lst = getattr(agent, "asked", None)
-    if lst is not None and lst.open():
-        lst.saw(wrote(agent, g))
 
 
 # ---------- before the reply ---------------------------------------------------------------------------------------------------------
@@ -282,7 +269,7 @@ def asks_to_look(asked: str) -> bool:
     if FIN.is_question(asked):
         return True
     bare = _POLITE.sub("", asked.strip())
-    return PACE.report_only(asked) and not (split(asked) or thing(bare) and not PACE._LOOK.match(bare))
+    return PACE.report_only(asked) and not (_several(asked) or thing(bare) and not PACE._LOOK.match(bare))
 
 
 _CODE = re.compile(r"\b(?:commands?|one[ -]?liners?|scripts?|snippets?|code|bash|zsh|shell|terminal|powershell|cmd|cli|syntax)\b"
@@ -429,24 +416,74 @@ def _made_again(agent, g: dict, now: list) -> str:
             f"{now[0]} again, say so in your reply.")
 
 
-def _nothing_yet(agent, g: dict, asked: str, final: str) -> str:
-    """The reply would end the turn, no tool ran, and it says that the work comes next, or that it is done."""
-    if g.get("empty_n", 0) >= 2 or agent._tool_msgs_since(g.get("msg0", 0)) or len(final) > 1200 \
-            or re.search(r"[?\u061f]\s*$", final.strip()) or wrote(agent):
+def _work_asked(agent, asked: str, final: str) -> bool:
+    """There is something to do: a file of some kind is to be made, a list of this message is open, or the request names a
+    file that is here and the reply speaks of the same matter (not "Thanks, letter.docx looks great", "You're welcome")."""
+    from meshpool_harness.agent.core import claims_done
+    from meshpool_harness.file_net import wanted
+    if wanted(asked) or _list_open(agent) or for_a_file(asked) and makes(_POLITE.sub("", asked.strip())):
+        return True
+    named = _named(asked, here(agent.root))
+    if not named or asks_to_look(asked):
+        return False
+    about = [w for w in words(_no_files(asked)) if not any(_alike(w, x) for f in named for x in words(f.rsplit("/", 1)[-1]))]
+    return claims_done(final) or any(_alike(w, x) for w in about for x in words(_no_files(final)))
+
+
+def _no_files(text: str) -> str:
+    return FILE.sub(" ", text)
+
+
+def idle(agent, g: dict, asked: str, final: str) -> str:
+    """"will" or "says" when there is work to do and the turn has no call and no changed file; "" otherwise. What the reply
+    says is no proof of work: "The total now includes Food" is in no list of phrases. A reply that holds the text asked
+    for, owns up or says a good deal is an answer."""
+    from meshpool_harness.agent.outcome import owns_up
+    if agent._tool_msgs_since(g.get("msg0", 0)) or len(final) > 1200 or re.search(r"[?\u061f]\s*$", final.strip()) or wrote(agent, g) \
+            or is_the_text(asked, final):
         return ""
-    # "text mum that I'll do it": the promise is the text
-    will = says_it_will(final) and not says_it_will(asked) and not is_the_text(asked, final)
-    if not will:
-        from meshpool_harness.agent.core import claims_done
-        from meshpool_harness.file_net import wanted
-        lst = getattr(agent, "asked", None)
-        if len(final) > 400 or not claims_done(final) or is_the_text(asked, final) or not (wanted(asked) or lst is not None and lst.open() and not lst.age
-                                                              or _named(asked, here(agent.root))):
-            return ""
+    if says_it_will(final) and not says_it_will(asked):       # "text mum that I'll do it": the promise is the text
+        return "will"
+    return "" if len(final) > 400 or owns_up(final) or not _work_asked(agent, asked, final) else "says"
+
+
+def _nothing_yet(agent, g: dict, asked: str, final: str) -> str:
+    """The reply would end the turn over no work at all: told twice at most. After that the person is told, by the same
+    facts (agent_guards._outcome_found)."""
+    if g.get("empty_n", 0) >= 2 or not idle(agent, g, asked, final):
+        return ""
     g["empty_n"] = g.get("empty_n", 0) + 1
     what = " ".join(asked.split())[:300]
     return (f"[meshpool] Nothing has been done yet: no tool was called, so there is no work behind your reply. The user asked: "
             f"\"{what}\". Call a tool now and do it. Reply only when it is done. If it truly cannot be done, say why.")
+
+
+# ---------- the list of what was asked for (agent/asked.py) ---------------------------------------------------------------
+# All of this module's use of the list, up to the next line of dashes. engines/review/job.py is to take its place: then these
+# five functions go, with their calls here, in core.py, ui/agent_api.py, chat_rewind.py and pace.py (named in asked.py).
+def _several(asked: str) -> bool:
+    from meshpool_harness.agent.asked import split
+    return bool(split(asked))
+
+
+def _list_note(agent, asked: str, mi: int) -> str:
+    """A new message is heard: its list replaces the one before, or what is still open from that one is named."""
+    lst = getattr(agent, "asked", None)
+    return lst.hear(asked, mi) if lst is not None else ""
+
+
+@_never_raises(None)
+def step(agent, g: dict | None = None) -> None:
+    """After each round of calls: what is there now is ticked off (the Progress tab shows it as it happens)."""
+    lst = getattr(agent, "asked", None)
+    if lst is not None and lst.open():
+        lst.saw(wrote(agent, g))
+
+
+def _list_open(agent) -> bool:
+    """This message asked for several things and some are not there."""
+    lst = getattr(agent, "asked", None)
+    return lst is not None and bool(lst.open()) and not lst.age
 
 
 def _missing(agent, g: dict, asked: str, final: str) -> str:
@@ -476,6 +513,7 @@ def _missing(agent, g: dict, asked: str, final: str) -> str:
               "be made, say which one and why in your reply.")
 
 
+# ---------- all of it, before the reply -------------------------------------------------------------------------------------
 @_never_raises(("", ""))
 def after(agent, g: dict, final: str) -> tuple:
     """(name of the check, the note) for a reply that would end the turn with the request not met, or ("", "")."""

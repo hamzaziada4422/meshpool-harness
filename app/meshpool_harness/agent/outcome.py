@@ -41,6 +41,12 @@ _CHECKED = re.compile(r"(?s)\n+(?:Checked|تم التحقق)\b[^\n]*(?:\n(?!\n)[
 _ASKS = re.compile(r"[?\u061f]\s*(?:[*_)\"']*\s*)$")
 
 
+def owns_up(final: str) -> bool:
+    """The reply says itself what is not done, or asks the person something."""
+    final = str(final or "").strip()
+    return bool(_OWNS_UP.search(final) or _ASKS.search(final))
+
+
 @dataclass(frozen=True)
 class Problem:
     key: str
@@ -51,6 +57,11 @@ class Problem:
 def own_words(asked: str) -> str:
     """The person's words, without meshpool's notes and the text of attached files."""
     return str(asked or "").split(SEP)[0][:6000].strip()
+
+
+def nothing(asked: str) -> Problem:
+    """A turn with no step and no changed file, for a request that needed one."""
+    return Problem("nothing", "لم يُنشأ أو يتغير شيء من أجل هذا الطلب." if _arabic(own_words(asked)) else "Nothing was made or changed for this request.", "")
 
 
 _GO_ON = re.compile(r"(?i)^\s*(?:go ahead\b.{0,20}do not wait for me|(?:please )?(?:try|do it|once) again|again|retry|continue|go on|carry on|keep going|"
@@ -292,7 +303,7 @@ def _problems(asked: str, final: str, root: Path, t0: float, turn_files, seen: s
     if breaks_off(final, finish):
         out.append(Problem("broken", "انقطع الرد هنا قبل أن يكتمل." if ar else "The answer broke off here, before it was finished.",
                            "Your reply stopped in the middle of a sentence. Do the work and write the whole reply."))
-    owns = not out and (_OWNS_UP.search(final) or _ASKS.search(final.strip()))
+    owns = not out and owns_up(final)
     if not asked or owns or _NEVER.search(asked):
         return out
     files = named_files(asked)

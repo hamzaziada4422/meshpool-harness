@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 
+SEP = "\u200b"                        # what follows it in a message is a note of the app
 FILE = re.compile(r"[^\s\"'`<>|:*?,;()\[\]]+\.[A-Za-z][A-Za-z0-9]{1,4}(?![\w.])")
 _AR = "\u0621-\u064a"
 
@@ -313,3 +314,41 @@ def things(pieces: list, seps: list, strong: tuple = ()) -> list:
 
 def _join(pieces: list, seps: list) -> str:
     return pieces[0] + "".join(s + p for s, p in zip(seps[1:], pieces[1:]))
+
+
+# ---------- what a text is about -----------------------------------------------------------------------------------------
+POLITE = re.compile(r"^\s*(?:(?:please|pls|plz|hi|hello|hey|ok|okay|so|now|and|also|then|next|finally|plus|first|"
+                     r"(?:can|could|would|will) (?:you|u)|(?:can|could|may) (?:i|we)(?: (?:also|just|please))*(?: (?:get|have))?|(?:i|we)(?:['\u2019]d(?: also)? like| (?:(?:also|just|still) )?(?:need|want|would (?:also )?like))(?: you)?(?: to)?|\u0645\u0646 \u0641\u0636\u0644\u0643|"
+                     r"\u0644\u0648 \u0633\u0645\u062d\u062a|\u0645\u062d\u062a\u0627\u062c|\u0639\u0627\u064a\u0632|\u0639\u0627\u0648\u0632|\u0623\u0631\u064a\u062f|\u0627\u0631\u064a\u062f|\u0648?\u0643\u0645\u0627\u0646|\u062b\u0645)\b[,:]?\s*)+", re.I)
+_STOP = frozenset("""the and for with from into that this then also make made write create draft prepare build give
+send add put get need want file files folder separate short long new list text word excel page copy one two three each some
+your our her his its their about after before who all please own number""".split())
+
+
+def norm(w: str) -> str:
+    w = re.sub(r"[\u064b-\u0652\u0640]", "", w.lower())
+    w = re.sub("[\u0623\u0625\u0622]", "\u0627", w).replace("\u0629", "\u0647").replace("\u0649", "\u064a")
+    if re.match("[\u0621-\u064a]", w):
+        w = re.sub("^(?:\u0648|\u0641)?(?:\u0628\u0627\u0644|\u0643\u0627\u0644|\u0644\u0644|\u0627\u0644)(?=..)", "", w)
+    return w
+
+
+def words(text: str) -> list:
+    """The words that carry a text's subject, in a form that "answer"/"answers" and "العقد"/"للعقد" share."""
+    out = []
+    for w in re.findall(r"[^\W_]+", str(text or "")):
+        n = norm(w)
+        if len(n) >= 2 and n not in _STOP and not n.isdigit() and n not in out:
+            out.append(n)
+    return out
+
+
+def alike(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    if min(len(a), len(b)) < 3:
+        return False
+    if re.match("[\u0621-\u064a]", a):
+        s, long = sorted((a, b), key=len)
+        return s in long or len(s) >= 4 and a[:4] == b[:4]
+    return min(len(a), len(b)) >= 4 and a[:4] == b[:4]
