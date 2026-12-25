@@ -64,7 +64,7 @@ def tied(c: dict, C: CC.Clause, cl: str, q: tuple, at: int, hit: list[int], date
     if got is None and not C.arabic and kind == chart_kind and (topical or hit) and not _strange(C, cl, known) and not (
             kind == "pct" and not dated and CC._CHANGED.search(cl[:at])) and not re.search(r"(?i)\bsav(?:es?|ed|ing)\b", cl) and not re.match(
             r"(?i)\s*\w+\s+(?:an?|per|every)\s+(?:day|week|month|hour)\b(?!.*\bper\b)", "" if re.search(r"(?i)\b(?:day|week|month|hour)", about + str(c.get("unit") or "")) else cl[at + len(q[0]):]) and (kind != "plain" or set(noun) & (known | C.bars) or q[2] or hit and not noun):
-        return _any_reading(c, hit, kind == "pct", bool(re.search(r"(?i)\band\b|&", cl)))         # every word is the chart's own: it speaks of nothing else
+        return any_reading(c, hit, kind == "pct", bool(re.search(r"(?i)\band\b|&", cl)))         # every word is the chart's own: it speaks of nothing else
     return got
 
 
@@ -121,6 +121,8 @@ def _placed(c: dict, C: CC.Clause, cl: str, q: tuple, at: int, hit: list[int], d
     if verb in CC._OUTLAY and re.search(r"(?i)\b(?:average|basket|typical|value)\b", about) and not re.search(r"(?i)\bon\b", after):
         holds = True                                       # "families spend $104 a visit" beside the average basket
     if hit and not dated:
+        if C.on_bar and len(bare) > 1 and any(w not in CC._SMALL | CC._SELF and C.stem(w) not in known | C.bars | C.series for w in C.main):
+            return None                                    # "Salar capex is $97m" beside a chart of royalty
         holds = holds or kind != "plain" and C.on_bar and bare <= C.bars and bool(_LEVEL_AT.search(before))      # "Alpine trades at 12.2x"
         head = [w for w in C.main if w not in CC._SMALL]
         if holds and (C.on_bar or C.stem(verb) in known and set(noun) & known or first or all(C.stem(w) in known for w in head)) or not verb and first:
@@ -163,7 +165,7 @@ def _strange(C: CC.Clause, cl: str, known: set) -> bool:
                     or CC._CHANGED.search(w) or CC._APART.search(w) or CC._MORE.match(w) or "-" in w and all(C.stem(p) in said for p in w.split("-"))) for w in ws)
 
 
-def _any_reading(c: dict, hit: list[int], share: bool, both: bool) -> list[float]:
+def any_reading(c: dict, hit: list[int], share: bool, both: bool) -> list[float]:
     """Everything the chart says of the bars named, or of all of them: values, sums, and the step from one to another."""
     rows = CC.rows(c)
     out = values(c, hit, False, share, both) + (values(c, [], False, False)[-1:] if hit else [])

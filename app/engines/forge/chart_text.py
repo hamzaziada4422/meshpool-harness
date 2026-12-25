@@ -12,6 +12,7 @@ source is not a quote, and neither is a limit, an aim or a forecast. Text and ch
 the same fact, or share the measure's name."""
 from __future__ import annotations
 
+import itertools
 import re
 
 from . import chart_claims as CC
@@ -188,12 +189,12 @@ def misquotes(charts: list, texts: list, ignore=None, agreement: dict | None = N
     """[(figure as written, value, unit)]. charts: as measure() reads them, and "ids", the facts each
     cites, "unit" when the plan gives it. texts: each a string, or (string, the facts it cites or None when that is not
     known). about: the chart's own heading and subtitle."""
-    from .validate_pptx import _benchmark, _chart_holds, _measures, _ranges
+    from .validate_pptx import _benchmark, _chart_holds, _ranges
     charts = [c for c in charts if any(isinstance(v, (int, float)) for se in c.get("series") or [] for v in se.get("values") or [])]
     if not charts:
         return []
     rel = (agreement or {}).get("rel_tolerance", 0.006)
-    P = _Page(charts, about, _chart_holds(charts, True, ignore)[0], _ranges(charts), rel, _measures)
+    P = _Page(charts, about, _chart_holds(charts, True, ignore)[0], _ranges(charts), rel)
     chart_ids = {i for c in charts for i in c.get("ids") or []}
     pairs = [(t if isinstance(t, tuple) else (t, None)) for t in texts]
     P.bench = {q[0] for t, _ids in pairs for q in numbers(str(t or ""), ignore) if q[2] != "x" and _benchmark(str(t), q[0])}      # a price is money, "trades at 7.4x" is not one
@@ -222,8 +223,8 @@ def misquotes(charts: list, texts: list, ignore=None, agreement: dict | None = N
 class _Page:
     """The charts of one page, asked clause by clause."""
 
-    def __init__(self, charts, about, derived, spans, rel, measures):
-        self.charts, self.derived, self.spans, self.rel, self.measures_of = charts, list(derived), spans, rel, measures
+    def __init__(self, charts, about, derived, spans, rel):
+        self.charts, self.derived, self.spans, self.rel = charts, list(derived), spans, rel
         self.names = [str(se.get("name") or "") for c in charts for se in c.get("series") or []]
         self.about, self.topic = about, _topic(about, *self.names)
         units = " ".join(str(c.get("unit") or "") for c in charts)
@@ -231,11 +232,8 @@ class _Page:
         self.labels = {_stem(w) for f in [about, units, *(f for c in charts for f in c.get("formats") or [])] for w in _words(f)}   # "GW" too
         self.clocks = {_stem(w) for w in _words(units)[:1] if re.fullmatch(r"seconds?|minutes?|hours?|days?|weeks?|months?|years?", w)}
         self.per = {_stem(w) for w in re.findall(r"(?i)\bper\s+(\w+)", f"{about} {units}")} - {_stem(w) for w in _words(re.sub(r"(?i)\bper\b.*", "", units))}
-        named = " ".join([about, *self.names])
-        if {"plan", "done"} <= {CW.side(x) for x in self.names}:                 # "Budget" beside "Actual" is a part, not a measure
-            named = " ".join(w for w in _words(named) if not CW.side(w))
-        self.measures = CW.one_measure(measures(named))
-        self.topic |= _topic(*CW.said_as(self.measures))
+        heads = _topic(*(" ".join(itertools.takewhile(lambda w: w not in CC._PREP, _words(x))) for x in [about, *self.names]))
+        self.of = self.topic - heads if heads else set()   # "Gain from buying instead of renting" measures a gain; buying and renting say which
         self.series = _topic(*(n for n in self.names if len(self.names) > 1))
         self.bars = {_stem(w) for c in charts for x in c.get("categories") or [] for w in _words(x) if not w[0].isdigit()}
         self.bench, self.last, self.aim = set(), None, False
@@ -254,21 +252,15 @@ class _Page:
         C = CC.Clause(cl, _stem, self.topic, self.bars, self.series, n)
         shared = bool(_topic(cl) & self.topic)
         hits = here = [_named(c.get("categories") or [], cl, self.topic) for c in self.charts]
-        said = CW.one_measure({m for m in self.measures_of(cl) if not {_stem(m), _stem(m + "s")} & self.bars})           # "price", a bar of its own
-        if any(self.kind(q, plain, max(plain.find(q[0]), 0)) != "plain" for q in figs):
-            said -= {"customers", "users", "headcount"} | ({"wage"} if C.verb in ("pay", "pays", "paid") else set())      # "retail customers bring $94M" gives no head count
         opened = (C.verb_at is None or not C.main and not any(hits)) and self.last is not None          # "..., 46% of the total": it goes on about the same
         if opened:
             shared = shared or self.last[0]
             hits = [sorted({*h, *was}) for h, was in zip(hits, self.last[1])] if re.search(r"(?i)\bthan\b", cl) else hits if any(hits) else self.last[1]
-        if self.measures & {"price", "rent", "fee"} and C.verb in ("cost", "costs"):
-            said = said - {"cost"} | self.measures             # "steel now costs $810 a tonne"
-        outlay = C.on_bar and not C.foreign and C.verb in CC._OUTLAY and self.measures & CC._OUTLAYS       # "Flights cost us ..."
-        other = bool(said and self.measures and not said & self.measures) and not outlay
         foreign = C.foreign or opened and self.last[2]
-        self.last = (shared or C.on_bar and cited, hits, foreign or other)
-        if not figs or other:
-            return []
+        self.last = (shared or C.on_bar and cited, hits, foreign)
+        mine = {_stem(w) for w in (C.main if C.verb else C.words)} & self.topic
+        if not figs or mine and mine <= self.of and not C.on_bar and not _topic(cl) & ((self.topic | self.labels) - self.of) and not re.search(r"(?i)\bby\s", cl):
+            return []                                      # "Renting costs £430,000 a year" beside the gain from buying
         self.here = any(here)
         self.aim = opened and self.aim or bool(_NOT_A_QUOTE.search(cl)) and self.unsaid(cl, figs[0], 0)      # "estimates sit at $765M and $750-800M"
         out, at = [], 0
@@ -288,7 +280,7 @@ class _Page:
                     CC._MORE.match(cl[at + len(q[0]):]):
                 continue                                   # "women earn 7% less than men" beside their share of the seats
             if foreign and not (set(noun) & self.topic and not re.match(r"\s*of\b", cl[at + len(q[0]):]) and shared):
-                held = self.tied(C, cl, q, at, hits, noun, shared)
+                held = self.tied(C, cl, q, at, hits, noun, shared) if C.foreign or not C.has_subject and C.verb else None
                 if held and not self.agree(q, cl, at, held) and not self.between(cl, q, at, hits):
                     out.append(q)
                 continue
@@ -378,6 +370,8 @@ class _Page:
             cats = [str(x).strip() for x in c.get("categories") or []]
             held += CT.tied(c, C, cl, q, at, hit, bool(cats) and all(_DATED.match(x) for x in cats), k, own, noun, self.topic | self.labels | self.bars | {"unit", "item"},
                             shared, self.about) or []
+            if not held and k in self.kinds and len(_topic(cl) & self.topic) > 1 and not noun and re.search(r"(?i)\bby\s+[$€£]?$", cl[:at]):
+                held = CT.any_reading(c, hit, k == "pct", False)       # "Buying beats renting by £612,000 on the plan": the gap between two of the chart's own words
         if held and (_agree(*q, self.derived, self.rel, self.scale()) if any(map(_steps, self.charts)) or re.search(r"(?i)\b(?:above|over|below|under|or|and)\b", after) else False):
             return None                                    # steps of a bridge, or bars taken together
         return held if held and CT.like(q[1], q[2], held, self.scale(), SCALE) else None

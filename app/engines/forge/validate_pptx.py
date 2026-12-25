@@ -369,16 +369,6 @@ def _ranges(charts: list) -> list[tuple]:
     return out
 
 
-_MEASURES = ("rent", "fee", "wage", "salary", "salaries", "pay", "spend", "spending", "budget", "investment", "funding", "tax", "revenue", "sales", "margin", "ebitda", "ebit", "profit", "income", "earnings", "eps", "price", "cost",
-             "capex", "debt", "cash", "volume", "users", "customers", "employees", "headcount", "dividend", "yield",
-             "inflation", "rate", "share", "valuation", "multiple", "return", "orders", "units", "assets")
-
-
-def _measures(text: str) -> set:
-    w = set(re.findall(r"[a-z]+", text.lower()))
-    return {m for m in _MEASURES if m in w or m + "s" in w}
-
-
 def _shown(v: float, fmt: str) -> str:
     """A chart value as a reader sees it on the chart: a share as a percent, a multiple with its x, else the number."""
     pct = "%" in fmt and abs(v) <= 1.5
