@@ -28,6 +28,7 @@ from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
 from meshpool_harness.ui import carry_on as CARRY
+from meshpool_harness.ui import job_api as JOB
 from meshpool_harness.ui import message_files as MF
 from meshpool_harness.ui import waiting as WAIT
 
@@ -198,7 +199,7 @@ _CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|ti
 _REPLY = ("assistant", "reply_trim")        # the words of an answer, and the same answer corrected
 _KEEP = {"user", "assistant", "reply_trim", "reply_superseded", "reply_continues", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files"}
+         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files", "job"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 # The ending is looked for first and the name is read back from it: one pattern for both took minutes on a page with a
 # picture inside it (300 KB without a blank), and every other chat stood still meanwhile.
@@ -613,7 +614,7 @@ def _apps_own(text) -> bool:
     0.0.53, where Bypass permissions answered a question for the person."""
     from meshpool_harness import dcf_net as NET
     from meshpool_harness import file_net as FN
-    return str(text or "").strip().startswith((FN.WRITE_NEXT[:40], FN.GO_ON, NET.FILL_TAG))
+    return str(text or "").strip().startswith((FN.WRITE_NEXT[:40], FN.GO_ON, NET.FILL_TAG, JOB.TAG))
 
 
 def _carries_on(text: str) -> bool:
@@ -1285,6 +1286,8 @@ class Session:
     def emit(self, ev: dict):
         self._question_state(ev)
         t = ev.get("type")
+        if t == "turn_end":
+            JOB.ended(self)                          # with no page open the sheet's place in the chat is kept here
         if t == "user" and _apps_own(ev.get("text")):
             ev["own"] = True                         # a next step of the app's: the page never shows it as the person's words
         if "down" not in ev:
@@ -4779,6 +4782,7 @@ class Session:
 
     def view(self, since: int) -> dict:
         self.touched = time.time()
+        JOB.seen(self)                               # before the events are read: its own event is one of them
         with self.lock:
             n = len(self.events)
             raw = self.events[since:]
@@ -4820,7 +4824,7 @@ class Session:
                 "epoch": self.epoch, "turns": _own_turns(self.cp),
                 "checkpoints_note": self.cp.disabled if self.cp else "",
                 "events": evs, "total": since + len(raw) if since <= n else n,
-                "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir)}
+                "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir), "job": JOB.view(self)}
 
     def quitting(self):
         """meshpool closes: said on disk before anything ends, so the next start goes on from the finished steps of a
@@ -5470,6 +5474,9 @@ def session_action(sid: str, act: str, b: dict) -> dict:
             s.goal_action(str(b["op"]), b)
         else:
             s.set_goal(b.get("text", ""), bar=b.get("bar"))
+    elif act == "job":                               # a line of the job sheet changed on the screen
+        said = JOB.change(s, b)
+        return dict(s.view(since), **said)
     elif act == "style":
         s.set_style(b.get("style", ""))
     elif act == "effort":

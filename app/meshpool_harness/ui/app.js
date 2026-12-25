@@ -1807,6 +1807,7 @@ function ingest(cur, v) {
   // A stream frame of only text carries no goal or title (server.py _event_stream): it must not redraw the header, which
   // asked the server for git status on every frame of a code chat (CPU audit: ~80 /api/git requests a second while streaming).
   if (first || prevState !== v.state || ("goal" in v && prevGoal !== v.goal) || (v.title && v.title !== cur.shownTitle)) { cur.shownTitle = v.title; renderTop(); renderBar(); }
+  if ("job" in v) jobSync(cur);                               // the job sheet: lengths and limits on the cards (job.js)
   if ("goal_state" in v) window.renderGoal010?.(cur);   // goal mode: the card above the thread (goal.js)
   renderTrust(cur);
   if (first && S.panel) renderPanel();

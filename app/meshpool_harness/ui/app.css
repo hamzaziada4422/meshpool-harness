@@ -1397,3 +1397,10 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .cgfields input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--pool-soft); }
 .cgfields input[aria-invalid] { border-color: var(--del); }
 @media (max-width: 720px) { #cnl .cguide li { grid-template-columns: 20px minmax(0, 1fr); } .cgpic { display: none; } }
+
+/* The job sheet's words on the files: a card's length against its limit, a file that was not made, a line over the cards. */
+.pvcm small:is(.over,.stale){color:var(--warn)}.pvcm small.not{color:var(--del)}
+.pvcard.none{border-style:dashed;background:none;cursor:default}
+.upd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);padding:12px 16px;margin:0 0 12px;font-size:var(--fs-s)}
+.upd p{margin:0;flex:1;min-width:220px}.upd p small{display:block;color:var(--ink-3);font-size:var(--fs-xs)}
+.turnfoot~.upd{margin-top:-12px}.turnfoot~.upd~.pvcards{margin-top:0}.turnfoot~.upd~.upd{margin-top:0}
