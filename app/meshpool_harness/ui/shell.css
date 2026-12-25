@@ -265,6 +265,7 @@
 .ssub{color:var(--ink-3);font-size:var(--fs-s);white-space:nowrap;max-width:40%;overflow:hidden;text-overflow:ellipsis}
 .sres .smore,.sres .sret{display:none;color:var(--ink-3)}
 .sres.act .smore,.sres.act .sret{display:inline-grid}.sres.act .ssub{display:none}
+.sres:has(.sbody) .smore{position:relative;top:-3px}
 .sres:has(.sbody){align-items:flex-start;height:auto;min-height:52px;padding-top:8px;padding-bottom:8px}
 .sbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ssn{color:var(--ink-3);font-size:var(--fs-s);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
@@ -420,7 +421,7 @@
 .of-steps li.now .of-n{border-color:var(--pool);background:var(--pool);color:var(--pool-ink)}
 .of-steps li.done .of-n{position:relative;border-color:var(--add);background:var(--add-bg);color:transparent}
 .of-steps li.done .of-n::after{content:"";position:absolute;width:10px;height:5px;border-left:2px solid var(--add);border-bottom:2px solid var(--add);transform:rotate(-45deg);margin-top:-2px}
-.of-txt{padding-top:4px}.of-txt b{display:block;font-weight:600;font-size:var(--fs-l);line-height:1.35}
+.of-txt{padding-top:4px}.of-txt b{display:block;font-weight:600;font-size:var(--fs-l);line-height:1.5}
 .of-txt p{margin:4px 0 0;color:var(--ink-2);font-size:var(--fs-m);line-height:1.5}
 .of-txt a{color:var(--pool-text)}.of-txt code{font-size:var(--fs-xs)}
 .of-act{display:flex;align-items:center;gap:12px;margin-top:12px}
@@ -462,7 +463,8 @@
 .ofp-h{padding:4px 8px 0;color:var(--ink-3);font-weight:600}.ofp-list .ofp-btn{margin:0 0 4px;align-self:flex-start;padding:4px 8px;color:var(--pool-text)}
 .ofp-browser .ofp-url{margin:8px;padding:4px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
 .ofp-files{display:flex;align-items:center;gap:8px;padding:4px 12px 12px}.ofp-files small{margin-left:4px}
-@media (max-width:760px){.of-steps li{grid-template-columns:32px minmax(0,1fr)}.of-pic{grid-column:2}}
+/* by the room the steps have, not the window: beside the Settings menu the text was a strip 90px wide */
+.of-steps{container:ofsteps/inline-size}@container ofsteps (max-width:560px){.of-steps li{grid-template-columns:32px minmax(0,1fr)}.of-pic{grid-column:2}}
 .mbody .card[style*="max-width"]{max-width:none!important}
 .mbody .card+.card{margin-top:12px}.mbody .card>.pvact:last-child{margin-bottom:0}
 /* a fold's line, and a link that stands alone, are at least 24 px tall to click */

@@ -44,7 +44,7 @@
  "onb.built_in": "Built in",
  "onb.installed": "Installed",
  "onb.no_plugins_installed_yet": "No plugins installed yet.",
- "onb.folder_zip_git_url_or": "Folder, .zip, git URL or marketplace.json",
+ "onb.folder_zip_git_url_or": "Folder, .zip, git URL or marketplace",
  "onb.install": "Install",
  "onb.or_drop_a_plugin_zip": "Or drop a plugin .zip or a marketplace.json here",
  "onb.remove_this_plugin": "Remove this plugin?",

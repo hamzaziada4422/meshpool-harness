@@ -548,7 +548,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .keys kbd{background:var(--fill);border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:var(--fs-xs);justify-self:start}
 #keysDlg .row{margin-top:20px}
 .cform{display:grid;grid-template-columns:1fr 1.6fr 1fr auto;gap:8px;margin-top:8px}
-@media (max-width:900px){.cform{grid-template-columns:1fr 1.4fr}.cform .btn{justify-self:start}}
+@media (max-width:900px){.cform{grid-template-columns:1fr 1.7fr}.cform .btn{justify-self:start}}
 .cform input{min-width:0;padding:8px 12px;border:1px solid var(--line-3);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-s)}
 @media (max-width:720px){.cform{grid-template-columns:1fr}}
 .sform{display:flex;flex-direction:column;gap:8px}
@@ -904,7 +904,8 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .composer-wrap{position:relative}
 .jumpdown{left:50%;right:auto;transform:translateX(-50%);bottom:calc(100% + 8px);padding:8px 16px}
 /* N6: while "Jump to latest" shows, the transcript fades out under it, so the pill sits on a clear band, not on text */
-.composer-wrap.jd-on::before,.app.onproject .composer-wrap::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:52px;z-index:4;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--bg) 45%)}
+.composer-wrap.jd-on::before,.app.onproject .composer-wrap::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:52px;z-index:0;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--bg) 45%)}
+.conv{isolation:isolate}      /* the fade lies over the text and under the message box, whose top line and focus ring it used to hide */
 #pgSteps.live{min-height:136px}#pgFiles{min-height:52px}
 
 /* the plan, and quiet transcript notes */
@@ -1199,8 +1200,9 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pvnative:disabled{opacity:.6;cursor:default}
 .pvlogo{flex:none;display:block}
 .pvoffice{flex-basis:100%;display:flex;align-items:flex-start;gap:8px;margin:0;font-size:var(--fs-xs);color:var(--ink-3)}
-.pvoffice .pvlogos{display:flex;gap:4px;height:18px;align-items:center}
+.pvoffice .pvlogos{display:flex;flex:none;gap:4px;height:1.5em;align-items:center}
 .pvoffice b{color:var(--ink-2);font-weight:600}
+.pvoffice .linkbtn{font-size:inherit;line-height:inherit;min-height:0;padding-block:4px;margin-block:-4px;vertical-align:baseline}      /* its height pushed the line below the logos */
 .dr-native{display:inline-flex;align-items:center;gap:8px}
 .deckres010 .pvoffice{margin-top:8px}
 

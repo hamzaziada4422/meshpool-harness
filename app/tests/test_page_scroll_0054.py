@@ -83,3 +83,28 @@ def test_a_picture_on_the_start_page_does_not_move_under_the_pointer(page):
     page.hover(".examples img")
     page.wait_for_timeout(500)
     assert page.evaluate(where) == was
+
+
+def test_the_fade_above_the_message_box_leaves_its_top_line(page):
+    """In a chat scrolled up, and on a project, the fade that softens the text above the message box was drawn over the box's own
+    top line and its focus ring."""
+    import io
+
+    from PIL import Image
+    page.evaluate("() => openThread(S.threads[0].id)")
+    page.wait_for_function("() => S.view === 'chat' && S.cur && document.querySelector('.msg-ai')")
+    page.set_viewport_size({"width": 1000, "height": 420})
+    page.mouse.move(500, 150)
+
+    def line():
+        page.wait_for_timeout(400)
+        r = page.evaluate("() => { const b = document.querySelector('.composer').getBoundingClientRect(); return [b.left + b.width / 2, b.top]; }")
+        im = Image.open(io.BytesIO(page.screenshot(clip={"x": r[0], "y": round(r[1]) - 4, "width": 4, "height": 8}))).convert("L")
+        return [im.getpixel((1, y)) for y in range(im.height)]
+    page.evaluate("() => { document.activeElement.blur(); const c = document.querySelector('#conv'); c.scrollTop = c.scrollHeight; }")
+    at_end = line()
+    assert min(at_end) < 250, at_end
+    _wheel(page, -200)
+    page.wait_for_selector(".composer-wrap.jd-on", timeout=5000)
+    assert min(line()) <= min(at_end) + 2
+    assert page.evaluate("() => getComputedStyle(document.querySelector('.composer-wrap'), '::before').content") == '""', "the fade is there"
