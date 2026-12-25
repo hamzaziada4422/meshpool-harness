@@ -69,7 +69,7 @@ async function pageArtifacts() {
     const tab = G.tab.artifacts || "all", q = (G.q.artifacts || "").toLowerCase();
     const types = Object.keys(d.types);
     const list = d.artifacts.filter(a => (tab === "all" || a.type === tab) && (!q || a.name.toLowerCase().includes(q) || String(a.session_title || "").toLowerCase().includes(q)));
-    const banner = store("art_banner_off") || !d.artifacts.length ? "" : `<div class="gbanner"><div><b>Everything meshpool makes lands here</b><span>Documents, sheets, decks and images from all your chats are collected on this page. Open one to see it in its own app.</span></div><button class="iconbtn" id="gbX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>`;
+    const banner = store("art_banner_off") || !d.artifacts.length ? "" : `<div class="gbanner"><div><b>Everything meshpool makes lands here</b><span>Documents, sheets, decks and images from all your chats are collected on this page.</span></div><button class="iconbtn" id="gbX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>`;
     const tiles = MAKE.map(([n, tint, ext, prompt]) => `<button class="mk ${tint}" data-mk="${esc(prompt)}"><span class="mkt">${ICON[TYPE_IC[n] || "file"]}</span><span class="mkl">${n}</span></button>`).join("");
     // the folder it is in (none for a chat with no folder: that one is named by an id), then the chat that made it
     const where = a => { const sub = a.path.includes("/") ? a.path.slice(0, a.path.lastIndexOf("/")) : OWN_DIR.test(a.root) ? "" : projName(a.root); return sub ? `<small class="gwhere" title="${esc(fileAt(a.root, a.path))}">in ${esc(sub)}</small>` : ""; };

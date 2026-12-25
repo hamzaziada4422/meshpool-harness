@@ -124,7 +124,19 @@ function openSettings(sec = "profile") {
 addEventListener("hashchange", () => { const m = /^#settings\/([\w-]+)/.exec(location.hash); if (m && !$(".modal")) openSettings(m[1]); });
 
 /* ---------- Appearance ---------- */
-function setRow(title, desc, control) { return `<div class="sr-row"><div class="sr-t"><b>${esc(title)}</b>${desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="sr-c">${control}</div></div>`; }
+// The row's words are the name of its control, for a screen reader.
+function setRow(title, desc, control) { control = control.replace(/^\s*<(select|input)(?![^>]*aria-label)/, `<$1 aria-label="${esc(title)}"`); return `<div class="sr-row"><div class="sr-t"><b>${esc(title)}</b>${desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="sr-c">${control}</div></div>`; }
+// Buttons that repeat down a list ("Connect", "Edit") carry the name of their row: "Connect GitLab". By id, so words that change
+// while it works stay right.
+let rowNo = 0;
+function nameRows(list) {
+  for (const li of $$("li", list)) {
+    const name = $("b", li); if (!name) continue;
+    name.id ||= "rowname" + ++rowNo;
+    for (const x of $$("button:not([aria-label]):not([aria-labelledby])", li)) { x.id ||= "rowbtn" + ++rowNo; x.setAttribute("aria-labelledby", `${x.id} ${name.id}`); }
+    for (const x of $$("input[placeholder]:not([aria-label])", li)) x.setAttribute("aria-label", `${x.placeholder}: ${name.textContent}`);
+  }
+}
 const selOpts = (id, opts, cur) => `<select class="sr-sel" id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
 function keysHTML(own) {                      // own: this page has the quick window's row above it
   return `<div class="keys">${[...(!own && S.quick?.can && S.quick.on && !S.quick.taken ? [[quickKeys(S.quick.keys), T("quick.row")]] : []), ["Esc", store("escstop") === "off" ? T("keys.close") : T("keys.stop")], [`${MOD}N`, T("keys.new_chat")], [`${MOD}K`, T("keys.search")], [`${MOD}B`, T("keys.sidebar")], [`${MOD}U`, T("keys.add_files")], [`${MOD}D`, T("speech.hold")], [`${MOD}E`, T("keys.steps")],
