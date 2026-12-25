@@ -14,11 +14,11 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | B job sheet | B1 | working | `ways_to_ask.py`, 100 new wordings | |
 | C figure book | C1 | working | | |
 | D1, D2 shake test and structure | D1 | working | `planted_faults.py` 11 of 12 | |
-| D3 to D5 planted faults and good models | D3 | open | 36 of 40, ten good models | |
+| D3 to D5 planted faults and good models | D3 | working | 36 of 40, ten good models | |
 | D6 second pair of eyes | D6 | open | | |
-| E pages that carry a decision | E1 | open | | |
-| F who does the thinking | F1 | open | | |
-| G desktop | G1 | open | ten tasks | |
+| E pages that carry a decision | E1 | working | | |
+| F who does the thinking | F1 | working | | |
+| G desktop | G1 | working | ten tasks | |
 | K case bank | K1 | working | 28 + 12 | |
 | T agent as the model | T1 | working | `agent_model.py` | |
 
