@@ -32,6 +32,7 @@ SOURCE_WORDS = re.compile(r"\b(source|sources|per |according to|based on|as repo
                           r"census|bls|oecd|gartner|mckinsey|ipcc)\b|\[\d+\]|\(\w[\w .&-]*,? ?(?:19|20)\d\d\)|https?://", re.I)
 FIGURE = re.compile(r"(?<![\w.])(?:[$€£¥]\s?\d[\d,.]*\s?(?:k|m|mm|bn|b|million|billion|thousand|trillion)?|"
                     r"\d[\d,.]*\s?(?:%|percent|x|bps|million|billion|trillion|bn|mm)\b|\d{1,3}(?:,\d{3})+(?:\.\d+)?)", re.I)
+FILE_NAMED = re.compile(r"\w\.(?:xlsx|xlsm|xls|csv|pdf|docx|pptx)\b", re.I)
 NUM = re.compile(r"^[-+(]?\s*[$€£¥]?\s*\(?(\d[\d,]*\.?\d*)\)?\s*(%|x|bn|m|k|mm|b)?\)?$", re.I)
 REF = re.compile(r"\b(Table|Figure|Chart|Exhibit|Appendix|Section|Annex)\s+([A-Z]|\d+(?:\.\d+)?)\b")
 ACRO = re.compile(r"\b[A-Z]{3,6}\b")
@@ -39,7 +40,7 @@ COMMON = set("USD EUR GBP CEO CFO COO CTO CIO PDF API FAQ NDA SOP KPI ROI GDP VA
              "URL FTE YTD QTD MTD CAGR EPS FCF LBO IRR NPV SaaS PMO RFP SLA OKR CRM ERP B2B B2C USA EGP SAR AED EMEA APAC LATAM "
              "AND THE FOR NOT ALL TBD TBC TODO NOTE".split())
 KEY_NOUNS = r"(revenue|sales|ebitda|ebit|net income|profit|margin|headcount|employees|budget|cost|costs|price|valuation|market share|growth|churn|users|customers)"
-SECTION = {"summary": r"\b(executive summary|summary|bottom line|recommendation|key (?:points|findings|takeaways)|overview|purpose|decision|conclusion|abstract|in short|tl;?dr)\b",
+SECTION = {"summary": r"\b(executive summary|summary|bottom line|recommendation|key (?:points|findings|takeaways)|overview|purpose|decisions?|conclusion|abstract|in short|tl;?dr)\b",
            "next": r"\b(next steps?|recommendations?|actions?|way forward|decisions? (?:needed|required)|proposed (?:actions?|plan)|conclusion|roadmap|what happens next|what (?:you|we) (?:need|have) to do|what to do now)\b"}
 DEMANDING = {"proposal": "price", "memo": "recommendation"}
 LONG_PARA, WALL = 170, 650
@@ -188,6 +189,8 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     # W5 sourcing
     src_anywhere = bool(re.search(r"\b(sources?|references|notes?|bibliography)\s*:|^\s*(sources?|references|bibliography)\s*$", full, re.I | re.M)) \
         or any(b[3] for _, b in paras)
+    from_file = bool(FILE_NAMED.search(full))             # "The model is in Kiln.xlsx": one source for all its figures, said once
+    src_anywhere = src_anywhere or from_file
     unsourced, sourced, opening, under = [], 0, [], ""
     for i, b in paras:
         t = b[2]
@@ -208,10 +211,11 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     if unsourced or not sourced:                          # a summary needs no source of its own when the text below has them
         unsourced = opening + unsourced
     asks_source = kind not in K.OWN_FACTS and not foreign
-    if asks_source and unsourced and (len(unsourced) >= 2 or not src_anywhere):
+    if asks_source and unsourced and not from_file and (len(unsourced) >= 2 or not src_anywhere):
         e = unsourced[0].strip()[:90]
         fails.append(_fail("W5", f"{len(unsourced)} paragraph(s) state figures with no source, for example: \"{e}\".",
-                           "Put the source beside each figure (Source: name, date) or say it is an assumption or an estimate."))
+                           "Name the file they come from once, or the source beside a figure from elsewhere (Source: name, date), and say "
+                           "which are assumptions or estimates."))
     for i, b in [(i, b) for i, b in enumerate(blocks) if b[0] == "t"]:
         body = b[1][1:]
         numeric = sum(_val(c) is not None for r in body for c in r[1:])
@@ -312,7 +316,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     told = kind == "memo" and news and not re.search(r"\b(?:recommend|propose|approv|decide|decision)", lead, re.I)
     if spec.get("next_steps") and not told and not short and not foreign and "no next steps" not in req:
         tail = " ".join(b[2] for _, b in paras[-14:]) + " " + " ".join(b[2] for _, b in heads)
-        if not re.search(SECTION["next"], tail, re.I):
+        if not re.search(SECTION["next"], tail, re.I) and not any("number" in b[1].lower() for _, b in paras[-14:]):   # numbered steps are steps
             fails.append(_fail("W13", "No recommendation or next steps at the end: the reader does not know what happens next.",
                                "Close with actions, owners and dates."))
     # W14 kind structure + W15 date

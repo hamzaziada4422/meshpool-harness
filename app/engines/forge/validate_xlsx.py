@@ -87,6 +87,15 @@ def _is_num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+_UNIT_LINE = re.compile(r"(?i)[$€£]|thousand|million|billion|'?\b000s?\b|\b(?:pounds|dollars|euros|USD|EUR|GBP|SAR|AED|EGP)\b|\bunits?\b")
+
+
+def _sheet_unit(ws, first: int) -> bool:
+    """Do the lines above the sheet's first figures say its unit ("Thousands of pounds, after tax"), or head a column with it?"""
+    return any(isinstance(c.value, str) and not c.value.startswith("=") and _UNIT_LINE.search(c.value)
+               for row in ws.iter_rows(min_row=1, max_row=min(max(first - 1, 0), 10)) for c in row) if first > 1 else False
+
+
 def _label(ws, row: int) -> str:
     # openpyxl works out max_column from every cell on each read: asked once per row, a 50k-row data sheet took
     # over ten minutes (Lina's sales export). Read it once per sheet.
@@ -538,6 +547,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         if Fm["require_frozen_panes"] and role in ("calc", "output", "input") and numeric > 20 and not ws.freeze_panes:
             failures.append(F("X10", "no_frozen_panes", f"{ws.title}: header panes are not frozen.", sheet=ws.title,
                               fix_scope="renderer"))
+        unit_said, no_unit = _sheet_unit(ws, min(row_formats, default=1)), []
         for r, fm in row_formats.items():
             if len(fm) > 1:
                 failures.append(F("X10", "mixed_number_formats", f"{ws.title} row {r} ({_label(ws, r)}): {len(fm)} number "
@@ -552,9 +562,15 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                   "negatives in parentheses.", sheet=ws.title, cell=f"A{r}", fix_scope="renderer",
                                   severity="warning"))
             lab = _label(ws, r)
-            if lab and not re.search(Fm["unit_regex"], lab) and "%" not in fmt and "$" not in fmt:
-                failures.append(F("X10", "no_unit", f"{ws.title} row {r}: label '{lab[:40]}' has no unit. Add the unit, "
-                                  "e.g. 'Revenue ($K)'.", sheet=ws.title, cell=f"A{r}", severity="warning"))
+            if lab and not unit_said and "%" not in fmt and "$" not in fmt and not any(
+                    isinstance(c.value, str) and not c.value.startswith("=") and re.search(Fm["unit_regex"], c.value) for c in ws[r]):
+                no_unit.append(r)
+        if no_unit:
+            many = len(no_unit) > 1
+            failures.append(F("X10", "no_unit", f"{ws.title}: '{_label(ws, no_unit[0])[:40]}'" + (f" and {len(no_unit) - 1} more labels have" if many
+                              else " has") + f" no unit (row{'s' if many else ''} {', '.join(map(str, no_unit[:12]))}{', ...' if len(no_unit) > 12 else ''})"
+                              ". Say it once in a line under the title, such as 'Thousands of pounds', or in the label.",
+                              sheet=ws.title, cell=f"A{no_unit[0]}", severity="warning", measured=len(no_unit)))
         kinds = Counter(k for _, k in style_issues)
         for k, cnt in kinds.items():
             first = next(c for c, kk in style_issues if kk == k)

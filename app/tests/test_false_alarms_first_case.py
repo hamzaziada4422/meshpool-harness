@@ -402,3 +402,105 @@ def test_only_the_same_look_at_an_unchanged_workbook_is_called_enough(tmp_path, 
     build(405)                                                                              # saved again as it was
     assert not enough(sheet="Answer") and enough(sheet="Answer")                            # the third look at the same thing
     assert not FT.rounds_note(book) and not FT.rounds_note(book) and FT.rounds_note(book)   # check_workbook the same
+
+
+# ---- row 12: a unit said once for the sheet, a source said once for the memo, and a memo is a memo ---------------------
+def _units(tmp_path, second_line, notes=("", "")):
+    from openpyxl import Workbook
+    from engines.forge.validate_xlsx import validate
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    ws.append(["Kiln or rent, year by year"])
+    ws.append([second_line])
+    ws.append([])
+    ws.append(["", 2027, 2028, 2029, "Notes"])
+    ws.append(["Rent saved", 310, 320, 330, notes[0]])
+    ws.append(["Running costs of the kiln", 120, 125, 130, notes[1]])
+    ws.append(["Gain", "=B5-B6", "=C5-C6", "=D5-D6"])
+    wb.save(tmp_path / "k.xlsx")
+    return [f["message"] for f in validate(str(tmp_path / "k.xlsx"))["failures"] if f["check"] == "no_unit"]
+
+
+def test_a_unit_said_once_for_the_sheet_or_in_the_row_counts(tmp_path):
+    assert _units(tmp_path, "Thousands of pounds, at the end of each year.") == []
+    assert _units(tmp_path, "Gain from buying, in $m") == []
+
+
+def test_labels_with_no_unit_anywhere_are_one_finding_for_the_sheet(tmp_path):
+    got = _units(tmp_path, "Every figure is a link to the inputs.")
+    assert len(got) == 1 and "'Rent saved'" in got[0] and "rows 5, 6, 7" in got[0]
+    got = _units(tmp_path, "Every figure is a link to the inputs.", notes=("thousand pounds", ""))
+    assert len(got) == 1 and "rows 6, 7" in got[0]                                          # row 5 says its own
+
+
+MEMO = """# Buy the kiln, once the maker signs the resale promise
+
+**To:** The board, meeting of 14 January
+**From:** Ada Lunt, finance director
+**Date:** 9 January 2027
+**Subject:** Kiln or rent, 2027 to 2031
+
+## Decisions
+
+**1. Buy the kiln or go on renting? Buy.** On the sales plan, buying leaves Kelda £412,000 better off over 2027 to 2031 than renting. That is cash after tax, discounted at 9%. It costs £5.38 million at the end of 2026.
+
+**2. Does this hold if orders are a fifth lower? Yes, by £161,000, but only because of Tarnow's minimum.** Take the minimum out and renting is £1.87 million better.
+
+## The figures
+
+| Gain from buying, £ thousand | Gain | Better way |
+|---|---:|---|
+| Sales plan | 412 | Buy |
+| Orders a fifth lower | 161 | Buy |
+| Orders a fifth lower, no minimum | (1,874) | Rent |
+| Sales plan, no resale | (234) | Rent |
+
+The margin is thin for a purchase of this size. At the end of 2030 we are still £0.62 million short, and only the sale to the maker in 2031 turns that around.
+
+## Before we sign
+
+1. Get the resale promise into the purchase contract, with the date and the price.
+2. Ask Tarnow once for a price without a minimum. If they offer one, this paper comes back to the board before we order.
+"""
+
+
+def _memo(tmp_path, text, request="Should we buy the kiln or go on renting? I need something for the board on Thursday."):
+    from engines.review import doc_md
+    from meshpool_harness.agent import office_mcp_server as O
+    path = tmp_path / "memo.docx"
+    O.make_document(text, _clarity=False, brand="", _path=path)
+    got = doc_md.grade(str(path), request=request)
+    return got["kind"], [f["message"] for f in got["fails"]]
+
+
+def test_a_memo_that_names_the_workbook_its_figures_come_from_has_its_source(tmp_path):
+    kind, fails = _memo(tmp_path, MEMO + '\nThe model is in "Kiln or rent.xlsx".\n')
+    assert kind == "memo" and fails == []
+
+
+def test_a_memo_that_says_nowhere_where_its_figures_come_from_is_still_sent_back(tmp_path):
+    kind, fails = _memo(tmp_path, MEMO)
+    assert kind == "memo" and any("state figures with no source" in m for m in fails) and any("no source line" in m for m in fails)
+
+
+def test_a_memo_that_hides_its_answer_and_ends_nowhere_is_still_sent_back(tmp_path):
+    text = MEMO.split("## Decisions")[0].replace("Buy the kiln, once the maker signs the resale promise", "Kiln review") + "## Background\n\n" + (
+        "The kiln in the north hall was put in by the founders and has been relined twice since. " * 5) + "\n\n## History\n\n" + (
+        "Staff have used the rented one for the larger pieces since the fair, and it has been moved once. " * 1) + "\n\nThe rest is in Kiln.xlsx.\n"
+    kind, fails = _memo(tmp_path, text)
+    assert kind == "memo" and any("answer does not come first" in m for m in fails) and any("next steps" in m for m in fails)
+
+
+def test_a_procedure_is_still_held_to_its_purpose(tmp_path):
+    steps = "# Kiln start-up procedure\n\n## Steps\n\n" + "\n".join(
+        f"{i}. The shift lead checks the burner, opens the valve by a quarter, waits ten minutes and writes the reading in the log." for i in range(1, 9))
+    kind, fails = _memo(tmp_path, steps, request="write the kiln start-up procedure")
+    assert kind == "plan" and any("purpose" in m for m in fails)
+
+
+def test_the_reader_of_a_decks_figures_gets_only_what_the_page_shows():
+    from engines.forge import build as B
+    s = dict(KILN, calcs=[{"id": "C1", "value": "£412,000", "formula": "412.2268 * 1000", "from": ["F2"]}])
+    text = B._consistency_text([s])
+    assert "£5.38 million" in text and "412.2268" not in text and "F2" not in text

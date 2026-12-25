@@ -2645,7 +2645,7 @@ def _consistency_text(slides) -> str:
         if sl.get("archetype") in ("section_divider", "agenda"):
             continue
         nz = normalize(sl)
-        lines_ = [t for _, t in _strings(nz) if re.search(r"\d", t)]
+        lines_ = [t for w, t in _strings(nz) if re.search(r"\d", t) and not w.startswith("calcs")]     # how a figure was worked out is on no page
         for c in [sl.get("chart")] + [p.get("chart") for p in sl.get("parts") or [] if isinstance(p, dict)]:
             if isinstance(c, dict):
                 for se in c.get("series") or []:
