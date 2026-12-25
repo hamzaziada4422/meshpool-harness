@@ -32,6 +32,11 @@ VALUES_DIR = "values"
 LEDGER = "keyfigures.json"
 _WB_EXT = (".xlsx", ".xlsm")
 
+_MARGINS = {"ebitda_margin": re.compile(r"\bebitda margin\b", re.I),
+            "operating_margin": re.compile(r"\b(?:ebit|operating) margin\b", re.I),
+            "gross_margin": re.compile(r"\bgross margin\b", re.I),
+            "net_margin": re.compile(r"\bnet (?:profit )?margin\b", re.I)}
+_VALUE, _PER_SHARE = re.compile(r"\bvalue\b", re.I), re.compile(r"%|/|\bshare\b|\bexit\b", re.I)
 # key -> (kind, label in the workbook, words that rule the label out)
 #   kind: pct (a rate), x (a multiple), ps (an amount per share), amt (an amount, any scale)
 KEYS: dict[str, tuple[str, re.Pattern, re.Pattern | None]] = {
@@ -46,20 +51,20 @@ KEYS: dict[str, tuple[str, re.Pattern, re.Pattern | None]] = {
     "moic": ("x", re.compile(r"\bmoic\b|money multiple|multiple of (?:invested )?(?:money|capital)|cash[- ]on[- ]cash",
                              re.I), None),
     "exit_multiple": ("x", re.compile(r"\bexit (?:ev ?/ ?ebitda )?multiple\b|\bexit ev ?/ ?ebitda\b|implied exit multiple",
-                                      re.I), re.compile(r"\bvalue\b", re.I)),
+                                      re.I), _VALUE),
     "ev_ebitda": ("x", re.compile(r"\bev ?/ ?ebitda\b|\bev to ebitda\b|enterprise value ?/ ?ebitda", re.I),
                   re.compile(r"\bexit\b", re.I)),
     "terminal_growth": ("pct", re.compile(r"\bterminal (?:growth|g)\b|perpetu\w* growth|long[- ]term growth", re.I),
-                        re.compile(r"\bvalue\b", re.I)),
+                        _VALUE),
     "revenue_growth": ("pct", re.compile(r"\b(?:revenue|sales|top[- ]line) growth\b", re.I), None),
-    "ebitda_margin": ("pct", re.compile(r"\bebitda margin\b", re.I), None),
-    "operating_margin": ("pct", re.compile(r"\b(?:ebit|operating) margin\b", re.I), None),
-    "gross_margin": ("pct", re.compile(r"\bgross margin\b", re.I), None),
-    "net_margin": ("pct", re.compile(r"\bnet (?:profit )?margin\b", re.I), None),
+    "ebitda_margin": ("pct", _MARGINS["ebitda_margin"], None),
+    "operating_margin": ("pct", _MARGINS["operating_margin"], None),
+    "gross_margin": ("pct", _MARGINS["gross_margin"], None),
+    "net_margin": ("pct", _MARGINS["net_margin"], None),
     "enterprise_value": ("amt", re.compile(r"^\s*(?:implied |dcf )?enterprise value\b", re.I),
-                         re.compile(r"%|/|\bshare\b|\bexit\b", re.I)),
+                         _PER_SHARE),
     "equity_value": ("amt", re.compile(r"^\s*(?:implied |dcf )?equity value\b", re.I),
-                     re.compile(r"%|/|\bshare\b|\bexit\b", re.I)),
+                     _PER_SHARE),
 }
 LABELS = {"value_per_share": "value per share", "cost_of_equity": "cost of equity", "wacc": "WACC", "irr": "IRR",
           "moic": "money multiple (MOIC)", "exit_multiple": "exit multiple", "ev_ebitda": "EV/EBITDA",
@@ -276,10 +281,10 @@ _SAID = {
     "terminal_growth": re.compile(r"\bterminal growth(?: rate)?\b|\bperpetu\w* growth(?: rate)?\b|"
                                   r"\blong[- ]term growth(?: rate)?\b", re.I),
     "revenue_growth": re.compile(r"\b(?:revenue|sales) growth\b", re.I),
-    "ebitda_margin": re.compile(r"\bebitda margin\b", re.I),
-    "operating_margin": re.compile(r"\b(?:ebit|operating) margin\b", re.I),
-    "gross_margin": re.compile(r"\bgross margin\b", re.I),
-    "net_margin": re.compile(r"\bnet (?:profit )?margin\b", re.I),
+    "ebitda_margin": _MARGINS["ebitda_margin"],
+    "operating_margin": _MARGINS["operating_margin"],
+    "gross_margin": _MARGINS["gross_margin"],
+    "net_margin": _MARGINS["net_margin"],
     "margin": re.compile(r"(?<!ebitda )(?<!ebit )(?<!operating )(?<!gross )(?<!net )(?<!profit )\bmargin\b", re.I),
     "enterprise_value": re.compile(r"\benterprise value\b", re.I),
     "equity_value": re.compile(r"\bequity value\b", re.I),
