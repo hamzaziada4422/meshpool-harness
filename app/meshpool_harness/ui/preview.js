@@ -713,7 +713,7 @@ function pvExpectNote(cur, foot, turn, paths) {
   const want = PV_EXPECT.find(x => x.ask.test(asked) && (t || lost(x)));       // only once the turn's files are known (its checkpoint)
   const made = [...paths.filter(p => !(want && lost(want) && (cur.read || []).includes(p))), ...(cur.xmade || []), ...(typeof deckResults010 === "function" ? deckResults010(foot) : [])];
   const missing = want && !made.some(p => want.have.test(p)) && (lost(want) || (cur.view?.state || "") !== "working");
-  if (!missing) { n?.remove(); return; }
+  if (!missing || (t?.changed || []).some(c => c.status === "deleted")) { n?.remove(); return; }       // a reply that deleted files was not asked for a new one
   if (!n) { n = document.createElement("div"); n.className = "pvmiss note"; n.setAttribute("role", "status"); foot.after(n); }
   n.dataset.k = want.key; n.textContent = T(want.key);
 }

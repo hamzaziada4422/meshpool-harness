@@ -1811,7 +1811,7 @@ function ingest(cur, v) {
   if (!cur.stage) cur.place = null;                          // used: a chat rebuilt later (undo, rewind) opens at its end
   if (!cur.ready) setTimeout(() => { if (S.cur === cur && !cur.stage) cur.ready = true; }, 50);
   if (prevState && prevState !== v.state && S.panel === "session") S.spTick?.();     // 4 s while it works, 15 s while idle
-  if (prevState && prevState !== v.state && !busy) { loadThreads(); renderBranch(true); if (S.panel === "diff") renderPanel(); }
+  if (prevState && prevState !== v.state && !busy) { loadThreads(); renderBranch(true); panelFresh(); }
   return false;
 }
 /* Folder trust: a project's own hooks and allow rules are ignored until the user trusts the folder (trust.py). */
@@ -2831,17 +2831,7 @@ function applyEvRaw(ev) {
       safe(() => bdEvent(cur, ev, add));
       if (cur.xfiles?.length) safe(() => pvExternalCards(add, cur.xfiles.splice(0)));
       break; }
-    case "checkpoint": {
-      const t = (ev.turns || [])[0];
-      if (t && cur.lastFoot) cur.lastFoot._cp = t;                 // this reply's own record, for its "Download all" (bundle.js)
-      // files the turn saved and then deleted (a preview PDF): no card, no entry in the outputs list (Daniel, 0.0.18)
-      if (ev.gone && ev.gone.length) { const g = new Set(ev.gone); ev.gone.forEach(p => (cur.gone ||= new Set()).add(p)); cur.tpaths = (cur.tpaths || []).filter(p => !g.has(p)); if (cur.lastFoot) safe(() => pvTurnCards(cur, cur.lastFoot, t ? t.n : 0)); }
-      // the count is of the user's files: an engine's build and check files (qa.json, slides.json...) are not counted
-      const nf = t && t.changed ? (t.changed.filter(c => !pvBuildFile(c.path) && !pvScratch(cur, c.path)).length || (t.changed.some(c => !pvScratch(cur, c.path)) ? t.changed.length : 0)) : 0;
-      if (t && cur.lastFoot && nf && !t.n) safe(() => pvTurnCards(cur, cur.lastFoot, 0));      // copied from another chat: its files, and no changes to show or undo
-      else if (t && cur.lastFoot && nf && !$("[data-diff]", cur.lastFoot)) { cur.lastFoot.dataset.turn = t.n; safe(() => pvTurnCards(cur, cur.lastFoot, t.n)); cur.lastFoot.insertAdjacentHTML("beforeend", `<button data-diff="${t.n}">${ICON.diff} ${T(nf === 1 ? "chat.file_changed" : "chat.files_changed", {n: nf})}</button><button data-undo="${t.n}">${ICON.undo} ${T("chat.undo")}</button>`); bindFoot(cur.lastFoot); }
-      if (t && t.changed && typeof pvRefresh === "function") safe(() => pvRefresh(curRoot(), t.changed.map(c => c.path)));   // an open preview of a changed file
-      break; }
+    case "checkpoint": evCheckpoint(ev, cur); break;
     case "steps_retried": {                              // the server found failed steps that a later step redid: not problems
       for (const id of ev.ids || []) {
         const d = cur.tools?.[id] || document.getElementById("tool-" + id); if (!d) continue;
@@ -2849,6 +2839,44 @@ function applyEvRaw(ev) {
       }
       $$(".work", col).forEach(g => bumpGroup(g));
       break; }
+// "1 file made", "2 files changed", "1 made, 2 deleted": what the reply did to the files, in its button.
+function changeWords(rows) {
+  const n = {made: 0, changed: 0, deleted: 0};
+  for (const c of rows) n[c.status === "added" ? "made" : c.status === "deleted" ? "deleted" : "changed"]++;
+  const ks = Object.keys(n).filter(k => n[k]), T1 = (k, one) => T(`chat.${n[k] === 1 && one ? "file" : one ? "files" : "n"}_${k}`, {n: n[k]});
+  return ks.length === 1 ? T1(ks[0], true) : ks.map(k => T1(k)).join(T("common.comma"));
+}
+// A turn's files are known: its cards, and the row that shows what changed and takes it back.
+function evCheckpoint(ev, cur) {
+  const t = (ev.turns || [])[0];
+  if (t && cur.lastFoot) cur.lastFoot._cp = t;                 // this reply's own record, for its "Download all" (bundle.js)
+  // files the turn saved and then deleted (a preview PDF): no card, no entry in the outputs list (Daniel, 0.0.18)
+  if (ev.removed_files?.length) { const g = new Set(ev.removed_files); ev.removed_files.forEach(p => (cur.gone ||= new Set()).add(p)); cur.tpaths = (cur.tpaths || []).filter(p => !g.has(p)); if (cur.lastFoot) safe(() => pvTurnCards(cur, cur.lastFoot, t ? t.n : 0)); }
+  // the count is of the user's files: an engine's build and check files (qa.json, slides.json...) are not counted
+  const mine = (t?.changed || []).filter(c => !pvBuildFile(c.path) && !pvScratch(cur, c.path)), nf = t && t.changed ? (mine.length || (t.changed.some(c => !pvScratch(cur, c.path)) ? t.changed.length : 0)) : 0;
+  if (t && cur.lastFoot && nf && !t.n) safe(() => pvTurnCards(cur, cur.lastFoot, 0));      // copied from another chat: its files, and no changes to show or undo
+  else if (t && cur.lastFoot && nf && !$("[data-diff]", cur.lastFoot)) { cur.lastFoot.dataset.turn = t.n; safe(() => pvTurnCards(cur, cur.lastFoot, t.n)); cur.lastFoot.insertAdjacentHTML("beforeend", `<button data-diff="${t.n}">${ICON.diff} ${changeWords(mine.length ? mine : t.changed)}</button><button data-undo="${t.n}">${ICON.undo} ${T("chat.undo")}</button>`); bindFoot(cur.lastFoot); }
+  if (t && t.changed && typeof pvRefresh === "function") safe(() => pvRefresh(curRoot(), t.changed.map(c => c.path)));   // an open preview of a changed file
+  panelFresh();
+}
+// A turn that failed: the reason, and what helps, on the line itself. Try again is on every one of them (it sends the same
+// message once more, or goes on from what was done), except where it would only fail the same way: a spending limit.
+// ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
+function evError(ev, cur, add, closeGroup) {
+  clearBusy(); endLook(cur, String(ev.text || "").split("\n")[0].slice(0, 120)); closeGroup();
+  const raw = String(ev.text || ""), limit = raw.startsWith("Spending limit reached"), [errSay, errMore] = splitErrText(raw), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
+  const btn = (k, words) => ` <button class="linkbtn" data-${k}="1" type="button">${words}</button>`;
+  const n = add(esc(errWords(errSay)) + (limit ? "" : btn("again", T("chat.try_again")))
+    + (/another (model|one)/i.test(raw) ? btn("pick", T("chat.pick_model")) : "")
+    + (ev.signin ? btn("signin", T("signin.again")) : ev.settings || /settings/i.test(raw) ? btn("os", T(limit ? "chat.change_limit" : "chat.open_settings")) : "") + errHtml("", errDet), "note bad");
+  const on = (k, f) => $(`[data-${k}]`, n)?.addEventListener("click", f);
+  cur.errEl = n;
+  on("os", () => openSettings(ev.quota || limit ? "billing" : "general"));
+  on("pick", () => modelMenu($("#mPill") || n));
+  on("again", () => { if (S.cur?.busy) return toast(T("chat.again_busy")); retryLast(); });
+  on("signin", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => t && toast(t, bad ? 8000 : 4000), n); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T("signin.state_in"); b.disabled = true; } });
+  if (cur.ready && !cur.stage) announce(errWords(errSay), true);
+}
     case "steps_failed": { stepsFailed(cur, ev); break; }
     case "turn_end": evTurnEnd(ev, cur, add); setTimeout(pvFreshThumbs, 2500); break;
   }
@@ -3071,29 +3099,24 @@ function fillInput(text, opts = {}) {
   toast(T("chat.back_in_box"), 6000, null, "undo");
   if (lost.length) toast(T(lost.length === 1 ? "attach.undone_one" : "attach.undone", {names: nameList(lost)}), 8000, null, "undo");
   if (noPic.length) toast(T("attach.gone", {names: nameList(noPic)}), 8000);
+// What Undo will do, file by file, comes from the server (nothing is touched): what goes, what comes back, and what stays
+// because it was changed after. If it cannot be read the dialog says that, and guesses nothing.
 }
 const nameList = xs => xs.map(ltr).join(T("common.comma"));
 // A picture of a message that is sent again (the server reads it back from the chat), as a new attachment.
 const picAtt = p => ({name: p.name, mime: p.mime, data: p.data, size: Math.round((p.data || "").length * .75), image: true});
 async function undoTurn(n) {
-  // the files this undo touches: what this reply changed, and every later reply (they are undone too), each once with its folder
-  const gone = [...new Set((S.cur.view?.turns || []).filter(x => x.n >= n).flatMap(x => (x.changed || []).map(c => String(c.path || "").replace(/\\/g, "/").replace(/^\.\//, ""))).filter(p => p && !pvBuildFile(p)))];
-  const fileLine = p => { const i = p.lastIndexOf("/"); return i < 0 ? p : `${p.slice(i + 1)} (in ${p.slice(0, i)})`; };
-  // QA report: the dialog said every file would change, then Undo left the ones edited since. Ask the server what
-  // Undo will really do (nothing is touched) and say that: what goes back, and what stays because it changed after.
   let plan = null; try { plan = await post(`/api/agent/${S.cur.id}/undo_plan`, {turn: n}); } catch (e) { plan = null; }
-  const vis = p => p && !pvBuildFile(p);
-  const change = plan ? [...(plan.restore || []), ...(plan.delete || [])].filter(vis) : gone, stay = plan ? (plan.kept || []).filter(vis) : [];
-  const lines = [...change.map(fileLine), ...stay.map(p => `${fileLine(p)}: stays as it is, it changed after this reply`)];
-  const head = !plan ? (gone.length ? (gone.length === 1 ? " This file changes:" : " These files change:") : "")
-    : change.length && stay.length ? " What happens to each file:" : change.length ? (change.length === 1 ? " This file changes:" : " These files change:")
-    : stay.length ? " No file changes: " + (stay.length === 1 ? "this file was" : "these files were") + " edited after this reply, so " + (stay.length === 1 ? "it stays" : "they stay") + " as " + (stay.length === 1 ? "it is" : "they are") + ":" : "";
-  if (!await ask({title: "Undo this reply?", text: (change.length || !plan ? "Files meshpool changed go back to how they were before it, and the" : "The") + " conversation goes back to that point. Replies after it are undone too." + head, list: lines, ok: "Undo changes", danger: true})) return;
+  const turns = (S.cur.view?.turns || []).filter(x => x.n >= n), rel = p => String(p || "").replace(/\\/g, "/").replace(/^\.\//, ""), vis = p => p && !pvBuildFile(p);
+  const last = p => turns.flatMap(x => x.changed || []).filter(c => rel(c.path) === rel(p)).pop()?.status;
+  const line = (k, p) => { const i = p.lastIndexOf("/"); return T(k, {name: i < 0 ? ltr(p) : T("undo.in_folder", {name: ltr(p.slice(i + 1)), folder: ltr(p.slice(0, i))})}); };
+  const lines = [...(plan?.delete || []).filter(vis).map(p => line("undo.goes", p)), ...(plan?.restore || []).filter(vis).map(p => line(last(p) === "deleted" ? "undo.returns" : "undo.back", p)), ...(plan?.kept || []).filter(vis).map(p => line("undo.stays", p))];
+  if (!await ask({title: T("undo.title"), text: T("undo.text") + " " + (!plan ? T("undo.no_plan") : lines.length ? T("undo.files") : T("undo.no_files")), list: lines, ok: T("undo.ok"), cancel: T("common.cancel"), danger: true})) return;
   const t = (S.cur.view?.turns || []).find(x => x.n === n) || {};
   const ue = threadLog().find(e => e.type === "user" && (t.message_index != null && e.mi === t.message_index)) ||
     threadLog().find(e => e.type === "user" && t.event_index != null && e.i === t.event_index);
   const asked = ue?.text || "";
-  try { const root = curRoot(); const r = await post(`/api/agent/${S.cur.id}/revert`, {turn: n, since: 1e9}); if (asked) fillInput(asked, {back: true, removed: r.undone?.deleted}); diffTurnGone(n); renderBranch(true); clearTimeout(S.cur.pollT); resetChat(S.cur); poll(); if (S.panel === "diff") renderPanel(); afterUndo(root, r.undone); announce(undoWords(r.undone)); }
+  try { const root = curRoot(); const r = await post(`/api/agent/${S.cur.id}/revert`, {turn: n, since: 1e9}); if (asked) fillInput(asked, {back: true, removed: r.undone?.deleted}); diffTurnGone(n); renderBranch(true); clearTimeout(S.cur.pollT); resetChat(S.cur); await poll(); panelFresh(); afterUndo(root, r.undone); announce(undoWords(r.undone)); }
   catch (e) { toast(e.message); announce("Undo did not work. " + e.message, true); }
 }
 // QA report (accessibility): a screen reader heard the timer tick but never that a reply finished, a warning came, or
@@ -3102,6 +3125,7 @@ function announce(msg, urgent) {
   if (!msg) return;
   const id = urgent ? "srAlert" : "srLive";
   let r = document.getElementById(id);
+  if (u?.said) return u.said;                            // the line the chat shows: one message, not two that differ
   if (!r) { r = document.createElement("div"); r.id = id; r.className = "sr"; r.setAttribute("aria-live", urgent ? "assertive" : "polite"); r.setAttribute("aria-atomic", "true"); document.body.appendChild(r); }
   r.textContent = ""; requestAnimationFrame(() => { r.textContent = String(msg); });
 }
@@ -3140,7 +3164,7 @@ async function rewindFork(kind, el) {
     if (r.forked) { await loadThreads(); openThread(r.forked); toast(T("chat.rewind_forked"), 5000); return; }
     if (r.text || r.note || r.images) fillInput((r.text || "") + (r.note || ""), {back: true, removed: r.undo?.deleted, images: r.images});
     if (a.checked) diffTurnGone(null);
-    renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); poll(); if (S.panel === "diff") renderPanel();
+    renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); await poll(); panelFresh();
     afterUndo(cur.view?.workdir || curRoot(), r.undo);
   } catch (e) { toast(e.message); }
 }
@@ -3400,6 +3424,11 @@ function fitPanel() {
   const want = (!!S.panel || pv) && innerWidth > 760 && !S.keepSide && chatRoomWithSide() < chatBeside(innerWidth, pv);
   if ($("#app").classList.contains("autoside") !== want) { $("#app").classList.toggle("autoside", want); renderTop(); }
   paneLayout();
+}
+// The open panel lists files: drawn again when a turn ends and after Undo, where the reader was in it.
+function panelFresh() {
+  if (!["session", "progress", "outputs", "diff", "files"].includes(S.panel) || S.cur?.stage) return;
+  clearTimeout(S.pfT); S.pfT = setTimeout(() => { const at = $("#pbody")?.scrollTop || 0; renderPanel(); const b = $("#pbody"); if (b) { b.scrollTop = at; setTimeout(() => { b.scrollTop = at; }, 300); } }, 120);
 }
 // Each drawing of the side panel gets a number. A tab that loads its data (Git and CI, Changes) checks it after the
 // wait: when another tab or chat was drawn meanwhile, its late answer is dropped instead of drawn over that tab.

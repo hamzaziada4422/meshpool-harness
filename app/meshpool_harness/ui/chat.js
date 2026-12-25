@@ -448,7 +448,7 @@ async function rewind010(ei) {
   const r = await post(`/api/agent/${cur.id}/rewind`, {event_index: ei, files: true, since: 1e9});
   if (r.forked) { await loadThreads(); openThread(r.forked); return r; }
   S.pinned = true;                              // the chat ends here now
-  renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); await poll(); if (S.panel === "diff") renderPanel();
+  renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); await poll(); panelFresh();
   return r;
 }
 const userEv010 = ei => typeof ei === "number" && threadLog().find(e => e.type === "user" && !e.steer && e.i === ei) || null;

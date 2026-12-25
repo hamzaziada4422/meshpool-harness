@@ -3555,8 +3555,8 @@ class Session:
                 with self.lock:
                     evs = list(self.events[int((turns[-1] if turns else {}).get("event_index") or 0):])
                 gone = W.gone_files(evs, self.cp.root)
-                if gone:
-                    ev["gone"] = gone
+                if gone:                           # never "gone": view(), the stream and the transcript leave events with that out,
+                    ev["removed_files"] = gone     # and the reply lost its Undo (UXFILES 2)
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.Session._end_cp_turn")
             self.emit(ev)
@@ -5488,7 +5488,7 @@ def session_action(sid: str, act: str, b: dict) -> dict:
             s.note_undo(undo_note({}, n, files=False))
         else:
             u = s.revert(turn)
-            undone = {"deleted": list(u.get("deleted") or []), "restored": list(u.get("restored") or [])}
+            undone = {**{k: list(u.get(k) or []) for k in ("deleted", "restored", "kept")}, "said": undo_message(u)[0]}
         if not b.get("keep_versions"):               # Undo or Edit: the earlier answers belonged to that message
             vs = {k: v for k, v in (read_meta(s.id).get("versions") or {}).items() if k.isdigit() and int(k) < turn}
             write_meta(s.id, versions=vs)
