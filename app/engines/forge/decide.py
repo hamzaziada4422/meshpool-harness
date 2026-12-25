@@ -12,6 +12,8 @@ of them; what is wrong with them goes back to that writer in plain words.
 from __future__ import annotations
 
 import ast
+import contextlib
+import contextvars
 import json
 import operator
 import re
@@ -457,7 +459,7 @@ def lead(ask, brief: str, facts: list, k: int, within: int, folder=None, intent=
     sl = slides(pages)
     for i, (s, p) in enumerate(zip(sl, pages), 1):
         s.update(node=f"D{i}", traced=traced(p, known), section="", fixed=True)
-    return {"slides": sl, "left": wrong, "calls": calls, "used": used, "pages": pages, **settings(sh, within)}
+    return {"slides": sl, "left": wrong, "calls": calls, "used": used, "pages": pages, "brief": brief[:24000], **settings(sh, within)}
 
 
 def proof(ask, x: dict, brief: str, facts: list, within: int, folder=None, intent=None, words: int = 24, frame=None) -> dict | None:
@@ -549,6 +551,56 @@ def settings(sh: dict | None, n: int) -> dict:
     return {"limit": n, "decisions": [{k: d.get(k) for k in ("id", "question", "answer", "worst")} for d in REC.decisions(sh)]}
 
 
+AGAIN: contextvars.ContextVar = contextvars.ContextVar("plan_again", default=None)      # {"asked", "before"} while a deck is planned again
+
+
+@contextlib.contextmanager
+def again(asked: str, before: list | None):
+    """The next build() plans the pages of an earlier deck again: what it does not have to change stays as it was."""
+    t = AGAIN.set({"asked": asked, "before": before} if before else None)
+    try:
+        yield
+    finally:
+        AGAIN.reset(t)
+
+
+def planned(run_dir) -> dict:
+    """What the pages of a built deck were planned from (decided.json), {} for a deck without such pages."""
+    try:
+        got = json.loads((Path(run_dir) / "decided.json").read_text(encoding="utf-8"))
+        return got if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def due(run_dir, sl: list, sh: dict | None) -> dict | None:
+    """Does the record now ask for other pages than a deck was planned from? {"slides", "why", "before"}, or None: an ordinary change.
+    A shorter limit or another decision is a new plan, never the old pages with some taken out."""
+    was, lim = planned(run_dir), REC.limit(sh, "deck")
+    n = int(lim[0]) if lim and lim[1] in ("slide", "page", "") and lim[2] else 0
+    now = settings(sh, 0)["decisions"]
+    if n and (len(sl) > n or was.get("limit") and int(was["limit"]) != n and len(sl) != n):
+        return {"slides": n, "why": f"the length asked for is {n} slide{'s' if n != 1 else ''} and the deck has {len(sl)}", "before": None}
+    key = lambda ds: [(X.text(d.get("question")), X.text(d.get("answer"))) for d in ds]               # noqa: E731
+    if was and now and key(now) != key(was.get("decisions") or []):
+        same = [X.text(d.get("question")) for d in now] == [X.text(d.get("question")) for d in was.get("decisions") or []]
+        return {"slides": len(sl), "why": "a decision it carries has changed", "before": was.get("pages") if same else None}
+    if was and sl and all(isinstance(s, dict) and s.get("archetype") == "decision" for s in sl):
+        return {"slides": len(sl), "why": "", "before": was.get("pages")}       # its pages are planned as a whole, for a small change too
+    return None
+
+
+def brief_again(run_dir, task: str) -> str:
+    """The request a deck is planned again from: its own, what is asked now, and the facts its figures came from."""
+    was = X.text(planned(run_dir).get("brief")) and planned(run_dir)["brief"]
+    try:
+        facts = json.loads((Path(run_dir) / "facts.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        facts = []
+    known = "\n".join(f"- {f['text']}" for f in facts if isinstance(f, dict) and str(f.get("text") or "").strip())
+    return "\n\n".join(t for t in (task, f"What was asked at first:\n{was}" if was else "", f"The facts the deck rests on:\n{known[:20000]}" if known else "") if t)
+
+
 def _one_label(f: dict, sl: list[dict]) -> bool:
     """A label said to overlap itself: an Arabic word whose letters come from two typefaces is read back from the page in pieces."""
     pairs = re.findall(r"'([^']*)' x '([^']*)'", str(f.get("message")))
@@ -570,6 +622,8 @@ def run(ask, brief: str, facts: list, out: Path, n: int, render, check=None, fol
     """render(slides, path) -> the renderer's result; check(path, nodes, result) -> what the deck's own checks say (validate_pptx).
     Returns build()'s result, or None when no page came of it."""
     sh, bk = REC.sheet(folder), REC.book(folder)
+    if not before and (more := AGAIN.get()):
+        asked, before = more["asked"], more["before"]
     pages, wrong, used, calls = plan(ask, brief, facts, n, sh, bk, intent, asked, before, words=words, frame=frame)
     pages, wrong = fitted(drawable(pages), wrong, frame)
     if len(pages) != n:
@@ -584,7 +638,7 @@ def run(ask, brief: str, facts: list, out: Path, n: int, render, check=None, fol
     (out / "storyline.json").write_text(json.dumps({"governing_thought": sl[0]["title"], "slides": [{k: s[k] for k in ("node", "archetype", "title")} for s in sl]},
                                                    indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "facts.json").write_text(json.dumps(facts, indent=1))
-    (out / "decided.json").write_text(json.dumps({**settings(sh, n), "used": used, "pages": pages, "left": wrong}, indent=1, ensure_ascii=False), encoding="utf-8")
+    (out / "decided.json").write_text(json.dumps({**settings(sh, n), "brief": brief[:24000], "used": used, "pages": pages, "left": wrong}, indent=1, ensure_ascii=False), encoding="utf-8")
     left = wrong + [str(e) for e in res.get("errors") or []]
     qa = {"rules": {}, "failures": [], "not_checked": []}
     if check:

@@ -1337,6 +1337,32 @@ def _length_note(path, title: str = "", text: str = "") -> str:
             "Never a smaller type or narrower margins.")
 
 
+def _cuts_to_length(path, operations: list) -> str:
+    """A deck over the length asked for is planned again from its decisions, not cut: ten slides taken out of twelve left two that
+    carried neither decision. Pages the person names go as asked. "" when the steps may run."""
+    gone = {o.get("slide") for o in operations if isinstance(o, dict) and "delete" in str(o.get("op") or "") and "slide" in str(o.get("op") or "")}
+    if not gone:
+        return ""
+    try:
+        from pptx import Presentation
+
+        from engines.forge import record as REC
+        from engines.forge.named_deck import named_slides
+        lim, n = REC.limit(REC.sheet(_project(), _scope()), "deck"), len(Presentation(str(path)).slides)
+        if not lim or not lim[2] or lim[1] not in ("slide", "page", "") or n <= lim[0]:
+            return ""
+        asked = str(getattr(_CALL, "asked", None) or "").split("\u200b")[0]
+        if {int(x) for x in gone if str(x).isdigit()} <= set(named_slides(asked, n)):
+            return ""
+    except Exception as e:  # noqa: BLE001 - no record to go by: the steps run as asked
+        swallowed(e, "office_mcp_server.cuts_to_length")
+        return ""
+    k = int(lim[0])
+    return (f"Nothing was changed. The length asked for is {k} slide{'s' if k != 1 else ''} and {Path(path).name} has {n}. Pages taken out would leave the decisions out, so the deck "
+            f"is planned again: call revise_slides with deck \"{Path(path).name}\" and the person's request in `request`. It keeps the name. Slides come out one by one only "
+            "when the person names them.")
+
+
 _MEMO_SENT: dict = {}                                      # what the last save of a memo was told, so nothing is said twice
 
 
@@ -3241,6 +3267,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             if str(APP) not in sys.path:
                 sys.path.insert(0, str(APP))
             from meshpool_harness.agent import slide_ops
+            if why := _cuts_to_length(p, operations):
+                return why, True
             did, not_did, slides_now = slide_ops.run(p, part, operations, _step_image, _notes_text)
             done, errors = done + did, errors + not_did
             # a saved copy without every slide the steps left is not kept (owner's Copilot deck, 15 Dec 2026: after

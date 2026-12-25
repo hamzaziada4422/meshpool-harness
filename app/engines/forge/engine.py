@@ -876,6 +876,8 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     from engines.forge.notes import QA_KEY
     slides = [{k: v for k, v in s.items() if k != QA_KEY} if isinstance(s, dict) else s for s in slides]
     which = revise_slides_asked(task, len(slides), slides, slides_given)
+    from engines.forge import decide as _DEC, record as _REC      # another limit or decision, or a deck that is all decision pages:
+    due = _DEC.due(run, slides, _REC.sheet(workdir))              # planned again from the record, never cut
     _learn_comment(task, client, model, str(user_deck))     # the user's comment teaches every later deck
     from engines.forge.diagrams.sizing import set_form       # "make the funnel look better" on a sizing slide:
     for n in which:                                          # nested circles, even if the rewrite does not come back
@@ -896,10 +898,16 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
         _keep_chrome(workdir, cl)
     brief = task + ("\n\nOne slide only: no cover slide and no closing slide." if len(slides) == 1 else "")
     old = os.environ.get("FORGE_START_FROM")
-    os.environ["FORGE_START_FROM"] = str(start)
+    if not due:
+        os.environ["FORGE_START_FROM"] = str(start)
     try:
-        res = build(brief, workdir, len(slides), client=client, task_id=task_id,
-                    density=density_from(task, None, density), revise=slide_asks(task, which), **look)
+        if due:
+            with _DEC.again(task, due["before"]):
+                res = build(_DEC.brief_again(run, task), workdir, due["slides"], client=client, task_id=task_id,
+                            density=density_from(task, None, density), **look)
+        else:
+            res = build(brief, workdir, len(slides), client=client, task_id=task_id,
+                        density=density_from(task, None, density), revise=slide_asks(task, which), **look)
     finally:
         if old is None:
             os.environ.pop("FORGE_START_FROM", None)
@@ -944,9 +952,11 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
             "finished deck; the details are in qa.json. " if hard else "")
     return {"ok": out.exists() and not hard, "artifacts": [str(out)], "evidence": [], "turns": res.get("calls"),
             "reason": None,
-            "answer": lead + (f"Rebuilt slide{'s' if len(which) != 1 else ''} {nums} of {user_deck.name} with the slides "
+            "answer": lead + ((f"Planned {user_deck.name} again" + (f", because {due['why']}" if due["why"] else ", as asked")
+                        + f": {res.get('slides') or due['slides']} slide{'s' if due['slides'] != 1 else ''} now. It is {saved}. It was " if due else
+                        f"Rebuilt slide{'s' if len(which) != 1 else ''} {nums} of {user_deck.name} with the slides "
                        f"engine, as asked, in the same layout family ({', '.join(fam) or 'as before'}), and "
-                       f"{saved}. It was " + checked_phrase(res).rstrip(". ")
+                       f"{saved}. It was ") + checked_phrase(res).rstrip(". ")
                        + (f"; {left} items are still flagged by the checks (listed in qa.json)." if left else ".")
                        + figures_sentence(res))}
 
