@@ -5325,7 +5325,12 @@ built by the engine: do not write them.""",
                                images=design_images, task_id=task_id)
 
     def designed():
-        specs = designer.specs(slides) if designer else {}
+        seen = slides
+        if designer:                                         # with the source lines the deck will be handed over with: put right
+            seen = _copy.deepcopy(slides)                    # only at the end (truth.py), each picture was drawn, and paid, twice
+            TRU.right_sources(seen, brief, facts)
+            seen = [slides[i] if is_fixed(i) else x for i, x in enumerate(seen)]
+        specs = designer.specs(seen) if designer else {}
         return specs, [dict(s_, _design=specs[i]) if i in specs else s_ for i, s_ in enumerate(slides)]
 
     unified: list[str] = []
