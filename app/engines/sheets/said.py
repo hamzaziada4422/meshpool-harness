@@ -180,6 +180,7 @@ class Index:
             self.kind.append(k), self.cur.append(c)
             vals.append((abs(v), i))
         vals.sort()
+        self.things = {w[-1] for f, k in zip(self.figs, self.kind) if k == "num" and f.get("unit") and (w := toks(f["unit"]))}      # what the book counts: "cases"
         self.vals, self.at = [v for v, _ in vals], [i for _, i in vals]
         self.own = [abs(float(f["value"])) for f in self.figs]
         order = sorted(range(len(self.figs)), key=lambda i: self.own[i])
@@ -211,7 +212,7 @@ class Index:
             if (gap := abs(base(self.figs[i])[1]) - s.value) and abs(gap) > max(tol, min(zeros, .5 * _step(self.figs[i])) + 1e-9 * s.value):
                 continue
             if k == s.kind or s.kind == "bps" and k == "%" or {k, s.kind} == {"%", "x"} and self.own[i] < 1.5 or k == "num" and s.kind != "x" and s.kind != "%" or s.kind == "num" and s.scale == 1:
-                if not s.other_money(self.cur[i]):
+                if not s.other_money(self.cur[i]) and not (s.kind == "money" and k == "num" and self.figs[i].get("unit")):      # cases are not pounds
                     out.append(i)
         if s.kind in ("num", "money"):                       # the number of the cell itself: a table that gives the unit once, a sheet that gives none
             tol = max(.505 * 10 ** -s.places, .05 * s.n if s.about else 0.0) + 1e-9 * max(1.0, s.n)
@@ -221,6 +222,28 @@ class Index:
             if s.kind == "num" and s.n <= 1000:
                 out += [i for i in self._between(self.vals, self.at, (s.n - tol) / 100, (s.n + tol) / 100) if self.kind[i] == "%" and i not in out]
         return out
+
+    def slip(self, s: Said, have: set, wide: set, when: list[str], fit: list[int]) -> dict | None:
+        """The figure that this one was meant to be: its name stands here, and it is one or two steps of the last digit away. have: the words of the
+        sentence, wide: of the paragraph. fit: figures that it equals; where nothing here speaks of them that is chance."""
+        best = None
+        if any(_cover(self.words[i], have) >= .34 or self.figs[i].get("grid") or self.figs[i].get("axis") for i in fit):
+            return None
+        for i in self._between(self.vals, self.at, .85 * s.value, 1.15 * s.value) if not s.about else ():
+            f = self.figs[i]
+            step = max(2 * s.half / 1.01, min(s.round_to, _step(f))) if s.kind in ("num", "money") else 2 * s.half / 1.01
+            gap = abs(abs(base(f)[1]) - s.value)
+            if self.kind[i] != s.kind or s.other_money(self.cur[i]) or f.get("axis") or not .5 * step < gap <= 1.6 * step:
+                continue
+            on = [U.same_period(f["date"], w) for w in when] if f["date"] else []
+            mine, rest = self.case_words(i) if f["case"] else (set(), [])
+            here = bool(mine) and _cover(mine, wide) >= .6
+            if on and not any(on) or not here and any(_cover(o, wide) >= .6 for o in rest):
+                continue
+            score = _cover(self.words[i], have) + .3 * (any(on) + here)
+            if _cover(self.words[i], have) >= .5 and score >= .66 and (best is None or score > best[0]):
+                best = (score, f)
+        return best[1] if best else None
 
     def bound(self, text: str) -> list[tuple[int, int, tuple]]:
         """[(start, end, name)] of the names of the book in a text, the longest at each place."""
@@ -568,15 +591,20 @@ def _q(t: str, n: int = 130) -> str:
 class Given:
     """The numbers of the request, its attachments and the labels of the workbook: nobody has to find these in the model."""
 
-    def __init__(self, texts):
+    def __init__(self, texts, labels: bool = False):
         self.texts = [t for t in texts if t]
+        self.labels = labels
         self.nums = [s for t in self.texts for s in mentions(t)]
+        self.after = [set(toks(t[s.end:s.end + 24])[:2]) for t in self.texts for s in mentions(t)]
+        self.things: set = set()                           # what the book counts: 1,400 thousand cases in the request are no money
 
     def has(self, s: Said) -> bool:
-        for g in self.nums:
+        for g, after in zip(self.nums, self.after):
+            if s.cur and not g.cur and after & self.things or self.labels and g.kind != s.kind:
+                continue
             if (g.kind == s.kind or "num" in (g.kind, s.kind)) and not (g.other_money(s.cur) and s.other_money(g.cur)):
                 a, b = (g.value, s.value) if g.kind == s.kind else (g.n, s.n)
-                tol = max(s.half, g.half) if g.kind == s.kind else .505 * 10 ** -min(g.places, s.places)
+                tol = s.half if g.kind == s.kind else .505 * 10 ** -s.places      # 0.87 is not the 1 of the request
                 if abs(a - b) <= max(tol, .05 * b if s.about else 0) + 1e-12:
                     return True
         return False
@@ -612,7 +640,7 @@ def _worked_out(s: Said, idx: Index, names: list, beside: list[Said], sums: list
         for i, f in enumerate(idx.figs):
             if f["case"] and s.kind in (idx.kind[i], "%", "x") and _set(f["case"]) <= have:
                 rows[f["sheet"], f["case"], f["date"], idx.kind[i]].append(base(f)[1])
-        if any(pair(a, b) for r in list(rows.values())[:20] if len(r) < 8 for i, a in enumerate(r) for b in r[i + 1:]):
+        if any(pair(a, b) for r in list(rows.values())[:20] if len(r) < (8 if fine else 4) for i, a in enumerate(r) for b in r[i + 1:]):
             return True
     groups = []
     for core in names:
@@ -620,12 +648,19 @@ def _worked_out(s: Said, idx: Index, names: list, beside: list[Said], sums: list
         lines: dict = defaultdict(list)
         for f, _, x, _ in figs:
             lines[f["case"], f["sheet"], f.get("section", "")].append((U.key(f["date"]) if f["date"] else (0, ""), x))
-        vals = list(dict.fromkeys(x for _, _, x, _ in figs))[:40]
+        vals = list(dict.fromkeys(x for _, _, x, _ in figs))[:40 if fine else 12]      # among forty figures some two make up any "1.2 million"
         groups.append(figs[:60])
-        if any(pair(a, b) for i, a in enumerate(vals) for b in vals[i + 1:]) or any(pair(a, b) for a in vals for b in written) or s.kind == "%" and any(near_(1 - x) for x in vals if 0 < x < 1):
+        two = [(a, b) for i, a in enumerate(vals) for b in vals[i + 1:]]
+        if s.kind == "%" and not fine:                      # any two of a dozen make up some "11%": the next year, the first and the last, or two cases of one year
+            runs = [[x for _, x in sorted(run, key=lambda z: (z[0][0], z[0][1]))] for run in lines.values()]
+            years: dict = defaultdict(list)
+            for f, _, x, _ in figs:
+                years[f["date"]].append(x)
+            two = [p for xs in runs for p in [*zip(xs, xs[1:]), (xs[0], xs[-1])]] + [(a, b) for xs in years.values() if len(xs) < 5 for i, a in enumerate(xs) for b in xs[i + 1:]]
+        if any(pair(a, b) for a, b in two) or any(pair(a, b) for a in vals for b in written) or s.kind == "%" and any(near_(1 - x) for x in vals if 0 < x < 1):
             return True
         for run in lines.values():
-            xs = [x for _, x in sorted(run, key=lambda z: (z[0][0], z[0][1]))][:40]
+            xs = [x for _, x in sorted(run, key=lambda z: (z[0][0], z[0][1]))][:40 if fine else 12]
             for i in range(len(xs)):
                 total = xs[i]
                 for j in range(i + 1, len(xs)):
@@ -645,7 +680,8 @@ def check(paths, figures, given: Given, show) -> list[dict]:
         return []
     out = []
     books = {f["file"] for f in idx.figs}
-    labels = Given(sorted({x for f in idx.figs for x in (f["name"], f["case"], f.get("section", ""), f.get("source", ""), f.get("mark", "")) if re.search(r"\d", x or "")}))
+    labels = Given(sorted({x for f in idx.figs for x in (f["name"], f["case"], f.get("section", ""), f.get("source", ""), f.get("mark", "")) if re.search(r"\d", x or "")}), labels=True)
+    given.things = idx.things
     for path in paths:
         p = Path(path)
         try:
@@ -668,6 +704,10 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
         if m := _SOURCE.search(p.text):
             per_slide[p.where.split("/")[0] if "/" in p.where else p.where] = m.group(1) or m.group(2)
 
+    # "Source: Line.xlsx, sheet Answer" names nothing that could not be looked up here
+    own = re.compile(r"(?i)" + "|".join([*(re.escape(x) for b in sorted(books, key=len, reverse=True) for x in (b, Path(b).stem)), *(rf"(?<!\w){re.escape(t)}(?!\w)" for t in sorted({f["sheet"] for f in idx.figs}, key=len, reverse=True)),
+                                        r"\b(?:the|our|own|meshpool|and|model|workbook|analysis|calculations?|sheets?|tabs?|cells?|[A-Z]{1,3}\d+)\b"]))
+
     def cited(p: Place, sent: str, i: int) -> bool:
         if _CITED.search(sent):
             return True
@@ -676,7 +716,7 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
             src.append(per_slide.get(p.where.split("/")[0], ""))
         else:
             src += [m.group(1) or m.group(2) for q in pls[i + 1:i + (60 if p.table is not None else 2)] if (p.table is None or q.table != p.table) for m in [_SOURCE.search(q.text)] if m][:1]
-        return any(x and not re.fullmatch(r"(?i)\W*(?:(?:the|our|own|meshpool)\s+)*(?:model|workbook|analysis|calculations?|" + "|".join(re.escape(b) for b in books) + r")\W*(?:\([^)]*\)\W*)?", x.strip()) for x in src)
+        return any(x and re.search(r"\w", own.sub(" ", x)) for x in src)
 
     def add(rule, p, s, should, why, message):
         if any(f["rule"] == rule and f["said"] == s.text and f["where"] == p.here for f in found):
@@ -686,10 +726,14 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
 
     # two figures this file writes that stand on one sheet, for one case and year: their difference or share needs no cell of its own
     pools: dict = defaultdict(set)
+    on_sheet: dict = defaultdict(set)
     for p in pls:
         for s in said_in(p):
             if s.kind == "money" and len(re.sub(r"\D", "", s.text).strip("0")) > 1:
-                for j in idx.fits(s)[:6]:
+                fit = idx.fits(s)
+                for j in fit:
+                    on_sheet[idx.figs[j]["sheet"]].add(abs(base(idx.figs[j])[1]))
+                for j in fit[:6]:
                     pools[idx.figs[j]["sheet"], idx.figs[j]["case"], idx.figs[j]["date"]].add(base(idx.figs[j])[1])
     used = [sorted(v)[:12] for v in pools.values() if len(v) > 1]
     facts: list = []
@@ -698,6 +742,9 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
             continue
         cell = p.table is not None
         said = said_in(p)
+        for s in said:                                     # "1.4 million cases" is no money
+            if s.kind == "money" and not s.cur and idx.things & set(toks(p.text[s.end:s.end + 24])[:2]):
+                s.kind = "num"
         for a, b in [(0, len(p.text))] if cell or p.value is not None else _sentences(p.text):
             here = [s for s in said if a <= s.start < b]
             sent = p.text[a:b]
@@ -711,6 +758,11 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
                 mine = [j for j in idx.names.get(core, ()) if core and _alike(idx.kind[j], s.kind)] if core else []
                 fit = idx.fits(s)
                 good = [j for j in mine if j in fit]
+                slip = idx.slip(s, _set(ctx + " " + p.head), _set(p.text + " " + near(p)), periods(ctx), fit) if not good and not given.has(s) and not labels.has(s) else None
+                if slip:
+                    add("figure", p, s, show(slip), "not the figure of the model", f"{p.here}: {_q(sent) + ' says ' if not cell else ''}{s.text}. {slip['file']} has {_label(slip)} at "
+                        f"{show(slip)} ({slip['id']}).")
+                    continue
                 if s.counts and not mine or _MOVE.match(p.text[s.end:s.end + 30]) and _ONE.search(p.text[max(0, s.start - 8):s.start]):
                     continue
                 if not good:
@@ -738,7 +790,7 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
                             beside = here if s.kind != "money" else list(said)
                         m = None if cell else _WHEN.match(U.western(p.text[s.end:s.end + 40]))
                         level = mine and (_level(idx, mine, p) if cell else bool(m) and any(U.same_period(idx.figs[j]["date"], w) for w in periods(m.group(1)) for j in mine if idx.figs[j]["date"]))
-                        if (any(abs(x - s.value) <= 2.2 * s.half for x in sums) if level else _worked_out(s, idx, cores, beside, sums, used, mine, _set(ctx)) or any(abs(abs(x.value - y.value) - s.value) <= 1.1 * s.half for n, x in enumerate(said) for y in said[n + 1:] if x.kind == y.kind == s.kind)) or cited(p, sent, i):
+                        if (any(abs(x - s.value) <= 2.2 * s.half for x in sums) if level else _worked_out(s, idx, cores, beside, sums, used, mine, _set(ctx)) or any(abs(abs(x.value - y.value) - s.value) <= 1.1 * s.half for n, x in enumerate(said) for y in said[n + 1:] if x.kind == y.kind == s.kind and x is not s and y is not s)) or not cell and s.kind == "%" and _as_share(idx, s, p, said, a, on_sheet) or cited(p, sent, i):
                             continue
                         if cell and not mine and s.kind == "num":
                             continue
@@ -767,6 +819,19 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
             owned.add(f["id"])
             add("assumed", p, s, "", "an assumption told as a fact", f"{p.here}: {_q(sent)} tells {s.text} as a fact. {f['file']} lists {_label(f)} as an assumption ({f['id']}). Call it an assumption, or use a figure that is known.")
     return found
+
+
+def _as_share(idx: Index, s: Said, p: Place, said: list[Said], at: int, on_sheet: dict) -> bool:
+    """ "It can cost $243,000 more, or 5%": an amount told again as a share of an amount of its sheet that this file gives too. "Both ways cost the same
+    at $2.52. The offer is $2.65, so a cut of 5% is enough": the change between two amounts of this sentence and the one before it."""
+    fits = lambda x: abs(abs(x) - s.value) <= 1.1 * s.half  # noqa: E731
+    money = [x for x in said if x.kind == "money" and x.value]
+    before = max((a for a, b in _sentences(p.text) if b <= at), default=at)
+    close = [abs(x.value) for x in money if before <= x.start < s.start]
+    if any(fits(b / a - 1) for a in close for b in close if a != b):
+        return True
+    twins = [x for x in money if 0 <= s.start - x.end <= 14 or 0 <= x.start - s.end <= 14]
+    return any(fits(base(idx.figs[j])[1] / b) for x in twins for j in idx.fits(x) for b in on_sheet.get(idx.figs[j]["sheet"], ()) if b)
 
 
 def _level(idx: Index, mine: list[int], p: Place) -> bool:

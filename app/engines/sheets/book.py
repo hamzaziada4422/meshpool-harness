@@ -19,6 +19,7 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 from pathlib import Path
 
+from engines.sheets import dims as D
 from engines.sheets import units as U
 
 MOST_ROWS, MOST_COLS, MOST = 2000, 90, 20_000
@@ -37,8 +38,9 @@ _YEAR_HEAD = re.compile(r"(?i)^\W*(?:(?:fiscal|financial|calendar)\s+)?(?:years?
 # what a figure is measured in when the sheet does not say: a multiple, a share, a count
 _TIMES = re.compile(r"(?i)\b(?:dscr|icr|fccr|moic|tvpi|dpi|cover(?:age)?|multiples?|leverage|times|turns?|current ratio|quick ratio)\b|(?:debt|ev|price|p)\s*/\s*(?:ebitda|ebit|sales|e|book|equity)\b|\u0645\u0636\u0627\u0639\u0641")
 _SHARE = re.compile(r"(?i)\b(?:irr|xirr|ltv|ltc|wacc|margins?|growth|yields?|rates?|probabilit\w+|roe|roic|roa|occupancy|churn|haircut|shock|discount|premium|percent\w*|weights?|taux|marges?|croissance|rendement)\b|\u0646\u0633\u0628\u0629|\u0645\u0639\u062f\u0644|\u0647\u0627\u0645\u0634|\u0646\u0645\u0648")
-_COUNT = re.compile(r"(?i)\b(?:shares|number|count|units|days?|months?|years?|headcount|employees|rooms|stores|sites|selector|switch|flag|checks?|toggle|beta)\b|\(\s*1\s*=|\u0639\u062f\u062f")
+_COUNT = re.compile(r"(?i)\b(?:shares|number|count|units|days?|months?|years?|headcount|employees|rooms|stores|sites|selector|switch|flag|checks?|toggle|beta)\b|\(\s*[01]\s*=|\(\s*[01]\b[^()]*\b[01]\b[^()]*\)|\u0639\u062f\u062f")
 _PER = re.compile(r"(?i)\bper (?:share|unit|room|sq)|/\s?share|share price|price per|\bpar action|\bnav/s|\u0644\u0644\u0633\u0647\u0645")
+_SPAN = re.compile(r"(?i)(?<!per )(?<!a )(?<!an )(?<!each )\b(?:days?|weeks?|months?|quarters?|years?|jours?|mois|ans|ann\u00e9es?)\b")
 _NOTHING = re.compile(r"(?i)^\W*(?:n/?[am]\.?|n\.[am]\.?|nil|none|tb[cd]|-+|\u2013|\u2014)?\W*$")
 
 
@@ -243,6 +245,14 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
     titles = [str(next(iter(sh.rows[r].values()))) for r in sh.at if r < first_n and r not in sh.header and len(sh.rows[r]) == 1][:5]
     title_unit = next((u for t in titles if (u := U.parse_unit(t, loose=True)) and u not in ("%", "x")), "")
 
+    @lru_cache(maxsize=None)
+    def wide_of(section: str, corner: str, cur: str) -> str:
+        """The unit that the section, the corner of the table, the title or the name of the sheet gives, money or a counted thing with a scale."""
+        for u in (U.parse_unit(section, loose=True), U.label_unit(corner)[1], U.parse_unit(corner), U.parse_unit(corner, loose=True), title_unit, U.parse_unit(sh.title, loose=True)):
+            if u and (U.money(u) or U.size(u) > 1 and not cur):
+                return u
+        return ""
+
     def text(k):
         return str(sh.v[k]) if k else ""
 
@@ -358,9 +368,11 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         corner = head_text(h, min(sh.rows[h])) if h and min(sh.rows[h]) < c else ""
         section = section_of(r)
         # one column of values in a run of its own does not belong to the first year of the table above it
-        if ps and h and blocks.get(h) != blocks[r]:
-            if alone(blocks[r]) and sum((h, x) in sh.period for x in sh.rows[h]) > 1:
+        if h and blocks.get(h) != blocks[r]:
+            if ps and alone(blocks[r]) and sum((h, x) in sh.period for x in sh.rows[h]) > 1:
                 ps, stack = [], []
+            elif not ps and labels and alone(blocks[r]) and filled(h, blocks[h]) > 1 and columns_are_names(h, h + 1):
+                stack, heads, origin = [], [], []          # nor does "Discount rate  10%" below a list of cases belong to their first column
         name = case = when = col_head = ""
         axis = grid = listed = False
         if row_period and heads and not ps:
@@ -400,7 +412,8 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         if (case or when) and labels and not listed and h and len({re.sub(r"\d", "", a) for a in across}) > 1:
             if sum(sh.kind[r, x] == "n" for x in row) == 1 and filled(h, blocks[r]) > 1:
                 when, case = "", ""                        # one total over all the columns belongs to none of them
-        if name and U.parse_unit(name) and (heads or section):
+        exchange = _exchange(name)
+        if name and (u := U.parse_unit(name)) and (heads or section) and not exchange and (U.money(u) or u in ("%", "x", "bps")):      # "Rooms" is a name
             name = heads[-1] if heads and heads[-1] != full else section
         if not name:
             continue
@@ -409,29 +422,31 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         unit_cell = next((u for x in row if x not in run and sh.kind[r, x] == "t" and (u := U.parse_unit(sh.v[r, x]))), "")
         head_unit = next((u for x in reversed(heads) if (u := U.label_unit(x)[1] or U.parse_unit(x))), "")
         said = unit_cell or name_unit or head_unit
+        each = _per_one(name) or any(U.rate(t) for t in (*(text((r, x)) for x in row if x not in run and sh.kind[r, x] == "t" and U.parse_unit(sh.v[r, x])), full, *heads))
         cur, scale = U.parts(unit)
-        value, points, counted = v / div, False, False
+        value, points, counted, unsaid = v / div, False, False, None
         if unit in ("%", "x", "bps"):
             pass
+        elif exchange:
+            unit = ""
         elif said and not U.money(said):
             unit, points = said, said == "%"
         elif said:
             c2, s2 = U.parts(said)
             unit = U.make(c2 or cur, s2 if scale == 1.0 else scale)
         elif _COUNT.search(name) and not cur and not grid:
-            counted = True
+            counted, unsaid = True, (cur, wide_of(section, corner, cur))
         elif _TIMES.search(name) and abs(v) < 1000 and not grid:
             unit = "x"
         elif _SHARE.search(name) and not cur and abs(v) <= 1.5 and not grid:
             unit = "%"
-        elif not cur and not grid and (q := _quotient(formula)) and _REF.search(q[1]) and _REF.search(q[0]) and abs(v) < 1000 and not _PER.search(name):
-            unit = "x"
         elif scale == 1.0:
-            near = U.parse_unit(section, loose=True) if section else ""
-            wide = near if U.money(near) and near else U.parse_unit(corner) or U.parse_unit(corner, loose=True) or title_unit or U.parse_unit(sh.title, loose=True)
-            if U.money(wide):
-                c2, s2 = U.parts(wide)
-                unit = U.make(cur or c2, 1.0 if _PER.search(name) else s2)
+            wide = wide_of(section, corner, cur)
+            unsaid = (cur, wide)                           # its formula may say more than its sheet: _worked_out
+            unit = _by_sheet(each, cur, wide)
+            if not cur and not grid and (q := _quotient(formula)) and _REF.search(q[1]) and _REF.search(q[0]) and abs(v) < 1000 and not each \
+                    and not (U.money(wide) and "," in fmt):
+                unit = "x"
         if axis and unit not in ("%", "x"):
             unit = ""
         # ---- reported, worked out or assumed
@@ -445,6 +460,12 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
             fig["points"] = True
         if counted:
             fig["counted"] = True
+        if exchange:
+            fig["exchange"] = True
+        if each:
+            fig["each"] = True
+        if unsaid and formula and not axis:
+            fig["unsaid"] = unsaid
         if fmt in ("General", "@", ""):
             fig["free"] = True
             fig["format"] = _free(value * (100 if unit == "%" else 1), unit, bool(formula))
@@ -561,6 +582,7 @@ def _figures(wb, values: dict, file: str, shown=None) -> list[dict]:
     for f in figs:
         if f["from"] == "typed":                           # no word about it: the model runs on it, or it is data somebody entered
             f["from"] = "assumed" if f["id"] in used and not _past(f["date"]) else "reported"
+    _worked_out(figs, by)
     for f in figs:
         seen, end = set(), f
         while end.get("link") in by and end["id"] not in seen:
@@ -577,6 +599,77 @@ def _figures(wb, values: dict, file: str, shown=None) -> list[dict]:
     return figs
 
 
+def _per_one(name: str) -> bool:
+    return bool(_PER.search(name)) or U.rate(name)
+
+
+def _exchange(name: str) -> bool:
+    """ "Pounds per euro", "USD/EGP": the price of one currency in another, a plain number."""
+    m = re.search(r"(?i)([^\W\d_]+|[$\u20ac\u00a3])\s*(?:\bper\b|\bpar\b|/|\u0644\u0643\u0644)\s*([^,(:;]+)", name or "")
+    return bool(m) and len(m.group(2).split()) <= 2 and bool(U.currency(m.group(1))[0] and U.currency(m.group(2).strip())[0])
+
+
+def _by_sheet(each: bool, cur: str, wide: str) -> str:
+    """The unit a sheet gives a figure that has none of its own."""
+    if not U.money(wide):
+        return cur or wide
+    c2, s2 = U.parts(wide)
+    return U.make(cur or c2, 1.0 if each else s2)
+
+
+def _worked_out(figs: list[dict], by: dict) -> None:
+    """A figure whose unit nobody says has the unit of what it is worked out from: pounds a case by cases are pounds, pounds by pounds are a multiple."""
+    memo: dict = {}
+
+    def dim(f: dict) -> D.Dim | None:
+        if f["id"] in memo:
+            return memo[f["id"]]
+        memo[f["id"]] = None                               # a circle ends here
+        u = f["unit"]
+        x = _of(f) if f.get("formula") and ("unsaid" in f or f.get("counted")) else None
+        if x is None and "unsaid" not in f or not f.get("formula"):
+            if f.get("exchange"):
+                x = D.Dim(cur=D.OTHER)
+            elif u in ("%", "x", "bps") or u and re.fullmatch(rf"(?i){U._TIME}", u):
+                x = D.PLAIN
+            elif f.get("counted") or u and u in U.SUFFIX.values() and _COUNT.search(f["name"]):
+                x = D.PLAIN if _SPAN.search(f["name"]) else D.Dim(count=1, scale=U.parts(u)[1])
+            elif u and U.parts(u)[0]:
+                c, s = U.parts(u)
+                x = D.Dim(1, -1 if f.get("each") else 0, s, c)
+            elif u and not U.money(u):
+                x = D.Dim(count=1, scale=U.size(u), of=u)
+        elif x is None and U.money(u) and U.parts(u)[0]:
+            x = D.Dim(1, -1 if f.get("each") else 0, U.parts(u)[1], U.parts(u)[0])
+        memo[f["id"]] = x
+        return x
+
+    def _of(f: dict) -> D.Dim | None:
+        def cell(t: str) -> str:
+            return next(f"{s}!{a}" for s, a in _refs(t, f["sheet"]))
+        return D.of(f["formula"], lambda t: dim(by[k]) if (k := cell(t)) in by else None, lambda t: [dim(by[k]) for k in sorted(_ranges(t, f["sheet"])) if k in by])
+
+    for f in figs:
+        if "unsaid" in f:
+            cur, wide = f["unsaid"]
+            x = _of(f)
+            if x and x.lit is None:
+                c = cur or U.parts(wide)[0] or x.cur
+                if x.money == 1:
+                    f.pop("counted", None)
+                if (x.money, x.count) == (1, 0):
+                    f["unit"] = _by_sheet(False, cur, wide) if U.money(wide) else U.make(c, x.scale) if c and x.scale in U.SUFFIX else f["unit"]
+                elif (x.money, x.count) == (1, -1) and c and round(x.scale, 9) in U.SUFFIX:
+                    f["unit"] = U.make(c, round(x.scale, 9))
+                elif (x.money, x.count) == (0, 1) and not f.get("counted"):
+                    f["unit"] = x.of if not x.of or U.size(x.of) == x.scale else ""
+                    f["counted"] = not f["unit"]
+                elif not x.money and not x.count and not cur and not f.get("counted"):
+                    f["unit"] = "x" if _quotient(f["formula"]) else ""
+    for f in figs:
+        f.pop("unsaid", None)
+
+
 def _inherit(figs: list[dict], by: dict) -> None:
     """A figure worked out from amounts in $m is in $m, also on a sheet that does not say so."""
     todo = [f for f in figs if f["from"] == "worked out" and not f["unit"] and not f.get("counted") and not f.get("axis")]
@@ -591,7 +684,7 @@ def _inherit(figs: list[dict], by: dict) -> None:
             got = {x["unit"] for x in refs if x["unit"] and U.money(x["unit"])}
             if len(got) == 1:
                 f["unit"] = got.pop()
-                if _PER.search(f["name"]):
+                if f.get("each"):
                     f["unit"] = U.make(U.parts(f["unit"])[0], 1.0)
             else:
                 left.append(f)
