@@ -20,6 +20,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | F who does the thinking | F1 | working | | |
 | G desktop | G1 | working | ten tasks | |
 | K case bank | K1 | working | 28 + 12 | |
+| M3 live runs (door closed until the first case is ready) | lead | open | 19.50 USD at most | |
 | T agent as the model | T1 | working | `agent_model.py` | |
 
 ## Ownership of the shared files
