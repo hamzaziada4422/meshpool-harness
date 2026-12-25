@@ -15,14 +15,15 @@ from pathlib import Path
 from engines.sheets import units as U
 
 # ---- numbers as they are written -------------------------------------------------------------------------------------------
-_WORDS = r"millions?|billions?|thousands?|milliards?|milliers|bn|mn|mm|m|k|\u0645\u0644\u064a\u0648\u0646|\u0645\u0644\u0627\u064a\u064a\u0646|\u0645\u0644\u064a\u0627\u0631|\u0623\u0644\u0641"
-_CUR = r"US\$|[$\u20ac\u00a3]|USD|EUR|GBP|" + "|".join(U._CODES)
-_CUR_AFTER = r"[$\u20ac\u00a3]|USD|EUR|GBP|euros?|dollars?|\u062f\u0648\u0644\u0627\u0631|\u064a\u0648\u0631\u0648|\u062c\u0646\u064a\u0647|\u0631\u064a\u0627\u0644|\u062f\u0631\u0647\u0645|" + "|".join(U._CODES)
+_WORDS = r"millions?|billions?|trillions?|thousands?|lakhs?|crores?|milliards?|milliers|bn|tn|mn|mm|cr|m|k|\u0645\u0644\u064a\u0648\u0646|\u0645\u0644\u0627\u064a\u064a\u0646|\u0645\u0644\u064a\u0627\u0631|\u0623\u0644\u0641|آلاف|مليارات|تريليون"
+_SIGNS = "|".join(sorted((re.escape(c) for k in U._SIGNS for c in {k, k.upper()}), key=len, reverse=True))
+_CUR = _SIGNS + r"|USD|EUR|GBP|" + "|".join(U._CODES)
+_CUR_AFTER = _SIGNS + r"|USD|EUR|GBP|" + "|".join(U._CODES) + rf"|(?i:(?!pounds?\s+of\b){U.NAME})"                             # 200 pounds of flour is a weight
 _SAID = re.compile(rf"""(?x)(?<![\w.,/])(?P<neg>[-\u2212(]\s?)?(?P<cur>(?:{_CUR})\s?)?(?P<neg2>[-\u2212(])?
     (?P<n>\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?|\d{{1,3}}(?:[\u00a0\u202f\ ]\d{{3}})+(?:,\d+)?(?!\d)|\d+(?:[.,]\d+)?)
     (?:(?P<s>\s?(?:{_WORDS}))(?![^\W\d_]))?
     (?:(?P<u>\s?(?:%|\u066a|per\ ?cent|pour\ cent|percentage\ points?|pp|bps|basis\ points|x|\u00d7|times)(?![^\W\d_])))?
-    (?:\s?(?:d['\u2019]|de\s)?(?P<cur2>{_CUR_AFTER})(?![^\W\d_]))?""")
+    (?:\s?(?:d['\u2019]|de\s|of\s)?(?P<cur2>{_CUR_AFTER})(?![^\W\d_]))?""")
 _MONTH = "|".join(sorted((re.escape(m) for m in U._MONTHS if len(m) > 2), key=len, reverse=True))
 _DATES = re.compile(rf"""(?ix)\b\d{{1,2}}(?:st|nd|rd|th|er)?\s+(?:of\s+)?(?:{_MONTH})\b\.?(?:,?\s+(?:19|20)\d\d)?|\b(?:{_MONTH})\.?\s+\d{{1,2}}(?:st|nd|rd|th)?(?:,?\s+(?:19|20)\d\d)?\b
     |\b\d{{1,2}}[/.-]\d{{1,2}}[/.-](?:19|20)?\d\d\b|\b(?:19|20)\d\d-\d\d(?:-\d\d)?\b|\b(?:19|20)\d\d\s?[/\u2013-]\s?(?:(?:19|20)?\d\d)\b(?!\s?%)|\b\d{{1,2}}:\d\d\b|\b\d{{1,2}}\s?(?:am|pm)\b""")
@@ -47,6 +48,11 @@ class Said:
     neg: bool = False
     about: bool = False
     sep: bool = False               # written with thousands separators
+    may: frozenset = frozenset()    # every currency its name may be: "pounds" are \u00a3 or EGP
+
+    def other_money(self, cur: str) -> bool:
+        """The other figure is of another currency than this one."""
+        return bool(self.cur and cur and cur != self.cur and cur not in self.may)
 
     @property
     def value(self) -> float:
@@ -55,6 +61,12 @@ class Said:
     @property
     def half(self) -> float:
         return .505 * 10 ** -self.places * self.scale
+
+    @property
+    def round_to(self) -> float:
+        """What the last figure that is no zero at the end is worth: 10,000 in "350,000". Without a digit after the point only."""
+        n = int(self.n) if not self.places and self.n == int(self.n) else 0
+        return 10 ** (len(str(n)) - len(str(n).rstrip("0"))) * self.scale if n else 0.0
 
     @property
     def counts(self) -> bool:
@@ -84,27 +96,33 @@ def mentions(text: str) -> list[Said]:
         raw, unit, cur = m.group("n"), (m.group("u") or "").strip().lower(), (m.group("cur") or m.group("cur2") or "").strip()
         if any(x < m.end("n") and a < y for x, y in taken):
             continue
-        spaced = " " in raw and "," not in raw and not (m.group("s") or unit or cur)
+        s = (m.group("s") or "").strip().lower()
+        code, may, alone = U.currency(cur) if cur else ("", frozenset(), True)
+        if cur and not s and not alone and not re.search(r"\d[,.\u00a0\u202f ]\d{3}", raw):     # "3 won" is a verb, COP 28 a conference
+            b = m.end("cur2") - len(m.group("cur2")) if m.group("cur2") else b
+            cur, code, may = "", "", frozenset()
+        if s == "cr" and not cur:                           # 1,200 cr: a credit
+            s, b = "", m.start("s")
+        spaced = " " in raw and "," not in raw and not (s or unit or cur)
         n, places, sep = _number(raw.split(" ")[0] if spaced else raw)
         if spaced:
             b = a + len(raw.split(" ")[0])
         after, before = t[b:b + 24], t[:m.start()]
-        plain = not (m.group("s") or unit or cur)
+        plain = not (s or unit or cur)
         if plain and (re.match(r"[-\u2010\u2011]?[A-Za-z]|(?:st|nd|rd|th)\b|[-\u2010\u2011/]\d", after) and not re.match(r"[-\u2013\u2014]\s?[$\u20ac\u00a3]?\d[\d.,]*\s?(?:%|x\b|m\b|bn\b)", after)
                       or places == 0 and not sep and 1900 <= n <= 2100 or _NAMES.search(before) or re.search(r"[A-Za-z][-\u2010\u2011&]$", before)
                       or re.match(r"\s*\d+[.)]\s", t[max(0, a - 1):a + 6].lstrip()) and not before.strip() and re.match(r"[.)]\s", after)
                       or not before.strip() and re.match(r"(?:\.\d+)*[.)]?\s+[A-Z]", after) and places and n < 30):
             continue
-        s = (m.group("s") or "").strip().lower()
         scale = U._SCALE.get(s, 1.0)
         kind = "%" if unit.startswith(("%", "\u066a", "per", "pour", "pp")) else "bps" if unit.startswith(("bps", "basis")) else "x" if unit else "money" if cur or s else "num"
         scale = .01 if kind == "%" else 1e-4 if kind == "bps" else scale
         neg = bool(m.group("neg") or m.group("neg2")) and ("(" not in (m.group("neg") or "") + (m.group("neg2") or "") or t[b:b + 1] == ")" and not re.search(r"[A-Za-z]\s?$", before))
-        start = m.start("cur") if m.group("cur") else a
-        out.append(Said(start, b, text[start:b], n, places, kind, scale, U._CUR.get(cur.lower(), cur.upper() if len(cur) == 3 else ""), neg, bool(_ABOUT.search(t[max(0, start - 16):start])), sep))
+        start = m.start("cur") if m.group("cur") and cur else a
+        out.append(Said(start, b, text[start:b], n, places, kind, scale, code, neg, bool(_ABOUT.search(t[max(0, start - 16):start])), sep, may))
     for x, y in zip(out, out[1:]):                          # "3 to 5%", "$10-12m": the first has the unit of the second
         if re.fullmatch(r"\s?(?:-|\u2013|\u2014|to|and|\u00e0|et|\u0625\u0644\u0649)\s?", t[x.end:y.start]) and y.kind != "num" and (x.kind == "num" or x.kind == y.kind == "money" and x.scale == 1 < y.scale):
-            x.kind, x.scale, x.cur = y.kind, y.scale, x.cur or y.cur
+            x.kind, x.scale, x.cur, x.may = y.kind, y.scale, x.cur or y.cur, x.may or y.may
     return out
 
 
@@ -145,7 +163,12 @@ def base(fig: dict) -> tuple[str, float, str]:
     if u and U.money(u):
         cur, scale = U.parts(u)
         return "money", v * scale, cur
-    return "num", v, ""
+    return "num", v * U.size(u), ""                          # 320 "thousand cases" are 320,000
+
+
+def _step(fig: dict) -> float:
+    """What the last place that the sheet shows of a figure is worth: 1,000 for a whole number in \u00a3k."""
+    return 10.0 ** -len(str(fig.get("format") or "0").partition(".")[2]) * {"%": .01, "bps": 1e-4}.get(fig.get("unit") or "", U.size(fig.get("unit") or ""))
 
 
 class Index:
@@ -180,11 +203,15 @@ class Index:
     def fits(self, s: Said) -> list[int]:
         """The figures this may be: the same at the places it is written with, whatever scale it is written in."""
         tol = max(s.half, .05 * s.value if s.about else 0.0) + 1e-12 * max(1.0, s.value)
+        zeros = .5 * s.round_to if s.kind in ("num", "money") else 0.0
         out = []
-        for i in self._between(self.vals, self.at, s.value - tol, s.value + tol):
+        for i in self._between(self.vals, self.at, s.value - max(tol, zeros), s.value + max(tol, zeros)):
             k = self.kind[i]
+            # zeros at the end may be rounding, but no coarser than the sheet itself: \u00a3350,000 is the 350.077 that a sheet in \u00a3k shows as 350
+            if (gap := abs(base(self.figs[i])[1]) - s.value) and abs(gap) > max(tol, min(zeros, .5 * _step(self.figs[i])) + 1e-9 * s.value):
+                continue
             if k == s.kind or s.kind == "bps" and k == "%" or {k, s.kind} == {"%", "x"} and self.own[i] < 1.5 or k == "num" and s.kind != "x" and s.kind != "%" or s.kind == "num" and s.scale == 1:
-                if not (s.cur and self.cur[i] and s.cur != self.cur[i]):
+                if not s.other_money(self.cur[i]):
                     out.append(i)
         if s.kind in ("num", "money"):                       # the number of the cell itself: a table that gives the unit once, a sheet that gives none
             tol = max(.505 * 10 ** -s.places, .05 * s.n if s.about else 0.0) + 1e-9 * max(1.0, s.n)
@@ -547,7 +574,7 @@ class Given:
 
     def has(self, s: Said) -> bool:
         for g in self.nums:
-            if (g.kind == s.kind or "num" in (g.kind, s.kind)) and not (g.cur and s.cur and g.cur != s.cur):
+            if (g.kind == s.kind or "num" in (g.kind, s.kind)) and not (g.other_money(s.cur) and s.other_money(g.cur)):
                 a, b = (g.value, s.value) if g.kind == s.kind else (g.n, s.n)
                 tol = max(s.half, g.half) if g.kind == s.kind else .505 * 10 ** -min(g.places, s.places)
                 if abs(a - b) <= max(tol, .05 * b if s.about else 0) + 1e-12:
