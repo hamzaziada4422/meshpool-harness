@@ -11,6 +11,7 @@ CASE_DIR/files. A message with "when": "running" is sent while the one before it
 20 if not given). "answers": ["..."] are used in turn when the app asks something; then "Use your best judgement and go on."
 Other keys (the hidden key of a case, for one) are never read here and never reach the app.
 
+Start it as it is, not through heavy.sh: a run can wait for hours, and it takes one of the shared places itself to draw the pages.
 DIR must be new. In it at the end: result.json (time, calls by purpose, files, what failed), reply.md, events.json, files/
 (what the app made or changed), pages/FILE/*.png (each page at full size), app.log, model/ (requests and answers) and home/.
 The app gets its own home and data folders and an environment from testkit/no_paid_calls.sh, whatever shell this starts in.
