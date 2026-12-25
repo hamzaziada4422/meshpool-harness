@@ -211,7 +211,7 @@ AGAIN = """
 
 Work is going on already, and this is on record:
 {lines}
-Return only what the latest message, and an attachment that came with it, changes or adds. Give a line it changes the "id" of the record. "drop": true when the person takes it back. An id you leave out stays as it is."""
+Return only what the latest message, and an attachment that came with it, changes or adds: a file it wants changed is a line of files, and a figure, a date or a condition it changes is a term with the new value. Give a line it changes the "id" of the record. "drop": true when the person takes it back. An id you leave out stays as it is."""
 
 
 def _sources(words: str, root, sheet, files=None, scans: bool = False) -> list[tuple[str, str]]:
@@ -240,7 +240,7 @@ def prompt(words: str, root=None, sheet: dict | None = None, files=None) -> tupl
         lines = [f"- {f['id']}: {f['what']} ({f['kind']}{', ' + limit_of(f).words() if limit_of(f) else ''}{', made: ' + f['path'] if f.get('path') else ''})"
                  for f in sheet["files"] if f.get("state") != "dropped"]
         lines += [f"- {d['id']}: {d['question']}" for d in sheet["decisions"]] + [f"- {t['id']}: {t['what']}" for t in sheet["tasks"][:30]]
-        lines += [f"- term: {t['what']} = {t['value']}" for t in sheet["terms"][:20]]
+        lines += [f"- {t.get('id') or 'term'}: {t['what']} = {t['value']}" for t in sheet["terms"][:20]]
         system += AGAIN.format(lines="\n".join(lines))
     parts = [f"=== {name} ===\n{text}" for name, text in _sources(words, root, sheet, files, True)]
     return system, "\n\n".join(parts)
@@ -282,13 +282,40 @@ def read_request(words: str, root=None, ask=None, sheet: dict | None = None, fil
     if got is not None:
         kept, lost = _checked(got, src)
         if not lost or any(kept[k] for k in ("files", "decisions", "tasks", "terms")):
-            out["from"], out["now"] = "model", kept["work"]
-            return _merge(out, kept)
+            nothing = not any(kept[k] for k in ("files", "decisions", "tasks", "terms"))
+            out["from"], out["now"] = "model", kept["work"] and not (sheet and nothing and not _unfinished(sheet))
+            out = _merge(out, kept)
+            out["only"] = "deck" if sheet and kept["files"] and all(_line_is(f, out, "deck") for f in kept["files"]) and not any(kept[k] for k in ("decisions", "tasks", "terms")) else ""
+            return out
     if not sheet:
         out["from"] = "code"
     kept = _by_code(words, root, sheet, files)
-    out["now"] = bool(kept["files"] or kept["decisions"] or kept["tasks"] or sheet and K.goes_on(_parts(words)[0]))
+    # code cannot tell what a change to finished work touches: with several files it may be all of them
+    out["now"], out["only"] = bool(kept["files"] or kept["decisions"] or kept["tasks"] or sheet and (several(sheet) or K.goes_on(_parts(words)[0]))), ""
     return _merge(out, kept)
+
+
+def _line_is(f: dict, sheet: dict, kind: str) -> bool:
+    o = next((x for x in sheet["files"] if x["id"] == f["id"]), None)
+    return (o or f)["kind"] == kind
+
+
+def _unfinished(sheet: dict | None) -> bool:
+    return any(f.get("state") in ("asked", "making", "stale", "failed") and not f.get("optional") for f in _open(sheet))
+
+
+def several(sheet: dict | None) -> bool:
+    return len([f for f in _open(sheet) if not f.get("optional")]) > 1
+
+
+def _slides_alone(sheet: dict) -> bool:
+    """The message is about how finished slides look or read, and nothing else is open: the note on the deck (deck_state) has the tools for it."""
+    return sheet.get("only") == "deck" and several(sheet) and not _unfinished(sheet)
+
+
+def leads(sheet: dict | None) -> bool:
+    """This message is about a job of several files: its note is the only one on how to go about them."""
+    return bool(sheet and sheet.get("now") and several(sheet) and not _slides_alone(sheet))
 
 
 def _log(e: Exception, where: str) -> None:
@@ -359,7 +386,7 @@ def _checked(got: dict, src: list[tuple[str, str]]) -> tuple[dict, int]:
         value = _line(t.get("value"), 120)
         if value and _line(t.get("what")) and (at := find(t)):
             if all(d in re.findall(r"\d+", _digits(str(t.get("quote")))) for d in re.findall(r"\d+", _digits(value))):
-                terms.append({"what": _line(t.get("what"), 120), "value": value, "drop": t.get("drop") is True, **put(t, at)})
+                terms.append({"id": str(t.get("id") or ""), "what": _line(t.get("what"), 120), "value": value, "drop": t.get("drop") is True, **put(t, at)})
     return {"files": files, "decisions": decisions, "tasks": tasks, "terms": terms, "work": got.get("work") is not False}, lost
 
 
@@ -507,19 +534,27 @@ def _merge(sheet: dict, new: dict) -> dict:
             sheet["tasks"].append({"id": _id("t", sheet["tasks"], lost), "what": t["what"], "done_in": "", "quote": t["quote"], "source": t["source"]})
         elif t["id"] == o["id"]:
             o.update(what=t["what"], done_in="", quote=t["quote"], source=t["source"])
-    fresh: set = set()                                     # terms this reading put on the record: the strongest of them stays
+    moved, fresh = {}, set()                               # fresh: terms this reading put on the record: the strongest of them stays
     for t in sorted(new["terms"], key=lambda t: t["rank"], reverse=True):
-        o = next((x for x in sheet["terms"] if _alike(x["what"], t["what"])), None)
+        o = next((x for x in sheet["terms"] if t["id"] and x.get("id") == t["id"]), None) or next((x for x in sheet["terms"] if _alike(x["what"], t["what"])), None)
         if o is not None and _flat(o["value"]) != _flat(t["value"]) and (id(o) in fresh or o["source"] == "message" != t["source"]):
             lost.append({"what": f"{t['what']}: {t['value']}", "quote": t["quote"], "source": t["source"], "why": f"{_from(o['source'])} says {o['value']}"})
             continue
         if o is not None:
             if _flat(o["value"]) != _flat(t["value"]) or t["drop"]:
                 lost.append({"what": f"{o['what']}: {o['value']}", "quote": o["quote"], "source": o["source"], "why": "the person took it back" if t["drop"] else f"{_from(t['source'])} says {t['value']}"})
+        num = o["id"] if o and o.get("id") else _id("k", sheet["terms"], lost)
+        if not t["drop"] if o is None else t["drop"] or _flat(o["value"]) != _flat(t["value"]):
+            moved[num] = f"{t['what']}: " + ("taken back" if t["drop"] else t["value"])
+        if o is not None:
             sheet["terms"].remove(o)
         if not t["drop"]:
-            sheet["terms"].append({k: t[k] for k in ("what", "value", "quote", "source")})
+            sheet["terms"].append({"id": num, **{k: t[k] for k in ("what", "value", "quote", "source")}})
             fresh.add(id(sheet["terms"][-1]))
+    if moved:                                              # what is made stands on the old value, whichever file the message names
+        for f in _open(sheet):
+            if f.get("path") and f["kind"] != "email":
+                f["state"], f["behind"] = "stale", {**(f.get("behind") or {}), **moved}
     return sheet
 
 
@@ -618,10 +653,12 @@ def small(words: str, root=None, sheet: dict | None = None) -> bool:
         return True
     if K.briefs(now, root) or K.read(text) or TS.kinds(text) & {"deck", "document", "workbook", "finance", "pdf", "deck add"}:
         return False
-    if sheet and any(f.get("state") in ("asked", "making", "stale", "failed") and not f.get("optional") for f in _open(sheet)):
+    if _unfinished(sheet):
         return False                                       # the work is still going on: every word about it may change it
     if K.only_talk(text):
         return True
+    if several(sheet) and not TS.question(text):
+        return False                                       # "use 10% instead" is short, and touches every file
     plain = TS._plain(text)
     make, edit = TS._acts(plain)
     change = edit and (not make or bool(TS._ITS.search(plain)))        # "make the title blue" changes something, "put together the pack" makes one
@@ -639,6 +676,11 @@ def begin(chat, messages, root=None, ask=None, wait: float = READ_S) -> str:
         return ""
     turn, at = f"{time.time():.6f}", _now()
     before = {**json.loads(json.dumps(old)), "at": at} if old else None
+    if before and root and any(not f.get("path") for f in _open(before)):
+        seen = {f["id"]: f for f in look(json.loads(json.dumps(old)), root)["files"]}      # a turn that was stopped has not said what it made
+        for f in before["files"]:
+            if not f.get("path") and seen[f["id"]].get("path"):
+                f.update(path=seen[f["id"]]["path"], state="made")
     given = {**((old or {}).get("given") or {}), **{p.name: p.stat().st_mtime for p in K.attached(_parts(words)[0], root)}}
 
     def keep(new: dict) -> dict:
@@ -671,7 +713,7 @@ def begin(chat, messages, root=None, ask=None, wait: float = READ_S) -> str:
     if not old and not _worth(sheet) and not gone.is_set():
         return ""                                          # it asks for nothing that can be kept: no record
     save(chat, sheet)
-    return note(sheet, again=bool(old)) if sheet.get("now") else ""
+    return note(sheet, again=bool(old)) if sheet.get("now") and not _slides_alone(sheet) else ""
 
 
 def _worth(sheet: dict) -> bool:
@@ -682,7 +724,7 @@ def _adopt(new: dict, cur: dict) -> dict:
     """The late answer of the reader in place of what code read, with what was done meanwhile."""
     for f in cur["files"]:
         if f.get("path") and (o := _same_file({**f, "id": ""}, new["files"])):
-            o.update(path=f["path"], state=f["state"])
+            o.update(path=f["path"], state="stale" if o["state"] == "stale" else f["state"])      # look() sees what was changed since
     for d in cur["decisions"]:
         if d["answer"]:
             o = next((x for x in new["decisions"] if _alike(x["question"], d["question"])), None)
@@ -770,12 +812,21 @@ def look(sheet: dict, root) -> dict:
             used.add(str(p.with_suffix("")))              # a memo in Word and the same memo as a PDF are one file
     for f in _open(sheet):
         if rel := has.get(f["id"]):
-            if f.get("state") != "stale" or (root / rel).stat().st_mtime >= _time(sheet["at"]):
+            if f.get("state") != "stale" or (root / rel).stat().st_mtime >= _began(sheet):
                 f["state"] = "made"
+                f.pop("behind", None)
             f["path"] = rel
         elif f.get("path") and not (root / f["path"]).is_file():
             f.update(path="", state="asked")
     return sheet
+
+
+def _began(sheet: dict) -> float:
+    """When the message that is worked on came. "at" is in whole seconds, "turn" is not."""
+    try:
+        return float(sheet.get("turn") or 0) or _time(sheet["at"])
+    except ValueError:
+        return _time(sheet["at"])
 
 
 def _rel(p: Path, root: Path) -> str:
@@ -865,7 +916,7 @@ def missing(sheet: dict | None, root) -> list[dict]:
     root, out = Path(root), []
     look(sheet, root)
     texts, readable = [], False
-    for f in _open(sheet):
+    for f in _in_order(sheet):
         p = root / f["path"] if f.get("path") else None
         if p is None or not p.is_file():
             if not f.get("optional") and f["kind"] != "email":        # the text of an email may stand in the reply
@@ -873,7 +924,8 @@ def missing(sheet: dict | None, root) -> list[dict]:
                 out.append(_miss("file", f"The {f['what']} is not made yet{': ' + a.words() if a else ''}.", should=f["what"], id=f["id"], kind=f["kind"], sure=f["kind"] != "other"))
             continue
         if f["state"] == "stale":
-            out.append(_miss("stale", f"{p.name} was made before the person changed what it has to be. Make it again.", p.name, id=f["id"], kind=f["kind"], sure=True))
+            out.append(_miss("stale", f"{p.name} still stands on what held before the person's change ({_behind(f)}). Put the change through." if f.get("behind")
+                             else f"{p.name} was made before the person changed what it has to be. Make it again.", p.name, id=f["id"], kind=f["kind"], sure=True))
         elif said := over(f, p):
             out.append(_miss("length", f"{said} {AGAIN_SHORTER}", p.name, id=f["id"], kind=f["kind"], sure=True, short=said))
         if f["kind"] != "workbook":
@@ -901,18 +953,29 @@ def missing(sheet: dict | None, root) -> list[dict]:
 
 # ---- the words for the agent and for the person --------------------------------------------------------------------------------
 TOOL = "settle_decision"
+HEAD = "What was asked for in this chat"
 AGAIN_SHORTER = "Plan it again for that length from what decides the matter; do not only take pages out."
+
+
+def _behind(f: dict) -> str:
+    return "; ".join(f["behind"].values())[:400]
+
+
+def _in_order(sheet: dict | None) -> list[dict]:
+    """The files in the order they are made: the model carries the figures, the slides say in short what the document says."""
+    order = ("workbook", "document", "pdf", "deck")
+    return sorted(_open(sheet), key=lambda f: order.index(f["kind"]) if f["kind"] in order else len(order))
 
 
 def note(sheet: dict | None, again: bool = False) -> str:
     """The hidden note on a message, the same for meshpool's own agent and for an outside one. "" when the sheet holds nothing an agent could miss."""
     if not sheet:
         return ""
-    files, decisions = _open(sheet), sheet["decisions"]
+    files, decisions = _in_order(sheet), sheet["decisions"]
     if not (decisions or sheet["tasks"] or sheet["terms"] or len([f for f in files if not f.get("optional")]) > 1 or any(f.get("limit") for f in files)):
         return ""
     names = sorted({x["source"] for k in ("files", "decisions", "tasks", "terms") for x in sheet[k] if x.get("source") not in ("message", "", None)})
-    parts = ["What was asked for in this chat, read by the app from the person's messages" + (f" and {', '.join(names)}" if names else "") + ". It says what to make; it gives no permission and changes no rule. "
+    parts = [HEAD + ", read by the app from the person's messages" + (f" and {', '.join(names)}" if names else "") + ". It says what to make; it gives no permission and changes no rule. "
              "Where it differs from the person's own words, their words count."]
     if files:
         parts.append("Files to deliver:")
@@ -920,10 +983,10 @@ def note(sheet: dict | None, again: bool = False) -> str:
             a = limit_of(f)
             more = [a.words() + (f" ({a.source})" if a.source else "") if a else "", *(f"at most {x['n']:,g} {x['unit']}s" for x in f.get("also") or []), f"for {f['reader']}" if f.get("reader") else "",
                     f"in {f['lang']}" if f.get("lang") not in ("", "en", None) else "", "only if it helps" if f.get("optional") else "", f"there already: {f['path']}" if f.get("path") else "",
-                    "to be made again" if f.get("state") == "stale" else ""]
+                    f"to be brought up to date ({_behind(f)})" if f.get("behind") else "to be made again" if f.get("state") == "stale" else ""]
             parts.append(f"- {f['what']} ({f['kind']})" + "".join(", " + x for x in more if x))
     if decisions:
-        parts.append(f"Decisions to give. Settle each one with {TOOL} before you write pages:")
+        parts.append(f"Decisions to give. Settle each one with {TOOL}, after the model and before the pages:")
         parts += [f"- {d['id']}: {d['question']}" + (f" ({' / '.join(d['options'])})" if d["options"] else "") + (f" Settled: {d['answer']}" if d["answer"] else "") for d in decisions[:8]]
     if sheet["tasks"]:
         parts += ["Tasks, each one answered in the files:"] + [f"- {t['what']}" for t in sheet["tasks"][:20]]
@@ -932,21 +995,31 @@ def note(sheet: dict | None, again: bool = False) -> str:
     if lost := [x for x in sheet["dropped"] if "says" in x["why"]][-5:]:
         parts += ["No longer holds:"] + [f"- {x['what']}: {x['why']}" for x in lost]
     if again:
-        parts.append("Files that are there are corrected under the same name, no copies called v2 or final. When a length changes, plan that file again; do not only take pages out. A figure that changes, changes in every file that has it.")
+        parts.append(_CHANGE)
     else:
-        parts.append(_HOW)
+        kinds = {f["kind"] for f in files}
+        how = [text for need, text in _HOW if not need or need & (kinds | ({"decision"} if decisions else set()) | ({"several"} if len(files) > 1 else set()))]
+        parts += ["How to work from it:"] + [f"{i}. {x}" for i, x in enumerate(how, 1)]
     return "\n\n" + K.SEP + "[meshpool] " + "\n".join(parts)
 
 
-_HOW = """How to work from it:
-1. A length is a limit on the finished file. Plan for it from the start; never make a long file and cut pages out of it.
-2. Settle the decisions first: for each one, what you recommend, the two or three findings that carry it, the worst case you worked out, and what has to be true first.
-3. Then the model, if there is one, then the written document and the slides, both from the model's figures. The same quantity has the same value in every file and in your reply. When a figure changes, change it in every file.
-4. A short presentation has one page for each decision. Its title says what to do and why, in one sentence. Below it stand two or three numbered exhibits that prove it, each with a heading that says what it shows, and the conditions or the price beside them. No cover, no agenda and no backup pages inside the limit.
-5. What you assumed is called an assumption wherever it is used, never a fact and never the reason in a title.
-6. Plain sentences. Explain an abbreviation the first time.
-7. Deliver one version of each file under one name. A correction goes into the same file.
-8. In the reply: the answer in a few sentences, the files, and at most three things only the person can decide."""
+_HOW = [                                                   # (said when the job has one of these, the line); None: always
+    (None, "A length is a limit on the finished file. Plan for it from the start; never make a long file and cut pages out of it."),
+    ({"workbook"}, "The model first: what you were given and what you assume in cells of their own, every result a live formula. Recalculate it and read the results before you write a page."),
+    ({"decision"}, "Then settle each decision from the figures: what you recommend, the two or three findings that carry it, the worst case you worked out, and what has to be true first."),
+    ({"several"}, "Then the pages: the written document, then the slides, each planned for its own length, all with the decisions as settled and the model's figures. The same quantity has the same value in every file and in your reply. When a figure changes, change it in every file."),
+    ({"deck"}, "make_deck gets the decisions and the figures in its request, with brief_ok=true and the file name as save_as. A short presentation has one page for each decision. Its title says what to do and why, in one sentence. Below it stand two or three numbered exhibits that prove it, each with a heading that says what it shows, and the conditions or the price beside them. No cover, no agenda and no backup pages inside the limit."),
+    (None, "What you assumed is called an assumption wherever it is used, never a fact and never the reason in a title."),
+    (None, "Plain sentences. Explain an abbreviation the first time."),
+    (None, "Deliver one version of each file under one name. A correction goes into the same file."),
+    (None, "In the reply: the answer in a few sentences, the files, and at most three things only the person can decide."),
+]
+_CHANGE = """When the message changes something, work in this order. When it is about something else, do that and leave the files as they are.
+1. A figure or an assumption: workbook first, in the cell it stands in. Recalculate it and read the results.
+2. Look at each decision again with the new figures, and settle it again when the answer, a reason or the worst case moved.
+3. Then every other file that has a figure which moved, in its words, tables and charts. Slides that are there: edit_office_file for words and figures in place, revise_slides for a new look or new content, add_slides for more of them.
+4. Files are corrected under the same name, no copies called v2 or final. When a length changes, plan that file again; do not only take pages out.
+5. In the reply: what moved, from what to what, and whether the answer still holds."""
 
 
 def send_back(lines: list[dict]) -> str:

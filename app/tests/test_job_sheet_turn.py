@@ -224,3 +224,121 @@ def test_a_model_that_is_away_holds_nobody_up(tmp_path):
     ask, t0 = J.live_model(), time.time()
     note = J.begin(tmp_path / "chat", [ASK], tmp_path, ask)
     assert ask and time.time() - t0 < 10 and J.load(tmp_path / "chat")["from"] == "code" and "at most 2 slides" in note
+
+
+# ---------------------------------------------------------------- with several files only the job sheet speaks
+RATE = "Ruth wants 10% instead of 9% for the discount rate. Update whatever that touches."
+NEW_RATE = {"files": [], "decisions": [], "tasks": [], "terms": [{"id": "k1", "what": "discount rate", "value": "10%", "quote": "10% instead of 9% for the discount rate", "source": "message"}], "work": True}
+AT_NINE = {**READ, "terms": [{"what": "discount rate for the loan", "value": "9%", "quote": "at 9%", "source": "message"}]}
+
+
+def last(a):
+    return next(str(m["content"]) for m in reversed(a.messages) if m.get("role") == "user" and not str(m["content"]).startswith("[meshpool]"))
+
+
+def three_files(proj):
+    from openpyxl import Workbook
+    doc(proj / "Credit memo.docx", "Decline the loan to Acme: debt is 6.1 times profit.")
+    deck(proj / "Acme deck.pptx", "Decline the loan to Acme", "Debt is 6.1 times profit")
+    wb = Workbook()
+    wb.active["A1"] = "Debt"
+    wb.save(proj / "Acme model.xlsx")
+
+
+def made_at_nine(tmp_path, monkeypatch):
+    """A chat whose three files are there, worked out at 9%."""
+    from meshpool_harness.agent import core
+    a, proj = own(tmp_path, monkeypatch, AT_NINE), tmp_path / "proj"
+    monkeypatch.setattr(core.Agent, "deck_in_chat", lambda self: str(proj / "Acme deck.pptx") if (proj / "Acme deck.pptx").is_file() else "")
+
+    def make(n):
+        if n == 1:
+            three_files(proj)
+            J.answer(a.dir, "d1", "Decline the loan")
+    answers(a, "The files are ready.", makes=make)
+    a.send(ASK.replace("on Acme.", "on Acme at 9%."))
+    assert {f["state"] for f in J.load(a.dir)["files"]} == {"made"}
+    return a, proj
+
+
+def test_with_several_files_no_other_note_says_how_to_begin(tmp_path, monkeypatch):
+    from meshpool_harness import chat_text as CHAT
+    note = CHAT.file_note(["presentation", "document", "spreadsheet"], ASK)
+    assert "Call make_deck at once" in note
+    a = own(tmp_path, monkeypatch)
+    answers(a, "Done.")
+    a.send(ASK + note)
+    said = last(a)
+    assert "Call make_deck at once" not in said and "This message asks for" not in said
+    how = said.split("How to work from it")[1]
+    assert 0 < how.index("The model first") < how.index("settle each decision") < how.index("Then the pages")
+    assert said.index("- model (workbook)") < said.index("- credit memo (document)") < said.index("- deck (deck)")
+
+
+def test_with_one_file_the_note_of_its_kind_stays(tmp_path, monkeypatch):
+    from meshpool_harness import chat_text as CHAT
+    a = own(tmp_path, monkeypatch, {"files": [READ["files"][1]]})
+    answers(a, "Done.")
+    a.send("A deck of 2 slides on Acme" + CHAT.file_note(["presentation"], "A deck of 2 slides on Acme"))
+    assert "Call make_deck at once" in last(a)
+
+
+@pytest.mark.parametrize("reader", [True, False])
+def test_a_new_rate_goes_to_the_workbook_first_and_then_to_every_file(tmp_path, monkeypatch, reader):
+    from meshpool_harness import deck_state as DS
+    a, _ = made_at_nine(tmp_path, monkeypatch)
+    monkeypatch.setattr(J, "model", lambda: says(NEW_RATE) if reader else None)
+    answers(a, "I noted the new rate.")
+    final = a.send(RATE)
+    said = last(a)
+    assert DS.HINT not in said and DS.HEAD not in said
+    assert said.index("workbook first") < said.index("each decision again") < said.index("every other file")
+    assert all(x in said for x in ("Acme model.xlsx", "Credit memo.docx", "Acme deck.pptx"))
+    if reader:
+        assert "discount rate: 10%" in said and "says 10%" in said and [t["value"] for t in J.load(a.dir)["terms"]] == ["10%"]
+        assert len(nudges(a)) == 1 and nudges(a)[0].index("Acme model.xlsx") < nudges(a)[0].index("Credit memo.docx")
+        assert final.count("was not updated to your last change") == 3
+
+
+def test_files_brought_up_to_date_need_no_word(tmp_path, monkeypatch):
+    a, proj = made_at_nine(tmp_path, monkeypatch)
+    monkeypatch.setattr(J, "model", lambda: says(NEW_RATE))
+    answers(a, "It is all at 10% now.", makes=lambda n: n == 1 and three_files(proj))
+    assert "not updated" not in a.send(RATE) and not nudges(a)
+    assert {f["state"] for f in J.load(a.dir)["files"]} == {"made"}
+
+
+def test_a_message_about_the_slides_alone_keeps_the_note_of_the_deck(tmp_path, monkeypatch):
+    from meshpool_harness import deck_state as DS
+    a, _ = made_at_nine(tmp_path, monkeypatch)
+    monkeypatch.setattr(J, "model", lambda: says({"files": [{**file("deck", "deck", "the second slide"), "id": "f2"}]}))
+    answers(a, "Done.")
+    a.send("Make the second slide less busy")
+    assert DS.HEAD in last(a) and J.HEAD not in last(a) and not nudges(a)
+
+
+def test_an_outside_agent_hears_only_the_job_sheet_too(tmp_path, monkeypatch):
+    from meshpool_harness import capabilities as CAP
+    from meshpool_harness import config as C
+    from meshpool_harness import deck_state as DS
+    from meshpool_harness.ui.agent_api import Session
+    monkeypatch.setattr(C, "runs_dir", lambda: tmp_path)
+    monkeypatch.setattr(J, "model", lambda: says(READ))
+
+    class S:
+        id, workdir, plan, harness, kind = "c1", str(tmp_path), False, {"type": "acp", "id": "x"}, "work"
+        events = [{"type": "user", "text": ASK}]
+        _brief_note, _file_notes = Session._brief_note, Session._file_notes
+
+        def _goal_mode(self):
+            return "chat"
+
+        def _deck_followup(self, text):
+            return DS.note(str(tmp_path / "Acme deck.pptx"), tmp_path, text)
+    said = S()._file_notes(ASK, ["presentation", "document", "spreadsheet"], False, ASK)
+    assert J.HEAD in said and DS.HEAD not in said and "The user asks for" not in said and "call make_deck straight away" not in said
+    assert "Never search the disk" in said and not DS.says_change(J.note(J.load("c1"), again=True))      # the rules for working stay; the sheet does not lift the slide guard
+    monkeypatch.setattr(J, "model", lambda: says({"files": [READ["files"][1]]}))
+    J.home("c1").joinpath("job.json").unlink()
+    said = S()._file_notes("A deck of 2 slides", ["presentation"], False, "A deck of 2 slides")
+    assert DS.HEAD in said and CAP.note(["presentation"], S.harness, asked="A deck of 2 slides") in said and "call make_deck straight away" in said

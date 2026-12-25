@@ -72,6 +72,17 @@ def file_note(caps, asked: str = "") -> str:
             + "If it does not ask for a new file, ignore this note.")
 
 
+def beside_job(body: str, asked: str = "") -> str:
+    """The message without file_note: its job sheet (engines/review/job.py) says what to make and in which order, and two notes that each say
+    how to begin contradict each other (25 Dec 2026: "call make_deck at once", before there was a model). The steps of the DCF kit stay."""
+    parts = body.split(SEP)
+    kept = [p for p in parts if not p.startswith("[meshpool] This message asks for ")]
+    if len(kept) == len(parts):
+        return body
+    from meshpool_harness import dcf_agent as DCFA
+    return SEP.join(kept) + (SEP + "[meshpool]" + DCF if DCFA.asks(asked) else "")
+
+
 def folder_note(root) -> str:
     """Said once, with the chat's first message: the chat works in a folder of its own (0.0.43), whose path is in the
     environment block. Nothing in a folder the person chose."""

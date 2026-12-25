@@ -5520,7 +5520,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if self.office_revisions:
                     self.office_on = True
         TS.start(self, asked, deck)                          # this message's tools: fixed for the turn, they only grow
-        job_note = self._job_sheet()
+        job_note, job_leads = self._job_sheet()
         if self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171":
             want = self.office_c171_for(asked)
             self.office_c171 = want                      # another tool list, the same instructions
@@ -5563,7 +5563,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if getattr(self, "unfinished", False):
             self.unfinished = False
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
-        if deck:
+        if job_leads:                                # a job of several files: only its sheet says how to begin
+            body = CHAT.beside_job(body, asked)
+        elif deck:
             from meshpool_harness import deck_state as DS
             body += DS.note(deck, self.root, asked)  # the deck as it is now; the model chooses the tool
         body += job_note                             # what was asked for: files, limits, decisions
@@ -6978,21 +6980,23 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         from engines.forge.units import latest_first
         return latest_first([str(t).split("\u200b")[0] for t in getattr(self, "_user_said", None) or []])
 
-    def _job_sheet(self) -> str:
-        """The chat's job sheet (engines/review/job.py) brought up to date from this message, and its hidden note. The tools for its files join."""
+    def _job_sheet(self) -> tuple[str, bool]:
+        """The chat's job sheet (engines/review/job.py) brought up to date from this message: its hidden note, and whether that is the only
+        one on how to go about the files. The tools for its files join."""
         if (self.profile != "work" or self.plan or getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0)
                 or getattr(self, "reports_to_agent", False)):
-            return ""
+            return "", False
         try:
             from engines.review import job
             note = job.begin(self.dir, [str(t) for t in self._user_said], self.root, job.model())
-            TS.for_sheet(self, job.load(self.dir))
-            return note
+            sheet = job.load(self.dir)
+            TS.for_sheet(self, sheet)
+            return note, bool(note) and job.leads(sheet)
         except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise
         except Exception as e:  # noqa: BLE001 - the work goes on without it
             swallowed(e, "agent.core._job_sheet")
-            return ""
+            return "", False
 
     def _office_finish_gate(self, g: dict, final: str, tools_off: bool = False) -> tuple[bool, str]:
         """office_finish: every .pptx/.xlsx/.docx written or changed in this turn checked with meshpool's validators.

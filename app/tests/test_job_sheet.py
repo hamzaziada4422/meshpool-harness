@@ -285,7 +285,7 @@ def sheet(tmp_path, **more):
 def test_files_that_are_not_made_too_long_or_silent_are_named(tmp_path):
     s = sheet(tmp_path)
     rules = [(m["rule"], m.get("id")) for m in J.missing(s, tmp_path)]
-    assert rules == [("asked:file", "f1"), ("asked:file", "f2"), ("asked:file", "f3"), ("asked:decision", "d1")]
+    assert rules == [("asked:file", "f3"), ("asked:file", "f1"), ("asked:file", "f2"), ("asked:decision", "d1")]      # the model first
     deck(tmp_path / "Acme.pptx", "One", "Two", "Three")
     doc(tmp_path / "Acme credit memo.docx", "Acme makes pumps.")
     got = {m["rule"]: m for m in J.missing(s, tmp_path) if m["rule"] != "asked:file"}
@@ -305,7 +305,7 @@ def test_the_persons_own_file_and_a_backup_deck_are_not_what_was_asked_for(tmp_p
     s = sheet(tmp_path)
     s["given"] = {given.name: given.stat().st_mtime}
     deck(tmp_path / "Backup deck.pptx", "One")
-    assert [m["id"] for m in J.missing(s, tmp_path) if m["rule"] == "asked:file"] == ["f1", "f2", "f3"]
+    assert [m["id"] for m in J.missing(s, tmp_path) if m["rule"] == "asked:file"] == ["f3", "f1", "f2"]
 
 
 def test_what_a_limit_does_not_count_is_left_out(tmp_path):
@@ -367,3 +367,20 @@ def test_an_agent_can_be_the_reader(tmp_path, capsys):
     assert R.main("score", str(tmp_path / "out"), str(more)) == 1
     said = capsys.readouterr().out
     assert "w1" not in said and "c11" in said and "43 of 44 requests without an answer" in said
+
+
+def test_a_term_that_changes_is_known_by_its_number_and_marks_what_is_made(tmp_path):
+    s = {**J._new(), "files": [{"id": "f1", "kind": "document", "what": "memo", "state": "made", "path": "Memo.docx", "source": "message", "quote": "a memo"},
+                               {"id": "f2", "kind": "workbook", "what": "model", "state": "asked", "path": "", "source": "message", "quote": "a model"}],
+         "terms": [{"id": "k1", "what": "growth", "value": "3%", "quote": "3%", "source": "Brief.docx"}]}
+
+    def term(value, quote, **more):
+        return says({"terms": [{"id": "k1", "what": "growth from 2027 on", "value": value, "quote": quote, "source": "message", **more}]})
+    got = J.read_request("Take 4% growth", tmp_path, term("4%", "4% growth"), s)
+    assert [(t["id"], t["value"]) for t in got["terms"]] == [("k1", "4%")] and [f["state"] for f in got["files"]] == ["stale", "asked"]
+    more = J.read_request("No, 5% growth", tmp_path, term("5%", "5% growth"), got)
+    assert more["files"][0]["behind"] == {"k1": "growth from 2027 on: 5%"}                                  # said once, with the last word
+    same = J.read_request("Yes, 3% growth", tmp_path, term("3%", "3% growth"), s)
+    assert same["files"][0]["state"] == "made"                                              # nothing changed
+    none = J.read_request("Forget the tax", tmp_path, says({"terms": [{"id": "k9", "what": "tax", "value": "none", "drop": True, "quote": "Forget the tax", "source": "message"}]}), s)
+    assert none["files"][0]["state"] == "made" and len(none["terms"]) == 1

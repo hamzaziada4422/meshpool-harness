@@ -395,7 +395,8 @@ def for_sheet(agent, sheet: dict | None) -> None:
     """The tools of every file on the chat's job sheet, when this message is about that work: "complete the attached" names none of them."""
     if not sheet or not sheet.get("now"):
         return
-    want = {n for f in sheet["files"] if f.get("state") != "dropped" and not f.get("optional") for n in JOBS.get(f["kind"], ())}
+    want = {n for f in sheet["files"] if f.get("state") != "dropped" and not f.get("optional")
+            for n in (*JOBS.get(f["kind"], ()), *(JOBS.get("deck here" if f["kind"] == "deck" else f["kind"] + " edit", ()) if f.get("path") else ()))}
     if sheet["decisions"]:
         want.add("settle_decision")
     agent._tools_for = (getattr(agent, "_tools_for", None) or set()) | want

@@ -1997,6 +1997,28 @@ class Session:
         except Exception:  # noqa: BLE001 - a note never blocks a message
             return ""
 
+    def _file_notes(self, text: str, caps, agent_own: bool, asked_for: str, own_text: bool = False) -> str:
+        """The hidden notes on the files of a message: the chat's deck as it is now, what was asked for, and what is special about the kinds of
+        file. With a job sheet of several files only the sheet says how to go about them; core.Agent.send sees to that for meshpool's own agent."""
+        from meshpool_harness import capabilities as CAP
+        deck, brief, lead = self._deck_followup(text), self._brief_note(text), False
+        if brief:
+            from engines.review import job
+            lead = job.leads(job.load(self.id))
+        out = ("" if lead else deck) + brief
+        if caps and own_text:                           # a file is asked for: what is special about this kind
+            from meshpool_harness import chat_text as CHAT
+            from meshpool_harness.agent import toolset as TS
+            out += TS.note(text) or CHAT.file_note(caps, asked_for)          # another format of a file that is there
+        elif caps and not agent_own and not lead:       # a file the agent can make: say so, with the tools
+            out += CAP.note(caps, self.harness, asked=text)
+        if agent_own:                                   # hidden: the DCF, deck, Word or Excel checklist for Hermes
+            from meshpool_harness import dcf_agent as DCFA
+            out += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
+        if caps and not own_text:                       # every other agent, every office turn: the owner's working rules
+            out += CAP.work_rules(chat=self._goal_mode() != "code", job=lead)   # an imported Code chat has no code_mode mark
+        return out
+
     def _brief_note(self, text: str) -> str:
         """The job sheet of the chat (engines/review/job.py), brought up to date from this message: the hidden note for an outside agent.
         meshpool's own agent reads and gets the same in core.Agent.send."""
@@ -3067,24 +3089,11 @@ class Session:
                 body = self._body(text, images) + asked
                 from meshpool_harness.ui import bundle_api as BA
                 body += BA.note(self, text)             # "zip these": hidden, the app makes the zip
-                body += self._deck_followup(text)       # the chat's deck as it is now, and its tools
-                body += self._brief_note(text)          # what the attached brief asks for, and its lengths
                 own_text = self._chat_text()
                 from meshpool_harness import dcf_agent as DCFA
                 asked_for = self._ask_behind(text)      # "resume" keeps the request's own notes
                 agent_own = self.harness.get("id") == DCFA.agent() and DCFA.wants(asked_for, caps or [])
-                if caps and own_text:                   # a file is asked for: what is special about this kind
-                    from meshpool_harness import chat_text as CHAT
-                    from meshpool_harness.agent import toolset as TS
-                    body += TS.note(text) or CHAT.file_note(caps, asked_for)      # another format of a file that is there
-                elif caps and not agent_own:            # a file the agent can make: say so, with the tools
-                    from meshpool_harness import capabilities as CAP
-                    body += CAP.note(caps, self.harness, asked=text)
-                if agent_own:                           # hidden: the DCF, deck, Word or Excel checklist for Hermes
-                    body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
-                if caps and not own_text:               # every other agent, every office turn: the owner's working rules
-                    from meshpool_harness import capabilities as CAP
-                    body += CAP.work_rules(chat=self._goal_mode() != "code")   # an imported Code chat has no code_mode mark
+                body += self._file_notes(text, caps, agent_own, asked_for, own_text)
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work

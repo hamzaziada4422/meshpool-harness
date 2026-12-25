@@ -244,12 +244,14 @@ Replying:
 - Never say a file was made unless it is on disk now."""
 
 
-def work_rules(chat: bool) -> str:
+def work_rules(chat: bool, job: bool = False) -> str:
     """WORK_RULES for an agent without meshpool's Chat instructions. chat: the Chat tab, where the person is no developer:
-    no path in the reply (assistant.CHAT_MODE says so too), and a missing tool is not the end of the job."""
+    no path in the reply (assistant.CHAT_MODE says so too), and a missing tool is not the end of the job. job: the message has a job sheet of
+    several files, which says where to begin; the rule to call make_deck straight away is left out."""
+    rules = "\n".join(x for x in WORK_RULES.split("\n") if not (job and x.startswith("- For a new deck, call make_deck")))
     if not chat:
-        return WORK_RULES
-    return WORK_RULES.replace("is missing, say so in one line and stop.", "is missing, take the next best way you have and "
+        return rules
+    return rules.replace("is missing, say so in one line and stop.", "is missing, take the next best way you have and "
                               "say so in one line.").replace("reply with its name and full path,", "reply with its name,") \
         .replace("reply with the file name and path only", "reply with the file name only")
 
