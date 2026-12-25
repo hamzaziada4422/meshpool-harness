@@ -521,6 +521,7 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
                 dl.show_value, dl.number_format, dl.number_format_is_linked = True, fmt, False
                 dl.position = POS.OUTSIDE_END
                 _text(dl.font, look, bold=True, size=lab)
+                dl._element.find(qn("c:txPr")).find(qn("a:bodyPr")).set("wrap", "none")
                 limits = line["values"] if line else [None] * n
                 band = lab * 1.35 / 72 / tall * (hi - lo)
                 under = [i for i, (v, lim) in enumerate(zip(s["values"], limits)) if None not in (v, lim) and 0 <= v < lim]

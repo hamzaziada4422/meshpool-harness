@@ -54,7 +54,7 @@ def make(brief, tmp_path, client, **kw):
 def sizes(slide):
     """(size, words) of everything written in the body of a slide."""
     for sh in slide.shapes:
-        if sh.name in ("Source", "Firm") or sh.is_placeholder and sh.name.lower().startswith("title"):
+        if sh.name in ("Source", "Firm") or sh.is_placeholder:
             continue
         frames = [c.text_frame for r in sh.table.rows for c in r.cells] if sh.has_table else [sh.text_frame] if sh.has_text_frame else []
         for tf in frames:
@@ -152,16 +152,48 @@ def test_arabic_pages_read_from_the_right(tmp_path):
     assert at["Side 1"] < at["Exhibit 2 head"] and at["Exhibit 3 head"] < at["Exhibit 2 head"]
 
 
-def test_a_persons_own_template_gets_the_pages_and_no_closing_page(tmp_path):
-    master = Path(__file__).resolve().parents[2] / "testkit" / "masters" / "hrc_master.pptx"
-    res = make(B.LENDING, tmp_path, Writer({"pages": B.LENDING["pages"]}), template=str(master))
+def client(tmp_path, name):
+    """A client's own template, as the app hands it to a build."""
+    import sys
+    from engines.forge import brand as BR
+    masters = Path(__file__).resolve().parents[2] / "testkit" / "masters"
+    sys.path.insert(0, str(masters))
+    import make_client_templates as MT
+    f = masters / "hrc_master.pptx" if name == "hrc" else MT.make(name, tmp_path)
+    kw = BR.render_kwargs(BR.learn([str(f)], folder=str(tmp_path / "look")))
+    return {k: kw[k] for k in ("template", "brand", "theme") if k in kw}
+
+
+@pytest.mark.parametrize("name, brief", [("hrc", B.LENDING), ("halden", B.BUDGET), ("corvo", B.ARABIC), ("bergmann", B.TREASURY)])
+def test_a_persons_own_template_holds_the_pages_within_its_margins(name, brief, tmp_path):
+    """The writer is told what does not fit that template's page; one that keeps it too full loses an exhibit and nothing lies over anything."""
+    from engines.forge import client_frame as C
+    kw = client(tmp_path, name)
+    w = Writer({"pages": brief["pages"]})
+    res = make(brief, tmp_path, w, **kw)
     prs = Presentation(res["pptx"])
-    assert len(prs.slides) == 2 and res["mode"] == "decision"
-    w, h = prs.slide_width, prs.slide_height
-    for sl in prs.slides:
-        for sh in sl.shapes:
-            assert sh.left >= 0 and sh.top >= 0 and sh.left + sh.width <= w + 9144 and sh.top + sh.height <= h + 9144, sh.name
+    assert len(prs.slides) == brief["limit"] and res["mode"] == "decision"
+    with C.on(kw["template"], kw["brand"], kw.get("theme")) as fr:
+        x0, _y0, x1, _y1 = fr["body"]
+    for sl, page in zip(prs.slides, brief["pages"]):
+        mine = [sh for sh in sl.shapes if sh.name.startswith(("Exhibit", "Side", "Terms"))]
+        assert mine and all(sh.left >= (x0 - 0.12) * 914400 and sh.left + sh.width <= (x1 + 0.12) * 914400 for sh in mine)
         assert min(s for s, _ in sizes(sl)) >= 12
+        written = "".join(t for _, t in sizes(sl)).replace(" ", "")
+        assert all(t.replace(" ", "") in written for p in page["side"] for t in p.get("lines") or [])       # conditions and worst case stay whatever goes
+        source = next(sh for sh in sl.shapes if sh.name == "Source")
+        assert max(sh.top + sh.height for sh in mine) <= source.top + 0.06 * 914400
+    if any("in and has" in m for m in w.said[-1][1].splitlines()):
+        assert "left out" in str(res["unresolved"])
+
+
+def test_bad_news_is_not_red_on_a_page_that_is_red():
+    from engines.forge import client_frame as C
+    from unittest import mock
+    with mock.patch.dict(C.NOW, {"frame": {"roles": {"accent1": ("accent1", (), "C5371A"), "tx1": ("tx1", (), "222222")}}}):
+        assert C.same_colour(X.RED) == "accent1"
+    with mock.patch.dict(C.NOW, {"frame": {"roles": {"accent1": ("accent1", (), "1F5FD8"), "tx1": ("tx1", (), "222222")}}}):
+        assert C.same_colour(X.RED) != "accent1"
 
 
 def test_which_requests_get_such_pages():
@@ -207,9 +239,18 @@ def test_a_sum_is_worked_out_and_checked():
 
 
 def test_every_exhibit_has_its_room():
-    for brief in B.ALL.values():
-        for p in brief["pages"]:
-            assert DP.too_long(p) == []
     page = copy.deepcopy(B.LENDING["pages"][0])
     page["side"][0]["lines"] *= 5
-    assert any("say the same in fewer words" in m for m in DP.too_long(page))
+    with DP.on_page():
+        for brief in B.ALL.values():
+            for p in brief["pages"]:
+                assert DP.too_long(p) == []
+        assert any("say the same in fewer words" in m for m in DP.too_long(page))
+
+
+def test_measuring_a_page_leaves_the_typeface_and_the_margins_as_they_were():
+    from engines.forge import render as R
+    was = dict(R.FACE), R.LEFT, R.RIGHT
+    with DP.on_page(theme={"fonts": "serif"}):
+        assert R.FACE != was[0]
+    assert (dict(R.FACE), R.LEFT, R.RIGHT) == was

@@ -7241,6 +7241,9 @@ def apply_rtl(prs) -> int:
             ttext = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)[:400]
         if is_rtl(ttext) and not any((sh.name or "").startswith("rtl:mirrored") for sh in sl.shapes):
             stay = _turn_charts(sl)
+            W = prs.slide_width                   # a client's page with a band down one side: turned within its own margins, never onto the band
+            if CLF.frame() and not re.search(r"arch:(?:" + "|".join(DIVIDERS) + r")\b", sl._element.cSld.get("name") or ""):
+                W = int((LEFT + RIGHT) * 914400)
             for sh in sl.shapes:
                 if sh.left is not None and sh.width is not None:
                     chart = next((c for c in stay if _on_chart(sh, c)), None)

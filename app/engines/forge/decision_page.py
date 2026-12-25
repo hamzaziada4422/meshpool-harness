@@ -9,6 +9,7 @@ conditions, the price or the worst case stand beside them.
 """
 from __future__ import annotations
 
+import contextlib
 import re
 
 from pptx.enum.dml import MSO_THEME_COLOR as TC
@@ -225,13 +226,19 @@ def _table_rows(ex: dict) -> tuple[list[list[str]], set, set, tuple | None]:
     return rows, set(), shade, boxed
 
 
+def _words_w(rows, size) -> list[float]:
+    """The width under which a column breaks a word."""
+    from . import render as R
+    return [max(R._need_w(x, size, i == 0) for i, c in enumerate(col) for x in (c.split() or [""])) * 1.04 + 0.2 for col in zip(*rows)]
+
+
 def _widths(rows, w, size) -> list[float]:
     """Each column as wide as its longest cell while there is room; the longest share what is left, and none breaks a word."""
     from . import render as R
     cols = list(zip(*rows))
     pad = 0.2
     one = [max(R._need_w(c, size, i == 0) for i, c in enumerate(col)) * 1.04 + pad for col in cols]
-    word = [max(R._need_w(x, size, i == 0) for i, c in enumerate(col) for x in (c.split() or [""])) * 1.04 + pad for col in cols]
+    word = _words_w(rows, size)
     if sum(one) <= w:
         return [o + (w - sum(one)) / len(one) * (0.4 if j else 1 + 0.6 * (len(one) - 1)) for j, o in enumerate(one)]
     if sum(word) >= w:
@@ -309,8 +316,8 @@ def _exhibit(ctx, sl, n, ex, no, box, rtl, prov) -> None:
     name = f"Exhibit {no}"
     if ex["kind"] in X.CHARTS:
         look = {"font": None, "size": 12, "rtl": rtl}
-        from .meaning import RED
-        look["bad"] = RED
+        from . import client_frame as C
+        look["bad"] = TC.TEXT_1 if C.same_colour(X.RED) == "accent1" else X.RED       # a client whose own colour is red: bad news is dark there
         gf = X.chart(sl.shapes, ex, x, top, w, room, look, name)
         gf._element.find(".//" + qn("p:cNvPr")).set("descr", alt(ex))
         for v in X.figures(ex):
@@ -331,6 +338,22 @@ def alt(ex: dict) -> str:
     pts = [p for p in [st["start"], *st["steps"], st["end"]] if p] if st["kind"] == "bridge" else st["rows"]
     said = ", ".join(f"{p['label']} {X.show(st, p['value']) if p.get('value') is not None else X.show(st, p['low']) + ' to ' + X.show(st, p['high'])}" for p in pts)
     return f"{st['head']}. {said}"[:250]
+
+
+@contextlib.contextmanager
+def on_page(template=None, brand=None, theme=None, off: bool = False):
+    """The margins and the typeface the deck will be drawn with, for measuring words before anything is drawn: ours, or those of a
+    person's own template. What was set before comes back."""
+    from . import client_frame as C, render as R
+    from .template import theme_spec
+    with R._RENDER_LOCK, C.on(template, brand, theme, off=off) as frame:
+        before = dict(R.FACE)
+        fonts = theme_spec(theme)["fonts"]
+        R.FACE.update(head=fonts["major"], body=fonts["minor"])
+        try:
+            yield frame
+        finally:
+            R.FACE.update(before)
 
 
 def _frame(side: bool = True) -> tuple[float, float, float, float, float, float]:
@@ -382,6 +405,8 @@ def too_long(page: dict) -> list[str]:
         need = _least(ex, box[2])
         if ex["kind"] in X.CHARTS and (long_ := X.long_labels(ex, box[2], 2 if _rtl(page) else 3)):
             out.append(f"the exhibit \"{ex['head'][:60]}\" has labels too long for their place: {', '.join(long_)}. Say each in two or three words")
+        if ex["kind"] in ("table", "grid") and sum(_words_w(_table_rows(ex)[0], CELL)) > box[2]:
+            out.append(f"the exhibit \"{ex['head'][:60]}\" needs more columns than have room: leave out the one the decision does not turn on")
         if need > box[3] + 0.02:
             what = "shorten its head and keep fewer rows" if ex["kind"] in ("table", "grid", "flow", "peers") else "shorten its head"
             out.append(f"the exhibit \"{ex['head'][:60]}\" needs {need:.1f} in and has {box[3]:.1f}: {what}, or leave one exhibit out")

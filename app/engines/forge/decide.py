@@ -247,6 +247,14 @@ def _sum_of(ex: dict) -> float | None:
     return sum(v * c for v, c in pts) / total if total else None
 
 
+def _title_fits(title: str) -> bool:
+    from . import client_frame as C, render as R
+    f = C.frame()
+    if not f:
+        return R._title_size(title, R.RIGHT - R.LEFT) is not None
+    return C._wraps(title, f["title"][2] - f["title"][0] - 0.2, max(C.TITLE_MIN, f["title_pt"] * 6 / 7), f["title_bold"]) <= 2
+
+
 def review(pages: list[dict], n: int, ds: list[dict], known: Known | None, rtl: bool = False, words: int = 24) -> list[str]:
     """What is wrong with the pages, each in words for their writer. [] when they can go out."""
     out = []
@@ -262,7 +270,7 @@ def review(pages: list[dict], n: int, ds: list[dict], known: Known | None, rtl: 
         title = X.text(p.get("title"))
         if len(title.split()) < 6:
             say("its title is a topic; it has to say what to do and why, in one sentence")
-        elif R._title_size(title, R.RIGHT - R.LEFT) is None or len(title.split()) > words and (words < 24 or not rtl):
+        elif not _title_fits(title) or len(title.split()) > words and (words < 24 or not rtl):
             say(f"its title is {len(title.split())} words long and does not fit two lines: say it in at most {words} words, the action first")
         if bool(is_rtl(title)) != bool(rtl):
             say("it is not in the language of the request")
@@ -375,8 +383,9 @@ def _pages(got) -> list[dict]:
 
 
 def plan(ask, brief: str, facts: list, n: int, sh: dict | None = None, bk: dict | None = None, intent: dict | None = None,
-         asked: str = "", before: list | None = None, within: int = 0, words: int = 24) -> tuple[list[dict], list[str], list[dict], int]:
+         asked: str = "", before: list | None = None, within: int = 0, words: int = 24, frame=None) -> tuple[list[dict], list[str], list[dict], int]:
     """(pages, what is still wrong with them, the figures used, calls). ask(system, user, most) -> the model's JSON.
+    frame(): the page the slides are drawn on, a person's own template when there is one: the words are measured against its room.
     asked, before: what the person wants changed, and the pages as they are. within: the length of the deck these pages open."""
     from .common import is_rtl
     rtl = is_rtl(X.text(brief.split("\n--- ", 1)[0]))
@@ -404,7 +413,8 @@ def plan(ask, brief: str, facts: list, n: int, sh: dict | None = None, bk: dict 
                 continue
             break
         wrong = [f"{{{{{u}}}}} is not in the workbook; the names are listed above" for u in dict.fromkeys(unknown)]
-        wrong += review(pages, n, ds, known, rtl, words)
+        with (frame or D.on_page)():
+            wrong += review(pages, n, ds, known, rtl, words)
         if best is None or len(wrong) <= len(best[1]):
             best = (pages, wrong, used)
         if not wrong:
@@ -436,11 +446,11 @@ def _plain(ex: dict) -> dict:
     return {k: v for k, v in go(ex).items() if v not in (None, "", [])}
 
 
-def lead(ask, brief: str, facts: list, k: int, within: int, folder=None, intent=None, words: int = 24) -> dict | None:
+def lead(ask, brief: str, facts: list, k: int, within: int, folder=None, intent=None, words: int = 24, frame=None) -> dict | None:
     """The pages that open a longer deck: {"slides", "left", "calls", "used", "pages"}, or None when they could not be written."""
     sh, bk = REC.sheet(folder), REC.book(folder)
-    pages, wrong, used, calls = plan(ask, brief, facts, k, sh, bk, intent, within=within, words=words)
-    pages = drawable(pages)
+    pages, wrong, used, calls = plan(ask, brief, facts, k, sh, bk, intent, within=within, words=words, frame=frame)
+    pages, wrong = fitted(drawable(pages), wrong, frame)
     if len(pages) != k:
         return None
     known = _known(brief, facts, _record_txt(sh, REC.decisions(sh)), bk)
@@ -477,6 +487,24 @@ def add_left(left: dict, sl: list[dict], lead_: dict) -> None:
             left.setdefault(at[i], []).append(f"[{'P13' if _UNSOURCED.search(w) else 'P10'}] " + (m.group(2) if m else w))
 
 
+def fitted(pages: list[dict], wrong: list[str], frame=None) -> tuple[list[dict], list[str]]:
+    """The last resort for a page its writer left too full: one of three exhibits goes, so nothing lies over anything else. The one whose
+    leaving costs the page least goes, the conditions and the worst case never do, and what is said of the pages says so."""
+    out, said = [], [w for w in wrong if not re.search(r"needs [\d.]+ in and has|needs more columns", w)]
+    for i, p in enumerate(pages, 1):
+        with (frame or D.on_page)():
+            tight = lambda q: [m for m in D.too_long(q) if " in and has " in m or "more columns" in m]  # noqa: E731
+            if tight(p) and len(p["exhibits"]) == 3:
+                fewer = [dict(p, exhibits=p["exhibits"][:k] + p["exhibits"][k + 1:]) for k in (2, 1, 0)]     # the first exhibit is the strongest: on a tie the last goes
+                best = min(fewer, key=lambda q: (len(tight(q)), len(_figures(q, [X.settle(e) for e in q["exhibits"]], None))))
+                gone = next(e for e in p["exhibits"] if e not in best["exhibits"])
+                said.append(f"page {i}: there was no room for the exhibit \"{X.text(gone.get('head'))}\"; it was left out")
+                p = best
+            said += [f"page {i}: {m}" for m in tight(p)]
+        out.append(p)
+    return out, said
+
+
 def drawable(pages: list[dict]) -> list[dict]:
     """The pages without the exhibits that cannot be drawn. A page left with fewer than two is none."""
     out = []
@@ -509,12 +537,12 @@ def _stands(f: dict, sl: list[dict]) -> bool:
 _UNSOURCED = re.compile(r"in no fact|is not in the workbook|is worked out from")
 
 
-def run(ask, brief: str, facts: list, out: Path, n: int, render, check=None, folder=None, intent=None, asked: str = "", before=None, words: int = 24) -> dict | None:
+def run(ask, brief: str, facts: list, out: Path, n: int, render, check=None, folder=None, intent=None, asked: str = "", before=None, words: int = 24, frame=None) -> dict | None:
     """render(slides, path) -> the renderer's result; check(path, nodes, result) -> what the deck's own checks say (validate_pptx).
     Returns build()'s result, or None when no page came of it."""
     sh, bk = REC.sheet(folder), REC.book(folder)
-    pages, wrong, used, calls = plan(ask, brief, facts, n, sh, bk, intent, asked, before, words=words)
-    pages = drawable(pages)
+    pages, wrong, used, calls = plan(ask, brief, facts, n, sh, bk, intent, asked, before, words=words, frame=frame)
+    pages, wrong = fitted(drawable(pages), wrong, frame)
     if len(pages) != n:
         return None
     sl = slides(pages)
