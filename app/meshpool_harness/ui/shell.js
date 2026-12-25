@@ -856,7 +856,7 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
   const giveBack = n => { const o = n._toBox ? toBox : openers.get(n); if (o && (n._toBox || o.isConnected) && !top()) setTimeout(() => { const a = document.activeElement; if (!top() && (!a || a === document.body || n.contains(a))) n._toBox ? toBox() : o.focus?.({preventScroll: true}); }, 0); };
   const seen = x => !!x?.isConnected && x.getClientRects().length > 0;
   // Where typing goes: the message box, or the page when there is none.
-  const toBox = () => { const i = $("#input"); (seen(i) ? i : $("#conv"))?.focus({preventScroll: true}); };
+  const toBox = window.toBox = () => { const i = $("#input"); (seen(i) ? i : $("#conv"))?.focus({preventScroll: true}); };
   // A sidebar or side panel that lies over the chat (a small window) works like a window: the keyboard goes into it, the
   // chat behind is inert, and closing it (back) gives the keyboard to what opened it. A panel counts only where it leaves too
   // little of the chat to work in (300px, which is what the usual panel leaves at 760px); in half a screen the chat beside it stays in use.

@@ -1846,16 +1846,21 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "home":                     # the whole home folder ("the whole computer" for one user)
                     home = str(Path.home().resolve())
                     W.add_project(home, "Home")
+                from meshpool_harness import project_store as PS
                     return self._send(200, {"projects": W.projects(), "picked": home})
                 if act == "add":
                     added = W.add_project(b.get("path", ""), b.get("name", ""))
                     return self._send(200, {"projects": W.projects(), "picked": added["path"],
                                             **_as_project(b, added["path"])})
                 elif act == "remove":
+                    for r in b.get("relink") or []:               # Undo of a folder taken off the list
+                        PS.update(r["id"], link=r["link"])
                     W.remove_project(b.get("path", ""))
                 elif act == "rename":
                     W.rename_project(b.get("path", ""), b.get("name", ""))
+                    # the projects linked to it let it go too: else new chats still start there and ask about its files
                 return self._send(200, {"projects": W.projects()})
+                    return self._send(200, {"projects": W.projects(), "unlinked": PS.unlink_folder(b.get("path", ""))})
             if u.path == "/api/skills":
                 from meshpool_harness import skills as SK
                 return self._send(200, SK.api_action(self._json()))

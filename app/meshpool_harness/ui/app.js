@@ -594,8 +594,9 @@ function ctxMenu(e, items, opts = {}) {
   window.addEventListener("blur", closeCtx, {once: true});
 }
 function ctxAway(e) { if (!e.target.closest("#ctx")) closeCtx(); }
-// A menu that closes gives the keyboard back to what opened it.
-function shutMenu(m) { if (!m) return; const o = m.contains(document.activeElement) && m._opener; m.remove(); if (o && o.isConnected) o.focus?.({preventScroll: true}); }
+// A menu that closes gives the keyboard back to what opened it. One of the message box's own gives it to the box: a
+// choice there (a folder, a project, plan first) is part of writing the message, and its button may be gone with the choice.
+function shutMenu(m) { if (!m) return; const o = m.contains(document.activeElement) && m._opener; m.remove(); if (o?.closest?.("#composer")) toBox(); else if (o && o.isConnected) o.focus?.({preventScroll: true}); }
 function closeCtx() { shutMenu($("#ctx")); document.removeEventListener("mousedown", ctxAway); }
 function threadMenu(e, id) {
   const t = S.threads.find(x => x.id === id) || (S.cur?.id === id ? {id, ...S.cur.view} : {});
@@ -838,11 +839,12 @@ async function chooseDraftFolder() {
   const path = await browseFolder(S.draft.project || "");
   if (!path) return;
   S.draft.project = path; renderTop(); renderBar(); if (!S.cur && S.view === "chat") renderHero();
+  toBox();
 }
 async function setPlan(on) {
   if (S.cur) { try { S.cur.view = Object.assign(S.cur.view, await post(`/api/agent/${S.cur.id}/plan`, {on, since: 1e9})); } catch (e) { return toast(e.message); } }
   else S.draft.plan = on;
-  renderBar();
+  renderBar(); toBox();
 }
 async function setEffort(e) {
   if (S.cur) { try { S.cur.view = Object.assign(S.cur.view, await post(`/api/agent/${S.cur.id}/effort`, {effort: e, since: 1e9})); } catch (err) { return toast(err.message); } }
@@ -1687,7 +1689,7 @@ function openThread(id, fresh, find) {
     for (const ev of hit.log) { cur.log.push(ev); applyEv(ev); }
     cur.turn = hit.turn || cur.turn; flushLive(cur); commitStage(cur); cur.cached = true;
   }
-  renderSide(); if (cur.view) { renderTop(); renderBar(); } $("#input").value = ""; restoreDraft(); resetInput($("#input")); if (back) renderPanel(); poll();
+  renderSide(); if (cur.view) { renderTop(); renderBar(); } $("#input").value = ""; restoreDraft(); resetInput($("#input")); if (back) renderPanel(); toBox(); poll();
 }
 // A command's approval card for a person who does not read shell: one plain line, the file it writes shown under its name,
 // and the exact command (scratch paths and all) folded under "Details".
@@ -4477,7 +4479,14 @@ async function renderSection(sec) {
         catch (err) { e.target.checked = true; toast(err.message, 5000); }
       });
       $("#permAll", b)?.addEventListener("click", () => permAsk($("#permRows", b), "all"));
-      $$("[data-rmp]", b).forEach(x => x.onclick = async () => { await post("/api/projects", {action: "remove", path: x.dataset.rmp}); await loadProjects(); renderSide(); draw(); });
+      $$("[data-rmp]", b).forEach(x => x.onclick = async () => {
+        const p = S.projects.find(y => y.path === x.dataset.rmp), after = async () => { await loadProjects(); await loadPj(); renderSide(); renderBar(); if (S.view === "chat" && !S.cur) renderHero(); if (b.isConnected) draw(); };
+        try {
+          const r = await post("/api/projects", {action: "remove", path: p.path}), was = S.draft.project; if (was === p.path) S.draft.project = "";
+          await after();
+          toast(T("set.folder_removed", {name: ltr(p.name)}), 8000, {label: T("chat.undo"), fn: async () => { try { await post("/api/projects", {action: "add", path: p.path, name: p.name, relink: r.unlinked}); if (was === p.path && !S.cur) S.draft.project = was; await after(); toast(T("set.folder_back", {name: ltr(p.name)})); } catch (e) { toast(e.message); } }});
+        } catch (e) { toast(e.message); }
+      });
       drawRules($("#rulesBox", b));                    // the one rules panel: allow, ask, deny and per-folder rules
       $("#addP").onclick = async () => { await pickProject(); await loadProjects(); draw(); };
       $("#permChatsOpen", b).onclick = () => { closeSettings(); openHomeFolder("chats"); };

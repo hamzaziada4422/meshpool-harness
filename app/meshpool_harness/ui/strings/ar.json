@@ -1377,6 +1377,8 @@
  "err.pv_large": "هذا الملف أكبر من أن يُعاين. لا يمكن لـ meshpool عرضه هنا.",
  "err.file_gone": "نُقل {file} أو أُعيدت تسميته أو حُذف.",
  "err.where_model": "خدمة النموذج (النموذج {model})",
+ "set.folder_removed": "أُزيل {name}. لم تُمس ملفاتك.",
+ "set.folder_back": "عاد {name}.",
  "err.where": "خدمة النموذج",
  "err.where_named": "خدمة النموذج ({host})",
  "err.raise_limit": "{say_limit} ارفع الحد من الإعدادات أو أرسل رسالة للمتابعة.",

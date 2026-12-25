@@ -1376,6 +1376,8 @@
  "err.pv_large": "This file is too large to preview. meshpool cannot show it here.",
  "err.file_gone": "{file} was moved, renamed or deleted.",
  "err.where_model": "the endpoint (model {model})",
+ "set.folder_removed": "{name} removed. Your files are not touched.",
+ "set.folder_back": "{name} is back.",
  "err.where": "the endpoint",
  "err.where_named": "the model endpoint ({host})",
  "err.raise_limit": "{say_limit} Raise the limit in Settings or send a message to continue.",
