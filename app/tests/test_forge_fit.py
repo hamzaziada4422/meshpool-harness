@@ -60,16 +60,16 @@ def test_a_slide_over_every_limit_is_cut_to_fit_and_the_cut_text_is_kept(tmp_pat
     deck = _deck(tmp_path / "d.pptx")
     before = FT.fixable(validate(str(deck), rules, render=False))
     assert {f["check"] for f in before} >= {"title_words", "body_words", "font_below_minimum", "overlap"}
-    assert _fit(deck, rules)
-    assert FT.fixable(validate(str(deck), rules, render=False)) == []
+    done = _fit(deck, rules)
+    assert done and FT.fixable(validate(str(deck), rules, render=False)) == []
     s = Presentation(str(deck)).slides[0]
     title = s.shapes.title.text_frame.text
     assert len(title.split()) <= 24 and _has_verb(title) and title.startswith("North revenue reached $120m")
     texts = [sh.text_frame.text for sh in s.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
     for t in texts:                                     # no cut ends on a joining word or half a number
         assert t.split()[-1].lower().strip(".,;:") not in FT._TAIL, t
-    notes = s.notes_slide.notes_text_frame.text
-    assert FT.NOTE_HEAD in notes and "Full title: " + LONG in notes and "Point 8" in notes   # nothing is lost
+    kept = " ".join(done)                               # nothing is lost: it is in the build's record, and the notes say nothing of it
+    assert "Full title: " + LONG in kept and "Point 8" in kept and "Full title" not in _notes(deck)
     sizes = [r.font.size.pt for sh in s.shapes if sh.has_text_frame for p in sh.text_frame.paragraphs
              for r in p.runs if r.font.size is not None]
     assert min(sizes) >= 12
@@ -163,7 +163,7 @@ def test_the_build_fits_what_the_writer_left_over_the_limit(tmp_path, monkeypatc
             assert "fit0" in json.dumps(qa)
             notes = " ".join(s.notes_slide.notes_text_frame.text for s in Presentation(str(deck)).slides
                              if s.has_notes_slide)
-            assert "Full title: " + "North revenue reached $120m in 2025" in notes
+            assert "Full title:" not in notes and "Full title: North revenue reached $120m in 2025" in json.dumps(qa)   # the record
         else:
             assert long_title, g
 
@@ -171,7 +171,7 @@ def test_the_build_fits_what_the_writer_left_over_the_limit(tmp_path, monkeypatc
 def test_a_box_is_never_left_as_a_stub(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_FIT_CUT", "1")   # the old cutting, kept behind a flag (0.0.33 default: never cut)
     """Live Edita deck: a card cut three rounds running ended as the single word "The". A box that cannot keep at
-    least three words goes, its text to the notes; a title is never cut below six words."""
+    least three words goes, its text to the build's record; a title is never cut below six words."""
     rules = load_rules()
     p = Presentation()
     p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
@@ -187,7 +187,7 @@ def test_a_box_is_never_left_as_a_stub(tmp_path, monkeypatch):
     assert any("taken off the slide" in d for d in done), done
     sl = Presentation(str(tmp_path / "s.pptx")).slides[0]
     assert [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame] == ["Cash covers the plan"]
-    assert "The plan is EGP 1.5bn" in sl.notes_slide.notes_text_frame.text
+    assert any("The plan is EGP 1.5bn" in d for d in done) and not sl.has_notes_slide
     assert not FT._clean_cut("The plan is EGP 1.5bn, close to the EGP 1,392.8mn already spent.",
                              "The plan is EGP 1.5bn, close")
     assert FT._clean_cut(LONG, "North revenue reached $120m in 2025")
@@ -213,7 +213,7 @@ def _notes(path):
     return s.notes_slide.notes_text_frame.text if s.has_notes_slide else ""
 
 
-def test_text_that_grows_off_the_slide_is_cut_and_kept_in_the_notes(tmp_path):
+def test_text_that_grows_off_the_slide_is_cut_and_kept_in_the_record(tmp_path):
     deck = tmp_path / "g.pptx"
     long_text = " ".join(f"Sentence {i} explains the regional plan and what it costs in 2025." for i in range(12))
     name, _ = _two_boxes(deck, long_text, "Margins widened by 3 points.")
@@ -223,7 +223,7 @@ def test_text_that_grows_off_the_slide_is_cut_and_kept_in_the_notes(tmp_path):
     box = next(sh for sh in Presentation(deck).slides[0].shapes if sh.name == name)
     after = len(box.text_frame.text.split())
     assert done and after <= int(before * 0.7) and after > 0
-    assert FT.NOTE_HEAD in _notes(deck)
+    assert any("cut to fit" in d for d in done) and not _notes(deck)
 
 
 def test_text_that_runs_into_other_text_on_the_page_is_cut_by_a_third(tmp_path, monkeypatch):
@@ -240,7 +240,7 @@ def test_text_that_runs_into_other_text_on_the_page_is_cut_by_a_third(tmp_path, 
     assert done and "ran into other text" in done[0]
     assert len(shapes[name].text_frame.text.split()) <= int(len(long_text.split()) * 0.67) + 1
     assert shapes[other].text_frame.text == short_text                  # the shorter of the two is left alone
-    assert FT.NOTE_HEAD in _notes(deck)
+    assert any("cut to fit" in d for d in done) and not _notes(deck)
 
 
 def test_the_fit_step_takes_every_failure_it_can_fix_and_only_those():

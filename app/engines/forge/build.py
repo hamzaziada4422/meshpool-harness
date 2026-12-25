@@ -225,6 +225,7 @@ SLIDE_SHAPE = """Slide JSON: {"id","node" (from the storyline),"archetype","titl
  ...archetype fields..., "source": {"text": the report's title or the file's name, "prov": [ids]}, "footnotes": [...],
  "tags": optional ["Non-exhaustive"] (a stamp such as "Preliminary" or "Draft" only when the brief asks for one),
  "notes": 40 to 120 words, plain sentences the presenter reads aloud}.
+The reader has only this file: no word on the page, in the notes or in a source about how it was made, an earlier version or what changed since.
 Notes are for the presenter only: no fact, calc or option ids, no "prov", no JSON, no remarks about the brief, the
 storyline, the facts or corrections, no instructions to yourself.
 Every text element that holds numbers carries "prov": [fact ids] (bullets as {"text","prov"}; cells as
@@ -6365,7 +6366,7 @@ slide JSON.
         TLN.lost("The last check of every statement against the file", f"{type(_tx).__name__}: {_tx}")
     # fit: what the writer still could not bring inside a limit (a title, words, bullets, text that overflows or was
     # shrunk below the floor, boxes that overlap or text that collides on the page) is cut in the drawn file itself,
-    # the cut text kept in the speaker notes (engines/forge/fit.py). Nothing redraws the deck after this point.
+    # the cut text kept in qa.json (engines/forge/fit.py). Nothing redraws the deck after this point.
     fit_max = 0 if os.environ.get("MH_FIT", "1") == "0" else 3
     fit_ran = False
     for k in range(fit_max):
