@@ -460,6 +460,29 @@ def lead(ask, brief: str, facts: list, k: int, within: int, folder=None, intent=
     return {"slides": sl, "left": wrong, "calls": calls, "used": used, "pages": pages, **settings(sh, within)}
 
 
+def proof(ask, x: dict, brief: str, facts: list, within: int, folder=None, intent=None, words: int = 24, frame=None) -> dict | None:
+    """One more page of a longer deck that proves its point with these exhibits, held to the same review. None: the usual writer takes it."""
+    sh, bk = REC.sheet(folder), REC.book(folder)
+    want = (f"\n\nTHE ONE PAGE TO WRITE\nIt stands after the pages of the decisions. Its point: {X.text(x.get('title'))}\nWhat it has to show: {X.text(x.get('needs'))}\n"
+            + "\n".join(f"- {X.text(d)}" for d in x.get("dashes") or []))
+    pages, wrong, _used, calls = plan(ask, brief + want, facts, 1, {**(sh or {}), "decisions": []}, bk, intent, within=within, words=words, frame=frame)
+    pages, wrong = fitted(drawable(pages), wrong, frame)
+    if len(pages) != 1:
+        return None
+    s = slides(pages)[0]
+    s.update(node=x.get("node"), section=x.get("section") or "", fixed=True, traced=traced(pages[0], _known(brief, facts, _record_txt(sh, REC.decisions(sh)), bk)))
+    return {"slide": s, "left": wrong, "calls": calls}
+
+
+def number_exhibits(sl: list[dict]) -> None:
+    """The exhibits of a deck are numbered in the order they are read."""
+    no = 1
+    for s in sl:
+        if s.get("archetype") == "decision":
+            s["first"] = no
+            no += len(s["exhibits"])
+
+
 def lead_txt(sl: list[dict], sh: dict | None) -> str:
     """What the planner of the other slides has to know: what is decided, and what the opening pages already show."""
     out = ["\n\nTHE DECISIONS THIS DECK IS FOR. The deck starts from them; every other slide answers a question their reader asks next, or it does not belong:",
@@ -468,6 +491,10 @@ def lead_txt(sl: list[dict], sh: dict | None) -> str:
         out.append("These pages are written already and stand right after the cover. They are not among the slides you plan. Never plan an executive summary, and never "
                    "repeat an exhibit they show:")
         out += [f"- {s['title']} (it shows: " + "; ".join(X.text(e.get("head")) for e in s["exhibits"]) + ")" for s in sl]
+    out.append("A slide that proves its point with figures takes the archetype \"decision\": two or three numbered exhibits with what the reader must know beside them. "
+               "It can show a price against what supports it, the loss or the return in each case with its probability, a path against its floor or covenant, a bridge "
+               "by driver, who pays whom, one result under two drivers, or a short table. Never draw one percentage as a chart, or two amounts and their ratio as bars: "
+               "one figure is a sentence.")
     out.append("Never give another answer than the one settled above, and never leave out its worst case, a condition, a limit or a fee.")
     return "\n".join(out)
 
@@ -480,7 +507,9 @@ def add_left(left: dict, sl: list[dict], lead_: dict) -> None:
             del left[n]
         elif n in left:
             left[n] = kept
-    for w in lead_.get("left") or []:
+    more = {node: k for k, node in enumerate(s.get("node") for s in sl if s.get("archetype") == "decision")}
+    said = list(lead_.get("left") or []) + [re.sub(r"^page \d+", f"page {more[node] + 1}", w) for node, ws in (lead_.get("proofs") or {}).items() if node in more for w in ws]
+    for w in said:
         m = re.match(r"page (\d+): (.*)", w, re.S)
         i = int(m.group(1)) - 1 if m else 0
         if i < len(at):

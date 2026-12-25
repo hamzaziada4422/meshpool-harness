@@ -4317,7 +4317,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     _know(rules, facts)                           # which figures are the user's own: the check of words against charts needs them
     # ---- a deck of one to three pages for somebody who decides: a page for each decision, from the record of what was asked, and no
     # cover, agenda or closing page inside the limit (engines/forge/decide.py). Anything it cannot write goes the longer way below.
-    from engines.forge import decide as _DEC, decision_page as _DPG, notes as _NTD
+    from engines.forge import decide as _DEC, decision_page as _DPG, exhibits as _XH, notes as _NTD
 
     def _page():                                  # the page the slides are drawn on, for the room their words have
         return _DPG.on_page(template, brand, theme, off=strict and firm_mode() == "strict")
@@ -4888,7 +4888,26 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
     def one_as_planned(x):
         """The slide as the storyline planned it: a body slide that comes back as a cover or divider (a live build
         drew a planned options table as a dark title page) is written once more, told its archetype."""
+        if lead_n and x.get("archetype") == "decision":       # a page of numbered exhibits: its own writer and review (decide.py)
+            try:
+                got_ = _DEC.proof(lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-p{x.get('node')}", mt_), x, brief, facts, slides_wanted,
+                                  folder=_folder, intent=intent, words=int(rules["pptx"]["titles"]["max_words"]), frame=_page)
+            except Exception as _px:  # noqa: BLE001 - the usual writer takes the page
+                swallowed(_px, "forge.build.proof")
+                got_ = None
+            if got_:
+                lead.setdefault("proofs", {})[x.get("node")] = got_["left"]
+                return got_["slide"]
+            x = dict(x, archetype="exhibit_argument")
         r = one(x)
+        if lead_n and isinstance(r, dict) and (one_ := _XH.one_figure(r.get("chart"))):     # one figure as a chart: asked for once more
+            retried.append(x.get("node"))
+            r2 = one(dict(x, needs=(x.get("needs") or "") + f" The chart written for this slide was no exhibit: {one_}. Say that figure in the title or a line, and "
+                      "show what it is held against: each case, period, driver or peer."))
+            if isinstance(r2, dict) and r2.get("archetype") not in OPENERS and not _XH.one_figure(r2.get("chart")):
+                r = r2
+            elif any(r.get(k) for k in ("blocks", "bullets", "points")):      # still one figure: its words stay, the chart goes
+                r = dict({k: v for k, v in r.items() if k != "chart"}, archetype="argument_only")
         planned = x.get("archetype")
         if isinstance(r, dict) and planned not in OPENERS and r.get("archetype") in OPENERS:
             retried.append(x.get("node"))
@@ -5211,6 +5230,7 @@ built by the engine: do not write them.""",
         slides[at:at] = [dict(s_) for s_ in lead["slides"]]
         plan[at:at] = [{"node": s_["node"], "title": s_["title"], "archetype": "decision"} for s_ in lead["slides"]]
         nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
+        _DEC.number_exhibits(slides)
         (out / "decided.json").write_text(json.dumps(lead, indent=1, ensure_ascii=False), encoding="utf-8")
     fill_agenda(slides, plan)
     if not insert:
@@ -6476,7 +6496,7 @@ slide JSON.
                 fails.setdefault(x["slide"], []).append(
                     f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
     left = {n: list(v) for n, v in fails.items()}
-    if lead:                                                # what the opening pages still have wrong is said like any other slide's
+    if lead_n:                                              # what the opening pages still have wrong is said like any other slide's
         _DEC.add_left(left, slides, lead)
     for tag_, check_ in (("[restated]", restated_figures), ("[exhibit]", lone_exhibits)):   # the slides as shipped:
         for n, msgs in check_(slides).items():              # a late step (tracing, a kept version) can change them

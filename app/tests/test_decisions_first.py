@@ -93,3 +93,23 @@ def test_how_many_pages_open_it():
     sh = {"decisions": [{"id": f"d{i}", "question": "Whether to lend"} for i in range(6)]}
     assert [DE.leading(n, sh) for n in (2, 3, 4, 5, 7, 12, 30)] == [0, 0, 1, 2, 3, 4, 4]
     assert DE.leading(10, None) == 0 and DE.leading(10, {"decisions": sh["decisions"][:1]}) == 1
+
+
+def test_a_later_slide_can_prove_its_point_with_the_same_exhibits(live, tmp_path):
+    """The planner may give any slide the numbered exhibits: it is written and reviewed like the opening pages, and numbered after them."""
+    story = copy.deepcopy(STORY)
+    story["slides"][2].update(archetype="decision", needs="cash against the covenant by year")
+
+    class C(Client):
+        def chat(self, *, model, messages, **kw):
+            if str(kw.get("task_id")).endswith("-p1.2"):
+                self.asked.setdefault("p", []).append((messages[0]["content"], messages[-1]["content"]))
+                return {"choices": [{"message": {"content": json.dumps({"pages": [dict(B.LENDING["pages"][0], decisions=[])]})}, "finish_reason": "stop"}]}
+            return super().chat(model=model, messages=messages, **kw)
+    c = C(B.LENDING["pages"], story)
+    res = deck(tmp_path, c, live)
+    sl = json.loads((tmp_path / "out" / "slides.json").read_text())
+    pages = [s for s in sl if s["archetype"] == "decision"]
+    assert len(sl) == res["slides"] == 6 and [s["first"] for s in pages] == [1, 4, 7] and pages[2]["node"] == "1.2"
+    assert "It stands after the pages of the decisions" in c.asked["p"][0][1]
+    assert 'takes the archetype "decision"' in c.asked["t-story"][0][0]

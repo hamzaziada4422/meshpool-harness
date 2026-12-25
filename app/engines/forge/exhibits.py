@@ -91,7 +91,7 @@ def settle(ex: dict) -> dict:
             ex[k] = _point(ex[k])
             if isinstance(vals, list) and vals:
                 got = [number(v) for v in vals]
-                ex[k].update(levels=[g[0] for g in got], _valueu=next((g[1] for g in got if g[1]), ""), _valued=max(g[2] for g in got))
+                ex[k].update(each=[g[0] for g in got], _valueu=next((g[1] for g in got if g[1]), ""), _valued=max(g[2] for g in got))
         else:
             ex[k] = None
     if ex["kind"] in CHARTS:
@@ -155,6 +155,26 @@ def faults(ex: dict) -> list[str]:
         elif len(rows) > 8 or len(cols) > 6:
             out.append("at most 8 rows and 6 columns: keep the rows the decision turns on")
     return out
+
+
+def one_figure(chart: dict | None) -> str:
+    """Why a chart of any slide holds a single figure, or "". A share with its rest, or two amounts with their ratio beside them, is one
+    figure drawn as many marks: it says less than the sentence it came from."""
+    ch = chart if isinstance(chart, dict) else {}
+    sers = [s for s in ch.get("series") or [] if isinstance(s, dict)]
+    if len(sers) != 1 or str(ch.get("kind") or "") in ("waterfall", "line"):
+        return ""
+    vals = [v for v in (number(v)[0] for v in sers[0].get("values") or []) if v is not None]
+    if len(vals) == 1:
+        return "it plots one figure"
+    if len(vals) == 2 and min(vals) >= 0 and abs(sum(vals) - 100) < 0.51 and "%" in str(ch.get("unit") or "%"):
+        return "it plots one share and what is left of the whole"
+    if len(vals) == 3 and min(map(abs, vals)) > 0:
+        a, b, c = vals
+        if any(abs(z - x / y * k) <= 0.006 * abs(z) for x, y, z in ((a, b, c), (b, a, c), (a, c, b), (c, a, b), (b, c, a), (c, b, a)) for k in (1, 100)) and \
+                not any(period(t) for t in ch.get("categories") or []):
+            return "it plots two amounts and the ratio between them"
+    return ""
 
 
 def _chart_faults(ex: dict) -> list[str]:

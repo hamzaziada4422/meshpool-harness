@@ -254,3 +254,27 @@ def test_measuring_a_page_leaves_the_typeface_and_the_margins_as_they_were():
     with DP.on_page(theme={"fonts": "serif"}):
         assert R.FACE != was[0]
     assert (dict(R.FACE), R.LEFT, R.RIGHT) == was
+
+
+@pytest.mark.parametrize("chart, said", [
+    ({"kind": "bar", "unit": "%", "categories": ["Let", "Rest"], "series": [{"values": [78, 22]}]}, "one share"),
+    ({"kind": "column", "categories": ["Debt", "Value", "Debt to value"], "series": [{"values": [40, 57.1, 70]}]}, "the ratio between them"),
+    ({"kind": "bar", "categories": ["Loan"], "series": [{"values": [40]}]}, "one figure"),
+    ({"kind": "column", "categories": ["2027", "2028", "2029"], "series": [{"values": [2, 4, 2]}]}, ""),
+    ({"kind": "bar", "categories": ["North", "South", "East"], "series": [{"values": [120, 90, 60]}]}, ""),
+    ({"kind": "waterfall", "categories": ["A", "B"], "series": [{"values": [5, 5]}]}, ""),
+    (None, ""),
+])
+def test_one_figure_is_no_chart(chart, said):
+    got = X.one_figure(chart)
+    assert said in got and bool(said) == bool(got)
+
+
+def test_a_limit_that_moves_is_held_against_each_period():
+    e = {"kind": "path", "head": "Debt stays under a covenant that tightens", "unit": "Debt over EBITDA", "good": "below",
+         "rows": [{"label": str(y), "value": v} for y, v in ((2027, "4.1x"), (2028, "3.9x"), (2029, "3.6x"))], "line": {"label": "Covenant", "each": ["4.5x", "4.0x", "3.5x"]}}
+    st = X.settle(e)
+    assert X.faults(st) == []
+    _cats, series, _way = X._series(st, X.SLIDE_LOOK)
+    bars, line = next(s for s in series if s["role"] == "bar"), next(s for s in series if s["role"] == "line")
+    assert line["values"] == [4.5, 4.0, 3.5] and bars["colours"][:2] == [X.SLIDE_LOOK["main"]] * 2 and bars["colours"][2] == X.RED

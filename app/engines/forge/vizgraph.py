@@ -307,7 +307,7 @@ FITS_FORM = {
 KIND_FORM = {"chart_panel": 1.0, "chart_full": .75, "chart_numbers": .7, "chart_stack": .6, "chart_pair": .45,
              "chart_cards": .6}
 # an archetype the model plans that the selector keeps as it is (its data shape is specific)
-PROTECTED = {"cover", "section_divider", "appendix_divider", "agenda", "end", "closing", "next_steps", "executive_summary",
+PROTECTED = {"cover", "decision", "section_divider", "appendix_divider", "agenda", "end", "closing", "next_steps", "executive_summary",
              "layout", "library", "cases", "football_field", "benchmark", "risk_matrix", "matrix_3x3", "gantt", "issue_tree",
              "org_chart", "cycle", "hub_spoke", "pyramid", "funnel", "market_sizing", "tam_sam_som", "venn", "disclaimer"}
 FIXED_PATTERN = {"cover": ("cover", "air", True), "section_divider": ("cover", "air", True), "executive_summary": ("summary", "mid", False),
