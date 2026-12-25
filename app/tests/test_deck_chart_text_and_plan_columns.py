@@ -6,9 +6,6 @@ Stub models only.
    before the draw; the figure sheet told every writer to quote the storyline's figures; six rewrites kept the bullets.
    Now the pre-check reads P14 on the slide JSON with the checker's own rule (one targeted retry), and a bullet the
    writer keeps goes to the footnotes in code, before every draw.
-   25 Dec 2026: the rule itself was wrong. It took every other figure off a chart slide, and the amount a board had to
-   approve went to a footnote. The title is held to the chart; beside it a sourced figure of something else may stand,
-   and only one that reads as the chart's own ($765M beside a bar of 886.4) is a fault. The tests below say that.
 2. P24: the closing page drew an "Owner and timing" column when ANY step had an owner, so rows 3 to 5 shipped blank
    (grounding takes out the owners and dates the sources do not give). Now the column is drawn only when every step
    fills it; an action table's owner or timing column with a hole goes the same way, its values footnoted.
@@ -90,48 +87,46 @@ def _texts(sl) -> dict:
 # ---------------------------------------------------------------------------------------- 1. text against the chart
 def test_the_precheck_reads_p14_on_the_slide_json_as_the_checker_does_after_the_draw(tmp_path):
     found = dict(WR.unplotted(FUNDING))
-    assert found == {("title",): ["25M"]}                  # money beside a chart of counts is no misread bar
+    assert found[("title",)] == ["25M"]
+    assert found[("bullets", 0, "text")] == ["$282.3M", "$6.8M"]
+    assert found[("bullets", 1, "text")] == ["$71.4M", "$16M"]
+    assert ("bullets", 2, "text") not in found and ("takeaway", "text") not in found   # 15 and 13 are on the chart
     msgs = WR.precheck(FUNDING, "read")
     p14 = [m for m in msgs if m.startswith("[P14]")]
     assert p14 and WR.hard(p14) == p14                     # the checker's own rule: it triggers the one retry
-    assert "25M" in p14[0] and "$71.4M" not in p14[0]
+    assert "$71.4M" in p14[0] and "footnotes" in p14[0]
     out = tmp_path / "s5.pptx"                             # the same figures as the check after rendering
     msg = " ".join(_p14(out, _render([FUNDING], out)))
-    assert "25M" in msg and not any(raw in msg for raw in ("$282.3M", "$6.8M", "$71.4M", "$16M")), msg
+    for raw in ("25M", "$282.3M", "$6.8M", "$71.4M", "$16M"):
+        assert raw in msg, (raw, msg)
     assert WR.unplotted(dict(FUNDING, fixed=True)) == []   # a model page is traced cell by cell instead
 
 
 def test_a_bullet_the_writer_keeps_goes_to_the_footnotes_and_the_slide_passes_p14_first_time(tmp_path):
     asked = []
 
-    def stubborn(findings, slide):                         # fixes the title, keeps the bullet a reader takes for the bar
+    def stubborn(findings, slide):                         # the run's writer: fixes the title, keeps the bullets
         asked.append(findings)
-        return dict(slide, title=MARKET["title"])
-    got, rep = WR.check_slide(dict(copy.deepcopy(MARKET), title="The market grows to $4,500M by 2034"), "read", R, "", retry=stubborn)
+        return dict(slide, title="Egypt's ten listed fintechs make a ticket into a named winner a late position")
+    got, rep = WR.check_slide(copy.deepcopy(FUNDING), "read", R, "", retry=stubborn)
     assert len(asked) == 1 and any(f.startswith("[P14]") for f in asked[0])
-    assert rep["retried"] and len(rep["moved"]) == 1 and "[P14]" in " ".join(rep["after_code"])
-    assert [b["text"] for b in got["bullets"]] == [MARKET["bullets"][0]["text"], MARKET["bullets"][2]["text"]]
-    assert got["footnotes"] == ["Alternative 2025 estimates sit lower at $765M (Research and Markets) and $750-800M (Africa Fin Forum)"]
+    assert rep["retried"] and len(rep["moved"]) == 2 and "[P14]" in " ".join(rep["after_code"])
+    assert [b["text"] for b in got["bullets"]] == [FUNDING["bullets"][2]["text"]]   # the plotted one stays
+    assert got["footnotes"][1:] == [                       # in the slide's order, without the bold marks
+        "Egyptian fintechs raised $282.3M in 2025 across 25 rounds, a median disclosed round of $6.8M",
+        "MNT-Halan's $71.4M led by CIB was the largest round; Khazna raised $16M in February 2025"]
     assert not any(f.startswith("[P14]") for f in rep["left"])
-    out = tmp_path / "s3.pptx"
-    assert _p14(out, _render([got], out)) == []
-    assert "$765M" in _texts(Presentation(str(out)).slides[0]).get("Footnotes", "")   # sourced, still on the page
-
-
-def test_the_funding_bullets_stay_beside_the_chart_of_companies(tmp_path):
-    s = dict(copy.deepcopy(FUNDING), title="Egypt's ten listed fintechs make a ticket into a named winner a late position")
-    assert WR.move_unplotted(s) == [] and s["bullets"] == FUNDING["bullets"]
     out = tmp_path / "s5.pptx"
-    assert _p14(out, _render([s], out)) == []
+    assert _p14(out, _render([got], out)) == []
+    assert "$71.4M" in _texts(Presentation(str(out)).slides[0]).get("Footnotes", "")   # sourced, still on the page
 
 
 def test_bullets_past_the_footnotes_the_page_prints_go_to_the_speaker_notes():
-    s = copy.deepcopy(MARKET)
-    s["bullets"].append({"text": "A third estimate for 2025 is $810M", "prov": ["F2"]})
+    s = copy.deepcopy(FUNDING)
     s["footnotes"] = ["One.", "Two."]
     moved = WR.move_unplotted(s)
     assert moved[0].startswith("to a footnote") and moved[1].startswith("to the notes")
-    assert len(s["footnotes"]) == WR.NOTE_MAX and "$810M" in s["notes"]
+    assert len(s["footnotes"]) == WR.NOTE_MAX and "Khazna raised $16M" in s["notes"]
     plotted = {"archetype": "bar_takeaway", "title": "North leads with $420m of revenue",
                "chart": {"kind": "bar", "categories": ["North", "South", "East"], "unit": "$m",
                          "series": [{"name": "Revenue", "values": [420, 310, 220]}]},
@@ -140,16 +135,16 @@ def test_bullets_past_the_footnotes_the_page_prints_go_to_the_speaker_notes():
 
 
 def test_an_unsourced_figure_is_not_hidden_in_a_footnote_and_a_moved_one_is_not_footnoted_twice():
-    s = copy.deepcopy(MARKET)
-    s["bullets"].append({"text": "A rival puts 2025 at $799M"})                 # no prov: a rework's invention
+    s = copy.deepcopy(FUNDING)
+    s["bullets"].append({"text": "A rival spent $999m on stores in 2025"})      # no prov: a rework's invention
     WR.move_unplotted(s)
-    assert any("$799M" in b["text"] for b in s["bullets"])                     # left for the grounding checks
-    assert not any("$799M" in f for f in s["footnotes"])
-    again = copy.deepcopy(MARKET)
-    again["footnotes"] = ["Another estimate for 2025 is $765M"]
-    again["bullets"].append({"text": "**Another estimate** for 2025 is $765M", "prov": ["F2"]})
+    assert any("$999m" in b["text"] for b in s["bullets"])                     # left for the grounding checks
+    assert not any("$999m" in f for f in s["footnotes"])
+    again = copy.deepcopy(FUNDING)
+    again["footnotes"] = ["Khazna raised $16M in February 2025"]
+    again["bullets"].append({"text": "**Khazna raised $16M** in February 2025", "prov": ["F7"]})
     WR.move_unplotted(again)
-    assert again["footnotes"].count("Another estimate for 2025 is $765M") == 1
+    assert again["footnotes"].count("Khazna raised $16M in February 2025") == 1
 
 
 def test_p14_no_longer_reads_a_rescaled_amount_as_a_small_ratio_of_two_bars():
@@ -168,14 +163,14 @@ def test_p14_no_longer_reads_a_rescaled_amount_as_a_small_ratio_of_two_bars():
 
 def test_every_writer_is_told_where_a_figure_the_chart_does_not_plot_goes():
     blk = WR.block("read", "benchmark")
-    assert "the title's figure is one the chart plots" in blk and "say what that figure is of" in blk
+    assert "quote only figures the chart plots" in blk and '"footnotes"' in blk
     sheet = WR.figure_sheet([{"node": "5", "archetype": "benchmark", "title": "Ten Egyptian fintechs are on the list",
                               "dashes": ["Egypt fintechs raised $282.3M in 2025 (F7)"]}])
-    assert "fixes values, not where they go" in sheet and "title states what its chart plots" in sheet
+    assert "fixes values, not where they go" in sheet and "goes in its footnotes" in sheet
     assert "except a figure a problem says to move or drop" in WR.RETRY
 
 
-def test_a_build_keeps_a_sourced_figure_beside_a_chart_of_something_else_and_ships_no_p14(tmp_path, monkeypatch):
+def test_a_build_with_a_writer_that_keeps_an_unplotted_figure_ships_no_p14(tmp_path, monkeypatch):
     from test_slides_resume import _Client, deck_env  # noqa: F401
     import engines.forge.build as B
     from engines.forge import common, validate_pptx
@@ -208,8 +203,8 @@ def test_a_build_keeps_a_sourced_figure_beside_a_chart_of_something_else_and_shi
     prs = Presentation(str(tmp_path / "deck.pptx"))
     body = [t for sl in list(prs.slides)[1:] for n, t in _texts(sl).items() if n != "Footnotes"]
     notes = [_texts(sl).get("Footnotes", "") for sl in list(prs.slides)[1:]]
-    assert any("$640m" in t for t in body), body           # what the request gave stays where the reader sees it
-    assert not any("$640m" in t for t in notes), notes
+    assert not any("$640m" in t for t in body), body       # never beside the revenue chart
+    assert any("$640m" in t for t in notes), notes         # but sourced and on the page, under it
 
 
 # ---------------------------------------------------------------------------------------- 2. the plan's columns
@@ -322,21 +317,21 @@ def test_p14_names_the_slide_each_figure_and_the_chart_value_beside_it(tmp_path)
     out = tmp_path / "s3.pptx"
     msgs = _p14(out, _render([MARKET], out))
     assert len(msgs) == 1 and msgs[0].startswith("Slide 1: "), msgs
-    assert "46.3M" not in msgs[0]                          # wallets, not the size of the market
-    for said in ("$765M (nearest chart value 886.4)", "800M (nearest chart value 886.4)", "The chart plots 886.4, 3,125.2"):
+    for said in ("46.3M (nearest chart value", "$765M (nearest chart value 886.4)",
+                 "800M (nearest chart value 886.4)", "The chart plots 886.4, 3,125.2"):
         assert said in msgs[0], (said, msgs[0])
     out5 = tmp_path / "s5.pptx"                            # the funding page: counts on the chart, money in the text
     m5 = " ".join(_p14(out5, _render([FUNDING], out5)))
-    assert "25M (nearest chart value 15)" in m5 and "$71.4M" not in m5 and "$16M" not in m5, m5
+    assert "$71.4M (nearest chart value 15)" in m5 and "$16M (nearest chart value 15)" in m5, m5
     assert "The chart plots 15, 13, 10" in m5
     assert "the chart plots 15, 13, 10" in " ".join(WR.precheck(FUNDING, "read"))   # the writer is told the same
 
 
 def test_the_market_page_passes_p14_once_its_unplotted_bullets_are_footnotes(tmp_path):
     s = copy.deepcopy(MARKET)
-    assert [p for p, _ in WR.unplotted(s)] == [("bullets", 1, "text")]
-    assert len(WR.move_unplotted(s)) == 1
-    assert [b["text"] for b in s["bullets"]] == [MARKET["bullets"][0]["text"], MARKET["bullets"][2]["text"]]
+    assert [p for p, _ in WR.unplotted(s)] == [("bullets", 0, "text"), ("bullets", 1, "text")]
+    assert len(WR.move_unplotted(s)) == 2
+    assert [b["text"] for b in s["bullets"]] == [MARKET["bullets"][2]["text"]]
     out = tmp_path / "s3.pptx"
     assert _p14(out, _render([s], out)) == []
     assert "$765M" in _texts(Presentation(str(out)).slides[0]).get("Footnotes", "")

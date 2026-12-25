@@ -155,7 +155,7 @@ def test_the_wrong_companys_column_is_still_named(tmp_path):
     assert len(got) == 1 and "about kelda" in got[0]
 
 
-# ---- row 5: the text beside a chart may bring the figure the reader has to approve ------------------------------------
+# ---- a slide of the invented company, for the rows below --------------------------------------------------------------
 KILN = {"node": "1.1", "archetype": "exhibit_argument", "title": "Buying the kiln beats renting by £412,000 on the plan",
         "title_right": "The answer holds with fewer orders",
         "exhibit": {"title": "Gain from buying instead of renting", "unit": "£ thousand, 2027 to 2031"},
@@ -172,34 +172,6 @@ def _with(slide, block, text, **kw):
     s = dict(copy.deepcopy(slide), **kw)
     s["blocks"][block]["text"] = text
     return s
-
-
-def test_the_amount_to_approve_stays_beside_a_chart_of_the_gain(tmp_path):
-    from engines.forge import writer_rules as WR
-    from engines.forge.render import render
-    from engines.forge.validate_pptx import validate
-    assert WR.unplotted(KILN) == [] and not [m for m in WR.precheck(KILN, "read") if m.startswith("[P14]")]
-    out = tmp_path / "s.pptx"
-    render([KILN], str(out), fix_labels=False)
-    p14 = lambda p: [f["message"] for f in validate(str(p), render=False)["failures"] if f["rule"] == "P14"]
-    assert p14(out) == []
-    wrong = _with(KILN, 0, "Buying still wins by **£175,000**.")                      # the bar says 161
-    render([wrong], str(out), fix_labels=False)
-    assert len(p14(out)) == 1 and "175,000 (nearest chart value 161)" in p14(out)[0]
-
-
-@pytest.mark.parametrize("slide,where,figure", [
-    (_with(KILN, 0, "Buying still wins by £175,000."), ("blocks", 0, "text"), "175,000"),                       # a bar misread
-    (_with(KILN, 0, "Orders a fifth lower: buying wins by £290,000."), ("blocks", 0, "text"), "290,000"),      # a bar named, another figure
-    (dict(KILN, title="Buying the kiln beats renting by £612,000 on the plan"), ("title",), "612,000")])       # the title of an older chart
-def test_a_figure_that_reads_as_the_charts_and_is_not_is_still_caught(slide, where, figure):
-    from engines.forge import writer_rules as WR
-    assert WR.unplotted(slide) == [(where, [figure])]
-
-
-def test_a_title_may_ask_for_the_amount_and_give_the_charts_figure():
-    from engines.forge import writer_rules as WR
-    assert WR.unplotted(dict(KILN, title="Approve £5.38 million for the kiln: it leaves us £412,000 better off")) == []
 
 
 # ---- row 8: the review of a slide names only faults that are there ---------------------------------------------------
@@ -273,11 +245,11 @@ def test_a_whole_sentence_is_not_cut_off_whatever_word_it_ends_on(tmp_path):
 
 
 # ---- row 9: the answer of a build says one thing, and names the overlap the drawn page shows ---------------------------
-def _drawn(tmp_path, categories):
+def _drawn(tmp_path, categories, **kw):
     from engines.forge.render import render
     from engines.forge.validate_pptx import validate
     out = tmp_path / "deck.pptx"
-    render([dict(KILN, chart=dict(KILN["chart"], categories=categories))], str(out), fix_labels=False)
+    render([dict(KILN, chart=dict(KILN["chart"], categories=categories), **kw)], str(out), fix_labels=False)
     return out, [f for f in validate(str(out), render=True)["failures"] if f["status"] == "fail" and f["check"].startswith("render")]
 
 
@@ -314,7 +286,10 @@ def test_a_value_label_on_a_category_name_is_named_and_nothing_else_is_said(tmp_
 
 
 def test_a_page_whose_labels_are_clear_is_said_to_be_ready(tmp_path, monkeypatch):
-    out, fails = _drawn(tmp_path, ["Plan", "Fewer orders", "No minimum", "No resale"])
+    out, fails = _drawn(tmp_path, ["Plan", "Fewer orders", "No minimum", "No resale"], blocks=[
+        {"label": "With fewer orders", "text": "Buying still wins, because Tarnow bills its yearly minimum in any case."},
+        {"label": "What changes the answer", "text": "No promise from the maker to take the kiln back at the end."},
+        {"label": "Asked of the board", "text": "Approve the purchase, paid when the resale promise is signed."}])
     assert fails == []
     got = _answer(tmp_path, monkeypatch, fails)
     assert "finished and the file is ready" in got and "nothing to put right" in got and "Put right" not in got
