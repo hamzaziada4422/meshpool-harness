@@ -1,7 +1,10 @@
 #!/bin/bash
 # heavy.sh CMD...: run CMD when one of HEAVY_SLOTS places is free, so many agents share one computer. First come, first
 # served: each waits behind those that asked before it, and a waiter or holder that died is passed over.
-D=/tmp/mp-heavy; mkdir -p "$D/q"; N="${HEAVY_SLOTS:-4}"
+# heavy.sh --short CMD...: a place of its own for a job of up to 90 seconds (one render, one test file); it is ended then.
+D=/tmp/mp-heavy; N="${HEAVY_SLOTS:-4}"
+if [ "$1" = "--short" ]; then shift; D=/tmp/mp-heavy-short; N=1; set -- timeout 90 "$@"; fi
+mkdir -p "$D/q"
 T="$D/q/$(date +%s%N).$$"; : > "$T"; trap 'rm -f "$T"' EXIT; trap 'exit 130' INT TERM
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
 while :; do

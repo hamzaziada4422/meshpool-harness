@@ -4,7 +4,7 @@
 2. In every shell: `cd <your worktree> && . testkit/swarm_env.sh`. It takes the paid key and the way out away. Never undo that, and never call a paid model. This machine can add a real key to outgoing calls by itself, so this matters.
 3. Read `docs/plan/finance/brief.md` sections 2 and 4, your lane in section 5, and `docs/plan/finance/shape.md`. Both of the owner's added words count: this is for any finance professional, not only private credit.
 4. Failing test first, then the cause, then the fix. No list of phrases to guess what somebody meant. No new `MH_` setting. No test weakened, skipped or deleted to get green.
-5. The machine has 4 cores and other agents on it. One test file runs directly. More than one, renders and app starts go through `testkit/heavy.sh`, with `-n 2` at most. Only stop processes that you started. Never run the full suite; M2 does.
+5. The machine has 4 cores and other agents on it. One test file runs directly. More than one, renders and app starts go through `testkit/heavy.sh`, with `-n 2` at most. A job of up to 90 seconds goes through `/home/user/meshpool-harness/testkit/heavy.sh --short`, which has a place of its own. Run the tests that test what you changed, at most 15 files at once: the wide run comes when the lead joins your branch. Only stop processes that you started. Never run the full suite; M2 does.
 6. Tests use invented companies. Nothing about the owner's private case goes anywhere.
 7. Small commits, `[skip ci]` in the subject, plain words, and these two lines at the end of the message:
    `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` and `Claude-Session: https://claude.ai/code/session_01Pf4xaLwZkCo4fzps6YLqA1`. Name no model anywhere else.
