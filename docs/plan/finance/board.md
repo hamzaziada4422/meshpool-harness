@@ -10,7 +10,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | A2 reply held against the files | A2 | working | | |
 | A3 exact edits, review of edits | A3 | working | | |
 | A4 110 ordinary requests | A4, attacked by R1 | review | A4 reports 110 of 110; two gaps sent back | `finance/w-A4` |
-| A5 chart claims, page faults | A5 | working | | |
+| A5 chart claims, page faults | A5, attacked by R4 | review | 0 of 49 good lines stopped, 4 of 22 bad ones missed on a set no test holds (author's count) | `finance/w-A5` |
 | B job sheet | B1, attacked by R3 | fixing | ten serious faults found; `ways_to_ask.py`, 40 of R3, 100 new wordings | `finance/w-B1` |
 | C figure book | C1 | working | | |
 | D1, D2 shake test and structure | D1 | working | `planted_faults.py` 11 of 12 | |
@@ -22,7 +22,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | G desktop: the ten tasks | G1 | drawings approved, being built | ten tasks, two testers each | |
 | K case bank | K1, K2 | merged | 28 cases here, 12 exam cases outside the repository | |
 | S1 false alarms and slips of the deck and workbook checks (found.md 3 to 5, 7 to 12) | S1 | working | | |
-| Fewer rules (gate 8): the branches add about 240 patterns before the old ones go | after B and C are merged | open | `rule_count.py` below 2741, 63, 795 | |
+| Fewer rules (gate 8) | C1 for figures, then one owner after B and C merge | open | `rule_count.py`: start 2,741 compiled, 4,572 inline, 63 "Not run", 795 settings; the open branches add about 200 and 410 | |
 | The other side of the twelve pairs | twelve sets, made blind to the keys | done | three judges | outside the repository |
 | M3 live runs (door closed until the first case is ready) | lead | open | 19.50 USD at most | |
 | T agent as the model | T1 | merged | `agent_model.py` | |

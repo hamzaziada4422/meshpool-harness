@@ -13,3 +13,5 @@
 - Job sheet: the reading model decides what was meant and which earlier line changes; code only checks the words and whose they are. The fallback in code informs the agent and never holds a turn open or tells the person that something is missing. The reader runs beside the first call, so nobody waits for it.
 - P14, the text of a slide against its chart, has one owner (A5) and one version. S1 took its own out.
 - The agents' branches are saved on the remote as `finance/w-*`, each up to a commit with the skip mark, because this machine isn't kept. The exam cases, their keys and the pairs stay outside git, as the brief says, so they exist only on this machine.
+- Gate 8 counts patterns written inside a call too (4,572 at the start), not only the compiled ones (2,741). Otherwise moving a pattern would count as removing it. The gate now asks for fewer of both together, which is stricter than the brief.
+- Exam keys: a checker who had the finished solutions corrected three keys. The corrections stand only if an agent who saw neither the solutions nor the old keys gets the same figures from the case files.
