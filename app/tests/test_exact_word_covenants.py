@@ -92,8 +92,8 @@ def test_a_redline_marks_the_figure_and_not_the_clause(doc):
     path, w = doc
     O.edit_office_file(path.name, [{"op": "tracked_replace", "find": w[2], "replace": w[2].replace(w[3], w[4])}])
     body = Document(path).element.body
-    assert ["".join(x.itertext()) for x in body.iter(qn("w:del"))] == [w[3]]
-    assert ["".join(x.itertext()) for x in body.iter(qn("w:ins"))] == [w[4], " (tested quarterly)"]
+    assert ["".join(t.text for t in x.iter(qn("w:delText"))) for x in body.iter(qn("w:del"))] == [w[3]]
+    assert ["".join(t.text for t in x.iter(qn("w:t"))) for x in body.iter(qn("w:ins"))] == [w[4], " (tested quarterly)"]
 
 
 @pytest.mark.parametrize("doc", list(WORDS), indirect=True)

@@ -19,7 +19,7 @@ from pathlib import Path
 from meshpool_harness import fsio
 from meshpool_harness import leftovers as _leftovers
 from meshpool_harness import proctree as _proctree
-from meshpool_harness.core import doc_hints
+from meshpool_harness.core import doc_hints, leftout
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -1391,6 +1391,14 @@ def read_src(p: Path) -> tuple[str, str, "bool | tuple[str, bytes]"]:
 
 
 def _src_text(raw: bytes) -> tuple[str, str, "bool | tuple[str, bytes]"]:
+    text, bom = _decoded(raw)
+    crlf = text.count("\r\n")
+    if crlf and crlf * 2 > text.count("\n"):
+        return text.replace("\r\n", "\n"), "\r\n", bom
+    return text, "\n", bom
+
+
+def _decoded(raw: bytes) -> tuple[str, "bool | tuple[str, bytes]"]:
     bom = raw.startswith(_BOM)
     try:
         text = raw[3 if bom else 0:].decode("utf-8")
@@ -1399,10 +1407,7 @@ def _src_text(raw: bytes) -> tuple[str, str, "bool | tuple[str, bytes]"]:
         text, own = raw[3 if bom else 0:].decode("utf-8", "surrogateescape"), _own_encoding(raw)
     if own:
         bom, text = own, raw[len(own[1]):].decode(own[0])
-    crlf = text.count("\r\n")
-    if crlf and crlf * 2 > text.count("\n"):
-        return text.replace("\r\n", "\n"), "\r\n", bom
-    return text, "\n", bom
+    return text, bom
 
 
 def _user_python_env(env: dict) -> dict:
@@ -1449,9 +1454,15 @@ def write_src(p: Path, text: str, eol: str = "\n", bom: "bool | tuple[str, bytes
               keep: bool = False) -> bytes:
     """Write text with the file's own line ending, encoding and BOM (as read_src gave them), byte for byte (Python's
     text mode would turn every \\n into CRLF on Windows and drop a CRLF file's endings elsewhere). keep: the text is the
-    file's own with a part changed (_encode_as). Returns the bytes written."""
+    file's own with a part changed (_encode_as). In a file that mixes line endings, the lines that did not change keep
+    theirs. Returns the bytes written."""
     if eol == "\r\n":
-        text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+        was = "" if append or not p.is_file() else _decoded(p.read_bytes())[0]
+        if 0 < was.count("\r\n") < was.count("\n"):
+            from meshpool_harness.agent.word_text import keep_endings
+            text = keep_endings(text, was)
+        else:
+            text = text.replace("\r\n", "\n").replace("\n", "\r\n")
     if isinstance(bom, tuple):
         enc, mark = bom
         if append:
@@ -2180,8 +2191,39 @@ class Workspace:
                 at = ", ".join(str(i + 1) for i, _ in hits[:10])
                 raise ToolError(f"`old` text matches {len(hits)} places in {path} after normalising whitespace, "
                                 f"starting at lines {at}; include more surrounding lines to make it unique")
+        found = cls._reads_the_same(text, old, new, path)
+        if found is not None:
+            return found, " (the text there is typed a little differently, with other quotes, dashes, spaces or line breaks)"
         raise ToolError(f"`old` text not found in {path}. Copy it exactly from read_file output "
                         f"(without the line-number prefix)." + cls._closest_region(lines, old))
+
+    _PROSE = (".md", ".markdown", ".txt", ".rst", ".tex", ".html", ".htm", ".rtf", ".org", ".adoc", ".srt")
+
+    @classmethod
+    def _reads_the_same(cls, text: str, old: str, new: str, path: str) -> str | None:
+        """The file text after replacing the one place a reader would take for `old`, or None. In prose a line break may
+        stand elsewhere, and the words that did not change stay as the file has them."""
+        from meshpool_harness.agent import word_text as WT
+        suf = Path(path).suffix.lower()
+        if suf in (".html", ".htm", ".xml", ".xhtml", ".svg") and "&" in old and text.count(old.replace("&", "&amp;")) == 1:
+            return text.replace(old.replace("&", "&amp;"), new.replace("&", "&amp;"), 1)
+        prose, hunt = suf in cls._PROSE, WT.Finder(old, [text], exact=True)
+
+        def shape(s: str) -> list:
+            return [len(ln) - len(ln.lstrip()) for ln in s.strip().split("\n")]
+        hits = [h for h in hunt.all(text) if prose or shape(text[slice(*h)]) == shape(old)] if hunt else []
+        if len(hits) > 1:
+            at = ", ".join(str(text.count("\n", 0, a) + 1) for a, _b in hits[:10])
+            raise ToolError(f"`old` text reads the same as {len(hits)} places in {path}, starting at lines {at}; include "
+                            "more surrounding lines to make it unique")
+        if not hits:
+            return None
+        a, b = hits[0]
+        b = a + len(text[a:b].rstrip())
+        a = b - len(text[a:b].lstrip())
+        for x, y, s in reversed(WT.pieces(text[a:b], new.strip()) if prose else [(0, b - a, new.strip())]):
+            text = text[:a + x] + s + text[a + y:]
+        return text
 
     @staticmethod
     def _edit_items(spec: dict, where: str) -> list[tuple[str, str]]:
@@ -2367,7 +2409,7 @@ class Workspace:
         if p.is_dir():
             raise ToolError(f"{path or '.'} is a directory; give a file path")
         fmt = ("\n", False)                           # a new file: plain \\n endings on every platform
-        same, text = False, ""
+        same, text, gone = False, "", ""
         if not append and p.is_file() and str(p) in self.seen:
             # MP-02: someone changed the file after the agent last read or wrote it (a human edit, or a chat recovered
             # after a crash that still holds the old text). A whole-file write would silently throw that edit away.
@@ -2381,6 +2423,9 @@ class Workspace:
             text, eol, bom = read_src(p)                # an existing file keeps its line endings and BOM
             same = not append and text == content.replace("\r\n", "\n")      # rewritten with the text it already had
             fmt = (eol, bom)
+            if not append and not same:
+                self._whole(content.replace("\r\n", "\n"), text, path)
+                gone = leftout.gone(content, text)
             raw = p.read_bytes() if same else b""
             if str(p) not in self.original:
                 self.original[str(p)] = self._hash(text)
@@ -2400,7 +2445,14 @@ class Workspace:
                 self.turn_files.add(str(p))
         bad = self._syntax_error(p, after) if p.is_file() else None
         return f"wrote {path} ({len(content)} chars{', appended' if append else ''})" + (
-            f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "") + (_saved_as(p, content, fmt[1], text, whole=not append) if p.is_file() else "") + kept
+            f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "") + (_saved_as(p, content, fmt[1], text, whole=not append) if p.is_file() else "") + kept + gone
+
+    @staticmethod
+    def _whole(new: str, old: str, name: str, part: bool = False) -> None:
+        """"... existing rows ..." is never taken for the lines it stands for."""
+        why = leftout.check(new, old, part)
+        if why:
+            raise ToolError(f"{name}: {why}")
 
     should_stop = None          # set by the agent: a callable that says the user pressed Stop
     on_output = None            # set by the agent: on_output(call id, text) while a command runs (live output)
@@ -3225,11 +3277,14 @@ class Workspace:
             shown.setdefault(key, path)
             return key, files[key]
 
-        added, modified, deleted = [], [], []
+        added, modified, deleted, notes, whole = [], [], [], [], set()
         for h in hunks:
             if h.kind == "add":
                 key, f = get(h.path)
                 f[2] = h.contents
+                if f[1] and _src_text(f[1].encode("utf-8", "surrogateescape"))[1] == "\r\n":      # it keeps its line endings
+                    f[2] = h.contents.replace("\r\n", "\n").replace("\n", "\r\n")
+                whole.add(key)
                 added.append(h.path)
             elif h.kind == "delete":
                 key, f = get(h.path)
@@ -3242,7 +3297,7 @@ class Workspace:
                 if f[2] is None:
                     raise ToolError(f"Failed to read file to update {h.path}: no such file")
                 try:
-                    new = apply_update(f[2], h.path, h.chunks)
+                    new = apply_update(f[2], h.path, h.chunks, notes)
                 except PatchError as e:
                     raise ToolError(str(e)) from None
                 if h.move and h.move != h.path:
@@ -3259,6 +3314,12 @@ class Workspace:
                     f[2] = new
                     changed.setdefault(key, f[1])
                     modified.append(h.path)
+        for key in order:
+            was, after = changed.get(key) or files[key][1], files[key][2]
+            if was and after is not None and after != was:
+                self._whole(after, was, shown[key], part=key not in whole)
+                if key in whole and (gone := leftout.gone(after, was)):
+                    notes.append(f"{shown[key]}: {gone.strip()}")
         for key in order:                             # a code file may not stop parsing because of the patch
             p, before, after = files[key]
             if after is None or p is None or after == before:
@@ -3325,7 +3386,7 @@ class Workspace:
         lines = ["Success. Updated the following files:"]
         lines += [f"A {x}" for x in added] + [f"M {x}" for x in modified] + [f"D {x}" for x in deleted]
         said = [_saved_as(files[k][0], files[k][2], encs[k], changed.get(k, ""), whole=k not in changed) for k in done if k in encs and files[k][0] and files[k][2] is not None]
-        return "\n".join(lines) + "".join(said) + "".join(kept) + self._recheck(added + modified)
+        return "\n".join(lines + notes) + "".join(said) + "".join(kept) + self._recheck(added + modified)
 
     # -- re-check on edit: after a successful patch to project code, the model's most recent check command is run again
     # and its result rides on the patch result. The edit-then-run-the-same-check loop is the largest remaining gap to

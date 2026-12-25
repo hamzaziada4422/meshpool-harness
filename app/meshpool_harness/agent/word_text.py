@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import re
+import unicodedata
 
 _SAME = {**dict.fromkeys("\u2018\u2019\u201a\u201b\u2032\u02bc\u00b4`", "'"), **dict.fromkeys("\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb", '"'),
          **dict.fromkeys(map(chr, (*range(0x2010, 0x2016), 0x2212)), "-"), "\u2026": "..."}
@@ -21,7 +22,7 @@ def even(text: str, fold: bool = False) -> tuple[str, list[int]]:
             if out and out[-1] == " ":
                 continue
             ch = " "
-        for c in _SAME.get(ch, ch.casefold() if fold else ch):
+        for c in _SAME.get(ch) or unicodedata.normalize("NFD", ch.casefold() if fold else ch):       # \u00e9 may be typed as e and its accent
             out.append(c)
             at.append(i)
     return "".join(out), at
@@ -76,11 +77,12 @@ class Finder:
             return None
         t, at = even(text, self.way == "fold")
         i = t.find(self.what)
-        while i >= 0 and at[i] < start:
+        e = i + len(self.what)
+        while i >= 0 and (at[i] < start or e < len(t) and unicodedata.combining(t[e])):       # "cafe" is no part of "caf\u00e9"
             i = t.find(self.what, i + 1)
+            e = i + len(self.what)
         if i < 0:
             return None
-        e = i + len(self.what)
         return at[i], max(at[e - 1] + 1, at[e] if e < len(at) else len(text))
 
     def all(self, text: str) -> list[tuple[int, int]]:
@@ -148,6 +150,23 @@ def pieces(old: str, new: str) -> list[tuple[int, int, str]]:
             out.append((pos[i0], pos[i], "".join(b[j0:j])))
         i0, j0 = i + k, j + k
     return out
+
+
+def keep_endings(text: str, was: str) -> str:
+    """`text` (plain \\n) with the ending each line had in `was`, a file that mixes two; new lines end like the one before."""
+    import difflib
+    old, b = was.split("\n"), text.replace("\r\n", "\n").split("\n")
+    a, crlf = [ln.removesuffix("\r") for ln in old], [ln.endswith("\r") for ln in old]
+    lo, ha, hb = 0, len(a), len(b)
+    while lo < min(ha, hb) and a[lo] == b[lo]:
+        lo += 1
+    while ha > lo and hb > lo and a[ha - 1] == b[hb - 1]:
+        ha, hb = ha - 1, hb - 1
+    out = crlf[:lo] + [False] * (hb - lo) + crlf[ha:]
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a[lo:ha], b[lo:hb], autojunk=False).get_opcodes():
+        for k in range(j2 - j1):
+            out[lo + j1 + k] = crlf[lo + i1 + k] if tag != "insert" and i1 + k < i2 else crlf[max(0, min(lo + i2, len(old)) - 1)]
+    return "".join(ln + ("" if i == len(b) - 1 else "\r\n" if out[i] else "\n") for i, ln in enumerate(b))
 
 
 def nearest(find: str, texts: list[str]) -> str:

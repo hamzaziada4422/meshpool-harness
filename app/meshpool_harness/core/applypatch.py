@@ -233,7 +233,7 @@ def seek_sequence(lines: list, pattern: list, start: int, eof: bool) -> int | No
     return None
 
 
-def compute_replacements(lines: list, path: str, chunks: list) -> list:
+def compute_replacements(lines: list, path: str, chunks: list, notes: list | None = None) -> list:
     reps: list = []
     idx = 0
     for ch in chunks:
@@ -254,6 +254,12 @@ def compute_replacements(lines: list, path: str, chunks: list) -> list:
             found = seek_sequence(lines, pat, idx, ch.eof)
         if found is None:
             raise PatchError(f"Failed to find expected lines in {path}:\n" + "\n".join(ch.old))
+        if notes is not None and ch.ctx is None and not ch.eof:
+            at = [i for i in range(len(lines) - len(pat) + 1) if lines[i:i + len(pat)] == lines[found:found + len(pat)]]
+            if len(at) > 1:
+                notes.append(f"Note: these lines stand in {len(at)} places in {path} (lines {', '.join(str(i + 1) for i in at[:10])}); "
+                             f"the one at line {found + 1} was changed. If another was meant, put this one back and patch that "
+                             "one with more context lines.")
         o = n = 0                                              # context lines stay in the file as they are
         for oc, nc in ch.ctx_idx:
             if oc >= len(pat) or nc >= len(new):
@@ -271,7 +277,7 @@ def compute_replacements(lines: list, path: str, chunks: list) -> list:
 _LINE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
 
 
-def apply_update(original: str, path: str, chunks: list) -> str:
+def apply_update(original: str, path: str, chunks: list, notes: list | None = None) -> str:
     """The file's new text. Each line keeps its own ending (LF, CRLF or CR); inserted lines use the first ending the
     file has; every line of the result ends with one, as upstream does."""
     src = []                                       # (text, ending)
@@ -279,7 +285,7 @@ def apply_update(original: str, path: str, chunks: list) -> str:
         t = m.rstrip("\r\n")
         src.append((t, m[len(t):]))
     pref = next((e for _, e in src if e), "\n")
-    reps = compute_replacements([t for t, _ in src], path, chunks)
+    reps = compute_replacements([t for t, _ in src], path, chunks, notes)
     out, pos = [], 0
     for start, old_len, new in reps:
         if start < pos:
