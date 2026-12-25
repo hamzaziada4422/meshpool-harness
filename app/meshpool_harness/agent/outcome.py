@@ -16,6 +16,8 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+from meshpool_harness.core import finishing as FIN
+
 SEP = "\u200b"
 _EXT = (r"docx?|xlsx?|xlsm|pptx?|pdf|md|txt|csv|tsv|html?|json|ya?ml|py|js|ts|tsx|jsx|css|sql|sh|ipynb|rtf|odt|ods|odp|svg|png|jpe?g|"
         r"zip|ics|vcf|srt|xml|toml|ini|log|tex")
@@ -349,7 +351,8 @@ def _problems(asked: str, final: str, root: Path, t0: float, turn_files, seen: s
             if _NAMES_IT.search(lead) and not _ANSWERS.search(lead) and _find(root, n) is None and len(out) < 3 \
                     and not any(p.name.casefold() == Path(n).name.casefold() for p in _walk(root)[0]):
                 out.append(Problem(f"unmade:{n}", f"لم يُنشأ {n}." if ar else f"{n} was not made.", f"{n} was asked for and does not exist. Make it now."))
-    if not change and not make and not out and not now and not _HOW_TO.search(asked) and not _ABOUT_THE_FILE.search(_FILE.sub(" ", asked)):
+    asks = FIN.is_question(asked) or bool(_QUESTION.search(asked) or FIN._DIGEST.search(asked))    # thanks for a file asks nothing
+    if asks and not change and not make and not out and not now and not _HOW_TO.search(asked) and not _ABOUT_THE_FILE.search(_FILE.sub(" ", asked)):
         known = (seen + "\n" + final).casefold()
         opened = [n for n, _ in files if Path(n).name.casefold() in known]
         shut = [n for n, _ in files if _find(root, n)]

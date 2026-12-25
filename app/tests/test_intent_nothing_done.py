@@ -56,3 +56,12 @@ def test_a_model_that_never_does_it_does_not_have_the_last_word(text, reply, lin
     said = W.shown(chat.events)
     assert line in said and reply in said, said
     assert len(chat.model.log) <= 3                           # sent back twice at most
+
+
+@pytest.mark.parametrize("name,named", [("contract.docx", True), ("notes.txt", False)])
+def test_a_file_in_the_folder_list_is_not_a_file_that_was_read(name, named, chat):  # noqa: F811
+    """The first message lists the folder's files by name and holds the text of the small text files only."""
+    reply = "Paris is the capital of France. It has about two million people."
+    chat.model.end = lambda: W.say(reply)
+    chat(W.Ask(f"What does {name} say about the budget?", []))
+    assert (f"{name} was not opened" in W.shown(chat.events)) is named

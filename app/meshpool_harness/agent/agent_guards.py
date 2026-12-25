@@ -1109,7 +1109,7 @@ class GuardsMixin:
         """(the request, what this turn did not do of it or did beyond it), from the files on the disk (agent/outcome.py)."""
         if self.plan or getattr(self, "goal_active", False) or getattr(self, "_delegate_depth", 0) or not self._turn_ask_is_own(g):
             return "", []
-        from meshpool_harness.agent import outcome as OC
+        from meshpool_harness.agent import outcome as OC, preload as PRELOAD
         asked, t0 = getattr(self, "_asked_text", ""), g.get("t0", self.created)
         kept = self.__dict__.get("_outcome_ask")
         if kept and OC.goes_on(asked):                       # "try again", or the app's own "go ahead": the same request
@@ -1118,7 +1118,8 @@ class GuardsMixin:
             self._outcome_ask = (asked, t0)
         seen = "\n".join(str(m.get("content") or "")[:4000] + json.dumps(m.get("tool_calls") or "", ensure_ascii=False)[:4000]
                          for m in self.messages if m.get("role") == "tool" or m.get("tool_calls"))
-        seen += "\n".join(str(m.get("content") or "").partition("\u200b")[2][:20000] for m in self.messages if m.get("role") == "user")   # attached files
+        seen += "\n".join(PRELOAD.without_list(str(m.get("content") or "").partition("\u200b")[2])[:20000]      # attached files
+                          for m in self.messages if m.get("role") == "user")
         with tempfile.TemporaryDirectory(prefix="mp-before-") as tmp:
             before = self._own_files_before(Path(tmp))
             found = OC.problems(asked, final, self.root, t0, getattr(self.ws, "turn_files", ()), seen, getattr(self, "_finish", None) or "stop", before)

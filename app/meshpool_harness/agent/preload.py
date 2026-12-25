@@ -99,6 +99,11 @@ def _python() -> str:
     return got[1] if got else ""
 
 
+def without_list(text: str) -> str:
+    """A message without the workspace block's list of names: a file that is only listed there has not been read."""
+    return re.sub(r"(?s)(<workspace>.*?\nFiles:\n).*?(?=\n\n)", r"\1", text, count=1)
+
+
 def is_large(root, budget: int | None = None) -> bool:
     """Too large to show in the workspace block: over MAX_LIST files, or over 4x the preload budget in bytes."""
     budget = budget or int(os.environ.get("MH_PRELOAD_CHARS", "14000"))
