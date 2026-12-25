@@ -882,7 +882,6 @@ def _described(j: dict, f: Path, home: Path) -> Path:
     from engines.forge.units import latest_of
     said = latest_of(str(j.get("asked") or "")).strip()      # "Latest message deck.pptx" (0.0.52)
     path, _note = outname.choose(home, f.name, f.suffix, said if outname.subject_of(said) else str(j.get("request") or ""))
-    outname.remember(path)
     return path
 
 

@@ -1052,7 +1052,7 @@ def _dest_new(filename: str | None, default: str, ext: str, named: bool | None =
     asked = str(getattr(_CALL, "asked", None) or "") + " " + str(_asked_file() or "")
     if asked.strip() and not (given and Path(given).name.lower() in asked.lower()):     # a name the user typed is theirs, exactly
         # a name the tool or the model chose: descriptive (never model.xlsx or deck.pptx), in the folder's own style,
-        # and never one that is taken in the folder or was used for a recent file (meshpool_harness/outname.py)
+        # and never one that is taken in the folder (meshpool_harness/outname.py)
         from meshpool_harness import outname as ON
         try:
             proj = _project().resolve()
@@ -1062,7 +1062,6 @@ def _dest_new(filename: str | None, default: str, ext: str, named: bool | None =
                 d = proj
             d.mkdir(parents=True, exist_ok=True)
             path, _note = ON.choose(d, name, ext, subject or asked, hint, exact=exact)
-            ON.remember(path)
             return path
         except OSError:
             pass
