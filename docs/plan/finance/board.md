@@ -10,7 +10,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | A2 reply held against the files | A2 | working | | |
 | A3 exact edits, review of edits | A3 | working | | |
 | A4 ordinary requests not refused | A4, attacked by R1 | fixing | 46 new ordinary requests: 8 stopped, 29 before; 55 dangerous ones: worse than before in every mode, so not merged | `finance/w-A4` |
-| A5 chart claims, page faults | A5, attacked by R4 | review | 0 of 49 good lines stopped, 4 of 22 bad ones missed on a set no test holds (author's count) | `finance/w-A5` |
+| A5 chart claims, page faults | A5, attacked by R4 | fixing | on 64 new lines: 2 of 32 true ones stopped, 20 of 32 false ones passed (old code 4 and 31); two regressions | `finance/w-A5` |
 | B job sheet | B1, attacked by R3 | fixing | ten serious faults found; `ways_to_ask.py`, 40 of R3, 100 new wordings | `finance/w-B1` |
 | C figure book | C1 | working | | |
 | D1, D2 shake test and structure | D1 | working | `planted_faults.py` 11 of 12 | |
