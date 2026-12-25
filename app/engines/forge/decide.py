@@ -29,7 +29,7 @@ insurance, audit or any other part of finance.
 Write exactly {n} page{s}. {share}There is no cover, agenda, summary or closing page.
 
 Each page:
-- "title": one sentence of at most 24 words that says what to do and why, with the one or two figures that decide it. Not a topic and
+- "title": one sentence of at most {words} words that says what to do and why, with the one or two figures that decide it. Not a topic and
   not a question. The same answer as in the record below, never a different one.
 - "exhibits": two or three, each proving a part of the title that the others do not. Each has a "head", a sentence of at most 11 words
   that says what the exhibit shows, and a "unit" line that says what is measured, in what unit, over what time.
@@ -247,7 +247,7 @@ def _sum_of(ex: dict) -> float | None:
     return sum(v * c for v, c in pts) / total if total else None
 
 
-def review(pages: list[dict], n: int, ds: list[dict], known: Known | None, rtl: bool = False) -> list[str]:
+def review(pages: list[dict], n: int, ds: list[dict], known: Known | None, rtl: bool = False, words: int = 24) -> list[str]:
     """What is wrong with the pages, each in words for their writer. [] when they can go out."""
     out = []
     if len(pages) != n:
@@ -262,8 +262,8 @@ def review(pages: list[dict], n: int, ds: list[dict], known: Known | None, rtl: 
         title = X.text(p.get("title"))
         if len(title.split()) < 6:
             say("its title is a topic; it has to say what to do and why, in one sentence")
-        elif R._title_size(title, R.RIGHT - R.LEFT) is None or len(title.split()) > 24 and not rtl:
-            say(f"its title is {len(title.split())} words long and does not fit two lines: say it in at most 24 words, the action first")
+        elif R._title_size(title, R.RIGHT - R.LEFT) is None or len(title.split()) > words and (words < 24 or not rtl):
+            say(f"its title is {len(title.split())} words long and does not fit two lines: say it in at most {words} words, the action first")
         if bool(is_rtl(title)) != bool(rtl):
             say("it is not in the language of the request")
         exs = [e for e in p.get("exhibits") or [] if isinstance(e, dict)]
@@ -375,7 +375,7 @@ def _pages(got) -> list[dict]:
 
 
 def plan(ask, brief: str, facts: list, n: int, sh: dict | None = None, bk: dict | None = None, intent: dict | None = None,
-         asked: str = "", before: list | None = None, within: int = 0) -> tuple[list[dict], list[str], list[dict], int]:
+         asked: str = "", before: list | None = None, within: int = 0, words: int = 24) -> tuple[list[dict], list[str], list[dict], int]:
     """(pages, what is still wrong with them, the figures used, calls). ask(system, user, most) -> the model's JSON.
     asked, before: what the person wants changed, and the pages as they are. within: the length of the deck these pages open."""
     from .common import is_rtl
@@ -385,7 +385,7 @@ def plan(ask, brief: str, facts: list, n: int, sh: dict | None = None, bk: dict 
         rtl = str(lang).lower()[:2] in ("ar", "fa", "ur", "he")
     ds = REC.decisions(sh)
     fact_txt = "\n".join(f"{f.get('id')}: {f.get('text')}" for f in facts if isinstance(f, dict))
-    system = SYSTEM.format(n=n, s="" if n == 1 else "s", share=_share(n, ds) + (f"They open a deck of {within} slides: the slides after them hold the detail, so these hold what decides. " if within else ""), lang=lang or ("Arabic" if rtl else "as it is written"))
+    system = SYSTEM.format(n=n, words=words, s="" if n == 1 else "s", share=_share(n, ds) + (f"They open a deck of {within} slides: the slides after them hold the detail, so these hold what decides. " if within else ""), lang=lang or ("Arabic" if rtl else "as it is written"))
     record = _record_txt(sh, ds)
     if not ds and (intent or {}).get("decision"):
         record = "DECISIONS\n- " + X.text(intent["decision"]) + (f"\n  The question: {X.text(intent.get('question'))}" if intent.get("question") else "")
@@ -404,7 +404,7 @@ def plan(ask, brief: str, facts: list, n: int, sh: dict | None = None, bk: dict 
                 continue
             break
         wrong = [f"{{{{{u}}}}} is not in the workbook; the names are listed above" for u in dict.fromkeys(unknown)]
-        wrong += review(pages, n, ds, known, rtl)
+        wrong += review(pages, n, ds, known, rtl, words)
         if best is None or len(wrong) <= len(best[1]):
             best = (pages, wrong, used)
         if not wrong:
@@ -436,10 +436,10 @@ def _plain(ex: dict) -> dict:
     return {k: v for k, v in go(ex).items() if v not in (None, "", [])}
 
 
-def lead(ask, brief: str, facts: list, k: int, within: int, folder=None, intent=None) -> dict | None:
+def lead(ask, brief: str, facts: list, k: int, within: int, folder=None, intent=None, words: int = 24) -> dict | None:
     """The pages that open a longer deck: {"slides", "left", "calls", "used", "pages"}, or None when they could not be written."""
     sh, bk = REC.sheet(folder), REC.book(folder)
-    pages, wrong, used, calls = plan(ask, brief, facts, k, sh, bk, intent, within=within)
+    pages, wrong, used, calls = plan(ask, brief, facts, k, sh, bk, intent, within=within, words=words)
     pages = drawable(pages)
     if len(pages) != k:
         return None
@@ -509,11 +509,11 @@ def _stands(f: dict, sl: list[dict]) -> bool:
 _UNSOURCED = re.compile(r"in no fact|is not in the workbook|is worked out from")
 
 
-def run(ask, brief: str, facts: list, out: Path, n: int, render, check=None, folder=None, intent=None, asked: str = "", before=None) -> dict | None:
+def run(ask, brief: str, facts: list, out: Path, n: int, render, check=None, folder=None, intent=None, asked: str = "", before=None, words: int = 24) -> dict | None:
     """render(slides, path) -> the renderer's result; check(path, nodes, result) -> what the deck's own checks say (validate_pptx).
     Returns build()'s result, or None when no page came of it."""
     sh, bk = REC.sheet(folder), REC.book(folder)
-    pages, wrong, used, calls = plan(ask, brief, facts, n, sh, bk, intent, asked, before)
+    pages, wrong, used, calls = plan(ask, brief, facts, n, sh, bk, intent, asked, before, words=words)
     pages = drawable(pages)
     if len(pages) != n:
         return None

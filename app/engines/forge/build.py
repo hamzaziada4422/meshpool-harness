@@ -3884,6 +3884,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         swallowed(_gx, "forge.build.decision_frame")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    from engines.forge import record as _REC
+    _folder = project or out                               # where the chat keeps what was asked (job.json) and its figures (book.json)
+    if not insert and not revise and (_len := _REC.limit(_REC.sheet(_folder), "deck")) and _len[1] in ("slide", "page", ""):
+        slides_wanted = max(1, int(_len[0]))               # the length asked for, from the first step on: never planned longer and cut
     from engines.forge import timeline as TLN
     # THE JOURNAL (meshpool_harness/checkpoint.py, docs/dev/RESUME_DESIGN.md): every finished step is written to
     # out/.checkpoint. A build the computer stopped is run again with MH_RESUME=1 in the same folder and goes on from
@@ -4313,8 +4317,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     _know(rules, facts)                           # which figures are the user's own: the check of words against charts needs them
     # ---- a deck of one to three pages for somebody who decides: a page for each decision, from the record of what was asked, and no
     # cover, agenda or closing page inside the limit (engines/forge/decide.py). Anything it cannot write goes the longer way below.
-    from engines.forge import decide as _DEC, notes as _NTD, record as _REC
-    _folder = project or out
+    from engines.forge import decide as _DEC, notes as _NTD
     if _DEC.wanted(slides_wanted, _REC.sheet(_folder), intent, insert=insert, start=start, fixed=fixed, named=bool(each_asked), plain=plain_deck):
         _stage("writing the pages the decision needs")
         try:
@@ -4323,7 +4326,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                                                       notes=_NTD.wanted(brief.split("\n--- ", 1)[0])),
                             lambda path_, nodes_, r_: validate(path_, rules, brief={"slide_count": slides_wanted, "opening": False, "closing": False},
                                                                provenance=json.loads(Path(r_["provenance"]).read_text()), storyline={"nodes": nodes_},
-                                                               render=True, density=density), folder=_folder, intent=intent)
+                                                               render=True, density=density), folder=_folder, intent=intent,
+                            words=int(rules["pptx"]["titles"]["max_words"]))
         except Exception as _dx:  # noqa: BLE001 - a file always comes out
             swallowed(_dx, "forge.build.decide")
             _res = None
@@ -4331,6 +4335,27 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             _res.update(density=density, calls=_res["calls"] + calls)
             return _res
         TLN.fallback("pages planned from the decision", "no page came of it; the full pipeline took over")
+    # a longer deck starts from the decisions: their pages are written first and open it, and the others are planned around them
+    lead: dict = {}
+    lead_n = _DEC.leading(slides_wanted, _REC.sheet(_folder)) if not (insert or start or fixed or each_asked or outline or plain_deck) else 0
+    if lead_n:
+        lead = cp.get("lead") or {}
+        if not lead:
+            _stage("writing the pages the decision needs")
+            try:
+                lead = _DEC.lead(lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-lead", mt_), brief, facts, lead_n, slides_wanted,
+                                 folder=_folder, intent=intent, words=int(rules["pptx"]["titles"]["max_words"])) or {}
+            except Exception as _dx:  # noqa: BLE001 - the storyline carries the decisions then
+                swallowed(_dx, "forge.build.lead")
+            calls += lead.get("calls", 0)
+            if lead:
+                ck("lead", lead)
+            else:
+                TLN.fallback("pages that open the deck with the decisions", "none could be written; the storyline carries the decisions")
+        narrative_n = max(1, narrative_n - len(lead.get("slides") or []))
+        fixed_txt += _DEC.lead_txt(lead.get("slides") or [], _REC.sheet(_folder))
+        if lead and not ends["closing"]:
+            closing = "end with what happens before the money moves, the work starts or the plan is signed: each step with who does it and by when."
     # ---- stage 1c: synthesis. The analysis the deck argues, before any slide is planned (engines/forge/synthesis.py):
     # the question, the governing thought, 3-5 arguments with evidence, reasoning and implication, the drivers,
     # causes, risks, scenarios and surprises, the counter-argument and the recommendation
@@ -4378,7 +4403,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         except Exception as _mx:  # noqa: BLE001 - the planner plans without it
             swallowed(_mx, "forge.build.md_top")
     visuals_ = VISUALS                                 # a pitch opens on the company and its proof, not on a summary page
-    if deck_kind in OC.ASKS:
+    if deck_kind in OC.ASKS or lead:
         visuals_ = VISUALS.replace("slide 2 (after the cover) is the executive_summary; ", "")
     count_txt = f"{'At most' if at_most else 'Exactly'} {narrative_n - div_room} slides" + (
         " (the request gives no number: as few as say everything it has to say, each with a point of its own)" if at_most else "")
@@ -4413,7 +4438,9 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     from engines.forge.frame import frame_block, frame_brief   # the deck's shape, fixed before any model plans it
     frame = cp.get("frame")
     if not isinstance(frame, dict):
-        frame = frame_brief(brief, slides_wanted, intent)
+        frame = frame_brief(brief, slides_wanted - len(lead.get("slides") or []), intent)
+        if lead:                                          # the opening pages are the summary
+            frame["skeleton"] = [b_ for b_ in frame["skeleton"] if not b_.startswith("Executive summary")] or frame["skeleton"]
         if each_asked:                                    # the request's own slides, not the stock ones of this kind of deck
             frame.update(no_cover=bare, skeleton=[SBS.topic(x) for x in each_asked[0 if bare else 1:]])
         ck("frame", frame)
@@ -4499,10 +4526,13 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
         TLN.fallback("storyline", why or "no slides")
     if syn.get("governing_thought") and isinstance(story, dict) and not story.get("governing_thought"):
         story["governing_thought"] = syn["governing_thought"]
+    def variety(sl_):                                 # the pages of the decisions stand where a summary would: none is asked for beside them
+        return [m_ for m_ in story_variety(sl_, brief, deck_kind, facts) if not (lead and "must be the executive_summary" in m_)]
+
     def story_notes(sl_):
         """The visual plan's faults and what the request asks for that no slide holds: one revision for both."""
-        return story_variety(sl_, brief, deck_kind, facts) + ASK.missing(sl_, asked_for)
-    notes = story_variety([x for x in story.get("slides", []) if isinstance(x, dict)], brief, deck_kind, facts) if not insert else []
+        return variety(sl_) + ASK.missing(sl_, asked_for)
+    notes = variety([x for x in story.get("slides", []) if isinstance(x, dict)]) if not insert else []
     if notes:                                    # alone, a missing ask costs no call: cover_plan puts it in below
         notes += ASK.missing([x for x in story.get("slides", []) if isinstance(x, dict)], asked_for)
     planned = [x for x in story.get("slides", []) if isinstance(x, dict) and x.get("archetype") != "agenda"]
@@ -4707,7 +4737,8 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     plan = _enforce_bookends([x for x in story.get("slides", []) if isinstance(x, dict)
                               and x.get("archetype") != "agenda"
                               and not (bare and x.get("archetype") == "cover")
-                              and not (outline and not summed and x.get("archetype") == "executive_summary")], ends)
+                              and not (outline and not summed and x.get("archetype") == "executive_summary")
+                              and not (lead and x.get("archetype") == "executive_summary" and len(story["slides"]) > narrative_n)], ends)
     # a brief that says "no cover" gets none, even when the model plans one (live build)
     if each_asked and not start:                 # each slide as the request describes it, with the words it uses for it
         plan = SBS.settle([x for x in story.get("slides", []) if isinstance(x, dict) and x.get("archetype") != "agenda"], each_asked)
@@ -5172,6 +5203,12 @@ built by the engine: do not write them.""",
         slides[at:at] = fixed
         plan[at:at] = [{"node": p.get("node"), "title": p.get("title"), "archetype": p.get("archetype")} for p in fixed]
         nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
+    if lead:                                                   # the decisions come first: right after the cover, before the map of the rest
+        at = 1 if slides and slides[0].get("archetype") == "cover" else 0
+        slides[at:at] = [dict(s_) for s_ in lead["slides"]]
+        plan[at:at] = [{"node": s_["node"], "title": s_["title"], "archetype": "decision"} for s_ in lead["slides"]]
+        nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
+        (out / "decided.json").write_text(json.dumps(lead, indent=1, ensure_ascii=False), encoding="utf-8")
     fill_agenda(slides, plan)
     if not insert:
         carry_answer(slides, (story or {}).get("governing_thought"))
@@ -6436,6 +6473,8 @@ slide JSON.
                 fails.setdefault(x["slide"], []).append(
                     f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
     left = {n: list(v) for n, v in fails.items()}
+    if lead:                                                # what the opening pages still have wrong is said like any other slide's
+        _DEC.add_left(left, slides, lead)
     for tag_, check_ in (("[restated]", restated_figures), ("[exhibit]", lone_exhibits)):   # the slides as shipped:
         for n, msgs in check_(slides).items():              # a late step (tracing, a kept version) can change them
             if not is_fixed(n - 1):                         # after the last full check
