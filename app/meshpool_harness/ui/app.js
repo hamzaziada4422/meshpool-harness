@@ -1366,14 +1366,16 @@ function restoreDraft() {
   const inp = $("#input"); if (inp && v && !inp.value) { inp.value = v; inp.dispatchEvent(new Event("input")); }
 }
 // A new chat. Without an argument: a plain chat that needs no folder. With a folder path (old scripts): a chat in that
-// folder. With {pid}: a chat in that project (its page, with the message box at the bottom).
+// folder. With {pid}: a chat in that project (its page, with the message box at the bottom). From an open chat, New stays
+// where that chat is: its project, or none. With none open, or {last: true} (a folder was just added): the last one used.
 function newThread(opt) {
   if (opt && typeof opt === "object" && opt.pid) return openProject(opt.pid, {focus: true});
-  const where = opt === undefined && typeof lastWhere === "function" ? lastWhere() : {project: "", pid: ""};   // the last folder or project used
+  const from = S.view === "chat" && S.mode !== "code" && !opt?.last && S.cur?.view, inPj = from && S.pj.find(p => p.id === from.project_id && !p.link?.missing);
+  const where = opt !== undefined && !opt?.last ? {project: "", pid: ""} : from ? {project: "", pid: inPj?.id || ""} : lastWhere();
   clearColHandlers(); window.navPush?.("new:");
   if (S.cur || S.view !== "chat") leavePreview();      // (not at start-up, when nothing was open before this)
   leaveChat(S.cur);
-  S.view = "chat"; S.pjId = "";
+  S.view = "chat"; S.pjId = ""; if (S.mode !== "code") panelAway();      // a new chat has nothing to show in it yet
   S.draft.project = typeof opt === "string" ? opt : where.project;
   S.draft.pid = where.pid; S.draft.incognito = false; S.draft.exclude = [];
   { const i = $("#input"); if (i && !(opt && typeof opt === "object")) { i.value = ""; i.style.height = "auto"; } }
@@ -4958,7 +4960,7 @@ function permStep(host, opts = {}) {
     try {
       if (x.dataset.scope === "pick") {     // the folder becomes a project: in the sidebar, the picker, and new chats work in it
         const r = await pickProject({project: true, noHome: true}), p = r?.pid && S.pj.find(q => q.id === r.pid);
-        if (p) { newThread(); }
+        if (p) { newThread({last: true}); }
         const m = mine();
         mark(m.length ? "pick" : was);      // a closed picker leaves the earlier choice selected
         res.className = m.length ? "res ok" : "res"; res.textContent = m.length ? T('onb.folders_added', {names: m.map(q => q.name).join(", "), folder: p ? p.name : m[0].name}) : T('onb.no_folder_added_yet');

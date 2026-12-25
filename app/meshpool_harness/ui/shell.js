@@ -211,7 +211,7 @@ async function addFolderProject() {
   const r = await pickProject({project: true, noHome: true});
   if (!r || !r.pid) return;
   const p = S.pj.find(x => x.id === r.pid);
-  newThread();
+  newThread({last: true});
   toast(`${p ? p.name : "The folder"} is in the sidebar. New chats work in it.`, 4000);
 }
 async function loadThreads() {
@@ -397,7 +397,7 @@ function renderSide() {
       const d = $(".dot", li); const mark = dotHTML(stateOf(t), t.cut); if (d && d.outerHTML !== mark) d.outerHTML = mark;
     }
     for (const li of $$(".th[data-pid]", el)) li.classList.toggle("on", S.view === "project" && S.pjId === li.dataset.pid);
-    for (const b of $$(".nv[data-nv]", el)) { const at = S.view === "page" && S.page === b.dataset.nv; b.classList.toggle("on", at || b.dataset.nv === "new" && S.view === "chat" && !S.cur); at ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); }
+    for (const b of $$(".nv[data-nv]", el)) { const at = S.view === "page" && S.page === b.dataset.nv; b.classList.toggle("on", at); at ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); }
     return;
   }
   const had = document.activeElement?.closest?.("#sideList") ? (document.activeElement.dataset.id || document.activeElement.dataset.pid) : "";

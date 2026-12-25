@@ -62,7 +62,7 @@ kbd{direction:ltr;unicode-bidi:isolate}.kbd{margin-left:auto;font-size:var(--fs-
 .th .tt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .th .tt small.tf{display:block;font-size:var(--fs-xs);color:var(--ink-3);line-height:1.2}
 .dot{width:6px;height:6px;border-radius:50%;flex:none;background:transparent}
-.dot.run{background:var(--pool-text);animation:mp-breathe 2s var(--ease) infinite alternate}
+.dot.run{border:2px solid var(--pool-text);animation:mp-breathe 2s var(--ease) infinite alternate}
 .dot.done{background:var(--pool-text);animation:mp-fade var(--t-menu) var(--ease) both}
 .dot.wait{background:var(--warn)}
 .empty-side{color:var(--ink-3);font-size:var(--fs-s);padding:8px}
