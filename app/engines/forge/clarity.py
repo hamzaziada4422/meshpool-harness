@@ -1,8 +1,8 @@
-"""Clarity pass: a second, smaller model reads every line the reader will see and rewrites only the ones that are not
+"""Clarity pass: the maker's own second look reads every line the reader will see and rewrites only the ones that are not
 clear on first read. It never changes the facts: a rewrite is kept only when every number, footnote marker and the
 bold markup survive and it is no longer than the line it replaces.
 
-Model chain (first that answers wins): FORGE_CLARITY_MODEL, then the main writing model with the same rubric
+Model chain (first that answers wins): the main writing model, then the role "write" and the configured one
 (core/models.py reviewer_models: never a built-in name; models the endpoint is remembered to lack are left out; none
 left: the pass is skipped with a note and nothing is called). One batched call per deck (or per repaired set of slides).
 """
@@ -122,7 +122,7 @@ def review(slides: list[dict], client, only: set[int] | None = None, main_model:
     if not items:
         return {"model": None, "checked": 0, "changed": 0, "edits": [], "rejected": []}
     from meshpool_harness.core.models import reviewer_models
-    chain = reviewer_models(os.environ.get("FORGE_CLARITY_MODEL"), main_model)
+    chain = reviewer_models(main_model)
     if not chain:
         return {"model": None, "checked": len(items), "changed": 0, "edits": [], "rejected": [], "status": "not_run",
                 "errors": ["skipped: no reviewer model on this endpoint"]}

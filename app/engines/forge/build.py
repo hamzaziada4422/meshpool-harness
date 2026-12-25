@@ -35,9 +35,9 @@ from engines.forge import brief as BRF  # noqa: E402
 from engines.forge import occasion as OC  # noqa: E402
 from engines import max_turns as _cap  # noqa: E402
 
-from meshpool_harness.providers import configured_model  # noqa: E402
-MODEL = os.environ.get("FORGE_MODEL") or configured_model()
-STORY_MODEL = os.environ.get("FORGE_STORY_MODEL", MODEL)
+from meshpool_harness.core.models import role_model  # noqa: E402
+MODEL = role_model("write", os.environ.get("FORGE_MODEL") or "")
+STORY_MODEL = role_model("plan", os.environ.get("FORGE_MODEL") or "")
 FAST_BUDGET_S = 420              # the fast profile's wall clock: past it no new review or quality round starts
 
 _COVER_LINE = """"date" (today's month and year; an occasion only when the brief names one)."""
@@ -4178,7 +4178,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     if _THIN.on(client, insert, start, fixed_pages, revise, _thin_tpl, house_rules, strict):
         _stage("writing the deck (thin path)")
         try:                                   # answer first, then the pages in parallel; any failure falls through to the full pipeline
-            _res = _THIN.run(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, brief, facts, out, task_id,
+            _res = _THIN.run(client, MODEL, brief, facts, out, task_id,
                              lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-answer", mt_),
                              theme=json.dumps(theme or brand or {}) if (theme or brand) else "",
                                template=_thin_tpl, palette=_THIN.palette_from(theme))
@@ -4876,7 +4876,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         slide in one call, so a figure is worked out once and quoted the same everywhere. The per-slide writers (six in
         parallel, none seeing the others' pages) put one event at 2% on the cover and 0.35% on page 9, and a blind MD
         scored a plain model writing the deck freely 7.75 against this pipeline's 5.25 on the same facts (8 Dec 2026,
-        /mnt/project-files/head-to-head/blind_review.md). The model is MH_DECK_WRITER_MODEL, else the build's model.
+        /mnt/project-files/head-to-head/blind_review.md). The model is the build's (core/models.py, role "write").
         Returns the slides, or None to fall back to one call per slide (call failed, wrong count)."""
         nonlocal calls
         body = [x for x in plan if x.get("archetype") not in ("agenda", "section_divider")]
@@ -4893,7 +4893,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             swallowed(_ce, "forge.build.company_skill")
         try:
             from meshpool_harness.assistant import HONESTY
-            got = _call(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, f"""You write a WHOLE {'' if plain_deck else 'consulting '}deck as JSON for a
+            got = _call(client, MODEL, f"""You write a WHOLE {'' if plain_deck else 'consulting '}deck as JSON for a
 renderer that owns all design: one author, so every figure is worked out once and is the same wherever it appears.
 {HONESTY} A number that is not in the facts is either derived by arithmetic you show in a footnote, or written [GAP: what is missing].
 {read_txt} Each title is a full-sentence action title
@@ -4979,16 +4979,16 @@ built by the engine: do not write them.""",
             # Ferrari run's Sonnet call at 121 s and the build fell back to the structured path (8 Dec 2026)
             # DeepSeek answers at once, so 90 s of silence means a stall; Claude models may think for minutes while the wire only sends
             # keep-alives (ferrari3: the 184 s Sonnet call was cut at 90 s twice and the build fell back, 8 Dec 2026)
-            os.environ.setdefault("MH_STREAM_FIRST_S", "300" if str(os.environ.get("MH_DECK_WRITER_MODEL") or MODEL).lower().startswith(("claude", "anthropic")) else "90")
+            os.environ.setdefault("MH_STREAM_FIRST_S", "300" if str(MODEL).lower().startswith(("claude", "anthropic")) else "90")
             os.environ.setdefault("MH_STREAM_IDLE_S", "120")
             long_ = {"_call_s": TLN.call_cap(600)} if isinstance(client, TLN.GuardedClient) else {}      # the guard's 240 s is for short calls
             msgs_ = [{"role": "system", "content": system}, {"role": "user", "content": user}]
             got_ = ""
             for part_ in range(3):             # a script cut off at the output cap is continued, never thrown away
-                r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=msgs_, max_tokens=mt,
+                r_ = client.chat(model=MODEL, messages=msgs_, max_tokens=mt,
                                  temperature=0.2, task_id=f"{task_id}-code" + (f"-cont{part_}" if part_ else ""), role="worker",
                                  **({"extra": {"reasoning_effort": os.environ.get("MH_WRITER_EFFORT", "medium")}}
-                                    if os.environ.get("MH_WRITER_EFFORT", "medium") and str(os.environ.get("MH_DECK_WRITER_MODEL") or MODEL).lower().startswith(("claude", "anthropic")) else {}), **long_)
+                                    if os.environ.get("MH_WRITER_EFFORT", "medium") and str(MODEL).lower().startswith(("claude", "anthropic")) else {}), **long_)
                 ch_ = r_["choices"][0]
                 got_ += ch_["message"].get("content") or ""
                 if ch_.get("finish_reason") != "length":
@@ -5050,7 +5050,7 @@ built by the engine: do not write them.""",
             TLN.fallback("code-mode deck writer", "no script ran after the model call(s); the structured slide writers were used")
             print("FALLBACK: code-mode deck writer produced no deck; using the structured slide writers", file=sys.stderr)
             (out / "fallback.json").write_text(json.dumps({"from": "code", "to": "structured",
-                                                           "model": os.environ.get("MH_DECK_WRITER_MODEL") or MODEL}))
+                                                           "model": MODEL}))
         if cd:
             calls += cd["calls"]
             (out / "code_deck.json").write_text(json.dumps({k: v for k, v in cd.items()}, indent=1, default=str))

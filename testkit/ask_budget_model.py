@@ -586,7 +586,7 @@ def _deck(t):
 
 def _brief(t):
     """The model, then the memo, then the slides, as the instructions say, and the answer. A file sent back is saved again."""
-    did, said = [n for n in t.did if n != "office_job_status"], " ".join(t.results)
+    did = [n for n in t.did if n != "office_job_status"]
     job = re.search(r"Job id: (\w+)", t.last)
     if "Still working" in t.last and job:
         return t.tool("office_job_status", {"job_id": job.group(1)}) or ("text", "The slides are still being made.")

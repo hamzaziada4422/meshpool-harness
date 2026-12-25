@@ -285,7 +285,6 @@
   "MH_RETRY_RESUMES": "0: Try again after an error rewinds and resends the message. Default 1: it continues the turn from the last finished step.",
   "MH_RETRY_STOP_S": "Seconds Retry waits for a busy chat to stop before it sends the message again (default 25).",
   "MH_REVIEW": "1 or 0 turns the independent review of code changes on or off. Overrides the harness profile.",
-  "MH_REVIEWER_MODELS": "Comma-separated models to try for reviews, before the configured model.",
   "MH_REVIEW_ORDER": "0: what the look and the last checks find is sent back even while an earlier stage of the review (substance, integrity, hygiene, presentation) still fails.",
   "MH_REVISE_GUARD": "1: a deck built for the user's message is not revised in the same turn unless the user asks for a change (0 turns the refusal off).",
   "MH_RF_POLICY": "Changes valuations (0.0.34). local (default): the risk-free rate is the local government yield, which already prices the country's default risk, so no country premium is added on top. damodaran: the pre-0.0.34 build (yield less the default spread, plus Damodaran's country risk premium).",
