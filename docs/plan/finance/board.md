@@ -7,7 +7,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | Cap, brief, appendices B and C | lead | merged | `test_live_run.py`, `planted_faults.py`, `ways_to_ask.py` | first commits |
 | Shape of the job sheet and figure book | lead | merged | | `shape.md` |
 | A1 outcome and intent | A1 | working | `bad_models.py` 65 of 69 | |
-| A2 reply held against the files | A2 | open | | |
+| A2 reply held against the files | A2 | working | | |
 | A3 exact edits, review of edits | A3 | open | | |
 | A4 110 ordinary requests | A4 | working | `test_refusals_*` | |
 | A5 chart claims, page faults | A5 | working | | |
@@ -20,8 +20,9 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | F who does the thinking | F1 | working | | |
 | G desktop | G1 | working | ten tasks | |
 | K case bank | K1 | working | 28 + 12 | |
+| S1 false alarms and slips of the deck and workbook checks (found.md 3 to 5, 7 to 12) | S1 | working | | |
 | M3 live runs (door closed until the first case is ready) | lead | open | 19.50 USD at most | |
-| T agent as the model | T1 | working | `agent_model.py` | |
+| T agent as the model | T1 | merged | `agent_model.py` | |
 
 ## Ownership of the shared files
 
