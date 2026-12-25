@@ -40,6 +40,7 @@ def _phrases(text: str) -> tuple:
 # (kind, its names). The first that is found names the row, so the particular stands before the general: "debt / ebitda"
 # before "debt", "tax rate" before "tax". RATIO kinds have no currency; the others are amounts unless said.
 _KINDS = [(k, _phrases(p)) for k, p in (
+    ("time", "year to exit|year to sale|year to the|month to exit|month to sale|month to the|time to|runway|tenor|holding period|hold period|duree|مدة"),
     ("tax", "tax on|taxe on|cash taxe|impot sur les societe|impot sur le resultat|ضريبة على"),
     ("interest_income", "interest income|interest on cash|interest received|income on deposit|produit financier|produit d'interet|دخل الفوائد|فوائد دائنة"),
     ("probability_default", "probability of default|default probability|probabilite de defaut|احتمال التعثر"),
@@ -74,6 +75,7 @@ _KINDS = [(k, _phrases(p)) for k, p in (
     ("days", "receivable day|payable day|inventory day|debtor day|creditor day|stock day|dso|dpo|dio|days sales outstanding|delai client|delai fournisseur|"
              "ايام الذمم|ايام المخزون|day"),
     ("delay", "delay|slippage|month late|week late|retard|decalage|تاخير|التاخير"),
+    ("cost", "vacancy loss|void loss|vacancy allowance|credit loss allowance|perte de vacance|خسارة الشغور"),
     ("vacancy", "vacancy|void rate|void|vacance|taux de vacance|الشغور|نسبة الشغور"),
     ("occupancy", "occupancy|utilisation|utilization|load factor|taux d'occupation|taux de remplissage|الاشغال|نسبة الاشغال"),
     ("churn", "churn|attrition|customer loss rate|taux d'attrition"),
@@ -135,7 +137,7 @@ _KINDS = [(k, _phrases(p)) for k, p in (
     ("cost", "cost of sale|cost of good|cost of revenue|cogs|operating cost|operating expense|opex|expense|cost|overhead|staff cost|payroll|salary|wage|purchase|"
              "charge|cout des vente|cout|achat|salaire|frais|depense|التكاليف|تكلفة|تكاليف|المصروفات|مصروفات|مصاريف|الرواتب|رواتب|المشتريات"),
     ("rent", "rent|rental|lease payment|loyer|الايجار|ايجار|الايجارات"),
-    ("revenue", "revenue|net revenue|total revenue|turnover|sale|net sale|rental income|top line|chiffre d'affaire|ca|vente|recette|produit d'exploitation|"
+    ("revenue", "revenue|net revenue|gross rent|net rent|rent received|rent receivable|rent roll|passing rent|rental revenue|loyer percu|loyer brut|total revenue|turnover|sale|net sale|rental income|top line|chiffre d'affaire|ca|vente|recette|produit d'exploitation|"
                 "الايرادات|ايرادات|الايراد|المبيعات|مبيعات"),
     ("asset", "fixed asset|net book value|nbv|ppe|property plant|carrying amount|immobilisation|valeur nette comptable|الاصول الثابتة|القيمة الدفترية"),
     ("collateral", "collateral|collateral value|security value|property value|valeur de la garantie|قيمة الضمان|الضمان"),
@@ -165,7 +167,7 @@ MOVES = {
     "rate": {"interest": 1, "debt_service": 1, "dscr": -1, "icr": -1, "net_income": -1, "ebt": -1}, "base_rate": {"interest": 1},
     "price": {"revenue": 1, "ebitda": 1, "gross_profit": 1}, "rent": {"revenue": 1}, "volume": {"revenue": 1}, "occupancy": {"revenue": 1, "ebitda": 1},
     "vacancy": {"revenue": -1, "ebitda": -1}, "churn": {"revenue": -1, "volume": -1}, "growth": {"revenue": 1, "tv": 1}, "revenue": {"revenue": 1, "gross_profit": 1},
-    "margin": {"ebitda": 1, "gross_profit": 1, "ebit": 1, "ebt": 1, "net_income": 1, "irr": 1, "moic": 1, "npv": 1, "equity_value": 1, "dscr": 1, "icr": 1, "leverage": -1},
+    "margin": {"ebitda": 1, "gross_profit": 1, "ebit": 1, "ebt": 1, "net_income": 1, "irr": 1, "moic": 1, "npv": 1, "equity_value": 1},
     "cost": {"cost": 1, "ebitda": -1, "gross_profit": -1, "ebit": -1, "ebt": -1, "net_income": -1, "margin": -1, "dscr": -1, "npv": -1, "irr": -1},
     "cost_price": {"cost": 1, "ebitda": -1, "gross_profit": -1, "margin": -1}, "capex": {"fcf": -1, "cfads": -1, "npv": -1, "irr": -1}, "tax_rate": {"tax": 1, "net_income": -1, "nopat": -1, "fcf": -1},
     "exit_multiple": {"irr": 1, "moic": 1, "equity_value": 1, "ev": 1, "tv": 1, "per_share": 1, "npv": 1}, "entry_multiple": {"irr": -1, "moic": -1, "entry_price": 1},
@@ -178,7 +180,7 @@ _OPENING = _phrases("opening|beginning|brought forward|b / f|start of|ouverture|
 _CLOSING = _phrases("closing|ending|carried forward|c / f|end of|cloture|fin de|final|finale|رصيد اخر|اخر المدة|الختامي|ختامي|نهاية")
 _TOTAL = _phrases("total|subtotal|sum of|cumulative|cumulated|aggregate|somme|cumul|الاجمالي|اجمالي|المجموع|مجموع")
 _LIMIT = _phrases("covenant|threshold|limit|hurdle|benchmark|tolerance|required|target return|target irr|target dscr|target ltv|target leverage|target coverage|"
-                  "target margin|minimum|maximum|plafond|seuil|cible|for reference|memo|guidance|consensus|peer|حد ادنى|الحد الادنى|الحد الاقصى|المستهدف|تعهد")
+                  "target margin|minimum|maximum|plafond|seuil|cible|for reference|memo|guidance|consensus|peer|حد ادنى|الحد الادنى|الحد الاقصى|قصوي|دنيا|ادني|اقصي|المستهدف|تعهد")
 _LAG = _phrases("prior|previous|last year|lag|lagged|precedent|n 1|السابق|السابقة|carried|opening|beginning|average|moyen|moyenne|متوسط|next|following|forward|suivant|التالي|change|variation|increase|decrease|"
                 "ouverture|growth|croissance|نمو|collection|encaissement|paid|entry|exit|ltm")
 _BASE = _phrases("base|base case|central|central case|management case|management|scenario central|cas de base|scenario de base|reference|"
@@ -436,7 +438,7 @@ def years(text) -> tuple:
     return tuple(out)
 
 
-ACTUAL = _phrases("actual|act|historical|reported|ltm|reel|realise|فعلي|فعلية|تاريخي")
+ACTUAL = _phrases("actual|act|historical|reported|ltm|last twelve month|trailing|reel|realise|فعلي|فعلية|تاريخي")
 BUDGET = _phrases("budget|budgeted|plan|prevu|budgete|الموازنة|موازنة|المخطط")
 
 
@@ -493,7 +495,7 @@ def unit(text) -> str:
     if t in ("days", "day", "jours", "يوم", "ايام"):
         return "days"
     if t in ("months", "month", "mois", "years", "year", "yrs", "weeks", "ans", "شهر", "سنة", "اسبوع", "date", "yyyy", "#", "no.", "number", "units", "count", "switch", "flag", "1/0",
-             "fte", "sqm", "m2", "tonnes", "kt", "mt", "mwh", "gwh", "mw", "unit", "unites", "عدد", "وحدة"):
+             "m", "k", "mn", "bn", "million", "millions", "thousand", "thousands", "fte", "sqm", "m2", "tonnes", "kt", "mt", "mwh", "gwh", "mw", "unit", "unites", "عدد", "وحدة"):
         return "count"
     m = _UNIT.search(t)                                           # "$m", "SAR '000", not "Revenue ($m)"
     if m and not re.sub(r"\W|\b(?:in|en|of|de)\b", "", t[:m.start()] + t[m.end():]):

@@ -27,7 +27,7 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter, ran
 from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
-from .plain_budget import is_check, is_plain_budget, literals, verdict
+from .plain_budget import is_check, is_plain_budget, literals, said_in, verdict
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
 
@@ -407,6 +407,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     roles = {ws.title: _role(ws.title, wb, R) for ws in wb.worksheets}
     plain_budget = is_plain_budget(wb)
     allowed_lit = {float(x) for x in R["literals"]["allowed"]}
+    from engines.sheets.graph import assumed
+    belongs = assumed(wb)                       # typed figures that formulas read as assumptions or data, on whatever sheet they stand
     in_colors = {str(c).upper()[-6:] for c in R["formatting"]["input_font_colors"] if c}
     link_colors = {str(c).upper()[-6:] for c in R["formatting"]["link_font_colors"] if c}
     graph: dict = defaultdict(set)
@@ -441,7 +443,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     if "[" in val and re.search(r"\[[^\]]+\.(xls|xlsx|xlsm)\]|\[\d+\]", val):
                         st["external_refs"] += 1
                         ext_cells.append(c.coordinate)
-                    bad = [x for x in literals(val, tolerance=plain_budget, check=role == "checks" or is_check(val)) if x not in allowed_lit]
+                    bad = [x for x in literals(val, tolerance=plain_budget, check=role == "checks" or is_check(val)) if x not in allowed_lit
+                           and not said_in(x, f"{_label(ws, c.row)} {ws.cell(hdr_row or 1, c.column).value}")]
                     if bad:
                         literal_cells.append((c.coordinate, val, bad))
                     if c.column in pcols and c.row != hdr_row:
@@ -462,7 +465,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                         row_formats[c.row][c.number_format] += 1
                     col = _color(c)
                     styled_input = col in in_colors
-                    if role in ("calc", "output", "checks") and not styled_input:
+                    if role in ("calc", "output", "checks") and not styled_input and (ws.title, c.row, c.column) not in belongs:
                         const_cells.append(c.coordinate)
                     if role == "input" and not styled_input:
                         style_issues.append((c.coordinate, "input_not_styled"))
@@ -773,6 +776,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             if re.fullmatch(r"[A-Z]{1,3}\d+", dc.upper()):
                 return dsh.strip("'").replace("''", "'"), dc.upper()
         return None
+    from engines.sheets.words import kind as kind_of
     sign_hits = []
     if not have_values:
         no_values("X14", "Signs of added costs")
@@ -784,6 +788,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 fx = c.value
                 if not (isinstance(fx, str) and fx.startswith("=") and "+" in fx):
                     continue
+                if kind_of(_label(ws, c.row)) in ("asset", "nwc", "debt", "net_debt", "cash", "capex", "entry_price"):
+                    continue                                    # capex adds to the fixed assets, a drawdown to the loan
                 try:
                     toks = Tokenizer(fx).items
                 except Exception:

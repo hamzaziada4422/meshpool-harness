@@ -374,7 +374,7 @@ class Shake(Logic):
     def _check_cells(self) -> list:
         b, out = self.b, []
         for x in b.cells.values():
-            named = W._has(x.sheet, W.CHECK) or W._has(b.label(x), W.CHECK) or (b.named(x)[2] is not None and W._has(b.named(x)[2].text, W.CHECK))
+            named = W._has(x.sheet, W.CHECK) or W._has(b.name(x), W.CHECK) or (b.named(x)[2] is not None and W._has(b.named(x)[2].text, W.CHECK))
             if x.f and x.tree is not None and (is_check(x) or named and _one_zero(x)):
                 out.append((x, bool(named)))
             elif named and isinstance(x.v, bool) and x.c > min(b.by_sheet[x.sheet][x.r]):
@@ -405,7 +405,7 @@ class Shake(Logic):
                 self.say("check_fixed", x, f"{x.f[:70]} says {str(x.v).upper()} whatever its figures are, so this check can never fail", "Every figure it reads was changed and the answer stayed",
                          "Compare two figures, with a small tolerance, and let the answer depend on it")
                 continue
-            loose = self._tolerance(x) if not W._has(b.label(x), _WITHIN) else None
+            loose = self._tolerance(x) if not W._has(b.name(x), _WITHIN) else None
             if loose:
                 self.say("check_loose", x, f"{x.f[:70]} lets a difference of {show(loose[0])} pass", f"The figure it guards is {show(loose[1])}", "Allow a rounding difference and no more")
             if named:
@@ -421,7 +421,8 @@ class Shake(Logic):
         for n in walk(x.tree):
             if n[0] == "o" and n[1] in ("=", "-", "<=", ">=") and n[2][0] == n[3][0] == "r" and not n[2][7] and not n[3][7]:
                 y, z = b.cells.get(n[2][1:4]), b.cells.get(n[3][1:4])
-                if y is not None and z is not None and b.source(y).key == b.source(z).key:
+                # closing cash of the cash flow against the cash of the balance sheet that is linked to it is a tie, not a check of nothing
+                if y is not None and z is not None and b.source(y).key == b.source(z).key and (y.key == z.key or x.sheet in (y.sheet, z.sheet) and x.r in (y.r, z.r)):
                     return b.source(y)
         return None
 
@@ -497,31 +498,31 @@ class Shake(Logic):
             if x.tree is None or x.key in m.lost or not is_check(x) or f"{x.where}" in self.known:
                 continue
             reads = [y for y in b.reads(x) if y.num]
-            meas = [y for y in reads if b.kind(y) in ("dscr", "icr", "leverage", "ltv") and not W.limit(b.label(y))]
-            lim = [y for y in reads if W.limit(b.label(y))]
-            if len(meas) != 1 or len(lim) > 1 or len(reads) > 2:
+            lim = [y for y in reads if W.limit(b.name(y)) or b.header(*y.key) is not None and W.limit(b.header(*y.key).text)]
+            meas = [y for y in reads if b.kind(y) in ("dscr", "icr", "leverage", "ltv") and y not in lim]
+            if not meas or len({b.name(y) for y in meas}) != 1 or len(lim) > 1 or len(reads) > len(meas) + len(lim):
                 continue
             y = meas[0]
             good = W.GOOD[b.kind(y)]
             at = lim[0].v if lim else next((n[1] for n in walk(x.tree) if n[0] == "n" and n[1]), None)
             if not at or at < 0:
                 continue
-            hi, lo = m.alone(x, {y.key: at * 10}), m.alone(x, {y.key: at * 0.1})
-            if isinstance(hi, bool) and (W._has(b.label(x), _BREACH) or not (W._has(b.label(x), W.CHECK + _MEETS) or W._has(x.sheet, W.CHECK))):
+            hi, lo = (m.alone(x, {z.key: at * k for z in meas}) for k in (10, 0.1))
+            if isinstance(hi, bool) and (W._has(b.name(x), _BREACH) or not (W._has(b.name(x), W.CHECK + _MEETS) or W._has(x.sheet, W.CHECK))):
                 continue
             a, c = _says(x, hi), _says(x, lo)
             if a is None or c is None or a == c:
                 continue
             if a != (good > 0):
-                self.say("verdict_turned", x, f"{x.f[:70]} says '{hi if good > 0 else lo}' for a {'high' if good > 0 else 'low'} {b.label(y)[:30]}",
-                         f"{b.label(y)[:30]} has to be {'at least' if good > 0 else 'at most'} {show(at)}", "Turn the comparison around")
+                self.say("verdict_turned", x, f"{x.f[:70]} says '{hi if good > 0 else lo}' for a {'high' if good > 0 else 'low'} {b.name(y)[:30]}",
+                         f"{b.name(y)[:30]} has to be {'at least' if good > 0 else 'at most'} {show(at)}", "Turn the comparison around")
 
     # ---- move an input, look at the results
     def _driver(self, x: Cell) -> str:
         b = self.b
         lab = b.named(x)[0]
         k = b.kind(x)
-        if W._has(lab, _SHOCK) or W.base(lab) or W.shock(lab) or k in ("price", "rent", "volume", "revenue", "debt", "invested", "entry_price", "shares") and b.unit(x)[0] == "pct" or (
+        if W._has(lab, _SHOCK) or W.base(lab) or W.actual(lab) or W.shock(lab) or k in ("price", "rent", "volume", "revenue", "debt", "invested", "entry_price", "shares") and b.unit(x)[0] == "pct" or (
                 k in ("growth", "margin", "tax_rate", "discount", "rate", "vacancy", "occupancy", "churn") and x.v in (0, 1, 2, 3) and b.unit(x)[0] != "pct"):
             return ""                                              # a change to a figure, not the figure
         if k == "growth":
@@ -535,8 +536,8 @@ class Shake(Logic):
         b, m = self.b, self.m
         todo = [(self._driver(x), x) for x in self.inputs()]
         has_elastic = any(k == "elasticity" for k, _ in todo)
-        todo = [(k, x) for k, x in todo if k in W.MOVES and not W.limit(b.label(x)) and not W._has(b.label(x), _NEITHER) and not (k == "price" and has_elastic)
-                and (x.v > 0 or k in ("cost", "capex", "debt")) and x.v]
+        todo = [(k, x) for k, x in todo if k in W.MOVES and not W.limit(b.name(x)) and not W._has(b.name(x), _NEITHER) and not (k == "price" and has_elastic)
+                and x.v and (x.v > 0 or k in ("cost", "capex", "debt") and not any(y.num and y.v > 0 for y in b.by_sheet[x.sheet][x.r].values()))]
         rank = {k: i for i, k in enumerate(W.MOVES)}
         turn = defaultdict(int)                                        # the first input of each kind goes before the second of any
         order = []
@@ -582,7 +583,7 @@ class Shake(Logic):
         for (kk, _), hits in lines.items():
             sign = want[kk]
             old = [(i, y, v) for i, y, v in hits if abs(v - y.v) > 1e-7 * max(1e-6, abs(y.v))]
-            size = kk in ("interest", "tax", "cost", "debt_service", "net_debt")       # shown with a minus in some models
+            size = kk in ("interest", "tax", "cost", "debt_service")       # shown with a minus in some models
             if not old or any(((abs(v) - abs(y.v)) if size else v - y.v) * sign > 0 for _, y, v in old):
                 continue
             if any(y.v < 0 for _, y, _ in old) and not size and kk in ("leverage", "icr", "dscr", "ltv", "margin", "tv", "ev", "equity_value", "per_share", "revenue", "irr", "npv", "net_income", "ebt"):
@@ -642,7 +643,7 @@ class Shake(Logic):
         return k == "rate" and kk in ("net_income", "ebt", "dscr", "icr") and any(b.kind(b.cells[z]) in ("base_rate", "interest_income") for z in new)
 
 
-_NEITHER = W._phrases("gap|v|versus|change|variance|difference|growth of|per cent of|% of|as % of|days|check|saving|shield|income on|received|loss|headroom|sensitivity|ecart|variation|التغير|الفرق|income")
+_NEITHER = W._phrases("after tax|net of tax|apres impot|بعد الضريبة|gap|v|versus|change|variance|difference|growth of|per cent of|% of|as % of|days|check|saving|shield|income on|received|loss|headroom|sensitivity|ecart|variation|التغير|الفرق|income")
 _SHOCK = W._phrases("shock|stress|sensitivity|delta|change|fall|drop|cut|step|choc|صدمة|تغير|اختبار الضغط")
 _WITHIN = W._phrases("within|range|close to|reasonable|proche|dans la fourchette|ضمن")
 _BREACH = W._phrases("breach|shortfall|fail|default|trap|lock up|lockup|below|exceed|violation|rupture|depassement|اخلال|خرق|مخالفة")

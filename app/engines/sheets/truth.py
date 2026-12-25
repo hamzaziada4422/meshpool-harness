@@ -26,6 +26,8 @@ from openpyxl.formula.tokenizer import Token, Tokenizer
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.cell import range_boundaries
 
+from engines.sheets.graph import assumed as _assumed
+
 REL_TOL = 1e-6                     # a recomputed figure must match the workbook to about six significant digits
 ABS_TOL = 1e-9
 TOL_SHARE_OF_ASSETS = 0.005        # a check tolerance above 0.5% of total assets is too loose to mean anything
@@ -855,6 +857,7 @@ def hardcode_findings(wb, names: dict) -> list[dict]:
     out = []
     if not any(_MODEL_TABS.search(ws.title) for ws in wb.worksheets):
         return out                                   # a list or table: its numbers are data, not a calculation
+    belongs = _assumed(wb)
     named_out = {v: k for k, v in names.items() if _OUTPUT_NAME.search(k)}
     for ws in wb.worksheets:
         if _CHECK_SHEET.search(ws.title) or _COVERISH.search(ws.title):
@@ -873,7 +876,7 @@ def hardcode_findings(wb, names: dict) -> list[dict]:
                     continue                                    # a year heading
                 by_name = (ws.title, c.coordinate) in named_out
                 by_label = bool(_OUTPUT_LABEL.fullmatch(re.sub(r"\s*\(.*?\)\s*$", "", lab))) and not is_input_tab
-                by_row = (n_formulas >= 2 and not is_input_tab and not _blue(c) and _col_has_formula(ws, c)
+                by_row = (n_formulas >= 2 and not is_input_tab and (ws.title, r, c.column) not in belongs and not _blue(c) and _col_has_formula(ws, c)
                           and any(isinstance(ws.cell(r, cc).value, str) and ws.cell(r, cc).value.startswith("=")
                                   for cc in (c.column - 1, c.column + 1) if cc >= 2))
                 if by_name:

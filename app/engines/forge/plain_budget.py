@@ -130,6 +130,9 @@ def is_check(formula: str) -> bool:
     toks = _tokens(formula)
     if toks and toks[0].type == Token.FUNC and toks[0].value.upper() in ("AND(", "OR(", "NOT("):
         return True
+    if toks and toks[0].type == Token.FUNC and toks[0].value.upper() == "IF(":           # a comparison that answers in words
+        said = _args(toks)
+        return len(said) == 3 and all(len(a) == 1 and a[0].type == Token.OPERAND and a[0].subtype in (Token.TEXT, Token.LOGICAL) for a in said[1:])
     depth = 0
     for t in toks:
         if t.type in (Token.FUNC, Token.PAREN, Token.ARRAY):
@@ -137,6 +140,19 @@ def is_check(formula: str) -> bool:
         elif not depth and t.type == Token.OP_IN and t.value in (*_COMPARES, "=", "<>"):
             return True
     return False
+
+
+def _is_years(toks: list, k: int, x: float) -> bool:
+    """The number at k is how many periods a rate runs: (1+r)^3, or the 5 of ^(1/5)."""
+    if not (x == int(x) and 1 <= x <= 60):
+        return False
+    before = [t.value for t in toks[max(0, k - 4):k]]
+    return before[-1:] == ["^"] or before[-4:] == ["^", "(", "1", "/"]
+
+
+def said_in(x: float, names: str) -> bool:
+    """The number stands in the name of the row or column: 0.2 under "Rents fall 20%", 0.01 beside "Yields +100bps"."""
+    return any(abs(float(n) - x * k) < 1e-9 for n in re.findall(r"\d+(?:\.\d+)?", names) for k in ((1, 100, 10000) if 0 < x < 1 else ()))
 
 
 def literals(formula: str, tolerance: bool = False, check: bool = False) -> list[float]:
@@ -156,7 +172,7 @@ def literals(formula: str, tolerance: bool = False, check: bool = False) -> list
             except ValueError:
                 continue
             if not (funcs and funcs[-1] == "DATE(") and not (tolerance and _is_tolerance(toks, k, x)) \
-                    and not (check and _is_count(toks, k, x)):
+                    and not (check and _is_count(toks, k, x)) and not _is_years(toks, k, x):
                 out.append(x)
     return out
 

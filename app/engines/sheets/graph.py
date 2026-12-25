@@ -437,6 +437,10 @@ class Book:
         """The name of a cell's row: the nearest words to its left that are not a unit."""
         return self.row_name(x.sheet, x.r, x.c)[0]
 
+    def name(self, x: Cell) -> str:
+        """The name of the line a cell stands in, whichever way its table lies."""
+        return next((ln.label for t, ln, _ in self.place.get(x.key, ()) if t.down), None) or self.label(x)
+
     def row_name(self, sh, r, c) -> tuple:
         """(name, unit cell, other words) of the row left of a column."""
         key = (sh, r, c)
@@ -607,6 +611,42 @@ class Book:
             return cur
         return W.money_unit(self._notes[x.sheet]) if k in W.MONEY else None
 
+    # ---- the typed figures
+    def assumed(self) -> frozenset:
+        """The typed figures that belong where they stand, whatever the sheet is called: a formula reads them and they are no gap in a row or
+        column of formulas (a balance that a row starts from, a column of data, a list of assumptions), or they are the nothing of a period."""
+        if not hasattr(self, "_assumed"):
+            self._assumed = frozenset(x.key for x in self.cells.values() if x.typed and not self._gap(x) and (x.v == 0 or self.readers(x.key) and not self._result(x)))
+        return self._assumed
+
+    def _gap(self, x: Cell) -> bool:
+        """A typed figure where the cells beside it, along a row or a column, are worked out by one formula."""
+        row = self.by_sheet[x.sheet][x.r]
+        if x.v == 0 and sum(1 for y in row.values() if y.typed and y.v == 0) >= 2:
+            return False                                           # paid every second week: nothing in the weeks between
+        for dr, dc in ((0, 1), (1, 0)):
+            at = [self.cells.get((x.sheet, x.r + k * dr, x.c + k * dc)) for k in (-2, -1, 1, 2)]
+            s = [_far(y) if y is not None and y.tree is not None else None for y in at]
+            if s[1] and s[1] in (s[0], s[2]) and (dc or not any(x.key in {z.key for z in self.reads(y)} for y, k in zip(at, s) if k)):
+                return True                                        # down a statement a subtotal reads the line above it
+            if dc and x.v and s[2] and s[2] == s[3] and x.key not in {y.key for y in self.reads(at[2])} and not self._data(x):
+                return True
+        return False
+
+    def _data(self, x: Cell) -> bool:
+        """The column of a figure holds typed figures as a rule: the year before the forecast, a list."""
+        head = self.header(x.sheet, x.r, x.c)
+        col = [y for y in (row.get(x.c) for row in self.by_sheet[x.sheet].values()) if y is not None and y.num]
+        return head is not None and W.actual(head.text) or sum(y.typed for y in col) >= 0.4 * len(col) and len(col) >= 3
+
+    def _result(self, x: Cell) -> bool:
+        """A figure named as a total or a result, on its own among formulas."""
+        if not (W.total(self.name(x)) or self.kind(x) in _RESULTS):
+            return False
+        near = [self.cells.get((x.sheet, x.r + d, x.c)) for d in (-1, 1)]
+        head = self.header(x.sheet, x.r, x.c)
+        return any(y is not None and y.f for y in near) and not (head is not None and W.actual(head.text))
+
     def is_ratio(self, x: Cell) -> bool:
         own, cur = self.unit(x)
         if cur or own in ("money", "count", "days"):
@@ -618,6 +658,28 @@ class Book:
         if own in ("pct", "x", "days", "count", "bps"):
             return False
         return bool(cur) or own == "money" or self.kind(x) in W.MONEY
+
+
+def _far(x: Cell) -> str:
+    """A formula by the distance of the cells it reads: the same for a formula and its copy."""
+    out = []
+    for n in walk(x.tree):
+        out.append(f"{n[1] if n[1] != x.sheet else ''}{[v if fix else v - o for v, o, fix in zip(n[2:6], (x.r, x.c, x.r, x.c), n[6])]}" if n[0] == "r" else
+                   f"{n[1]}" if n[0] in "nsbou" else f"{n[1]}{len(n[2])}" if n[0] == "f" else "x")
+    return " ".join(out)
+
+
+def assumed(wb) -> frozenset:
+    """{(sheet, row, column)} of the typed figures of a workbook that belong where they stand (Book.assumed); none when it can't be read."""
+    if not hasattr(wb, "_mh_assumed"):
+        try:
+            b = Book(wb)
+            wb._mh_assumed = frozenset() if b.too_big else b.assumed()
+        except Exception as e:  # noqa: BLE001 - the rules that ask then judge as they did before
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "sheets.graph.assumed")
+            wb._mh_assumed = frozenset()
+    return wb._mh_assumed
 
 
 def _in_years(heads: dict) -> dict:
@@ -634,6 +696,9 @@ def _in_years(heads: dict) -> dict:
         for h in at:
             h.period = ("Y", (h.period[1] - 1) // 12)
     return heads
+
+
+_RESULTS = frozenset(("ebitda", "ebit", "ebt", "gross_profit", "net_income", "ev", "equity_value", "irr", "moic", "npv", "per_share", "fcf", "cfads", "tv", "tv_pv", "dscr", "icr"))
 
 
 def is_check(x: Cell) -> bool:

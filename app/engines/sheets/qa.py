@@ -10,6 +10,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 from meshpool_harness.core.swallowed import swallowed
+from engines.sheets.graph import assumed as _assumed
 
 ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#ERR", "#SPILL!", "#CALC!", "#GETTING_DATA")
 CALC_SHEETS = re.compile(r"calc|model|output|summary|dashboard|p&l|pnl|forecast|valuation", re.I)
@@ -327,7 +328,8 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
                     # and a blue input on a calculation sheet is an input by the colour convention
                     is_label = c.fill is not None and c.fill.fgColor is not None \
                         and str(c.fill.fgColor.rgb).endswith("1B2333")
-                    if is_calc and not allow_hardcoded and c.column > 1 and not is_label and not _blue(c):
+                    if is_calc and not allow_hardcoded and c.column > 1 and not is_label and not _blue(c) \
+                            and (ws.title, c.row, c.column) not in _assumed(wb_f):
                         issues.append({"check": "hardcoded_number", "cell": f"{ws.title}!{c.coordinate}",
                                        "detail": f"{v} typed into a calculation sheet; reference Inputs instead"})
     issues += [{"check": h["kind"], "cell": h["cell"], "detail": h["detail"]} for h in hollow_checks(wb_f)]
