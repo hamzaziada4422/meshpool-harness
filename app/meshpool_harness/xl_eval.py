@@ -21,7 +21,7 @@ _TOKEN = re.compile(r"""
     \s*(?:
       (?P<num>\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)
      |(?P<str>"(?:[^"]|"")*")
-     |(?P<ref>(?:(?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?(?![\w(]))
+     |(?P<ref>(?:(?:'(?:[^']|'')+'|[^\W\d][\w.]*)!)?\$?(?:[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|[A-Za-z]{1,3}:\$?[A-Za-z]{1,3})(?![\w(]))
      |(?P<bool>TRUE|FALSE)(?![\w(])
      |(?P<name>[A-Za-z_][\w.]*)(?=\()
      |(?P<ident>[A-Za-z_\\][\w.]*)
@@ -739,7 +739,182 @@ class Calc:
             return _each(lambda x: float(math.floor(_num(x))), a[0])
         if name == "NA":
             raise XlError("#N/A")
-        raise Unsupported(name)
+        fn = _MORE.get(name.removeprefix("_XLFN."))
+        if fn is None:
+            raise Unsupported(name)
+        try:
+            return fn(*[x if isinstance(x, _Rng) else s(x) for x in a])
+        except (ZeroDivisionError, OverflowError, ValueError):
+            raise XlError("#NUM!") from None
+
+
+# ---- the time value of money, dates and look-ups that a finance workbook uses
+def _day(v) -> _dt.datetime:
+    return _dt.datetime(1899, 12, 30) + _dt.timedelta(days=_num(v))
+
+
+def _serial(d) -> float:
+    return float((_dt.datetime(d.year, d.month, d.day) - _dt.datetime(1899, 12, 30)).days)
+
+
+def _month(v, k, end=False) -> float:
+    d = _day(v)
+    m = d.year * 12 + d.month - 1 + int(_num(k)) + (1 if end else 0)
+    if end:
+        return _serial(_dt.datetime(m // 12, m % 12 + 1, 1)) - 1
+    last = (_dt.datetime((m + 1) // 12, (m + 1) % 12 + 1, 1) - _dt.timedelta(days=1)).day
+    return _serial(_dt.datetime(m // 12, m % 12 + 1, min(d.day, last)))
+
+
+def _root(f) -> float:
+    """The rate at which f is zero, the one nearest 10%, as Excel finds from its first guess."""
+    grid = [-0.99, -0.9, -0.75, -0.5, -0.3, -0.2, -0.1, -0.05, 0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2.5, 5, 10, 100]
+    spans = [(a, b) for a, b in zip(grid, grid[1:]) if f(a) == 0 or f(a) * f(b) < 0]
+    if not spans:
+        raise XlError("#NUM!")
+    lo, hi = min(spans, key=lambda s: abs((s[0] + s[1]) / 2 - 0.1))
+    if f(lo) == 0:
+        return lo
+    for _ in range(90):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if f(lo) * f(mid) > 0 else (lo, mid)
+    return (lo + hi) / 2
+
+
+def _irr(flows, guess=None) -> float:
+    v = _nums([flows])
+    if not (any(x > 0 for x in v) and any(x < 0 for x in v)):
+        raise XlError("#NUM!")
+    return _root(lambda r: sum(x / (1 + r) ** t for t, x in enumerate(v)))
+
+
+def _xnpv(rate, flows, dates) -> float:
+    d = [_num(x) for x in dates]
+    return sum(_num(x) / (1 + _num(rate)) ** ((t - d[0]) / 365) for x, t in zip(flows, d))
+
+
+def _pmt(rate, n, pv, fv=0.0, due=0.0) -> float:
+    r, n, pv, fv = _num(rate), _num(n), _num(pv), _num(fv)
+    if r == 0:
+        return -(pv + fv) / n
+    k = (1 + r) ** n
+    return -(pv * k + fv) * r / ((k - 1) * (1 + r * _num(due)))
+
+
+def _fv(rate, n, pmt, pv=0.0, due=0.0) -> float:
+    r, n, pmt, pv = _num(rate), _num(n), _num(pmt), _num(pv)
+    k = (1 + r) ** n
+    return -(pv * k + (pmt * (1 + r * _num(due)) * (k - 1) / r if r else pmt * n))
+
+
+def _pv(rate, n, pmt, fv=0.0, due=0.0) -> float:
+    r, n, pmt, fv = _num(rate), _num(n), _num(pmt), _num(fv)
+    k = (1 + r) ** n
+    return -(fv + (pmt * (1 + r * _num(due)) * (k - 1) / r if r else pmt * n)) / k
+
+
+def _ipmt(rate, per, n, pv, fv=0.0, due=0.0) -> float:
+    return _fv(rate, _num(per) - 1, _pmt(rate, n, pv, fv), pv) * _num(rate)
+
+
+def _look(rng, key, exact) -> int:
+    best = -1
+    for k, v in enumerate(rng):
+        if isinstance(v, XlError) or v is None:
+            continue
+        if _cmp("=", v, key):
+            return k
+        if not exact and isinstance(v, str) == isinstance(key, str) and _cmp("<=", v, key):
+            best = k
+    if best < 0:
+        raise XlError("#N/A")
+    return best
+
+
+def _vlookup(key, rng, col, near=True, down=True):
+    rows, cols = rng.dims()
+    first = [rng[k * cols] for k in range(rows)] if down else list(rng[:cols])
+    k, j = _look(first, key, not _num(near)), int(_num(col)) - 1
+    v = rng[k * cols + j] if down else rng[j * cols + k]
+    if isinstance(v, XlError):
+        raise v
+    return v
+
+
+def _xlookup(key, look, back, none=None, *_):
+    try:
+        v = back[_look(look, key, True)]
+    except XlError:
+        if none is None:
+            raise
+        return none
+    if isinstance(v, XlError):
+        raise v
+    return v
+
+
+def _switch(v, *rest):
+    for k in range(0, len(rest) - 1, 2):
+        if _cmp("=", v, rest[k]):
+            return rest[k + 1]
+    if len(rest) % 2:
+        return rest[-1]
+    raise XlError("#N/A")
+
+
+def _ifs(*a):
+    for k in range(0, len(a) - 1, 2):
+        if _num(a[k]):
+            return a[k + 1]
+    raise XlError("#N/A")
+
+
+def _pick(best, vals, *rest):
+    tests = [(rest[k], _crit(rest[k + 1])) for k in range(0, len(rest) - 1, 2)]
+    got = [float(v) for i, v in enumerate(vals) if isinstance(v, (int, float)) and not isinstance(v, bool)
+           and all(t(r[i]) for r, t in tests)]
+    return best(got) if got else 0.0
+
+
+def _pct(rng, q):
+    v, q = sorted(_nums([rng])), _num(q)
+    if not v or not 0 <= q <= 1:
+        raise XlError("#NUM!")
+    k = (len(v) - 1) * q
+    lo = math.floor(k)
+    return v[lo] + (v[min(lo + 1, len(v) - 1)] - v[lo]) * (k - lo)
+
+
+def _npv(rate, *flows):
+    r = _num(rate)
+    return sum(x / (1 + r) ** t for t, x in enumerate(_nums(flows), 1))
+
+
+_NORMAL = statistics.NormalDist()
+_MORE = {
+    "NPV": _npv, "IRR": _irr, "XNPV": _xnpv, "PMT": _pmt, "FV": _fv, "PV": _pv, "IPMT": _ipmt,
+    "XIRR": lambda flows, dates, guess=None: _root(lambda r: _xnpv(r, flows, dates)),
+    "PPMT": lambda r, k, n, pv, fv=0.0, due=0.0: _pmt(r, n, pv, fv) - _ipmt(r, k, n, pv, fv),
+    "SLN": lambda c, s, n: (_num(c) - _num(s)) / _num(n),
+    "DATE": lambda y, m, d: _serial(_dt.datetime(int(_num(y)) + (int(_num(m)) - 1) // 12, (int(_num(m)) - 1) % 12 + 1, 1)) + _num(d) - 1,
+    "YEAR": lambda v: float(_day(v).year), "MONTH": lambda v: float(_day(v).month), "DAY": lambda v: float(_day(v).day),
+    "EDATE": _month, "EOMONTH": lambda v, k: _month(v, k, True), "DAYS": lambda b, a: _num(b) - _num(a),
+    "DAYS360": lambda a, b: float((_day(b).year - _day(a).year) * 360 + (_day(b).month - _day(a).month) * 30
+                                  + min(_day(b).day, 30) - min(_day(a).day, 30)),
+    "VLOOKUP": _vlookup, "HLOOKUP": lambda k, r, i, near=True: _vlookup(k, r, i, near, False), "XLOOKUP": _xlookup,
+    "SWITCH": _switch, "IFS": _ifs, "MAXIFS": lambda v, *a: _pick(max, v, *a), "MINIFS": lambda v, *a: _pick(min, v, *a),
+    "LARGE": lambda r, k: sorted(_nums([r]), reverse=True)[int(_num(k)) - 1],
+    "SMALL": lambda r, k: sorted(_nums([r]))[int(_num(k)) - 1],
+    "PERCENTILE": _pct, "PERCENTILE.INC": _pct, "QUARTILE": lambda r, q: _pct(r, _num(q) / 4),
+    "QUARTILE.INC": lambda r, q: _pct(r, _num(q) / 4),
+    "STDEV": lambda *a: statistics.stdev(_nums(a)), "STDEV.S": lambda *a: statistics.stdev(_nums(a)),
+    "SUMSQ": lambda *a: sum(x * x for x in _nums(a)), "GEOMEAN": lambda *a: statistics.geometric_mean(_nums(a)),
+    "TRUNC": lambda x, n=0.0: _round(_num(x), _num(n), "down"), "XOR": lambda *a: sum(1 for x, _ in _flat(a) if x) % 2 == 1,
+    "NORMSDIST": lambda x: _NORMAL.cdf(_num(x)), "NORM.S.DIST": lambda x, c=True: _NORMAL.cdf(_num(x)) if c else _NORMAL.pdf(_num(x)),
+    "LEFT": lambda t, n=1.0: _txt(t)[:int(_num(n))], "RIGHT": lambda t, n=1.0: _txt(t)[-int(_num(n)):] if _num(n) else "",
+    "MID": lambda t, a, n: _txt(t)[int(_num(a)) - 1:int(_num(a)) - 1 + int(_num(n))],
+    "VALUE": _num, "PI": lambda: math.pi,
+}
 
 
 def compute(path, need: dict, whole: bool = False) -> dict:

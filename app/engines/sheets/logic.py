@@ -1,0 +1,1480 @@
+"""Does a finance model say what it means? The structure of a workbook, read as a graph (graph.py): sums that miss a year or a row, links that
+go to another case or year, balances that don't roll, interest that ignores the repayment, a ratio taken off an amount, amounts in two scales,
+a case that isn't the case it is named after, averages that can't be averaged.
+
+Each finding rests on formulas and values; a label only says what a row is called (words.py). When the evidence can be read two ways nothing
+is said: a false alarm costs as much trust as a miss.
+
+    findings(wb_f, wb_v) -> [{"rule", "where", "said", "should", "why", "message"}]"""
+from __future__ import annotations
+
+import math
+from collections import Counter, defaultdict
+
+from engines.sheets import words as W
+from engines.sheets.graph import Book, Cell, Line, Table, is_check, letters, terms, walk
+
+FLOWS = frozenset(("revenue", "cost", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "tax", "capex", "da", "fcf", "cfads", "nopat", "interest",
+                   "repayment", "drawdown", "debt_service", "cash_flow", "rent"))
+COSTS = frozenset(("cost", "capex", "tax", "interest", "da", "rent", "debt", "net_debt", "repayment", "debt_service", "nwc_change", "leverage", "ltv"))
+DRIVEN = {**{k: ((k,), ("revenue",), ("gross_profit", "ebitda", "cfads", "cash_flow", "fcf", "ebit")) for k in ("price", "rent", "volume", "occupancy", "revenue")},
+          "vacancy": (("vacancy",),), "rate": (("rate", "base_rate"), ("interest",), ("debt_service",)), "base_rate": (("rate", "base_rate"), ("interest",)),
+          "cost": (("cost", "cost_price"),), "cost_price": (("cost_price",), ("cost",)), "margin": (("margin",), ("ebitda",)),
+          "growth": (("growth",), ("revenue",)), "capex": (("capex",),), "collateral": (("collateral", "value"),), "value": (("value", "collateral", "ev"),),
+          "multiple": (("multiple", "exit_multiple"), ("ev",)), "exit_multiple": (("multiple", "exit_multiple"), ("ev",)), "ebitda": (("ebitda",),),
+          "recovery": (("recovery",),), "fx": (("fx",),)}
+_EVENT = W._phrases("default|insolvency|loss of|lost|lose|termination|terminated|failure|breach|defaut|perte|resiliation|تعثر|فقدان|خسارة|انهاء")
+_MEMO = W._phrases("of which|dont|memo|check|control|difference|variance|per share|منها|للعلم")
+_ROLL_UP = {"debt": ("drawdown",), "asset": ("capex", "invested"), "cash": ("drawdown", "revenue", "cash_flow", "fcf"), "equity": ("net_income",)}
+_ROLL_DOWN = {"debt": ("repayment",), "asset": ("da",), "cash": ("repayment", "capex", "tax", "interest", "cost", "rent"), "equity": ()}
+
+
+def _same(a, b, tol=1e-9) -> bool:
+    return abs(a - b) <= max(1e-9, tol * max(abs(a), abs(b)))
+
+
+def show(v, cell: Cell | None = None) -> str:
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return str(v)
+    if cell is not None and "%" in str(cell.fmt or ""):
+        return f"{v * 100:.4g}%"
+    return f"{v:,.0f}" if abs(v) >= 1000 else f"{v:.4g}"
+
+
+class Logic:
+    def __init__(self, book: Book):
+        self.b, self.out, self._seen = book, [], set()
+
+    def say(self, rule: str, x, said: str, why: str, should: str) -> None:
+        where = x.where if isinstance(x, Cell) else str(x)
+        if (rule, where) in self._seen:
+            return
+        self._seen.add((rule, where))
+        name = self.b.called(x) if isinstance(x, Cell) else ""
+        head = f"{where}, {name}" if name and name != where else where
+        self.out.append({"rule": rule, "where": where, "said": said, "should": should, "why": why, "message": f"{head}: {said}. {why}. {should}."})
+
+    def run(self) -> list:
+        for fn in (self.odd_one, self.wrong_period, self.sums, self.stock_sums, self.rolls, self.interest, self.cases, self.weights, self.order,
+                   self.sizes, self.scales, self.signs, self.ratios, self.valuation, self.pools, self.short_periods, self.pending_cash,
+                   self.links, self.groups, self.pairs, self.text_numbers, self.variances, self.solved, self.dead):
+            n = len(self.out)
+            try:
+                fn()
+            except Exception as e:  # noqa: BLE001 - one check that stumbles never hides the others
+                from meshpool_harness.core.swallowed import swallowed
+                swallowed(e, f"sheets.logic.{fn.__name__}")
+                del self.out[n:]
+        return self.out
+
+    # ---------------------------------------------------------------------------------------------- rows along time
+    def _tables(self, *of) -> list:
+        return [t for t in self.b.tables if t.of in of]
+
+    def _slots(self, x: Cell, along: int, down: bool) -> list:
+        """Where each reference of a formula points, seen from its own year: by offset, by fixed cell, and by the target's own period."""
+        out = []
+        for n in walk(x.tree):
+            if n[0] != "r":
+                continue
+            a = (n[2], n[4]) if down else (n[3], n[5])
+            cross = (n[3], n[5]) if down else (n[2], n[4])
+            per = None
+            y = self.b.cells.get(n[1:4]) if not n[7] else None
+            if y is not None:
+                p, own = self.b_period(y), self.b_period(x)
+                per = p[1] - own[1] if p and own and p[0] == own[0] else None
+            out.append(((n[1], cross, a[0] - along, a[1] - along), (n[1], cross, a), (n[1], cross, per) if per is not None else None,
+                        (n[1], cross, a[0], a[1] - along), (n[1], cross, a[0] - along, a[1])))
+        return out
+
+    def b_period(self, x: Cell):
+        for t, _, i in self.b.place.get(x.key, ()):
+            if t.of == "period":
+                return t.heads[i].period
+        return None
+
+    def odd_one(self) -> None:
+        """One year of a row worked out in another way than the years around it."""
+        for t in self._tables("period"):
+            order = [i for i in t.order() if t.heads[i].period]
+            hits = []
+            for ln in t.lines:
+                fs = [(i, ln.cells[i]) for i in order if i in ln.cells and ln.cells[i].tree is not None]
+                if len(fs) >= 3:
+                    hits += self._odd(ln, fs, order, t.down)
+                if t.down:                                         # along a row the hardcode check of truth.py sees it
+                    self._typed(ln, order)
+            where = Counter(i for _, i, _, _ in hits)
+            for x, i, why, should in hits:
+                if where[i] < max(3, len(t.lines) / 2):            # the whole table changes there: a new block, not a slip
+                    self.say("odd_one", x, f"{x.f[:70]} is not worked out like the years around it", why, should)
+
+    def _typed(self, ln: Line, order: list) -> None:
+        for i, j, k in zip(order, order[1:], order[2:]):
+            a, x, c = (ln.cells.get(q) for q in (i, j, k))
+            if a is not None and x is not None and c is not None and x.typed and a.tree is not None and c.tree is not None and _shape(a.tree) == _shape(c.tree):
+                self.say("typed", x, f"{show(x.v, x)} is typed between formulas", f"{a.at} is {a.f[:60]}, so this period no longer follows the inputs", "Put the formula back")
+
+    def _odd(self, ln: Line, fs: list, order: list, down: bool) -> list:
+        shapes = {i: _shape(x.tree) for i, x in fs}
+        top, n = Counter(shapes.values()).most_common(1)[0]
+        odd = [(i, x) for i, x in fs if shapes[i] != top]
+        near = {i: (order[k - 1] if k else None, order[k + 1] if k + 1 < len(order) else None) for k, i in enumerate(order)}
+        out = []
+        if len(odd) == 1 and n >= 2:
+            i, x = odd[0]
+            a, b = near[i]
+            if a in shapes and shapes[a] == top and ((b in shapes and shapes[b] == top) or (b is None and n >= 3)):
+                y = ln.cells[a]
+                out.append((x, i, f"{y.at} is {y.f[:60]}", "Use the same formula in every year, or show the one-off on a line of its own"))
+            return out
+        if odd or n < 3:
+            return out
+        slots = {i: self._slots(x, i, down) for i, x in fs}
+        for k in range(min(map(len, slots.values()))):
+            best = None
+            for mode in range(5):
+                c = Counter(s[k][mode] for s in slots.values() if s[k][mode] is not None)
+                if c and (best is None or c.most_common(1)[0][1] > best[1]):
+                    best = (mode, c.most_common(1)[0][1], c.most_common(1)[0][0])
+            off = [i for i in slots if slots[i][k][best[0]] != best[2]]
+            if len(off) == 1 and best[1] == len(fs) - 1 and off[0] != fs[0][0]:
+                i = off[0]
+                a = near[i][0]
+                if a not in slots:
+                    continue
+                x, y = ln.cells[i], ln.cells[a]
+                out.append((x, i, f"{y.at} is {y.f[:60]}, so the reference slipped", "Copy the formula of the year before across"))
+                break
+        return out
+
+    def wrong_period(self) -> None:
+        """A row whose figures come from another year than its own heading."""
+        for t in self._tables("period"):
+            for ln in t.lines:
+                if W.lagged(ln.label) or W.lagged(ln.section):
+                    continue
+                shift, first = [], None
+                for i in t.order():
+                    x, h = ln.cells.get(i), t.heads[i]
+                    if x is None or x.tree is None or h.period is None:
+                        continue
+                    ds = set()
+                    for y in (y for n in x.refs if not n[7] for y in self.b.inside(n) if y.sheet != x.sheet or x.link):
+                        for u, _, j in self.b.place.get(y.key, ()):
+                            p = u.heads[j].period
+                            if u.of == "period" and p and p[0] == h.period[0] and u is not t:
+                                if h.period in {v.period for v in u.heads.values()} or p[1] == h.period[1]:
+                                    ds.add(p[1] - h.period[1])
+                    if len(ds) == 1:
+                        shift.append(ds.pop())
+                        first = first or (x if shift[-1] else None)
+                if len(shift) >= 2 and len(set(shift)) == 1 and shift[0] and first is not None and (first.link or ln.kind in FLOWS - {"interest"}):
+                    src = self.b.reads(first)[0]
+                    self.say("wrong_period", first, f"it reads {src.where}, the figure of {self.b.named(src)[2].text if self.b.named(src)[2] else 'another period'}",
+                             f"Every figure of this row is {abs(shift[0])} period(s) {'late' if shift[0] < 0 else 'early'} against its heading",
+                             "Link each column to the same period")
+
+    # ---------------------------------------------------------------------------------------------- sums
+    def _spans(self, x: Cell) -> list:
+        """(function, range) for the ranges a formula adds up, averages or discounts."""
+        out = []
+        for n in walk(x.tree):
+            if n[0] == "f" and n[1] in ("SUM", "AVERAGE", "MIN", "MAX", "NPV", "IRR", "MEDIAN"):
+                out += [(n[1], a) for a in n[2] if a[0] == "r" and a[7]]
+        return out
+
+    def sums(self) -> None:
+        b = self.b
+        self._partial: dict = Counter()
+        todo = []
+        for x in b.formulas:
+            if x.tree is None:
+                continue
+            for fn, n in self._spans(x):
+                if n[2] == n[4] or n[3] == n[5]:
+                    todo.append((x, fn, n))
+                    self._partial[n[1:6]] += 1
+                if n[2] != n[4] and n[3] == n[5] == x.c and n[1] == x.sheet and fn == "SUM":
+                    self._rows_missed(x, n)
+        spans = defaultdict(list)
+        for x, _, n in todo:
+            spans[n[1], n[2] == n[4]].append(n)
+        for x, fn, n in todo:
+            self._years_missed(x, fn, n, spans)
+        for t in self._tables("text", "case", "period"):
+            self._columns_missed(t)
+        self._rows_not_added()
+
+    def _years_missed(self, x: Cell, fn: str, n: tuple, spans: dict) -> None:
+        b = self.b
+        cells = [y for y in b.inside(n) if y.num]
+        if len(cells) < 2:
+            return
+        across = n[2] == n[4]
+        for t, ln, _ in b.place.get(cells[0].key, ()):
+            if t.of != "period" or t.down == across:
+                continue
+            order = [i for i in t.order() if t.heads[i].period and i in ln.cells]
+            lo, hi = (n[3], n[5]) if across else (n[2], n[4])
+            used, left = [i for i in order if lo <= i <= hi], [i for i in order if not lo <= i <= hi]
+            if not left or len(used) < 2 or x.key in {c.key for c in ln.cells.values()}:
+                return
+            label = b.label(x) + " " + (b.named(x)[2].text if b.named(x)[2] is not None and not b.named(x)[2].period else "")
+            ys = [y for y in W.years(label)]
+            if len(ys) >= 2 and t.heads[order[0]].period[0] == "Y":
+                want = [i for i in order if min(ys) <= t.heads[i].period[1] <= max(ys)]
+                if want and want != used:
+                    miss = [t.heads[i].text for i in want if i not in used]
+                    self.say("sum_period", x, f"{x.f[:60]} covers {t.heads[used[0]].text} to {t.heads[used[-1]].text}",
+                             f"Its name says {min(ys)} to {max(ys)}" + (f", so {', '.join(miss)} is left out" if miss else ""), f"Take {_span(ln, want)}")
+                return
+            if any(ch.isdigit() for ch in label) or any(p in W.norm(label) for p in _PART):
+                return
+            for u, l2, _ in b.place.get(x.key, ()):                # a running total: the range grows from cell to cell
+                if u.of == "period" and sum(1 for c in l2.cells.values() if c.tree is not None and _shape(c.tree) == _shape(x.tree)) >= 2:
+                    return
+            after = [i for i in left if i > hi]
+            before = [i for i in left if i < lo]
+            same = [m for m in spans[n[1], across] if m is not n and any(q in ln.cells for q in ((m[3], m[5]) if across else (m[2], m[4])))]
+            same = [m for m in same if _in_table(m, t, across)]
+            ends = [((m[3], m[5]) if across else (m[2], m[4])) for m in same]
+            if after and i_kind(ln.cells[after[0]]) == i_kind(ln.cells[used[-1]]) and W.actual(t.heads[used[-1]].text) == W.actual(t.heads[after[0]].text) \
+                    and W.budget(t.heads[used[-1]].text) == W.budget(t.heads[after[0]].text):
+                wider, equal = sum(e[1] >= after[-1] for e in ends), sum(e[1] == hi for e in ends)
+                if equal >= max(1, wider) or not (wider or (len(after) == 1 and len(used) >= 2 and (W.total(label) or fn in ("NPV", "IRR") or W.kind(label) == ln.kind))):
+                    return
+                self.say("sum_period", x, f"{x.f[:60]} stops at {t.heads[used[-1]].text}", f"The row runs to {t.heads[after[-1]].text} ({show(ln.cells[after[0]].v)} left out)",
+                         f"Take {_span(ln, [i for i in order if i >= lo])}")
+            elif before and sum(e[0] <= before[0] for e in ends) >= 2 and not any(e[0] == lo for e in ends):
+                self.say("sum_period", x, f"{x.f[:60]} starts at {t.heads[used[0]].text}", f"The other totals of this table start at {t.heads[before[0]].text}",
+                         f"Take {_span(ln, [i for i in order if i <= hi])}")
+            return
+
+    def _plain(self, y: Cell) -> bool:
+        return y.num and not self.b.is_ratio(y) and not any(p in W.norm(self.b.label(y)) for p in _MEMO)
+
+    def _rows_missed(self, x: Cell, n: tuple) -> None:
+        """A total whose range stops short of a row, or that counts a subtotal and its parts."""
+        b, sh, c = self.b, x.sheet, x.c
+        rows = b.by_sheet[sh]
+        inside = [rows[r][c] for r in range(n[2], n[4] + 1) if r in rows and c in rows[r] and rows[r][c].num]
+        if len(inside) < 2 or x.key in {y.key for y in inside}:
+            return
+        keys = {y.key for y in inside}
+        pure = x.tree[0] == "f" and x.tree[1] == "SUM"
+        if pure:
+            for y in inside:
+                if y.tree is not None and not any(m[0] == "f" and m[1] == "SUBTOTAL" for m in walk(y.tree)):
+                    parts = [z for s, m in terms(y.tree) if s > 0 and m[0] == "r" for z in b.inside(m)]
+                    if len(parts) >= 2 and all(z.key in keys for z in parts) and any(z.num and z.v for z in parts):
+                        self.say("sum_twice", x, f"{x.f[:60]} adds {b.called(y)} in {y.at} and also the rows that make it up", f"{show(y.v, y)} is counted twice",
+                                 "Add either the parts or the subtotals")
+                        return
+        read = {z.key for z in b.reads(x)}
+        if x.r > n[4] and x.r - n[4] <= 4:
+            gap = [rows[r][c] for r in range(n[4] + 1, x.r) if r in rows and c in rows[r] and rows[r][c].num]
+            if gap and gap[0].r == n[4] + 1 and all(self._plain(y) and y.key not in read and not ({z.key for z in b.reads(y)} & keys) for y in gap) \
+                    and all(self._plain(y) for y in inside):
+                y = gap[0]
+                others = sum(1 for z in b.readers(y.key) if z.c == c and z.r > x.r and x.key in {q.key for q in b.reads(z)})
+                if not others and y.v and (W.total(b.label(x)) or pure):
+                    self.say("sum_row", x, f"{x.f[:60]} stops above {b.called(y)} in {y.at}", f"{show(y.v, y)} is left out of the total", f"Take the range down to {gap[-1].at}")
+                    return
+        y = rows.get(n[2] - 1, {}).get(c)
+        if x.r > n[4] and y is not None and self._plain(y) and y.r == n[2] - 1 and y.key not in read and y.v and all(self._plain(z) for z in inside) \
+                and (n[2] - 2) not in b.head_rows[sh] and not any(q.num for q in rows.get(n[2] - 2, {}).values()):
+            sec, lab = W.tokens(b.section(sh, y.r, c)), W.tokens(b.label(x))
+            if sec and lab and sec <= lab | W.tokens("total") and W.total(b.label(x)) and i_kind(y) == i_kind(inside[0]):
+                self.say("sum_row", x, f"{x.f[:60]} starts below {b.called(y)} in {y.at}", f"{show(y.v, y)} belongs to the same block and is left out",
+                         f"Start the range at {y.at}")
+
+    def _columns_missed(self, t: Table) -> None:
+        """A total across entities, segments or loans that stops before the last of them."""
+        if t.down:
+            return
+        for ln in t.lines:
+            for i, x in ln.cells.items():
+                h = t.heads[i]
+                if x.tree is None or h.period or not (W.total(h.text) or any(p in W.norm(h.text) for p in _GROUP)):
+                    continue
+                parts = [n for s, n in terms(x.tree) if s > 0 and n[0] == "r" and n[1] == x.sheet and n[2] == n[4] == x.r]
+                if not parts or len(parts) != len(terms(x.tree)):
+                    continue
+                cols = {c for n in parts for c in range(n[3], n[5] + 1)}
+                if len(cols) < 2 or x.c in cols or max(cols) > x.c:
+                    continue
+                left = [c for c in range(min(cols), x.c) if c not in cols and c in ln.cells and c in t.heads]
+                left = [c for c in left if not W.total(t.heads[c].text) and not any(p in W.norm(t.heads[c].text) for p in _MEMO + _GROUP) and self._plain(ln.cells[c])
+                        and ln.cells[c].v and bool(t.heads[c].period) == bool(t.heads[min(cols)].period) and not W.unit(t.heads[c].text)]
+                if len(left) == 1 and not (set(k for k in cols) & {y.c for y in self.b.reads(ln.cells[left[0]]) if y.r == x.r}):
+                    self.say("sum_column", x, f"{x.f[:60]} leaves out {t.heads[left[0]].text} in {ln.cells[left[0]].at}",
+                             f"{show(ln.cells[left[0]].v)} is missing from the total", "Add every column of the group")
+
+    def _rows_not_added(self) -> None:
+        """A total written as =B3+B4+B6 that skips B5, which nothing else reads."""
+        b = self.b
+        for x in b.formulas:
+            if x.tree is None or not W.total(b.label(x)):
+                continue
+            ts = terms(x.tree)
+            rows = [n[2] for s, n in ts if n[0] == "r" and not n[7] and n[1] == x.sheet and n[3] == x.c]
+            if len(ts) < 2 or len(rows) != len(ts) or len({s for s, _ in ts}) != 1 or x.r <= max(rows):
+                continue
+            for r in range(min(rows) + 1, x.r):
+                y = b.by_sheet[x.sheet].get(r, {}).get(x.c)
+                if r in rows or y is None or not self._plain(y) or not y.v or W.total(b.label(y)) or b.readers(y.key):
+                    continue
+                if not {z.key for z in b.reads(y)} & {(x.sheet, q, x.c) for q in rows} and any(q > r for q in rows + [x.r]) and x.r - max(rows + [r]) <= 1:
+                    self.say("sum_row", x, f"{x.f[:60]} skips {b.called(y)} in {y.at}", f"{show(y.v, y)} is in no total", f"Add {y.at}, or say why it stays out")
+                    break
+
+    def stock_sums(self) -> None:
+        """Balances or ratios of several periods added up."""
+        for x in self.b.formulas:
+            t = x.tree
+            if t is None or t[0] != "f" or t[1] != "SUM" or len(t[2]) != 1 or t[2][0][0] != "r":
+                continue
+            cells = self.b.inside(t[2][0])
+            spot = next(((u, ln) for u, ln, _ in self.b.place.get(cells[0].key, ()) if u.of == "period"), None) if len(cells) >= 3 else None
+            if spot is None or not all(c.key in {k.key for k in spot[1].cells.values()} for c in cells) or is_check(x):
+                continue
+            ln = spot[1]
+            ratio = ln.kind in ("dscr", "icr", "leverage", "ltv", "margin", "growth", "irr", "moic", "rate", "multiple", "tax_rate") and all(map(self.b.is_ratio, cells))
+            if ratio or ((W.opening(ln.label) or W.closing(ln.label)) and not W.total(ln.label)):
+                self.say("stock_sum", x, f"{x.f[:60]} adds up {'a ratio' if ratio else 'a balance'} over {len(cells)} periods",
+                         f"{ln.label[:40]} is {'a rate, not an amount' if ratio else 'what stands at one date'}, so the sum means nothing",
+                         "Work it out from the totals" if ratio else "Show the first opening or the last closing balance")
+
+    # ---------------------------------------------------------------------------------------------- balances
+    def _rolls(self) -> list:
+        """(table, subject, opening line, lines between, closing line) for each opening, movement and closing block."""
+        if hasattr(self, "_roll"):
+            return self._roll
+        out = []
+        for t in self._tables("period"):
+            for k, o in enumerate(t.lines):
+                if not W.opening(o.label) or self.b.is_ratio(o.list()[0]):
+                    continue
+                for m in range(k + 1, min(k + 16, len(t.lines))):
+                    c = t.lines[m]
+                    if W.opening(c.label):
+                        break
+                    if W.closing(c.label) and not self.b.is_ratio(c.list()[0]) and (not o.kind or not c.kind or o.kind == c.kind):
+                        mid = t.lines[k + 1:m]
+                        what = o.kind or c.kind or W.kind(o.section) or W.kind(o.label + " " + t.sheet)
+                        if what not in _ROLL_UP:
+                            ks = {ln.kind for ln in mid}
+                            what = "debt" if ks & {"repayment", "drawdown"} and not ks & {"revenue", "cost"} else "asset" if "da" in ks else ""
+                        out.append((t, what, o, mid, c))
+                        break
+        self._roll = out
+        return out
+
+    def rolls(self) -> None:
+        b = self.b
+        for t, what, o, mid, c in self._rolls():
+            order = [i for i in t.order() if t.heads[i].period]
+            gaps = [(i, j) for i, j in zip(order, order[1:]) if i in c.cells and j in o.cells and not _same(c.cells[i].v, o.cells[j].v, 5e-3 if o.cells[j].typed else 1e-4)]
+            if gaps and len(gaps) <= len(order):
+                i, j = gaps[0]
+                x, y = o.cells[j], c.cells[i]
+                if x.tree is None or x.link is None or x.link[1:4] != y.key:
+                    self.say("roll_open", x, f"it is {show(x.v, x)} while the closing balance before it, {y.at}, is {show(y.v, y)}", "A period opens where the last one closed",
+                             f"Link it to {y.at}")
+            self._moves(t, what, o, mid, c, order)
+            low = next((c.cells[i] for i in order if i in c.cells and c.cells[i].v < -max(0.01, 1e-4 * max(abs(q.v) for q in c.cells.values()))), None)
+            if low is not None and what in ("debt", "asset") and all(q.v >= 0 for q in o.list()[:1]):
+                self.say("roll_below_zero", low, f"the balance goes below zero ({show(low.v, low)})", "More is taken off than is there" if what == "asset" else
+                         "More is repaid than is owed", "Limit the movement to the opening balance")
+
+    def _moves(self, t, what, o, mid, c, order) -> None:
+        b = self.b
+        for m in mid:
+            for i in order:
+                x, y = c.cells.get(i), m.cells.get(i)
+                if x is None or y is None or x.tree is None or not y.v or b.is_ratio(y):
+                    continue
+                seen = self._behind(x, 4, stop=o.cells.get(i))
+                known = m.kind in _ROLL_UP.get(what, ()) + _ROLL_DOWN.get(what, ()) or any(p in W.norm(m.label) for p in _MOVES)
+                if y.key not in seen:
+                    if (known or not b.readers(y.key)) and m.kind not in ("interest", "interest_income") and not W.total(m.label) and not (
+                            {z.key for z in b.reads(y)} & seen and not known) and not any(z.key in seen for z in self._down(y, 2)):
+                        self.say("roll_misses", x, f"{x.f[:60]} leaves out {b.called(y)} in {y.at}", f"{show(y.v, y)} of movement never reaches the closing balance",
+                                 f"Take {y.at} into the closing balance")
+                        break
+                    continue
+                sign = next((s for s, n in terms(x.tree) if n[0] == "r" and any(z.key == y.key for z in b.inside(n))), 0)
+                want = 1 if m.kind in _ROLL_UP.get(what, ()) else -1 if m.kind in _ROLL_DOWN.get(what, ()) else 0
+                if sign and want and sign * y.v * want < 0 and not (m.kind in ("da",) and "accumulated" in o.label.lower()):
+                    self.say("roll_sign", x, f"{x.f[:60]} {'adds' if sign * y.v > 0 else 'takes off'} {b.called(y)}",
+                             f"It {'raises' if want > 0 else 'lowers'} the balance of {what or 'the account'}", f"Turn the sign of {y.at} around")
+                    break
+
+    def _behind(self, x: Cell, depth: int, stop: Cell | None = None) -> set:
+        """The cells a formula reads, and those that they read, a few steps back."""
+        seen, todo = set(), [(x, 0)]
+        while todo and len(seen) < 3000:
+            y, d = todo.pop()
+            for z in self.b.reads(y):
+                if z.key not in seen:
+                    seen.add(z.key)
+                    if d + 1 < depth and z.f and (stop is None or z.key != stop.key):
+                        todo.append((z, d + 1))
+        return seen
+
+    def _down(self, x: Cell, depth: int) -> list:
+        out, todo = [], [(x, 0)]
+        while todo and len(out) < 200:
+            y, d = todo.pop()
+            for z in self.b.readers(y.key):
+                out.append(z)
+                if d + 1 < depth:
+                    todo.append((z, d + 1))
+        return out
+
+    def interest(self) -> None:
+        """Interest for every year on one balance while the loan is repaid."""
+        b = self.b
+        for t in self._tables("period"):
+            for ln in t.lines:
+                order = [i for i in t.order() if i in ln.cells and t.heads[i].period and ln.cells[i].tree is not None]
+                if ln.kind != "interest" or len(order) < 2 or b.is_ratio(ln.cells[order[0]]):
+                    continue
+                reads = [{b.source(y).key: y for y in b.reads(ln.cells[i]) if y.num and not b.is_ratio(y) and b.kind(y) not in ("days", "rate")} for i in order]
+                shared = set(reads[0]).intersection(*reads[1:])
+                moving = [set(r) - shared for r in reads]
+                if len(shared) != 1 or any(moving):
+                    continue
+                y = b.cells[next(iter(shared))]
+                if b.unit(y)[0] in ("count", "days") or abs(y.v or 0) <= 1:
+                    continue
+                for u in self._tables("period"):
+                    for d in u.lines:
+                        at = [i for i in u.order() if i in d.cells]
+                        if d is ln or len(at) < 2 or not (d.kind in ("debt", "net_debt") or W.opening(d.label) or W.closing(d.label)):
+                            continue
+                        first = d.cells[at[0]]
+                        root = b.source(first).key
+                        if root != y.key and not (root == first.key and y.key in {z.key for z in b.reads(first)}):
+                            continue
+                        last = d.cells[at[-1]]
+                        if abs(last.v - first.v) > 0.005 * abs(first.v or 1):
+                            x = ln.cells[order[1]]
+                            self.say("interest_flat", x, f"Interest is charged on {y.where} ({show(y.v)}) in every period",
+                                     f"The balance moves to {show(last.v)} by {u.heads[at[-1]].text} ({last.where})", "Work the interest out on the balance of its own period")
+                            break
+                    else:
+                        continue
+                    break
+
+    # ---------------------------------------------------------------------------------------------- cases
+    def _case_tables(self) -> list:
+        """Tables that set cases side by side, and sheets that are each one case with the same rows."""
+        out = list(self._tables("case"))
+        by = [(s, W.case(s)) for s in self.b.sheets]
+        if any(c == "base" for _, c in by) and sum(bool(c) for _, c in by) >= 2:
+            from engines.sheets.graph import Head
+            sheets = [s for s, c in by if c]
+            base = next(s for s, c in by if c == "base")
+            lines = []
+            for t in (t for t in self.b.tables if t.sheet == base):
+                for ln in t.lines:
+                    i = max(ln.cells)
+                    at = (i, ln.i) if t.down else (ln.i, i)
+                    cells = {k: self.b.cells.get((s, *at)) for k, s in enumerate(sheets)}
+                    cells = {k: x for k, x in cells.items() if x is not None and x.num and self.b.label(x) == self.b.label(ln.cells[i])}
+                    if len(cells) == len(sheets):
+                        lines.append(Line(ln.i, ln.label, ln.kind, cells))
+            if len(lines) >= 3:
+                out.append(Table(base, False, "case", {k: Head(k, s, None, W.case(s)) for k, s in enumerate(sheets)}, lines))
+        return out
+
+    def cases(self) -> None:
+        for t in self._case_tables():
+            heads = [t.heads[i] for i in t.order()]
+            base = next((h for h in heads if h.case == "base"), None)
+            if base is None:
+                rest = [h for h in heads if not h.period and not W.unit(h.text) and h.text]
+                if len(rest) >= 2 and not rest[0].case and all(h.case in ("shock", "down", "up") for h in rest[1:]):
+                    base = rest[0]
+                elif len(rest) >= 2 and rest[0].case == "named" and all(h.case in ("shock", "down", "up") for h in rest[1:]):
+                    base = rest[0]
+            if base is None:
+                continue
+            lines = [ln for ln in t.lines if base.i in ln.cells and ln.kind not in ("probability", "weight") and not W.limit(ln.label)]
+            for h in heads:
+                if h is not base and h.case in ("shock", "down", "up"):
+                    self._case(t, base, h, [ln for ln in lines if h.i in ln.cells])
+
+    def _case(self, t: Table, base, h, lines: list) -> None:
+        if not lines:
+            return
+        flat = [ln for ln in lines if _same(ln.cells[base.i].v, ln.cells[h.i].v)]
+        name = h.text[:40]
+        s = W.shock(h.text) if h.case == "shock" else None
+        group: list = []
+        for kinds in DRIVEN.get(s["driver"], ()) if s else ():
+            group = [ln for ln in lines if ln.kind in kinds and ln.cells[base.i].v]
+            if group:
+                break
+        if group:
+            if all(ln in flat for ln in group):
+                x = group[-1].cells[h.i]
+                self.say("case_unchanged", x, f"the case '{name}' has {group[-1].label[:40]} of {show(x.v, x)}, the same as {base.text[:20]}",
+                         "What the case is named after does not change in it", f"Work the change into {x.f[:40] if x.f else 'the figure'}")
+                return
+            sign = s["sign"] if group[0].kind != "vacancy" else s["sign"]
+            wrong = [ln for ln in group if ln not in flat and (abs(ln.cells[h.i].v) - abs(ln.cells[base.i].v)) * sign < 0]
+            if wrong and len(wrong) == len([ln for ln in group if ln not in flat]):
+                x = wrong[-1].cells[h.i]
+                self.say("case_direction", x, f"the case '{name}' moves {wrong[-1].label[:40]} from {show(wrong[-1].cells[base.i].v, x)} to {show(x.v, x)}",
+                         f"That is a {'rise' if sign < 0 else 'fall'}, against its name", "Turn the change around")
+                return
+            self._case_size(s, group, base, h, name)
+        elif len(lines) >= 2 and len(flat) == len(lines):
+            x = lines[-1].cells[h.i]
+            self.say("case_unchanged", x, f"every figure of the case '{name}' is the same as {base.text[:20]}", "The case changes nothing", "Link its own assumptions into its column")
+            return
+        worse = -1 if h.case == "down" else 1 if h.case == "up" else W.WORSE.get(s["driver"], 0) * s["sign"] * -1 if s else 0
+        for ln in lines if worse else ():
+            x, y = ln.cells[h.i], ln.cells[base.i]
+            g = W.GOOD.get(ln.kind, 0)
+            if ln.kind in ("price", "volume", "occupancy", "growth", "exit_multiple") and h.case in ("down", "up") and not W.kind(ln.label) == "cost":
+                g = 1
+            if W._has(ln.label, _MEMO) or ln.kind == "growth" and "cost" in W.norm(ln.label):
+                continue
+            if g and x.num and y.num and abs(x.v - y.v) > 1e-6 * max(1, abs(y.v)) and (x.v - y.v) * g * worse < 0:
+                self.say("case_better" if worse < 0 else "case_worse", x, f"{ln.label[:40]} is {show(x.v, x)} in '{name}' and {show(y.v, y)} in {base.text[:20]}",
+                         f"The {'worse' if worse < 0 else 'better'} case can't give the {'better' if worse < 0 else 'worse'} result", "Look for a link to the wrong case or a turned sign")
+                return
+
+    def _case_size(self, s: dict, group: list, base, h, name: str) -> None:
+        """'Rents fall 30%' that uses 20%."""
+        if s["size"] is None or s["unit"] == "time":
+            return
+        for ln in group:
+            x, y = ln.cells[h.i], ln.cells[base.i]
+            if x.tree is None or ln.kind not in (s["driver"], "revenue", "interest", "rate", "cost"):
+                continue
+            def leaves(c):
+                return {z.key: z for z in ([*self.b.reads(c)] + [q for r in self.b.reads(c) if r.link for q in [self.b.source(r)]]) if z.typed}
+            own = {k: z for k, z in leaves(x).items() if k not in leaves(y)}
+            used = [(z.v, z) for z in own.values() if 0 < abs(z.v) <= 1 or W.kind(self.b.label(z)) in ("rate",)]
+            if y.f and y.tree is not None:
+                lits = [n[1] for n in walk(x.tree) if n[0] == "n" and n[1] not in [m[1] for m in walk(y.tree) if m[0] == "n"] and 0 < abs(n[1]) < 2 and n[1] != 1]
+                used += [(v, x) for v in lits]
+            if len(used) != 1:
+                continue
+            v, z = used[0]
+            n = s["size"]
+            if any(math.isclose(abs(v), w, rel_tol=1e-6, abs_tol=1e-9) for w in (n, 1 - n, 1 + n, n * 100, n * 1e4)):
+                return
+            if W.kind(self.b.label(z)) in ("rate", "growth", "margin") and s["driver"] not in ("rate", "base_rate"):
+                continue
+            if s["unit"] == "pt" and y.num and math.isclose(abs(v - (y.v if self.b.is_ratio(y) else 0)), n, rel_tol=1e-3):
+                return
+            if s["driver"] in ("rate", "base_rate") and abs(v) > 3 * n:
+                return                                             # the whole rate of the case, not the change
+            self.say("case_size", x, f"the case '{name}' uses {show(v * 100)}% ({z.where})", f"Its name says {show(n * 100)}{'%' if s['unit'] == '%' else ' points'}",
+                     "Make the name and the change agree")
+            return
+
+    # ---------------------------------------------------------------------------------------------- weights and averages
+    def _products(self, x: Cell) -> list:
+        """[(a cells, b cells)] that a formula weighs against each other: SUMPRODUCT(a, b), or =a1*b1+a2*b2."""
+        out = []
+        for n in walk(x.tree):
+            if n[0] == "f" and n[1] == "SUMPRODUCT" and len(n[2]) in (1, 2):
+                a = n[2] if len(n[2]) == 2 else (list(n[2][0][2:4]) if n[2][0][0] == "o" and n[2][0][1] == "*" else [])
+                if len(a) == 2 and all(k[0] == "r" for k in a):
+                    out.append((self.b.inside(a[0]), self.b.inside(a[1])))
+        ts = terms(x.tree)
+        if len(ts) >= 2 and all(s > 0 and n[0] == "o" and n[1] == "*" and n[2][0] == n[3][0] == "r" and not n[2][7] and not n[3][7] for s, n in ts):
+            pairs = [(self.b.inside(n[2]), self.b.inside(n[3])) for _, n in ts]
+            if all(p and q for p, q in pairs):
+                out.append(([p[0] for p, _ in pairs], [q[0] for _, q in pairs]))
+        return out
+
+    def weights(self) -> None:
+        b = self.b
+        told = set()
+        for x in b.formulas:
+            if x.tree is None:
+                continue
+            for u, v in self._products(x):
+                for p, q in ((u, v), (v, u)):
+                    p = [c for c in p if c.num]
+                    kinds = Counter(b.kind(c) for c in p)
+                    if len(p) < 2 or not kinds or kinds.most_common(1)[0][0] not in ("probability", "weight", "ownership"):
+                        continue
+                    what = kinds.most_common(1)[0][0]
+                    q = [c for c in q if c.num]
+                    if len(q) >= 2 and all(b.kind(c) == "irr" for c in q) and (what == "probability" or self._by_case(p + q)):
+                        self.say("irr_average", x, f"{x.f[:60]} is a weighted average of IRRs", "An IRR is not an amount, so its average is the return of nothing",
+                                 "Weight the cash flows of the cases and take the IRR of those")
+                    if x.tree[0] == "o" and x.tree[1] == "/":
+                        continue                                       # divided by the sum of its weights
+                    s = sum(c.v for c in p)
+                    scale = 100 if s > 5 else 1
+                    if what == "probability" and not self._by_case(p + q) or p[0].key in told:
+                        continue
+                    if abs(s / scale - 1) > 1e-4 and (what == "probability" or 0.5 < s / scale < 1.5):
+                        told.add(p[0].key)
+                        src = [b.source(c).where for c in p]
+                        self.say("weights_sum", b.source(p[-1]), f"the {'probabilities' if what == 'probability' else 'weights'} {', '.join(src[:5])} add up to {s / scale * 100:.4g}%",
+                                 f"{x.where} weighs the results with them, so it is {'too high' if s / scale > 1 else 'too low'}", "Make them add up to 100%")
+            for n in walk(x.tree):
+                if n[0] == "f" and n[1] == "AVERAGE" and len(n[2]) == 1 and n[2][0][0] == "r":
+                    cs = [c for c in b.inside(n[2][0]) if c.num]
+                    if len(cs) >= 2 and all(b.kind(c) == "irr" for c in cs) and self._by_case(cs):
+                        self.say("irr_average", x, f"{x.f[:60]} averages the IRRs of different cases", "An IRR is not an amount, so its average is the return of nothing",
+                                 "Average the cash flows of the cases and take the IRR of those")
+
+    def _by_case(self, cells: list) -> bool:
+        for c in cells:
+            lab, _, head = self.b.named(c)
+            if (head is not None and head.case) or any(t.of == "case" for t, _, _ in self.b.place.get(c.key, ())):
+                return True
+            own = self.b.label(c)
+            if W.case(own) or W._has(own, W._BASE + W._DOWN + W._UP + W._CASE):
+                return True
+        return False
+
+    def order(self) -> None:
+        """The same figure for an earlier and a later event, a small and a large shock, a short and a long delay."""
+        b = self.b
+        for t in b.tables:
+            groups = defaultdict(list)
+            for ln in t.lines:
+                for i, x in ln.cells.items():
+                    h = t.heads[i]
+                    for text, other in ((ln.label, h.text), (h.text, ln.label)):
+                        e = _event(text)
+                        if e:
+                            k = W.kind(text) if e[0] == "event" else ""
+                            k = k if k in W.GOOD else ln.kind if ln.kind in W.GOOD else b.kind(x)
+                            if k in W.GOOD:
+                                groups[e[0], e[1], k, other if other is not text else ""].append((e[2], x))
+                            break
+            for (what, _, k, _), xs in groups.items():
+                xs = sorted({(n, x.key): (n, x) for n, x in xs}.values(), key=lambda p: p[0])
+                for (n1, x), (n2, y) in zip(xs, xs[1:]):
+                    if n1 == n2 or not (x.num and y.num):
+                        continue
+                    up = 1 if what in ("event", "gain") else -1                  # later is better; a larger shock or a longer delay is worse
+                    if what == "event" and k not in ("recovery", "lgd"):
+                        continue
+                    if (y.v - x.v) * W.GOOD[k] * up < -1e-6 * max(1, abs(x.v)):
+                        first = f"{b.called(x)} gives {show(x.v, x)} and {b.called(y)} gives {show(y.v, y)} ({y.where})"
+                        self.say("order", x, first, "An earlier event can't leave more than a later one on the same terms" if what == "event" else
+                                 f"The {'longer delay' if what == 'delay' else 'larger shock' if what == 'shock' else 'smaller gain'} can't give the better result", "Work both out with the same steps and look at what differs")
+                        break
+        self._grids()
+
+    def _grids(self) -> None:
+        """A sensitivity table whose results move the wrong way along an axis that is linked to an input."""
+        b = self.b
+        for sh in b.sheets:
+            rows = b.by_sheet[sh]
+            for r, row in rows.items():
+                cs = sorted(c for c, x in row.items() if x.num and not W.period(x.v))
+                run = [c for c in cs if c - 1 in cs or c + 1 in cs]
+                if len(run) < 3 or run[-1] - run[0] != len(run) - 1 or not _rising([row[c].v for c in run]):
+                    continue
+                c0 = run[0] - 1
+                side = []
+                q = r + 1
+                while q in rows and c0 in rows[q] and rows[q][c0].num and all(c in rows[q] and rows[q][c].num for c in run):
+                    side.append(q)
+                    q += 1
+                if len(side) < 3 or not _rising([rows[q][c0].v for q in side]):
+                    continue
+                name = b._text(row.get(c0)) or (b.label(row[c0]) if c0 in row and row[c0].num else "") or b.section(sh, r, run[0])
+                corner = row.get(c0)
+                out = b.kind(b.source(corner)) if corner is not None and corner.f else W.kind(name)
+                for axis, cells, across in (("top", [row[c] for c in run], True), ("side", [rows[q][c0] for q in side], False)):
+                    links = Counter(b.kind(z) for x in cells for z in b.reads(x) if z.key not in {c.key for c in cells} and (z.typed or z.link))
+                    k = links.most_common(1)[0][0] if links else ""
+                    sign = W.MOVES.get(k, {}).get(out, 0)
+                    if not sign:
+                        continue
+                    lines = [[rows[q][c].v for c in run] for q in side] if across else [[rows[q][c].v for q in side] for c in run]
+                    if all(_rising([v * -sign for v in ln]) for ln in lines):
+                        x = rows[side[0]][run[0]]
+                        self.say("grid_direction", x, f"in this table {W.kind(name) and name[:30] or out} {'falls' if sign > 0 else 'rises'} as {k.replace('_', ' ')} rises",
+                                 "It has to move the other way", "Look for swapped axes or a turned sign")
+
+    # ---------------------------------------------------------------------------------------------- amounts, ratios, units
+    def _class(self, n) -> str:
+        """'money', 'ratio', 'number' or '' for a part of a formula."""
+        if n[0] == "n":
+            return "number"
+        if n[0] == "r" and not n[7]:
+            x = self.b.cells.get(n[1:4])
+            return "" if x is None or not x.num else "ratio" if self.b.is_ratio(x) else "money" if self.b.is_money(x) else ""
+        if n[0] == "u":
+            return "ratio" if n[1] == "%" else self._class(n[2])
+        if n[0] == "o" and n[1] in "*/":
+            a, b_ = self._class(n[2]), self._class(n[3])
+            if n[1] == "/" and a == b_ == "money":
+                return "ratio"
+            return "money" if a == "money" and b_ in ("ratio", "number") or n[1] == "*" and b_ == "money" and a in ("ratio", "number") else "ratio" if a == b_ == "ratio" else ""
+        return ""
+
+    def sizes(self) -> None:
+        """A ratio added to or taken off an amount."""
+        b = self.b
+        for x in b.formulas:
+            if x.tree is None or is_check(x):
+                continue
+            for n in walk(x.tree):
+                if n[0] != "o" or n[1] not in "+-":
+                    continue
+                ts = terms(n)
+                money = [m for _, m in ts if self._class(m) == "money"]
+                if not money:
+                    continue
+                for s, m in ts:
+                    y = b.cells.get(m[1:4]) if m[0] == "r" and not m[7] else None
+                    if y is None or self._class(m) != "ratio" or b.kind(y) not in W.RATIOS or abs(y.v) > 100 and "%" not in str(y.fmt):
+                        continue
+                    if not (y.typed or y.tree is not None and self._derived_ratio(y)):
+                        continue
+                    self.say("ratio_in_sum", x, f"{x.f[:60]} {'adds' if s > 0 else 'subtracts'} {b.called(y)} ({y.where}, {show(y.v, y)}) {'to' if s > 0 else 'from'} an amount",
+                             f"{b.label(y)[:40] or 'It'} is a ratio, not an amount", "Link the amount that belongs there")
+                    break
+
+    def _derived_ratio(self, y: Cell, depth: int = 3) -> bool:
+        y = self.b.source(y)
+        if y.typed:
+            return True
+        return y.tree is not None and any((n[0] == "o" and n[1] in "/^") or (n[0] == "f" and n[1] in ("IRR", "XIRR", "RATE")) for n in walk(y.tree)) or \
+            depth > 0 and y.tree is not None and bool(self.b.reads(y)) and all(self.b.is_ratio(z) for z in self.b.reads(y))
+
+    def scales(self) -> None:
+        b = self.b
+        typed = defaultdict(list)
+        for x in b.cells.values():
+            if x.typed and x.v and not W.period(x.v):
+                own, cur = b.unit(x)
+                if own in ("money", "") and (cur and cur[1] >= 1e3 or not cur and b.is_money(x)):
+                    typed[(cur[1] if cur else 0, "" if cur else x.sheet)].append(x)
+        for (scale, _), xs in typed.items():
+            xs.sort(key=lambda x: abs(x.v))
+            if len(xs) < 3:
+                continue
+            top, nxt = xs[-1], abs(xs[-2].v)
+            step = next((s for s in (1e6, 1e3) if abs(top.v) >= (500 if scale else 1e5) * nxt and abs(top.v) / s <= 20 * nxt and abs(top.v) / s >= 0.001 * nxt), None)
+            if step:
+                unit = "in " + {1e3: "thousands", 1e6: "millions", 1e9: "billions"}[scale] if scale else "like the other amounts"
+                self.say("scale", top, f"{show(top.v)} stands in a model kept {unit}", f"The next largest amount is {show(nxt)}, so this one is in another unit",
+                         f"Write {top.v / step:,.6g}")
+        for t in self._tables("period"):
+            for ln in t.lines:
+                cs = [ln.cells[i] for i in t.order() if i in ln.cells and ln.cells[i].v]
+                for a, x, c in zip(cs, cs[1:], cs[2:] + [None]):
+                    if x.typed and a.v and (c is None or 0.2 < abs(c.v / a.v) < 5):
+                        r = abs(x.v / a.v)
+                        if c is not None and any(k / 3 < r < k * 3 or k / 3 < 1 / r < k * 3 for k in (1e3, 1e6)):
+                            self.say("scale", x, f"{show(x.v)} stands between {show(a.v)} and {show(c.v)}", "One period is in another scale than the rest of its row",
+                                     "Put the whole row in one unit")
+        for x in b.cells.values():
+            if x.typed:
+                self._percent(x)
+        self._mixed_units()
+
+    def _percent(self, x: Cell) -> None:
+        """8 typed where the model reads 0.08, or basis points used as they stand."""
+        b = self.b
+        own, _ = b.unit(x)
+        k = b.kind(x)
+        if own == "bps":
+            for y in b.readers(x.key):
+                if y.tree is not None and abs(x.v) >= 5 and not any(n[0] == "n" and n[1] in (1e4, 1e-4, 100, 0.01) for n in walk(y.tree)) \
+                        and any(n[0] == "o" and n[1] == "*" for n in walk(y.tree)) and not any(b.unit(z)[0] == "bps" for z in b.reads(y) if z.key != x.key):
+                    self.say("percent", y, f"{y.f[:60]} uses {show(x.v)} basis points ({x.where}) as a plain number", "A basis point is 0.0001", "Divide it by 10,000")
+                    return
+            return
+        if k not in ("rate", "base_rate", "growth", "margin", "tax_rate", "discount", "probability", "vacancy", "haircut", "churn", "lgd", "recovery", "yield", "occupancy") \
+                or not 2 <= abs(x.v) <= 100 or own in ("x", "days", "count", "money"):
+            return
+        near = [y.v for y in b.cells.values() if y.typed and y.sheet == x.sheet and y.key != x.key and b.unit(y)[0] == "pct" and y.v]
+        if own != "pct" or not near or sum(abs(v) < 1.5 for v in near) < 0.7 * len(near):
+            return
+        users = [y for y in b.readers(x.key) if y.tree is not None]
+        if users and all(any(n[0] == "o" and n[1] in "*/^" for n in walk(y.tree)) and not any(n[0] == "n" and n[1] in (100, 0.01) or n[0] == "u" and n[1] == "%" for n in walk(y.tree))
+                         for y in users):
+            self.say("percent", x, f"{show(x.v)} is typed for {show(x.v)}%", f"{users[0].where} uses it as {x.v * 100:,.0f}%", f"Type {x.v / 100:g}")
+
+    def _mixed_units(self) -> None:
+        """Amounts in two currencies or scales added up or linked as they stand."""
+        b = self.b
+        told: Counter = Counter()
+        for x in b.formulas:
+            if x.tree is None or is_check(x):
+                continue
+            if x.link is not None:
+                y = b.cells.get(x.link[1:4])
+                pair = [(x, b.scale(x)), (y, b.scale(y))] if y is not None and y.num else []
+            else:
+                ys = [b.cells.get(n[1:4]) for _, n in terms(x.tree) if n[0] == "r" and not n[7]]
+                ys = [y for y in ys if y is not None and y.num and y.v]
+                pair = [(y, b.scale(y)) for y in ys] if len(ys) >= 2 else []
+            pair = [(y, s) for y, s in pair if s]
+            for y, s in pair[1:]:
+                x0, s0 = pair[0]
+                big = {1.0} & {s0[1], s[1]}
+                if s0[1] != s[1] and (not big or all(abs(q.v) >= 1e5 for q, z in pair if z[1] == 1.0)):
+                    if _by_factor(x.tree):
+                        continue
+                    if told[x.sheet, y.sheet] < 3:
+                        self.say("scale", x, f"{x.f[:60]} {'takes over' if x.link else 'adds up'} {y.where} in {_unit(s)} {'as' if x.link else 'and'} {_unit(s0)}",
+                                 "The two are not in the same unit", "Convert one of them")
+                    told[x.sheet, y.sheet] += 1
+                    break
+                if s0[0] and s[0] and s0[0] != s[0]:
+                    if told[x.sheet, y.sheet] < 3:
+                        self.say("currency", x, f"{x.f[:60]} {'takes over' if x.link else 'adds up'} {y.where} in {s[0]} {'as' if x.link else 'and'} {s0[0]}",
+                                 "Nothing converts the one into the other", "Convert at a named exchange rate first")
+                    told[x.sheet, y.sheet] += 1
+                    break
+
+    # ---------------------------------------------------------------------------------------------- what a measure is made of
+    def _parts(self, x: Cell) -> list:
+        """[(sign, cell)] of a formula that adds and takes off cells and ranges; [] when it does anything else."""
+        out = []
+        for s, n in terms(x.tree):
+            if n[0] == "n" and n[1] == 0:
+                continue
+            if n[0] == "f" and n[1] in ("ABS",) and n[2] and n[2][0][0] == "r":
+                return []
+            if n[0] != "r":
+                return []
+            out += [(s, y) for y in self.b.inside(n) if y.num]
+        return out
+
+    def signs(self) -> None:
+        """A cost added, a debt added to equity, a line of the statement left out."""
+        b = self.b
+        for t in b.tables:
+            prev = 0
+            for k, ln in enumerate(t.lines):
+                want = _MADE.get(ln.kind)
+                if not want or b.is_ratio(ln.list()[0]) or W._has(ln.label, _MEMO + _CHANGE):
+                    continue
+                bad: dict = defaultdict(list)
+                n = 0
+                for x in ln.list():
+                    if x.tree is None or is_check(x):
+                        continue
+                    parts = self._parts(x)
+                    n += bool(parts)
+                    for s, y in parts:
+                        yk = b.kind(y)
+                        w = want.get(yk, 0)
+                        if yk in ("cost", "tax", "interest") and W._has(b.label(y), _CREDIT):
+                            continue
+                        if w and y.v and s * y.v * w < 0 and not b.is_ratio(y) and not W._has(b.label(y), _CHANGE if yk != "nwc_change" else _DECREASE):
+                            bad[b.label(y)].append((x, y, s))
+                for hits in bad.values():
+                    if len(hits) == n or len(hits) >= 2 and len(hits) >= 0.6 * n:
+                        x, y, s = hits[0]
+                        w = want[b.kind(y)]
+                        self.say("sign", x, f"{x.f[:60]} {'adds' if s * y.v > 0 else 'takes off'} {b.called(y)} ({y.at}, {show(y.v, y)})",
+                                 f"{b.label(y)[:40]} {'raises' if w > 0 else 'lowers'} {ln.label[:40]}", "Turn its sign around")
+                if not t.down:
+                    self._left_out(t, ln, t.lines[prev:k])
+                prev = k + 1 if ln.kind in ("gross_profit", "ebitda", "ebit", "ebt", "net_income") else prev
+
+    def _left_out(self, t: Table, ln: Line, above: list) -> None:
+        b = self.b
+        need = _NEEDS.get(ln.kind, ())
+        xs = [(i, x) for i, x in sorted(ln.cells.items()) if x.tree is not None and self._parts(x) and not x.link]
+        if not need or not xs or (t.of == "text" and len(t.lines) > 60):
+            return
+        for m in above:
+            if m.kind not in need or W._has(m.label, _MEMO) or ln.i - m.i > 25 or W.opening(m.label) or W.closing(m.label):
+                continue
+            i, x = xs[-1]
+            y = m.cells.get(i)
+            if y is None or not y.v or b.is_ratio(y):
+                continue
+            behind = self._behind(x, 10)
+            if y.key in behind or {z.key for z in b.reads(y) if z.v and b.kind(z) == m.kind} & behind or any(z.key in behind for z in self._down(y, 2)):
+                continue
+            if any(b.kind(b.cells[q]) == m.kind and q[0] != x.sheet for q in behind):
+                continue
+            self.say("left_out", x, f"{x.f[:60]} never reads {b.called(y)} in {y.at}", f"{show(y.v, y)} of {m.label[:40]} is missing from {ln.label[:40]}", f"Take {y.at} into it")
+            return
+
+    def _quotient(self, x: Cell) -> tuple | None:
+        """(top, bottom) of a formula that is one division, looking through IFERROR, IF, ROUND and '- 1'."""
+        t = x.tree
+        for _ in range(4):
+            if t[0] == "f" and t[1] in ("IFERROR", "ROUND") and t[2]:
+                t = t[2][0]
+            elif t[0] == "f" and t[1] == "IF" and len(t[2]) == 3:
+                t = t[2][1] if any(n[0] == "o" and n[1] == "/" for n in walk(t[2][1])) else t[2][2]
+            elif t[0] == "o" and t[1] == "-" and t[3] == ("n", 1.0):
+                t = t[2]
+            else:
+                break
+        return (t[2], t[3]) if t[0] == "o" and t[1] == "/" else None
+
+    def _kinds(self, n) -> list:
+        """[(cell, kind)] of the cells a part of a formula names."""
+        return [(y, self.b.kind(y)) for m in walk(n) if m[0] == "r" for y in self.b.inside(m)[:12] if y.num]
+
+    def ratios(self) -> None:
+        b = self.b
+        for t in b.tables:
+            for ln in t.lines:
+                for i, x in sorted(ln.cells.items()):
+                    if x.tree is None:
+                        continue
+                    k = b.kind(x)
+                    if k not in ("dscr", "icr", "leverage", "ltv", "margin", "growth", "per_share", "ownership", "tax") or W.limit(b.label(x)):
+                        continue
+                    if k == "tax":
+                        self._tax(x, t)
+                        continue
+                    q = self._quotient(x)
+                    if q is None:
+                        continue
+                    top, low = self._kinds(q[0]), self._kinds(q[1])
+                    if top and low and self._ratio(x, k, q, top, low, t, i):
+                        break
+
+    def _ratio(self, x, k, q, top, low, t, i) -> bool:
+        b = self.b
+        tk, lk = {kk for _, kk in top}, {kk for _, kk in low}
+        name = b.label(x)[:40]
+        up, down = _QUOTIENT.get(k, ((), ()))
+        if up and tk <= set(down) and lk <= set(up) and not tk & lk:
+            self.say("ratio_turned", x, f"{x.f[:60]} divides {b.called(top[0][0])} by {b.called(low[0][0])}", f"{name} is the other way round", "Swap the two")
+            return True
+        if k == "dscr" and lk == {"interest"}:
+            for ln in t.lines:
+                y = ln.cells.get(i)
+                if ln.kind == "repayment" and y is not None and y.v and not b.is_ratio(y):
+                    self.say("ratio_part", x, f"{x.f[:60]} divides by interest alone", f"Debt service is interest and repayment, and {y.at} holds {show(y.v, y)} of repayment",
+                             "Divide by interest plus repayment")
+                    return True
+        if k == "margin" and lk == {"cost"} and tk <= {"gross_profit", "ebitda", "ebit", "net_income"}:
+            self.say("ratio_base", x, f"{x.f[:60]} divides by {b.called(low[0][0])}", "A margin is a share of revenue, this is a mark-up on cost", "Divide by revenue")
+            return True
+        if k == "per_share" and lk == {"shares"} and tk == {"ev"} and " ev " not in W.norm(name) and "enterprise" not in name.lower():
+            if any(b.kind(y) in ("equity_value", "net_debt", "debt") and y.sheet == x.sheet and y.num and y.v for y in b.formulas):
+                self.say("ratio_base", x, f"{x.f[:60]} divides the enterprise value by the shares", "The enterprise value also belongs to the lenders", "Take the equity value, after net debt")
+                return True
+        if k == "ownership" and lk == {"pre_money"} and tk <= {"invested"}:
+            self.say("ratio_base", x, f"{x.f[:60]} divides the investment by the value before it", "The new money is part of the company the investor then owns", "Divide by the value after the investment")
+            return True
+        if k == "growth" and q[0][0] in "or" and q[1][0] == "r" and len(low) == 1:
+            first = q[0][2] if q[0][0] == "o" and q[0][1] == "-" else q[0]
+            a = b.cells.get(first[1:4]) if first[0] == "r" and not first[7] else None
+            c = low[0][0]
+            pa, pc = (self.b_period(a), self.b_period(c)) if a is not None else (None, None)
+            if pa and pc and pa[0] == pc[0]:
+                if pa[1] < pc[1]:
+                    self.say("growth_turned", x, f"{x.f[:60]} compares {b.called(a)} with {b.called(c)}", "Growth is measured from the earlier period to the later one", "Swap the two")
+                    return True
+                if q[0][0] == "o" and pa == pc and len(top) == 2:
+                    self.say("growth_turned", x, f"{x.f[:60]} divides by the later period", "Growth is measured on the period it starts from", "Divide by the earlier period")
+                    return True
+        if k in ("dscr", "icr", "margin", "ltv") and not W.lagged(b.label(x)):
+            own = self.b_period(x)
+            ps = [self.b_period(y) for y, _ in top + low]
+            if own and all(p and p[0] == own[0] for p in ps):
+                pt, pl = {self.b_period(y) for y, _ in top}, {self.b_period(y) for y, _ in low}
+                if len(pt) == len(pl) == 1 and pt != pl and not any(W.opening(b.label(y)) or W.closing(b.label(y)) for y, _ in top + low):
+                    self.say("ratio_period", x, f"{x.f[:60]} divides {b.called(top[0][0])} by {b.called(low[0][0])}", "The two are of different periods", "Take both from the same period")
+                    return True
+        return False
+
+    def _tax(self, x: Cell, t: Table) -> None:
+        b = self.b
+        if b.is_ratio(x):
+            return
+        for n in walk(x.tree):
+            if n[0] == "o" and n[1] == "*":
+                ks = [(y, kk) for y, kk in self._kinds(n)]
+                if {kk for _, kk in ks} <= {"tax_rate", "ebitda", "revenue"} and "tax_rate" in {kk for _, kk in ks}:
+                    y = next((y for y, kk in ks if kk in ("ebitda", "revenue")), None)
+                    if y is None or W._has(b.label(x), _LEVY):
+                        continue
+                    other = next((ln for ln in t.lines if ln.kind in ("ebt", "ebit")), None)
+                    if other is not None:
+                        self.say("tax_base", x, f"{x.f[:60]} taxes {b.called(y)}", f"Tax is paid on profit, and {other.label[:40]} is in row {other.i}" if not t.down else "Tax is paid on profit",
+                                 f"Use {other.label[:40]}")
+                        return
+
+    def valuation(self) -> None:
+        """The value after the last forecast year, and the discounting."""
+        b = self.b
+        for x in b.formulas:
+            if x.tree is None:
+                continue
+            for n in walk(x.tree):
+                if n[0] == "o" and n[1] == "/" and n[3][0] == "o" and n[3][1] == "-":
+                    r, g = (b.cells.get(m[1:4]) if m[0] == "r" and not m[7] else None for m in n[3][2:4])
+                    if r is None or g is None or not r.num or not g.num:
+                        continue
+                    kr, kg = b.kind(r), b.kind(g)
+                    if kr == "growth" and kg in ("discount", "rate", "yield"):
+                        self.say("terminal", x, f"{x.f[:60]} divides by growth less the discount rate", "The formula for a growing perpetuity divides by the discount rate less growth", "Swap the two")
+                    elif kg == "growth" and kr in ("discount", "rate", "yield"):
+                        if g.v >= r.v:
+                            self.say("terminal", x, f"growth of {show(g.v, g)} is not below the discount rate of {show(r.v, r)}", "A business can't outgrow its cost of capital for ever", "Lower the long-term growth")
+                        else:
+                            self._perpetuity(x, n[2], g)
+            self._discounting(x)
+
+    def _perpetuity(self, x: Cell, top, g: Cell) -> None:
+        b = self.b
+        flows = [(y, k) for y, k in self._kinds(top) if k not in ("growth", "discount", "discount_factor", "rate") and y.key != g.key]
+        grown = any(m[0] == "r" and not m[7] and b.source(b.cells[m[1:4]]).key == b.source(g).key for m in walk(top) if m[0] == "r" and m[1:4] in b.cells)
+        if not flows:
+            return
+        y = b.source(flows[0][0])
+        if self._dies(y):
+            return
+        for t, ln, i in b.place.get(y.key, ()):
+            if t.of != "period":
+                continue
+            later = [j for j in t.order() if t.heads[j].period and j in ln.cells and t.heads[j].period[1] > (t.heads[i].period or (0, 10 ** 9))[1]]
+            if later and not W.terminal(t.heads[i].text):
+                self.say("terminal", x, f"{x.f[:60]} starts from {b.called(y)}", f"The forecast runs to {t.heads[later[-1]].text}", f"Start from {ln.cells[later[-1]].where}")
+                return
+        head = b.named(y)[2]
+        if not grown and not W.terminal(b.label(y)) and not (head is not None and W.terminal(head.text)) and abs(g.v) > 1e-9 \
+                and b.source(g).key not in self._behind(y, 3) and self.b_period(y):
+            self.say("terminal", x, f"{x.f[:60]} uses the last year's flow as it stands", f"The first flow after the forecast has grown by {show(g.v, g)}", f"Multiply it by (1 + {g.where})")
+
+    def _dies(self, y: Cell) -> bool:
+        return self.b.kind(y) in ("nwc", "discount_factor")
+
+    def _discounting(self, x: Cell) -> None:
+        b = self.b
+        k = b.kind(x)
+        if k in ("tv_pv", "pv"):
+            for n in walk(x.tree):
+                if n[0] == "o" and n[1] == "*":
+                    ks = self._kinds(n)
+                    f = next((y for y, kk in ks if kk == "discount_factor"), None)
+                    if f is None or not any(kk == "tv" for _, kk in ks):
+                        continue
+                    for t, ln, i in b.place.get(b.source(f).key, ()):
+                        last = max((j for j in ln.cells if t.heads[j].period), default=i)
+                        if t.of == "period" and t.heads[i].period and i < last and not W.terminal(t.heads[last].text):
+                            self.say("discounting", x, f"{x.f[:60]} discounts the terminal value with the factor of {t.heads[i].text}", f"The terminal value stands at the end of {t.heads[last].text}",
+                                     f"Use {ln.cells[last].where}")
+                            return
+        if k in ("ev", "npv", "value", "equity_value"):
+            for s, n in terms(x.tree):
+                y = b.cells.get(n[1:4]) if n[0] == "r" and not n[7] else None
+                if y is None or b.kind(y) != "tv" or not y.num:
+                    continue
+                y = b.source(y)
+                others = [z for _, m in terms(x.tree) if m is not n and m[0] == "r" for z in b.inside(m)]
+                if y.tree is not None and any(b.kind(z) in ("pv", "npv") or W.kind(b.section(z.sheet, z.r, z.c)) == "pv" for z in others) and not any(
+                        m[0] == "o" and m[1] == "^" or m[0] == "f" and m[1] in ("PV", "NPV", "XNPV") for m in walk(y.tree)) and not any(b.kind(z) == "discount_factor" for z in b.reads(y)):
+                    self.say("discounting", x, f"{x.f[:60]} adds {b.called(y)} as it stands at the end of the forecast", "The other amounts are discounted to today", "Discount the terminal value first")
+                    return
+        for n in walk(x.tree):
+            if n[0] == "f" and n[1] == "NPV" and len(n[2]) == 2 and n[2][1][0] == "r":
+                cells = [y for y in b.inside(n[2][1]) if y.num]
+                spot = next(((t, i) for t, _, i in b.place.get(cells[0].key, ()) if t.of == "period"), None) if cells else None
+                if spot and spot[0].heads[spot[1]].period[1:] == (0,) and cells[0].v * sum(y.v for y in cells[1:]) < 0:
+                    self.say("discounting", x, f"{x.f[:60]} also discounts {b.called(cells[0])}", "NPV takes the first amount as one period away, but this one is paid today",
+                             f"Add {cells[0].at} outside the NPV")
+
+    # ---------------------------------------------------------------------------------------------- the same money, the wrong period
+    def pools(self) -> None:
+        """Two lenders paid in full out of the same proceeds."""
+        b = self.b
+        by = defaultdict(list)
+        for x in b.formulas:
+            if x.tree is not None and x.num:
+                t = x.tree
+                if t[0] == "f" and t[1] == "MAX" and len(t[2]) == 2 and t[2][0] == ("n", 0.0):
+                    t = t[2][1]
+                if t[0] == "f" and t[1] == "MIN" and len(t[2]) == 2 and all(n[0] == "r" and not n[7] for n in t[2]):
+                    a, c = (b.cells.get(n[1:4]) for n in t[2])
+                    if a is None or c is None or not a.num or not c.num:
+                        continue
+                    for pool, claim in ((a, c), (c, a)):
+                        by[b.source(pool).key, x.sheet].append((x, claim))
+        for (key, _), xs in by.items():
+            pool = b.cells[key]
+            xs = [(x, c) for x, c in xs if x.v > 0 and b.is_money(x) and b.kind(c) in ("debt", "net_debt", "invested", "equity", "interest", "repayment", "debt_service", "")]
+            if len({b.source(c).key for _, c in xs}) >= 2 and all(self._same_time(xs[0][0], x) for x, _ in xs) and sum(x.v for x, _ in xs) > pool.v * (1 + 1e-6) and pool.v > 0:
+                x = xs[1][0]
+                self.say("paid_twice", x, f"{x.f[:60]} takes the whole of {b.called(pool)} ({pool.where}) again", f"{xs[0][0].at} has already used {show(xs[0][0].v)} of it",
+                         f"Take {pool.at} less what was paid before")
+
+    def _same_time(self, x: Cell, y: Cell) -> bool:
+        a, c = b_heads(self.b, x), b_heads(self.b, y)
+        return a == c
+
+    def short_periods(self) -> None:
+        """A yearly rate used in full in a month, a quarter or a week."""
+        b = self.b
+        for t in self._tables("period"):
+            ps = [t.heads[i].period for i in t.order() if t.heads[i].period]
+            kind = Counter(p[0] for p in ps).most_common(1)[0][0]
+            step = min((q[1] - p[1] for p, q in zip(ps, ps[1:]) if q[0] == p[0]), default=0)
+            per = {("M", 1): 12, ("M", 3): 4, ("M", 6): 2, ("Q", 1): 4, ("W", 1): 52, ("D", 7): 52}.get((kind, step))
+            if not per:
+                continue
+            for ln in t.lines:
+                xs = [ln.cells[i] for i in t.order() if i in ln.cells and ln.cells[i].tree is not None and ln.cells[i].v]
+                if ln.kind not in ("interest", "interest_income") or not xs or b.is_ratio(xs[0]):
+                    continue
+                x = xs[0]
+                rate = [y for y in b.reads(x) if b.kind(y) in ("rate", "base_rate", "yield") and y.num]
+                if len(rate) != 1 or b.source(rate[0]).f or rate[0].v < 0.02 or W._has(b.label(b.source(rate[0])), _SHORT) \
+                        or any(n[0] == "n" and n[1] in (12, 4, 52, 365, 360, 2, 30, 7, 90, 91) or n[0] == "o" and n[1] in "^" for n in walk(x.tree)):
+                    continue
+                base = [y for y in b.reads(x) if y.key != rate[0].key and y.num and y.v]
+                if any(math.isclose(abs(x.v / y.v), rate[0].v, rel_tol=1e-6) for y in base):
+                    self.say("yearly_rate", x, f"{x.f[:60]} charges {show(rate[0].v, rate[0])} ({b.source(rate[0]).where}) in one {({12: 'month', 4: 'quarter', 2: 'half-year', 52: 'week'})[per]}",
+                             "The rate is for a year", f"Divide it by {per}")
+
+    def pending_cash(self) -> None:
+        """Money that has not come in, counted as cash."""
+        b = self.b
+        for x in b.formulas:
+            if x.tree is None or b.kind(x) not in ("cash", "net_cash", "net_debt") or b.is_ratio(x) or W.conditional(b.label(x).replace("Total", "")) or is_check(x):
+                continue
+            head = b.named(x)[2]
+            if head is not None and (W.conditional(head.text) or W.pending(head.text)):
+                continue
+            for s, y in self._parts(x):
+                if y.v and not b.is_ratio(y) and W.pending(b.label(y) + " " + b.beside(y)) and not W.pending(b.label(x)):
+                    self.say("not_yet_cash", x, f"{x.f[:60]} counts {b.called(y)} ({y.where}, {show(y.v, y)})", "That money has not come in yet", "Show it on its own, and the cash without it")
+                    break
+
+    # ---------------------------------------------------------------------------------------------- links and groups
+    def links(self) -> None:
+        """A cell that takes over a figure of another name, year or case while the right one is there."""
+        b = self.b
+        for x in b.formulas:
+            if x.link is None or not x.num:
+                continue
+            y = b.cells.get(x.link[1:4])
+            if y is None or not y.num:
+                continue
+            lab, _, head = b.named(x)
+            ylab, _, yhead = b.named(y)
+            spot = next(((t, ln, i) for t, ln, i in b.place.get(y.key, ())), None)
+            ys = W.years(lab) if not (head is not None and head.period) else ()
+            if len(ys) == 1 and spot and spot[0].of == "period" and yhead is not None and yhead.period and yhead.period[0] == "Y" and not W.lagged(lab):
+                right = next((spot[1].cells[i] for i, h in spot[0].heads.items() if h.period == ("Y", ys[0]) and i in spot[1].cells), None)
+                if right is not None and yhead.period[1] != ys[0]:
+                    self.say("wrong_link", x, f"it takes {y.where}, the figure of {yhead.text}", f"Its name says {ys[0]}", f"Link it to {right.where}")
+                    continue
+            if head is not None and head.case and spot and spot[0].of == "case" and yhead is not None and yhead.case and yhead.case != head.case and y.sheet != x.sheet:
+                right = next((spot[1].cells[i] for i, h in spot[0].heads.items() if (h.text == head.text or h.case == head.case != "named") and i in spot[1].cells), None)
+                if right is not None:
+                    self.say("wrong_link", x, f"it takes {y.where}, the figure of the case '{yhead.text[:30]}'", f"It stands under '{head.text[:30]}'", f"Link it to {right.where}")
+                    continue
+            a, c = W.tokens(lab), W.tokens(ylab)
+            if not a or not c or a & c or W.kind(lab) == W.kind(ylab) or not W.kind(lab) or not W.kind(ylab) or W.lagged(lab) or W.lagged(ylab):
+                continue
+            col = b.by_sheet[y.sheet]
+            right = next((row[y.c] for r, row in col.items() if y.c in row and row[y.c].num and row[y.c].r == r and r != y.r
+                          and W.tokens(b.label(row[y.c])) == a and W.kind(b.label(row[y.c])) == W.kind(lab)), None)
+            if right is not None and x.key != right.key and x.key not in self._behind(right, 4) and not _same(right.v, x.v):
+                self.say("wrong_link", x, f"it takes {b.called(y)} from {y.where}", f"{b.called(right)} stands in {right.where}", f"Link it to {right.where}")
+
+    def groups(self) -> None:
+        """A group total over the sheets of its companies that leaves one of them out."""
+        b = self.b
+        for x in b.formulas:
+            if x.tree is None:
+                continue
+            ts = terms(x.tree)
+            at = {n[2:4] for s, n in ts if n[0] == "r" and not n[7]}
+            used = [n[1] for s, n in ts if n[0] == "r" and not n[7]]
+            if len(ts) < 2 or len(used) != len(ts) or len(at) != 1 or len(set(used)) != len(used) or x.sheet in used:
+                continue
+            r, c = next(iter(at))
+            lab = b.label(b.cells[used[0], r, c]) if (used[0], r, c) in b.cells else ""
+            for sh in b.sheets:
+                y = b.cells.get((sh, r, c))
+                if sh in used or sh == x.sheet or y is None or not y.num or not y.v or not lab or b.label(y) != lab or W.total(sh) or W._has(sh, _GROUP) or W.case(sh):
+                    continue
+                if x.key in {z.key for z in b.reads(y)} or not self._alike(sh, used[0]):
+                    continue
+                self.say("group_part", x, f"{x.f[:60]} leaves out {sh}", f"{y.where} holds {show(y.v, y)} of the same line", f"Add {y.where}")
+                break
+
+    def _alike(self, s1: str, s2: str) -> bool:
+        a, c = ({(k[1], k[2], x.v) for k, x in self.b.cells.items() if k[0] == s and isinstance(x.v, str) and k[2] <= 2} for s in (s1, s2))
+        return len(a & c) >= 0.7 * max(1, min(len(a), len(c))) and len(a & c) >= 3
+
+    def pairs(self) -> None:
+        """Totals that have to meet, exchange rates, and a change in working capital read the wrong way."""
+        b = self.b
+        for sh in b.sheets:
+            for u, v, what in _MEET:
+                a = [x for x in b.formulas + [c for c in b.cells.values() if c.typed] if x.sheet == sh and x.num and W._has(b.label(x), u) and not W._has(b.label(x), v)]
+                z = [x for x in b.formulas + [c for c in b.cells.values() if c.typed] if x.sheet == sh and x.num and W._has(b.label(x), v)]
+                for x in a:
+                    y = next((y for y in z if (y.c == x.c or y.r == x.r) and not b.is_ratio(y)), None) or (z[0] if len(z) == len(a) == 1 else None)
+                    if y is not None and not b.is_ratio(x) and abs(x.v - y.v) > max(0.01, 1e-3 * abs(x.v)):
+                        self.say("not_equal", y, f"it is {show(y.v, y)} while {b.called(x)} ({x.at}) is {show(x.v, x)}", f"{what} have to be equal ({show(abs(x.v - y.v))} apart)", "Find the line that is missing or wrong")
+                        break
+        for x in b.formulas:
+            if x.tree is None or x.tree[0] != "o" or x.tree[1] not in "*/":
+                continue
+            ks = self._kinds(x.tree)
+            rate = next((y for y, k in ks if k == "fx"), None)
+            amount = next((y for y, k in ks if k in W.MONEY), None)
+            if rate is None or amount is None or len(ks) != 2:
+                continue
+            flow = b.kind(amount) in FLOWS - {"debt_service"}
+            stock = b.kind(amount) in ("debt", "cash", "asset", "equity", "net_debt", "nwc")
+            lab = b.called(rate)
+            avg, end = bool(W._has(lab, _AVERAGE)), bool(W._has(lab, _SPOT))
+            if avg == end or not (flow and end or stock and avg):
+                continue
+            if any(y.num and b.kind(y) == "fx" and bool(W._has(b.called(y), _AVERAGE if flow else _SPOT)) for y in b.cells.values() if y.sheet == rate.sheet):
+                self.say("fx_rate", x, f"{x.f[:60]} converts {b.called(amount)} at {lab} ({rate.where})", "Income of a period is converted at the average rate" if flow else
+                         "A balance is converted at the rate of its date", f"Use the {'average' if flow else 'closing'} rate")
+        for t in self._tables("period"):
+            order = [i for i in t.order() if t.heads[i].period]
+            for ln in t.lines:
+                if ln.kind != "nwc_change" or W._has(ln.label, _DECREASE) or not W.norm(ln.label.lstrip("(-")).startswith((" increase", " less", " investment", " augment")):
+                    continue
+                for i in order[1:]:
+                    x = ln.cells.get(i)
+                    ps = self._parts(x) if x is not None and x.tree is not None else []
+                    if len(ps) != 2 or {b.kind(y) for _, y in ps} != {"nwc"}:
+                        continue
+                    pos, neg = next((y for s, y in ps if s > 0), None), next((y for s, y in ps if s < 0), None)
+                    p, q = (self.b_period(pos), self.b_period(neg)) if pos is not None and neg is not None else (None, None)
+                    if p and q and p[1] < q[1] and any(s < 0 and y.key == x.key for z in b.readers(x.key) if z.tree is not None and b.kind(z) in ("fcf", "cash_flow", "cfads") for s, y in self._parts(z)):
+                        self.say("sign", x, f"{x.f[:60]} is the earlier less the later balance", "That is a decrease, and the cash flow takes it off as an increase", "Swap the two")
+                        break
+
+    def text_numbers(self) -> None:
+        """Numbers stored as text, which a sum passes over in silence."""
+        b = self.b
+        for x in list(b.cells.values()):
+            if x.f or not isinstance(x.v, str) or len(x.v) > 24 or not any(ch.isdigit() for ch in x.v):
+                continue
+            t = x.v.strip().replace(",", "").replace("\u00a0", "").replace(" ", "").strip("$%()-")
+            if not t.replace(".", "", 1).isdigit() or W.period(x.v) or x.c == min(b.by_sheet[x.sheet][x.r]):
+                continue
+            use = next((y for y in b.readers(x.key) if y.tree is not None and any(n[0] == "f" and n[1] in ("SUM", "AVERAGE", "SUMPRODUCT", "NPV", "IRR") for n in walk(y.tree))), None)
+            near = [y for y in (b.cells.get((x.sheet, x.r, x.c + d)) for d in (-1, 1)) if y is not None and y.num] + [
+                y for y in (b.cells.get((x.sheet, x.r + d, x.c)) for d in (-1, 1)) if y is not None and y.num]
+            if use is not None and near:
+                self.say("text_number", x, f"'{x.v[:20]}' is text, not a number", f"{use.where} passes over it", "Type it as a number")
+
+    def variances(self) -> None:
+        """Actual against budget: one row the other way round, or measured on the actual."""
+        b = self.b
+        for t in self._tables("text", "case", "period"):
+            if t.down or len(t.lines) < 2:
+                continue
+            for i, h in t.heads.items():
+                xs = [(ln, ln.cells[i]) for ln in t.lines if i in ln.cells and ln.cells[i].tree is not None]
+                if h.period or len(xs) < 4 or t.of == "period" and W.total(h.text):
+                    self._base(t, i, h, xs)
+                    continue
+                shapes = {x.key: _shape(x.tree, x) for _, x in xs}
+                (top, n), = Counter(shapes.values()).most_common(1)
+                odd = [(k, ln, x) for k, (ln, x) in enumerate(xs) if shapes[x.key] != top]
+                if len(odd) == 1 and n >= 4 and n == len(xs) - 1 and 0 < odd[0][0] < len(xs) - 1 and "R" in top:
+                    k, ln, x = odd[0]
+                    y = xs[k - 1][1]
+                    if not W.total(ln.label) and not W._has(ln.label, _MEMO) and _shape(x.tree, None) != "N":
+                        self.say("odd_row", x, f"{x.f[:60]} is not worked out like the rows around it", f"{y.at} is {y.f[:60]}", "Use the same formula in every row")
+                self._base(t, i, h, xs)
+
+    def _base(self, t: Table, i, h, xs) -> None:
+        if not W._has(h.text, _VAR):
+            return
+        for ln, x in xs:
+            q = self._quotient(x)
+            if q is None or q[1][0] not in "rf":
+                continue
+            low = [m for m in walk(q[1]) if m[0] == "r" and not m[7]]
+            head = t.heads.get(low[0][3]) if len(low) == 1 and low[0][1] == x.sheet else None
+            if head is not None and W.actual(head.text) and any(W.budget(g.text) for g in t.heads.values()):
+                self.say("ratio_base", x, f"{x.f[:60]} divides by {head.text[:24]}", "A variance is measured against the budget", "Divide by the budget")
+                return
+
+    # ---------------------------------------------------------------------------------------------- inputs
+    def inputs(self) -> list:
+        """The typed figures that formulas read, or that stand where such figures stand."""
+        if not hasattr(self, "_inputs"):
+            self._inputs = [x for x in self.b.cells.values() if x.typed and not W.period(x.v) and self.b.readers(x.key)]
+        return self._inputs
+
+    def solved(self) -> None:
+        """An assumption with seven digits among round ones: worked out backwards from the answer."""
+        b = self.b
+        by = defaultdict(list)
+        for x in self.inputs():
+            if b.kind(x) in _ASSUMED:
+                by[x.sheet].append(x)
+        for xs in by.values():
+            fine = [x for x in xs if digits(x.v) >= 5]
+            if len(xs) < 3 or len(fine) > max(1, len(xs) // 5):
+                continue
+            for x in fine:
+                said = b.beside(x)
+                head = b.named(x)[2]
+                if W._has(said + " " + b.label(x), _MEASURED) or head is not None and W.actual(head.text):
+                    continue
+                hit = self._lands(x)
+                if digits(x.v) >= 6 or hit:
+                    self.say("solved", x, f"{b.label(x)[:40] or 'this input'} is typed as {x.v * 100:.6g}%" if b.unit(x)[0] == "pct" else f"{b.label(x)[:40] or 'this input'} is typed as {x.v:.8g}",
+                             (f"With it {b.called(hit)} ({hit.where}) lands on {show(hit.v, hit)}, so it looks solved backwards from the answer" if hit else
+                              "The other assumptions are round, so it looks solved backwards from an answer"), "Use a figure that can be supported and let the answer follow, or say what it was solved for")
+
+    def _lands(self, x: Cell) -> Cell | None:
+        """A result that the input takes to a round figure."""
+        for y in self._down(x, 6):
+            if y.num and y.v and not is_check(y) and digits(y.v, 7) <= 3 and self.b.kind(y) in ("irr", "moic", "npv", "ev", "equity_value", "per_share", "dscr", "leverage", "icr", "ltv", "margin", "ebitda"):
+                return y
+        return None
+
+    def dead(self) -> None:
+        """An assumption that nothing reads, while the figure it should drive is worked out without it."""
+        b = self.b
+        live = {(x.sheet, x.c) for x in self.inputs()}
+        count = Counter((x.sheet, x.c) for x in self.inputs())
+        made = {b.kind(x) for x in b.formulas}
+        for x in b.cells.values():
+            k = b.kind(x) if x.typed and (x.sheet, x.c) in live and count[x.sheet, x.c] >= 4 else ""
+            if k not in _DRIVES or not x.v or b.readers(x.key) or W.limit(b.label(x)) or W._has(b.label(x) + " " + b.section(*x.key), _MEMO + _REFER) or self.b_period(x):
+                continue
+            lab = b.label(x)
+            if W.actual(lab) or W.years(lab) or not set(_DRIVES[k]) & made or W._has(b.beside(x), _REFER):
+                continue
+            col = [y for y in b.cells.values() if y.typed and y.sheet == x.sheet and y.c == x.c and not W.period(y.v)]
+            if count[x.sheet, x.c] < 0.6 * len(col):
+                continue
+            twin = next((y for y in self.inputs() if y.key != x.key and b.kind(y) == k and W.tokens(b.label(y)) == W.tokens(lab)), None)
+            self.say("dead_input", x, "no formula reads this assumption", f"Changing it changes nothing in the model{', which reads ' + twin.where + ' instead' if twin else ''}",
+                     "Link it to the figure it should drive, or take it out")
+
+
+# ------------------------------------------------------------------------------------------------ small parts
+_MADE = {  # what raises (1) and lowers (-1) a measure when it is a plain sum
+    "gross_profit": {"revenue": 1, "cost": -1}, "ebitda": {"revenue": 1, "gross_profit": 1, "cost": -1, "rent": -1, "ebit": 1, "da": 1},
+    "ebit": {"ebitda": 1, "gross_profit": 1, "da": -1, "cost": -1, "revenue": 1}, "ebt": {"ebit": 1, "ebitda": 1, "interest": -1, "da": -1, "interest_income": 1},
+    "net_income": {"ebt": 1, "ebit": 1, "tax": -1, "interest": -1}, "nopat": {"ebit": 1, "tax": -1},
+    "fcf": {"ebitda": 1, "nopat": 1, "net_income": 1, "da": 1, "capex": -1, "tax": -1, "nwc_change": -1}, "cfads": {"ebitda": 1, "capex": -1, "tax": -1, "nwc_change": -1},
+    "equity_value": {"ev": 1, "debt": -1, "net_debt": -1, "cash": 1, "minority": -1}, "net_debt": {"debt": 1, "cash": -1}, "ev": {"equity_value": 1, "net_debt": 1, "debt": 1, "cash": -1},
+    "post_money": {"pre_money": 1, "invested": 1}, "pre_money": {"post_money": 1, "invested": -1}, "debt_service": {"interest": 1, "repayment": 1}}
+_NEEDS = {"ebitda": ("cost", "rent"), "gross_profit": ("cost",), "ebit": ("da",), "ebt": ("interest",), "net_income": ("tax",), "fcf": ("capex",), "cfads": ("capex", "tax"),
+          "equity_value": ("debt", "net_debt")}
+_EARN = ("cfads", "ebitda", "cash_flow", "fcf", "ebit")
+_QUOTIENT = {"dscr": (_EARN, ("debt_service", "interest", "repayment")), "icr": (_EARN, ("interest", "debt_service")), "leverage": (("debt", "net_debt"), ("ebitda",)),
+             "ltv": (("debt", "net_debt"), ("value", "collateral", "ev", "asset")), "margin": (("ebitda", "gross_profit", "ebit", "net_income"), ("revenue",))}
+_ASSUMED = frozenset(("growth", "margin", "discount", "exit_multiple", "entry_multiple", "multiple", "rate", "price", "occupancy", "vacancy", "volume", "churn", "tax_rate", "recovery",
+                      "capex", "probability", "entry_price", "haircut", "yield"))
+_DRIVES = {"growth": ("revenue", "cost"), "margin": ("ebitda", "gross_profit", "ebit"), "tax_rate": ("tax", "nopat"), "rate": ("interest",), "discount": ("npv", "ev", "pv", "discount_factor", "tv_pv"),
+           "exit_multiple": ("ev", "equity_value", "tv"), "days": ("nwc", "nwc_change"), "price": ("revenue",), "volume": ("revenue",), "occupancy": ("revenue",), "vacancy": ("revenue", "ebitda"),
+           "capex": ("fcf", "cfads", "cash_flow"), "churn": ("revenue", "volume")}
+_CHANGE = W._phrases("change|variance|difference|growth|increase|decrease|movement|variation|ecart|check|per|التغير|الفرق")
+_DECREASE = W._phrases("decrease|diminution|release|انخفاض")
+_CREDIT = W._phrases("credit|saving|income|recovered|synergy|synergies|benefit|gain|tax shield|add back|addback|produit|economie|وفر")
+_LEVY = W._phrases("sales tax|vat|turnover tax|royalty|tva|القيمة المضافة")
+_SHORT = W._phrases("monthly|per month|a month|quarterly|per quarter|weekly|per week|mensuel|mensuelle|par mois|trimestriel|شهري|ربع سنوي|periodic|per period")
+_AVERAGE, _SPOT = W._phrases("average|avg|moyen|moyenne|متوسط"), W._phrases("closing|spot|year end|end|cloture|ختامي|اقفال")
+_VAR = W._phrases("variance|var|difference|diff|ecart|vs budget|الانحراف|الفرق")
+_PART = W._phrases("first|next|ytd|year to date|to date|half|ltm|remaining|average|historical|premier|prochain|اول")
+_GROUP = W._phrases("group|consolidated|consolidation|combined|elimination|groupe|consolide|المجموعة|الموحد|الموحدة|موحد")
+_MOVES = W._phrases("addition|disposal|dividend|repayment|drawdown|depreciation|receipt|payment|new loan|write off|distribution|acquisition|cession|encaissement|decaissement|اضافات|استبعادات|توزيعات")
+_MEASURED = W._phrases("reported|average|audited|statement|annual report|calculated|derived|actual|historical|market|bloomberg|weighted|contract|agreement|invoice|bank|moyenne|contrat|calcule|"
+                       "متوسط|فعلي|عقد|محسوب|solved|goal seek|implied|break even|breakeven")
+_REFER = W._phrases("reference|for information|memo|peer|comparable|not used|market data|benchmark|context|pour memoire|للعلم|مرجع|sensitivity")
+_MEET = ((W._phrases("total source|source total|total des ressource|total ressource|اجمالي المصادر|مصادر التمويل"), W._phrases("total use|use total|total des emploi|total emploi|اجمالي الاستخدامات"), "Sources and uses"),
+         (W._phrases("total asset|total actif|total de l'actif|اجمالي الاصول|مجموع الاصول"),
+          W._phrases("total liabilities and equity|total equity and liabilities|total liability and equity|total equity and liability|total passif|total du passif|اجمالي الخصوم وحقوق الملكية|مجموع الخصوم وحقوق الملكية"),
+          "Assets and what finances them"))
+
+
+def _shape(tree, at: Cell | None = None) -> str:
+    """A formula without its addresses; with `at`, each address by its distance from that cell unless it is fixed."""
+    out = []
+    for n in walk(tree):
+        if n[0] == "r":
+            if at is None:
+                out.append("A" if n[7] else "R")
+            else:
+                far = [str(v) if fixed else f"[{v - o}]" for v, o, fixed in zip(n[2:6], (at.r, at.c, at.r, at.c), n[6])]
+                out.append(("A" if n[7] else "R") + (n[1] if n[1] != at.sheet else "") + ",".join(far))
+        elif n[0] == "n":
+            out.append(f"N{n[1]:g}")
+        elif n[0] in "sb":
+            out.append("T")
+        else:
+            out.append(str(n[1]) + (str(len(n[2])) if n[0] == "f" else ""))
+    return " ".join(out)
+
+
+def b_heads(b: Book, x: Cell) -> tuple:
+    return tuple(sorted(str(t.heads[i].period or t.heads[i].case) for t, _, i in b.place.get(x.key, ()) if t.of in ("period", "case")))
+
+
+def i_kind(x: Cell) -> bool:
+    return x.f is not None
+
+
+def digits(v: float, top: int = 9) -> int:
+    """The significant digits of a typed figure, read as a percentage when it is a fraction: 0.0874312 has six."""
+    s = f"{abs(v):.{top}g}"
+    s = f"{float(s):.12f}".rstrip("0").rstrip(".").replace(".", "").lstrip("0")
+    return len(s.rstrip("0")) or 1
+
+
+def _in_table(n: tuple, t: Table, across: bool) -> bool:
+    return any(ln.i == (n[2] if across else n[3]) for ln in t.lines)
+
+
+def _span(ln: Line, idx: list) -> str:
+    return f"{ln.cells[idx[0]].where} to {ln.cells[idx[-1]].at}" if idx else "the whole row"
+
+
+def _rising(vs: list) -> bool:
+    return len(vs) >= 2 and all(b > a for a, b in zip(vs, vs[1:]))
+
+
+def _by_factor(tree) -> bool:
+    return any(n[0] == "o" and n[1] in "*/" for n in walk(tree))
+
+
+def _unit(s: tuple) -> str:
+    return f"{s[0]} {({1.0: '', 1e3: 'thousands', 1e6: 'millions', 1e9: 'billions'})[s[1]]}".strip() or "single units"
+
+
+def _event(text: str) -> tuple | None:
+    """(what, which, how much): 'Recovery if default in 2027' -> an event of 2027; 'Delay 6 months' -> a delay of 6; 'Rents -20%' -> a shock."""
+    if not text or len(text) > 90:
+        return None
+    ys = W.years(text)
+    if len(ys) == 1 and W._has(text, _EVENT):
+        return "event", " ".join(sorted(W.tokens(text))), ys[0]
+    s = W.shock(text)
+    if s and s["size"]:
+        if s["driver"] == "delay":
+            return "delay", "", s["size"]
+        w = W.WORSE.get(s["driver"], 0)
+        if w:
+            return ("shock" if w * s["sign"] > 0 else "gain"), f"{s['driver']} {s['sign']} {s['unit']}", s["size"]
+    return None
+
+
+def findings(wb_f, wb_v=None, book: Book | None = None) -> list:
+    b = book or Book(wb_f, wb_v)
+    return [] if b.too_big else Logic(b).run()
