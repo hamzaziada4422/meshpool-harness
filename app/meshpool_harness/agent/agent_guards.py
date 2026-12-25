@@ -521,7 +521,8 @@ class GuardsMixin:
                 g["refused"] = g.get("refused", 0) + 1
                 return ("[meshpool] Not run: you are repeating yourself. This command (or this pair of commands) "
                         "has just run again and again, and no file changed in between. Running it once more changes "
-                        "nothing. Do something different, or answer with what you have.")
+                        "nothing. Do something different, or answer with what you have. It last printed: "
+                        + str(tail[-1][4])[:200].replace("\n", " "))
         cycle = "" if wanted else self._stuck_cycle(nm, key, runs, edits)
         if cycle:
             g["refused"] = g.get("refused", 0) + 1
@@ -548,6 +549,11 @@ class GuardsMixin:
                 return ("[meshpool] Not run: this command was killed twice already (exit 137 or 124: it ran out of memory "
                         "or time). Running it again will not change that. Use a smaller input, a shorter timeout, or "
                         "another approach.")
+            same = [r for r in runs if r[0] == key and r[5] == sig]
+            if len(same) >= 3 and len({r[8] for r in same}) == 1 and not wanted and RP.still_there(self.messages, same[-1][4]) and \
+                    not any(e["p"].poll() is None for e in list((self.ws.__dict__.get("_bg") or {}).values())):
+                return ("[meshpool] Not run: you already ran this command three times; the result is unchanged and no project file "
+                        "changed since. It was: " + str(same[-1][4])[:200].replace("\n", " "))
         if sh and not wanted:
             why = RP.long_run(g.get("long"), key, (edits, self._tree_own))
             if why:

@@ -700,18 +700,28 @@ def _shell(cmd):
     return {"id": "s", "function": {"name": "shell", "arguments": json.dumps({"command": ["bash", "-lc", cmd]})}}
 
 
-def test_same_shell_command_with_same_output_and_no_task_file_change_is_not_run_a_third_time(tmp_path):
+def test_same_shell_command_with_same_output_and_no_task_file_change_is_not_run_a_fourth_time(tmp_path):
+    """It was the third until 0.0.53: running a check once more to be sure is an ordinary thing to do."""
     (tmp_path / "m.py").write_text("x = 1\n")
     a = _agent(tmp_path)
     runs = []
     a._run_tool = lambda c, cut=False: runs.append(1) or "got 9 pow 27"
     g = {}
     outs = [a._repeat_guard(_shell("python3 t.py"), g) for _ in range(5)]
-    assert len(runs) == 2 and all("unchanged" in o and "got 9 pow 27" in o for o in outs[2:])
+    assert len(runs) == 3 and all("Not run" in o and "got 9 pow 27" in o for o in outs[3:])
     (tmp_path / "_probe.py").write_text("print(1)\n")                 # scratch files do not count as progress
-    assert "unchanged" in a._repeat_guard(_shell("python3 t.py"), g)
+    assert "Not run" in a._repeat_guard(_shell("python3 t.py"), g)
     (tmp_path / "m.py").write_text("x = 2\n")                        # a task file changed: run it again
-    assert a._repeat_guard(_shell("python3 t.py"), g) == "got 9 pow 27" and len(runs) == 3
+    assert a._repeat_guard(_shell("python3 t.py"), g) == "got 9 pow 27" and len(runs) == 4
+
+
+def test_the_same_command_with_other_looks_in_between_is_still_stopped(tmp_path):
+    (tmp_path / "m.py").write_text("x = 1\n")
+    a = _agent(tmp_path)
+    a._run_tool = lambda c, cut=False: "answer to " + c["function"]["arguments"]
+    g = {}
+    outs = [a._repeat_guard(_shell(c), g) for n in range(4) for c in ("python3 t.py", f"python3 a{n}.py", f"python3 b{n}.py")]
+    assert [i for i, o in enumerate(outs) if "Not run" in o] == [9] and "unchanged" in outs[9]
 
 
 def test_different_checks_giving_the_same_result_get_a_note_and_are_not_stopped(tmp_path):
