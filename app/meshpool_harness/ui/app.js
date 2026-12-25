@@ -1353,7 +1353,7 @@ function modelPop(anchor) {
   };
   $("#mq").oninput = draw; draw(); $("#mq").focus();
   $("#mq").onkeydown = e => { if (e.key === "Enter") { const first = $("#ml .opt"); if (first) first.click(); } };
-  $("#mRefresh").onclick = async () => { await loadModels(true); Object.assign(M, S.models); draw(); };
+  $("#mRefresh").onclick = async () => { await refreshModels(); Object.assign(M, S.models); draw(); };
   $("#mManage").onclick = () => { closePop(); openSettings("general"); };
 }
 /* ================================== threads ================================== */
@@ -3573,13 +3573,13 @@ function panelOutputs(body) {
   const outs = S.cur ? outputFiles() : [];
   const own = !!S.cur?.view?.scratch;
   body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}<bdi class="bdcut">${esc(rootLabel())}</bdi></span><span style="flex:1"></span>${outs.length > 1 ? `<button class="btn" id="oAll" data-bd="{}"><span>${T("bundle.download_all")}</span></button>` : ""}<button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
-    ${own && outs.length ? `<div class="pnote" id="oCopyNote">These files are in this chat's own folder. A file you attached is a copy here: your original is unchanged. Use Download to keep one.</div>` : ""}
     ${outs.length ? `<ul class="outs" style="padding:12px">${outs.map(o => `<li><button data-open="${esc(o.path)}"><span class="fi">${fileIcon(o.path)}</span><span class="fp">${esc(o.path.split("/").pop())}${o.path.includes("/") ? `<small>${esc(o.path)}</small>` : ""}</span></button></li>`).join("")}</ul>` : `<div class="pnote">Files this chat makes or changes show here. Click one to preview it.</div>`}
-    <div style="border-top:1px solid var(--line-2);flex:1;min-height:160px;display:flex;flex-direction:column"><div class="pnote" style="padding:8px 12px 0">All files in the folder</div><div style="flex:1;overflow:auto" id="tree"></div></div></div>`;
+    ${own ? "" : `<div style="border-top:1px solid var(--line-2);flex:1;min-height:160px;display:flex;flex-direction:column"><div class="pnote" style="padding:8px 12px 0">All files in the folder</div><div style="flex:1;overflow:auto" id="tree"></div></div>`}</div>`;
   // the folder in the in-app file list (the viewer pane): the list below was already on screen, so scrolling to it did nothing
   $("#oOpen").onclick = () => { if (curRoot()) edFolderPane(curRoot(), ""); };
   $$("[data-open]", body).forEach(b => b.onclick = () => openPreview(curRoot(), b.dataset.open));
-  fsTree($("#tree"), curRoot(), {open: S.fsOpen?.root === curRoot() ? S.fsOpen.path : ""}); S.fsOpen = null;
+  if (!own) fsTree($("#tree"), curRoot(), {open: S.fsOpen?.root === curRoot() ? S.fsOpen.path : ""});      // a chat's own folder holds what is listed above
+  S.fsOpen = null;
 }
 async function panelDiff(body) {
   if (!S.cur) { body.innerHTML = `<div class="pnote">This chat hasn't changed any files yet. Each reply's changes show here, and you can undo them.</div>`; return; }
@@ -4176,7 +4176,7 @@ async function renderSection(sec) {
       $$("[data-def]", b).forEach(x => x.onclick = async () => { try { S.models = await post("/api/models/default", {id: x.dataset.def}); } catch (e) { return toast(e.message, 6000); } Object.assign(M, S.models); draw(); renderBar(); });
       $$("[data-fav]", b).forEach(x => x.onclick = async () => { try { S.models = await post("/api/models/favorite", {id: x.dataset.fav, on: !M.favorites.includes(x.dataset.fav)}); } catch (e) { return toast(e.message, 6000); } Object.assign(M, S.models); draw(); });
     };
-    $("#smq").oninput = draw; $("#smr").onclick = async () => { await loadModels(true); Object.assign(M, S.models); renderSection("models"); }; draw();
+    $("#smq").oninput = draw; $("#smr").onclick = async () => { await refreshModels(); Object.assign(M, S.models); renderSection("models"); }; draw();
   } else if (sec === "personal") {
     const a = await api("/api/assistant");
     b.innerHTML = `${close}<h3>Instructions and memory</h3><p class="lead">Every agent reads these at the start of each new chat, so you do not repeat yourself.</p>

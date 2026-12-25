@@ -179,6 +179,12 @@ async function loadModels(refresh) {
   try { S.models = await api("/api/models" + (refresh ? "?refresh=1" : "")); } catch (e) { S.models = {models: [], favorites: [], default: "", error: e.message}; }
   if (!S.draft.model) S.draft.model = S.models.default;
 }
+// The Refresh button: a list that could not be read again stays as it was, and says so. (A new key or address reads it with
+// loadModels, where the old list would be another service's.)
+async function refreshModels() {
+  const was = S.models; await loadModels(true);
+  if (S.models.error && !S.models.models?.length && was?.models?.length) { S.models = was; toast(T("set.models_kept"), 6000); }
+}
 async function loadProjects() { const r = await api("/api/projects"); S.projects = r.projects; S.defaultProject = r.default; }
 async function loadPj() { try { S.pj = (await api("/api/pj")).projects; } catch (e) { S.pj = S.pj || []; } }
 // Settings > Permissions: add a folder to the list Meshpool may open (a project's linked folder does not need this).

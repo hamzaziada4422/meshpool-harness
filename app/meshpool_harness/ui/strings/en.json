@@ -1378,6 +1378,7 @@
  "set.new_chats_saved": "Saved. New chats start with: {mode}. An open chat keeps its own mode, next to the send button.",
  "set.folder_removed": "{name} removed. Your files are not touched.",
  "set.folder_back": "{name} is back.",
+ "set.models_kept": "The list could not be refreshed. Check your connection.",
  "set.skip_every_chat": "Skip permissions in every chat",
  "set.skip_every_chat_desc": "This is on and counts over the choice above. Take the tick away to give each chat its own mode again.",
  "set.skip_every_chat_off": "Each chat uses its own mode again.",
