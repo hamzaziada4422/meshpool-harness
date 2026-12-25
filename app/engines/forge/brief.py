@@ -16,6 +16,7 @@ input files (every audience recommends "read", the McKinsey default; only a requ
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -72,10 +73,10 @@ def _asked_length(text: str):
     return next((a for a in read(text) if a.kind == "deck" and a.n), None)
 
 
-def of_brief(files=None, words: str = ""):
-    """The length the person's message or the brief attached to it gives the deck, or None."""
-    from engines.review.asks import length
-    return length("deck", words, files=files)
+def of_sheet(files=None, words: str = "", called: str = ""):
+    """The length the deck may have by the chat's job sheet (engines/review/job.py), or None. MH_CHAT_ID: the chat this process works for."""
+    from engines.review import job
+    return job.limit(job.of(os.environ.get("MH_CHAT_ID"), words, files=files), "deck", called)
 
 
 def slide_count(text: str) -> int | None:
@@ -358,8 +359,8 @@ def _with_length(request: str, files, fields: dict | None) -> dict | None:
     brief that says "2-page presentation" (25 Dec 2026)."""
     if _given(fields, "slides") or slide_count(request) is not None:
         return fields
-    own = of_brief(files, request)
-    return {**(fields or {}), "slides": own.n, "_most": own.most} if own else fields
+    own = of_sheet(files, request)
+    return {**(fields or {}), "slides": own.most_of(), "_most": own.most} if own else fields
 
 
 def complete(request: str, files=None, fields: dict | None = None) -> str:

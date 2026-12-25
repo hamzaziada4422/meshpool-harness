@@ -104,7 +104,17 @@ _LOCK = threading.Lock()
 
 
 def _said(agent) -> list[str]:
-    return list(getattr(agent, "_user_said", None) or []) or [getattr(agent, "_asked_text", "") or ""]
+    """What the person said, and the files on the chat's job sheet: an attached brief names them, the message only says "complete it"."""
+    return (list(getattr(agent, "_user_said", None) or []) or [getattr(agent, "_asked_text", "") or ""]) + on_sheet(getattr(agent, "dir", None))
+
+
+def on_sheet(chat) -> list[str]:
+    try:
+        from engines.review import job
+        return [x for x in [job.wanted(job.load(chat))] if x]
+    except Exception as e:  # noqa: BLE001 - the words still say what was asked
+        swallowed(e, "tidy.on_sheet")
+        return []
 
 
 def last_reply(agent) -> str | None:
@@ -188,16 +198,6 @@ def built_for_others(scope: str, since: float) -> set[str]:
 _ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): .+$")
 
 
-def _of_brief(text: str) -> list[str]:
-    """What an attached brief asks for: "complete this case study" names no kind, its brief a memo, a presentation and a model."""
-    try:
-        from engines.review.asks import deliverables
-        return deliverables(text)
-    except Exception as e:  # noqa: BLE001 - the words of the message are still there
-        swallowed(e, "tidy.of_brief")
-        return []
-
-
 def asked(texts, existing=()) -> tuple[set[str], set[str]]:
     """(extensions the user's messages ask for, file names they name). A name of a file that already exists (the
     attachment, "about Model.xlsx") is the input, not a request for that kind."""
@@ -206,9 +206,7 @@ def asked(texts, existing=()) -> tuple[set[str], set[str]]:
     have = {Path(p).name.lower() for p in existing or ()}
     for t in texts or ():
         t = str(t or "").split("\n\n​")[0]                 # notes only the model sees follow this
-        brief = _of_brief(t)
         t = _ATTACHED.sub(" ", t)                          # "Case study.docx" is what was given, not a kind to make
-        t = "\n".join([t, *brief])
         for m in _FILE_WORD.finditer(t):
             nm = m.group(0).strip(".()-").lower()
             if nm and nm not in have:

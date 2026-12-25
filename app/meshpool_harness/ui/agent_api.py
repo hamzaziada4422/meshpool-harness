@@ -1998,18 +1998,16 @@ class Session:
             return ""
 
     def _brief_note(self, text: str) -> str:
-        """What an attached brief asks for (engines/review/asks.py), hidden on the message it came with; on a later message of that chat,
-        the lengths that still hold."""
+        """The job sheet of the chat (engines/review/job.py), brought up to date from this message: the hidden note for an outside agent.
+        meshpool's own agent reads and gets the same in core.Agent.send."""
+        if self.harness.get("type") not in ("acp", "pi") or self.plan or self._goal_mode() == "code":
+            return ""
         try:
-            from engines.forge.units import latest_first
-            from engines.review import asks as AK
+            from engines.review import job
             now = str(text or "").split("\n\n\u200b")[0]
-            if got := AK.note(now, self.workdir):
-                return got
-            if len(now) < 4 or not AK.ABOUT_FILES.search(now):
-                return ""
-            every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user" and str(e.get("text") or "").strip() != now.strip()]
-            return AK.again(latest_first([x for x in every if "Attached files (in " in x][-2:] + [now]), self.workdir)
+            every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
+            every = every[:-1] if every and every[-1].strip() == now.strip() else every
+            return job.begin(self.id, [*every[-7:], now], self.workdir, job.model())
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "ui.agent_api.Session._brief_note")
             return ""
