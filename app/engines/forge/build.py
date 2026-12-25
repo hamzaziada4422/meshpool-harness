@@ -1172,8 +1172,13 @@ def _same_number(raw: str, v: float, u: str, fv: float, fu: str) -> bool:
         scale = _RANGE_SCALE[fu[6:]]
         if u in ("%", "pp", "x") or not u and not _FULL.search(raw):
             return False
-        zeros = len(re.sub(r"\D", "", raw)) - len(re.sub(r"\D", "", raw).rstrip("0")) if not u else 0
-        return abs(v * _RANGE_SCALE.get(u, 1) - fv * scale) <= max(0.006 * fv * scale, 0.5 * 10 ** zeros if v >= 1e4 else 0)
+        if u:
+            return abs(v * _RANGE_SCALE.get(u, 1) - fv * scale) <= 0.006 * fv * scale
+        # Zeros at the end may be rounding, never coarser than the sheet shows: 350.077 is 350,000, and 161 is not 160,000. A long
+        # fraction is a cell's bare value, which a sheet in thousands shows whole and one in millions to one place.
+        zeros, places = len(raw) - len(raw.replace(",", "").rstrip("0")) - raw.count(","), len(f"{fv:.12g}".partition(".")[2])
+        shown = 10.0 ** -places if places <= 2 else 1.0 if scale == 1e3 else 0.1
+        return abs(v - fv * scale) <= min(0.5 * 10 ** zeros, max(0.5 * shown, min(0.5, 0.006 * fv)) * scale) + 1e-6
     m = re.search(r"\.(\d+)", raw)
     half = 0.5 * 10 ** -(len(m.group(1)) if m else 0) + 1e-9   # a figure shown with d decimals is rounded to d
     # (the epsilon: 3.6 - 3.55 is 0.0500000000000003 in floating point, and 3.6x was refused for 7.1 / 2)

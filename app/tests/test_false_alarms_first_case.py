@@ -240,6 +240,22 @@ def test_the_faults_the_same_checks_are_for_are_still_found():
     assert any("one chart and nothing else" in m for m in _review(alone))
 
 
+@pytest.mark.parametrize("raw,value,unit,right", [
+    ("200,000", 161, "k", False), ("400,000", 350.077, "k", False), ("300,000", 261, "k", False), ("5,000,000", 4600, "k", False),
+    ("160,000", 161, "k", False), ("161,500", 161, "k", False), ("4,620,000", 4600, "k", False), ("3,000", 2.6, "k", False),
+    ("350,000", 350.077, "k", True), ("161,000", 161, "k", True), ("4,600,000", 4600, "k", True), ("350,077", 350.077, "k", True), ("2,600", 2.6, "k", True),
+    ("5,000,000", 4.6, "m", False), ("5,000,000", 4.6321, "m", False), ("200,000,000", 161, "m", False), ("160,000,000", 161, "m", False),
+    ("4,600,000", 4.6, "m", True), ("4,600,000", 4.6321, "m", True), ("161,000,000", 161, "m", True), ("350,000,000", 350.077, "m", True)])
+def test_zeros_at_the_end_are_rounding_only_as_far_as_the_sheet_shows(raw, value, unit, right):
+    from engines.forge import build as B
+    from engines.forge.common import load_rules
+    n = float(raw.replace(",", ""))
+    assert B._same_number(raw, n, "", value, "sheet " + unit) is right
+    facts = [{"id": "F1", "text": f"Kiln: {'Thousands' if unit == 'k' else 'Millions'} of pounds, after tax."}, {"id": "F2", "text": f"Kiln: Gain; {value}"}]
+    got = B.number_checks([{"title": f"Buying the kiln beats renting by £{raw}", "title_prov": ["F2"]}], facts, load_rules())
+    assert (got == {}) is right, got
+
+
 def test_a_whole_sentence_is_not_cut_off_whatever_word_it_ends_on(tmp_path):
     from pptx import Presentation
     from pptx.util import Inches
