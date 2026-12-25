@@ -587,7 +587,7 @@ class Gate:
             return ""
         self.settle()
         miss = self._open()
-        if miss and not self.asked:
+        if not self.asked and any(m["sure"] or m["rule"] == "asked:decision" for m in miss):
             self.asked = True                          # sent back once, also when no file was made at all; then the person is told
         else:
             self.report["missing"] = [m for m in miss if m.get("sure", True)]

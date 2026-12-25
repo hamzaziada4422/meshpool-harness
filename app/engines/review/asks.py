@@ -159,34 +159,54 @@ def sections(text: str) -> dict[str, list[str]]:
 
 
 _ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): (.+)$")
-_TEXT = {".docx", ".pdf", ".md", ".txt", ".pptx"}
+_TEXT = {".docx", ".pdf", ".md", ".txt", ".pptx", ".doc", ".rtf", ".odt", ".eml", ".msg", ".html", ".htm"}
+_PHOTO = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"}
 _KEPT: dict = {}
 
 
-def attached(words: str, root=None) -> list[Path]:
+def attached(words: str, root=None, scans: bool = False) -> list[Path]:
+    """The attached files with text in them. scans: photos of a page too."""
     out: list[Path] = []
     for line in _ATTACHED.findall(str(words or "")):
         for name in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()):
             p = Path(name)
             p = p if p.is_absolute() else Path(root or ".") / p
             try:
-                if p.suffix.lower() in _TEXT and p.is_file() and p not in out:
+                if (p.suffix.lower() in _TEXT or scans and p.suffix.lower() in _PHOTO) and p.is_file() and p not in out:
                     out.append(p)
             except OSError:
                 pass
     return out
 
 
-def text_of(p: Path) -> str:
+def text_of(p: Path, scans: bool = False) -> str:
+    """scans: a short file that is only pictures of pages is read as read_document reads it. That takes a while, and is kept for its next reader."""
+    photo = p.suffix.lower() in _PHOTO
+    got = "" if photo else _read_text(p, "never")
+    if scans and (photo or p.suffix.lower() == ".pdf" and len(got) < 600 and _bare_pages(p)):
+        return _read_text(p, "auto")
+    return got
+
+
+def _bare_pages(p: Path) -> bool:
+    try:
+        from pypdf import PdfReader
+        pages = PdfReader(str(p)).pages
+        return len(pages) <= 12 and sum(len((x.extract_text() or "").strip()) for x in pages) < 40 * len(pages)
+    except Exception:  # noqa: BLE001 - a PDF nobody can open
+        return False
+
+
+def _read_text(p: Path, ocr: str) -> str:
     try:
         st = p.stat()
-        key = (str(p), st.st_mtime_ns, st.st_size)
+        key = (str(p), st.st_mtime_ns, st.st_size, ocr)
         if key not in _KEPT:
             if p.suffix.lower() in (".md", ".txt"):
                 got = p.read_text(encoding="utf-8", errors="replace")[:60_000]
             else:
                 from meshpool_harness import docread
-                got = docread.extract(p, max_chars=60_000, ocr="never")
+                got = docread.extract(p, max_chars=60_000, ocr=ocr)
             while len(_KEPT) > 40:
                 _KEPT.pop(next(iter(_KEPT)))
             # a reader's table and list marks are no part of a heading

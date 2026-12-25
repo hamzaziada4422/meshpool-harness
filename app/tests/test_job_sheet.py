@@ -246,7 +246,7 @@ def test_a_small_request_makes_no_record_and_no_call(tmp_path, msg):
     assert J.begin(tmp_path / "chat", [msg], tmp_path, ask) == "" and not ask.seen and not (tmp_path / "chat").exists()
 
 
-@pytest.mark.parametrize("msg", ["Make a deck on Acme", "Two sides of A4 on the bond please", "R\u00e9dige une note de cr\u00e9dit sur Acme", "\u0645\u0630\u0643\u0631\u0629 \u0645\u0646 \u0635\u0641\u062d\u062a\u064a\u0646"])
+@pytest.mark.parametrize("msg", ["Make a deck on Acme", "Prepare a teaser for the sale", "Put together the pack for Monday's committee", "Work out the return and tell me if we should buy", "Two sides of A4 on the bond please", "R\u00e9dige une note de cr\u00e9dit sur Acme", "\u0645\u0630\u0643\u0631\u0629 \u0645\u0646 \u0635\u0641\u062d\u062a\u064a\u0646"])
 def test_real_work_is_not_small(tmp_path, msg):
     assert not J.small(msg, tmp_path)
 
@@ -324,3 +324,46 @@ def test_the_limit_of_the_right_document(tmp_path):
 
 def test_in_arabic_the_person_is_told_in_arabic(tmp_path):
     assert "\u0644\u0645 \u064a\u0643\u062a\u0645\u0644" in J.told(J.missing(sheet(tmp_path), tmp_path), "ar")
+
+
+def test_a_brief_in_a_word_table_and_one_in_an_email(tmp_path):
+    from docx import Document
+    d = Document()
+    d.add_paragraph("Deliverables")
+    t = d.add_table(2, 2)
+    for i, (a, b) in enumerate([("Investment memo", "max. 2 pages"), ("Pitch", "5 slides")]):
+        t.cell(i, 0).text, t.cell(i, 1).text = a, b
+    d.save(tmp_path / "Brief.docx")
+    (tmp_path / "ask.eml").write_text("From: a@example.com\nTo: b@example.com\nSubject: Monday\n\nPlease prepare a board note, one page.\n", encoding="utf-8")
+    ask = says({"files": [file("document", "investment memo", "Investment memo ... max. 2 pages", (2, "page", "Investment memo ... max. 2 pages", "Brief.docx"), source="Brief.docx"),
+                          file("deck", "pitch", "Pitch", (5, "slide", "Pitch ... 5 slides", "brief"), source="brief"),
+                          file("document", "board note", "a board note", (1, "page", "one page", "ask.eml"), source="ask.eml")]})
+    s = J.read_request(attach("See both", tmp_path / "Brief.docx", tmp_path / "ask.eml"), tmp_path, ask)
+    assert [(f["what"], f["limit"], f["source"]) for f in s["files"]] == [("investment memo", 2, "Brief.docx"), ("pitch", 5, "Brief.docx"), ("board note", 1, "ask.eml")]
+
+
+def test_a_scanned_brief_is_read_for_the_reader_only(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from meshpool_harness import docread
+    Image.new("RGB", (600, 800), "white").save(tmp_path / "scan.pdf")
+    modes = []
+    monkeypatch.setattr(docread, "extract", lambda p, max_chars=0, ocr="", **k: modes.append(ocr) or ("lnvestment memo for the credit committee, at most 2 pages" if ocr == "auto" else "Page 1"))
+    ask = says({"files": [file("document", "memo", "Investment memo for the credit committee, at most 2 pages", (2, "page", "Investment memo for the credit committee, at most 2 pages", "scan.pdf"), source="scan.pdf")]})
+    s = J.read_request(attach("Do this", tmp_path / "scan.pdf"), tmp_path, ask)
+    assert J.limit(s, "document").n == 2 and "auto" in modes
+    modes.clear()
+    J.read_request(attach("Do this", tmp_path / "scan.pdf"), tmp_path)
+    assert "auto" not in modes                                         # nobody waits for it without a reader
+
+
+def test_an_agent_can_be_the_reader(tmp_path, capsys):
+    import read_requests as R
+    more = tmp_path / "more.jsonl"
+    more.write_text(json.dumps({"id": "w1", "text": "Do the attached", "files": {"brief.txt": "Board paper, 3 pages at most"}, "want": [{"kind": "document", "n": 3}]}) + "\n", encoding="utf-8")
+    assert R.main("prompts", str(tmp_path / "out"), str(more)) == 0
+    assert "Board paper, 3 pages at most" in (tmp_path / "out" / "w1.txt").read_text() and len(list((tmp_path / "out").glob("*.txt"))) == 44
+    (tmp_path / "out" / "w1.json").write_text(json.dumps({"files": [file("document", "board paper", "Board paper", (3, "page", "3 pages at most", "brief.txt"), source="brief.txt")]}))
+    assert R.main("score", str(tmp_path / "out"), str(more)) == 1
+    said = capsys.readouterr().out
+    assert "w1" not in said and "c11" in said and "43 of 44 requests without an answer" in said

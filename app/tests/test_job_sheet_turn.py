@@ -128,6 +128,29 @@ def test_a_deck_that_is_too_long_is_told_once_with_its_number(tmp_path):
     assert sum(m.count("has 3 slides") for m in asked) == 1 and note.count("Acme.pptx") == 1 and "3 slides" in note
 
 
+@pytest.mark.parametrize("read", [
+    {"files": [{"kind": "email", "what": "email to the landlord", "quote": "email to the landlord", "source": "message", "limits": []}]},
+    {"files": [], "decisions": READ["decisions"]},
+    {"files": [{"kind": "document", "what": "paragraph", "quote": "a paragraph", "source": "message", "limits": [], "optional": True}]},
+])
+def test_what_the_reply_itself_may_give_is_not_missing(tmp_path, read):
+    chat, asked = tmp_path / "chat", []
+    msg = "Draft the email to the landlord with a paragraph on it. Should we lend to Acme?"
+    J.begin(chat, [msg], tmp_path, says(read))
+    assert J.load(chat) and OF.run(tmp_path, time.time() - 1, asked.append, chat, request=msg) == "" and not asked
+
+
+def test_a_decision_the_file_gives_is_never_called_unanswered(tmp_path):
+    chat = tmp_path / "chat"
+    msg = "A memo: which bid should we take for the plant, Northwind or Eastgate?"
+    J.begin(chat, [msg], tmp_path, says({"files": [file("document", "memo", "A memo")], "decisions": [
+        {"question": "Which bid for the plant do we take?", "options": ["Northwind", "Eastgate"], "quote": "which bid should we take", "source": "message"}]}))
+    doc(tmp_path / "Memo.docx", "We take the Eastgate bid for the plant because it is cash.")
+    asked = []
+    assert OF.run(tmp_path, time.time() - 5, asked.append, chat, request=msg) == ""
+    assert len(asked) == 1 and "d1 is not settled" in asked[0]
+
+
 # ---------------------------------------------------------------- the tool that settles a decision
 def test_the_agent_settles_a_decision_with_a_tool(tmp_path, monkeypatch):
     from meshpool_harness import config as C
@@ -156,3 +179,41 @@ def test_the_tool_is_there_for_outside_agents_and_listed_for_meshpools_own_when_
     b = A()
     TS.for_sheet(b, {**s, "now": False})
     assert b._tools_for == {"make_document"}
+
+
+# ---------------------------------------------------------------- every place that used to guess reads the sheet
+def test_a_limit_only_a_reader_understands_reaches_the_deck_tool_and_its_engine(tmp_path, monkeypatch):
+    from engines.forge import brief as B
+    from meshpool_harness import config as C
+    from meshpool_harness.agent import office_mcp_server as S
+    from meshpool_harness.agent import tidy as TD
+    monkeypatch.setattr(C, "runs_dir", lambda: tmp_path)
+    msg = "A pitchbook on Acme, seven at the very outside"
+    J.begin("c1", [msg], tmp_path, says({"files": [file("deck", "pitchbook", "A pitchbook on Acme", (7, "slide", "seven at the very outside", "message"))]}))
+    seen = {}
+    monkeypatch.setattr(S, "_engine", lambda kind, request, files, save_as=None: (seen.update(request=request) or "ok", False))
+    monkeypatch.setattr(S._CALL, "chat", "c1", raising=False)
+    monkeypatch.setattr(S._CALL, "asked", msg, raising=False)
+    S.make_deck("Pitchbook on Acme for its owners: why sell now, what it may fetch and how the sale would run", slides=15, brief_ok=True)
+    assert B.slide_count(seen["request"]) == 7
+    monkeypatch.setenv("MH_CHAT_ID", "c1")
+    assert B.of_sheet(None, msg).n == 7
+    assert ".pptx" in TD.asked(["seven at the very outside", *TD.on_sheet("c1")])[0]
+
+
+def test_an_outside_agent_gets_the_same_note_with_its_message(tmp_path, monkeypatch):
+    from meshpool_harness import config as C
+    from meshpool_harness.ui.agent_api import Session
+    monkeypatch.setattr(C, "runs_dir", lambda: tmp_path)
+    monkeypatch.setattr(J, "model", lambda: says(READ))
+
+    class S:
+        id, workdir, plan, harness, kind = "c1", str(tmp_path), False, {"type": "acp"}, "work"
+        events = [{"type": "user", "text": "Hello"}, {"type": "user", "text": ASK}]
+
+        def _goal_mode(self):
+            return "chat"
+    note = Session._brief_note(S(), ASK)
+    assert note == J.note(J.load("c1")) and "d1: Lend to Acme?" in note
+    S.harness = {"type": "meshpool"}                                   # its own agent gets it in core.Agent.send, once
+    assert Session._brief_note(S(), ASK) == ""

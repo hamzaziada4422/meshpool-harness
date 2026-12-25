@@ -197,7 +197,7 @@ files: each file that is to be made or changed. Not a file that is only given to
 - kind: "deck" for slides, also when their length is given in pages; "document" for anything written; "workbook" for a model or a spreadsheet; "email"; "pdf" only when nothing but the format is known; else "other". When the request gives a length and no kind, the length tells it: pages and words are a document, slides are a deck.
 - what: what it is, in a few words, in the language of the request.
 - limits: every place that gives this file a length, each one on its own, also when they disagree. n is a number: the upper end of a range, 1 for a single page or slide however it is said, 0.5 for half a page. unit: "page", "slide", "word" or "sheet"; one side of paper is a page. hard: false only for a wish ("about ten"). most: true when the words give the most it may have. outside: what is not counted in it, or "". No length is given: []. The length of something that exists already, a page number, and a number of slides to add are not limits.
-- optional: true when the request leaves it open whether the file is made.
+- optional: true when the request leaves it open whether the file is made, or when a text may as well stand in the reply itself.
 - reader: who it is for, or "". lang: the language it is to be written in, as a two-letter code.
 decisions: each choice the reader has to be able to make from this work: whether to do something, which one, what rating. question: one full question that can be understood alone. options: the possible answers, in the request's own words where it gives them. A question that only asks for facts or analysis is a task.
 tasks: each other thing the request wants worked out, answered or shown, one line each.
@@ -214,16 +214,16 @@ Work is going on already, and this is on record:
 Return only what the latest message, and an attachment that came with it, changes or adds. Give a line it changes the "id" of the record. "drop": true when the person takes it back. An id you leave out stays as it is."""
 
 
-def _sources(words: str, root, sheet, files=None) -> list[tuple[str, str]]:
+def _sources(words: str, root, sheet, files=None, scans: bool = False) -> list[tuple[str, str]]:
     """[(name, text)], the strongest first: the latest message, the earlier ones, the attachments. With a sheet, only what is new."""
     now, before = _parts(words)
     out = [("message", K.bare(now))]
     if before and not sheet:
         out.append(("earlier message", K.bare(before)))
-    paths = K.attached(now if sheet else words, root) + [Path(str(f)) for f in files or []]
+    paths = K.attached(now if sheet else words, root, scans) + [Path(str(f)) for f in files or []]
     seen, texts = set(), []
     for p in paths:
-        if p.name not in seen and p.is_file() and not seen.add(p.name) and (t := K.text_of(p)).strip():
+        if p.name not in seen and p.is_file() and not seen.add(p.name) and (t := K.text_of(p, scans)).strip():
             texts.append((p.name, t))
     for i, (name, t) in enumerate(texts[:8]):
         most = WHOLE if len(texts) == 1 or K.is_brief(t) or len(t) < 2 * PART else PART
@@ -233,8 +233,8 @@ def _sources(words: str, root, sheet, files=None) -> list[tuple[str, str]]:
     return out
 
 
-def prompt(words: str, root=None, sheet: dict | None = None, files=None, made=()) -> tuple[str, str]:
-    """(system, user) of the one call. made: files of the chat that are there already."""
+def prompt(words: str, root=None, sheet: dict | None = None, files=None) -> tuple[str, str]:
+    """(system, user) of the one call."""
     system = SYSTEM
     if sheet:
         lines = [f"- {f['id']}: {f['what']} ({f['kind']}{', ' + limit_of(f).words() if limit_of(f) else ''}{', made: ' + f['path'] if f.get('path') else ''})"
@@ -242,9 +242,7 @@ def prompt(words: str, root=None, sheet: dict | None = None, files=None, made=()
         lines += [f"- {d['id']}: {d['question']}" for d in sheet["decisions"]] + [f"- {t['id']}: {t['what']}" for t in sheet["tasks"][:30]]
         lines += [f"- term: {t['what']} = {t['value']}" for t in sheet["terms"][:20]]
         system += AGAIN.format(lines="\n".join(lines))
-    parts = [f"=== {name} ===\n{text}" for name, text in _sources(words, root, sheet, files)]
-    if made:
-        parts.append("=== files made earlier in this chat (names only) ===\n" + "\n".join(map(str, made)))
+    parts = [f"=== {name} ===\n{text}" for name, text in _sources(words, root, sheet, files, True)]
     return system, "\n\n".join(parts)
 
 
@@ -268,15 +266,15 @@ def model():
 
 
 # ---- reading ----------------------------------------------------------------------------------------------------------------
-def read_request(words: str, root=None, ask=None, sheet: dict | None = None, files=None, made=()) -> dict:
+def read_request(words: str, root=None, ask=None, sheet: dict | None = None, files=None) -> dict:
     """What the message and its attachments ask for, added to `sheet` when the chat has one. `sheet` itself is left as it is.
     A line stands only when the words it was read from are in the source. "work" is left out when the message asks for nothing."""
     out = json.loads(json.dumps(sheet)) if sheet else _new()
-    src = _sources(words, root, sheet, files)
+    src = _sources(words, root, sheet, files, ask is not None)
     got = None
     if ask is not None:
         try:
-            got = _parse(ask(*prompt(words, root, sheet, files, made)))
+            got = _parse(ask(*prompt(words, root, sheet, files)))
         except Exception as e:  # noqa: BLE001 - a reader that fails is no reason to stop: code reads the request
             _log(e, "job.read_request")
     if got is not None:
@@ -620,9 +618,12 @@ def small(words: str, root=None, sheet: dict | None = None) -> bool:
         return False
     if sheet and any(f.get("state") in ("asked", "making", "stale", "failed") and not f.get("optional") for f in _open(sheet)):
         return False                                       # the work is still going on: every word about it may change it
-    if TS.question(text) or K.only_talk(text) or any(TS._acts(TS._plain(text))) and not K.attached(now, root):
+    if K.only_talk(text):
         return True
-    return not K.attached(now, root) and len(text.split()) < 4
+    plain = TS._plain(text)
+    make, edit = TS._acts(plain)
+    change = edit and (not make or bool(TS._ITS.search(plain)))        # "make the title blue" changes something, "put together the pack" makes one
+    return not K.attached(now, root) and (TS.question(text) or change or not make and len(text.split()) < 4)
 
 
 def begin(chat, messages, root=None, ask=None, wait: float = READ_S) -> str:
@@ -840,6 +841,12 @@ def _tells(d: dict, texts: list[str]) -> bool:
     return bool(texts) and not any(_latin(t) == _latin(d["answer"]) for t in texts)
 
 
+def _picks(line: str, options: list, about: set) -> bool:
+    """One sentence names one of the options, and only one, with the thing it is about."""
+    low, said = _flat(line), _stems(line)
+    return len({o for o in options if _flat(o) and _flat(o) in low}) == 1 and len({a[:5] for a in about} & said) * 2 >= len(about)
+
+
 def _latin(t: str) -> bool:
     return len(re.findall(r"[A-Za-z\u00c0-\u024f]", t)) * 2 > len(re.findall(r"[^\W\d_]", t))
 
@@ -859,10 +866,9 @@ def missing(sheet: dict | None, root) -> list[dict]:
     for f in _open(sheet):
         p = root / f["path"] if f.get("path") else None
         if p is None or not p.is_file():
-            if not f.get("optional"):
+            if not f.get("optional") and f["kind"] != "email":        # the text of an email may stand in the reply
                 a = limit_of(f)
-                # what goes in the reply itself, or in a form nobody knows, can be there without being a file
-                out.append(_miss("file", f"The {f['what']} is not made yet{': ' + a.words() if a else ''}.", should=f["what"], id=f["id"], kind=f["kind"], sure=f["kind"] not in ("email", "other")))
+                out.append(_miss("file", f"The {f['what']} is not made yet{': ' + a.words() if a else ''}.", should=f["what"], id=f["id"], kind=f["kind"], sure=f["kind"] != "other"))
             continue
         if f["state"] == "stale":
             out.append(_miss("stale", f"{p.name} was made before the person changed what it has to be. Make it again.", p.name, id=f["id"], kind=f["kind"], sure=True))
@@ -873,9 +879,11 @@ def missing(sheet: dict | None, root) -> list[dict]:
             if t := _text(p):
                 texts.append(t)
     from engines.review import together as T
+    if not any(not f.get("optional") and f["kind"] != "email" for f in _open(sheet)):
+        return out                                         # nothing but an answer was asked for: the reply gives it
     for d in sheet["decisions"]:
         about = T.about(d["question"])
-        told = any(T.verdict(x, about) for t in texts for x in t.splitlines()) if about else False
+        told = any(T.verdict(x, about) or _picks(x, d["options"], about) for t in texts for x in t.splitlines()) if about else False
         if not d["answer"]:
             out.append(_miss("decision", f"{d['id']} is not settled: {d['question']}", said=d["question"], id=d["id"], sure=not told))
         elif readable and texts and not _tells(d, texts):
