@@ -1492,7 +1492,7 @@ class Session:
             DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
             if getattr(self, "kind", "") != "code":
                 good = DL.without_side_files(good, reply, asked)
-                DL.mark_named(good, reply)
+                DL.mark_named(good, reply, asked)
             t0 = float(self.__dict__.get("_turn_t0") or 0)
             old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
             before = {str(f.get("name") or "").lower() for f in old}

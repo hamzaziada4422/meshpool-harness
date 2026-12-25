@@ -5,7 +5,7 @@
 // The app must hold the heavy test data: seed_heavy.py, synth_long_session.py, seed_memory.py and seed_overlap.py, and
 // run with MH_UI_OPEN_PAGE=1. FRESH_PORT is a second app with no key, for the sign-in screen.
 // The language is the app's own (MH_TEST_UI_LANG=ar for the parked Arabic page): run it once per language.
-// SIZES=1440x900,800x600  THEMES=light,dark  STATES=regex  SHOTS=folder  narrow a run or keep a picture of every state.
+// SIZES=1440x900,800x600  THEMES=light,dark  TEXT=large  STATES=regex  SHOTS=folder  narrow a run, set the text size, or keep a picture of every state.
 // SELFTEST=1 checks the audit itself: it puts one fault of each kind on the page and fails if a rule misses its own.
 // Prints a FIND line per finding and "N/M passed" (M views looked at, N without a finding); exits 1 on any finding.
 const pw = require("playwright");
@@ -468,7 +468,7 @@ const selftest = async (b, base) => {
     const ctx = await b.newContext({viewport: {width: w, height: h}, reducedMotion: "reduce", colorScheme: theme});
     const p = await ctx.newPage(); const errs = [];
     p.on("pageerror", e => errs.push(e.message)); p.on("dialog", d => d.dismiss());
-    await p.addInitScript(t => { try { localStorage.setItem("mp_permsAsked", "1"); localStorage.setItem("mp_theme", JSON.stringify(t)); if (!localStorage.getItem("mp_seen_audit")) { localStorage.setItem("mp_seen_audit", "1"); } } catch (e) { /* no storage */ } }, theme);
+    await p.addInitScript(([t, size]) => { try { localStorage.setItem("mp_permsAsked", "1"); localStorage.setItem("mp_theme", JSON.stringify(t)); if (size) localStorage.setItem("mp_size", JSON.stringify(size)); if (!localStorage.getItem("mp_seen_audit")) { localStorage.setItem("mp_seen_audit", "1"); } } catch (e) { /* no storage */ } }, [theme, process.env.TEXT || ""]);
     await p.goto(base + "/"); await p.waitForSelector("#input, #onb", {state: "attached", timeout: 40000}); await wait(p, 2500);
     lang = await p.evaluate(() => document.documentElement.lang || "en");
     let n = 0;

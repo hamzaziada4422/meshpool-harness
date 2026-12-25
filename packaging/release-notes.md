@@ -18,6 +18,8 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **A forked chat keeps its files.** The replies in the copy have their files and download buttons, and it carries on with the same kind of tools as the first chat.
 - **Escape stops the work** also when a file is open at the side.
 - **After a crash, no message is shown twice.** If meshpool closed just as you sent the first message of a chat, the message could come back double.
+- **Text size works everywhere.** Settings, Appearance, Text size changed about one text in ten. Large and Small now reach the chats, the sidebar, the menus and every page.
+- **A file you ask for by name always has its card**, also a .txt or .json when the reply only says it is done.
 - **Smaller things that looked wrong are straight**: the message box keeps its top line when you scroll up, the pictures on the start page stay still, and the steps in Settings, Office apps have room in a smaller window.
 - **The app is in English.** The Arabic interface was a draft, and it is gone for now. If you had chosen it, meshpool opens in English. meshpool still writes in Arabic when you write in Arabic or ask for it, and an English request gets an English answer and an English file, also when the file you attach is in Arabic.
 - **Arabic chat names read from the right**, and the menu button no longer covers their first word.
