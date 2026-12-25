@@ -220,3 +220,75 @@ def test_the_makers_own_look_at_finance_work_claims_no_reader():
     st = {"persona": "a member of the investment committee", "evals": [ok], "last": {}}
     assert "investment committee" in LR.summary_line("doc", st)
     assert LR.summary_line("doc", dict(st, own_look=True)) == "Checked: found nothing to fix."
+
+
+# ---------------------------------------------------------------- the whole way, through meshpool's own agent
+@pytest.fixture
+def account(monkeypatch, tmp_path):
+    """A model service on this computer whose list the test chooses, and what was asked of it."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from meshpool_harness.core import context as CTX
+    box = {"models": ["m-main"], "read": []}
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _json(self, o):
+            b = json.dumps(o).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_GET(self):
+            self._json({"object": "list", "data": [{"id": m, "object": "model"} for m in box["models"]]})
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if "files of one piece of work together" in str(body["messages"][0]["content"]):
+                box["read"].append(body["model"])
+            self._json({"choices": [{"message": {"role": "assistant", "content": json.dumps({"problems": [_problem()]})}, "finish_reason": "stop"}],
+                        "usage": {"prompt_tokens": 10, "completion_tokens": 10}})
+    s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    monkeypatch.setenv("MESHPOOL_BASE_URL", f"http://127.0.0.1:{s.server_port}/v1")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "test-key-1234")
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MESHPOOL_MODEL", "m-main")
+    for k, v in (("MH_OFFICE_FINISH_GATE", "1"), ("MH_OFFICE_GATE_RENDER", "0"), ("MH_LOOK_REVIEW", "1"), ("MH_LOOK_REVIEWER", "1"), ("MH_LEAN_WORK", "0"),
+                 ("MH_CLAIMS", "0")):
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
+    CTX.forget()
+    yield box
+    s.shutdown()
+    CTX.forget()
+
+
+@pytest.mark.parametrize("second", [True, False])
+def test_the_agents_own_turn_gets_the_reading_when_the_account_has_a_second_model(account, tmp_path, monkeypatch, second):
+    from meshpool_harness.agent import core
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    account["models"] += ["claude-sonnet-5.5"] if second else []
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    a = core.Agent(str(proj), mode="auto")
+    asked = []
+
+    def fake(base, key, body, stream):
+        asked.append(json.dumps(body["messages"][-1]))
+        if len(asked) == 1:
+            _memo(proj / "Memo.docx")
+            _deck(proj / "Slides.pptx")
+        return {"choices": [{"message": {"role": "assistant", "content": "Lend. The memo and the slides are saved."}, "finish_reason": "stop"}], "usage": {}}, False
+    a._post = fake
+    a.emit = lambda e: None
+    a.send(ASK)
+    qa = json.loads((a.dir / "qa.json").read_text(encoding="utf-8"))["office_gate"]
+    assert account["read"] == (["claude-sonnet-5.5"] if second else [])
+    assert qa["reader"]["read"] is second
+    assert any("read together" in x for x in asked) is second

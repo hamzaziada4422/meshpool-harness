@@ -52,6 +52,7 @@ KEY = "test-key-1234"
 # model to leave alone too. Lower a line when a change earns it. A text moved from one place to another shows in
 # all_sent. Lowered for Q1 (one set of instructions for Chat) and Q2 (agent/toolset.py lists the tools for the job)
 # and Q3 (one reader, one repair).
+ALSO: list[str] = []          # more models the pretend account lists (--also): with one, finished files get a second reader
 LIMITS = {
     "first ask": {"calls": 1, "after": 2, "fixed": 3025, "notes": 471, "all_fixed": 3109, "all_sent": 3690, "failing": 0},
     "question": {"calls": 1, "after": 1, "fixed": 3025, "notes": 471, "all_fixed": 3067, "all_sent": 3678, "failing": 0},
@@ -205,9 +206,9 @@ class Model:
                 self.wfile.write(b)
 
             def do_GET(self):
-                self._json({"object": "list", "data": [{"id": "deepseek-v4.1-flash", "object": "model",
-                                                       "owned_by": "deepseek", "context_length": 131072}]}
-                           if self.path.endswith("/models") else {}, 200 if self.path.endswith("/models") else 404)
+                self._json({"object": "list", "data": [{"id": m, "object": "model", "owned_by": "test", "context_length": 131072}
+                                                       for m in ["deepseek-v4.1-flash", *ALSO]]}
+                           if self.path.split("?")[0].endswith("/models") else {}, 200 if self.path.split("?")[0].endswith("/models") else 404)
 
             def do_POST(self):
                 t = time.time()
@@ -635,8 +636,10 @@ def main() -> int:
     ap.add_argument("--json", metavar="FILE", help="write every call here")
     ap.add_argument("--causes", action="store_true", help="also say what started each call")
     ap.add_argument("--limits", action="store_true", help="print a LIMITS table with these numbers")
+    ap.add_argument("--also", metavar="MODEL", action="append", default=[], help="the account lists this model too")
     ap.add_argument("--dump", metavar="DIR", help="write every request of the first time here")
     a = ap.parse_args()
+    ALSO[:] = a.also
     wrong = [k for k in a.kinds if k not in M.KINDS]
     if wrong:
         ap.error(f"no such kind: {', '.join(wrong)} (there are {', '.join(M.KINDS)})")

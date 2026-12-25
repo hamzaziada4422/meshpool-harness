@@ -288,3 +288,16 @@ def test_figures_of_the_request_and_of_the_turns_own_formulas_need_no_call(tmp_p
     _loan_memo(tmp_path / "Memo.docx", "We lend $187.5m, and cover is 1.47x.")
     r = H.verify_turn(tmp_path, files, [], "Done.", chat, said=asked)
     assert len(calls) == 1 and "1.47x" in calls[0] and "Memo.docx" in r["line"]      # a figure nothing gives is still looked at
+
+
+def test_a_cell_counts_in_the_unit_its_row_names(tmp_path):
+    """$200m in the request is 200 in a row that counts in $m, and 8% is 0.08 in a row of percent; $200bn is neither."""
+    known = "Revenue was $200m and the loan pays 8% interest."
+    row = lambda line: H.untraced_here([{"line": line, "nums": [n for n in H._numbers(line) if H._material(n)]}], known)      # noqa: E731
+    assert not row("| Revenue 2026 | $m | 200 | Reported |") and not row("| Interest rate | % | 0.08 | Agreed |")
+    assert row("| Revenue 2026 | $bn | 200 | Reported |") and row("Revenue was $200bn.") and row("| Interest rate | % | 0.09 |")
+    late = {"line": "| Fees | $m | 200 | " + "note " * 40, "nums": H._numbers("$m 200 and 977.5")}
+    assert H.untraced_here([late], known)                           # a figure after the cut of a long line is not lost
+    assert not H.untraced_here([{"line": "x", "nums": H._numbers("$200m and $2.4m")}], known, [("brief.md", "The fee is $2.4m.")])
+    book = H.in_its_unit("| EBITDA, $m | 66 [=B2*Inputs!C4] | 72.6 [=C2*Inputs!C4] |")
+    assert not H.untraced_here([{"line": "EBITDA is $66.0m", "nums": H._numbers("EBITDA is $66.0m")}], book)
