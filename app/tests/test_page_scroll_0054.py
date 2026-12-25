@@ -71,3 +71,15 @@ def test_a_chat_still_follows_its_newest_message(page):
     page.wait_for_function("() => S.cur && !S.cur.working && document.querySelectorAll('.msg-user').length >= 2", timeout=60000)
     page.wait_for_timeout(500)
     assert page.evaluate("() => { const e = document.querySelector('#conv'); return e.scrollHeight - e.scrollTop - e.clientHeight; }") <= 40
+
+
+def test_a_picture_on_the_start_page_does_not_move_under_the_pointer(page):
+    page.evaluate("() => { store('firstrun_done', true); document.querySelector('.firstcards')?.remove(); newThread(); setMode('chat'); }")
+    page.set_viewport_size({"width": 1000, "height": 800})
+    page.wait_for_selector(".examples img", timeout=8000)
+    where = "() => document.querySelector('.examples img').getBoundingClientRect().top - document.querySelector('.examples').getBoundingClientRect().top"
+    page.mouse.move(1, 1)
+    was = page.evaluate(where)
+    page.hover(".examples img")
+    page.wait_for_timeout(500)
+    assert page.evaluate(where) == was

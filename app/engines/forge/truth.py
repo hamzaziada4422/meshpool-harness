@@ -710,6 +710,65 @@ def _shorter(text: str, src: Sources, near, n: int = 0, stale: set = frozenset()
     return (head + sep if sep else "") + best[:1].upper() + best[1:]
 
 
+_FILE_HEAD = re.compile(r"(?m)^--- (.+?)(?: \([^()]*\))? ---[ \t]*$")
+_NO_NAME = {"source", "sources", "data", "from", "with", "based", "analysis", "analyses", "file", "files", "table", "sheet", "rows", "page", "pages", "chart", "figure", "figures", "calculation",
+            "calculations", "estimate", "estimates", "attached", "provided", "given", "user", "your", "accessed", "المصدر", "المصادر", "تحليل", "بيانات", "ملف", "الملف", "جدول", "الجدول", "بناء", "على"}
+
+
+def _source_heard(piece: str, corpus: str) -> bool:
+    """Is it named in the files, the request or a page that was read? Every word that names something, and two of them side by
+    side: "company" and "accounts" somewhere in a long file are no "Company accounts"."""
+    words = [w for w in re.findall(r"[^\W\d_]{3,}", piece.lower()) if w not in _NO_NAME]
+    if not words:
+        return True
+    if not all(re.search(rf"(?<!\w){re.escape(w[:-1] if len(w) > 4 and w.endswith('s') else w)}", corpus) for w in words):
+        return False
+    return len(words) == 1 or any(re.search(rf"(?<!\w){re.escape(a)}(?:\W|_)+(?:(?:of|the|and|for|في|من)\W+)?{re.escape(b)}", corpus) for a, b in zip(words, words[1:]))
+
+
+def right_sources(slides: list[dict], brief: str, facts: list[dict]) -> list[dict]:
+    """A source line names what the deck was made from. One that nothing given or read speaks of ("Company accounts" under a table
+    of depots.csv) becomes the name of the file, or of the page its facts came from, or goes."""
+    brief = str(brief or "")
+    files = [x for x in dict.fromkeys(_FILE_HEAD.findall("\n" + brief.partition("\n--- ")[1].strip("\n") + brief.partition("\n--- ")[2]))]
+    cited = {str(f.get("id")): f for f in facts or [] if isinstance(f, dict) and not f.get("agent_asserted") and (f.get("url") or f.get("research"))}
+    corpus = "\n".join([brief] + [" ".join(str(f.get(k) or "") for k in ("text", "source", "url", "company", "label", "title")) for f in cited.values()]).lower()
+    edits = []
+
+    def name_of(f):
+        return str(f.get("label") or f.get("company") or f.get("source") or f.get("url") or "").strip()
+
+    def go(n, x):
+        if isinstance(x, list):
+            for y in x:
+                go(n, y)
+        if not isinstance(x, dict):
+            return
+        src = x.get("source")
+        old = src.get("text") if isinstance(src, dict) else src
+        if isinstance(old, str) and old.strip() and not re.search(r"(?i)illustrative|توضيحي", old):
+            parts = [q.strip() for q in re.split(r"\s*[;؛|]\s*", old) if q.strip()]
+            good = [q for q in parts if _source_heard(q, corpus)]
+            if len(good) < len(parts):
+                if not good:
+                    read = [name_of(cited[str(i)]) for i in (src.get("prov") or [] if isinstance(src, dict) else []) if str(i) in cited]
+                    good = [q for q in dict.fromkeys(read) if q][:3] or (files if len(files) <= 3 else [])
+                new = ", ".join(good) if good and good[0] in files else "; ".join(good)
+                if not new:
+                    x.pop("source", None)
+                elif isinstance(src, dict):
+                    src["text"] = new
+                else:
+                    x["source"] = new
+                edits.append({"id": f"s{n}", "old": old, "new": new, "issue": "a source nobody gave and nothing was read from"})
+        for k, y in x.items():
+            if k != "source" and isinstance(y, (dict, list)):
+                go(n, y)
+    for n, s in enumerate(slides, 1):
+        go(n, s)
+    return edits
+
+
 def gate(slides: list[dict], src: Sources, doubted: set[str] | None = None) -> dict:
     """Edit `slides` in place: {"edits": [{"id", "old", "new", "issue"}], "removed", "changed", "left"}."""
     tops, stale = right_tops(slides, src) if src else ([], set())

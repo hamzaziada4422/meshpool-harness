@@ -222,6 +222,7 @@ def test_no_false_line_reaches_the_file_whatever_the_writer_does(tmp_path, deck_
     assert "Two leases are agreed" in said
     chart = next(s.chart for p in Presentation(res["pptx"]).slides for s in p.shapes if s.has_chart)
     assert sorted(chart.plots[0].categories) == ["DP-01", "DP-02", "DP-03", "DP-04"]
+    assert "depots.csv" in said and "Company accounts" not in said, "the source line names the file, not accounts nobody gave"
     assert res["truth"]["removed"] >= 3 and not any("[truth]" in m for v in res["unresolved"].values() for m in v)
 
 
@@ -252,3 +253,28 @@ def test_the_workings_of_every_line_reach_the_last_gate_of_a_whole_build(tmp_pat
     ran = {x["line"]: x["says"] for x in json.loads((tmp_path / "workings.json").read_text())}
     assert client.seen and "true" in ran.values() and "false" in ran.values()
     assert "Two leases are agreed" in said and "lowest rent" not in said and "committee" not in said
+
+
+FILED = ASK + ", compare with the Cushman rent survey\n--- depots.csv ---\n" + DEPOTS + "\n--- خطة الفروع.txt ---\nThe company opened its accounts office in 2020. Board memo of May."
+WEB = [{"id": "F9", "text": "Rents rose 4% in 2026 (Knight Frank, https://kf.example/rents)", "url": "https://kf.example/rents", "label": "Knight Frank", "research": True}]
+
+
+@pytest.mark.parametrize("said, prov, want", [
+    ("depots.csv", [], "depots.csv"), ("Depots.csv; team analysis", [], "Depots.csv"), ("Source: depots.csv, rows 1 to 7", [], "Source: depots.csv, rows 1 to 7"),
+    ("Board memo", [], "Board memo"), ("Cushman rent survey", [], "Cushman rent survey"), ("Knight Frank, 2026", ["F9"], "Knight Frank, 2026"),
+    ("خطة الفروع", [], "خطة الفروع"), ("Illustrative figures", [], "Illustrative figures"),
+    ("Company accounts", [], "depots.csv, خطة الفروع.txt"), ("McKinsey Global Logistics Report 2025", [], "depots.csv, خطة الفروع.txt"),
+    ("McKinsey Global Logistics Report 2025", ["F9"], "Knight Frank"), ("تقرير وزارة النقل", [], "depots.csv, خطة الفروع.txt"),
+    ("depots.csv; JLL market outlook", [], "depots.csv")])
+def test_a_source_line_names_what_was_given_or_read(said, prov, want):
+    slides = [{"title": "x", "source": {"text": said, "prov": prov}}, {"title": "y", "parts": [{"source": said}]}]
+    T.right_sources(slides, FILED, WEB)
+    assert slides[0]["source"]["text"] == want
+    if not prov:
+        assert slides[1]["parts"][0]["source"] == want
+
+
+def test_a_source_line_goes_when_nothing_was_given():
+    slides = [{"title": "Sales are 5", "source": {"text": "Company accounts"}}, {"title": "y", "source": "Internal data"}]
+    assert len(T.right_sources(slides, "Make a slide: sales are 5", [])) == 2
+    assert all("source" not in s for s in slides)

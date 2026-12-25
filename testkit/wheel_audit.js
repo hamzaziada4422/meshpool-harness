@@ -1,11 +1,14 @@
 // Turns the wheel over every scrolling part of every page, Settings section and tab, as a person does: down, to the end,
 // back up, a little down, small trackpad steps, then a rest. Each step must move the page by that step and nothing else.
-// Usage: node wheel_audit.js PORT OUT.json       (PART=1/2 for the first half; ENGINE=webkit for the engine of the Mac app's window; JOBS=12 at once, one for webkit)
+// Usage: node wheel_audit.js PORT OUT.json       (PART=1/2 for the first half; ENGINE=webkit for the engine of the Mac app's window; JOBS=12 at once, one for webkit;
+// SIZE=1000x560 of the window; ZOOM=1.25 as a person zooms the page)
 // The app must hold the heavy test data (seed_heavy.py, synth_long_session.py, seed_memory.py). Prints a FIND line per
 // finding and "N/M passed"; exits 1 on any finding.
 const pw = require("playwright"), fs = require("fs");
 const [port, outFile] = process.argv.slice(2), BASE = `http://127.0.0.1:${port}`, ENGINE = process.env.ENGINE || "chromium";
 const PART = (process.env.PART || "1/1").split("/").map(Number), JOBS = +(process.env.JOBS || (ENGINE === "webkit" ? 1 : 12)), ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+const [W, H] = (process.env.SIZE || "1000x560").split("x").map(Number), ZOOM = +(process.env.ZOOM || 1);
+const VIEW = {viewport: {width: Math.round(W / ZOOM), height: Math.round(H / ZOOM)}, ...(ZOOM !== 1 ? {deviceScaleFactor: ZOOM} : {})};   // what zooming in does to a page: fewer, larger points
 const launch = async () => ENGINE !== "webkit" || fs.existsSync(pw.webkit.executablePath()) ? pw[ENGINE].launch() : require("./webkit_gtk.js").launch();
 const finds = [], seen = new Set();
 const add = (where, msg) => { finds.push({where, msg}); console.log(`FIND ${where} :: ${msg}`); };
@@ -60,7 +63,7 @@ async function turn(p, where) {
 }
 
 (async () => {
-  const b = await launch(), ctx0 = await b.newContext({viewport: {width: 1000, height: 560}});
+  const b = await launch(), ctx0 = await b.newContext(VIEW);
   const open = async ctx => { const p = await ctx.newPage(); p.on("dialog", d => d.dismiss()); await p.addInitScript(() => { try { localStorage.setItem("mp_permsAsked", "1"); } catch (e) {} }); await p.goto(BASE + "/"); await p.waitForTimeout(1200); return p; };
   const p0 = await open(ctx0);
   const secs = await p0.evaluate(() => SECTIONS.map(x => x[0]));
@@ -77,7 +80,7 @@ async function turn(p, where) {
   const todo = work.filter(w => !ONLY || ONLY.test(w[0])).filter((_, i) => i % PART[1] === PART[0] - 1);
   await Promise.all(Array.from({length: Math.min(JOBS, todo.length)}, async () => {
     for (let w; (w = todo.shift());) {
-      const ctx = await b.newContext({viewport: {width: 1000, height: 560}});
+      const ctx = await b.newContext(VIEW);
       try {
         const p = await open(ctx), [name, go, tabs, wait] = w;
         if (go) await p.evaluate(new Function(`return (${go})()`)).catch(e => add(name, "did not open: " + e.message.split("\n")[0]));

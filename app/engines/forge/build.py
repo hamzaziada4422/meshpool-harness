@@ -6292,6 +6292,7 @@ slide JSON.
             wk_ahead.join(240)
             work_quietly(slides)                            # what the rewrites changed since
             got_ = TRU.gate(slides, known_true(), doubted)
+            got_["edits"] = got_["edits"] + TRU.right_sources(slides, brief, facts)        # no figure put right: not counted in what the person is told
             for i_, s_ in enumerate(before):
                 if is_fixed(i_):                             # the user's own page
                     slides[i_] = s_
