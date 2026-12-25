@@ -62,7 +62,7 @@ def test_a_deck_opens_as_slides_to_scroll_with_keys(page, app, viewer):  # noqa:
     assert page.evaluate("document.querySelectorAll('.dv-rt').length") == 9
     assert page.inner_text(".dv-count") == "1 / 9"
     assert [page.inner_text(f".dv-s[data-i='{i}'] .dv-no") for i in (0, 8)] == ["1", "9"]
-    assert page.evaluate("document.querySelector('.dv-fr img').naturalWidth") > 300          # a real picture
+    page.wait_for_function("() => document.querySelector('.dv-fr img').naturalWidth > 300", timeout=20000)      # a real picture
     page.focus(".dv-scroll")
     page.keyboard.press("j")
     page.wait_for_function("() => DV.cur === 1")

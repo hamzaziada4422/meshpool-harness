@@ -1677,11 +1677,21 @@ class Session:
 
     def _persist(self, running: bool | None = None):
         """Save what the thread shows (steps, stop notes, approvals), so it looks the same after a restart, and
-        whether a turn is still running, so a turn cut off by a restart can say so."""
+        whether a turn is still running, so a turn cut off by a restart can say so.
+
+        Never while this thread holds the chat's lock: a save waits for the save before it, which itself needs the
+        chat's lock to go on. A message added to a running turn in that moment froze the whole app. Such a save is
+        done at once by a thread of its own."""
         with self.lock:
             t, self._flush = getattr(self, "_flush", None), None
         if t:
             t.cancel()
+        if getattr(self.lock, "_is_owned", bool)():  # still held, by a caller
+            with self.lock:
+                self._flush = threading.Timer(0, self._persist, kwargs={"running": running})
+                self._flush.daemon = True
+                self._flush.start()
+            return
         sid = getattr(self, "id", None)
         if not sid or sid in DELETED or getattr(self.agent, "deleted", False) or getattr(self, "_quit_saved", False):
             return
@@ -2100,7 +2110,7 @@ class Session:
                 text = text + JN.take(self.id)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session.send.notices")
-        token, queued_as, n = None, "", 0
+        token, queued_as, n, joined = None, "", 0, False
         with self.lock:
             if getattr(self, "state", "idle") not in _BUSY:
                 if getattr(self, "_was_stopped", False) and not interrupt and acp:
@@ -2124,11 +2134,14 @@ class Session:
                 from meshpool_harness import pace as PACE
                 if PACE.classify(text, bool(images)) != "quick":
                     self._quick_off = getattr(self, "t_turn", None)   # a real task joined: no quick wrap (Pi)
-                return {"queued": False, "added": True}
+                joined = True
             else:
                 self.queue.append((text, images))
                 self._box().add(text, images, "queue")
                 queued_as, n = "queue", len(self.queue)
+        if joined:
+            self._persist()                          # on disk before the page hears that it was taken
+            return {"queued": False, "added": True}
         if queued_as == "after":
             self.emit({"type": "queued", "text": text, "n": n, "after_stop": True})
             return {"queued": True, "after_stop": True}
