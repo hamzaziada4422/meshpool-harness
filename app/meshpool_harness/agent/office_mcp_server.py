@@ -2982,10 +2982,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
-    lost = _xlsx_lost_parts(p) if ext in (".xlsx", ".xlsm") else []
-    kept_original = False
-    if lost and out.resolve() == p.resolve():          # never rewrite the user's own file without those parts
-        out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
+    lost, exact, kept_original = [], None, False       # exact: the change alone goes into the person's workbook
     busy, lock = _open_in(out) if out.exists() else ("", "")
     if busy:                                           # the app holding it open would overwrite (or lose) this edit
         busy_name = out.name
@@ -3014,9 +3011,14 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
 
             from engines.sheets import assumption_log as _AL
             from meshpool_harness import xl_edit as XE
+            from meshpool_harness import xl_exact as XX
             from meshpool_harness import xl_refs as XR
             from meshpool_harness.xl_order import Rows
             wb, keep_rich = XE.open_book(p)              # bold words inside a cell stay bold
+            try:
+                exact = XX.Exact(p, wb)
+            except XX.Unkept as e:
+                swallowed(e, "edit_office_file.exact")
             heads, fresh = XE.table_heads(wb), []        # fresh: sheets made here, whose columns fit what is written
             new_rows = Rows(wb, operations, lambda s: _XLSX_ALIASES.get(s.get("op"), s.get("op")))
             places = new_rows.places
@@ -3208,6 +3210,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
                 if before and len(done) > said_before:
                     done[-1] += before
+            if exact:
+                exact.let_go()
             XE.full_names(wb)
             done += XE.rename_columns(wb, heads)
             for ws in fresh:
@@ -3217,7 +3221,20 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             if ext == ".xlsm" and out.suffix.lower() != ".xlsm":   # Excel does not open an .xlsx with macros in it
                 wb.vba_archive = None
                 done.append(f"{out.name} is a plain workbook, so it has no macros ({p.name} keeps them)")
-            wb.save(str(part))
+                exact = None
+            whole = io.BytesIO()
+            wb.save(whole)
+            try:
+                if exact and done:
+                    exact.save(part, whole.getvalue())
+            except XX.Unkept as e:
+                swallowed(e, "edit_office_file.exact")
+                exact = None
+            if not (exact and done):
+                part.write_bytes(whole.getvalue())
+                lost = _xlsx_lost_parts(p)
+                if lost and done and out.resolve() == p.resolve():     # never rewrite the user's own file without those parts
+                    out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
         elif ext == ".pdf":
             from meshpool_harness.agent import pdf_form
             did, not_did = pdf_form.fill(p, part, operations)
@@ -3260,6 +3277,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         try:
             from meshpool_harness import xl_values
             xl_values.fill(out, before=was, notes=kept)
+            if exact:
+                exact.settle(out)
         except Exception as _e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
             swallowed(_e, "edit_office_file.fill")
         scan = _workbook_scan(out)                  # that was a recalculation: every error cell and broken formula

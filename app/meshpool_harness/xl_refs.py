@@ -365,6 +365,7 @@ def shift_rows(wb, ws, at: int, n: int) -> tuple[int, list[str]]:
     for d in list(ws._charts) + list(ws._images):
         _move_drawing(d, rows)
     _move_pivots(wb, ws, rows)
+    ws.__dict__.setdefault("mp_moves", []).append(("row", at, n))          # for xl_exact: the same in the person's own file
     return changed, said + _drop_broken(wb)
 
 
