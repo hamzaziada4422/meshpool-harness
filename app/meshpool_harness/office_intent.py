@@ -557,7 +557,17 @@ _PLOTS_DATA = re.compile(r"\.(?:barh?|pie|hist2?d?|scatter|boxplot|fill_between|
 # made by hand, whoever asked for what.
 DECK_BY_HAND = re.compile(r"\.slides\.add_slide\(|pptxgenjs|PptxGenJS")
 _ON_SLIDE = re.compile(r"\.text\s*=(?!=)|\.add_run\(|\.add_(?:textbox|table|chart|shape)\(|\.add(?:Text|Table|Chart|Shape)\(")
-_CODE_ASKED = re.compile(r"python-pptx|pptxgenjs|\bby hand\b|\bwith (?:a )?(?:python )?(?:script|code)\b", re.I)
+# the library, "with code", "run the script", or a program as the thing to make: "a script that makes a slide per row". A deck
+# on a loyalty program and a script for a talk are neither.
+_CODE_ASKED = re.compile(r"python-pptx|pptxgenjs|\bby hand\b|\b(?:with|run|use) (?:(?:a|the|that|this|your|my) )?(?:python )?(?:script|code)\b|"
+                         r"\b(?:write|make|build|create|give|need|want)(?: me| us)? (?:an?|the|one) (?:(?:[\w.+-]+ )?(?:script|program|macro|tool) "
+                         r"(?:that|which|to)|(?:python|node|javascript|shell|vba) (?:script|program|macro|tool))\b", re.I)
+
+
+def program_asked(asked: str, name: str = "") -> bool:
+    """The message asks for a program, or names this one."""
+    t = str(asked or "")
+    return bool(_CODE_ASKED.search(t) or name and name.lower() in t.lower())
 
 
 def builds_deck_by_hand(command: str, asked: str) -> bool:
@@ -569,7 +579,7 @@ def builds_deck_by_hand(command: str, asked: str) -> bool:
         return False
     try:
         from meshpool_harness.agent import claims as CL
-        return CL.asked_for_slides([asked]) and not _CODE_ASKED.search(str(asked or ""))
+        return CL.asked_for_slides([asked]) and not program_asked(asked)
     except Exception:  # noqa: BLE001
         return False
 

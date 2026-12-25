@@ -35,6 +35,7 @@ from meshpool_harness import pace as PACE
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import after_build as AB
+from meshpool_harness.agent import own_programs as OP
 from meshpool_harness.agent import repeats as RP
 from meshpool_harness.agent import ask as ASK
 from meshpool_harness.agent import command_words as CW
@@ -9782,9 +9783,24 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                 args.get("content"), args.get("new"), args.get("input"))) + \
             " ".join(str(c) for c in args.get("commands") or [])
 
+    def _programs(self) -> dict:
+        """The files the agent made in this chat, each with its text (own_programs.note). A chat that was
+        closed and opened again reads them from its own patches."""
+        from meshpool_harness.agent import claims as CL
+        made = self.__dict__.get("_own_programs")
+        if made is None:
+            made, asked = self.__dict__.setdefault("_own_programs", {}), ""
+            for m in self.messages:
+                asked = (CL.user_texts([m]) or [asked])[0]         # their own words, without the notes under them
+                for c in m.get("tool_calls") or ():
+                    names = re.findall(r"\*\*\* Add File: (.+?)(?:\\n|\n|$)", str((c.get("function") or {}).get("arguments") or ""))
+                    OP.note(made, names, asked, self.root)
+        return made
+
     def _deck_code_note(self, args: dict, out: str) -> str:
         """After a program that builds slides was written into a file. "Write me a script that makes a slide for each row"
         asks for that program and "make a deck" does not; only the model can tell, so the file stands and it is told."""
+        OP.note(self._programs(), getattr(self.ws, "created", ()), getattr(self, "_asked_text", ""), self.root)
         if str(out).startswith(("Not run", "ERROR")) or getattr(self, "deck_followup", ""):
             return ""
         from meshpool_harness.office_intent import builds_deck_by_hand
@@ -9808,9 +9824,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "mcp__filesystem__write_file", "mcp__filesystem__append_file", "mcp__filesystem__edit_file"):
             return ""
         text = Agent._code_of(args)
-        if name in ("bash", "bash_many", "shell", "exec_command") and not text.lstrip().startswith("apply_patch"):
-            # a program that is only written makes no slide (_deck_code_note)
-            slide_note = self._slide_by_hand(text)
+        if name in ("bash", "bash_many", "shell", "exec_command"):
+            # a program that is only written makes no slide (_deck_code_note); one of its own that a command runs is that code
+            only_patch = re.fullmatch(r"\s*apply_patch\b.*?\*\*\* End Patch\s*\S*\s*", text, re.S)
+            slide_note = "" if only_patch else self._slide_by_hand(text) or self._refused_by(
+                lambda: self._slide_by_hand(OP.code_run("\n".join(PR.commands_of(name, args)), self._programs(), self.root)))
             if slide_note:                           # phase 2: on every route, never a slide drawn or built by hand
                 return slide_note
         if self.profile != "work" or name == "exec_command":

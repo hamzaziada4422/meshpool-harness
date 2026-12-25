@@ -542,19 +542,12 @@ class GuardsMixin:
         pre = g.pop("_sig0", None)
         sig = (pre[1] if pre and pre[0] == id(c) else self._tree_sig()) if sh else None
         if sh and sig is not None:
-            bg = self.ws.__dict__.get("_bg") or {}
             # killed with no project file changed since: a changed input or fixed code may well run now
             killed = [r for r in runs if r[0] == key and len(r) > 6 and r[6] and r[5] == sig]
             if len(killed) >= 2 and not any(e["p"].poll() is None for e in list((self.ws.__dict__.get("_bg") or {}).values())):
                 return ("[meshpool] Not run: this command was killed twice already (exit 137 or 124: it ran out of memory "
                         "or time). Running it again will not change that. Use a smaller input, a shorter timeout, or "
                         "another approach.")
-            same = [r for r in runs if r[0] == key and len(r) > 5 and r[5] == sig]
-            if not any(e["p"].poll() is None for e in list(bg.values())):
-                if len(same) >= 2 and len({r[1] for r in same}) == 1 and not wanted and \
-                        RP.still_there(self.messages, same[-1][4]):
-                    return ("[meshpool] Not run: you already ran this command; the result is unchanged and no project file "
-                            "changed since. It was: " + str(same[-1][4])[:200].replace("\n", " "))
         if sh and not wanted:
             why = RP.long_run(g.get("long"), key, (edits, self._tree_own))
             if why:
