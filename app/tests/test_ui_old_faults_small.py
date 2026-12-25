@@ -16,9 +16,17 @@ def test_refresh_without_a_connection_keeps_the_models(rig):
         pg.evaluate("() => openSettings('models')")
         pg.wait_for_selector("#sml li [data-def]")
         n = pg.locator("#sml li").count()
+        # a refresh that works: the new list was drawn into the page that was about to go, and the one left was empty
+        with pg.expect_response("**/api/models?refresh=1"):
+            pg.click("#smr")
+        pg.wait_for_timeout(1500)
+        assert pg.locator("#sml li").count() == n > 1
         pg.route("**/api/models?refresh=1", lambda r: r.fulfill(json={"models": [], "favorites": [], "default": "", "error": "Could not list models."}))
         pg.click("#smr")
         pg.wait_for_selector(".toast:has-text('could not be refreshed')")
+        # the message comes before the page is drawn again: wait for that, then the whole list must be there and stay
+        pg.wait_for_function("n => document.querySelectorAll('#sml li').length === n", arg=n)
+        pg.wait_for_timeout(500)
         assert pg.locator("#sml li").count() == n > 1
         assert pg.errors == []
 

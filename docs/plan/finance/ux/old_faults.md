@@ -58,7 +58,7 @@ Each fault of `docs/plan/swarm/ux/` UXFILES, UXFAIL, UXSIDEBAR, UXCOMPOSER, UXCO
 
 | | Fault | Now | Shown by | Function |
 |---|---|---|---|---|
-| 1 | Typing after a folder, plan first or Esc goes nowhere | fixed | old_faults_box | `shutMenu`, `toBox` |
+| 1 | Typing after a folder, plan first or Esc goes nowhere | fixed. Esc leaves the keyboard on the button, and typing there goes into the box | old_faults_box | `shutMenu`, `shell.js` `globalKeys` |
 | 2 | "Use $word-document" chips in Chat | not checked from Artifacts; none on a typed request in Chat | seen in the app | `composer.js` |
 | 3 | Chips of the old chat stay after New | gone in Chat; Code not checked | seen in the app | `composer.js` |
 | 4 | Code commands and "$anthropic-docx" in Chat | there | `slash_menu.png`, `skills_menu.png` | `SLASH`, the + menu |
@@ -90,7 +90,7 @@ Each fault of `docs/plan/swarm/ux/` UXFILES, UXFAIL, UXSIDEBAR, UXCOMPOSER, UXCO
 | 3 | Three descriptions of when it asks | changed: one list in both places | seen in the app | `settings.js` |
 | 4 | Two sets of names, and two levels that never ask | changed: one set of names; "Skip permissions" and "Bypass permissions" are both still there | seen in the app | `settings.js` |
 | 5 | Saved permissions hidden under "Advanced rules" | there | seen in the app | `renderSection` |
-| 6 | Refresh empties the list of models | fixed | old_faults_small | `shell.js` `refreshModels` |
+| 6 | Refresh empties the list of models | fixed. It did so even when it worked: the new list was drawn into the page about to go. Any Settings page that redraws itself could do the same | old_faults_small | `shell.js` `refreshModels`, `company.js` `newPage` |
 | 7 | No email, no Sign out | there | `account.png` | `renderSection("general")` |
 | 8 | Setup step 2: "Ask for anything below" | changed: it says "You are signed in."; the spending line not checked | code | `showOnboarding` |
 | 9 | Import step without Back | not checked | | setup pages |
