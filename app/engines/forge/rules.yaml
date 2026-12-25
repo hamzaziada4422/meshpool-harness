@@ -142,6 +142,7 @@ pptx:
                                 # p90 250 body words; 50% of pages over 80, 20% over 160. Caps unchanged.
       executive_summary: 150      # a BCG summary page carries 120-150 words (four claims with two proof lines)
       text_matrix: 160
+      decision: 160             # a page a decision is taken from (decision_page.py) is read, whatever the deck: two or three exhibits' heads and labels, and a side column of at most 80 words
       case_example: 110
       options_evaluation: 120
       recommendations_now_next_later: 110
@@ -176,6 +177,7 @@ pptx:
       recommendations_now_next_later: 12
       timeline_roadmap: 12
       options_evaluation: 12
+      decision: 8
       case_example: 9
       two_exhibits: 6
       text_matrix: 15
@@ -189,6 +191,7 @@ pptx:
         max_bullets: 5
         by_archetype:
           executive_summary: 130  # four claims with two proof lines each; at 100 the cap and the thin-row check
+          decision: 160
           text_matrix: 130        # sent the summary back and forth (relay build, 2026-11-21)
           case_example: 90
           options_evaluation: 100
@@ -224,6 +227,7 @@ pptx:
           recommendations_now_next_later: 9
           timeline_roadmap: 9
           options_evaluation: 9
+          decision: 8
           case_example: 6
           two_exhibits: 5
           text_matrix: 10
@@ -237,6 +241,7 @@ pptx:
         max_bullets: 3
         by_archetype:
           executive_summary: 60
+          decision: 160
           text_matrix: 70
           case_example: 50
           options_evaluation: 60
@@ -271,6 +276,7 @@ pptx:
           recommendations_now_next_later: 6
           timeline_roadmap: 6
           options_evaluation: 6
+          decision: 8
           case_example: 4
           two_exhibits: 3
           text_matrix: 4

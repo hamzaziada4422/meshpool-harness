@@ -2383,7 +2383,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     _tpl = ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template")
     try:
         _src_t = ((look or {}).get("brand") or {}).get("template_file")
-        if _src_t and Path(str(_src_t)).is_file() and bool(prof):         # the attached template's own first and last slides, whatever path built the deck
+        if res.get("mode") != "decision" and _src_t and Path(str(_src_t)).is_file() and bool(prof):         # the attached template's own first and last slides, whatever path built the deck
             from engines.forge import template_ends as _TE
             from pptx import Presentation as _P3
             _titles = []
@@ -2412,7 +2412,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         post_lost.append({"what": "Putting the template's own cover and closing slides on the deck",
                           "why": type(_e).__name__})
     try:
-        ensure_closing(pptx, _tpl)
+        if res.get("mode") != "decision":                      # a page for each decision is the whole deck: no closing page inside its limit
+            ensure_closing(pptx, _tpl)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "forge.engine.ensure_closing")
     try:                                                       # the count in the reply is the file's count after every final step

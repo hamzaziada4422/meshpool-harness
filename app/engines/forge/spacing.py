@@ -90,7 +90,8 @@ def text_w(pt: float, chars: int = MEASURE_MIN) -> float:
     return chars * pt * CHAR_EM / 72
 
 
-EXEMPT = {"cover", "section_divider", "appendix_divider", "agenda", "end"}
+EXEMPT = {"cover", "section_divider", "appendix_divider", "agenda", "end",
+          "decision"}                                # measured and placed by its own page (decision_page.py)
 
 
 def _blocks(items: dict) -> list[tuple[float, float, float, float]]:

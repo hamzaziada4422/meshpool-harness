@@ -1612,7 +1612,7 @@ def _header(ctx, s, sl, n, title_w=None):
             if _title_size(title, tw_ * 0.96) is None or _short_title(title, tw_ * 0.96):
                 title = msg_
     # 0 keeps a title that does not fit two lines at full size whole (shrunk) instead of cutting it to its lead clause
-    short = "" if band or os.environ.get("MH_TITLE_CUT", "1") == "0" else _short_title(title, title_w or (RIGHT - LEFT))
+    short = "" if band or s.get("archetype") == "decision" or os.environ.get("MH_TITLE_CUT", "1") == "0" else _short_title(title, title_w or (RIGHT - LEFT))
     if short:                                          # the cut keeps the takeaway; the full sentence is noted
         NT.qa(s, "title shortened to fit two lines; in full: " + title)
         title = short
@@ -4575,7 +4575,7 @@ REQUIRED = {"closing": ["steps"], "next_steps": ["steps"], "challenge_matrix": [
             "table_focus": ["table"], "bar_takeaway": ["chart"], "column_trend": ["chart"], "line_trend": ["chart"],
             "waterfall_bridge": ["chart"], "stacked_composition": ["chart"], "football_field": ["chart"],
             "benchmark": ["benchmark"], "executive_summary": ["points"],
-            "grid": ["parts"]}
+            "grid": ["parts"], "decision": ["exhibits"]}
 
 
 _BRIDGE_END = re.compile(r"(?i)total|offer|end|pro ?forma|implied|result|=|price|value|net|after|exit|target")
@@ -4938,6 +4938,9 @@ def schema_errors(s: dict) -> list[str]:
     if a == "layout":                                 # a built-in layout (layouts.py)
         from .layouts import schema_errors as layout_errors
         return errs + layout_errors(s)
+    if a == "decision":                               # exhibits beside their conditions (decision_page.py)
+        from .decision_page import errors as decision_errors
+        return errs or decision_errors(s)
     if a == "grid":                                   # parts library: each part is checked on its own
         from .parts import grid_errors
         return errs + grid_errors(s)
@@ -7115,6 +7118,12 @@ def _register_layout_archetype():
     ARCHETYPES.setdefault("layout", a_layout)
 
 
+def _register_decision_archetype():
+    """decision: a page that carries one decision (decision_page.py)."""
+    from .decision_page import a_decision
+    ARCHETYPES.setdefault("decision", a_decision)
+
+
 FRAME_TOP = os.environ.get("FORGE_FRAME", "white") == "lines"   # default: a white top (no hairline across it)
 COVER_DARK = os.environ.get("FORGE_COVER", "dark") == "dark"      # "light": the white cover
 NOTES = {"words": None, "off": False}  # the most words a slide's speaker notes keep; off: the request said "no notes"
@@ -7854,6 +7863,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     _register_diagram_archetypes()
     _register_library_archetype()
     _register_layout_archetype()
+    _register_decision_archetype()
     prs = open_pptx(template) if template else Presentation(default_template())   # a .potx master too
     for sid in list(prs.slides._sldIdLst):
         prs.part.drop_rel(sid.rId)

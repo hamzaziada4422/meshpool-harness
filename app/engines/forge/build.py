@@ -4311,6 +4311,26 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                      "answer_hyp": answer_hyp, "dossier": dossier, "calls": calls}, files=[out / "facts.json"])
     from engines.forge.validate_pptx import know as _know
     _know(rules, facts)                           # which figures are the user's own: the check of words against charts needs them
+    # ---- a deck of one to three pages for somebody who decides: a page for each decision, from the record of what was asked, and no
+    # cover, agenda or closing page inside the limit (engines/forge/decide.py). Anything it cannot write goes the longer way below.
+    from engines.forge import decide as _DEC, notes as _NTD, record as _REC
+    _folder = project or out
+    if _DEC.wanted(slides_wanted, _REC.sheet(_folder), intent, insert=insert, start=start, fixed=fixed, named=bool(each_asked), plain=plain_deck):
+        _stage("writing the pages the decision needs")
+        try:
+            _res = _DEC.run(lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-pages", mt_), brief, facts, out, slides_wanted,
+                            lambda sl_, path_: render(sl_, path_, template=template, theme=theme, density=density, brand=brand, carry=False, strict=False,
+                                                      notes=_NTD.wanted(brief.split("\n--- ", 1)[0])),
+                            lambda path_, nodes_, r_: validate(path_, rules, brief={"slide_count": slides_wanted, "opening": False, "closing": False},
+                                                               provenance=json.loads(Path(r_["provenance"]).read_text()), storyline={"nodes": nodes_},
+                                                               render=True, density=density), folder=_folder, intent=intent)
+        except Exception as _dx:  # noqa: BLE001 - a file always comes out
+            swallowed(_dx, "forge.build.decide")
+            _res = None
+        if _res:
+            _res.update(density=density, calls=_res["calls"] + calls)
+            return _res
+        TLN.fallback("pages planned from the decision", "no page came of it; the full pipeline took over")
     # ---- stage 1c: synthesis. The analysis the deck argues, before any slide is planned (engines/forge/synthesis.py):
     # the question, the governing thought, 3-5 arguments with evidence, reasoning and implication, the drivers,
     # causes, risks, scenarios and surprises, the counter-argument and the recommendation
