@@ -53,7 +53,8 @@ from pptx.util import Inches, Pt
 
 from . import meaning as MG
 from . import render as R
-from .common import label_year, positive_axis_ids, rate_years
+from .chart_auto import growth_years
+from .common import label_year, positive_axis_ids
 from .label_decimals import asked, counted, whole_format
 
 # ------------------------------------------------------------------ kinds
@@ -752,7 +753,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         _plan_elbow(P, G, obs, j0, j1, br.get("series"), lab, size, prov, dashed=False, arrow=False)
     # CAGR arrows (columns and lines: categories are periods)
     cg = c.get("cagr")
-    periods = cg is None and vert and rate_years(cats, [G.value_at(j, None) for j in range(G.k)])
+    periods = cg is None and vert and growth_years(c, None if G.stacked else 0)
     if cg is None and style == "focus" and G.ns == 1 and G.kind == "column" and periods:
         cg = True                                          # a run of periods gets its growth rate, as before
     if cg is None and G.stacked and G.totals_on and vert and G.ns >= 2 and G.kind not in AREAS + PCT and periods:

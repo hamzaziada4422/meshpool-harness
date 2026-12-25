@@ -38,7 +38,7 @@ def _texts(tmp_path, chart, **more):
     return " | ".join(sh.text_frame.text for s in Presentation(str(p)).slides for sh in s.shapes if sh.has_text_frame)
 
 
-@pytest.mark.parametrize("cats, vals, shows", [(["1980", "2000", "2024"], [80, 120, 178], "1.8%"), (["2023", "2025", "2030 target"], [842, 700, 488], ""),
+@pytest.mark.parametrize("cats, vals, shows", [(["1980", "2002", "2024"], [80, 120, 178], "1.8%"), (["1980", "2000", "2024"], [80, 120, 178], ""), (["2023", "2025", "2030 target"], [842, 700, 488], ""),
                                                (["2021", "2022", "2023"], [21, 27, 16], "")])
 def test_the_drawn_slide_has_the_right_rate_or_none(tmp_path, cats, vals, shows):
     t = _texts(tmp_path, {"kind": "column", "categories": cats, "series": [{"name": "Sales", "values": vals}]})
@@ -46,7 +46,7 @@ def test_the_drawn_slide_has_the_right_rate_or_none(tmp_path, cats, vals, shows)
 
 
 def test_several_series_get_the_same_rule():
-    c = {"kind": "column", "categories": ["1980", "2000", "2024"], "series": [{"name": "A", "values": [80, 120, 178]}, {"name": "B", "values": [1, 2, 3]}]}
+    c = {"kind": "column", "categories": ["1980", "2002", "2024"], "series": [{"name": "A", "values": [80, 120, 178]}, {"name": "B", "values": [1, 2, 3]}]}
     assert CA.auto_annotate(c, {"title": "Growth"}).get("cagr")
     assert not CA.auto_annotate({**c, "categories": ["2023", "2025", "2030 target"]}, {"title": "Growth"}).get("cagr")
 

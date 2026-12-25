@@ -22,7 +22,8 @@ from meshpool_harness.core.swallowed import swallowed
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from engines.forge.common import a_check, load_rules, rate_years  # noqa: E402
+from engines.forge.chart_auto import growth_years  # noqa: E402
+from engines.forge.common import a_check, load_rules  # noqa: E402
 from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE, normalize as _density  # noqa: E402
 from engines.forge.render import _PERIOD, ARCHETYPES, firm_mode, render  # noqa: E402
 from engines.forge.common import numbers as _numbers  # noqa: E402
@@ -135,7 +136,8 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   axis; only when the request asks for a second axis), marimekko (columns as wide as their totals; "axis": "unit" with "x" widths for a cost-per-unit Mekko),
   pie and doughnut (one series, 2-6 slices, shares of one whole; doughnut "center" text), tornado (two series,
   left and right, e.g. low and high case), scatter ("points" [{x, y, label}]), bubble. Annotations, on any column,
-  bar or line form, computed from the data: "cagr": true or {"from", "to", "style": "arrow" for "+8% p.a."};
+  bar or line form, computed from the data: "cagr": true or {"from", "to", "style": "arrow" for "+8% p.a."}, only on an
+  amount over years one step apart, never on a multiple, a margin or a rate, and never write an average as one of the years;
   "deltas": [{"from", "to", "series", "format": "pct" | "abs" | "multiple", "implied": true for a dashed one}];
   "level_delta": {"at", "from_series", "to_series"} (the gap between two lines or bars); "value_line": {"value",
   "label"}; "brackets": [{"from", "to"}] (the sum over a run of columns); stacked columns of years:
@@ -2085,10 +2087,9 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
                         co = v.get("callout")
                         if isinstance(co, dict):
                             walk(co.get("text"), "the chart callout")
-                        cats = [str(x) for x in v.get("categories") or []]
                         ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
                         vals = (ser[0].get("values") or []) if ser else []
-                        yrs = rate_years(cats, vals)       # the renderer draws the arrow by the same rule
+                        yrs = growth_years(v)              # the renderer draws the arrow by the same rule
                         if v.get("cagr") is not False and yrs and len(ser) == 1 and v.get("kind", "column") in (
                                 "column", "line") and all(isinstance(x, (int, float)) and x > 0 for x in (vals[0], vals[-1])):
                             g = (vals[-1] / vals[0]) ** (1 / yrs) - 1

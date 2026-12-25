@@ -33,7 +33,8 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-from .common import numbers as number_tokens, open_pptx, positive_axis_ids, rate_years, replace_file
+from .chart_auto import growth_years
+from .common import numbers as number_tokens, open_pptx, positive_axis_ids, replace_file
 from . import client_frame as CLF
 from .density import condense
 from .shape import settle_in_place
@@ -3205,7 +3206,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         tcat_none = True
     else:
         tcat_none = False
-    n_years = rate_years(cats, vals) if c.get("cagr", True) is not False else None
+    n_years = growth_years(c, None if stack else 0) if c.get("cagr", True) is not False else None
     periods = bool(n_years)
     target = c.get("target") if isinstance(c.get("target"), (int, float)) else None
     tcat = [] if tcat_none else [j for j, cv in enumerate(cats) if _TARGET_CAT.search(cv)]
