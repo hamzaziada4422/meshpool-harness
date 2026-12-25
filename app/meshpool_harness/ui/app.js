@@ -615,9 +615,13 @@ function threadMenu(e, id) {
     {label: T("shell.delete"), icon: ICON.trash, danger: true, key: "d", kbd: "D", fn: () => confirmDelete(id)},
   ]);
 }
+// What goes with the chat comes from the server at that moment: a chat with its own private folder takes its files with it,
+// one that works in a real folder leaves them there (UXSIDEBAR 1: the files went without a word).
 async function confirmDelete(id) {
-  const t = S.threads.find(x => x.id === id) || {};
-  if (await ask({title: "Delete this chat?", text: `“${clip(t.title || "This chat", 60)}” is removed from meshpool. Files it made in a project folder stay where they are.`, ok: "Delete chat", cancel: "Keep chat", danger: true})) threadAct(id, "delete");
+  const t = S.threads.find(x => x.id === id) || {}, w = await post(`/api/threads/${id}`, {action: "files"}).catch(() => ({names: []}));
+  const n = w.names.length, some = nameList(w.names.slice(0, 3)), names = n > 3 ? T("shell.delete_names_more", {names: some, n: n - 3}) : some;
+  const files = !n ? "" : !w.own ? T("shell.delete_folder", {folder: ltr(w.folder)}) : T(n === 1 ? "shell.delete_file" : "shell.delete_files", {n, names});
+  if (await ask({title: T("shell.delete_title"), text: [T("shell.delete_text", {title: clip(t.title || T("shell.new_chat"), 60)}), files].filter(Boolean).join(" "), ok: T("shell.delete_ok"), cancel: T("shell.delete_keep"), danger: true})) threadAct(id, "delete", w.own ? n : 0);
 }
 async function moveChat(id, pid) {
   const t = S.threads.find(x => x.id === id), prev = t?.project_id || "";
@@ -639,7 +643,7 @@ function projMenu(e, pid) {
     {label: "Delete project", icon: ICON.trash, danger: true, fn: () => deleteProject(pid)},
   ]);
 }
-async function threadAct(id, action) {
+async function threadAct(id, action, files = 0) {          // files: how many go with a deleted chat
   if (action === "delete") {                         // the server does the delete (and its grace period) itself
     S.pendingDelete = new Set([...(S.pendingDelete || []), id]);
     try { await post(`/api/threads/${id}`, {action: "delete"}); }
@@ -648,8 +652,8 @@ async function threadAct(id, action) {
     renderSide();
     const arts = () => { if (S.view === "page" && S.page === "artifacts") pageArtifacts(); };      // its files leave the page with it
     arts();
-    toast("Chat deleted", 6000, {label: "Undo", fn: async () => {
-      try { await post(`/api/threads/${id}`, {action: "undelete"}); S.pendingDelete.delete(id); await loadThreads(); arts(); toast("Chat restored"); }
+    toast(T(files ? files === 1 ? "shell.deleted_file" : "shell.deleted_files" : "shell.deleted", {n: files}), 6000, {label: T("chat.undo"), fn: async () => {
+      try { await post(`/api/threads/${id}`, {action: "undelete"}); S.pendingDelete.delete(id); await loadThreads(); arts(); toast(T("shell.restored")); }
       catch (e) { toast(e.message); }
     }});
     return;

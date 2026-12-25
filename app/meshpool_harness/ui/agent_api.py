@@ -5633,6 +5633,7 @@ def _disk_rows() -> tuple:
             m = read_meta(sid)
             if not m.get("deleted"):
                 base[sid] = _decorate(r, m, legacy, live_pids)
+                base[sid]["cut"] = SS.TranscriptLog(SESSIONS / sid).cut_off()   # its job ended with the app (opening it says so and clears this)
         res = (base, legacy, live_pids)
         _LIST_CACHE[:] = [time.monotonic(), res, str(SESSIONS)]
         return res
@@ -5806,10 +5807,31 @@ def purge_due() -> list:
     return out
 
 
+def _files_of(sid: str) -> dict:
+    """The files a chat made or changed that are still there, for the question before it is deleted. own: they are in the
+    chat's private folder, so they go with it (_purge); else they stay in the folder it works in."""
+    from meshpool_harness import project_store as PS
+    from meshpool_harness.checkpoints import Checkpoints
+    from meshpool_harness.ui import workbench as W
+    m = read_meta(sid)
+    with LOCK:
+        s = LIVE.get(sid)
+    root = s.workdir if s else (_saved(sid) or {}).get("workdir") or ""
+    out = {"own": bool(m.get("scratch")) and PS.is_scratch(root), "folder": Path(root).name if root else "", "names": []}
+    if root and Path(root).is_dir():
+        with s.lock if s else contextlib.nullcontext():
+            evs = list(s.events) if s else (_transcript(sid) or {}).get("events") or []
+        turns = s.cp.turns() if s and s.cp else Checkpoints(root, SESSIONS / sid / "checkpoints").turns()
+        out["names"] = [Path(o["path"]).name for o in W.outputs_from(evs, turns, Path(root).resolve())]
+    return out
+
+
 def thread_action(sid: str, body: dict) -> dict:
     act = body.get("action")
     if not exists(sid):
         raise KeyError("That chat no longer exists. Refresh the list.")
+    if act == "files":                                # what Delete would take with it, touching nothing
+        return _files_of(sid)
     if act == "rename":
         write_meta(sid, title=(body.get("title") or "").strip()[:120], renamed=True)    # the user's own name is never replaced
     elif act in ("pin", "unpin"):

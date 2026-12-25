@@ -260,7 +260,7 @@ const NAV = {
   code: [["new", T("shell.new"), "compose"], ["search", T("shell.search"), "search"], ["artifacts", T("shell.artifacts"), "cube"], ["plugins", T("shell.plugins"), "plug"], ["more", T("shell.more"), "more"]],
 };
 // A chat's state as the sidebar draws it: running (a pool blue dot that fades), waiting for you (amber), finished and unread (pool blue).
-const stateOf = t => t.state === "working" ? "run" : t.state === "waiting" ? "wait" : t.unread && !(S.cur?.id === t.id && S.view === "chat") ? "done" : "";
+const stateOf = t => t.state === "working" ? "run" : t.state === "waiting" || t.cut ? "wait" : t.unread && !(S.cur?.id === t.id && S.view === "chat") ? "done" : "";
 const pinnedPj = () => S.pj.filter(p => p.pinned).sort((a, z) => (z.updated || 0) - (a.updated || 0));
 const chatList = () => S.threads.filter(t => !t.archived && !S.pendingDelete?.has(t.id)).sort((a, z) => (Number(z.updated) || 0) - (Number(a.updated) || 0));
 // The fixed rows, and the open page's own row above More when it has none there: whatever opened the page (More, Settings,
@@ -312,7 +312,7 @@ function thHTML(t, o = {}) {
   const st = stateOf(t), code = isCodeThread(t);
   const pj = t.project_id && S.pj.find(p => p.id === t.project_id);
   const icons = code ? `${t.pr ? `<span class="si pr" data-prtip="${esc(t.id)}" aria-label="Pull request #${t.pr.number}">${ICON.pr}</span>` : ""}${isMgd(t.workdir) ? `<span class="si" title="GitHub workspace">${ICON.cloud}</span>` : ""}` : "";   // waiting shows as the row's one amber dot, not a second warning icon
-  return `<li class="th ${S.view === "chat" && S.cur?.id === t.id ? "on" : ""}" data-id="${esc(t.id)}" data-nav tabindex="0" title="${esc(t.title + (pj ? " · " + pj.name : ""))}">${t.scheduled ? `<span class="pi bolt" title="Started by a scheduled task">${ICON.scheduled}</span>` : ""}<span class="tt" dir="auto">${esc(t.title)}${false && pj ? `<small class="tf">${esc(pj.name)}</small>` : ""}</span><span class="end">${icons}<span class="dot ${st}"></span><button class="iconbtn more" data-tmenu="${esc(t.id)}" aria-label="Options for ${esc(t.title)}" aria-haspopup="menu">${ICON.more}</button></span></li>`;
+  return `<li class="th ${S.view === "chat" && S.cur?.id === t.id ? "on" : ""}" data-id="${esc(t.id)}" data-nav tabindex="0" title="${esc(t.title + (pj ? " · " + pj.name : ""))}">${t.scheduled ? `<span class="pi bolt" title="Started by a scheduled task">${ICON.scheduled}</span>` : ""}<span class="tt" dir="auto">${esc(t.title)}${false && pj ? `<small class="tf">${esc(pj.name)}</small>` : ""}</span><span class="end">${icons}${dotHTML(st, t.cut)}<button class="iconbtn more" data-tmenu="${esc(t.id)}" aria-label="Options for ${esc(t.title)}" aria-haspopup="menu">${ICON.more}</button></span></li>`;
 }
 
 /* Code sessions grouped by folder: the folder with the newest activity first, pinned sessions on top, each folder
@@ -334,6 +334,8 @@ function codeGroupsHTML(list) {
   }
   return out;
 }
+// The row's mark, with its meaning in words. A job that ended because the app closed waits for you like a question does.
+const dotHTML = (st, cut) => `<span class="dot ${st}"${st ? ` role="img" aria-label="${T(cut && st === "wait" ? "shell.dot_cut" : "shell.dot_" + st)}" title="${T(cut && st === "wait" ? "shell.dot_cut" : "shell.dot_" + st)}"` : ""}></span>`;
 // Chats that wait for an answer, by name of what they need, not only by the colour of a dot: a click opens the first.
 const waitRow = (ts, key) => ts.length ? `<button class="cwait" data-waits="${esc(ts[0].id)}" title="${esc(ts.map(t => t.title).join(", "))}"><span class="dot wait"></span>${T(key, {n: ts.length})}</button>` : "";
 // The list is one stop for Tab: the open chat, the row with the focus, or the first. The arrow keys move between the
@@ -386,13 +388,13 @@ function renderSide() {
   // Rewriting identical HTML drops hover, eats a click that lands mid-rewrite, and flickers: skip it. When only the status
   // dots changed, patch them in place.
   if (el._html === html) return;
-  const shape = html.replace(/class="dot[^"]*"/g, "").replace(/class="th[^"]*"/g, "").replace(/class="nv[^"]*"( aria-current="page")?/g, "");
+  const shape = html.replace(/<span class="dot[^>]*>/g, "").replace(/class="th[^"]*"/g, "").replace(/class="nv[^"]*"( aria-current="page")?/g, "");
   if (el._shape === shape) {
     el._html = html;
     for (const li of $$(".th[data-id]", el)) {
       const t = S.threads.find(x => x.id === li.dataset.id); if (!t) continue;
       li.classList.toggle("on", S.view === "chat" && S.cur?.id === t.id);
-      const d = $(".dot", li); if (d) d.className = "dot " + stateOf(t);
+      const d = $(".dot", li); const mark = dotHTML(stateOf(t), t.cut); if (d && d.outerHTML !== mark) d.outerHTML = mark;
     }
     for (const li of $$(".th[data-pid]", el)) li.classList.toggle("on", S.view === "project" && S.pjId === li.dataset.pid);
     for (const b of $$(".nv[data-nv]", el)) { const at = S.view === "page" && S.page === b.dataset.nv; b.classList.toggle("on", at || b.dataset.nv === "new" && S.view === "chat" && !S.cur); at ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); }
