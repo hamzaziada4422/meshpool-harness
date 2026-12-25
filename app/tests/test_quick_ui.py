@@ -122,7 +122,10 @@ def _did(c):
 
 def _ask(pg, text):
     pg.fill("#input", text)
-    pg.keyboard.press("Enter")
+    # an earlier answer has its Copy already: a page loaded again before this message left gives its words back, rightly
+    with pg.expect_response(lambda r: r.url.endswith("/send"), timeout=30000) as sent:
+        pg.keyboard.press("Enter")
+    sent.value.finished()
     pg.wait_for_selector("[data-ra=copy]", state="attached", timeout=60000)
     pg.wait_for_function("() => !cfg().busy", timeout=30000)
 
