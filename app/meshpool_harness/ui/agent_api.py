@@ -5413,6 +5413,10 @@ def session_action(sid: str, act: str, b: dict) -> dict:
     effort) routes do; the terminal's slash commands and `meshpool chats` call it too. Returns the chat's view."""
     s = get(sid)
     since = int(b.get("since", 10 ** 9))
+    home = str(getattr(s.agent, "root", "") or "")
+    if act in ("send", "retry") and home and not Path(home).is_dir():      # moved while the chat was open: nothing could be read or saved
+        raise ValueError(f"This chat's folder {Path(home).name} was moved or deleted, so the message was not sent. "
+                         "Put the folder back, or start a new chat in the folder you use now.")
     if act == "send":
         s._attached = []
         r = s.send(b.get("text", ""), images=b.get("images") or None, interrupt=bool(b.get("interrupt")),

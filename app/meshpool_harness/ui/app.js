@@ -993,7 +993,7 @@ async function sendNow(interrupt) {
       S.attachments = atts; renderAttach(); loadThreads();
     }
     // meshpool's own service is gone: the message stays up longer, with Reload, so it is not missed (UI audit, Dec 2026)
-    toast(e.message, e.down ? 15000 : 4000, e.down ? {label: "Reload", fn: () => location.reload()} : undefined);
+    toast(e.message, e.down ? 15000 : Math.max(4000, e.message.length * 70), e.down ? {label: "Reload", fn: () => location.reload()} : undefined);
   }
 }
 

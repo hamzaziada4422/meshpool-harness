@@ -59,3 +59,24 @@ def test_change_folder_opens_beside_a_folder_that_is_gone(rig):
         pg.wait_for_function("() => $('#fbCrumbs')?.textContent.includes('Clients')")
         assert pg.is_visible("#fbGone")
         assert pg.errors == []
+
+
+def test_a_folder_moved_away_is_said_before_the_message_goes(rig):
+    """The folder of an open chat was renamed on disk: the message went, every step failed, and the reply only said that
+    none of the steps worked."""
+    d = rig.folder("Packing")
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg, d)
+        rig.say(pg, "Hi there")
+        d.rename(d.with_name("Packing 2025"))
+        ask = rig.tools([rig.sh("echo hi > note.txt")])
+        pg.fill("#input", ask)
+        pg.press("#input", "Enter")
+        pg.wait_for_selector(".toast:has-text('Packing was moved or deleted')")
+        assert pg.input_value("#input") == ask                      # nothing was sent, and the words are kept
+        assert pg.locator(".msg-user").count() == 1
+        d.with_name("Packing 2025").rename(d)                       # put back: the same message goes
+        rig.say(pg, ask)
+        assert (d / "note.txt").exists()
+        assert pg.errors == []
