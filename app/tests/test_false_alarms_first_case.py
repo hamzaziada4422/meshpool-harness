@@ -254,3 +254,51 @@ def test_a_whole_sentence_is_not_cut_off_whatever_word_it_ends_on(tmp_path):
     prs.save(tmp_path / "d.pptx")
     got = cutoff.findings(tmp_path / "d.pptx")
     assert len(got) == 1 and "because the maker bills the' is cut off" in got[0][1]          # shown where it stops
+
+
+# ---- row 9: the answer of a build says one thing, and names the overlap the drawn page shows ---------------------------
+def _drawn(tmp_path, categories):
+    from engines.forge.render import render
+    from engines.forge.validate_pptx import validate
+    out = tmp_path / "deck.pptx"
+    render([dict(KILN, chart=dict(KILN["chart"], categories=categories))], str(out), fix_labels=False)
+    return out, [f for f in validate(str(out), render=True)["failures"] if f["status"] == "fail" and f["check"].startswith("render")]
+
+
+def _answer(tmp_path, monkeypatch, fails):
+    """What the agent reads after a build of one slide whose checks found `fails`."""
+    import json
+    from engines.forge import critics
+    from engines.forge.engine import plain_findings
+    from meshpool_harness.agent import office_jobs as OJ
+    work = tmp_path / "job"
+    work.mkdir()
+    (work / "qa.json").write_text(json.dumps({"failures": fails}))
+    left = {1: [f"[layout] Slide 1 could not be laid out cleanly after 1 automatic attempt ({f['message'][9:].rstrip('.')}). Check it by eye "
+                "before it goes out." for f in fails]}
+    q = critics.gate_add_content({"ready": True, "slides": [], "summary": ""}, left)
+    said = "Built deck.pptx: 1 slide, checked after rendering. " + (
+        f"Checks that did not fully pass: {plain_findings(fails)} ({len(fails)} items; the details are in qa.json next to the deck). "
+        f"Not ready to send: {q['summary']}" if fails else "All checks passed.")
+    deck = tmp_path / "deck.pptx"
+    monkeypatch.setitem(OJ.JOBS, "k1", {"engine": "slides", "out": work, "scope": "c", "request": "a slide", "done": 2.0, "started": 1.0,
+                                        "returncode": 0, "delivered": [str(deck)], "notified": True,
+                                        "result": {"ok": True, "steps": [{"ok": True, "answer": said, "artifacts": [str(deck)]}]}})
+    return OJ.report("k1")[0]
+
+
+def test_a_value_label_on_a_category_name_is_named_and_nothing_else_is_said(tmp_path, monkeypatch):
+    out, fails = _drawn(tmp_path, ["Plan", "Orders down by a fifth", "Orders down by a fifth, no Tarnow minimum", "Plan, no resale at the end"])
+    assert any("labels inside a chart overlap" in f["message"] for f in fails)
+    got = _answer(tmp_path, monkeypatch, fails)
+    assert got.count("labels inside a chart overlap each other") == 3                     # the notes, the verdict and the file's own line
+    for wrong in ("nothing overlaps", "nothing to put right", "Deliver this file:", "half empty", "built and usable"):
+        assert wrong not in got, got
+    assert "Put right in this file" in got
+
+
+def test_a_page_whose_labels_are_clear_is_said_to_be_ready(tmp_path, monkeypatch):
+    out, fails = _drawn(tmp_path, ["Plan", "Fewer orders", "No minimum", "No resale"])
+    assert fails == []
+    got = _answer(tmp_path, monkeypatch, fails)
+    assert "finished and the file is ready" in got and "nothing to put right" in got and "Put right" not in got

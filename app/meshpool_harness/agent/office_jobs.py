@@ -2164,7 +2164,12 @@ def _qa(j: dict) -> str:
             sys.path.insert(0, str(APP))
         from engines.forge.tools import qa_summary
         files = [str(m) for m in _made(j) if m.suffix in (".pptx", ".xlsx")]
-        qa = qa_summary(files)
+        try:                                         # what the build saw on the drawn page: labels that overlap show nowhere else
+            found = json.loads((Path(j["out"]) / "qa.json").read_text(encoding="utf-8")).get("failures") or []
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            found = []
+        qa = qa_summary(files, seen=[f for f in found if isinstance(f, dict) and f.get("status") == "fail" and f.get("rule")
+                                     and f.get("message") and str(f.get("check") or "").startswith("render")])
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "agent.office_jobs._qa")
     if j.get("result"):
@@ -2265,8 +2270,11 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
     # "passed" only when nothing is flagged: an engine's ok means "a file was made", and a headline saying "passed"
     # above a list of failing rules sent the agent into rebuild after rebuild (seen live: 8 deck builds, 20 minutes).
     flagged = "Checks that did not fully pass:" in notes or "still to put right:" in qa
+    open_faults = "Not ready to send:" in notes
     if not res.get("ok"):
         checks = "finished, but not everything in the file came out right"
+    elif open_faults:
+        checks = "finished. The file is built, and what is still wrong on its pages is listed below, for you to put right"
     elif flagged:
         checks = "finished. The file is built and usable; what could still be better in it is listed below, for you"
     else:
@@ -2342,7 +2350,9 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
                      "invented nothing, or that every figure is sourced.")
     n = j.get("build_no", 1)
     shell = any(ln.startswith("EMPTY SHELL") for ln in lines)
-    if (flagged or not res.get("ok")) and n < REBUILD_LIMIT and not shell:
+    if open_faults and n < REBUILD_LIMIT and not shell:
+        lines.append("Put right in this file what is listed as wrong, then deliver it. Do not build it again: that rarely clears it.")
+    elif (flagged or not res.get("ok")) and n < REBUILD_LIMIT and not shell:
         lines.append("Deliver this file: rebuilding the same request rarely clears what is listed.")
     if n >= REBUILD_LIMIT:
         lines.append(f"This is build {n} from the {j['engine']} engine in this chat. If you are rebuilding to clear "
@@ -2361,7 +2371,7 @@ _RECALC = re.compile(r"[^.\n]*\b(?:did not|didn't|not|without|could not|couldn't
 
 # A build whose figures are not all sourced: forge's illustrative slides, or P29 ("nothing invented") still failing.
 UNSOURCED = _UNSOURCED = re.compile(r"(?i)\bare illustrative\b|\bare not from a file the user gave\b|\b(?:is|are) in neither\b|"
-                                    r"did not fully pass:[^\n]*no number the sources do not support")
+                                    r"did not fully pass:[^\n]*numbers? the sources do not support")
 
 
 def _lost_again(j: dict) -> str:

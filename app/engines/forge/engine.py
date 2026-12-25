@@ -1826,6 +1826,19 @@ def plain_rules(codes: list[str]) -> str:
     return "; ".join(n[0].lower() + n[1:] for n in names) or "none"
 
 
+def plain_findings(fails: list[dict]) -> str:
+    """What the checks found, each in its own words ("slide 1: labels inside a chart overlap each other: ..."), not the name of
+    the rule: "still to do: nothing overlaps" told the reader the opposite of what was found (25 Dec 2026)."""
+    from engines.forge.findings import plain
+    said = []
+    for f in fails:
+        t = re.split(r"(?<=[a-z0-9)'\"%])\. (?=[A-Z])", plain(str(f.get("message") or ""), str(f.get("rule") or "")).strip(), maxsplit=1)[0]
+        t = "numbers the sources do not support: " + t if f.get("rule") == "P29" else t
+        said.append(re.sub(r"^Slide (?=\d)", "slide ", t).rstrip(". "))
+    said = list(dict.fromkeys(x for x in said if x))
+    return "; ".join(said[:4]) + (f"; and {len(said) - 4} more" if len(said) > 4 else "")
+
+
 def qa_after(qa_path: Path, kept) -> list | None:
     """The failing checks in qa.json, the same list the answer counts (review: the answer said 7 and the file had 8).
     After a one-slide trim (kept = the 1-based slide kept), the file keeps only that slide's findings, as slide 1."""
@@ -2370,7 +2383,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  if expect else "")
               + (f"for the {prof.get('name') or 'company'} look (see the checks on the file below), " if prof else "")
               + checked_phrase(res)
-              + (f"Checks that did not fully pass: {plain_rules(failing)} ({left} item{'s' if left != 1 else ''}; "
+              + (f"Checks that did not fully pass: {plain_findings(qa_fails or []) or plain_rules(failing)} ({left} item{'s' if left != 1 else ''}; "
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += look_notice(look, pptx, bool(prof))

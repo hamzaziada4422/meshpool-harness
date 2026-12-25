@@ -279,8 +279,9 @@ def measure_office_file(path: str, pages: str | None = None) -> tuple[str, bool]
     return json.dumps(summary, indent=1, default=str)[:8000], False
 
 
-def qa_summary(files: list[str], data_files=None, request: str | None = None) -> str:
-    """One line per produced deck/workbook, for appending to an engine job's report."""
+def qa_summary(files: list[str], data_files=None, request: str | None = None, seen: list[dict] | None = None) -> str:
+    """One line per produced deck/workbook, for appending to an engine job's report. seen: what the build found on the drawn
+    page of its deck, which is not drawn again here."""
     lines = []
     for f in files:
         try:
@@ -288,6 +289,9 @@ def qa_summary(files: list[str], data_files=None, request: str | None = None) ->
             if f.endswith(".pptx"):
                 from .validate_pptx import validate
                 r = validate(f, render=False)
+                for x in seen or []:
+                    r["failures"].append(x)
+                    r["rules"][x["rule"]] = "fail"
                 extra = _p22(f, data_files, request)
                 if extra:
                     r["rules"]["P22"] = "fail"

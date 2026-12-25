@@ -645,8 +645,10 @@ def gate_add_content(quality: dict, left: dict) -> dict:
             for tag, words in CONTENT_BLOCKERS.items():
                 if tag in SOFT_CONTENT:
                     continue
-                if str(m).startswith(tag) and words not in why:
-                    why.append(words)
+                if str(m).startswith(tag):
+                    said = re.search(r"\((.+?)(?:\. [A-Z][^()]*)?\)\. ", str(m) + " ") if tag == "[layout]" else None
+                    words = said.group(1) if said else words          # what was seen on the page, not the three things it may be
+                    why += [words] if words not in why else []
         if not why:
             continue
         rec = by_n.get(int(n))
