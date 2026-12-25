@@ -76,14 +76,6 @@ def test_a_reply_that_never_stops_ends_at_the_hard_limit(tmp_path, monkeypatch):
     assert a.bodies[-1]["tool_choice"] == "none" or not a.bodies[-1].get("tools")
 
 
-def test_late_in_the_reply_no_new_build_or_research_starts(tmp_path):
-    a = Agent(str(tmp_path), mode="auto")
-    assert "Not run" in a._late_guard("dcf_from_scanned", {"turn_late": True})
-    assert "Not run" in a._late_guard("research_pack", {"turn_late": True})
-    assert a._late_guard("make_document", {"turn_late": True}) == ""      # the missing memo can still be written
-    assert a._late_guard("dcf_from_scanned", {}) == ""
-
-
 def test_the_final_reply_past_the_limit_is_never_empty_and_names_the_files(tmp_path):
     a = Agent(str(tmp_path), mode="auto")
     g = {"t0": time.time() - 5}

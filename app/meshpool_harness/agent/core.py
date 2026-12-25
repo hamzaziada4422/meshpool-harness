@@ -35,6 +35,7 @@ from meshpool_harness import pace as PACE
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import after_build as AB
+from meshpool_harness.agent import repeats as RP
 from meshpool_harness.agent import ask as ASK
 from meshpool_harness.agent import command_words as CW
 from meshpool_harness.agent import outside as OUT
@@ -1686,20 +1687,13 @@ def _research_turn_s() -> float:
         return 300.0
 
 
-def _research_used_up(spent: float) -> str:
-    return (f"[meshpool] Not run: this turn has already spent {spent / 60:.1f} minutes on web research, its budget "
-            f"({_research_turn_s() / 60:.0f} minutes). Use what you have: build the deliverable now from the sources "
-            "and figures already found, and list anything still missing as an open point or a labelled assumption. "
-            "If one figure is indispensable and you know the page that has it, read that page with fetch_url.")
-
-
 def _research_left_note(spent: float) -> str:
     left = _research_turn_s() - spent
     if left >= 90:
         return ""
     if left < _RESEARCH_MIN_S:
-        return ("\n\n[meshpool] This turn's research time is used up: further web_research calls will not run. "
-                "Work from what is above and what you already have.")
+        return ("\n\n[meshpool] This turn's time for deep research is used up. A further web_research call is one short "
+                "search: use it for a part of the request that has no source yet, and otherwise work from what you have.")
     return (f"\n\n[meshpool] About {int(left)} s of this turn's research time is left. Prefer to work from what "
             "you have; research again only for a gap that decides the answer.")
 
@@ -4223,7 +4217,6 @@ def _write_place(head: str, tgt: str) -> tuple:
 from meshpool_harness.agent.agent_guards import GuardsMixin  # noqa: E402
 
 
-_DECK_REWORK = frozenset({"revise_slides", "edit_office_file", "add_slides", "make_deck", "revise_deck"})
 from meshpool_harness.agent.review_loop import ReviewLoopMixin  # noqa: E402
 
 
@@ -6588,7 +6581,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 held = False
                 for batch in _batches(calls):
                     self._check_stop()
-                    if edit_failed:                  # an edit in this turn failed: what was meant to follow it is moot
+                    # an edit in this step failed: a check, a commit or a deck may be built on it, so those wait. A look, or
+                    # another edit (it fails by itself when it needs the first one), does not
+                    if edit_failed and any(_changes_things(c) and not self._looks_or_edits(c) for c in batch):
                         for c in batch:
                             self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": (
                                 "Not run: an edit earlier in this turn failed, so this call was skipped. Fix the edit "
@@ -6631,7 +6626,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             if made:
                                 g["made"] = made
                         note_result(self, c, out)    # a conversion of the person's own file is no draft
-                        if (c.get("function") or {}).get("name") in ("apply_patch", "edit", "write_file", "edit_file") \
+                        if (c.get("function") or {}).get("name") in self._EDIT_TOOLS \
                                 and str(out).lstrip().startswith(("ERROR", "Error", "error:")):
                             edit_failed = True
                     if self.mcp is not None and getattr(self.mcp, "last_images", None):
@@ -7079,8 +7074,15 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """The plan as a dict {items, current, total, done}, or None when the agent has not written one."""
         return _PLAN.state(self._todos)
 
-    _LOOP_EXACT = 3      # the same call, with no file changed since, is refused from its 3rd run
-    _LOOP_SHAPE = 5      # the same call with only numbers changed (od -c | sed -n '8,9p', '9,10p', ...): from the 5th
+    _EDIT_TOOLS = ("apply_patch", "edit", "write_file", "edit_file")
+
+    def _looks_or_edits(self, c: dict) -> bool:
+        """A call that changes nothing (a read, a read-only command, a connected app's list_ or get_), or an edit of a file."""
+        f = c.get("function") or {}
+        name = str(f.get("name") or "")
+        return name in self._EDIT_TOOLS or name.endswith("__edit_office_file") or \
+            self._inspection(name, str(f.get("arguments") or "")) or \
+            name.startswith("mcp__") and MA.read_like(name) and not RP.changes(name)
 
     _REFUSED = ("[meshpool] Not run", "[meshpool] Shell checks stopped", "Skipped: this is the same command",
                 "[Meshpool] Not run", "[Meshpool] Shell checks stopped")     # the capitalized notes of older chats
@@ -7095,9 +7097,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                            r"\bAlready built\b|\bwas delivered\b")
 
     def _office_wait_guard(self, short: str, c: dict, g: dict) -> str:
-        """A shell sleep while an office build of this turn runs is refused: office_job_status waits for it (up to
-        100 s a call, with progress). The Autodesk run slept 3 min in the shell 12 times; each sleep left the office
-        server idle (the reaper stopped it, and the build with it) and showed "No activity for 3 min"."""
+        """A command that only sleeps and looks while an office build of this turn runs is refused: office_job_status waits
+        for it (up to 100 s a call, with progress). One that does its own work (starts a site, waits, opens it) runs.
+        The Autodesk run slept 3 min in the shell 12 times and showed "No activity for 3 min"."""
         jid = g.get("office_job")
         if not jid or short not in ("shell", "bash", "bash_start", "exec_command"):
             return ""
@@ -7108,7 +7110,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except (ValueError, TypeError):
             return ""
         secs = [float(x) for x in self._SLEEP_WAIT.findall(cmd or "")]
-        if not secs or max(secs) < 5:
+        if not secs or max(secs) < 5 or not T.read_only(self._SLEEP_WAIT.sub(" ; ", cmd)):
             return ""
         g["rseq"] = g.get("rseq", 0) + 1
         return (f"[meshpool] Not run: the office build {jid} is still running, and a shell sleep does not wait for it. "
@@ -7147,10 +7149,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self.emit({"type": "status", "text": said})
         except Exception as _e:  # noqa: BLE001 - tidying never breaks a turn
             swallowed(_e, "agent.core._tidy_outputs")
-
-    # tools that start a build or open-ended research: refused once the reply is near its hard time limit
-    _LATE_REFUSED = frozenset({"dcf_from_scanned", "research_pack", "web_search", "web_research", "deep_research",
-                               "fetch_url", "browse", "dcf_engine", "valuation_job"})
 
     def _turn_limit(self) -> float:
         """The reply's hard time limit in awake seconds: MH_TURN_MAX_S (default 0 = none since 0.0.33: the owner, "let go of
@@ -7244,13 +7242,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         asks = [m.get("content") for m in reversed(self.messages or []) if m.get("role") == "user"][:3]
         return any(valuation_job(a if isinstance(a, str) else str(a or "")) for a in asks)
 
-
-    def _late_guard(self, short: str, g: dict) -> str:
-        """Near the hard limit, a call that would start a build or more research is not run."""
-        if not g.get("turn_late") or short not in self._LATE_REFUSED:
-            return ""
-        return ("Not run: this reply is near its hard time limit, so no new build or research starts now. Use what "
-                "exists: make any missing file from it, then reply with what was made and what is open.")
 
     def _turn_out_final(self, g: dict, final: str) -> str:
         """The reply past the hard limit: never empty. Files the turn made are named when the model's words do not."""
@@ -7398,13 +7389,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     def _guarded_tool(self, c: dict, g: dict, cut: bool = False) -> str:
         name = (c.get("function") or {}).get("name") or ""
         short = name.rsplit("__", 1)[-1]
-        why = self._refused_by(self._office_wait_guard, short, c, g) or self._refused_by(self._late_guard, short, g)
+        why = self._refused_by(self._office_wait_guard, short, c, g)
         if why:
             return why
         why = self._refused_by(self._office_look_guard, short, c, g)    # the check budget; a re-check after a rebuild
         if why:                                                         # (review_loop.py)
             return why
-        hist = ""
+        hist, fa = "", {}
         try:
             fa = json.loads((c.get("function") or {}).get("arguments") or "{}")
             hist = _history_key(PR.commands_of(name, fa if isinstance(fa, dict) else {}))
@@ -7440,7 +7431,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         refused = str(out).startswith(self._REFUSED)
         if not refused:
             out = str(out) + self._scratch_rewrite_note(c, g) + self._shape_run_note(c, g, out) + self._cycle_note(c, g) \
-                + self._office_verify_note(g) + ("" if self._FAILED.match(str(out)) else self._scope_note(short, c))
+                + self._office_verify_note(g) + ("" if self._FAILED.match(str(out)) else self._scope_note(short, c)) \
+                + (self._refused_by(self._deck_code_note, fa, out) if isinstance(fa, dict) else "")
         g["rseq"] = g.get("rseq", 0) + 1 if refused else 0
         # consecutive failed calls (exit != 0, a rejected edit, a tool error) with no file changed since: distinct calls
         # that each fail slip past the repeat guards (eval trace: 10 broken probes, then 6 rejected patches, then timeout)
@@ -7486,31 +7478,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "the content. Write the full content again (or edit only the part to change) and call again.")
             if name == "write_stdin":                  # a poll of a running command: its output changes with no edit,
                 run = self._run_tool                  # so the same call again is not a repeat
-            bg = self.ws.__dict__.get("_bg") or {}
-            # a background command is running (its output changes with no edit), or the call is not a read-only
-            # look: a flaky check or an MCP call can rightly repeat with no edit
-            count = name != "write_stdin" and not any(e["p"].poll() is None for e in list(bg.values())) \
-                and self._inspection(name, args)
-            exact = name + ":" + args[:2000]
-            # numbers-only variation (od -c | sed -n '8,9p', '9,10p') is a loop for shell commands only: read_file on
-            # other line ranges or files numbered chunk_01, chunk_02 is real progress through a file
-            shape = (name + ":" + re.sub(r"\d+", "#", args[:2000])
-                     if name in ("bash", "bash_many", "shell", "exec_command") else exact)
-            book = g.setdefault("loop", {})
-            edits = self.ws.edits
-            for key, limit in ((exact, self._LOOP_EXACT), (shape, self._LOOP_SHAPE)) if count else ():
-                runs = [e for e in book.get(key, []) if e == edits]
-                if len(runs) + 1 >= limit and name not in ("todo_write", "update_plan", "ask_user", "finish"):
-                    g["refused"] = g.get("refused", 0) + 1
-                    shown = ("what the command printed" if name in T.CODEX_TOOLS or name == "exec_command"
-                             else "what read_file shows")
-                    return ("[meshpool] Not run: you already made this call (or the same call with only numbers "
-                            f"changed) {len(runs)} times and no file has changed since, so the result would be the "
-                            f"same. The file contents are exactly {shown} (plain text, no hidden "
-                            "characters unless a tool says so). Act on what you have: make the change, run your "
-                            "check, or answer.")
-            for key in {exact, shape} if count else ():   # one count per run, also when the two keys are equal
-                book.setdefault(key, []).append(edits)
         except Exception:  # noqa: BLE001, S110 - the guard must never break a turn
             pass
         return run(c, cut=cut) if run == self._run_tool else run(c, g, cut)
@@ -9807,10 +9774,30 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(e, "agent.check_guard")
         return ""
 
+    @staticmethod
+    def _code_of(args: dict) -> str:
+        """The command, patch or file text a call holds, whichever tool sends it."""
+        cmd = args.get("command") or args.get("cmd")   # shell (Codex style) takes an argv list, exec_command "cmd"
+        return " ".join(str(v or "") for v in (" ".join(map(str, cmd)) if isinstance(cmd, list) else cmd,
+                                                args.get("content"), args.get("new"), args.get("input"))) + \
+            " ".join(str(c) for c in args.get("commands") or [])
+
+    def _deck_code_note(self, args: dict, out: str) -> str:
+        """After a program that builds slides was written into a file. "Write me a script that makes a slide for each row"
+        asks for that program and "make a deck" does not; only the model can tell, so the file stands and it is told."""
+        if str(out).startswith(("Not run", "ERROR")) or getattr(self, "deck_followup", ""):
+            return ""
+        from meshpool_harness.office_intent import builds_deck_by_hand
+        if not builds_deck_by_hand(self._code_of(args), str(getattr(self, "_asked_text", "") or "")):
+            return ""
+        return ("\n[meshpool] This program builds slides in code. If the user asked for the program, go on. If they asked for "
+                "the slides, do not run it: call make_deck with their request, which plans the story, draws the charts and "
+                "checks every page.")
+
     def _engine_only(self, name: str, args: dict) -> str:
-        """In Work, every slide goes through the slides engine (make_deck, add_slides, revise_slides): it carries the
-        house style, the libraries and the checks. A command or file that builds a slide by hand is not run; the reply
-        says which tool to use instead. A workbook is written by a script (skill excel-model). "" when the call is fine."""
+        """A new deck that is asked for goes through the slides engine (make_deck): it carries the house style, the
+        libraries and the checks. A command that builds it in code or draws it as a picture is not run, and neither is a
+        new tracked change written as XML; the reply says which tool to use instead. "" when the call is fine."""
         held = self._check_guard(name, args)          # the check files, the rules and the engines stay out of reach
         if held:
             return held
@@ -9820,20 +9807,18 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch", "exec_command",
                         "mcp__filesystem__write_file", "mcp__filesystem__append_file", "mcp__filesystem__edit_file"):
             return ""
-        cmd = args.get("command") or args.get("cmd")   # shell (Codex style) takes an argv list, exec_command "cmd"
-        text = " ".join(str(v or "") for v in (" ".join(map(str, cmd)) if isinstance(cmd, list) else cmd,
-                                                args.get("content"), args.get("new"), args.get("input"))) + \
-            " ".join(str(c) for c in args.get("commands") or [])
-        slide_note = self._slide_by_hand(text)
-        if slide_note:                               # phase 2: on every route, never a slide drawn or patched by hand
-            return slide_note
+        text = self._code_of(args)
+        if name in ("bash", "bash_many", "shell", "exec_command") and not text.lstrip().startswith("apply_patch"):
+            # a program that is only written makes no slide (_deck_code_note)
+            slide_note = self._slide_by_hand(text)
+            if slide_note:                           # phase 2: on every route, never a slide drawn or built by hand
+                return slide_note
         if self.profile != "work" or name == "exec_command":
             return ""
         if _office_direct_on() and self._lean():     # MH_OFFICE_DIRECT=1: small office jobs are done by hand
-            writes = name in ("write_file", "edit", "apply_patch") or re.search(
-                r"\.write\(|writestr|>\s*\S|sed\s+-i|\.save\(|ZipFile\([^)]*['\"][wa]['\"]", text)
-            if getattr(self, "office_revisions", False) and writes and \
-                    re.search(r"<w:(?:ins|del)\b|w:ins\b|w:del\b", text):
+            if getattr(self, "office_revisions", False) and \
+                    re.search(r"<w:(?:ins|del)(?:\s[^<>\[*|;\n]*=[^<>\[*|;\n]*)?>|Element\(\s*['\"]w:(?:ins|del)\b", text):
+                # a whole new tag; a pattern that lists, accepts or rejects the changes that are there is not one
                 # Office-7 on 9cd021c0: docx_tracked written as raw revision XML took 71 calls where
                 # edit_office_file's tracked_replace took 8
                 return ("Not run: Word tracked changes are not written as XML by hand here. Use edit_office_file "
@@ -9846,7 +9831,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """Phase 2 (release report, Nov 2026): a slide asked for was drawn as a picture with PIL, then patched shape by
         shape with python-pptx over many rounds. On a turn that asks for a slide or deck (or changes the deck this
         chat built), a command that draws a slide as a picture is not run, unless the user asked for an image. "" when it is fine.
-        MH_SLIDE_GUARD=0 turns it off (the look still flags a picture made for a slide, agent/claims.py)."""
+        MH_SLIDE_GUARD=0 turns both off (the look still flags a picture made for a slide, agent/claims.py)."""
         if os.environ.get("MH_SLIDE_GUARD", "1") == "0":
             return ""
         asked = str(getattr(self, "_asked_text", "") or "")
@@ -9854,9 +9839,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         from meshpool_harness.office_intent import draws_slide_picture
         from meshpool_harness.office_intent import builds_deck_by_hand
         # a new deck always goes through the engine (owner, 10 Dec 2026, on a python-pptx one-slider: "an absolute
-        # no"); MH_DECK_ENGINE_ONLY=0 lets a new deck be written in code again
-        if not followup and os.environ.get("MH_DECK_ENGINE_ONLY", "1") != "0" and \
-                builds_deck_by_hand(text, asked):
+        # no")
+        if not followup and builds_deck_by_hand(text, asked):
             return ("Not run: the user asked for slides, and slides are built by the slides engine, not with "
                     "python-pptx or pptxgenjs. Call make_deck with the user's request in their own words (add_slides "
                     "to add pages to a deck they have). It plans the storyline, draws the charts and tables, and "
@@ -9867,26 +9851,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                        "Use make_deck (one slide: slides=1) with what the slide must show. ")
                     + "If the user wants an image of it, make the .pptx first, then export it with convert_document.")
         return ""
-
-    _OFFICE_FILE = re.compile(r"\.(?:xlsx|xlsm|xls|docx|doc|pptx|ppt)\b", re.I)
-    _OFFICE_READ = re.compile(r"\bunzip\b|\bzipfile\b|sharedStrings\.xml|word/document\.xml|ppt/slides/|xl/worksheets/|"
-                              r"\bload_workbook\b|\bDocument\(|\bPresentation\(|\bread_excel\b")
-    _OFFICE_OUT = re.compile(r"\.save\(|savefig|\bto_(?:excel|csv|html|json)\(|writestr|open\([^)]*['\"][wax]b?\+?['\"]|"
-                             r"\bcat\s*>|\btee\b|\bwrite_(?:text|bytes)\(|>\s*['\"]?[^\s|;&<>]+\.(?:png|pdf|xlsx|docx|"
-                             r"pptx|csv|html|json|txt|md)\b", re.I)
-
-    _OFFICE_LOAD = re.compile(r"\b(?:openpyxl\.)?load_workbook\(\s*([^,)]+)|\b(?:docx\.)?Document\(\s*([^,)]+)|"
-                              r"\b(?:pptx\.)?Presentation\(\s*([^,)]+)")
-    _OFFICE_SAVE = re.compile(r"\.save\(\s*([^,)]+)")
-
-    def _rewrites_office_file(self, text: str) -> bool:
-        """A script that opens an office file and saves it under the same name: an in-place edit by hand."""
-        def norm(x: str) -> str:
-            x = x.strip().strip("'\"")
-            return re.split(r"[\\/]", x)[-1]
-        loads = {norm(next(g for g in m.groups() if g)) for m in self._OFFICE_LOAD.finditer(text)}
-        loads.discard("")
-        return bool(loads & {norm(m.group(1)) for m in self._OFFICE_SAVE.finditer(text)})
 
     def _offered_tool(self, suffix: str) -> str:
         """The full name of an offered tool that ends with `suffix` ("" when none is offered)."""
@@ -9907,37 +9871,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return text                                         # (hidden: found through the tool search)
         from meshpool_harness import attach_notes as AN
         return AN.without_reader(text)
-
-    def _office_read_steer(self, name: str, args: dict) -> str:
-        """Chat mode with read_document offered: a command that only reads a Word, Excel or PowerPoint file (unzip and
-        cat its XML, or a script that loads it and prints) is not run; the reply points at read_document, which needs
-        no approval. Maya, round 4: "cat; cp; unzip" on her price list showed a "Run 5 steps" approval card. "" when
-        the call is fine."""
-        if not getattr(self, "chat_mode", False) or name not in ("exec_command", "bash", "bash_many", "shell"):
-            return ""
-        cmd = args.get("cmd") if name == "exec_command" else args.get("command")
-        text = " ".join(map(str, cmd)) if isinstance(cmd, list) else str(cmd or "")
-        text += " ".join(str(c) for c in args.get("commands") or [])
-        if self._rewrites_office_file(text):
-            editor = self._offered_tool("__edit_office_file")
-            if editor:                       # Lina, round 4: "freeze the top row" rewrote her workbook with a script
-                return (f"Not run: in this chat, a Word, Excel or PowerPoint file the user has is changed with "
-                        f"{editor}, not rewritten by a script. It keeps the file's formatting and formulas, and Undo "
-                        "can put it back. Excel: set_cell (a value or =formula), set_range, add_row, add_sheet, "
-                        "insert_rows, delete_rows, rename_sheet, set_format, freeze_panes, set_column_width. Work out the values first with a read-only "
-                        "command if you need to, then make the change in one call.")
-            return ""
-        if not (self._OFFICE_FILE.search(text) and self._OFFICE_READ.search(text)) or self._OFFICE_OUT.search(text):
-            return ""
-        reader = self._offered_tool("__read_document")
-        if not reader:
-            return ""
-        recalc = self._offered_tool("__recalc_and_read")
-        return (f"Not run: in this chat, Word, Excel and PowerPoint files are read with {reader}, which needs no "
-                "approval. Call it with the file's path (for a workbook, `sheet` picks one sheet and `range` such as "
-                "'DCF'!A17:F24 returns those cells' values and formulas)."
-                + (f" For computed values after a change, {recalc} recalculates a copy and returns the cells you name, "
-                   "with every error cell." if recalc else "") + " Use a command only to compute or change something.")
 
     def _mcp_destructive(self, name: str) -> bool:
         """A connected app's tool its server marks destructiveHint: it asks first in every mode, unless
@@ -10992,35 +10925,23 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 rep["turn"] = tno
             k = name + ":" + str(raw)[:500]
             rep[k] = rep.get(k, 0) + 1
-            if rep[k] > 10:                         # 0.0.13: a loop one call at a time (379 memory_view calls once)
-                return ("[meshpool] This exact call was already made more than 10 times this turn and was not run. "
+            if rep[k] > 30 and not self._STUCK_POLL.search(name):
+                # 0.0.13: a loop one call at a time (379 memory_view calls once). Waiting for a long build is always the
+                # same call, and so is the next page of a list; one that gives the same answer stops at the 4th
+                # (agent_guards.py)
+                return ("[meshpool] This exact call was already made more than 30 times this turn and was not run. "
                         "Stop calling it. Write the deliverable now from what you have, with your assumptions listed.")
         short = name.rsplit("__", 1)[-1]
-        if short in _DECK_REWORK:                  # Edita, 0.0.29: 16 revise_slides + 11 edit_office_file + a rebuild in
-            # one turn (51 minutes for a deck the engine made in 14): a cap per turn, then the file is delivered
-            # MH_DECK_EDITS_PER_TURN: calls that rework an office file in one turn before the next is refused (default 8)
+        if short == "revise_slides":
+            # Edita, 0.0.29: 16 revise_slides in one turn, 51 minutes for a deck the engine made in 14. A deck finished in
+            # this turn has its own count (agent/after_build.py); this one is for the same slides of any other deck.
+            # MH_DECK_EDITS_PER_TURN: times the same slides are redone in one turn before the next is refused (default 8)
             lim = int(os.environ.get("MH_DECK_EDITS_PER_TURN") or 8)
-            tally = self.__dict__.setdefault("_rework", {})
-            tno = getattr(self, "_turn_no", 0)
-            if tally.get("turn") != tno:
-                tally.clear()
-                tally["turn"] = tno
-            tally["n"] = tally.get("n", 0) + 1
-            if short == "make_deck":
-                tally["built"] = tally["n"]
-            elif tally.get("built"):
-                # a deck built in this very turn: the model checked it and revised it by itself, round after round, five
-                # minutes each (Dec 2026, water cycle); the build already ran its own review rounds
-                # MH_DECK_FIXES_AFTER_BUILD: reworks the model may make on a deck it built in the same turn (default 2)
-                after = int(os.environ.get("MH_DECK_FIXES_AFTER_BUILD") or 2)
-                tally["fix"] = tally.get("fix", 0) + 1
-                if after and tally["fix"] > after:
-                    return ("[meshpool] The deck was built in this turn and has already been reworked "
-                            f"{tally['fix'] - 1} times, so {short} was not run. Deliver it as it is, and in your answer "
-                            "list what is still open (for example a short last line on a title) so the user can say "
-                            "which of those to fix next.")
-            if lim and tally["n"] > lim:
-                return (f"[meshpool] {tally['n'] - 1} calls have already reworked files this turn and {short} was not "
+            tally, tno = self.__dict__.setdefault("_rework", {}), getattr(self, "_turn_no", 0)
+            k = (tno, os.path.basename(str(args.get("deck") or "")).lower(), json.dumps(args.get("slides"), default=str))
+            tally[k] = tally.get(k, 0) + 1
+            if lim and tally[k] > lim:
+                return (f"[meshpool] These slides have already been reworked {tally[k] - 1} times this turn and {short} was not "
                         "run. Stop editing. Deliver the file as it is now, and in your answer list what is still open "
                         "and why, so the user can say which of those to fix next.")
         bad = None                                 # validate first: the card shows the arguments that will run
@@ -11085,8 +11006,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         try:
             if bad:
                 raise bad
-            steer = self._engine_only(name, args) or (self._office_read_steer(name, args) if isinstance(args, dict)
-                                                      else "")
+            steer = self._engine_only(name, args)
             allowed, note = (False, "") if steer else self._permit(name, args)
             if allowed and not steer and name == MI.NAME:   # what is wrong is said first; then the price, if it is asked
                 picture = MI.prepare(self, args)
@@ -11176,11 +11096,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 try:
                     if args.get("check"):
                         out = WEB.verify_numbers(args["check"], args.get("ledger", ""))
-                    elif (spent := self._research_spent()) >= _research_turn_s() - _RESEARCH_MIN_S:
-                        out = _research_used_up(spent)       # nothing is searched: the turn's research time is used
-                    elif args.get("deep") or args.get("subquestions"):
-                        t_r = time.time()
-                        left = _research_turn_s() - spent
+                    elif (args.get("deep") or args.get("subquestions")) and \
+                            (left := _research_turn_s() - self._research_spent()) >= _RESEARCH_MIN_S:
+                        t_r = time.time()            # past the turn's budget it is the short search below, never a refusal
                         try:
                             out = self._wait(WEB.deep_research, args.get("question", ""), args.get("subquestions"), 3,
                                              args.get("max_sources", 8), args.get("recency", ""),
@@ -11193,7 +11111,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     else:
                         t_r = time.time()
                         try:
-                            out = self._wait(WEB.research, args.get("question", ""), args.get("queries"), args.get("max_sources", 6),
+                            out = self._wait(WEB.research, args.get("question", ""),
+                                             args.get("queries") or args.get("subquestions"), args.get("max_sources", 6),
                                              args.get("recency", ""), args.get("site", ""))
                         finally:
                             self._research_spent(time.time() - t_r)

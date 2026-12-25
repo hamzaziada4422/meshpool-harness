@@ -132,7 +132,7 @@ def test_work_is_told_to_use_the_engine_for_slides_and_workbooks_are_code(tmp_pa
     from meshpool_harness.agent.core import Agent
     assert "make_deck" in A.context_block() and "python-pptx" in A.ENGINES       # every harness is told
     w = Agent(str(tmp_path), profile="work")
-    new = {"command": "python -c 'from pptx import Presentation; p=Presentation(); p.slides.add_slide(l)'"}
+    new = {"command": "python -c 'from pptx import Presentation; p=Presentation(); p.slides.add_slide(l).shapes.title.text = t'"}
     assert w._engine_only("bash", new) == ""                                     # no deck was asked for: free
     w._asked_text = "make a 5 slide deck on water"
     assert "make_deck" in w._engine_only("bash", new)                            # a deck asked for: the engine

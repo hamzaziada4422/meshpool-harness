@@ -97,7 +97,9 @@ CHAT_MODE = ("This is a chat with someone who is not a developer. Tell them outc
 # Chat mode with the office tools (Maya, round 4: an .xlsx was read with "cat; cp; unzip", which asked for approval).
 CHAT_MODE_OFFICE = ("Read a Word, Excel, PowerPoint or PDF file with read_document. It needs no approval. Do not "
                     "unzip it or open it with a script to read it. Change a Word, Excel or PowerPoint file they "
-                    "already have with edit_office_file when you have it, not with a script that rewrites the file.")
+                    "already have with edit_office_file when it has a step for the change, not with a script that "
+                    "rewrites the file. A script is right for what it has no step for (sorting, a chart, a style) and for "
+                    "working something out from the numbers in a file.")
 
 
 def dashless(text: str) -> str:

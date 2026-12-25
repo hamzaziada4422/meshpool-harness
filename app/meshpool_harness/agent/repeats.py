@@ -60,6 +60,21 @@ def same_but_for_time(out: str) -> str:
 MANY = 60                    # small steps in a row that bring nothing new to see: far more than real work of one kind needs
 
 
+_LINES = re.compile(r"\b(\d+),(\d+)p\b")          # the part of a file a look shows: sed -n '41,80p'
+SAME_LINES = 5               # a look at mostly the same lines, moved up or down a little: from the 5th in a row
+
+
+def _lines(key: str) -> tuple:
+    """(the look without the lines it picks, those lines), or (key, None)."""
+    m = _LINES.search(key)
+    return (_LINES.sub("#", key), (int(m[1]), int(m[2]))) if m else (key, None)
+
+
+def _seen(at: tuple, before: list) -> bool:
+    """At least half of these lines were shown. The next page of a file is new, whatever its text shares with the last."""
+    return any(2 * (min(at[1], b) - max(at[0], a) + 1) >= at[1] - at[0] + 1 for a, b in before)
+
+
 def note_run(st: dict, key: str, state, out: str) -> None:
     """Remember a command that ran: how often this one ran since a file last changed, how often the same command with
     other numbers gave the same kind of answer, and how often any command gave the very same answer."""
@@ -71,6 +86,10 @@ def note_run(st: dict, key: str, state, out: str) -> None:
     kind = (re.sub(r"\d+", "#", key), hashlib.md5(re.sub(r"\d+", "#", clean).encode("utf-8", "replace")).hexdigest())
     st["kind_n"] = st.get("kind_n", 0) + 1 if st.get("kind") == kind else 1
     st["kind"] = kind
+    look, at = _lines(key)
+    if at:
+        was = st.setdefault("lines", {}).setdefault(look, [])
+        was[:] = [*was, at] if _seen(at, was) else [at]
     same = same_but_for_time(clean) if says_something(clean) else ""
     st["same_n"] = st.get("same_n", 0) + 1 if same and st.get("same") == same else 1
     st["same"] = same
@@ -82,6 +101,11 @@ def long_run(st: dict | None, key: str, state) -> str:
         return ""
     if st.get("keys", {}).get(key, 0) >= 12:
         return ("this command has run 12 times and no file changed. Say what you are waiting for, or do something different.")
+    look, at = _lines(key)
+    was = st.get("lines", {}).get(look, [])
+    if at and len(was) >= SAME_LINES - 1 and _seen(at, was):
+        return (f"you have looked at these lines {len(was)} times, moved a little each time, and no file changed. They are plain "
+                "text, with no hidden characters unless a tool says so. Make the change, run your check, or answer.")
     if st.get("kind_n", 0) >= MANY and st["kind"][0] == re.sub(r"\d+", "#", key):
         return (f"this command has run {MANY} times with only its numbers changed, and the answers differ only in numbers. Do the "
                 "rest in one script, or answer with what you have.")

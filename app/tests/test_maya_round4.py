@@ -205,34 +205,16 @@ def _chat_agent(tmp_path, monkeypatch, names=("exec_command", "mcp__meshpool-off
     return a
 
 
-def test_chat_mode_reads_an_office_file_with_the_reader_not_unzip(tmp_path, monkeypatch):
-    """Maya: "cat; cp; unzip" on her price list asked "Run 5 steps: cat, cp, unzip?"."""
+@pytest.mark.parametrize("cmd", [MAYA_READ, LINA_EDIT], ids=["read", "edit"])
+def test_a_command_on_an_office_file_is_asked_about_and_not_refused(cmd, tmp_path, monkeypatch):
+    """Maya's "cat; cp; unzip" and Lina's openpyxl script were refused in Chat mode. The same rule refused a sort, a chart or
+    a sum over the person's own workbook, so the chat is told which tool reads and edits (CHAT_MODE_OFFICE), and a command
+    is what it is everywhere else: the person is asked first unless they gave full access, and Undo puts the file back."""
     a = _chat_agent(tmp_path, monkeypatch)
-    steer = a._office_read_steer("exec_command", {"cmd": MAYA_READ})
-    assert steer.startswith("Not run:") and "mcp__meshpool-office__read_document" in steer and "no approval" in steer
-    look = ("python3 -I -c \"import openpyxl;wb=openpyxl.load_workbook('Bouquet price list.xlsx');"
-            "[print(r) for r in wb.active.iter_rows(values_only=True)]\"")
-    assert a._office_read_steer("exec_command", {"cmd": look})
-    chart = ("python3 -c \"import openpyxl, matplotlib; wb=openpyxl.load_workbook('Bouquet price list.xlsx'); "
-             "plt.savefig('Bouquet price chart.png')\"")
-    assert a._office_read_steer("exec_command", {"cmd": chart}) == "", "a chart made from the workbook still runs"
-    assert a._office_read_steer("exec_command", {"cmd": "ls -la; cat index.html"}) == ""
-    a.chat_mode = False
-    assert a._office_read_steer("exec_command", {"cmd": MAYA_READ}) == "", "the Code tab is unchanged"
-
-
-def test_without_the_reader_the_command_runs(tmp_path, monkeypatch):
-    a = _chat_agent(tmp_path, monkeypatch, names=("exec_command",))
-    assert a._office_read_steer("exec_command", {"cmd": MAYA_READ}) == ""
-
-
-def test_chat_mode_changes_a_workbook_the_user_has_with_the_editor(tmp_path, monkeypatch):
-    """Lina: "freeze the top row" went to a hand-written openpyxl script that rewrote region_summary.xlsx."""
-    a = _chat_agent(tmp_path, monkeypatch)
-    steer = a._office_read_steer("exec_command", {"cmd": LINA_EDIT})
-    assert "mcp__meshpool-office__edit_office_file" in steer and "set_column_width" in steer, steer
-    derived = LINA_EDIT.replace("wb.save(path)", "wb.save('region_summary_sorted.xlsx')")
-    assert a._office_read_steer("exec_command", {"cmd": derived}) == "", "a new file made from it still runs"
+    assert a._engine_only("exec_command", {"cmd": cmd}) == ""
+    asked = []
+    a.mode, a.approve = "ask", lambda *x, **k: (asked.append(x), (False, ""))[1]
+    assert a._permit("exec_command", {"cmd": cmd})[0] is False and len(asked) == 1
 
 
 def test_the_editor_sets_a_column_width(tmp_path, monkeypatch):

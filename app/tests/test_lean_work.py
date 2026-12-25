@@ -150,7 +150,7 @@ def test_first_message_is_lean_and_bash_is_an_unknown_tool(tmp_path, monkeypatch
 
 def test_a_deck_asked_for_goes_to_the_engine_through_shell_too_and_workbooks_do_not(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_LEAN_WORK", "1")
-    deck = ["python3", "-c", "from pptx import Presentation; p=Presentation(); p.slides.add_slide(l)"]
+    deck = ["python3", "-c", "from pptx import Presentation; p=Presentation(); p.slides.add_slide(l).shapes.title.text = t"]
     assert _work(tmp_path)._engine_only("shell", {"command": deck}) == ""                     # default: free
     a = _work(tmp_path)
     a._asked_text = "make a 5 slide deck on water"

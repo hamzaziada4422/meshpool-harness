@@ -15,17 +15,13 @@ def _agent(asked):
     return a
 
 
-def test_new_deck_written_in_code_goes_to_the_engine(monkeypatch):
+def test_new_deck_written_in_code_goes_to_the_engine():
     # owner, 10 Dec 2026: a one-slider built with python-pptx was "an absolute no"
-    code = "from pptx import Presentation\nprs = Presentation()\nprs.slides.add_slide(prs.slide_layouts[6])"
-    assert "make_deck" in Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code)
-    monkeypatch.setenv("MH_DECK_ENGINE_ONLY", "0")
-    assert Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code) == ""
-
-
-def test_the_engine_takes_a_new_deck_by_default():
-    code = "from pptx import Presentation\nprs = Presentation()\nprs.slides.add_slide(prs.slide_layouts[6])"
-    assert "Not run" in Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code)
+    new = "from pptx import Presentation\nprs = Presentation()\ns = prs.slides.add_slide(prs.slide_layouts[1])\n"
+    said = Agent._slide_by_hand(_agent("make a 5 slide deck on water"), new + "s.shapes.title.text = 'Water is short'")
+    assert "Not run" in said and "make_deck" in said
+    # a page with nothing written on it (an empty file, a slide copied from another deck) is no deck made by hand
+    assert Agent._slide_by_hand(_agent("make a 5 slide deck on water"), new) == ""
 
 
 def test_code_built_files_open_cleanly(tmp_path):
