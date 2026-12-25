@@ -69,7 +69,7 @@ function listPop({anchor, groups, footer = [], placeholder = T('composer.search'
     const f = footer.filter(it => !q || it.always); $(".lp-f", p).innerHTML = f.map(it => { const i = flat.push(it) - 1; return row(it, i); }).join("");
     p._place?.();
   };
-  const pick = i => { const it = flat[i]; if (!it || it.disabled) return; if (!it.keep) closePop(); it.fn?.(); };
+  const pick = i => { const it = flat[i]; if (!it || it.disabled) return; if (!it.keep) { p._chosen = true; closePop(); } it.fn?.(); };
   p.addEventListener("click", e => { const b = e.target.closest(".lp-i"); if (b) pick(+b.dataset.i); });
   const mark = (n, quiet) => { const rows = $$(".lp-i", p); if (!rows.length) return; act = (n + rows.length) % rows.length; rows.forEach((r, i) => r.classList.toggle("act", i === act)); if (!quiet) rows[act].scrollIntoView({block: "nearest"}); };
   // the pointer moves the one highlight the arrow keys move: a hovered row and a keyboard row are never shaded together

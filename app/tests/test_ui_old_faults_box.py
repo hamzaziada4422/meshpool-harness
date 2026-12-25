@@ -50,6 +50,25 @@ def test_typing_goes_to_the_box_after_every_choice_beside_it(rig):
         assert pg.errors == []
 
 
+def test_esc_after_a_menu_beside_the_box_closes_the_panel_and_not_the_job(rig):
+    """Esc in a menu must leave the keyboard on its button: from the message box the next Esc would stop the job."""
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg)
+        rig.say(pg, "hi there")
+        pg.evaluate("() => { window.stops = 0; stopNow = async () => { window.stops++; }; const o = cfg; cfg = () => Object.assign(o(), {busy: true}); }")
+        pg.click("#panelBtn")
+        pg.click("#attBtn")
+        pg.wait_for_selector("#ctx")
+        pg.keyboard.press("Escape")
+        pg.keyboard.press("Escape")
+        assert pg.evaluate("() => [S.panel, window.stops]") == [None, 0]
+        pg.focus("#attBtn")
+        _typed(pg, "Now write")
+        pg.evaluate("() => document.activeElement.blur()")
+        _typed(pg, "Now write")
+
+
 def test_typing_goes_to_the_box_after_a_chat_is_opened_from_the_list(rig):
     with sync_api.sync_playwright() as pw:
         pg = rig.page(pw)

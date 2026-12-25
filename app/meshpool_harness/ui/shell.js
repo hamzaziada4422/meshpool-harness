@@ -158,6 +158,9 @@ function globalKeys(e) {
     else if (escClose()) e.preventDefault();
     else if (stops) { e.preventDefault(); stopNow(); }
   }
+  // Typing on a button beside the message box (where Esc leaves the keyboard), or in a chat with the keyboard nowhere (a
+  // choice redrew its button), is writing: the letter goes into the box.
+  if (e.key.length === 1 && e.key !== " " && !m && !e.ctrlKey && !e.metaKey && !e.altKey && !e.defaultPrevented && (e.target.closest?.("#composer button") || (e.target === document.body && S.view === "chat")) && !$("#ctx, #pop, #srch, .scrim, .mem-pop, .routemenu, #onb:not([hidden])")) toBox();
   if (!m) return;
   if (!isMac && e.target?.closest?.(".xterm")) return;      // Ctrl+K, Ctrl+U, Ctrl+E... belong to the shell in the Terminal tab
   const k = keyOf(e);

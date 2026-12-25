@@ -594,9 +594,10 @@ function ctxMenu(e, items, opts = {}) {
   window.addEventListener("blur", closeCtx, {once: true});
 }
 function ctxAway(e) { if (!e.target.closest("#ctx")) closeCtx(); }
-// A menu that closes gives the keyboard back to what opened it. One of the message box's own gives it to the box: a
-// choice there (a folder, a project, plan first) is part of writing the message, and its button may be gone with the choice.
-function shutMenu(m) { if (!m) return; const o = m.contains(document.activeElement) && m._opener; m.remove(); if (o?.closest?.("#composer")) toBox(); else if (o && o.isConnected) o.focus?.({preventScroll: true}); }
+// A menu that closes gives the keyboard back to what opened it. After a choice (_chosen) in a list beside the
+// message box, a project for one, it goes to the box: that is part of writing the message. Closed with Esc it is the button,
+// so that the next Esc closes the next thing and does not stop the job; typing there goes into the box (globalKeys).
+function shutMenu(m) { if (!m) return; const o = m.contains(document.activeElement) && m._opener; m.remove(); if (m._chosen && o?.closest?.("#composer")) toBox(); else if (o && o.isConnected) o.focus?.({preventScroll: true}); }
 function closeCtx() { shutMenu($("#ctx")); document.removeEventListener("mousedown", ctxAway); }
 function threadMenu(e, id) {
   const t = S.threads.find(x => x.id === id) || (S.cur?.id === id ? {id, ...S.cur.view} : {});
