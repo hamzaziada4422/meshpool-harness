@@ -99,6 +99,15 @@ def _chart(doc, par, ex: dict, w: float, h: float, look: dict, no: int) -> None:
 
 
 def write(doc, exs: list[dict], room: float, first: int = 1, font: str | None = None, table=None) -> int:
+    from . import exhibits as X
+    face = X.FACE.set(font or LOOK["font"])                # its words are measured in the document's own typeface
+    try:
+        return _write(doc, exs, room, first, font, table)
+    finally:
+        X.FACE.reset(face)
+
+
+def _write(doc, exs: list[dict], room: float, first: int, font: str | None, table) -> int:
     """The exhibits at the end of the document, numbered from `first`; the next number. `table(rows)` writes a table in the
     document's own look, for an exhibit that is one."""
     from docx.oxml import OxmlElement

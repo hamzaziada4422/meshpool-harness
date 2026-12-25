@@ -278,3 +278,17 @@ def test_a_limit_that_moves_is_held_against_each_period():
     _cats, series, _way = X._series(st, X.SLIDE_LOOK)
     bars, line = next(s for s in series if s["role"] == "bar"), next(s for s in series if s["role"] == "line")
     assert line["values"] == [4.5, 4.0, 3.5] and bars["colours"][:2] == [X.SLIDE_LOOK["main"]] * 2 and bars["colours"][2] == X.RED
+
+
+def test_a_mirrored_page_leaves_the_templates_own_lines_where_they_are():
+    """The title and the footer take their place from the layout. Moved sideways alone they fell to the top of the page, across each other."""
+    from pptx import Presentation
+
+    from engines.forge import render as R
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "نوصي بالشراء بمبلغ 120 مليون ريال"
+    was = (s.shapes.title.top, s.shapes.title.width, s.shapes.title.height)
+    R.apply_rtl(prs)
+    t = s.shapes.title
+    assert (t.top, t.width, t.height) == was and t.top > 0

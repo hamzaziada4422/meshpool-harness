@@ -28,7 +28,7 @@ LENDING = {
              ex("support", "Every valuation stands above the loan", "€ million, low to high",
                 rows=[pt("Forced sale", low=44, high=52), pt("Bank valuation", low=58, high=66), pt("Leases, discounted", low=61, high=70)],
                 line=pt("Loan", 40)),
-             ex("cases", "One case loses money: the tenant leaves and we have to sell", "Loss on the loan, € million", good="below",
+             ex("cases", "Money is lost only if the largest tenant leaves", "Loss on the loan, € million", good="below",
                 rows=[pt("Base case", 0.0), pt("Rents fall 20%", 0.0), pt("Tenant leaves", 1.8), pt("Tenant leaves, forced sale", 7.5)])],
          "side": [
              {"head": "Before the money moves", "lines": [
@@ -118,7 +118,7 @@ TREASURY = {
                 rows=[pt(f"W{i}", v) for i, v in enumerate([18.2, 17.1, 15.4, 16.0, 13.8, 11.9, 9.6, 7.4, 6.1, 8.8, 10.2, 12.4, 13.0], 1)], line=pt("Floor", 8.0)),
              ex("cases", "With it, the floor holds in every case", "Lowest cash after the draw, $ million",
                 rows=[pt("Forecast", 16.1), pt("Dollar up 5%", 15.2), pt("Orbel pays late", 12.9), pt("Both", 11.9)], line=pt("Floor", 8.0)),
-             ex("table", "The credit line costs least and can start now", "Cost of $10 million for eight weeks",
+             ex("table", "The credit line costs least and is ready in two days", "Cost of $10 million for eight weeks",
                 columns=["Way", "Cost, $000", "Ready in"], rows=[["Credit line", "92", "2 days"], ["Sell receivables", "148", "3 weeks"], ["Pay suppliers later", "210", "Now"]], mark="Credit line")],
          "side": [
              {"head": "To approve", "lines": ["Draw $10.0 million on 8 February", "Repay it in week 14, once cash without it is back at $13 million", "Tell the bank by 5 February: it asks for three working days"]},
@@ -143,7 +143,7 @@ ARABIC = {
              ex("cases", "العائد دون هدفنا في حالة واحدة", "العائد السنوي على خمس سنوات",
                 rows=[pt("الأساس", "11.4%"), pt("تراجع الإيجار 10%", "9.3%"), pt("مغادرة المستأجر", "3.2%")], line=pt("الهدف", "9.0%"))],
          "side": [
-             {"head": "شروط الشراء", "lines": ["تجديد عقد المستأجر الأكبر قبل التوقيع", "تقرير فني خال من عيوب في الأسقف", "ألا يتجاوز السعر 126 مليون ريال في أي تفاوض"]},
+             {"head": "شروط الشراء", "lines": ["تجديد عقد المستأجر الأكبر قبل التوقيع", "تقرير فني خال من عيوب في الأسقف", "ألا يتجاوز السعر 120 مليون ريال في أي تفاوض"]},
              {"head": "أسوأ حالة", "lines": ["إذا غادر المستأجر الأكبر سنة 2029 ينخفض العائد إلى 3.2%، ولا نخسر رأس المال", "نحتفظ باحتياطي 6 ملايين ريال لهذه الحالة"]}],
          "source": "نموذج الواحة، ورقتا التغطية والعائد؛ تقرير التقييم، نوفمبر 2026"}],
 }

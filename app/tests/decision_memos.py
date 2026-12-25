@@ -13,7 +13,7 @@ def _ex(brief, page, k, **kw):
     return dict(brief["pages"][page]["exhibits"][k], **kw)
 
 
-_LOSS = _ex(B.LENDING, 0, 2, head="One case loses money", source="Talmere model, sheets Coverage and Losses")
+_LOSS = _ex(B.LENDING, 0, 2, head="We lose only if the tenant leaves", source="Talmere model, sheets Coverage and Losses")
 _LOSS["rows"] = [dict(r) for r in _LOSS["rows"]]
 _LOSS["rows"][3]["label"] = "Forced sale"
 
@@ -35,7 +35,7 @@ Talmere owns six cold stores, all let, that pay €11.9 million of rent a year. 
 
 {block(_ex(B.LENDING, 0, 0, head="Cash covers the debt until 2030", unit="Cash available over debt service", source=""), _LOSS)}
 
-## We lose money only if the tenant leaves and we have to sell
+## We lose money only if the largest tenant leaves
 
 The lowest valuation is a forced sale at €44 million to €52 million, above our €40 million today. The loss of €7.5 million, 19% of the loan, needs two things at once: the largest tenant leaves in 2030, and we sell the empty store within six months. If the tenant leaves and we have time to let the store again, we lose €1.8 million. If all rents fall by 20%, we lose nothing.
 
@@ -115,7 +115,7 @@ ARABIC = {"title": "مستودعات الواحة: الشراء بمبلغ 120 �
 
 ## السعر أقل من كل تقييم
 
-أدنى تقييم هو 124 مليون ريال، من خصم الإيجارات. وصفقات المستودعات المشابهة بين 126 و141 مليون ريال. لذلك لا نتجاوز 126 مليون ريال في أي تفاوض.
+أدنى تقييم هو 124 مليون ريال، من خصم الإيجارات. وصفقات المستودعات المشابهة بين 126 و141 مليون ريال. لذلك لا نتجاوز 120 مليون ريال في أي تفاوض.
 
 ## ثلاثة شروط قبل التوقيع
 

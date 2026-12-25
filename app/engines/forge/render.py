@@ -7245,6 +7245,9 @@ def apply_rtl(prs) -> int:
             if CLF.frame() and not re.search(r"arch:(?:" + "|".join(DIVIDERS) + r")\b", sl._element.cSld.get("name") or ""):
                 W = int((LEFT + RIGHT) * 914400)
             for sh in sl.shapes:
+                if sh.is_placeholder and sh.width is not None and sh._element.find(f".//{A}xfrm") is None:
+                    # its place is the layout's: moved sideways alone it fell to the top of the page, a footer across the title
+                    sh.left, sh.top, sh.width, sh.height = sh.left, sh.top, sh.width, sh.height
                 if sh.left is not None and sh.width is not None:
                     chart = next((c for c in stay if _on_chart(sh, c)), None)
                     if chart is not None:                # an arrow over a chart that keeps its time order keeps its place on it

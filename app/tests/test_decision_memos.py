@@ -111,3 +111,14 @@ def test_the_free_check_takes_a_table_of_decisions_as_the_answer_and_still_wants
     slow = "# Site\n\nFounded in 1990, the site has six stores.\n\n| Year | Rent | Costs |\n|---|---|---|\n| 2026 | 11 | 3 |\n| 2027 | 12 | 4 |\n\n" + "The stores are cold and large. " * 40
     f, _ = saved(tmp_path, {"file": "slow.docx", "title": None}, slow)
     assert {"W2", "W13"} <= rules(f)
+
+
+def test_a_figure_is_never_struck_through_by_the_limit(tmp_path):
+    """1.08x under a covenant of 1.20x: the figure goes inside its column, measured in the document's own typeface."""
+    import zipfile
+    f = tmp_path / "talmere_memo.docx"
+    OM.make_document(M.LENDING["md"], f.name, M.LENDING["title"], _path=f)
+    with zipfile.ZipFile(f) as z:
+        charts = [z.read(n).decode() for n in z.namelist() if n.startswith("word/charts/chart") and n.endswith(".xml")]
+    cover = next(c for c in charts if "1.42" in c and "2030" in c)
+    assert 'c:dLblPos val="inEnd"' in cover

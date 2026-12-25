@@ -20,6 +20,7 @@ A chart is always a real one: its values open in Excel, and a floor or a covenan
 """
 from __future__ import annotations
 
+import contextvars
 import copy
 import re
 
@@ -424,11 +425,14 @@ def _area(chart, x, y, w, h) -> None:
     plot.insert(0, lay)
 
 
+FACE: contextvars.ContextVar = contextvars.ContextVar("exhibit_face", default=None)       # a document's own typeface; None: the deck's
+
+
 def _wide(t: str, size: float) -> float:
     """About how wide a line of this text is, in inches, in bold."""
-    from .common import text_width_in
-    from .render import _font
-    return text_width_in(t, size, _font("body", True)) * 1.03
+    from .common import font_file, text_width_in
+    from .render import METRIC, _font
+    return text_width_in(t, size, font_file(FACE.get(), True, False, METRIC)[0] if FACE.get() else _font("body", True)) * 1.03
 
 
 def _wrapped(label: str, w: float, size: float) -> int:
@@ -546,10 +550,12 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
                 band = lab * 1.35 / 72 / tall * (hi - lo)
                 under = [i for i, (v, lim) in enumerate(zip(s["values"], limits)) if None not in (v, lim) and 0 <= v < lim]
                 close = [i for i in under if limits[i] < s["values"][i] + band * 1.1]      # their figure would stand on the line
+                need = max((_wide(show(ex, s["values"][i]), lab) for i in close), default=0)
+                if need and way != "bar" and need >= slot_w * 100 / (100 + plot.gap_width) * 0.94:      # wider columns, so that it goes inside
+                    plot.gap_width = max(25, min(plot.gap_width, int(slot_w * 94 / need) - 101))
                 fits = {i for i in under if s["values"][i] - lo > band * 1.2 and _wide(show(ex, s["values"][i]), lab) < slot_w * 100 / (100 + plot.gap_width) * 0.94}
                 for i in under if close and fits.issuperset(under) else close:              # inside its column, with the others under the line where all have room
-                    _label(se.points[i], show(ex, s["values"][i]), POS.INSIDE_END if i in fits else POS.OUTSIDE_END, look, lab, "ground" if i in fits else "text",
-                           i not in fits)
+                    _place(se.points[i], fmt, POS.INSIDE_END if i in fits else POS.OUTSIDE_END, look, lab, "ground" if i in fits else "text", i not in fits)
         elif s["role"] == "words":
             se.format.line.fill.background()
             _no_marker(se)
@@ -608,6 +614,29 @@ def _no_marker(se) -> None:
     (sp if sp is not None else se._element.find(qn("c:tx"))).addnext(m)
 
 
+def _place(point, fmt: str, pos, look, size, colour, over=False) -> None:
+    """One column's own figure, somewhere else than the others: still the figure, so it follows the data when that is changed."""
+    dl = point.data_label
+    _text(dl.font, look, colour, True, size)
+    dl.position = pos
+    el = dl._get_or_add_dLbl()
+    ink = el.find(qn("c:txPr"))
+    ink.find(qn("a:bodyPr")).set("wrap", "none")
+    num = etree.Element(qn("c:numFmt"))
+    num.set("formatCode", fmt)
+    num.set("sourceLinked", "0")
+    ink.addprevious(num)
+    if over:
+        ink.addprevious(_behind(look))
+
+
+def _behind(look):
+    """The page's own ground behind a figure that stands on a line."""
+    sp, plain = etree.Element(qn("c:spPr")), isinstance(look.get("ground"), str)
+    etree.SubElement(etree.SubElement(sp, qn("a:solidFill")), qn("a:srgbClr" if plain else "a:schemeClr")).set("val", look["ground"] if plain else "bg1")
+    return sp
+
+
 def _label(point, words: str, pos, look, size, colour, over=False) -> None:
     """over: the figure stands on a line, so it gets the page's own ground behind it."""
     dl = point.data_label
@@ -620,10 +649,7 @@ def _label(point, words: str, pos, look, size, colour, over=False) -> None:
     el = dl._get_or_add_dLbl()
     tf._txBody.find(qn("a:bodyPr")).set("wrap", "none")     # its lines are broken here, not by the program that opens it
     if over:
-        sp = etree.Element(qn("c:spPr"))
-        plain = isinstance(look.get("ground"), str)
-        etree.SubElement(etree.SubElement(sp, qn("a:solidFill")), qn("a:srgbClr" if plain else "a:schemeClr")).set("val", look["ground"] if plain else "bg1")
-        next(el.iterchildren(qn("c:tx"))).addnext(sp)
+        next(el.iterchildren(qn("c:tx"))).addnext(_behind(look))
 
 
 def chart_parts(ex: dict, w: float, h: float, look: dict) -> tuple[bytes, bytes]:
