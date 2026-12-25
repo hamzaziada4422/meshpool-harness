@@ -177,13 +177,14 @@ def identity(pid) -> str:
 
 
 def group_members(pgid: int) -> list[int]:
-    """The processes of a group (POSIX), also when its leader has ended."""
+    """The processes of a group (POSIX), also when its leader has ended. Not one that has ended itself and only waits
+    for the system to collect it: bubblewrap leaves one behind each command, which kept that command "running"."""
     out = []
     for p in _psutil.pids() if _psutil is not None else []:
         try:
-            if os.getpgid(p) == pgid:
+            if os.getpgid(p) == pgid and _psutil.Process(p).status() != _psutil.STATUS_ZOMBIE:
                 out.append(p)
-        except OSError:
+        except (OSError, _psutil.Error):
             continue
     return out
 

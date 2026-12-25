@@ -50,6 +50,7 @@ p.wait()
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
+    before = set(threading.enumerate())
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("MESHPOOL_CONFIG", str(tmp_path / "home" / "c"))
     monkeypatch.setattr(OJ, "JOBS", {})
@@ -58,7 +59,11 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "")
     (tmp_path / "home").mkdir()
     (tmp_path / "P").mkdir()
-    return tmp_path
+    yield tmp_path
+    # a build writes that it is done, then its notice: one still at that wrote it into the next test's home
+    for t in set(threading.enumerate()) - before:
+        if t.name.startswith(("adopt-", "resume-")):
+            t.join(15)
 
 
 def _wait(fn, s=40.0):

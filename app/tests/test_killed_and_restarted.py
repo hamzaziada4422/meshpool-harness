@@ -24,9 +24,11 @@ APP = Path(__file__).resolve().parents[1]
 posix = pytest.mark.skipif(os.name == "nt", reason="on Windows the app's Job Object ends everything with it")
 
 
-def _python(code: str, home: Path, *args, **kw) -> subprocess.Popen:
+def _python(code: str, home: Path, *args, sandbox: str = "0", **kw) -> subprocess.Popen:
+    """sandbox "0": commands run as in Full access and where there is no bubblewrap (macOS). In its sandbox a command
+    ends with meshpool, so what the computer had installed decided which of the two was tested."""
     return subprocess.Popen([sys.executable, "-c", code, *args], cwd=APP, stdout=subprocess.PIPE, text=True,
-                            env=dict(os.environ, MESHPOOL_HOME=str(home), PYTHONPATH=str(APP)), **kw)
+                            env=dict(os.environ, MESHPOOL_HOME=str(home), PYTHONPATH=str(APP), MH_SANDBOX=sandbox), **kw)
 
 
 def _gone(pid: int, wait: float = 5.0) -> bool:
@@ -79,6 +81,40 @@ def test_a_dev_server_of_a_killed_meshpool_is_ended_at_the_next_start(tmp_path, 
             os.killpg(pid, signal.SIGKILL)
         except OSError:
             pass
+
+
+@posix
+def test_a_dev_server_in_the_sandbox_ends_with_its_meshpool(tmp_path, monkeypatch):
+    from meshpool_harness.core import sandbox as SB
+    if not sys.platform.startswith("linux") or not SB.bwrap_program():
+        pytest.skip("no bubblewrap that starts here")
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
+    app = _python(_SERVER, tmp_path, str(tmp_path), sandbox="1")
+    pid = int(app.stdout.readline())
+    try:
+        assert LO.reap() == 0 and _running(pid)
+        app.kill()
+        app.wait()
+        assert _gone(pid)                                # by itself, before any next start
+        LO.reap()
+        assert not list((tmp_path / "procs").glob("*"))
+    finally:
+        app.kill()
+        with contextlib.suppress(OSError):
+            os.killpg(pid, signal.SIGKILL)
+
+
+@posix
+def test_what_has_ended_and_was_not_collected_yet_is_not_running():
+    p = subprocess.Popen(["sh", "-c", "exit 0"], start_new_session=True)
+    try:
+        end = time.time() + 5
+        while _running(p.pid) and time.time() < end:
+            time.sleep(0.02)
+        assert os.getpgid(p.pid) == p.pid                 # still there, for its parent to collect
+        assert PT.group_members(p.pid) == []
+    finally:
+        p.wait()
 
 
 def _dead_list(home: Path, run) -> None:
