@@ -32,6 +32,7 @@ import sys
 import time
 from pathlib import Path
 
+JOB_READ_WAIT_S = 90.0     # all the files of a job at once, by a model that may think longer
 READ_WAIT_S = 45.0                # the reader of a finished file may take this long; later the turn ends without it
 PER_FILE = 8                       # failures listed per file in one fix message (the rest are counted)
 OFFICE = (".pptx", ".xlsx", ".xlsm", ".docx")
@@ -403,7 +404,7 @@ def to_footer(report: dict) -> None:
 
 def record(session_dir, report: dict, rounds: int) -> dict:
     """Put the gate's result under "office_gate" in <session_dir>/qa.json. Returns what was written for the gate."""
-    gate = {"at": report.get("at"), "rounds": rounds,
+    gate = {"at": report.get("at"), "rounds": rounds, **({"reader": report["reader"]} if report.get("reader") else {}),
             "files": [{"file": f["file"], "tool": f["tool"], "fails": f["fails"], "unchecked": f["unchecked"],
                        **({"error": f["error"]} if f["error"] else {})} for f in report.get("files") or []],
             "still_failing": sum(len(f["fails"]) for f in fixable(report, all_files=True)),
@@ -432,12 +433,16 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None, read: bool = True,
-                 told=lambda name: False, own=None, words: str = ""):
+                 told=lambda name: False, own=None, words: str = "", writer: str = "", whole: bool = True, stop=lambda: False):
         self.words = str(words or "")      # the person's recent messages, with the files they attached
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
         self.read = read
+        self.whole = whole       # the files of the job are still to be read together (once, whoever has the reader of one file)
+        self.writer = str(writer or "")      # the model that made the files, so that another one reads them
+        self.stop = stop         # stop() -> bool: the person pressed Stop
+        self.reader: dict | None = None      # that reading: {"read": did it happen, "model", "files", "found"} or {"read": False, "why"}
         self.remarks: dict = {}  # file -> what the one reader found wrong with it, for a repair that is put back
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
         self.own = own           # the chat's checkpoints.own_write: a version put back is this turn's work, for Undo
@@ -480,17 +485,91 @@ class Gate:
         self.report["kept"] = [k for k in kept if k not in {str(p) for p in back} and k in same] + [str(p) for p in back]
         return back
 
+    def _job_files(self) -> list[Path]:
+        """The Office files of this job: those of this turn, and those the chat's job sheet says were made before."""
+        from engines.review import together as T
+        out = [self.root / f["file"] for f in self.report["files"] if f["tool"] and not f.get("error")]
+        for f in (self._sheet() or {}).get("files") or []:
+            p = self.root / str(f.get("path") or "")
+            if f.get("path") and f.get("state") != "dropped" and p.is_file() and p not in out:
+                out.append(p)
+        return [p for p in out if p.suffix.lower() in T.KINDS][:8]
+
+    def _sheet(self) -> dict | None:
+        try:
+            from engines.review import job
+            return job.load(self.session_dir) if self.session_dir else None
+        except ImportError:                                # a build without the job sheet
+            return None
+
+    def _wait(self, work, seconds: float) -> bool:
+        """work() beside the turn, for `seconds` at most, and not a moment after Stop: did it end?"""
+        import contextvars
+        import threading
+        ctx = contextvars.copy_context()
+        t = threading.Thread(target=lambda: ctx.run(work), daemon=True)
+        t.start()
+        end = time.monotonic() + seconds
+        while t.is_alive() and time.monotonic() < end and not self.stop():
+            t.join(0.1)
+        return not t.is_alive()
+
+    def _read_together(self, paths: list[Path]) -> str:
+        """All the files of the job in one reading, by a model that did not make them. Without such a model, or without its answer in
+        time, the code checks stand alone and self.reader says that nobody read them."""
+        from engines.review import together as T
+        from engines.sheets import scanned as _SN
+        from meshpool_harness.core.models import second_reader
+        self.reader = {"read": False, "why": "no second model"}
+        model = second_reader(self.writer)
+        client = _SN._review_client() if model else None
+        if client is None:
+            return ""
+        got: list = []
+
+        def ask(system: str, user: str) -> str:
+            from meshpool_harness.core.wire import deadline
+            with deadline(JOB_READ_WAIT_S):                # nobody waits for it any longer, and it is not paid for any longer
+                r = client.chat(model=model, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                                max_tokens=4000, temperature=0.1, task_id="job-review", role="verifier",
+                                extra={"response_format": {"type": "json_object"}})
+            return r["choices"][0]["message"].get("content") or ""
+
+        def work():
+            try:
+                got.append(T.read(ask, paths, self.words or self.request, self.root, self._sheet()))
+            except Exception as e:  # noqa: BLE001 - the reader is advice; the free checks stand
+                from meshpool_harness.core.swallowed import swallowed
+                swallowed(e, "office_finish.read_together")
+        self.reader["why"] = "no answer in time"
+        if not self._wait(work, JOB_READ_WAIT_S) or not got or got[0] is None:
+            return ""
+        found = {str(p.relative_to(self.root)): v for p, v in got[0].items()}
+        self.reader = {"read": True, "model": model, "files": [p.name for p in paths], "found": sum(map(len, found.values()))}
+        if not found:
+            return ""
+        lines = ["[meshpool] These points came up when all the files of this job were read together. Put each one right in the file it names "
+                 "and save it under the same name. For a deck the slides engine built in this chat, use revise_slides; for a workbook it "
+                 "built, call the engine again with the fix in the request. Change nothing else. If a point is mistaken, leave that part as "
+                 "it is."]
+        for name, fails in found.items():
+            self.remarks[name] = {"where": fails[0]["where"], "what": fails[0]["message"]}
+            lines.append(f"{name}:")
+            lines += ["- " + (f"{x['where']}: " if x["where"] else "") + x["message"] for x in fails]
+        return "\n".join(lines + [REPLY_AGAIN])
+
     def _read(self) -> str:
-        """The one reader (one_review.decide says whether and as whom): what to send back, "" for nothing."""
-        self.read = False
+        """The one reader (one_review.decide says whether and as whom): what to send back, "" for nothing. Two files or more are read
+        together; one file is read here only when the look does not have it (self.read)."""
+        alone, together, self.read, self.whole = self.read, self.whole, False, False
         if os.environ.get("MH_NO_INTERNET") == "1":
             return ""
         from meshpool_harness import one_review as ONE
         from meshpool_harness.agent.look import reviewer_on
         todo = []
         for f in self.report["files"]:
-            if not f["tool"] or f.get("error") or f.get("engine_built") or not reviewer_on():
-                continue                               # an engine's file had its own review this turn
+            if not f["tool"] or f.get("error") or not reviewer_on():
+                continue
             r = ONE.decide(self.request, self.root / f["file"], self.before is not None and f["file"] in self.before)
             if r.needed:
                 todo.append((f, r))
@@ -499,27 +578,34 @@ class Gate:
         lines: list = []
         try:
             _engines()
+            if together and len(paths := self._job_files()) > 1:
+                return self._read_together(paths)
+            todo = [x for x in todo if alone and not x[0].get("engine_built")]       # an engine's file had its own review this turn
+            if not todo:
+                return ""
             from engines.sheets import scanned as _SN
-            from meshpool_harness.core.models import reviewer_models
+            from meshpool_harness.core.models import reviewer_models, second_reader
             client = _SN._review_client()
             if client is None:
                 return ""
-            import threading
+            got: list = []
+            f, r = max(todo, key=lambda x: (self.root / x[0]["file"]).stat().st_mtime)      # one reader, one file
+            model = (second_reader(self.writer) if ONE.finance(r) else "") or next(iter(reviewer_models()), "")
+            if not model:
+                return ""
 
             def work():
-                f, r = max(todo, key=lambda x: (self.root / x[0]["file"]).stat().st_mtime)      # one reader, one file
-                v = ONE.read_file(client, reviewer_models()[0], self.root / f["file"], self.request, r,
-                                  [f"[{x['rule']}] {x['message']}" for x in f["fails"]])
-                bad = [p for p in (v or {}).get("problems") or [] if p["severity"] in ("blocker", "major")]
-                if bad:
-                    self.remarks[f["file"]] = bad[0]
-                    lines.append(f"[meshpool] This is what is wrong with {f['file']} for {r.who}. Fix it in the file and save "
-                                 "it under the same name. Change nothing else. If a point is mistaken, leave that part as it "
-                                 "is. Then answer as you would have.")
-                    lines.extend("- " + (f"{p['where']}: " if p["where"] else "") + p["what"] for p in bad)
-            t = threading.Thread(target=work, daemon=True)
-            t.start()
-            t.join(READ_WAIT_S)                        # an unreachable model never holds the end of a turn longer
+                got.append(ONE.read_file(client, model, self.root / f["file"], self.request, r,
+                                              [f"[{x['rule']}] {x['message']}" for x in f["fails"]]))
+            if not self._wait(work, READ_WAIT_S) or not got:       # an unreachable model never holds the end of a turn longer
+                return ""
+            bad = [p for p in (got[0] or {}).get("problems") or [] if p["severity"] in ("blocker", "major")]
+            if bad:
+                self.remarks[f["file"]] = bad[0]
+                lines.append(f"[meshpool] This is what is wrong with {f['file']} for {r.who}. Fix it in the file and save "
+                             "it under the same name. Change nothing else. If a point is mistaken, leave that part as it "
+                             "is. Then answer as you would have.")
+                lines.extend("- " + (f"{p['where']}: " if p["where"] else "") + p["what"] for p in bad)
         except Exception as e:  # noqa: BLE001 - the reader is advice; a gate never breaks the turn
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "office_finish.read")
@@ -547,7 +633,7 @@ class Gate:
                 self.allow("substance", [], by_stage(self.report))     # nothing to send
         elif self.allow is not None:
             self.allow("substance", [], by_stage(self.report))    # what still fails is known to the agent
-        if self.read:
+        if self.read or self.whole:
             msg = self._read()
             if msg:
                 self.hold([], msg)
@@ -561,7 +647,7 @@ class Gate:
         self.note = answer_note(self.report, self.lang)
         to_footer(self.report)
         if self.session_dir:
-            record(self.session_dir, self.report, self.rounds)
+            record(self.session_dir, dict(self.report, reader=self.reader), self.rounds)
         return ""
 
 

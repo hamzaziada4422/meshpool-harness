@@ -5,7 +5,8 @@ model lists as an assumption was the headline of a slide, and the model's worst 
 have to hold at once: every file, and every page of a short deck, can be read alone; and what they say agrees.
 
     check(paths, words) -> {path: [{"rule": "together:...", "message", "n"}]}       code only, on every turn that made two such files
-    read(ask, paths, words) -> the same shape, from one model call; a finding stands only when the words it quotes are in the files"""
+    read(ask, paths, words, root, sheet) -> {path: [finding]} from one model call, None when it gave no usable answer; a finding (the
+        shape every check returns, docs/plan/finance/shape.md) stands only when the words it quotes are in the files"""
 from __future__ import annotations
 
 import json
@@ -320,15 +321,15 @@ def check(paths, words: str = "", root=None) -> dict:
 # ---- one reading of the whole ---------------------------------------------------------------------------------------------
 SYSTEM = """You read the files of one piece of work together, before the person who asked for it gets them: a written document, slides, a model.
 Report only real faults of these kinds:
-- decision: a sentence or a title goes against the decision given elsewhere, or a decision that was asked for is given nowhere.
+- decision: a sentence or a title goes against the decision given elsewhere.
 - figure: the same quantity has two values in two places, or a figure is told with another case, year, unit or assumption than the model has beside it, or a comparison in words ("four times") does not follow from its figures.
 - assumed: something the model lists as an assumption is told as a fact, or as a term somebody agreed.
 - worst: the recommendation leaves out the worst case the model has, or shows a milder one as if it were the worst.
-- unanswered: a task of the brief that no file answers.
+- unanswered: a task or a decision that was asked for and that no file answers.
 - alone: a file or a slide that cannot be understood without another one, or an abbreviation nobody explains in that file.
 Rounding is no fault. Style is no fault. What you would have done differently is no fault.
 Return JSON: {"problems": [{"kind": str, "file": the file to change, "quote": the exact words in that file, copied letter for letter, "against": the exact words or the row in the other file
-or the brief that shows it, copied letter for letter, "against_file": its name, "fix": one sentence: what it has to say, with the right figure}]}. At most 8, the most harmful first. None: {"problems": []}."""
+or the brief that shows it, copied letter for letter (for unanswered: the words that ask for it, and "quote" is empty), "against_file": its name, "fix": one sentence: what it has to say, with the right figure}]}. At most 8, the most harmful first. None: {"problems": []}."""
 
 
 def _digest(f: Read, most: int) -> str:
@@ -351,33 +352,62 @@ def _plain(t: str) -> str:
     return re.sub(r"\W+", " ", str(t).lower()).strip()
 
 
-def read(ask, paths, words: str = "", root=None) -> dict:
-    """ask(system, user) -> the model's answer as text. A finding is kept when its quote is in the file it names."""
+_SHEET = {"files": ("kind", "what", "limit", "unit", "reader"), "decisions": ("question", "options", "answer", "reasons", "worst", "first"),
+          "tasks": ("what", "done_in"), "terms": ("what", "value"), "assumed": ("what", "value", "why")}
+_NEEDS = {"decision": (1, 1), "figure": (1, 1), "assumed": (1, 1), "worst": (1, 1), "unanswered": (0, 1), "alone": (1, 0)}     # quote, against
+
+
+def _asked_for(sheet) -> str:
+    """The job sheet (engines/review/job.py) as the reader needs it: what was asked for and settled, without what fell away."""
+    out = []
+    for part, keys in _SHEET.items():
+        for x in (sheet or {}).get(part) or []:
+            got = "; ".join(f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}" for k in keys if (v := x.get(k)) not in (None, "", []))
+            if got:
+                out.append(f"[{part}] {got}")
+    return "\n".join(out)[:6000]
+
+
+def _where(f: Read, quote: str) -> str:
+    return next((w for w, t, _ in f.lines if quote and quote in _plain(t)), "")
+
+
+def read(ask, paths, words: str = "", root=None, sheet: dict | None = None) -> dict | None:
+    """ask(system, user) -> the model's answer as text. All the files with the job sheet in one call. None: no usable answer, so nobody
+    may say that the files were read. A finding is kept only when each word it quotes is in the file, or the request, it names."""
     from engines.review import asks as K
     files = [r for r in (load(p) for p in paths) if r]
     if len(files) < 2:
-        return {}
+        return None
+    asked = K._messages(words)[0][:2000] if words else ""
     brief = "\n\n".join(f"=== the brief: {n} ===\n{t[:6000]}" for n, t in K.briefs(words, root))
-    user = (f"The person asked:\n{K._messages(words)[0][:2000] if words else ''}\n\n{brief}\n\n"
+    settled = _asked_for(sheet)
+    user = (f"The person asked:\n{asked}\n\n{brief}\n\n" + (f"=== what was asked for and settled ===\n{settled}\n\n" if settled else "")
             + "\n\n".join(f"=== {f.path.name} ({f.kind}) ===\n{_digest(f, 16000 if f.kind == 'model' else 12000)}" for f in files))
     try:
-        d = json.loads(re.search(r"\{.*\}", str(ask(SYSTEM, user) or ""), re.S).group(0))
-    except (AttributeError, ValueError):
-        return {}
+        problems = json.loads(re.search(r"\{.*\}", str(ask(SYSTEM, user) or ""), re.S).group(0))["problems"]
+    except (AttributeError, ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(problems, list):
+        return None
     by = {f.path.name: f for f in files}
     whole = {n: _plain(f.text() if f.kind != "model" else _digest(f, 10 ** 7)) for n, f in by.items()}
-    all_ = " ".join(whole.values()) + " " + _plain(brief)
+    all_ = " ".join([*whole.values(), _plain(asked), _plain(brief), _plain(settled)])
     out: dict = {}
-    for p in (d.get("problems") if isinstance(d, dict) else None) or []:
-        if not isinstance(p, dict) or p.get("file") not in by or str(p.get("kind")) not in ("decision", "figure", "assumed", "worst", "unanswered", "alone"):
+    for p in problems[:8]:
+        if not isinstance(p, dict) or p.get("file") not in by or str(p.get("kind")) not in _NEEDS:
             continue
-        quote, against, kind = _plain(p.get("quote")), _plain(p.get("against")), str(p["kind"])
-        if kind in ("decision", "figure", "assumed", "alone") and (len(quote) < 6 or quote not in whole[p["file"]]):
+        kind, f = str(p["kind"]), by[p["file"]]
+        quote, against = _plain(p.get("quote")), _plain(p.get("against"))
+        need_quote, need_against = _NEEDS[kind]
+        if (need_quote or quote) and (len(quote) < 6 or quote not in whole[f.path.name]):
             continue                                       # words that are not there: nothing to correct
-        if kind in ("decision", "figure", "assumed") and (len(against) < 3 or against not in all_):
+        if (need_against or against) and (len(against) < 3 or against not in all_):
             continue
-        f = by[p["file"]]
-        said = _q(p.get("quote"), 200) + ". " if quote and quote in whole[p["file"]] else ""
-        out.setdefault(f.path, []).append(_fail(kind, f"{said}{('Against it, in ' + str(p.get('against_file') or 'the other file') + ': ' + _q(p.get('against'), 160) + '. ') if against and against in all_ else ''}"
-                                                f"{' '.join(str(p.get('fix') or '').split())[:300]}".strip()))
+        said, other = " ".join(str(p.get("quote") or "").split()), " ".join(str(p.get("against") or "").split())
+        should = " ".join(str(p.get("fix") or "").split())[:300]
+        why = f"Against it, in {str(p.get('against_file') or 'the request')[:80]}: {_q(other, 160)}." if against else ""
+        out.setdefault(f.path, []).append(dict(
+            _fail(kind, " ".join(x for x in (_q(said, 200) + "." if quote else "", why, should) if x)),
+            file=f.path.name, where=_where(f, quote), said=said, should=should, why=why, scope="content"))
     return out

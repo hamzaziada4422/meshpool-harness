@@ -182,6 +182,11 @@ class Read:
     own: bool = False      # the person's own letter, memo or plan: read as the one who sends it would
 
 
+def finance(read: Read) -> bool:
+    """Is this money work, whoever reads it: a loan, a valuation, a budget, a forecast?"""
+    return read.banking or read.why == "money"
+
+
 def _amount(m) -> float:
     n, unit = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
     try:
