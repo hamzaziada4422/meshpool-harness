@@ -229,7 +229,14 @@ def _chart_holds(charts: list, allow_derived: bool, ignore=None) -> tuple[set, s
     vals = [v for c in charts for se in c.get("series") or [] for v in se.get("values") or []
             if isinstance(v, (int, float))]
     derived = set(vals)
-    if allow_derived:
+    if allow_derived == "amounts":             # no ratio of two bars: with one in the set, £612,000 was "on" bars of 412 and 161
+        derived |= {a - b for a, b in itertools.permutations(vals, 2)}
+        for c in charts:
+            rows = [[v for v in se.get("values") or [] if isinstance(v, (int, float))] for se in c.get("series") or []]
+            if len({len(r) for r in rows}) == 1:
+                rows.append([sum(col) for col in zip(*rows)])
+            derived |= {sum(r[i:j]) for r in rows if len(r) <= 40 for i in range(len(r)) for j in range(i + 1, len(r) + 1)}
+    elif allow_derived:
         for a, b in itertools.permutations(vals, 2):
             derived.add(a - b)
             if b:
@@ -294,8 +301,9 @@ def _with_unit(s: dict) -> list:
     in EGP. 0.0.37: the Edita deck was held as a draft for it."""
     sub = " ".join(sh["text"] for sh in s["shapes"] if sh.get("text") and "subtitle" in str(sh.get("name") or "").lower())
     out = []
-    for c in s["charts"]:
-        if not (c.get("formats") or []) and sub and "%" not in sub and _AMOUNT_LABEL.search(sub):
+    for c in s["charts"]:                      # "in today's value at 9%" is a rate, no unit; "% of sales" is one
+        words = " ".join([sub] + [str(se.get("name") or "") for se in c.get("series") or []])
+        if _chart_holds([c], False)[1] <= {"plain"} and not re.search(r"(?<!\d)%", words) and _AMOUNT_LABEL.search(words):
             c = dict(c, formats=['"$"#,##0'])
         out.append(c)
     return out
@@ -389,6 +397,12 @@ def _names_other_measure(charts: list, text: str, raw: str) -> bool:
     return bool(have) and bool(said) and not (said & have)
 
 
+def _held_kind(raw: str, u: str, text: str = "") -> str:
+    """What a figure in the text measures, by its sign and unit: pct, multiple, amount, or "" for a bare number."""
+    return "pct" if u in ("%", "pp") else "multiple" if u == "x" else \
+        "amount" if re.search(r"[$€£]", raw) or re.search(r"[$€£]\s?" + re.escape(raw), text) or u in ("bn", "b", "mm", "m", "k", "thousand", "million", "billion") else ""
+
+
 def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[tuple]:
     """unplotted() as (figure as written, value, unit), so a message can set each beside the chart's own values."""
     A = agreement or {}
@@ -396,11 +410,11 @@ def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | 
     derived, kinds = _chart_holds(charts, A.get("allow_derived", True), ignore)
     tol = A.get("rel_tolerance", 0.006)
 
+    said = " ".join(str(t or "") for t in texts)
+
     def other_measure(raw, u):                 # "+$3.4B" beside a chart of revenue shares is not a quote
-        k = "pct" if u in ("%", "pp") else "multiple" if u == "x" else \
-            "amount" if re.search(r"[$€£]", raw) or u in ("bn", "b", "mm", "m", "k", "million", "billion") \
-            else None
-        return bool(kinds) and k is not None and k not in kinds and not (k == "amount" and "plain" in kinds)
+        k = _held_kind(raw, u, said)
+        return bool(kinds and k) and k not in kinds and not (k == "amount" and "plain" in kinds)
     def agree(raw, v, u, c, d):                # the small-number leeway (3.45 shown as 3.4) is for the figure as
         if u not in ("%", "pp") and c != v:    # written: "$282.3M" read as 0.2823bn is not "close" to a 0.26
             return c == d or abs(c - d) <= tol * max(abs(c), abs(d))   # ratio of two bars (live run, Dec 2026)
@@ -412,16 +426,50 @@ def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | 
                                            for c in _candidates(abs(q[1]), q[2]))}
     quoted = [q for _, q in allq if q[0] not in bench | other | inside]
     held = {abs(x) for x in derived}
+    money = {abs(x) for x in _chart_holds(charts, "amounts", ignore)[0]} if "amount" in kinds else held
     known = A.get("known") or ()
     bars = [abs(d) for c in charts for se in c.get("series") or [] for d in se.get("values") or [] if isinstance(d, (int, float)) and d] if known else []
 
     def stated(raw, v):                        # a figure of the user's own file, said beside a chart of another column: "14,200 homes" beside
         x = abs(v)                             # the scores. Near a bar's value it may still be that bar misread (24 Dec 2026)
-        if "amount" in kinds and re.search(r"[$€£]", raw):      # net debt beside bars of revenue: read as one of them, so it goes under
+        if "amount" in kinds and _held_kind(raw, "", said):      # net debt beside bars of revenue: read as one of them, so it goes under
             return False                                        # the chart
         return any(abs(k - x) <= 1e-9 * max(1.0, x) for k in known) and not any(abs(d - x) <= 0.15 * max(d, x) for d in bars)
     return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u) and not stated(raw, v)
-            and not any(agree(raw, abs(v), u, c, d) for c in _candidates(abs(v), u) for d in held)]
+            and not any(agree(raw, abs(v), u, c, d) for c in _candidates(abs(v), u)
+                        for d in (money if _held_kind(raw, u, said) == "amount" else held))]
+
+
+def against_chart(charts: list, titles: list, body: list, ignore=None, agreement: dict | None = None) -> list[tuple]:
+    """The figures of a chart slide that do not agree with its chart, as unplotted_figures gives them. A title is held to the
+    chart: one of its figures is the chart's. What else the slide says, and the text beside the chart, may bring other
+    figures ("approve £4.6m" beside bars of the yearly gain, 25 Dec 2026: the amount to approve went to a footnote). There a
+    figure is wrong only when it reads as one of the chart's: within 15% of a bar in the same measure, or said of a bar by
+    its name in a clause without that bar's own figure, unless a file of the user's says it."""
+    kinds = _chart_holds(charts, False, ignore)[1]
+    bars = [abs(d) for c in charts for se in c.get("series") or [] for d in se.get("values") or [] if isinstance(d, (int, float)) and d]
+    names = [n for c in charts for n in (str(x).strip().casefold() for x in c.get("categories") or []) if re.search(r"[^\W\d]{3}", n)]
+    known = {abs(k) for k in (agreement or {}).get("known") or ()}
+    out = []
+    for text, title in [(t, True) for t in titles] + [(t, False) for t in body]:
+        text = str(text or "")
+        odd = unplotted_figures(charts, [text], ignore, agreement)
+        if title and odd and not [q for q in _numbers(text, ignore) if q[0] not in {raw for raw, _, _ in odd}
+                                  and (not kinds or _held_kind(q[0], q[2], text) in kinds | {""})]:
+            out += odd
+            continue
+        for raw, v, u in odd:
+            kind = _held_kind(raw, u, text)
+            if kind and kind not in kinds - {"plain"}:
+                continue                                                         # money beside counts, a share beside money
+            near = any(abs(c - d) <= 0.15 * max(c, d) for c in _candidates(abs(v), u) for d in bars)
+            part = _clause(text, raw).casefold()
+            named = any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", part) for n in names) and \
+                not [q for q in _numbers(part, ignore) if q[0] not in {r.casefold() for r, _, _ in odd}] and \
+                not any(_close(c, k, 0.006) for c in _candidates(abs(v), u) for k in known)
+            if near or named:
+                out.append((raw, v, u))
+    return out
 
 
 def _shown(v: float, fmt: str) -> str:
@@ -1423,11 +1471,11 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
 
         # ---------------- P14 text agrees with chart (pages computed from a model are traced cell by cell instead)
         if s["charts"] and "computed:1" not in (s.get("name") or ""):
-            quoted = [sh["text"] for sh in s["shapes"]
-                      if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]
-                      and (sh["role"] in ("title", "title_inferred") or _in_chart_column(s, sh))
-                      and not _CHART_OWN_LABEL.match(str(sh.get("name") or ""))]
-            mismatch = unplotted_figures(_with_unit(s), quoted, ignore, R["agreement"])
+            heads = ("title", "title_inferred")
+            body = [sh["text"] for sh in s["shapes"] if sh["role"] in ("body", "subtitle") and sh["text"] and _in_chart_column(s, sh)
+                    and not _CHART_OWN_LABEL.match(str(sh.get("name") or ""))]
+            mismatch = against_chart(_with_unit(s), [sh["text"] for sh in s["shapes"] if sh["role"] in heads and sh["text"]], body,
+                                     ignore, R["agreement"])
             if mismatch:
                 # each figure beside the chart value nearest to it, and what the chart plots: "Slide 5: 25M" alone did
                 # not say the chart counted companies (15, 13, 10) while the text quoted funding (live run, Dec 2026)
@@ -1436,9 +1484,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                 vals = plotted_values(s["charts"])
                 failures.append(F("P14", "text_chart_mismatch", f"Slide {n}: the text quotes figures the chart does "
                                   f"not plot: {said}. The chart plots {', '.join(vals[:8])}"
-                                  f"{' and more' if len(vals) > 8 else ''}. Quote the chart's values, rounded as shown; "
-                                  "a figure the chart does not plot moves to a footnote or to a slide without a chart, "
-                                  "or is dropped.", slide=n, measured=len(mismatch), limit=0))
+                                  f"{' and more' if len(vals) > 8 else ''}. Quote the chart's values, rounded as shown, "
+                                  "or say what the other figure is of.", slide=n, measured=len(mismatch), limit=0))
 
         # ---------------- P20 aligned feet: blocks side by side share their top and bottom edges (house style).
         # A panel that stops short of the table or chart beside it leaves a block of white under it.

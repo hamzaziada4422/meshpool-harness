@@ -128,9 +128,9 @@ CLARITY = ("Clarity (the editor's rubric): plain English, a concrete subject and
            "(EPS, EV, EBITDA, $bn and % are fine); no hedging (perhaps, arguably, somewhat, potentially, it seems); no "
            "hype, no filler openers, no stacked dashes.")
 CHARTS = ("Charts are honest: bars start at zero, one measure in one unit per chart, the unit and the axes labelled, the "
-          "same period type throughout. On a slide with a chart, the title and body quote only figures the chart plots "
-          "(or reads off it: a change, a share, a total); a sourced figure it does not plot goes in \"footnotes\" or "
-          "on another slide.")
+          "same period type throughout. On a slide with a chart, the title's figure is one the chart plots (or read off it: "
+          "a change, a share, a total). The text beside it may give another sourced figure the reader needs, such as the "
+          "amount to approve; say what that figure is of.")
 
 
 def block(density: str | None = "read", archetype: str | None = None, rules: dict | None = None,
@@ -316,9 +316,8 @@ def precheck(slide: dict, density: str | None = "read", rules: dict | None = Non
         from engines.forge.validate_pptx import plotted_values
         vals = plotted_values(exhibit_charts(slide))
         out.append(f"[P14] the text quotes figures the slide's chart does not plot ({where}; the chart plots "
-                   f"{', '.join(vals[:8])}): the title and body quote only what the chart shows (its values, or a "
-                   "change, share or total read off them); move a sentence with another figure to \"footnotes\", or "
-                   "drop the figure")
+                   f"{', '.join(vals[:8])}): give the chart's own value (or a change, share or total read off it), or say "
+                   "what the other figure is of; a title states a figure the chart shows")
     from engines.forge.table_check import slide_problems as _table_problems
     out += _table_problems(slide)                       # [P38]-[P40] totals, units and size, as the checker reads them
     for a in sorted(abbr)[:4]:
@@ -444,22 +443,23 @@ def exhibit_charts(slide: dict) -> list[dict]:
 
 
 def unplotted(slide: dict, rules: dict | None = None) -> list[tuple[tuple, list[str]]]:
-    """[(path, figures)]: each title or body text of a chart slide and the figures it quotes that the chart does not
-    plot, by the checker's own P14 rule (validate_pptx.unplotted). A page computed from a model is traced cell by
+    """[(path, figures)]: each title or body text of a chart slide and the figures it quotes that do not agree with the
+    chart, by the checker's own P14 rule (validate_pptx.against_chart). A page computed from a model is traced cell by
     cell instead, so it is not read here."""
     if not isinstance(slide, dict) or slide.get("fixed"):
         return []
     charts = exhibit_charts(slide)
     if not charts:
         return []
-    from engines.forge.validate_pptx import unplotted as _unplotted
+    from engines.forge.validate_pptx import against_chart
     R = _rules(rules)["pptx"]
     ignore = re.compile(R["provenance"]["ignore_numbers"])
     out = []
     for path, _key, t in _walk(slide):
         if path and path[0] in _NOT_QUOTED:
             continue
-        bad = _unplotted(charts, [re.sub(r"\*\*", "", t)], ignore, R["agreement"])
+        said, title = [re.sub(r"\*\*", "", t)], path == ("title",)
+        bad = [raw for raw, _, _ in against_chart(charts, said if title else [], [] if title else said, ignore, R["agreement"])]
         if bad:
             out.append((path, bad))
     return out
@@ -534,8 +534,7 @@ def figure_sheet(plan: list, syn: dict | None = None, limit: int = 1800) -> str:
         return ""
     txt = ("FIGURE SHEET (the figures the whole deck uses, fixed by the storyline: quote each one exactly, with the same "
            "value, unit, year and basis, wherever it appears; never a second value for the same quantity. The sheet "
-           "fixes values, not where they go: a chart slide's title and body quote only what its chart plots, and a "
-           "sheet figure that chart does not plot goes in its footnotes):\n")
+           "fixes values, not where they go: a chart slide's title states what its chart plots):\n")
     out = []
     for r in rows:
         if len(txt) + sum(len(o) + 1 for o in out) + len(r) > limit:

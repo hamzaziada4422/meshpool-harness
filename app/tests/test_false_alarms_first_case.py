@@ -153,3 +153,50 @@ def test_the_wrong_companys_column_is_still_named(tmp_path):
     assert SC.audit("Kelda sales 6,634 7,202 7,681 8,080", [tmp_path / "two.xlsx"]) == []
     got = SC.audit("Tarnow sales 6,634 7,202 7,681 8,080\nKelda is the buyer", [tmp_path / "two.xlsx"])
     assert len(got) == 1 and "about kelda" in got[0]
+
+
+# ---- row 5: the text beside a chart may bring the figure the reader has to approve ------------------------------------
+KILN = {"node": "1.1", "archetype": "exhibit_argument", "title": "Buying the kiln beats renting by £412,000 on the plan",
+        "title_right": "The answer holds with fewer orders",
+        "exhibit": {"title": "Gain from buying instead of renting", "unit": "£ thousand, 2027 to 2031"},
+        "chart": {"kind": "bar", "categories": ["Plan", "Orders a fifth lower", "Orders a fifth lower, no minimum", "Plan, no resale"],
+                  "series": [{"name": "Gain from buying, £ thousand", "values": [412, 161, -1874, -234]}], "unit": "£ thousand", "decimals": 0},
+        "blocks": [{"label": "With fewer orders", "text": "Buying still wins by **£161,000**: Tarnow bills 700,000 pieces a year in any case."},
+                   {"label": "What changes the answer", "text": "A rent of **£2.53** a piece or less, or a kiln that costs **£655,000** more."},
+                   {"label": "Asked of the board", "text": "Approve **£5.38 million**, paid at the end of 2026."}],
+        "source": {"text": "Kiln.xlsx, sheet Answer"}}
+
+
+def _with(slide, block, text, **kw):
+    import copy
+    s = dict(copy.deepcopy(slide), **kw)
+    s["blocks"][block]["text"] = text
+    return s
+
+
+def test_the_amount_to_approve_stays_beside_a_chart_of_the_gain(tmp_path):
+    from engines.forge import writer_rules as WR
+    from engines.forge.render import render
+    from engines.forge.validate_pptx import validate
+    assert WR.unplotted(KILN) == [] and not [m for m in WR.precheck(KILN, "read") if m.startswith("[P14]")]
+    out = tmp_path / "s.pptx"
+    render([KILN], str(out), fix_labels=False)
+    p14 = lambda p: [f["message"] for f in validate(str(p), render=False)["failures"] if f["rule"] == "P14"]
+    assert p14(out) == []
+    wrong = _with(KILN, 0, "Buying still wins by **£175,000**.")                      # the bar says 161
+    render([wrong], str(out), fix_labels=False)
+    assert len(p14(out)) == 1 and "175,000 (nearest chart value 161)" in p14(out)[0]
+
+
+@pytest.mark.parametrize("slide,where,figure", [
+    (_with(KILN, 0, "Buying still wins by £175,000."), ("blocks", 0, "text"), "175,000"),                       # a bar misread
+    (_with(KILN, 0, "Orders a fifth lower: buying wins by £290,000."), ("blocks", 0, "text"), "290,000"),      # a bar named, another figure
+    (dict(KILN, title="Buying the kiln beats renting by £612,000 on the plan"), ("title",), "612,000")])       # the title of an older chart
+def test_a_figure_that_reads_as_the_charts_and_is_not_is_still_caught(slide, where, figure):
+    from engines.forge import writer_rules as WR
+    assert WR.unplotted(slide) == [(where, [figure])]
+
+
+def test_a_title_may_ask_for_the_amount_and_give_the_charts_figure():
+    from engines.forge import writer_rules as WR
+    assert WR.unplotted(dict(KILN, title="Approve £5.38 million for the kiln: it leaves us £412,000 better off")) == []
