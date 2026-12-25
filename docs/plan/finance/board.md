@@ -16,7 +16,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | D1, D2 shake test and structure | D1 | working | `planted_faults.py` 11 of 12 | |
 | D3 to D5 planted faults and good models | D3 | ready, closed to D1 | 36 of 40, ten good models; the first code finds 1 and complains 68 times | `finance/w-D3` |
 | D6 second pair of eyes | D6 | open | | |
-| E pages that carry a decision | E1 | working | | |
+| E pages that carry a decision | E1, attacked by R5 | review | five briefs, three templates, 16 pictures looked at by the lead; content from a script, no live model yet | `finance/w-E1` |
 | F who does the thinking | F1 | working | | |
 | G desktop: old faults | G1 | in the wide run | 26 of 62 fixed, 4 gone, 13 still there | `finance/w-G1` |
 | G desktop: the ten tasks | G1 | drawings approved, being built | ten tasks, two testers each | |
