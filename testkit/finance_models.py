@@ -214,7 +214,112 @@ def realestate():
         Returns=[("Measure", "Value"), ("Equity IRR", "=IRR(Cash!B9:G9)"), ("Equity multiple", "=SUM(Cash!C9:G9)/-Cash!B9"), ("Interest cover, year 1", "=Cash!C5/-Cash!C6"), ("Going-in yield", "=Cash!C5/Assumptions!D9")])
 
 
-MODELS = {f.__name__: f for f in (lbo_fr, cash13, budget_rows, group, dcf_june, bonds, statements, loan_ar, captable, pricing, lending, realestate)}
+def solar():
+    """A solar plant with a loan paid half-yearly, tested on its cover."""
+    c = "CDEFGHIJ"
+    per = ["H1 2027", "H2 2027", "H1 2028", "H2 2028", "H1 2029", "H2 2029", "H1 2030", "H2 2030"]
+    return book(
+        Inputs=[("Tariq Solar One, project inputs",), ("Input", "Value", "Unit", "Source"), ("Capacity", 60, "MW", "Design report"), ("Yield per half-year", 1050, "MWh per MW", "Energy study P50"), ("Tariff", 48, "$ per MWh", "Power contract"),
+                ("Operating cost per half-year", 420, "$000", "O&M contract"), ("Cost inflation per half-year", 0.012, "%", "Contract"), ("Loan", 14000, "$000", "Facility agreement"), ("Interest rate", 0.066, "% a year", "Facility agreement"),
+                ("Repayment per half-year", 1750, "$000", "Facility agreement"), ("Minimum DSCR", 1.15, "x", "Facility agreement"), ("Annual degradation, half-year share", 0.0025, "%", "Module warranty")],
+        Debt_and_cash=[["$000", None, *per],
+                       across("Generation (MWh)", "={p}2*(1-Inputs!$B$12)", c, [None], "=Inputs!B3*Inputs!B4"), across("Revenue", "={c}2*Inputs!$B$5/1000", c, [None]),
+                       across("Operating costs", "={p}4*(1+Inputs!$B$7)", c, [None], "=Inputs!B6"), across("Cash flow available for debt service", "={c}3-{c}4", c, [None]),
+                       across("Loan, start of period", "={p}8", c, [None], "=Inputs!B8"), across("Repayment", "=MIN({c}6,Inputs!$B$10)", c, [None]), across("Loan, end of period", "={c}6-{c}7", c, [None]),
+                       across("Interest", "={c}6*Inputs!$B$9/2", c, [None]), across("Debt service", "={c}7+{c}9", c, [None]), across("DSCR", "={c}5/{c}10", c, [None]), across("Cash to equity", "={c}5-{c}10", c, [None])],
+        Results=[("Measure", "Value", "Limit", "Status"), ("Lowest DSCR", "=MIN('Debt and cash'!C11:J11)", "=Inputs!B11", "=IF(B2>=C2,\"Pass\",\"Breach\")"), ("Average DSCR", "=AVERAGE('Debt and cash'!C11:J11)"),
+                 ("Total cash to equity ($000)", "=SUM('Debt and cash'!C12:J12)"), ("Loan left at the end ($000)", "='Debt and cash'!J8")])
+
+
+def merger():
+    """Two listed food companies: is the deal accretive?"""
+    return book(
+        Deal=[("Assumption", "Value", "Unit"), ("Acquirer share price", 42, "$"), ("Acquirer shares", 210, "m"), ("Acquirer net income", 480, "$m"), ("Target net income", 95, "$m"), ("Purchase price of the equity", 1500, "$m"), ("Share of the price paid in stock", 0.4, "%"),
+              ("Interest rate on new debt", 0.06, "%"), ("Tax rate", 0.24, "%"), ("Cost synergies before tax", 45, "$m")],
+        Accretion=[("$m", "Without synergies", "With synergies"), ("Acquirer net income", "=Deal!$B$4", "=Deal!$B$4"), ("Target net income", "=Deal!$B$5", "=Deal!$B$5"), ("Synergies after tax", 0, "=Deal!B10*(1-Deal!B9)"),
+                   ("Interest on new debt after tax", "=-Deal!$B$6*(1-Deal!$B$7)*Deal!$B$8*(1-Deal!$B$9)", "=-Deal!$B$6*(1-Deal!$B$7)*Deal!$B$8*(1-Deal!$B$9)"), ("Combined net income", "=SUM(B2:B5)", "=SUM(C2:C5)"),
+                   ("New shares issued (m)", "=Deal!$B$6*Deal!$B$7/Deal!$B$2", "=Deal!$B$6*Deal!$B$7/Deal!$B$2"), ("Combined shares (m)", "=Deal!$B$3+B7", "=Deal!$B$3+C7"), ("Combined earnings per share ($)", "=B6/B8", "=C6/C8"),
+                   ("Acquirer earnings per share ($)", "=Deal!$B$4/Deal!$B$3", "=Deal!$B$4/Deal!$B$3"), ("Accretion / (dilution)", "=B9/B10-1", "=C9/C10-1")])
+
+
+def bank():
+    """A small bank's income and capital, three years."""
+    c = "CDE"
+    return book(
+        Assumptions=[("Driver", "Value", "Unit", "Source"), ("Loan growth", 0.08, "%", "Plan"), ("Yield on loans", 0.082, "%", "Last quarter"), ("Cost of deposits", 0.031, "%", "Last quarter"), ("Deposit growth", 0.07, "%", "Plan"), ("Loan losses, % of loans", 0.006, "%", "Five-year average"),
+                     ("Operating cost growth", 0.04, "%", "Plan"), ("Tax rate", 0.21, "%", "Law"), ("Payout ratio", 0.35, "%", "Policy"), ("Risk weight", 0.72, "%", "Regulatory return")],
+        Bank=[("$m", "2026A", "2027E", "2028E", "2029E", "Source"), ["Loans", 5200] + [f"={p}2*(1+Assumptions!$B$2)" for p in "BCD"] + ["Accounts"], ["Deposits", 5600] + [f"={p}3*(1+Assumptions!$B$5)" for p in "BCD"] + ["Accounts"],
+              across("Interest income", "=AVERAGE({p}2:{c}2)*Assumptions!$B$3", c, [None]), across("Interest expense", "=AVERAGE({p}3:{c}3)*Assumptions!$B$4", c, [None]), across("Net interest income", "={c}4-{c}5", c, [None]),
+              across("Loan losses", "={c}2*Assumptions!$B$6", c, [None]), ["Operating costs", 128] + [f"={p}8*(1+Assumptions!$B$7)" for p in "BCD"] + ["Accounts"], across("Profit before tax", "={c}6-{c}7-{c}8", c, [None]),
+              across("Tax", "={c}9*Assumptions!$B$8", c, [None]), across("Net profit", "={c}9-{c}10", c, [None]), across("Dividends", "={c}11*Assumptions!$B$9", c, [None]), ["Equity", 610] + [f"={p}13+{k}11-{k}12" for p, k in zip("BCD", c)] + ["Accounts"],
+              ["Risk-weighted assets"] + [f"={k}2*Assumptions!$B$10" for k in "BCDE"], ["Capital ratio"] + [f"={k}13/{k}14" for k in "BCDE"], across("Return on average equity", "={c}11/AVERAGE({p}13:{c}13)", c, [None]), across("Cost / income", "={c}8/{c}6", c, [None])])
+
+
+def mine():
+    """A copper mine from the first spend to the end of the ore, with a price deck."""
+    c = "CDEFGH"
+    return book(
+        Inputs=[("Input", "Value", "Unit", "Source"), ("Payable copper", 38, "kt a year", "Feasibility study"), ("Unit cash cost", 4900, "$ per tonne", "Feasibility study"), ("Royalty rate", 0.04, "%", "Mining law"), ("Sustaining capex", 14, "$m a year", "Feasibility study"), ("Build cost", 330, "$m", "Feasibility study"),
+                ("Tax rate", 0.27, "%", "Law"), ("Discount rate", 0.08, "%", "Company policy"), ("Closure cost", 25, "$m", "Closure plan"), ("Tax depreciation a year", 55, "$m", "Tax plan")],
+        Mine_plan=[("$m", 2027, 2028, 2029, 2030, 2031, 2032, 2033), ["Copper price ($ per tonne)", None, 8600, 8800, 9000, 9000, 9000, 9000], across("Revenue", "=Inputs!$B$2*{c}2/1000", c, [None]), across("Royalty", "=-{c}3*Inputs!$B$4", c, [None]),
+                   across("Cash costs", "=-Inputs!$B$2*Inputs!$B$3/1000", c, [None]), across("EBITDA", "=SUM({c}3:{c}5)", c, [None]), across("Tax", "=-MAX(0,{c}6-Inputs!$B$10)*Inputs!$B$7", c, [None]),
+                   ["Capital spending", "=-Inputs!B6"] + ["=-Inputs!$B$5"] * 6, ["Closure", 0, 0, 0, 0, 0, 0, "=-Inputs!B9"], ["Free cash flow"] + [f"=SUM({k}6:{k}9)" for k in "BCDEFGH"], ["Year count", 0] + [f"={p}11+1" for p in "BCDEFG"],
+                   ["Discount factor"] + [f"=1/(1+Inputs!$B$8)^{k}11" for k in "BCDEFGH"], ["Discounted cash flow"] + [f"={k}10*{k}12" for k in "BCDEFGH"], ["Cumulative cash flow", "=B10"] + [f"={p}14+{k}10" for p, k in zip("BCDEFG", c)]],
+        Value=[("Measure", "Value"), ("NPV ($m)", "=SUM('Mine plan'!B13:H13)"), ("IRR", "=IRR('Mine plan'!B10:H10)"), ("NPV / build cost", "=B2/Inputs!B6"), ("Highest cash need ($m)", "=MIN('Mine plan'!B14:H14)")])
+
+
+def fund():
+    """A private equity fund's flows, its fees and what investors keep."""
+    return book(
+        Terms=[("Term", "Value"), ("Commitments ($m)", 250), ("Management fee", 0.02), ("Preferred return", 0.08), ("Carried interest", 0.2)],
+        Flows=[("Year", "Capital called ($m)", "Of which fees ($m)", "Distributions ($m)", "Net cash flow ($m)", "Cumulative ($m)")]
+        + [(y, call, "=Terms!$B$2*Terms!$B$3", dist, f"=D{r}-B{r}", f"={f'F{r - 1}+' if r > 2 else ''}E{r}") for r, (y, call, dist) in enumerate(((2021, 60, 0), (2022, 70, 0), (2023, 55, 20), (2024, 30, 75), (2025, 10, 140), (2026, 5, 165)), 2)]
+        + [("Total", "=SUM(B2:B7)", "=SUM(C2:C7)", "=SUM(D2:D7)", "=SUM(E2:E7)", None)],
+        Returns=[("Measure", "Value"), ("Net IRR", "=IRR(Flows!E2:E7)"), ("DPI", "=Flows!D8/Flows!B8"), ("Paid in, % of commitments", "=Flows!B8/Terms!B2"), ("Profit ($m)", "=Flows!D8-Flows!B8"), ("Carried interest at the full rate ($m)", "=MAX(0,B5)*Terms!B5")])
+
+
+def wacc():
+    """The cost of capital of a retailer from its listed peers."""
+    peers = [("Marlow", 2400, 800, 1.12, 0.25), ("Tessel", 1750, 410, 0.98, 0.25), ("Orrin", 3900, 1500, 1.21, 0.22), ("Quill", 980, 150, 0.91, 0.19)]
+    return book(
+        Peers=[("Company", "Market cap ($m)", "Debt ($m)", "Levered beta", "Tax rate", "Debt / equity", "Unlevered beta")] + [(n, e, d, b, t, f"=C{r}/B{r}", f"=D{r}/(1+(1-E{r})*F{r})") for r, (n, e, d, b, t) in enumerate(peers, 2)]
+        + [("Median", None, None, None, None, "=MEDIAN(F2:F5)", "=MEDIAN(G2:G5)")],
+        WACC=[("Step", "Value", "Source"), ("Risk-free rate", 0.042, "Ten-year government bond"), ("Equity risk premium", 0.05, "Survey"), ("Relevered beta", "=Peers!G6*(1+(1-B5)*Peers!F6)", "From the peers"), ("Tax rate", 0.25, "Law"), ("Cost of equity", "=B2+B4*B3", None),
+              ("Cost of debt before tax", 0.061, "Bank quote"), ("Cost of debt after tax", "=B7*(1-B5)", None), ("Debt share", "=Peers!F6/(1+Peers!F6)", None), ("Equity share", "=1-B9", None), ("WACC", "=B10*B6+B9*B8", None)],
+        Grid=[("Value per share ($)", 0.01, 0.015, 0.02, 0.025)] + [(w, *[f"=(Base!$B$2*(1+{c}$1)/($A{r}-{c}$1)-Base!$B$3)/Base!$B$4" for c in "BCDE"]) for r, w in enumerate((0.08, 0.085, 0.09, 0.095), 2)],
+        Base=[("Fact", "Value", "Source"), ("Free cash flow next year ($m)", 118, "Plan"), ("Net debt ($m)", 420, "Annual report"), ("Diluted shares (m)", 96, "Annual report")])
+
+
+def budget_fr():
+    """Budget d'un théâtre, réalisé contre prévu, avec la trésorerie."""
+    lines = [("Billetterie", 420, 445), ("Subventions", 300, 300), ("Bar et boutique", 85, 78)]
+    costs = [("Artistes", 310, 322), ("Personnel", 265, 262), ("Énergie et loyer", 120, 131)]
+    rows = [("Milliers d'euros", "Budget", "Réalisé", "Écart", "Écart %")]
+    for n, b, a in lines:
+        r = len(rows) + 1
+        rows.append((n, b, a, f"=C{r}-B{r}", f"=D{r}/B{r}"))
+    rows.append(("Total des recettes", "=SUM(B2:B4)", "=SUM(C2:C4)", "=C5-B5", "=D5/B5"))
+    for n, b, a in costs:
+        r = len(rows) + 1
+        rows.append((n, b, a, f"=C{r}-B{r}", f"=D{r}/B{r}"))
+    rows += [("Total des dépenses", "=SUM(B6:B8)", "=SUM(C6:C8)", "=C9-B9", "=D9/B9"), ("Résultat", "=B5-B9", "=C5-C9", "=C10-B10", "=D10/B10")]
+    return book(Budget=rows, Trésorerie=[("Milliers d'euros", "T1 2026", "T2 2026", "T3 2026", "T4 2026"), ("Trésorerie à l'ouverture", 60, "=B5", "=C5", "=D5"), ("Encaissements", 190, 175, 210, 248), ("Décaissements", 184, 181, 172, 178),
+                                         ("Trésorerie à la clôture", "=B2+B3-B4", "=C2+C3-C4", "=D2+D3-D4", "=E2+E3-E4")])
+
+
+def hotel_ar():
+    """فندق: الإيرادات من الإشغال والسعر على أربع سنوات."""
+    c = "BCDE"
+    return book(
+        الافتراضات=[("البند", "القيمة", "المصدر"), ("عدد الغرف", 180, "المخطط"), ("نسبة الإشغال", 0.68, "الدراسة"), ("سعر الغرفة لليلة", 520, "السوق"), ("نمو السعر", 0.03, "الدراسة"), ("إيرادات أخرى من إيرادات الغرف", 0.35, "الدراسة"), ("هامش التشغيل", 0.34, "المشغل"),
+                    ("سعر الشراء", 140000, "العرض"), ("مضاعف الخروج", 9, "صفقات مماثلة")],
+        النموذج=[("ألف ريال", 2027, 2028, 2029, 2030), ["إيرادات الغرف", "=الافتراضات!B2*365*الافتراضات!B3*الافتراضات!B4/1000"] + [f"={p}2*(1+الافتراضات!$B$5)" for p in "BCD"], ["إيرادات أخرى"] + [f"={k}2*الافتراضات!$B$6" for k in c],
+                 ["إجمالي الإيرادات"] + [f"={k}2+{k}3" for k in c], ["الربح التشغيلي"] + [f"={k}4*الافتراضات!$B$7" for k in c]],
+        العائد=[("ألف ريال", 2026, 2027, 2028, 2029, 2030), ("سعر الشراء", "=-الافتراضات!B8", 0, 0, 0, 0), ["الربح التشغيلي", 0] + [f"=النموذج!{k}5" for k in c], ["قيمة البيع", 0, 0, 0, 0, "=النموذج!E5*الافتراضات!B9"], ["التدفق النقدي"] + [f"=SUM({k}2:{k}4)" for k in "BCDEF"],
+                ("معدل العائد الداخلي", "=IRR(B5:F5)")])
+
+
+MODELS = {f.__name__: f for f in (lbo_fr, cash13, budget_rows, group, dcf_june, bonds, statements, loan_ar, captable, pricing, lending, realestate, solar, merger, bank, mine, fund, wacc, budget_fr, hotel_ar)}
 FAULTS = {
     # lbo_fr
     "fr: tax added to profit": ("lbo_fr", [("Projections", f"{c}9", f"={c}7+{c}8") for c in "CDEFG"], ("Projections!C9",)),
@@ -285,6 +390,46 @@ FAULTS = {
     "re: sale divided wrong": ("realestate", [("Cash", "G7", "=G5*Assumptions!D6*250")], ("Cash!G7", "Returns!B2")),
     "re: downside better than base": ("realestate", [("Assumptions", "C3", 105)], ("Assumptions!C3",)),
     "re: rate typed as 6": ("realestate", [("Assumptions", "D11", 6)], ("Assumptions!D11",)),
+    # solar
+    "solar: a year's interest each half-year": ("solar", [("Debt and cash", f"{c}9", f"={c}6*Inputs!$B$9") for c in "CDEFGHIJ"], ("Debt and cash!C9",)),
+    "solar: cover ignores the repayment": ("solar", [("Debt and cash", f"{c}11", f"={c}5/{c}9") for c in "CDEFGHIJ"], ("Debt and cash!C11",)),
+    "solar: operating costs added": ("solar", [("Debt and cash", f"{c}5", f"={c}3+{c}4") for c in "CDEFGHIJ"], ("Debt and cash!C5",)),
+    "solar: lowest cover misses two periods": ("solar", [("Results", "B2", "=MIN('Debt and cash'!C11:H11)")], ("Results!B2",)),
+    "solar: limit compared the wrong way": ("solar", [("Results", "D2", "=IF(B2<=C2,\"Pass\",\"Breach\")")], ("Results!D2",)),
+    "solar: a half-year typed over": ("solar", [("Debt and cash", "F3", 3100)], ("Debt and cash!F3", "'Revenue' on Debt and cash")),
+    # merger
+    "merger: shares divided by the wrong price": ("merger", [("Accretion", "C9", "=C6/Deal!$B$3")], ("Accretion!C9",)),
+    "merger: interest raises the profit": ("merger", [("Accretion", c + "5", "=Deal!$B$6*(1-Deal!$B$7)*Deal!$B$8*(1-Deal!$B$9)") for c in "BC"], ("Accretion!B5", "Accretion!B6")),
+    "merger: synergies left out of the sum": ("merger", [("Accretion", "C6", "=C2+C3+C5")], ("Accretion!C6",)),
+    # bank
+    "bank: deposit cost added to income": ("bank", [("Bank", f"{c}6", f"={c}4+{c}5") for c in "CDE"], ("Bank!C6",)),
+    "bank: dividends never leave the equity": ("bank", [("Bank", f"{c}13", f"={p}13+{c}11") for p, c in zip("BCD", "CDE")], ("Bank!C13", "Dividends")),
+    "bank: loan losses left out": ("bank", [("Bank", f"{c}9", f"={c}6-{c}8") for c in "CDE"], ("Bank!C9", "Bank!E9", "Loan losses")),
+    "bank: one year on another growth": ("bank", [("Bank", "D3", "=C3*(1+Assumptions!$B$2)")], ("Bank!D3",)),
+    # mine
+    "mine: NPV misses the build": ("mine", [("Value", "B2", "=SUM('Mine plan'!C13:H13)")], ("Value!B2",)),
+    "mine: royalty adds money": ("mine", [("Mine plan", f"{c}4", f"={c}3*Inputs!$B$4") for c in "CDEFGH"], ("Mine plan!C4", "Mine plan!C6")),
+    "mine: price in one year in cents": ("mine", [("Mine plan", "E2", 900000)], ("Mine plan!E2",)),
+    "mine: closure never counted": ("mine", [("Mine plan", f"{c}10", f"=SUM({c}6:{c}8)") for c in "BCDEFGH"], ("Mine plan!", "Closure")),
+    "mine: discount factor rises": ("mine", [("Mine plan", f"{c}12", f"=(1+Inputs!$B$8)^{c}11") for c in "BCDEFGH"], ("Mine plan!",)),
+    # fund
+    "fund: DPI on the commitments not paid in": ("fund", [("Returns", "B5", "=Flows!D8+Flows!B8")], ("Returns!B5",)),
+    "fund: IRR stops a year early": ("fund", [("Returns", "B2", "=IRR(Flows!E2:E6)")], ("Returns!B2",)),
+    "fund: one year's flow turned round": ("fund", [("Flows", "E5", "=B5-D5")], ("Flows!E5",)),
+    # wacc
+    "wacc: debt and equity shares swapped": ("wacc", [("WACC", "B11", "=B9*B6+B10*B8")], ("WACC!B11",)),
+    "wacc: tax raises the cost of debt": ("wacc", [("WACC", "B8", "=B7*(1+B5)")], ("WACC!B8",)),
+    "wacc: one peer unlevered twice": ("wacc", [("Peers", "G4", "=D4/(1+(1-E4)*F3)")], ("Peers!G4",)),
+    "wacc: grid adds the growth": ("wacc", [("Grid", f"{c}{r}", f"=(Base!$B$2*(1-{c}$1)/($A{r}+{c}$1)-Base!$B$3)/Base!$B$4") for c in "BCDE" for r in range(2, 6)], ("Grid!B2",)),
+    # budget_fr
+    "fr budget: one line on the actual": ("budget_fr", [("Budget", "E7", "=D7/C7")], ("Budget!E7",)),
+    "fr budget: spending total misses a line": ("budget_fr", [("Budget", "C9", "=SUM(C6:C7)")], ("Budget!C9",)),
+    "fr budget: result adds the spending": ("budget_fr", [("Budget", "C10", "=C5+C9"), ("Budget", "B10", "=B5+B9")], ("Budget!B10",)),
+    "fr cash: payments added": ("budget_fr", [("Trésorerie", f"{c}5", f"={c}2+{c}3+{c}4") for c in "BCDE"], ("Trésorerie!B5",)),
+    # hotel_ar
+    "ar hotel: occupancy typed as 68": ("hotel_ar", [("الافتراضات", "B3", 68)], ("الافتراضات!B3",)),
+    "ar hotel: total counts the rooms alone": ("hotel_ar", [("النموذج", f"{c}4", f"={c}2") for c in "BCDE"], ("النموذج!", "إيرادات أخرى")),
+    "ar hotel: the return leaves out the sale": ("hotel_ar", [("العائد", f"{c}5", f"=SUM({c}2:{c}3)") for c in "BCDEF"], ("العائد!",)),
 }
 
 

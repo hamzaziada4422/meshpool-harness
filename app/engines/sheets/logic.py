@@ -13,6 +13,7 @@ from collections import Counter, defaultdict
 
 from engines.sheets import words as W
 from engines.sheets.graph import Book, Cell, Line, Table, _far, is_check, letters, terms, walk
+from engines.sheets.logic_parts import Parts
 
 FLOWS = frozenset(("revenue", "cost", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "tax", "capex", "da", "fcf", "cfads", "nopat", "interest",
                    "repayment", "drawdown", "debt_service", "cash_flow", "rent"))
@@ -25,8 +26,8 @@ DRIVEN = {**{k: ((k,), ("revenue",), ("gross_profit", "ebitda", "cfads", "cash_f
           "recovery": (("recovery",),), "fx": (("fx",),)}
 _EVENT = W._phrases("default|insolvency|loss of|lost|lose|termination|terminated|failure|breach|defaut|perte|resiliation|تعثر|فقدان|خسارة|انهاء")
 _MEMO = W._phrases("gap|v|versus|of which|dont|memo|check|control|difference|variance|per share|منها|للعلم")
-_ROLL_UP = {"debt": ("drawdown",), "asset": ("capex", "invested"), "cash": ("drawdown", "revenue", "cash_flow", "fcf"), "equity": ("net_income",)}
-_ROLL_DOWN = {"debt": ("repayment",), "asset": ("da",), "cash": ("repayment", "capex", "tax", "interest", "cost", "rent"), "equity": ()}
+_ROLL_UP = {"debt": ("drawdown",), "asset": ("capex", "invested"), "cash": ("drawdown", "revenue", "cash_flow", "fcf", "inflow"), "equity": ("net_income",)}
+_ROLL_DOWN = {"debt": ("repayment",), "asset": ("da",), "cash": ("repayment", "capex", "tax", "interest", "cost", "rent", "outflow"), "equity": ()}
 
 
 def _same(a, b, tol=1e-9) -> bool:
@@ -41,7 +42,9 @@ def show(v, cell: Cell | None = None) -> str:
     return f"{v:,.0f}" if abs(v) >= 1000 else f"{v:.4g}"
 
 
-class Logic:
+class Logic(Parts):
+    show = staticmethod(show)
+
     def __init__(self, book: Book):
         self.b, self.out, self._seen, self._based = book, [], set(), set()
 
@@ -57,7 +60,9 @@ class Logic:
     def run(self) -> list:
         for fn in (self.odd_one, self.wrong_period, self.sums, self.stock_sums, self.rolls, self.interest, self.cases, self.weights, self.order,
                    self.sizes, self.scales, self.signs, self.ratios, self.valuation, self.pools, self.short_periods, self.pending_cash,
-                   self.links, self.groups, self.pairs, self.text_numbers, self.variances, self.solved, self.dead):
+                   self.links, self.groups, self.pairs, self.text_numbers, self.variances, self.solved, self.dead, self.unread_lines,
+                   self.twins, self.turned_rates, self.cost_of_capital, self.ranges, self.empty_reads, self.compound, self.mean_ratios, self.loan_size, self.headings,
+                   self.earns_less_spends, self.one_date):
             n = len(self.out)
             try:
                 fn()
@@ -804,7 +809,7 @@ class Logic:
                 for a, x, c in zip(cs, cs[1:], cs[2:] + [None]):
                     if x.typed and a.v and (c is None or 0.2 < abs(c.v / a.v) < 5):
                         r = abs(x.v / a.v)
-                        if c is not None and any(k / 3 < r < k * 3 or k / 3 < 1 / r < k * 3 for k in (1e3, 1e6)):
+                        if c is not None and any(k / w < r < k * w or k / w < 1 / r < k * w for k, w in ((100, 1.5), (1e3, 3), (1e6, 3))):
                             self.say("scale", x, f"{show(x.v)} stands between {show(a.v)} and {show(c.v)}", "One period is in another scale than the rest of its row",
                                      "Put the whole row in one unit")
         for x in b.cells.values():
@@ -1175,7 +1180,7 @@ class Logic:
             ps = [t.heads[i].period for i in t.order() if t.heads[i].period]
             kind = Counter(p[0] for p in ps).most_common(1)[0][0]
             step = min((q[1] - p[1] for p, q in zip(ps, ps[1:]) if q[0] == p[0]), default=0)
-            per = {("M", 1): 12, ("M", 3): 4, ("M", 6): 2, ("Q", 1): 4, ("W", 1): 52, ("D", 7): 52}.get((kind, step))
+            per = {("M", 1): 12, ("M", 3): 4, ("M", 6): 2, ("Q", 1): 4, ("Q", 2): 2, ("W", 1): 52, ("D", 7): 52}.get((kind, step))
             if not per:
                 continue
             for ln in t.lines:
@@ -1459,7 +1464,7 @@ class Logic:
         made = {b.kind(x) for x in b.formulas}
         for x in b.cells.values():
             k = b.kind(x) if x.typed and (x.sheet, x.c) in live and count[x.sheet, x.c] >= 4 else ""
-            if k not in _DRIVES or not x.v or b.readers(x.key) or W.limit(b.name(x)) or W._has(b.name(x) + " " + b.section(*x.key), _MEMO + _REFER) or self.b_period(x):
+            if k not in _DRIVES or not x.v or x.v == int(x.v) and 1900 <= x.v <= 2100 or b.readers(x.key) or W.limit(b.name(x)) or W._has(b.name(x) + " " + b.section(*x.key), _MEMO + _REFER) or self.b_period(x):
                 continue
             lab = b.name(x)
             if W.actual(lab) or W.years(lab) or not set(_DRIVES[k]) & made or W._has(f"{x.sheet} {b.beside(x)}", _REFER + W.CHECK):

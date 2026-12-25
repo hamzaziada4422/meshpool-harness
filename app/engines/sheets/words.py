@@ -75,7 +75,8 @@ _KINDS = [(k, _phrases(p)) for k, p in (
     ("days", "receivable day|payable day|inventory day|debtor day|creditor day|stock day|dso|dpo|dio|days sales outstanding|delai client|delai fournisseur|"
              "ايام الذمم|ايام المخزون|day"),
     ("delay", "delay|slippage|month late|week late|retard|decalage|تاخير|التاخير"),
-    ("cost", "vacancy loss|void loss|vacancy allowance|credit loss allowance|perte de vacance|خسارة الشغور"),
+    ("cost", "loan loss|credit loss|expected credit loss|impairment|provision|royalty|royalties|management fee|closure cost|"
+             "vacancy loss|void loss|vacancy allowance|credit loss allowance|perte de vacance|خسارة الشغور"),
     ("vacancy", "vacancy|void rate|void|vacance|taux de vacance|الشغور|نسبة الشغور"),
     ("occupancy", "occupancy|utilisation|utilization|load factor|taux d'occupation|taux de remplissage|الاشغال|نسبة الاشغال"),
     ("churn", "churn|attrition|customer loss rate|taux d'attrition"),
@@ -139,6 +140,8 @@ _KINDS = [(k, _phrases(p)) for k, p in (
     ("rent", "rent|rental|lease payment|loyer|الايجار|ايجار|الايجارات"),
     ("revenue", "revenue|net revenue|gross rent|net rent|rent received|rent receivable|rent roll|passing rent|rental revenue|loyer percu|loyer brut|total revenue|turnover|sale|net sale|rental income|top line|chiffre d'affaire|ca|vente|recette|produit d'exploitation|"
                 "الايرادات|ايرادات|الايراد|المبيعات|مبيعات"),
+    ("inflow", "customer receipt|cash receipt|total receipt|receipt|cash in|inflow|encaissement|متحصلات|المتحصلات|مقبوضات|التدفقات الداخلة"),
+    ("outflow", "supplier payment|cash payment|total payment|payment|cash out|outflow|disbursement|decaissement|مدفوعات|المدفوعات|التدفقات الخارجة"),
     ("asset", "fixed asset|net book value|nbv|ppe|property plant|carrying amount|immobilisation|valeur nette comptable|الاصول الثابتة|القيمة الدفترية"),
     ("collateral", "collateral|collateral value|security value|property value|valeur de la garantie|قيمة الضمان|الضمان"),
     ("debt", "debt|loan|borrowing|term loan|facility|note|bond|tranche|revolver|rcf|senior|mezzanine|sukuk|murabaha|loan balance|dette|emprunt|pret|"
@@ -155,7 +158,7 @@ RATIOS = frozenset(("probability_default", "probability", "lgd", "dscr", "icr", 
 MONEY = frozenset(("npv", "tv_pv", "tv", "pv", "pre_money", "post_money", "ev", "net_debt", "net_cash", "invested", "equity_value", "minority",
                    "cfads", "debt_service", "fcf", "nwc_change", "nwc", "cash_flow", "capex", "da", "gross_profit", "ebitda", "nopat", "ebt",
                    "net_income", "ebit", "tax", "interest", "drawdown", "repayment", "cost", "rent", "revenue", "asset", "collateral", "debt", "cash",
-                   "equity", "entry_price"))
+                   "equity", "entry_price", "inflow", "outflow"))
 # what more of it means for the one who reads the result: better (1) or worse (-1)
 GOOD = {**dict.fromkeys(("revenue", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "margin", "fcf", "cfads", "dscr", "icr", "irr", "moic",
                          "equity_value", "per_share", "npv", "recovery"), 1), **dict.fromkeys(("leverage", "ltv", "lgd"), -1)}
@@ -362,7 +365,7 @@ def _period_text(t: str) -> tuple | None:
     words = norm(t).split()
     if not words or len(words) > 6:
         return None
-    y = m = q = step = n = None
+    y = m = q = half = step = n = None
     rest = []
     d = re.fullmatch(r"(\d{1,4}) / (\d{1,2})(?: / (\d{2,4}))?", " ".join(words))
     if d and d.group(3):                                           # 30/06/2027, 6/30/2027
@@ -388,6 +391,11 @@ def _period_text(t: str) -> tuple | None:
         if g:
             step, n = {"y": "Y", "yr": "Y", "m": "M"}.get(g.group(1), "W"), int(g.group(2))
             continue
+        g = re.fullmatch(r"(?:h|hy)([12])(\d\d)?|([12])h(\d\d)?", w)
+        if g:
+            half = int(g.group(1) or g.group(3))
+            y = y or (2000 + int(g.group(2) or g.group(4)) if g.group(2) or g.group(4) else None)
+            continue
         if w in _MONTHS:
             m = _MONTHS[w]
         elif w in _STEP and step is None:
@@ -400,6 +408,8 @@ def _period_text(t: str) -> tuple | None:
         return None
     if q:
         return ("Q", (y or 0) * 4 + q)
+    if half and y:
+        return ("M", y * 12 + 6 * half)
     if m:
         return ("M", (y or 0) * 12 + m)
     if y is not None:
