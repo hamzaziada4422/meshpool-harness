@@ -1819,6 +1819,9 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "dirs":                     # the in-app folder browser: the folders inside one folder
                     docs = Path.home() / "Documents"                  # the first stop is the Documents folder, if there is one
                     here = Path(b.get("path") or (docs if docs.is_dir() else Path.home())).expanduser()
+                    missing = here.is_absolute() and not here.exists()      # moved or deleted since: the nearest folder that is still there
+                    while missing and not here.is_dir() and here.parent != here:
+                        here = here.parent
                     try:
                         here = here.resolve()
                         dirs = sorted((d.name for d in here.iterdir() if d.is_dir() and not d.name.startswith(".")),
@@ -1826,7 +1829,7 @@ class Handler(BaseHTTPRequestHandler):
                     except OSError as e:
                         raise ValueError(f"Can't open that folder ({e.strerror or e}).")
                     return self._send(200, {"path": str(here), "parent": str(here.parent) if here.parent != here else "",
-                                            "dirs": dirs[:500], "home": str(Path.home())})
+                                            "dirs": dirs[:500], "home": str(Path.home()), "missing": missing})
                 if act == "mkdir":                    # the folder browser's "New folder": one folder inside the folder shown
                     name = str(b.get("name") or "").strip()
                     if not name or name in (".", "..") or len(name) > 120 or re.search(r"[\\/\x00-\x1f]", name):
@@ -1843,24 +1846,24 @@ class Handler(BaseHTTPRequestHandler):
                     except OSError as e:
                         raise ValueError(f"Can't make that folder ({e.strerror or e}).")
                     return self._send(200, {"path": str(made.resolve()), "parent": str(parent)})
+                from meshpool_harness import project_store as PS
                 if act == "home":                     # the whole home folder ("the whole computer" for one user)
                     home = str(Path.home().resolve())
                     W.add_project(home, "Home")
-                from meshpool_harness import project_store as PS
                     return self._send(200, {"projects": W.projects(), "picked": home})
                 if act == "add":
                     added = W.add_project(b.get("path", ""), b.get("name", ""))
+                    for r in b.get("relink") or []:               # Undo of a folder taken off the list
+                        PS.update(r["id"], link=r["link"])
                     return self._send(200, {"projects": W.projects(), "picked": added["path"],
                                             **_as_project(b, added["path"])})
                 elif act == "remove":
-                    for r in b.get("relink") or []:               # Undo of a folder taken off the list
-                        PS.update(r["id"], link=r["link"])
+                    # the projects linked to it let it go too: else new chats still start there and ask about its files
                     W.remove_project(b.get("path", ""))
+                    return self._send(200, {"projects": W.projects(), "unlinked": PS.unlink_folder(b.get("path", ""))})
                 elif act == "rename":
                     W.rename_project(b.get("path", ""), b.get("name", ""))
-                    # the projects linked to it let it go too: else new chats still start there and ask about its files
                 return self._send(200, {"projects": W.projects()})
-                    return self._send(200, {"projects": W.projects(), "unlinked": PS.unlink_folder(b.get("path", ""))})
             if u.path == "/api/skills":
                 from meshpool_harness import skills as SK
                 return self._send(200, SK.api_action(self._json()))

@@ -2047,12 +2047,13 @@ function workTick(cur) {
   // A long wait on the model (no reply text, no step running) gets a line in the chat after 20 s, with Stop. It is
   // drawn by this same tick, so it costs no timer of its own.
   const steps = Object.values(cur.tools || {}).some(d => !d.dataset.done);
-  const quiet = cur.working && !waiting && !cur.live && !cur.stage && !steps ? Math.round((Date.now() - Math.max(cur.since || 0, cur.lastEvAt || 0)) / 1000) : 0;
+  const still = cur.working && !waiting && !cur.stage && !steps ? Math.round((Date.now() - Math.max(cur.since || 0, cur.lastEvAt || 0)) / 1000) : 0, quiet = cur.live ? 0 : still;
   // The server says whether a model request is in flight (view.model_inflight). None in flight and 60 s of quiet means
   // the turn is stuck, not slow: say so and offer Try again. A request with nothing back offers it after 90 s.
   const stuck = quiet >= 60 && cur.view?.model_inflight === false && !cur.gateEl && !cur.down;
   if (cur.working) busyTick(cur);
-  if (!cur.stalled) waitNote(quiet >= 20 && !cur.down && !cur.view?.rate_wait && !cur.retrying && !(cur.deckBuilding && !stuck) ? quiet : 0, stuck, quiet >= 90);   // a deck build has its own progress card; the service-down line already says what it waits for
+  if (cur.live && still >= 30 && !cur.retrying) waitNote(still, false, true, T("wait.dry", {time: fmtDur(still - still % 10)}));      // it began to answer and went silent
+  else if (!cur.stalled) waitNote(quiet >= 20 && !cur.down && !cur.view?.rate_wait && !cur.retrying && !(cur.deckBuilding && !stuck) ? quiet : 0, stuck, quiet >= 90);   // a deck build has its own progress card; the service-down line already says what it waits for
 }
 // The model service answers "too many requests" to every try: what is happening, when the next try is and when meshpool
 // gives up. The server's view says both (rate_wait, seconds from now), so the time left only ever goes down, however
@@ -2628,7 +2629,7 @@ function applyEvRaw(ev) {
       break; }
     case "unsteer": evUnsteer(col); break;
     case "steer_read": { col.querySelectorAll(".msg-user.steer [data-takeback]").forEach(x => x.remove()); break; }
-    case "user": evUser(ev, cur, add); break;
+    case "user": cur.errEl?.querySelector("[data-again]")?.remove(); cur.errEl = null; evUser(ev, cur, add); break;      // Try again is about the last message
     case "text_delta": evTextDelta(ev, cur, add); break;
       // The half reply of a call that failed stays on screen, dimmed, while the next attempt catches up with it.
     case "stream_reset": evStreamReset(cur); break;
@@ -2816,12 +2817,7 @@ function applyEvRaw(ev) {
         if (cur.gateEl) cur.gateEl.innerHTML = esc(t); else cur.gateEl = add(esc(t), "note gate");
       } else if (cur.gateEl) { cur.gateEl.remove(); cur.gateEl = null; }
       break; }
-    case "error": { clearBusy(); endLook(cur, String(ev.text || "").split("\n")[0].slice(0, 120)); closeGroup();
-      // ev.again: the engine stopped answering mid-turn (harnesses/acp.py STALL_TEXT). Try again runs the message once
-      // more with the files as they are now (Session.retry), so it is the first thing on the line.
-      // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
-      const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
-      const n = add(esc(errWords(errSay)) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">${T("chat.try_again")}</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">${T("chat.open_settings")}</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => t && toast(t, bad ? 8000 : 4000), n); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+    case "error": evError(ev, cur, add, closeGroup); break;
     case "interrupted": evInterrupted(ev, cur, add); break;
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
       for (const f of ev.files || []) { if (f.inside) { (cur.sent ||= new Set()).add(String(f.path).replace(/\\/g, "/")); if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.named) (cur.named ||= new Set()).add(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
@@ -2839,6 +2835,10 @@ function applyEvRaw(ev) {
       }
       $$(".work", col).forEach(g => bumpGroup(g));
       break; }
+    case "steps_failed": { stepsFailed(cur, ev); break; }
+    case "turn_end": evTurnEnd(ev, cur, add); setTimeout(pvFreshThumbs, 2500); break;
+  }
+}
 // "1 file made", "2 files changed", "1 made, 2 deleted": what the reply did to the files, in its button.
 function changeWords(rows) {
   const n = {made: 0, changed: 0, deleted: 0};
@@ -2876,10 +2876,6 @@ function evError(ev, cur, add, closeGroup) {
   on("again", () => { if (S.cur?.busy) return toast(T("chat.again_busy")); retryLast(); });
   on("signin", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => t && toast(t, bad ? 8000 : 4000), n); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T("signin.state_in"); b.disabled = true; } });
   if (cur.ready && !cur.stage) announce(errWords(errSay), true);
-}
-    case "steps_failed": { stepsFailed(cur, ev); break; }
-    case "turn_end": evTurnEnd(ev, cur, add); setTimeout(pvFreshThumbs, 2500); break;
-  }
 }
 /* ---------- ask_user: questions with options ---------- */
 // The agent asks 1-4 questions; each has 2-5 options (the recommended one is preselected) and a free-text "Other".
@@ -3099,12 +3095,12 @@ function fillInput(text, opts = {}) {
   toast(T("chat.back_in_box"), 6000, null, "undo");
   if (lost.length) toast(T(lost.length === 1 ? "attach.undone_one" : "attach.undone", {names: nameList(lost)}), 8000, null, "undo");
   if (noPic.length) toast(T("attach.gone", {names: nameList(noPic)}), 8000);
-// What Undo will do, file by file, comes from the server (nothing is touched): what goes, what comes back, and what stays
-// because it was changed after. If it cannot be read the dialog says that, and guesses nothing.
 }
 const nameList = xs => xs.map(ltr).join(T("common.comma"));
 // A picture of a message that is sent again (the server reads it back from the chat), as a new attachment.
 const picAtt = p => ({name: p.name, mime: p.mime, data: p.data, size: Math.round((p.data || "").length * .75), image: true});
+// What Undo will do, file by file, comes from the server (nothing is touched): what goes, what comes back, and what stays
+// because it was changed after. If it cannot be read the dialog says that, and guesses nothing.
 async function undoTurn(n) {
   let plan = null; try { plan = await post(`/api/agent/${S.cur.id}/undo_plan`, {turn: n}); } catch (e) { plan = null; }
   const turns = (S.cur.view?.turns || []).filter(x => x.n >= n), rel = p => String(p || "").replace(/\\/g, "/").replace(/^\.\//, ""), vis = p => p && !pvBuildFile(p);
@@ -3125,11 +3121,11 @@ function announce(msg, urgent) {
   if (!msg) return;
   const id = urgent ? "srAlert" : "srLive";
   let r = document.getElementById(id);
-  if (u?.said) return u.said;                            // the line the chat shows: one message, not two that differ
   if (!r) { r = document.createElement("div"); r.id = id; r.className = "sr"; r.setAttribute("aria-live", urgent ? "assertive" : "polite"); r.setAttribute("aria-atomic", "true"); document.body.appendChild(r); }
   r.textContent = ""; requestAnimationFrame(() => { r.textContent = String(msg); });
 }
 function undoWords(u) {
+  if (u?.said) return u.said;                            // the line the chat shows: one message, not two that differ
   const n = (u?.restored || []).length + (u?.deleted || []).length, kept = (u?.kept || u?.skipped || []).length;
   return `Undone.${n ? ` ${n} file${n === 1 ? "" : "s"} went back to how ${n === 1 ? "it was" : "they were"}.` : ""}${kept ? ` ${kept} file${kept === 1 ? " was" : "s were"} left as ${kept === 1 ? "it is" : "they are"}.` : ""}`;
 }
@@ -3425,15 +3421,15 @@ function fitPanel() {
   if ($("#app").classList.contains("autoside") !== want) { $("#app").classList.toggle("autoside", want); renderTop(); }
   paneLayout();
 }
+// Each drawing of the side panel gets a number. A tab that loads its data (Git and CI, Changes) checks it after the
+// wait: when another tab or chat was drawn meanwhile, its late answer is dropped instead of drawn over that tab.
+const panelGen = body => (body._gen || 0);
+const panelStale = (body, gen) => !body.isConnected || panelGen(body) !== gen;
 // The open panel lists files: drawn again when a turn ends and after Undo, where the reader was in it.
 function panelFresh() {
   if (!["session", "progress", "outputs", "diff", "files"].includes(S.panel) || S.cur?.stage) return;
   clearTimeout(S.pfT); S.pfT = setTimeout(() => { const at = $("#pbody")?.scrollTop || 0; renderPanel(); const b = $("#pbody"); if (b) { b.scrollTop = at; setTimeout(() => { b.scrollTop = at; }, 300); } }, 120);
 }
-// Each drawing of the side panel gets a number. A tab that loads its data (Git and CI, Changes) checks it after the
-// wait: when another tab or chat was drawn meanwhile, its late answer is dropped instead of drawn over that tab.
-const panelGen = body => (body._gen || 0);
-const panelStale = (body, gen) => !body.isConnected || panelGen(body) !== gen;
 function renderPanel() {
   const p = $("#panel");
   clearTimeout(S.spT);
