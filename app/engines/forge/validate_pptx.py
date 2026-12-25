@@ -117,10 +117,16 @@ _SUBJECTED = re.compile(r"(?i)^(?:[\w'\u2019-]+\s+){1,6}?(?:separate|need|help|l
                         r"play|work|open|use|carry|call|build|cross|wait|walk|look|mix|wash|count|release|split|pull|push|catch|touch|reach|"
                         r"visit|clean|measure|needs|causes|leaves|leads|uses|works|carries|calls|builds|crosses|releases|splits|shares|stores|returns|"
                         r"feeds|traps|counts|looks|turns|starts|ends)\s+(?:the|a|an|our|their|his|her|its|us|them|him|you|people|every|each|all|no|"
-                        r"more|less|back|together|away)\b")
+                        r"more|most|less|back|together|away)\b")
 # words of other languages that settle it: no English verb list can judge "El mercado crece rapido"
 _FOREIGN = {"el", "los", "las", "una", "que", "para", "por", "der", "das", "und", "ist", "les", "des", "est", "une", "dans", "della", "il", "het",
             "een", "og", "och", "ile", "dan", "yang"}
+
+
+_IRREGULAR = {"grew", "fell", "rose", "won", "lost", "made", "drove", "led", "took", "gave", "held", "paid", "spent",
+              "sold", "built", "brought", "came", "went", "cut", "hit", "beat", "split", "set", "kept", "left", "met",
+              "drew", "sank", "shrank", "swung", "stood", "began", "became", "outgrew", "overtook", "underwent",
+              "saw", "found", "got", "ran", "spun", "slid", "bore"}
 
 
 def names_a_topic(title) -> bool:
@@ -131,7 +137,16 @@ def names_a_topic(title) -> bool:
     latin = [w for w in words if re.fullmatch(r"[A-Za-z]+", w)]
     if not words or len(latin) < len(words) or _FOREIGN & {w.lower() for w in words}:   # a letter outside plain English: not this list's to judge
         return False
-    return not _has_verb(t)
+    return not _has_verb(re.sub(r"^\w+[^su\W]s\s", "", t))   # a first word in -s is the noun: "Risks and mitigations"
+
+
+def verb_forms(w: str) -> set:
+    """The dictionary words a written word may come from by -s, -es, -ies, -ed."""
+    out = {w}
+    for end, n in (("ies", 3), ("es", 2), ("s", 1), ("ed", 2), ("ed", 1), ("ed", 3)):
+        if w.endswith(end) and len(w) > n + 2:
+            out.add(w[:-n] + ("y" if end == "ies" else ""))
+    return out
 
 
 def _everyday(w: str) -> bool:
@@ -161,11 +176,7 @@ def _has_verb(title: str) -> bool:
                          ("led", "l"), ("ped", "p"), ("ted", "t"), ("ned", "n"), ("ged", "g"), ("ped", "")):
             if w.endswith(suf) and w[: -len(suf)] + cut in _VERBS:
                 return True
-    irregular = {"grew", "fell", "rose", "won", "lost", "made", "drove", "led", "took", "gave", "held", "paid", "spent",
-                 "sold", "built", "brought", "came", "went", "cut", "hit", "beat", "split", "set", "kept", "left", "met",
-                 "drew", "sank", "shrank", "swung", "stood", "began", "became", "outgrew", "overtook", "underwent",
-                 "saw", "found", "got", "ran", "spun", "slid", "bore"}
-    return any(w in irregular for w in re.findall(r"[a-z]+", title.lower()))
+    return any(w in _IRREGULAR for w in re.findall(r"[a-z]+", title.lower()))
 
 
 def _rounded(raw: str, unit: str, c: float, d: float) -> bool:
@@ -359,7 +370,7 @@ def _ranges(charts: list) -> list[tuple]:
     return out
 
 
-_MEASURES = ("revenue", "sales", "margin", "ebitda", "ebit", "profit", "income", "earnings", "eps", "price", "cost",
+_MEASURES = ("rent", "fee", "wage", "salary", "salaries", "pay", "spend", "spending", "budget", "investment", "funding", "tax", "revenue", "sales", "margin", "ebitda", "ebit", "profit", "income", "earnings", "eps", "price", "cost",
              "capex", "debt", "cash", "volume", "users", "customers", "employees", "headcount", "dividend", "yield",
              "inflation", "rate", "share", "valuation", "multiple", "return", "orders", "units", "assets")
 
@@ -555,7 +566,9 @@ def plan_cell_gaps(path: str, plan: dict) -> list[dict]:
 def _close(a: float, b: float, tol: float) -> bool:
     if a == b:
         return True
-    return abs(a - b) <= tol * max(abs(a), abs(b)) or abs(a - b) < 0.051 and max(abs(a), abs(b)) < 10
+    # the leeway for a rounded small value belongs to a comparison that has one: at 1e-9 the two are the same figure or
+    # not ("$7.9M" passed beside "$2.4M": in billions both are nearly nothing)
+    return abs(a - b) <= tol * max(abs(a), abs(b)) or tol > 1e-6 and abs(a - b) < 0.051 and max(abs(a), abs(b)) < 10
 
 
 def _tokens(t: str) -> Counter:
@@ -836,7 +849,7 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
         _drawn_page(str(pdf), m, master_text, failures, stats)
 
 
-_PILL = ("ov_CagrLabel", "ov_DeltaLabel", "ov_LevelLabel", "ov_TargetLabel", "ov_StackTotal")
+_PILL = re.compile(r"ov_(?:Cagr|Bracket|Level|Target|\w*Delta\w*|\w*Diff\w*)Label|ov_StackTotal")
 
 
 def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict):
@@ -848,9 +861,9 @@ def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict
         frames = [[(sh["x"], sh["y"], sh["w"], sh["h"], sh["role"]) for sh in s["shapes"]
                    if sh["x"] is not None and sh["role"] in ("chart", "table")] for s in m["slides"]]
         pills = {render_qa.label_key(sh["text"]) for s in m["slides"] for sh in s["shapes"]
-                 if sh["text"] and sh["name"].startswith(_PILL)} | {""}
+                 if sh["text"] and _PILL.match(sh["name"])} | {""}
         pills |= {render_qa.label_key(w) for s in m["slides"] for sh in s["shapes"]     # an Arabic label is drawn word by word
-                  if sh["text"] and sh["name"].startswith(_PILL) and ARABIC.search(sh["text"]) for w in sh["text"].split()}
+                  if sh["text"] and _PILL.match(sh["name"]) and ARABIC.search(sh["text"]) for w in sh["text"].split()}
         found = render_qa.analyse(pdf, frames, m["slide_size_in"][0], master_text, pills)
     except Exception as e:  # noqa: BLE001 - a check that could not run is said, never a pass
         failures.append(_unchecked(F("P1", "render_pixels", "Not checked: the drawn pages could not be measured for "
@@ -1117,7 +1130,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
     title_exempt_arch = set(R["titles"]["exempt_archetypes"])
     exempt_layout = re.compile(R["titles"]["exempt_layouts"])
     ignore = re.compile(R["provenance"]["ignore_numbers"])
-    prov = (provenance or {}).get("slides", {})
+    from .sourced import Sources
+    sources = Sources(provenance)
     supplied = set((provenance or {}).get("supplied_images", []))
 
     # ---------------- P1 render
@@ -1388,18 +1402,12 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
 
         # ---------------- P13 provenance and source line
         P = R["provenance"]
-        sourced = {str(e.get("text")).strip() for e in prov.get(str(n), []) if e.get("prov")}
-        sourced_vals = []
-        for e in prov.get(str(n), []):
-            for _, v, u in _numbers(str(e.get("text", "")), ignore):
-                sourced_vals += _candidates(v, u)
         nums = []
         for sh in s["shapes"]:
             if sh["role"] in ("footer", "footnote") or not sh["text"]:
                 continue
             nums += _numbers(sh["text"], ignore)
-        unsourced = [raw for raw, v, u in nums if raw not in sourced and not any(
-            _close(c, sv, 1e-9) for c in _candidates(v, u) for sv in sourced_vals)]
+        unsourced = [raw for raw, v, u in nums if not sources.has(n, raw, v, u)]
         if nums and provenance is None:
             failures.append(F("P13", "no_provenance", f"Slide {n}: {len(nums)} numbers and no provenance map; every "
                               "number must trace to a source.", slide=n, status="not_run", severity="error"))
@@ -1411,7 +1419,9 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         if gaps:
             failures.append(F("P13", "gap_marker", f"Slide {n}: {gaps} blocked number(s) shown as gap markers; supply "
                               "a sourced value.", slide=n, measured=gaps))
-        is_data = bool(s["charts"] or s["tables"] or nums)
+        # a summary and the next steps restate what other pages source: they need a source line for a chart or a table
+        restates = bool({s["archetype"], s.get("stands_for")} & set(P.get("restating_archetypes") or ()))
+        is_data = bool(s["charts"] or s["tables"] or nums and not restates)
         if P["require_source_line"] and is_data and not is_title_exempt and not (brief or {}).get("no_source_lines"):
             sl = s["source_line"]
             if not sl["present"]:
@@ -1427,18 +1437,42 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                       if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]
                       and (sh["role"] in ("title", "title_inferred") or _in_chart_column(s, sh))
                       and not _CHART_OWN_LABEL.match(str(sh.get("name") or ""))]
-            mismatch = unplotted_figures(_with_unit(s), quoted, ignore, R["agreement"])
+            from .chart_text import misquotes
+            about = sources.about.get(str(n)) or " ".join(
+                sh["text"] for sh in s["shapes"] if sh.get("text") and "subtitle" in str(sh.get("name") or "").lower())
+            told = [(ln, sources.ids(n, ln)) for t_ in quoted for ln in re.split(r"[\n\v]", t_)]
+            mismatch = misquotes(sources.named(n, _with_unit(s)), told, ignore, R["agreement"], about)
             if mismatch:
                 # each figure beside the chart value nearest to it, and what the chart plots: "Slide 5: 25M" alone did
                 # not say the chart counted companies (15, 13, 10) while the text quoted funding (live run, Dec 2026)
                 said = "; ".join(f"{raw} (nearest chart value {nearest_plotted(s['charts'], v, u)})"
                                  for raw, v, u in mismatch[:5])
                 vals = plotted_values(s["charts"])
-                failures.append(F("P14", "text_chart_mismatch", f"Slide {n}: the text quotes figures the chart does "
-                                  f"not plot: {said}. The chart plots {', '.join(vals[:8])}"
-                                  f"{' and more' if len(vals) > 8 else ''}. Quote the chart's values, rounded as shown; "
-                                  "a figure the chart does not plot moves to a footnote or to a slide without a chart, "
-                                  "or is dropped.", slide=n, measured=len(mismatch), limit=0))
+                failures.append(F("P14", "text_chart_mismatch", f"Slide {n}: the text says something of the chart that the "
+                                  f"chart does not show: {said}. The chart plots {', '.join(vals[:8])}"
+                                  f"{' and more' if len(vals) > 8 else ''}. Give the value the chart shows, rounded as "
+                                  "shown, or correct the chart; a figure of something else says what it is a figure of.", slide=n, measured=len(mismatch), limit=0))
+
+            from .chart_text import wrong_rates
+            rates = wrong_rates(s["charts"], [sh["text"] for sh in s["shapes"] if sh.get("text") and re.match(r"ov_\w*Cagr", str(sh.get("name") or ""))])
+            if rates:
+                failures.append(F("P14", "growth_rate", f"Slide {n}: " + "; ".join(
+                    f"the chart says '{lab}', which its columns do not give" + (f" (first to last is {g:+.1f}% a year)" if g is not None else "")
+                    for lab, g in rates[:3]) + ". Count the years between the columns, or take the label off.", slide=n,
+                    measured=len(rates), limit=0, fix_scope="renderer"))
+
+            from .page_faults import needless_decimals
+            idle = [q for c in s["charts"] for q in needless_decimals(c, f"{about} {' '.join(sources.units.get(str(n)) or [])}")]
+            if idle:
+                failures.append(F("P14", "needless_decimals", f"Slide {n}: the chart labels print a decimal on whole numbers "
+                                  f"({', '.join(idle[:3])}). Print them whole.", slide=n, measured=len(idle), limit=0, fix_scope="renderer"))
+
+        from .page_faults import false_time_scale
+        late = false_time_scale(s)
+        if late:
+            failures.append(F("P14", "time_scale", f"Slide {n}: the time line is not to scale: {'; '.join(repr(d) for d, _ in late[:3])} "
+                              "stand where another date belongs. Set each mark at its date.", slide=n, measured=round(late[0][1], 3),
+                              limit=0, fix_scope="renderer"))
 
         # ---------------- P20 aligned feet: blocks side by side share their top and bottom edges (house style).
         # A panel that stops short of the table or chart beside it leaves a block of white under it.
@@ -1561,7 +1595,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
             return set()                                   # a summary restates the deck's figures on purpose
         return {re.sub(r"\s+", " ", m_.group(0)).strip().lower() for sh in s_.get("shapes") or [] if sh.get("role") != "title"
                 for m_ in re.finditer(r"\d[\d,.]*\s*(%|years?|days?|months?|x\b|bn|billion|million|m\b)?",
-                                      str(sh.get("text") or "")) if len(m_.group(0).strip()) >= 3}
+                                      str(sh.get("text") or "")) if len(m_.group(0).strip()) >= 3
+                and not re.fullmatch(r"(?:19|20)\d\d[.,]?", m_.group(0).strip())}            # a year is when, not the point
     figs_ = {s_["n"]: _figs(s_) for s_ in content}
     for a, b in itertools.combinations(content, 2):
         same = figs_[a["n"]] & figs_[b["n"]]

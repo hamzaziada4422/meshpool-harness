@@ -358,11 +358,12 @@ def _p25(n, sl, out):
 
 def _lines(text: str, width: float, size: float, path, spare: float = 0.97) -> list[str]:
     from .common import text_width_in
+    from .last_line import _HYPHEN
     out = []
     for para in re.split(r"[\n\v\x0b]", text):
         cur = ""
-        for word in para.split():
-            trial = f"{cur} {word}".strip()
+        for word in re.findall(rf"\S+?{_HYPHEN}|\S+", para):              # a line may end on the hyphen of "solar-heated"
+            trial = f"{cur}{'' if re.search(r'[^\W\d_]{2}-$', cur) else ' '}{word}".strip()
             if not cur or text_width_in(trial, size, path) <= width * spare:
                 cur = trial
             else:
@@ -373,8 +374,11 @@ def _lines(text: str, width: float, size: float, path, spare: float = 0.97) -> l
     return out
 
 
+HOLDS = 0.5            # of a title's longest line: a last word at least this wide is a line, not a leftover
+
+
 def _p26(n, sl, out, face):
-    from .common import font_file
+    from .common import font_file, text_width_in
     t = sl.shapes.title if sl.shapes.title is not None else None
     if t is None or not t.has_text_frame or not t.text_frame.text.strip():
         return
@@ -398,8 +402,11 @@ def _p26(n, sl, out, face):
     width = t.width / EMU - ml - mr
     text = "\n".join(p.text for p in tf.paragraphs)
     lines = _lines(text, width, size, path)
-    # a title that fills 97 to 100% of its line stands on one line: it was told its last word stands alone
-    if len(lines) >= 2 and len(lines[-1].split()) == 1 and len(text.split()) >= 4 and len(_lines(text, width, size, path, 1.0)) >= 2:
+    # a title that fills 97 to 100% of its line stands on one line: it was told its last word stands alone. A long word
+    # holds its line ("North Quay flooding / investigation"): no width of the box sets those four any better
+    wide = [text_width_in(ln, size, path) for ln in lines]
+    if len(lines) >= 2 and len(lines[-1].split()) == 1 and len(text.split()) >= 4 and wide[-1] < HOLDS * max(wide) and \
+            len(_lines(text, width, size, path, 1.0)) >= 2:
         out.append(F("P26", "orphan_word", f"Slide {n}: the title wraps and leaves '{lines[-1]}' alone on its last "
                      "line. Rebalance the lines or shorten the title.", slide=n, fix_scope="renderer"))
 
