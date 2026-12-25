@@ -513,6 +513,7 @@ _SOURCE = re.compile(r"(?i)\b(?:sources?|source\u00a0)\s*:\s*(.{3,})|\u0627\u064
 _SENT = re.compile(r"(?<=[.!?;\u061f\u061b])\s+(?=[^\s\d]|\d)|\n+")
 
 
+_WHEN = re.compile(r"(?i)\s*(?:in|by|for|at the end of|en|fin|\u0641\u064a)\s+((?:Q[1-4]|H[12]|FY|CY)?\s?(?:19|20)\d\d\w?)")     # "$1,320m in 2028": the level of that year
 # "a 100 bps rise", "each 5% fall": a step somebody tries, not a figure of the model
 _ONE = re.compile(r"(?i)\b(?:an?|each|every|per|une?|chaque|\u0643\u0644)\s+$")
 _MOVE = re.compile(r"(?i)\s*(?:rise|increase|fall|drop|change|shock|move|cut|decline|shift|fluctuation|hausse|baisse|variation|\u0627\u0631\u062a\u0641\u0627\u0639|\u0627\u0646\u062e\u0641\u0627\u0636)\b")
@@ -708,7 +709,8 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
                             beside = [s, *row, *col]
                         else:
                             beside = here if s.kind != "money" else list(said)
-                        level = cell and mine and _level(idx, mine, p)
+                        m = None if cell else _WHEN.match(U.western(p.text[s.end:s.end + 40]))
+                        level = mine and (_level(idx, mine, p) if cell else bool(m) and any(U.same_period(idx.figs[j]["date"], w) for w in periods(m.group(1)) for j in mine if idx.figs[j]["date"]))
                         if (any(abs(x - s.value) <= 2.2 * s.half for x in sums) if level else _worked_out(s, idx, cores, beside, sums, used, mine, _set(ctx)) or any(abs(abs(x.value - y.value) - s.value) <= 1.1 * s.half for n, x in enumerate(said) for y in said[n + 1:] if x.kind == y.kind == s.kind)) or cited(p, sent, i):
                             continue
                         if cell and not mine and s.kind == "num":
