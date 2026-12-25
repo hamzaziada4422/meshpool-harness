@@ -355,6 +355,18 @@ def groups(text: str, t: Tab) -> list[tuple[str, str, list[int]]]:
     return out
 
 
+def _short_areas(text: str, t: Tab) -> list[tuple[str, str, list[int]]]:
+    """ "in the north" for the rows of "North Riyadh": the one word that sets a group apart from the others of its column."""
+    out = []
+    said = {w.lower() for w in re.findall(r"(?i)\b(?:in|of|across|within) the ([a-z]{4,})\b", text)}
+    for c, vals in t.kinds.items() if said else ():
+        kinds = {v: set(re.findall(r"[a-z]{4,}", v.lower())) for v in set(vals) - {""}}
+        for v, own in kinds.items():
+            if len(own) > 1 and said & (own - set().union(*(w for k, w in kinds.items() if k != v))):
+                out.append((c, v, [i for i, x in enumerate(vals) if x == v]))
+    return out
+
+
 def spans_of_time(text: str, t: Tab) -> list[tuple[str, list[int]]]:
     """The quarters, halves and years a line speaks of, for rows that are months, quarters or years."""
     if not t.when:
@@ -690,6 +702,11 @@ def _column_of(text: str, m: re.Match, t: Tab, clause: str) -> tuple[list[Col], 
     extra = [c for c in t.more if c.words & set(_tokens(after)) and c.parts[0] in ("less", "times", "ratio", "gain")]
     if extra or re.search(r"(?i)growth|margin|conversion|return|efficien|cost per|value for|ratio|rate\b", after):
         return extra, False
+    # "the largest catchment and its rent is below ...": what follows is said of something else than the largest
+    then = re.search(r"(?i)\b(?:and|with|but|while|where|whose)\b", clause[m.end():])
+    noun = _tokens(clause[m.end():m.end() + (then.start() if then else 0)])
+    if then and noun and not any(w in t.kinds or w in _tokens(next(iter(t.rows[0]))) for w in noun) and not spoken(clause[:m.end() + then.start()], t):
+        return None, False
     rest = spoken(clause.replace(m.group(0), " "), t)
     return rest, len(rest) == 1
 
@@ -705,7 +722,12 @@ def _top_wrong(clause: str, t: Tab, said: list[int], grp: list, line: str) -> st
             nth = _NTH.get((m.groupdict().get("nth") or "").lower(), 1)
             if t.of_groups and any(w in t.cols[0].words for w in _tokens(clause[m.end():m.end() + 24])):
                 continue                                    # the largest single order is a row of the list, not a group of it
+            if t.of_groups and any(re.match(rf"(?i)[^,;.]*?\b(?:in|of|among|within|across)\s+(?:the\s+)?{re.escape(str(next(iter(t.rows[i].values()))))}(?!\w)", clause[m.end():])
+                                   for i in said):
+                continue                                    # "the lowest rent in North Riyadh" is about a row of the North, not about the North
             cols, sure = _column_of(clause, m, t, clause)
+            if cols is None:
+                continue                                    # of a thing no column is about
             if not cols:
                 if re.search(r"(?i)growth|margin|conversion|return|efficien|\bper\b|value|ratio", clause[m.end():m.end() + 30]):
                     continue
@@ -723,7 +745,7 @@ def _top_wrong(clause: str, t: Tab, said: list[int], grp: list, line: str) -> st
                 if cols[0] is None or pat is _LEADS and not main and not t.when:
                     continue
             field_ = t.every
-            for _, _, idx in grp:                           # the largest of the North, where the row is in the North
+            for _, _, idx in [*grp, *_short_areas(clause, t)]:                    # the largest of the North, where the row is in the North
                 if set(said) <= set(idx):
                     field_ = [i for i in field_ if i in idx]
             others = [i for i in named(line, t) if i not in said]

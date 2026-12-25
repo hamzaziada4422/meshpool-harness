@@ -19,6 +19,7 @@ from . import whole
 
 PART = 12                                                   # lines per call
 GIVEN = 12_000                                              # characters of the request and the files' words that go with the tables
+NOBODY = "neither the table nor the request says it"
 STEPS = 400_000                                             # of one sum
 
 PROMPT = """You show how each line of a slide deck is worked out from the user's tables. You never judge a line and never do the sum
@@ -397,7 +398,7 @@ def settle(line: str, figs: dict, got: dict, tables: list[list[dict]], known: se
     if outside and cut:
         return Verdict("", "the files say more than was shown")
     if outside:
-        return Verdict("false", f"neither the table nor the request says it: {outside[:120]}")
+        return Verdict("false", f"{NOBODY}: {outside[:120]}")
     from .follows import asks
     aims = got.get("proposed") if isinstance(got.get("proposed"), list) else []
     free = {k for k in aims if k in figs and (_ADVISES.search(line) or asks(line))}
@@ -478,7 +479,8 @@ def answered(txt: str) -> dict:
 
 
 def read(lines: list[tuple[str, str]], raw: list[list[dict]], given: str, ask, known: set = frozenset()) -> dict[str, Verdict]:
-    """`ask(system, user) -> text`. A line called false is worked out a second time, by itself; two different answers settle nothing."""
+    """`ask(system, user) -> text`. A line called false is worked out a second time, by itself; two different answers settle nothing,
+    but where they differ on words that nobody gave, a third reading decides."""
     room, kept = 24_000, []
     for t in raw:
         room -= sum(len(str(v)) + 3 for x in t for v in x.values())
@@ -498,12 +500,15 @@ def read(lines: list[tuple[str, str]], raw: list[list[dict]], given: str, ask, k
                 got |= a
         return {i: settle(t, hidden(t, raw)[1], got[i], tables, known, len(given.strip()) > GIVEN) if i in got else Verdict("", "no answer") for i, t in todo}
     out = once(lines)
-    again = [(i, text[i]) for i, v in out.items() if v.says != "true"]
+    again, split = [(i, text[i]) for i, v in out.items() if v.says != "true"], set()
     for i, v in once(again).items() if again else ():
         if out[i].says == "":
             out[i] = v if v.says != "false" else Verdict("", v.why)             # called false once only
         elif v.says == "true":
+            split |= {i} if out[i].why.startswith(NOBODY) else set()
             out[i] = Verdict("", "two workings that do not agree")
+    for i, v in once([(i, text[i]) for i in sorted(split)]).items() if split else ():       # one reading found words that nobody gave, one did not
+        out[i] = v if v.says == "true" or v.why.startswith(NOBODY) else out[i]
     return out
 
 

@@ -721,7 +721,42 @@ def _call(client, model, system, user, task_id, max_tokens=12000) -> dict:
     if "{" not in txt:                  # a reasoning model can spend the whole budget thinking: say so, never "{}"
         raise RuntimeError(f"{model} returned no JSON (finish_reason {ch.get('finish_reason')!r}, "
                            f"{len(txt)} chars of content)")
-    return _settled(loads_lenient(txt[txt.find("{"): txt.rfind("}") + 1]))
+    return read_json(txt)
+
+
+class Mended(dict):
+    """An answer that could only be read by dropping what was broken in it: something may be missing."""
+
+
+def read_json(txt: str) -> dict:
+    cut = txt[txt.find("{"): txt.rfind("}") + 1]
+    got = _settled(loads_lenient(cut))
+    try:
+        json.loads(cut)
+    except ValueError:
+        return Mended(got) if isinstance(got, dict) else got
+    return got
+
+
+def plan_slides(story) -> list:
+    return [x for x in story.get("slides") or [] if isinstance(x, dict)] if isinstance(story, dict) else []
+
+
+def whole_plan(ask, tries: list, wanted: int) -> dict:
+    """The storyline from the first of `tries` that gives one. `ask(how, budget)`. A plan that broke off and came back short of the count
+    asked for is asked for again, with more room; the fullest is kept. Four slides of a six slide deck were made from one (25 Dec 2026)."""
+    best: dict = {}
+    while tries:
+        how, budget = tries.pop(0)
+        story = ask(how, budget)
+        if story is None:
+            continue
+        n = len(plan_slides(story))
+        if n > len(plan_slides(best)) or not best:
+            best = story
+        if n and (n >= wanted or not isinstance(story, Mended)):
+            break
+    return best
 
 
 _wait = time.sleep                     # tests make the outage waits instant
@@ -4408,27 +4443,33 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     tries = [] if start or kept_st else [("full", b_) for b_ in ((min(32000, 10000 + 2000 * narrative_n),) * 2 if author_md
                                                                  else (8000, 16000))] + [("short", 6000)]
     down = None
-    while tries:
-        how, budget = tries.pop(0)
+
+    def ask_plan(how, budget):
+        nonlocal why, down, calls, tries
+        got = None
         try:
             fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)       # the facts as they are NOW: the deep research came after the first list
             if how == "short":
                 s_sys, s_user = PB.short_request(brief, narrative_n - div_room, frame_txt, facts, opening, closing)
-                story = _call(client, STORY_MODEL, s_sys + fixed_txt, s_user, task_id + "-story-short", budget)
+                got = _call(client, STORY_MODEL, s_sys + fixed_txt, s_user, task_id + "-story-short", budget)
             else:
-                story = _call(                # an outage is waited out by the guard, as for every stage
+                got = _call(                # an outage is waited out by the guard, as for every stage
                 client, STORY_MODEL, story_sys, f"{frame_txt}\n\n{intent_txt}\n\nBrief:\n{brief[:14000]}\n\nFacts (cite by id):\n{fact_txt}\n\n{answer_hyp}"
                 + (f"\n\n{findings}" if findings else "")
                 + (f"\n\nTHE ANALYSIS:\n{syn_txt}" if syn_txt else ""), task_id + "-story", budget)
         except (RuntimeError, ValueError, OSError) as e:
             why, down = str(e), e if _model_down(e) else None
             if down is not None or isinstance(e, TLN.BudgetSpent):
-                break                         # nothing answers: asking in other words would only wait it out again
+                tries.clear()                 # nothing answers: asking in other words would only wait it out again
+                return None
             if isinstance(e, TLN.TimedOut) or "returned no JSON" in why:
-                tries = [t_ for t_ in tries if t_[0] == "short"]
+                tries[:] = [t_ for t_ in tries if t_[0] == "short"]
         calls += 1
-        if [x for x in (story.get("slides") or []) if isinstance(x, dict)] if isinstance(story, dict) else []:
-            break
+        return got
+    if tries:
+        story = whole_plan(ask_plan, tries, 0 if at_most or insert else narrative_n - div_room)
+        if plan_slides(story):
+            down = None                       # an earlier answer holds, whatever became of the next one
     if not (isinstance(story, dict) and [x for x in story.get("slides") or [] if isinstance(x, dict)]):
         if down is not None or start:                   # the service itself is down, or a resumed run lost its storyline
             raise RuntimeError(f"storyline came back empty from {STORY_MODEL}: {why or 'no slides'}")
@@ -4456,7 +4497,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
                           f"thought, {keep_txt}the order of the argument and the evidence; change archetypes, "
                           "visuals and, where needed, titles so every point below is fixed. Return the same JSON shape.\n"
                           + (OC.VISUALS if plain_deck else VISUALS) + "\n" + help_, "Fix:\n- " + "\n- ".join(notes) + "\n\nStoryboard:\n"
-                          + json.dumps(story), task_id + "-story2", 6000)
+                          + json.dumps(story), task_id + "-story2", 12000)   # 6000 cut a plan of six slides short
             calls += 1
             n_again = len([x for x in again.get("slides") or [] if isinstance(x, dict)
                            and x.get("archetype") != "agenda"]) if isinstance(again.get("slides"), list) else 0

@@ -18,6 +18,7 @@ from itertools import combinations
 
 from . import data_claims as D
 from . import follows as FO
+from .graded import right_grades
 
 _AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
 _SCALE = {"million": 1e6, "mn": 1e6, "m": 1e6, "مليون": 1e6, "ملايين": 1e6, "billion": 1e9, "bn": 1e9, "b": 1e9, "مليار": 1e9,
@@ -235,6 +236,62 @@ _OUTSIDE = (
     ("a review on a date", re.compile(r"(?i)\breview\b.{0,14}20\d\d|20\d\d\b.{0,20}\breviews?\b|(?<!\w)[وف]?(?:ال)?مراجعة(?!\w).{0,14}20\d\d"), re.compile(r"(?i)\breview|مراجعة")),
     ("an approved budget", re.compile(r"(?i)\b(?:approved|agreed|allocated) budget\b|الميزانية (?:المعتمدة|المقررة)"), re.compile(r"(?i)budget|ميزاني")),
 )
+_DEALS = r"(?:leases?|contracts?|deals?|agreements?)"
+_SIGNED = re.compile(rf"(?i)\bsigned(?P<a>\*{{0,2}}\s+\*{{0,2}}{_DEALS})\b|\b(?P<b>{_DEALS}\b[^.;,]{{0,24}}?\b(?:is|are|was|were|been|now|already)\s+(?:now\s+|already\s+)?)signed\b")
+_TO_COME = re.compile(r"(?i)\b(?:before|until|once|when|after|if|not|no|yet|unless|to be|nor)\b[^.;]{0,40}$")
+
+
+def _signed(text: str) -> re.Match | None:
+    """A lease told as signed already, not one that waits for its signature."""
+    return next((m for m in _SIGNED.finditer(text) if not _TO_COME.search(text[:m.end()].rsplit("signed", 1)[0])), None)
+
+
+def _not_signed(src: Sources) -> str:
+    """How the table calls it when nothing says that a lease or contract is signed: "agreed", or "" when that is not known."""
+    cells = [str(v) for t in src.tables for r in t for v in r.values()]
+    if any(re.search(r"(?i)\bsigned\b", v) and not _TO_COME.search(re.split(r"(?i)\bsigned", v)[0]) for v in cells) or any(_signed(x) for x in src.given.splitlines()):
+        return ""
+    return "agreed" if any(re.search(r"(?i)\bagreed\b", v) for v in cells) else ""
+
+
+def right_signed(slides: list[dict], src: Sources) -> list[dict]:
+    """"Signed leases" where the file has "Lease agreed": the file's word."""
+    word, edits = _not_signed(src), []
+    if not word:
+        return edits
+
+    def fixed(n, x):
+        new = x
+        while m := _signed(new):
+            new = new[:m.start()] + (("Agreed" if m.group(0)[0] == "S" else word) + m.group("a") if m.group("a") else m.group("b") + word) + new[m.end():]
+        if new != x:
+            edits.append({"id": f"s{n}", "old": x, "new": new, "issue": "the table says agreed, and nothing says signed"})
+        return new
+
+    def go(n, x):
+        for k, v in list(x.items() if isinstance(x, dict) else enumerate(x)):
+            if isinstance(v, str) and not str(k).startswith("_") and k not in ("type", "archetype", "path", "url"):
+                x[k] = fixed(n, v)
+            elif isinstance(v, (dict, list)) and not str(k).startswith("_"):
+                go(n, v)
+    for i, s in enumerate(slides, 1):
+        if isinstance(s, dict) and not s.get("fixed"):
+            go(i, s)
+    return edits
+
+
+_DAY = re.compile(rf"(?i)\b\d{{1,2}}\s+(?:{FO.MONTH})\b(?!\s+(?:19|20)\d\d)")
+
+
+def _told_days(text: str, src: Sources) -> str:
+    """The line without a day the files' own words give for something else ("the landlord waits until 31 January"): it is no date of a
+    column, unless the line speaks of that column."""
+    dated = {w[:4].lower() for t in src.tables for c in t[0] if sum(D._date(r.get(c, "")) is not None for r in t) >= 0.5 * len(t) for w in re.findall(r"[A-Za-z]{4,}", c)}
+    if any(w[:4].lower() in dated for w in re.findall(r"[A-Za-z]{4,}", text)):
+        return text
+    return _DAY.sub(lambda m: "that day" if m.group(0).lower() in src.given.lower() else m.group(0), text)
+
+
 _PARTIAL = re.compile(r"(?i)\bpartial (?:data|information)|\bincomplete\b|بيانات (?:جزئية|ناقصة|غير مكتملة)")
 _NONE_BEFORE = re.compile(r"(?i)\b(?:none|no \w+)\b[^.;]{0,30}\b(before|after)\s+$|(?<!\w)لا\s[^.؛]{0,40}(قبل|بعد)\s+$")
 
@@ -259,7 +316,7 @@ def _column(mark: str, after: str, cols: list[str]) -> str:
     """The column a superlative speaks of when no figure stands by it: "the cheapest", "the highest rent", "أعلى إيجار"."""
     if re.search(r"(?i)cheap|expensive|dear|costl|أرخص|أغلى", mark):
         return next((c for c in cols if _PRICE.search(c) and " in total (" not in c and not c.startswith("that total")), "")
-    near = re.split(r"[.,;،؛:]", after[:28])[0].lower()
+    near = re.split(r"(?i)[.,;،؛:]|\b(?:and|with|but|while|where|whose)\b", after[:28])[0].lower()
     if re.search(r"(?i)\bper\b|/|لكل", near):
         return ""
     for c in cols:
@@ -385,7 +442,8 @@ def line_problem(text: str, src: Sources, near: list[list[int]] | None = None) -
     if not re.search(r"[؀-ۿ]", flat) and src.read:            # the tables that hold the names of the line judge it: all of them say it is false, or it stays
         fam = [[(FO.speaks_of(flat, t), t) for t in g] for g in src.kin]
         most = max(max(n for n, _ in g) for g in fam)
-        whys = [next((w for n, t in g if (not t.of_groups or n == 2) and (w := FO.wrong(flat, t, _near_of(t, near, src)))), "") for g in fam if max(n for n, _ in g) == most]
+        dayless = _told_days(flat, src)
+        whys = [next((w for n, t in g if (not t.of_groups or n == 2) and (w := FO.wrong(dayless, t, _near_of(t, near, src)))), "") for g in fam if max(n for n, _ in g) == most]
         if whys and all(whys):
             return whys[0]
     borne: list[tuple[set, set]] = []
@@ -772,7 +830,7 @@ def right_sources(slides: list[dict], brief: str, facts: list[dict]) -> list[dic
 def gate(slides: list[dict], src: Sources, doubted: set[str] | None = None) -> dict:
     """Edit `slides` in place: {"edits": [{"id", "old", "new", "issue"}], "removed", "changed", "left"}."""
     tops, stale = right_tops(slides, src) if src else ([], set())
-    edits = right_exhibits(slides, src) + tops + (D.right_scale(slides, src.tables) if src else [])
+    edits = (right_grades(slides, src.tables) + right_signed(slides, src) if src else []) + right_exhibits(slides, src) + tops + (D.right_scale(slides, src.tables) if src else [])
     for _ in range(4):                                      # a line cut short is read again as it now stands
         bad = problems(slides, src, doubted, stale)
         if not bad:
