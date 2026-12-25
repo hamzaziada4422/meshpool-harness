@@ -7,6 +7,7 @@ GET  /api/fs/search?root=&q=[&content=1]  file names matching q anywhere under r
                                           the lines inside text files that contain q
 GET  /api/fs/read?root=&path=             {kind: text|preview|binary|large, text, sha, mtime_ns, ...}
 GET  /api/fs/stat?root=&path=             {sha, mtime_ns, size}  to notice a change on disk
+GET  /api/fs/figures?chat=                {stale: [{path, name, figures: [{text, now, name}]}]}  files out of date against the chat's workbook
 POST /api/fs/save {root, path, text, base_sha, overwrite?}
                                           writes the file; 409 {conflict: true} when it changed on disk since it was read
 POST /api/fs/save_downloads {root, path | abs}  copy the file to Downloads, verified; {ok, path, name, size}
@@ -612,6 +613,14 @@ def save_downloads(body: dict) -> dict:
     return {"ok": True, **r}
 
 
+def out_of_date(chat: str) -> list[dict]:
+    """The files of a chat that still say a figure its workbook no longer has (engines/sheets/book.py marks)."""
+    if not re.fullmatch(r"[\w.\-]{1,160}", chat) or ".." in chat:
+        return []
+    from engines.sheets import book
+    return book.marks(chat)
+
+
 def home_info() -> dict:
     home = C.home()
     for sub in ("skills", "chats"):                  # chats: the private folders of chats started without a folder
@@ -640,6 +649,8 @@ def handle(method: str, u, body: bytes = b""):
             return 200, read(q.get("root", ""), q.get("path", ""))
         if p == "/api/fs/stat":
             return 200, stat(q.get("root", ""), q.get("path", ""))
+        if p == "/api/fs/figures":
+            return 200, {"stale": out_of_date(q.get("chat", ""))}
         return 404, {"error": "Not found."}
     b = json.loads(body.decode("utf-8")) if body else {}
     if p == "/api/fs/save":

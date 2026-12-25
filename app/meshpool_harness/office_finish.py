@@ -600,14 +600,16 @@ def draft(text: str, root, since: float) -> tuple:
     return text, file_facts(root, changed(root, since))
 
 
-def closing(final: str, drafts: list, root, since: float, request: str, note: str = "", undone=()) -> str:
+def closing(final: str, drafts: list, root, since: float, request: str, note: str = "", undone=(), chat: str = "") -> str:
     """The answer of an outside harness's turn as the person gets it: the same step meshpool's own agent takes in
-    review_loop._review_closing. drafts: the earlier replies, from draft(). note and undone: run()'s."""
-    from meshpool_harness.filereply import file_facts, settle
+    review_loop._review_closing. drafts: the earlier replies, from draft(). note and undone: run()'s. chat: whose figure book."""
+    from meshpool_harness.agent import figures
+    from meshpool_harness.filereply import file_facts, language, settle
     try:
         files = changed(root, since) if enabled() else []
         out = settle(final, drafts, files, str(root), request, now=file_facts(root, files) if drafts else None, undone=bool(undone))
-        return (out.rstrip() + "\n\n" + note).strip() if note and note not in out else out
+        out = (out.rstrip() + "\n\n" + note).strip() if note and note not in out else out
+        return figures.closing(chat, root, out, files, since, lang=language(request)) if chat else out
     except Exception as e:  # noqa: BLE001 - the answer stands as written
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "office_finish.closing")

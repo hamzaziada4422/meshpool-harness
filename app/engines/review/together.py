@@ -4,7 +4,7 @@ Each file was checked alone, so one slide title approved what the memo declined,
 model lists as an assumption was the headline of a slide, and the model's worst case was in none of them (25 December 2026). Two things
 have to hold at once: every file, and every page of a short deck, can be read alone; and what they say agrees.
 
-    check(paths, words) -> {path: [{"rule": "together:...", "message", "n"}]}       code only, on every turn that made two such files
+    check(paths, words) -> {path: [{"rule": "together:...", "message", "n"}]}       code only, on every turn that made two such files; sheet: the job sheet
     read(ask, paths, words) -> the same shape, from one model call; a finding stands only when the words it quotes are in the files"""
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 KINDS = (".docx", ".pptx", ".xlsx", ".xlsm")
-_ROW = re.compile(r"[^\w%$/.]+")
 
 
 @dataclass
@@ -211,81 +210,15 @@ def _alone(files: list[Read]) -> dict:
 
 
 # ---- the figures --------------------------------------------------------------------------------------------------------
-_NUM = re.compile(r"^\W*?(?P<neg>[-\u2212(])?\s*(?:US)?[$\u20ac\u00a3]?\s*(?P<v>\d[\d,]*(?:\.\d+)?)\s*(?P<u>%|x|bn|billion|m|mn|million|k|bps)?\)?\W*$", re.I)
-_MULT = {"bn": 1000.0, "billion": 1000.0, "m": 1.0, "mn": 1.0, "million": 1.0, "k": 0.001}
-
-
-def _num(cell: str):
-    m = _NUM.match(str(cell or ""))
-    if not m:
-        return None
-    raw = m.group("v").replace(",", "")
-    return (-1 if m.group("neg") else 1) * float(raw), (m.group("u") or "").lower(), len(raw.partition(".")[2])
-
-
-def _name(t: str) -> str:
-    t = re.sub(r"\((?:[^()]{0,24})\)", " ", str(t).lower())
-    return " ".join(w for w in _ROW.sub(" ", t).split() if w not in ("the", "of", "a", "$m", "usd", "$", "in"))
-
-
-def _fits(said, x: float) -> bool:
-    """The figure as written is this value, at the places it is written with, in any of the units it may be kept in."""
-    v, u, places = said
-    keep = [x, x * 100] if u == "%" else [x, x / 1000, x * 1000, x / 1e6, x / 1e9] if u in _MULT or not u else [x, x * 1e4]
-    half = 0.51 * 10 ** -places
-    if u in _MULT and _MULT[u] == 1000.0:
-        keep = [x, x / 1000, x / 1e9]
-    return any(abs(abs(v) - abs(k)) <= max(half, abs(k) * 0.006) for k in keep)
-
-
-def _figures(files: list[Read]) -> dict:
-    """A table cell with the same row and the same column as one in the model, and another value."""
+def _figures(files: list[Read], words: str, root, sheet) -> dict:
+    """A figure of a document or a deck that is in no model, request or source, one told beside another case or year, an assumption told as a fact:
+    the figure book reads the models and says so (engines/sheets/book.py)."""
+    from engines.sheets import book as B
+    figs = [f for m in files if m.kind == "model" for f in B.build(m.path)]
     out: dict = {}
-    for m in (f for f in files if f.kind == "model"):
-        cells: dict = {}
-        for sheet, label, vals, _ in m.rows:
-            for head, v in vals.items():
-                cells.setdefault((_name(label), _name(head)), []).append((sheet, v))
-        for f in files:
-            if f.kind == "model":
-                continue
-            for where, rows in f.tables:
-                if len(rows) < 2:
-                    continue
-                head = rows[0]
-                for r in rows[1:]:
-                    for j in range(1, min(len(r), len(head))):
-                        got, there = _num(r[j]), cells.get((_name(r[0]), _name(head[j])))
-                        if not got or not there or len(_name(r[0])) < 4 or not _name(head[j]) or any(_fits(got, v) for _, v in there):
-                            continue
-                        sheet, v = there[0]
-                        out.setdefault(f.path, []).append(_fail("figure", f"{where + ': ' if where else ''}{r[0].strip()}, {head[j].strip()}: the table says {r[j].strip()}, "
-                                                                f"{m.path.name} ({sheet}) has {v:,.4g}. Use one value in every file."))
-    return {k: v[:6] for k, v in out.items()}
-
-
-_ASSUMED = re.compile(r"(?i)\bassum(?:ed|ption|es|ing)?\b")
-_OWN_UP = re.compile(r"(?i)\b(?:assum\w+|if|scenario|case|estimate\w*|we expect|would|our view|forecast|projected|model(?:led)?)\b")
-_SMALL = {"with", "from", "that", "this", "than", "each", "year", "years", "average", "rate", "total", "assumed", "assumption", "level", "minimum", "maximum"}
-
-
-def _assumed(files: list[Read]) -> dict:
-    """A title that rests on a figure the model lists as an assumption, without saying so."""
-    out: dict = {}
-    rows = [(m, s, label, v, set(re.findall(r"[a-z]{4,}", label.lower())) - _SMALL) for m in files if m.kind == "model" for s, label, vals, words in m.rows
-            if _ASSUMED.search(label) or any(_ASSUMED.match(w.strip()) for w in words) for v in vals.values()]
-    for f in files:
-        if f.kind == "model":
-            continue
-        for where, t, title in f.lines:
-            if not title or _OWN_UP.search(t):
-                continue
-            said = set(re.findall(r"[a-z]{4,}", t.lower()))
-            figs = [_num(x) for x in re.findall(r"(?<![\w.])[$\u20ac\u00a3]?\d[\d,]*(?:\.\d+)?\s?(?:%|x\b|bn\b|m\b)?", t)]
-            hit = next((r for r in rows if r[4] and len(r[4] & said) >= min(2, len(r[4])) and any(g and _fits(g, r[3]) for g in figs)), None)
-            if hit:
-                out.setdefault(f.path, []).append(_fail("assumed", f"{where + ': ' if where else ''}the title {_q(t)} tells as a fact what {hit[0].path.name} lists as an assumption "
-                                                        f"({hit[2]}). Call it an assumption, or carry the title with a figure that is known."))
+    for f in files if 0 < len(figs) < B.MOST else ():
+        if f.kind != "model" and (got := B.check([f.path], figs, sheet, words, root)):
+            out[f.path] = [{**x, **_fail(x["rule"], x["message"])} for x in got[:12]]
     return out
 
 
@@ -305,10 +238,10 @@ def _worst(files: list[Read], words: str, root) -> dict:
     return out
 
 
-def check(paths, words: str = "", root=None) -> dict:
+def check(paths, words: str = "", root=None, sheet=None) -> dict:
     files = [r for r in (load(p) for p in paths) if r]
     out: dict = {}
-    parts = [_alone(files), _figures(files), _assumed(files)]
+    parts = [_alone(files), _figures(files, words, root, sheet)]
     if words:
         parts += [_decided(files, words, root), _worst(files, words, root)]
     for part in parts:

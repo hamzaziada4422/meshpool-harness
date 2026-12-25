@@ -511,6 +511,10 @@ class ReviewLoopMixin:
                 from meshpool_harness.office_finish import answer_note
                 note = answer_note(g["office_gate"].report or {}, FR.language(asks), out)
                 out = (out.rstrip() + "\n\n" + note).strip() if note else out
+            from meshpool_harness.agent import figures as FG      # the files follow a changed workbook, and one line says so
+            cp = getattr(self, "checkpoint", None)
+            out = FG.closing(self.id, self.root, out, (cp.turn_written() if cp is not None else None) or files, g.get("t0", 0),
+                             cp.own_write if cp is not None else None, FR.language(asks), not self.plan)
             if out == said:
                 return final
             out += apart
