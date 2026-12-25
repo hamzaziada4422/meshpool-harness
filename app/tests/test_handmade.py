@@ -60,8 +60,20 @@ def test_a_file_written_from_memory_is_told_and_the_outside_version_is_kept_besi
     assert "changed outside this chat" in out and "999" in out and f.read_text() == new           # the app writes nothing into it
     HM.finish(agent._hand)
     assert (f.parent / "letter (your version).md").read_text() == BASE.replace("100", "999")
-    assert HM.line(agent._hand) == ("The new text in letter.md does not have what was changed in it outside this chat. "
-                                    "That version is saved as letter (your version).md.")
+    assert HM.line(agent._hand) == ("Your change in letter.md is not in the new text: you wrote \u201cCall 02 5550 999\u201d, and it says "
+                                    "\u201cCall 02 5550 100\u201d again. Your version is saved as letter (your version).md.")
+
+
+@pytest.mark.parametrize("gone,came,lang,said", [
+    (["Paper\t130"], ["Paper\t120"], "en", "you wrote \u201cPaper; 130\u201d, and it says \u201cPaper; 120\u201d again"),
+    (["Parking is free."], [], "en", "you had added \u201cParking is free\u201d, and it is gone"),
+    ([], ["Parking is free."], "en", "you had taken out \u201cParking is free\u201d, and it is back"),
+    (["Tél. 02 5550 999"], ["Tél. 02 5550 100"], "fr", "vous aviez écrit « Tél. 02 5550 999 », et on lit de nouveau « Tél. 02 5550 100 »"),
+    (["الهاتف 999"], ["الهاتف 100"], "ar", "كتبتَ «الهاتف 999» وعاد النص إلى «الهاتف 100»")])
+def test_the_person_reads_whose_change_it_was_what_it_was_and_where_it_is(gone, came, lang, said):
+    st = HM.State(kept={"a.md": "a (your version).md"}, what={"a.md": (gone, came)})
+    out = HM.line(st, lang)
+    assert said in out and "a (your version).md" in out and HM.line(st, lang) == ""
 
 
 def test_a_model_that_puts_it_right_leaves_no_copy(agent):

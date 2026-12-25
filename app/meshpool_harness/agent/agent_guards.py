@@ -1161,7 +1161,7 @@ class GuardsMixin:
             with cp.own_write([c for _, _, c in where]) if where and cp is not None else contextlib.nullcontext():      # Undo takes the copy away too
                 HM.finish(hand, where)
         if hand is not None and hand.kept:
-            out = out.rstrip() + "\n\n" + HM.line(hand, OC._arabic(OC.own_words(asked)))
+            out = out.rstrip() + "\n\n" + HM.line(hand, OC.tongue(asked))
         return out
 
     def _claims_gate(self, g: dict, final: str) -> str:

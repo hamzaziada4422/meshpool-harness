@@ -183,7 +183,7 @@ def _more(tmp_path, asked, final, new, old=OLD, name="letter.md"):
 
 def test_a_change_nobody_asked_for_is_said(tmp_path):
     got = _more(tmp_path, "Change the start to 10 April in letter.md", "Done.", OLD.replace("3 March", "10 April").replace("4,200", "3,900"))
-    assert got == ["Also changed in letter.md: \u201c4,200\u201d is now \u201c3,900\u201d."]
+    assert got == ["letter.md was also changed, and the reply above does not say so: \u201cThe price is 4,200 EUR\u201d is now \u201cThe price is 3,900 EUR\u201d."]
     ps = [OC.Problem("extra:x", got[0], "")]
     assert OC.closing("Change it", "Done.", ps) == "Done.\n\n" + got[0] + " Undo takes back everything from this turn."      # the work is done: no "not finished"
 
@@ -212,7 +212,7 @@ def test_a_cost_changed_beside_the_one_asked_for_is_named_by_its_row(tmp_path):
         wb.save(p)
     book(tmp_path / "a.xlsx", 1200, 0.41), book(tmp_path / "budget.xlsx", 900, 0.14)
     got = OC.unasked("Set the VAT rate to 14% in budget.xlsx", "Done.", [("budget.xlsx", tmp_path / "a.xlsx", tmp_path / "budget.xlsx")])
-    assert [p.line for p in got] == ["Also changed in budget.xlsx: Rent: \u201c1200\u201d is now \u201c900\u201d."]
+    assert [p.line for p in got] == ["budget.xlsx was also changed, and the reply above does not say so: in B2 (Rent) \u201c1200\u201d is now \u201c900\u201d."]
 
 
 @pytest.mark.parametrize("asked,old,new", [
@@ -248,7 +248,7 @@ def test_the_model_is_never_told_to_take_work_back(room, monkeypatch, tmp_path_f
     a.checkpoint.begin_turn("x")
     out = a.send("Change Acme to Globex in letter.md")
     assert "does not match your reply" not in "".join(str(m.get("content")) for m in a.messages) and "3,900" in f.read_text()
-    assert "Also changed in letter.md: \u201c4,200\u201d is now \u201c3,900\u201d. Undo takes back everything from this turn." in out
+    assert "letter.md was also changed, and the reply above does not say so: \u201cPrice 4,200 EUR\u201d is now \u201cPrice 3,900 EUR\u201d. Undo takes back everything from this turn." in out
 
 
 def test_a_source_that_was_changed_is_said(tmp_path):

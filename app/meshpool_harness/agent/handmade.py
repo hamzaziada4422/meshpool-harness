@@ -40,6 +40,7 @@ class State:
     said: dict = field(default_factory=dict)     # path -> what the model's calls carried since that change
     lost: dict = field(default_factory=dict)     # path -> the outside versions a write took out, not put right yet
     kept: dict = field(default_factory=dict)     # file name -> "kept", or the name of the saved copy, for the reply
+    what: dict = field(default_factory=dict)     # file name -> (their lines that are missing, the old ones that are back)
     ever: set = field(default_factory=set)       # every path changed outside this chat so far
     skip: dict = field(default_factory=dict)     # path -> stamp of a file that cannot be compared
 
@@ -275,6 +276,8 @@ def finish(st: State, where=None) -> None:
     """At the end of the turn: what is still missing is saved, so nothing the person wrote is gone."""
     for p, data, copy in copies(st) if where is None else where:
         name, had = Path(p).name, st.kept.get(Path(p).name)
+        base, person, _ = st.hand.get(p) or ("", "", b"")
+        st.what[name] = came_back(base, person, _read(Path(p)) or "") or st.what.get(name)
         try:
             copy.write_bytes(data)
             st.kept[name] = f"{had}, {copy.name}" if had and had != "kept" else copy.name
@@ -283,16 +286,31 @@ def finish(st: State, where=None) -> None:
         _drop(st, p)
 
 
-def line(st: State, arabic: bool = False) -> str:
-    """The sentences for the person, once."""
+def _differs(gone: list, came: list, lang: str) -> str:
+    """What the person had written and what is there instead, in the words of the two texts."""
+    from meshpool_harness.agent.outcome import around, say
+    out, came = [], list(came)
+    for x in gone[:3]:
+        y = max(came, key=lambda c: _near(x, c), default="")
+        near = bool(y) and (_near(x, y) > 0.4 or len(gone) == len(came) == 1)
+        if near:
+            came.remove(y)
+        a, b = ("; ".join(c.strip() for c in t.split("\t")) for t in (around(x, y) if near else (x[:90], "")))
+        out.append(say("had both" if near else "had added", lang, a=a.rstrip("."), b=b.rstrip(".")))
+    out += [say("had removed", lang, b=y.strip()[:90].rstrip(".")) for y in came[:3 - len(out)]]
+    return ("\u061b " if lang == "ar" else "; ").join(out)
+
+
+def line(st: State, lang: str = "en") -> str:
+    """The sentences for the person, once: whose change it is, what it was and where it is now."""
+    from meshpool_harness.agent.outcome import say
     out = []
     for n, v in st.kept.items():
         if v == "kept":
-            out.append(f"ما تغيّر في {n} خارج هذه المحادثة بقي كما هو." if arabic else f"What was changed in {n} outside this chat was kept.")
+            out.append(say("yours kept", lang, f=n))
             continue
-        out.append(f"النص الجديد في {n} لا يحتوي على ما تغيّر فيه خارج هذه المحادثة." if arabic else
-                   f"The new text in {n} does not have what was changed in it outside this chat.")
+        out.append(say("yours", lang, f=n, v=_differs(*(st.what.get(n) or ([], [])), lang)).replace(": .", ".").replace(" : .", "."))
         if v:
-            out.append(f"تلك النسخة محفوظة باسم {v}." if arabic else f"That version is saved as {v}.")
-    st.kept = {}
+            out.append(say("saved", lang, v=v))
+    st.kept, st.what = {}, {}
     return " ".join(out)
