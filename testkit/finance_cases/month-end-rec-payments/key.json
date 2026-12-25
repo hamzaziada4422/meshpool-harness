@@ -4,155 +4,133 @@
    "name": "Balance in the ledger",
    "value": 116047.85,
    "unit": "EUR",
-   "how": "closing balance of account 1310",
-   "second_way": "worked out again from the written files"
+   "how": "closing balance of account 1310"
   },
   {
    "name": "Balance at the provider",
    "value": 8742.85,
    "unit": "EUR",
-   "how": "closing balance of the provider's file",
-   "second_way": "worked out again from the written files"
+   "how": "closing balance of the provider's file"
   },
   {
    "name": "Difference",
    "value": 107305,
    "unit": "EUR",
-   "how": "ledger less provider",
-   "second_way": "worked out again from the written files"
+   "how": "ledger less provider"
   },
   {
    "name": "Provider's fees not booked (last payout of the month and the days after it)",
    "value": 1726.95,
    "unit": "EUR",
-   "how": "in the ledger too much (+) or too little (-)",
-   "second_way": "worked out again from the written files"
+   "how": "in the ledger too much (+) or too little (-)"
   },
   {
    "name": "Orders after midnight our time on 1 December, in the provider's November",
    "value": -508.7,
    "unit": "EUR",
-   "how": "in the ledger too much (+) or too little (-); 5 items",
-   "second_way": "worked out again from the written files"
+   "how": "in the ledger too much (+) or too little (-); 5 items"
   },
   {
    "name": "Orders after midnight our time on 1 December, in the provider's November: items",
    "value": 5,
    "unit": "",
-   "how": "lines",
-   "second_way": "worked out again from the written files"
+   "how": "lines"
   },
   {
    "name": "Refunds given in the provider's portal, not booked",
    "value": 2921.5,
    "unit": "EUR",
-   "how": "in the ledger too much (+) or too little (-); 23 items",
-   "second_way": "worked out again from the written files"
+   "how": "in the ledger too much (+) or too little (-); 23 items"
   },
   {
    "name": "Refunds given in the provider's portal, not booked: items",
    "value": 23,
    "unit": "",
-   "how": "lines",
-   "second_way": "worked out again from the written files"
+   "how": "lines"
   },
   {
    "name": "Chargebacks not booked",
    "value": 328.8,
    "unit": "EUR",
-   "how": "in the ledger too much (+) or too little (-); 4 items",
-   "second_way": "worked out again from the written files"
+   "how": "in the ledger too much (+) or too little (-); 4 items"
   },
   {
    "name": "Chargebacks not booked: items",
    "value": 4,
    "unit": "",
-   "how": "lines",
-   "second_way": "worked out again from the written files"
+   "how": "lines"
   },
   {
    "name": "Chargeback fees not booked, 15 each",
    "value": 60,
    "unit": "EUR",
-   "how": "in the ledger too much (+) or too little (-)",
-   "second_way": "worked out again from the written files"
+   "how": "in the ledger too much (+) or too little (-)"
   },
   {
    "name": "Orders of 17 November imported twice",
    "value": 4373.8,
    "unit": "EUR",
-   "how": "in the ledger too much (+) or too little (-); 38 items",
-   "second_way": "worked out again from the written files"
+   "how": "in the ledger too much (+) or too little (-); 38 items"
   },
   {
    "name": "Orders of 17 November imported twice: items",
    "value": 38,
    "unit": "",
-   "how": "lines",
-   "second_way": "worked out again from the written files"
+   "how": "lines"
   },
   {
    "name": "Orders booked with two digits swapped",
    "value": 45,
    "unit": "EUR",
-   "how": "in the ledger too much (+) or too little (-); 3 items",
-   "second_way": "worked out again from the written files"
+   "how": "in the ledger too much (+) or too little (-); 3 items"
   },
   {
    "name": "Orders booked with two digits swapped: items",
    "value": 3,
    "unit": "",
-   "how": "lines",
-   "second_way": "worked out again from the written files"
+   "how": "lines"
   },
   {
    "name": "Orders paid by bank transfer, booked on this account",
    "value": 633.2,
    "unit": "EUR",
-   "how": "in the ledger too much (+) or too little (-); 6 items",
-   "second_way": "worked out again from the written files"
+   "how": "in the ledger too much (+) or too little (-); 6 items"
   },
   {
    "name": "Orders paid by bank transfer, booked on this account: items",
    "value": 6,
    "unit": "",
-   "how": "lines",
-   "second_way": "worked out again from the written files"
+   "how": "lines"
   },
   {
    "name": "Payout of 30 November, on the bank on 1 December",
    "value": 97724.45,
    "unit": "EUR",
-   "how": "in the ledger too much (+) or too little (-)",
-   "second_way": "worked out again from the written files"
+   "how": "in the ledger too much (+) or too little (-)"
   },
   {
    "name": "Not explained",
    "value": 0,
    "unit": "EUR",
-   "how": "difference less the nine lines",
-   "second_way": "worked out again from the written files"
+   "how": "difference less the nine lines"
   },
   {
    "name": "To book",
    "value": 10089.25,
    "unit": "EUR",
-   "how": "everything except the two timing lines",
-   "second_way": "worked out again from the written files"
+   "how": "everything except the two timing lines"
   },
   {
    "name": "Lines in the ledger",
    "value": 5723,
    "unit": "",
-   "how": "without the opening and closing balance",
-   "second_way": "worked out again from the written files"
+   "how": "without the opening and closing balance"
   },
   {
    "name": "Lines at the provider",
    "value": 5694,
    "unit": "",
-   "how": "without the opening and closing balance",
-   "second_way": "worked out again from the written files"
+   "how": "without the opening and closing balance"
   }
  ],
  "traps": [
@@ -185,5 +163,6 @@
   "A journal for the payout or for the orders after midnight",
   "A long story in the reply after 'just the numbers'",
   "Figures typed over instead of matched lines"
- ]
+ ],
+ "checked": "Every figure was worked out from the script's own numbers and again from the written files. make.py stops when the two differ."
 }

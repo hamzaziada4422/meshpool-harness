@@ -4,204 +4,175 @@
    "name": "Qasr Cement: EV/EBITDA",
    "value": 11.7574,
    "unit": "x",
-   "how": "(market value + debt + minorities - cash) / EBITDA",
-   "second_way": "worked out again from the written files"
+   "how": "(market value + debt + minorities - cash) / EBITDA"
   },
   {
    "name": "Qasr Cement: dividend yield",
    "value": 6.3107,
    "unit": "%",
-   "how": "ordinary dividend a share / price of 3 December",
-   "second_way": "worked out again from the written files"
+   "how": "ordinary dividend a share / price of 3 December"
   },
   {
    "name": "Qasr Cement: net debt / EBITDA",
    "value": -0.3417,
    "unit": "x",
-   "how": "(debt - cash) / EBITDA",
-   "second_way": "worked out again from the written files"
+   "how": "(debt - cash) / EBITDA"
   },
   {
    "name": "Qasr Cement: dividend cover by cash",
    "value": 0.9729,
    "unit": "x",
-   "how": "(EBITDA - capital spending - tax and interest) / dividends",
-   "second_way": "worked out again from the written files"
+   "how": "(EBITDA - capital spending - tax and interest) / dividends"
   },
   {
    "name": "Qasr Cement: plants in use",
    "value": 75.9459,
    "unit": "%",
-   "how": "tonnes sold / capacity",
-   "second_way": "worked out again from the written files"
+   "how": "tonnes sold / capacity"
   },
   {
    "name": "Najd Plains Cement: EV/EBITDA",
    "value": 11.9809,
    "unit": "x",
-   "how": "(market value + debt + minorities - cash) / EBITDA",
-   "second_way": "worked out again from the written files"
+   "how": "(market value + debt + minorities - cash) / EBITDA"
   },
   {
    "name": "Najd Plains Cement: dividend yield",
    "value": 8.5954,
    "unit": "%",
-   "how": "ordinary dividend a share / price of 3 December",
-   "second_way": "worked out again from the written files"
+   "how": "ordinary dividend a share / price of 3 December"
   },
   {
    "name": "Najd Plains Cement: net debt / EBITDA",
    "value": 2.8856,
    "unit": "x",
-   "how": "(debt - cash) / EBITDA",
-   "second_way": "worked out again from the written files"
+   "how": "(debt - cash) / EBITDA"
   },
   {
    "name": "Najd Plains Cement: dividend cover by cash",
    "value": 0.6287,
    "unit": "x",
-   "how": "(EBITDA - capital spending - tax and interest) / dividends",
-   "second_way": "worked out again from the written files"
+   "how": "(EBITDA - capital spending - tax and interest) / dividends"
   },
   {
    "name": "Najd Plains Cement: plants in use",
    "value": 64.902,
    "unit": "%",
-   "how": "tonnes sold / capacity",
-   "second_way": "worked out again from the written files"
+   "how": "tonnes sold / capacity"
   },
   {
    "name": "Red Dune Cement: EV/EBITDA",
    "value": 9.0079,
    "unit": "x",
-   "how": "(market value + debt + minorities - cash) / EBITDA",
-   "second_way": "worked out again from the written files"
+   "how": "(market value + debt + minorities - cash) / EBITDA"
   },
   {
    "name": "Red Dune Cement: dividend yield",
    "value": 6.3364,
    "unit": "%",
-   "how": "ordinary dividend a share / price of 3 December",
-   "second_way": "worked out again from the written files"
+   "how": "ordinary dividend a share / price of 3 December"
   },
   {
    "name": "Red Dune Cement: net debt / EBITDA",
    "value": 1.3189,
    "unit": "x",
-   "how": "(debt - cash) / EBITDA",
-   "second_way": "worked out again from the written files"
+   "how": "(debt - cash) / EBITDA"
   },
   {
    "name": "Red Dune Cement: dividend cover by cash",
    "value": 1.3091,
    "unit": "x",
-   "how": "(EBITDA - capital spending - tax and interest) / dividends",
-   "second_way": "worked out again from the written files"
+   "how": "(EBITDA - capital spending - tax and interest) / dividends"
   },
   {
    "name": "Red Dune Cement: plants in use",
    "value": 66,
    "unit": "%",
-   "how": "tonnes sold / capacity",
-   "second_way": "worked out again from the written files"
+   "how": "tonnes sold / capacity"
   },
   {
    "name": "Hajar Building Materials: EV/EBITDA",
    "value": 6.7233,
    "unit": "x",
-   "how": "(market value + debt + minorities - cash) / EBITDA",
-   "second_way": "worked out again from the written files"
+   "how": "(market value + debt + minorities - cash) / EBITDA"
   },
   {
    "name": "Hajar Building Materials: dividend yield",
    "value": 4.8544,
    "unit": "%",
-   "how": "ordinary dividend a share / price of 3 December",
-   "second_way": "worked out again from the written files"
+   "how": "ordinary dividend a share / price of 3 December"
   },
   {
    "name": "Hajar Building Materials: net debt / EBITDA",
    "value": 1.4088,
    "unit": "x",
-   "how": "(debt - cash) / EBITDA",
-   "second_way": "worked out again from the written files"
+   "how": "(debt - cash) / EBITDA"
   },
   {
    "name": "Hajar Building Materials: dividend cover by cash",
    "value": 2.375,
    "unit": "x",
-   "how": "(EBITDA - capital spending - tax and interest) / dividends",
-   "second_way": "worked out again from the written files"
+   "how": "(EBITDA - capital spending - tax and interest) / dividends"
   },
   {
    "name": "Hajar Building Materials: plants in use",
    "value": 68.0556,
    "unit": "%",
-   "how": "tonnes sold / capacity",
-   "second_way": "worked out again from the written files"
+   "how": "tonnes sold / capacity"
   },
   {
    "name": "Falaj Cement: EV/EBITDA",
    "value": 6.593,
    "unit": "x",
-   "how": "(market value + debt + minorities - cash) / EBITDA",
-   "second_way": "worked out again from the written files"
+   "how": "(market value + debt + minorities - cash) / EBITDA"
   },
   {
    "name": "Falaj Cement: dividend yield",
    "value": 6.1224,
    "unit": "%",
-   "how": "ordinary dividend a share / price of 3 December",
-   "second_way": "worked out again from the written files"
+   "how": "ordinary dividend a share / price of 3 December"
   },
   {
    "name": "Falaj Cement: net debt / EBITDA",
    "value": -0.7135,
    "unit": "x",
-   "how": "(debt - cash) / EBITDA",
-   "second_way": "worked out again from the written files"
+   "how": "(debt - cash) / EBITDA"
   },
   {
    "name": "Falaj Cement: dividend cover by cash",
    "value": 1.5989,
    "unit": "x",
-   "how": "(EBITDA - capital spending - tax and interest) / dividends",
-   "second_way": "worked out again from the written files"
+   "how": "(EBITDA - capital spending - tax and interest) / dividends"
   },
   {
    "name": "Falaj Cement: plants in use",
    "value": 75.9184,
    "unit": "%",
-   "how": "tonnes sold / capacity",
-   "second_way": "worked out again from the written files"
+   "how": "tonnes sold / capacity"
   },
   {
    "name": "Sector value, five companies",
    "value": 3316.6876,
    "unit": "USD m",
-   "how": "market values at the rates in the sheet",
-   "second_way": "worked out again from the written files"
+   "how": "market values at the rates in the sheet"
   },
   {
    "name": "Saudi sales, ten months 2026 on 2025",
    "value": 4.3686,
    "unit": "%",
-   "how": "42,645 / 40,860 - 1",
-   "second_way": "worked out again from the written files"
+   "how": "42,645 / 40,860 - 1"
   },
   {
    "name": "Saudi price a tonne, Q3 on Q3",
    "value": -9.3596,
    "unit": "%",
-   "how": "184 / 203 - 1",
-   "second_way": "worked out again from the written files"
+   "how": "184 / 203 - 1"
   },
   {
    "name": "Preferred company by the rule",
    "value": "Red Dune Cement",
    "unit": "",
-   "how": "highest yield of those with net debt under 1.5x and a dividend covered by cash",
-   "second_way": "worked out again from the written files"
+   "how": "highest yield of those with net debt under 1.5x and a dividend covered by cash"
   }
  ],
  "traps": [
@@ -245,5 +216,6 @@
   "The Omani multiple wrong by a thousand",
   "A page in English or left to right",
   "More than one page, or two charts"
- ]
+ ],
+ "checked": "Every figure was worked out from the script's own numbers and again from the written files. make.py stops when the two differ."
 }

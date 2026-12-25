@@ -30,6 +30,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -114,6 +115,8 @@ def grid(ws, row, col, rows, L, fmts=None, totals=(), head=True, wrap=False):
                 f = fmts.get(j) if isinstance(fmts, dict) else fmts
                 put(ws, row, col + j, v, L, fmt=f if j or isinstance(fmts, dict) else None, bold=i in totals, top=i in totals,
                     fill=L["total"] if i in totals else None)
+                if j and isinstance(v, str) and not v.startswith("=") and re.search(r"[^\W\d_]", v):
+                    ws.cell(row, col + j).alignment = Alignment(horizontal="right" if ws.sheet_view.rightToLeft else "left", vertical=ws.cell(row, col + j).alignment.vertical, wrap_text=wrap, indent=1)
         row += 1
     return row
 
@@ -128,6 +131,10 @@ def save_xlsx(wb, path, work_out=True):
     for ws in wb:
         ws.page_setup.orientation, ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = "landscape", 1, 0
         ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+        for m in ws.merged_cells.ranges:
+            if m.max_row > m.min_row:
+                c = ws.cell(m.min_row, m.min_col)
+                c.alignment = Alignment(horizontal=c.alignment.horizontal, vertical="center", wrap_text=c.alignment.wrap_text)
     wb.save(path)
     if work_out:
         with tempfile.TemporaryDirectory() as d:
@@ -198,6 +205,10 @@ def dtable(d, rows, cols=None, head="1F3864", size=9, style="Table Grid", right=
     t = d.add_table(rows=len(rows), cols=len(rows[0]), style=style)
     if d.rtl:
         t._tbl.tblPr.append(OxmlElement("w:bidiVisual"))
+    if cols:
+        t.autofit = False
+        for g, w in zip(t._tbl.tblGrid.findall(qn("w:gridCol")), cols):
+            g.set(qn("w:w"), str(int(w * 567)))
     for i, r in enumerate(rows):
         for j, v in enumerate(r):
             c = t.cell(i, j)
@@ -285,6 +296,13 @@ def T(rows, cols, head="#1F3864", size=8, totals=(), lines="#BFBFBF", left=(0,),
         st += [("FONT", (0, i), (-1, i), bold, size), ("LINEABOVE", (0, i), (-1, i), 0.7, colors.black)]
     if box:
         st.append(("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor(lines)))
+    def fit(i, j, v):
+        """Text that is wider than its column goes over two lines and not off the page."""
+        strong = bool(head) and i == 0 or i in totals
+        if not isinstance(v, str) or stringWidth(v, bold if strong else font, size) <= cols[j] * mm - 12:
+            return v
+        return P(v.replace("&", "&amp;").replace("<", "&lt;"), size, strong, "#FFFFFF" if head and i == 0 else "#111111", 0 if j in left else 2, 0, size * 1.2, font)
+    rows = [[fit(i, j, v) for j, v in enumerate(r)] for i, r in enumerate(rows)]
     return Table(rows, colWidths=[c * mm for c in cols], style=TableStyle(st + list(extra)), repeatRows=repeat, hAlign="LEFT")
 
 

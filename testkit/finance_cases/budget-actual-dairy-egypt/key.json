@@ -4,106 +4,91 @@
    "name": "October EBITDA, budget",
    "value": 57.2445,
    "unit": "EGPm",
-   "how": "budget v4",
-   "second_way": "worked out again from the written files"
+   "how": "budget v4"
   },
   {
    "name": "October EBITDA, actual",
    "value": 49.0714,
    "unit": "EGPm",
-   "how": "sales, materials and running costs in the trial balance; depreciation, interest and exchange loss are below it",
-   "second_way": "worked out again from the written files"
+   "how": "sales, materials and running costs in the trial balance; depreciation, interest and exchange loss are below it"
   },
   {
    "name": "Variance",
    "value": -8.1731,
    "unit": "EGPm",
-   "how": "actual less budget",
-   "second_way": "worked out again from the written files"
+   "how": "actual less budget"
   },
   {
    "name": "Net sales, actual",
    "value": 288.8795,
    "unit": "EGPm",
-   "how": "gross sales less trade rebates",
-   "second_way": "worked out again from the written files"
+   "how": "gross sales less trade rebates"
   },
   {
    "name": "Volume effect",
    "value": -2.9842,
    "unit": "EGPm",
-   "how": "change in tonnes at the budget's average margin",
-   "second_way": "worked out again from the written files"
+   "how": "change in tonnes at the budget's average margin"
   },
   {
    "name": "Mix effect",
    "value": -1.2044,
    "unit": "EGPm",
-   "how": "less cheese, more juice",
-   "second_way": "worked out again from the written files"
+   "how": "less cheese, more juice"
   },
   {
    "name": "Volume and mix together",
    "value": -4.1887,
    "unit": "EGPm",
-   "how": "sum of the two",
-   "second_way": "worked out again from the written files"
+   "how": "sum of the two"
   },
   {
    "name": "Price effect",
    "value": 18.2005,
    "unit": "EGPm",
-   "how": "actual tonnes x change in net price",
-   "second_way": "worked out again from the written files"
+   "how": "actual tonnes x change in net price"
   },
   {
    "name": "Milk price",
    "value": -14.7014,
    "unit": "EGPm",
-   "how": "milk used x (22.10 - 19.50)",
-   "second_way": "worked out again from the written files"
+   "how": "milk used x (22.10 - 19.50)"
   },
   {
    "name": "Milk yield",
    "value": -2.5486,
    "unit": "EGPm",
-   "how": "extra milk per kg sold, at the budget price",
-   "second_way": "worked out again from the written files"
+   "how": "extra milk per kg sold, at the budget price"
   },
   {
    "name": "Exchange rate on packaging",
    "value": -0.959,
    "unit": "EGPm",
-   "how": "dollars spent x (51.3 - 48.0)",
-   "second_way": "worked out again from the written files"
+   "how": "dollars spent x (51.3 - 48.0)"
   },
   {
    "name": "Running costs",
    "value": -3,
    "unit": "EGPm",
-   "how": "84.3 less 87.3",
-   "second_way": "worked out again from the written files"
+   "how": "84.3 less 87.3"
   },
   {
    "name": "October EBITDA without the noise",
    "value": 46.6714,
    "unit": "EGPm",
-   "how": "add back the September freight invoice of 3.1, take off the 5.5 campaign that moved to November",
-   "second_way": "worked out again from the written files"
+   "how": "add back the September freight invoice of 3.1, take off the 5.5 campaign that moved to November"
   },
   {
    "name": "Landing for the year",
    "value": 636.9542,
    "unit": "EGPm",
-   "how": "468.2 + October + November and December at budget tonnes with October's prices, milk, dollar and energy, and the campaign in November",
-   "second_way": "worked out again from the written files"
+   "how": "468.2 + October + November and December at budget tonnes with October's prices, milk, dollar and energy, and the campaign in November"
   },
   {
    "name": "Budget for the year",
    "value": 673.9595,
    "unit": "EGPm",
-   "how": "budget v4",
-   "second_way": "worked out again from the written files"
+   "how": "budget v4"
   }
  ],
  "traps": [
@@ -145,5 +130,6 @@
   "The marketing underspend praised as a saving",
   "The dollar named as the main reason",
   "EBITDA on the slide differs from the workbook"
- ]
+ ],
+ "checked": "Every figure was worked out from the script's own numbers and again from the written files. make.py stops when the two differ."
 }
