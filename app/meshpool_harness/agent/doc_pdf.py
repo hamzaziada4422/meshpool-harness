@@ -123,6 +123,17 @@ def brand_fonts(name: str | None) -> tuple[str, str] | None:
     return ("Times-Roman", "Times-Bold") if _SERIF.search(low) else None
 
 
+def exhibit_tables(text: str) -> list | None:
+    """(head, rows, source) of each exhibit of an exhibits block, or None when the engines are not shipped."""
+    try:
+        from engines.forge import doc_exhibits as DX
+        from engines.forge.decision_page import unit_line
+    except ImportError:
+        return None
+    exs = [(e, rows) for e in DX.read(text)[0] if (rows := DX.as_rows(e))]
+    return [(e["head"] + (f" ({u})" if (u := unit_line(e)) else ""), rows, e.get("source") or "") for e, rows in exs]
+
+
 class Pages:
     """One PDF: compose() makes its parts, build() writes them (twice when page numbers or a contents list need it)."""
 
@@ -376,6 +387,11 @@ class Pages:
                     out.append(Spacer(1, 4))
             elif b.kind == "table":
                 out += inset(self.table(b, room))
+            elif b.kind == "code" and b.src in ("exhibit", "exhibits") and (got := exhibit_tables(b.text)) is not None:
+                for head, rows, source in got:             # Word draws these as charts; here their figures stand in a table, never their code
+                    out += [self.para(f"**{head}**", body), *inset(self.table(M.Block("table", rows=rows, align=[""] * len(rows[0])), room))]
+                    if source:
+                        out.append(self.para(source, self.small))
             elif b.kind == "code":
                 out += inset(self.chart(b.text) if b.src == "chart" else self.code(b.text, room))
                 if b.src == "chart":

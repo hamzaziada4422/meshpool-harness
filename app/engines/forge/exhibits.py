@@ -621,7 +621,8 @@ def _label(point, words: str, pos, look, size, colour, over=False) -> None:
     tf._txBody.find(qn("a:bodyPr")).set("wrap", "none")     # its lines are broken here, not by the program that opens it
     if over:
         sp = etree.Element(qn("c:spPr"))
-        etree.SubElement(etree.SubElement(sp, qn("a:solidFill")), qn("a:schemeClr")).set("val", "bg1")
+        plain = isinstance(look.get("ground"), str)
+        etree.SubElement(etree.SubElement(sp, qn("a:solidFill")), qn("a:srgbClr" if plain else "a:schemeClr")).set("val", look["ground"] if plain else "bg1")
         next(el.iterchildren(qn("c:tx"))).addnext(sp)
 
 
@@ -630,4 +631,10 @@ def chart_parts(ex: dict, w: float, h: float, look: dict) -> tuple[bytes, bytes]
     from pptx import Presentation
     prs = Presentation()
     part = chart(prs.slides.add_slide(prs.slide_layouts[6]).shapes, ex, 0, 0, w, h, look).chart.part
+    space = part._element                                  # Word frames a chart that says nothing about its edge
+    if space.find(qn("c:spPr")) is None:
+        sp = etree.Element(qn("c:spPr"))
+        etree.SubElement(sp, qn("a:noFill"))
+        etree.SubElement(etree.SubElement(sp, qn("a:ln")), qn("a:noFill"))
+        space.find(qn("c:chart")).addnext(sp)
     return etree.tostring(part._element, xml_declaration=True, encoding="UTF-8", standalone=True), part.chart_workbook.xlsx_part.blob

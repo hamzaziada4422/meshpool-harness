@@ -1337,6 +1337,27 @@ def _length_note(path, title: str = "", text: str = "") -> str:
             "Never a smaller type or narrower margins.")
 
 
+_MEMO_SENT: dict = {}                                      # what the last save of a memo was told, so nothing is said twice
+
+
+def _memo_note(path, markdown: str, over: bool) -> str:
+    """What a memo that carries decisions still lacks (engines/forge/memo.py). The same points are said once."""
+    try:
+        from engines.forge import memo as MM, record as REC
+        sheet = REC.sheet(_project(), _scope())
+        lim = REC.limit(sheet, "document")
+        asked = str(getattr(_CALL, "asked", None) or "").split("\u200b")[0]
+        out = MM.note(markdown, sheet, lim[0] if lim and lim[1] == "page" else None, over, asked)
+    except Exception as e:  # noqa: BLE001 - a help for the writer: the file is made
+        swallowed(e, "office_mcp_server.memo_note")
+        return ""
+    key = str(Path(path).resolve())
+    if not out or _MEMO_SENT.get(key) == out:
+        return ""
+    _MEMO_SENT[key] = out
+    return out
+
+
 def _md_note(path, request: str = "") -> str:
     """The free checks of the Word file just written: what to fix before telling the user it is done ("" when it passes).
     One document is sent back once per ask: a point the agent cannot clear (a figure with no source to give) sent it back
@@ -1541,7 +1562,8 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     if not numbered:
         pics += (" The contents list has links but no page numbers yet: Word adds them with a right-click on it, Update "
                  "field. Tell the user so.")
-    return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}{_one_page_note(path) or _length_note(path, title or '', markdown)}", False
+    long_ = _one_page_note(path) or _length_note(path, title or "", markdown)
+    return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}{long_}{_memo_note(path, markdown, bool(long_)) if _clarity else ''}", False
 
 
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
@@ -4368,7 +4390,7 @@ TOOLS = {
                   ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
-    "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer.",
+    "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer. Decision memos and Word charts (```exhibits blocks): read skill `memo` first.",
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or image file as text (OCR for scans), list an archive, or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
                       {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),

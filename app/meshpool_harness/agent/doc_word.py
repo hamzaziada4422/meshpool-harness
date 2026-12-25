@@ -206,6 +206,7 @@ class Writer:
             self._house()
         self.after: float = 0                              # space the next paragraph needs above it (after a table)
         self.toc = None
+        self.exhibit_no, self.exhibit_faults = 1, []       # exhibits are numbered through the document
 
     def _house(self) -> None:
         """The looks our own documents add to Word's styles: points of a list close together whatever their level (Word
@@ -351,7 +352,8 @@ class Writer:
             elif b.kind == "table":
                 self._table(b)
             elif b.kind == "code":
-                self._code(b, level)
+                if not (self.house and b.src in ("exhibit", "exhibits") and self._exhibits(b)):
+                    self._code(b, level)
             elif b.kind == "image":
                 n = len(self.doc.paragraphs)
                 why = self.picture(self.doc, b.text, b.src)
@@ -498,6 +500,21 @@ class Writer:
                 _borders(t, "BFC9D6")
                 self.DS.table_look(t, header=b.head)
         self.after = 8
+
+    def _exhibits(self, b) -> bool:
+        """Charts and short tables that each show one point (engines/forge/doc_exhibits.py). False: the block could not be read."""
+        try:
+            from engines.forge import doc_exhibits as DX
+            exs, said = DX.read(b.text)
+        except ImportError:                                # engines not shipped
+            return False
+        self.exhibit_faults += said
+        if not exs:
+            return True                                    # nothing to show, and never its code on the page
+        start = max(1, self.exhibit_no)
+        self.exhibit_no = DX.write(self.doc, exs, self.room, start, self.font, lambda rows: self._table(M.Block("table", rows=rows, align=[""] * len(rows[0]))))
+        self.after = 0
+        return True
 
     def _code(self, b, level: int) -> None:
         from docx.oxml import OxmlElement

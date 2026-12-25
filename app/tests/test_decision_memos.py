@@ -1,0 +1,113 @@
+"""Memos that carry decisions: the table on top, charts Word can edit, what the writer hears back, and what never leaves the page."""
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+from docx import Document
+
+sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).resolve().parents[1])]
+
+import decision_memos as M                                  # noqa: E402
+from engines.forge import doc_exhibits as DX, memo as MM    # noqa: E402
+from engines.review import doc_md                           # noqa: E402
+from meshpool_harness.agent import office_mcp_server as OM  # noqa: E402
+
+
+def sheet(b):
+    return {"v": 1, "files": [{"id": "f", "kind": "document", "limit": b["limit"], "unit": "page"}], "decisions": b["decisions"]}
+
+
+def saved(tmp_path, b, md=None, name=None):
+    f = tmp_path / (name or b["file"])
+    text, err = OM.make_document(md or b["md"], f.name, b["title"], _path=f)
+    assert not err, text
+    return f, text
+
+
+@pytest.mark.parametrize("which", list(M.ALL))
+def test_a_good_memo_passes_and_its_charts_are_words_own(which, tmp_path):
+    b = M.ALL[which]
+    assert MM.faults(b["md"], sheet(b), b["limit"], asked=b["ask"]) == []
+    f, said = saved(tmp_path, b)
+    assert said.strip().splitlines() == [f"Saved the Word document: {f}."]
+    with zipfile.ZipFile(f) as z:
+        names = z.namelist()
+        charts = [n for n in names if re.fullmatch(r"word/charts/chart\d+\.xml", n)]
+        assert len(charts) == sum(len(DX.read(m.group(1))[0]) for m in DX.FENCE.finditer(b["md"]))
+        assert sum(n.startswith("word/embeddings/") for n in names) == len(charts)           # the figures behind each can be edited
+        doc = z.read("word/document.xml").decode()
+        assert doc.count("<c:chart ") == len(charts) and '"kind"' not in doc
+        for c in charts:
+            rid = re.search(rb'externalData[^>]*r:id="([^"]+)"', z.read(c)).group(1).decode()
+            assert f'Id="{rid}"' in z.read(f"word/charts/_rels/{Path(c).name}.rels").decode()
+    d = Document(f)
+    assert d.tables[0].rows[0].cells[0].text and len(d.tables[0].rows) == len(b["decisions"]) + 1
+    sizes = [r.font.size.pt for t in d.tables for row in t.rows for c in row.cells for p in c.paragraphs for r in p.runs if r.font.size]
+    assert min(sizes + [r.font.size.pt for p in d.paragraphs for r in p.runs if r.font.size]) >= 10
+    assert d.sections[0].left_margin.mm == pytest.approx(25.4, abs=0.1)
+
+
+@pytest.mark.parametrize("which", list(M.ALL))
+def test_a_good_memo_is_within_its_length(which, tmp_path):
+    f, _ = saved(tmp_path, M.ALL[which])
+    n = OM._pages_of(f)
+    if not n:
+        pytest.skip("nothing here draws a Word file")
+    assert n <= M.ALL[which]["limit"]
+
+
+@pytest.mark.parametrize("change, said", [
+    (lambda t: re.sub(r"(?m)^\|.*\n", "", t, count=4), "opens without its decisions"),
+    (lambda t: t.replace("## The rents carry the loan, except in 2030", "## Financing"), "name a subject: Financing"),
+    (lambda t: t.replace("signs a €4.0 million reserve", "signs a reserve").replace("A reserve of €4.0 million", "A reserve"), "a condition is missing"),
+    (lambda t: t.replace("€7.5 million", "a sum").replace("7.5", "7.4"), "7.5"),
+    (lambda t: DX.FENCE.sub("", t), "it shows no chart"),
+    (lambda t: t.replace("That covers", "The LTV is low. That covers"), "written out the first time they are used: LTV"),
+])
+def test_the_writer_hears_what_a_busy_reader_would_miss(change, said):
+    got = MM.faults(change(M.LENDING["md"]), sheet(M.LENDING), 2, asked=M.LENDING["ask"])
+    assert any(said in g for g in got), got
+
+
+def test_an_abbreviation_explained_once_and_a_currency_are_fine():
+    t = "The internal rate of return (IRR) is 12%. An IRR over 10% is enough. We pay SAR 120 million, or 32 USD a share."
+    assert MM._abbreviations(t, "") == []
+    assert MM._abbreviations("The DSCR falls.", "what is the DSCR") == []
+
+
+def test_over_the_limit_the_writer_hears_where_the_length_is_and_what_stays():
+    got = MM.faults(M.LENDING["md"], sheet(M.LENDING), 1, over=True, asked=M.LENDING["ask"])
+    assert any("where the length is" in g and "never a condition, a limit, a fee or a risk" in g for g in got)
+
+
+def test_a_document_without_decisions_is_left_alone():
+    assert MM.faults("# Minutes\n\n## Attendance\n\nThe KPMG team came.", None) == []
+
+
+def test_an_exhibit_that_cannot_be_drawn_gives_its_figures_and_never_its_code(tmp_path):
+    md = "# Note\n\n" + M.block({"kind": "table", "head": "Three banks answered our request", "columns": ["Bank", "Offer"], "rows": [["A", "4.1%"], ["B", "4.3%"]]}) \
+        + "\n\n```exhibits\n{not json\n```\n\nThe end."
+    f, _ = saved(tmp_path, {"file": "n.docx", "title": None}, md)
+    d = Document(f)
+    assert [c.text for c in d.tables[0].rows[1].cells] == ["A", "4.1%"]
+    assert "json" not in "\n".join(p.text for p in d.paragraphs)
+
+
+def test_the_pdf_shows_the_figures_of_an_exhibit_and_never_its_code(tmp_path):
+    from pypdf import PdfReader
+    text, err = OM.make_pdf(M.BUDGET["md"], str(tmp_path / "b.pdf"), M.BUDGET["title"])
+    assert not err, text
+    f = next(p for p in (tmp_path / "b.pdf", *Path(re.search(r"(/\S.*?\.pdf)", text).group(1)).parent.glob("b*.pdf")) if p.exists())
+    said = "\n".join(p.extract_text() for p in PdfReader(f).pages)
+    assert "Freight" in said and '"kind"' not in said
+
+
+def test_the_free_check_takes_a_table_of_decisions_as_the_answer_and_still_wants_one(tmp_path):
+    f, _ = saved(tmp_path, M.LENDING)
+    rules = lambda p: {x["rule"] for x in doc_md.grade(str(p), "memo", "a memo")["fails"]}      # noqa: E731
+    assert not rules(f) & {"W2", "W9", "W13"}
+    slow = "# Site\n\nFounded in 1990, the site has six stores.\n\n| Year | Rent | Costs |\n|---|---|---|\n| 2026 | 11 | 3 |\n| 2027 | 12 | 4 |\n\n" + "The stores are cold and large. " * 40
+    f, _ = saved(tmp_path, {"file": "slow.docx", "title": None}, slow)
+    assert {"W2", "W13"} <= rules(f)

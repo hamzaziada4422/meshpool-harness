@@ -61,7 +61,7 @@ def _blocks(path: str):
             out.append(("p", p.style.name if p.style is not None else "", p.text, ref))
         elif tag == "tbl":
             t = Table(el, doc)
-            rows = [[c.text.strip() for c in r.cells] for r in t.rows]
+            rows = [[c.text.strip() or ("chart" if c._tc.xpath(".//w:drawing") else "") for c in r.cells] for r in t.rows]
             bold = False
             try:
                 bold = all(any(r.bold for r in c.paragraphs[0].runs) for c in t.rows[0].cells if c.text.strip())
@@ -108,6 +108,26 @@ ANNOUNCE = re.compile(r"\b(?:we are (?:moving|introducing|changing|launching|ado
                       r"starting|ending|updating)|we (?:will|have decided|have agreed)|effective (?:from |on )?\w|"
                       r"(?:from|starting|as of|beginning) (?:\d|mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|"
                       r"jul|aug|sep|oct|nov|dec|next|this)|please \w+(?: \w+){0,6} (?:by|before) )", re.I)
+
+
+def _decides(blocks) -> bool:
+    """A table of decisions opens the text: in its first section, in sentences, not in figures."""
+    seen = 0
+    for b in blocks:
+        seen += b[0] == "p" and _is_heading(b[1]) and _level(b[1]) > 0 and bool(b[2].strip())
+        if seen > 1:
+            return False
+        if b[0] == "t" and len(b[1]) > 1 and len(b[1][0]) >= 3:
+            cells = [c for r in b[1][1:] for c in r]
+            return sum(len(c.split()) for c in cells) >= 4 * len(cells)
+    return False
+
+
+def _dated_tasks(blocks) -> bool:
+    """A table of who does what by when: a column of days."""
+    day = re.compile(r"\b\d{1,2}(?:st|nd|rd|th)? [A-Z][a-z]{2,8}\b|\b[A-Z][a-z]{2,8} \d{1,2}\b")
+    return any(sum(bool(day.search(r[c]) or DW.DATE.search(r[c])) for r in b[1][1:] if c < len(r)) >= max(1, (len(b[1]) - 1) / 2)
+               for b in blocks if b[0] == "t" and len(b[1]) > 2 for c in range(1, len(b[1][0])))
 
 
 def grade(path: str, kind: str | None = None, request: str = "") -> dict:
@@ -161,7 +181,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
               or re.match(r"\s*(recommendation|bottom line|in short|summary|we recommend|i recommend|decision|purpose|the purpose|this (memo|report|proposal|letter|note) (recommends|proposes|asks|summari[sz]es|sets out|requests))", lead, re.I)
               or re.search(r"\b(recommend|propose|conclude|we (?:ask|request)|approve|decision)\b", lead, re.I)
               or (kind in ("memo", "email", "letter", "plan", "document") and news)
-              or (kind == "letter" and lead)
+              or (kind == "letter" and lead) or _decides(blocks)
               or (kind == "document" and not DW.slow_start(lead)))
         if not ok:
             fails.append(_fail("W2", "The answer does not come first: the opening neither states the conclusion nor the ask.",
@@ -312,7 +332,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     told = kind == "memo" and news and not re.search(r"\b(?:recommend|propose|approv|decide|decision)", lead, re.I)
     if spec.get("next_steps") and not told and not short and not foreign and "no next steps" not in req:
         tail = " ".join(b[2] for _, b in paras[-14:]) + " " + " ".join(b[2] for _, b in heads)
-        if not re.search(SECTION["next"], tail, re.I):
+        if not re.search(SECTION["next"], tail, re.I) and not _dated_tasks(blocks):
             fails.append(_fail("W13", "No recommendation or next steps at the end: the reader does not know what happens next.",
                                "Close with actions, owners and dates."))
     # W14 kind structure + W15 date

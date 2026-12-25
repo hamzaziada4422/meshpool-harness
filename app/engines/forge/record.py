@@ -51,7 +51,9 @@ def _read(folder, name: str, module) -> dict | None:
     return None
 
 
-def sheet(folder=None) -> dict | None:
+def sheet(folder=None, chat: str | None = None) -> dict | None:
+    if chat and JOB is not None and (got := JOB.load(chat)):
+        return got
     return _read(folder, "job.json", JOB)
 
 
