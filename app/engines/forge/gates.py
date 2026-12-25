@@ -4,7 +4,7 @@ the Pirelli CIM, 8 Dec 2026; Autodesk MD reviews). They read the deck's text and
 
   question_fit      the deck answers the decision the client asked ("should Ferrari acquire Pirelli?"), on page one,
                     and is not a different product (a fund's position, a stock tip, a watch-list)
-  acquisition_asks  the parts a buyer's board expects when the decision is a purchase: alternatives, effect on the buyer's
+  acquisition_asks  the parts a buyer's board expects when the decision is a takeover: alternatives, effect on the buyer's
                     valuation, customer reaction, path to control and approvals, price and financing, precedents
   weak_sources      a crypto exchange, forum or aggregator standing in for the company's own filing or release
   identical_figures two different companies with the same figure on a metric (a copied column)
@@ -20,16 +20,20 @@ import re
 
 WEAK = r"bingx|binance|bybit|okx|kucoin|coinbase|coinmarketcap|crypto|reddit|quora|medium\.com|stocktwits|investopedia|wikipedia|wikiwand|safekipedia|openwiki|open wiki|everybodywiki|britannica|blogspot|substack"
 WRONG_FRAME = r"watch-?list|\bBUY\b|position size|size (?:the )?position|upside to (?:blended )?value|price target|buy rating|entry point|stock tip"
-DECISION = re.compile(r"(?i)\bshould\s+([A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*)?)\s+(acquire|buy|purchase|merge with|take over|sell|invest in|"
-                      r"divest|partner with)\s+([A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*)?)")
+# A takeover, and only that: words that are said of whole companies, and a name that ends the phrase. "Should we buy the
+# second line" was planned with a control premium and a path to control (25 Dec 2026). "Buy", "sell" and "invest in" are
+# said of machines, licences, buildings and shares as well, so the storyline reads those itself.
+DECISION = re.compile(r"\b[Ss]hould\s+(\w[\w&.-]*(?:\s+\w[\w&.-]*)?)\s+(acquire|merge with|take over)\s+"
+                      r"([A-Z][\w&-]*(?:\s+[A-Z][\w&-]*)*)(?=\s*(?:[?.,;:!)]|$)|\s+(?:or|and|for|at|from|in|now|this|next)\b)")
 
 
 def decision_frame(ask: str) -> dict | None:
-    """The decision inside the request: {"actor", "verb", "target", "corporate": True} or None when it is not one."""
+    """The takeover the request asks about: {"actor", "verb", "target", "corporate": True}, or None when it is not one."""
     m = DECISION.search(ask or "")
     if not m:
         return None
-    return {"actor": m.group(1), "verb": m.group(2).lower(), "target": m.group(3), "corporate": True}
+    actor = "the buyer" if m.group(1).lower() in ("we", "i", "they") else m.group(1)
+    return {"actor": actor, "verb": m.group(2), "target": m.group(3), "corporate": True}
 
 
 def _text(slide) -> str:
@@ -81,7 +85,7 @@ ACQ_PARTS = {
 
 def acquisition_asks(pages: list[str], ask: str) -> list[tuple[int, str]]:
     fr = decision_frame(ask)
-    if not fr or fr["verb"] not in ("acquire", "buy", "purchase", "merge with", "take over"):
+    if not fr:
         return []
     body = "\n".join(pages)
     return [(0, f"the deck never covers {name}") for name, rx in ACQ_PARTS.items() if not re.search(rx, body, re.I)]
