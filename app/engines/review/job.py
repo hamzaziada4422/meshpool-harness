@@ -254,13 +254,15 @@ def model():
     try:
         from meshpool_harness.core.client import LiveClient
         from meshpool_harness.core.models import reviewer_models
-        client, name = LiveClient(), reviewer_models()[0]
+        client, name = LiveClient("job_sheet"), reviewer_models()[0]    # a side call: it does not wait out an outage
     except Exception:  # noqa: BLE001 - no model is set up: code reads the request
         return None
 
     def ask(system: str, user: str) -> str:
-        r = client.chat(model=name, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=4000,
-                        temperature=0, task_id="job-sheet", role="verifier", extra={"response_format": {"type": "json_object"}})
+        from meshpool_harness.core.wire import deadline
+        with deadline(3 * READ_S):                         # nobody waits for it that long, and it is not paid for any longer
+            r = client.chat(model=name, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=4000,
+                            temperature=0, task_id="job-sheet", role="verifier", attempts=1, extra={"response_format": {"type": "json_object"}})
         return str(r["choices"][0]["message"].get("content") or "")
     return ask
 

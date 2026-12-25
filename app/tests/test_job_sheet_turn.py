@@ -217,3 +217,10 @@ def test_an_outside_agent_gets_the_same_note_with_its_message(tmp_path, monkeypa
     assert note == J.note(J.load("c1")) and "d1: Lend to Acme?" in note
     S.harness = {"type": "meshpool"}                                   # its own agent gets it in core.Agent.send, once
     assert Session._brief_note(S(), ASK) == ""
+
+
+def test_a_model_that_is_away_holds_nobody_up(tmp_path):
+    """The reader's call was one that waits for an outage to end: 90 s for a call nobody needs. The address here is a dead one."""
+    ask, t0 = J.live_model(), time.time()
+    note = J.begin(tmp_path / "chat", [ASK], tmp_path, ask)
+    assert ask and time.time() - t0 < 10 and J.load(tmp_path / "chat")["from"] == "code" and "at most 2 slides" in note
