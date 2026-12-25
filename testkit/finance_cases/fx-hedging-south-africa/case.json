@@ -1,0 +1,25 @@
+{
+ "id": "fx-hedging-south-africa",
+ "area": "treasury: currency cover",
+ "person": "treasury analyst, importer",
+ "messages": [
+  {
+   "text": "fx committee tmrw. what do we need to trade? policy + forecast + our forwards + banks quote attached. one pager for them (limit is in the policy) and the excel",
+   "files": [
+    "FX forecast Nov26.xlsx",
+    "forwards_bank_portal.csv",
+    "Treasury policy extract.docx",
+    "quote from the bank.txt"
+   ]
+  },
+  {
+   "text": "lindiwe says cover everything. should we?",
+   "files": []
+  },
+  {
+   "text": "and if the rand goes the other way, 10% stronger?",
+   "files": []
+  }
+ ],
+ "lang": "en"
+}
