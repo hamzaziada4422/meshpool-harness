@@ -1,0 +1,24 @@
+{
+ "id": "new-quarter-retail-canada",
+ "area": "finance teams: new quarter in somebody else's model",
+ "person": "senior financial analyst, outdoor shops",
+ "messages": [
+  {
+   "text": "pls roll q3 into priyas model, dans note + the report attached. he needs the covenant number for the bank tmrw",
+   "files": [
+    "Tamarack_model_PR_v7.xlsx",
+    "Q3_FY27_management_report.pdf",
+    "message from Dan.txt"
+   ]
+  },
+  {
+   "text": "what if q4 sales are 10% down not 3",
+   "files": []
+  },
+  {
+   "text": "where does the 22,940 come from, dan asks",
+   "files": []
+  }
+ ],
+ "lang": "en"
+}

@@ -6,21 +6,26 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 |---|---|---|---|---|
 | Cap, brief, appendices B and C | lead | merged | `test_live_run.py`, `planted_faults.py`, `ways_to_ask.py` | first commits |
 | Shape of the job sheet and figure book | lead | merged | | `shape.md` |
-| A1 outcome and intent | A1 | open | `bad_models.py` 65 of 69 | |
-| A2 reply held against the files | A2 | open | | |
-| A3 exact edits, review of edits | A3 | open | | |
-| A4 110 ordinary requests | A4 | open | `test_refusals_*` | |
-| A5 chart claims, page faults | A5 | open | | |
-| B job sheet | B1 | open | `ways_to_ask.py`, 100 new wordings | |
-| C figure book | C1 | open | | |
-| D1, D2 shake test and structure | D1 | open | `planted_faults.py` 11 of 12 | |
-| D3 to D5 planted faults and good models | D3 | open | 36 of 40, ten good models | |
+| A1 outcome and intent | A1, attacked by R2 | fixing | `bad_models.py` on 11ecf9bf7, run by the lead: original script 137 of 144 (62 of the 69 hard ones, not enough), revised script 140 of 144 (65 of 69) | `finance/w-A1` |
+| A2 reply held against the files | A2 | working | | |
+| A3 exact edits, review of edits | A3 | working | | |
+| A4 110 ordinary requests | A4, attacked by R1 | review | A4 reports 110 of 110; two gaps sent back | `finance/w-A4` |
+| A5 chart claims, page faults | A5, attacked by R4 | review | 0 of 49 good lines stopped, 4 of 22 bad ones missed on a set no test holds (author's count) | `finance/w-A5` |
+| B job sheet | B1, attacked by R3 | fixing | ten serious faults found; `ways_to_ask.py`, 40 of R3, 100 new wordings | `finance/w-B1` |
+| C figure book | C1 | working | | |
+| D1, D2 shake test and structure | D1 | working | `planted_faults.py` 11 of 12 | |
+| D3 to D5 planted faults and good models | D3 | ready, closed to D1 | 36 of 40, ten good models; the first code finds 1 and complains 68 times | `finance/w-D3` |
 | D6 second pair of eyes | D6 | open | | |
-| E pages that carry a decision | E1 | open | | |
-| F who does the thinking | F1 | open | | |
-| G desktop | G1 | open | ten tasks | |
-| K case bank | K1 | open | 28 + 12 | |
-| T agent as the model | T1 | open | `agent_model.py` | |
+| E pages that carry a decision | E1 | working | | |
+| F who does the thinking | F1 | working | | |
+| G desktop: old faults | G1 | in the wide run | 26 of 62 fixed, 4 gone, 13 still there | `finance/w-G1` |
+| G desktop: the ten tasks | G1 | drawings approved, being built | ten tasks, two testers each | |
+| K case bank | K1, K2 | merged | 28 cases here, 12 exam cases outside the repository | |
+| S1 false alarms and slips of the deck and workbook checks (found.md 3 to 5, 7 to 12) | S1 | working | | |
+| Fewer rules (gate 8) | C1 for figures, then one owner after B and C merge | open | `rule_count.py`: start 2,741 compiled, 4,572 inline, 63 "Not run", 795 settings; the open branches add about 200 and 410 | |
+| The other side of the twelve pairs | twelve sets, made blind to the keys; three keys corrected and confirmed blind | done | three judges | outside the repository |
+| M3 live runs (door closed until the first case is ready) | lead | open | 19.50 USD at most | |
+| T agent as the model | T1 | merged | `agent_model.py` | |
 
 ## Ownership of the shared files
 

@@ -1,0 +1,16 @@
+{
+ "id": "bakery-line",
+ "area": "Finance teams",
+ "messages": [
+  {
+   "text": "Board pack for Thursday. Should we buy the second line or renew with Copley? I need the model in Excel, a memo of two pages at most and a single slide. The brief and the numbers are attached.",
+   "files": [
+    "Board brief.docx",
+    "Volumes and costs.xlsx"
+   ]
+  },
+  {
+   "text": "Ruth wants 10% instead of 9% for the discount rate. Update whatever that touches."
+  }
+ ]
+}

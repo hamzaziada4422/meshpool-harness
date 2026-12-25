@@ -1,0 +1,24 @@
+{
+ "id": "results-update-paris",
+ "area": "markets: results update before the open",
+ "person": "analyste actions, bureau de Paris",
+ "messages": [
+  {
+   "text": "vernessan vient de sortir, ouverture ds une heure. une page max pour les clients stp + le modele mis a jour. juste les chiffres, ce qui change et ce qu'on fait de l'opinion",
+   "files": [
+    "Vernessan_CP_S1_2026.pdf",
+    "VRNS modele court.xlsx",
+    "consensus societe.txt"
+   ]
+  },
+  {
+   "text": "mets aussi 3 questions pour le call de 8h30. et 5 lignes que les vendeurs peuvent lire au tel, dans ta réponse pas dans un fichier",
+   "files": []
+  },
+  {
+   "text": "d'où vient la croissance implicite du S2 ?",
+   "files": []
+  }
+ ],
+ "lang": "fr"
+}
