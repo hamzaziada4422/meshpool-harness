@@ -226,6 +226,16 @@ class Parts:
             self.say("mean_ratio", x, f"{x.f[:60]} is {self.show(x.v, x)}, the {'average' if t[1] == 'AVERAGE' else 'sum'} of the ratios of the parts",
                      f"{u.at} over {v.at} gives {self.show(u.v / v.v, x)}", f"Use ={u.at}/{v.at}")
 
+    def multiple_as_sum(self) -> None:
+        """A multiple or a cover that adds two amounts where it should divide them."""
+        b = self.b
+        for x in b.formulas:
+            if x.tree is None or b.kind(x) not in ("moic", "dscr", "icr", "leverage", "multiple") or x.tree[0] != "o" or x.tree[1] not in "+-":
+                continue
+            ps = self._parts(x)
+            if len(ps) == 2 and all(y.num and abs(y.v) > (1 if b.kind(y) else 30) and not b.is_ratio(y) and b.kind(y) not in W.RATIOS for _, y in ps):
+                self.say("ratio_as_sum", x, f"{x.f[:60]} adds {b.called(ps[0][1])} and {b.called(ps[1][1])}", f"{b.name(x)[:40]} is one amount over another", f"Use ={ps[0][1].at}/{ps[1][1].at}")
+
     def loan_size(self) -> None:
         """A loan sized on the higher of its limits."""
         b = self.b

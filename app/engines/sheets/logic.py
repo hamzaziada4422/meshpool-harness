@@ -61,7 +61,7 @@ class Logic(Parts):
         for fn in (self.odd_one, self.wrong_period, self.sums, self.stock_sums, self.rolls, self.interest, self.cases, self.weights, self.order,
                    self.sizes, self.scales, self.signs, self.ratios, self.valuation, self.pools, self.short_periods, self.pending_cash,
                    self.links, self.groups, self.pairs, self.text_numbers, self.variances, self.solved, self.dead, self.unread_lines,
-                   self.twins, self.turned_rates, self.cost_of_capital, self.ranges, self.empty_reads, self.compound, self.mean_ratios, self.loan_size, self.headings,
+                   self.twins, self.turned_rates, self.cost_of_capital, self.ranges, self.empty_reads, self.compound, self.mean_ratios, self.loan_size, self.multiple_as_sum, self.headings,
                    self.earns_less_spends, self.one_date):
             n = len(self.out)
             try:
