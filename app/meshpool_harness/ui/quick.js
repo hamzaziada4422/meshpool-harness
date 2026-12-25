@@ -122,19 +122,18 @@ if (!QUICK) {
   quickLoad().then(() => { if (S.booted && quickCard().show && !S.cur && S.view === "chat") renderHero(); });
   // the shortcut was used meanwhile: the card has nothing left to say
   addEventListener("focus", () => { if (S.quick?.can && !S.quick.told) quickLoad().then(q => { if (q.told) $("[data-card=quick]")?.remove(); }); });
-  store("ui_lang", MP_LANG);
 } else quickStart();
 
 /* ================================== the small window ================================== */
 function quickStart() {
-  /* The page can load again while something unsent is in it: another language, Reload. The chat, the words and what is
+  /* The page can load again while something unsent is in it (Reload). The chat, the words and what is
      attached come back. sessionStorage mp_quick_at is the open chat ("" for none); the files are in the shelf. */
   const at = sessionStorage.getItem("mp_quick_at"), fresh = sessionStorage.getItem("mp_draft_new") || "";
-  let back = false, kept = Promise.resolve(true), had = false;
+  let back = false, had = false;
   const keepAt = () => { if (back) sessionStorage.setItem("mp_quick_at", S.cur?.id || ""); };
   const keepFiles = () => {
     const files = S.attachments.map(({url, ...a}) => a); if (!back || (!files.length && !had)) return;
-    had = !!files.length; kept = quickShelf("readwrite", s => had ? s.put(files, "kept") : s.delete("kept")).then(() => true, () => !files.length);
+    had = !!files.length; quickShelf("readwrite", s => had ? s.put(files, "kept") : s.delete("kept")).catch(() => {});
   };
   window.quickBack = async () => {                       // app.js calls it once at start
     const inp = $("#input"), typed = inp.value !== fresh ? inp.value : "";       // typed while the page was starting
@@ -153,8 +152,6 @@ function quickStart() {
     if (files.length) S.attachments = [...files, ...S.attachments];
     renderAttach();
   };
-  let holds = 0;                                         // something is on its way: a message, a file being read
-  const hold = fn => async function () { holds++; try { return await fn.apply(this, arguments); } finally { holds--; } };
 
   const main = $("#main"), bar = document.createElement("header"); bar.id = "qbar";
   bar.innerHTML = `<button class="pill" id="qNew">${ICON.plus}<span>${T("quick.new")}</span></button><span class="sp"></span>
@@ -220,8 +217,7 @@ function quickStart() {
     finally { taking = false; $("#input").focus({preventScroll: true}); }
   }
   window.cbar010bind = () => { was.bind?.(); $("#qPic").onclick = () => take("picture"); $("#qSel").onclick = () => take("selection"); };
-  addAttachments = hold(addAttachments);
-  const send = hold(sendNow); sendNow = function () { say(""); return send.apply(this, arguments); };      // the sentence has been read: the answer needs the room
+  const send = sendNow; sendNow = function () { say(""); return send.apply(this, arguments); };      // the sentence has been read: the answer needs the room
   renderBar = function () { was.render.apply(this, arguments); $("#qOpen").hidden = !S.cur; $("#stopBtn")?.removeAttribute("data-kbd"); keepAt(); };
   renderAttach = function () {
     was.attach.apply(this, arguments); keepFiles();
@@ -250,7 +246,7 @@ function quickStart() {
 
   addEventListener("focus", () => { if (document.activeElement === document.body && !$(".scrim")) $("#input").focus({preventScroll: true}); });
   $("#input").addEventListener("input", () => { if (!note.hidden && !$("button", note)) say(""); });
-  // set up, another theme or another language in the main window: this one follows
+  // set up, or another theme in the main window: this one follows
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden) deaf();
     if (document.hidden || !S.booted || S.cur) return;
@@ -258,17 +254,10 @@ function quickStart() {
     if (!ready && S.settings?.ready) { say(""); await loadModels(); }
     renderBar();
   });
-  // The words are drawn with the page, so another language loads it again: when nothing is under way in it, and later than
-  // the change itself only while nobody is at this window. What cannot be put by (no shelf) is not given up for it.
-  let lang = false;
-  const free = () => lang && !holds && !taking && !moving && !cfg().busy && !cfg().starting && !MIC.going.size && !MIC.lost.length && !$(".scrim");
-  const follow = async () => { if (free() && await kept && free()) location.reload(); };
-  setInterval(() => { if (!quickHere()) follow(); }, 2000);
   // Put away with the key, the page may not be told that it is hidden, and the microphone must not stay open: so it asks.
   setInterval(async () => { if (MIC.run && !document.hasFocus()) { const q = await api("/api/quick").catch(() => null); if (q?.shown === false) deaf(); } }, 1000);
   addEventListener("storage", e => {
-    if (e.key === "mp_ui_lang") { lang = !!e.newValue && JSON.parse(e.newValue) !== MP_LANG; follow(); }
-    else if (/^mp_(theme|font|rfont|size|contrast|motion|density)$/.test(e.key || "")) applyAppearance();
+    if (/^mp_(theme|font|rfont|size|contrast|motion|density)$/.test(e.key || "")) applyAppearance();
   });
   renderBar(); renderHero();
 }

@@ -1063,6 +1063,8 @@ def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
         f = {"id": f"F{len(facts) + 1}", "text": line}
         if known and of_request and not _in_sources(line, pool):
             _tag(f, line, pool, research)
+        elif of_request and words is not None and " ".join(line.split()).lower() not in " ".join(words.split()).lower():
+            f["agent_said"] = True                       # the assistant's own words about the job: no source of anything
         facts.append(f)
     if len(part) > 1:                                    # the ask above the Facts heading states figures too: "set the
         for line in part[0].splitlines():                # price guide at $1.1B to $1.3B" failed P13 on every slide
@@ -3910,6 +3912,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         if said_ != head_:
             brief = said_ + sep_ + files_
             facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
+        from engines.forge import truth as TT
+        TT.bear_out(facts, brief.partition("\n--- ")[2], _user_words())      # the assistant's own sums, when the table bears them out
     except Exception as _rt:  # noqa: BLE001 - the request as it was written
         swallowed(_rt, "forge.build.right_totals")
     start = Path(os.environ["FORGE_START_FROM"]) if os.environ.get("FORGE_START_FROM") else None
@@ -5124,11 +5128,18 @@ built by the engine: do not write them.""",
     from engines.forge import clarity                          # a second, smaller model reads every line once
     from engines.forge import data_claims                      # and what the lines say about the user's table, against it
     clear = []
+    from engines.forge import truth as TRU
+    doubted: set[str] = set()                                  # lines both readers call false that no correction could put right
+
+    def known_true():
+        return TRU.sources(facts, brief.partition("\n--- ")[2], _user_words())
 
     def true_to_table(only, tag):
         """The lines read against the user's table (nothing to do, and no call, when the files hold none)."""
         nonlocal calls
-        got_ = data_claims.review(slides, facts, client, only=only, main_model=MODEL, task_id=f"{task_id}-claims{tag}")
+        got_ = data_claims.review(slides, facts, client, only=only, main_model=MODEL, task_id=f"{task_id}-claims{tag}",
+                                  files_text=brief.partition("\n--- ")[2])
+        doubted.update(got_.get("doubted") or ())
         if got_["checked"]:
             clear.append(got_)
             calls += 1
@@ -5165,6 +5176,12 @@ built by the engine: do not write them.""",
             fails.setdefault(n, []).extend(f"[chart] {m}" for m in msgs)
         for n, msgs in data_claims.not_the_top(slides, facts).items():      # "the five best" that are not, a row left out unsaid
             fails.setdefault(n, []).extend(f"[P14] {m}" if m.startswith("the slide says") else f"[chart] {m}" for m in msgs)
+        try:
+            for b_ in TRU.problems(slides, known_true(), doubted):
+                if not is_fixed(b_.slide - 1):
+                    fails.setdefault(b_.slide, []).append(f'[truth] "{b_.text[:140]}": {b_.why}. Say only what the table and the request say, or leave it out')
+        except Exception as _swx:  # noqa: BLE001 - the last check before the file is written runs again
+            swallowed(_swx, "forge.build.truth")
         for n, msgs in restated_figures(slides).items():
             fails.setdefault(n, []).extend(f"[restated] {m}" for m in msgs)
         for n, msgs in lone_exhibits(slides).items():
@@ -6242,6 +6259,30 @@ slide JSON.
         (out / "blockers.json").write_text(json.dumps(bl_hist, indent=1))
     if bl_max:
         save_state("blockers")
+    # the last word on the facts: what the rewrites left, or brought in, that nothing bears out is put right from the user's own
+    # table or taken out. In code, after every rewrite, so no round, time limit or silent model can let it through (truth.py)
+    truth_rep = None
+    try:
+        for k in range(2):                                   # drawing again may touch the text once more (one value per figure)
+            before = _copy.deepcopy(slides)
+            got_ = TRU.gate(slides, known_true(), doubted)
+            for i_, s_ in enumerate(before):
+                if is_fixed(i_):                             # the user's own page
+                    slides[i_] = s_
+            truth_rep = got_ if truth_rep is None else dict(got_, edits=truth_rep["edits"] + got_["edits"], changed=truth_rep["changed"] + got_["changed"],
+                                                            removed=truth_rep["removed"] + got_["removed"])
+            if slides == before:
+                break
+            _stage("taking out what the file does not bear out")
+            r, res = draw()
+        if truth_rep and truth_rep["edits"]:
+            (out / "truth.json").write_text(json.dumps(truth_rep, indent=1, ensure_ascii=False))
+        fails = {n: [m for m in v if not str(m).startswith("[truth]")] for n, v in fails.items()}
+        for x_ in (truth_rep or {}).get("left") or []:
+            fails.setdefault(int(x_["id"][1:]), []).append(f'[truth] "{x_["text"][:140]}": {x_["issue"]}')
+    except Exception as _tx:  # noqa: BLE001 - said in the reply: the deck was not read one last time
+        swallowed(_tx, "forge.build.truth_gate")
+        TLN.lost("The last check of every statement against the file", f"{type(_tx).__name__}: {_tx}")
     # fit: what the writer still could not bring inside a limit (a title, words, bullets, text that overflows or was
     # shrunk below the floor, boxes that overlap or text that collides on the page) is cut in the drawn file itself,
     # the cut text kept in the speaker notes (engines/forge/fit.py). Nothing redraws the deck after this point.
@@ -6348,7 +6389,7 @@ slide JSON.
     return {"timeline": timeline_rep, "pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
             "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel, "trace": trace_rep,
-            "quality": quality,
+            "quality": quality, "truth": {k: truth_rep[k] for k in ("changed", "removed")} if truth_rep else None,
             "slides": len(slides), "design": dz, "illustrative": list(illustrative), "illustrative_some": list(illus_some), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),

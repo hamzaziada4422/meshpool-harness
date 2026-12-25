@@ -198,9 +198,8 @@ UI_VER = secrets.token_hex(4)
 
 
 def ui_lang() -> str:
-    """The interface language: MH_UI_LANG from the saved settings, else the environment. en or ar; anything else is en."""
-    v = str(C.read().get("MH_UI_LANG") or os.environ.get("MH_UI_LANG") or "en").strip().lower()
-    return v if v in ("en", "ar") else "en"
+    """The interface language: English (config.ui_lang)."""
+    return C.ui_lang()
 
 
 def _strings(lang: str) -> dict:

@@ -20,9 +20,11 @@ small, and app.js only learns not to open the last chat:
 from __future__ import annotations
 
 import base64
+import contextlib
 import io
 import json
 import socket
+from pathlib import Path
 
 import pytest
 
@@ -94,6 +96,17 @@ def ctx(app, browser):
     c.close()
 
 
+@contextlib.contextmanager
+def _drawn_in(c, lang):
+    """The page as the server draws it for the test suite's parked Arabic (MH_TEST_UI_LANG), in the one app of this file."""
+    if lang == "ar":
+        d = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
+        en, ar = (json.loads((d / "strings" / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
+        js = "window.MP_STRINGS = " + json.dumps({"lang": "ar", "en": en, "cur": ar}) + ";\n" + (d / "i18n.js").read_text(encoding="utf-8")
+        c.route("**/i18n.js*", lambda r: r.fulfill(body=js, content_type="application/javascript"))
+    yield
+
+
 def _page(c, app, where, w, h):
     pg = c.new_page()
     pg.set_viewport_size({"width": w, "height": h})
@@ -145,8 +158,7 @@ FITS = """() => { const seen = e => e && e.getClientRects().length && getCompute
 @pytest.mark.parametrize("size", [(620, 460), (420, 320)])
 @pytest.mark.parametrize("lang,theme", [("en", "light"), ("ar", "dark")])
 def test_it_is_small_whole_and_ready_to_type(ctx, app, size, lang, theme):
-    app.api("/api/settings", {"values": {"MH_UI_LANG": lang}})
-    try:
+    with _drawn_in(ctx, lang):
         ctx.add_init_script(f"localStorage.setItem('mp_theme', JSON.stringify('{theme}'))")
         pg = _quick(ctx, app, *size)
         assert pg.evaluate(FITS) == {"out": [], "wide": 0, "side": False, "top": False, "cards": False}
@@ -156,8 +168,6 @@ def test_it_is_small_whole_and_ready_to_type(ctx, app, size, lang, theme):
         for b in ("#qPic", "#qSel", "#qClose", "#qNew"):
             assert pg.locator(b).is_visible() and (pg.get_attribute(b, "aria-label") or pg.inner_text(b)).strip()
         assert not pg.errors and _did(ctx) == [], "nothing is taken or asked by opening it"
-    finally:
-        app.api("/api/settings", {"values": {"MH_UI_LANG": "en"}})
 
 
 LONG = "\n".join(f"line {i}" for i in range(25))
@@ -169,8 +179,7 @@ REACH = """() => ['#qClose', '#input', '#attBtn', '#qPic', '#qSel', '#sendBtn', 
 @pytest.mark.parametrize("lang", ["en", "ar"])
 def test_send_stays_in_reach_whatever_is_in_the_box(ctx, app, size, lang):
     """Pasted text and pictures used to push Send out of the window, where nothing scrolled."""
-    app.api("/api/settings", {"values": {"MH_UI_LANG": lang}})
-    try:
+    with _drawn_in(ctx, lang):
         pg = _quick(ctx, app, *size)
 
         def reach(when):
@@ -204,8 +213,6 @@ def test_send_stays_in_reach_whatever_is_in_the_box(ctx, app, size, lang):
         reach("a long text under an answer")
         assert pg.evaluate("() => $('#conv').clientHeight / innerHeight") > .15 and not pg.is_visible("#qNote"), "the answer is covered"
         assert not pg.errors
-    finally:
-        app.api("/api/settings", {"values": {"MH_UI_LANG": "en"}})
 
 
 DECK = """() => { S.cur.ready = true; const at = S.cur.total || 900;
@@ -366,15 +373,14 @@ def test_esc_hides_it_keeps_the_words_and_leaves_the_work_alone(ctx, app):
 
 
 @pytest.fixture
-def lang(app):
-    """Chooses the language in the main window's Settings; put back afterwards."""
-    def choose(main, want):
-        main.evaluate("() => openSettings('appearance')")
-        main.wait_for_selector("#apLang")
-        main.select_option("#apLang", want)
-        _in(main, want)
-    yield choose
-    app.api("/api/settings", {"values": {"MH_UI_LANG": "en"}})
+def old_arabic(app):
+    """Someone's choice of Arabic from before 0.0.54, saved again while both windows are open: nobody is moved by it."""
+    def save(main):
+        app.api("/api/settings", {"values": {"MH_UI_LANG": "ar"}})
+        main.evaluate("() => store('ui_lang', 'ar')")
+        assert main.evaluate("async () => { await openSettings('appearance'); const n = !!$('#apLang'); closeSettings(); return n; }") is False
+    yield save
+    app.api("/api/settings", {"values": {"MH_UI_LANG": ""}})
 
 
 def _in(pg, want):
@@ -395,9 +401,8 @@ def _holds(pg, chat, words, files):
 
 
 @pytest.mark.parametrize("chat", [True, False])
-@pytest.mark.parametrize("how", ["language", "reload"])
-def test_nothing_unsent_is_lost_when_the_page_loads_again(ctx, app, lang, chat, how):
-    """Another language chosen in the main window loaded this one again as an empty new chat, without a word."""
+def test_nothing_unsent_is_lost_when_the_page_loads_again(ctx, app, chat):
+    """The window loaded again was an empty new chat, without a word."""
     main = _main(ctx, app)
     _ask(main, "Say hello from the main window")
     main.fill("#input", "main words")
@@ -412,12 +417,9 @@ def test_nothing_unsent_is_lost_when_the_page_loads_again(ctx, app, lang, chat, 
     pg.click("#qSel")
     pg.wait_for_selector("#attachRow [data-paste]")
     pg.keyboard.press("Escape")
-    if how == "language":
-        lang(main, "ar")
-    else:
-        pg.wait_for_timeout(300)
-        pg.reload()
-    _in(pg, "ar" if how == "language" else "en")
+    pg.wait_for_timeout(300)
+    pg.reload()
+    _in(pg, "en")
     _holds(pg, mine, "typed and closed", ["Screenshot.png", SEL])
     if chat:
         pg.wait_for_selector("#col [data-ra=copy]", state="attached", timeout=8000)
@@ -435,7 +437,7 @@ def test_nothing_unsent_is_lost_when_the_page_loads_again(ctx, app, lang, chat, 
     assert not pg.errors and not main.errors
 
 
-def test_another_language_waits_for_the_work_and_for_the_person(ctx, app, lang):
+def test_an_old_choice_of_arabic_disturbs_neither_the_work_nor_the_person(ctx, app, old_arabic):
     main = _main(ctx, app)
     pg = _quick(ctx, app)
     pg.fill("#input", "count slowly")
@@ -444,28 +446,27 @@ def test_another_language_waits_for_the_work_and_for_the_person(ctx, app, lang):
     pg.fill("#input", "and then")
     pg.evaluate("() => { window.stay = 1; S.cur.view.state = 'working'; clearTimeout(S.cur.pollT); }")
     chat = pg.evaluate("() => S.cur.id")
-    lang(main, "ar")
+    old_arabic(main)
     pg.wait_for_function("() => !cfg().busy", timeout=60000)
-    pg.wait_for_timeout(4500)
-    assert pg.evaluate("() => window.stay") == 1, "it loaded again under the eyes of the person reading the answer"
     _eyes(pg, False)
-    _in(pg, "ar")
+    pg.wait_for_timeout(4500)
+    assert pg.evaluate("() => [window.stay, MP_LANG]") == [1, "en"], "it loaded again"
     _holds(pg, chat, "and then", [])
     assert pg.stops == []
 
 
-def test_a_picture_that_cannot_be_put_by_is_not_given_up_for_a_language(ctx, app, lang):
+def test_a_picture_that_cannot_be_put_by_is_not_given_up(ctx, app, old_arabic):
     main = _main(ctx, app)
     pg = _quick(ctx, app)
     pg.evaluate("() => { indexedDB.open = () => { throw new Error('no disk'); }; window.stay = 1; }")
     pg.click("#qPic")
     pg.wait_for_selector("#attachRow .att-chip img")
-    lang(main, "ar")
+    old_arabic(main)
     _eyes(pg, False)
     pg.wait_for_timeout(5000)
     assert pg.evaluate("() => [window.stay, S.attachments.length]") == [1, 1]
-    pg.click("#attachRow .att-chip button")                     # taken off: nothing is left to lose
-    _in(pg, "ar")
+    pg.click("#attachRow .att-chip button")
+    assert pg.evaluate("() => [window.stay, S.attachments.length, MP_LANG]") == [1, 0, "en"]
 
 
 def test_words_typed_while_it_loads_again_join_the_older_ones(ctx, app):
@@ -748,7 +749,7 @@ def test_a_chat_handed_over_while_it_works_goes_on_there_and_the_next_one_is_its
     assert pg.stops == [] and "second chat" not in main.inner_text("#col") and not main.errors and not pg.errors
 
 
-def test_closing_the_window_while_it_listens_ends_the_listening_and_keeps_the_words(ctx, app, lang):
+def test_closing_the_window_while_it_listens_ends_the_listening_and_keeps_the_words(ctx, app, old_arabic):
     """The microphone came from another change: a window that was put away went on listening, and another language chosen
     meanwhile threw the recording away."""
     held = []
@@ -766,12 +767,12 @@ def test_closing_the_window_while_it_listens_ends_the_listening_and_keeps_the_wo
     pg.click("#qClose")
     pg.wait_for_function("() => window.mic.getTracks().every(t => t.readyState === 'ended')", timeout=5000)
     assert _did(ctx)[-1] == "hide"
-    lang(main, "ar")
+    old_arabic(main)
     _eyes(pg, False)
     pg.wait_for_timeout(4500)
     assert pg.evaluate("() => window.stay") == 1 and len(held) == 1, "the page loaded again and the recording was lost"
     held[0].fulfill(json={"text": "send the report"})
-    _in(pg, "ar")
+    _in(pg, "en")
     _holds(pg, None, "Please send the report", [])
     assert not pg.errors
 

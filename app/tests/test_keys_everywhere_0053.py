@@ -23,7 +23,7 @@ def _port() -> int:
 
 def _serve(tmp, lang):
     mock = _port()       # conftest points every test at a dead address, and the environment wins over the settings file
-    app = App(tmp, _port(), mock, extra_env={"MH_UI_LANG": lang, "MESHPOOL_BASE_URL": f"http://127.0.0.1:{mock}/v1"})
+    app = App(tmp, _port(), mock, extra_env={"MH_TEST_UI_LANG": lang, "MESHPOOL_BASE_URL": f"http://127.0.0.1:{mock}/v1"})
     for n in ("Bakery", "Clients", "Photos"):
         (tmp / "home" / n).mkdir()
     for n in ("Lemon prices", "Orange prices"):

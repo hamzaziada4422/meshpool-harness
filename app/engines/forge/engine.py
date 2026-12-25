@@ -20,8 +20,23 @@ def _inputs(workdir: str, files: list[str] | None) -> list[str]:
     """The files given with the request; with none given (the CLI), the input files in the work folder."""
     if files:
         return list(files)
-    return [str(f) for f in sorted(Path(workdir).iterdir()) if f.is_file() and not f.name.startswith(".")
+    ours = _not_given(Path(workdir))
+    return [str(f) for f in sorted(Path(workdir).iterdir()) if f.is_file() and not f.name.startswith(".") and f.name not in ours
             and f.suffix.lower() in (".md", ".txt", ".pdf", ".docx", ".pptx", ".potx", ".xlsx", ".csv")]
+
+
+def _not_given(folder: Path) -> set[str]:
+    """What the app itself put in a job folder: the request it wrote there and the decks it made. Read as attachments, they made
+    every figure of the assistant's own request "from the user's file": no invented one was caught (24 Dec 2026)."""
+    try:
+        rec = json.loads((folder / "job.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()                                    # not a job folder: the user's own, every file of it is theirs
+    if not isinstance(rec, dict):
+        return set()
+    given = {Path(str(x)).name for k in ("inputs", "paths") for x in rec.get(k) or [] if isinstance(x, str)}
+    made = {"request.txt", "deck.pptx"} | {Path(str(x)).name for x in rec.get("delivered") or [] if isinstance(x, str)}
+    return made - given
 
 
 def figures_sentence(res: dict) -> str:
@@ -2425,6 +2440,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "forge.engine.deck_gates")
     answer += figures_sentence(res)
+    from engines.forge import truth as _TT
+    answer += _TT.in_words(res.get("truth"))
     from engines.forge import trace as TR
     answer += TR.reply_sentence(res.get("trace"))              # figures nothing traces: said plainly, with a question
     answer += design_sentence(res.get("design"))

@@ -40,6 +40,19 @@ line false. Decide each line once and go on to the next.
 Return ONLY JSON: {"edits": [{"id": "s2.3", "text": "the corrected line", "why": "what the table shows"}]}"""
 
 
+PROMPT_FILES = """You check the lines of a slide deck against the user's own files, given in full under FILES, and the request under GIVEN.
+The writer had nothing else: no web page, no talk with anyone. Find every line that states as a fact something the files do not say: a
+cause, a date, a name, a decision, an amount, a trend or a result that stands nowhere in them, or one the files contradict.
+A line that says what the files say in other words, a sum or a difference of their figures, and a recommendation, a condition or a next
+step worded as one stay as they are. For each other line give the corrected line: the same language, style, bold marks (**) and
+about the same length, only with what the files say; when nothing is left to say, give "" and the line is taken out.
+Return ONLY JSON: {"edits": [{"id": "s2.3", "text": "the corrected line", "why": "what the files say, or that they do not say it"}]}"""
+CONFIRM_FILES = """You are the second reader. A first reader wants to change lines of a slide deck because the user's files, given in full
+under FILES, do not bear them out. The first reader is often wrong. Look for the place in the files that bears the line out. Say "no"
+when there is one, or when the line is a recommendation, a plan or an opinion worded as one. Say "yes" when there is none and every part of
+the changed line is in the files. Return ONLY JSON: {"items": [{"id": "s2.3", "answer": "yes"}]}"""
+
+
 def rows_of(facts: list[dict]) -> list[list[dict]]:
     """The user's tables as the facts hold them ("Site: NR-01; Score: 88; ..."): rows with the same column names."""
     groups: dict = {}
@@ -245,6 +258,8 @@ def _named(text: str, rows: list[dict], label: list[str]) -> list[dict]:
     def there(v: str) -> bool:
         w = re.escape(v)
         joined = rf"(?:[وفبلك]{{0,2}}{w}" + (rf"|[وف]?لل{re.escape(v[2:])}" if v.startswith("ال") else "") + ")" if not v.isascii() else w
+        if v.isascii():                                      # "وSR-01": the little word is joined to a code as well
+            return len(v) > 2 and bool(re.search(rf"(?<![A-Za-z0-9_])(?<![A-Za-z0-9]-){joined}(?![A-Za-z0-9_])", text, re.I))
         return len(v) > 2 and bool(re.search(rf"(?<!\w){joined}(?!\w)", text, re.I))
     return [r for r in rows if any(there(r.get(c, "")) for c in [*label, ALIAS])]
 
@@ -469,8 +484,8 @@ def given_words(facts: list[dict]) -> str | None:
     rows = {tuple(r.items()) for t in rows_of(facts) for r in t}
     rest = []
     for f in facts or []:
-        if not isinstance(f, dict) or f.get("agent_asserted") or f.get("calc") or f.get("option"):
-            continue
+        if not isinstance(f, dict) or f.get("agent_asserted") or f.get("agent_said") or f.get("worked_out") or f.get("calc") or f.get("option"):
+            continue                                        # what the assistant wrote about the job is no word of the user's
         if f.get("url") or re.search(r"https?://", str(f.get("text") or "")):
             return None
         if tuple((k.strip(), v.strip()) for k, v in _PAIR.findall(str(f.get("text") or ""))) not in rows:
@@ -506,13 +521,16 @@ def _parts(items: list, tables: list, alone: bool = False) -> list[list[str]]:
 
 
 def review(slides: list[dict], facts: list[dict], client, only: set[int] | None = None, main_model: str | None = None,
-           task_id: str = "claims") -> dict:
-    """Edit `slides` in place. Returns {"checked", "changed", "edits", "rejected"[, "status", "errors"]}."""
+           task_id: str = "claims", files_text: str = "") -> dict:
+    """Edit `slides` in place. Returns {"checked", "changed", "edits", "rejected", "doubted"[, "status", "errors"]}. With no table but
+    files of words (a memo, notes), the lines are read against those words instead."""
     from .clarity import _set
     tables = also_written([with_worked_out(t) for t in rows_of(facts) if len(t) <= MAX_ROWS], facts)
     scaled = right_scale(slides, tables, only)
-    items = all_lines(slides, only) if tables else []
-    rep: dict = {"kind": "claims", "checked": len(items), "changed": 0, "edits": scaled, "rejected": [], "errors": []}
+    prose = "" if tables or any(f.get("url") for f in facts or [] if isinstance(f, dict)) else str(files_text or "").strip()
+    prose = prose if 200 <= len(prose) <= 23000 else ""     # cut short, it would call a true line invented
+    items = all_lines(slides, only) if tables or prose else []
+    rep: dict = {"kind": "claims", "checked": len(items), "changed": 0, "edits": scaled, "rejected": [], "errors": [], "doubted": []}
     if not items:
         return rep
     for i, p, t in list(items):                             # plain to see without a model
@@ -528,10 +546,14 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
             items[items.index((i, p, t))] = (i, p, new_)
     text = "\n\n".join("TABLE\n" + "\n".join("; ".join(f"{k}: {v}" for k, v in r.items()) for r in t)
                        + "\n\nWORKED OUT FROM IT\n" + worked_out(t) for t in tables)
+    if prose:
+        text = "FILES\n" + prose
     given = given_words(facts)
-    if given is not None:
+    if given is not None and not prose:
         text = text[:19000] + "\n\nGIVEN\n" + given
-    allowed = {n.replace(",", "") for n in _NUM.findall(text)} | {str(n) for n in range(1, max(map(len, tables)) + 1)}
+    elif prose:
+        text += "\n\nGIVEN\n" + "\n".join(str(f.get("text")) for f in facts if isinstance(f, dict) and f.get("kind") == "request" and not f.get("agent_said"))[:1000]
+    allowed = {n.replace(",", "") for n in _NUM.findall(text)} | {str(n) for n in range(1, max(map(len, tables), default=1) + 1)}
     allowed |= {f"{float(n):.0f}" for n in allowed if re.fullmatch(r"\d+\.\d", n)}
     from meshpool_harness.core.models import reviewer_models
     models = reviewer_models(None, main_model) or ([main_model] if main_model else [])
@@ -554,9 +576,12 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
         return None
 
     def one(part: list[str]) -> list | None:
-        return ask(PROMPT + (ALONE if given is not None else ""), text[:24000] + "\n\nTHE DECK'S LINES\n" + "\n".join(part), "edits", 8000)
+        return ask(PROMPT_FILES if prose else PROMPT + (ALONE if given is not None else ""), text[:24000] + "\n\nTHE DECK'S LINES\n" + "\n".join(part), "edits", 8000)
 
     parts = _parts(items, tables, given is not None)
+    if prose:
+        said_ = [f"{i}: {t}" for i, _, t in items if len(t.split()) >= 5]
+        parts = [said_[k:k + 2 * PART] for k in range(0, len(said_), 2 * PART)]
     with ThreadPoolExecutor(max_workers=6) as ex:
         answers = list(ex.map(one, parts))
     edits = [e for a in answers for e in a or []]
@@ -569,8 +594,10 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
                             f"the first reader's reason: {e.get('why') or ''}\n    " + "\n    ".join(
                                 dict.fromkeys(_near((e["id"], *by_id[e["id"]]), items, tables) + [b for b in (beside(str(e.get("text") or ""), x) for x in tables) if b]))
                             for e in edits)
-        said = ask(CONFIRM + (ALONE_YES if given is not None else ""), text[:24000] + "\n\nTHE CHANGES\n" + shown, "items", 8000)
+        said = ask(CONFIRM_FILES if prose else CONFIRM + (ALONE_YES if given is not None else ""), text[:24000] + "\n\nTHE CHANGES\n" + shown, "items", 8000)
         agreed = {x.get("id") for x in said or [] if isinstance(x, dict) and str(x.get("answer")).lower() == "yes"}
+        heard = {x.get("id") for x in said or [] if isinstance(x, dict)}
+        rep["doubted"] += [by_id[e["id"]][1].strip() for e in edits if e["id"] not in heard]      # called false, and nobody said otherwise
         rep["rejected"] += [{"id": e["id"], "old": by_id[e["id"]][1], "new": str(e.get("text") or ""), "why": "the second reader did not agree"}
                             for e in edits if e["id"] not in agreed]
         edits = [e for e in edits if e["id"] in agreed]
@@ -582,6 +609,7 @@ def review(slides: list[dict], facts: list[dict], client, only: set[int] | None 
         why = acceptable(old, new, allowed) if new else None if _drop(slides, path) else "the only line there"
         if why:
             rep["rejected"].append({"id": e["id"], "old": old, "new": new, "why": why})
+            rep["doubted"].append(old.strip())               # both readers call it false: with no usable correction it still goes
             continue
         if new:
             _set(slides, path, new)

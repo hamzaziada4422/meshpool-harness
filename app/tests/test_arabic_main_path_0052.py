@@ -25,7 +25,7 @@ def _port() -> int:
 @pytest.fixture(scope="module")
 def page(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("arpath")
-    app = App(tmp, _port(), _port(), extra_env={"MH_UI_LANG": "ar"})
+    app = App(tmp, _port(), _port(), extra_env={"MH_TEST_UI_LANG": "ar"})
     (tmp / "proj").mkdir()
     (tmp / "proj" / "notes.txt").write_text("hello\n")
     app.api("/api/projects", {"action": "add", "path": str(tmp / "proj")})

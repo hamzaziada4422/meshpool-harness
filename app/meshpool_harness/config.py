@@ -12,6 +12,13 @@ import sys
 from pathlib import Path
 
 
+def ui_lang() -> str:
+    """The interface is in English for everyone since 0.0.54 (the owner, 25 December 2026): a choice of Arabic saved by an older version counts for nothing.
+    The Arabic strings and the right-to-left page are parked, not offered: only the test suite's MH_TEST_UI_LANG=ar draws them.
+    The language of an answer or a file is another matter: that follows the person's request (replytext.language_note)."""
+    return "ar" if os.environ.get("MH_TEST_UI_LANG") == "ar" else "en"
+
+
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
         from meshpool_harness.core.swallowed import swallowed as _note
@@ -105,8 +112,6 @@ FIELDS = [
     ("MH_COMMIT_TRAILER", "Line at the end of the agent's commits", "", "For example Co-Authored-By: meshpool "
      "<noreply@example.com>. The agent ends its own commit messages and pull request descriptions with it. Empty: "
      "nothing is added."),
-    ("MH_UI_LANG", "Interface language", "en", "en for English or ar for Arabic (right to left). Arabic is a draft that a native "
-     "speaker has not reviewed yet. Applies when the page is reloaded."),
     ("MH_STATUSLINE", "Terminal status line command", "", "A command whose first line of output shows at the "
      "bottom of the terminal, refreshed every few seconds. It gets the session (folder, model, mode, tokens, cost) "
      "as JSON on standard input."),

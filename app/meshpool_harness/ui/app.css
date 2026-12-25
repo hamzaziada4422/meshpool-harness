@@ -558,7 +558,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .lic{white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs-xs)/1.5 var(--mono);color:var(--ink-2);background:var(--fill);border-radius:var(--r-m);padding:12px;max-height:280px;overflow:auto}
 .credit{font-size:var(--fs-xs);color:var(--ink-3);margin-top:-4px}
 .mpwait{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:12px 0 0;font-size:var(--fs-s)}.mpwait .linkbtn{min-height:24px}
-#oMpSignin:has(>#oMpWait>.mpwait)>:is(#oMpSign,#oCredit,.onb-lang){display:none}
+#oMpSignin:has(>#oMpWait>.mpwait)>:is(#oMpSign,#oCredit){display:none}
 #mpWait:has(>.mpwait)+.pnote{display:none}   /* one thing to do at a time: while meshpool waits, the page in the browser is the only step */
 .credit.onb-status{margin:12px 0 0;color:var(--ink)}.credit.onb-status:empty{margin:0}#oMpWait+.credit{margin-top:12px}   /* what the sign-in is doing, or why it stopped */
 .impl{display:flex;flex-direction:column;gap:2px;max-height:224px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-m);padding:4px}
@@ -601,10 +601,6 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .onb-card h1{font:600 var(--fs-2xl)/1.3 var(--display);letter-spacing:0;margin:0 0 8px;text-wrap:balance}
 .onb-card>p,.onb-body>p{color:var(--ink-2);margin:0 0 24px}
 #onbPerm,#onbSetup{max-width:640px}
-.onb-lang{display:flex;gap:4px;margin-top:24px;margin-inline-start:-8px}
-.onb-lang button{border:0;background:none;border-radius:var(--r-s);padding:4px 8px;font-size:var(--fs-s);color:var(--ink-2);cursor:pointer}
-.onb-lang button:hover{background:var(--hover);color:var(--ink)}
-.onb-lang button[aria-pressed="true"]{color:var(--ink);font-weight:600}
 .onb-h{font-size:var(--fs-s);font-weight:600;color:var(--ink);margin:16px 0 8px}
 .onb-steps{display:flex;align-items:center;gap:8px;margin:-16px 0 24px}
 .onb-steps span{width:20px;height:3px;border-radius:3px;background:var(--line);transition:background-color var(--t-side) var(--ease)}
