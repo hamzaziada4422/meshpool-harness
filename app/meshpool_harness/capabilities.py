@@ -207,12 +207,11 @@ def one_slide_note(asked: str) -> str:
     """For a message that asks for one slide ("Make a timeline slide of ..."): the deck is that slide alone. p3
     battery: the agent passed slides 2 "title + the slide", and the user got a cover, the slide and a closing page."""
     try:
-        from meshpool_harness.office_intent import _ONE_SLIDE
-        from engines.forge.brief import one_slide
+        from engines.forge.brief import slide_count
     except Exception:  # noqa: BLE001 - engines not shipped
         return ""
     t = str(asked or "").split(SEP)[0]
-    if not (_ONE_SLIDE.search(t) and one_slide(t)):
+    if slide_count(t) != 1:
         return ""
     return (" The user asks for one slide: call make_deck with slides 1. That one slide is the whole file, with no "
             "cover, agenda or closing slide.")

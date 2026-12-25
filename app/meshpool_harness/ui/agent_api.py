@@ -2002,7 +2002,7 @@ class Session:
         file. With a job sheet of several files only the sheet says how to go about them; core.Agent.send sees to that for meshpool's own agent."""
         from meshpool_harness import capabilities as CAP
         deck, brief, lead = self._deck_followup(text), self._brief_note(text), False
-        if brief:
+        if self.harness.get("type") in ("acp", "pi") and not self.plan:
             from engines.review import job
             lead = job.leads(job.load(self.id))
         out = ("" if lead else deck) + brief
@@ -2019,9 +2019,9 @@ class Session:
             out += CAP.work_rules(chat=self._goal_mode() != "code", job=lead)   # an imported Code chat has no code_mode mark
         return out
 
-    def _brief_note(self, text: str) -> str:
-        """The job sheet of the chat (engines/review/job.py), brought up to date from this message: the hidden note for an outside agent.
-        meshpool's own agent reads and gets the same in core.Agent.send."""
+    def _brief_note(self, text: str, during: bool = False) -> str:
+        """The message goes to the chat's job sheet (engines/review/job.py): the hidden note for an outside agent, with what is known at once. What
+        the reader finds later comes with the next result of a meshpool tool. meshpool's own agent has the same in core.Agent.send."""
         if self.harness.get("type") not in ("acp", "pi") or self.plan or self._goal_mode() == "code":
             return ""
         try:
@@ -2029,10 +2029,17 @@ class Session:
             now = str(text or "").split("\n\n\u200b")[0]
             every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
             every = every[:-1] if every and every[-1].strip() == now.strip() else every
-            return job.begin(self.id, [*every[-7:], now], self.workdir, job.model())
+            return job.begin(self.id, [*every[-7:], now], self.workdir, job.model(), during=during)
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "ui.agent_api.Session._brief_note")
             return ""
+
+    def _job_stop(self) -> None:
+        try:
+            from engines.review import job
+            job.stop(self.id)
+        except Exception as e:  # noqa: BLE001 - Stop never fails
+            swallowed(e, "ui.agent_api.Session._job_stop")
 
     def _chat_text(self) -> bool:
         """The agent runs on meshpool's Chat instructions (chat_text.py): its messages carry only what is about them."""
@@ -2167,7 +2174,7 @@ class Session:
                 queued_as, n = "after", len(self._after_stop)
             elif hasattr(self.agent, "steer") and not acp and self._undo_token != self._turn_id:
                 self._attach_to_turn(getattr(self, "_turn_n", None))         # added to the running turn: its copies too
-                self.agent.steer(self._body(text, images), images=images)    # emits an event: the lock is re-entrant
+                self.agent.steer(self._body(text, images) + self._brief_note(text, True), images=images)    # emits an event: the lock is re-entrant
                 from meshpool_harness import pace as PACE
                 if PACE.classify(text, bool(images)) != "quick":
                     self._quick_off = getattr(self, "t_turn", None)   # a real task joined: no quick wrap (Pi)
@@ -4756,6 +4763,7 @@ class Session:
             self.set_goal("", resend=False)          # Stop before an automatic goal started: it does not start
         with self.lock:
             self._stop_req = True                    # checked before the agent starts: its own flag resets then
+            self._job_stop()
             if getattr(self, "state", "idle") in _BUSY:
                 self._was_stopped = True             # a request really was cut short
             had = bool(self.queue)

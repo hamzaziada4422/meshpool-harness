@@ -27,14 +27,14 @@ def home(tmp_path, monkeypatch):
     return proj
 
 
-def _builtin_chat(proj, sid="c1"):
+def _builtin_chat(proj, sid="c1", says="make the file {}"):
     """Two exchanges; each wrote a file through a checkpointed tool call. Saved the way the app saves it."""
     d = A.SESSIONS / sid
     d.mkdir()
     cp = Checkpoints(str(proj), d / "checkpoints", mode="journal")
     msgs, evs = [], []
     for k, name in enumerate(("one.txt", "two.txt"), 1):
-        text = f"make the file {name}"
+        text = says.format(name)
         mi = len(msgs) + 1                                   # + the system prompt that is not saved
         msgs.append({"role": "user", "content": text + "\n\n​hidden note"})
         evs.append({"type": "user", "text": text, "mi": mi})
@@ -89,6 +89,31 @@ def test_rewind_to_the_first_message_empties_the_chat(home):
     assert SS.read(A.SESSIONS / sid)["messages"] == []
     assert not (home / "one.txt").exists() and not (home / "two.txt").exists()
     assert A._transcript(sid)["events"] == []
+
+
+def _asked_twice(proj):
+    from engines.review import job as J
+    from test_job_sheet import file, says
+    sid = _builtin_chat(proj, says="Write a note on the site and save it as {}")
+    one, two = (f"Write a note on the site and save it as {n}" for n in ("one.txt", "two.txt"))
+    J.begin(A.SESSIONS / sid, [one], proj, says({"files": [file("document", "note", "note on the site")]}))
+    J.begin(A.SESSIONS / sid, [one, two], proj, says({"files": [file("deck", "deck", "save it as two.txt")]}))
+    assert len(J.load(A.SESSIONS / sid)["files"]) == 2
+    return sid, lambda s: [f["what"] for f in J.load(A.SESSIONS / s)["files"]]
+
+
+def test_rewind_takes_the_job_sheet_back_too(home):
+    """A rewound message left its files on the sheet, and the next turn was "not finished" for a deck nobody wanted any more."""
+    sid, what = _asked_twice(home)
+    CR.rewind(sid, 3)
+    assert what(sid) == ["note"]
+    CR.rewind(sid, 1)
+    assert what(sid) == []
+
+
+def test_a_fork_has_the_job_sheet_of_its_point(home):
+    sid, what = _asked_twice(home)
+    assert what(CR.fork(sid, 1)) == ["note"] and what(CR.fork(sid)) == ["note", "deck"] == what(sid)
 
 
 def test_rewind_refused_while_working(home):

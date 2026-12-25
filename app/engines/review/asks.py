@@ -20,23 +20,30 @@ _COUNT = ("one two three four five six seven eight nine ten eleven twelve thirte
           "un deux trois quatre cinq six sept huit neuf dix onze douze", "una dos tres cuatro cinco seis siete ocho nueve diez once doce",
           "ein zwei drei vier f\u00fcnf sechs sieben acht neun zehn elf zw\u00f6lf",
           "\u0648\u0627\u062d\u062f\u0629 \u0627\u062b\u0646\u062a\u064a\u0646 \u062b\u0644\u0627\u062b \u0623\u0631\u0628\u0639 \u062e\u0645\u0633 \u0633\u062a \u0633\u0628\u0639 \u062b\u0645\u0627\u0646\u064a \u062a\u0633\u0639 \u0639\u0634\u0631")
-NUMBERS = {w: i for row in _COUNT for i, w in enumerate(row.split(), 1)} | {"single": 1, "une": 1, "eine": 1, "\u062b\u0644\u0627\u062b\u0629": 3, "\u0623\u0631\u0628\u0639\u0629": 4, "\u062e\u0645\u0633\u0629": 5}
+NUMBERS = {w: i for row in _COUNT for i, w in enumerate(row.split(), 1)} | {"single": 1, "couple": 3, "few": 4, "handful": 5, "several": 6, "une": 1, "eine": 1, "\u062b\u0644\u0627\u062b\u0629": 3, "\u0623\u0631\u0628\u0639\u0629": 4, "\u062e\u0645\u0633\u0629": 5}
 _NUM = r"(?:\d{1,3}(?:,\d{3})+|\d{1,5}|" + "|".join(sorted(NUMBERS, key=len, reverse=True)) + r")"
 _UNITS = {"slide": r"slides?|diapositives?|diapos?|diapositivas?|folien?|\u0634\u0631\u0627\u0626\u062d|\u0634\u0631\u064a\u062d\u0629",
           "page": r"pages?|pagers?|pp|sides?(?= of (?:a4|paper)\b)|p\u00e1ginas?|seiten?|\u0635\u0641\u062d\u0627\u062a|\u0635\u0641\u062d\u0629", "word": r"words?|mots|palabras|w\u00f6rter|\u0643\u0644\u0645\u0629"}
 _DUAL = {"slide": "\u0634\u0631\u064a\u062d\u062a(?:\u064a\u0646|\u0627\u0646)", "page": "\u0635\u0641\u062d\u062a(?:\u064a\u0646|\u0627\u0646)"}               # Arabic says "two pages" in one word
-_LEN = re.compile(rf"(?i)(?<![\w.,$\u20ac\u00a3])(?:(?:(?P<lo>{_NUM})\s*(?:-|\u2013|to|or)\s*)?(?P<n>{_NUM})(?:\s*\(\d+\))?(?:\s*[- \u2010\u2011]\s*|\s*)(?P<unit>{'|'.join(_UNITS.values())})|(?P<dual>{'|'.join(_DUAL.values())}))\b")
+_LEN = re.compile(rf"(?i)(?<![\w.,$\u20ac\u00a3])(?:(?:(?P<lo>{_NUM})\s*(?:-|\u2013|to|or)\s*)?(?P<n>{_NUM})(?:\s*\(\d+\))?(?: of(?= slides))?(?:\s*[- \u2010\u2011]\s*|\s*)(?P<unit>{'|'.join(_UNITS.values())})|(?P<dual>{'|'.join(_DUAL.values())}))\b|(?i:\b(?P<label>slides?|pages?)\s*[:=]\s*(?P<of>\d{{1,3}})\b)")
 KIND = {
-    "deck": re.compile(r"(?i)\b(?:presentations?|decks?|slides?|slideshows?|power ?points?|pptx?)\b|\u0639\u0631\u0636|\u0634\u0631\u0627\u0626\u062d"),
+    "deck": re.compile(r"(?i)\b(?:pr[e\u00e9]sentations?|decks?|slides?|slideshows?|power ?points?|pptx?)\b|\u0639\u0631\u0636|\u0634\u0631\u0627\u0626\u062d"),
     "document": re.compile(r"(?i)\b(?:memos?|memorand(?:um|a)|reports?|papers?|documents?|briefings?|letters?|proposals?|essays?|summar(?:y|ies)|write-?ups?|articles?|notes?|statements?|one[- ]pagers?)\b|\u0645\u0630\u0643\u0631\u0629|\u062a\u0642\u0631\u064a\u0631|\u062e\u0637\u0627\u0628"),
     "model": re.compile(r"(?i)\b(?:models?|workbooks?|spreadsheets?|excel|xlsx)\b|\u0646\u0645\u0648\u0630\u062c"),
 }
 _MOST = re.compile(r"(?i)(?:\bmax(?:imum)?\.?(?: of| length)?|\bup to|\bat most|\bno (?:more|longer) than|\bnot (?:more|longer) than|\bnot exceed(?:ing)?|\bunder|\bwithin|\blimit(?:ed)?(?: of| to)?|"
                    r"\bless than|\u2264|<=?|\u0644\u0627 \u062a\u0632\u064a\u062f \u0639\u0646|\u0628\u062d\u062f \u0623\u0642\u0635\u0649)[\s:]*(?:\w+ of\s+)?$")
 _MOST_AFTER = re.compile(r"(?i)^\s*\)?\s*(?:max(?:imum)?\b|at most|or (?:fewer|less)|limit\b)")
-# "add 2 slides", "the last 3 slides", "our 40-page report": a length of something else than the new file
-_NOT_NEW = re.compile(r"(?i)\b(?:add|adds?ing|insert|append|remove|delete|drop|cut|merge|move|first|last|next|other|more|extra|these|those|this|our|my|their|its|his|her|attached|existing|current|"
-                      r"see|from|previous|old)\s+(?:the\s+|a\s+|an\s+|last\s+|first\s+|attached\s+)*$|\b(?:summari[sz]e|read|review|translate|shorten|check)\s+(?:the|this|that|my|our|a|an)\s+(?:attached\s+)?$|(?:^|\s)\u0639\u0646\s*$")     # Arabic "about 3 ...": what it is about
+# what stands right before a length that is said of something else than the file to be made: of a thing that exists ("the 14-slide deck", "our
+# 40-page report"), of a change to it ("add 2 slides"), of its parts ("a note with a one-page summary")
+_NOT_NEW = re.compile(r"(?i)\b(?:the|this|that|these|those|our|my|your|their|its|his|her|first|last|next|other|more|extra|attached|existing|current|previous|old|with|add|insert|remove|delete|drop|cut|"
+                      r"of the|du|des|les|le|la)\s+(?:a\s+|an\s+)?$|(?:^|\s)\u0639\u0646\s*$")     # Arabic "about 3 ...": what it is about
+_EACH = re.compile(r"(?i)\b(?:each|every|per|chaque|par)\b|\bon an? (?:slide|page)\b|(?<!\w)\u0643\u0644(?!\w)")       # so much for every line or slide
+# the length begins its part of the sentence ("..., 3 pages", "and 4 slides"), or something is made, kept or told in that length
+_BEGINS = re.compile(r"(?i)(?:^|[,:;(|\u2013\u2014\u060c.!]|\b(?:and|plus|et|y|und|or|just|only|a|in|into|en|dans)|\b(?:it|this|that|them)(?: down)? to|\b(?:make|write|create|build|prepare|draft|produce|do|give me)(?: me| us)?|"
+                     r"(?<!\w)(?:\u0648|\u0641\u064a))\W*$")
+_A_SLIDE = re.compile(r"(?i)(?:^\W*|\b(?:make|create|build|prepare|draft|design|produce|need|want|give me|do|write)(?: me| us)? )(?:an?|une) (?:(?!(?:and|with|for|on|in|of|to|deck|presentation|slideshow)\b)[^\W\d][\w&'-]* ){0,3}?"
+                      r"(?:slide|diapositive)\b(?!\s*#?\d|-(?:in|out|over)\b)")               # one slide, said without a number
 _ITEM = re.compile(r"\n|;|\u2022|(?<=[a-z)])\.\s+(?=[A-Z])")
 
 
@@ -64,38 +71,38 @@ def _unit(u: str) -> str:
     return next(k for k in _UNITS if re.match(rf"(?:{_UNITS[k]}|{_DUAL.get(k, 'x')})(?!\w)", u))
 
 
-def _kind_of(item: str, start: int, end: int, unit: str) -> str:
-    """The file a length is said of: the noun right after it ("2-page investment memo"), else the nearest one before it ("a memo of two pages")."""
-    if unit == "slide":
-        return "deck"
-    rest = re.sub(r"^\s*\([^)]*\)", "", item[end:end + 80])          # "2 page (max) memorandum"
-    after = re.split(r"[,:(.]|\b(?:and|plus|with|from|on|about|for)\b", rest)[0]
-    hits = [(x.start(), k) for k, rx in KIND.items() for x in [rx.search(after)] if x]
-    if hits:
-        return min(hits)[1]
-    before = item[max(0, start - 90):start]
-    hits = [(x.end(), k) for k, rx in KIND.items() for x in rx.finditer(before)]
-    return max(hits)[1] if hits else ""
-
-
 def read(text: str, source: str = "") -> list[Ask]:
-    """source: the attachment the text is from. In the person's own message, a number of pages said of nothing is said of a document."""
+    """The lengths that stand with the thing to be made: right on its noun ("a 3-page Word paper", "memo of two pages", "Deck: 5 slides"), or as a part of
+    the sentence of their own ("..., 4 slides"). Silent in every other place. source: the attachment the text is from."""
+    from meshpool_harness.agent.toolset import question
     out: list[Ask] = []
     text, at = str(text or ""), 0
     for end in [m.span() for m in _ITEM.finditer(text)] + [(len(text), len(text))]:
         begins, at = at, end[1]
         item = re.sub(r"\s+", " ", text[begins:end[0]]).strip()
+        if _EACH.search(item) or question(item + ("?" if text[end[0]:end[1]].startswith("?") else "")):
+            continue
+        if m := _A_SLIDE.search(item):
+            out.append(Ask("deck", 1, "slide", False, item[:160], source, True, begins))
         for m in _LEN.finditer(item):
-            unit, n = _unit(m.group("unit") or m.group("dual")), 2 if m.group("dual") else _int(m.group("n"))
-            before = item[:m.start()]
-            # "slide 2 pages"? no: a number that names a place ("page 4 of 10 pages") or a thing that is there already
-            if not n or _NOT_NEW.search(before) and not _MOST.search(before) or re.search(r"(?i)\b(?:slides?|pages?)\s*$", before):
-                continue
-            kind = _kind_of(item, m.start(), m.end(), unit)
-            if not kind and source:
-                continue
+            unit, n = _unit(m.group("unit") or m.group("dual") or m.group("label")), 2 if m.group("dual") else _int(m.group("n") or m.group("of"))
+            before, after = item[:m.start()], re.sub(r"^\s*\([^)]*\)", "", item[m.end():])
             most = bool(m.group("lo") or _MOST.search(before) or _MOST_AFTER.search(item[m.end():]))
-            out.append(Ask(kind or "document", n, unit, most, item[:160], source, bool(kind), begins))
+            if m.group("label"):                           # "slides: 6"
+                before = ""
+            if not n or _NOT_NEW.search(before) or re.search(r"(?i)\b(?:slides?|pages?)\s*$", before):
+                continue
+            ahead = kind(" ".join(re.split(r"[^\w\s&'\u2019/-]|\b(?:and|plus|with|from|on|about|for|to|in|of|et|sur|pour)\b", after)[0].split()[:4]))       # "2-page investment memo"
+            noun = max(((x.end(), k) for k, rx in KIND.items() for x in rx.finditer(before)), default=(0, ""))
+            gap = _MOST.sub("", before[noun[0]:]) if noun[1] else "-"
+            joined = noun[1] and re.fullmatch(r"(?i)(?:\W*[^\W\d]+(?=\W+(?:of|de|von|\u0645\u0646)\W*$))?\W*(?:of|de|von|\u0645\u0646|\u0641\u064a)?\W*|.*\b(?:must|should|shall|may|can)\b[\w ]{0,20}", gap) \
+                and not re.search(r"(?i)\b(?:last|previous|old)\b", before[max(0, noun[0] - 40):noun[0]])                                  # "memo of two", "Memo: 2", "it should be 2"
+            single = re.fullmatch(r"(?i)page|slide|pager|side.*", m.group("unit") or "") and re.match(r"[\s-]+[^\W\d_]", after) and n > 1
+            if single and not ahead and unit != "slide" or not (ahead or joined or most or _BEGINS.search(before)):
+                continue                                   # "a 3-page term sheet", "it had 30 slides"
+            k = "deck" if unit == "slide" else ahead or noun[1]
+            if k or not source:
+                out.append(Ask(k or "document", n, unit, most, item[:160], source, bool(k), begins))
     return out
 
 
@@ -111,7 +118,10 @@ def what(line: str, k: str) -> str:
     if not m:
         return " ".join(str(line or "").split())[:80]
     before = re.split(rf"(?i)[\d,:;.()|\u2022\u2013\u2014]|\b(?:{'|'.join(_UNITS.values())}|a|an|the|and|of|to|for|with|our|my|your|please|make|write|prepare|create|draft|build)\b", line[:m.start()])[-1].split()[-3:]
-    return " ".join([*before, m.group(0)]).strip(" -")
+    end = m.end()
+    while n := KIND[k].match(line, end + 1):               # "Excel model"
+        end = n.end()
+    return " ".join([*before, line[m.start():end]]).strip(" -")
 
 
 # ---- the attached brief ------------------------------------------------------------------------------------------------
@@ -164,19 +174,16 @@ _PHOTO = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff"}
 _KEPT: dict = {}
 
 
+def files_named(words: str, root=None) -> list[Path]:
+    """Every file that came with the messages, whatever its kind."""
+    ps = [Path(n) for line in _ATTACHED.findall(str(words or "")) for n in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip())]
+    return [p if p.is_absolute() else Path(root or ".") / p for p in ps]
+
+
 def attached(words: str, root=None, scans: bool = False) -> list[Path]:
     """The attached files with text in them. scans: photos of a page too."""
-    out: list[Path] = []
-    for line in _ATTACHED.findall(str(words or "")):
-        for name in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()):
-            p = Path(name)
-            p = p if p.is_absolute() else Path(root or ".") / p
-            try:
-                if (p.suffix.lower() in _TEXT or scans and p.suffix.lower() in _PHOTO) and p.is_file() and p not in out:
-                    out.append(p)
-            except OSError:
-                pass
-    return out
+    kinds = _TEXT | (_PHOTO if scans else set())
+    return [p for p in dict.fromkeys(files_named(words, root)) if p.suffix.lower() in kinds and p.is_file()]
 
 
 def text_of(p: Path, scans: bool = False) -> str:
@@ -241,14 +248,6 @@ def briefs(words: str, root=None, files=None) -> list[tuple[str, str]]:
     return out
 
 
-# a later message about the files: their length, a redo, a kind of file
-ABOUT_FILES = re.compile(r"(?i)\b(?:slides?|pages?|deck|presentation|memo|report|model|excel|files?|brief|case|shorter|longer|redo|again|fix|wrong|change|update|correct|cut|max(?:imum)?|limit)\b|\u0634\u0631\u0627\u0626\u062d|\u0645\u0644\u0641|\u0645\u0630\u0643\u0631\u0629")
-
-
-def goes_on(text: str) -> bool:
-    return bool(ABOUT_FILES.search(str(text or "")))
-
-
 _SIDE = re.compile(r"(?i)\b(?:back-?up|appendix|appendices|annex|supporting|extra|supplement(?:ary)?)\b")
 
 
@@ -257,17 +256,14 @@ def beside(text: str) -> bool:
     return bool(_SIDE.search(str(text or "")))
 
 
-_CHOICE = re.compile(r"(?i)\b(?:buy|hold|pass|participate|approve|decline|accept|reject|invest|go|sell|lend)\s*(?:/|\bor\b)\s*(?:no-go|hold|pass|sell|decline|reject|not)\b|"
-                     r"\b(?:include|give|with)\b.{0,30}\brecommendations?\b")
-
-
-_ON = re.compile(r"(?i)\b(?:buy|hold|pass|participate|approve|decline|accept|reject|invest|go|sell|lend)\s*(?:/|\bor\b)\s*[^/\n]{2,24}(?:/[^/\n]{2,24})?\bon\s+(?:the|our|this|an?)\s+[^().,;\n]{3,70}")
+_DO = r"(?:buy|hold|pass|participate|approve|decline|accept|reject|invest|go|sell|lend)"
+_CHOICE = re.compile(rf"(?i)\b{_DO}\s*(?:/|\bor\b)\s*(?:(?:no-go|hold|pass|sell|decline|reject|not)\b|[^/\n]{{2,24}}(?:/[^/\n]{{2,24}})?\bon\s+(?:the|our|this|an?)\s+[^().,;\n]{{3,70}})")
 
 
 def choices(text: str) -> list[str]:
     """The lines that name a decision to give, in the plainest forms only."""
     said = [" ".join(x.split()) for x in str(text or "").splitlines()]
-    return list(dict.fromkeys(x[:260] for x in said if 8 < len(x) and (_CHOICE.search(x) or _ON.search(x))))[:5]
+    return list(dict.fromkeys(x[:260] for x in said if 8 < len(x) and _CHOICE.search(x)))[:5]
 
 
 def size_of(path) -> tuple[int, str] | None:

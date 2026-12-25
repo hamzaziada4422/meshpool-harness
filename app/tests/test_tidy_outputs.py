@@ -16,6 +16,12 @@ FERRARI = ("Make a sell-side or M&A presentation (PowerPoint) about this model: 
            "or not and if there are other alternative options. Use CI capital colors")
 
 
+def _sheet(*kinds) -> dict:
+    """The job sheet of the chat: which office files were asked for stands there, read by a model, and no longer in a word list here."""
+    from engines.review import job
+    return {**job._new(), "from": "model", "files": [{"id": f"f{i}", "kind": k, "what": k, "state": "asked"} for i, k in enumerate(kinds, 1)]}
+
+
 def _touch(root: Path, rel: str, data: bytes = b"x") -> Path:
     p = root / rel
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -32,9 +38,9 @@ def test_a_deck_request_keeps_the_deck_and_puts_the_working_files_away(tmp_path)
     for w in work:
         _touch(tmp_path, w)
     deck = _touch(tmp_path, "Ferrari Pirelli M&A.pptx")
-    found = {p.relative_to(tmp_path).as_posix() for p in TD.strays(tmp_path, before, [FERRARI])}
+    found = {p.relative_to(tmp_path).as_posix() for p in TD.strays(tmp_path, before, [FERRARI, _sheet("deck")])}
     assert found == set(work)
-    folder, moved = TD.put_away(tmp_path, TD.strays(tmp_path, before, [FERRARI]), stamp="t1")
+    folder, moved = TD.put_away(tmp_path, TD.strays(tmp_path, before, [FERRARI, _sheet("deck")]), stamp="t1")
     assert len(moved) == len(work) and folder == tmp_path / ".meshpool" / "work" / "t1"
     assert (folder / "_given" / "csv" / "Cover.csv").is_file()
     assert not (tmp_path / "_given").exists()                        # the folders the move emptied are gone
@@ -66,13 +72,15 @@ def test_a_turn_in_a_folder_too_big_to_list_moves_nothing(tmp_path):
     assert TD.strays(tmp_path, None, [FERRARI]) == []
 
 
-def test_a_workbook_request_keeps_the_workbook_and_a_deal_deck_does_not_ask_for_one():
-    assert ".xlsx" in TD.asked(["Build a DCF for Autodesk"])[0]
-    assert ".xlsx" in TD.asked(["fix the model and make a deck"])[0]
-    assert ".xlsx" not in TD.asked(["make an LBO deck for Acme"])[0]
-    assert ".xlsx" not in TD.asked([FERRARI])[0]
-    # an attachment named in the message is the input, not a request for a workbook
-    assert ".xlsx" not in TD.asked(["make a deck about Model.xlsx"], existing=["Model.xlsx"])[0]
+def test_the_sheet_says_which_office_files_were_asked_for_and_without_it_none_is_moved(tmp_path):
+    assert ".xlsx" in TD.asked(["Build a DCF for Autodesk", _sheet("workbook")])[0]
+    assert ".xlsx" not in TD.asked(["make an LBO deck for Acme", _sheet("deck")])[0]
+    assert not TD.asked(["make a deck about Model.xlsx"], existing=["Model.xlsx"])[0]
+    before = TD.snapshot(tmp_path)
+    deck, book, dump = (_touch(tmp_path, n) for n in ("Acme.pptx", "Acme model.xlsx", "rows.csv"))
+    assert TD.strays(tmp_path, before, ["make a deck and a PDF of it", {}]) == []
+    assert TD.strays(tmp_path, before, ["make a deck", _sheet("deck")]) == [book, dump] and deck.is_file()
+    assert TD.strays(tmp_path, before, ["make a deck", _sheet("deck"), "another chat", {}]) == []            # one of two chats at work here is not known
 
 
 class _Chat(types.SimpleNamespace):
@@ -92,7 +100,7 @@ def _call(name, **args):
     return {"function": {"name": name, "arguments": json.dumps(args)}}
 
 
-def test_a_workbook_changed_while_a_deck_was_asked_is_said_and_never_refused(tmp_path):
+def test_a_workbook_changed_while_a_deck_was_asked_is_said_and_never_refused(tmp_path, monkeypatch):
     """It used to be refused on the words of the request, also when the person had asked for both in other words."""
     call = _call("mcp__meshpool-office__edit_office_file", path="Pirelli and Ferrari Model.xlsx", operations=[])
 
@@ -104,14 +112,20 @@ def test_a_workbook_changed_while_a_deck_was_asked_is_said_and_never_refused(tmp
         a = K.Agent(str(tmp_path), profile=profile, emit=lambda e: None)
         a._user_said, a._asked_text = list(said), said[-1]
         return a
+    monkeypatch.setattr(TD, "_sheet_of", lambda chat: _sheet("deck"))
     out = run(real([FERRARI]))
     assert out.startswith("Saved") and "Not run" not in out and "The user asked for a deck; this changed Pirelli and Ferrari Model.xlsx" in out
     assert "The user asked for" not in run(real([FERRARI]), "ERROR: the file is open in Excel")      # nothing changed
+    monkeypatch.setattr(TD, "_sheet_of", lambda chat: _sheet("deck", "workbook"))
     assert run(real([FERRARI, "fix the broken formulas in the workbook first"])) == "Saved Pirelli and Ferrari Model.xlsx"
+    monkeypatch.setattr(TD, "_sheet_of", lambda chat: {})                   # nobody has read the request: nothing is said about it
+    assert run(real([FERRARI])) == "Saved Pirelli and Ferrari Model.xlsx"
+    monkeypatch.setattr(TD, "_sheet_of", lambda chat: _sheet("deck"))
     assert run(real([FERRARI], profile="code")) == "Saved Pirelli and Ferrari Model.xlsx"
 
 
-def test_turn_end_puts_away_and_says_so(tmp_path):
+def test_turn_end_puts_away_and_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(TD, "_sheet_of", lambda chat: _sheet("deck"))
     a = _agent(tmp_path, [FERRARI])
     TD.begin(a, TD.snapshot(tmp_path), 0.0)
     _touch(tmp_path, "Deck.pptx")
@@ -169,8 +183,7 @@ def test_a_deck_built_for_another_chat_stays_when_it_arrives_during_this_turn(tm
 
 
 def test_an_arabic_request_names_its_kind_too():
-    assert ".pptx" in TD.asked(["اعمل عرض تقديمي عن شركة أديداس من عشر شرائح"])[0]
-    assert ".xlsx" in TD.asked(["ابني نموذج مالي في إكسل"])[0]
+    assert ".pdf" in TD.asked(["احفظه بي دي إف"])[0]
     assert TD.asked(["حلل الملف وقل لي النتائج"])[0] == set()
 
 
@@ -213,7 +226,7 @@ def test_preview_renders_of_a_workbook_chart_are_put_away(tmp_path):
     before = TD.snapshot(tmp_path)
     book = _touch(tmp_path, "sales.xlsx")
     pngs = [_touch(tmp_path, "preview-1.png"), _touch(tmp_path, "revenue_chart.png")]
-    got = TD.strays(tmp_path, before, ["Make an Excel workbook from sales.csv with a chart of monthly revenue."])
+    got = TD.strays(tmp_path, before, ["Make an Excel workbook from sales.csv with a chart of monthly revenue.", _sheet("workbook")])
     assert book not in got and all(p in got for p in pngs)
     png_ask = TD.strays(tmp_path, before, ["Make a PNG chart of revenue from sales.csv"])
-    assert pngs[1] not in png_ask and book in png_ask             # asked as a picture: the picture stays
+    assert pngs[1] not in png_ask and book not in png_ask         # asked as a picture: the picture stays, and no office file goes that nobody has read about

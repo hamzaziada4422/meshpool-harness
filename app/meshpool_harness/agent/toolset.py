@@ -391,15 +391,21 @@ def start(agent, asked: str, deck: str = "") -> None:
     agent._tools_for, agent._tools_found = want, []
 
 
-def for_sheet(agent, sheet: dict | None) -> None:
-    """The tools of every file on the chat's job sheet, when this message is about that work: "complete the attached" names none of them."""
+def for_sheet(agent, sheet: dict | None, late: bool = False) -> None:
+    """The tools of every file on the chat's job sheet, when this message is about that work: "complete the attached" names none of them.
+    late: the turn runs already, so they join at the end of the list."""
     if not sheet or not sheet.get("now"):
         return
     want = {n for f in sheet["files"] if f.get("state") != "dropped" and not f.get("optional")
             for n in (*JOBS.get(f["kind"], ()), *(JOBS.get("deck here" if f["kind"] == "deck" else f["kind"] + " edit", ()) if f.get("path") else ()))}
     if sheet["decisions"]:
         want.add("settle_decision")
-    agent._tools_for = (getattr(agent, "_tools_for", None) or set()) | want
+    have = getattr(agent, "_tools_for", None) or set()
+    if late:
+        found = agent.__dict__.setdefault("_tools_found", [])
+        found += [n for n in ORDER if n in want - have - set(found)]
+    else:
+        agent._tools_for = have | want
 
 
 def add(agent, text: str) -> None:

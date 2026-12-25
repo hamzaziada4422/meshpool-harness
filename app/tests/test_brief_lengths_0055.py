@@ -132,7 +132,7 @@ def test_the_agent_gets_what_the_brief_asks_for(tmp_path):
     assert n.startswith("\n\n\u200b")                              # hidden from the chat
     for x in ("investment memo (document), at most 2 pages", "presentation (deck), at most 2 pages", "Supporting Excel model", "Identify 3 key investment risks", "Case study.docx"):
         assert x in n
-    assert "one version of each" in n and "worst case" in n
+    assert "one version of each" in n and "Decisions to give" not in n      # "with your recommendations" names no choice: code leaves it to the reader
     assert J.note(J.read_request(words("Hello"))) == "" and J.note(J.read_request("")) == ""
 
 
@@ -167,7 +167,10 @@ def test_the_last_check_names_a_file_that_is_too_long(tmp_path):
     for _ in range(5):
         prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = "Northfield"
     prs.save(tmp_path / "IC presentation.pptx")
-    got = J.too_long(J.read_request(words("Complete the attached case study", f)), tmp_path / "IC presentation.pptx")
+    said = words("Complete the attached case study", f)
+    sheet = {**J.read_request(said), "from": "model", "read": True}       # a length only code read is not held against a file
+    assert J.too_long(J.read_request(said), tmp_path / "IC presentation.pptx") == ""
+    got = J.too_long(sheet, tmp_path / "IC presentation.pptx")
     assert "5 slides" in got and "2 pages" in got and "Case study.docx" in got
     assert J.too_long(J.read_request("Make a deck on Northfield"), tmp_path / "IC presentation.pptx") == ""
 
@@ -175,21 +178,21 @@ def test_the_last_check_names_a_file_that_is_too_long(tmp_path):
 def test_the_decisions_the_brief_wants_are_in_the_note_and_page_marks_are_not(tmp_path):
     f = write(tmp_path / "Case.docx", CASE.replace("two clear recommendations.", "two clear recommendations.\n1) Buy / Hold / Pass on the equity") + "[footer] Northfield Capital 1\n")
     n = J.note(J.read_request(words("Complete the attached case", f)))
-    assert "Buy / Hold / Pass on the equity" in n and "[footer]" not in n and "gives no permission" in n
+    assert "Buy / Hold / Pass on the equity" in n and "[footer]" not in n and "gives no permission" in n and "worst case" in n
 
 
 def test_a_later_message_keeps_the_brief_and_plans_again(tmp_path):
     f = write(tmp_path / "Case.docx", CASE)
     J.begin(tmp_path / "chat", [words("Complete the attached case", f)], tmp_path)
     n = J.begin(tmp_path / "chat", [words("Complete the attached case", f), "it says max 2 slides"], tmp_path)
-    assert "at most 2 slides" in n and "2 pages (Case.docx)" in n and "plan that file again" in n and "How to work from it" not in n
+    assert "at most 2 slides" in n and "2 pages (Case.docx)" in n and "takes the place of any earlier note" in n
     assert J.begin(tmp_path / "other", ["Make a deck", "thanks"], tmp_path) == ""
 
 
 def test_a_brief_in_word_is_no_wish_for_word_only(tmp_path):
     from meshpool_harness.agent import tidy
     f = write(tmp_path / "Case study.docx", CASE)
-    exts, names = tidy.asked([words("Complete the attached case study", f), J.wanted(J.read_request(words("Complete the attached case study", f)))])
+    exts, names = tidy.asked([words("Complete the attached case study", f), {**J.read_request(words("Complete the attached case study", f)), "from": "model"}])
     assert {".pptx", ".docx", ".xlsx"} <= exts and not names
 
 
@@ -212,6 +215,7 @@ def test_the_end_of_the_turn_sends_a_long_deck_back(tmp_path, monkeypatch):
     for _ in range(12):
         prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = "Northfield"
     prs.save(tmp_path / "IC presentation.pptx")
-    r = OF.review(tmp_path, 0, render=False, request="Complete the attached case", words=words("Complete the attached case", f))
+    r = OF.review(tmp_path, 0, render=False, request="Complete the attached case",
+                  sheet={**J.read_request(words("Complete the attached case", f)), "from": "model", "read": True})
     deck = next(x for x in r["files"] if x["file"] == "IC presentation.pptx")
     assert any(x["rule"] == "asked:length" for x in deck["fails"])

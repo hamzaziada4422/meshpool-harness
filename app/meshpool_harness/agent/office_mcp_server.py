@@ -593,7 +593,17 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
 def _sheet() -> dict:
     """The job sheet of the chat this call serves (engines/review/job.py)."""
     from engines.review import job
-    return job.of(_scope(), str(getattr(_CALL, "asked", None) or "").strip() or _asked_file(), _project())
+    return job.of(_scope(), str(getattr(_CALL, "asked", None) or "").strip() or _asked_file(), _project(), wait=15.0)
+
+
+def _news(text):
+    """What the reader of the request found meanwhile goes to an outside agent with a tool's result; meshpool's own agent gets it before its next step."""
+    try:
+        from engines.review import job
+        return text + job.news(_scope()) if isinstance(text, str) and os.environ.get("MESHPOOL_ASKED_FILE") else text
+    except Exception as e:  # noqa: BLE001 - the result stands without it
+        swallowed(e, "office_mcp_server.news")
+        return text
 
 
 def settle_decision(id: str, answer: str, reasons: list | None = None, worst: str | None = None, first: list | None = None):
@@ -678,13 +688,10 @@ def _memo_not_deck() -> str:
     end-of-turn tidy then put away as a kind nobody asked for, so the user got the workbook and no memo. Off with the
     tidy (MH_TIDY_OUTPUTS=0), which is what would hide the deck."""
     try:
-        from meshpool_harness.agent import tidy
-        t = str(getattr(_CALL, "asked", "") or "")
-        if not t or not tidy.enabled():
-            return ""
         from engines.review import job
-        exts, names = tidy.asked([t, job.wanted(_sheet())], [m.group(0) for m in re.finditer(r"[^/,\n]+\.\w{2,5}(?=, |$)", "\n".join(_ATTACHED.findall(t)), re.M)])
-        if ".docx" not in exts or exts & {".pptx", ".ppt", ".odp"}:
+        from meshpool_harness.agent import tidy
+        exts = job.kinds_of(_sheet()) if tidy.enabled() else set()
+        if ".docx" not in exts or ".pptx" in exts:
             return ""
     except Exception as e:  # noqa: BLE001 - a guard on the kind, never a reason not to build
         swallowed(e, "office_mcp_server._memo_not_deck")
@@ -4713,6 +4720,7 @@ def _as_mcp(fn, props: dict):
             from meshpool_harness import checks as CK   # its progress lines go to this chat's turn (Costco deck)
             with _U.bind_chat(_CALL.chat), CK.bind_chat(_CALL.chat or ""):
                 text, err = fn(**kw)
+                text = _news(text)
         finally:
             _CALL.project = _CALL.model = _CALL.chat = _CALL.asked = None
         if extra:

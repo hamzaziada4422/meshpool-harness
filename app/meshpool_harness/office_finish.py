@@ -241,22 +241,12 @@ def _dcf_substance(p: Path, out: dict) -> None:
         swallowed(e, "office_finish.dcf_substance")
 
 
-def _words(scope: str, request: str) -> str:
-    """The person's recent messages with the files they attached, as the chat wrote them for the office tools (harnesses/acp.py asked_file)."""
-    try:
-        from meshpool_harness.harnesses.acp import asked_file
-        got = asked_file(scope).read_text(encoding="utf-8") if scope else ""
-    except Exception:  # noqa: BLE001 - no such chat: this turn's words
-        got = ""
-    return got or str(request or "")
-
-
-def _sheet(chat, words: str = "", root=None) -> dict | None:
-    """The chat's job sheet; from the words alone when the chat has none and there are words."""
+def _sheet(chat) -> dict | None:
+    """The chat's job sheet."""
     try:
         _engines()
         from engines.review import job
-        return job.load(chat) or (job.read_request(words, root) if words else None)
+        return job.load(chat)
     except Exception as e:  # noqa: BLE001 - the other checks stand
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "office_finish.sheet")
@@ -264,15 +254,15 @@ def _sheet(chat, words: str = "", root=None) -> dict | None:
 
 
 def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
-           scope: str = "", words: str = "", sheet: dict | None = None) -> dict:
+           scope: str = "", sheet: dict | None = None) -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
     this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
     from meshpool_harness.one_review import is_change
     rels = changed(root, since)
     files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
                         new=not is_change(request, before is not None and rel in before)) for rel in rels]
-    sheet = sheet or _sheet(None, words or _words(scope, request), root)
-    for f in files:                                    # its length against what was asked for
+    sheet = sheet or _sheet(scope)
+    for f in files:                                    # its length against what was asked for, when a model has read that
         try:
             from engines.review import job
             long_ = job.too_long(sheet, Path(root) / f["file"], root)
@@ -453,8 +443,9 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None, read: bool = True,
-                 told=lambda name: False, own=None, words: str = ""):
-        self.words = str(words or "")      # the person's recent messages, with the files they attached
+                 told=lambda name: False, own=None, stopped=lambda: False):
+        self.stopped = stopped
+        self.reply: str | None = None      # what the agent wants to end the turn with, None when the harness does not say
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
@@ -473,7 +464,7 @@ class Gate:
         self.note = ""
 
     def _look(self) -> dict:
-        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, _sheet(self.session_dir) if self.session_dir else None)
+        return review(self.root, self.since, self.render, self.request, self.before, self.scope, _sheet(self.session_dir) if self.session_dir else None)
 
     def _open(self) -> list[dict]:
         """What the chat's job sheet still wants (engines/review/job.py), when this turn is about that work. A file an engine is still
@@ -482,18 +473,23 @@ class Gate:
             _engines()
             from engines.review import job
             sheet = job.load(self.session_dir) if self.session_dir else None
-            if not sheet or not sheet.get("now"):
+            if not job.judges(sheet):
                 return []
+            self.lang = sheet["lang"] or self.lang
             from meshpool_harness.agent.office_jobs import unfinished
             if self.scope and unfinished(self.scope):
                 return []
-            out = job.missing(sheet, self.root)
+            out = job.missing(sheet, self.root, self.reply, job.model(), self.asked, self.stopped)
             paths = {f["id"]: (f.get("path", ""), f["state"]) for f in sheet["files"]}
+            given = {d["id"]: d["answer"] for d in sheet["decisions"]}
 
             def put(s):
-                for f in s["files"]:
-                    if f["id"] in paths and f["state"] != "dropped":
-                        f["path"], f["state"] = paths[f["id"]]
+                if s and s["turn"] == sheet["turn"]:
+                    for f in s["files"]:
+                        if f["id"] in paths and f["state"] != "dropped":
+                            f["path"], f["state"] = paths[f["id"]]
+                    for d in s["decisions"]:
+                        d["answer"] = d["answer"] or given.get(d["id"], "")
             job.update(self.session_dir, put)
             return out
         except Exception as e:  # noqa: BLE001 - a gate never breaks the turn
@@ -585,15 +581,16 @@ class Gate:
             swallowed(e, "office_finish.read")
         return "\n".join(lines)
 
-    def step(self) -> str:
+    def step(self, reply: str | None = None) -> str:
         if self.done:
             return ""
+        self.reply = reply
         self.settle()
         miss = self._open()
-        if not self.asked and any(m["sure"] or m["rule"] == "asked:decision" for m in miss):
+        if not self.asked and any(m["back"] for m in miss):
             self.asked = True                          # sent back once, also when no file was made at all; then the person is told
         else:
-            self.report["missing"] = [m for m in miss if m.get("sure", True)]
+            self.report["missing"] = [] if re.search(r"[?\u061f]", str(reply or "")[-300:]) else [m for m in miss if m["sure"]]      # it asks the person something: that is what they see
             miss = []
         if not self.report["files"]:
             if miss:
@@ -641,20 +638,21 @@ class Gate:
 
 
 def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False,
-        request: str = "", before: set | None = None, scope: str = "", undone: list | None = None) -> str:
+        request: str = "", before: set | None = None, scope: str = "", undone: list | None = None, reply: str | None = None) -> str:
     """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
-    instructions and returns when the agent's turn on them is over. Returns the note for the answer. scope: the chat id
+    instructions and returns when the agent's turn on them is over, with its new reply. reply: the one it ended with. Returns the note for the answer. scope: the chat id
     the harness gave its office server (MH_CHAT_ID is set only in that child's env, so without it a deck the engine
     built this turn was sent back and the model fought the revise guard; 0.0.36 gate: a minute of refused fixes).
     undone gets the files whose last repair was put back, for closing()."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render, request, before, scope=scope)
+    g = Gate(root, since, session_dir, render, request, before, scope=scope, stopped=stopped)
     while True:
-        msg = g.step()
+        msg = g.step(reply)
         if not msg or stopped():
             break
-        ask(msg)
+        said_now = ask(msg)
+        reply = said_now if isinstance(said_now, str) else None if reply is None else reply
         if stopped():
             break
     if not g.done:                      # stopped mid-way: a half-made repair is not kept, what is known is recorded
