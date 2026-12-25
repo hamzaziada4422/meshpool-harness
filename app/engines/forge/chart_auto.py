@@ -147,6 +147,9 @@ def growth_years(chart: dict, series=0, said: str = "", j0: int = 0, j1: int | N
     return rate_years(cats[j0:j1 + 1], vals) if known or all(v is not None and float(v).is_integer() for v in vals) else None
 
 
+_GROWS = ("column", "line", "stacked_column")                # the drawer adds a growth rate of its own to these
+
+
 def _growth_where_it_belongs(chart: dict, said: str) -> dict:
     """Every growth rate asked for on the chart that may not stand there is taken off, and the drawer adds none of its own."""
     cats, cg = [str(v) for v in chart.get("categories") or []], chart.get("cagr")
@@ -162,11 +165,11 @@ def _growth_where_it_belongs(chart: dict, said: str) -> dict:
     out = dict(chart)
     if isinstance(cg, list):
         out["cagr"] = [sp for sp in cg if fits(sp)] or False
-    elif cg and not fits(cg) or cg is None and growth_years(chart, None if stacked else 0, said) is None:
+    elif cg and not fits(cg) or cg is None and chart.get("kind", "column") in _GROWS and growth_years(chart, None if stacked else 0, said) is None:
         out["cagr"] = False
     if out.get("segment_cagr") and not fits(dict(out["segment_cagr"], series=None) if isinstance(out["segment_cagr"], dict) else {"series": None}):
         out.pop("segment_cagr")
-    return out
+    return chart if out == chart else out
 
 
 def average_apart(chart: dict) -> tuple[dict, str]:

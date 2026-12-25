@@ -431,7 +431,7 @@ class _Page:
             low = f" {' '.join(_words(cl))} "
             named = [i for i, se in enumerate(c.get("series") or []) if len(c["series"]) > 1 and len(_words(se.get("name"))) and
                      " ".join(_words(se.get("name"))) not in _GENERIC and f" {' '.join(_words(se['name']))} " in low]
-            named = [] if len(figs) > 1 or CC._AGAINST.search(cl) else named            # "$11.2M against $8.5M planned": both series
+            named = [] if len(figs) > 1 or CC._THAN.search(cl) else named            # "$11.2M against $8.5M planned": both series
             own = k if k in self.kinds else sorted(self.kinds)[0]
             if not (shared or cited and (hit and not dated or named or C.group or CC._ALL.search(cl))):
                 continue

@@ -34,14 +34,11 @@ _MORE = re.compile(r"(?i)^\s*(?:(?:an?|per|each|every)\s+\w+\s+)?(?:(?!of\b|in\b
                    r"^\s*(?:over|under)\b(?=\s*(?:[,.;)]|$)|\s+(?:(?:the|its|their|our|a)\s+)?(?:[$€£]|\d|(?:" + "|".join(sorted(CW.PLAN)) + r"|what|last year|previous|prior)\b))")
 # one series against the other: "than planned", "missed the target by", "the brewery saved"
 _APART = re.compile(r"(?i)\b(?:saved|saves?|over(?:spent|spends?|ran|runs?|shot|shoots?)|under(?:spent|shot|ran)|exceed(?:s|ed)?|miss(?:es|ed)?|beats?|beaten|short of|ahead of|behind (?:plan|target|budget|schedule))\b[^$€£\d]*[$€£]?$")
-_AGAINST = re.compile(r"(?i)\b(?:than|ahead|behind|versus|vs|against|compared|above|below|over|under|short|within|miss(?:es|ed)?|beats?|to|up|down)\b")
 _THAN = re.compile(r"(?i)\b(?:than|ahead|behind|versus|vs|against|compared|above|below|over|under)\b|(?:من|مقارنة)")
 _GAP = re.compile(r"(?i)\b(?:gap|difference|margin)\s+between\b.*\b(?:is|was|of)\s+$|" r"\b(?:gap|difference|lead|margin|advantage|rise|increase|gain|drop|fall|decline|cut|growth)\s+(?:of|is|was)\s+(?:\w+\s+)?$")
 _POINTS = re.compile(r"(?i)^\s*(?:percentage[ -])?(?:points?|pts?)\b|^\s*(?:نقطة|نقاط)")
 _TIMES = re.compile(r"(?i)^\s*(?:times|x)\s+(?:as|the|more|what|that|its|higher|larger|bigger|faster|longer)\b")
 _YEARLY = re.compile(r"(?i)\b(?:CAGR|p\.?a\.?|a year|per year|each year|every year|yearly|annually|annual|on average)\b|سنويا")
-_SPAN = re.compile(r"(?i)\b(?:in|over|within|for|after|across)\s+(?:the\s+)?(?:last\s+|past\s+)?(\d+|" + "|".join(NUMBER) + r")\s+(?:years|quarters|months|weeks|days)\b")
-_LAST = re.compile(r"(?i)\b(?:last|latest|this|past|final)\s+(?:year|quarter|month|week|period)\b")
 _SINCE = re.compile(r"(?i)\b(?:since|from|(?:above|below|up on|down on|than|over|under)(?:\s+(?:in|its|the|their|our))*|compared with|compared to|against|versus|vs)\s+(?:\w+\s+)?$")
 _ALL = re.compile(r"(?i)\b(?:total\w*|overall|altogether|combined|in all|sum|adds? up|the (?:whole|entire|full)|comes? to|came to)\b|(?:إجمالي|مجموع)")
 _MOST = re.compile(r"(?i)\b(?:largest|biggest|highest|greatest|top|main|most|costliest|smallest|lowest|least|cheapest|longest|shortest)\b")
@@ -163,7 +160,7 @@ def rows(c: dict) -> list[list]:
     return out
 
 
-def _pairs(n: int, hits: list[int], dated: bool, cl: str, year) -> list[tuple[int, int]]:
+def _pairs(n: int, hits: list[int], dated: bool, cl: str) -> list[tuple[int, int]]:
     """The (from, to) places a change or a difference may run between."""
     if len(hits) >= 2:
         return [(a, b) for a in hits for b in hits if a != b and (a < b or not dated)]
@@ -171,19 +168,11 @@ def _pairs(n: int, hits: list[int], dated: bool, cl: str, year) -> list[tuple[in
         every = [(a, b) for a in range(n) for b in range(a + 1, n)]
         if hits:
             h = hits[0]
-            if not _SPAN.search(cl) and re.search(r"(?i)(?:(?<!than )\b(?:in|during)|في)\s+(?:the\s+)?(?:\w+\s+of\s+)?(?:(?:[QH][1-4]\s*)?(?:(?:19|20)\d\d)?|[^\W\d_]+)\W*$", cl) and h:
+            if re.search(r"(?i)(?:(?<!than )\b(?:in|during)|في)\s+(?:the\s+)?(?:\w+\s+of\s+)?(?:(?:[QH][1-4]\s*)?(?:(?:19|20)\d\d)?|[^\W\d_]+)\W*$", cl) and h:
                 return [(h - 1, h)]                        # "grew 24% in 2024": on the year before
             since = _SINCE.search(cl[:next((m.start() for m in re.finditer(r"\b(?:19|20)\d\d\b|\b[QH][1-4]\b", cl)), 0)])
             return [(h, n - 1)] if since and h < n - 1 else [(a, b) for a, b in every if b == h] if h else every
-        m = _SPAN.search(cl)
-        k = (int(m.group(1)) if m.group(1).isdigit() else NUMBER.get(m.group(1).lower())) if m else None
-        if k:
-            far = [(a, b) for a, b in every if (year[b] - year[a] if year[a] and year[b] else b - a) == k]
-            return far + ([(0, n - 1)] if k == n else []) or every
-        ago = _LAST.search(cl)
-        if ago and "year" in ago.group(0).lower() and (None in year or len(set(year)) < n):         # "on the same quarter last year"
-            return every
-        return [(n - 2, n - 1)] if ago and n > 1 else every
+        return every
     if hits:
         return [q for i in range(n) if i != hits[0] for q in ((hits[0], i), (i, hits[0]))]
     return []
@@ -194,7 +183,7 @@ def _two(c: dict, table: list, hits: list[int], dated: bool, cl: str, year, comp
     n = len(c.get("categories") or [])
     out = []
     for r in table if dated or compare or len(table) == 1 else []:   # else 2023 against 2025: only the bars of one place
-        for a, b in _pairs(n, hits, dated, cl, year):
+        for a, b in _pairs(n, hits, dated, cl):
             if a < len(r) and b < len(r) and r[a] is not None and r[b] is not None:
                 out.append((r[a], r[b], (year[b] - year[a]) if year[a] and year[b] else b - a))
     if len(table) > 1:                                     # 2024 against 2025, spent against budget: the bars of one place
@@ -285,7 +274,7 @@ def read(c: dict, C: Clause, fig: tuple, at: int, hits: list[int], named: list[i
         steps = two()
         paced = [abs(b - a) / k for a, b, k in steps if k > 1] if _YEARLY.search(after) else []         # "up about 7 points a year"
         lots = [table[k] for k in named] if len(named) > 1 else []                                      # "boleto and cash lost 21 points between them"
-        both = [sum(abs(r[b] - r[a]) for r in lots) for a, b in _pairs(len(lots[0]), hits, dated, C.text, year) if all(None not in (r[a], r[b]) for r in lots)] if lots else []
+        both = [sum(abs(r[b] - r[a]) for r in lots) for a, b in _pairs(len(lots[0]), hits, dated, C.text) if all(None not in (r[a], r[b]) for r in lots)] if lots else []
         return [abs(b - a) for a, b, _k in steps] + paced + both + won or None
     if kind == "pct" and (more or moved or gap):
         if not (hits and compare and not dated or over_time):
