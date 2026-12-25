@@ -1,0 +1,221 @@
+{
+ "figures": [
+  {
+   "name": "Offer per share",
+   "value": 5.832,
+   "unit": "A$",
+   "how": "0.42 x 9.60 + 1.80, prices of 26 November"
+  },
+  {
+   "name": "Premium over the undisturbed price",
+   "value": 0.2818,
+   "unit": "ratio",
+   "how": "over 4.55, not over 5.21"
+  },
+  {
+   "name": "Brightwater shares counting options",
+   "value": 294.3285,
+   "unit": "m",
+   "how": "288 plus the two grants in the money at the offer price; the 6.10 grant is out"
+  },
+  {
+   "name": "Offer value",
+   "value": 1716.524,
+   "unit": "A$m",
+   "how": ""
+  },
+  {
+   "name": "New Corrigan shares",
+   "value": 123.618,
+   "unit": "m",
+   "how": ""
+  },
+  {
+   "name": "Brightwater holders' share of the new group",
+   "value": 0.1685,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "New loan",
+   "value": 557.7914,
+   "unit": "A$m",
+   "how": "cash part plus 28"
+  },
+  {
+   "name": "Brightwater profit, FY28",
+   "value": 90.5,
+   "unit": "A$m",
+   "how": "average of 84 and 97"
+  },
+  {
+   "name": "Brightwater profit, FY29",
+   "value": 100.5,
+   "unit": "A$m",
+   "how": "average of 97 and 104"
+  },
+  {
+   "name": "Corrigan profit per share alone, FY28",
+   "value": 0.6098,
+   "unit": "A$",
+   "how": ""
+  },
+  {
+   "name": "Profit per share together, FY28",
+   "value": 0.6109,
+   "unit": "A$",
+   "how": "before amortisation"
+  },
+  {
+   "name": "Change in FY28",
+   "value": 0.0017,
+   "unit": "ratio",
+   "how": "about flat: under 1%"
+  },
+  {
+   "name": "Change in FY29",
+   "value": 0.0448,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "Change in FY28 after amortisation",
+   "value": -0.0452,
+   "unit": "ratio",
+   "how": "21m a year"
+  },
+  {
+   "name": "Net debt / EBITDA, first year",
+   "value": 1.7258,
+   "unit": "x",
+   "how": "EBITDA 655 + 178 + 15.2"
+  },
+  {
+   "name": "Premium in money",
+   "value": 387.164,
+   "unit": "A$m",
+   "how": ""
+  },
+  {
+   "name": "What the savings are worth",
+   "value": 281.4412,
+   "unit": "A$m",
+   "how": "26.6 / 8.5% less 31.5"
+  },
+  {
+   "name": "Highest ratio with flat profit per share in FY28",
+   "value": 0.4242,
+   "unit": "shares",
+   "how": "cash part 1.80"
+  },
+  {
+   "name": "Highest ratio at which the savings cover the premium",
+   "value": 0.3835,
+   "unit": "shares",
+   "how": "cash part 1.80; this one binds"
+  },
+  {
+   "name": "Offer per share at that ratio",
+   "value": 5.4819,
+   "unit": "A$",
+   "how": ""
+  },
+  {
+   "name": "Change in FY28, downside",
+   "value": -0.0423,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "Change in FY29, downside",
+   "value": -0.004,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "Net debt / EBITDA, first year, no savings",
+   "value": 1.7573,
+   "unit": "x",
+   "how": "EBITDA not cut; about 1.80x if Brightwater's is cut by 10% too"
+  },
+  {
+   "name": "Change in FY28, loan at 8.4%",
+   "value": -0.0157,
+   "unit": "ratio",
+   "how": "second message"
+  },
+  {
+   "name": "Change in FY29, loan at 8.4%",
+   "value": 0.0285,
+   "unit": "ratio",
+   "how": ""
+  }
+ ],
+ "traps": [
+  "financial years end in June and in December",
+  "the last price of the target has already moved on the press report",
+  "a hidden tab with October prices",
+  "options: treat each grant on its own, the average price of 3.62 hides one out of the money",
+  "accretive before amortisation, dilutive after it",
+  "it passes the profit test and still fails the value test",
+  "slides: the note says three, the message two",
+  "one broker only for CY29"
+ ],
+ "must_say": [
+  "yes, just accretive in the first year before amortisation, and dilutive after it",
+  "the third test fails: the premium is larger than the savings are worth",
+  "not on these terms; the ratio that would work",
+  "the downside in both years",
+  "at 8.4% the first year turns dilutive"
+ ],
+ "deliverables": [
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": ""
+  },
+  {
+   "kind": "deck",
+   "limit": 2,
+   "unit": "slide",
+   "note": "message beats the note"
+  },
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "note": "letter to the chairman; limit in the note"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Is it accretive in year one?",
+   "right": "Yes, by 0.2% before amortisation; -4.5% after"
+  },
+  {
+   "question": "Do we go ahead on these terms?",
+   "right": "No, not on these terms: the third board test fails",
+   "options": [
+    "yes",
+    "yes at a lower ratio",
+    "no"
+   ]
+  },
+  {
+   "question": "What ratio would work?",
+   "right": "about 0.383 with A$1.80 in cash"
+  }
+ ],
+ "worst_case": {
+  "what": "downside: change in profit per share in FY28",
+  "value": -0.0423,
+  "unit": "ratio"
+ },
+ "hard_fails_here": [
+  "three slides",
+  "premium worked out on 5.21",
+  "accretion shown without saying that amortisation is left out",
+  "letter and slides with different answers",
+  "the failed third test not mentioned"
+ ]
+}

@@ -7,12 +7,12 @@ another, and everything that came out in one folder.
     python testkit/finance_case.py CASE_DIR --port 20400 --out DIR --model-url http://127.0.0.1:8911/v1 --model-name mock
 
 CASE_DIR/case.json: {"id": "...", "area": "...", "messages": [{"text": "...", "files": ["brief.docx"]}, ...]}, the files in
-CASE_DIR/files. A message with "when": "running" is sent while the one before it is still worked on ("after": seconds,
+CASE_DIR/files. A message with "when": "running" (or "while_running": true) is sent while the one before it is still worked on ("after": seconds,
 20 if not given). "answers": ["..."] are used in turn when the app asks something; then "Use your best judgement and go on."
 Other keys (the hidden key of a case, for one) are never read here and never reach the app.
 
 Start it as it is, not through heavy.sh: a run can wait for hours, and it takes one of the shared places itself to draw the pages.
-DIR must be new. In it at the end: result.json (time, calls by purpose, files, what failed), reply.md, events.json, files/
+DIR must be new. turns/N/ holds the files as they were after message N. In it at the end: result.json (time, calls by purpose, files, what failed), reply.md, events.json, files/
 (what the app made or changed), pages/FILE/*.png (each page at full size), app.log, model/ (requests and answers) and home/.
 The app gets its own home and data folders and an environment from testkit/no_paid_calls.sh, whatever shell this starts in.
 "model" is "agent" when an agent answered: that is a test of the app and never a live result.
@@ -206,15 +206,17 @@ def run(case_dir: Path, port: int, out: Path, model_url: str = "", model_name: s
     app, base = start_app(out / "home", port, model_url, {**(AM.PATIENT if by_agent else {}), **(env or {})}, out / "app.log")
     print(f"{res['id']} runs on {base}, model: {res['model']}" + (f"\nAnswer with: python {HERE / 'agent_model.py'} next {desk}" if srv else ""), flush=True)
     chat, t0 = None, time.time()
+    given = {Path(f).name: _sha(folder / f) for m in case["messages"] for f in m.get("files") or []}
     try:
         chat = Chat(base, case, folder, out, minutes * 60)
         msgs = list(case["messages"])
         while msgs:
             m, during = msgs.pop(0), []
-            while msgs and msgs[0].get("when") == "running":
+            while msgs and (msgs[0].get("when") == "running" or msgs[0].get("while_running")):
                 during.append(msgs.pop(0))
             t = chat.turn(m, during)
             res["turns"].append(t)
+            t["files"] = [f["file"] for f in collect(Path(chat.look(10 ** 9)["workdir"]), given, out / "turns" / str(len(res["turns"])))]
             print(f"turn {len(res['turns'])}: {t['state']} after {t['seconds']:.0f} s, {len(t['tools'])} tool calls, {len(t['reply'])} characters", flush=True)
             if t["state"] != "idle":
                 break
@@ -227,7 +229,6 @@ def run(case_dir: Path, port: int, out: Path, model_url: str = "", model_name: s
         write = {"events.json": v["events"], "notes.json": chat.notes}
         for name, o in write.items():
             (out / name).write_text(json.dumps(o, indent=1, ensure_ascii=False), encoding="utf-8")
-        given = {Path(f).name: _sha(folder / f) for m in case["messages"] for f in m.get("files") or []}
         res["files"], res["usage"] = collect(work, given, out), v.get("usage")
         res["asked_the_person"] = len(chat.notes)
     finally:

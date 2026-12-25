@@ -8,3 +8,7 @@
 - No zip with the private case was attached, so the invented cases are used and `~/mp-private/words.txt` is empty.
 - Appendix C is measured in two ways: with the fallback in code, and with an agent as the reading model. The second is never called a live result.
 - The machine has 4 cores and 15 GB, so five or six agents work at the same time, not thirty.
+- Decks made in code: writing such a program is fine, and running one that the agent wrote itself is held like the same code inline, when slides were asked for and a program was not. The owner's "absolute no" of 10 December stands. A person's own script runs.
+- `swarm_env.sh` finds the block on paid calls beside itself and shuts the way out first. One test run of A4 went without the block; its model was scripted and its address a dead one, and there is no ledger, so nothing was spent through the guard.
+- Job sheet: the reading model decides what was meant and which earlier line changes; code only checks the words and whose they are. The fallback in code informs the agent and never holds a turn open or tells the person that something is missing. The reader runs beside the first call, so nobody waits for it.
+- P14, the text of a slide against its chart, has one owner (A5) and one version. S1 took its own out.

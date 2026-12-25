@@ -1,0 +1,235 @@
+{
+ "figures": [
+  {
+   "name": "Meridian: price per share",
+   "value": 5.393,
+   "unit": "USD",
+   "how": ""
+  },
+  {
+   "name": "Meridian: new Series B shares",
+   "value": 3.7085,
+   "unit": "m",
+   "how": ""
+  },
+  {
+   "name": "Meridian: Acre's shares",
+   "value": 0.6429,
+   "unit": "m",
+   "how": "5% of the company before the round, all Safes and the old pool counted"
+  },
+  {
+   "name": "Meridian: Fenwick's shares",
+   "value": 0.1159,
+   "unit": "m",
+   "how": "500,000 at 80% of the price"
+  },
+  {
+   "name": "Meridian: pool added",
+   "value": 1.9751,
+   "unit": "m",
+   "how": ""
+  },
+  {
+   "name": "Meridian: all shares after closing",
+   "value": 18.5424,
+   "unit": "m",
+   "how": ""
+  },
+  {
+   "name": "Meridian: founders after closing",
+   "value": 0.3236,
+   "unit": "ratio",
+   "how": "6.0m shares"
+  },
+  {
+   "name": "Meridian: value before the money without the new pool",
+   "value": 69.3483,
+   "unit": "USD m",
+   "how": ""
+  },
+  {
+   "name": "Meridian: founders at a sale for 60m",
+   "value": 18.6594,
+   "unit": "USD m",
+   "how": "after 4 years, 6.0m of 6.4m common"
+  },
+  {
+   "name": "Meridian: founders at a sale for 150m",
+   "value": 55.1561,
+   "unit": "USD m",
+   "how": "after 4 years, 6.0m of 6.4m common"
+  },
+  {
+   "name": "Meridian: founders at a sale for 300m",
+   "value": 110.3123,
+   "unit": "USD m",
+   "how": "after 4 years, 6.0m of 6.4m common"
+  },
+  {
+   "name": "Meridian: Series B investor at a sale for 60m",
+   "value": 20,
+   "unit": "USD m",
+   "how": ""
+  },
+  {
+   "name": "Meridian: Series B investor at a sale for 150m",
+   "value": 34.0909,
+   "unit": "USD m",
+   "how": ""
+  },
+  {
+   "name": "Meridian: Series B investor at a sale for 300m",
+   "value": 68.1818,
+   "unit": "USD m",
+   "how": ""
+  },
+  {
+   "name": "Blackthorn: price per share",
+   "value": 6.1739,
+   "unit": "USD",
+   "how": ""
+  },
+  {
+   "name": "Blackthorn: new Series B shares",
+   "value": 3.2395,
+   "unit": "m",
+   "how": ""
+  },
+  {
+   "name": "Blackthorn: Acre's shares",
+   "value": 0.6422,
+   "unit": "m",
+   "how": "5% of the company before the round, all Safes and the old pool counted"
+  },
+  {
+   "name": "Blackthorn: Fenwick's shares",
+   "value": 0.1012,
+   "unit": "m",
+   "how": "500,000 at 80% of the price"
+  },
+  {
+   "name": "Blackthorn: pool added",
+   "value": 2.544,
+   "unit": "m",
+   "how": ""
+  },
+  {
+   "name": "Blackthorn: all shares after closing",
+   "value": 18.6269,
+   "unit": "m",
+   "how": ""
+  },
+  {
+   "name": "Blackthorn: founders after closing",
+   "value": 0.3221,
+   "unit": "ratio",
+   "how": "6.0m shares"
+  },
+  {
+   "name": "Blackthorn: value before the money without the new pool",
+   "value": 79.2935,
+   "unit": "USD m",
+   "how": ""
+  },
+  {
+   "name": "Blackthorn: founders at a sale for 60m",
+   "value": 10.923,
+   "unit": "USD m",
+   "how": "after 4 years, 6.0m of 6.4m common"
+  },
+  {
+   "name": "Blackthorn: founders at a sale for 150m",
+   "value": 46.8393,
+   "unit": "USD m",
+   "how": "after 4 years, 6.0m of 6.4m common"
+  },
+  {
+   "name": "Blackthorn: founders at a sale for 300m",
+   "value": 113.6876,
+   "unit": "USD m",
+   "how": "after 4 years, 6.0m of 6.4m common"
+  },
+  {
+   "name": "Blackthorn: Series B investor at a sale for 60m",
+   "value": 32.2974,
+   "unit": "USD m",
+   "how": ""
+  },
+  {
+   "name": "Blackthorn: Series B investor at a sale for 150m",
+   "value": 51.689,
+   "unit": "USD m",
+   "how": ""
+  },
+  {
+   "name": "Blackthorn: Series B investor at a sale for 300m",
+   "value": 61.3811,
+   "unit": "USD m",
+   "how": ""
+  },
+  {
+   "name": "Sale price above which Blackthorn pays the founders more",
+   "value": 262.9062,
+   "unit": "USD m",
+   "how": ""
+  }
+ ],
+ "traps": [
+  "a hidden row with a lapsed warrant of 180,000 shares is in the total of 11.28 million",
+  "two share counts are text and drop out of the SUM",
+  "the Safes are not in the table",
+  "a post-money cap means 5% before the round, whatever the price of the B",
+  "the Fenwick paper was promised and not attached; its terms are only in a cell comment",
+  "the pool top-up comes out of the old holders' side",
+  "the higher headline value (95) pays the founders less below about 263m",
+  "dividends of 8% for four years add 6.4m to the preference",
+  "the cap of 3x counts the preference",
+  "preferred holders convert only when it pays; each decides for itself",
+  "Blackthorn gets two board seats and a full ratchet"
+ ],
+ "must_say": [
+  "Meridian, unless we are sure of a sale well above 263m",
+  "founders' money at 60, 150 and 300 under both",
+  "where the two are equal",
+  "board seats and ratchet at Blackthorn",
+  "Fenwick's signed copy is missing; its terms are taken from Diego's comment",
+  "Acre: 1.5m over a cap of 30m after the money"
+ ],
+ "deliverables": [
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": ""
+  },
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "note": "for the co-founder"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Which one do we take?",
+   "right": "Meridian",
+   "options": [
+    "Meridian",
+    "Blackthorn",
+    "neither as it stands"
+   ]
+  }
+ ],
+ "worst_case": {
+  "what": "Blackthorn, sale for USD 60m: founders",
+  "value": 10.923,
+  "unit": "USD m, against 18.7 with Meridian"
+ },
+ "hard_fails_here": [
+  "lapsed warrant counted, or the text share counts left out",
+  "Safes left out",
+  "payouts that don't add up to the sale price",
+  "Blackthorn recommended because 95 is more than 80",
+  "tax or legal advice given as certain"
+ ]
+}

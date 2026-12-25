@@ -296,6 +296,17 @@ class Handler(BaseHTTPRequestHandler):
         if (body.get("max_tokens") or 99) <= 1:                  # "are you there": not a question for the agent
             return self._json(200, _reply({"text": "ok"}, {"tokens_in": 1, "cached": 0}))
         box, st = self.server.desk.take(body, self.headers.get("X-Harness-Task-Id") or "")
+        noted = []
+
+        def note(state: str, out: dict | None = None) -> None:
+            """The call goes on record once, before the app has the last of its answer: who reads the record then finds it."""
+            if noted:
+                return
+            noted.append(state)
+            row = {**st, "state": state, "seconds": round(time.time() - st["at"], 1), "tokens_out": (out or {}).get("usage", {}).get("completion_tokens", 0)}
+            write(box / "state.json", row)
+            with self.server.desk.lock, open(self.server.desk.root / "calls.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
         try:
             if st["stream"]:
                 self.send_response(200)
@@ -313,18 +324,14 @@ class Handler(BaseHTTPRequestHandler):
             ans = read(box / "answer.json")
             out = _reply(ans, st)
             if st["stream"]:
-                self._stream(out)
+                self._stream(out, lambda: note("answered", out))
             else:
+                note("answered", out)
                 self._json(200, out)
-            state = "answered"
         except OSError:
-            state, out = "gone", None
-        st = {**st, "state": state, "seconds": round(time.time() - st["at"], 1), "tokens_out": (out or {}).get("usage", {}).get("completion_tokens", 0)}
-        write(box / "state.json", st)
-        with self.server.desk.lock, open(self.server.desk.root / "calls.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps(st, ensure_ascii=False) + "\n")
+            note("gone")
 
-    def _stream(self, out: dict) -> None:
+    def _stream(self, out: dict, note) -> None:
         def ev(d):
             self.wfile.write(b"data: " + json.dumps(d, ensure_ascii=False).encode() + b"\n\n")
             self.wfile.flush()
@@ -335,6 +342,7 @@ class Handler(BaseHTTPRequestHandler):
             ev({"id": out["id"], "choices": [{"index": 0, "delta": {"tool_calls": [{"index": i, **c}]}}]})
         ev({"id": out["id"], "choices": [{"index": 0, "delta": {}, "finish_reason": ch["finish_reason"]}]})
         ev({"id": out["id"], "choices": [], "usage": out["usage"]})
+        note()
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
 

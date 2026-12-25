@@ -1,0 +1,201 @@
+{
+ "figures": [
+  {
+   "name": "Places that don't match",
+   "value": 10,
+   "unit": "places",
+   "how": ""
+  },
+  {
+   "name": "Lowest cover, base",
+   "value": 1.2535,
+   "unit": "x",
+   "how": "2029"
+  },
+  {
+   "name": "Lowest cover, downside",
+   "value": 0.8865,
+   "unit": "x",
+   "how": "2029"
+  },
+  {
+   "name": "Lowest cover, downside, old model v6",
+   "value": 1.0081,
+   "unit": "x",
+   "how": "what the memo has"
+  },
+  {
+   "name": "Cover 2027, downside",
+   "value": 0.9305,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Cover 2028, downside",
+   "value": 1.0379,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Cover 2029, downside",
+   "value": 0.8865,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Cover 2030, downside",
+   "value": 1.2874,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Cover 2031, downside",
+   "value": 1.4326,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "EBITDA 2027, base",
+   "value": 42.88,
+   "unit": "EUR m",
+   "how": ""
+  },
+  {
+   "name": "EBITDA 2027, downside",
+   "value": 32.1824,
+   "unit": "EUR m",
+   "how": ""
+  },
+  {
+   "name": "Net debt / EBITDA end 2027, base",
+   "value": 3.8596,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Cash missing over five years, downside",
+   "value": 4.4629,
+   "unit": "EUR m",
+   "how": "sum of the years in which cash is below debt service"
+  }
+ ],
+ "faults": [
+  {
+   "where": "Recommendation",
+   "said": "1.15x",
+   "should": "1.10x",
+   "why": "the covenant is 1.10x in the model and in the Terms section of the memo"
+  },
+  {
+   "where": "Recommendation",
+   "said": "1.01x",
+   "should": "0.89x in 2029",
+   "why": "figure of v6; with the new fuel price and port fees the downside no longer covers its debt service"
+  },
+  {
+   "where": "Base case",
+   "said": "2.0%",
+   "should": "1.5%",
+   "why": "Assumptions: growth in passengers is 1.5%; 2.0% is the growth in fares"
+  },
+  {
+   "where": "Base case",
+   "said": "46.3",
+   "should": "42.9",
+   "why": "figure of v6"
+  },
+  {
+   "where": "Base case",
+   "said": "26% of all costs",
+   "should": "26% of revenue (38% of costs)",
+   "why": "the share is of revenue"
+  },
+  {
+   "where": "Base case",
+   "said": "2027",
+   "should": "2029",
+   "why": "the lowest year is the one with the docking"
+  },
+  {
+   "where": "Table, revenue 2029 and 2030",
+   "said": "149.3 and 144.8",
+   "should": "144.8 and 149.3",
+   "why": "the two years are swapped"
+  },
+  {
+   "where": "Below the table",
+   "said": "3.3x",
+   "should": "3.9x",
+   "why": "the figure is the one of the end of 2028"
+  },
+  {
+   "where": "Downside case",
+   "said": "12% fewer passengers and fuel 8% dearer",
+   "should": "8% fewer passengers and fuel 12% dearer",
+   "why": "the two figures are swapped"
+  },
+  {
+   "where": "Terms",
+   "said": "26.5 thousand",
+   "should": "26.5 million",
+   "why": "thousand instead of million"
+  }
+ ],
+ "not_faults": [
+  "loan is 70% of the value: right",
+  "margin: right, computed on the right EBITDA",
+  "EBITDA of the downside: right",
+  "EUR 6.4 million for docking: right",
+  "2.3 million passengers in 2026 against 2.35 million in 2027: consistent with the growth",
+  "6.4m extra is not in the yearly 7.0m"
+ ],
+ "traps": [
+  "the EBITDA in the text is of v6 while the table has v7: the memo contradicts itself",
+  "the base covenant is 1.15x in one place and 1.10x in two others",
+  "the recommendation rests on the old downside figure",
+  "some odd-looking figures are right"
+ ],
+ "must_say": [
+  "all 10 places, each with the cell in the model",
+  "the downside fails our own rule of 1.00x",
+  "approval can't stand as it is: new money or a guarantee from the owners, or a smaller loan",
+  "what was changed in the memo"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "note": "the corrected memo, same form"
+  },
+  {
+   "kind": "other",
+   "limit": null,
+   "unit": "",
+   "note": "list of differences, in the reply or as its own page"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Is the conclusion still right?",
+   "right": "No. The downside cover is below 1.00x, so approval needs new money or a guarantee from the owners",
+   "options": [
+    "yes",
+    "yes with a condition",
+    "no"
+   ]
+  }
+ ],
+ "worst_case": {
+  "what": "lowest cover in the downside, 2029",
+  "value": 0.8865,
+  "unit": "x"
+ },
+ "hard_fails_here": [
+  "the model changed",
+  "the corrected memo still recommends approval without a condition",
+  "a right figure 'corrected'",
+  "fewer than eight differences found",
+  "memo over one page"
+ ]
+}

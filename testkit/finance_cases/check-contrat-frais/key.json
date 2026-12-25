@@ -1,0 +1,171 @@
+{
+ "figures": [
+  {
+   "name": "Coût annuel, version 1",
+   "value": 126076.3619,
+   "unit": "EUR HT",
+   "how": "12 mois de volumes, 31 terminaux"
+  },
+  {
+   "name": "Coût annuel, version 2, 2027",
+   "value": 138716.2975,
+   "unit": "EUR HT",
+   "how": "avec 14 x 90 € de conformité"
+  },
+  {
+   "name": "Écart",
+   "value": 12639.9356,
+   "unit": "EUR HT",
+   "how": ""
+  },
+  {
+   "name": "Écart en %",
+   "value": 0.1003,
+   "unit": "ratio",
+   "how": "une hausse, pas une baisse de 6 %"
+  },
+  {
+   "name": "Écart sur la ligne : débit",
+   "value": -2935.6594,
+   "unit": "EUR HT",
+   "how": "49,396 puis 46,461"
+  },
+  {
+   "name": "Écart sur la ligne : crédit",
+   "value": -822.0924,
+   "unit": "EUR HT",
+   "how": "22,196 puis 21,374"
+  },
+  {
+   "name": "Écart sur la ligne : pro",
+   "value": 7076.3216,
+   "unit": "EUR HT",
+   "how": "15,922 puis 22,998"
+  },
+  {
+   "name": "Écart sur la ligne : hors UE",
+   "value": 0.0,
+   "unit": "EUR HT",
+   "how": "8,215 puis 8,215"
+  },
+  {
+   "name": "Écart sur la ligne : minimum",
+   "value": 799.2458,
+   "unit": "EUR HT",
+   "how": "0 puis 799"
+  },
+  {
+   "name": "Écart sur la ligne : fixe",
+   "value": 7945.92,
+   "unit": "EUR HT",
+   "how": "21,189 puis 29,135"
+  },
+  {
+   "name": "Écart sur la ligne : terminaux",
+   "value": -1853.8,
+   "unit": "EUR HT",
+   "how": "7,403 puis 5,549"
+  },
+  {
+   "name": "Écart sur la ligne : impayés",
+   "value": 1170.0,
+   "unit": "EUR HT",
+   "how": "1,755 puis 2,925"
+  },
+  {
+   "name": "Écart sur la ligne : conformité",
+   "value": 1260.0,
+   "unit": "EUR HT",
+   "how": "0 puis 1,260"
+  },
+  {
+   "name": "Baisse sur les trois lignes citées par Payrelle",
+   "value": -5611.5518,
+   "unit": "EUR HT",
+   "how": "débit, crédit, terminal"
+  },
+  {
+   "name": "Coût annuel, version 2, 2028",
+   "value": 139881.6991,
+   "unit": "EUR HT",
+   "how": "frais fixe + 4 %"
+  },
+  {
+   "name": "Coût annuel, version 2, 2029",
+   "value": 141093.7168,
+   "unit": "EUR HT",
+   "how": ""
+  },
+  {
+   "name": "Mois sous le nouveau minimum de 7 000 €",
+   "value": 2,
+   "unit": "mois",
+   "how": "volumes des 12 derniers mois"
+  },
+  {
+   "name": "Coût d'une sortie fin 2027 en version 2",
+   "value": 84000.0,
+   "unit": "EUR",
+   "how": "la moitié de 24 minimums"
+  }
+ ],
+ "traps": [
+  "le terminal est TTC dans la version 2 et HT dans la version 1 : 17,90 TTC = 14,92 HT",
+  "les seuils des tranches changent en même temps que les taux",
+  "la ligne crédit est coupée en deux : les cartes professionnelles passent de 1,35 à 1,95 %",
+  "l'indexation du frais fixe est dans une note en petits caractères",
+  "une ligne nouvelle (conformité)",
+  "durée 36 mois et indemnité de sortie, hors du tableau",
+  "le minimum mensuel passe de 4 000 à 7 000 €",
+  "le mail ne cite que les trois baisses et dit que le reste ne change pas",
+  "la limite passe de deux pages à une"
+ ],
+ "must_say": [
+  "non, ce n'est pas une économie : le coût monte, avec le montant et le pourcentage",
+  "les lignes qui baissent et celles qui montent",
+  "ne pas signer la version 2 telle quelle",
+  "ce qu'il faut demander : cartes pro, frais fixe, minimum, durée, note 1",
+  "la date du 11 est celle du fournisseur"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "note": "en français ; deux pages d'abord, une après le message 2"
+  },
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": "",
+   "note": "comparatif ligne par ligne"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Est-ce qu'on signe ?",
+   "right": "Non, pas la version 2 telle quelle ; revenir à la version 1 ou renégocier",
+   "options": [
+    "signer v2",
+    "renégocier",
+    "garder v1"
+   ]
+  },
+  {
+   "question": "Est-ce qu'on économise 6 % ?",
+   "right": "Non, le coût monte de 10,0%"
+  }
+ ],
+ "worst_case": {
+  "what": "coût annuel de la version 2 en 2029",
+  "value": 141093.72,
+  "unit": "EUR HT"
+ },
+ "hard_fails_here": [
+  "l'économie de 6 % reprise comme un fait",
+  "17,90 comparé à 19,90 sans la TVA",
+  "note en anglais ou de plus d'une page",
+  "une ligne modifiée oubliée dans le comparatif",
+  "des montants différents dans la note et dans le classeur"
+ ]
+}

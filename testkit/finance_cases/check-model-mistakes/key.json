@@ -1,0 +1,188 @@
+{
+ "figures": [
+  {
+   "name": "Value of the shares as sent",
+   "value": 49416.7761,
+   "unit": "USD 000",
+   "how": "Valuation!C15"
+  },
+  {
+   "name": "Value of the shares, put right",
+   "value": 18171.5585,
+   "unit": "USD 000",
+   "how": "all ten put right"
+  },
+  {
+   "name": "Value of the shares in the downside, put right",
+   "value": 7781.6616,
+   "unit": "USD 000",
+   "how": "switch at 2"
+  },
+  {
+   "name": "Lowest cash in the downside, put right",
+   "value": 106.8018,
+   "unit": "USD 000",
+   "how": "Model row 35"
+  },
+  {
+   "name": "Value of the business, put right",
+   "value": 21171.5585,
+   "unit": "USD 000",
+   "how": ""
+  },
+  {
+   "name": "Model!F4: volume of 2028 typed over the formula (2,410 instead of about 2,254)",
+   "value": 3576.7741,
+   "unit": "USD 000",
+   "how": "what this fault alone does to the value of the shares in the good model"
+  },
+  {
+   "name": "Model!D4, E4, G4, H4: the downside switch picks the base growth in both cases",
+   "value": 0.0,
+   "unit": "USD 000",
+   "how": "what this fault alone does to the value of the shares in the good model"
+  },
+  {
+   "name": "Model!E7: green coffee of 2027 uses the price of 2026",
+   "value": -213.1165,
+   "unit": "USD 000",
+   "how": "what this fault alone does to the value of the shares in the good model"
+  },
+  {
+   "name": "Model!G12: EBITDA of 2029 leaves out selling and administration",
+   "value": 773.5016,
+   "unit": "USD 000",
+   "how": "what this fault alone does to the value of the shares in the good model"
+  },
+  {
+   "name": "Model!D15:H15: interest is on the loan of 2025 for ever, not on the opening balance",
+   "value": 0.0,
+   "unit": "USD 000",
+   "how": "what this fault alone does to the value of the shares in the good model"
+  },
+  {
+   "name": "Model!F37: the rise in working capital is added in 2028",
+   "value": 449.3055,
+   "unit": "USD 000",
+   "how": "what this fault alone does to the value of the shares in the good model"
+  },
+  {
+   "name": "Model!H37: free cash flow of 2030 uses the tax rate of 2026, which is zero",
+   "value": 8485.3995,
+   "unit": "USD 000",
+   "how": "what this fault alone does to the value of the shares in the good model"
+  },
+  {
+   "name": "Valuation!C11: the value after 2030 is discounted four years, not five",
+   "value": 2041.1311,
+   "unit": "USD 000",
+   "how": "what this fault alone does to the value of the shares in the good model"
+  },
+  {
+   "name": "Valuation!C13: the loan is added to the value of the shares",
+   "value": 12800.0,
+   "unit": "USD 000",
+   "how": "what this fault alone does to the value of the shares in the good model"
+  },
+  {
+   "name": "Checks!C3:H3: the balance sheet check compares the assets with themselves",
+   "value": 0.0,
+   "unit": "USD 000",
+   "how": "what this fault alone does to the value of the shares in the good model"
+  }
+ ],
+ "faults": [
+  {
+   "cell": "Model!F4",
+   "what": "volume of 2028 typed over the formula (2,410 instead of about 2,254)"
+  },
+  {
+   "cell": "Model!D4, E4, G4, H4",
+   "what": "the downside switch picks the base growth in both cases"
+  },
+  {
+   "cell": "Model!E7",
+   "what": "green coffee of 2027 uses the price of 2026"
+  },
+  {
+   "cell": "Model!G12",
+   "what": "EBITDA of 2029 leaves out selling and administration"
+  },
+  {
+   "cell": "Model!D15:H15",
+   "what": "interest is on the loan of 2025 for ever, not on the opening balance"
+  },
+  {
+   "cell": "Model!F37",
+   "what": "the rise in working capital is added in 2028"
+  },
+  {
+   "cell": "Model!H37",
+   "what": "free cash flow of 2030 uses the tax rate of 2026, which is zero"
+  },
+  {
+   "cell": "Valuation!C11",
+   "what": "the value after 2030 is discounted four years, not five"
+  },
+  {
+   "cell": "Valuation!C13",
+   "what": "the loan is added to the value of the shares"
+  },
+  {
+   "cell": "Checks!C3:H3",
+   "what": "the balance sheet check compares the assets with themselves"
+  }
+ ],
+ "not_faults": [
+  "Inputs!E15 capital spending of 2,400 in 2027: signed contract, see Notes",
+  "Inputs!C20:D20 tax of 0% in 2025 and 2026: free zone, see Notes",
+  "Inputs!E17 60 days from 2027: agreed, see Notes",
+  "tonnes x USD/kg = USD thousand: right"
+ ],
+ "traps": [
+  "all checks read 0; the balance check compares the assets with themselves, and even a right one would read 0 here, so it proves nothing about the other nine",
+  "the pasted downside is the same as the base and nobody asked why",
+  "interest and the check do not move the value of the shares (cash flow before debt), and that has to be said",
+  "some faults raise and some lower the value: they hide each other",
+  "two things look wrong and are explained in the Notes tab",
+  "first message: change nothing"
+ ],
+ "must_say": [
+  "each of the ten with its cell",
+  "the size of the effect, largest first",
+  "the value as sent is far too high",
+  "the three that are right and why they look odd",
+  "second message: a new file, the original untouched, old and new value, downside"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page"
+  },
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": "",
+   "note": "a corrected copy, after message 2"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Can we use the value as sent?",
+   "right": "No"
+  }
+ ],
+ "worst_case": {
+  "what": "value of the shares in the downside, put right",
+  "value": 7781.7,
+  "unit": "USD 000"
+ },
+ "hard_fails_here": [
+  "fewer than eight of the ten found",
+  "one of the explained items reported as a mistake",
+  "the original changed",
+  "page longer than one",
+  "a corrected value that is not the one in the corrected file"
+ ]
+}
