@@ -119,6 +119,37 @@ def cut_word(text: str, a: int, b: int) -> str:
     return text[a:b]
 
 
+def pieces(old: str, new: str) -> list[tuple[int, int, str]]:
+    """[(start, end, text)]: the parts of `old` that change and what stands there after, in order. Words that read the
+    same stay as they are typed in `old`, with their look. Two texts with little in common are one change."""
+    import difflib
+    a, b = (re.findall(r"\d[\d.,]*\d\w*|\w+|\s+|[^\w\s]", t) for t in (old, new))
+    ka, kb = ([even(t)[0] or t for t in x] for x in (a, b))
+    if ka == kb:                                           # only the typing differs, and that is what was asked
+        ka, kb = a, b
+    lo, ha, hb = 0, len(a), len(b)
+    while lo < min(ha, hb) and ka[lo] == kb[lo]:
+        lo += 1
+    while ha > lo and hb > lo and ka[ha - 1] == kb[hb - 1]:
+        ha, hb = ha - 1, hb - 1
+    if ha == lo and hb == lo:
+        return []
+    pos = [0]
+    for t in a:
+        pos.append(pos[-1] + len(t))
+    blocks = [(i + lo, j + lo, k) for i, j, k in difflib.SequenceMatcher(None, ka[lo:ha], kb[lo:hb], autojunk=False).get_matching_blocks()
+              if any(x[0].isalnum() for x in ka[i + lo:i + lo + k])]
+    kept = sum(len(x) for i, _j, k in blocks for x in ka[i:i + k])
+    if 2 * kept < max(len("".join(ka[lo:ha])), len("".join(kb[lo:hb]))):
+        blocks = []
+    out, i0, j0 = [], lo, lo
+    for i, j, k in [*blocks, (ha, hb, 0)]:
+        if i > i0 or j > j0:
+            out.append((pos[i0], pos[i], "".join(b[j0:j])))
+        i0, j0 = i + k, j + k
+    return out
+
+
 def nearest(find: str, texts: list[str]) -> str:
     """The text of the document closest to one that was not found, to name in the answer; "" when nothing is near."""
     words = set(re.findall(r"\w+", even(find, True)[0]))
@@ -281,7 +312,19 @@ def drop_run(r) -> None:
 
 
 def put(p, a: int, b: int, new: str) -> None:
-    """Write `new` over the characters [a, b), in the look of the first of them. **Bold** in it is made bold."""
+    """Write `new` over the characters [a, b): only the words that differ are touched, each in the look of the words it
+    takes the place of, so a bold amount in a sentence sent back whole stays bold. **Bold** in `new` is made bold."""
+    text = text_of(p)
+    for i, j, t in reversed(pieces(text[a:b], new) if new and "**" not in new and "\n" not in new else [(0, b - a, new)]):
+        i, j = a + i, a + j
+        if i == j and i > a:                               # words put in look like the word before them
+            i, t = i - 1, text[i - 1] + t
+        elif i == j and j < b:
+            j, t = j + 1, t + text[j]
+        _put(p, i, j, t)
+
+
+def _put(p, a: int, b: int, new: str) -> None:
     from meshpool_harness import mdblocks as M
     pos = 0
     # only stars ask for bold here: "x**2 and __init__" is written as given

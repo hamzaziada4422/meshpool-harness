@@ -2814,10 +2814,14 @@ _T, _I, _N, _V = {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"
 # The fields of one edit_office_file step, by type. A step is a plain object in the tool's schema (every op's fields
 # spelled out there cost each request tokens), so its fields are checked here, all of them before the first step runs.
 _STEP = {**{k: _T for k in ("op find replace text author style sheet cell range name title new_sheet column col formula "
-                            "format source reason basis fcf_sheet wacc growth shares per_share ev equity path color font align").split()},
+                            "format source reason basis fcf_sheet wacc growth shares per_share ev equity path color font align image").split()},
          "start": _V, "value": _V, "after": _I, "to": _I, "left_in": _N, "top_in": _N, "width_in": _N, "height_in": _N, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
          "wacc_step": _N, "g_step": _N, "table": _V, "size": _N, **{k: _V for k in ("bold", "italic", "underline", "strike", "highlight", "checked")},
          "fields": {"type": "object"}, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
+# the other fields the steps read; one that is in neither list ("only_in_chapter") changes nothing, and is said (_fit_steps)
+_MORE_FIELDS = set("""label heading anchor before tracked whole_word occurrence replace_formula language texts slides shape layout body notes
+    categories series picture paragraph caption src file question answer author colour id comment note type number_format bold_text fill
+    wrap valign by descending page pages columns""".split())
 _CELL = {"ref": _T, "value": _V, "role": _T, "format": _T}          # one of write_cells' cells
 def _in_sheet(ref: str) -> tuple:
     """(first column, first row, last column, last row) of a reference, None where it is open; ValueError when it is no
@@ -2845,6 +2849,9 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
         o = {k: v for k, v in o.items() if v is not None or k == "value"}
         op = str(o.get("op") or "")
         at = f"step {i} ({op[:40]})" if op else f"step {i}"
+        if ext and (odd := [k for k in o if k not in fields and k not in _MORE_FIELDS]):
+            bad.append(f"{at}: {', '.join(repr(k[:40]) for k in odd[:4])} is not a field of a step and had no effect, so look "
+                       "whether the change went further than was meant")
         try:
             o = fit_object(o, {"properties": {k: v for k, v in fields.items() if o.get(k) is not None}})
             if "values" in o:                               # rows of cells, or one row's cells
@@ -2997,7 +3004,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         if ext == ".docx":
             from docx import Document
             doc = Document(str(p))
-            step = WE.Editor(doc, _docx_paragraphs, _docx_image, _docstyle())
+            step = WE.Editor(doc, _docx_paragraphs, _docx_image, _docstyle(), _step_image)
             step.run(operations)
             done, errors = done + step.done, errors + step.errors
             doc.save(str(part))

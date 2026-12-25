@@ -7,10 +7,11 @@ import re
 
 from meshpool_harness.agent import word_text as WT
 
-OPS = ("replace_text{find,replace,whole_word?,tracked?}, insert_after{find,text}, insert_before{find,text}, append_paragraph{text}, "
+OPS = ("replace_text{find,replace,occurrence?: 2 for the second place only,whole_word?,tracked?}, set_paragraph{find or paragraph: "
+       "its number,text}, insert_after{find,text}, insert_before{find,text}, append_paragraph{text}, "
        "delete_paragraph{find}, delete_section{find: its heading}, format_text{find,bold,italic,underline,strike,color,highlight,size,"
-       "font,style,align}, add_picture{path,find?,text: caption}, set_table_cell{table,row,column,text}, "
-       "add_row{table,values}, delete_rows{table,row,count}, check_box{find,checked?}, fill_form{fields:{label: value}}, "
+       "font,style,align}, add_picture{path,find?,text: caption}, replace_picture{picture: its number,image}, delete_picture{picture}, set_table_cell{table,row,column,text}, "
+       "add_row{table,values}, delete_rows{table,row,count}, add_column{table,column?,values: from the top}, delete_column{table,column}, check_box{find,checked?}, fill_form{fields:{label: value}}, "
        "add_comment{find,text}, tracked_replace{find,replace}, tracked_delete{find}, tracked_insert_after{find,text}. "
        "`text` is Markdown; tables, rows and columns count from 1")
 ALIASES = {"replace": "replace_text", "find_replace": "replace_text", "find_and_replace": "replace_text",
@@ -21,7 +22,9 @@ ALIASES = {"replace": "replace_text", "find_replace": "replace_text", "find_and_
            "remove_paragraph": "delete_paragraph", "remove_section": "delete_section", "format": "format_text",
            "set_format": "format_text", "insert_picture": "add_picture", "add_image": "add_picture", "insert_image": "add_picture",
            "set_cell": "set_table_cell", "fill_cell": "set_table_cell", "add_table_row": "add_row", "insert_row": "add_row",
-           "delete_row": "delete_rows", "remove_row": "delete_rows", "check": "check_box", "tick_box": "check_box",
+           "delete_row": "delete_rows", "remove_row": "delete_rows", "delete_table_row": "delete_rows",
+           "swap_picture": "replace_picture", "replace_image": "replace_picture", "remove_picture": "delete_picture",
+           "insert_column": "add_column", "remove_column": "delete_column", "change_paragraph": "set_paragraph", "check": "check_box", "tick_box": "check_box",
            "checkbox": "check_box", "set_checkbox": "check_box", "fill_field": "fill_form", "fill_fields": "fill_form"}
 TRUE = (True, "true", "yes", 1, "1")
 FALSE = (False, "false", "no", 0, "0")
@@ -48,21 +51,34 @@ def _flag(o: dict, name: str) -> bool:
     return o.get(name) in TRUE
 
 
-def replace(paragraphs, find: str, new: str, cut: list | None = None) -> int:
+def _nth(o: dict) -> int:
+    """Which of several equal places a step means ("not that one, the other one"), from 1; 0 when it does not say."""
+    n = str(o.get("occurrence") or "").strip()
+    return int(n) if n.isdigit() else 0
+
+
+def replace(paragraphs, find: str, new: str, cut: list | None = None, only: int = 0) -> int:
     """Replace every place in Word or PowerPoint paragraphs, in the look of the text that was there. `cut`: takes the
     longer words and figures `find` stands inside ("EBITD" in "EBITDA", "5%" in "12.5%"), which are left alone (Edita,
-    0.0.29: 43 places were changed inside a word and cost a 15-minute rebuild); None: they are changed too."""
+    0.0.29: 43 places were changed inside a word and cost a 15-minute rebuild); None: they are changed too. `only`: the
+    one place that is meant, counted from 1 in the order a reader meets them; 0 is every place."""
     find = str(find or "")
     word = [pp for pp in paragraphs if hasattr(pp, "_p") and pp._p.tag == _tag("p")]
     texts = [WT.text_of(pp._p) if word else "".join(r.text for r in pp.runs) for pp in paragraphs]
     hunt, n = WT.Finder(find, texts), 0
     if not hunt:
         return 0
+    seen = 0
     for pp, text in zip(paragraphs, texts):
-        for a, b in reversed(hunt.all(text)):
+        places = []
+        for a, b in hunt.all(text):
             if cut is not None and (longer := WT.cut_word(text, a, b)):
                 cut.append(longer)
                 continue
+            seen += 1
+            if only in (0, seen):
+                places.append((a, b))
+        for a, b in reversed(places):
             if word:
                 put = new
                 if not new and a and text[a - 1] == " " and (b == len(text) or text[b] in " .,;:!?)"):
@@ -102,8 +118,9 @@ def _slide_put(pp, a: int, b: int, new: str) -> None:
 class Editor:
     """One edit_office_file call on one document. paragraphs(): every paragraph once, headers included."""
 
-    def __init__(self, doc, paragraphs, picture, docstyle):
+    def __init__(self, doc, paragraphs, picture, docstyle, image=None):
         self.doc, self.paragraphs, self.picture, self.DS = doc, lambda: paragraphs(doc), picture, docstyle
+        self.image = image                                 # the picture file a step names, or an error saying why not
         self.done: list[str] = []
         self.errors: list[str] = []
 
@@ -152,6 +169,10 @@ class Editor:
         hits = [(p, t) for p, t in zip(ps, texts) if hunt and hunt.next(t)]
         if not hits:
             raise NotDone(self._missing(find))
+        if n := _nth(o):
+            if n > len(hits):
+                raise NotDone(f"{find[:60]!r} is in {len(hits)} paragraph(s), so there is no number {n}")
+            return hits[n - 1][0]
         whole = [p for p, t in hits if hunt.next(t) and WT.even(t, True)[0].strip(" :") == WT.even(hunt.what, True)[0].strip(" :")]
         if sure and len(whole) != 1 and len(hits) > 1:
             raise NotDone(f"{find[:60]!r} is in {len(hits)} paragraphs, so nothing was removed. Quote more of the one that is "
@@ -326,6 +347,10 @@ class Editor:
             from docx.oxml import OxmlElement
             cell.append(OxmlElement("w:p"))                # Word needs a paragraph after a table in a cell
 
+    def _turn(self, ps: list) -> None:
+        """Paragraphs whose new words read from the right, and that do not stand so yet."""
+        self._from_right([p._p for p in ps if p._p.find(f"{_tag('pPr')}/{_tag('bidi')}") is None])
+
     def _from_right(self, new: list) -> None:
         from docx.table import Table
         from docx.text.paragraph import Paragraph
@@ -347,13 +372,19 @@ class Editor:
         cut = None if o.get("whole_word") in FALSE else []
         texts = [WT.text_of(p._p) for p in ps]
         find, new = WT.without_lead(find, new, texts)
-        hunt = WT.Finder(find, texts)
+        hunt, only = WT.Finder(find, texts), _nth(o)
+        if not hunt and "\n" in find.strip():
+            return self._replace_lines(ps, texts, find, new)
         if not hunt:
             raise NotDone(self._missing(find) if find else "it needs `find`")
         whole = [p for p, t in zip(ps, texts) if (h := hunt.next(t)) and not t[:h[0]].strip() and not t[h[1]:].strip()]
-        n = replace(ps, find, new, cut)
-        if not n and cut:
+        n = replace(ps, find, new, cut, only)
+        if not n and cut and not only:
             raise NotDone(in_longer("replace_text", find, cut))
+        if not n:
+            raise NotDone(f"{find[:60]!r} is there {sum(len(hunt.all(t)) for t in texts) - len(cut or ())} time(s), so there is no number {only}")
+        whole = [p for p in whole if not only or not WT.text_of(p._p).strip()]
+        self._turn([p for p, t in zip(ps, texts) if WT.text_of(p._p) != t])
         kept: list[str] = []
         for p in whole:
             if not new.strip():
@@ -365,6 +396,50 @@ class Editor:
         more = sum(len(near.all(WT.even(t)[0])) for t in texts) - sum(len(hunt.all(t)) for t in texts) if near else 0
         return (f"replace_text {find[:30]!r}: {n} place(s)" + left_alone(cut) + (f" (what stood beside the text was kept: {_count(kept)})" if kept else "") +
                 (f" ({more} more with other quote marks, dashes or spaces were left as they are)" if more > 0 else ""))
+
+    def _replace_lines(self, ps: list, texts: list, find: str, new: str) -> str:
+        """`find` runs over paragraphs that stand one after the other: each is changed where it stands."""
+        want = [WT.even(x)[0].strip() for x in find.split("\n") if x.strip()]
+        have = [(p, WT.even(t)[0].strip()) for p, t in zip(ps, texts) if t.strip()]
+        at = [k for k in range(len(have) - len(want) + 1) if [t for _, t in have[k:k + len(want)]] == want
+              and len({p._p.getparent() for p, _ in have[k:k + len(want)]}) == 1]
+        if len(at) != 1:
+            raise NotDone(f"these {len(want)} paragraphs are there {len(at)} times. Quote more of the ones that are meant" if at else
+                          self._missing(find))
+        old, lines = [p for p, _ in have[at[0]:at[0] + len(want)]], [x.strip() for x in new.split("\n") if x.strip()]
+        for p, line in zip(old, lines):
+            WT.put(p._p, 0, len(WT.text_of(p._p)), line)
+        if len(lines) > len(old):
+            item = old[-1] if self._list(old[-1]) else None
+            self._write("\n\n".join(lines[len(old):]), old[-1], model=old[-1], like_list=item)
+        for p in old[len(lines):]:
+            if not WT.holds(p._p):
+                self._remove(p._p)
+            else:
+                WT.put(p._p, 0, len(WT.text_of(p._p)), "")
+        self._turn(old[:len(lines)])
+        return f"replace_text: {len(old)} paragraph(s) from {find.strip()[:40]!r}"
+
+    def _op_set_paragraph(self, o: dict) -> str:
+        """New words for one paragraph, named by its number (headings are not counted) or by some of its text."""
+        new = str(o.get("text", o.get("replace", "")) or "")
+        if not new.strip():
+            raise NotDone("it needs `text`; to take the paragraph out use delete_paragraph")
+        k = o.get("paragraph") if o.get("paragraph") is not None else o.get("idx")
+        if str(k if k is not None else "").strip().isdigit():
+            ps = [p for p in self.doc.paragraphs if WT.text_of(p._p).strip() and not self._is_head(p)]
+            if not 1 <= int(k) <= len(ps):
+                raise NotDone(f"there is no paragraph {k}: without its headings and tables the document has {len(ps)}")
+            p = ps[int(k) - 1]
+        else:
+            p = self._anchor({**o, "find": self._find(o) or str(k or "")}, sure=True)
+        was = WT.text_of(p._p)
+        first, *more = [x for x in new.split("\n") if x.strip()]
+        WT.put(p._p, 0, len(was), first)
+        if more:
+            self._write("\n\n".join(more), p, model=p, like_list=p if self._list(p) else None)
+        self._turn([p])
+        return f"the paragraph {was.strip()[:40]!r} has its new text"
 
     def _tracked(self, o: dict, op: str) -> str:
         find, author = self._find(o), o.get("author") or "meshpool"
@@ -379,8 +454,10 @@ class Editor:
             at = self._anchor({"find": find})
         n, mine, cut = 0, set(), None if op == "tracked_insert_after" or o.get("whole_word") in FALSE else []
         if head or op != "tracked_insert_after":
-            while n < 1000 and tracked(ps, op, find, head, author, mine, cut):     # every place, like replace_text
+            while n < 1000 and tracked(ps, op, find, head, author, mine, cut, _nth(o) - 1):     # every place, like replace_text
                 n += 1
+                if _nth(o):
+                    break
                 if op == "tracked_insert_after":
                     break
         if at is not None:                                 # each new line is a paragraph of its own
@@ -541,11 +618,14 @@ class Editor:
         if not (looks or rgb is not None or mark is not None or side or o.get("style") or o.get("size") or o.get("font")):
             raise NotDone("say what to change: bold, italic, underline, strike, color, highlight, size, font, style or align")
         ps = self.paragraphs()
-        hunt, n = WT.Finder(find, [WT.text_of(p._p) for p in ps]), 0
+        hunt, n, seen = WT.Finder(find, [WT.text_of(p._p) for p in ps]), 0, 0
         if not hunt:
             raise NotDone(self._missing(find))
         for p in ps:
             hits = hunt.all(WT.text_of(p._p))
+            seen += len(hits)
+            if _nth(o):
+                hits = [h for i, h in enumerate(hits, seen - len(hits) + 1) if i == _nth(o)]
             for a, b in reversed(hits):
                 n += 1
                 for r in WT.isolate(p._p, a, b) if (looks or rgb is not None or mark is not None or o.get("size") or o.get("font")) else []:
@@ -564,6 +644,8 @@ class Editor:
                 p.style = o["style"]
             if hits and side:
                 p.alignment = getattr(WD_ALIGN_PARAGRAPH, sides[side])
+        if not n:
+            raise NotDone(f"{find[:60]!r} is there {seen} time(s), so there is no number {_nth(o)}")
         return f"formatted {find[:30]!r} in {n} place(s)"
 
     def _op_add_picture(self, o: dict) -> str:
@@ -575,6 +657,59 @@ class Editor:
         self._write(f"![{cap}](<{src}>)" + (f"\n\n*{cap}*" if cap else ""), at, model=self._body_like(at),
                     tracked=_flag(o, "tracked"), author=o.get("author") or "meshpool")
         return f"added the picture {src} " + (f"after {WT.text_of(at._p).strip()[:40]!r}" if at is not None else "at the end")
+
+    def _pictures(self) -> list:
+        """[(the picture, its frame, the part it is in)], the body's first, then those in headers and footers."""
+        A, out, seen = "{http://schemas.openxmlformats.org/drawingml/2006/main}", [], set()
+        for p in self.paragraphs():
+            for b in p._p.iter(A + "blip"):
+                up = next((x for x in b.iterancestors() if x.tag == _tag("drawing") or str(x.tag).endswith("}Fallback")), None)
+                if up is not None and up.tag == _tag("drawing") and b not in seen:
+                    seen.add(b)
+                    out.append((b, up, p.part))
+        return out
+
+    def _pick_picture(self, o: dict) -> tuple:
+        pics, k = self._pictures(), o.get("picture") or o.get("idx") or 1
+        if not pics:
+            raise NotDone("the document has no picture")
+        if not str(k).isdigit() or not 1 <= int(k) <= len(pics) or (len(pics) > 1 and not o.get("picture")):
+            raise NotDone(f"say which `picture`, 1 to {len(pics)}, counted from the top (those in headers come last)")
+        return pics[int(k) - 1]
+
+    def _op_replace_picture(self, o: dict) -> str:
+        """Another picture where one stands, as wide as it was and in its own proportions."""
+        from docx.oxml.ns import qn
+        blip, frame, part = self._pick_picture(o)
+        src = str(o.get("image") or o.get("path") or o.get("src") or "").strip()
+        if not src or self.image is None:
+            raise NotDone("it needs `image`: a picture in the project folder")
+        try:
+            rid, img = part.get_or_add_image(str(self.image(src)))
+        except NotDone:
+            raise
+        except Exception as e:  # noqa: BLE001 - what the fence or the picture's own reader says
+            raise NotDone(f"the picture was not changed: {e or type(e).__name__}") from None
+        blip.set(qn("r:embed"), rid)
+        for x in [x for x in blip if x.tag.endswith("}extLst")]:       # an SVG twin of the old picture would still be shown
+            blip.remove(x)
+        for x in [x for x in blip.getparent() if x.tag.endswith("}srcRect")]:
+            blip.getparent().remove(x)
+        ext = next(iter(frame.iter(qn("wp:extent"))))
+        cx = int(ext.get("cx"))
+        cy = round(cx * img.px_height * (img.horz_dpi or 72) / (img.px_width * (img.vert_dpi or 72)))
+        pic = next((x for x in blip.iterancestors() if x.tag.endswith("}pic")), None)
+        inner = [x for x in (pic.iter(qn("a:ext")) if pic is not None else ()) if x.get("cx")]
+        for x in (ext, *inner[:1]):
+            x.set("cx", str(cx))
+            x.set("cy", str(cy))
+        return f"put the picture {src} in the place of picture {o.get('picture') or 1}"
+
+    def _op_delete_picture(self, o: dict) -> str:
+        _blip, frame, _part = self._pick_picture(o)
+        r = frame.getparent()
+        r.remove(frame)
+        return f"took out picture {o.get('picture') or 1}"
 
     def _op_add_comment(self, o: dict) -> str:
         from docx.oxml import OxmlElement
@@ -824,6 +959,72 @@ class Editor:
         for tr in rows[r - 1:r - 1 + n]:
             tr.getparent().remove(tr)
         return f"deleted {n} row(s) of table {k} from row {r} ({gone[:60]})"
+
+    def _column(self, o: dict, t, new: bool = False) -> int:
+        c, heads = str(o.get("column") or o.get("col") or "").strip(), [WT.even(x.text, True)[0].strip(" :*") for x in t.rows[0].cells]
+        if new and not c:
+            return len(heads)
+        k = int(c) if c.isdigit() else heads.index(WT.even(c, True)[0].strip(" :*")) + 1 if WT.even(c, True)[0].strip(" :*") in heads else 0
+        if not 1 <= k <= len(heads) + new:
+            raise NotDone(f"say which `column`, 1 to {len(heads)}: {self._cells(t.rows[0])}")
+        return k - 1
+
+    def _op_add_column(self, o: dict) -> str:
+        k, t = self._table(o)
+        values = o.get("values") or []
+        if not values:
+            raise NotDone("it needs `values`: the column's cells from the top, its heading first")
+        at = self._column(o, t, new=True)
+        self._columns(t, k, at, [v[0] if isinstance(v, list) and v else v for v in values])
+        return f"added the column {str(values[0])[:30]!r} to table {k}"
+
+    def _op_delete_column(self, o: dict) -> str:
+        k, t = self._table(o)
+        at = self._column(o, t)
+        name = t.rows[0].cells[at].text.strip()
+        self._columns(t, k, at, None)
+        return f"took the column {name[:30]!r} out of table {k}"
+
+    def _columns(self, t, k: int, at: int, values: list | None) -> None:
+        """Take out column `at`, or put a new one before it when `values` are given. The table keeps its width."""
+        rows = [x for x in t._tbl if x.tag == _tag("tr")]
+        cells = [[c for c in tr if c.tag == _tag("tc")] for tr in rows]
+        grid = t._tbl.tblGrid
+        cols = list(grid)
+        if any(len(c) != len(cols) for c in cells):
+            raise NotDone(f"table {k} has cells merged across columns, so a column cannot be added or taken out by itself")
+        if values is not None and len(values) > len(rows):
+            raise NotDone(f"table {k} has {len(rows)} rows, but {len(values)} values were given")
+
+        def width(c):
+            return int(c.get(_tag("w")) or 0)
+        total = sum(map(width, cols))
+        if values is None:
+            grid.remove(cols[at])
+        else:
+            twin = copy.deepcopy(cols[min(at, len(cols) - 1)])
+            (cols[at].addprevious if at < len(cols) else cols[-1].addnext)(twin)
+        for r, (tr, tcs) in enumerate(zip(rows, cells)):
+            if values is None:
+                tr.remove(tcs[at])
+                continue
+            tc = copy.deepcopy(tcs[max(0, at - 1)])
+            _settle(tc)
+            for el in list(tc.iter(*_tags("bookmarkStart", "bookmarkEnd", "commentRangeStart", "commentRangeEnd", "commentReference",
+                                          "footnoteReference", "endnoteReference"))):
+                el.getparent().remove(el)
+            (tcs[at].addprevious if at < len(tcs) else tcs[-1].addnext)(tc)
+            self._set_cell(tc, values[r] if r < len(values) else "")
+        now = sum(map(width, grid))
+        if total and now:
+            widths = [round(width(c) * total / now) for c in grid]
+            for c, w in zip(grid, widths):
+                c.set(_tag("w"), str(w))
+            for tr in rows:
+                for tc, w in zip([c for c in tr if c.tag == _tag("tc")], widths):
+                    for x in tc.findall(f"{_tag('tcPr')}/{_tag('tcW')}"):
+                        x.set(_tag("w"), str(w))
+                        x.set(_tag("type"), "dxa")
 
     # ---- the steps: forms --------------------------------------------------------------------------------------
     def _op_check_box(self, o: dict) -> str:
@@ -1107,14 +1308,15 @@ def _mark_new(el, author: str) -> None:
 
 
 def tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | None = None,
-            cut: list | None = None) -> bool:
+            cut: list | None = None, skip: int = 0) -> bool:
     """A real Word revision (w:del and w:ins), so Word shows it as a tracked change to accept or reject. The text may
     lie in plain runs, in a content control or link, and in runs of an earlier insertion (w:ins), across several runs:
     a policy with tracked changes already in it failed step after step ("not found inside one piece of formatted
     text"), as only plain runs were searched. Text inside an earlier insertion is deleted inside that insertion (w:ins
     > w:del, as Word writes it), so the earlier revision stays as it was; deleted text (w:del) is never matched.
     `mine`: insertions this edit made, which later rounds of the same edit skip. `cut`: takes the longer words and figures
-    `find` stands inside, which are left alone; None: they are changed too."""
+    `find` stands inside, which are left alone; None: they are changed too. `skip`: so many places are passed over first.
+    Of a sentence sent back whole only the words that differ are marked, as a person who tracks changes would do."""
     from docx.oxml import OxmlElement
     if not find:
         return False
@@ -1165,9 +1367,23 @@ def tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | N
         while span and cut is not None and (word := WT.cut_word(whole, *span)):
             cut.append(word)
             span = hunt.next(whole, span[1])
+        while span and skip > 0:
+            skip -= 1
+            span = hunt.next(whole, span[1])
         if not span:
             continue
         s, e = span
+        if op == "tracked_replace" and len(whole[s:e].split()) > 4 and new:
+            parts = WT.pieces(whole[s:e], new)
+            if not parts:
+                continue                                   # it reads so already
+            a, b = parts[0][0], parts[-1][1]
+            put = "".join(t + whole[s + j:s + n] for (_i, j, t), n in zip(parts, [x[0] for x in parts[1:]] + [b]))
+            if a == b:                                     # words put in: marked with the word before or after them
+                step = -1 if a else 1
+                word = next(iter(re.findall(r"\w+\W*$" if a else r"^\W*\w+", whole[s:e][:a] if a else whole[s:e][b:])), "")
+                a, b, put = (a - len(word), b, word + put) if step < 0 else (a, b + len(word), put + word)
+            s, e, new = s + a, s + b, put
         pos, hit = 0, []
         for r in segs:
             t = WT.run_text(r)
