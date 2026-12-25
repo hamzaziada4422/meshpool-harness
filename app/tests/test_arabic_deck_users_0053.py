@@ -110,12 +110,17 @@ def test_a_table_shown_in_part_says_which_rows_are_left_out():
 
 # ---- a figure of the user's own file is not "in no file"
 def test_a_figure_of_the_users_file_beside_a_chart_of_something_else_is_not_a_fault():
+    """Homes beside a chart of scores are another fact, whether or not the check has the file. A figure that is in no fact is told
+    before the draw, by the check that holds the plan against the facts."""
+    from engines.forge.build import number_checks
     from engines.forge.common import load_rules
     from engines.forge.validate_pptx import know, unplotted
     charts = [{"series": [{"values": [88, 84, 83]}], "categories": ["NR-01", "NR-02", "ER-01"], "formats": ["0"]}]
     a = know(load_rules(), facts())["pptx"]["agreement"]
-    assert unplotted(charts, ["NR-01 serves 14,200 homes"]) and not unplotted(charts, ["NR-01 serves 14,200 homes"], None, a)
-    assert unplotted(charts, ["NR-01 serves 17,350 homes"], None, a)            # in no file: still a fault
+    assert not unplotted(charts, ["NR-01 serves 14,200 homes"]) and not unplotted(charts, ["NR-01 serves 14,200 homes"], None, a)
+    ids = [f["id"] for f in facts()]
+    said = lambda t: number_checks([{"bullets": [{"text": t, "prov": ids}]}], facts(), load_rules())      # noqa: E731
+    assert said("NR-01 serves 17,350 homes") and not said("NR-01 serves 14,200 homes")            # in no file: still a fault
     assert unplotted(charts, ["NR-01 scores 78"], None, a)                      # in the file, and near a bar: the bar misread
 
 

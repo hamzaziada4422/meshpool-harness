@@ -138,11 +138,12 @@ def test_differences_shares_and_totals_are_on_the_chart():
 
 
 def test_p14_no_longer_reads_a_rescaled_amount_as_a_small_ratio_of_two_bars():
+    """Bars are named: a figure that names no bar of a chart of something else ("$282.3M" beside a count) is no quote of it."""
     from engines.forge.validate_pptx import unplotted
-    counts = [{"series": [{"values": [15.0, 13.0, 10.0]}], "categories": ["1", "2", "3", "4"], "formats": ["0"]}]
+    funds = [{"series": [{"values": [15.0, 13.0, 10.0]}], "categories": ["Gulf", "Levant", "Egypt"], "formats": ['"$"0'], "unit": "$bn"}]
     A = R["pptx"]["agreement"]
-    # $282.3M read as 0.2823bn sat within the small-number leeway of 13 / 50-ish ratios: it passed beside a count chart
-    assert unplotted(counts, ["$282.3M", "$171.4M"], IGNORE, A) == ["$282.3M", "$171.4M"]
+    # $1.3bn sat within the small-number leeway of the ratio 13 / 10: it passed beside a bar of 13
+    assert unplotted(funds, ["The Gulf raised $1.5bn", "Egypt raised $13.6bn", "The Levant raised $13.0bn"], IGNORE, A) == ["$1.5bn", "$13.6bn"]
     money = [{"series": [{"values": [3400.0, 2950.0]}], "categories": ["2024", "2025"], "formats": ['"$"#,##0']}]
     assert unplotted(money, ["$3.4B", "$3.40bn", "$2,950m"], IGNORE, A) == []                  # scaled quotes still match
     pct = [{"series": [{"values": [0.084, 0.12, 0.2]}], "categories": ["A", "B", "C"], "formats": ["0%"]}]

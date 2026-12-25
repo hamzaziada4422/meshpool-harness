@@ -22,12 +22,19 @@ def score(cases):
     return [(s, u[0][1]) for s, u in good if u], [s for s, u in bad if not u], len(good), len(bad)
 
 
-@pytest.mark.parametrize("cases", [Q.TUNED, Q.HELD, Q.HELD2, Q.HELD3, Q.HELD4, Q.HELD5, Q.HELD6, Q.HELD7],
-                         ids=["tuned", "held", "held2", "held3", "held4", "held5", "held6", "held7"])
+@pytest.mark.parametrize("cases", [Q.TUNED, Q.HELD, Q.HELD2, Q.HELD3, Q.HELD4, Q.HELD5, Q.HELD6, Q.HELD7, Q.FINANCE],
+                         ids=["tuned", "held", "held2", "held3", "held4", "held5", "held6", "held7", "finance"])
 def test_right_on_ordinary_lines(cases):
     false, missed, g, b = score(cases)
     assert len(false) <= (1 - NEED) * g and len(missed) <= (1 - NEED) * b, \
         f"stopped {len(false)} of {g} good lines {false}; let through {len(missed)} of {b} bad ones {missed}"
+
+
+def test_finance_lines_the_rule_was_not_written_on():
+    """No good line is stopped, and four of five misquotes are caught. What is let through says its subject in words the chart
+    does not hold ("the deal costs $425M" beside "Purchase price"): the rule stays silent when it can't tell."""
+    false, missed, _g, b = score(Q.FINANCE_HELD)
+    assert not false and len(missed) <= 0.2 * b, (false, missed)
 
 
 def test_the_drawn_page_gives_the_answer_the_plan_gave(tmp_path):

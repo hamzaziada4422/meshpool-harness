@@ -57,6 +57,9 @@ def tied(c: dict, C: CC.Clause, cl: str, q: tuple, at: int, hit: list[int], date
     """The values this figure can only mean, or None when it may well be a figure of something else."""
     if _elsewhen(c, cl):
         return None
+    if kind == chart_kind and {"plan", "done"} <= {CW.side(se.get("name")) for se in c.get("series") or []} and CW.side(cl) == "plan" and (
+            CC._APART.search(cl[:at]) or CC._MORE.match(cl[at + len(q[0]):])):
+        return [abs(a - b) for a, b in CC._apart(CC.rows(c), hit)] or None               # "March beat the budget by $0.5M"
     got = _placed(c, C, cl, q, at, hit, dated, kind, chart_kind, noun, known, topical, about)
     if got is None and not C.arabic and kind == chart_kind and (topical or hit) and not _strange(C, cl, known) and not (
             kind == "pct" and not dated and CC._CHANGED.search(cl[:at])) and not re.search(r"(?i)\bsav(?:es?|ed|ing)\b", cl) and not re.match(
@@ -118,6 +121,7 @@ def _placed(c: dict, C: CC.Clause, cl: str, q: tuple, at: int, hit: list[int], d
     if verb in CC._OUTLAY and re.search(r"(?i)\b(?:average|basket|typical|value)\b", about) and not re.search(r"(?i)\bon\b", after):
         holds = True                                       # "families spend $104 a visit" beside the average basket
     if hit and not dated:
+        holds = holds or kind != "plain" and C.on_bar and bare <= C.bars and bool(_LEVEL_AT.search(before))      # "Alpine trades at 12.2x"
         head = [w for w in C.main if w not in CC._SMALL]
         if holds and (C.on_bar or C.stem(verb) in known and set(noun) & known or first or all(C.stem(w) in known for w in head)) or not verb and first:
             return values(c, hit, dated, False)
@@ -127,11 +131,11 @@ def _placed(c: dict, C: CC.Clause, cl: str, q: tuple, at: int, hit: list[int], d
             return values(c, hit, dated, False) + _steps_to(c, hit)
         return None
     whole = values(c, [], dated, False)
-    if not dated and (holds or verb in ("run", "runs", "ran", "last", "lasts", "lasted")) and noun and set(noun) & {C.stem(w) for w in CC._toks(str(c.get("unit") or ""))} and C.main and set(C.main) <= CC._SMALL | CW.OURS and not C.pronoun:
+    if not dated and (holds or verb in ("run", "runs", "ran", "last", "lasts", "lasted")) and noun and set(noun) & {C.stem(w) for w in CC._toks(str(c.get("unit") or ""))} and C.main and set(C.main) <= CC._SMALL and not C.pronoun:
         return [sum(x for x in r if x is not None) for r in CC.rows(c)] + whole[-1:]           # "the project runs for 62 weeks"
     if not dated and verb and C.stem(verb) in known and C.main[:1] == ["the"] and len(C.main) == 2 and (set(noun) & known or u):
         return [sum(x for x in r if x is not None) for r in CC.rows(c)] + whole[-1:]           # "the fleet caught 1.36 million tonnes"
-    if CC._ALL.search(cl) and holds or topical and holds and (C.group or C.stem(verb) in known and set(C.main) <= CC._SMALL | CW.OURS or C.main and all(
+    if CC._ALL.search(cl) and holds or topical and holds and (C.group or C.stem(verb) in known and set(C.main) <= CC._SMALL or C.main and all(
             w in CC._SMALL or C.stem(w) in known for w in C.main) and not dated):
         return whole
     if CW.side(cl) == "plan" and any(CW.side(se.get("name")) == "plan" for se in c.get("series") or []) and verb in CC._OUTLAY | CW.HOLDS:
@@ -155,8 +159,7 @@ def _strange(C: CC.Clause, cl: str, known: set) -> bool:
     """Does the clause bring in a thing the chart does not know?"""
     ws = CC._toks(cl)
     said = known | C.bars | C.series
-    crowd = {ws[i + 1] for i, w in enumerate(ws[:-1]) if (w == "of" or C.stem(w) in C.bars) and C.stem(ws[i + 1]) in CW.CROWD}      # "84% of customers are satisfied"
-    return any(not (w in CC._SMALL or w in crowd or w in CW.HOLDS or w in ("cost", "costs") or w in CW.OURS or w in CW.PLAN or w in CW.DONE or w[0].isdigit() or w.endswith("ly") or C.stem(w) in said
+    return any(not (w in CC._SMALL or w in CW.HOLDS or w in ("cost", "costs") or w in CW.PLAN or w in CW.DONE or w[0].isdigit() or w.endswith("ly") or C.stem(w) in said
                     or CC._CHANGED.search(w) or CC._APART.search(w) or CC._MORE.match(w) or "-" in w and all(C.stem(p) in said for p in w.split("-"))) for w in ws)
 
 

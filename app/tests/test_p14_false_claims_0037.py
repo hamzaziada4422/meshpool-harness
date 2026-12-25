@@ -25,8 +25,12 @@ def test_a_wrong_figure_of_the_charted_measure_is_still_flagged():
 
 
 def test_an_unlabelled_chart_is_still_held_to_its_text():
+    """The page's subtitle says what the chart shows when its series is called "Series 1"."""
+    from engines.forge.chart_text import misquotes
     plain = [{"series": [{"name": "Series 1", "values": [13, 12]}], "categories": ["A", "B"], "formats": ["0%"]}]
-    assert V.unplotted(plain, ["Revenue grew 32.6%"]) == ["32.6%"]
+    said = misquotes(plain, ["Revenue in A grew 32.6%"], about="Revenue growth by region")
+    assert [raw for raw, _v, _u in said] == ["32.6%"]
+    assert misquotes(plain, ["Revenue in A grew 13%"], about="Revenue growth by region") == []
 
 
 def test_a_share_of_value_beside_a_chart_in_egp_per_share_is_another_measure():

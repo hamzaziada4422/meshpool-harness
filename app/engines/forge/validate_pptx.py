@@ -322,10 +322,9 @@ def know(rules: dict, facts: list) -> dict:
 
 
 def unplotted(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[str]:
-    """The figures quoted in texts (a slide's title and body) that its charts do not hold (P14): not a value, not a
-    figure read off the chart (_chart_holds), and not a quote of another measure (a "+$3.4B" beside a chart of shares is not a
-    quote of that chart). charts: [{"series": [{"values"}], "categories", "formats"}] as measure() reads them."""
-    return [raw for raw, _v, _u in unplotted_figures(charts, texts, ignore, agreement)]
+    """The figures with which texts misquote the charts (P14, chart_text.misquotes), as written."""
+    from .chart_text import misquotes
+    return [raw for raw, _v, _u in misquotes(charts, texts, ignore, agreement)]
 
 
 _BENCH = re.compile(r"(?i)\b(?:market|share|current|last|closing|traded|trading|spot|offer)\s+price\b|\bprice\s+of\b|"
@@ -378,61 +377,6 @@ _MEASURES = ("rent", "fee", "wage", "salary", "salaries", "pay", "spend", "spend
 def _measures(text: str) -> set:
     w = set(re.findall(r"[a-z]+", text.lower()))
     return {m for m in _MEASURES if m in w or m + "s" in w}
-
-
-def _clause(text: str, raw: str) -> str:
-    i = text.find(raw)
-    if i < 0:
-        return text
-    a = max(text.rfind(ch, 0, i) for ch in ".;\n/") + 1
-    ends = [j for j in (text.find(ch, i + len(raw)) for ch in ".;\n/") if j >= 0]
-    return text[a:min(ends) if ends else len(text)]
-
-
-def _names_other_measure(charts: list, text: str, raw: str) -> bool:
-    """The figure's clause names a measure the chart does not plot ("reported revenue grew 32.6%" beside a chart of
-    volume growth by segment): context, not a quote of the chart. Only when the chart's own labels name a measure,
-    so a chart labelled "Series 1" is still held to its title."""
-    lab = " ".join(str(x) for c in charts for x in [*(se.get("name") or "" for se in c.get("series") or []),
-                                                     *(c.get("categories") or [])])
-    have = _measures(lab)
-    said = _measures(_clause(text, raw))
-    return bool(have) and bool(said) and not (said & have)
-
-
-def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[tuple]:
-    """unplotted() as (figure as written, value, unit), so a message can set each beside the chart's own values."""
-    A = agreement or {}
-    spans = _ranges(charts)
-    derived, kinds = _chart_holds(charts, A.get("allow_derived", True), ignore)
-    tol = A.get("rel_tolerance", 0.006)
-
-    def other_measure(raw, u):                 # "+$3.4B" beside a chart of revenue shares is not a quote
-        k = "pct" if u in ("%", "pp") else "multiple" if u == "x" else \
-            "amount" if re.search(r"[$€£]", raw) or u in ("bn", "b", "mm", "m", "k", "million", "billion") \
-            else None
-        return bool(kinds) and k is not None and k not in kinds and not (k == "amount" and "plain" in kinds)
-    def agree(raw, v, u, c, d):                # the small-number leeway (3.45 shown as 3.4) is for the figure as
-        if u not in ("%", "pp") and c != v:    # written: "$282.3M" read as 0.2823bn is not "close" to a 0.26
-            return c == d or abs(c - d) <= tol * max(abs(c), abs(d))   # ratio of two bars (live run, Dec 2026)
-        return _close(c, d, tol) or _rounded(raw, u, c, d)
-    allq = [(str(t or ""), q) for t in texts for q in _numbers(str(t or ""), ignore)]
-    bench = {q[0] for t, q in allq if _benchmark(t, q[0])}        # the price named once is the price on every line
-    other = {q[0] for t, q in allq if _names_other_measure(charts, t, q[0])}
-    inside = {q[0] for _, q in allq if any(lo - 1e-9 <= c <= hi + 1e-9 for lo, hi in spans
-                                           for c in _candidates(abs(q[1]), q[2]))}
-    quoted = [q for _, q in allq if q[0] not in bench | other | inside]
-    held = {abs(x) for x in derived}
-    known = A.get("known") or ()
-    bars = [abs(d) for c in charts for se in c.get("series") or [] for d in se.get("values") or [] if isinstance(d, (int, float)) and d] if known else []
-
-    def stated(raw, v):                        # a figure of the user's own file, said beside a chart of another column: "14,200 homes" beside
-        x = abs(v)                             # the scores. Near a bar's value it may still be that bar misread (24 Dec 2026)
-        if "amount" in kinds and re.search(r"[$€£]", raw):      # net debt beside bars of revenue: read as one of them, so it goes under
-            return False                                        # the chart
-        return any(abs(k - x) <= 1e-9 * max(1.0, x) for k in known) and not any(abs(d - x) <= 0.15 * max(d, x) for d in bars)
-    return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u) and not stated(raw, v)
-            and not any(agree(raw, abs(v), u, c, d) for c in _candidates(abs(v), u) for d in held)]
 
 
 def _shown(v: float, fmt: str) -> str:

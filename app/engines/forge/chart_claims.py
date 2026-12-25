@@ -25,7 +25,6 @@ _UP = r"(?:grew|grow(?:s|n|ing)?|rose|risen|ris(?:es?|ing)|increas(?:e[sd]?|ing)
 _DOWN = (r"(?:fell|fallen|falls?|drop(?:s|ped)?|declin(?:e[sd]?|ing)|decreas(?:e[sd]?|ing)|shr(?:ank|unk|inks)|cuts?|lost|loses?|slip(?:s|ped)|dip(?:s|ped)|s(?:ank|inks)|narrow(?:s|ed)|reduce[sd]|repaid|paid (?:off|down)|"
          r"slid(?:es)?|plunge[sd]|tumble[sd]|slump(?:s|ed)|ease[sd]|down)")
 _CHANGED = re.compile(rf"(?i)\b(?:{_UP}|{_DOWN}|changed|moved|swung)\b((?:\s+\w+){{0,3}})\s*$")
-_FLOW = {"hired", "recruited", "repaid"}                       # what came in or went out, on a chart of what there is
 _BY = re.compile(rf"(?i)\b(?:{_UP}|{_DOWN}|changed|moved|(?:slow|fast|quick|cheap|dear|high|low|long|short|small|large)e?r|bigger|better|worse)\b.*\bby\s+(?:\w+\s+)?$")
 _AR_BY = re.compile(r"(?:ارتفع|زاد|نما|نمت|انخفض|تراجع|هبط|قفز|تقلص)\w*\b.*(?:بنسبة|بمقدار|بنحو)\s+$|\b(?:ارتفع|زاد|نما|نمت|انخفض|تراجع|هبط)\w*(?:\s+\w+){0,4}\s+$")
 _AR_TO = re.compile(r"(?:إلى|الى|بلغ\w*|وصل\w*)(?:\s+\w+){0,3}\s+$")
@@ -56,16 +55,12 @@ old whole total average main own same such if when while where how what year yea
 said say says that's here one two three four five six seven eight nine ten eleven twelve front rank place lead top bottom ahead behind largest biggest
 together combined jointly alike highest smallest lowest best worst third quarter strongest weakest value figure figures number numbers base count level levels tally amount barely hardly share part end start beginning middle rate""".split())
 # the thing a bar stands for, said again: "the Harbour shop", "Oslo visitors", "the night shift"
-_SELF = set("""shop shops store stores site sites plant plants region regions area areas team teams branch branches office depot depots market markets
+_SELF = set("""case cases scenario scenarios shop shops store stores site sites plant plants region regions area areas team teams branch branches office depot depots market markets
 use usage segment segments unit units division divisions shift shifts group groups class classes country countries city cities town towns line lines route routes
 customers visitors people homes households families department departments ward wards product products company companies field fields list world league
 firm firms category categories source sources type types channel channels business businesses state states district districts farm farms school schools""".split())
 _NEUTRAL_OBJECT = _SELF | set("table chart way pack field scale list world worth simply still somewhere place off".split())
-_ELSE = set("""lose lost loses save saves saved owe owes owed invest invests invested raise raises raised pay pays paid receive receives received need needs
-needed require requires required want wants wanted hire hires hired employ employs employed open opens opened close closes closed build builds built buy buys bought ask
-asks asked request requests win wins won sign signs signed donate donates donated burn burns burned plan plans planned house houses weigh weighs weighed""".split())
 _OUTLAY = {"cost", "costs", "spend", "spends", "spent"}
-PRICES = set("pay price prices wage wages salary salaries cost costs rent rents fee fees fare fares margin margins tax taxes profit profits revenue debt".split())
 _OUTLAYS = {"cost", "costs", "spend", "spending", "budget", "capex", "expense", "expenses", "price", "outlay"}
 _VERBISH = set("""outsell outsells outsold outnumber outperform outpace outearn grew fell rose won lost made drove led took gave held paid spent sold build built brought came went cut hit beat split set kept left met drew sank
 shrank swung stood began became saw found got ran is are was were has have had will would can could may might must should does did do score scores scored
@@ -100,7 +95,7 @@ class Clause:
     def __init__(self, text: str, stem, topic: set, bars: set, series: set, cats: int):
         self.text, self.arabic = text, bool(re.search(r"[\u0600-\u06ff]", text))
         self.stem, self.topic, self.bars, self.series = stem, topic, bars, series
-        first = re.search(r"(?<![\w])[$€£]?\d", re.sub(r"\b(?:19|20)\d\d\b", lambda m: "y" * len(m.group(0)), text))
+        first = re.search(r"(?<!\w)(?<!\w-)[$€£]?\d", re.sub(r"\b(?:19|20)\d\d\b", lambda m: "y" * len(m.group(0)), text))
         ws = [w for w in _toks(text[:first.start()] if first else text)]
         while ws and (ws[0] in _PREP or ws[0].startswith("yyyy")):   # "In 2024 output reached": the opening is not the subject
             own = len(ws) > 3 and ws[1] in ("its", "the", "our", "their") and ws[0] in _PREP and stem(ws[2]) not in bars | series | topic      # "at its peak the backlog"
@@ -135,7 +130,7 @@ class Clause:
         """Another thing stands between the verb and the figure: "Cloud signed deals worth $310M"."""
         if self.verb_at is None:
             return False
-        ws = [w for w in _toks(self.text[:at])]
+        ws = _toks(re.sub(r"\b[A-Z]{3}\s*$", "", self.text[:at]))      # "reaches EGP 52": the currency is no object
         if self.verb not in ws:
             return False
         rest = ws[ws.index(self.verb) + 1:]
@@ -244,8 +239,8 @@ def read(c: dict, C: Clause, fig: tuple, at: int, hits: list[int], named: list[i
     changed = _CHANGED.search(before)
     moved = bool(_BY.search(before) or changed and not re.search(r"(?i)\b(?:to|at|from|reached|of)\b", changed.group(1))
                  or lead or C.arabic and _AR_BY.search(before) and not _AR_TO.search(before))
-    if C.verb in _FLOW and not dated or kind == chart_kind == "pct" and _OF.match(after) or changed and C.verb and changed.group(0).lower().startswith(C.verb) and C.stem(C.verb) in C.topic and C.verb not in _FLOW and not _BY.search(before):
-        # "lost 34% of its staff" is a part; "the press lost 64 hours", on a chart of hours lost, is its bar
+    if kind == chart_kind == "pct" and (_OF.match(after) or any(t.startswith("grow") for t in C.topic)) or changed and C.verb and changed.group(0).lower().startswith(C.verb) and C.stem(C.verb) in C.topic and not _BY.search(before):
+        # "volume grows 32% in cake" is a bar of a chart of growth rates; "lost 34% of its staff" is a part; "the press lost 64 hours", on a chart of hours lost, is its bar
         moved = False
     gap = bool(_GAP.search(before)) or len(hits) > 1 and bool(re.search(r"(?i)\bsav(?:es?|ed|ing)\s+[$€£]?$", before))      # "moving vans to lockers saves $3.80"
     dearer = _MORE.match(after)
@@ -275,6 +270,9 @@ def read(c: dict, C: Clause, fig: tuple, at: int, hits: list[int], named: list[i
     if planned and kind == "pct" and chart_kind != "pct" and _OF.match(after):
         return [a / b * 100 for a, b in _apart(table, hits) if b] or None                      # "92% of its target"
     if times:
+        of = (_toks(after) or [""])[0]                       # "a sale at 5x EBITDA": times something the chart does not show
+        if u == "x" and of and not more and of not in _SMALL and C.stem(of) not in C.topic | C.bars | C.series:
+            return None
         q = [(a, b) for a, b, _k in two() if a and b]
         return [max(a, b) / min(a, b) for a, b in q if a > 0 and b > 0] or None if hits or dated else None
     if points or (more or moved or gap) and kind != "pct":

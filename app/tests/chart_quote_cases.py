@@ -344,3 +344,108 @@ HELD7 = [
         "باعت القهوة 510 ألف علبة", "تمثل القهوة 51% من المبيعات", "ارتفع سعر السكر 19%", "يصل الشاي في 45 يوما"], [
         "باعت القهوة 640 ألف علبة", "تمثل القهوة 66% من المبيعات", "باع العصير 210 ألف علبة"]),
 ]
+
+
+# Pages of finance people: lending, equity, deals, planning, treasury, audit. FINANCE was used to correct the rule. The first run
+# on FINANCE_HELD, before anything was corrected for it, stopped 1 of its 49 good lines and let 7 of its 22 bad ones through.
+Y5 = ["2021", "2022", "2023", "2024", "2025"]
+FINANCE = [
+    (C("DSCR", ["2025", "2026", "2027", "2028"], [1.42, 1.31, 1.18, 1.36], "x", "column"), [
+        "DSCR falls to 1.18x in 2027, still above the 1.10x covenant", "Coverage recovers to 1.36x once the loan amortises", "The loan is priced at SOFR plus 575 basis points",
+        "The sponsor put in $42M of equity"], [
+        "DSCR falls to 1.08x in 2027", "DSCR starts at 1.62x in 2025"]),
+    (C("Net debt / EBITDA", ["2023", "2024", "2025"], [4.8, 4.1, 3.4], "x", "column"), [
+        "Leverage fell from 4.8x to 3.4x in two years", "The revolver of $75M is undrawn", "EBITDA margin improved to 21%"], [
+        "Leverage fell from 4.8x to 2.4x in two years", "Net debt / EBITDA stood at 4.6x in 2024"]),
+    (C("Recovery", ["Term loan", "Second lien", "Mezzanine"], [92, 48, 11], "%"), [
+        "The term loan recovers 92% in a sale at 5x EBITDA", "Second lien lenders get back 48%", "Mezzanine holders accept a 13% coupon", "The collateral was appraised at $310M"], [
+        "The term loan recovers 82% in a forced sale", "Second lien lenders get back 68%"]),
+    (C("Revenue", Y5, [210, 236, 251, 288, 324], "$M", "column"), [
+        "Revenue grew 11.4% a year between 2021 and 2025", "Revenue reached $324M in 2025, up from $210M in 2021", "Gross margin widened to 43% on lower freight", "Capital spending took $28M in 2025",
+        "Revenue rose 12.5% in 2025"], [
+        "Revenue grew 16.4% a year between 2021 and 2025", "Revenue reached $364M in 2025", "Revenue rose 18.5% in 2025", "Revenue is up $134M since 2021"]),
+    (C("Implied value per share", ["DCF", "Trading peers", "Transactions", "LBO"], [48.2, 41.5, 45.1, 37.9], "$"), [
+        "The DCF gives $48.20 a share", "Trading peers point to $41.50", "The stock closed at $39.10 yesterday", "The terminal growth rate is 2.5%"], [
+        "The DCF gives $52.20 a share", "Trading peers point to $46.50", "The LBO supports $33.90"]),
+    (C("EV / EBITDA", ["Alpine Foods", "Borealis", "Cardinal", "Target"], [11.2, 9.8, 8.7, 7.4], "x"), [
+        "The target trades at 7.4x, below all three peers", "Alpine Foods trades at 11.2x", "Borealis earns a 19% margin", "Cardinal has $1.2bn of net debt"], [
+        "The target trades at 6.4x, below all three peers", "Alpine Foods trades at 12.2x"]),
+    (C("Opex against budget", ["Sales", "R&D", "G&A"], {"Budget": [18.0, 24.0, 9.0], "Actual": [21.5, 22.8, 9.4]}, "$M"), [
+        "Sales spent $21.5M against a budget of $18.0M", "R&D came in $1.2M under budget", "Sales overspent by $3.5M", "Headcount in sales grew by 14"], [
+        "Sales spent $23.5M against a budget of $18.0M", "R&D came in $2.2M under budget", "Sales overspent by $5.5M"]),
+    (C("Closing cash", ["Week 1", "Week 4", "Week 8", "Week 13"], [18.4, 12.1, 6.3, 9.7], "$M", "line"), [
+        "Cash bottoms at $6.3M in week 8", "The covenant asks for $5.0M of cash at all times", "The tax payment of $3.8M falls in week 7", "Cash ends the period at $9.7M"], [
+        "Cash bottoms at $4.3M in week 8", "Cash ends the period at $11.7M"]),
+    (C("Receivables by age", ["Current", "1 to 30 days", "31 to 60 days", "Over 60 days"], [64, 19, 10, 7], "%"), [
+        "Only 7% is more than 60 days late", "64% of receivables are current", "One customer owes $2.4M", "Bad debt expense was $0.6M"], [
+        "64% of receivables are current and 17% are over 60 days", "54% of receivables are current"]),
+    (C("Funding mix", ["Bank debt", "Bonds", "Equity"], [320, 180, 250], "$M"), [
+        "Bank debt is 43% of the $750M raised", "Bonds carry a 6.25% coupon", "Equity covers a third of the funding", "Fees come to $11M"], [
+        "Bank debt is 53% of the $750M raised", "The three sources add up to $850M", "Bonds raise $210M"]),
+    (C("Net revenue retention", ["Enterprise", "Mid-market", "Small business"], [118, 104, 87], "%"), [
+        "Enterprise customers renew at 118%", "Small business sits at 87%, so it shrinks each year", "Enterprise is 62% of ARR", "Sales cycles take 7 months"], [
+        "Enterprise retention is 128%", "Small business sits at 97%"]),
+    (C("Net interest margin", ["Q1 2025", "Q2 2025", "Q3 2025", "Q4 2025"], [2.91, 2.84, 2.77, 2.70], "%", "line"), [
+        "The margin slipped from 2.91% to 2.70% over the year", "Deposits cost 1.9% in the fourth quarter", "The margin lost 21 basis points in the year", "Loans grew 4%"], [
+        "The margin slipped from 2.91% to 2.40% over the year", "The net interest margin was 2.97% in Q3 2025"]),
+    (C("IRR", ["Downside", "Base", "Upside"], [6.5, 17.8, 26.1], "%"), [
+        "The base case returns 17.8%", "Even the downside returns 6.5%", "We assume an exit at 8.0x EBITDA in 2030", "The fund's hurdle is 8%"], [
+        "The base case returns 21.8%", "Even the downside returns 9.5%"]),
+    (C("Loss given default", ["2026", "2027", "2028"], [38, 31, 24], "%", "column"), [
+        "Loss given default falls to 24% by 2028 as the loan is repaid", "We put the chance of default at 4.5% a year", "Loss given default improves by 14 points in two years"], [
+        "Loss given default falls to 14% by 2028", "Loss given default improves by 24 points in two years"]),
+    (C("Exposure by currency", ["USD", "EUR", "GBP"], [140, 95, 40], "$M"), [
+        "Euro exposure of $95M is hedged to 80%", "USD makes up 51% of the exposure", "The hedge costs $1.3M a year"], [
+        "USD makes up 61% of the exposure", "GBP exposure is $60M"]),
+    (C("Audit findings", ["Access rights", "Revenue cut-off", "Inventory", "Journals"], [14, 9, 6, 3], ""), [
+        "Access rights account for 14 of the 32 findings", "Two findings are rated high", "Remediation will take 6 weeks", "The audit covered 11 entities"], [
+        "Access rights account for 19 findings", "The four areas add up to 42 findings"]),
+    (C("الإيرادات", ["2023", "2024", "2025"], [180, 210, 260], "مليون ريال", "column"), [
+        "بلغت الإيرادات 260 مليون ريال في 2025", "يبلغ هامش الربح 18%", "يعمل في الشركة 640 موظفا"], ["بلغت الإيرادات 290 مليون ريال في 2025"]),
+    (C("Market share", ["Northstar", "Halden", "Quayside"], {"2023": [31, 27, 12], "2025": [28, 29, 17]}, "%"), [
+        "Halden took the lead with 29% in 2025", "Quayside gained 5 points in two years", "Northstar spent $40M on marketing"], [
+        "Quayside gained 9 points in two years", "Halden took the lead with 34% in 2025"]),
+    (C("EBITDA bridge", ["2024", "Price", "Volume", "Costs", "2025"], [50, 9, 4, -6, 57], "$M"), [
+        "Price added $9M", "EBITDA grew $7M to $57M", "Wage inflation ran at 4%", "Costs took back $6M"], ["Price added $12M", "EBITDA grew to $67M"]),
+    (C("Capital returned", ["2023", "2024", "2025"], {"Dividends": [40, 44, 50], "Buybacks": [60, 85, 120]}, "$M", "stacked_column"), [
+        "Buybacks doubled to $120M in 2025", "The company returned $170M in 2025", "Dividends rose 14% in 2025", "Free cash flow was $205M"], [
+        "Buybacks reached $150M in 2025", "The company returned $210M in 2025"]),
+]
+
+FINANCE_HELD = [
+    (C("Interest cover", ["2024", "2025", "2026", "2027"], [2.9, 2.4, 2.1, 2.6], "x", "column"), [
+        "Cover stays above the covenant of 1.75x in every year", "Interest cover bottoms at 2.1x in 2026", "A rate rise of 100 basis points costs $4.2M a year", "Lenders asked for at least 2.0x at closing"], [
+        "Interest cover bottoms at 1.7x in 2026", "Cover recovers to 3.1x in 2027"]),
+    (C("Loan to value", ["Offices", "Logistics", "Hotels"], [61, 52, 44], "%"), [
+        "Offices carry the most debt, 61% of their value", "Logistics sits at 52%", "Hotel occupancy reached 71%", "Values would have to fall 39% before the office loan loses money"], [
+        "Offices carry the most debt, 71% of their value", "Logistics sits at 42%"]),
+    (C("Spread", ["AA", "A", "BBB", "BB"], [62, 95, 148, 290], "bps"), [
+        "BBB bonds pay 148 basis points over government bonds", "BB pays 142 basis points more than BBB", "The new issue is $500M for seven years", "The fund holds 38 bonds"], [
+        "BBB bonds pay 178 basis points over government bonds", "BB pays 182 basis points more than BBB"]),
+    (C("EPS", ["2024", "2025E", "2026E", "2027E"], [3.10, 3.42, 3.95, 4.38], "$", "column"), [
+        "EPS reaches $4.38 in 2027", "Consensus expects $3.80 for 2026", "EPS grows 10% in 2025", "Shares trade at 17x next year's earnings", "Our target price is $68"], [
+        "EPS reaches $4.88 in 2027", "EPS grows 18% in 2025"]),
+    (C("Segment profit", ["Cards", "Payments", "Lending", "Other"], [88, 64, 41, -12], "$M"), [
+        "Cards earn $88M, more than twice lending", "Other lost $12M", "Payments grew its volume 23%", "The bank has 3.1M active cards"], [
+        "Cards earn $98M", "Lending earns $31M"]),
+    (C("Budget against actual", ["Jan", "Feb", "Mar"], {"Budget": [5.0, 5.2, 5.6], "Actual": [4.7, 5.3, 6.1]}, "$M", "column"), [
+        "March beat the budget by $0.5M", "January fell short by $0.3M", "March sales reached $6.1M", "A late order of $0.9M moved into April"], [
+        "March beat the budget by $0.9M", "March sales reached $6.8M"]),
+    (C("Days of working capital", ["Receivables", "Inventory", "Payables"], [54, 71, 38], "days"), [
+        "Customers pay after 54 days", "Inventory sits for 71 days", "Ten fewer days of inventory would free $6M", "The largest supplier is paid within 30 days by contract"], [
+        "Inventory sits for 81 days"]),
+    (C("Purchase price", ["Debt repaid", "Cash to sellers", "Fees"], [120, 260, 15], "$M"), [
+        "Sellers receive $260M in cash", "The deal costs $395M in all", "Fees are 4% of the price", "The buyer borrows $210M", "We pay 9.4x EBITDA"], [
+        "The deal costs $425M in all", "Fees are 9% of the price"]),
+    (C("Operating margin", Y5, [8.2, 9.1, 9.0, 10.4, 11.8], "%", "line"), [
+        "The operating margin widened from 8.2% to 11.8%", "The margin gained 3.6 points in four years", "Peers earn 9.5% on average", "Price rises added 2.1% to revenue"], [
+        "The operating margin widened from 8.2% to 12.8%", "The margin gained 5.6 points in four years"]),
+    (C("Provision coverage", ["Retail", "Corporate", "SME"], [72, 58, 41], "%"), [
+        "SME loans have the thinnest cover, 41%", "Corporate stands at 58%", "Bad SME loans are 6.2% of the book", "The regulator asks for 50%"], [
+        "SME loans have the thinnest cover, 31%", "Corporate stands at 68%"]),
+    (C("Dilution", ["Founders", "Series A", "Series B", "Options"], [46, 22, 20, 12], "%"), [
+        "Founders keep 46% after the round", "The round raises $30M at $120M before the money", "Investors together hold 42%", "The option pool grows to 12%"], [
+        "Founders keep 56% after the round", "The option pool grows to 15%"]),
+    (C("Tax paid", ["2023", "2024", "2025"], [22, 26, 24], "EUR M", "column"), [
+        "Tax fell to EUR 24M in 2025", "The effective rate was 23.5%", "A refund of EUR 3M is due in May"], ["Tax fell to EUR 21M in 2025"]),
+]
