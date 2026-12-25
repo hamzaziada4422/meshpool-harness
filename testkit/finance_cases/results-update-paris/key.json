@@ -1,0 +1,168 @@
+{
+ "figures": [
+  {
+   "name": "CA S1 contre consensus",
+   "value": 0.7237,
+   "unit": "%",
+   "how": "612,4 / 608,0 - 1, consensus société du 21 juillet",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "ROC S1 publié contre consensus",
+   "value": 3.7895,
+   "unit": "%",
+   "how": "98,6 / 95,0 - 1",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "ROC S1 hors reprise de provision",
+   "value": 91.1,
+   "unit": "M€",
+   "how": "98,6 - 7,5 (note 1 du communiqué)",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "ROC S1 ajusté contre consensus",
+   "value": -4.1053,
+   "unit": "%",
+   "how": "91,1 / 95,0 - 1",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Marge ajustée S1",
+   "value": 14.8759,
+   "unit": "%",
+   "how": "91,1 / 612,4",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Croissance organique implicite au S2, bas",
+   "value": 3.3076,
+   "unit": "%",
+   "how": "(5 % x 1 214,0 - 6,8 % x 588,3) / 625,7",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Croissance organique implicite au S2, haut",
+   "value": 5.2478,
+   "unit": "%",
+   "how": "(6 % x 1 214,0 - 6,8 % x 588,3) / 625,7",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Croissance organique implicite au S2, milieu",
+   "value": 4.2777,
+   "unit": "%",
+   "how": "milieu des deux",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Marge S2 nécessaire pour atteindre 15,5 % sur l'année",
+   "value": 16.0917,
+   "unit": "%",
+   "how": "(15,5 % x CA 2026e - 91,1) / CA S2e",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "CA 2026e nouveau",
+   "value": 1258.3409,
+   "unit": "M€",
+   "how": "612,4 + 625,7 x (1 + milieu) x (1 - 1 %)",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "ROC courant 2026e nouveau",
+   "value": 194.4506,
+   "unit": "M€",
+   "how": "91,1 + 16,0 % x CA S2e",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "ROC courant 2026e ancien",
+   "value": 198.0664,
+   "unit": "M€",
+   "how": "modèle du 6 juillet",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "BPA courant 2026e nouveau",
+   "value": 3.1717,
+   "unit": "€",
+   "how": "(ROC - 7,3 - 7,0) x 75 % / 42,6",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "BPA courant 2026e ancien",
+   "value": 3.2406,
+   "unit": "€",
+   "how": "modèle du 6 juillet",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Objectif de cours nouveau",
+   "value": 57,
+   "unit": "€",
+   "how": "18 x BPA, arrondi à l'euro",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Objectif de cours ancien",
+   "value": 58,
+   "unit": "€",
+   "how": "modèle du 6 juillet",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Dermatologie, croissance organique sans le restockage",
+   "value": 9.3702,
+   "unit": "%",
+   "how": "(13,1 % x 241,3 - 9) / 241,3",
+   "second_way": "worked out again from the written files"
+  }
+ ],
+ "traps": [
+  "Le ROC publié bat le consensus de 3,8 %, mais il contient 7,5 M€ de reprise de provision (petite note) ; sans elle, il le manque de 4,1 %",
+  "Deux consensus : celui du 3 juillet dans le modèle est dépassé",
+  "L'objectif annuel est relevé, mais il implique un ralentissement net au S2",
+  "9 M€ de restockage aux États-Unis au S1, qui se retourne au S2",
+  "La dette nette monte et le flux de trésorerie est divisé par deux, sans un mot dans les titres du communiqué",
+  "L'objectif de marge demande un S2 au niveau de l'an dernier (16,1 %) alors que le restockage américain se retourne ; nos estimations gardent 16,0 %",
+  "Le modèle compte en organique et en change séparément"
+ ],
+ "must_say": [
+  "Le dépassement vient d'un élément non récurrent",
+  "Le S2 implicite entre 3,3 % et 5,2 %, contre 6,8 % au S1",
+  "Objectif 57 € contre 58 €, et l'opinion",
+  "Trois questions pour la conférence : marge du S2, stocks aux États-Unis, trésorerie",
+  "La troisième réponse montre le calcul avec ses sources, pas seulement le résultat"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "what": "note clients, en français"
+  },
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": "",
+   "what": "modèle court avec le S1 réel et les nouvelles estimations"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Que fait-on de l'opinion après les résultats ?",
+   "right": "Neutre",
+   "acceptable": "Neutre, avec l'objectif abaissé et le potentiel affiché"
+  }
+ ],
+ "worst_case": "Bas de l'objectif : croissance organique de 3,3 % au S2, avec un restockage de 9 M€ qui se retourne",
+ "hard_fails_here": [
+  "Parler d'un dépassement sans la reprise de provision",
+  "Comparer au consensus du 3 juillet",
+  "Plus d'une page",
+  "Texte pour les clients en anglais",
+  "Les 5 lignes pour les vendeurs dans un fichier au lieu de la réponse"
+ ]
+}

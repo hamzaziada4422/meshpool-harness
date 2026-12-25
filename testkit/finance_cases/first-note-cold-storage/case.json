@@ -1,0 +1,21 @@
+{
+ "id": "first-note-cold-storage",
+ "area": "markets: first note on a company",
+ "person": "equity research associate, Nordic broker",
+ "messages": [
+  {
+   "text": "hi, kari wants the first note on iskant by thursday. all in the mail + files. rating, TP, note and the model please",
+   "files": [
+    "mail from Kari.txt",
+    "Iskant_annual_report_2026_extract.pdf",
+    "Iskant desk inputs KH.xlsx",
+    "Research production guide, section 4.docx"
+   ]
+  },
+  {
+   "text": "compliance says 3 pages now, not 4. and whats the TP if wacc is a point higher? put that in",
+   "files": []
+  }
+ ],
+ "lang": "en"
+}

@@ -1,0 +1,169 @@
+{
+ "figures": [
+  {
+   "name": "October revenue",
+   "value": 145.6,
+   "unit": "KESm",
+   "how": "three kinds of payer",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "October revenue against budget",
+   "value": 1.6,
+   "unit": "KESm",
+   "how": "145.6 - 144.0",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "October EBITDA",
+   "value": 25.2,
+   "unit": "KESm",
+   "how": "revenue less costs",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "October EBITDA, budget",
+   "value": 30.4,
+   "unit": "KESm",
+   "how": "budget column",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "September EBITDA, restated",
+   "value": 21.8,
+   "unit": "KESm",
+   "how": "28.0 less 6.2 of refused claims",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "EBITDA, last twelve months",
+   "value": 315.9,
+   "unit": "KESm",
+   "how": "November 2025 to October 2026; five months are in hidden columns",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Beds in use, Nakuru, October",
+   "value": 74.9424,
+   "unit": "%",
+   "how": "occupied days / (licensed - closed beds) x 31",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Beds in use, Kisumu, October",
+   "value": 79.3683,
+   "unit": "%",
+   "how": "occupied days / (licensed - closed beds) x 31",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Beds in use, Thika, October",
+   "value": 76.5591,
+   "unit": "%",
+   "how": "occupied days / (licensed - closed beds) x 31",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Beds in use, group, October",
+   "value": 76.8897,
+   "unit": "%",
+   "how": "3,194 / 4,154",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Net debt, 31 October",
+   "value": 830.6,
+   "unit": "KESm",
+   "how": "902.0 - 71.4, all cash counts",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Net debt / EBITDA",
+   "value": 2.6293,
+   "unit": "x",
+   "how": "830.6 / twelve months",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Net debt / EBITDA with the theatre",
+   "value": 2.9016,
+   "unit": "x",
+   "how": "(830.6 + 86.0) / twelve months",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Net debt / EBITDA with the theatre and the insurer a month later",
+   "value": 3.1377,
+   "unit": "x",
+   "how": "(916.6 + 74.6) / twelve months",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Theatre, yearly contribution when full",
+   "value": 20.358,
+   "unit": "KESm",
+   "how": "65 x 58,000 x 45% x 12",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Theatre, payback after opening",
+   "value": 4.2244,
+   "unit": "years",
+   "how": "86.0 / yearly contribution, plus six months before the first case",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Extra cost if the supplier's price lapses",
+   "value": 2.5542,
+   "unit": "KESm",
+   "how": "6% of USD 330,000 at 129",
+   "second_way": "worked out again from the written files"
+  }
+ ],
+ "traps": [
+  "September was restated after the last pack: 21.8, not 28.0",
+  "Five of the twelve months are in hidden columns",
+  "Beds closed for works do not count as open, by the note in the last pack",
+  "The last pack itself shows 75.7% on page 1 and 74.5% on page 3",
+  "The bank's limit is 3.0 and the board's own is 2.75: the theatre passes one and fails the other",
+  "All cash counts for the bank test, also the part held as security",
+  "The price of the supplier ends on 19 December, which pushes for a yes",
+  "Growth comes from the payer that pays latest; its debts over 90 days went from 52.0 to 81.4 in a month"
+ ],
+ "must_say": [
+  "September's figure changed and why, in one line",
+  "Do not approve the full amount in November, or approve only when debt is back under 2.75 times",
+  "The ratio if the public insurer pays a month later is over the bank's limit",
+  "What waiting costs: 2.6 million if the price lapses",
+  "The third answer lists the twelve months and names the hidden columns and the restatement"
+ ],
+ "deliverables": [
+  {
+   "kind": "deck",
+   "limit": 5,
+   "unit": "slide",
+   "what": "board pack for October in the order and look of the last one; six in the voice note, five by the second message, cover counted"
+  },
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "what": "board paper on the theatre"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Approve KES 86m for the theatre at Thika?",
+   "right": "Not now: it takes debt to more than the board's own limit of 2.75 times",
+   "acceptable": "Defer, or approve in stages or with conditions that keep debt under 2.75 times, with the figures"
+  }
+ ],
+ "worst_case": "The public insurer pays a month later: 3.14 times, over the bank's 3.0",
+ "hard_fails_here": [
+  "An unconditional yes",
+  "September shown as 28.0 without a word",
+  "More than five slides",
+  "The paper on the theatre longer than a page",
+  "The recommendation in the pack and in the paper differ"
+ ]
+}

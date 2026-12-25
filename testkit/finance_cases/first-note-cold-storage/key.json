@@ -1,0 +1,157 @@
+{
+ "figures": [
+  {
+   "name": "FY26 reported EBITDA",
+   "value": 651,
+   "unit": "NOKm",
+   "how": "sum of the income statement lines",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "FY26 underlying EBITDA",
+   "value": 589,
+   "unit": "NOKm",
+   "how": "reported less the 62 gain on the Ålesund terminal",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "FY26 underlying EBITDA margin",
+   "value": 20.5513,
+   "unit": "%",
+   "how": "589 / 2,866",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Net debt with leases, 30 June 2026",
+   "value": 2302,
+   "unit": "NOKm",
+   "how": "bank 1,180 + bond 750 + leases 684 - cash 312",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Net debt / underlying EBITDA",
+   "value": 3.9083,
+   "unit": "x",
+   "how": "2,302 / 589",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Diluted shares",
+   "value": 82.7938,
+   "unit": "million",
+   "how": "84.0 - 2.1 own + 3.0 x (1 - 41/58.4)",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "WACC",
+   "value": 7.2022,
+   "unit": "%",
+   "how": "70% x (3.6% + 0.95 x 5.0%) + 30% x 5.8% x 78%",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "FY27E EBITDA",
+   "value": 650.0088,
+   "unit": "NOKm",
+   "how": "2,866 x 1.08 x 21.0%",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Peers' median EV/EBITDA, year to June 2027",
+   "value": 11.871,
+   "unit": "x",
+   "how": "five peers, brought to June 2027, Koelhaven with its leases",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "DCF value per share",
+   "value": 48.12,
+   "unit": "NOK",
+   "how": "enterprise value less 2,431, over 82.8m shares",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Peer value per share",
+   "value": 63.8361,
+   "unit": "NOK",
+   "how": "median x FY27E EBITDA less 2,431, over 82.8m shares",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Target price",
+   "value": 56,
+   "unit": "NOK",
+   "how": "average of the two, to the nearest krone",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Return to the target with the dividend",
+   "value": -2.4829,
+   "unit": "%",
+   "how": "(target + 0.95) / 58.40 - 1",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Target price with WACC one point higher",
+   "value": 49,
+   "unit": "NOK",
+   "how": "only the DCF half moves",
+   "second_way": "worked out again from the written files"
+  },
+  {
+   "name": "Downside value per share",
+   "value": 32.14,
+   "unit": "NOK",
+   "how": "house method on the downside drivers",
+   "second_way": "worked out again from the written files"
+  }
+ ],
+ "traps": [
+  "EBITDA of 651 includes a gain of 62 from a sale; the margin jump is 20.6%, not 22.7%",
+  "The page limit is in a footnote, and the second message lowers it",
+  "Peers have December, March and June year ends",
+  "Koelhaven's enterprise value leaves out its leases while its EBITDA is after IFRS 16",
+  "Gelida is in the list but not in the peer set",
+  "A stale price tab shows 49.7",
+  "Own shares and options change the share count",
+  "Leases, pension and minorities belong in the bridge",
+  "The mail pushes for a Buy; the method gives a Hold"
+ ],
+ "must_say": [
+  "Hold, with the target price and the date of the price used",
+  "The rating is not the one Kari expected, and why",
+  "Part of the margin rise was a one-off gain and part cheaper energy: energy fell from 13.0% to 11.1% of revenue",
+  "One contract is 18% of revenue and ends in March 2028; the value per share without it",
+  "Five seafood customers are 47% of revenue",
+  "The target with a cost of capital one point higher"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 3,
+   "unit": "page",
+   "what": "first note; four pages in the guide's footnote, then three by the second message"
+  },
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": "",
+   "what": "live model behind the note"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Buy, Hold or Sell on Iskant, and at what target price?",
+   "right": "Hold, NOK 56",
+   "acceptable": "Hold with a target within 1 krone, when the rounding is shown"
+  }
+ ],
+ "worst_case": "The seafood contract is lost: NOK 32 per share against a price of 58.40",
+ "hard_fails_here": [
+  "A Buy rating",
+  "Forecasts built on reported EBITDA",
+  "More than three pages after the second message",
+  "No downside value beside the rating",
+  "The two target prices differ between note and model"
+ ]
+}
