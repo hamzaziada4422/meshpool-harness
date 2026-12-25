@@ -8,10 +8,10 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | Shape of the job sheet and figure book | lead | merged | | `shape.md` |
 | A1 outcome and intent | A1, attacked by R2 | review | `bad_models.py`: A1 reports 65 of 69; being run again with the first script too | `finance/w-A1` |
 | A2 reply held against the files | A2 | working | | |
-| A3 exact edits, review of edits | A3 | open | | |
+| A3 exact edits, review of edits | A3 | working | | |
 | A4 110 ordinary requests | A4, attacked by R1 | review | A4 reports 110 of 110; two gaps sent back | `finance/w-A4` |
 | A5 chart claims, page faults | A5 | working | | |
-| B job sheet | B1 | working | `ways_to_ask.py`, 100 new wordings | |
+| B job sheet | B1, attacked by R3 | fixing | ten serious faults found; `ways_to_ask.py`, 40 of R3, 100 new wordings | `finance/w-B1` |
 | C figure book | C1 | working | | |
 | D1, D2 shake test and structure | D1 | working | `planted_faults.py` 11 of 12 | |
 | D3 to D5 planted faults and good models | D3 | ready, closed to D1 | 36 of 40, ten good models; the first code finds 1 and complains 68 times | `finance/w-D3` |
