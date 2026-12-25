@@ -202,7 +202,7 @@ def test_a_brief_that_swaps_two_companies_rows_or_invents_a_series_is_refused(tm
     assert bad and "adj. fs f" in joined and "ferrari" in joined and "pirelli" in joined
     invented = good + "\nFerrari EBITDA 1,019 1,138 1,198 1,272 1,340 1,396"
     bad = SC.audit(invented, [xl])
-    assert len(bad) == 1 and "not in any row" in bad[0]
+    assert len(bad) == 1 and "not in any row or column" in bad[0]
     assert SC.audit("Ferrari growth 3.1% 7.5%", [xl]) == [] and SC.audit(swapped, []) == []
 
 

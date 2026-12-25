@@ -100,3 +100,56 @@ def test_a_missing_check_row_is_not_told_as_a_failing_check(tmp_path, recorder):
     got = [f["message"] for f in validate(p)["failures"] if f["rule"] == "X12"]
     assert "The checks sheet has no TRUE/FALSE check cells." in got                     # the maker hears it
     assert SAID not in recorder.summary("r")["line"]                                    # the person is told no such thing
+
+
+# ---- row 7: a brief's figures may stand below each other, in another unit, or each in its own place -------------------
+def _kelda_cases(path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Answer"
+    for r in [["Kelda: buy the kiln or rent"], ["Thousands of pounds"], [], ["Case", "Gain from buying", "Kiln price at which both cost the same"],
+              ["Plan", 412.37, 655.1], ["Orders a fifth lower", 160.82, 402.6], ["Orders a fifth lower, no minimum", -1874.4, -900.3],
+              ["Plan, no resale", -233.91, 128.8]]:
+        ws.append(r)
+    ws = wb.create_sheet("Plan")
+    for r in [["Kelda", 2027, 2028, 2029, 2030], ["Rent saved", 811, 902, 963, 1044], ["Paid for the kiln", 2300], ["Cases a year", 1450]]:
+        ws.append(r)
+    wb.save(path)
+    return path
+
+
+@pytest.mark.parametrize("line", [
+    "Bar chart, gain in £ thousand: Plan 412; Orders lower 161; Orders lower and no minimum -1,874; Plan without the resale -234.",
+    "Gain in £: Plan 412,000; Orders lower 161,000; Orders lower and no minimum -1,874,000; Plan without the resale -234,000.",
+    "Rent saved 811, 902, 963 and 1,044", "Price 2,300, gain 412, rent saved in the first year 811, cases 1,450"])
+def test_figures_of_a_column_another_unit_or_several_places_are_right(tmp_path, line):
+    from meshpool_harness.agent import series_check as SC
+    assert SC.audit(line, [_kelda_cases(tmp_path / "k.xlsx")]) == []
+
+
+@pytest.mark.parametrize("line", [
+    "Gain in £ thousand: Plan 512; Orders lower 261; Orders lower and no minimum -1,274; Plan without the resale -134.",
+    "Gain in £: Plan 512,000; Orders lower 261,000; Orders lower and no minimum -1,274,000; Plan without the resale -134,000.",
+    "Price 2,300, gain 512, rent saved in the first year 311, cases 1,350"])
+def test_figures_that_stand_nowhere_in_the_workbook_are_still_refused(tmp_path, line):
+    from meshpool_harness.agent import series_check as SC
+    got = SC.audit(line, [_kelda_cases(tmp_path / "k.xlsx")])
+    assert len(got) == 1 and "not in any row or column" in got[0]
+
+
+def test_the_wrong_companys_column_is_still_named(tmp_path):
+    from openpyxl import Workbook
+
+    from meshpool_harness.agent import series_check as SC
+    wb = Workbook()
+    for n, (name, nums) in enumerate([("Kelda", [6634, 7202, 7681, 8080]), ("Tarnow", [450, 466, 488, 516])]):
+        ws = wb.active if not n else wb.create_sheet()
+        ws.title = f"{name} accounts"
+        ws.append(["Year", f"{name} sales"])
+        for y, v in enumerate(nums, 2023):
+            ws.append([y, v])
+    wb.save(tmp_path / "two.xlsx")
+    assert SC.audit("Kelda sales 6,634 7,202 7,681 8,080", [tmp_path / "two.xlsx"]) == []
+    got = SC.audit("Tarnow sales 6,634 7,202 7,681 8,080\nKelda is the buyer", [tmp_path / "two.xlsx"])
+    assert len(got) == 1 and "about kelda" in got[0]
