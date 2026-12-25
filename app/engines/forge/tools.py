@@ -125,21 +125,34 @@ def _unchecked_note(res: dict, tool: str) -> str:
 _CHECKS: dict[str, list[float]] = {}
 
 
-def _count_check(p: Path, tool: str = "") -> int:
-    """How many times this file was checked in the last 30 minutes, this call included. `tool` counts one checker on
-    its own (recalc_and_read, excel_audit); check_workbook keeps the plain count."""
+def _made_of(p: Path) -> str:
+    """What the file's sheets hold: another value once it was built again, the same after saving it as it was."""
+    import hashlib
+    import zipfile
+    try:
+        with zipfile.ZipFile(p) as z:
+            return str(sorted((i.filename, i.CRC) for i in z.infolist() if i.filename.startswith("xl/")))
+    except (OSError, zipfile.BadZipFile):
+        return hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else ""
+
+
+def _count_check(p: Path, tool: str = "", what: str = "") -> int:
+    """How many times this file, as it is now, was looked at in the last 30 minutes, this call included. `tool` counts one
+    checker on its own (recalc_and_read, excel_audit); check_workbook keeps the plain count. `what`: the sheet or cells read;
+    another sheet is another look."""
     import time as _t
-    key, now = (f"{tool}:" if tool else "") + str(p.resolve()), _t.time()
+    key, now = "|".join((tool, what, str(p.resolve()), _made_of(p))), _t.time()
     seen = [t for t in _CHECKS.get(key, []) if now - t < 1800] + [now]
     _CHECKS[key] = seen
     return len(seen)
 
 
-def rounds_note(p, tool: str = "") -> str:
-    """The note on the third check of one file in 30 minutes, or "": stop checking, deliver and list what is open. The
+def rounds_note(p, tool: str = "", what: str = "") -> str:
+    """The note on the third look at one file in 30 minutes, or "": stop checking, deliver and list what is open. The
     call itself still runs. check_workbook, recalc_and_read and excel_audit each keep their own count (0.0.36 DCF run:
-    recalc_and_read 31 times and excel_audit again and again on one workbook). MH_CHECK_ROUNDS=0 turns it off."""
-    n = _count_check(Path(p), tool)
+    recalc_and_read 31 times and excel_audit again and again on one workbook). A file built again starts anew, and so does
+    another sheet: four sheets read once each and a rebuild were called enough (25 Dec 2026). MH_CHECK_ROUNDS=0 turns it off."""
+    n = _count_check(Path(p), tool, what)
     if n >= 3 and os.environ.get("MH_CHECK_ROUNDS", "1") != "0":
         return ("\nYou have looked at this file often enough. Stop now and deliver it. Do not change figures or add lines "
                 "to shorten this list.")

@@ -4229,14 +4229,14 @@ def _key_rows(fws, vws, cap: int = 15) -> list[str]:
 
 
 def recalc_and_read(path: str, cells: list | str | None = None, sheet: str | None = None, save: bool = False):
-    """_recalc_and_read, with the stop-checking note from the third call on one workbook in 30 minutes (0.0.36 DCF
+    """_recalc_and_read, with the stop-checking note from the third look at one place of an unchanged workbook in 30 minutes (0.0.36 DCF
     run: recalc_and_read 31 times on one file). The call itself always runs."""
     text, bad = _recalc_and_read(path, cells, sheet, save)
     if bad:
         return text, bad
     try:
         from engines.forge.tools import rounds_note
-        text += rounds_note(_resolve(path), "recalc_and_read")
+        text += rounds_note(_resolve(path), "recalc_and_read", f"{sheet or ''} {cells or ''}")
     except Exception as e:  # noqa: BLE001 - the count never stops the read
         swallowed(e, "office_mcp_server.recalc_rounds")
     return text, bad

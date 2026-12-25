@@ -375,3 +375,30 @@ def test_a_charts_series_may_come_as_make_deck_takes_them(tmp_path):
     assert list(chart.plots[0].series[0].values) == [220, 4, -1960, -350]
     bad = dict(step, series=[{"name": "Gain", "values": [220, 4]}])
     assert slide_ops.run(str(tmp_path / "a.pptx"), str(tmp_path / "c.pptx"), [bad], None, None)[1]           # two figures for four bars
+
+
+# ---- row 11: a workbook built again, or another of its sheets, may be looked at ----------------------------------------
+def test_only_the_same_look_at_an_unchanged_workbook_is_called_enough(tmp_path, monkeypatch):
+    from engines.forge import tools as FT
+    from meshpool_harness.agent import office_mcp_server as O
+    from openpyxl import Workbook
+    monkeypatch.setattr(FT, "_CHECKS", {})
+    monkeypatch.setattr(O, "_recalc_and_read", lambda *a, **k: ("Recalculated", False))
+    monkeypatch.setattr(O, "_resolve", lambda x: Path(x))
+    book = tmp_path / "Kiln.xlsx"
+
+    def build(gain):
+        wb = Workbook()
+        wb.active["A1"] = gain
+        wb.save(book)
+
+    def enough(**what):
+        return "often enough" in O.recalc_and_read(str(book), **what)[0]
+    build(412)
+    assert not any(enough(sheet=s) for s in ("Answer", "Plan", "Down", "Checks"))          # four sheets, each read once
+    for gain in (398, 401, 405):
+        build(gain)
+        assert not enough(sheet="Answer")                                                   # built again: a new file to read
+    build(405)                                                                              # saved again as it was
+    assert not enough(sheet="Answer") and enough(sheet="Answer")                            # the third look at the same thing
+    assert not FT.rounds_note(book) and not FT.rounds_note(book) and FT.rounds_note(book)   # check_workbook the same
