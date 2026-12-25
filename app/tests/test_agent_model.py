@@ -187,6 +187,21 @@ def test_what_is_no_question_for_the_agent_never_reaches_it(desk):
     assert not AM.waiting(root)
 
 
+def test_the_reply_is_the_last_one_with_what_stands_under_it(monkeypatch):
+    FC = load("finance_case")
+    monkeypatch.setattr(FC.time, "sleep", lambda s: None)
+    evs = [{"type": "assistant", "text": "First try."}, {"type": "tool_start", "name": "shell"}, {"type": "reply_superseded"},
+           {"type": "assistant", "text": "As the model wrote it."}, {"type": "reply_trim", "text": "As the page shows it."},
+           {"type": "receipt", "text": "Not verified"}, {"type": "checks_line", "text": "Checked", "summary": "2 to look at"}]
+    chat = object.__new__(FC.Chat)
+    chat.limit, chat.sid, chat.base = 10, "x", ""
+    chat.look = lambda since=0: {"state": "idle", "total": 0, "events": evs}
+    chat.send = lambda m: None
+    t = chat.turn({"text": "Hello"}, [])
+    assert t["reply"] == "As the page shows it." and t["sent_back_by_the_app"] == 1 and t["tools"] == ["shell"]
+    assert t["under_the_reply"] == ["Not verified", "2 to look at"]
+
+
 def script(root, stop, seen):
     """The answering agent: writes a file with the shell, then says so."""
     while not stop.is_set():

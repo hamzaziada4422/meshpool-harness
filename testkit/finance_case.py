@@ -131,14 +131,21 @@ class Chat:
                 self.call(f"/api/agent/{self.sid}/stop", {})
                 break
             time.sleep(0.5)
+        if v["state"] == "idle":                             # what stands under the reply comes a moment after it
+            time.sleep(2)
+            v = {**self.look(seen), "state": v["state"]}
         evs = v["events"]
+        under = [str(e.get("summary") or e["text"]) for e in evs if e["type"] in ("receipt", "checks_line") and e.get("text")]
+        again = [i for i, e in enumerate(evs) if e["type"] == "reply_superseded"]           # the app had the answer written again
+        evs = evs[again[-1] + 1:] if again else evs
         said = [str(e.get("text") or "").strip() for e in evs if e["type"] == "assistant" and not e.get("has_tools")]
         trimmed = [str(e.get("text") or "") for e in evs if e["type"] == "reply_trim"]     # the reply as the page shows it at the end
         said = said[:-1] + trimmed[-1:] if trimmed else said
         return {"text": m["text"], "sent_meanwhile": [x["text"] for x in during], "seconds": round(time.time() - t0, 1), "first_words": first,
                 "state": "stopped by the runner" if v["state"] not in ("idle", "error") else v["state"], "reply": "\n\n".join(x for x in said if x),
-                "notices": [str(e["text"])[:600] for e in evs if e["type"] in ("error", "notice", "status_note", "steps_failed", "interrupted") and e.get("text")],
-                "tools": [e.get("name") for e in evs if e["type"] == "tool_start"]}
+                "under_the_reply": under, "sent_back_by_the_app": len(again),
+                "notices": [str(e["text"])[:600] for e in v["events"] if e["type"] in ("error", "notice", "status_note", "steps_failed", "interrupted") and e.get("text")],
+                "tools": [e.get("name") for e in v["events"] if e["type"] == "tool_start"]}
 
 
 def _sha(p: Path) -> str:
@@ -234,7 +241,7 @@ def run(case_dir: Path, port: int, out: Path, model_url: str = "", model_name: s
             app.kill()
         if srv:
             srv.shutdown()
-        (out / "reply.md").write_text("\n".join(f"## {t['text']}\n\n{t['reply']}\n\n" + "".join(f"> {n}\n" for n in t["notices"]) for t in res["turns"]), encoding="utf-8")
+        (out / "reply.md").write_text("\n".join(f"## {t['text']}\n\n{t['reply']}\n\n" + "".join(f"> {n}\n" for n in t["notices"] + t["under_the_reply"]) for t in res["turns"]), encoding="utf-8")
         (out / "result.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
     return res
 
