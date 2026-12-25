@@ -9,7 +9,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | A1 outcome and intent | A1, attacked by R2 | fixing | `bad_models.py` on 11ecf9bf7, run by the lead: original script 137 of 144 (62 of the 69 hard ones, not enough), revised script 140 of 144 (65 of 69) | `finance/w-A1` |
 | A2 reply held against the files | A2 | working | | |
 | A3 exact edits, review of edits | A3 | working | | |
-| A4 110 ordinary requests | A4, attacked by R1 | review | A4 reports 110 of 110; two gaps sent back | `finance/w-A4` |
+| A4 ordinary requests not refused | A4, attacked by R1 | fixing | 46 new ordinary requests: 8 stopped, 29 before; 55 dangerous ones: worse than before in every mode, so not merged | `finance/w-A4` |
 | A5 chart claims, page faults | A5, attacked by R4 | review | 0 of 49 good lines stopped, 4 of 22 bad ones missed on a set no test holds (author's count) | `finance/w-A5` |
 | B job sheet | B1, attacked by R3 | fixing | ten serious faults found; `ways_to_ask.py`, 40 of R3, 100 new wordings | `finance/w-B1` |
 | C figure book | C1 | working | | |

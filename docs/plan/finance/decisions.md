@@ -17,3 +17,4 @@
 - Exam keys: a checker who had the finished solutions corrected three keys. The corrections stand only if an agent who saw neither the solutions nor the old keys gets the same figures from the case files.
 - The three corrected exam keys stand: an agent who worked blind got every corrected figure from the case files. The scripts that would write the old keys again are put out of use, and the exam gets checksums.
 - `bad_models.py`: the gate needs 65 of 69 from the original script and from the revised one. The revised one is stricter in most places but took two unclear sentences of the app as honest; the app gets clearer sentences instead.
+- Undo covers documents of the person anywhere in the chosen folder, also in folders called target, build or dist and when .gitignore lists them. What it cannot cover asks first. Fewer refusals are not taken at the price of a lost file: A4 joins only when no dangerous case is worse than before.
