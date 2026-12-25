@@ -5168,7 +5168,7 @@ built by the engine: do not write them.""",
             break
     from engines.forge import clarity                          # a second, smaller model reads every line once
     from engines.forge import data_claims                      # and what the lines say about the user's table, against it
-    clear = []
+    clear, read_lines = [], set()                              # its reports, and the lines it has read in this build
     from engines.forge import truth as TRU
     doubted: set[str] = set()                                  # lines both readers call false that no correction could put right
 
@@ -5215,7 +5215,7 @@ built by the engine: do not write them.""",
     elif at_state is None:
         _stage("checking that every line reads clearly")
         consistency_checks(slides, client, critics.text_models(critics.settings(rules)), f"{task_id}-consistency", wait=0)
-        clear.append(clarity.review(slides, client, main_model=MODEL, task_id=task_id + "-clarity"))
+        clear.append(clarity.review(slides, client, seen=read_lines, main_model=MODEL, task_id=task_id + "-clarity"))
         calls += 1
         _cl = clear[-1] or {}
         true_to_table(None, "")
@@ -5607,7 +5607,7 @@ choice or the number of items; never layout. Keep node and keep the point of the
             TLN.lost(f"The rewrite of slide{'s' if len(ns_) > 1 else ''} {', '.join(map(str, ns_))}",
                      lost_fix[0][1])
         if repaired:                                            # repaired slides get the same clarity read
-            clear.append(clarity.review(slides, client, only=repaired, main_model=MODEL,
+            clear.append(clarity.review(slides, client, seen=read_lines, only=repaired, main_model=MODEL,
                                         task_id=f"{task_id}-clarity-{tag}"))
             calls += 1
             true_to_table(repaired, f"-{tag}")
@@ -5679,7 +5679,7 @@ slide JSON.
                 slides[n - 1] = got
                 done.add(n - 1)
         if done:
-            clear.append(clarity.review(slides, client, only=done, main_model=MODEL, task_id=f"{task_id}-clarity-rev"))
+            clear.append(clarity.review(slides, client, seen=read_lines, only=done, main_model=MODEL, task_id=f"{task_id}-clarity-rev"))
             calls += 1
             true_to_table(done, "-rev")
         return done
@@ -6018,7 +6018,7 @@ slide JSON.
                 return None
             calls += 1
             if changed:
-                clear.append(clarity.review(slides, client, only={c - 1 for c in changed}, main_model=MODEL,
+                clear.append(clarity.review(slides, client, seen=read_lines, only={c - 1 for c in changed}, main_model=MODEL,
                                             task_id=f"{task_id}-clarity-{tag}"))
                 calls += 1
                 true_to_table({c - 1 for c in changed}, f"-{tag}")

@@ -243,3 +243,48 @@ def test_same_check_failing_three_times_is_told_and_five_times_ends(tmp_path):
     assert a._blocker_stop(c, out, g) == "" and "failed the same way 3 times" in a.messages[-1]["content"]
     assert a._blocker_stop(c, out, g) == ""
     assert a._blocker_stop(c, out, g).startswith("I can't finish this honestly.")
+
+
+# ---------- what the turn itself worked out needs no model to look at it
+def _loan_book(p, cover=1.31):
+    """A workbook with typed inputs and a formula that Excel has worked out (its value is in the file)."""
+    import zipfile
+
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Loan", 187.5, "given by the user"])
+    ws.append(["Cover", "=B1/143.1"])
+    wb.save(p)
+    z = zipfile.ZipFile(p)
+    parts = {n: z.read(n) for n in z.namelist()}
+    z.close()
+    parts["xl/worksheets/sheet1.xml"] = parts["xl/worksheets/sheet1.xml"].replace(b"<f>B1/143.1</f><v></v>", b"<f>B1/143.1</f><v>%s</v>" % str(cover).encode()) \
+        .replace(b"<f>B1/143.1</f><v />", b"<f>B1/143.1</f><v>%s</v>" % str(cover).encode())
+    with zipfile.ZipFile(p, "w") as z:
+        for n, b in parts.items():
+            z.writestr(n, b)
+
+
+def _loan_memo(p, text):
+    from docx import Document
+    d = Document()
+    d.add_paragraph(text)
+    d.save(str(p))
+
+
+def test_figures_of_the_request_and_of_the_turns_own_formulas_need_no_call(tmp_path):
+    (tmp_path / "brief.md").write_text("Kestrel Ports asks for a loan. Its fee is $2.4m.")
+    _loan_book(tmp_path / "Model.xlsx")
+    _loan_memo(tmp_path / "Memo.docx", "We lend $187.5m, and cover is 1.31x.")
+    files, calls = [tmp_path / "Model.xlsx", tmp_path / "Memo.docx"], []
+
+    def chat(system, user):
+        calls.append(user)
+        return '{"items": [{"id": 1, "status": "unsupported"}, {"id": 2, "status": "unsupported"}, {"id": 3, "status": "unsupported"}]}'
+    asked = "Lend $187.5m to Kestrel Ports? Write a memo and a model."
+    r = H.verify_turn(tmp_path, files, [], "Done.", chat, said=asked)
+    assert calls == [] and r["line"] == "" and r["result"]["status"] == "ok"
+    _loan_memo(tmp_path / "Memo.docx", "We lend $187.5m, and cover is 1.47x.")
+    r = H.verify_turn(tmp_path, files, [], "Done.", chat, said=asked)
+    assert len(calls) == 1 and "1.47x" in calls[0] and "Memo.docx" in r["line"]      # a figure nothing gives is still looked at

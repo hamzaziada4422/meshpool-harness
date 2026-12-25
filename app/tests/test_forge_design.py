@@ -388,7 +388,7 @@ def test_build_with_design_records_the_path_and_keeps_images(tmp_path, monkeypat
     """A whole build, models stubbed: content slides are image-designed and rebuilt natively, the originals are kept
     in design/, and design.json / qa.json say which path drew each slide."""
     import engines.forge.build as B
-    monkeypatch.setitem(D.DEFAULTS, "vision_models", ["vision"])
+    monkeypatch.setattr(D, "vision_models", lambda cfg: ["vision"])      # the deck rules' own list is empty and wins over DEFAULTS
 
     class Stub(Vision):
         def chat(self, *, model, messages, **kw):

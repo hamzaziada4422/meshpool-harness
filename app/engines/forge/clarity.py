@@ -115,9 +115,11 @@ def _set(slides, path, value):
 
 
 def review(slides: list[dict], client, only: set[int] | None = None, main_model: str | None = None,
-           task_id: str = "clarity") -> dict:
-    """Edit `slides` in place. Returns a report: model used, lines checked, changed, rejected (with reasons)."""
-    items = lines(slides, only)
+           task_id: str = "clarity", seen: set | None = None) -> dict:
+    """Edit `slides` in place. Returns a report: model used, lines checked, changed, rejected (with reasons). seen: the lines read
+    before in this build, kept by the caller; they are not read, or paid for, again."""
+    seen = set() if seen is None else seen
+    items = [x for x in lines(slides, only) if x[2].strip() not in seen]
     if not items:
         return {"model": None, "checked": 0, "changed": 0, "edits": [], "rejected": []}
     from meshpool_harness.core.models import reviewer_models
@@ -152,6 +154,7 @@ def review(slides: list[dict], client, only: set[int] | None = None, main_model:
         return {"model": None, "checked": len(items), "changed": 0, "edits": [], "rejected": [],
                 "status": "not_run", "errors": errors}
     used = max(set(models), key=models.count)
+    seen.update(t.strip() for batch, (m, _) in zip(batches, results) if m for _, _, t in batch)
     by_id = {i: (p, t) for i, p, t in items}
     edits, rejected = [], []
     for e in [x for _, es in results for x in es]:
@@ -166,6 +169,7 @@ def review(slides: list[dict], client, only: set[int] | None = None, main_model:
             rejected.append({"id": e["id"], "old": old, "new": new, "why": why})
             continue
         _set(slides, path, new)
+        seen.add(new)
         edits.append({"id": e["id"], "issue": e.get("issue", ""), "old": old, "new": new})
     return {"model": used, "checked": len(items), "changed": len(edits), "edits": edits, "rejected": rejected,
             "errors": errors}

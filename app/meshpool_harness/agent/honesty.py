@@ -234,14 +234,22 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
     return False
 
 
-def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None) -> dict:
+def worked_out_here(paths: list[Path]) -> str:
+    """The values of the formula cells in the workbooks this turn made. Their typed inputs are figures of their own above, so a
+    memo that repeats a result needs no model to say where it comes from."""
+    return "\n".join(m.group(1).strip() for p in paths if p.suffix.lower() in (".xlsx", ".xlsm")
+                     for m in re.finditer(r"([^|\n]*?)\s*\[=", read_text(p)))
+
+
+def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, known: str = "") -> dict:
     """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources", "unsupported": [...], "why": str, "checked": n}.
-    The model sees figures and sources only: never the reply, the request or the agent's reasoning."""
+    The model sees figures and sources only: never the reply, the request or the agent's reasoning. known: what the person wrote and
+    what the workbook's formulas give; code looks there first, and a figure it finds is not sent."""
     if not figs:
         return {"status": "ok", "unsupported": [], "checked": 0, "why": ""}
     if not sources:
         return {"status": "no_sources", "unsupported": [], "checked": 0, "why": "no files to check against"}
-    todo = untraced(figs, sources)
+    todo = untraced(figs, sources + [("", known)])
     if not todo:
         return {"status": "ok", "unsupported": [], "checked": len(figs), "why": ""}
     body = "\n".join(f"[{f['id']}] {f['where']}: {f['line']}" for f in todo[:40])
@@ -310,14 +318,14 @@ def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
     return out
 
 
-def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None) -> dict:
+def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None, said: str = "") -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
-    file's bytes from before the turn, or None."""
+    file's bytes from before the turn, or None. said: what the person wrote in this chat."""
     ds = deliverables([f if Path(f).is_absolute() else Path(root) / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
-    res = blind_verify(figs, source_texts(root, ds, messages) + _as_it_was(ds, before), chat)
+    res = blind_verify(figs, source_texts(root, ds, messages) + _as_it_was(ds, before), chat, said + "\n" + worked_out_here(ds))
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 
