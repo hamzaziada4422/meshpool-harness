@@ -48,3 +48,4 @@
 - One reader judges meaning at the end of a turn: F1's. The parts for charts (A5), takeover papers (S1) and the reply (A2) hand it facts and prove their own objections; one call for a turn. Checks made of word lists had good numbers on their author's cases and failed on new ones each time (B1, D1, S1, A5, A2).
 - An author's own cases are no evidence for the board. A row says who wrote the cases.
 - Before the sealed set of 60 workbooks is used, the 52 known ones are read again as a rehearsal. Its numbers are never reported as a score. The set is used once, after D6's last change to prompt or proof; any later change to either needs a new set.
+- A case is never taken out of a count because it came out badly. A wrong key is corrected and the case moves to the other side; a poor case stays and counts against us. Tests of the reader print both counts and hold them to the bar, they don't say "none".
