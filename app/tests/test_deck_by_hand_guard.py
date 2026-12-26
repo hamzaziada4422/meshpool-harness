@@ -1,6 +1,7 @@
 """A new deck is written by the model itself, in one script, with the page parts of defaults/skills/slides, and it looks at
 its own pages (owner, 26 Dec 2026: "copy as much as we can from" Claude Cowork and ChatGPT Work). Until then this file
 said that every such script is refused and the slides engine builds the deck."""
+import re
 import json
 import os
 import subprocess
@@ -78,10 +79,10 @@ def test_text_stays_readable_and_what_does_not_fit_is_said(tmp_path):
     d = Deck()
     p = d.page("Costs rose")
     a, b = p.body.cols(1, 1)
-    p.bullets(a.rows(1, 6)[0], *["A long point about the costs of the northern plant that goes on and on"] * 4)
+    p.bullets(a.rows(1, 6)[0], *["A long point about the costs of the northern plant that goes on and on"] * 14)
     p.text(b, "Short")
     said = " ".join(w for _, w in d.save(tmp_path / "x.pptx"))
-    assert "too long for its box" in said
+    assert "more than fits: shorten the text 'A long point" in said, said       # the page is laid out as one (0.0.55): it says what to cut, by how much
     sizes = {r.font.size.pt for s in d.prs.slides for sh in s.shapes if sh.name == "Text" for q in sh.text_frame.paragraphs for r in q.runs}
     assert min(sizes) >= 14
 
@@ -102,7 +103,7 @@ def test_titles_are_real_placeholders_and_colours_come_from_the_theme(tmp_path, 
     p = d.page("Sales held", source="Accounts, May")
     a, b = p.body.cols(3, 2)
     p.bars(a, ["North", "South"], {"2025": [3, 4], "2026": [4, 5]}, title="Sales, EUR million")
-    p.table(b, [["Region", "Sales"], ["North", "4.0"], ["Total", "9.0"]], total=True)
+    p.table(b, [["Region", "Sales"], ["North", "4.0"], ["South", "5.0"], ["Of it new", "0.8"], ["Of it export", "1.1"], ["Total", "9.0"]], total=True)
     assert d.save(tmp_path / "x.pptx") == []
     deck = Presentation(tmp_path / "x.pptx")
     assert [s.shapes.title.text for s in deck.slides] == ["Third quarter", "Sales held"]
@@ -293,24 +294,29 @@ def test_the_last_figures_of_two_near_lines_do_not_cover_each_other():
 
 def test_what_stands_under_a_short_panel_moves_up_and_its_chart_grows(tmp_path):
     d = Deck()
-    p = d.page("One test is waived")
+    p = d.page("One test is waived", source="Loan contract")
     top, low = p.body.rows(1, 1)
     p.callout(top, "Waive one test.", head="Decision")
-    p.bars(low, Q, {"Cash": [5, 4, 3, 6]})
+    p.bars(low, Q, {"Cash": [5, 4, 3, 6]}, title="Cash, EUR million")
     end = low.y + low.h
     d.save(tmp_path / "x.pptx")
     panel, chart = (next(x for x in p.slide.shapes if x.name == n) for n in ("Panel", "Chart"))
-    gap = (chart.top - panel.top - panel.height) / 914400
+    name = next(x for x in p.slide.shapes if x.name == "Chart title")                   # over the chart since every chart says what it shows
+    gap = (name.top - panel.top - panel.height) / 914400
     assert 0.3 < gap < 0.4 and abs((chart.top + chart.height) / 914400 - end) < 0.02, gap
     assert not d.faults, d.faults
 
 
 @pytest.mark.parametrize("font", ["Calibri", "Arial"])
 def test_a_title_on_two_lines_is_known_before_it_covers_the_page(font):
+    """Until 0.0.55 a stray word on the second line was a fault for the script to mend. The kit now breaks the title evenly."""
     d = Deck(font=font)
-    p = d.page("The fund lost money in two of seven quarters and is up 9.4% in all of the time since" if font == "Calibri" else
-               "The fund lost money in two of seven quarters and is up 9.4% in all")
-    assert p.body.y > 1.5 and any("second line" in what for _, what in d.faults)
+    text = "The fund lost money in two of seven quarters and is up 9.4% in all of the time since it was opened by us"
+    p = d.page(text if font == "Calibri" else text[:92])
+    title = p.slide.shapes.title
+    assert (title.top + title.height) / 914400 <= p.body.y and p.body.y > 1.3 and not d.faults
+    wide = d._room(2).w
+    assert title.left == int(0.6 * 914400) and 0.5 * wide < title.width / 914400 < 0.8 * wide
 
 
 def test_headline_figures_in_a_narrow_column_stand_under_each_other():
@@ -399,3 +405,127 @@ def test_a_sheet_to_print_is_upright_and_the_next_deck_is_wide_again(tmp_path):
         assert (round(prs.slide_width / 914400, 2), round(prs.slide_height / 914400, 2)) == (round(size[0], 2), size[1])
         for sh in prs.slides[0].shapes:
             assert sh.left >= 0 and sh.left + sh.width <= prs.slide_width and sh.top + sh.height <= prs.slide_height, sh.name
+
+
+# ------------------------------------------------------------------ one look for every page (owner, 27 Dec 2026)
+def _boxes(p):
+    return [(x.name, x.left / 914400, x.top / 914400, (x.left + x.width) / 914400, (x.top + x.height) / 914400)
+            for x in p.slide.shapes if not x.is_placeholder and x.name != "Source"]
+
+
+def _case(d):
+    """A deck as the small model writes one: short and long titles, shares of rows() guessed, tables and words of any length."""
+    pages = [d.page("Buy it", source="Model"),
+             d.page("The seller's figure for the year is 2.4 million too high, so we pay 11.5 times earnings and not the 10.3 times of the sale paper", source="Model")]
+    for k, p in enumerate(pages):
+        top, low = p.body.rows(*((1, 3) if k else (3, 1)))
+        p.numbers(top, ("248m", "price"), ("17%", "return a year", "hurdle 15%"))
+        a, b = low.cols(3, 2)
+        p.bridge(a, [("Claimed", 24.0), ("Software", -1.6), ("Savings", -0.8), ("Ours", 21.6)], title="EBITDA, EUR million")
+        c, e = b.rows(1, 1)
+        p.bullets(c, "**Software** is paid every year", "**Savings** hang on two contracts that are not signed", head="What we took out")
+        p.table(e, [["EUR million", "2024", "2025"], ["Sales", "132", "148"], ["Change", "", "-4"]], mark="Sales")
+    return pages
+
+
+def test_pages_share_one_grid_and_one_scale_of_type(tmp_path):
+    d = Deck()
+    pages = _case(d)
+    assert d.save(tmp_path / "x.pptx") == []
+    tops = [min(t for _, _, t, _, _ in _boxes(p)) for p in pages]
+    assert abs(tops[0] - tops[1]) < 0.01                                                    # both start at one height, whatever the title
+    assert {round(p.slide.shapes.title.left / 914400, 2) for p in pages} == {0.6} == {round(min(x for _, x, *_ in _boxes(p)), 2) for p in pages}
+    for name in ("Text", "Heading", "Chart title", "Figure", "Figure label"):
+        sizes = {r.font.size.pt for p in pages for x in p.slide.shapes if x.name == name for q in x.text_frame.paragraphs for r in q.runs}
+        assert len(sizes) == 1, (name, sizes)
+    for p in pages:
+        b = _boxes(p)
+        for i, x in enumerate(b):
+            assert x[3] <= 13.333 - 0.59 and x[4] <= 7.5 - 0.7, x
+            for y in b[i + 1:]:
+                assert min(x[3], y[3]) - max(x[1], y[1]) < 0.03 or min(x[4], y[4]) - max(x[2], y[2]) < 0.03, (x, y)
+        chart, words = (next(x for x in b if x[0] == n) for n in ("Chart title", "Heading"))
+        assert abs(chart[2] - words[2]) < 0.01                                              # side by side starts on one line
+
+
+def test_a_chart_takes_the_room_and_saving_twice_changes_nothing(tmp_path):
+    d = Deck()
+    p = d.page("Cash holds", source="Bank")
+    top, low = p.body.rows(5, 1)                                                            # a wrong guess: the words need a line
+    p.text(top, "One line of words.")
+    p.line(low, ["Q1", "Q2", "Q3"], {"Cash": [4, 5, 6]}, title="Cash, EUR million")
+    d.save(tmp_path / "x.pptx")
+    first = _boxes(p)
+    assert next(x[4] - x[2] for x in first if x[0] == "Chart") > 3.5 and max(x[4] for x in first) > 6.6
+    d.save(tmp_path / "x.pptx")
+    assert _boxes(p) == first and not d.faults
+
+
+@pytest.mark.parametrize("what,said", [("source", 'source="Management accounts'), ("title", "what the chart shows"), ("beside", "of the height beside it"), ("much", "by about")])
+def test_what_a_reader_would_miss_is_said_with_what_to_do(tmp_path, what, said):
+    d = Deck()
+    p = d.page("Sales held", source="" if what == "source" else "Accounts")
+    a, b = p.body.cols(1, 1)
+    p.bars(a, ["North", "South"], {"2026": [4, 5]}, title="" if what == "title" else "Sales, EUR million")
+    p.bullets(b, *["The north sold more to the two chains that opened there in May, and the south kept its prices."] * (1 if what == "beside" else 14 if what == "much" else 4))
+    faults = d.save(tmp_path / "x.pptx")
+    assert len(faults) == 1 and said in faults[0][1], faults
+
+
+def test_a_profile_fills_one_sheet_with_its_figures_first(tmp_path):
+    d = Deck(paper="A4", rtl=True)
+    years = ["2023", "2024", "2025"]
+    p = d.profile("مجموعة عيادات ضاعفت أرباحها في عامين", figures=[("745", "إيرادات 2025"), ("115", "أرباح 2025"), ("34%", "نمو سنوي")],
+                  about=("النشاط", "عيادات أسنان في مدينتين كبيرتين، ومعظم المرضى يدفعون بأنفسهم.", "تستأجر المجموعة مقارها، وتسترد العيادة تكلفتها في ثلاث سنوات."),
+                  reasons=("لماذا هي فرصة", "نمو 9% من العيادات القديمة", "عاد 64% من المرضى", "بقي 88% من الأطباء ثلاث سنوات"), more=("المعروض", "أغلبية الأسهم", "يبقى المؤسسون ثلاث سنوات"),
+                  chart=[("الإيرادات، مليون جنيه", years, {"الإيرادات": [415, 560, 745]}), ("الأرباح، مليون جنيه", years, {"الأرباح": [57, 78, 115]})],
+                  table=[["مليون جنيه", *years], ["الهامش", "13.7%", "13.9%", "15.4%"], ["النقد", "38", "52", "88"]],
+                  steps=[("20 يناير", "اتفاقية السرية"), ("10 فبراير", "العروض الأولى")], source="القوائم المدققة 2023 إلى 2025")
+    assert d.save(tmp_path / "x.pptx") == [] and len(d.pages) == 1
+    b = _boxes(p)
+    assert b[0][0] == "Figure" and b[0][2] < 2 and max(x[4] for x in b) > 9.5
+    assert sum(x[0] == "Chart" for x in b) == 2 and min(x[2] for x in b if x[0] == "Chart") < 5.5       # in the upper half
+
+
+def test_words_have_one_size_whatever_the_script_asks_for(tmp_path):
+    """Bullets of 12 points stood over a panel of 18, with room between the two (budget case with the small model, 27 Dec 2026)."""
+    d = Deck()
+    p = d.page("October was under budget", source="Accounts")
+    a, b = p.body.rows(3, 2)
+    p.bullets(a, *["**Milk** cost more than the budget had and stays there"] * 5, size=12)
+    p.callout(b, "Decide the price of milk before the year ends.", head="What it means")
+    assert d.save(tmp_path / "x.pptx") == []
+    assert len({r.font.size.pt for x in p.slide.shapes if x.name == "Text" for q in x.text_frame.paragraphs for r in q.runs}) == 1
+
+
+@pytest.mark.parametrize("steps,shown,fault", [
+    ([("Budget", 57.2), ("Prices", 18.2), ("Volume", -11.1), ("Milk", -9.7), ("Freight", -5.3), ("Marketing", 5.8), ("Other", -6.1), ("Actual", 49.1)], ["57.2", "+18.2", "49.1"], False),
+    ([("Budget", 57.24), ("Prices", 18.20), ("Actual", 75.44)], ["57.2", "+18.2", "75.4"], False),
+    ([("In", 147.2), ("Growth", 149.1), ("Out", 296.3)], ["147", "+149", "296"], False),
+    ([("In", 120.0), ("Fee", 0.4), ("Out", 120.4)], ["120.0", "+0.4", "120.4"], False),
+    ([("Budget", 57.2), ("Prices", 18.2), ("Actual", 75.9)], ["57.2"], True)])
+def test_a_bridge_shows_the_places_its_reader_needs_and_adds_up_as_rounded(steps, shown, fault):
+    """Rounded figures that miss the total by 0.1 sent the model to two decimals beside a text with one (same case)."""
+    d = Deck()
+    p = d.page("October", source="Accounts")
+    ch = p.bridge(p.body, steps, title="EBITDA, EGP million")
+    text = " ".join(x.text for x in ch._chartSpace.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t"))
+    assert all(re.search(rf"(?<![\d.]){re.escape(s)}(?![\d.])", text) for s in shown), text
+    assert any("add up" in w for _, w in d.faults) is fault
+
+
+@pytest.mark.parametrize("name,v,fmt,shown", [("Hurdle 20%", 20.0, "0.0", "Hurdle 20%"), ("Hurdle 20%", 0.2, "0%", "Hurdle 20%"), ("Limit", 6.5, '0.0"x"', "Limit 6.5x"), ("Limit 2027", 6.5, "0.0", "Limit 2027 6.5")])
+def test_the_name_of_a_limit_says_its_figure_once(name, v, fmt, shown):
+    d = Deck()
+    p = d.page("Under the hurdle", source="Model")
+    ch = p.line(p.body, ["1", "2", "3"], {name: [v] * 3, "Return": [v * 1.1, v, v * 0.9]}, title="Return a year", fmt=fmt)
+    assert [s.name for s in ch.plots[0].series] == [shown, "Return"]
+
+
+def test_dates_and_names_keep_their_line_when_a_long_column_can_wrap():
+    d = Deck()
+    p = d.page("Three decisions", source="Proposals")
+    a, _ = p.body.cols(1, 1)
+    p.table(a, [["Decision", "Who and when"], ["Raise list prices by three percent from the first of March because two chains have agreed", "J. Peeters, 31 January"]])
+    t = next(x for x in p.slide.shapes if x.name == "Table").table
+    assert t.columns[1].width / 914400 > 2 and t.columns[0].width > t.columns[1].width
