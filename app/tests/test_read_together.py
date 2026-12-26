@@ -205,6 +205,7 @@ def gate(job, monkeypatch):
         calls: list = []
         problems: list = [_problem()]
         wait = 0.0
+        answered = False
         fail = False
         second = "m-second"
 
@@ -219,6 +220,7 @@ def gate(job, monkeypatch):
         def chat(self, *, model, messages, **kw):
             me.calls.append((model, messages[-1]["content"]))
             time.sleep(me.wait)
+            me.answered = True
             if me.fail:
                 raise RuntimeError("503")
             return {"choices": [{"message": {"content": json.dumps({"problems": me.problems})}}]}
@@ -280,10 +282,9 @@ def test_a_slow_or_broken_reader_never_holds_the_turn_or_counts_as_a_reading(gat
 
 def test_stop_ends_the_wait(gate, monkeypatch):
     monkeypatch.setattr(OF, "JOB_READ_WAIT_S", 30)
-    gate.wait = 2.0
-    t = time.monotonic()
+    gate.wait = 5.0
     g = gate.new(stop=lambda: True)
-    assert g.step() == "" and time.monotonic() - t < 1.5
+    assert g.step() == "" and not gate.answered             # the turn is over while the reader still thinks
     assert g.reader["why"] == "it was stopped"
 
 
