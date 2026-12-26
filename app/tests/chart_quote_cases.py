@@ -571,7 +571,7 @@ UNSEEN = [
         'Cash is 7% of assets.',], []),
     (C('EBITDA', ['EBITDA 2024', 'Price', 'Volume', 'Wages', 'EBITDA 2025'], [100, 22, -9, -14, 99], '$m', about='EBITDA bridge, $m'), [
         'Wages took $14m out, more than volume at $9m.',
-        'Price (22) outweighed the rest.',
+        'Price (22) outweighed volume and wages taken one by one.',
         'EBITDA slipped 1% to $99m.',
         'Wage costs of $212m rose 7%.',], []),
     (C('EBITDA variance', ['North', 'South', 'East', 'West'], [12, -8, -3, 5], '$m', about='EBITDA against budget by region, H1, $m'), [
@@ -610,4 +610,166 @@ UNSEEN = [
     (C('2024', ['Revenue', 'Payroll', 'Inventory'], {'2024': [14, 6, 11], '2025': [9, 3, 16]}, '', about='Control exceptions by cycle, number'), [
         'Payroll halved to three exceptions.',
         'Revenue tests covered 120 invoices in 2025.',], []),
+]
+
+# written before anything was run on them, for the reader of the finished files: 40 false lines and some right ones on the same charts
+FRESH = [
+    (C('Net interest margin', ['2021', '2022', '2023', '2024', '2025'], [2.4, 2.9, 3.6, 3.3, 3.1], '%', about='Net interest margin, %'), [
+        'The margin peaked at 3.6% in 2023 and has given back half a point since.'], [
+        'The margin has widened every year since 2021.',
+        'At 3.1%, the 2025 margin is the lowest of the five years.',
+        'The margin fell by 0.2% between 2022 and 2025.']),
+    (C('Free cash flow', ['2022', '2023', '2024', '2025'], [-40, -15, 20, 65], '$m', about='Free cash flow, $m'), [
+        'The business turned cash positive in 2024.',
+        'Four years of cash flow add up to $30m.'], [
+        'Free cash flow has been positive since 2023.',
+        'The company burned $65m in 2025.',
+        'Free cash flow doubled between 2024 and 2025.']),
+    (C('Backlog', ['Rail', 'Water', 'Roads', 'Energy'], [340, 220, 150, 90], '£m', about='Order backlog by division, £m'), [
+        'Rail alone holds more than two fifths of the £800m backlog.'], [
+        'Rail holds more than half of the backlog.',
+        'Water has less work in hand than Roads.',
+        'Roads and Energy together match Rail.']),
+    (C('Gross margin', ['Own brand', 'Third party', 'Online', 'Outlet'], [46, 31, 38, 22], '%', about='Gross margin by channel, 2025, %'), [
+        'Own brand earns 15 points more than third party.'], [
+        'Online earns the second lowest margin.',
+        'Outlet makes half the margin of own brand, 22% against 38%.',
+        'Every channel earns more than 25%.']),
+    (C('Days sales outstanding', ['Mar', 'Jun', 'Sep', 'Dec'], [52, 58, 63, 49], '', about='Days sales outstanding, 2025'), [
+        'Collections improved by 14 days in the last quarter.'], [
+        'Customers have taken longer to pay in every quarter of 2025.',
+        'Days outstanding were at their worst in June.']),
+    (C('Budget', ['Wages', 'Rent', 'Freight', 'IT'], {'Budget': [120, 45, 30, 25], 'Actual': [131, 44, 38, 25]}, '$m', about='Operating cost, budget and actual, $m'), [
+        'Freight ran $8m over its budget.'], [
+        'Every cost line came in over budget.',
+        'Wages were $11m under budget.',
+        'Rent overspent by $1m.']),
+    (C('Occupancy', ['London', 'Leeds', 'Bristol', 'Glasgow'], [94, 88, 91, 79], '%', about='Occupancy by city, %'), [
+        'Glasgow is the only city under 85%.'], [
+        'Leeds is fuller than Bristol.',
+        'Two of the four cities are above 95%.']),
+    (C('Peer EV / EBITDA', ['Ashcombe', 'Brindle', 'Corrie', 'Dunmore', 'Elvet'], [7.5, 9.0, 11.2, 8.1, 12.4], 'x', about='EV / EBITDA of listed peers, x'), [
+        'The median peer trades at 9.0x.'], [
+        'All five peers trade between 9.0x and 11.2x EBITDA.',
+        'Brindle is the cheapest of the five.']),
+    (C('Encours', ['Immobilier', 'Entreprises', 'Consommation'], [540, 310, 150], 'M€', about='Encours de crédit par marché, M€'), [
+        "L'immobilier pèse plus de la moitié de l'encours."], [
+        "Les entreprises représentent la moitié de l'encours.",
+        "Le crédit à la consommation dépasse celui des entreprises."]),
+    (C('Trésorerie', ['T1', 'T2', 'T3', 'T4'], [90, 74, 68, 81], 'M€', about='Trésorerie en fin de trimestre, 2025, M€'), [], [
+        "La trésorerie n'a cessé de baisser en 2025.",
+        "Le point bas de l'année est atteint au deuxième trimestre."]),
+    (C('Auftragseingang', ['2022', '2023', '2024', '2025'], [210, 195, 230, 260], 'Mio. €', about='Auftragseingang, Mio. €'), [
+        'Nach dem Rückgang 2023 stieg der Auftragseingang zweimal in Folge.'], [
+        'Der Auftragseingang ist seit 2022 jedes Jahr gestiegen.',
+        'Der Auftragseingang hat sich seit 2023 verdoppelt.']),
+    (C('Personalkosten', ['Werk Nord', 'Werk Süd', 'Zentrale'], [48, 62, 30], 'Mio. €', about='Personalkosten nach Standort, Mio. €'), [], [
+        'Das Werk Nord hat die höchsten Personalkosten.',
+        'Die Zentrale kostet mehr als das Werk Nord.']),
+    (C('Ventas', ['Enero', 'Febrero', 'Marzo', 'Abril'], [12, 15, 14, 19], 'M€', about='Ventas mensuales, M€'), [
+        'Las ventas de abril son las más altas del cuatrimestre.'], [
+        'Las ventas han crecido todos los meses.',
+        'Las ventas de marzo superaron a las de febrero.']),
+    (C('صافي الربح', ['2022', '2023', '2024', '2025'], [80, 95, 70, 110], 'مليون جنيه', about='صافي الربح، مليون جنيه'), [
+        'تراجع صافي الربح في 2024 ثم بلغ أعلى مستوى له في 2025.'], [
+        'ارتفع صافي الربح كل عام منذ 2022.',
+        'سجل عام 2022 أدنى صافي ربح.']),
+    (C('المصروفات', ['رواتب', 'إيجارات', 'تسويق'], [55, 25, 20], '%', about='توزيع المصروفات، %'), [
+        'تستحوذ الرواتب على أكثر من نصف المصروفات.'], [
+        'يتجاوز الإنفاق على التسويق الإنفاق على الإيجارات.',
+        'تمثل الإيجارات والتسويق معا أكثر من نصف المصروفات.']),
+    (C('Ricavi', ['Italia', 'Francia', 'Spagna'], [75, 50, 25], 'mln €', about='Ricavi per paese, mln €'), [
+        "L'Italia vale metà dei ricavi."], [
+        'La Francia vale metà dei ricavi.']),
+    (C('Inadimplência', ['2023', '2024', '2025'], [5.2, 4.4, 3.9], '%', about='Inadimplência da carteira, %'), [], [
+        'A inadimplência subiu pelo segundo ano seguido.',
+        'A inadimplência de 2024 ficou em 3,9%.']),
+    (C('Women in senior roles', ['Board', 'Executive', 'Managers', 'All staff'], [40, 25, 33, 51], '%', about='Share of women by level, 2025, %'), [], [
+        'Women hold a third of executive seats.',
+        'Women are the majority at every level.']),
+]
+
+# written after the first reading, before anything was run on them: (chart, right lines, false lines, what the files say besides the
+# chart's own figures). Many right lines quote a figure of the files that is also, or nearly, a bar of the chart
+SECOND = [
+    (C('Loans', ['Retail', 'Corporate', 'SME', 'Mortgages'], [85, 140, 60, 215], '$bn', about='Loan book by segment, $bn'), [
+        'The SME team covers 140 towns.', 'Retail loans carry a coverage ratio of 60%.', 'Mortgages make up 43% of the book.'], [
+        'Corporate lending is larger than mortgages.', 'SME loans come to $85bn.'],
+        ['SME banking: branches 88, towns served 140, relationship managers 412', 'Coverage ratio, stage 3: retail 60%, corporate 48%']),
+    (C('Capex', ['2022', '2023', '2024', '2025'], [30, 42, 55, 48], '$m', about='Capital expenditure, $m'), [
+        'The new line alone took $42m of the 2025 spend.', 'Spending peaked in 2024 and eased by $7m.', 'Maintenance needs $30m a year.'], [
+        'Spending has risen every year since 2022.', 'Capex in 2025 was more than double that of 2022.'],
+        ['Line 4 project: approved $45m, paid in 2025 $42m', 'Engineering estimates sustaining capital expenditure at $30m per annum']),
+    (C('Churn', ['Basic', 'Plus', 'Pro', 'Enterprise'], [5.2, 3.1, 1.8, 0.9], '%', about='Monthly churn by plan, %'), [
+        'Enterprise contracts rise 3.1% a year with prices.', 'Basic loses customers nearly six times as fast as Enterprise.', 'Pro costs $18 a seat.'], [
+        'Churn falls with each step up from Basic, except at Pro.', 'Plus loses fewer customers than Pro.'],
+        ['Enterprise agreements carry an indexation clause; uplift applied 2025: 3.1%', 'List price per seat: Basic $6, Plus $11, Pro $18']),
+    (C('Net new money', ['Q1', 'Q2', 'Q3', 'Q4'], [4.1, -1.2, -2.6, 3.4], '€bn', about='Net new money by quarter, 2025, €bn'), [
+        'Clients took out more in the third quarter than in the second.', 'The year ended €3.7bn up.', 'One mandate of €2.6bn left in Q2.'], [
+        'Every quarter brought in new money.', 'The outflow in Q2 was the largest of the year.', 'Inflows in Q4 beat those of Q1.'],
+        ['Mandate losses: pension scheme, €2.6bn, notified in April and transferred in May']),
+    (C('Headcount', ['Sales', 'Service', 'Research', 'Admin'], [320, 410, 180, 90], '', about='Headcount by function'), [
+        'Each seller brings in $410 thousand a year.', 'Research has twice as many people as admin.', 'Service will add 90 people next year.'], [
+        'Sales is the largest function.', 'Admin and research together outnumber sales.'],
+        ['Revenue per sales employee, 2025: $410 thousand', 'Hiring plan 2026, service: 90 positions approved']),
+    (C('Yield', ['1Y', '2Y', '5Y', '10Y', '30Y'], [4.4, 4.1, 3.9, 4.2, 4.6], '%', about='Government bond yields by maturity, %'), [
+        'The five-year point is the low of the curve.', 'Our loan pays 4.6%, as much as the longest bond.', 'Inflation runs at 3.9%.'], [
+        'Yields rise with every step in maturity.', 'The ten-year yields less than the five-year.'],
+        ['Facility agreement: fixed interest 4.6% a year', 'Consumer prices, twelve months to November: 3.9%']),
+    (C('Order intake', ['Asia', 'Europe', 'Americas'], {'2024': [70, 95, 60], '2025': [88, 91, 75]}, '$m', about='Order intake by region, $m'), [
+        'Asia gained $18m in a year.', 'Europe has 75 open tenders.', 'Europe slipped and still leads.'], [
+        'Orders grew in all three regions.', 'Asia overtook Europe in 2025.'],
+        ['Open tenders by region: Europe 75, Asia 31, Americas 22']),
+    (C('Recovery', ['Senior', 'Mezzanine', 'Equity'], [100, 55, 0], '%', about='Recovery by claim in the sale case, %'), [
+        'Senior lenders are paid in full.', 'Mezzanine lenders hold 100% of the warrants.'], [
+        'Mezzanine lenders lose more than half of their claim.', 'Shareholders recover 55%.'],
+        ['Warrant agreement: mezzanine holders 100%']),
+    (C('Unit cost', ['Plant A', 'Plant B', 'Plant C', 'Plant D'], [12.5, 14.0, 11.2, 17.8], '$', about='Cost per unit by plant, $'), [
+        'Plant D costs $6.60 more a unit than Plant C.', 'Plant A runs at 14 shifts a week.'], [
+        'Plant B is the dearest of the four.', 'Plant C costs half as much as Plant D.'],
+        ['Shift pattern: Plant A 14 a week, Plant D 9 a week']),
+    (C('Portfolio', ['Performing', 'Watch list', 'In default'], [72, 20, 8], '%', about='Portfolio by status, % of value'), [
+        'More than a fifth of the portfolio needs attention.', 'The watch list holds 8 names.'], [
+        'Loans in default outweigh the watch list.', 'Nine tenths of the portfolio performs.'],
+        ['Watch list at year end: 8 borrowers', 'In default: 3 borrowers']),
+    (C('Free float', ['Alder', 'Birch', 'Cedar'], [35, 62, 48], '%', about='Free float, %'), [
+        'The founding family owns 48% of Alder.', 'Only Birch has more than half of its shares in free float.'], [
+        'Alder has the largest free float.', 'Cedar has more shares in free float than Birch.'],
+        ['Alder shareholders: founding family 48%, management 17%, others 35%']),
+    (C('Working capital', ['2023', '2024', '2025'], [18.0, 16.5, 14.2], '%', about='Working capital, % of sales'), [
+        'Working capital has fallen for two years running.', 'Gross margin reached 18% in 2025.'], [
+        'Working capital tied up more of sales in 2025 than in 2024.', 'Working capital fell by a third between 2023 and 2025.'],
+        ['Gross margin 2025: 18%; 2024: 17%']),
+    (C('Marge', ['Nord', 'Sud', 'Est', 'Ouest'], [12, 9, 15, 6], '%', about="Marge d'exploitation par région, %"), [
+        "L'Ouest compte 15 magasins.", "L'Est gagne deux fois et demie la marge de l'Ouest."], [
+        "Le Nord dégage la meilleure marge.", "Le Sud fait moins bien que l'Ouest."],
+        ["Magasins ouverts : Nord 22, Sud 18, Est 9, Ouest 15"]),
+    (C('Endettement', ['2022', '2023', '2024', '2025'], [310, 280, 295, 240], 'M€', about='Dette nette, M€'), [
+        "Une ligne de 280 M€ reste non tirée.", "La dette nette a baissé de 70 M€ depuis 2022."], [
+        "La dette nette recule chaque année.", "La dette nette de 2025 dépasse celle de 2023."],
+        ["Ligne de crédit confirmée : 280 M€, non tirée au 31 décembre"]),
+    (C('Marktanteil', ['Wir', 'Wettbewerber A', 'Wettbewerber B'], [22, 31, 17], '%', about='Marktanteil 2025, %'), [
+        'Wir haben 31 Filialen.', 'Wettbewerber A liegt neun Punkte vor uns.'], [
+        'Wir sind Marktführer.', 'Wettbewerber B liegt vor uns.'],
+        ['Filialnetz: 31 Standorte zum Jahresende']),
+    (C('Coste', ['Personal', 'Energía', 'Transporte'], [44, 26, 30], '%', about='Estructura de costes, %'), [
+        'La energía subió un 30 % en el año.', 'El personal es la partida más pesada.'], [
+        'La energía pesa más que el transporte.', 'El personal supera la mitad de los costes.'],
+        ['Factura energética: +30 % respecto al año anterior']),
+    (C('القروض', ['أفراد', 'شركات', 'مشروعات صغيرة'], [35, 50, 15], '%', about='توزيع القروض، %'), [
+        'نمت قروض الشركات بنسبة 15% خلال العام.', 'تمثل قروض الشركات نصف المحفظة.'], [
+        'قروض الأفراد أكبر من قروض الشركات.', 'تتجاوز المشروعات الصغيرة ربع المحفظة.'],
+        ['نمو قروض الشركات خلال العام: 15%']),
+    (C('المبيعات', ['2022', '2023', '2024', '2025'], [60, 75, 72, 90], 'مليون درهم', about='المبيعات السنوية، مليون درهم'), [
+        'افتتحت الشركة 72 فرعا جديدا في 2025.', 'زادت المبيعات بمقدار النصف منذ 2022.'], [
+        'لم تتراجع المبيعات في أي عام.', 'كانت مبيعات 2024 أعلى من مبيعات 2023.'],
+        ['الفروع الجديدة في 2025: 72 فرعا']),
+    (C('Prêmios', ['Vida', 'Automóvel', 'Saúde'], [120, 95, 140], 'M€', about='Prémios por ramo, M€'), [
+        'O ramo automóvel tem 140 mil apólices.', 'A saúde é o maior ramo.'], [
+        'O ramo vida vende mais do que a saúde.'],
+        ['Apólices em vigor, automóvel: 140 mil']),
+    (C('Costi', ['Materiali', 'Lavoro', 'Energia'], [50, 35, 15], 'mln €', about='Costi per voce, mln €'), [
+        "L'energia costa 35 centesimi al chilowattora.", 'I materiali sono la metà dei costi.'], [
+        'Il lavoro costa più dei materiali.'],
+        ["Tariffa media dell'energia: 35 centesimi per kWh"]),
 ]

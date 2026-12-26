@@ -29,6 +29,25 @@ def _near(a: float, b: float, half: float, rel: float = 1e-9) -> bool:
     return abs(a - b) <= max(half, rel * max(a, b)) + 1e-9 * max(a, b)
 
 
+def _steps(rows: list) -> list | None:
+    """The steps of a bridge that is drawn as stacked columns: an invisible base, the part above zero, the part below it. None when each
+    bar does not start where the one before ended."""
+    if len(rows) not in (2, 3) or max(map(len, rows)) < 3 or not any(rows[0]):
+        return None
+    out, run = [], None
+    for j in range(max(map(len, rows))):
+        base, up, down = ((r[j] if j < len(r) else None) or 0.0 for r in (rows + [[]])[:3])
+        lo, hi = (down, up) if up and down else (base + down, base + up)
+        ends = [(lo, hi), (hi, lo)]                        # from where to where: up, or down
+        whole = next((b for a, b in ends if not a and (run is None or abs(b - run) < 1e-6 * max(abs(b), 1))), None)
+        step = whole if whole is not None or run is None else next((b - a for a, b in ends if abs(a - run) < 1e-6 * max(abs(a), 1)), None)
+        if step is None:
+            return None
+        run = step if whole is not None else run + step
+        out.append(step)
+    return out
+
+
 class Plot:
     """What one chart gives a reader: the value of each bar, and all that follows from its values alone."""
 
@@ -39,6 +58,8 @@ class Plot:
             at = se.get("points") or dict(enumerate(se.get("values") or []))                        # a blank keeps its place
             self.rows.append((str(se.get("name") or ""), [at[j] if _num(at.get(j)) else None for j in range(max(at, default=-1) + 1)]))
         self.stacked = bool(chart.get("stacked")) or str(chart.get("kind") or "").startswith("stacked")
+        if self.stacked and (steps := _steps([r for _n, r in self.rows])):
+            self.rows, self.stacked = [(self.rows[1][0], steps)], False
         formats = [str(f) for f in chart.get("formats") or [] if f]
         plain = " ".join(formats)
         self.kind, self.scale = Q.unit(chart.get("unit"), plain)
@@ -362,6 +383,23 @@ def tables(charts: list, texts: list, about: str = "", agreement: dict | None = 
     return out
 
 
+def files_say(texts: list, facts: list | None, plots: list = ()) -> list[list]:
+    """["the files say", a line of the files, the words of the page] for each sentence with a figure that such a line gives and that
+    shares a word with it: "Services employ 190 people" beside a bar of 190 is right when the files count 190 people there. The
+    line a chart was drawn from says what the chart says: it is left out."""
+    drawn = [{v for v in p.flat if v is not None} for p in plots]
+    rows, words = [], lambda t: {w for w in re.findall(r"[^\W\d_]{3,}", str(t).lower())}
+    lines = [(str(f.get("text")), words(f.get("text")), {v for q in Q.read(str(f.get("text"))) if not q.year() for v in q.values})
+             for f in facts or [] if isinstance(f, dict) and f.get("text") and not f.get("agent_asserted")]
+    lines = [x for x in lines if not any(len(p & x[2]) > max(1, len(p) / 2) for p in drawn)]
+    for said in dict.fromkeys(x.strip() for t in texts for x in _sentences(str(t or ""))):
+        figs, own = [f for f in Q.read(said) if not f.year()], words(said)
+        found = [(sum(bool(set(f.values) & vals) for f in figs), len(own & ws), t) for t, ws, vals in lines if own & ws]
+        best = sorted((x for x in found if x[0]), key=lambda x: -x[1] - x[0])[:2]
+        rows += [["the files say", t if len(t) <= 240 else t[:240] + " ...", said] for _n, _same, t in best]
+    return rows
+
+
 def slide_tables(path, facts: list | None = None) -> list[tuple[str, str, list]]:
     """[(where, what the chart is called, rows)] of a finished deck, for the reader of the finished files: tables() of every slide."""
     from . import measure_pptx as M
@@ -372,6 +410,50 @@ def slide_tables(path, facts: list | None = None) -> list[tuple[str, str, list]]
     for s in M.measure(str(path))["slides"]:
         words = [(sh["text"], str(sh.get("name") or "")) for sh in s["shapes"] if sh.get("text") and sh["role"] in ("title", "title_inferred", "subtitle", "body")]
         about = " ".join(t for t, name in words if "subtitle" in name.lower())
-        out += [(f"slide {s['n']}", about, rows) for rows in
-                tables(sources.named(s["n"], s["charts"]), [t for t, name in words if not name.startswith("ov_")], about, known, sources.ids.get(str(s["n"])))]
+        said = [t for t, name in words if not name.startswith("ov_") or "Label" not in name and len(re.findall(r"[^\W\d_]{2,}", t)) > 2]      # no label of the chart
+        found = tables(sources.named(s["n"], s["charts"]), said, about, known, sources.ids.get(str(s["n"])))
+        if found:
+            found[-1] += files_say(said, facts, _plots(sources.named(s["n"], s["charts"]), about))
+        out += [(f"slide {s['n']}", about, rows) for rows in found]
     return out
+
+
+# ---- the part of the one reading of the finished files that is about charts (engines/review/together.py, PARTS)
+NOTES = ("look at", "the files say")                      # rows under a chart that say something of the page's words
+ASK = ("a sentence goes against the CHART or TABLE on its own page, or a memo's sentence against the model's rows. Go through every sentence that says something "
+       "about them, in whatever language it is written, and work it out from the values: the direction (rose, fell, every year, without a break); the size of a "
+       'change (doubled, by half, by 12%); a share of the whole; the highest, the lowest, the order; an average; a count ("three of the four"); whether a figure '
+       "belongs to the period, place or case it is given for; percent against percentage points; a threshold met or missed. What the chart does not show is no "
+       'fault: a cause, a plan, a figure of something else, even when a bar has the same value. A row "look at" under a chart names a figure code could not place in '
+       'it, which may be right. A row "the files say" gives the line of the person\'s files with that figure: words that agree with it are right. When a sentence '
+       'can be read in a way that fits the values, it is no fault. "quote" is the sentence.')
+
+
+def for_reader(job):
+    """The question about the words beside charts and tables, and its proof. The charts themselves stand under their page's words."""
+    from engines.review import together as T
+    charts = {f.path.name: [(w, [r for r in rows if r[0] not in NOTES]) for w, _name, rows in T._charts(f)] for f in job.files}
+    if not any(f.rows or f.tables or charts[f.path.name] for f in job.files):
+        return None
+    return T.Part(name="the words beside the charts", asks={"chart": ASK}, holds=lambda problem, job: _holds(problem, job, charts))
+
+
+def _holds(problem: dict, job, charts: dict) -> bool | str:
+    """Does an objection rest on what the files show? Its figures, wherever the form has them, have to be there: one that names only
+    figures nobody shows falls. What stands is told with the chart's own values."""
+    from engines.review import together as T
+    quote, f = T._line(problem.get("quote")), next((x for x in job.files if x.path.name == problem["file"]), None)
+    if not quote or f is None:
+        return False
+    cells = [c for tables in charts.values() for _w, rows in tables for r in rows for c in r[1:]] + [c for x in job.files for _w, t in x.tables for r in t for c in r]
+    shown = [v for c in cells for q in Q.read(c) for v in q.values] + [v for x in job.files for r in x.rows for v in r[2].values() if _num(v)]
+    named = [q for k in ("values", "against", "fix") for q in Q.read(T._line(problem.get(k))) if not q.year()]
+    if named and not any(_near(v * k, s, h * k) for q in named for v, h in zip(q.values, q.halves) for s in shown for k in _STEPS):
+        return False
+    page = T._where(f, quote)
+    own = next((rows for w, rows in charts.get(f.path.name, ()) if w == page and page), [])
+    values = [r for r in own[1:] if r[0]]                  # the row under the labels that says actual or forecast has no name
+    if not values or len(own[0]) > 9 or len(values) > 3:
+        return True
+    told = ["{}{}".format(f"{r[0]}: " if len(values) > 1 else "", ", ".join(f"{h} {c}" for h, c in zip(own[0][1:], r[1:]) if c)) for r in values]
+    return f"The chart on {page} shows {'; '.join(told)}."

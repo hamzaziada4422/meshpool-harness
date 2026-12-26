@@ -304,7 +304,7 @@ class Job:
 
 
 # one line for each part: "module:function", function(job) -> Part | None (None: it has nothing to ask of this job)
-PARTS: list[str] = ["engines.review.claims:for_reader"]
+PARTS: list[str] = ["engines.forge.chart_text:for_reader", "engines.review.claims:for_reader"]
 
 FAULTS = {
     "decision": 'a sentence or a title goes against the decision given elsewhere.',
@@ -365,18 +365,20 @@ def parts_of(job: Job) -> list[Part]:
     return out
 
 
-def _charts(f: Read) -> list[tuple[str, str, list]]:
+def _charts(f: Read, notes: bool = True) -> list[tuple[str, str, list]]:
+    """The charts of a file; without the rows that chart_text wrote for the reader, only what stands in the file."""
     if f.kind == "model":
         return []
     try:
-        return page_tables(f.path)
+        from engines.forge.chart_text import NOTES
+        return [(w, name, [r for r in rows if notes or r[0] not in NOTES]) for w, name, rows in page_tables(f.path)]
     except Exception as e:  # noqa: BLE001 - the words are read without their chart
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "together.page_tables")
         return []
 
 
-def _digest(f: Read, most: int) -> tuple[str, bool]:
+def _digest(f: Read, most: int, notes: bool = True) -> tuple[str, bool]:
     """(the file as the reader gets it, is it all of it). A long file is cut where it says least: its titles, tables, charts, first and
     last lines and every sheet's first rows go in before the rest."""
     from meshpool_harness.agent.honesty import _material, _numbers
@@ -396,7 +398,7 @@ def _digest(f: Read, most: int) -> tuple[str, bool]:
         for i, (w, t, title) in enumerate(f.lines):
             first = 0 if title or i < 6 or i >= n - 6 else 1 if any(x.unit or x.decimals for x in _numbers(t)) else 2 if any(map(_material, _numbers(t))) else 3
             lines.append((w, (f"[{w}] " if w else "") + ("TITLE: " if title else "") + t, first))
-        for word, w, name, rows in [("TABLE", w, "", rows) for w, rows in f.tables] + [("CHART", *c) for c in _charts(f)]:
+        for word, w, name, rows in [("TABLE", w, "", rows) for w, rows in f.tables] + [("CHART", *c) for c in _charts(f, notes)]:
             lines += [(w, (f"[{w}] " if w else "") + f"{word}{f' ({name})' if name else ''}: " + " | ".join(r), 0) for r in rows]
         page = {w: i for i, w in reversed(list(enumerate(dict.fromkeys(w for w, _, _ in lines))))}
         lines.sort(key=lambda x: page[x[0]])                # a slide's chart right under its words
@@ -621,7 +623,7 @@ def lines(path) -> str:
 
 def _whole(f: Read) -> str:
     """Every word of a file, as it stands in it and as the reader was shown it."""
-    return _plain(f.text()) + " \n " + _plain(_digest(f, 10 ** 8)[0])
+    return _plain(f.text()) + " \n " + _plain(_digest(f, 10 ** 8, notes=False)[0])
 
 
 def still(paths, found: dict, job: Job | None = None) -> dict:

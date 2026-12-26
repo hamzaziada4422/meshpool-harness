@@ -235,18 +235,20 @@ def test_figures_with_no_source_of_their_own():
 def test_text_chart_mismatch(good, tmp_path):
     """A figure from another fact (a cost, a count, a limit, a forecast) beside a chart is not a misquote of the chart.
     A wrong value for a bar the text names is one, percentages too. Six of ten stand out in code by the files' own figures; "The
-    depot causes 73%" beside a bar of 58% can be 58 and 15 together, so the reader is told what the bar is."""
-    ok = ["bar_library", "trend_farm", "arg_bus", "arg_blood", "grid_shop", "bar_tram", "trend_gifts", "bridge_energy", "bridge_staff", "bridge_clinic"]
+    depot causes 73%" beside a bar of 58% can be 58 and 15 together, so one reading of the finished file has to catch the others
+    (chart_reader.py: recorded answers, through the app's own proof)."""
+    import chart_reader as CR
     p, prov, no = good
     f = _failed(p, prov, "text_chart_mismatch")
-    false = {k: f[no[k]][0][:200] for k in ok if no[k] in f}
-    bad = K.misquoting()
-    prov2 = _draw(bad, tmp_path / "mis.pptx")
+    false = {k: f[no[k]][0][:200] for k in CR.RIGHT if no[k] in f}
+    prov2 = _draw(K.misquoting(), tmp_path / "mis.pptx")
     f = _failed(tmp_path / "mis.pptx", prov2, "text_chart_mismatch", facts=K.misquote_facts())
     assert not false and len(f) >= 6, (false, f)
-    from engines.forge.chart_text import slide_tables
-    told = {int(w.split()[1]) for w, _about, rows in slide_tables(tmp_path / "mis.pptx", K.misquote_facts()) if any(r[0] == "look at" for r in rows)}
-    _score(false, [s["title"] for i, s in enumerate(bad, 1) if i not in f and i not in told], 20)
+    by = CR.judged([f"right/{k}" for k in CR.RIGHT] + [f"misquote/{i}" for i in range(10)])
+    pages = CR.pages()
+    false = {k: v for k, v in by.items() if v and pages[k][2]}
+    _score(false, [k for k, v in by.items() if not v and not pages[k][2]], 20)
+    assert not false
 
 
 # ---------------------------------------------------------------------------------------------- P11 a title with no verb
