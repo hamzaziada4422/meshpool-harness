@@ -1747,7 +1747,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         failures = [f for f in failures if not _template_owned(f)]
     ran = RULES + _VRULES + _TRULES + (["P30"] if follows else [])
     if any_maker and provenance is None and storyline is None:
-        from .own_layout import WRONG, wrong
+        from .own_layout import WRONG, past_edge, wrong
+        failures += [F("P1", "off_slide", said, slide=n, shape=name) for n, name, said in past_edge(m)]
         failures, ran = [f for f in failures if wrong(f)], [r for r in ran if r in WRONG]
     rules_status = summarize(failures, ran)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)

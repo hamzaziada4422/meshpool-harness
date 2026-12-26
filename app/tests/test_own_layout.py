@@ -26,10 +26,9 @@ def test_next_month_s_slides_are_not_sent_back_for_the_person_s_own_layout(tmp_p
     sent = tmp_path / "sent"
     sent.mkdir()
     old, new = _deck(sent / "October.pptx", "October"), _deck(tmp_path / "November.pptx", "November")
-    alone = check_deck(str(new), render=False)[0]
-    assert "to put right" in alone and "topic label" in alone
-    said = check_deck(str(new), render=False, sent=[str(old)])[0]
-    assert "topic label" not in said and "This file follows October.pptx" in said
+    for sent_files in ((), (str(old),)):          # 26 Dec 2026: our house style is asked only of decks our engine drew, so also with no file to follow
+        said = check_deck(str(new), render=False, sent=sent_files)[0]
+        assert "topic label" not in said and "Nothing to put right" in said
 
 
 def test_what_is_new_and_wrong_is_still_told(tmp_path):
@@ -38,7 +37,11 @@ def test_what_is_new_and_wrong_is_still_told(tmp_path):
     os.utime(old, (time.time() - 99, time.time() - 99))
     new = _deck(tmp_path / "November.pptx", "November", right=False)
     said = check_deck(str(new), render=False)[0]
-    assert "This file follows October.pptx" in said and "Slide 2" in said and "ut right" in said
+    assert "Slide 2, TextBox 3: it reaches 2.7in past the edge of the slide" in said and "TextBox 1" not in said
+    third = _deck(tmp_path / "December.pptx", "December", right=False)           # the box stands there in the person's own file: theirs
+    old = _deck(tmp_path / "sent.pptx", "October", right=False)
+    said = check_deck(str(third), render=False, sent=[str(old)])[0]
+    assert "past the edge" not in said and "This file follows" in said
 
 
 def test_figures_are_told_whoever_made_the_file(tmp_path, monkeypatch):
@@ -161,9 +164,10 @@ def test_the_end_of_turn_check_holds_the_new_deck_to_the_one_that_was_sent(tmp_p
     chat.mkdir()
     old = _deck(tmp_path / "sent" / "October.pptx", "October")
     _deck(chat / "November.pptx", "November")
-    alone = [f["rule"] for f in check_file(chat, "November.pptx", render=False)["fails"]]
-    held = [f["rule"] for f in check_file(chat, "November.pptx", render=False, sent=[old])["fails"]]
-    assert "P11" in alone and "P11" not in held
+    assert not check_file(chat, "November.pptx", render=False, sent=[old])["fails"]
+    _deck(chat / "November.pptx", "November", right=False)                       # not in the one that was sent
+    held = check_file(chat, "November.pptx", render=False, sent=[old])["fails"]
+    assert [f["rule"] for f in held] == ["P1"], held
 
 
 def test_a_box_past_the_edge_in_the_person_s_own_slides_is_theirs(tmp_path):
@@ -195,8 +199,11 @@ def test_the_closing_line_holds_the_new_deck_to_the_one_that_was_sent(tmp_path):
     (tmp_path / "chat").mkdir()
     old = _deck(tmp_path / "sent" / "October.pptx", "October")
     new = _deck(tmp_path / "chat" / "November.pptx", "November")
-    alone, held = final_gate(new), final_gate(new, sent=[old])
-    assert alone["status"] == "fail" and held["status"] != "fail", (alone, held)
+    held = final_gate(new, sent=[old])
+    assert held["status"] != "fail", held
+    new = _deck(tmp_path / "chat" / "November.pptx", "November", right=False)
+    held = final_gate(new, sent=[old])
+    assert held["status"] == "fail" and "past the edge" in held["problems"][0], held
 
 
 def test_text_smaller_than_in_the_person_s_own_deck_is_still_told(tmp_path):
