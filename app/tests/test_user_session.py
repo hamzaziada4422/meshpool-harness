@@ -178,6 +178,31 @@ def test_the_small_steps_of_a_turn_add_up(by, kind):
     assert kind == "wheel" or abs(by) < 100 or min(map(abs, got)) <= 12          # a trackpad runs out slowly
 
 
+def test_an_answer_is_written_out_word_by_word(tmp_path):
+    """The agent hands its answer over in one piece. The person has to be able to read and scroll while it is written."""
+    import threading
+    import urllib.request
+    sys.path.insert(0, str(KIT))
+    import agent_model as AM
+    srv = AM.Server(0, tmp_path)
+    srv.RequestHandlerClass = type("P", (US.Paced, srv.RequestHandlerClass), {})
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        body = {"model": "m", "stream": True, "messages": [{"role": "user", "content": "hi"}]}
+
+        def agent():
+            while not (tmp_path / "0001" / "state.json").exists():
+                time.sleep(.05)
+            AM.write(tmp_path / "0001" / "answer.json", {"text": "word " * 70})
+        threading.Thread(target=agent, daemon=True).start()
+        t, n = time.time(), 0
+        for line in urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"}), timeout=30):
+            n += b"word" in line
+        assert n == 70 and 1.5 < time.time() - t < 12
+    finally:
+        srv.shutdown()
+
+
 # ------------------------------------------------------------------------------------------------------------ with a window
 @needs_window
 def test_mouse_keys_files_and_the_programs_of_the_computer(desk):

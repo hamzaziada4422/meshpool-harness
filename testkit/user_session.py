@@ -73,6 +73,7 @@ OPEN = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 QUIET_S = 10                             # a wait this long without a sign of life goes on record
 IDLE_H = 4                               # a session nobody touches for this long ends by itself
 AT_END = 80                              # as near to the end as this, a chat follows its newest message
+WORDS_S, LONGEST_S = 35, 90               # as fast as an answer is written out, and the longest it may take
 SHOWN = (".docx", ".pptx", ".xlsx", ".xlsm", ".pdf", ".doc", ".xls", ".csv", ".png", ".jpg", ".txt", ".md", ".zip", ".eml")
 MOVES = ("PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Space", "Tab", "Shift+Tab", "Shift+Space",
          "Control+Home", "Control+End")  # keys that move the page because the person wants it to
@@ -296,6 +297,7 @@ class Session:
         self.AM = AM
         if not self.model_url:
             srv = AM.Server(self.port + 1, self.out / "model")
+            srv.RequestHandlerClass = type("AtReadingPace", (Paced, srv.RequestHandlerClass), {})
             threading.Thread(target=srv.serve_forever, daemon=True).start()
             threading.Thread(target=self.are_you_there, daemon=True).start()
         signin = ThreadingHTTPServer(("127.0.0.1", self.port + 2), mock_signin.H)
@@ -1136,6 +1138,29 @@ class Session:
         save_state(self.out, state="closed", ended_by_the_sweep=n, minutes=round((time.time() - self.t0) / 60, 1), messages=self.sent)
 
 
+class Paced:
+    """The agent's answer comes out word by word as from a real model, so there is something to read while it is written.
+    The agent hands it over in one piece."""
+
+    def _stream(self, out: dict, note) -> None:
+        real, words = self.wfile, max(1, out["usage"]["completion_tokens"])
+        gap = min(1 / WORDS_S, LONGEST_S / words)
+
+        class Slow:
+            def write(_, b):
+                if b'"content"' in b:
+                    time.sleep(gap)
+                return real.write(b)
+
+            def flush(_):
+                real.flush()
+        self.wfile = Slow()
+        try:
+            super()._stream(out, note)
+        finally:
+            self.wfile = real
+
+
 def steps(by: float, kind: str) -> list[float]:
     """The small moves one turn of the wheel or one push of two fingers is made of. They add up to by."""
     sign, left, out = 1 if by > 0 else -1, abs(by), []
@@ -1155,9 +1180,10 @@ def steps(by: float, kind: str) -> list[float]:
 
 
 def by_hand(what: str, *a, meanwhile=lambda: time.sleep(0.2)) -> dict:
-    """One job of by_hand.py, in the place for short jobs that all agents of this machine share."""
+    """One job of by_hand.py. What starts LibreOffice goes in the place for short jobs that all agents of this machine share."""
+    queue_up = ["bash", str(HERE / "heavy.sh"), "--short"] if what in ("cell", "draw") else []
     with tempfile.TemporaryFile("w+") as f:
-        r = subprocess.Popen(["bash", str(HERE / "heavy.sh"), "--short", sys.executable, str(HERE / "by_hand.py"), what, *map(str, a)], stdout=f, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        r = subprocess.Popen([*queue_up, sys.executable, str(HERE / "by_hand.py"), what, *map(str, a)], stdout=f, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
         while r.poll() is None:
             meanwhile()
         f.seek(0)
