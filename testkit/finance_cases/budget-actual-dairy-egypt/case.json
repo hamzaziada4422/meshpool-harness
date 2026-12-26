@@ -1,0 +1,25 @@
+{
+ "id": "budget-actual-dairy-egypt",
+ "area": "finance teams: budget against actual",
+ "person": "FP&A manager, food producer",
+ "messages": [
+  {
+   "text": "oct actuals vs budget pls. ehab wants ONE slide with the bridge, not more than 5 reasons on it, plus the excel behind. notes from the heads are in the txt, dont trust all of it",
+   "files": [
+    "Budget 2026 v4 FINAL.xlsx",
+    "TB_2026_10_movement.csv",
+    "Production report October.xlsx",
+    "notes from the heads.txt"
+   ]
+  },
+  {
+   "text": "so what was october really, without the noise",
+   "files": []
+  },
+  {
+   "text": "and where do we land for the year? volumes at budget for nov dec, everything else like october. put it as one line on the slide, same slide",
+   "files": []
+  }
+ ],
+ "lang": "en"
+}
