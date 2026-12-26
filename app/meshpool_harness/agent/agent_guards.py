@@ -1140,7 +1140,9 @@ class GuardsMixin:
         from meshpool_harness.agent import intent as INT, outcome as OC, preload as PRELOAD
         asked = INT.whole_ask(self, g)
         lang, sheet = OC.tongue(asked), INT.sheet_of(self)
-        lead = OC.other_language(asked, final, lang)
+        from meshpool_harness.agent.look import strip_checked
+        line = str((getattr(self, "last_look", None) or {}).get("line") or "")
+        lead = OC.other_language(asked, strip_checked(final, line), lang)      # the app's own "Checked:" line is no part of the answer
         out = f"{final.rstrip()} \u2026\n\n{OC.say('broken', lang)}" if OC.breaks_off(final, getattr(self, "_finish", None) or "stop") else final
         out = f"{lead}\n\n{out.strip()}" if lead else out
         HM, st, cp = self._hand_state()

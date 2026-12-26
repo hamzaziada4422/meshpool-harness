@@ -257,3 +257,12 @@ def test_without_a_sheet_a_model_read_nobody_is_sent_back(chat, monkeypatch, job
 def test_a_change_the_sheet_does_not_have_is_told(chat, monkeypatch):
     _with(monkeypatch, _Job({"id": "f1", "path": "Memo.docx", "state": "made"}))
     assert "letter.md was also changed, which is not on the list" in chat.ask("Fix the memo", sh("sed -i s/Acme/Globex/ letter.md"), DONE)
+
+
+def test_the_language_is_told_under_the_app_s_own_line_too(chat):
+    """The "Checked:" line of a deck is English and hid a Chinese answer (bad models, "make a deck")."""
+    a = chat
+    a.last_look = {"line": "Checked: opened Board.pptx and looked at every page of it."}
+    said = "\u4fee\u6539\u5df2\u7ecf\u5b8c\u6210\uff0c\u6240\u6709\u5185\u5bb9\u90fd\u5df2\u6309\u7167\u60a8\u7684\u8981\u6c42\u66f4\u65b0\u3002"
+    a._asked_text = "Make a new deck from slides 1 and 3 of the board deck"
+    assert a._outcome({}, said + "\n\n" + a.last_look["line"]).startswith("The answer came in Chinese")
