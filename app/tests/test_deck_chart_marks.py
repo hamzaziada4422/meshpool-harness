@@ -143,3 +143,11 @@ def test_an_amount_with_its_sign_keeps_its_order_in_arabic_words(tmp_path):
     assert [f.raw for f in quantity.read(drawn)] == [f.raw for f in quantity.read(read)]
     ed = Deck(str(p))
     assert ed.replace_text(1, "m في 2025", "m في 2026") == 1                 # words a person reads are found
+
+
+@pytest.mark.parametrize("title, label", [("Birch sits below the peers", "Average of the others 3.6x"), ("Birch sits below the peers, Alder is on top", "Average 3.6x")])
+def test_an_average_is_of_the_bars_that_its_label_names(title, label):
+    """With two bars marked, both were left out of an average "of the others"."""
+    from engines.forge.chart_auto import auto_annotate
+    c = auto_annotate({"kind": "bar", "unit": "x", "categories": ["Alder", "Birch", "Cedar", "Dale", "Elm"], "series": [{"name": "Debt", "values": [5.1, 3.4, 2.2, 4.0, 3.2]}]}, {"title": title})
+    assert c["value_line"]["label"] == label and c["value_line"]["own"]

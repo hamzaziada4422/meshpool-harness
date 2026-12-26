@@ -181,7 +181,7 @@ def _has_verb(title: str) -> bool:
 
 # the renderer's labels written from a chart's own data (bar ends, reference lines): "(13.85 EGP)" at the end of a
 # negative football-field bar is the chart, not a quote of it (0.0.37 Edita deck)
-_CHART_OWN_LABEL = re.compile(r"^ov_(?:RangeLow\d+|RangeHigh\d+|MarkerLabel\d+|ValueLabel)$")
+_CHART_OWN_LABEL = re.compile(r"^ov_(?:RangeLow\d+|RangeHigh\d+|MarkerLabel\d+|ValueLabel(?:Own)?)$")
 
 
 def _in_chart_column(s: dict, sh: dict) -> bool:

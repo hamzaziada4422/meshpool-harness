@@ -77,6 +77,8 @@ STACKED = ("stacked_column", "stacked_bar", "pct_stacked_column", "pct_stacked_b
 PCT = ("pct_stacked_column", "pct_stacked_bar", "pct_stacked_area")
 AREAS = ("area", "stacked_area", "pct_stacked_area")
 SLICES_MAX = 6
+# the texts that this engine works out from the bars and writes on a chart itself: no figure of the person's
+WORKED_OUT = ("ov_CagrLabel", "ov_SegCagr", "ov_DeltaLabel", "ov_LevelLabel", "ov_BracketLabel", "ov_StackTotal", "ov_ValueLabelOwn")
 GRAMMAR = ("deltas", "level_delta", "value_line", "brackets", "totals", "callout")
 
 # ------------------------------------------------------------------ think-cell measures (inches, points)
@@ -818,7 +820,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
               "Target " + fmt_num(float(c["target"]), 0 if float(c["target"]).is_integer() else G.dec, G.usfx)}
     if isinstance(vl, dict) and _num(vl.get("value")) is not None:
         _plan_value_line(P, G, obs, float(vl["value"]), R._txt(vl.get("label") or "") or
-                         fmt_num(float(vl["value"]), G.dec, G.usfx), size, prov)
+                         fmt_num(float(vl["value"]), G.dec, G.usfx), size, prov, bool(vl.get("own")))
     co = c.get("callout")
     if isinstance(co, dict) and shown_rates and _restates_rate(R._txt(co.get("text") or ""), shown_rates):
         P.notes.append("the callout repeated the growth rate the CAGR arrow shows and was left out")
@@ -1002,13 +1004,13 @@ def _plan_level(P, G, obs, j0, j1, which, a, b, lab, size, prov):
     P.ops.append(("level", (j0, j1, which, va, vb, lab, prov)))
 
 
-def _plan_value_line(P, G, obs, val, lab, size, prov):
+def _plan_value_line(P, G, obs, val, lab, size, prov, auto=False):
     tw = _txt_w(lab, size, True) + 0.1
     if not G.horizontal:
         P.right = max(P.right, 0.26 + min(tw, 1.6))
     else:
         P.reach = max(P.reach, G.v(val))
-    P.ops.append(("value_line", (val, lab, tw, prov)))
+    P.ops.append(("value_line", (val, lab, tw, prov, auto)))
 
 
 # ------------------------------------------------------------------ figure rows and segment growth (0.0.42)
@@ -1240,10 +1242,10 @@ def _draw_level(ctx, sl, n, G, a, size):
 
 
 def _draw_value_line(ctx, sl, n, G, a, size):
-    val, lab, tw, prov = a
+    val, lab, tw, prov, auto = a
     # a label that gives the value the line stands at is the chart's own; any other figure in it is read against the chart (P14)
     own = any(abs(v * k - abs(val)) <= h * k + 1e-9 for f in quantity.read(lab) for v, h in zip(f.values, f.halves) for k in (1, 1e3, 1e6, 1e-3, 1e-6))
-    called = "ov_ValueLabel" + ("" if own else "Said")
+    called = "ov_ValueLabel" + ("Own" if auto else "" if own else "Said")
     if G.horizontal:
         xv = G.base + G.v(val)
         for k_, (p, q) in enumerate(_breaks_v(G, xv, G.py - 0.05, G.py + G.ph, G._obs)):

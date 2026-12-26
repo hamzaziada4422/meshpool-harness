@@ -293,16 +293,16 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
         if pair and row[pair[0]] and row[pair[1]] is not None and row[pair[0]] != row[pair[1]]:
             out["delta"] = {"from": cats[pair[0]], "to": cats[pair[1]]}
             added += 1
-    # 5. one subject against the others: the average (or median) of the others as a line
+    # 5. one subject against the others: the average (or median) of the others as a line; with two bars marked, that of all the bars
     if (kind in ("column", "bar") and ns == 1 and k >= 4 and not periods and hl and len(hl) <= 2
             and not have("value_line", "target") and REFERENCE.search(said)):
-        rest = [vals[0][j] for j in range(k) if cats[j] not in hl and vals[0][j] is not None]
+        rest = [v for c, v in zip(cats, vals[0]) if v is not None and (len(hl) > 1 or c not in hl)]
         use_median = bool(re.search(r"(?i)\bmedian\b", said))
         dec = _dec(chart, flat)
         ref = (median(rest) if use_median else mean(rest)) if len(rest) >= 3 else None
         if ref is not None and not _says_another(said, ref, dec):
-            out["value_line"] = {"value": round(ref, 6), "label": f"{'Median' if use_median else 'Average'} of the others "
-                                 f"{_fmt(ref, dec, unit)}"}
+            out["value_line"] = {"value": round(ref, 6), "label": f"{'Median' if use_median else 'Average'}{'' if len(hl) > 1 else ' of the others'} "
+                                 f"{_fmt(ref, dec, unit)}", "own": True}
             added += 1
     # 6. a few neighbouring bars that matter together: a sum bracket
     if (kind in ("column", "bar") and ns == 1 and 4 <= k <= 10 and not periods and not have("brackets")
