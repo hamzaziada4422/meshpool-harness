@@ -5,6 +5,7 @@ The base commit `07d36e7c6`, an agent as the person, another as the model, a thi
 | User | Finished | Would send it | Use it again | Mark by the person | Minutes | Mark by the reader |
 |---|---|---|---|---|---|---|
 | credit fund analyst, one-page quarterly note | yes | yes | yes | 8 | 30 | 7.8 for the note, 7.5 with the replies |
+| accountant in Egypt, bank reconciliation in Arabic, then journal entries | yes | after about ten minutes of their own work | yes | 7 | 17 | being read |
 
 ## What went wrong
 
@@ -22,3 +23,12 @@ The reader found every figure right. What kept the note from a 9:
 9. Three action lines are too short to understand. (E1)
 
 The test tool made the person wait 50 minutes for five files to open. That time is taken off, and the tool is mended.
+
+The accountant's session:
+
+10. A figure that stands in the October file was told as "not in your files". It made them doubt the whole workbook. (A2)
+11. A strange second file, "nothing to store in ...", appeared twice; a click on it said it was deleted. (being traced)
+12. Giving the second sheet the look of the first failed after two minutes and a permission question in English with a path in it: scripts on Office files are refused and the edit tool can't set a fill or a sheet's direction. (A4, A3)
+13. "failed" and "Deleted" in red beside the name of their own file, although nothing was lost. (G1)
+14. "Building the model" for a bank reconciliation. (G1)
+15. Two files with the same name in Downloads, one with (2). (G1)
