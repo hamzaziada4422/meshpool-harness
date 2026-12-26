@@ -34,7 +34,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter as letter
 
 PAGE = 142                     # characters that stand on an A4 page lying down in the size they have on screen
-WORDS = {"PASS": "passes", "FAIL": "fails", "YES": "yes", "NO": "no"}      # a sheet speaks plainly
+WORDS = {"PASS": "passes", "FAIL": "fails"}      # a sheet speaks plainly
 WIDEST, LONG = 60, 22          # a column of words is at most this wide and then wraps; from here on it can give way
 
 

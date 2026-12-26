@@ -79,7 +79,7 @@ def _plain(text):
     return re.sub(r"\*\*(.+?)\*\*", r"\1", _held(text))
 
 
-WORDS = {"PASS": "passes", "FAIL": "fails", "TRUE": "yes", "FALSE": "no", "True": "yes", "False": "no", "YES": "yes", "NO": "no"}      # a table speaks plainly
+WORDS = {"PASS": "passes", "FAIL": "fails", "TRUE": "yes", "FALSE": "no", "True": "yes", "False": "no"}      # a table speaks plainly
 
 TIME = re.compile(r"\d|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^(?:ال)?(?:يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|"
                   r"[أا]كتوبر|نوفمبر|ديسمبر|ربع)", re.I)

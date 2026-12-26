@@ -23,7 +23,8 @@ capture time (not committed).
   10,496 cached input tokens out of 11,564 total (~91% hit rate).
 * **Context / output**: 1M-token context, max output up to 384K per the page;
   **through meshpool the per-call output cap is 16,384** (PROMPT access notes) —
-  write large files in parts.
+  write large files in parts. The app still asks for the model's own limit, so a
+  raised cap is used by the first reply that needs it (`modelcaps.reply_room`).
 * **Legacy name**: `deepseek-v4-flash` is retired and served by the
   V4.1-Flash-1017 model at the Flash price. So `deepseek-v4.1-flash` and
   `deepseek-v4-flash` are the same model commercially.
