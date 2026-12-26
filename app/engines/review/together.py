@@ -382,9 +382,10 @@ Return JSON: {"problems": [{"kind": str, "file": the file to change, "quote": th
 or the brief that shows it, copied letter for letter (for unanswered: the words that ask for it, and "quote" is empty; for chart, making, alone, cut and source: empty), "against_file": its name, "values": for chart, or when the kind asks for them: a list of the values from the chart, table or rows that show it is wrong, as they are written there, "fix": one sentence: what it has to say, with the right figure}]}. At most %d, the most harmful first. None: {"problems": []}."""
 
 
-def system(parts=()) -> str:
-    """The instructions of the reading. A part's kind takes the place of the one here with the same name."""
-    asks = dict(FAULTS)
+def system(parts=(), files: bool = True) -> str:
+    """The instructions of the reading. A part's kind takes the place of the one here with the same name. files: False when there are
+    only texts of the parts, such as the reply of a turn that made no file: then only their questions are asked."""
+    asks = dict(FAULTS) if files else {}
     for x in parts:
         asks.update(x.asks)
     return _FRAME % ("\n".join(f"- {k}: {v}" for k, v in asks.items()), _most(parts))
@@ -516,14 +517,19 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
     got = {Path(p): load(p) for p in paths}
     files = [r for r in got.values() if r and (r.lines or r.rows or r.tables)]
     note.update(unread=[p.name for p, r in got.items() if r not in files], part=[], facts=[])
-    if not files:
-        return None
+    made = bool(files)
     job = Job(list(files), words, root, sheet, reply, lang)
     note["job"] = job
     parts = parts_of(job) if parts is None else parts
     files += _texts(parts)
+    if not files:
+        return None
     asked = K._messages(words)[0][:2000] if words else ""
-    brief = "\n\n".join(f"=== the brief: {n} ===\n{t[:6000]}" for n, t in K.briefs(words, root))
+    # every text the person attached, also one that code does not take for a brief: what it asks for is the reader's to judge
+    briefs = dict(K.briefs(words, root))
+    given = briefs | {p.name: K._text_of(p) for p in K.attached(words, root) if p.name not in briefs and p not in got}
+    brief = "\n\n".join(f"=== {'the brief' if n in briefs else 'attached'}: {n} ===\n{t[:6000]}" + ("\n(the rest is left out here)" if len(t) > 6000 else "")
+                        for n, t in list(given.items())[:6])
     settled = _asked_for(sheet)
     shown = []
     for f in files:
@@ -539,7 +545,7 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
         facts.append(text)
         room -= len(text)
     user = "\n\n".join([f"The person asked:\n{asked}", brief, *([f"=== what was asked for and settled ===\n{settled}"] if settled else []), *facts, *shown])
-    said = str(ask(system(parts), user) or "")
+    said = str(ask(system(parts, made), user) or "")
     try:
         problems, _ = json.JSONDecoder().raw_decode(said, min(i for i in (said.find("{"), said.find("[")) if i >= 0))
         problems = problems["problems"] if isinstance(problems, dict) else problems

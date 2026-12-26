@@ -510,6 +510,33 @@ def test_the_reply_is_read_with_the_files_and_a_long_part_gives_way_to_them(job)
         del __import__("sys").modules["tests_reply"]
 
 
+def test_an_answer_without_a_file_is_read_by_the_questions_of_its_part(job):
+    seen = []
+
+    def ask(system, user):
+        seen.append(system)
+        return json.dumps({"problems": [{"kind": "reply", "file": "Your answer", "quote": "It is 1.45 times"}]})
+    parts = [_part(asks={"reply": "wrong"}, facts="", texts={"Your answer": "It is 1.45 times."})]
+    assert [str(x) for x in T.read(ask, [], ASK, job, parts=parts)] == ["Your answer"]
+    assert "- reply: wrong" in seen[0] and "- decision:" not in seen[0]
+    assert T.read(ask, [], ASK, job, parts=[]) is None and len(seen) == 1           # nothing to read, no call
+
+
+def test_the_reader_gets_every_attached_text_also_a_brief_of_two_lines(job):
+    (job / "Brief.md").write_text("Memo to the partners. Should we buy the Whitcombe clinic in June?", encoding="utf-8")
+    (job / "Offer.txt").write_text("The seller asks $12m. " + "Terms follow. " * 4000, encoding="utf-8")
+    seen = []
+    p = {"kind": "unanswered", "file": "Memo.docx", "quote": "", "against": "Should we buy the Whitcombe clinic in June?", "fix": "Say whether to buy."}
+
+    def ask(system, user):
+        seen.append(user)
+        return json.dumps({"problems": [p]})
+    words = f"Please do what the attached brief asks.\n\nAttached files (in {job}): Brief.md, Offer.txt, Memo.docx"
+    got = T.read(ask, [job / "Memo.docx"], words, job)
+    assert "=== attached: Brief.md ===" in seen[0] and "The seller asks $12m." in seen[0] and "left out" in seen[0]
+    assert "=== attached: Memo.docx" not in seen[0] and got[job / "Memo.docx"]
+
+
 def test_the_agent_hears_that_a_point_is_about_its_answer(gate, monkeypatch):
     import types
     m = types.ModuleType("m_reply")
