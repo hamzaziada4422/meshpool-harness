@@ -682,7 +682,8 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .col>.enter{animation:mp-in var(--t-med) var(--ease) both}
 .pop{animation:mp-pop var(--t-menu) var(--ease) both;transform-origin:top left}
 .scrim{animation:mp-fade var(--t-menu) var(--ease) both}
-.scrim>.modal,.scrim>.dlg{animation:mp-rise var(--t-side) var(--ease) both}
+.scrim>.modal{animation:mp-fade var(--t-side) var(--ease) both}      /* Settings can be scrolled at once: text that still rose moved by itself */
+.scrim>.dlg{animation:mp-rise var(--t-side) var(--ease) both}
 .scrim-bye{position:fixed;inset:0;background:var(--scrim);z-index:40;display:grid;place-items:center;padding:16px;pointer-events:none;animation:mp-bye .12s var(--ease) both}
 .scrim-bye>.modal{animation:mp-out .12s var(--ease) both}
 @keyframes mp-bye{to{opacity:0}}
