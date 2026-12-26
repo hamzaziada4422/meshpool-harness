@@ -87,7 +87,7 @@ def text_of(path: Path) -> str:
                     parts += [c.text for r in sh.table.rows for c in r.cells]
                 if getattr(sh, "has_chart", False) and sh.has_chart:   # the chart's own numbers count too
                     for plot in sh.chart.plots:
-                        for s in plot.series:
+                        for s in shown_series(plot):
                             parts += [f"{v:,.2f}" for v in s.values if isinstance(v, (int, float))]
         return "\n".join(parts)
     if ext == ".pdf":
@@ -95,6 +95,14 @@ def text_of(path: Path) -> str:
         with PL.reader(path) as r:
             return "\n".join((p.extract_text() or "") for p in r.pages[:40])
     return decode_text(path.read_bytes())[:400_000]
+
+
+def shown_series(plot) -> list:
+    """The series of a chart that a reader sees. A bridge stands on bars without a fill, and their heights were called figures
+    that match nothing in the workbook (buyout case, 26 Dec 2026)."""
+    from pptx.oxml.ns import qn
+    return [s for s in plot.series if not plot._element.tag.endswith("}barChart")
+            or (pr := s._element.find(qn("c:spPr"))) is None or pr.find(qn("a:noFill")) is None]
 
 
 def _matches(val: float, pct: bool, pool: set[float]) -> bool:
@@ -132,6 +140,7 @@ def compare(workbooks: list[Path], docs: list[Path], given: list[Path] | None = 
             continue
     if not pool:
         return []
+    pool |= {abs(v) for v in pool}                       # -278.0 in the model is "costs 278" in the words and a bar of 278
     for f in given or []:
         try:
             pool |= _numbers(f)

@@ -710,7 +710,8 @@ def _shape_text1(sh, title: str) -> list[str]:
         ch = sh.chart
         try:
             cats = list(ch.plots[0].categories)
-            series = [(s.name, list(s.values)) for s in ch.plots[0].series]
+            from meshpool_harness.figures_match import shown_series
+            series = [(s.name, list(s.values)) for s in shown_series(ch.plots[0])]
             rows = [["", *[str(c) for c in cats]]] + [[n, *[_num(v) for v in vals]]
                                                       for n, vals in series]
             out.append("[chart]\n" + _md_table(rows))

@@ -341,3 +341,22 @@ def test_a_chart_is_never_rounded_twice():
     d = Deck()
     ch = d.page("The price earns 17.4%").bars(d.page("x").body, ["2,350", "2,170"], {"Return": [.174476, 0.1 + 0.2]}, fmt="0.0%")
     assert [f"{v:.1%}" for v in ch.plots[0].series[0].values] == ["17.4%", "30.0%"] and ch.plots[0].series[0].values[1] == 0.3
+
+
+def test_a_bridge_is_checked_by_the_figures_a_reader_sees(tmp_path):
+    """The bars a bridge stands on have no fill, and a cost is -278 in the model and 278 on the page (buyout case, 26 Dec 2026)."""
+    from openpyxl import Workbook
+
+    from meshpool_harness import docread, figures_match as FM
+    wb = Workbook()
+    for v in (1693.0, 2368.4, -278.0, 3783.4):
+        wb.active.append([v])
+    wb.save(tmp_path / "model.xlsx")
+    steps = [("Equity in", 1693.0), ("Growth", 2368.4), ("Lower multiple", -278.0), ("We get", 3783.4)]
+    for growth, wrong in ((2368.4, []), (2400.4, ["2,400.40"])):
+        d = Deck()
+        p = d.page("The gain comes from growth")
+        p.bridge(p.body, [(n, growth if n == "Growth" else v) for n, v in steps])
+        d.save(tmp_path / "d.pptx")
+        assert FM.compare([tmp_path / "model.xlsx"], [tmp_path / "d.pptx"])[0]["off"] == wrong
+    assert "Below" not in docread.extract(tmp_path / "d.pptx") and "Change" in docread.extract(tmp_path / "d.pptx")

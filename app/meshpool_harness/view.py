@@ -199,9 +199,10 @@ def _own_text(p: Path, shots: list) -> None:
                     elif getattr(sh, "has_table", False) and sh.has_table:
                         yield from (" | ".join(c.text for c in r.cells) for r in sh.table.rows)
                     elif getattr(sh, "has_chart", False) and sh.has_chart:
+                        from meshpool_harness.figures_match import shown_series
                         for pl in sh.chart.plots:
                             yield "Chart: " + ", ".join(str(c) for c in pl.categories)
-                            yield from (f"{s.name}: " + ", ".join(f"{v:g}" for v in s.values if v is not None) for s in pl.series)
+                            yield from (f"{s.name}: " + ", ".join(f"{v:g}" for v in s.values if v is not None) for s in shown_series(pl))
                     elif sh.has_text_frame and sh.text_frame.text.strip():
                         yield sh.text_frame.text
             shown = [s for s in Presentation(str(p)).slides if s._element.get("show") != "0"]     # hidden slides are not drawn
