@@ -195,3 +195,27 @@ def test_macros_stay_in_a_macro_workbook(tmp_path):
     assert not err and "no macros" in msg
     with zipfile.ZipFile(tmp_path / "plain.xlsx") as z:
         assert "xl/vbaProject.bin" not in z.namelist() and b"macroEnabled" not in z.read("[Content_Types].xml")
+
+
+def test_set_format_sets_the_look_it_was_asked_for_or_says_it_cannot(tmp_path):
+    """{"wrap": true} beside a number format was dropped in silence and reported as done: the comment box of a bank's form stayed on one cut line."""
+    from meshpool_harness.agent import office_mcp_server as O
+    p = tmp_path / "form.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws["A1"], ws["A2"] = "one\ntwo", "x"
+    ws["A1"].font = openpyxl.styles.Font(name="Arial", size=10, bold=True)
+    ws.merge_cells("A1:C1")
+    wb.save(p)
+    said, bad = O.edit_office_file(str(p), [
+        {"op": "set_format", "range": "A1:C1", "format": "General", "wrap": True, "vertical": "top"},
+        {"op": "set_row_height", "row": 1, "height": 32},
+        {"op": "set_format", "range": "A2", "format": {"font": "Arial", "size": 10}, "color": "#1F4E79"}], in_place=True)
+    assert not bad, said
+    ws = openpyxl.load_workbook(p).active
+    assert ws["A1"].alignment.wrap_text and ws["A1"].alignment.vertical == "top" and ws.row_dimensions[1].height == 32
+    assert (ws["A1"].font.name, ws["A1"].font.bold) == ("Arial", True)          # what was not named stays
+    assert (ws["A2"].font.name, ws["A2"].font.size, ws["A2"].font.color.rgb) == ("Arial", 10, "FF1F4E79")
+    said, _ = O.edit_office_file(str(p), [{"op": "set_format", "range": "A2", "format": "pct", "rotate": 90}], in_place=True)
+    assert "can't set rotate" in str(said)
+    assert openpyxl.load_workbook(p).active["A2"].number_format == "General"

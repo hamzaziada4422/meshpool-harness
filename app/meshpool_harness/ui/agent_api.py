@@ -3262,7 +3262,7 @@ class Session:
                 return None
         again = guard(self._dcf_net, ev0) or None    # a DCF asked for and no workbook written: meshpool builds it,
         # then the agent gets one short turn to research the open inputs and rebuild (dcf_net.fill_next)
-        again = again or guard(self._file_net, ev0)  # a file asked for and none saved: once more, then meshpool saves it
+        again = again or guard(self._file_net, ev0)  # a file asked for and none saved: once more, then it is said
         if not again:
             guard(self._job_failed, ev0)             # a deck or workbook build that ended without its file says so
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn
@@ -3383,8 +3383,8 @@ class Session:
 
     def _file_net(self, ev0: int):
         """A message that asked for a workbook, Word document, deck or PDF, and a turn that saved none (file_net.py):
-        the agent is sent back once to save it (returns the follow-up turn); if it still saves nothing, meshpool saves
-        the agent's reply as the file and says so. None when nothing is missing."""
+        an outside agent is sent back once to save it (returns the follow-up turn); if it still saves nothing, the user
+        is told so. None when nothing is missing."""
         from meshpool_harness import file_net as FN
         if not FN.on() or getattr(self.agent, "_stop", False) or self._stop_req or self.goal or (
                 self.gs is not None and self.gs.get("status") in ("working", "checking")):
@@ -3410,7 +3410,7 @@ class Session:
         if not gone:
             return None
         # meshpool's own agent already sends a turn back in its loop (a file named but not on disk, a command for an
-        # answer, a deliverable not written) and says what it could not confirm: here it only gets the last resort
+        # answer, a deliverable not written) and says what it could not confirm: nothing more is done about it here
         inside = isinstance(self.agent, Agent)
         if not retry and not inside:
             twice = {self._JOB_KIND.get(r["engine"]) for r in self._failed_jobs() if r.get("retried")}
@@ -3420,17 +3420,7 @@ class Session:
                 return None                          # each at the user's cost; _job_failed says why there is no file
             self.emit({"type": "status", "text": "No file was saved for this request: asking the agent to save it."})
             return (FN.WRITE_NEXT, None)
-        own = self.cp.own_write if self.cp else None
-        title = FN._title(ask, out["reply"])
-        targets = [folder / f"{title}{ext}" for ext in (".docx", ".pdf", ".xlsx")]
-        import contextlib
-        with (own(targets) if own is not None else contextlib.nullcontext()):
-            saved = FN.save_reply(folder, gone, ask, out["reply"])
-        names = ", ".join(p.name for p in saved)
-        left = [FN.WORDS[k] for k in gone if not any(p.suffix.lower() in FN.KINDS[k] for p in saved)]
-        if saved:
-            self.emit({"type": "status", "text": f"The agent did not save the file, so meshpool saved its reply as "
-                                                 f"{names}."})
+        left = [FN.WORDS[k] for k in gone]
         if left and not inside and not self._failed_jobs():     # a build that failed is said by _job_failed, with why
             self.emit({"type": "error", "text": f"No {' or '.join(left)} was saved for this request. Send it again, "
                                                 "or switch the model or agent and send it again."})

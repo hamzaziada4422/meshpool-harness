@@ -31,8 +31,6 @@ MAYA_NO_TOOL = ("I couldn't connect the form to maya@mayasflowers.example, becau
                 "Can you ask me again in a moment?")
 LINA_PROMISE = ("The first attempt stopped on a header-styling error before it saved anything, so the workbook is "
                 "still untouched. I'm fixing that line and running it again.")
-MAYA_READ = ("cat index.html; echo ----; mkdir -p /tmp/x && cd /tmp/x && cp \"/home/maya/Maya's Flowers/Bouquet price "
-             "list.xlsx\" a.xlsx && unzip -o -q a.xlsx && cat xl/sharedStrings.xml; echo; cat xl/worksheets/sheet1.xml")
 LINA_EDIT = ("cp region_summary.xlsx /tmp/s/backup.xlsx && cat > /tmp/s/build.py <<'EOF'\nimport sys, openpyxl\n"
              "path = sys.argv[1]\nwb = openpyxl.load_workbook(path)\nd = wb['Data']\n"
              "d.column_dimensions['B'].width = 14\n"
@@ -196,43 +194,28 @@ def test_a_web_chat_that_says_its_tools_are_missing_is_nudged(chat, monkeypatch)
 
 
 # ------------------------------------------------------------------------------------------ 2: office files in Chat
-def _chat_agent(tmp_path, monkeypatch, names=("exec_command", "mcp__meshpool-office__read_document",
-                                              "mcp__meshpool-office__edit_office_file")):
-    a = A.Agent(str(tmp_path))
-    a.chat_mode = True
-    monkeypatch.setattr(A.Agent, "tool_schemas", lambda self: [{"type": "function", "function": {"name": n}}
-                                                               for n in names])
-    return a
-
-
-def test_chat_mode_reads_an_office_file_with_the_reader_not_unzip(tmp_path, monkeypatch):
-    """Maya: "cat; cp; unzip" on her price list asked "Run 5 steps: cat, cp, unzip?"."""
-    a = _chat_agent(tmp_path, monkeypatch)
-    steer = a._office_read_steer("exec_command", {"cmd": MAYA_READ})
-    assert steer.startswith("Not run:") and "mcp__meshpool-office__read_document" in steer and "no approval" in steer
-    look = ("python3 -I -c \"import openpyxl;wb=openpyxl.load_workbook('Bouquet price list.xlsx');"
-            "[print(r) for r in wb.active.iter_rows(values_only=True)]\"")
-    assert a._office_read_steer("exec_command", {"cmd": look})
-    chart = ("python3 -c \"import openpyxl, matplotlib; wb=openpyxl.load_workbook('Bouquet price list.xlsx'); "
-             "plt.savefig('Bouquet price chart.png')\"")
-    assert a._office_read_steer("exec_command", {"cmd": chart}) == "", "a chart made from the workbook still runs"
-    assert a._office_read_steer("exec_command", {"cmd": "ls -la; cat index.html"}) == ""
-    a.chat_mode = False
-    assert a._office_read_steer("exec_command", {"cmd": MAYA_READ}) == "", "the Code tab is unchanged"
-
-
-def test_without_the_reader_the_command_runs(tmp_path, monkeypatch):
-    a = _chat_agent(tmp_path, monkeypatch, names=("exec_command",))
-    assert a._office_read_steer("exec_command", {"cmd": MAYA_READ}) == ""
-
-
-def test_chat_mode_changes_a_workbook_the_user_has_with_the_editor(tmp_path, monkeypatch):
-    """Lina: "freeze the top row" went to a hand-written openpyxl script that rewrote region_summary.xlsx."""
-    a = _chat_agent(tmp_path, monkeypatch)
-    steer = a._office_read_steer("exec_command", {"cmd": LINA_EDIT})
-    assert "mcp__meshpool-office__edit_office_file" in steer and "set_column_width" in steer, steer
-    derived = LINA_EDIT.replace("wb.save(path)", "wb.save('region_summary_sorted.xlsx')")
-    assert a._office_read_steer("exec_command", {"cmd": derived}) == "", "a new file made from it still runs"
+def test_a_script_may_read_and_change_an_office_file_in_chat(tmp_path):
+    """The command that opens or rewrites a workbook was refused in Chat (Maya and Lina, round 4) and the model was sent to edit_office_file. Reading
+    still has a tool that asks nothing, but the refusal cost more than it gave: five blind pairs on 26 Dec 2026, the same model with and without it.
+    The person's file has its copy for Undo either way."""
+    import openpyxl
+    from meshpool_harness.checkpoints import Checkpoints
+    p = tmp_path / "work" / "region_summary.xlsx"
+    p.parent.mkdir()
+    wb = openpyxl.Workbook()
+    wb.active["A1"] = "Region"
+    wb.save(p)
+    was = p.read_bytes()
+    assert not hasattr(A.Agent, "_office_read_steer")
+    cp = Checkpoints(str(p.parent), tmp_path / "cp", mode="journal", shared=tmp_path / "shared")
+    cp.begin_turn("freeze the top row")
+    with cp.tool("exec_command", {"cmd": LINA_EDIT}):
+        wb.active.freeze_panes = "A2"
+        wb.save(p)
+    cp.end_turn()
+    assert p.read_bytes() != was
+    cp.revert_to_before(1)
+    assert p.read_bytes() == was
 
 
 def test_the_editor_sets_a_column_width(tmp_path, monkeypatch):

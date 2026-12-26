@@ -95,9 +95,9 @@ CHAT_MODE = ("This is a chat with someone who is not a developer. Tell them outc
              "that is ready gets two to four short sentences, no headings or paths: what you made, what you checked, what "
              "they must decide. Revise a deck in its same file unless they ask for a copy.")
 # Chat mode with the office tools (Maya, round 4: an .xlsx was read with "cat; cp; unzip", which asked for approval).
-CHAT_MODE_OFFICE = ("Read a Word, Excel, PowerPoint or PDF file with read_document. It needs no approval. Do not "
-                    "unzip it or open it with a script to read it. Change a Word, Excel or PowerPoint file they "
-                    "already have with edit_office_file when you have it, not with a script that rewrites the file.")
+CHAT_MODE_OFFICE = ("read_document reads a Word, Excel, PowerPoint or PDF file without asking the person. "
+                    "edit_office_file makes small changes to one they have. For anything it can't do, use a script "
+                    "with openpyxl, python-docx or python-pptx. Keep the file's look, then look at the page.")
 
 
 def dashless(text: str) -> str:
