@@ -282,7 +282,9 @@ def test_stop_ends_the_wait(gate, monkeypatch):
     monkeypatch.setattr(OF, "JOB_READ_WAIT_S", 30)
     gate.wait = 2.0
     t = time.monotonic()
-    assert gate.new(stop=lambda: True).step() == "" and time.monotonic() - t < 1.5
+    g = gate.new(stop=lambda: True)
+    assert g.step() == "" and time.monotonic() - t < 1.5
+    assert g.reader["why"] == "it was stopped"
 
 
 def test_a_small_change_is_not_read(gate, job):
@@ -403,7 +405,56 @@ def test_with_one_allowed_model_one_file_keeps_the_makers_own_look(gate, job):
     _only(job, "Memo.docx")
     gate.second = ""
     g = gate.new(read=False)
-    assert g.step() == "" and gate.calls == [] and g.reader is None          # the look has it, and names no second reader
+    assert g.step() == "" and gate.calls == [] and g.reader["read"] is False
+    from types import SimpleNamespace
+
+    from meshpool_harness.agent import look as L
+    a = SimpleNamespace(root=str(job), _tidy_before=None, _asked_text=ASK, messages=[{"role": "user", "content": ASK}])
+    assert L._read_for(a, {"office_gate": g}, str(job / "Memo.docx")).needed          # the look still has it
+
+
+@pytest.mark.parametrize("why", ["one model", "offline", "slow"])
+@pytest.mark.parametrize("files, name", [(1, "Memo.docx"), (2, "these files")])
+def test_the_reply_says_once_what_nobody_read(gate, job, monkeypatch, why, files, name):
+    _only(job, "Memo.docx", *["Slides.pptx"][:files - 1])
+    if why == "one model":
+        gate.second = ""
+    elif why == "offline":
+        monkeypatch.setenv("MH_NO_INTERNET", "1")
+    else:
+        monkeypatch.setattr(OF, "JOB_READ_WAIT_S", 0.2)
+        gate.wait = 0.6
+    g = gate.new(read=False)
+    assert g.step() == "" and g.note.count("No second model has read") == 1 and name in g.note
+    assert "\u0644\u0645 \u064a\u0642\u0631\u0623" in OF.unread_note(g.reader, "ar")
+
+
+def test_a_reading_that_took_place_or_was_not_due_says_nothing(gate, job):
+    gate.problems = []
+    g = gate.new(read=False)
+    assert g.step() == "" and "second model" not in g.note
+    _only(job, "Memo.docx")
+    _memo(job / "Memo.docx", ("Dear Ms Aziz,", "Thank you for the visit last week.", "Kind regards"))
+    gate.second = ""
+    g = _turn(gate, job, "Put this in a file", read=False)
+    assert g.step() == "" and "second model" not in g.note
+
+
+# ---------------------------------------------------------------- what code knows and only a reader can judge
+TAKEOVER = "[takeover] These slides are for the committee of Kestrel Ports, which decides whether to buy Dune Terminals. It needs seven things: ..."
+
+
+def test_facts_from_code_reach_the_reader_and_a_missing_part_needs_them(job):
+    p = {"kind": "part", "file": "Slides.pptx", "quote": "Decline the loan to Kestrel Ports", "against": "6", "fix": "Say the price and the most to pay."}
+    got, (seen,) = _read(job, p, facts=TAKEOVER)
+    assert TAKEOVER in seen and got[job / "Slides.pptx"][0]["rule"] == "together:part" and "\u201c6\u201d" not in got[job / "Slides.pptx"][0]["message"]
+    assert _read(job, p)[0] == {}                                                  # nobody asked for the parts of a purchase
+
+
+@pytest.mark.parametrize("kind", ["cut", "source"])
+def test_a_text_cut_off_and_a_memo_without_a_source_need_their_quote(job, kind):
+    p = {"kind": kind, "file": "Memo.docx", "quote": "Cover is 1.31x in the base case", "against": "", "fix": "Finish it."}
+    assert _read(job, p)[0] and not _read(job, dict(p, quote="Cover is good and"))[0]
 
 
 def test_the_look_does_not_read_again_what_was_read_together(gate, job):
@@ -496,7 +547,7 @@ def test_the_agents_own_turn_gets_the_reading_when_the_account_has_a_second_mode
     a.send(ASK)
     qa = json.loads((a.dir / "qa.json").read_text(encoding="utf-8"))["office_gate"]
     assert account["read"] == (["claude-sonnet-5.5"] if second else [])
-    assert (qa["reader"]["read"] if files == 2 or second else "reader" in qa) is second
+    assert qa["reader"]["read"] is second
     assert any("These points came up" in x for x in asked) is second
 
 

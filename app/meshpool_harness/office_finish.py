@@ -414,6 +414,19 @@ def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
                     lang, said)
 
 
+def unread_note(reader: dict | None, lang: str = "en") -> str:
+    """What the person is told when files with claims in them had no second reading: what is left for them to check. Why is under
+    "Checked" in the footer."""
+    if not reader or reader["read"]:
+        return ""
+    name = reader.get("name", "")
+    if lang == "ar":
+        return f"لم يقرأ نموذج ثانٍ «{name}»، فقارن ما يقوله بالرسوم والأرقام الواردة فيه قبل استخدامه." if reader["of"] == 1 else \
+            "لم يقرأ نموذج ثانٍ هذه الملفات، فتأكد قبل استخدامها من أنها تتفق فيما بينها ومع رسومها وأرقامها."
+    return f"No second model has read {name}, so compare what it says with its charts and figures before you use it." if reader["of"] == 1 else \
+        "No second model has read these files, so check before you use them that they agree with each other and with their charts and figures."
+
+
 def to_footer(report: dict) -> None:
     """What is left, by its words, under "Checked" in the footer. The deck and workbook rules book their own results when they
     run (checks.rules_ran); this adds the points only this gate finds: the document's, the sources, the valuation's, a file
@@ -565,16 +578,14 @@ class Gate:
             t.join(0.1)
         return not t.is_alive()
 
-    def _read_together(self, paths: list[Path]) -> str:
+    def _read_together(self, paths: list[Path], model: str) -> str:
         """All the files of the job in one reading, by a model that did not make them. Without such a model, or without its answer in
         time, the code checks stand alone and self.reader says that nobody read them."""
         from engines.review import together as T
         from engines.sheets import scanned as _SN
-        from meshpool_harness.core.models import second_reader
-        self.reader = {"read": False, "of": len(paths), "why": "no second model is set up or allowed"}
-        model = second_reader(self.writer)
-        client = _SN._review_client() if model else None
+        client = _SN._review_client()
         if client is None:
+            self.reader["why"] = "no model service is set up"
             return ""
         got: list = []
         note: dict = {}
@@ -597,7 +608,7 @@ class Gate:
                 self.reader["why"] = "it could not be reached or gave no answer"
         self.reader["why"] = "it did not answer in time"
         if not self._wait(work, JOB_READ_WAIT_S) or not got or got[0] is None:
-            self.reader = dict(self.reader)                # what a late answer writes is nobody's any more
+            self.reader = dict(self.reader, **({"why": "it was stopped"} if self.stop() else {}))      # a late answer writes to nobody
             return ""
         self.found, self.paths = got[0], paths
         found = {str(p.relative_to(self.root)): v for p, v in got[0].items()}
@@ -709,15 +720,14 @@ class Gate:
             for f in self.report["files"]:
                 if self.root / f["file"] == path:
                     f["fails"] += [dict(_fail("md:review", (f"{x['where']}: " if x["where"] else "") + x["message"]), issue=x["message"],
-                                        point={k: x[k] for k in ("rule", "where", "said", "against", "against_file", "shown")}) for x in fails]
+                                        point={k: x[k] for k in ("rule", "where", "said", "against", "against_file", "shown", "should")}) for x in fails]
 
     def _read(self) -> str:
         """The one reader: what to send back, "" for nothing. The files of a job, one or more and whoever built them, are read together by
         a second model when they have claims in them. Any other file is read here only when the look does not have it
         (self.read)."""
         alone, together, self.read, self.whole = self.read, self.whole, False, False
-        if os.environ.get("MH_NO_INTERNET") == "1":
-            return ""
+        offline = os.environ.get("MH_NO_INTERNET") == "1"
         from meshpool_harness import one_review as ONE
         from meshpool_harness.agent.look import reviewer_on
         todo, new = [], False
@@ -737,13 +747,14 @@ class Gate:
             from meshpool_harness.core.models import kept_here, second_reader
             paths = self._job_files() if together else []
             due = bool(paths) and (len(paths) > 1 and bool(todo) or self._worth_reading(paths))
-            why = kept_here(self.writer, self.service, self.scope, Path(self.session_dir or "").name)
-            if why:                                         # nothing of this chat goes to another service
-                if due:
-                    self.reader = {"read": False, "of": len(paths), "why": why}
+            kept = "there is no internet" if offline else kept_here(self.writer, self.service, self.scope, Path(self.session_dir or "").name)
+            why = kept or ("" if second_reader(self.writer) else "no second model is set up or allowed")
+            if due:
+                self.reader = {"read": False, "of": len(paths), "name": paths[0].name, "why": why}
+                if not why:
+                    return self._read_together(paths, second_reader(self.writer))
+            if kept or due and len(paths) > 1:              # nothing of this chat goes to another service
                 return ""
-            if due and (len(paths) > 1 and todo or second_reader(self.writer)):
-                return self._read_together(paths)
             todo = [x for x in todo if alone and not x[0].get("engine_built")]       # an engine's file had its own review this turn
             if not todo:
                 return ""
@@ -816,7 +827,9 @@ class Gate:
                 f["fails"].append(dict(_fail("md:review", (f"{p['where']}: " if p["where"] else "") + p["what"]), issue=p["what"]))
         self._what_stays_open()
         self._formulas_left()
-        self.note = answer_note(self.report, self.lang)
+        left = (self.model_reader or {}).get("unread")
+        no = self.reader if not left or self.reader and not self.reader["read"] else {"read": False, "of": len(left), "name": Path(left[0]).name}
+        self.note = "\n\n".join(x for x in (answer_note(self.report, self.lang), unread_note(no, self.lang)) if x)
         to_footer(self.report)
         if self.session_dir:
             record(self.session_dir, dict(self.report, reader=self.reader, model_reader=self.model_reader), self.rounds)

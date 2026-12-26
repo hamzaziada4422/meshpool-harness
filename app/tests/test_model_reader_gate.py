@@ -186,11 +186,12 @@ def unread(monkeypatch):
 def test_without_the_internet_that_is_said_once(gate, unread, monkeypatch):
     monkeypatch.setenv("MH_NO_INTERNET", "1")
     _lbo(gate.path, WRONG)
-    assert gate.new().step() == "" and gate.calls == []
-    assert [a for a in unread if a[0] == "model_reader"] == [("model_reader", "what the formulas mean, by a second model", "the internet is off", "Model.xlsx")]
+    g = gate.new()
+    assert g.step() == "" and gate.calls == [] and g.note.count("No second model has read Model.xlsx") == 1
+    assert [a for a in unread if a[0] == "model_reader"] == [("model_reader", "what the formulas mean, by a second model", "there is no internet", "Model.xlsx")]
     from engines.forge import tools as FT
     monkeypatch.setattr(FT, "_READINGS", {})
-    assert "not read by a second model: the internet is off. Tell the person." in FT.check_workbook(str(gate.path), logic=True)[0]
+    assert "not read by a second model: there is no internet. Tell the person." in FT.check_workbook(str(gate.path), logic=True)[0]
 
 
 def test_a_workbook_stays_with_the_service_of_its_chat(gate, unread, monkeypatch):

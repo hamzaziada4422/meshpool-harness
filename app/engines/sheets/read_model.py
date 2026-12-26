@@ -728,7 +728,7 @@ def look(models: dict, writer: str = "", words: str = "", settled: str = "", kno
     from meshpool_harness.core.models import kept_here, second_reader
     from meshpool_harness.core.swallowed import swallowed
     from meshpool_harness.core.wire import deadline
-    why = "the internet is off" if os.environ.get("MH_NO_INTERNET") == "1" else kept_here(writer, service, *chats)
+    why = "there is no internet" if os.environ.get("MH_NO_INTERNET") == "1" else kept_here(writer, service, *chats)
     if why:
         return {}, "", why
     name = second_reader(writer)
