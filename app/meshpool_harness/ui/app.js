@@ -4393,9 +4393,8 @@ async function renderSection(sec) {
     if (!S.brandIcons) loadMarks().then(() => document.querySelectorAll("#cnl > li").forEach(li => {
       const t = li.querySelector(".clogo"); if (t) t.outerHTML = connLogo({id: li.dataset.id, name: li.querySelector("b")?.textContent || ""});
     }));
-    const cats = ["Connected", "Email and calendar", "Files and documents", "Projects and tasks", "Chat and meetings",
-      "CRM and sales", "Marketing and web", "Design and content", "Finance and payments", "Market data and research",
-      "Automation", "Developer tools", "Cloud and databases", "Yours"];
+    const cats = ["Connected", "Market data and research", "Email and calendar", "Files and documents", "Projects and tasks",
+      "Chat and meetings", "CRM and sales", "Marketing and web", "Design and content", "Finance and payments", "Automation", "Developer tools", "Cloud and databases", "Yours"];
     const redirect = `${location.origin}/oauth/callback`;
     const say = (t, cls = "") => { RES("cnRes").className = "res " + cls; RES("cnRes").textContent = t; };
     const row = c => {

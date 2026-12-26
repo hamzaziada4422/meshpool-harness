@@ -54,6 +54,19 @@ def test_a_mark_holds_nothing_that_runs_or_loads():
             assert max(struct.unpack(">II", raw[16:24])) >= 64, name      # sharp at 200% on a 36 px tile
 
 
+def test_market_data_comes_first_and_says_what_licence_it_needs():
+    """The list opened with GitHub and GitLab, and the finance vendors were at the end."""
+    rows = CN.listing()
+    assert [r["id"] for r in rows[:4]] == ["sp-global", "factset", "bloomberg", "lseg"]
+    cats = [r["category"] for r in rows if not r["custom"]]
+    assert list(dict.fromkeys(cats)) == CN.CATEGORIES
+    for r in rows:
+        if r["category"] == CN.CATEGORIES[0]:
+            assert re.search(r"Needs an? .+\.$|No sign-in\.$", r["description"]), r["id"]
+            assert len(r["description"]) <= 90, r["id"]                     # Plugins cuts a longer one
+    assert {c["id"] for c in CARDS} == set(CN._GROUPS)
+
+
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -88,7 +101,15 @@ def test_settings_and_plugins_draw_the_same_mark(page):
     page.evaluate("() => openSettings('connectors')")
     a = _tiles(page, "#cnl > li")
     assert set(a) >= {c["id"] for c in CARDS}
-    page.evaluate("() => { closeSettings(); G.plg = null; G.q.plugins = ''; G.tab.plugins = 'connectors'; goPage('plugins'); }")
+    assert page.locator("#cnl > li").first.get_attribute("data-id") == "sp-global"
+    page.evaluate("() => { closeSettings(); G.plg = null; G.q.plugins = ''; G.tab.plugins = 'all'; goPage('plugins'); }")
+    first = list(_tiles(page, ".pcard[data-conn]"))
+    assert first[:4] == ["sp-global", "factset", "bloomberg", "lseg"]
+    assert {"google-gmail", "microsoft-365", "google-drive"} <= set(first) and "github" not in first
+    if page.locator("#plOffice").count():                                  # 0.0.54 showed the key of a removed string
+        assert "home." not in page.locator("#plOffice").inner_text() and "plugins." not in page.locator("#plOffice").inner_text()
+    page.evaluate("() => { G.tab.plugins = 'connectors'; goPage('plugins'); }")
+    page.wait_for_selector(".pcard[data-conn='github']")
     b = _tiles(page, ".pcard[data-conn]")
     assert {i: t[2] for i, t in b.items()} == {i: a[i][2] for i in b}
     assert not page.errors

@@ -235,11 +235,11 @@ function plgDraw(top) {
       ...plugins.map(p => ({kind: "pi", id: p.name, name: p.name, desc: p.description || "", on: p.enabled, n: `${(p.skills || []).length} skills${p.version ? " · v" + p.version : ""}`})),
     ].filter(x => hit(x.name, x.desc));
     const connected = conns.filter(c => c.connected && hit(c.name, c.description));
-    // M39: the first view leads with the tools a finance user knows (files, sheets, mail, calendar); the rest, developer
-    // tools included, are one click or one search away.
-    const FIRST = /drive|gmail|mail|outlook|calendar|sheets?|excel|onedrive|sharepoint|dropbox|notion|slack/i;
-    const moreAll = conns.filter(c => !c.connected && hit(c.name, c.description)).sort((a, b) => (FIRST.test(b.name) ? 1 : 0) - (FIRST.test(a.name) ? 1 : 0));
-    const more = q || G.plgMoreAll || tab === "connectors" ? moreAll : moreAll.filter(c => FIRST.test(c.name)).slice(0, 6);
+    // M39: the first view leads with what a finance user knows: market data, then mail, calendar and files; the rest,
+    // developer tools included, are one click or one search away. The server sends the list in that order.
+    const moreAll = conns.filter(c => !c.connected && hit(c.name, c.description, c.keywords));
+    const of = (n, ...g) => moreAll.filter(c => g.includes(c.category)).slice(0, n);
+    const more = q || G.plgMoreAll || tab === "connectors" ? moreAll : [...of(6, "Market data and research"), ...of(6, "Email and calendar", "Files and documents")];
     const hiddenMore = moreAll.length - more.length;
     const sks = skills.filter(s => hit(skillTitle(s.name), s.description, s.name)), skOn = skills.filter(s => s.enabled).length;
     const card = x => `<li class="pbcard${x.on ? " on" : ""}" data-k="${x.kind}:${esc(x.id)}">${logo(x.name, ICON.bundles)}<span class="pt"><b>${esc(x.name)}</b><small class="pdesc">${esc(clip(x.desc, 120))}</small><small>${esc(x.n)}${x.partly ? " · some on" : ""}</small></span>${sw(`data-${x.kind}="${esc(x.id)}"`, x.on, "Use " + x.name)}</li>`;
@@ -250,7 +250,7 @@ function plgDraw(top) {
     const parts = [];
     if (tab === "all" || tab === "bundles")
       parts.push(head("Bundles", `<button class="linkbtn" id="plInstall">Install a bundle ${ICON.chevR}</button>`) + (bundles.length ? `<ul class="pbgrid">${bundles.map(card).join("")}</ul>` : `<div class="gempty"><b>No bundles match.</b></div>`));
-    if (tab === "all" && S.officeSt && hit("PowerPoint Excel Word Office add-in")) parts.push(head(T("plugins.in_office")) + `<ul class="plist"><li class="prow sum" id="plOffice" data-k="office" tabindex="0" role="button">${logo("office", ICON.office)}<span class="pt"><b>PowerPoint, Excel and Word</b><small>${T(S.officeSt.manifest ? "plugins.office_added" : "home.add_office_text")}</small></span>${ICON.chevR}</li></ul>`);
+    if (tab === "all" && S.officeSt && hit("PowerPoint Excel Word Office add-in")) parts.push(head(T("plugins.in_office")) + `<ul class="plist"><li class="prow sum" id="plOffice" data-k="office" tabindex="0" role="button">${logo("office", ICON.office)}<span class="pt"><b>PowerPoint, Excel and Word</b><small>${T(S.officeSt.manifest ? "plugins.office_added" : "plugins.add_office")}</small></span>${ICON.chevR}</li></ul>`);
     if (tab === "all" || tab === "connectors") {
       parts.push(head("Connected") + (connected.length ? `<ul class="plist">${connected.map(crow).join("")}</ul>` : `<div class="gempty"><b>Nothing connected yet.</b><span>Pick a service below to sign in. It takes a few clicks.</span></div>`));
       if (more.length) parts.push(head("Available to connect") + `<ul class="pcols">${more.slice(0, tab === "connectors" ? 200 : 24).map(c => `<li class="pcard" data-conn="${esc(c.id)}" tabindex="0" role="button">${clogo(c)}<span class="pt"><b>${esc(c.name)}</b><small>${esc(clip(c.description || "", 90))}</small></span><span class="pgo">Connect</span></li>`).join("")}</ul>${hiddenMore > 0 ? `<button class="linkbtn" id="plMoreAll">${T("plugins.show_more").replace("{n}", hiddenMore)}</button>` : ""}`);

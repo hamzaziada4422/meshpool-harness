@@ -1500,6 +1500,7 @@
  "home.eg_pricing": "Pricing review",
  "home.eg_pricing_text": "Where the margin leaks away",
  "home.eg_pricing_ask": "Make a pricing review deck: from the price we ask to what we really earn, where the margin goes, and what to change first. Ask me for what you need.",
+ "plugins.add_office": "Ask for changes right inside your open file. Set up once, in about a minute.",
  "plugins.in_office": "Inside your files",
  "plugins.office_added": "Added. Open a file, click Add-ins, then meshpool.",
  "cg.setup": "Set up",
