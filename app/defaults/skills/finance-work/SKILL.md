@@ -23,7 +23,8 @@ A line without a figure means the work is not done yet. Then write the page titl
 - Model first. Every figure on a page, in a memo and in your reply is read by code from the recalculated workbook, never typed again: one figure, one value, one rounding, one date, one case.
 - What a seller, sponsor or manager says is a claim. Test it against the rows. If their figure differs from yours, show the step between the two: other top, other bottom, or other date.
 - Beside a recommendation stand the downside you modelled and what it does to the money.
-- Mark each assumption of yours as one, on the page and in the workbook.
+- Mark each assumption of yours as one, on the page and in the workbook. Tests read "passes" or "fails", not in capitals.
+- On a slide the title carries the message. No box across the bottom that says it again.
 - Thousands or millions, currency, month or year to date, last twelve months or next: check before you add or divide, and write the unit on every table and chart.
 - Your reply: the answer with its figure, the one weak point, what they must decide. Not how you worked.
 

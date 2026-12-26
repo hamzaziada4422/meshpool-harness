@@ -96,7 +96,7 @@ def test_the_example_at_the_top_runs_as_written_and_is_short(tmp_path):
     lines = FILE.read_text(encoding="utf-8").split('"""')[1].splitlines()
     assert len(lines) < 30
     code = "\n".join(x[4:] for x in lines if x.startswith("    "))
-    done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, env={"PYTHONPATH": str(FILE.parent), "PYTHONDONTWRITEBYTECODE": "1"})
+    done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, env={"TMPDIR": str(FILE.parent), "PYTHONDONTWRITEBYTECODE": "1"})
     assert done.returncode == 0 and "one page wide" in done.stdout, done.stderr + done.stdout
     wb = load_workbook(tmp_path / "Budget 2027.xlsx")
     assert wb.sheetnames == ["Inputs", "Budget", "Checks"] and re.match(r"=B5\*\(1\+'Inputs'!\$B\$5\)", wb["Budget"]["C5"].value)
@@ -147,3 +147,19 @@ def test_words_of_an_arabic_sheet_written_by_hand_stand_on_the_right():
         ws.append(r)
     K.finish(wb)
     assert ws["C2"].alignment.horizontal == "right" and ws.sheet_view.rightToLeft
+
+
+def test_a_value_and_its_unit_stand_apart_and_a_percent_is_said_once():
+    """"0.4200 x" and "28.2% %" stood edge to edge in a played merger model, and its headers on the left (27 Dec 2026)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    for r in [["Item", "Value", "Unit"], [], ["Terms"], ["Exchange ratio", 0.42, "x"], ["Premium", 0.282, "%"], ["Cash", 1.8, "A$"]]:
+        ws.append(r)
+    ws["B5"].number_format = "0.0%"
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    K.finish(wb)
+    assert ws["C4"].value == "x" and ws["C4"].alignment.indent == ws["C1"].alignment.indent == 1
+    assert ws["C5"].value is None and ws["B1"].alignment.horizontal == "right"

@@ -102,9 +102,9 @@ def deck_way() -> str:
         return LOOK
     from meshpool_harness import skills as SK
     at = next((d for d in (SK.folder() / "slides", C.APP / "defaults" / "skills" / "slides") if (d / "deck.py").is_file()))
-    first, rest = PAGES.split("from deck import Deck", 1)
+    first, rest = re.split(r"^.*from deck import Deck.*\n", PAGES, maxsplit=1, flags=re.M)
     return (KIND["presentation"][1] + first + f"import sys; sys.path.insert(0, {str(at)!r}); from deck import Deck"
-            f"     # run the script with {sys.executable or 'python3'}\n" + rest.split("\n", 1)[1])
+            f"     # run the script with {sys.executable or 'python3'}\n" + rest)
 
 
 def file_note(caps, asked: str = "") -> str:
