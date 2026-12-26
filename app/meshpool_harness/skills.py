@@ -304,6 +304,16 @@ for _name, _old in {
     "statements-to-excel": {"482c2eaec51e5d27eff1a7303bd104cffbf9087ddec5b938e2d0d51a0fa2ae6a", "d60653e5fa93c4788a08dec8137a5ee91dc1d620111f3fee26264f4e19f00f22"},
     "survey-analysis": {"f7b348f4fea53487a9544c5f9d73eb0841a06061c8dbaf7266ecd29c0c2d3466"},
     "translate-document": {"1fb7cbc2060c9a901e40d10911e0f7fe8b1f1f2c22ac8ae00bcb1a4252332bc6"},
+    # 0.0.55: one short guide for each finance job, merged with those of Anthropic's financial-services repository
+    "finance-buy-side-deal-analysis": {"6186a52f67fa2402078894fd5036bea03499286789ca09925fe70ed325c5038a"},
+    "finance-reconciliation": {"5a1786698dbae527a752b58d5ec5a8bdf03172dc4442befcd98fe7fc4e8ab268"},
+    "finance-trading-comps": {"647d4b3f30ee964297289fe6a5e71de3e572503aa075e8b84beb1d25a9b37438"},
+    "finance-variance-analysis": {"1fd201438fdda886195c66bc5d4a801c90199619e068fe8316f3c447a696bbaf"},
+    # never in a release, only in test builds
+    "slides": {"01c090e8ae1d01504b8b45aa2d6af13fc4ec008d985d82e412adccee497f8c38", "21658923513e794be03d830a656fade2d5027efa59c38e8a04aac383e535cbd9",
+               "553c46f972f98f0edf417c5fcf026312046e9a238cfc944420dc8cd331b99ab3",
+               "a367c49aced87ae5defee6c21de703f5cfe2805f4b3e03d11c8d4284a4fb600a", "bbcb11109aca97af841d44b8e4abb6bbeaf5f5cf3298eaf3e0afb8a183258ccb",
+               "fe7415753134226765ec5e81fd17348a35ca7d736db8d896696cb3cca386de78"},
 }.items():
     REFRESHED_DEFAULTS.setdefault(_name, set()).update(_old)
 
