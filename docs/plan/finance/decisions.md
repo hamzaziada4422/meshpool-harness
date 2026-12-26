@@ -109,3 +109,4 @@
 - A table that reads from the right is turned in a copy for LibreOffice only; the person's file isn't touched.
 - `finance/w-join` holds what may go on: the lighter way of making files, scrolling, and the logic checks of finance models, which are plain code. The branches that add readers and proofs (A1, A2, A5, B1, C1, E1, F1, S1, D6) stay saved and are not joined, because the owner wants no more reviewers.
 - A question to the person still waits 5 minutes and then the step is skipped, as in the released app. Waiting for ever once cost a long run hours.
+- A model that writes through the shell can put back text the person had changed by hand; the guard covers only the file tools. Left as it is, because closing it needs one more hidden rule, and Undo brings the text back. It is the case that keeps gate 3 one short.
