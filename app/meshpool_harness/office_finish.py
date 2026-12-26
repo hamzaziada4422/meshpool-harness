@@ -369,7 +369,10 @@ def fixable(report: dict, all_files: bool = False) -> list[dict]:
     what the person asked for), not how it is laid out, unless all_files (the answer's note still reports that)."""
     out = []
     for f in report.get("files") or []:
-        bad = [x for x in f["fails"] if x["scope"] == "content"]
+        # "renderer": words over words, cut off or too pale. In a deck the slides engine drew that is the engine's to put right;
+        # one the model wrote itself has nobody else, and these were dropped without a word (26 Dec 2026)
+        own = str(f["file"]).lower().endswith(".pptx") and not f.get("engine_built")
+        bad = [x for x in f["fails"] if x["scope"] == "content" or own and x["scope"] == "renderer"]
         if f.get("engine_built") and not all_files:      # its look is the engine's; what it says is the author's, whoever built it
             bad = [x for x in bad if x["rule"] == ASSUMPTION_RULE or x["rule"].startswith(_MEANING)]
         if bad:

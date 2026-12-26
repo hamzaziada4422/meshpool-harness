@@ -459,3 +459,9 @@ def test_a_table_is_as_high_as_its_rows(tmp_path):
     p.save(tmp_path / "a.pptx")
     assert mend(tmp_path / "a.pptx") and not mend(tmp_path / "a.pptx")
     assert Presentation(tmp_path / "a.pptx").slides[0].shapes[0].height == Pt(120)
+
+
+def test_words_over_words_go_back_to_the_one_who_wrote_the_deck():
+    f = {"file": "Pack.pptx", "tool": "check_deck", "fails": [OF._fail("P1", "Slide 2: rendered text overlaps other text.", "renderer")]}
+    assert "overlaps other text" in OF.fix_message({"files": [f]})
+    assert OF.fix_message({"files": [dict(f, engine_built=True)]}) == ""       # drawn by the slides engine: its own to put right
