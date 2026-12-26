@@ -552,3 +552,32 @@ def test_a_financial_model_keeps_its_strict_rules(tmp_path, checks):
     if checks:
         assert any("5000" in x or "5,000" in x for x in got), got     # a loose tolerance is a fault in a model
         assert any(re.search("master", x, re.I) for x in got), got
+
+
+# ------------------------------------------------------------------ a reconciliation played to its end (26 Dec 2026)
+def test_a_code_that_is_looked_up_is_a_label_not_an_assumption():
+    """=SUMIF(B4:B17,1310,E4:E17) adds the lines of account 1310. A right rec said "Not verified: 1 problem" for it."""
+    from engines.forge.plain_budget import literals
+    for f in ("='Rec 1310'!C5-SUMIF(B4:B17,1310,E4:E17)", "=COUNTIF(A2:A90, 8000)", "=SUMIFS(E:E,B:B,1310,C:C,4520)", "=COUNTIFS(B:B,1310)",
+              "=VLOOKUP(4520,A2:C40,3,FALSE)", "=INDEX(C2:C40,MATCH(8000,A2:A40,0))", "=XLOOKUP(1300,A2:A40,C2:C40)"):
+        assert not [x for x in literals(f) if x], f
+    for f, x in (("=SUMIF(B4:B17,1310,E4:E17)*1.21", 1.21), ("=SUMIF(B4:B17,B1+1310,E4:E17)", 1310), ("=SUMIFS(E:E,B:B,C1)+633.2", 633.2),
+                 ("=B4*1310", 1310), ("=IF(B4>1310,1,0)", 1310), ("=SUM(B4:B9,1310)", 1310)):
+        assert x in literals(f), f                                      # typed into the sum itself: still found
+
+
+def test_house_style_is_not_a_check_that_did_not_pass(tmp_path, monkeypatch):
+    """A rec in the person's own layout of last month was told "1 check on the file did not pass": its header was not frozen."""
+    from meshpool_harness import checks as K
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
+    monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    said = {}
+    for run, rules in (("style", {"X2": "pass", "X10": "fail"}), ("real", {"X2": "fail", "X10": "fail"})):
+        K.begin(run)
+        K.rules_ran("workbook_rules", "workbook rules", rules, "rec.xlsx", names={"X2": "E20: a number typed in", "X10": "header panes are not frozen."})
+        sm = K.summary(run)
+        said[run] = (sm["failed"], K.footer("", sm)[1], [e["text"] for e in K.events_for(run) if e["type"] == "check"])
+        K.end(run)
+    assert said["style"][0] == 0 and "did not pass" not in str(said["style"]), said
+    assert any("header panes" in d for d in sm["details"])             # beside a real fault the list still names it
+    assert said["real"][0] == 1 and "1 check on the workbook did not pass" in said["real"][2], said

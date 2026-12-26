@@ -258,6 +258,11 @@ def failed(kind: str, label: str, count: int | None = None, subject: str = "") -
     return record(kind, label, count, False, subject)
 
 
+# Rules of how meshpool likes a file to look (a frozen header, the colour of a link). Listed in the details beside a real fault; alone they are
+# no failed check: a rec in the person's own layout was told that one "did not pass" (26 Dec 2026).
+_HOUSE = {"workbook_rules": ("X10",)}
+
+
 def rules_ran(kind: str, label: str, statuses: dict, subject: str = "", names: dict | None = None,
               unchecked: list | None = None) -> None:
     """From a validator's per-rule status dict ({"P3": "pass" | "fail" | "warn" | "not_run"}): the rules that ran.
@@ -267,7 +272,7 @@ def rules_ran(kind: str, label: str, statuses: dict, subject: str = "", names: d
     try:
         ran = [s for s in (statuses or {}).values() if s != "not_run"]
         ok = sum(1 for s in ran if s in ("pass", "warn"))
-        bad = sum(1 for s in ran if s == "fail")
+        bad = sum(1 for k, s in (statuses or {}).items() if s == "fail" and k not in _HOUSE.get(kind, ()))
         if ok:
             passed(kind, label, ok, subject)
         if bad:
