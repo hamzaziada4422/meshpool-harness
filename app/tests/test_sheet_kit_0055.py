@@ -136,3 +136,14 @@ def test_a_sheet_added_by_hand_to_a_book_is_set_up_too(tmp_path):
     ws.append(["EBITDA after capitalised development and leases", 10, "=B2*2"])
     b.save(tmp_path / "x.xlsx")
     assert ws.page_setup.fitToWidth == 1 and ws.column_dimensions["A"].width > 45 and not ws.sheet_view.showGridLines
+
+
+def test_words_of_an_arabic_sheet_written_by_hand_stand_on_the_right():
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.sheet_view.rightToLeft = True
+    for r in [["البند", "القيمة", "المصدر"], ["المبيعات", 288.9, "تقرير الإنتاج"]]:
+        ws.append(r)
+    K.finish(wb)
+    assert ws["C2"].alignment.horizontal == "right" and ws.sheet_view.rightToLeft
