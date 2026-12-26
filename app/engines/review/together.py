@@ -421,6 +421,22 @@ def _asked_for(sheet) -> str:
     return "\n".join(out)[:6000]
 
 
+SMALL = 12                                                 # a table of fewer rows than this is a small one
+
+
+def has_claims(path, older: str = "") -> bool:
+    """Does this file on its own say something that can be wrong: words over a chart or a slide's table, two sentences with a figure, a
+    model of some size? older: the text of the files that were there before; what it repeats of them (a file that was only
+    converted, sorted or copied) is not its own."""
+    f, old = load(path), _plain(older)
+    if f is None:
+        return False
+    own = [(w, t) for w, t, _ in f.lines if _plain(t) not in old]
+    said = [t for _, t in own if len(t.encode()) >= 24 and any(c.isdigit() for c in t)]      # bytes: a sentence is short in Chinese
+    shown = {w for w, _, _ in _charts(f)} | ({w for w, _ in f.tables} if f.kind == "deck" else set())
+    return len(said) >= 2 or any(w in shown for w, _ in own) or sum(_plain(label) not in old for _, label, _, _ in f.rows) >= SMALL
+
+
 def _where(f: Read, quote: str) -> str:
     return next((w for w, t, _ in f.lines if quote and quote in _plain(t)), "")
 
@@ -430,7 +446,7 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None) -> d
     may say that the files were read. A finding is kept only when each word it quotes is in the file, or the request, it names."""
     from engines.review import asks as K
     files = [r for r in (load(p) for p in paths) if r]
-    if len(files) < 2:
+    if not files:
         return None
     asked = K._messages(words)[0][:2000] if words else ""
     brief = "\n\n".join(f"=== the brief: {n} ===\n{t[:6000]}" for n, t in K.briefs(words, root))

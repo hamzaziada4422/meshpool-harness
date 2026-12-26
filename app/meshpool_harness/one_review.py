@@ -244,6 +244,12 @@ def _own_paper(request: str, path=None) -> bool:
 _AGAIN = re.compile(r"\b(?:again|same|another|one more|also|too|as well)\b|(?<!\w)(?:مرة|كمان|أخرى|اخرى|تاني|تانية|نفس)(?!\w)", re.I)
 
 
+def unwanted(request: str) -> bool:
+    """The person said that no check is needed."""
+    t = _spelled(ask_of(request))
+    return bool(_NO_CHECK.search(t)) and not (_ROUGH.search(t) and _CHECK.search(t))      # "a rough draft, but check the numbers"
+
+
 def decide(request: str, path=None, changed: bool = False) -> Read:
     """Does a model read this file, and as whom? changed: the file was there before this turn."""
     from meshpool_harness.agent.lookreview import request_scope
@@ -251,7 +257,7 @@ def decide(request: str, path=None, changed: bool = False) -> Read:
     who, bank = reader(t), banking(t)
     own = not bank and _own_paper(t, path)
     no = Read(False, "", who, bank, own)
-    if _NO_CHECK.search(t) and not (_ROUGH.search(t) and _CHECK.search(t)):      # "a rough draft, but check the numbers"
+    if unwanted(request):
         return no
     if _CHECK.search(t):
         return Read(True, "you asked", who, bank, own)

@@ -293,11 +293,118 @@ def test_a_small_change_is_not_read(gate, job):
     assert g.step() == "" and gate.calls == []
 
 
-def test_one_file_is_still_read_alone(gate, job):
-    os.remove(job / "Slides.pptx")
-    os.remove(job / "Model.xlsx")
-    gate.new(read=True).step()
-    assert len(gate.calls) == 1 and gate.calls[0][0] == "m-second"          # finance work: the other model
+def _only(job, *names):
+    for n in ("Memo.docx", "Slides.pptx", "Model.xlsx"):
+        if n not in names:
+            os.remove(job / n)
+
+
+def _book(p: Path, rows: int):
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.active.append(["Line", 2025, 2026])
+    for i in range(rows):
+        wb.active.append([f"Cost centre {chr(65 + i)}", 10 + i, 12 + i])
+    wb.save(str(p))
+
+
+def _turn(gate, job, request, **kw):
+    """A turn whose file is new: what stood in the folder before is a day old."""
+    g = OF.Gate(job, time.time() - 60, job / "s", render=False, request=request, words=request, writer="m-main", **kw)
+    g.checked = True
+    return g
+
+
+# a request that names no stakes, no page count and no check: what the file says decides, not the words of the request
+@pytest.mark.parametrize("name, make, request_", [
+    ("Slides.pptx", lambda p: _charted(p), "Make a slide on leverage"),
+    ("Slides.pptx", lambda p: _charted(p, "\u6760\u6746\u9010\u5e74\u4e0a\u5347"), "\u505a\u4e00\u9875\u5e7b\u706f\u7247"),
+    ("Memo.docx", lambda p: _memo(p, ("Leverage at Kestrel", "Net debt fell from 4.2x EBITDA in 2023 to 2.6x.", "Cover rose from 1.1x to 1.31x in two years.")), "Write a memo on leverage"),
+    ("Model.xlsx", lambda p: _book(p, 20), "Build a model of the cost centres"),
+])
+@pytest.mark.parametrize("engine", [False, True])
+def test_a_finished_file_on_its_own_gets_the_same_one_reading(gate, job, monkeypatch, name, make, request_, engine):
+    _only(job, name)
+    make(job / name)
+    monkeypatch.setattr(OF, "_engine_built", lambda *a: engine)
+    gate.problems = []
+    g = _turn(gate, job, request_, read=False)
+    assert g.step() == "" and g.done
+    assert [m for m, _ in gate.calls] == ["m-second"] and name in gate.calls[0][1]
+    assert _qa(job)["reader"]["read"] is True and _qa(job)["reader"]["files"] == [name]
+
+
+def test_two_files_are_read_for_what_they_say_too(gate, job):
+    _only(job, "Memo.docx", "Slides.pptx")
+    _charted(job / "Slides.pptx")
+    gate.problems = []
+    _turn(gate, job, "Make a page and a slide on leverage", read=False).step()
+    assert len(gate.calls) == 1 and "Memo.docx" in gate.calls[0][1]
+
+
+def test_a_false_chart_title_of_a_deck_on_its_own_comes_back(gate, job):
+    _only(job, "Slides.pptx")
+    _charted(job / "Slides.pptx")
+    gate.problems = [_said()]
+    msg = _turn(gate, job, "Make a slide on leverage", read=False).step()
+    assert "Leverage rose every year" in msg and "all the files" not in msg
+
+
+@pytest.mark.parametrize("name, make", [
+    ("Model.xlsx", lambda p: _book(p, 4)),
+    ("Memo.docx", lambda p: _memo(p, ("Dear Ms Aziz,", "Thank you for the visit last week.", "Kind regards"))),
+])
+def test_a_small_table_or_a_note_without_figures_costs_no_call(gate, job, name, make):
+    _only(job, name)
+    make(job / name)
+    assert _turn(gate, job, "Put this in a file", read=False).step() == "" and gate.calls == []
+
+
+@pytest.mark.parametrize("old, new", [("Slides.pptx", "Slides.docx"), ("costs.csv", "Costs.xlsx")])
+def test_a_file_that_was_only_converted_costs_no_call(gate, job, old, new):
+    _only(job)
+    line = "Net debt fell from 4.2x EBITDA in 2023 to 2.6x in 2025."
+    if old == "Slides.pptx":
+        _deck(job / old, line)
+        _memo(job / new, (line, line))
+    else:
+        (job / old).write_text("Line,2025,2026\n" + "".join(f"Cost centre {chr(65 + i)},{10 + i},{12 + i}\n" for i in range(20)))
+        _book(job / new, 20)
+    os.utime(job / old, (time.time() - 90000,) * 2)
+    assert _turn(gate, job, "Give me this in the other format", read=False).step() == "" and gate.calls == []
+
+
+def test_who_asked_for_no_check_gets_none(gate, job):
+    _only(job, "Slides.pptx")
+    _charted(job / "Slides.pptx")
+    assert _turn(gate, job, "Make a slide on leverage, no review please", read=False).step() == "" and gate.calls == []
+
+
+def test_one_file_that_nobody_could_read_is_told_as_one_file(gate, job, monkeypatch):
+    from meshpool_harness import checks as CK
+    said = []
+    monkeypatch.setattr(CK, "not_checked", lambda *a, **k: said.append(a))
+    _only(job, "Slides.pptx")
+    _charted(job / "Slides.pptx")
+    gate.fail = True
+    assert _turn(gate, job, "Make a slide on leverage", read=False).step() == ""
+    assert [a[1] for a in said if a[0] == "job_reader"] == ["this file read by a second model"]
+
+
+def test_a_file_that_is_written_again_is_read_and_a_small_change_to_it_is_not(gate, job):
+    _only(job, "Memo.docx")
+    gate.problems = []
+    _turn(gate, job, "Change 1.31x to 1.35x in the memo", read=False, before={"Memo.docx"}).step()
+    assert gate.calls == []
+    _turn(gate, job, "Rewrite the credit memo for the investment committee", read=False, before={"Memo.docx"}).step()
+    assert len(gate.calls) == 1
+
+
+def test_with_one_allowed_model_one_file_keeps_the_makers_own_look(gate, job):
+    _only(job, "Memo.docx")
+    gate.second = ""
+    g = gate.new(read=False)
+    assert g.step() == "" and gate.calls == [] and g.reader is None          # the look has it, and names no second reader
 
 
 def test_the_look_does_not_read_again_what_was_read_together(gate, job):
@@ -328,7 +435,7 @@ def account(monkeypatch, tmp_path):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     from meshpool_harness.core import context as CTX
-    box = {"models": ["m-main"], "read": []}
+    box = {"models": ["m-main"], "read": [], "also": {"file": "Memo.docx", "kind": "making", "quote": "Cover is 1.31x in the base case", "against": ""}}
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -349,7 +456,7 @@ def account(monkeypatch, tmp_path):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if "files of one piece of work together" in str(body["messages"][0]["content"]):
                 box["read"].append(body["model"])
-            self._json({"choices": [{"message": {"role": "assistant", "content": json.dumps({"problems": [_problem()]})}, "finish_reason": "stop"}],
+            self._json({"choices": [{"message": {"role": "assistant", "content": json.dumps({"problems": [_problem(), _problem(**box["also"])]})}, "finish_reason": "stop"}],
                         "usage": {"prompt_tokens": 10, "completion_tokens": 10}})
     s = ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -367,8 +474,9 @@ def account(monkeypatch, tmp_path):
     CTX.forget()
 
 
+@pytest.mark.parametrize("files", [2, 1])
 @pytest.mark.parametrize("second", [True, False])
-def test_the_agents_own_turn_gets_the_reading_when_the_account_has_a_second_model(account, tmp_path, monkeypatch, second):
+def test_the_agents_own_turn_gets_the_reading_when_the_account_has_a_second_model(account, tmp_path, monkeypatch, second, files):
     from meshpool_harness.agent import core
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
     account["models"] += ["claude-sonnet-5.5"] if second else []
@@ -381,12 +489,13 @@ def test_the_agents_own_turn_gets_the_reading_when_the_account_has_a_second_mode
         asked.append(json.dumps(body["messages"][-1]))
         if len(asked) == 1:
             _memo(proj / "Memo.docx")
-            _deck(proj / "Slides.pptx")
+            if files == 2:
+                _deck(proj / "Slides.pptx")
         return {"choices": [{"message": {"role": "assistant", "content": "Lend. The memo and the slides are saved."}, "finish_reason": "stop"}], "usage": {}}, False
     a._post = fake
     a.emit = lambda e: None
     a.send(ASK)
     qa = json.loads((a.dir / "qa.json").read_text(encoding="utf-8"))["office_gate"]
     assert account["read"] == (["claude-sonnet-5.5"] if second else [])
-    assert qa["reader"]["read"] is second
-    assert any("read together" in x for x in asked) is second
+    assert (qa["reader"]["read"] if files == 2 or second else "reader" in qa) is second
+    assert any("These points came up" in x for x in asked) is second
