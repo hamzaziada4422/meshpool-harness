@@ -274,6 +274,20 @@ def test_opening_the_chat_ends_or_goes_on_with_a_build_that_was_left(home, age, 
     assert len(JN.pending("chat-o")) == 1
 
 
+def test_the_notice_of_a_build_is_there_before_its_record_says_done(home, monkeypatch):
+    """The record said "done" first: a server that ended between the two left a build nobody heard of, and whoever read the record found no notice."""
+    out, _ = _left(home, 60, 1, quit=True)
+    write, seen = OJ._write_record, []
+    def look(jid):
+        if (OJ.JOBS.get(jid) or {}).get("done"):
+            seen.append(len(JN.pending("chat-o")))
+        write(jid)
+    monkeypatch.setattr(OJ, "_write_record", look)
+    OJ.settle("chat-o")
+    assert _wait(lambda: json.loads((out / "job.json").read_text())["done"], 60)
+    assert seen and seen[0] == 1, seen
+
+
 @pytest.mark.parametrize("deleted", [False, True])
 def test_stop_and_delete_end_a_build_that_was_taken_up_when_the_chat_was_opened(home, deleted):
     """It runs in the app itself, where the note to the office server does not reach it: it went on, with paid calls."""

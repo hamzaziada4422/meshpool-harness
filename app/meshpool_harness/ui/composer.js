@@ -69,7 +69,7 @@ function listPop({anchor, groups, footer = [], placeholder = T('composer.search'
     const f = footer.filter(it => !q || it.always); $(".lp-f", p).innerHTML = f.map(it => { const i = flat.push(it) - 1; return row(it, i); }).join("");
     p._place?.();
   };
-  const pick = i => { const it = flat[i]; if (!it || it.disabled) return; if (!it.keep) closePop(); it.fn?.(); };
+  const pick = i => { const it = flat[i]; if (!it || it.disabled) return; if (!it.keep) { p._chosen = true; closePop(); } it.fn?.(); };
   p.addEventListener("click", e => { const b = e.target.closest(".lp-i"); if (b) pick(+b.dataset.i); });
   const mark = (n, quiet) => { const rows = $$(".lp-i", p); if (!rows.length) return; act = (n + rows.length) % rows.length; rows.forEach((r, i) => r.classList.toggle("act", i === act)); if (!quiet) rows[act].scrollIntoView({block: "nearest"}); };
   // the pointer moves the one highlight the arrow keys move: a hovered row and a keyboard row are never shaded together
@@ -99,7 +99,7 @@ async function toggleNoNet() {
 }
 function plusMenu(anchor) {
   const c = cfg(), h = harness(c.harness);
-  const skills = (S.skills || []).filter(s => s.enabled).slice(0, 14).map(s => ({label: "$" + s.name, desc: clip(s.description || "", 60), fn: () => { const inp = $("#input"); inp.value = `$${s.name} ` + inp.value; inp.focus(); inp.dispatchEvent(new Event("input")); }}));
+  const skills = skillsShown().slice(0, 14).map(s => ({label: skillLabel(s), desc: clip(s.description || "", 60), fn: () => { const inp = $("#input"); inp.value = `$${s.name} ` + inp.value; inp.focus(); inp.dispatchEvent(new Event("input")); }}));
   const conns = (S.connCache || []).filter(x => x.connected && x.enabled).map(x => ({label: x.name, checked: true, fn: () => goPage("plugins")}));
   ctxMenu({type: "click", currentTarget: anchor}, [
     {label: T('composer.upload_or_add_files'), icon: ICON.clip, kbd: `${MOD}U`, fn: () => $("#fileIn").click()},
@@ -216,7 +216,7 @@ function modelMenu(anchor) {
   const agent = {label: chatUi ? "Other agents" : "Harness", note: S.cur && !S.cur.auto ? harness(c.harness).name.replace(/^meshpool .*/i, "meshpool") : harnessShort(), sub: harnessMenuItems()};
   ctxMenu({type: "click", currentTarget: anchor}, [
     {head: S.cur ? T('composer.model_this_chat') : T('composer.model_new_chats')},
-    ...(M.default ? [{label: S.mode !== "code" && !devOn() ? "Automatic" : "Auto (recommended)", desc: "meshpool picks the model for each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
+    ...(M.default ? [{label: S.mode !== "code" && !devOn() ? "Automatic" : "Auto (recommended)", desc: `Now ${modelName(M.default)}. meshpool picks the model for each request`, checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
     {head: T('composer.choose_a_model')},
     ...(rows.length ? rows : [{label: T('composer.no_models_yet'), desc: T('composer.add_a_key_in_settings'), fn: () => openSettings("general")}]),
     {label: T('composer.all_models'), more: true, fn: () => modelPop(anchor)},
@@ -308,7 +308,7 @@ function renderBar() {
   renderSel();
   const goal = S.cur?.view?.goal;
   const touch = matchMedia("(pointer: coarse)").matches;
-  const spent = spendLine(), keys = c.busy && !touch ? T("composer.enter_adds") + (store("escstop") === "off" ? "" : " · " + T("composer.esc_stops")) : "";
+  const spent = S.mode === "code" ? spendLine() : "", keys = c.busy && !touch ? T("composer.enter_adds") + (store("escstop") === "off" ? "" : " · " + T("composer.esc_stops")) : "";
   const hintHTML = (goal ? `<span class="goalh" title="${esc(goal)}">${T('composer.goal')}<b>${esc(clip(goal, 70))}</b> <button class="linkbtn" id="goalClr">${T('composer.clear')}</button></span>${keys || spent ? " · " : ""}` : "")
     + (keys || spent);           // while a task runs the keys, then the cost again: one short line, never cut off (F16)
   if (setHTML($("#hintTxt"), hintHTML)) { const g = $("#goalClr"); if (g) g.onclick = () => setGoal(""); }

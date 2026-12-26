@@ -1,7 +1,7 @@
 // Turns the wheel over every scrolling part of every page, Settings section and tab, as a person does: down, to the end,
 // back up, a little down, small trackpad steps, then a rest. Each step must move the page by that step and nothing else.
 // Usage: node wheel_audit.js PORT OUT.json       (PART=1/2 for the first half; ENGINE=webkit for the engine of the Mac app's window; JOBS=12 at once, one for webkit;
-// SIZE=1000x560 of the window; ZOOM=1.25 as a person zooms the page)
+// CHATS=ID:FILE|FILE,ID to look at chats of the home, with their files beside them; SIZE=1000x560 of the window; ZOOM=1.25 as a person zooms the page)
 // The app must hold the heavy test data (seed_heavy.py, synth_long_session.py, seed_memory.py). Prints a FIND line per
 // finding and "N/M passed"; exits 1 on any finding.
 const pw = require("playwright"), fs = require("fs");
@@ -71,6 +71,12 @@ async function turn(p, where) {
   for (const g of ["projects", "artifacts", "scheduled", "plugins", "memory", "work"]) work.push(["page " + g, `() => goPage('${g}')`, "[data-gtab], .set-tabs button, [role=tab]"]);
   for (const s of secs) work.push(["settings " + s, `() => openSettings('${s}')`, ".scrim [role=tab], .scrim .tabs button, .set-tabs button"]);
   work.push(["long chat", "() => openThread('20261202-153914-0128')", null, 6000]);
+  // chats of the home by their ids, each alone and with its files open beside it: the cards of a job, a figure and what changed (CHATS="ID:memo.docx|model.xlsx,ID")
+  for (const c of (process.env.CHATS || "").split(",").filter(Boolean)) {
+    const [id, files = ""] = c.split(":");
+    work.push([`chat ${id}`, `() => openThread('${id}')`, null, 5000]);
+    for (const f of files.split("|").filter(Boolean)) work.push([`chat ${id} and ${f}`, `async () => { openThread('${id}'); await new Promise(r => setTimeout(r, 3000)); await openPreview(curRoot(), ${JSON.stringify(f)}); }`, null, 5000]);
+  }
   // beside the long chat: a file of each kind (FILES: a folder inside that chat's project), search, the menus
   const chat = "openThread('20261202-153914-0128')", wait = ms => `await new Promise(r => setTimeout(r, ${ms}))`;
   const files = process.env.FILES; if (files) for (const f of fs.readdirSync(files).sort()) work.push(["preview " + f, `async () => { ${chat}; ${wait(3000)}; const r = curRoot(), d = ${JSON.stringify(fs.realpathSync(files))}; await openPreview(r, d.slice(r.length + 1) + "/${f}"); }`, null, 9000]);

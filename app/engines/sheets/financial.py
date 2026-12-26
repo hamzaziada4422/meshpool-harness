@@ -242,6 +242,8 @@ def build(fin, out_path, aset, company: str = "", market=None, assumptions: dict
         aset.checks["tv_share"] = val["tv_share"]
     write_research_tab(wb, aset)
     SN.how_to_read(wb, fin)
+    for ws in wb.worksheets:
+        SN._in_currency(ws, fin.currency, labels=False)
     wb.save(str(out_path))
     shares = (fin.value("shares", last) or 0) * fin.share_scale / 1e6 if sh else (getattr(mi, "shares_m", None) or 0)
     text = _market_text(val, shares, price, cur)

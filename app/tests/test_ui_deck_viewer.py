@@ -54,6 +54,17 @@ _SETTLED = """() => new Promise(done => { const s = document.querySelector('.dv-
                        if (same >= 5) done(true); else requestAnimationFrame(tick); }; tick(); })"""
 
 
+def test_a_thumbnail_picked_right_after_a_slide_stays_picked(page, app, viewer):  # noqa: F811
+    """A click on a slide moves it to the middle 260 ms later. A thumbnail picked within those 260 ms was let go again: the deck went back."""
+    _deck(app)
+    DF.plant_job(_home(app), viewer, Path(app["work"]) / "SME lending.pptx")
+    _open(page, app, viewer)
+    page.wait_for_function("() => document.querySelector('.dv-fr img').naturalWidth > 300", timeout=20000)
+    got = page.evaluate("""async () => { document.querySelector(".dv-s[data-i='4'] .dv-fr").click(); const a = DV.cur; document.querySelector(".dv-rt[data-i='6']").click();
+      const b = DV.cur; await new Promise(f => setTimeout(f, 1500)); return [a, b, DV.cur]; }""")
+    assert got == [4, 6, 6]
+
+
 def test_a_deck_opens_as_slides_to_scroll_with_keys(page, app, viewer):  # noqa: F811
     _deck(app)
     DF.plant_job(_home(app), viewer, Path(app["work"]) / "SME lending.pptx")

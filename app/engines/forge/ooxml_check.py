@@ -289,3 +289,43 @@ if __name__ == "__main__":
             print(f"   {p['check']:20} {p['part']}: {p['detail']}")
         bad += not r["ok"]
     sys.exit(1 if bad else 0)
+
+
+_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+
+
+def mend(path) -> bool:
+    """Give every shape of a deck its own number, in the file itself; True when something was changed. A table copied with
+    python-pptx keeps the number of the one it came from: PowerPoint may offer to repair the file, and the model was sent
+    back for it and wrote its whole answer twice (26 Dec 2026). The first shape keeps the number, so what points at it
+    (a connector, an animation) still does."""
+    path = Path(path)
+    if path.suffix.lower() != ".pptx":
+        return False
+    with zipfile.ZipFile(path) as z:
+        parts = {i.filename: (i, z.read(i.filename)) for i in z.infolist()}
+    changed = False
+    for name, (info, data) in parts.items():
+        if not re.match(r"ppt/slides/[^/]+\.xml$", name):
+            continue
+        root = etree.fromstring(data)
+        shapes = [el for el in root.iter(_P + "cNvPr") if not any(a.tag == f"{{{MC}}}Fallback" for a in el.iterancestors())]
+        seen, top = set(), max([int(el.get("id") or 0) for el in root.iter(_P + "cNvPr")] or [0])
+        twice = False
+        for el in shapes:
+            if el.get("id") in seen:
+                top, twice = top + 1, True
+                el.set("id", str(top))
+            seen.add(el.get("id"))
+        if twice:
+            parts[name], changed = (info, etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)), True
+    if changed:
+        new = path.with_name(f".{path.name}.mend")
+        try:
+            with zipfile.ZipFile(new, "w", zipfile.ZIP_DEFLATED) as z:
+                for info, data in parts.values():
+                    z.writestr(info, data)
+            os.replace(new, path)
+        finally:
+            new.unlink(missing_ok=True)
+    return changed

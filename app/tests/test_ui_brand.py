@@ -12,7 +12,8 @@ NAME = re.compile(r"claude|anthropic", re.I)
 # user knows which file to choose; round 3 asked for the names (test_round3_020).
 # The Claude Code sign-in rows (Settings, Account and models; the Agents page) say in plain text that they run Claude
 # Code, as Anthropic's naming rule asks, and use the claude-agent id and the lgClaude/claudeSignin/CLAUDE_TERMS helpers.
-ALLOWED = re.compile(r"claude_code|kind === \"claude\"|ANTHROPIC_API_KEY|Claude Code is installed|ChatGPT or Claude|"
+# NOT_FOR_CHAT is the filter that keeps skills with that name out of a chat's menu: the name is never shown.
+ALLOWED = re.compile(r"claude_code|const NOT_FOR_CHAT|kind === \"claude\"|ANTHROPIC_API_KEY|Claude Code is installed|ChatGPT or Claude|"
                      r"claude-agent|CLAUDE_TERMS|claudeSigninLine|claudeRow|lgClaude|Sign out of Claude Code|"
                      r"Anthropic's sign-in page|Claude Code (could not save|is signed in)|Update Claude Code first|"
                      r"=== \"claude\.ai\"|"

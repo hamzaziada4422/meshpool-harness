@@ -122,7 +122,7 @@ def replies(evs: list, root) -> list[dict]:
                             r["files"].setdefault(rel, _row(root / rel, rel, root))
                         else:
                             r["wrote"].append(_row(root / rel, rel, root))
-                for rel in e.get("gone") or []:
+                for rel in e.get("removed_files") or []:
                     r["files"].pop(str(rel), None)
         out.append(r)
     return out

@@ -203,3 +203,34 @@ def test_a_chart_of_other_data_is_still_drawn_in_a_chat_with_a_deck(proj, monkey
     a._asked_text = "plot sales.csv by month"
     cmd = "python3 -c \"import matplotlib.pyplot as plt; plt.plot([1,2]); plt.savefig('sales.png')\""
     assert a._slide_by_hand(cmd) == ""
+
+
+# ---------- a deck no engine drew (owner, 26 Dec 2026: work as Claude Cowork does) --------------------------------------
+def _own(monkeypatch, proj, ask, touched=()):
+    m = Model(monkeypatch, ["Done."] * 4)
+    a, _ = agent(proj)
+    a.mcp = OfficeMCP(proj, "chat")
+    monkeypatch.setattr(a, "_chat_touched", lambda: {str(p) for p in touched})
+    a.send(ask)
+    said = [text_of(x) for x in m.bodies[0]["messages"] if x.get("role") == "user"][-1]
+    return said, {t["function"]["name"].rsplit("__", 1)[-1] for t in m.bodies[0].get("tools") or []}
+
+
+def test_their_own_deck_is_changed_in_place_and_never_redrawn(proj, monkeypatch):
+    """A monthly pack came back in the engine's look: the note told the model to redraw its slides."""
+    make_deck(proj / "Pack Sep.pptx")
+    said, names = _own(monkeypatch, proj, "october please, same as last time\n\nAttached files (in the project folder): Pack Sep.pptx")
+    assert TITLES[1] in said and "copy the file under its new name" in said and "revise_slides" not in said
+    assert "edit_office_file" in names and not {"revise_slides", "add_slides", "make_deck"} & names
+
+
+def test_a_follow_up_is_about_the_deck_the_chat_just_made(proj, monkeypatch):
+    """"Now 5 slides" came with the pages of the old pack they had sent, not of the new one."""
+    old, new = make_deck(proj / "Pack Sep.pptx"), make_deck(proj / "Pack Oct.pptx", ["October: costs rose", "Cash"])
+    os.utime(old, (1, 1))
+    said, names = _own(monkeypatch, proj, "chairman now says 5 slides", [new])
+    assert "Pack Oct.pptx" in said and "October: costs rose" in said and "revise_slides" not in said and "edit_office_file" in names
+    os.utime(new, (2, 2))                                    # they send another deck after that: it is about that one
+    os.utime(old, (3, 3))
+    said, _ = _own(monkeypatch, proj, "same for this\n\nAttached files (in the project folder): Pack Sep.pptx", [new])
+    assert "Pack Sep.pptx\", " in said

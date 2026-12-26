@@ -984,7 +984,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
         if m:
             return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
-        m = re.fullmatch(r"/ui/(speech\.js|icons\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|bundle\.js|preview\.js|pictures\.js|quick\.js|quick\.css|deckview\.js|fullview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js|markdown\.js)", u.path)
+        m = re.fullmatch(r"/ui/(speech\.js|icons\.js|app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|bundle\.js|preview\.js|pictures\.js|quick\.js|quick\.css|deckview\.js|fullview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js|markdown\.js|job\.js|figure\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -1306,7 +1306,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, W.github_branches(parse_qs(u.query).get("repo", [""])[0]))
             m = re.fullmatch(r"/api/session/([\w-]+)/(panel|pr)", u.path)
             if m:                                           # the session side panel: local facts, then GitHub's
-                out = (W.session_panel if m.group(2) == "panel" else W.session_pr)(m.group(1))
+                out = W.session_panel(m.group(1), parse_qs(u.query).get("only", [""])[0]) if m.group(2) == "panel" else W.session_pr(m.group(1))
                 if m.group(2) == "pr" and isinstance(out, dict) and isinstance(out.get("pr"), dict):
                     p_ = out["pr"]                         # remembered, so the session row can show it without asking GitHub
                     A.write_meta(m.group(1), pr={k: p_.get(k) for k in ("number", "title", "draft", "additions", "deletions", "url")} | {"repo": out.get("repo", "")})
@@ -1819,6 +1819,9 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "dirs":                     # the in-app folder browser: the folders inside one folder
                     docs = Path.home() / "Documents"                  # the first stop is the Documents folder, if there is one
                     here = Path(b.get("path") or (docs if docs.is_dir() else Path.home())).expanduser()
+                    missing = here.is_absolute() and not here.exists()      # moved or deleted since: the nearest folder that is still there
+                    while missing and not here.is_dir() and here.parent != here:
+                        here = here.parent
                     try:
                         here = here.resolve()
                         dirs = sorted((d.name for d in here.iterdir() if d.is_dir() and not d.name.startswith(".")),
@@ -1826,7 +1829,7 @@ class Handler(BaseHTTPRequestHandler):
                     except OSError as e:
                         raise ValueError(f"Can't open that folder ({e.strerror or e}).")
                     return self._send(200, {"path": str(here), "parent": str(here.parent) if here.parent != here else "",
-                                            "dirs": dirs[:500], "home": str(Path.home())})
+                                            "dirs": dirs[:500], "home": str(Path.home()), "missing": missing})
                 if act == "mkdir":                    # the folder browser's "New folder": one folder inside the folder shown
                     name = str(b.get("name") or "").strip()
                     if not name or name in (".", "..") or len(name) > 120 or re.search(r"[\\/\x00-\x1f]", name):
@@ -1843,16 +1846,21 @@ class Handler(BaseHTTPRequestHandler):
                     except OSError as e:
                         raise ValueError(f"Can't make that folder ({e.strerror or e}).")
                     return self._send(200, {"path": str(made.resolve()), "parent": str(parent)})
+                from meshpool_harness import project_store as PS
                 if act == "home":                     # the whole home folder ("the whole computer" for one user)
                     home = str(Path.home().resolve())
                     W.add_project(home, "Home")
                     return self._send(200, {"projects": W.projects(), "picked": home})
                 if act == "add":
                     added = W.add_project(b.get("path", ""), b.get("name", ""))
+                    for r in b.get("relink") or []:               # Undo of a folder taken off the list
+                        PS.update(r["id"], link=r["link"])
                     return self._send(200, {"projects": W.projects(), "picked": added["path"],
                                             **_as_project(b, added["path"])})
                 elif act == "remove":
+                    # the projects linked to it let it go too: else new chats still start there and ask about its files
                     W.remove_project(b.get("path", ""))
+                    return self._send(200, {"projects": W.projects(), "unlinked": PS.unlink_folder(b.get("path", ""))})
                 elif act == "rename":
                     W.rename_project(b.get("path", ""), b.get("name", ""))
                 return self._send(200, {"projects": W.projects()})
@@ -1994,7 +2002,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not hasattr(s_.agent, "side_question"):
                     raise ValueError("Side questions work with meshpool's own agents.")
                 return self._send(200, {"answer": s_.agent.side_question(str(self._json().get("question") or ""))})
-            m = re.fullmatch(r"/api/agent/([\w-]+)/(model|plan|goal|revert|route|harness|style|effort|internet)", u.path)
+            m = re.fullmatch(r"/api/agent/([\w-]+)/(model|plan|goal|undo_plan|revert|route|harness|style|effort|internet)", u.path)
             if m:
                 return self._send(200, A.session_action(m.group(1), m.group(2), self._json()))
             m = re.fullmatch(r"/api/agent/([\w-]+)/(rewind|fork)", u.path)     # back to a message / a new chat from it
@@ -2017,7 +2025,7 @@ class Handler(BaseHTTPRequestHandler):
                 s, b = A.get(m.group(1)), self._json()
                 s.reply(b.get("question_id", ""), b.get("answers"))
                 return self._send(200, s.view(int(b.get("since", 10**9))))
-            m = re.fullmatch(r"/api/agent/([\w-]+)/(send|stop|answer|mode|compact|grade|take_back|retry|probe)", u.path)
+            m = re.fullmatch(r"/api/agent/([\w-]+)/(send|stop|answer|mode|compact|grade|take_back|retry|probe|job|figures)", u.path)
             if m:
                 return self._send(200, A.session_action(m.group(1), m.group(2), self._json()))
         except MissingField as e:                 # the request lacks a field: say which, as a bad request

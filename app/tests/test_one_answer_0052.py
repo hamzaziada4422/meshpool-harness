@@ -348,3 +348,61 @@ def test_the_apps_own_follow_ups_do_not_repeat_the_thinking_line(page):  # noqa:
         assert page.evaluate(count) == ["First. Second. Third.", "Oceans."]
         assert len([x for x in said if x.startswith("msg-user")]) == 2 and "Go ahead" not in " ".join(said) and "[meshpool" not in " ".join(said)
     assert page.errors == []
+
+
+# ---------------------------------------------------------------- a reply that somebody has begun to read never disappears
+STEER = {"type": "user", "text": "And which months?", "steer": True}
+STEP = [{"type": "tool_start", "id": "c1", "name": "shell", "summary": "check"}, {"type": "tool_end", "id": "c1", "name": "shell", "ok": True}]
+FIXED = LONG.replace("Reason 3: the tyre maker", "Reason 3: the wheel maker")
+
+
+def _seen_at_each_event(page, evs):  # noqa: F811
+    _fake_chat(page)
+    return page.evaluate("""([evs, seen]) => { const cur = S.cur, look = eval(seen); cur.ready = true;
+        return evs.map((e, i) => { cur.q = [Object.assign({i}, e)]; drainQ(cur, true); flushLive(cur); return look(); }); }""", [evs, SEEN])
+
+
+@pytest.mark.parametrize("kind", [[AGAIN], [{"type": "review_round", "round": 1}], [{"type": "review_round", "round": 1}, AGAIN]])
+def test_a_reply_sent_back_is_readable_until_the_new_one_is_whole(page, kind):  # noqa: F811
+    """A planner and an analyst: the list they were reading went as the next step began, and came back later inside another answer."""
+    evs = [ASK, _reply(LONG), *kind, _d("I look at"), _reply("I look at it once more.", has_tools=True), *STEP, _d(FIXED[:300]), _d(FIXED[300:]), _reply(FIXED), END]
+    seen = _seen_at_each_event(page, evs)
+    for now in seen[1:-2]:
+        assert "msg-ai: " + LONG in now, now
+        assert not any(x.startswith("msg-ai: " + FIXED[:200]) for x in now if x != "msg-ai: " + LONG), now      # one answer, not two
+    # with the answer on the screen the steps stay under it, so that it does not move; opened again they stand above it, in the order of the work
+    assert sorted(x for x in seen[-1] if x.startswith("msg-ai")) == ["msg-ai: I look at it once more.", "msg-ai: " + FIXED]
+    assert [x for x in _reopened(page, evs) if x.startswith("msg-ai")] == ["msg-ai: I look at it once more.", "msg-ai: " + FIXED]
+
+
+def test_the_answer_to_an_added_question_leaves_the_first_answer(page):  # noqa: F811
+    evs = [ASK, _reply(LONG), AGAIN, STEER, {"type": "steer_read"}, _d("All"), _reply("All twelve months.", has_tools=True), *STEP]
+    seen = _seen_at_each_event(page, evs)
+    assert all("msg-ai: " + LONG in now for now in seen[1:]) and "msg-ai: All" in seen[5], seen[5]
+    # a short answer to the added question does not take its place, the same answer written again does
+    got = [x for x in _both(page, [*evs, _d("It is"), _reply("It is all twelve months."), END]) if x.startswith("msg-ai")]
+    assert got == ["msg-ai: " + LONG, "msg-ai: All twelve months.", "msg-ai: It is all twelve months."]
+    assert page.evaluate(COPY) == LONG + "\n\nIt is all twelve months."
+    last = [*evs, _reply(FIXED + " It is all twelve months."), END]
+    assert sorted(_live(page, last)) == sorted(_reopened(page, last))
+    got = [x for x in page.evaluate(SEEN) if x.startswith("msg-ai")]
+    assert got == ["msg-ai: All twelve months.", "msg-ai: " + FIXED + " It is all twelve months."]
+
+
+@pytest.mark.parametrize("text,stays", [(FIXED, False), ("The totals on page 3 were wrong and are fixed.", True)])
+@pytest.mark.parametrize("high", [0, 90], ids=["its top in view", "its top above the window"])
+@pytest.mark.parametrize("end", [False, True], ids=["went up", "at the end"])
+def test_the_line_being_read_stays_when_the_new_reply_takes_its_place(page, text, stays, high, end):  # noqa: F811
+    paras = lambda t: t.replace(" Reason", "\n\nReason")  # noqa: E731
+    _fake_chat(page)
+    got = page.evaluate("""async ([before, after, high, end]) => { const cur = S.cur, c = $('#conv'), raf = () => new Promise(f => requestAnimationFrame(() => setTimeout(f, 0))); cur.ready = true; S.settling = false; S.view = 'chat';
+        $('#col').insertAdjacentHTML('beforeend', '<div style="height:1500px"></div>'); $('#col').insertAdjacentHTML('beforeend', `<style>#col .msg-ai p{min-height:${high}px}</style>`);
+        const give = async evs => { for (const e of evs) { cur.q = [Object.assign({i: cur.log.length}, e)]; drainQ(cur, true); flushLive(cur); await raf(); await raf(); look(); } };
+        const line = () => [...document.querySelectorAll('#col p')].find(p => p.textContent.startsWith(end ? 'Reason 11:' : 'Reason 6:')); let was = null, moved = 0, gone = 0;
+        const look = () => { if (was === null) return; const l = line(); if (!l || !l.getClientRects().length) gone++; else { const y = l.getBoundingClientRect().top; moved = Math.max(moved, end ? y - was : Math.abs(y - was)); if (end) was = Math.min(was, y); } };
+        await give(before); S.pinned = end; if (end) c.scrollTop = c.scrollHeight; else c.scrollTop += line().getBoundingClientRect().top - c.getBoundingClientRect().top - 120; S.convTop = c.scrollTop; S.pinned = end; await raf(); await raf();
+        was = line().getBoundingClientRect().top; const above = line().closest('.msg-ai').getBoundingClientRect().top < c.getBoundingClientRect().top; await give(after); for (let i = 0; i < 20; i++) { await raf(); look(); }
+        return {was, moved, gone, pinned: S.pinned, view: S.view, above: above}; }""", [[ASK, _reply(paras(LONG))], [AGAIN, _reply("I look at it.", has_tools=True), *STEP, _d(paras(text)), _reply(paras(text)), END], high, end])
+    if end:                                                  # at the end new steps push the text up; it never comes back down
+        got["gone"] = 0 if stays else got["gone"]
+    assert got["gone"] == 0 and (stays or got["moved"] <= 1) and got["pinned"] == end and got["view"] == "chat" and got["above"] == bool(high) and page.errors == [], got

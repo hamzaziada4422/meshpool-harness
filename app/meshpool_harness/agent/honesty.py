@@ -160,11 +160,27 @@ def _candidates(root: Path) -> list[Path]:
     return found
 
 
-def source_texts(root: Path, skip: list[Path], messages: list) -> list[tuple[str, str]]:
-    """The user's files (not the deliverables) and what the agent read from the web this turn."""
+def attached(messages: list) -> list[Path]:
+    """The files the person sent in this chat, as the notes on their messages name them (attach_notes.py). They wait in
+    the app's own folder, not in the chat's."""
+    out: dict[Path, None] = {}
+    for m in messages or []:
+        if m.get("role") == "user":
+            c = m.get("content")
+            said = c if isinstance(c, str) else " ".join(str(x.get("text") or "") for x in c or [] if isinstance(x, dict))
+            for x in re.findall(r"\[The user [^\n]*?saved at: (.+?)(?:\]|\. It(?:s| is)\b)", said):
+                out[Path(x)] = None
+    return [p for p in out if p.is_absolute() and p.is_file()]
+
+
+def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None) -> list[tuple[str, str]]:
+    """The user's files (not the deliverables), those they sent with a message first, and what the agent read from the
+    web this turn."""
     out, used = [], 0
     skip_names = {p.name for p in skip}
-    cand = [p for p in _candidates(Path(root)) if p.name not in skip_names][:24]
+    sent = list(sent or [])
+    have = {p.name for p in sent}
+    cand = (sent + [p for p in _candidates(Path(root)) if p.name not in skip_names | have])[:24]
     for p in cand:
         t = read_text(p, 40000)
         if t.strip() and used < MAX_SOURCE_CHARS:
@@ -182,7 +198,8 @@ SYSTEM = ("You match figures to documents. You are given numbered figures taken 
           "line it sits in) and the text of the source documents. For each figure, say where it comes from.\n"
           "status \"sourced\": the sources state this figure (any formatting, rounding or unit scale of the same value).\n"
           "status \"derived\": it is arithmetic on sourced figures (a total, a difference, a growth rate, a margin, a "
-          "multiple) or an output of a model's own calculation, and the inputs are in the sources.\n"
+          "multiple) or an output of a model's own calculation, and the inputs are in the sources; or it only turns one unit into "
+          "another (1,000,000 for millions).\n"
           "status \"assumption\": the line itself labels it as an assumption, scenario, forecast or illustration.\n"
           "status \"unsupported\": none of the above; the sources do not give it and nothing derives it.\n"
           "Never guess a source: if you cannot point to it, the status is \"unsupported\".\n"
@@ -303,21 +320,23 @@ def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
                 with tempfile.TemporaryDirectory() as d:
                     q = Path(d) / p.name
                     q.write_bytes(old)
-                    out.append((f"{p.name}, as the user gave it", read_text(q, 40000)))
+                    out.append((f"{p.name}, as it was before this change", read_text(q, 40000)))
         except Exception as e:  # noqa: BLE001 - without it the figures are looked up as before
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "agent.honesty.as_it_was")
     return out
 
 
-def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None) -> dict:
+def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None,
+                sent=None, said: str = "") -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
-    file's bytes from before the turn, or None."""
+    file's bytes from before the turn, or None. `sent` are the files and `said` the words the person sent in this chat."""
     ds = deliverables([f if Path(f).is_absolute() else Path(root) / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
-    res = blind_verify(figs, source_texts(root, ds, messages) + _as_it_was(ds, before), chat)
+    wrote = [("what the person wrote", said[:20000])] if _numbers(said) else []      # words with no figure are no source
+    res = blind_verify(figs, source_texts(root, ds, messages, sent) + _as_it_was(ds, before) + wrote, chat)
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 

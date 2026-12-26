@@ -214,7 +214,7 @@ function closePreview(quiet) {
 
 // A file: ask the server what it is, then draw it.
 async function openPreview(root, path, quiet, at) {
-  PVX.quiet = !!quiet; PVX.at = Number.isInteger(at) ? at : null;      // at: the slide a deck opens on
+  PVX.quiet = !!quiet; PVX.at = Number.isInteger(at) ? at : null; PVX.cell = at?.cell ? at : null;       // at: the slide a deck opens on
   root = root || (typeof curRoot === "function" ? curRoot() : "");
   if (!root || !path) return;
   if (typeof edGuard === "function" && !await edGuard()) return;
@@ -236,6 +236,7 @@ async function openPreview(root, path, quiet, at) {
     if (m.kind === "text" || (m.kind === "md" && !m.read)) return edLoad(root, path, id);      // text and code open in the editor; words read from a document are only shown
     PVX.m = m; PVX.page = 0;
     if (m.sheets && Number.isInteger(m.active)) PVX.sheet = Math.min(m.active, m.sheets.length - 1);   // the tab Excel opens on
+    if (m.sheets && PVX.cell) { const n = m.sheets.findIndex(s => s.name === PVX.cell.sheet); if (n >= 0) PVX.sheet = n; else PVX.cell = null; PVX.view = null; }
     pvBody();
   };
   load();
@@ -272,8 +273,20 @@ async function pvRefresh(root, paths) {
   }
   if (m.kind === "pages" && was === "pages") {
     if (typeof DV !== "undefined" && DV.on) { PVX.m = m; dvRefresh(m, id); return; }      // only the slides that changed are drawn again
-    const at = $(".pv-pagewrap"), t = at ? at.scrollTop : 0;
-    PVX.m = m; pvPages(m, keep); { const w = $(".pv-pagewrap"); if (w) w.scrollTop = t; } if (FV.el) fvShow(FV.i); return;
+    // The new page is there before it takes the old one's place, and its box keeps the old height until it is drawn: the reader stays on the line, and the page
+    // is never empty in between. Where the reader is, is read at that moment: they may have turned the page or scrolled while it was loading.
+    const mine = PVX.again = {}, next = new Image(); next.src = pvPage(root, PVX.path, Math.min(keep, m.pages - 1), 1600, m.mtime);
+    await Promise.race([next.decode().catch(() => {}), new Promise(f => setTimeout(f, 8000))]);
+    if (id !== PVX.id || PVX.again !== mine || PVX.m?.kind !== "pages") return;      // closed, or made once more meanwhile
+    const at = $(".pv-pagewrap"), t = at?.scrollTop || 0, l = at?.scrollLeft || 0, tall = $(".pv-pg")?.offsetHeight || 0, page = PVX.page || 0;
+    const strip = $("#pvStrip"); if (strip && !strip.hidden) { strip.style.minHeight = strip.offsetHeight + "px"; setTimeout(() => { strip.style.minHeight = ""; }, 5000); }      // refilled with small pages: without its height the page above it moved
+    PVX.m = m; pvPages(m, page);
+    const w = $(".pv-pagewrap"), box = $(".pv-pgbox"), img = $(".pv-pg");
+    if (w && box && img && page < m.pages) {
+      if (tall) { box.style.minHeight = tall + "px"; for (const ev of ["load", "error"]) img.addEventListener(ev, () => { box.style.minHeight = ""; }, {once: true}); }
+      w.scrollTop = t; w.scrollLeft = l;
+    }
+    if (FV.el) fvShow(FV.i); return;
   }
   if (sheet && (m.kind === "sheet" || m.sheets)) {              // a spreadsheet: the same sheet tab and the same place on it (the sort and filter stay in PVX.view)
     PVX.m = m; PVX.sheet = Math.min(tab, (m.sheets || []).length - 1); pvBody();
@@ -436,7 +449,7 @@ function pvPages(m, at = 0) {
     b.appendChild(im); const s = document.createElement("span"); s.textContent = i + 1; b.appendChild(s);
     b.onclick = () => pvGo(i); th.appendChild(b);
   }
-  pvGo(at);
+  pvGo(at); figPages();
 }
 function pvGo(i) {
   const m = PVX.m; if (!m || m.kind !== "pages") return;
@@ -445,7 +458,7 @@ function pvGo(i) {
   const img = $("#pvStage .pv-pg"); if (!img) return;
   const src = pvPage(PVX.root, PVX.path, i, 1600, m.mtime);
   if (img.getAttribute("src") !== src) { img.classList.add("loading"); img.src = src; $("#pvStage .pv-pagewrap").scrollTop = 0; }
-  pvSayPage(img.parentElement, img, i, false);
+  pvSayPage(img.parentElement, img, i, false); figSpots(img.parentElement, i);
   $$("#pvThumbs .pv-th").forEach(b => { const on = +b.dataset.i === i; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "true" : "false"); if (on) b.scrollIntoView({block: "nearest", inline: "center"}); });
   $("#pvPrev").disabled = i === 0; $("#pvNext").disabled = i === n - 1;
   $("#pvCount").textContent = `${i + 1} / ${n}`;
@@ -579,7 +592,9 @@ function pvSheets(m) {
     else if ((k === "Enter" || k === " ") && ri < 0) { e.preventDefault(); ths[ci].click(); return; }
     else return;
     e.preventDefault(); e.stopPropagation();
-    pick(rows[Math.max(0, Math.min(rows.length - 1, n))], Math.max(0, Math.min(last, ci)));
+    pick(rows[Math.max(0, Math.min(rows.length - 1, n))], Math.max(0, Math.min(last, ci))); reach();
+  };
+  const reach = () => {
     const at = cellOf(...V.sel); if (!at) return;                 // kept in view, clear of the headings that stay on top and beside
     const a = at.getBoundingClientRect(), w = wrap.getBoundingClientRect(), top = w.top + head.offsetHeight, side = hr.firstChild.offsetWidth;
     const lo = w.left + (rtl ? 0 : side), hi = w.left + wrap.clientWidth - (rtl ? side : 0);
@@ -599,6 +614,10 @@ function pvSheets(m) {
       im.src = `/api/preview?${pvQuery(PVX.root, PVX.path)}&chart=${n}&v=${m.mtime || 0}&t=${encodeURIComponent(MP.token)}`; box.appendChild(im); });
   }
   pvFitCols(wrap, t, s.cols, V);
+  if (PVX.cell) {                                               // opened on one cell (figure.js)
+    const [, L, r] = /^([A-Z]+)(\d+)$/.exec(PVX.cell.cell) || [], c = [...(L || "")].reduce((n, x) => n * 26 + x.charCodeAt(0) - 64, 0) - 1; PVX.cell = null;
+    pick(r - 1, c); if (cellOf(r - 1, c)) { reach(); t.focus({preventScroll: true}); } else { V.sel = null; say(); toast(T("fig.far")); }
+  }
   // More columns past the edge: a soft shade on that side says so (a scroll bar shows only while it moves)
   const edge = () => grid.classList.toggle("more", wrap.scrollWidth - wrap.clientWidth - Math.abs(wrap.scrollLeft) > 8);
   wrap.addEventListener("scroll", edge, {passive: true}); new ResizeObserver(edge).observe(wrap); new ResizeObserver(edge).observe(t);
@@ -713,7 +732,7 @@ function pvExpectNote(cur, foot, turn, paths) {
   const want = PV_EXPECT.find(x => x.ask.test(asked) && (t || lost(x)));       // only once the turn's files are known (its checkpoint)
   const made = [...paths.filter(p => !(want && lost(want) && (cur.read || []).includes(p))), ...(cur.xmade || []), ...(typeof deckResults010 === "function" ? deckResults010(foot) : [])];
   const missing = want && !made.some(p => want.have.test(p)) && (lost(want) || (cur.view?.state || "") !== "working");
-  if (!missing) { n?.remove(); return; }
+  if (!missing || (t?.changed || []).some(c => c.status === "deleted")) { n?.remove(); return; }       // a reply that deleted files was not asked for a new one
   if (!n) { n = document.createElement("div"); n.className = "pvmiss note"; n.setAttribute("role", "status"); foot.after(n); }
   n.dataset.k = want.key; n.textContent = T(want.key);
 }
@@ -734,7 +753,7 @@ function pvTurnCards(cur, foot, turn) {
   for (const c of t?.changed || []) if (c.status !== "deleted") add(c.path);
   // Always the same order, live and after a reload: a zip (its card says what is in it), the document, then pages and data, then pictures, each by name.
   const rank = p => /\.zip$/i.test(p) ? -1 : /\.(pptx?|docx?|xlsx?|pdf)$/i.test(p) ? 0 : /\.(png|jpe?g|gif|webp|svg)$/i.test(p) ? 2 : 1;
-  const inOrder = [...seen].sort((a, z) => rank(a) - rank(z) || a.localeCompare(z, undefined, {numeric: true}));
+  const inOrder = [...seen].sort((a, z) => jobRank(cur, a) - jobRank(cur, z) || rank(a) - rank(z) || a.localeCompare(z, undefined, {numeric: true}));
   const pack = bdGroup(cur, foot, t, base, inOrder), {packs} = pack;         // a folder or a website is one card (bundle.js)
   const groups = pvGroupFormats(pack.rest), alts = new Map(groups.map(g => [g.main, g.alts]));
   const paths = groups.map(g => g.main);
@@ -744,24 +763,28 @@ function pvTurnCards(cur, foot, turn) {
   // added (Sara: the PDF card twice). One turn, one row.
   let row = null;
   for (let n = foot.nextElementSibling; n && !n.classList.contains("turnfoot"); n = n.nextElementSibling) if (n.classList.contains("pvcards")) { row = n; break; }
-  if (!(paths.length || packs.length || pack.all) || !root) {      // code and settings have no card, but they are downloaded too
-    if (row?.nextElementSibling?.classList.contains("pvbigs")) row.nextElementSibling.remove(); row?.remove(); return; }
+  const last = now && foot === cur.lastFoot, gone = last ? jobMissing(cur) : [];       // asked for and not made: a card in its place
+  if (!(paths.length || packs.length || pack.all || gone.length) || !root) {      // code and settings have no card, but they are downloaded too
+    if (row?.nextElementSibling?.classList.contains("pvbigs")) row.nextElementSibling.remove(); if (row) jobAbove(cur, row, false); row?.remove(); return; }
   if (!row) { row = document.createElement("div"); row.className = "pvcards"; foot.after(row); }
   row._redraw = () => { if (row.isConnected) pvTurnCards(cur, foot, turn); };   // a large picture that did not load: its card
   // A picture shown large in the reply is not also a card in the row under it (the chart was there twice).
   const bigs = pvBigImages(row, root, paths, cur.pics || {});
-  const shown = paths.filter(p => !bigs.has(p)).slice(0, Math.max(0, 6 - packs.length)), key = shown.join("|") + "#" + [...bigs].join("|") + "#" + pack.key;
-  row.hidden = !(shown.length || packs.length || pack.all);
+  const shown = paths.filter(p => !bigs.has(p)).slice(0, Math.max(0, 6 - packs.length)), key = shown.join("|") + "#" + [...bigs].join("|") + "#" + pack.key + "#" + jobKey(cur) + figKey(cur) + last;
+  row.hidden = !(shown.length || packs.length || pack.all || gone.length);
+  jobAbove(cur, row, last);
   if (row.dataset.k === key) return;
   row.dataset.k = key; row.dataset.root = root;
   // In a chat with its own folder, every file is in that folder, and a file you attached is a copy of yours there:
   // the card says so, so "I fixed Budget.xlsx" is not read as a change to your own file. Download gets it back.
   const own = !!cur.view?.scratch, att = pvAttached(cur);
-  const cards = shown.map(p => { const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop(), app = pvOfficeApp(p);
+  const cards = shown.map(p => { const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop(), app = pvOfficeApp(p), says = figOld(cur, p) ? [T("job.stale"), "stale"] : jobSays(jobFile(cur, p));
     const also = alts.get(p) || [], exts = [ty.ext, ...also.map(pvExt)].filter(Boolean);
     const where = own ? (att.has(p) || att.has(nm) ? T("file.copy_in_this_chat") : T("file.in_this_chat")) : "";
-    return `<span class="pvwrap${app ? " office" : ""}"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}"${app ? ` data-app="${app}"` : ""}>${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : app ? `<span class="pvi">${pvOfficeLogo(app, 30)}</span>` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${bdZipLabel(foot, p) || esc(ty.label) + (exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : "")}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button>${bdDead(foot, p) ? "" : `<button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="${esc(T("file.download_named", {name: ltr(nm)}))}" data-tip="${T("file.download")}" data-tip-pos="above">${ICON.dl}</button>`}<button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="${esc(T("file.show_named", {name: ltr(nm)}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}${app ? `<button type="button" class="pvnative" data-pvnative="${esc(p)}" aria-label="${esc(T("file.open_named_in", {name: ltr(nm), app: ltr(app)}))}">${pvOfficeLogo(app, 16)}<span>${T("file.open_in", {app: ltr(app)})}</span></button>` : ""}</span>`; });
+    return `<span class="pvwrap${app ? " office" : ""}"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}"${app ? ` data-app="${app}"` : ""}>${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : app ? `<span class="pvi">${pvOfficeLogo(app, 30)}</span>` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b>${says ? `<small class="${says[1]}">${esc(says[0])}</small>` : `<small>${bdZipLabel(foot, p) || esc(ty.label) + (exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : "")}</small>`}${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button>${bdDead(foot, p) ? "" : `<button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="${esc(T("file.download_named", {name: ltr(nm)}))}" data-tip="${T("file.download")}" data-tip-pos="above">${ICON.dl}</button>`}<button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="${esc(T("file.show_named", {name: ltr(nm)}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}${app ? `<button type="button" class="pvnative" data-pvnative="${esc(p)}" aria-label="${esc(T("file.open_named_in", {name: ltr(nm), app: ltr(app)}))}">${pvOfficeLogo(app, 16)}<span>${T("file.open_in", {app: ltr(app)})}</span></button>` : ""}</span>`; });
   cards.splice(shown.filter(p => rank(p) <= 0).length, 0, ...packs.map(k => bdCard(k, own ? T("file.in_this_chat") : "")));      // after the documents
+  const order = shown.map(p => jobRank(cur, p));
+  for (const f of gone) { const mine = jobOf(cur).files.indexOf(f), at = order.findIndex(r => r > mine), i = at < 0 ? cards.length : at; cards.splice(i, 0, jobNoCard(f)); order.splice(i, 0, mine); }
   row.innerHTML = cards.join("")
     + (paths.length - bigs.size > shown.length ? `<span class="pvmore">+${paths.length - bigs.size - shown.length} more under Artifacts</span>` : "") + bdZipNotes(foot._bd?.zips, shown) + pack.all;
   $$(".pvcard", row).forEach(b => {
@@ -877,6 +900,8 @@ function showSignIn() {
   if (settings) { BRW.back = $("#cnl") ? "connectors" : ""; closeSettings(); }
   BRW.src = "signin"; BRW.known = ""; togglePanel("browser", true);
 }
+// The sign-in panel is closed, with Done or with its X: its browser closes too, and the next chat does not bring it back.
+function endSignIn() { post("/api/browser/close", {src: "signin"}).catch(() => {}); BRW.src = "chat"; brwStop(); S.connCache = null; S.panelWas = null; }
 // The agent opened its first page in this chat: show the panel, once, without a toast or taking the keyboard.
 function browserAutoOpen(chat) {
   if (!chat || BRW.opened[chat.id]) return;
@@ -936,7 +961,7 @@ function panelBrowser(body) {
   $("#bReload").onclick = () => brwSend({type: "reload"});
   const go = () => { const v = $("#bUrl").value.trim(); if (v) brwSend({type: "goto", url: v}); };
   $("#bGo").onclick = go; $("#bUrl").onkeydown = e => { if (e.key === "Enter") go(); };
-  if ($("#bDone")) $("#bDone").onclick = () => { post("/api/browser/close", {src: "signin"}).catch(() => {}); BRW.src = "chat"; brwStop(); S.connCache = null; togglePanel("browser"); if (BRW.back) { const s = BRW.back; BRW.back = ""; openSettings(s); } else toast("Done. If you signed in to an app, check it under Settings."); };
+  if ($("#bDone")) $("#bDone").onclick = () => { togglePanel("browser"); if (BRW.back) { const s = BRW.back; BRW.back = ""; openSettings(s); } else toast("Done. If you signed in to an app, check it under Settings."); };
   $("#bSystem")?.addEventListener("click", () => post("/api/browser/system-open", {}).then(() => toast("Opened in your browser. Come back and press Done."), e => toast(e.message)));
   $("#bAgent")?.addEventListener("click", () => { BRW.src = "chat"; BRW.known = ""; renderPanel(); });
   img.addEventListener("click", e => { stage.focus({preventScroll: true}); brwSend({type: "click", count: Math.min(3, e.detail || 1), ...brwPoint(e)}); });

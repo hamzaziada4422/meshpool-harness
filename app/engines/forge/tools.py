@@ -78,20 +78,22 @@ def rules_for(deck: Path, jobs) -> dict | None:
 
 
 def check_deck(path: str, slide_count: int | None = None, render: bool = True, data_files=None,
-               request: str | None = None, jobs: str | None = None) -> tuple[str, bool]:
+               request: str | None = None, jobs: str | None = None, sent=()) -> tuple[str, bool]:
+    from .own_layout import leave_out, not_engine_made
     from .validate_pptx import report_text, validate
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
     brief = {"slide_count": int(slide_count)} if slide_count else _sidecar(p, "brief")
     res = validate(str(p), rules_for(p, jobs), brief=brief, provenance=_sidecar(p, "provenance"), storyline=_sidecar(p, "storyline"),
-                   render=render)
+                   render=render, any_maker=not_engine_made(p, jobs))
     p22 = _p22(str(p), data_files, request)
     _untrusted_note(res, "P13", "provenance", p)
     res["failures"] += p22
     if p22:
         res["rules"]["P22"] = "fail"
-    return report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_deck") + _for_you(), False
+    theirs = leave_out(p, res, sent, lambda q: validate(q, render=render), render)
+    return report_text(res, 30) + theirs + _scope_note(res) + _unchecked_note(res, "check_deck") + _for_you(), False
 
 
 def _for_you() -> str:
@@ -146,13 +148,15 @@ def rounds_note(p, tool: str = "") -> str:
     return ""
 
 
-def check_workbook(path: str) -> tuple[str, bool]:
+def check_workbook(path: str, sent=()) -> tuple[str, bool]:
+    from .own_layout import leave_out
     from .validate_xlsx import report_text, validate
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
     res = validate(str(p), recompute=_sidecar(p, "recompute"))
     _untrusted_note(res, "X7", "recompute", p)
+    theirs = leave_out(p, res, sent, validate)
     errs = any(f.get("status") == "fail" and f.get("severity") == "error" and f.get("fix_scope", "content") == "content"
                for f in res.get("failures", []))
     # Deere in the app (Dec 2026): the model called the remaining errors "style preferences" and delivered
@@ -160,7 +164,7 @@ def check_workbook(path: str) -> tuple[str, bool]:
             "deliver." if errs else "")
     # 0.0.36 DCF: check_workbook four times and three rebuilds of a tab, solving for a score (14 minutes)
     must = rounds_note(p) or must
-    return (report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
+    return (report_text(res, 30) + theirs + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
             + _dcf_note(str(p)) + _assumption_note(str(p)) + _source_note(str(p)) + _for_you()), False
 
 

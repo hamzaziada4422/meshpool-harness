@@ -78,7 +78,14 @@ def test_scrolling_up_a_fresh_chat_does_not_jump(page):
     assert not page.errors
 
 
-def test_a_reader_at_the_end_still_follows_a_reply(page):
+def test_a_window_loaded_again_comes_back_to_the_line_and_a_reader_at_the_end_follows_a_reply(page):
+    # the test above left the reader far up: the same window loaded again is there still, not at the end
+    page.evaluate("() => { document.getElementById('conv').scrollTop = 300; }")
+    page.wait_for_timeout(300)
+    _reopen(page)
+    assert not page.evaluate("() => S.pinned") and abs(page.evaluate("() => document.getElementById('conv').scrollTop") - 300) < 3
+    page.evaluate("() => { const c = document.getElementById('conv'); c.scrollTop = c.scrollHeight; }")
+    page.wait_for_timeout(300)
     _reopen(page)
     assert page.evaluate("() => S.pinned")
     page.fill("#input", "show python code again")

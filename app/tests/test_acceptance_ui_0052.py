@@ -27,7 +27,7 @@ def test_a_busy_model_is_named_with_the_next_try_and_the_time_left(page, app):  
         said.append(page.evaluate(line))
         notes.add(page.evaluate("document.querySelector('#waitNote')?.textContent || ''"))
         page.wait_for_timeout(500)
-    assert all("The model is busy" in x and "stops in about" in x for x in said), said
+    assert all("The AI service is busy" in x and "stops in about" in x for x in said), said
     assert any("Trying again in 1" in x for x in said) and all("5 min" in x or "4 min" in x for x in said), said
     assert notes == {""}                                             # no second line with a counter that starts again
     assert page.evaluate("document.querySelectorAll('#col .note.retry').length") == 1

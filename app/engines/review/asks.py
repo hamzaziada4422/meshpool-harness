@@ -21,6 +21,8 @@ _ONES = "one two three four five six seven eight nine ten eleven twelve thirteen
 _WORD = {w: i for i, w in enumerate(_ONES, 1)}
 _NUM = r"(?:\d{1,3}(?:,\d{3})+|\d{1,5}|" + "|".join(sorted(_ONES, key=len, reverse=True)) + r")"
 _LEN = re.compile(rf"(?i)(?<![\w.,$\u20ac\u00a3])(?:(?P<lo>{_NUM})\s*(?:-|\u2013|to|or)\s*)?(?P<n>{_NUM})(?:\s*[- \u2010\u2011]\s*|\s*)(?P<unit>slides?|pages?|words?|\u0634\u0631\u0627\u0626\u062d|\u0634\u0631\u064a\u062d\u0629|\u0635\u0641\u062d\u0627\u062a|\u0635\u0641\u062d\u0629)\b")
+# Arabic has one word for slides and for customer segments: "3 \u0634\u0631\u0627\u0626\u062d \u0645\u0646 \u0627\u0644\u0639\u0645\u0644\u0627\u0621" are three segments OF the customers
+_SEGMENTS = re.compile(r"\s*\u0645\u0646\s")
 _KIND = {
     "deck": re.compile(r"(?i)\b(?:presentations?|decks?|slides?|slideshows?|power ?points?|pptx?)\b|\u0639\u0631\u0636|\u0634\u0631\u0627\u0626\u062d"),
     "document": re.compile(r"(?i)\b(?:memos?|memorand(?:um|a)|reports?|papers?|documents?|briefings?|letters?|proposals?|essays?|summar(?:y|ies)|write-?ups?|articles?|notes?|statements?|one[- ]pagers?)\b|\u0645\u0630\u0643\u0631\u0629|\u062a\u0642\u0631\u064a\u0631|\u062e\u0637\u0627\u0628"),
@@ -80,7 +82,7 @@ def read(text: str, source: str = "") -> list[Ask]:
             # "slide 2 pages"? no: a number that names a place ("page 4 of 10 pages") or a thing that is there already
             if not n or _NOT_NEW.search(before) and not _MOST.search(before) or re.search(r"(?i)\b(?:slides?|pages?)\s*$", before):
                 continue
-            kind = _kind_of(item, m, unit)
+            kind = "" if m.group("unit")[:1] == "\u0634" and _SEGMENTS.match(item[m.end():]) else _kind_of(item, m, unit)
             if not kind:
                 continue
             most = bool(m.group("lo") or _MOST.search(before) or _MOST_AFTER.search(item[m.end():]))

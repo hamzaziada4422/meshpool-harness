@@ -1052,7 +1052,7 @@ def _dest_new(filename: str | None, default: str, ext: str, named: bool | None =
     asked = str(getattr(_CALL, "asked", None) or "") + " " + str(_asked_file() or "")
     if asked.strip() and not (given and Path(given).name.lower() in asked.lower()):     # a name the user typed is theirs, exactly
         # a name the tool or the model chose: descriptive (never model.xlsx or deck.pptx), in the folder's own style,
-        # and never one that is taken in the folder or was used for a recent file (meshpool_harness/outname.py)
+        # and never one that is taken in the folder (meshpool_harness/outname.py)
         from meshpool_harness import outname as ON
         try:
             proj = _project().resolve()
@@ -1062,7 +1062,6 @@ def _dest_new(filename: str | None, default: str, ext: str, named: bool | None =
                 d = proj
             d.mkdir(parents=True, exist_ok=True)
             path, _note = ON.choose(d, name, ext, subject or asked, hint, exact=exact)
-            ON.remember(path)
             return path
         except OSError:
             pass
@@ -2687,13 +2686,14 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
 
 
 XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, set_format, insert_rows, delete_rows, "
-            "add_sheet, rename_sheet, delete_sheet, freeze_panes, set_column_width")
+            "add_sheet, rename_sheet, delete_sheet, freeze_panes, set_column_width, set_row_height")
 # names models reach for (seen in office1-3 transcripts: set_formula 58x, delete_rows 34x, set_value 30x, clear_cell 28x)
 _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell": "set_cell", "delete_row": "delete_rows",
                  "remove_rows": "delete_rows", "clear": "clear_cell", "clear_range": "clear_cell", "remove_sheet": "delete_sheet",
                  "create_sheet": "add_sheet", "write_range": "set_range", "append_row": "add_row",
                  "insert_row": "insert_rows", "number_format": "set_format", "set_number_format": "set_format", "format_cells": "set_format",
-                 "column_width": "set_column_width", "set_width": "set_column_width", "widen_column": "set_column_width"}
+                 "column_width": "set_column_width", "set_width": "set_column_width", "widen_column": "set_column_width",
+                 "row_height": "set_row_height", "format_text": "set_format", "set_style": "set_format"}
 
 
 # Sheet extensions (extLst ext uri) openpyxl drops on save, by what the user sees.
@@ -2814,8 +2814,8 @@ _T, _I, _N, _V = {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"
 # The fields of one edit_office_file step, by type. A step is a plain object in the tool's schema (every op's fields
 # spelled out there cost each request tokens), so its fields are checked here, all of them before the first step runs.
 _STEP = {**{k: _T for k in ("op find replace text author style sheet cell range name title new_sheet column col formula "
-                            "format source reason basis fcf_sheet wacc growth shares per_share ev equity path color font align").split()},
-         "start": _V, "value": _V, "after": _I, "to": _I, "left_in": _N, "top_in": _N, "width_in": _N, "height_in": _N, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
+                            "source reason basis fcf_sheet wacc growth shares per_share ev equity path color font align").split()},
+         "start": _V, "value": _V, "after": _I, "to": _I, "left_in": _N, "top_in": _N, "width_in": _N, "height_in": _N, "height": _N, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
          "wacc_step": _N, "g_step": _N, "table": _V, "size": _N, **{k: _V for k in ("bold", "italic", "underline", "strike", "highlight", "checked")},
          "fields": {"type": "object"}, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
 _CELL = {"ref": _T, "value": _V, "role": _T, "format": _T}          # one of write_cells' cells
@@ -2918,6 +2918,62 @@ def _cells_in(ws, ref) -> list:
     return [c for row in ws.iter_rows(min_row=r0 or 1, max_row=last_r, min_col=c0 or 1, max_col=last_c) for c in row]
 
 
+LOOKS = ("font", "size", "bold", "italic", "underline", "color", "fill", "align", "vertical", "wrap")
+_LOOK_NAMES = {"wrap_text": "wrap", "font_name": "font", "font_size": "size", "font_color": "color", "horizontal": "align", "bg_color": "fill",
+               "background": "fill", "fill_color": "fill", "valign": "vertical", "vertical_align": "vertical", "number_format": "format"}
+_LOOK_ELSE = {"op", "sheet", "range", "cell", "start", "format", "value", "style", "reason", "source"}
+
+
+def _look(ws, ref, o: dict) -> str:
+    """set_format: the number format and the look of cells, what was set in words ("" when nothing was asked). ValueError for a field that is not
+    known: {"wrap": true} was once dropped in silence and reported as done, and a bank's comment box stayed unreadable (26 Dec 2026)."""
+    from copy import copy
+    from openpyxl.styles import PatternFill
+    from engines.sheets.builder import fmt_code
+    fmt = o.get("format") or o.get("value") or o.get("style")
+    want = {**{k: v for k, v in o.items() if k not in _LOOK_ELSE}, **(fmt if isinstance(fmt, dict) else {})}
+    want = {_LOOK_NAMES.get(k, k): v for k, v in want.items()}
+    if isinstance(fmt, dict):
+        fmt = want.pop("format", None)
+    if fmt is not None and not isinstance(fmt, (str, int, float)):
+        raise ValueError(f"format must be a word like pct or an Excel format, not {str(fmt)[:40]!r}")
+    code = fmt_code(fmt) if fmt else ""
+    unknown = [k for k in want if k not in LOOKS]
+    if unknown:
+        raise ValueError(f"it can't set {', '.join(map(str, unknown))}, so nothing on {ref} was changed. It sets format, {', '.join(LOOKS)}. Use a "
+                         "script with openpyxl for the rest")
+
+    def colour(v) -> str:
+        c = str(v).strip().lstrip("#").upper()
+        if not re.fullmatch(r"[0-9A-F]{6}(?:[0-9A-F]{2})?", c):
+            raise ValueError(f"{str(v)[:20]!r} is not a colour like 1F4E79")
+        return c if len(c) == 8 else "FF" + c
+
+    yes = {k: want[k] in (True, 1, "true", "True", "yes", "1") for k in ("bold", "italic", "underline", "wrap") if k in want}
+    font = {**({"name": str(want["font"])} if want.get("font") else {}), **({"size": float(want["size"])} if want.get("size") else {}),
+            **{k: yes[k] for k in ("bold", "italic") if k in yes}, **({"underline": "single" if yes["underline"] else None} if "underline" in yes else {}),
+            **({"color": colour(want["color"])} if want.get("color") else {})}
+    place = {**({"horizontal": str(want["align"]).lower()} if want.get("align") else {}), **({"wrap_text": yes["wrap"]} if "wrap" in yes else {}),
+             **({"vertical": {"middle": "center"}.get(str(want["vertical"]).lower(), str(want["vertical"]).lower())} if want.get("vertical") else {})}
+    fill = PatternFill("solid", fgColor=colour(want["fill"])) if want.get("fill") else None
+    if not (code or font or place or fill):
+        return ""
+    for cell in _cells_in(ws, ref):
+        if code:
+            cell.number_format = code
+        if font:
+            f = copy(cell.font)
+            cell.font = type(f)(**{**{k: getattr(f, k) for k in ("name", "size", "bold", "italic", "underline", "color", "strike", "vertAlign")}, **font})
+        if place:
+            a = copy(cell.alignment)
+            for k, v in place.items():
+                setattr(a, k, v)
+            cell.alignment = a
+        if fill:
+            cell.fill = fill
+    return ", ".join(([code] if code else []) + [k if v is True else f"{k} {v}" for k, v in want.items()])
+
+
 # the description of edit_office_file's `operations` in the tool's schema; the steps are in slide_ops.py
 SLIDE_STEPS = ("PowerPoint (counts from 1): replace_text{find,replace,slides?}, set_notes{slide,text}, set_title{slide,text}, "
          "set_shape_text{slide,shape,text}, format_text{slide,find|shape,bold,italic,size,color,font}, "
@@ -2968,9 +3024,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 "Excel: set_cell{sheet,cell,value or =formula}, "
                 "add_row{values} (goes into the list, above its total; name cells as you read them, also in later steps), "
                 "add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
-                "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, set_format{sheet,range,format}, add_sheet{name}, "
+                "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, set_format{sheet,range,format?,font?,size?,bold?,color?,fill?,align?,vertical?,wrap?}, add_sheet{name}, "
                 "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
-                "set_column_width{sheet,column,width}. " + SLIDE_STEPS), True
+                "set_column_width{sheet,column,width}, set_row_height{sheet,row,height}. " + SLIDE_STEPS), operations != []
     operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
@@ -3056,7 +3112,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                                           "its basis is given (set_cell again with source= a dated source or the research "
                                           "finding it rests on), and the reply must state the change and its basis")
                     else:
-                        done.append(f"{ws.title}!{o['cell']} set{where}")
+                        # what stood there in words is told: a bank's own heading was written over and nobody saw it
+                        gone = (f" (it said \"{old.strip()[:60]}\" before)" if isinstance(old, str) and re.search(r"[^\W\d_]{3}", old)
+                                and not _is_formula(old) and old != v else "")
+                        done.append(f"{ws.title}!{o['cell']} set{where}{gone}")
                 elif op == "clear_cell":
                     refs = [r for r in (o.get("cells") or [o.get("cell") or o.get("range")]) if r]
                     if not refs:
@@ -3158,19 +3217,24 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     n = XR.rename_sheet(wb, ws, name)
                     done.append(f"renamed sheet {was!r} to {ws.title!r}" + (f"; {n} formula(s) follow it" if n else ""))
                 elif op == "set_format":
-                    from engines.sheets.builder import fmt_code
-                    ref, fmt = o.get("range") or o.get("cell") or o.get("start"), o.get("format") or o.get("value") or o.get("style")
+                    ref = o.get("range") or o.get("cell") or o.get("start")
                     try:
-                        code = fmt_code(fmt) if fmt else ""
+                        said = _look(ws, ref, o) if ref else ""
                     except ValueError as e:
                         errors.append(f"set_format: {e}")
                         continue
-                    if not ref or not code:
-                        errors.append("set_format needs range (B2:B20 or B:B) and format (usd, pct, date, or an Excel format such as #,##0.00)")
+                    if not said:
+                        errors.append("set_format needs range (B2:B20 or B:B) and what to set: format (usd, pct, date, or an Excel format such "
+                                      f"as #,##0.00) or {', '.join(LOOKS)}")
                         continue
-                    for cell in _cells_in(ws, ref):
-                        cell.number_format = code
-                    done.append(f"{ws.title}!{ref} shown as {code}")
+                    done.append(f"{ws.title}!{ref} shown as {said}")
+                elif op == "set_row_height":
+                    row, height = int(o.get("row") or 0), float(o.get("height") or 0)
+                    if not 1 <= row <= 1048576 or not 0 < height <= 409:
+                        errors.append("set_row_height needs row (a number) and height (1 to 409 points; a line of text is 15)")
+                        continue
+                    ws.row_dimensions[row].height = height
+                    done.append(f"set row {row} to height {height:g} on {ws.title}")
                 elif op == "freeze_panes":
                     from engines.sheets.builder import freeze
                     freeze(ws, o.get("cell") or "A2")
@@ -4268,7 +4332,7 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
             return (f"Values not checked: {why.rstrip('.')}; the formulas were not recalculated, so their values were "
                     "not checked." + (f"\n{note}" if note else "")), False
         vals = load_workbook(made, data_only=True)
-    lines = [f"Recalculated by LibreOffice (the file itself is unchanged): {p.name}",
+    lines = [f"Recalculated by LibreOffice{'' if save else ' (the file itself is unchanged)'}: {p.name}",
              XC.error_report(XC.error_cells(vals), forms=forms)]   # first: an error cell makes every value it feeds wrong
     note = XC.lint_report(lint)
     if note:
@@ -4327,9 +4391,9 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
         try:
             from meshpool_harness import xl_values
             n = xl_values.fill(p, timeout=180)
-            lines.append(f"Saved: stored {n} computed value(s) in {p.name} (its formulas and styles are unchanged)."
-                         if n else f"Saved: nothing to store in {p.name} (its formulas already carry their values, "
-                         "or it is open in another app).")
+            lines.append(f"{n} computed value(s) are now stored in {p.name}; its formulas and styles are unchanged."
+                         if n else f"Nothing had to be stored in {p.name}: its formulas already carry their values, "
+                         "or it is open in another app.")
         except Exception as e:  # noqa: BLE001 - the values were read; only storing them failed
             lines.append(_err(e, "recalc_and_read", f"The values were not stored in {p.name}: "))
     return _capped("\n".join(lines), p, "recalc"), False
@@ -4347,10 +4411,10 @@ TOOLS = {
                    "hand-write slides with python-pptx. 5-10 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
-    "revise_slides": (revise_slides, "Change slides of any .pptx: the asked ones are built again in their place, "
-                      "checked and saved; the others stay as they are. For any change edit_office_file cannot make; never "
-                      "patch shapes with python-pptx. Also restyles a whole deck (redesign, McKinsey style, icons): every "
-                      "slide is redrawn from its own words and figures, no question first. slides: numbers (optional). "
+    "revise_slides": (revise_slides, "Build slides of a .pptx again from their words, in meshpool's look; the others stay as they are. "
+                      "For a deck make_deck made, or when the user asks for a new look (redesign, McKinsey style, icons): then "
+                      "every slide, no question first. It does not keep the look of a deck the user has: new words, figures, "
+                      "rows or a chart there are edit_office_file or python-pptx. slides: numbers (optional). "
                       "5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
@@ -4483,6 +4547,9 @@ def _forge_tool(name):
             kw["data_files"] = [str(f) for f in df]
         if name == "check_deck":                    # the facts of the build that made it: its own figures are not "in no file"
             kw["jobs"] = str(OJ.scratch_root(_scope()))
+        if name in ("check_deck", "check_workbook"):    # with the files they sent: own_layout.py
+            from engines.forge.own_layout import named_in
+            kw["sent"] = getattr(_CALL, "sent", None) or named_in(getattr(_CALL, "asked", None) or "")
         out = fn(str(p), **kw)
         if name == "check_deck":
             _note_deck_check(p, out)
@@ -4676,6 +4743,7 @@ def _as_mcp(fn, props: dict):
         _CALL.model = args.pop("_model", None) or priv.get("_model")    # and its model (else the engine uses MH_MODEL)
         _CALL.chat = args.pop("_chat", None) or priv.get("_chat")       # and the chat: builds and usage are per chat
         _CALL.asked = args.pop("_asked", None) or priv.get("_asked") or _asked_file()   # and the user's own words
+        _CALL.sent = args.pop("_sent", None) or priv.get("_sent")       # and the files they sent in this chat
         _CALL.dc_notes = None                            # what dcf_call read from those words, per call
         extra = sorted(k for k in args if k not in props) if props else []
         from meshpool_harness.core import usage as _U

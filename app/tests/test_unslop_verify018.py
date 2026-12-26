@@ -21,13 +21,13 @@ def test_the_step_chevron_is_centred_on_its_text(page):
     assert abs(off) <= 1, off
 
 
-def test_four_panel_tabs_share_one_row_at_1024(page):
+def test_the_panel_tabs_of_a_chat_share_one_row_at_1024(page):
     page.set_viewport_size({"width": 1024, "height": 700})
     _fake_chat(page)
     got = page.evaluate("""() => { togglePanel('progress', true);
         const t = Array.from(document.querySelectorAll('#ptabs [data-t]'));
         return {n: t.length, rows: new Set(t.map(x => Math.round(x.getBoundingClientRect().top))).size}; }""")
-    assert got["n"] >= 4 and got["rows"] == 1, got
+    assert got["n"] == 3 and got["rows"] == 1, got      # Progress, Artifacts, Browser: Session said the same as Progress
 
 
 def test_a_link_button_reads_as_hovered(page):

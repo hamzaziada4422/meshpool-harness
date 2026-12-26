@@ -119,9 +119,10 @@ d.add_heading("The company", 2)
 d.add_paragraph("Aelia Lines runs nine ferries between Piraeus, the Cyclades and Crete. It carried about 2.3 million passengers in 2026. The family Vrettos owns all shares. The new ship replaces the Aelia Star, built in 1994, on the line to Heraklion.")
 d.add_heading("The loan", 2)
 d.add_paragraph("EUR 84.0 million over twelve years, first mortgage on the new ship. The yard contract and the broker put its value at EUR 120.0 million, so the loan is 70% of the value. Together with existing loans net debt is EUR 180.0 million at closing.")
+old27, new27 = (f"{g(b, 'EBITDA', 2027):.1f}" for b in (B6, B))
 d.add_heading("Base case", 2)
 d.add_paragraph(f"Revenue is EUR {g(B, 'Revenue', 2027):.1f} million in 2027. Passengers grow by {x('2.0%', '1.5%', 'Base case', 'Assumptions: growth in passengers is 1.5%; 2.0% is the growth in fares')} a year. EBITDA is EUR "
-                f"{x(f'{g(B6, 'EBITDA', 2027):.1f}', f'{g(B, 'EBITDA', 2027):.1f}', 'Base case', 'figure of v6')} million in 2027, a margin of {g(B, 'EBITDA', 2027) / g(B, 'Revenue', 2027):.0%}. "
+                f"{x(old27, new27, 'Base case', 'figure of v6')} million in 2027, a margin of {g(B, 'EBITDA', 2027) / g(B, 'Revenue', 2027):.0%}. "
                 f"Fuel is {x(f'{fs_rev:.0%} of all costs', f'{fs_rev:.0%} of revenue ({fs_cost:.0%} of costs)', 'Base case', 'the share is of revenue')}. The lowest cover is {lowb:.2f}x, in "
                 f"{x('2027', str(yb), 'Base case', 'the lowest year is the one with the docking')}.")
 rv = {y: f"{g(B, 'Revenue', y):.1f}" for y in Y}

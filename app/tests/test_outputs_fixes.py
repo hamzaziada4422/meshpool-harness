@@ -126,7 +126,7 @@ def test_slides_added_to_a_users_deck_keep_its_slides_and_carry_charts(tmp_path)
     assert check(str(tmp_path / "out.pptx"))["ok"]                                                 # opens without repair
 
 
-def test_work_is_told_to_use_the_engine_for_slides_and_workbooks_are_code(tmp_path, monkeypatch):
+def test_slides_and_workbooks_are_written_with_code(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_OFFICE_DIRECT", "0")          # the engine path (office direct lifts this guard)
     from meshpool_harness import assistant as A
     from meshpool_harness.agent.core import Agent
@@ -135,7 +135,7 @@ def test_work_is_told_to_use_the_engine_for_slides_and_workbooks_are_code(tmp_pa
     new = {"command": "python -c 'from pptx import Presentation; p=Presentation(); p.slides.add_slide(l)'"}
     assert w._engine_only("bash", new) == ""                                     # no deck was asked for: free
     w._asked_text = "make a 5 slide deck on water"
-    assert "make_deck" in w._engine_only("bash", new)                            # a deck asked for: the engine
+    assert w._engine_only("bash", new) == ""                                     # 26 Dec 2026, the owner: decks are written by the model, as in Cowork
     assert w._engine_only("write_file", {"path": "m.py", "content": "from openpyxl import Workbook\nwb = Workbook()"}) == ""
     assert w._engine_only("bash", {"command": "python -c 'import openpyxl; openpyxl.load_workbook(\"a.xlsx\")'"}) == ""
     assert Agent(str(tmp_path))._engine_only("bash", {"command": "python -c 'Presentation()'"}) == ""   # Code: free

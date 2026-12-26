@@ -326,15 +326,27 @@ def _texts(a, role):
     return [text_of(m) for m in a.messages if m.get("role") == role]
 
 
+DECK = """cd "$TMPDIR" && cat > one.py <<'EOF'
+from deck import Deck
+d = Deck()
+p = d.page("SME lending in Egypt is a 4.2 billion market", source="Company data")
+p.table(p.body, [["Market", "USD billion"], ["TAM", "30.0"], ["SAM", "11.5"], ["SOM", "4.2"]])
+d.save("%s")
+EOF
+python3 one.py"""
+
+
 @pytest.mark.parametrize("route", ["work_lean", "chat_mode", "work_full", "goal"])
-def test_a_slide_request_reaches_the_engine_on_every_route_of_the_own_agent(chat, monkeypatch, route):
+def test_a_slide_request_is_written_by_the_model_on_every_route_of_the_own_agent(chat, monkeypatch, route):
+    """Until 26 Dec 2026 each route sent a new slide to the engine and refused a script. The owner ended that (work as Claude
+    Cowork does): the model writes the .pptx with the page parts. A slide drawn as a picture is still not a slide."""
+    from pptx import Presentation
+
     from tests.test_look_review import agent
     if route == "work_full":
         monkeypatch.setenv("MH_LEAN_WORK", "0")
-    m = _script(monkeypatch, [_shell(PNG, "p1"),
-                              _call("mcp__meshpool_office__make_deck",
-                                    {"request": ASK + FACTS, "slides": 1, "brief_ok": True,
-                                     "save_as": "egypt_sme_lending.pptx"}, "d1"),
+    f = chat["proj"] / "egypt_sme_lending.pptx"
+    m = _script(monkeypatch, [_shell(PNG, "p1"), _shell(DECK % f, "d1"),
                               "Built egypt_sme_lending.pptx: one slide with the TAM, SAM and SOM."])
     a, _ = agent(chat["proj"])
     a.mcp = OfficeMCP(chat["proj"], chat["chat"])
@@ -342,12 +354,11 @@ def test_a_slide_request_reaches_the_engine_on_every_route_of_the_own_agent(chat
     a.goal_active = route == "goal"
     a.send(ASK)
     names = {t["function"]["name"] for t in m.bodies[0].get("tools") or []}
-    assert "mcp__meshpool_office__make_deck" in names, sorted(names)
+    assert "mcp__meshpool_office__edit_office_file" in names, sorted(names)
     out = _texts(a, "tool")
-    assert out[0].startswith("Not run: a slide is a .pptx"), out[0][:200]
+    assert out[0].startswith("Not run: a slide is a"), out[0][:200]
     assert not list(chat["proj"].glob("*.png")), "no picture is delivered for a slide"
-    assert (chat["proj"] / "egypt_sme_lending.pptx").is_file(), out
-    assert "arch:market_sizing" in _arch(chat["proj"] / "egypt_sme_lending.pptx")
+    assert f.is_file() and len(Presentation(str(f)).slides) == 1, out
 
 
 def test_an_image_asked_for_may_be_drawn(chat, monkeypatch):
@@ -503,7 +514,7 @@ def test_an_outside_agent_may_not_draw_a_slide_as_a_picture(tmp_path):
     tc = {"kind": "execute", "title": "python3", "rawInput": {"command": ["bash", "-lc", PNG]}}
     a._asked_text, a._deck_turn = ASK, False
     assert a._permission({"toolCall": tc, "options": opts}) == {"outcome": "selected", "optionId": "deny"}
-    assert seen and "make_deck" in seen[0]["text"]
+    assert seen and "never a picture" in seen[0]["text"]          # and no longer the name of an engine (26 Dec 2026)
     a._asked_text = ASK + ", as a PNG image"
     assert a._permission({"toolCall": tc, "options": opts})["optionId"] == "allow"
     a._asked_text, a._deck_turn = "Sort data.xlsx by date", False

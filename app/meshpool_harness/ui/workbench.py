@@ -1755,20 +1755,17 @@ def _rel(root: Path, p: str) -> str:
     return Path(p).as_posix().lstrip("./") if ".." not in Path(p).parts else ""
 
 
-_OUT_RX = re.compile(r"(?:Saved(?: the [\w ]+)?|[Ww]rote|[Cc]reated)[: ]+((?:[A-Za-z]:)?[^\n\"'`<>():]+?\."
-                     r"(?:docx|xlsx|pptx|pdf|csv|md|png|jpg|html|txt|json))(?![\w]|\.\w)")
-
-
 def _found_in_events(evs, root: Path, found: dict) -> None:
     """Add to found the files these events wrote, edited or said they saved."""
+    from meshpool_harness.ui.bundle_steps import saved
     for e in evs:
         if e.get("type") == "tool_start" and e.get("name") in ("write_file", "edit"):
             rel = _rel(root, e.get("summary") or "")
             if rel:
                 found.setdefault(rel, {"path": rel, "how": "written" if e["name"] == "write_file" else "edited"})
         elif e.get("type") == "tool_end" and e.get("ok") and e.get("output"):
-            for m in _OUT_RX.finditer(str(e["output"])):
-                rel = _rel(root, m.group(1))
+            for p in saved(str(e["output"]), root):
+                rel = _rel(root, p)
                 if rel:
                     found.setdefault(rel, {"path": rel, "how": "saved"})
 
@@ -2076,12 +2073,14 @@ def session_plan(s) -> dict:
     return P.panel(todos)
 
 
-def session_panel(sid: str) -> dict:
+def session_panel(sid: str, only: str = "") -> dict:
     """Everything the session side panel shows that is local and quick: where it runs, the repository and branch,
     context fill, connectors (enabled and used), files made, background tasks and the working-tree summary. The
     pull request and other open PRs come from session_pr (network), so this answers at once."""
     s = _session_of(sid)
     root = s.workdir
+    if only == "background":                          # the Progress panel's list: no git, nothing else worked out
+        return {"id": sid, "background": session_background(s, root), "state": s.state}
     out = {"id": sid, "context": context_info(s), "connectors": session_connectors(s),
            "background": session_background(s, root), "state": s.state}
     managed = is_managed(root)

@@ -143,6 +143,9 @@ _EXT_CAP = {"xls": "spreadsheet", "xlsx": "spreadsheet", "xlsm": "spreadsheet", 
             "ppt": "presentation", "pptx": "presentation", "pdf": "pdf"}
 
 
+_ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\):.*$")
+
+
 def _no_file(t: str) -> bool:
     """The message says not to make a file, and does not also ask, with a making verb, for a file type by name ("Make
     a PowerPoint on Acme, don't make any other files")."""
@@ -170,12 +173,13 @@ def needs(text: str) -> list[str]:
         return []
     if not make and _READ_ONLY.search(t):
         return []
-    out = []
-    for cap in CAPS:
-        strong, weak = _STRONG_RX[cap], _WEAK_RX[cap]
-        if (strong and strong.search(t) and (make or not _READ_ONLY.search(t))) or (make and weak and weak.search(t)):
-            out.append(cap)
-    return out or [c for c in CAPS if c in derived]
+    def named(words: str) -> list:
+        return [cap for cap in CAPS
+                if (_STRONG_RX[cap].search(words) and (make or not _READ_ONLY.search(words)))
+                or (make and _WEAK_RX[cap] and _WEAK_RX[cap].search(words))]
+    # the person's own words first: the files they sent are not files they ask for ("5 slides" with a workbook, a Word
+    # note and a PDF attached was told how to make all four, 26 Dec 2026)
+    return named(_ATTACHED.sub(" ", t)) or named(t) or [c for c in CAPS if c in derived]
 
 
 def of_harness(h: dict) -> frozenset:
@@ -214,7 +218,7 @@ def one_slide_note(asked: str) -> str:
     t = str(asked or "").split(SEP)[0]
     if not (_ONE_SLIDE.search(t) and one_slide(t)):
         return ""
-    return (" The user asks for one slide: call make_deck with slides 1. That one slide is the whole file, with no "
+    return (" The user asks for one slide: that one slide is the whole file (make_deck: slides 1), with no "
             "cover, agenda or closing slide.")
 
 
