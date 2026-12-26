@@ -88,14 +88,7 @@ def sh(cmd):
 
 
 @pytest.mark.parametrize("asked,steps,facts", [
-    # nothing happened to a file the message is about
-    ("Change Acme to Globex in letter.md", [DONE], ["letter.md has not been opened or changed."]),
-    ("Change Acme to Globex in Memo.docx", [DONE], ["Memo.docx has not been opened or changed."]),
-    ("Lower growth in the memo", ["The memo says 12% now."], ["No file was changed."]),
-    ("Update the rate", [sh("cat letter.md"), DONE], ["No file was changed."]),
-    ("Could the price in letter.md go to 4,500?", ["Sure, letter.md has 4,500 now."], ["letter.md has not been opened for this answer."]),
-    ("What growth does Memo.docx use?", ["It uses 25%."], ["Memo.docx has not been opened for this answer."]),
-    # something happened: what it was, in the words of the file
+    # what happened, in the words of the file
     ("Change Acme to Globex and the price to 5,000 in letter.md", [sh("sed -i s/Acme/Globex/ letter.md"), DONE],
      ["Changed in letter.md: \u201cDear Acme, we start on 3 March\u201d is now \u201cDear Globex, we start on 3 March\u201d. The rest of the text was not changed."]),
     ("Change Acme to Globex in letter.md", [sh("sed -i 's/Acme/Globex/;s/4,200/3,900/' letter.md"), DONE],
@@ -108,9 +101,6 @@ def sh(cmd):
     ("Change letter.md", [sh("cp letter.md letter_new.md"), DONE], ["letter_new.md has the same text as letter.md."]),
     ("Remove the letter", [sh("rm letter.md"), DONE], ["letter.md is not there any more."]),
     ("Write a teaser on Acme", [sh("echo 'Teaser on Acme' > teaser.md"), "teaser.md is ready."], ["teaser.md has 3 words."]),
-    # in the person's language
-    ("Remplace Acme par Globex dans letter.md", [DONE], ["letter.md n\u2019a été ni ouvert ni modifié."]),
-    ("غيّر Acme إلى Globex في letter.md", [DONE], ["لم يُفتح letter.md ولم يتغير."]),
 ])
 def test_the_facts_stand_under_the_reply(chat, asked, steps, facts):
     out = chat.ask(asked, *steps)
@@ -146,13 +136,7 @@ def test_where_there_is_nothing_to_tell_nothing_is_told(chat, asked, steps):
 ])
 def test_a_right_answer_gets_no_verdict_and_no_second_call(chat, asked, reply):
     out = chat.ask(asked, sh("cat letter.md"), reply)
-    assert out.replace(reply, "").strip() in ("", "No file was changed.") and chat.posts == 2
-
-
-def test_the_answer_to_a_question_of_the_chat_belongs_to_the_request_before(chat):
-    chat.ask("Change the price in letter.md", "To what value?")
-    assert "letter.md has not been opened or changed." in chat.ask("5,000", "The price is 5,000 now.")
-    assert chat.ask("Thanks", "You're welcome.") == "You're welcome."
+    assert out == reply and chat.posts == 2
 
 
 def _told(tmp_path, make, old, new, name):
@@ -198,7 +182,7 @@ def test_long_or_odd_text_takes_no_time(tmp_path):
     t0 = time.time()
     rows = b"".join(b"row %d,%d\n" % (i, i) for i in range(15_000))
     OC.of_files({"a.csv": (rows, rows.replace(b"1", b"7")), "b.txt": (b"x" * 390_000, b"x" * 200_000 + b"y" + b"x" * 180_000)}, "en", tmp_path)
-    OC.of_nothing("a.md " + "x" * 60_000, "y." * 30_000, tmp_path, "", False, False, "en")
+    OC.of_old([{"path": "a.md"}], "y." * 30_000, tmp_path, "z" * 60_000, {}, "en", (), "a.md " + "x" * 60_000)
     assert time.time() - t0 < 6
 
 
@@ -219,29 +203,69 @@ def test_plan_first_says_nothing(chat):
 
 
 # ---------------------------------------------------------------- the job sheet (docs/plan/finance/shape.md)
-def _sheet(chat, text, *files, read=True):
-    """The chat's job sheet as a model wrote it from this message."""
+def _sheet(chat, text, *files, read=True, change=None, tasks=(), work=True):
+    """The chat's job sheet as a model wrote it from this message. change: what its lines say about a change, where the reader says so."""
     from engines.review import job
     from test_job_sheet import says
     lines = [{"kind": k, "what": w, "there": there, "quote": q, "source": "message", "limits": []} for k, w, there, q in files]
-    job.begin(chat.dir, [text], chat.root, says({"files": lines}) if read else None)
-    assert bool(job.judges(job.load(chat.dir))) == read
+    job.begin(chat.dir, [text], chat.root, says({"files": lines, "tasks": [{"what": t, "quote": t, "source": "message"} for t in tasks], "work": work}) if read else None)
+    assert bool(job.judges(job.load(chat.dir))) == (read and work)
+    if change is not None:
+        job.update(chat.dir, lambda s: [f.update(change=change) for f in s["files"]] and None)
     return job
 
 
 FIX = "Correct the wrong date in Memo.docx"
 MEMO = ("document", "memo", True, "Memo.docx")
+THE_LETTER = ("document", "letter", True, "letter.md")
 REFUSED = {"content": "", "tool_calls": [{"id": "c9", "type": "function", "function": {"name": "edit", "arguments": json.dumps(
     {"path": "letter.md", "old": "Heading: bilet", "new": "Heading: billed"})}}]}
 FAILS = sh("python3 -c \"import sys; open('Memo.docx','rb').read(); sys.exit('no such heading')\" --save Memo.docx")
+TODO = "Put 5 March in letter.md"
 
 
-def test_a_file_that_a_step_could_not_change_is_asked_about_once_and_neutrally(chat):
-    _sheet(chat, FIX, MEMO)
-    out = chat.ask(FIX, FAILS, "The memo is right.", "Nothing had to change: every date in it is right.")
+def test_an_edit_that_failed_is_asked_about_once_and_neutrally(chat):
+    _sheet(chat, TODO, THE_LETTER, change=True)
+    out = chat.ask(TODO, REFUSED, "The letter is right.", "Nothing had to change: the date in it is right.")
     notes = [m["content"] for m in chat.messages if m["role"] == "user" and "If nothing had to change, say so and why" in str(m["content"])]
-    assert len(notes) == 1 and "Memo.docx (f1) is as it was" in notes[0] and "settle_decision" in notes[0] and "why_not" in notes[0]
-    assert chat.posts == 3 and out == "Nothing had to change: every date in it is right.\n\nMemo.docx was not changed."
+    assert len(notes) == 1 and "letter.md (f1) is as it was" in notes[0] and "settle_decision" in notes[0] and "why_not" in notes[0]
+    assert chat.posts == 3 and out == "Nothing had to change: the date in it is right.\n\nletter.md was not changed."
+
+
+@pytest.mark.parametrize("asked,step,reply,line", [
+    (TODO, None, DONE, "letter.md has not been opened or changed."),
+    (TODO, sh("cat letter.md"), "The letter says 5 March.", "letter.md was not changed."),
+    ("Remplace la date dans letter.md", None, "C\u2019est fait.", "letter.md n\u2019a été ni ouvert ni modifié."),
+    ("غيّر التاريخ في letter.md", None, "تم التغيير.", "لم يُفتح letter.md ولم يتغير."),
+    ("Setz in letter.md den 5. März ein", sh("cat letter.md"), "Der 5. März steht drin.", "letter.md was not changed."),
+])
+def test_a_change_the_sheet_wants_and_nobody_made_is_told(chat, asked, step, reply, line):
+    _sheet(chat, asked, THE_LETTER, change=True)
+    assert chat.ask(asked, *([step] if step else []), reply) == f"{reply}\n\n{line}" and chat.posts == 1 + bool(step)
+
+
+LOOKS = sh("python3 -c \"import sys; sys.exit('no freight in ' + 'letter.md')\" letter.md")
+NO_CHANGE = [("Vielen Dank, letter.md passt genau", None, "Gern!"), ("Grazie, letter.md era perfetto per la banca", None, "Prego!"),
+             ("Tell me whether letter.md says who pays the freight", LOOKS, "It does not."), ("Sagt letter.md etwas zur Fracht", LOOKS, "Nein."),
+             ("I sent letter.md to Mr Hill", None, "Good."), ("Does letter.md name a bank?", sh("grep -q bank letter.md"), "No, it does not.")]
+
+
+@pytest.mark.parametrize("asked,step,reply", NO_CHANGE)
+@pytest.mark.parametrize("sheet", ["none", "nothing to do", "a question", "on a line", "not to change"])
+def test_a_message_that_asks_for_no_change_hears_of_none_and_sends_nobody_back(chat, asked, step, reply, sheet):
+    """Read from the job sheet and not from the words. "not to change" is what the reader may say of a file it has a line for."""
+    if sheet != "none":
+        lines = [THE_LETTER] if sheet in ("on a line", "not to change") else []
+        _sheet(chat, asked, *lines, work=sheet != "nothing to do", tasks=[asked] if sheet == "a question" else [], change=False if sheet == "not to change" else None)
+    out = chat.ask(asked, *([step] if step else []), reply)
+    assert chat.posts == 1 + bool(step)
+    assert out == reply or not step and sheet in ("a question", "on a line", "not to change") and out == reply + "\n\n" + OC.say("unread", OC.tongue(asked), f="letter.md")
+
+
+def test_an_answer_about_a_file_nobody_opened_says_so(chat):
+    asked = "What growth does Memo.docx use?"
+    _sheet(chat, asked, tasks=[asked])
+    assert chat.ask(asked, "It uses 25%.") == "It uses 25%.\n\nMemo.docx has not been opened for this answer."
 
 
 def test_a_line_closed_with_a_reason_is_quiet(chat):
@@ -278,13 +302,16 @@ def test_a_change_the_sheet_does_not_have_is_told(chat):
 def test_an_edit_that_was_refused_is_told_beside_the_reply(chat, asked, reply, line, other):
     """A person read "the heading now says billed" as the answer, and every step of the turn had failed."""
     steps = [REFUSED] + ([sh("echo note > other.txt")] if other else [])           # another file that did change hides nothing
+    _sheet(chat, asked, ("document", "letter", True, asked))
     out = chat.ask(asked, *steps, reply)
+    assert chat.posts == len(steps) + 1                                     # the line does not say that a change is wanted: nobody is sent back
     assert out.startswith(reply + "\n\n") and out.endswith(line) and out.count("letter.md") == 1, out
 
 
 def test_a_file_left_as_it_is_with_a_reason_is_told_once(chat):
     """The agent closed the line after a step that failed: the reason stands under the reply and says it already."""
     from types import SimpleNamespace as NS
+    _sheet(chat, FIX, MEMO, change=True)
     chat.ask(FIX, FAILS, "The date is right.")
     chat._asked_text = FIX
     gate = NS(report={"missing": [{"rule": "asked:closed", "was": "kept", "file": "Memo.docx", "why": "The date is right as it is.", "sure": True, "back": False, "message": ""}]})
@@ -313,11 +340,12 @@ def test_the_language_is_told_under_the_app_s_own_line_too(chat):
 
 
 def test_a_file_that_a_job_of_its_own_wrote_counts_as_changed(chat):
-    """Not through a tool the journal sees: "No file was changed." would be false."""
+    """Not through a tool the journal sees: "letter.md was not changed." would be false."""
+    _sheet(chat, "Update letter.md", THE_LETTER, change=True)
     post = lambda: (time.sleep(0.01), open(os.path.join(chat.root, "letter.md"), "a").write("PS\n"))      # noqa: E731
     first = chat._run_tool
     chat._run_tool = lambda *a, **k: (first(*a, **k), post())[0]
-    assert chat.ask("Update the letter", sh("cat Memo.docx > /dev/null"), "Done.") == "Done."
+    assert chat.ask("Update letter.md", sh("cat Memo.docx > /dev/null"), "Done.") == "Done."
 
 
 def test_a_long_unbroken_text_does_not_hold_up_the_turn(chat):

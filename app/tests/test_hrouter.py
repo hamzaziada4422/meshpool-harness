@@ -1,14 +1,18 @@
 """Harness router v2: routes, language packs (diagnostics), on-demand skills, and the agent wiring."""
 import json
 import os
+import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from meshpool_harness import capabilities, office_intent  # noqa: E402, F401 - route() loads these three once per start of the app, which is no routing
+from meshpool_harness.core import runtrace  # noqa: E402, F401
 from meshpool_harness.hrouter import route  # noqa: E402
 from meshpool_harness.hrouter import packs, signals  # noqa: E402
 from meshpool_harness.hrouter.route import addon  # noqa: E402
@@ -35,13 +39,30 @@ CASES = [  # (kind, text, spec, lane)
 ]
 
 
+@pytest.fixture
+def waits(monkeypatch):
+    """What costs a person time and the processor none: a connection, another program, a pause. Listed, for route() may swallow an error."""
+    seen = []
+
+    def note(what):
+        def f(*a, **k):
+            seen.append(what)
+            raise OSError(f"{what} while routing")
+        return f
+    for owner, name in ((socket.socket, "connect"), (socket, "getaddrinfo"), (subprocess, "Popen"), (time, "sleep")):
+        monkeypatch.setattr(owner, name, note(name))
+    return seen
+
+
 @pytest.mark.parametrize("kind,text,spec,lane", CASES)
-def test_routes(kind, text, spec, lane):
+def test_routes(kind, text, spec, lane, waits):
+    t0 = time.process_time()                        # the router's own work: the clock also counts what else the machine does
     r = route(text, kind=kind)
+    ms = (time.process_time() - t0) * 1000
     assert r.spec == spec, (text, r)
     if lane:
         assert r.lane == lane, (text, r)
-    assert r.ms < 50                                # signals only: no model call, no delay
+    assert ms < 50 and not waits, (ms, waits)       # signals only: no model call, no delay
 
 
 def test_pasted_errors_name_the_language():

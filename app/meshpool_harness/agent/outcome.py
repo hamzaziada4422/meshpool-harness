@@ -36,7 +36,6 @@ _SAY = {
     "empty": ("{f} is empty.", "{f} est vide.", "{f} فارغ."),
     "shut": ("{f} cannot be opened.", "{f} ne peut pas être ouvert.", "لا يمكن فتح {f}."),
     "gone": ("{f} is not there any more.", "{f} n\u2019existe plus.", "لم يعد {f} موجودًا."),
-    "nothing": ("No file was changed.", "Aucun fichier n\u2019a été modifié.", "لم يتغير أي ملف."),
     "kept": ("{f} was not changed.", "{f} n\u2019a pas été modifié.", "لم يتغير {f}."),
     "untouched": ("{f} has not been opened or changed.", "{f} n\u2019a été ni ouvert ni modifié.", "لم يُفتح {f} ولم يتغير."),
     "unread": ("{f} has not been opened for this answer.", "{f} n\u2019a pas été ouvert pour cette réponse.", "لم يُفتح {f} من أجل هذا الرد."),
@@ -203,31 +202,25 @@ def of_files(done: dict, lang: str, root, extra=(), known: str = "") -> list[str
     return out + ([say("rest", lang)] if rest else [])
 
 
-def of_nothing(asked: str, final: str, root, seen: str, stepped: bool, quiet: bool, lang: str, tried=(), look: bool = False) -> list[str]:
-    """No file was changed: said when a file is what the message is about, and never in a chat without files. seen: the calls and results of
-    the chat and the files that came with a message; stepped: a file was opened in this turn; tried: the files a step set out to write. quiet: the
-    job sheet wants no file. A message that ends in a question, or only wants something looked at (look), wants an answer: then only that a
-    file it names was never opened."""
+def of_old(files, final: str, root, seen: str, did, lang: str, tried=(), wants: str = "") -> list[str]:
+    """The files that were there already and are as they were. files: the lines of the job sheet about them. Whether one was to be changed stands on its line
+    ("change"), where the reader says so; a line that does not say it may want the file checked or kept, and then a change is spoken of only when an
+    edit of it failed (tried: names). Nothing here guesses from the words. seen: the calls and results of the chat and the files that came with a
+    message; did: what this turn wrote; wants: what else the sheet says is to be answered or worked out."""
     says = [x for x in re.split(r"(?<=[.!?\u061f])\s+|\n+", final.strip()) if x.strip()]
-    if not asked.strip() or all(x.rstrip(" *_)\"'").endswith(("?", "\u061f")) for x in says):
-        return []                                # nobody's words are known, or it asks the person something: nothing to change yet
-    if tried:
-        return [say("kept", lang, f=n) for n in tried[:3]]
-    here, all_seen = files_of(root)
-    low, known, reply = asked.casefold(), seen.casefold(), final.casefold()
-    names = [p.name for p in here if p.name.casefold() in low]
-    shut = [n for n in names if n.casefold() not in known]
-    if look or asked.rstrip(" *_)\"'").endswith(("?", "\u061f")):
-        spoken = not stepped and any(n.casefold() in reply for n in names)       # "Could the price in letter.md go to 4,500?" "letter.md has it now"
-        return [say("unread", lang, f=n) for n in shut[:2]] or ([say("nothing", lang)] if spoken else [])
-    if quiet:
-        return []
-    if shut and not stepped:
-        return [say("untouched", lang, f=n) for n in shut[:3]]
-    absent = all_seen and any(not (Path(root) / n).exists() for n in _NAME.findall(asked))
-    a, b = set(_words(asked)), set(_words(reply))
-    spoken = any(w and w <= a and w <= b for p in here if _ext(p) in DOCS for w in [set(_words(p.stem))])
-    return [say("nothing", lang)] if names or absent or stepped or spoken else []
+    if all(x.rstrip(" *_)\"'").endswith(("?", "\u061f")) for x in says):
+        return []                                # it asks the person something: nothing to change yet
+    known, out = seen.casefold(), {}
+    for f in files:
+        name = Path(f["path"]).name
+        shut = not did and name.casefold() not in known
+        if f.get("change") or name in tried and f.get("change") is not False:
+            out[name] = "untouched" if shut else "kept"
+        elif shut:
+            out[name] = "unread"
+    if wants and not did:                        # a question that names its file, and the file is on no line
+        out.update({p.name: "unread" for p in files_of(root)[0] if p.name.casefold() in wants.casefold() and p.name.casefold() not in known and p.name not in out})
+    return [say(k, lang, f=n) for n, k in list(out.items())[:3]]
 
 
 # ---------- how the reply reads ----------------------------------------------------------------------------------------------------

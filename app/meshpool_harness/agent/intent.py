@@ -237,27 +237,15 @@ _EDITS = {"write_file", "edit", "notebook_edit", "apply_patch", "edit_office_fil
 
 @_never_raises(())
 def tried(agent, g: dict, did=None) -> list:
-    """The files of the folder that a step of this turn set out to write and that hold what they held before: the names of the ones that were there."""
+    """The files of the folder that an edit of this turn set out to write and that hold what they held before: the names of the ones that were there.
+    A command that failed is no such edit: it can as well have looked for something and not found it."""
     from meshpool_harness.agent import handmade as HM
-    from meshpool_harness.core.tools import read_only
-    root, out, said = Path(agent.root).resolve(), [], {}
+    root, out = Path(agent.root).resolve(), []
     did = {(root / p).resolve() for p in (agent._turn_did(g) if did is None else did)}
-    msgs = agent.messages[g.get("msg0", 0):]
-    for m in msgs:
-        if m.get("role") == "tool":
-            said[m.get("tool_call_id")] = str(m.get("content") or "")
-    for m in msgs:
+    for m in agent.messages[g.get("msg0", 0):]:
         for c in m.get("tool_calls") or []:
-            name, args = str(c["function"].get("name")).split("__")[-1], str(c["function"].get("arguments") or "")
-            if name not in _EDITS:                      # a command that failed, and that was not only a look
-                try:
-                    cmd = json.loads(args)
-                    cmd = cmd.get("command") or cmd.get("cmd") or ""
-                except (ValueError, AttributeError):
-                    continue
-                if not cmd or not agent._FAILED.match(said.get(c.get("id"), "")) or read_only(cmd if isinstance(cmd, str) else " ".join(map(str, cmd))):
-                    continue
-            out += [p.name for p in HM.named(root, args) if p not in did and p.name not in out]
+            if str(c["function"].get("name")).split("__")[-1] in _EDITS:
+                out += [p.name for p in HM.named(root, str(c["function"].get("arguments") or "")) if p not in did and p.name not in out]
     return out
 
 
@@ -277,10 +265,11 @@ def nothing_left(agent, final: str) -> bool:
 
 
 def _still_the_same(agent, g: dict) -> str:
-    """A step set out to change a file that is on the sheet, and the file is as it was: asked once, and either answer will do."""
+    """An edit of a file that the sheet wants changed failed, and the file is as it was: asked once, and either answer will do. A line that does not say
+    whether the file is to be changed sends nobody back."""
     sheet = None if g.get("open_n") else sheet_of(agent)
     names = tried(agent, g) if sheet else []
-    left = [f for f in as_they_were(sheet, agent.root) if os.path.basename(f["path"]) in names] if names else []
+    left = [f for f in as_they_were(sheet, agent.root) if f.get("change") and os.path.basename(f["path"]) in names] if names else []
     if not left:
         return ""
     from engines.review import job
