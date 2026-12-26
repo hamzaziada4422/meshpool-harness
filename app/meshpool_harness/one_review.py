@@ -459,7 +459,22 @@ def _every_word(p: Path) -> str:
     return text_of(p, 10 ** 7)
 
 
-def _lines(p: Path, typed: bool = True) -> str:
+def _data(p: Path) -> list:
+    """The charts and tables of a deck or a document, each as rows of cells."""
+    from engines.review import together as T
+    f = T.load(p) if p.suffix.lower() in (".docx", ".pptx") else None
+    return [rows for _w, _name, rows in T._charts(f, notes=False)] + [rows for _w, rows in f.tables if rows] if f else []
+
+
+def _facts(p: Path) -> str:
+    """What the files say, as the slides engine left it beside its deck."""
+    from engines.forge.tools import _sidecar
+    facts = _sidecar(p, "facts") if p.suffix.lower() == ".pptx" else None
+    facts = facts.get("facts") if isinstance(facts, dict) else facts
+    return "\n".join(str(f.get("text") or "") for f in facts or [] if isinstance(f, dict) and not f.get("agent_asserted"))
+
+
+def _lines(p: Path, typed: bool = True, charts: bool = False) -> str:
     """The file a line for each paragraph and row, for its figures. typed: a formula stands as "=", else as it is written."""
     if p.suffix.lower() in (".xlsx", ".xlsm"):
         rows: dict = {}
@@ -467,8 +482,11 @@ def _lines(p: Path, typed: bool = True) -> str:
             rows.setdefault((sheet, i), []).append("=" if typed and str(v).startswith("=") else str(v))
         return "\n".join(" | ".join(r) for r in rows.values())
     if p.suffix.lower() in (".docx", ".pptx"):
-        from engines.review.together import lines
-        return lines(p)
+        from engines.review import together as T
+        if charts:
+            return T.lines(p)
+        f = T.load(p)
+        return "\n".join([t for _w, t, _head in f.lines] + [" | ".join(map(str, r)) for _w, rows in f.tables for r in rows]) if f else ""
     return _every_word(p)
 
 
@@ -510,7 +528,7 @@ class Kept:
                  strict: bool = False, source=lambda: ""):
         self.must, self.was, self.own = {str(p) for p in must}, {}, own or (lambda p: contextlib.nullcontext())
         self.cut, self.request, self.before = asks_shorter(asked), request, {}
-        self.asked, self.strict, self.source, self.lines = asked, strict, source, {}
+        self.asked, self.strict, self.source, self.lines, self.whole, self.data = asked, strict, source, {}, {}, {}
         for p in map(Path, paths):
             try:
                 if p.stat().st_size > KEEP_BYTES:
@@ -519,6 +537,7 @@ class Kept:
                 self.was[p] = (p.read_bytes(), side, score(p), _amount_of(p))
                 self.before[p] = (list(said(p)), _every_word(p), _cells(p))
                 self.lines[p] = _lines(p, self._typed(p))
+                self.whole[p], self.data[p] = _lines(p, self._typed(p), charts=True), _data(p)
             except OSError:
                 continue
 
@@ -534,10 +553,12 @@ class Kept:
         return str(p) in self.must or p.name in self.asked
 
     def moved(self, p: Path) -> list[str]:
-        """Lines whose figures the repair changed although it was not about them."""
+        """Lines whose figures the repair changed although it was not about them, and the values of charts and tables that it changed."""
         from engines.review import figures as F
-        known = lambda: "\n".join([self.request, *self.lines.values(), self.source()])  # noqa: E731
-        return F.moved(self.lines.get(p, ""), _lines(p, self._typed(p)), self.asked, known, self.strict and not self.cut)
+        known, now = lambda: "\n".join([self.request, *self.whole.values(), self.source()]), _lines(p, self._typed(p))  # noqa: E731
+        strict = self.strict and not self.cut
+        return F.moved(self.lines.get(p, ""), now, self.asked, known, strict) or \
+            F.data_moved(self.data.get(p, []), _data(p), self.asked, "\n".join([self.request, *(t for q, t in self.whole.items() if q != p), self.source(), _facts(p)]), strict, now)
 
     def _whole(self, p: Path, had: int) -> bool:
         """Nothing that should be there was lost."""

@@ -73,3 +73,127 @@ def test_a_row_written_for_the_reader_is_no_text_of_the_file(tmp_path, kind):
     for quote in [x for n in notes for x in (n, n.split(" | ")[1])]:
         assert found(p, kind=kind, quote=quote, against="Capex | 30 | 42 | 55 | 48", values=["48"], fix="") == [], quote
     assert len(found(p, kind=kind, quote="The new line alone took $42m of the 2025 spend", against="Capex | 30 | 42 | 55 | 48", values=["48"], fix="")) == 1
+
+
+# ---- what an objection is held against, and what the person is told (an independent reviewer's cases, 26 December 2026)
+YEARS = ["2022", "2023", "2024", "2025"]
+
+
+def plain(path, *slides):
+    """A deck of the person's own kind: [(title, other lines, [(labels, {series: values}, number format)])]."""
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+    d = Presentation()
+    for title, more, charts in slides:
+        s = d.slides.add_slide(d.slide_layouts[5])
+        s.shapes.title.text = title
+        for i, b in enumerate(more):
+            s.shapes.add_textbox(Inches(.5), Inches(5.5 + .4 * i), Inches(9), Inches(.4)).text_frame.text = b
+        for i, (labels, series, fmt) in enumerate(charts):
+            c = CategoryChartData(number_format=fmt)
+            c.categories = labels
+            for n, v in series.items():
+                c.add_series(n, v)
+            s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(.5 + 4.5 * i), Inches(1.5), Inches(4.3), Inches(3.8), c)
+    d.save(path)
+    return path
+
+
+def held(path, quote, values, places=None, against="", fix=""):
+    job = T.Job([T.load(path)])
+    return CT.for_reader(job).holds({"kind": "chart", "file": path.name, "quote": quote, "values": values, "against": against, "fix": fix, **({"places": places} if places else {})}, job)
+
+
+def test_the_same_words_on_two_slides_are_held_against_each_ones_own_chart(tmp_path):
+    say = "Net sales rose every year"
+    p = plain(tmp_path / "d.pptx", (say, [], [(YEARS, {"Net sales": (10, 12, 14, 16)}, "0")]), (say, [], [(YEARS, {"Net sales, Spain": (10, 12, 14, 11)}, "0")]),
+              (say, [], [(YEARS, {"Net sales, Peru": (7, 9, 5, 8)}, "0")]))
+    every = ["slide 1", "slide 2", "slide 3"]
+    got = held(p, say, ["2024 14", "2025 11"], every)
+    assert got["where"] == "slide 2" and "slide 2" in got["why"] and "2025 11" in got["why"] and got["shown"] == "2024 14, 2025 11"
+    assert held(p, say, ["2023: 9", "2024: 5"], every)["where"] == "slide 3"
+    assert held(p, say, ["2024 14", "2025 11"], ["slide 3"])["where"] == "slide 3"           # the reader named the slide
+    got = held(p, say, [], every)                                                             # nobody can tell: every place, and no value
+    assert got == {"where": "slide 1, slide 2, slide 3", "why": "", "shown": ""}
+
+
+def test_two_charts_on_a_page_the_reason_comes_from_the_one_it_is_about(tmp_path):
+    two = [(YEARS, {"Sales": (10, 12, 14, 16)}, "0"), (YEARS, {"Margin": (8, 7, 6, 9)}, '0"%"')]
+    p = plain(tmp_path / "d.pptx", ("Margin fell every year", ["It was a poor year", "Sales have doubled"], two))
+    got = held(p, "Margin fell every year", ["2024 6%", "2025 9%"])
+    assert "2022 8, 2023 7, 2024 6, 2025 9" in got["why"] and got["shown"] == "2024 6, 2025 9"
+    assert "2025 9" in held(p, "Margin fell every year", [])["why"]                           # the line names its series
+    assert "2025 16" in held(p, "Sales have doubled", [])["why"]
+    assert held(p, "It was a poor year", []) == {"where": "slide 1", "why": "", "shown": ""}  # nobody can tell: no value, no wrong one
+
+
+@pytest.mark.parametrize("values, shown", [
+    (["2023: 88", "2024: 14", "2025: 3"], "2022 10, 2023 12, 2024 14, 2025 11"),              # one real figure does not vouch for the others
+    (["2024: 14", "2025: 11"], "2024 14, 2025 11"), (["14", "11"], "2024 14, 2025 11"), (["2025", "11"], "2025 11"),
+    (["2023 | 14"], "2022 10, 2023 12, 2024 14, 2025 11"),                                    # 14 is there, but not in 2023
+    ({"2024": 14, "2025": {"y": 11}}, "2024 14, 2025 11"), ("2024 14; 2025 11", "2024 14, 2025 11"), (["2025 $11m", "forecast"], "2025 11"),
+])
+def test_every_value_the_person_reads_is_proved_by_itself(tmp_path, values, shown):
+    p = plain(tmp_path / "d.pptx", ("Net sales rose every year", [], [(YEARS, {"Net sales": (10, 12, 14, 11)}, "0")]))
+    assert held(p, "Net sales rose every year", values, fix="They fell to 11 in 2025.")["shown"] == shown
+
+
+def test_a_large_chart_is_told_by_the_values_it_is_about(tmp_path):
+    months = [f"M{i}" for i in range(1, 41)]
+    p = plain(tmp_path / "d.pptx", ("Net sales rose every month", [], [(months, {"Net sales": [*range(10, 49), 5]}, "0")]))
+    got = held(p, "Net sales rose every month", ["M39 48", "M40 5"])
+    assert got["shown"] == "M39 48, M40 5" and got["why"] == "The chart on slide 1 shows M39 48, M40 5."
+
+
+@pytest.mark.parametrize("fmt, axis, label", [("0%", None, None), ("General", "0%", None), ("General", None, "0.0%")])
+def test_a_percentage_kept_as_a_fraction_reads_as_it_is_drawn(tmp_path, fmt, axis, label):
+    from pptx import Presentation
+    p = plain(tmp_path / "d.pptx", ("The margin rose every year", [], [(YEARS, {"Margin": (.10, .12, .14, .11)}, fmt)]))
+    d = Presentation(p)
+    chart = next(s.chart for s in d.slides[0].shapes if s.has_chart)
+    if axis:
+        chart.value_axis.tick_labels.number_format, chart.value_axis.tick_labels.number_format_is_linked = axis, False
+    if label:
+        chart.plots[0].has_data_labels = True
+        chart.plots[0].data_labels.number_format, chart.plots[0].data_labels.number_format_is_linked = label, False
+    d.save(p)
+    assert "Margin | 10 | 12 | 14 | 11" in T.lines(p)
+    assert held(p, "The margin rose every year", ["2024 14%", "2025 11%"])["shown"] == "2024 14, 2025 11"
+
+
+def test_a_raw_row_is_told_in_words():
+    rows = [["in $m", *YEARS], ["", "actual", "actual", "actual", "forecast"], ["Net sales", "10", "12", "14", "11"], ["Costs", "8", "9", "9", "9"]]
+    assert CT.in_words(rows, "Net sales | 10 | 12 | 14 | 11") == "Net sales: 2022 10, 2023 12, 2024 14, 2025 11"
+    assert CT.in_words(rows, "[slide 1] CHART (Net sales): Costs | 8 | 9 | 9 | 9") == "Costs: 2022 8, 2023 9, 2024 9, 2025 9"
+    assert CT.in_words(rows, "Net sales rose every year") == "" and "|" not in CT.in_words(rows)
+    assert CT.proved(rows, ["2024 14", "2025 99", "Costs 2022 8"]) == "Net sales: 2024 14; Costs: 2022 8"
+
+
+def test_a_memo_is_held_against_its_own_table_and_the_model(tmp_path):
+    import openpyxl
+    from docx import Document
+    d = Document()
+    d.add_paragraph("Rent fell in every building.")
+    d.add_paragraph("Half of the rent comes from the tower.")
+    t = d.add_table(3, 3)
+    for r, row in enumerate([["$m", "2024", "2025"], ["Tower", "20.1", "24.3"], ["Yard", "9.9", "8.7"]]):
+        for c, x in enumerate(row):
+            t.cell(r, c).text = x
+    d.save(tmp_path / "m.docx")
+    wb = openpyxl.Workbook()
+    for row in [["$m", "2024", "2025"], ["Rent, tower", 20.1, 24.3], ["Rent, all buildings", 66, 63]]:
+        wb.active.append(row)
+    wb.save(tmp_path / "Rents.xlsx")
+    job = T.Job([T.load(tmp_path / "m.docx"), T.load(tmp_path / "Rents.xlsx")])
+    holds = lambda **k: CT.for_reader(job).holds({"kind": "chart", "file": "m.docx", "against": "", "fix": "", **k}, job)  # noqa: E731
+    assert holds(quote="Rent fell in every building.", values=["Tower 2024 20.1", "Tower 2025 24.3"])["shown"] == "Tower: 2024 20.1, 2025 24.3"
+    got = holds(quote="Half of the rent comes from the tower.", values=["Rent, all buildings 2025 63"])
+    assert got["shown"] == "2025 63" and got["why"] == "Rents.xlsx has Rent, all buildings: 2024 66, 2025 63."
+
+
+def test_a_value_that_stands_twice_is_told_with_both_its_labels(tmp_path):
+    p = plain(tmp_path / "d.pptx", ("Sales have risen every year", [], [(["2021", *YEARS], {"Sales": (500, 540, 610, 640, 610)}, "0")]))
+    assert held(p, "Sales have risen every year", ["640", "610"])["shown"] == "2023 610, 2024 640, 2025 610"
+    assert held(p, "Sales have risen every year", ["500", "610 in 2025"])["shown"] == "2021 500, 2025 610"       # 540 is not 500 rounded
