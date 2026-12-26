@@ -82,7 +82,7 @@ const atEnd = (row, where, r) => { const late = r.ends.filter(x => x[1] > 40), b
 let G = 0;
 const happen = {
   "a reply is written": g => [{wait: g, text: `${text("reply" + G, 12, true)}\n\n${TABLE("reply" + G, 9)}\n\n\`\`\`python\n${Array.from({length: 14}, (_, i) => `rent_${i} = ${i} * margin`).join("\n")}\n\`\`\`\n\n${text("tail" + G, 10)}`, wps: 90}],
-  "a long reply is written to its end": g => [{wait: g, text: text("reply" + G, 40, true), wps: 55}],
+  "a long reply is written to its end": g => [{wait: g, text: text("reply" + G, 60, true), wps: 80}],
   "steps open and close": g => [{wait: g, text: `Line 1 of part work${G}: I look at the files first.`, calls: [["shell", {command: "ls; sleep 1"}]]}, {text: `Line 2 of part work${G}: now the figures.`, calls: [["shell", {command: "cat notes.md; sleep 1"}], ["shell", {command: "wc -l notes.md; sleep 1"}]]}, {text: text("work" + G, 4)}],
   "a file card appears": g => [{wait: g, calls: [["shell", {command: `python3 -c "import docx; d=docx.Document(); d.add_paragraph('Rent rose.'); d.save('memo-${G}.docx')"`}]]}, {text: `Line 1 of part card${G}: the memo is ready, memo-${G}.docx.`}],
   "a question appears": g => [{wait: g, calls: [["ask_user", {questions: [{question: "Which months do you want?", header: "Months", options: [{label: "All twelve", recommended: true}, {label: "The last six"}]}]}]]}, {text: `Line 1 of part asked${G}: all twelve it is.`}],
@@ -103,11 +103,11 @@ const ROWS = {
       G++; const g = `g${run}${G}`; let sc;
       await ev(() => { S.pinned = true; const c = document.querySelector("#conv"); c.scrollTop = c.scrollHeight; }); await still();
       if (spot === "an earlier reply") { await send(id, `Row ${"abcdefghijklmnop"[G]}, please`, steps(g)); await sleep(900); await wheelAt("#conv", -300, 4); await still(); if (!await line(.4, "#conv", rx)) { say("reading further up", name, false, "no line to read"); continue; } await watch(); await go(g); }
-      else { await send(id, `Row ${"abcdefghijklmnop"[G]}, please`, steps(g)); await go(g); await p.waitForFunction(k => document.querySelector("#conv").textContent.includes(`Line 9 of part ${k}`), (name.includes("again") ? "again" : "reply") + G, {timeout: 60000}); await wheelAt("#conv", -120, 4, 30); await still("#conv", 60); if (!await line(.4, "#conv", rx)) { say("reading further up", name + ", " + spot, false, "no line to read"); continue; } await watch(); }
+      else { await send(id, `Row ${"abcdefghijklmnop"[G]}, please`, steps(g)); await go(g); const far = /to its end/.test(name); await p.waitForFunction(k => document.querySelector("#conv").textContent.includes(k), `Line ${far ? 42 : 9} of part ${(name.includes("again") ? "again" : "reply") + G}`, {timeout: 60000}); if (far) { await wheelAt("#conv", -250, 1, 30); await wheelAt("#conv", 120, 1, 30); } else await wheelAt("#conv", -120, 4, 30); await still("#conv", 60); if (!await line(.4, "#conv", rx)) { say("reading further up", name + ", " + spot, false, "no line to read"); continue; } await watch(); }
       const wk = await ev(() => { const w = document.querySelector("#working"), c = document.querySelector("#conv").getBoundingClientRect(); if (!w) return "is not there"; const r = w.getBoundingClientRect(); return `${Math.round(r.height)} px high, ${r.bottom < c.top ? "above the view" : "in view"}`; });
       if (/question|approval/.test(name)) await answer().catch(e => say("reading further up", name, false, "the card could not be answered: " + e.message.split("\n")[0]));
       await idle(id).catch(() => say("reading further up", name, false, "the turn did not end")); await sleep(1800);
-      const r = await stop(); r.text += wk ? ` (the working line ${wk})` : ""; verdict("reading further up", `${name}, reading ${spot}`, r);
+      if (/to its end/.test(name) && !/above/.test(wk)) { await stop(); say("reading further up", name, false, `not looked at: the working line ${wk}`); continue; } const r = await stop(); r.text += wk ? ` (the working line ${wk})` : ""; verdict("reading further up", `${name}, reading ${spot}`, r);
     }
     if (process.env.EVENT && !/picture|step above/.test(process.env.EVENT)) return; const id = SET.reader;
     // a picture that comes late, above the line being read

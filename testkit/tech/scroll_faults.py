@@ -79,7 +79,7 @@ def main() -> int:
     work = Path(tempfile.mkdtemp(prefix="mp-faults-"))
     res = {}
     for name, (what, _js, row, _others) in FAULTS.items():
-        if not row or not re.search(o.only, name):
+        if not re.search(o.only, name):
             continue
         t0 = time.time()
         bad = broken(Path(o.app), name, work / "app copy")
@@ -87,7 +87,11 @@ def main() -> int:
         w.mkdir()
         app, _ = seed(bad, w)
         try:
-            code, text = node("scroll_rows.js", app.port, app.model.port, w / "setup.json", w / "out.json", env={"ENGINE": o.engine, "ONLY": row, "EVENT": EVENTS.get(name, ""), "PAGE": "plugins|projects"}, limit=600)
+            if not row:                                    # the wheel's own check
+                row = "wheel_audit.js"
+                code, text = node("wheel_audit.js", app.port, w / "out.json", env={"ENGINE": o.engine, "ONLY": "lugins", "JOBS": "3"}, limit=600)
+            else:
+                code, text = node("scroll_rows.js", app.port, app.model.port, w / "setup.json", w / "out.json", env={"ENGINE": o.engine, "ONLY": row, "EVENT": EVENTS.get(name, ""), "PAGE": "plugins|projects"}, limit=600)
         finally:
             app.close()
         got = finds(text)
