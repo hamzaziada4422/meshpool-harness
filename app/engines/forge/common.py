@@ -776,7 +776,7 @@ def open_pptx(path):
 NUM = re.compile(r"(?<![\w.])[-+]?\$?\(?(?:\d{1,3}(?:,\d{3})+(?![\d])|\d+)(?:\.\d+)?\)?\s?(?:%|pp|x|bn|b|m|mm|k|million|billion|thousand)?(?![\w])", re.I)
 
 
-_RANGE_TAIL = re.compile(r"\s*(?:-|\u2013|to)\s*\$?\d[\d,]*(?:\.\d+)?\s?(%|pp|x|bn|mm|million|billion|thousand)(?![\w])", re.I)
+_RANGE_TAIL = re.compile(r"[^\S\n\v]*(?:-|\u2013|to)\s*\$?(\d[\d,]*)(?:\.\d+)?\s?(%|pp|x|bn|mm|million|billion|thousand)(?![\w])", re.I)
 
 
 def numbers(text: str, ignore: re.Pattern | None = None) -> list[tuple[str, float, str]]:
@@ -790,8 +790,9 @@ def numbers(text: str, ignore: re.Pattern | None = None) -> list[tuple[str, floa
         shared = None                                   # a range's first figure takes its unit: "81-83%" is 81% and
         if not re.search(r"(%|pp|x|bn|b|mm|m|k|million|billion|thousand)\s*\)?$", raw, re.I):   # 83%, not a bare 81
             r_ = _RANGE_TAIL.match(text, m.end())
-            if r_:
-                shared = r_.group(1)
+            # "To 80% by 31 March 2027 / To 95%", "by 2027 to 95%": a year is no first end of a range of smaller figures
+            if r_ and not (ignore is not None and ignore.match(core) and len(core) > len(r_.group(1).replace(",", ""))):
+                shared = r_.group(2)
         if ignore is not None and ignore.match(core) and not shared and "," not in raw and \
                 not re.search(r"%|\$|bn|b$|m$|k$|x$|million|billion|thousand", raw, re.I):
             continue

@@ -478,3 +478,14 @@ def test_difference_arrows_compare_like_with_like(tmp_path):
     texts = [[sh.text_frame.text for sh in sl.shapes if sh.has_text_frame] for sl in prs.slides]
     assert not any("4,970" in t for t in texts[0]), texts[0]
     assert not any("684" in t for t in texts[1]) and any("56.1 pp" in t for t in texts[1]), texts[1]
+
+
+def test_a_year_is_no_end_of_a_range():
+    """"To 80% by 31 March 2027", and under it "To 95% by 30 September": the year was read as 2027% and had no source."""
+    import re
+
+    from engines.forge.common import load_rules, numbers
+    years = re.compile(load_rules()["provenance"]["ignore_numbers"])
+    for t in ("To 80% by 31 March 2027\nTo 95% by 30 September 2027", "To 80% by 31 March 2027\x0bTo 95%", "Raise it from 80% by 2027 to 95%"):
+        assert [r for r, _v, _u in numbers(t, years)] == ["80%", "95%"], t
+    assert [u for _r, _v, u in numbers("1,950 to 2,100 million, 2000-2500 million, 81 to 83%", years)] == ["million"] * 4 + ["%"] * 2

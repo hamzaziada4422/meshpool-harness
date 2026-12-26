@@ -628,11 +628,6 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
         _drawn_page(str(pdf), m, master_text, failures, stats)
 
 
-def _pill(name: str) -> bool:
-    """A label the renderer sets on a drawn line of its own (a growth arrow, a bracket, a difference), or a stack's total."""
-    return name.startswith("ov_StackTotal") or name.startswith("ov_") and "Label" in name and any(k in name for k in ("Cagr", "Bracket", "Level", "Target", "Delta", "Diff"))
-
-
 def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict):
     """P1 on what is drawn (render_qa.py): other drawing through text, a line through a label, text that hardly
     stands out, text cut at the slide or its frame, labels inside a chart that overlap. Measured on the rendered page,
@@ -641,11 +636,7 @@ def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict
     try:
         frames = [[(sh["x"], sh["y"], sh["w"], sh["h"], sh["role"]) for sh in s["shapes"]
                    if sh["x"] is not None and sh["role"] in ("chart", "table")] for s in m["slides"]]
-        pills = {render_qa.label_key(sh["text"]) for s in m["slides"] for sh in s["shapes"]
-                 if sh["text"] and _pill(sh["name"])} | {""}
-        pills |= {render_qa.label_key(w) for s in m["slides"] for sh in s["shapes"]     # an Arabic label is drawn word by word
-                  if sh["text"] and _pill(sh["name"]) and ARABIC.search(sh["text"]) for w in sh["text"].split()}
-        found = render_qa.analyse(pdf, frames, m["slide_size_in"][0], master_text, pills)
+        found = render_qa.analyse(pdf, frames, m["slide_size_in"][0], master_text)
     except Exception as e:  # noqa: BLE001 - a check that could not run is said, never a pass
         failures.append(_unchecked(F("P1", "render_pixels", "Not checked: the drawn pages could not be measured for "
                                      f"overlaps ({type(e).__name__}).", fix_scope="renderer", status="not_run",

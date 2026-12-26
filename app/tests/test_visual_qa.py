@@ -135,9 +135,26 @@ def test_other_drawing_across_a_label_is_found(tmp_path):
     assert any(f["check"] == "render_ink_through_text" for f in RQ.analyse(str(pdf)))
 
 
-def test_pale_gridlines_and_masked_pills_are_not_clashes():
-    assert RQ.contrast((191, 191, 191), (255, 255, 255)) < 2.0           # a gridline is pale
-    assert RQ.label_key("CAGR −12.7%") == RQ.label_key("CAGR 12.7%")
+def test_pale_gridlines_are_not_clashes():
+    assert RQ.contrast((191, 191, 191), (255, 255, 255)) < 2.0
+
+
+@needs_office
+@pytest.mark.parametrize("masked", [True, False])
+def test_a_label_with_a_ground_of_its_own_hides_the_line_behind_it(tmp_path, masked):
+    """What is drawn decides, not the name of the shape: a flow's label stood on a ground of its own and was reported."""
+    from engines.forge.common import soffice_convert
+
+    def build(sl):
+        for i, w in enumerate(("What is left, above 1.30x cover", "\u0641\u0627\u0626\u0636 \u0627\u0644\u0646\u0642\u062f")):
+            _line(sl, 5.0 + 4 * i, 1.0, 5.0 + 4 * i, 6.0, "Flow line", rgb=(0x40, 0x60, 0x90), pt=.75)
+            box = _text(sl, 3.5 + 4 * i, 3, 3, 0.3, w, "Flow words")
+            if masked:
+                box.fill.solid()
+                box.fill.fore_color.rgb = RGBColor(255, 255, 255)
+    pdf = soffice_convert(_deck(tmp_path / "m.pptx", build), "pdf", str(tmp_path), 120)
+    got = RQ.analyse(str(pdf))
+    assert (got == []) is masked, got
 
 
 def test_contrast_of_white_on_pale_blue_is_low():

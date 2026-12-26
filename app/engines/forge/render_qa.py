@@ -85,10 +85,19 @@ def _mode_color(px):
     return tuple(int(x) for x in px.reshape(-1, 3)[sel].mean(axis=0)), float(counts.max()) / len(key)
 
 
-def label_key(text: str) -> str:
-    """A label's identity for matching the drawn text with the shape that holds it: no spaces or signs, 8 characters."""
-    import re
-    return re.sub(r"[\s\u2212\u2013\u2014+\-]+", "", text or "")[:8]
+def _foreign(region):
+    """(the shade behind a text, the share of it, where something else is drawn that an eye can tell from it). Ink the shade of the page is no
+    clash, a faint gridline."""
+    import numpy as np
+    bg, share = _mode_color(region)
+    other = np.abs(region.astype(np.int16) - np.array(bg, dtype=np.int16)).sum(axis=2) > INK_DIST
+    mask = np.zeros(other.shape, dtype=bool)
+    if other.any():
+        c = region[other].astype(np.float64) / 255.0
+        lum = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4) @ np.array([0.2126, 0.7152, 0.0722])
+        lb = _lum(bg)
+        mask[other] = (np.maximum(lum, lb) + 0.05) / (np.minimum(lum, lb) + 0.05) >= 1.3
+    return bg, share, mask
 
 
 def unreadable(text: str) -> bool:
@@ -102,7 +111,7 @@ _PAGES: dict = collections.OrderedDict()
 PAGES_ANALYSED = [0]                # how many pages were really measured in this process (the tests count it)
 
 
-def _page_key(full, bare, spans, pics, lines, frames, k_in, skip_text, masked_labels) -> str:
+def _page_key(full, bare, spans, pics, lines, frames, k_in, skip_text) -> str:
     """Everything the measuring of one page reads: the picture with and without its text, the text spans, the pictures
     and lines, the frames, the scale and the words to skip. A page with the same key gives the same findings, so in a
     repair round the pages that did not change are not measured again."""
@@ -111,7 +120,7 @@ def _page_key(full, bare, spans, pics, lines, frames, k_in, skip_text, masked_la
         h.update(repr(arr.shape).encode())
         h.update(arr.tobytes())
     h.update(repr((spans, pics, lines, frames, k_in, skip_text,
-                   None if masked_labels is None else sorted(masked_labels), SCALE, INK_MIN, INK_DIST,
+                   SCALE, INK_MIN, INK_DIST,
                    CONTRAST_MIN, EDGE_PX)).encode())
     return h.hexdigest()
 
@@ -129,7 +138,7 @@ def _spans(page, h_pt):
 
 
 def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None = None,
-            skip_text: str = "", masked_labels: set | None = None) -> list[dict]:
+            skip_text: str = "") -> list[dict]:
     """Findings for every page of the PDF. `frames`: per page, [(x, y, w, h, role)] in inches (chart and table
     frames); `skip_text`: the master's own words (no whitespace), never reported."""
     import numpy as np
@@ -190,7 +199,7 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
             page.close()
             H, W = bare.shape[:2]
             pkey = _page_key(full, bare, spans, pics, lines, (frames[pi] if frames and pi < len(frames) else []) or [],
-                            k_in, skip_text, masked_labels)
+                            k_in, skip_text)
             kept = _PAGES.get(pkey)
             if kept is not None:                                # this page looked exactly like this before: same findings
                 _PAGES.move_to_end(pkey)
@@ -213,19 +222,10 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                 if px1 - px0 < 3 or py1 - py0 < 3:
                     continue
                 reg_b = bare[py0:py1, px0:px1]
-                bg, share = _mode_color(reg_b)
-                d_b = np.abs(reg_b.astype(np.int16) - np.array(bg, dtype=np.int16)).sum(axis=2)
-                other = d_b > INK_DIST
+                bg, share, mask = _foreign(reg_b)
                 frac = 0.0
-                if other.any():                                 # ink the shade of the page is no clash (a faint gridline)
-                    c = reg_b[other].astype(np.float64) / 255.0
-                    lin = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-                    lum = lin @ np.array([0.2126, 0.7152, 0.0722])
-                    lb = _lum(bg)
-                    ratio = (np.maximum(lum, lb) + 0.05) / (np.minimum(lum, lb) + 0.05)
-                    mask = np.zeros(other.shape, dtype=bool)
-                    mask[other] = ratio >= 1.3
-                    frac = float(mask.sum()) / other.size
+                if mask.any():
+                    frac = float(mask.sum()) / mask.size
                     h_, w_ = mask.shape                         # a rule or a dashed line runs the whole way across
                     if mask.any() and not mask[int(0.25 * h_):max(int(0.25 * h_) + 1, int(0.75 * h_)),
                                                int(0.15 * w_):max(int(0.15 * w_) + 1, int(0.85 * w_))].any():
@@ -270,9 +270,9 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                             boxes_in.append(box)
                         break
             thru = []
-            for text, (x0, y0, x1, y1) in spans:                # a line whose path runs through a label, even when the
-                k14 = re.sub(r"\s+", "", text)[:14]                  # bar on top hides part of it
-                if (skip_text and k14 and k14 in skip_text) or (masked_labels is not None and label_key(text) in masked_labels):
+            for text, (x0, y0, x1, y1) in spans:                # a line whose path runs through a label and shows there: a label
+                k14 = re.sub(r"\s+", "", text)[:14]                  # with a ground of its own hides it
+                if skip_text and k14 and k14 in skip_text:
                     continue
                 if unreadable(text):            # glyph codes, not text: it cannot be told from the master's own words
                     continue
@@ -281,7 +281,11 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                 for lx0, ly0, lx1, ly1 in lines:
                     if lx0 < inner[2] and lx1 > inner[0] and ly0 < inner[3] and ly1 > inner[1]:
                         vert = lx1 - lx0 <= 3.6
-                        if (vert and ly1 - ly0 > 1.2 * hh) or (not vert and lx1 - lx0 > 1.2 * ww):
+                        at = [int(v * SCALE) for v in (max(inner[0], lx0) - 1, max(inner[1], ly0) - 1, min(inner[2], lx1) + 2, min(inner[3], ly1) + 2)]
+                        whole = _foreign(bare[max(0, int(y0 * SCALE)):int(y1 * SCALE) + 1, max(0, int(x0 * SCALE)):int(x1 * SCALE) + 1])[2]
+                        ox, oy = max(0, int(x0 * SCALE)), max(0, int(y0 * SCALE))
+                        shows = whole[max(0, at[1] - oy):max(0, at[3] - oy), max(0, at[0] - ox):max(0, at[2] - ox)].any()
+                        if shows and ((vert and ly1 - ly0 > 1.2 * hh) or (not vert and lx1 - lx0 > 1.2 * ww)):
                             thru.append(f"'{text[:24]}' sits on a line that runs through it")
                             boxes_in.append((x0 * k_in, y0 * k_in, x1 * k_in, y1 * k_in))
                             break
