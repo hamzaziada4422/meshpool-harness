@@ -4,6 +4,7 @@ import json
 import pytest
 
 from engines.forge import chart_text as CT
+from engines.forge import integrity
 from engines.forge.render import render
 from engines.review import together as T
 
@@ -53,3 +54,22 @@ def test_files_without_a_chart_or_a_table_have_no_such_question(tmp_path):
     d.add_paragraph("We recommend to lend")
     d.save(tmp_path / "m.docx")
     assert CT.for_reader(T.Job([T.load(tmp_path / "m.docx")])) is None
+
+
+@pytest.mark.parametrize("kind", ["cut", "making", "alone", "chart", "figure", "assumed"])
+def test_a_row_written_for_the_reader_is_no_text_of_the_file(tmp_path, kind):
+    """The rows "look at" and "the files say" stand under a chart for the reader alone: nobody can be asked to mend them."""
+    p = tmp_path / "deck.pptx"
+    r = render([{"archetype": "column_trend", "title": "Capital expenditure", "subtitle": "Capital expenditure, $m", "bullets": [{"text": "The new line alone took $42m of the 2025 spend"}],
+                 "source": {"text": "Own records"}, "chart": {"kind": "column", "unit": "$m", "categories": ["2022", "2023", "2024", "2025"], "series": [{"name": "Capex", "values": [30, 42, 55, 48]}]}}], str(p))
+    assert not r.get("errors")
+    line = "Line 4 project: approved $45m, paid in 2025 $42m, " + "with the second instalment due once the plant has passed its acceptance test " * 4
+    (tmp_path / "deck.facts.json").write_text(json.dumps([{"id": "F9", "text": line}]))
+    integrity.seal(p)
+    shown = []
+    T.read(lambda _s, u: shown.append(u) or '{"problems": []}', [p])
+    notes = [x.split("): ", 1)[1] for x in shown[0].splitlines() if "): look at | " in x or "): the files say | " in x]
+    assert len(notes) == 2
+    for quote in [x for n in notes for x in (n, n.split(" | ")[1])]:
+        assert found(p, kind=kind, quote=quote, against="Capex | 30 | 42 | 55 | 48", values=["48"], fix="") == [], quote
+    assert len(found(p, kind=kind, quote="The new line alone took $42m of the 2025 spend", against="Capex | 30 | 42 | 55 | 48", values=["48"], fix="")) == 1
