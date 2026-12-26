@@ -65,7 +65,9 @@ What was fixed then (e6d1b416f, 3b51ba6a4) is in this branch and in no release. 
 
 Also in the table: another page is opened while a chat goes on working in the background, and that page doesn't move. Pages and chats share one box, so anything that follows the newest message must first check that a chat is open.
 
-The audits need the heavy test data (`run_all.sh` puts it in); on an almost empty app most pages don't scroll and a pass means nothing. The tests skip without Chromium, and a skip is a failure here. `test_smooth_0052`, `test_chat_place_kept_0052` and `test_jitter018` belong to this gate as well.
+The audits need the heavy test data (`run_all.sh` puts it in); on an almost empty app most pages don't scroll and a pass means nothing. The tests skip without Chromium, and a skip is a failure here. `test_smooth_0052`, `test_chat_place_kept_0052` and `test_jitter018` belong to this gate as well. So do `test_polish_motion`, `test_ui_deck_viewer` and `motion_audit.js` (no jump back in any action). A test waits until a smooth scroll has come to rest before it reads a position.
+
+Open since the polish work: a preview that is opened while its chat is still loading is made and then cleared again (`test_ui_panes_resize` and `test_ui_xss` fail when one test runs alone).
 
 Tests: `test_page_scroll_0054`, `test_scroll_0035`, `test_steady_scroll_0043`, and a new one for each row that has none. A fault put in on purpose (the page set to its end after a redraw) must be found by each of them. WebKit here stands in for the Mac window; the trackpad of a real Mac and a real Windows PC is on the list in `pilot.md`.
 

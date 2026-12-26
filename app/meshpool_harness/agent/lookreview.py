@@ -845,7 +845,9 @@ def _second_reader(agent, pictures: bool) -> str:
     try:
         from meshpool_harness import providers as PV
         from meshpool_harness.core import modelcaps as MC
-        from meshpool_harness.core.models import second_reader
+        from meshpool_harness.core.models import kept_here, second_reader
+        if kept_here(agent.current_model(), None, Path(getattr(agent, "dir", None) or "").name):
+            return ""
         m = second_reader(agent.current_model())
         return "" if m and pictures and MC.no_vision(PV.key_base(), m) else m
     except Exception as e:  # noqa: BLE001 - the chat's own model looks at it, and no line names a reader

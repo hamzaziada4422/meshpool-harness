@@ -292,6 +292,8 @@ pptx:
   provenance:                   # P13
     gap_marker: "[GAP"          # visible marker the renderer writes when a number is blocked
     require_source_line: true
+    restating_archetypes: [executive_summary, closing, next_steps]   # their figures are sourced on the pages they restate:
+                                # a source line only when they draw a chart or a table of their own
     source_regex: "(?i)^[\\s\u200e\u200f\u202b]*(source|sources|note|notes|المصدر|المصادر|ملاحظة|ملاحظات)\\s*[:：]"
     source_band_top_frac: 0.80  # the source line sits in the bottom 20% of the slide
     ignore_numbers: "^(19|20)\\d{2}$|^[0-9]{1,2}$"   # years and small ordinals (slide numbers, list numbers)

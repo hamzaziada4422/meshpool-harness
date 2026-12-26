@@ -8973,7 +8973,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         _post, so auth, the refused-field list and usage accounting are the agent's own. Raises on failure. `user` is
         text, or a list of content parts (text and images, for the look reviewer, agent/lookreview.py)."""
         from meshpool_harness import providers as PV
-        prov, model = ("key", model) if model else PV.split(self.current_model())
+        prov, own = PV.split(self.current_model())
+        model = model if model and prov == "key" else own       # another model, never another service than the chat's own
         base, key = PV.endpoint(prov)
         if not key or PV.key_problem(key) or prov == "chatgpt" or os.environ.get("MH_WIRE", "chat") != "chat":
             raise RuntimeError("no plain chat endpoint for the reviewer")

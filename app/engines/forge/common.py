@@ -770,7 +770,7 @@ def numbers(text: str, ignore: re.Pattern | None = None) -> list[tuple[str, floa
             r_ = _RANGE_TAIL.match(text, m.end())
             if r_:
                 shared = r_.group(1)
-        if ignore is not None and ignore.match(core) and not shared and \
+        if ignore is not None and ignore.match(core) and not shared and "," not in raw and \
                 not re.search(r"%|\$|bn|b$|m$|k$|x$|million|billion|thousand", raw, re.I):
             continue
         try:
