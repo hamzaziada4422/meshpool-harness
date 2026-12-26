@@ -104,7 +104,7 @@ def _figures_in_one_unit(ex: dict) -> None:
             a = A.read(holder[k])
             slots.append((holder, k))
             got.append(a._replace(unit=a.unit or own))
-    asks = list(dict.fromkeys(a.why for a in got if a.why))
+    asks = list(dict.fromkeys(a.why or f"\"{text(h[k])[:40]}\" is words and no figure, so no bar can be drawn for it" for (h, k), a in zip(slots, got) if a.why or a.n is None and text(h[k])))
     unit, places, vals = "", 0, [None] * len(got)
     if not asks:
         unit, places, vals, why = A.one_scale(got, said)
@@ -137,7 +137,7 @@ def _grid_in_one_unit(ex: dict) -> None:
         got = [A.read(v) for r in cells for v in r] + [A.read(lim)]
     finally:
         A.LANG.reset(was)
-    asks = list(dict.fromkeys(a.why for a in got if a.why))
+    asks = list(dict.fromkeys(a.why or f"\"{text(h[k])[:40]}\" is words and no figure, so no bar can be drawn for it" for (h, k), a in zip(slots, got) if a.why or a.n is None and text(h[k])))
     unit, places, vals, why = A.one_scale(got, _unit(ex)) if not asks else ("", 0, [None] * len(got), "")
     ex["asks"] = asks or ([why] if why else [])
     vals = iter(vals if not ex["asks"] else [None] * len(got))
@@ -350,7 +350,7 @@ def _colours(ex, vals, limits, look) -> list:
             out.append(look["main"] if p["label"].lower() == mark else look["quiet"])
         else:
             out.append(look["main"])
-    if _below(ex) and not mark and all(lim is None for lim in limits) and max(vals) > max(0, min(vals)):      # losses side by side: the worst one is the news
+    if ex["kind"] == "cases" and _below(ex) and not mark and all(lim is None for lim in limits) and max(vals) > max(0, min(vals)):      # losses side by side: the worst one is the news
         out[vals.index(max(vals))] = look["bad"]
     return out
 

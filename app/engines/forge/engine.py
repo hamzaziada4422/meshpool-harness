@@ -1049,7 +1049,7 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
                        f"engine, as asked, in the same layout family ({', '.join(fam) or 'as before'}), and "
                        f"{saved}. It was ") + checked_phrase(res).rstrip(". ")
                        + (f"; {left} items are still flagged by the checks (listed in qa.json)." if left else ".")
-                       + figures_sentence(res))}
+                       + open_points(res) + figures_sentence(res))}
 
 
 # 0.0.50 (owner, Dec 2026: "visually uplift this ppt to make it look like a McKinsey style deck with 10/10 visuals and
@@ -1538,6 +1538,16 @@ def checked_phrase(res: dict) -> str:
     from meshpool_harness.checks import plain_reason
     bits = "; ".join(f"{what} was not checked ({plain_reason(why, what)})" for what, why in nc[:3])
     return f"checked, but {bits}. "
+
+
+def open_points(res: dict, most: int = 8) -> str:
+    """What is still wrong with pages a decision is taken from, in words: a chart that was left out and why, a figure without a source, a title that
+    does not give the settled answer. A count would hide it."""
+    if res.get("mode") != "decision":
+        return ""
+    said = [f"slide {k}: {' '.join(str(m).split())[:300].rstrip('.')}" for k, ms in sorted((res.get("unresolved") or {}).items(), key=lambda x: str(x[0])) for m in ms]
+    more = f"; and {len(said) - most} more in qa.json" if len(said) > most else ""
+    return f" Still open, so tell the user before they send it: {'; '.join(said[:most])}{more}." if said else ""
 
 
 def design_sentence(dz: dict | None) -> str:
@@ -2474,6 +2484,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
               + (f"Checks that did not fully pass: {plain_rules(failing)} ({left} item{'s' if left != 1 else ''}; "
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
+    answer += open_points(res)
     answer += look_notice(look, pptx, bool(prof))
     answer += once_only(prof, answer)
     from engines.forge import timeline as TLN               # the finishing calls run under the build's call policy and

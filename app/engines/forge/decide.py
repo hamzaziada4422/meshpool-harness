@@ -681,6 +681,9 @@ def fitted(pages: list[dict], wrong: list[str], frame=None) -> tuple[list[dict],
     return out, said
 
 
+_TOO_MANY = "exhibits; two or three prove a decision"
+
+
 def drawable(pages: list[dict], said: list | None = None) -> list[dict]:
     """The pages without the exhibits that cannot be drawn; each that goes is named in `said` with its reason. A page left with fewer than two
     exhibits is none."""
@@ -703,6 +706,8 @@ def _fit_to_draw(pages: list[dict], wrong: list[str], frame=None) -> tuple[list[
     out = drawable(pages, gone)
     named = {w.split(":", 1)[0] for w in gone}
     wrong = [w for w in wrong if "(answers): one of" not in w]          # a note between the writer and this code, nothing for the person
+    few = {f"page {i}:" for i, p in enumerate(out, 1) if len(p["exhibits"]) <= 3}
+    wrong = [w for w in wrong if not (_TOO_MANY in w and w[:w.find(":") + 1] in few)]         # put right by leaving one out, which is named
     return fitted(out, [w for w in wrong if not (re.match(r"page \d+: exhibit \d+:", w) and w.split(":", 1)[0] in named)] + gone, frame)
 
 
@@ -913,10 +918,12 @@ def run(ask, brief: str, facts: list, out: Path, n: int, render, check=None, fol
                     got = drawn(first["pages"], first["wrong"])
     sl, pages, qa = got["slides"], got["pages"], got["qa"]
     left = got["wrong"] + told(found)
-    if found is None and ds:
-        qa["not_checked"] = [*(qa.get("not_checked") or []), "whether each heading says what its chart shows, and each title what was decided: no second reader was there"]
+    from engines.forge.validate_pptx import unchecked_list
+    qa["not_checked"] = [tuple(x) for x in unchecked_list(qa.get("failures") or [])]        # (what, why), as engine.checked_phrase tells it
+    if found is None:
+        qa["not_checked"].append(("whether each heading says what its chart shows", "nobody but their writer has read the pages"))
     if open_ := [X.text(d.get("question")) for d in ds if X.text(d.get("answer")) and not d.get("value")]:
-        qa["not_checked"] = [*(qa.get("not_checked") or []), f"whether the title gives the answer that was settled: {'; '.join(open_)}"]
+        qa["not_checked"].append((f"whether the title gives the answer that was settled ({'; '.join(open_)})", "the answer names none of its options"))
     (out / "slides.json").write_text(json.dumps(sl, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "storyline.json").write_text(json.dumps({"governing_thought": sl[0]["title"], "slides": [{k: s[k] for k in ("node", "archetype", "title")} for s in sl]},
                                                    indent=1, ensure_ascii=False), encoding="utf-8")

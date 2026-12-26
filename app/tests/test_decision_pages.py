@@ -410,3 +410,14 @@ def test_what_a_check_finds_goes_back_in_any_language(tmp_path, monkeypatch):
     w = Writer({"pages": B.ARABIC["pages"]})
     res = make(B.ARABIC, tmp_path, w)
     assert says in w.said[1][1] and any(says in m for ms in res["unresolved"].values() for m in ms) and res["rules"]["P1"] == "fail"
+
+
+def test_the_reply_names_what_is_still_open_and_what_nobody_checked(tmp_path):
+    from engines.forge import engine as E
+    b = declined()
+    b["pages"] = copy.deepcopy(b["pages"])
+    b["pages"][0]["exhibits"].append({"kind": "cases", "head": "This one cannot be drawn since its figures are words", "unit": "€ million", "rows": [{"label": "A", "value": "about four"}, {"label": "B", "value": 2}]})
+    res = make(b, tmp_path, Writer({"pages": b["pages"]}, settled={"d1": "Decline"}))
+    said = E.open_points(res)
+    assert 'the decision is "Decline"' in said and "This one cannot be drawn since its figures are words" in said and "about four" in said
+    assert "whether each heading says what its chart shows was not checked (nobody but their writer has read the pages)" in E.checked_phrase(res)
