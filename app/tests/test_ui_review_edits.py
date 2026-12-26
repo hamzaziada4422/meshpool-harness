@@ -183,6 +183,7 @@ def test_themes_and_a_small_window(app, chat, pw, lang, theme, width, height):
     d, sid, _ = chat
     pg = _open(pw, app, sid, lang, theme, width, height)
     _changes(pg)
+    pg.wait_for_function("document.querySelector('#rv').getAnimations().every(a => a.playState !== 'running')")   # it slides in: measured where it stands
     box = pg.evaluate("""() => { const r = document.querySelector('#rv').getBoundingClientRect(), b = [...document.querySelectorAll('#rv [data-rv]')];
         return {left: r.left, right: r.right, wide: document.documentElement.scrollWidth, dir: getComputedStyle(document.querySelector('#rv')).direction,
                 out: b.filter(x => { const q = x.getBoundingClientRect(); return q.width && (q.left < -1 || q.right > innerWidth + 1); }).length, n: b.length,
