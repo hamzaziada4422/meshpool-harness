@@ -68,7 +68,7 @@ def moved(before: str, after: str, asked: str = "", source=lambda: "", strict: b
     named, about = numbers(asked), _line(asked)
     held = numbers(after)
     values = lambda t: [round(n.value, 9) for n in numbers(t)]  # noqa: E731
-    bare = lambda t: re.sub(r"\d+(?:\.\d+)?", "0", west(t))  # noqa: E731
+    bare = lambda t: west(t).translate(str.maketrans("123456789", "000000000"))  # noqa: E731
     out = []
     for line in old:
         mine = values(line)
