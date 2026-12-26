@@ -7037,10 +7037,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                       m.get("role") == "tool" and OF.TOLD in str(m.get("content"))
                                                       and name in str(m.get("content")).split("\n")[0]
                                                       for m in self.messages[g.get("msg0", -60):]))
-            msg = gate.step(final)
+            msg = self._with_sources(g, lambda: gate.step(final))
             if msg:
                 g.pop("office_done", None)             # a finished file is open again: this asks for its repair
-                self._keep_draft(g, final)
+                if not gate.about_answer:              # an answer that was wrong itself is none to go back to
+                    self._keep_draft(g, final)
                 self.emit({"type": "review_round", "office_gate": gate.rounds})
                 self.messages.append({"role": "user", "content": msg})
                 from engines.review import job

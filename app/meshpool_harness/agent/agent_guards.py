@@ -1201,6 +1201,22 @@ class GuardsMixin:
             self._reword_final(final, out)
         return False, out
 
+    def _with_sources(self, g: dict, step):
+        """step() while the reader of the answer knows what this turn rests on (engines/review/claims.py): the person's files and words, what
+        they changed by hand, the pages and the results of its steps. Read only when there is something to compare."""
+        from engines.review import claims as C
+        from meshpool_harness.agent import honesty as HO
+        from meshpool_harness.agent import sources as SRC
+
+        def rests_on():
+            cp, msgs = getattr(self, "checkpoint", None), self.messages[g.get("msg0", 0):]
+            return C.rests_on(self.root, self._user_raw(), SRC.made_here(cp), SRC.by_hand(cp), HO.web_pages(msgs), HO.step_results(msgs))
+        mark = C.GIVEN.set(rests_on)
+        try:
+            return step()
+        finally:
+            C.GIVEN.reset(mark)
+
     def _reword_final(self, was: str, out: str) -> None:
         """The last reply, in the history and on the page, with these words."""
         for m in reversed(self.messages):

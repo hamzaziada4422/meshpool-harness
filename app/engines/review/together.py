@@ -269,6 +269,7 @@ class Part:
     texts: dict = field(default_factory=dict)              # {name: text} to be read and quoted like a file, such as the reply
     holds: object = None                                   # holds(problem, job) -> False: dropped; True: it stands; a str: it stands, for this reason
     adds: tuple = ()                                       # kinds that are mended by adding words, so the quoted ones may stay
+    again: bool = False                                    # holds() is asked again after the repair: the other side may have been put right instead
 
 
 @dataclass
@@ -283,7 +284,7 @@ class Job:
 
 
 # one line for each part: "module:function", function(job) -> Part | None (None: it has nothing to ask of this job)
-PARTS: list[str] = []
+PARTS: list[str] = ["engines.review.claims:for_reader"]
 
 FAULTS = {
     "decision": 'a sentence or a title goes against the decision given elsewhere.',
@@ -546,7 +547,7 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
     why = told or (f"Against it, in {ground or 'the request'}: {_q(other, 160)}." if other else f"The figures there are {shown}." if shown else "")
     return dict(_fail(kind, " ".join(x for x in (_q(said, 200) + "." if quote else "", why, f"The reader proposes: {_q(fix, 300)}" if fix else "") if x)),
                 file=f.path.name, where=_where(f, quote), said=said, should=fix[:300], why=why, scope="content", against=other, against_file=ground,
-                shown=shown, told=told, stands={"kind": kind, "quote": said, "against": other, "adds": kind in (*_ADDS, *(part.adds if part else ()))},
+                shown=shown, told=told, problem=dict(p, kind=kind, file=f.path.name), stands={"kind": kind, "quote": said, "against": other, "adds": kind in (*_ADDS, *(part.adds if part else ()))},
                 held=[str(n.value) for n in F.numbers(shown) if F.counts(n) and F.known(n, pool)], was=hash(texts[f.path]))
 
 
@@ -594,13 +595,19 @@ def still(paths, found: dict, job: Job | None = None) -> dict:
     """job: as it is now, with the new reply, for the texts of the parts. After the repair: the findings that rest on words the files still have. One that is mended by adding words is open only when its
     file did not change, one about a chart only while the values it named are there."""
     files, out = [r for r in (load(p) for p in paths) if r], {}
-    files += _texts(parts_of(replace(job, files=list(files)))) if job else []
+    job = replace(job, files=list(files)) if job else None
+    parts = parts_of(job) if job else []
+    files += _texts(parts)
     texts = {r.path: _whole(r) for r in files}
     everything, pool = " \n ".join(texts.values()), F.numbers("\n".join(_digest(r, 10 ** 8)[0] for r in files))
     for path, fails in found.items():
         text = texts.get(path)
         for x in fails if text is not None else ():
             s = x["stands"]
+            if part := next((y for y in parts if y.again and s["kind"] in y.asks), None):
+                if _there(s["quote"], text) and part.holds(x["problem"], job):
+                    out.setdefault(path, []).append(x)
+                continue
             if hash(text) == x["was"] if s["adds"] else (_there(s["quote"], text) and (s["kind"] in ("chart", "making") or not s["against"]
                                                                   or _there(s["against"], everything)) and all(F.known(F.numbers(v)[0], pool) for v in x["held"])):
                 out.setdefault(path, []).append(x)

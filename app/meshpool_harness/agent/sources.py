@@ -23,6 +23,7 @@ BOOKS = (".xlsx", ".xlsm")
 @dataclass
 class Sources:
     items: list = field(default_factory=list)              # (name, text, the file or None), the person's messages first
+    whole: bool = True                                     # no file was left out, cut or without a text that can be read
 
     @property
     def texts(self) -> list:
@@ -35,7 +36,7 @@ class Sources:
     def without(self, paths) -> "Sources":
         """The list without the files that are being checked: a file written by a route that Undo does not see is no witness for itself."""
         gone = {str(Path(p).resolve()) for p in paths}
-        return Sources([x for x in self.items if x[2] is None or str(x[2].resolve()) not in gone])
+        return Sources([x for x in self.items if x[2] is None or str(x[2].resolve()) not in gone], self.whole)
 
 
 def attached(text: str, root=None) -> list[Path]:
@@ -121,8 +122,10 @@ def listed(root, words=(), skip=(), made=(), pages=(), hand=()) -> Sources:
             continue
         seen.add(key)
         if len(seen) > 24:
+            out.whole = False
             break
         t = H.read_text(p, 40000)
+        out.whole = out.whole and bool(t.strip()) and len(t) < 40000 and used < MAX_CHARS
         if t.strip() and used < MAX_CHARS:
             out.items.append((p.name, t, p))
             used += len(t)

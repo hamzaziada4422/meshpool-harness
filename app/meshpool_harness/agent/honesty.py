@@ -162,6 +162,14 @@ def _candidates(root: Path) -> list[Path]:
     return found
 
 
+_STEP = re.compile(r"(?i)^(?:exec_command|shell|bash|bash_many|write_stdin|run_python|python|calculate|calc)$|^mcp__(?!meshpool)")
+
+
+def step_results(messages: list) -> list[tuple[str, str]]:
+    """What the turn's own calculations and connected services gave back. Not what a writing step says of its file: that is the text to check."""
+    return [(f"a step of this turn ({name.rpartition('__')[2]})", out) for name, _, out in _calls(messages) if _STEP.search(name) and any(c.isdigit() for c in out)]
+
+
 def source_texts(root: Path, skip: list[Path], messages: list, words=(), made=()) -> list[tuple[str, str]]:
     """What a figure may rest on (agent/sources.py): the person's words and files and what the agent read from the web this turn."""
     from meshpool_harness.agent import sources as SRC
