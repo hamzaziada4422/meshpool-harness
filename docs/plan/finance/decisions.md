@@ -35,3 +35,5 @@
 - After a repair that a reader asked for, code compares all figures. One that changed without an objection to it puts the file back.
 - The model check by a second reader was measured on 52 workbooks (40 with one unseen fault, 12 right) by six agents without the key, standing in for the app's model: 39 of 40 named, 38 after the proof, 1 of 12 right ones stopped. Not a live result. D6 had been told general kinds of mistakes and now gets general fixes from this set, so gate 1 is decided on a new set by a new author, with 20 right models.
 - The one false alarm came from our own calculator (SUMIF with a wildcard gave 100% for 7.79%). A formula the calculator can't work out for certain never counts as proof.
+- An existing file is changed only where the request says so. A small change never replans a deck; hand edits are kept, or named before anything replaces them.
+- The decision on a page comes as one value from the job sheet and is compared with the page's own by code. A page check that still fails after one try is told to the person.
