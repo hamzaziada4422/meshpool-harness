@@ -824,7 +824,7 @@ def test_a_sentence_against_a_chart_in_another_file_stands(job):
     _charted(job / "Slides.pptx", "Leverage")
     _memo(job / "Memo.docx", ("Kestrel", "Leverage rose every year."))
     got, _ = _read(job, _said(file="Memo.docx", quote="Leverage rose every year.", values="Net debt / EBITDA | 4.2 | 3.8 | 2.6", against_file="Slides.pptx"))
-    assert "2023 4.2" in (m := got[job / "Memo.docx"][0]["message"]) and "2025 2.6" in m          # in words, not as a raw row
+    assert "2023: 4.2x" in (m := got[job / "Memo.docx"][0]["message"]) and "2025: 2.6x" in m          # in words, not as a raw row
 
 
 def test_invented_objections_do_not_hide_a_real_one_and_eight_are_the_most(job):
