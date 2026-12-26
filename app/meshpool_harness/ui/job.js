@@ -7,7 +7,7 @@ const JOB_APP = {document: "Word", deck: "PowerPoint", workbook: "Excel"};
 const jobOf = cur => cur?.view?.job || null;
 const jobNum = n => Number(n).toLocaleString("en-US");
 const jobOver = f => f.state === "made" && f.limit && f.length > f.limit ? f.length - f.limit : 0;
-const jobIcon = (kind, px = 20) => JOB_APP[kind] ? pvOfficeLogo(JOB_APP[kind], px) : ICON.fdoc;
+const jobIcon = (kind, px = 16) => JOB_APP[kind] ? pvOfficeLogo(JOB_APP[kind], px) : ICON.fdoc;
 // The line of the sheet a file of this chat belongs to. The sheet's path is inside the chat's folder, or a full one.
 function jobFile(cur, path) {
   const p = String(path || "").replace(/\\/g, "/");

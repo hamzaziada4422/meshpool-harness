@@ -715,10 +715,10 @@ summary::-webkit-details-marker{display:none}
    of the window, then scrolls inside, and the small lines under it go. At least half the window stays for the chat. */
 @media (max-height:520px){
   html:not([data-quick]) :is(.selrow,.hintline){display:none}
-  html:not([data-quick]) .composer{display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px;padding:6px 8px}
+  html:not([data-quick]) .composer{display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px;padding:4px 8px}
   html:not([data-quick]) .composer>:is(.attach-row,[id="attachRow"]){flex:1 0 100%}
   html:not([data-quick]) .attach-row:empty{display:none}
   html:not([data-quick]) .cbar{display:contents}.cbar>*{order:3}.cbar>#attBtn{order:1}html:not([data-quick]) .cbar>.sp{display:none}
-  html:not([data-quick]) .composer textarea{order:2;flex:1 1 0;width:auto;min-width:120px;min-height:36px;max-height:33vh;padding:7px 8px}
+  html:not([data-quick]) .composer textarea{order:2;flex:1 1 0;width:auto;min-width:120px;min-height:36px;max-height:33vh;padding:8px}
   html:not([data-quick]) .composer-wrap{padding-bottom:8px}
 }
