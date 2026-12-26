@@ -963,10 +963,12 @@ class Checkpoints:
     def _end_window(self, w) -> tuple:
         """-> (pre, post, ambiguous paths, folders made) for what changed since the window began. Folders are only
         booked when no other chat worked in the folder at the same time (it may have made them)."""
+        self._blind = not w                            # it cannot tell what changed
         if not w:
             return {}, {}, set(), set()
         dirs = set()
         after = self._scan(dirs=dirs)
+        self._blind = after is None
         over = _win_close(w) if "id" in w else w.get("over", False)
         if after is None:
             return {}, {}, set(), set()
@@ -1193,7 +1195,8 @@ class Checkpoints:
             yield
         finally:
             seen = self._end_window(w)
-            self.step = seen[:2]                       # what this one call changed: value before, value after
+            self.step = None if self._blind else seen[:2]      # what this one call changed: value before, value after
+            self._step_shared = seen[2]                # of these, another chat may have written them
             self._book(t, *seen)
             self._flush()
             self._save_cache()
@@ -1270,6 +1273,30 @@ class Checkpoints:
             return
         with self._journal_paths(t, rels):
             yield
+
+    def put_back(self) -> tuple[list[str], list[str]] | None:
+        """What the last tool call changed goes back to what it was before it: (put back, could not be), or None when that is
+        not known. For a program that was stopped half way and is run again from the start (core._ask_held)."""
+        if not self.step:
+            return None
+        (pre, post), done, stuck = self.step, [], []
+        rels = [r for r in post if pre.get(r) != post[r]]
+        with self.own_write(rels):
+            for r in rels:
+                p, was = self.root / r, pre.get(r)
+                try:
+                    if r in self._step_shared or was is not None and not _stored(was) or self._value_of(r) != post[r]:
+                        raise OSError
+                    if was is None:
+                        p.unlink()
+                    else:
+                        p.parent.mkdir(parents=True, exist_ok=True)
+                        fsio.atomic_write_bytes(p, self._get(_sha(was)), fsync=False, mode=_mode(was), keep_links=True)
+                    done.append(r)
+                except (OSError, MissingObject):
+                    stuck.append(r)
+        self.step = ({r: pre.get(r) for r in stuck}, {r: post[r] for r in stuck})
+        return done, stuck
 
     def _note_outside(self, t: dict, name: str, args: dict) -> None:
         """A write to a file outside this folder: Undo cannot put it back, so the turn keeps its path and Undo names it

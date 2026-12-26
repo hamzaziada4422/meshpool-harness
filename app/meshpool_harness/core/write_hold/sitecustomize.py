@@ -1,6 +1,6 @@
 """Put first on PYTHONPATH of a program the agent runs (core/write_hold/__init__.py). Before a write that Undo could not take
-back the program is stopped with a PermissionError, and the file is named in the log, so the person can be asked. Every
-Python from 3.8 on, on every system; an older one runs as before. No import of meshpool here: this is the person's Python."""
+back the program is stopped with a PermissionError, and the file is named in the log, so the person can be asked. The log also
+names each file outside the folder that it did write, with a copy of what was there, and the decks it opened. Every Python from 3.8 on, on every system; an older one runs as before. No import of meshpool here: this is the person's Python."""
 import os
 import sys
 
@@ -13,51 +13,78 @@ def _hold(conf):
     home = norm(os.path.expanduser("~"))
     free = [norm(p) for p in conf["free"] + [sys.prefix, sys.base_prefix, sys.exec_prefix] if p]
     allowed, unkept = {norm(p) for p in conf["allowed"]}, {norm(p) for p in conf["unkept"]}
+    removable = {norm(p) for p in conf["removable"]}               # a yes to a change is no yes to a deletion
     secret = [norm(os.path.join(home, p)) for p in conf["secret"]]
-    documents, only, limit, mine = set(conf["documents"]), conf["only_documents"], conf["limit"], set()
+    documents, only, limit, mine = set(conf["documents"]), conf["only_documents"], conf["limit"], {norm(p) for p in conf["made"]}
+    said, kept = set(), set()
     writes = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
 
     def under(p, base):
         return p == base or p.startswith(base.rstrip(os.sep) + os.sep)
 
-    def why(path, new=True):
+    def note(*words):
+        if words in said:
+            return
+        said.add(words)
+        try:
+            with open(log, "a", encoding="utf-8") as f:
+                f.write("\t".join((conf["step"],) + words) + "\n")
+        except OSError:
+            pass
+
+    def keep(p, there):
+        """A file outside the folder before its first write: a program stopped later is run again from the start, so what
+        it wrote by then has to go back."""
+        if p in kept:
+            return
+        kept.add(p)
+        copy = os.path.join(os.path.dirname(log), "before-%d-%d" % (os.getpid(), len(kept))) if there else ""
+        try:
+            if there and os.path.getsize(p) > 50000000:
+                copy = "-"
+            elif there:
+                with open(p, "rb") as a, open(copy, "wb") as b:
+                    b.write(a.read())
+        except OSError:
+            copy = "-"
+        note("kept", p, copy)
+
+    def why(path, new, delete):
         p = norm(os.fsdecode(path))
-        if p in allowed or p in mine or p.startswith(("/dev/", "/proc/", "\\\\.\\")):
+        if p.startswith(("/dev/", "/proc/", "\\\\.\\")):
             return "", p
-        there = os.path.isfile(p)
+        there, kind, outside = os.path.isfile(p), "", False
         document = os.path.splitext(p)[1].lower() in documents
         if under(p, root):
             if there and document and (p in unkept or os.path.getsize(p) > limit):
-                return "undo", p
-        elif not any(under(p, f) for f in free) and (there or new and not only) and (document or not only):
+                kind = "undo"
+        elif not any(under(p, f) for f in free):
             dot = under(p, home) and os.path.relpath(p, home).split(os.sep)     # a tool's own folder: caches, settings
-            if not (dot and len(dot) > 1 and dot[0].startswith(".") and not any(under(p, s) for s in secret)):
-                return "outside", p
+            outside = not (dot and len(dot) > 1 and dot[0].startswith(".") and not any(under(p, s) for s in secret))
+            if outside and (there or new and not only) and (document or not only):
+                kind = "outside"
+        if kind and conf["stops"] and p not in mine and p not in (removable if delete else allowed):
+            return kind, p
+        if outside and not os.path.isdir(p):
+            keep(p, there)
         if not there:
             mine.add(p)
         return "", p
 
-    def stop(kind, p):
-        try:
-            with open(log, "a", encoding="utf-8") as f:
-                f.write(kind + "\t" + p + "\n")
-        except OSError:
-            pass
-        raise PermissionError(13, "stopped before this write: " + (
-            "the file is outside the project folder" if kind == "outside" else "Undo keeps no copy of this file")
-            + ", so the person is asked first", p)
-
-    def check(path, new=True):
+    def check(path, new=True, delete=False):
         if isinstance(path, (str, bytes, os.PathLike)):
-            kind, p = why(path, new)
+            kind, p = why(path, new, delete)
             if kind:
-                stop(kind, p)
+                note("held", kind, "delete" if delete else "write", p)
+                raise PermissionError(13, "stopped before this write: " + (
+                    "the file is outside the project folder" if kind == "outside" else "Undo keeps no copy of this file")
+                    + ", so the person is asked first", p)
 
     def tree(path):
         for base, dirs, files in os.walk(path):
             dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(base, d))]
             for f in files:
-                check(os.path.join(base, f), False)
+                check(os.path.join(base, f), False, True)
 
     def command(words, cwd):
         """A plain cp, mv, rm or the like that the program starts: what it writes over or removes."""
@@ -67,9 +94,12 @@ def _hold(conf):
             last = plain[-1]
             for p in [os.path.join(last, os.path.basename(x)) for x in plain[:-1]] if os.path.isdir(last) else [last]:
                 check(p, False)
-        if name in ("rm", "unlink", "shred", "truncate", "tee", "mv"):
+        if name in ("rm", "unlink", "shred", "mv"):
+            for p in plain[:-1] if name == "mv" else plain:
+                tree(p) if os.path.isdir(p) and not os.path.islink(p) else check(p, False, True)
+        elif name in ("truncate", "tee"):
             for p in plain:
-                tree(p) if os.path.isdir(p) and not os.path.islink(p) else check(p, False)
+                check(p, False)
 
     def shell(text, cwd):
         import shlex
@@ -97,15 +127,17 @@ def _hold(conf):
 
     def hook(event, args):
         if event == "open":
-            if args[2] and args[2] & writes and isinstance(args[0], (str, bytes)) and "__pycache__" not in str(args[0]) \
-                    and args[0] != log:
-                check(args[0])
+            if isinstance(args[0], (str, bytes)) and args[0] != log and "__pycache__" not in str(args[0]):
+                if args[2] and args[2] & writes:
+                    check(args[0])
+                elif os.fsdecode(args[0]).lower().endswith((".pptx", ".pptm", ".potx", ".docx")):
+                    note("opened", norm(os.fsdecode(args[0])))         # what a new deck was made from (agent/step_files.py)
         elif event == "os.remove":
             if args[1] == -1 and not os.path.islink(args[0]):
-                check(args[0], False)
+                check(args[0], False, True)
         elif event in ("os.rename", "os.link", "shutil.move"):
             if event != "os.link" and not under(norm(args[0]), root):
-                check(args[0], False)
+                check(args[0], False, True)
             if not os.path.isdir(args[1]):
                 check(args[1])
         elif event in ("subprocess.Popen", "os.system"):

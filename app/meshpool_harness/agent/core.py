@@ -9601,7 +9601,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     def _chat_made(self) -> set:
         """Full paths of the files this chat made (its edits, and what Undo booked as added in its turns): the files
         it may delete without a question. Anything else in the folder is the user's."""
-        made = {str(x) for x in getattr(self.ws, "created", ()) or ()}
+        made = {str(x) for x in getattr(self.ws, "created", ()) or ()} | WH.made(self.ws)
         cp = getattr(self, "checkpoint", None)
         try:
             for t in (cp.turns() if cp is not None else []):
@@ -9788,7 +9788,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         # the project, folders the user added (/add-dir), this chat's own tool output and the files the user
         # attached; never other chats' histories
         ok = [self.ws.root, *getattr(self.ws, "extra_roots", []), self.dir.resolve(), *C.upload_roots(self.id)]
-        return "" if any(q == r or r in q.parents for r in ok) else f"Read {str(q)[:120]} (outside the project)?"
+        if self.ws._in_scratch(q) or any(q == r or r in q.parents for r in ok):     # a page meshpool drew in its own folder
+            return ""
+        return f"Read {str(q)[:120]} (outside the project)?"
 
     def _check_guard(self, name: str, args: dict) -> str:
         """A "Not run:" reply for a call that would touch what makes a file count as checked (agent/check_guard.py),
@@ -10022,27 +10024,45 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """The question for a command that writes over or deletes a file Undo keeps no copy of (core/write_hold), or ""."""
         try:
             wd = os.path.join(str(self.root), args["workdir"]) if isinstance(args.get("workdir"), str) and args["workdir"] else None
-            made = self._chat_made()
+            made, new = self._chat_made(), self.ws.__dict__.setdefault("maybe_made", set())
             return next((q for c in PR.commands_of(name, args) if (q := WH.question(
-                c, self.root, wd, made, self.mode in ("ask", "edits") and not self._sandboxed()))), "")
+                c, self.root, wd, made, self.mode in ("ask", "edits") and not self._sandboxed(), new=new))), "")
         except Exception as e:  # noqa: BLE001 - the other checks still stand
             swallowed(e, "agent.core._no_way_back")
             return ""
 
-    def _ask_held(self) -> str:
+    def _ask_held(self, name: str, out: str, cp) -> str:
         """A program of the step that just ran was stopped before a write Undo could not take back: the person is asked
-        now, and a yes lets the agent run it again. "" when nothing was stopped."""
-        said = []
-        for kind, path in WH.taken(self.ws):
-            n = os.path.basename(path)
-            decision, note = self._asked(PR.approve_with_scope, self.approve, "edit", WH.card(path, kind, self.root), path, "once") \
+        now, and a yes lets the agent run it again. What it had written by then is put back first, in the folder and
+        outside it: a row added before the stop would stand there twice. "" when nothing was stopped. cp: the Undo that
+        watched this step, or None."""
+        got = WH.settle(self.ws)
+        self.ws.__dict__["step_opened"] = got["opened"]                      # step_files: what a new deck was made from
+        said, back, stuck, whole = [], [], [], False
+        if got["held"] and got["ours"] and name not in ("bash_start", "write_stdin") and T.exec_session_id(out) is None:
+            if (inside := cp.put_back() if cp is not None else None) is not None:
+                b, s = WH.put_back(self.ws, got["kept"])
+                back, stuck = inside[0] + [os.path.basename(p) for p in b], inside[1] + [os.path.basename(p) for p in s]
+                whole = not stuck
+        WH.forget(got["kept"])
+        for kind, op, path in got["held"]:
+            n, does = os.path.basename(path), "deleted" if op == "delete" else "wrote"
+            decision, note = self._asked(PR.approve_with_scope, self.approve, "edit", WH.card(path, kind, self.root, op), path, "once") \
                 if self.approve else ("no", "Nobody can answer here: leave it to the user.")
             if decision in ("yes", "always", "save"):
-                self.ws.__dict__.setdefault("may_write", set()).add(path)
-                said.append(f"The program was stopped before it wrote {n}, and the user has now allowed it. Run it again." + (f" Their note: {note}" if note else ""))
+                may = self.ws.__dict__.setdefault("may_write", {})
+                may[path] = "delete" if may.get(path) == "delete" else op
+                said.append(f"The program was stopped before it {does} {n}, and the user has now allowed it."
+                            + (" Run it again." if whole else "") + (f" Their note: {note}" if note else ""))
             else:
-                said.append(f"The program was stopped before it wrote {n}, and the user did not allow it. Leave that file as it is, and "
+                said.append(f"The program was stopped before it {does} {n}, and the user did not allow it. Leave that file as it is, and "
                             f"save the result in the project folder under another name. {note or ''}".rstrip())
+        if back:
+            said.append(f"What it had written before that was put back as it was, so that nothing is done twice: {', '.join(back[:20])}.")
+        if stuck or said and not whole:
+            said.append((f"It had already changed {', '.join(stuck[:20])}, and that could not be put back. " if stuck else
+                         "It may have changed other files already. ")
+                        + "Do not run the whole program again: look at those files, and do only what is still missing.")
         return "".join(f"\n\n[meshpool] {x}" for x in said)
 
     def _leaves(self, name: str, args: dict) -> tuple[str, str]:
@@ -11331,7 +11351,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if ok and not denied and (name == "bash_start" or (
                         name == "exec_command" and T.exec_session_id(locals().get("out")) is not None)):
                     cp.window_open()                    # the background process may still change files
-        out = clean(str(out)) + self._ask_held() + (SF.after(self, name, args) if cp_on and isinstance(args, dict) else "")
+        out = clean(str(out)) + self._ask_held(name, str(out), cp if cp_on else None) + (SF.after(self, name, args) if cp_on and isinstance(args, dict) else "")
         if ci_note:
             out += "\n\n" + ci_note
         if name in ("bash", "shell", "exec_command") and not denied and not bad and len(self.ws.commands) > n_cmds0:

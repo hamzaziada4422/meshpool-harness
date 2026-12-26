@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -17,7 +19,10 @@ _OTHER = re.compile(r"(?:node|nodejs|deno|bun|tsx|ts-node|ruby|perl|php|rscript|
 _PY_ALONE = re.compile(r"-[a-zA-Z]*[IES][a-zA-Z]*")
 _BARE_ENV = re.compile(r"\benv\s+(?:-\S+\s+|\w+=\S*\s+)*(?:-i|-|--ignore-environment)\s|\bunset\b[^;&|\n]*\bPYTHONPATH\b")
 _PATH_WORDS = (re.compile(r"\"([^\"\n]{1,300})\""), re.compile(r"'([^'\n]{1,300})'"))     # apart: one stands inside the other
+_DELETES = ("rm", "unlink", "shred", "del", "erase", "rmdir", "trash", "find")
 _REMOVERS = ("rm", "unlink", "shred", "truncate", "tee", "trash")
+_CALL = re.compile(r"([\w.$]+)\(\s*$")
+_READ_CALL = re.compile(r"(?:^|\.)(?:read[\w.]*|createReadStream|exists\w*|l?stat(?:Sync)?|File\.read|console\.log|print|require)$")
 _WRITE_WORD = re.compile(r"write|save|unlink|remove|delete|rename|copy|move|truncate|append|out-file|open", re.I)
 
 
@@ -30,20 +35,25 @@ def _folders(ws, root) -> list[str]:
 
 
 def env(ws, env: dict, command: str = "") -> dict:
-    """Put the hold into the environment of a command the chat's agent runs. Not for one the person said yes to."""
+    """Put the hold into the environment of a command the chat's agent runs. One the person said yes to is not stopped, only
+    what it makes and opens is written down."""
     from meshpool_harness import checkpoints as CK
     from meshpool_harness.core import sandbox as SBX
     mode = ws.get_mode() if getattr(ws, "get_mode", None) else None
     d = ws.__dict__.get("_scratch_dir")
-    if mode in (None, "bypass") or not d or getattr(ws, "container", None) or \
-            command.strip() in (ws.__dict__.get("asked_cmds") or ()):
+    if mode in (None, "bypass") or not d or getattr(ws, "container", None):
         return env
     root = os.path.realpath(str(ws.root))
-    conf = {"root": root, "log": os.path.join(d, "held-writes.txt"), "free": _folders(ws, root),
-            "allowed": sorted(ws.__dict__.get("may_write") or ()), "documents": sorted(CK.DOCUMENTS),
+    step = uuid.uuid4().hex[:8]
+    ws.__dict__.setdefault("hold_steps", set()).add(step)
+    may = ws.__dict__.get("may_write") or {}
+    conf = {"root": root, "log": os.path.join(d, "held-writes.txt"), "free": _folders(ws, root), "step": step,
+            "stops": command.strip() not in (ws.__dict__.get("asked_cmds") or ()),
+            "allowed": sorted(may), "removable": sorted(p for p, op in may.items() if op == "delete"),
+            "made": sorted(made(ws)), "documents": sorted(CK.DOCUMENTS),
             "only_documents": mode in ("auto", "skip"), "limit": CK.MAX_BIG, "secret": list(SBX._SECRET_DIRS),
             "unkept": [os.path.join(root, x) for x in sorted(CK.NOT_KEPT.get(root) or ()) if not x.endswith("/")][:2000]}
-    path = os.path.join(d, "write-hold.json")
+    path = os.path.join(d, f"write-hold-{step}.json")
     try:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(conf, f)
@@ -63,38 +73,92 @@ def keep_first(command: str, env: dict) -> str:
                   lambda m: m.group(1) + "'" + str(HERE) + "'" + os.pathsep, head) + mark + rest
 
 
-def taken(ws) -> list[tuple[str, str]]:
-    """What programs were stopped before since the last look: (outside or undo, full path)."""
-    d = ws.__dict__.get("_scratch_dir")
-    log = os.path.join(d, "held-writes.txt") if d else ""
-    if not log or not os.path.exists(log):
-        return []
+def _state(p: str) -> tuple | None:
     try:
-        with open(log, encoding="utf-8") as f:
-            rows = [tuple(x.split("\t", 1)) for x in f.read().splitlines() if "\t" in x]
-        os.remove(log)
+        st = os.stat(p)
+        return st.st_mtime_ns, st.st_size
     except OSError:
-        return []
-    return list(dict.fromkeys(rows))
+        return None
 
 
-def card(path: str, kind: str, root) -> str:
-    n = os.path.basename(path)
-    return f"Change {n}, outside the project folder ({path[:120]})?" if kind == "outside" else \
-        f"Change {n}? Undo cannot put it back: it keeps no copy of this file."
+def made(ws) -> set[str]:
+    """The files outside the folder that this chat's programs made, while they are as it left them."""
+    return {p for p, was in (ws.__dict__.get("made_outside") or {}).items() if _state(p) == was}
 
 
-def _judge(path: Path, root: Path, made, everything: bool) -> str:
-    """The card's question when writing over or deleting what is at path loses something for good; "" when it does not."""
+def settle(ws) -> dict:
+    """After a step, what its programs left in the log. held: (outside or undo, write or delete, full path) of each write that
+    was stopped; ours: they all were this step's own programs; kept: file outside -> the copy of it from before ("" when there
+    was none, "-" when it was too big); opened: the decks and documents they read."""
+    d, steps = ws.__dict__.get("_scratch_dir"), ws.__dict__.pop("hold_steps", set())
+    fresh = ws.__dict__.pop("maybe_made", None) or set()
+    got: dict = {"held": [], "ours": True, "kept": {}, "opened": []}
+    log = os.path.join(d, "held-writes.txt") if d else ""
+    rows = []
+    try:
+        if log and os.path.exists(log):
+            os.replace(log, log + ".read")                       # a background program may be writing to it
+            with open(log + ".read", encoding="utf-8") as f:
+                rows = [x.split("\t") for x in f.read().splitlines()]
+    except OSError:
+        pass
+    for step, what, *rest in (r for r in rows if len(r) > 2):
+        if what == "held" and tuple(rest) not in got["held"]:
+            got["held"].append(tuple(rest))
+            got["ours"] = got["ours"] and step in steps
+        elif what == "kept":
+            fresh |= {rest[0]} if not rest[1] or rest[0] in (ws.__dict__.get("made_outside") or {}) else set()
+            if step in steps:
+                got["kept"].setdefault(*rest)
+        elif what == "opened" and step in steps:
+            got["opened"].append(rest[0])
+    ws.__dict__.setdefault("made_outside", {}).update({p: _state(p) for p in fresh if os.path.isfile(p)})
+    return got
+
+
+def put_back(ws, kept: dict) -> tuple[list[str], list[str]]:
+    """The files outside the folder that a stopped program had written go back to what they were: (put back, could not be)."""
+    done, stuck = [], []
+    for p, copy in kept.items():
+        try:
+            if copy and copy != "-":
+                shutil.copyfile(copy, p)
+            elif not copy and os.path.isfile(p):
+                os.remove(p)
+            (stuck if copy == "-" else done).append(p)
+        except OSError:
+            stuck.append(p)
+        if p in (ws.__dict__.get("made_outside") or {}):
+            ws.__dict__["made_outside"][p] = _state(p)
+    return done, stuck
+
+
+def forget(kept: dict) -> None:
+    for copy in kept.values():
+        if copy and copy != "-":
+            Path(copy).unlink(missing_ok=True)
+
+
+def card(path: str, kind: str, root, op: str = "write") -> str:
+    n, verb = os.path.basename(path), "Delete" if op == "delete" else "Change"
+    return f"{verb} {n}, outside the project folder ({path[:120]})?" if kind == "outside" else \
+        f"{verb} {n}? Undo cannot put it back: it keeps no copy of this file."
+
+
+def _judge(path: Path, root: Path, made, everything: bool, op: str = "write", new: set | None = None) -> str:
+    """The card's question when writing over or deleting what is at path loses something for good; "" when it does not.
+    new: takes the files outside the folder that the command makes or that the chat had made."""
     from meshpool_harness import checkpoints as CK
     from meshpool_harness.core import permrules as PR
     try:
         real = Path(os.path.realpath(str(path)))
+        if new is not None and (str(real) in made or not real.exists()) and not PR._within(real, root, strict=False):
+            new.add(str(real))
         if str(real) in made or any(PR._within(real, t, strict=False) for t in PR._temp_roots()) and not PR._within(real, root, strict=False):
             return ""
         outside = not PR._within(real, root, strict=True)
         if real.is_file() and (CK.is_document(real) or everything and outside) and PR.undo_covers(real, root):
-            return card(str(real), "outside" if outside else "undo", root)
+            return card(str(real), "outside" if outside else "undo", root, op)
     except OSError:
         pass
     return ""
@@ -112,7 +176,7 @@ def _targets(w: list, redirects: list) -> tuple[list, list]:
     if name in ("cp", "mv", "install", "ln", "rsync", "copy", "move") and len(plain) > 1:
         out += [plain[-1], *(os.path.join(plain[-1], os.path.basename(p)) for p in plain[:-1])]
         trees += plain[:-1] if name in ("mv", "move") else []
-    elif name in ("rm", "unlink", "shred", "del", "erase", "rmdir", "trash"):
+    elif name in _DELETES[:-1]:
         out, trees = out + plain, trees + plain
     elif name in ("truncate", "tee"):
         out += plain
@@ -125,9 +189,10 @@ def _targets(w: list, redirects: list) -> tuple[list, list]:
     return out, trees
 
 
-def question(cmd: str, root, cwd=None, made=(), everything: bool = False, depth: int = 0) -> str:
+def question(cmd: str, root, cwd=None, made=(), everything: bool = False, depth: int = 0,
+             new: set | None = None) -> str:
     """The question a command has to be asked before it runs, "" when it loses nothing that Undo keeps no copy of.
-    made: files this chat made. everything: count any file outside the folder, not only documents."""
+    made: files this chat made. everything: count any file outside the folder, not only documents. new: see _judge."""
     from meshpool_harness.core import dangerous as DG, permrules as PR
     r = Path(os.path.realpath(str(root)))
     here = Path(os.path.realpath(str(cwd))) if cwd else r
@@ -180,6 +245,7 @@ def question(cmd: str, root, cwd=None, made=(), everything: bool = False, depth:
                 w = w if verb is None else [*w[verb:], *piped]
             piped = [t for t in w[1:] if not t.startswith("-")]
             out, trees = _targets(w, redirects)
+            op = "delete" if os.path.basename(w[0]).lower().removesuffix(".exe") in _DELETES else "write"
             if w[0] == "ln" and len(piped) == 2:
                 for h in at.now[:1]:
                     if (a := DG._expand(piped[0], h)) and (b := DG._expand(piped[1], h)):
@@ -187,7 +253,7 @@ def question(cmd: str, root, cwd=None, made=(), everything: bool = False, depth:
             for h in at.now[:PR._Folders.MANY]:
                 for t in dict.fromkeys(out):
                     for p in full(t, h):
-                        if why := _judge(p, r, made, everything):
+                        if why := _judge(p, r, made, everything, "write" if t in redirects else op, new):
                             return why
                 for t in dict.fromkeys(trees):
                     for p in full(t, h):
@@ -196,7 +262,7 @@ def question(cmd: str, root, cwd=None, made=(), everything: bool = False, depth:
                                 if n > 2000:
                                     break
                                 for f in files:
-                                    if why := _judge(Path(base, f), r, made, everything):
+                                    if why := _judge(Path(base, f), r, made, everything, op):
                                         return why
                 name = os.path.basename(w[0]).lower().removesuffix(".exe")
                 if _OTHER.fullmatch(name) or re.match(r"python|pypy", name) and (
@@ -207,12 +273,12 @@ def question(cmd: str, root, cwd=None, made=(), everything: bool = False, depth:
                 if depth < 3 and name in DG._SHELLS:
                     for j, a in enumerate(w[1:], 1):
                         if re.fullmatch(r"-\w*c", a) and j + 1 < len(w):
-                            if why := question(w[j + 1], root, h, made, everything, depth + 1):
+                            if why := question(w[j + 1], root, h, made, everything, depth + 1, new):
                                 return why
                             break
                         if not a.startswith("-"):
                             for p in full(a, h):
-                                if why := question(_text(p), root, h, made, everything, depth + 1):
+                                if why := question(_text(p), root, h, made, everything, depth + 1, new):
                                     return why
                             break
         at.separator((")" if ")" in PR._scan(seg)[0] else "") or sep)
@@ -226,13 +292,22 @@ def _text(p: Path) -> str:
         return ""
 
 
+def _only_read(text: str, m: re.Match) -> bool:
+    """The path at m is handed to a call that reads it, itself or by the one name it is given, and to nothing else."""
+    if c := _CALL.search(text[:m.start()]):
+        return bool(_READ_CALL.search(c[1]))
+    n = re.search(r"([A-Za-z_]\w*)\s*(?:=|<-)\s*$", text[:m.start()])
+    uses = [u for u in re.finditer(rf"(?<![\w.$]){n[1]}(?!\w)", text) if u.start() != n.start(1)] if n else []
+    return bool(uses) and all((c := _CALL.search(text[:u.start()])) and _READ_CALL.search(c[1]) for u in uses)
+
+
 def _other_language(text: str, here: Path, root: Path, made, everything: bool) -> str:
-    """A program that is not held while it runs, which can write: every path in it is looked at."""
+    """A program that is not held while it runs, which can write: every path in it that it does not only read."""
     from meshpool_harness.core import dangerous as DG
     if not _WRITE_WORD.search(text):
         return ""
     for m in (m for q in _PATH_WORDS for m in q.finditer(text)):
         p = DG._expand(m.group(1), here)
-        if p and (why := _judge(Path(p), root, made, everything)):
+        if p and (why := _judge(Path(p), root, made, everything)) and not _only_read(text, m):
             return why
     return ""

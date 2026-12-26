@@ -1268,6 +1268,8 @@ def _sandbox_auto_ok(cmd: str, root, cwd, made, touched) -> bool:
             rp = _real(cwd or root, os.path.expanduser(v))
         except (OSError, ValueError):
             return False
+        if str(rp) in (made or ()):
+            continue                                  # a file this chat made there itself, as it left it
         # the user's own files outside the project, or a folder above them (find /, ls /home). Checked before the
         # temp folders: a home folder can sit under one.
         if home is not None and (rp == home or home in rp.parents or rp in home.parents):
