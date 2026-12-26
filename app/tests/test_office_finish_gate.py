@@ -383,3 +383,21 @@ def test_no_checks_sheet_is_not_a_check_that_fails():
     assert not _REAL_X12.search("No checks sheet. Add one row per integrity check and a master flag on the cover sheet.")
     assert _REAL_X12.search("Master flag Cover!B9 is True but the rows below it are FALSE")
     assert _REAL_X12.search("2 integrity checks are FALSE: Checks!C4, Checks!C9.")
+
+
+def test_one_line_on_top_says_where_the_typed_figures_come_from(tmp_path):
+    """26 Dec 2026, the currency case: eight inputs "have no Source" under a line that named the policy and the quote."""
+    from engines.sheets import qa
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Inputs"
+    for r in (["Inputs"], ["Blue: typed in from your files. Policy 5.2, bank quote of 1 December 2026."], [], ["Rate", "Dollar"], ["Spot", 17.85]):
+        ws.append(r)
+    ws["B5"].font = Font(color="0000FF")
+    wb.save(tmp_path / "a.xlsx")
+    assert qa.missing_sources(str(tmp_path / "a.xlsx")) == []
+    ws["A2"] = "All figures in rand unless stated otherwise."
+    wb.save(tmp_path / "a.xlsx")
+    assert len(qa.missing_sources(str(tmp_path / "a.xlsx"))) == 1

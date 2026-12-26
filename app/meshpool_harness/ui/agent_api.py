@@ -2209,6 +2209,17 @@ class Session:
         (runs/_uploads, which the agent, the office tools and outside agents may read)."""
         return C.runs_dir() / "_uploads" / f"chat-{self.id}"
 
+    def _about_files(self) -> bool:
+        """This chat has files, attached or made in it, so a short question is about that work and gets the full time and
+        tools: "lindiwe says cover everything. should we?" on a hedge of 60 million was a 30-second answer with the file
+        tools taken away (26 Dec 2026)."""
+        from meshpool_harness import project_store as PS
+        at = [self.attachments_dir()] + ([Path(self.workdir)] if self.workdir and PS.is_scratch(self.workdir) else [])
+        try:
+            return any(not p.name.startswith(".") for d in at if d.is_dir() for p in d.iterdir())
+        except OSError:
+            return False
+
     def _save_files(self, text: str, files: list, shown_before: int = 0) -> str:
         """Attached files: one already in this chat's folder (same name, same bytes) is used where it is (WF-02);
         any other is kept in this chat's attachments in meshpool's data, never copied into the user's folder (Lina,
@@ -3102,7 +3113,8 @@ class Session:
                     body += CAP.work_rules(chat=self._goal_mode() != "code")   # an imported Code chat has no code_mode mark
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
-                         and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work
+                         and PACE.classify(text, bool(images), goal=goal_on) == "quick"    # goal turns: deep work
+                         and not self._about_files())
                 self._turn_route = None
                 try:                                    # per message: the lane (and, on Auto, the fast model)
                     from meshpool_harness import hrouter as HRR

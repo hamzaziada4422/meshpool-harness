@@ -463,6 +463,18 @@ def _series_note(ws, r: int, col: int) -> bool:
     return False
 
 
+def _said_on_top(ws) -> bool:
+    """The line under the tab's title says where its typed figures come from, once for all of them, as analysts do:
+    "Blue: typed in from your files. Policy 5.2, bank quote of 1 December 2026"."""
+    for row in ws.iter_rows(min_row=1, max_row=4, values_only=True):
+        said = [v for v in row if v not in (None, "")]
+        if len(said) == 1 and isinstance(said[0], str) and len(said[0]) >= 30 and re.search(
+                r"\b(from|source|blue|per|quote[ds]?|taken|forecast of|policy)\b", said[0], re.I) \
+                and re.search(r"\d|\bfiles?\b", said[0]) and not re.search(r"\bcolumn\b", said[0], re.I):      # "Column D gives the source" names none
+            return True
+    return False
+
+
 def missing_sources(xlsx_path: str) -> list[str]:
     """Valuation workbooks (a Comps, Precedents, DCF or Valuation tab): every typed input (blue number) must carry a
     Source in its table's Source column (the assumption book on Inputs; the peer/deal rows on Comps/Precedents).
@@ -474,6 +486,7 @@ def missing_sources(xlsx_path: str) -> list[str]:
         if re.search(r"check|cover", ws.title, re.I):
             continue
         is_inputs = bool(INPUT_SHEETS.search(ws.title))
+        told = _said_on_top(ws)
         headers: dict[int, int | None] = {}                 # header row -> Source column (None: table has none)
         for row in ws.iter_rows():
             for c in row:
@@ -502,9 +515,12 @@ def missing_sources(xlsx_path: str) -> list[str]:
                                    or _row_note(ws, c.row, _last_value_col(ws, c.row))):
                     done.add(c.row)                           # no Source header: the note beside the figure says it
                     continue                                  # ("Share price | 338.65 | | Nasdaq close, 11 Dec 2026")
+                if sc is None and told:
+                    done.add(c.row)
+                    continue
                 if sc is None:
                     if is_inputs:
-                        out.append(f"{ws.title} row {c.row} ({label}): no Source column; use B.assumption_book")
+                        out.append(f"{ws.title} row {c.row} ({label}): no Source column beside it")
                         done.add(c.row)
                     else:                                     # any other tab: typed inputs still need to say where from
                         loose.setdefault(ws.title, []).append(c.row)
