@@ -59,3 +59,19 @@
 - A test that fails now and then is first treated as a fault of the app. B1's "flake" was one: the note about a finished build was lost for good when the app closed at the wrong moment. The next one of this kind, a message of the person's that isn't shown after a restart, goes to B1 before new work.
 - One of R3's scripts ran 40 chats without `swarm_env.sh`, because its path pointed to a checkout that was gone. The model was scripted and the address dead, so nothing should have gone out; M3 holds the gateway's own spend figure against the ledger before the first paid call, and the scripts now stop when the file is missing.
 - The sealed set of 60 workbooks is read on the branch that holds D1's checks and D6's reader together, because that is what people get.
+- WebKit sometimes holds the first wheel turn on a page that isn't drawn yet, also on the start commit. The audit gives that turn as soon as the page can be seen and counts a miss at the first try; a turn before the drawing is measured apart, with a bare page as the control, and goes to the real Mac check in `pilot.md`.
+- No word in a person's message decides any more that something is a software bug ("before they break the covenant"); only changed source code and a failed check do.
+- A first message that isn't small waits up to 8 seconds for its reading even when the turn made no file, so that files nobody made are noticed; the reply stands and the person can go on writing meanwhile.
+- The proof of the model reader shows that a figure moves, not that a choice was wrong. A choice somebody can defend goes to the builder as a question with both values; the sealed set waits for one more practice round after that change.
+- A warning that can't name the figure and its place isn't shown to the person.
+- A wrong figure is always told. If no model can write the sentence in the language of the reply, it stands in English as meshpool's own note beside the reply, not in its text.
+- A file the check couldn't read silences only "stands in none of your files"; a contradiction with a file it did read is still told.
+- A reply is saved as a file only when the person asked for that kind of file as the result and none came, and they are told. Never because of the kind of a file they gave, and never besides files that were made.
+- `testkit/planted_faults_40.py` is closed to D6 from now on and becomes the second blind test of the model reader, after exam-b.
+- The look for something to learn from a chat runs after the reply, at most once in a chat, and is counted by itself; the limit of model calls for an answer isn't raised for it.
+- A check that runs out of time is recorded as not made; it is never dropped in silence.
+- Undo: faults where a person loses work or is told something false are mended before the join, also those that today's app has.
+- When no model could read a request, words don't decide in its place: meshpool saves no file out of a reply by itself. The agent is asked once whether a file it owes is missing; if that fails too, the person can save the reply as Word, PDF or Excel themselves.
+- What a person answered stands. A reading that doubts it asks beside it and never wipes it.
+- C1 ran one short script once without `swarm_env.sh`; it edited a small test workbook and has no model call in its path. As with the earlier cases, M3 compares the gateway's own spend with the ledger before the first paid call.
+- meshpool's own lines about files stand beside the reply, never in its text, which people copy and send on.
