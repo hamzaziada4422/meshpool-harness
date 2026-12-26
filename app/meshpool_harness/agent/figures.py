@@ -46,7 +46,7 @@ def _chat() -> str:
 
 def _ours(chat: str, root) -> bool:
     """A sub-agent works in a copy of the folder: its files are not the ones the chat's book speaks of."""
-    if not re.fullmatch(r"[\w.\-]{1,160}", chat) or ".." in chat:
+    if not 1 <= len(chat) <= 160 or not all(c.isalnum() or c in "_.-" for c in chat) or ".." in chat:
         return False
     book = _book().load(chat)
     was = Path(book["root"] or root)
@@ -61,7 +61,13 @@ def wrote(path) -> None:
 def _attached() -> list[Path]:
     OS = _server()
     asked = str(getattr(OS._CALL, "asked", None) or "").strip() or OS._asked_file()
-    names = [n for line in OS._ATTACHED.findall(asked) for n in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()) if n.lower().endswith((".xlsx", ".xlsm"))]
+    names, name = [], ""
+    for line in OS._ATTACHED.findall(asked):
+        for part in line.strip().split(", "):              # a name may hold a comma: it ends at its extension
+            name = f"{name}, {part}" if name else part
+            if 3 <= len(Path(name).suffix) <= 6:
+                names, name = [*names, *([name] if name.lower().endswith((".xlsx", ".xlsm")) else [])], ""
+        name = ""
     return [Path(p) for n in names[:6] for got, missing in [OS.OJ.resolve_files(OS._project(), [n])] if not missing for p in got]
 
 
@@ -132,7 +138,7 @@ def _fill(B, v, book, whole: bool):
         if "{{" not in v:
             return v, [], []
         if not whole:
-            v, back = re.sub(r"\{\{([^{}!|]*)\}\}", "\x01\\1\x02", v), True      # a template's own field stays one
+            v, back = B.REF.sub(lambda m: m.group(0) if set("!|") & set(m.group(1)) else f"\x01{m.group(1)}\x02", v), True      # a template's own field stays one
         else:
             back = False
         out, used, unknown = B.fill(v, book)
