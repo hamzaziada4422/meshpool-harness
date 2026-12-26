@@ -170,6 +170,7 @@ def test_store_is_shared_and_pruned(tmp_path, monkeypatch):
     root = _proj(tmp_path, {"a.txt": "alpha\n", "b.txt": "beta\n", "c.txt": "gamma\n"})
     for f in root.iterdir():
         os.utime(f, (time.time() - 3600, time.time() - 3600))
+    time.sleep(0.1)                                      # os.utime is a change of its own, and the disk notes when
     a, b = _cp(tmp_path, root, "chatA", "scan"), _cp(tmp_path, root, "chatB", "scan")
     reads = []
     real = Path.read_bytes

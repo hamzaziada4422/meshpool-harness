@@ -37,8 +37,9 @@ Seeing what a reply changed in the words of the file, and putting back one chang
 
 Skipped: .git and other tool folders, dependency and build folders, anything the project's .gitignore lists (simple
 patterns), copies of files over 2 MB beyond MAX_BIG (200 MB) or BIG_BUDGET (1 GB a chat), whose hash alone is kept,
-and projects with more than 20,000 files. Ignored, too-big and unreadable files, links and
-ignored folders are still listed with a "not stored" marker, so a file that only became visible during a turn is never
+and projects with more than 20,000 files. A link is recorded by where it points and put back
+like a file. Undo never deletes a file that may be all there is of one it could not put back: it stays, with a note.
+Ignored, too-big and unreadable files and ignored folders are still listed with a "not stored" marker, so a file that only became visible during a turn is never
 mistaken for one the agent created, and Undo never deletes or overwrites a path whose earlier (or current) contents it
 did not store.
 """
@@ -82,6 +83,9 @@ MAX_HASH = int(float(os.environ.get("MH_UNDO_HASH_MB", "4000") or 4000) * 1_000_
 MAX_FILES = 20_000
 WRITE_TOOLS = {"write_file", "edit", "notebook_edit"}
 RACY_NS = 2_000_000_000          # a file modified this recently is re-hashed next time (same-size, same-mtime edits)
+EMPTY = hashlib.sha1(b"").hexdigest()
+HAS_CTIME = os.name != "nt"      # st_ctime is when the file last changed and no program can set it back; on Windows it is
+                                 # when it was made, so there the content is read again after a command ran
 GC_EVERY = 600
 GC_GRACE = 3600
 BACKUPS_KEEP = 20
@@ -255,6 +259,8 @@ def _same(x, y) -> bool:
     """Same recorded state. Unknown contents are never "the same" as anything; a hash is enough to compare."""
     if x is None or y is None:
         return x is None and y is None
+    if _points(x) is not None:
+        return x == y
     if not (_hashed(x) and _hashed(y)):
         return False
     mx, my = _mode(x), _mode(y)
@@ -275,7 +281,7 @@ def _why_untracked(v) -> str:
     """Why Undo cannot tell what a file holds now, in plain words."""
     if v == "!ignored":
         return "your .gitignore leaves it out, so Undo does not track it and left it as is"
-    if v == "!link":
+    if isinstance(v, str) and v.startswith("!link"):
         return "it is a link, so Undo left it as is"
     if isinstance(v, str) and v.startswith("!big"):
         return f"it is over {MAX_HASH // 1_000_000} MB, too large for Undo to track, so it was left as is"
@@ -288,9 +294,13 @@ def _why_unsaved(v) -> str:
         return "Undo can't put back its earlier version: the file is too large to keep a copy of, so it was left as is"
     if v == "!ignored":
         return "your .gitignore left it out, so Undo kept no earlier version and left it as is"
-    if v == "!link":
+    if isinstance(v, str) and v.startswith("!link"):
         return "it was a link before, so Undo left it as is"
     return "its earlier version wasn't saved, so it was left as is"
+
+
+def _all_there_is(p: str) -> str:
+    return f"it may be all there is of {p}, which Undo could not put back, so it was left as is"
 
 
 def _unknown(path: str, manifest: dict) -> bool:
@@ -306,6 +316,33 @@ def default_shared_dir(root) -> Path:
     from meshpool_harness import config
     key = hashlib.sha1(str(Path(root).resolve()).encode("utf-8", "replace")).hexdigest()[:16]
     return config.runs_dir() / "checkpoints" / key
+
+
+def _stamp(st) -> list:
+    """What tells that a file is as it was when it was last read: `cp -p` and `touch -r` set the time stamp back, not this."""
+    return [st.st_size, st.st_mtime_ns, st.st_ctime_ns if HAS_CTIME else 0]
+
+
+def _racy(st) -> int:
+    """How new a stamp is, against RACY_NS: a change right after the file was read could carry the same one. A disk that
+    keeps parts of a millisecond needs a moment only for st_ctime, so a folder of files just copied is read once."""
+    if not HAS_CTIME:
+        return st.st_mtime_ns
+    c = st.st_ctime_ns
+    return max(st.st_mtime_ns, c - RACY_NS + 50_000_000 if c % 1_000_000 else c)
+
+
+def _link(p) -> str:
+    """The recorded value of a link: where it points."""
+    try:
+        return "!link>" + os.readlink(p)
+    except OSError:
+        return "!link"
+
+
+def _points(v) -> str | None:
+    """Where a recorded link points, None when the value is no link or an older record that does not say."""
+    return v[6:] if isinstance(v, str) and v.startswith("!link>") else None
 
 
 def _big(st) -> str:
@@ -406,7 +443,7 @@ def _foreign_since(root: Path, shared: Path, start: float) -> dict:
     f = shared / "foreign.jsonl"
     try:
         st = f.stat()
-        sig = (st.st_mtime_ns, st.st_size)
+        sig = (*_stamp(st), st.st_ino)
         cached = _FW_FILE.get(str(f))
         if cached and cached[0] == sig:
             disk = cached[1]
@@ -598,6 +635,7 @@ class Checkpoints:
         self._win = None
         self._begin = None
         self._legacy: dict = {}
+        self._maybe: dict = {}         # what the window that just ended may have moved (_moved), until the turn has it
         self.windows: list = []        # the scan windows open now and
         self.writing: set = set()      # the files a tool is writing now: review_edits puts nothing back under them
 
@@ -741,7 +779,7 @@ class Checkpoints:
                 raw = fsio.read_json(self.stat_path, {})
             except fsio.CorruptFile:
                 raw = {}
-            self._cache = {k: v for k, v in (raw or {}).items() if isinstance(v, list) and len(v) == 3}
+            self._cache = {k: v for k, v in (raw or {}).items() if isinstance(v, list) and len(v) == 4}
         return self._cache
 
     def _save_cache(self, force: bool = False) -> None:
@@ -758,9 +796,11 @@ class Checkpoints:
             pass
 
     # ---------- reading the folder -----------------------------------------------------------------------------------
-    def _scan(self, store: bool = True, persist: bool = True, dirs: set | None = None) -> dict | None:
-        """Walk the folder (stat only; hash just the files whose size or mtime changed). -> manifest or None.
-        `dirs`, when given, collects the folders walked (so a window can tell which ones a turn made)."""
+    def _scan(self, store: bool = True, persist: bool = True, dirs: set | None = None, ids: dict | None = None,
+              reread: bool = False) -> dict | None:
+        """Walk the folder (stat only; hash just the files whose stamp changed). -> manifest or None.
+        `dirs`, when given, collects the folders walked (so a window can tell which ones a turn made); `ids` what tells the
+        entries nobody reads apart (_moved); `reread` reads every file again where a stamp can be set back (Windows)."""
         if self.disabled:
             return None
         cache = self._load_cache()
@@ -784,13 +824,18 @@ class Checkpoints:
             keep = []
             for n in dirnames:
                 rel = f"{rel_d}/{n}" if rel_d else n
-                if n in SKIP_DIRS or n.startswith(".meshpool"):
-                    continue
-                if (d / n).is_symlink():
-                    if not note(rel + "/", "!link"):
+                skip = n in SKIP_DIRS or n.startswith(".meshpool")
+                if not skip and (d / n).is_symlink():
+                    if not note(rel + "/", _link(d / n)):
                         return None
                     continue
-                if _ignored(rel, True, rules):
+                left_out = skip or _ignored(rel, True, rules)
+                if left_out and ids is not None:
+                    with contextlib.suppress(OSError):
+                        ids[rel + "/"] = ((d / n).lstat().st_ino, 0, 0)
+                if skip:
+                    continue
+                if left_out:
                     if not note(rel + "/", "!ignored"):
                         return None
                     continue
@@ -809,17 +854,19 @@ class Checkpoints:
                     if not note(rel, "!unreadable"):
                         return None
                     continue
-                marker = ("!link" if stat.S_ISLNK(st.st_mode) else "!special" if not stat.S_ISREG(st.st_mode)
+                marker = (_link(p) if stat.S_ISLNK(st.st_mode) else "!special" if not stat.S_ISREG(st.st_mode)
                           else "!ignored" if _ignored(rel, False, rules) else _big(st) if st.st_size > MAX_HASH else "")
                 if marker:
+                    if ids is not None and _points(marker) is None:
+                        ids[rel] = (st.st_ino, st.st_size, st.st_mtime_ns)
                     if not note(rel, marker):
                         return None
                     continue
                 mode = f":{stat.S_IMODE(st.st_mode):o}"
                 prev = cache.get(rel)
-                if prev and prev[0] == st.st_size and prev[1] == st.st_mtime_ns:
+                if prev and prev[:3] == _stamp(st) and (HAS_CTIME or not reread):
                     new_cache[rel] = prev
-                    if not note(rel, prev[2] + mode):
+                    if not note(rel, prev[3] + mode):
                         return None
                     continue
                 try:
@@ -828,8 +875,8 @@ class Checkpoints:
                     sha = ""
                 if not note(rel, sha + mode if sha else "!unreadable"):
                     return None
-                if sha and st.st_mtime_ns < racy:
-                    new_cache[rel] = [st.st_size, st.st_mtime_ns, sha]
+                if sha and _racy(st) < racy:
+                    new_cache[rel] = [*_stamp(st), sha]
                 hashed = True
         if persist:
             if hashed or len(new_cache) != len(cache):
@@ -852,7 +899,7 @@ class Checkpoints:
             except OSError:
                 return None
             if stat.S_ISLNK(st.st_mode):
-                return "!link"
+                return _link(cur)
             if not stat.S_ISDIR(st.st_mode):
                 return None
             if _ignored("/".join(parts[:i + 1]), True, rules):
@@ -865,7 +912,7 @@ class Checkpoints:
         if stat.S_ISDIR(st.st_mode):
             return None
         if stat.S_ISLNK(st.st_mode):
-            return "!link"
+            return _link(p)
         if not stat.S_ISREG(st.st_mode):
             return "!special"
         if _ignored(rel, False, rules):
@@ -875,16 +922,16 @@ class Checkpoints:
         mode = f":{stat.S_IMODE(st.st_mode):o}"
         cache = self._load_cache()
         prev = cache.get(rel)
-        if prev and prev[0] == st.st_size and prev[1] == st.st_mtime_ns and (
-                not store or str(prev[2]).startswith(HASHED) or self._has(prev[2])):
-            return prev[2] + mode
+        if HAS_CTIME and prev and prev[:3] == _stamp(st) and (
+                not store or str(prev[3]).startswith(HASHED) or self._has(prev[3])):
+            return prev[3] + mode
         try:
             sha = self._file_sha(p, st.st_size, store, durable=durable)
         except OSError:
             return "!unreadable"
         if store:
-            if st.st_mtime_ns < time.time_ns() - RACY_NS:
-                cache[rel] = [st.st_size, st.st_mtime_ns, sha]
+            if _racy(st) < time.time_ns() - RACY_NS:
+                cache[rel] = [*_stamp(st), sha]
                 self._cache_dirty = True
         return sha + mode
 
@@ -906,8 +953,8 @@ class Checkpoints:
     # ---------- windows (scan-mode turns, journal opaque tools) -----------------------------------------------------
     def _begin_window(self) -> dict | None:
         w = _win_open(str(self.root), str(self.store.resolve()), self.shared)
-        w["dirs"] = set()
-        w["before"] = self._scan(dirs=w["dirs"])
+        w["dirs"], w["ids"] = set(), {}
+        w["before"] = self._scan(dirs=w["dirs"], ids=w["ids"])
         if w["before"] is None:
             _win_close(w)
             return None
@@ -921,7 +968,7 @@ class Checkpoints:
             return {}, {}, set(), set()
         self.windows = [x for x in self.windows if x is not w]
         dirs = set()
-        after = self._scan(dirs=dirs)
+        after = self._scan(dirs=dirs, reread=True)
         over = _win_close(w) if "id" in w else w.get("over", False)
         if after is None:
             return {}, {}, set(), set()
@@ -930,7 +977,17 @@ class Checkpoints:
         fw = _foreign_since(self.root, self.shared, w["start"])
         pre, post, amb = {}, {}, set()
         for path in sorted(set(before) | set(after)):
-            if path.endswith("/") or before.get(path) == after.get(path):
+            if before.get(path) == after.get(path):
+                continue
+            if path.endswith("/"):                              # a link to a folder is an entry of its own, like any link
+                a, b = before.get(path), after.get(path)
+                if _points(a) is None and _points(b) is None:
+                    continue
+                path = path[:-1]
+                pre[path] = a if _points(a) is not None else _val(before, path)
+                post[path] = b if _points(b) is not None else _val(after, path)
+                if over:
+                    amb.add(path)
                 continue
             va = _val(after, path)
             if _explained(fw.get(path), va):
@@ -939,7 +996,44 @@ class Checkpoints:
             if over:
                 amb.add(path)
         made = {d for d in made if not any(p.startswith(d + "/") for p in fw)}   # Meshpool's own writes made them
+        self._moved(w, pre, post, after, dirs)
         return pre, post, amb, made
+
+    def _moved(self, w: dict, pre: dict, post: dict, after: dict, dirs: set) -> None:
+        """What was never read before the turn (left out by .gitignore, too large) and has gone: when it was only moved, the
+        file it is now says what it held, so Undo can put it back. A file that may hold it, without proof, goes to
+        the turn's "maybe": Undo does not delete that one."""
+        gone = {p: v for p, v in (w.get("ids") or {}).items() if not os.path.lexists(self.root / p.rstrip("/"))}
+        if not gone:
+            return
+        new, maybe = {}, {}
+        for f, v in post.items():
+            if _hashed(v):
+                with contextlib.suppress(OSError):
+                    new[f] = (self.root / f).lstat()
+        by_ino, by_size, folders = {}, {}, {}
+        for d in dirs - (w.get("dirs") or set()) if any(p.endswith("/") for p in gone) else ():
+            with contextlib.suppress(OSError):
+                folders[(self.root / d).lstat().st_ino] = d
+        for f, st in new.items():
+            by_ino[st.st_ino] = f
+            by_size.setdefault(st.st_size, []).append(f)
+        for p, (ino, size, stamp) in gone.items():
+            if p.endswith("/"):
+                d = folders.get(ino) if ino else None
+                for f in [f for f in new if d and f.startswith(d + "/")]:
+                    if max(new[f].st_mtime_ns, _stamp(new[f])[2]) < w["start"] * 1e9:        # nothing touched it since: it moved with its folder
+                        pre[p + f[len(d) + 1:]], post[p + f[len(d) + 1:]] = post[f], None
+                    else:
+                        maybe[f] = p.rstrip("/")
+                continue
+            f = by_ino.get(ino) if ino else None
+            if f and (new[f].st_size, new[f].st_mtime_ns) == (size, stamp):
+                pre[p], post[p] = post[f], None
+                continue
+            for f in {*([f] if f else []), *(by_size.get(size, []) if size else [])}:
+                maybe[f] = p
+        self._maybe = maybe
 
     def _book(self, t: dict, pre: dict, post: dict, amb=(), made=()) -> None:
         if made:
@@ -949,6 +1043,8 @@ class Checkpoints:
         if not post:
             return
         with self._lk:
+            if self._maybe:
+                t["maybe"], self._maybe = {**(t.get("maybe") or {}), **self._maybe}, {}
             self._touch_objects(list(pre.values()) + list(post.values()))
             t.setdefault("pre", {})
             t.setdefault("post", {})
@@ -1071,7 +1167,7 @@ class Checkpoints:
         turns = self._load()["turns"]
         live = [t for t in turns if not t.get("pruned") and self._done(t)]
         for t in live[:max(0, len(live) - undo_turns())]:
-            for k in ("pre", "post", "before", "after", "dirs", "left", "back"):
+            for k in ("pre", "post", "before", "after", "dirs", "left", "back", "maybe"):
                 t.pop(k, None)
             t["pruned"] = True
             t["done"] = True
@@ -1383,11 +1479,13 @@ class Checkpoints:
             target: dict = {}          # path -> value before the agent's first change
             amb: set = set()
             made: set = set()          # folders those turns made
+            holds: dict = {}           # the content of a file that may be all there is of one Undo has no copy of -> its name
             outside: list = []         # files those turns wrote outside this folder: Undo cannot restore them
             for x in sorted((x for x in later if self._done(x)), key=lambda x: x["n"]):
                 made.update(x.get("dirs") or [])
                 outside += [p for p in x.get("outside") or [] if p not in outside]
                 pre, post = self._pre_post(x)
+                holds.update({_hashed(post.get(f)): p for f, p in (x.get("maybe") or {}).items() if _hashed(post.get(f))})
                 for ch in x.get("changed") or []:
                     p = ch["path"]
                     agent_left[p] = post.get(p)
@@ -1426,20 +1524,27 @@ class Checkpoints:
                         continue
                     if path.rsplit("/", 1)[-1] not in names:
                         now[path] = None
+            # a folder those turns put a link in place of: the link goes, so what stood in the folder can come back
+            swapped = tuple(p + "/" for p, v in agent_left.items() if _points(v) is not None and _same(now[p], v)
+                            and _points(target.get(p)) is None and p not in amb)
+            for path in agent_left:
+                if path.startswith(swapped) and str(now[path]).startswith("!link"):
+                    now[path], agent_left[path] = None, None
             # 1. decide every action first, touching nothing
             unlinks, writes = [], []
             for path, left in sorted(agent_left.items()):
                 cur, tgt = now[path], target.get(path)
                 if path in amb:
                     keep(path, AMBIGUOUS_NOTE)
-                elif cur is not None and not _hashed(cur):      # can't tell what it holds now
+                elif cur is not None and not _hashed(cur) and (_points(cur) is None or left == "!link"):   # can't tell what it holds now
                     keep(path, _why_untracked(cur))
                 elif _same(cur, tgt):                           # back already: an Undo that a locked file cut short
                     continue
                 elif not _same(cur, left) and not (path in back and _same(cur, back[path])):   # changed after the agent: not ours to undo
                     keep(path, CHANGED_AFTER)
-                elif tgt is not None and not _stored(tgt):      # its earlier state was never stored
-                    keep(path, _why_unsaved(tgt))
+                elif tgt is not None and not _stored(tgt) and _points(tgt) is None and not (
+                        _hashed(tgt) in {_hashed(now[p]) for p in agent_left if target.get(p) is None and _hashed(tgt)}):
+                    keep(path, _why_unsaved(tgt))               # its earlier state was never stored, and it was not only moved
                 elif tgt is not None:
                     if not _same(cur, tgt):
                         writes.append(path)
@@ -1453,6 +1558,21 @@ class Checkpoints:
                         writes.remove(path)
                         keep(path, f"{other} now takes its name on this disk (names ignore case here), so it was left as is")
 
+            # 1b. a file is never deleted while it is all there is of one that does not come back
+            carry = {}                                          # too large for a copy, and only moved: it moves back
+            for path in [p for p in writes if not _stored(target[p]) and _points(target[p]) is None]:
+                src = next((f for f in unlinks if f not in carry.values() and _hashed(now[f]) == _hashed(target[path])), None)
+                if src is not None:
+                    carry[path] = src
+                else:
+                    writes.remove(path)
+                    keep(path, _why_unsaved(target[path]))
+            stays = {**holds, **{_hashed(target.get(p)): p for p in kept if _hashed(target.get(p))
+                                 and _hashed(now.get(p)) != _hashed(target[p])}}
+            stays.pop(EMPTY, None)                              # an empty file holds nothing
+            for path in [p for p in unlinks if _hashed(now[p]) in stays]:
+                unlinks.remove(path)
+                keep(path, _all_there_is(stays[_hashed(now[path])]))
             if dry:
                 # QA report: the dialog before Undo listed every file as one that would change, then Undo kept the
                 # ones edited since. The same decisions, made without touching anything, for the dialog to show.
@@ -1495,7 +1615,8 @@ class Checkpoints:
                 keep(path, "it is still open in another program, so it was not undone")
                 failed.append(path)
             unlinks, writes = [p for p in unlinks if p not in held], [p for p in writes if p not in held]
-            for path in sorted(unlinks, reverse=True):
+            carry = {p: f for p, f in carry.items() if p in writes and f in unlinks}
+            for path in sorted((p for p in unlinks if p not in carry.values()), reverse=True):
                 p = self.root / path
                 try:
                     if not self._inside(p.parent):
@@ -1522,8 +1643,15 @@ class Checkpoints:
                     if not self._inside(p.parent):
                         keep(path, "it is behind a link that points outside the project, so it was left as is")
                         continue
+                    if path.startswith(swapped) and any(q.is_symlink() for q in p.parents if q != self.root and self.root in q.parents):
+                        keep(path, "the link that took its folder's place could not be removed, so it was left as is")
+                        continue
+                    if not _stored(target[path]) and _points(target[path]) is None and path not in carry:
+                        keep(path, _why_unsaved(target[path]))
+                        continue
+                    to = _points(target[path])
                     try:
-                        data = self._get(_sha(target[path]))
+                        data = None if to is not None or path in carry else self._get(_sha(target[path]))
                     except MissingObject:
                         keep(path, "its earlier copy is missing or damaged, so it was left as is")
                         continue
@@ -1539,6 +1667,16 @@ class Checkpoints:
                         keep(path, "couldn't save a copy of it first, so it was left as is")
                         continue
                     p.parent.mkdir(parents=True, exist_ok=True)
+                    if path in carry:
+                        os.replace(self.root / carry[path], p)
+                        restored.append(path)
+                        deleted.append(carry.pop(path))
+                        continue
+                    if to is not None:
+                        p.unlink(missing_ok=True)
+                        os.symlink(to, p, target_is_directory=(p.parent / to).is_dir())
+                        restored.append(path)
+                        continue
                     # atomic: a full disk or a crash mid-Undo leaves the file as it was, never cut short (a link was
                     # removed above, so this writes a file of its own, never through the link)
                     fsio.atomic_write_bytes(p, data, fsync=False, mode=_mode(target[path]), keep_links=True)
@@ -1546,6 +1684,18 @@ class Checkpoints:
                 except OSError as e:
                     keep(path, f"couldn't put it back ({getattr(e, 'strerror', None) or e})")
                     failed.append(path)
+            for path, src in carry.items():                     # it did not move back, so it stays where it is
+                keep(src, _all_there_is(path))
+            for path in list(deleted):                          # the same rule when the system refused a file after all
+                lost = next((p for p in kept if _hashed(target.get(p)) and _hashed(target[p]) == _hashed(now.get(path))
+                             and _hashed(now.get(p)) != _hashed(target[p])), None) if _hashed(now.get(path)) not in (None, EMPTY) else None
+                p = self.root / path
+                if lost and path in copied and not os.path.lexists(p):
+                    with contextlib.suppress(OSError):
+                        p.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(bdir / path, p)
+                        deleted.remove(path)
+                        keep(path, _all_there_is(lost))
             # 2b. copies of files the user attached in those turns (OM-03), while they hold what was attached
             for a in [a for x in later for a in (x.get("attached") or []) if isinstance(a, dict)]:
                 path = str(a.get("path") or "")

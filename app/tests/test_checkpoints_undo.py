@@ -137,7 +137,9 @@ def test_undo_does_not_write_through_links(tmp_path):
     cp.end_turn()
     r = cp.revert_to_before(1)
     assert (outside / "f.txt").read_text() == "outside\n"
-    assert sorted(r["kept"]) == ["calc.py", "sub/f.txt"]
+    # the links are the agent's own and stand as it left them: they go, and what they took the place of comes back
+    assert not (root / "calc.py").is_symlink() and (root / "calc.py").read_text() == "v1\n"
+    assert not (root / "sub").is_symlink() and (root / "sub" / "f.txt").read_text() == "inside\n" and r["kept"] == []
 
 
 def test_undo_restores_permissions_and_a_file_replaced_by_a_folder(tmp_path):
