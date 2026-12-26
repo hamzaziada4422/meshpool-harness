@@ -205,6 +205,7 @@ def gate(job, monkeypatch):
         calls: list = []
         problems: list = [_problem()]
         wait = 0.0
+        answered = False
         fail = False
         second = "m-second"
 
@@ -219,6 +220,7 @@ def gate(job, monkeypatch):
         def chat(self, *, model, messages, **kw):
             me.calls.append((model, messages[-1]["content"]))
             time.sleep(me.wait)
+            me.answered = True
             if me.fail:
                 raise RuntimeError("503")
             return {"choices": [{"message": {"content": json.dumps({"problems": me.problems})}}]}
@@ -269,21 +271,21 @@ def test_what_stays_open_after_the_one_repair_is_told_in_plain_words(gate, job, 
 @pytest.mark.parametrize("how", ["slow", "broken"])
 def test_a_slow_or_broken_reader_never_holds_the_turn_or_counts_as_a_reading(gate, job, monkeypatch, how):
     monkeypatch.setattr(OF, "JOB_READ_WAIT_S", 0.3)
-    gate.wait, gate.fail = (1.2, False) if how == "slow" else (0.0, True)
+    gate.wait, gate.fail = (8.0, False) if how == "slow" else (0.0, True)
     g = gate.new()
-    t = time.monotonic()
-    assert g.step() == "" and time.monotonic() - t < 5
+    assert g.step() == "" and gate.answered is (how == "broken")      # nobody waited for the slow one
     assert _qa(job)["reader"]["read"] is False
-    time.sleep(1.2 if how == "slow" else 0)
+    while not gate.answered:
+        time.sleep(0.1)
+    time.sleep(0.3)                                         # and its late answer changes nothing
     assert not g.remarks and not [x for f in g.report["files"] for x in f["fails"] if x["rule"].startswith("together")]
 
 
 def test_stop_ends_the_wait(gate, monkeypatch):
     monkeypatch.setattr(OF, "JOB_READ_WAIT_S", 30)
-    gate.wait = 2.0
-    t = time.monotonic()
+    gate.wait = 5.0
     g = gate.new(stop=lambda: True)
-    assert g.step() == "" and time.monotonic() - t < 1.5
+    assert g.step() == "" and not gate.answered             # the turn is over while the reader still thinks
     assert g.reader["why"] == "it was stopped"
 
 
