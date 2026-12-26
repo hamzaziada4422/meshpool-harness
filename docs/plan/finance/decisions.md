@@ -68,3 +68,5 @@
 - A file the check couldn't read silences only "stands in none of your files"; a contradiction with a file it did read is still told.
 - A reply is saved as a file only when the person asked for that kind of file as the result and none came, and they are told. Never because of the kind of a file they gave, and never besides files that were made.
 - `testkit/planted_faults_40.py` is closed to D6 from now on and becomes the second blind test of the model reader, after exam-b.
+- The look for something to learn from a chat runs after the reply, at most once in a chat, and is counted by itself; the limit of model calls for an answer isn't raised for it.
+- A check that runs out of time is recorded as not made; it is never dropped in silence.
