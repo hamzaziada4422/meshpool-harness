@@ -151,3 +151,24 @@ def test_an_average_is_of_the_bars_that_its_label_names(title, label):
     from engines.forge.chart_auto import auto_annotate
     c = auto_annotate({"kind": "bar", "unit": "x", "categories": ["Alder", "Birch", "Cedar", "Dale", "Elm"], "series": [{"name": "Debt", "values": [5.1, 3.4, 2.2, 4.0, 3.2]}]}, {"title": title})
     assert c["value_line"]["label"] == label and c["value_line"]["own"]
+
+
+def dashes(shapes):
+    """For every line, by period: is the piece that leads to it dashed?"""
+    chart = next(sh.chart for sh in shapes if sh.has_chart)
+    return [[any(d.find(qn("c:idx")).get("val") == str(j) and d.find(qn("c:spPr")).find(".//" + qn("a:prstDash")) is not None for d in ser.findall(qn("c:dPt"))) for j in range(4)]
+            for g in chart._chartSpace.iter(qn("c:lineChart")) for ser in g.findall(qn("c:ser"))]
+
+
+@pytest.mark.parametrize("series", [TWO[:1], TWO])
+def test_the_forecast_part_of_a_line_is_dashed(tmp_path, series):
+    shapes = page(tmp_path, "Revenue grows to 2027", PLAN, series, kind="line")
+    assert dashes(shapes) == [[False, False, True, True]] * len(series)
+    chart = next(sh.chart for sh in shapes if sh.has_chart)
+    for ser in chart._chartSpace.iter(qn("c:ser")):          # in the colour and the width of its line
+        line = ser.find(qn("c:spPr")).find(qn("a:ln"))
+        for d in ser.findall(qn("c:dPt")):
+            part = d.find(qn("c:spPr")).find(qn("a:ln"))
+            assert part.get("w") == line.get("w") and part.find(".//" + qn("a:schemeClr")).get("val") == line.find(".//" + qn("a:schemeClr")).get("val")
+    assert not any(map(any, dashes(page(tmp_path, "Revenue grew to 2025", YEARS, series, kind="line"))))
+    assert not any(map(any, dashes(page(tmp_path, "Revenue grows to 2027", ["2024E", "2025E", "2026E", "2027E"], series, kind="line"))))

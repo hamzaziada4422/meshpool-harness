@@ -258,14 +258,40 @@ def _dark_inside(s, j: int) -> None:
         clr.set("val", "tx1")
 
 
+def _dash(plot, ahead: list) -> None:
+    """The pieces of each line that lead to a forecast period, dashed; its markers there are hollow."""
+    for s in plot.series:
+        look = s._element.find(qn("c:spPr"))
+        line = None if look is None else look.find(qn("a:ln"))
+        if line is None or line.find(qn("a:solidFill")) is None or line.find(qn("a:prstDash")) is not None:
+            continue                                       # unseen, or dashed as a whole
+        for j in (j for j, a in enumerate(ahead) if a and j < len(s.values) and s.values[j] is not None):
+            p = s.points[j]
+            mark = s._element.find(qn("c:marker"))
+            p.format.line.dash_style = MSO_LINE.DASH
+            part = p.format.line._ln
+            part.set("w", line.get("w") or "28575")
+            for old in part.findall(qn("a:solidFill")):
+                part.remove(old)
+            part.insert(0, copy.deepcopy(line.find(qn("a:solidFill"))))
+            if mark is not None and mark.find(qn("c:spPr")) is not None:
+                p.marker.format.fill.solid()
+                p.marker.format.fill.fore_color.theme_color = TC.BACKGROUND_1
+                p.marker.format.line._get_or_add_ln().insert(0, copy.deepcopy(line.find(qn("a:solidFill"))))
+
+
 def light_forecasts(prs) -> None:
-    """Bars of a forecast period in a light tint of their own colour, with a line around them, beside actual ones. Which period is a
-    forecast is read from its label ("2026E", "FY27F"). A figure that stands inside a light bar turns dark."""
+    """Bars of a forecast period in a light tint of their own colour, with a line around them, beside actual ones, and a line dashed where it
+    leads to one. Which period is a forecast is read from its label ("2026E", "FY27F"). A figure that stands inside a light bar turns dark."""
     from .chart_text import when
     for ch in (sh.chart for sl in prs.slides for sh in sl.shapes if sh.has_chart):
         for plot in ch.plots:
             ahead = [when(c) == "forecast" for c in plot.categories]
-            if plot._element.tag != qn("c:barChart") or all(ahead) or not any(ahead):
+            if all(ahead) or not any(ahead):
+                continue
+            if plot._element.tag == qn("c:lineChart"):
+                _dash(plot, ahead)
+            if plot._element.tag != qn("c:barChart"):
                 continue
             stacked = plot._element.find(qn("c:grouping")).get("val") != "clustered"
             for s in plot.series:
