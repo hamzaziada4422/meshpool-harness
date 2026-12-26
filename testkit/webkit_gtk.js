@@ -106,14 +106,13 @@ async function launch() {
 
     // runs a function in the page; the answer keeps undefined apart from null, as Playwright does
     async function run(fn, arg) {
-      const r = await wd("POST", at("/execute/async"), {script: `const cb = arguments[1], a = arguments[0]; Promise.resolve().then(() => (${fn})(a)).then(v => cb({v: v === undefined ? null : v, u: v === undefined}), e => cb({e: String(e?.message || e)}));`, args: [arg === undefined ? null : arg]});
+      const r = await wd("POST", at("/execute/async"), {script: `const cb = arguments[1], a = arguments[0]; const errs = () => (window.__wkErrs || []).splice(0); Promise.resolve().then(() => (${fn})(a)).then(v => cb({v: v === undefined ? null : v, u: v === undefined, errs: errs()}), e => cb({e: String(e?.message || e), errs: errs()}));`, args: [arg === undefined ? null : arg]});
+      told(r.errs || []);                                                    // the page's own errors come with every answer: no question of their own
       if (r.e !== undefined) throw new Error(r.e);
       return r.u ? undefined : r.v;
     }
-    async function drain() {
-      const errs = await run("() => (window.__wkErrs || []).splice(0)").catch(() => []);
-      for (const [t, m] of errs) emit(t, t === "pageerror" ? {message: m} : {type: () => "error", text: () => m});
-    }
+    const told = errs => { for (const [k, m] of errs) emit(k, k === "pageerror" ? {message: m} : {type: () => "error", text: () => m}); };
+    const drain = () => run("() => {}").catch(() => {});
     const page = {
       on: (ev, f) => { on[ev].push(f); },
       addInitScript: async f => { inits.push(f.toString()); },
@@ -121,7 +120,7 @@ async function launch() {
       // not WebDriver's Back: it skips every page the app opened without a real click, which a script never makes
       goBack: async () => { await run("() => { history.back(); }"); },
       waitForTimeout: async ms => { await sleep(ms); await drain(); },
-      evaluate: async (f, arg) => { try { return await run(f, arg); } finally { await drain(); } },
+      evaluate: (f, arg) => run(f, arg),
       $$eval: (sel, f) => run(`s => (${f})([...document.querySelectorAll(s)])`, sel),
       waitForFunction: async (f, arg, {timeout = 30000} = {}) => { const t = Date.now(); while (!(await run(f, arg).catch(() => false))) { if (Date.now() - t > timeout) throw new Error("waitForFunction timed out"); await sleep(100); } },
       locator: sel => ({nth: i => ({click: async ({timeout = 30000} = {}) => {       // a real click: WebDriver refuses one that something covers

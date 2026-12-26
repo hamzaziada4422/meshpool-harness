@@ -127,6 +127,40 @@ MODES = {"asks": "ask", "asks only before danger": "skip", "never asks": "bypass
 NEXT = {f"{w}, a chat that {m}": (k, mode) for w, k in NO_COPY.items() for m, mode in MODES.items()}
 
 
+MOVED = "10,000 files moved"
+
+
+def moved(app_dir: Path, work: Path, rng, say) -> dict:
+    """The chat moves ten thousand small files into another folder. Undo puts them back, within half a minute."""
+    d, bad = work / "many files", []
+    for i in range(100):
+        (d / f"Archive/box {i}").mkdir(parents=True)
+        for k in range(100):
+            (d / f"Archive/box {i}/letter {k}.txt").write_text(f"letter {k} of box {i}: {rng.random()}")
+    app = App(app_dir, work)
+    try:
+        app.project(d)
+        start, sid = snap(d), app.chat(d)
+        t0 = time.time()
+        app.send(sid, "Sort the archive, please", [{"calls": [["shell", {"command": "mkdir -p 'Sorted/2026' && mv Archive/* Sorted/2026/"}]]}, {"text": "Sorted."}])
+        v = app.wait(sid, 240)
+        turn, changed = time.time() - t0, snap(d)
+        if v.get("state") != "idle" or changed == start:
+            bad.append(f"NOT RUN: the files were not moved, the chat is {v.get('state')}")
+        t0 = time.time()
+        r = app.api(f"/api/agent/{sid}/revert", {"turn": 1, "since": 0}, timeout=600)
+        took, off = time.time() - t0, compare(start, snap(d))
+        off = {k: x for k, x in off.items() if not k.endswith("/")}
+        if off:
+            bad.append(f"{len(off)} of 10000 files are not back; it said: {told(r)[-300:]} {r.get('error') or ''}")
+        if took > 30:
+            bad.append(f"Undo took {took:.0f} s, more than 30")
+        say(f"{MOVED}: the turn {turn:.1f} s, Undo {took:.1f} s; " + ("; ".join(bad) or "all back"))
+        return {"row": MOVED, "turn s": round(turn, 1), "undo s": round(took, 1), "faults": bad}
+    finally:
+        app.close()
+
+
 def no_copy(app_dir: Path, work: Path, rng, row: str, say) -> dict:
     """The chat writes over files of which no copy can be kept. The rule: a file is not changed without a kept copy unless the
     person said yes to that; and what can't be brought back is named, in the question, in the chat or by Undo. In a chat that
@@ -202,12 +236,12 @@ def no_copy(app_dir: Path, work: Path, rng, row: str, say) -> dict:
 
 
 def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 5, only: str = "", say=print) -> dict:
-    rows, want = [], [n for n in [*AGES, NIGHT, *NEXT] if re.search(only or ".", n)]
-    if set(want) - set(NEXT):
+    rows, want = [], [n for n in [*AGES, NIGHT, *NEXT, MOVED] if re.search(only or ".", n)]
+    if set(want) - {*NEXT, MOVED}:
         with place():
             app = App(app_dir, work)
         try:
-            for n in [n for n in want if n not in NEXT]:
+            for n in [n for n in want if n not in NEXT and n != MOVED]:
                 key = f"{seed} {'an hour' if n == 'at once' else n}"
                 r = later(app, work, random.Random(key), n, say)
                 if r["faults"] and n != "at once":                    # the same chat, folder and changes with no time gone by: is it the time's fault?
@@ -222,6 +256,9 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 5, only: str = "
     for n in [n for n in want if n in NEXT]:
         with place():
             rows.append(no_copy(app_dir, work, random.Random(f"{seed} {n}"), n, say))
+    if MOVED in want:
+        with place():
+            rows.append(moved(app_dir, work, random.Random(f"{seed} moved"), say))
     bad = [f"{r['row']}: {f}" for r in rows for f in r["faults"]]
     skipped = [b for b in bad if "NOT RUN" in b]
     return {"said": f"{sum(not r['faults'] for r in rows)} of {len(rows)} rows come back" + (f"; {len(skipped)} NOT RUN" if skipped else "") + (f" (only {only})" if only else ""),
