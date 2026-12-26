@@ -509,7 +509,7 @@ class Gate:
     def _send(self, msg: str, miss: list[dict]) -> str:
         """One message for the agent: what the checks found in its files, and what is not there yet."""
         here = {Path(f["file"]).name for f in fixable(self.report)} if msg else set()
-        miss = [m for m in miss if not (m["rule"] == "asked:length" and m["file"] in here)]
+        miss = [m for m in miss if not (m["rule"] == "asked:length" and m["file"] in here) and (m["back"] or m["rule"] != "asked:closed")]
         if not miss:
             return msg
         from engines.review import job

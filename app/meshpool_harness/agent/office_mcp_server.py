@@ -613,7 +613,7 @@ def settle_decision(id: str, answer: str = "", reasons: list | None = None, wors
     try:
         if why_not:
             c = job.close(_scope(), id, why_not)
-            return f"Closed: {c.get('what') or c['question']}. The person reads your reason: {c['why']}", False
+            return f"Closed: {c.get('what') or c['question']}. The person reads " + ("that the file still has the old value, with your reason: " if c["rule"] == "stale" else "your reason: ") + c["why"], False
         d = job.answer(_scope(), id, answer, reasons or (), worst or "", first or ())
     except ValueError as e:
         return str(e), True
