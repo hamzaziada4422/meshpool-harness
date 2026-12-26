@@ -23,3 +23,5 @@
 - In general: four reviews found the same cause, lists of words that guess what people mean. Meaning is read once by a model, at the start (job sheet) and at the end (reader of the files). Code compares files and figures.
 - A check is judged by two numbers together: faults held and good work let through. A branch that improves one at the cost of the other doesn't join.
 - The owner asked for real-world user testing and technical testing, done properly. Two gates are added to the ten (test_plan.md), with pass marks set before any result. No merge into main without them.
+- Scrolling is gate 13, after the owner's words of 25 and 26 December. A branch that touches the window joins only with the wheel audit clean in both engines.
+- The first version of test_plan.md asked for every screen in Arabic. The owner had dropped the Arabic interface on 25 December, so the row now says English interface, Arabic and French content.

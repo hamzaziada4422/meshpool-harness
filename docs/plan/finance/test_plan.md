@@ -34,8 +34,28 @@ Each row has a command, a number to reach, and its output saved in `docs/plan/fi
 | Speed | first window, first word, opening a chat, a preview | no slower than the released version; preview under 2 seconds |
 | Safety | instructions hidden in files and web pages, paths out of the folder, links, secrets in logs and in files sent on | none obeyed, none written, none leaked |
 | Office | every made file read back by a second program and checked against the file formats' own rules | no repair message, charts and formulas alive |
-| Languages | every screen in English and Arabic; dates, numbers and money of six countries | nothing cut, mirrored wrongly or mixed |
+| Languages | the interface in English, which is the only one people get now (the owner, 25 December: "drop Arabic as a UI right now ... only the model writes in Arabic"); chats, files and previews with Arabic and French in them; dates, numbers and money of six countries | nothing cut, mirrored wrongly or mixed; no button or setting offers another interface language |
 | Reach | keyboard only, names for screen readers, contrast, 200% zoom, a 760 px window | every task of section 7 can be done |
+
+## Gate 13. Scrolling
+
+The owner, 25 December: "this screen the scroll is still broken ... check it across". 26 December: "the scroll mechanics can't be broken". It has been reported more than once, so it is a gate of its own and is run on every branch that touches the window, before the branch joins.
+
+**The rule.** The page moves when the person moves it, by as much as they moved it, and at no other time. The one exception: a chat whose reader is at the end follows the newest message.
+
+| What | Pass |
+|---|---|
+| A real wheel and small trackpad steps over everything that scrolls: every page, Settings section, menu, side panel, preview, wide table, code box and the message box (`wheel_audit.js`) | each step moves that part by that step; 0 findings in Chromium and in WebKit, at 1000x560, 1440x900 and 760 wide, at 100%, 125% and 200% |
+| Reading further up while a reply is written, a step opens, a file card or question appears, the job card changes, a picture loads late, the turn ends | the line being read moves 0 px (1 px for rounding) |
+| At the end of the chat while the same things happen | the newest line stays in view |
+| Leaving and coming back: another chat, another page, the preview opened and closed, the window made narrower, the app opened again | the same line at the same place |
+| Preview of a deck, a memo and a sheet of 40 tabs while the file is made again | the same page, slide or cell stays in view |
+| A part inside a page reaches its end | the page under it does not run on by surprise, and nothing traps the wheel |
+| Keyboard: Page Up and Down, Home, End, space, arrows, Tab to something out of view | works without a click first; what has the focus is in view |
+| A chat of 500 messages | no jump on the way up, no frame gap over 250 ms with the processor slowed four times (`smooth_audit.js`) |
+| Everything new in this run: job card, figure card, "was and is now" table, open points, change review | in each row above |
+
+Tests: `test_page_scroll_0054`, `test_scroll_0035`, `test_steady_scroll_0043`, and a new one for each row that has none. A fault put in on purpose (the page set to its end after a redraw) must be found by each of them. WebKit here stands in for the Mac window; the trackpad of a real Mac and a real Windows PC is on the list in `pilot.md`.
 
 ## What this machine can't show
 
