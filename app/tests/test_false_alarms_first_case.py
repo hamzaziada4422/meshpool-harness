@@ -1010,3 +1010,13 @@ def test_the_reader_of_a_decks_figures_gets_only_what_the_page_shows():
     s = dict(KILN, calcs=[{"id": "C1", "value": "£412,000", "formula": "412.2268 * 1000", "from": ["F2"]}])
     text = B._consistency_text([s])
     assert "£5.38 million" in text and "412.2268" not in text and "F2" not in text
+
+
+def test_looking_for_units_adds_no_rows_to_the_workbook(kiln_model):
+    """The look at the units asked for 4,000 rows of every sheet, openpyxl made them, and every later check read them all."""
+    from openpyxl import load_workbook
+    from engines.forge import validate_xlsx as V
+    wb = load_workbook(kiln_model / "Kiln or rent.xlsx")
+    before = [(ws.max_row, ws.max_column, len(ws._cells)) for ws in wb.worksheets]
+    V._units_known(wb, lambda s, c: None)
+    assert [(ws.max_row, ws.max_column, len(ws._cells)) for ws in wb.worksheets] == before

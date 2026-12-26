@@ -106,9 +106,9 @@ def _units_known(wb, v) -> set:
     from engines.sheets import book as FB
     out: set = set()
     for full in wb.worksheets:
-        ws, name = _Narrow(full), full.title
+        ws, name, deep = _Narrow(full), full.title, full.max_row or 0                                         # openpyxl makes the rows that it is asked for
         given = {(name, c.coordinate): 1.0 if (x := v(name, c.coordinate)) is None else x
-                 for row in full.iter_rows(max_row=FB.MOST_ROWS, max_col=ws.max_column) for c in row if isinstance(c.value, str) and c.value.startswith("=")}
+                 for row in full.iter_rows(max_row=min(deep, FB.MOST_ROWS), max_col=ws.max_column) for c in row if isinstance(c.value, str) and c.value.startswith("=")}
         sh = FB._Sheet(ws, given, None)
         figs = FB._read(sh, "")
         out |= {(name, int(re.sub(r"\D", "", f["cell"]))) for f in figs if f["unit"] or f.get("counted")}
@@ -116,8 +116,8 @@ def _units_known(wb, v) -> set:
             last = max(int(re.sub(r"\D", "", f["cell"])) for f in figs)
             out |= {(name, r) for r in sh.at if r >= last}
         out |= {(name, r) for r in sh.at if not any(sh.kind[r, c] == "n" for c in sh.rows[r])}                # a row of years over a second table
-        out |= {(name, r) for r in range(FB.MOST_ROWS + 1, (full.max_row or 0) + 1)}
-        for r, row in enumerate(full.iter_rows(max_row=30)):                                                  # whatever its Unit column says
+        out |= {(name, r) for r in range(FB.MOST_ROWS + 1, deep + 1)}
+        for r, row in enumerate(full.iter_rows(max_row=min(deep, 30))):                                                  # whatever its Unit column says
             for h in row:
                 if isinstance(h.value, str) and FB._UNIT_HEAD.whole(h.value):
                     out |= {(name, c.row) for c in full[h.column_letter][r + 1:] if c.value}
@@ -143,9 +143,10 @@ def _label(ws, row: int) -> str:
 
 def _period_header(ws) -> tuple[int | None, list[int], dict]:
     """Header row with >=3 period labels (years like 2024, 2024A, FY25E). Returns (row, period columns, labels)."""
+    wide = ws.max_column                                                  # worked out from every cell on each read: once
     for r in range(1, min(ws.max_row, 12) + 1):
         cols, labels = [], {}
-        for c in range(1, ws.max_column + 1):
+        for c in range(1, wide + 1):
             v = ws.cell(r, c).value
             if v is None:
                 continue
