@@ -138,6 +138,23 @@ def test_a_sheet_added_by_hand_to_a_book_is_set_up_too(tmp_path):
     assert ws.page_setup.fitToWidth == 1 and ws.column_dimensions["A"].width > 45 and not ws.sheet_view.showGridLines
 
 
+def test_a_new_sheet_in_their_file_is_set_up_and_their_sheets_stay(tmp_path):
+    """Journals added to last month's reconciliation printed over eleven pages, the credit side on pages of its own."""
+    from openpyxl import Workbook
+    wb = Workbook()
+    theirs = wb.active
+    theirs.append(["Order", "Why"])
+    theirs.append(["884486", "Second posting of this order on 17 November, same amount"])
+    before = (theirs.column_dimensions["B"].width, theirs.page_setup.orientation, theirs.page_setup.fitToWidth, theirs.sheet_properties.pageSetUpPr)
+    ws = wb.create_sheet("Journals")
+    ws.append(["Journal", "Account", "Name", "Debit", "Credit", "Text"])
+    for i in range(60):
+        ws.append([f"J{i:02}", "1310", "Receivable from payment provider", 0, 24.9, "Refund of an order at the provider, not booked"])
+    K.finish(ws)
+    assert ws.sheet_properties.pageSetUpPr.fitToPage and ws.page_setup.fitToWidth == 1 and ws.print_title_rows
+    assert before == (theirs.column_dimensions["B"].width, theirs.page_setup.orientation, theirs.page_setup.fitToWidth, theirs.sheet_properties.pageSetUpPr)
+
+
 def test_words_of_an_arabic_sheet_written_by_hand_stand_on_the_right():
     from openpyxl import Workbook
     wb = Workbook()

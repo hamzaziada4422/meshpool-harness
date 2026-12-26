@@ -20,7 +20,8 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
 - formats: by column, as Excel writes them ("0.0%", "0.0x", "#,##0"). Without one, whole numbers and tenths are chosen.
 - mark=["Export"] brings out rows by their first cell. Put the rank or the answer in the first columns.
 - A tab with a layout of its own (a model by year): ws = b.wb.create_sheet("Model") and plain openpyxl. save() sets its widths,
-  figures' headers and printing. Without Book: from sheet import finish, and finish(wb) just before wb.save("Model.xlsx").
+  figures' headers and printing. Without Book: from sheet import finish, and finish(wb) just before wb.save("Model.xlsx");
+  finish(ws) for one new sheet in a file the person gave.
 - save() prints what a reader would trip over. Fix that in the script and run it again.
 """
 import datetime as dt
@@ -268,10 +269,10 @@ def _print(ws, wide, rows):
 
 
 # ------------------------------------------------------------------------------------------ sheets written by hand
-def finish(wb):
-    """Your own new workbook written with plain openpyxl, made ready to send just before wb.save(): widths, headers over figures,
-    printing. Not for a file the person gave: theirs keeps its own look."""
-    for ws in wb.worksheets:
+def finish(made):
+    """Your own new workbook written with plain openpyxl, or one new sheet that you added to a file the person gave, made ready to
+    send just before wb.save(): widths, headers over figures, printing. Never for a sheet of theirs: it keeps its own look."""
+    for ws in getattr(made, "worksheets", None) or [made]:
         _by_hand(ws)
 
 
