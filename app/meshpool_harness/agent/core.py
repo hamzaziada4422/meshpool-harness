@@ -4508,6 +4508,29 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001 - a note never blocks a message
             return ""
 
+    def made_deck(self) -> str:
+        """The deck this chat wrote or changed last with a script or edit_office_file, "" when there is none. After "Board
+        pack Oct" was made from their September pack, the next message still came with September's pages (26 Dec 2026)."""
+        try:
+            if self._office_live_host():
+                return ""
+            decks = [Path(f) for f in self._chat_touched() if str(f).lower().endswith(".pptx")]
+            decks = [p for p in decks if p.is_file() and not p.name.startswith(("~$", "."))]
+            return str(max(decks, key=lambda p: p.stat().st_mtime)) if decks else ""
+        except Exception:  # noqa: BLE001 - a note never blocks a message
+            return ""
+
+    def deck_now(self, text: str = "") -> tuple[str, str]:
+        """(the deck this message is about, how it came to be: deck_state.note). The latest of the one the chat made and the
+        one the person sent; one the slides engine built keeps its own tools."""
+        built = self.deck_in_chat()
+        if built:
+            return built, "engine"
+        made, sent = self.made_deck(), self.attached_deck(text)
+        if made and (not sent or Path(made).stat().st_mtime >= Path(sent).stat().st_mtime):
+            return made, "made"
+        return sent, "sent"
+
     def deck_followup_for(self, asked: str) -> str:
         """That deck when the message's words ask to change it ("fix the funnel", "no gray text"), else "". Only the
         slide guard reads it (_slide_by_hand): the model hears of the deck and gets its tools with every message."""
@@ -5514,8 +5537,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: the slide guard (phase 2)
-        built = self.deck_in_chat()
-        deck = built or self.attached_deck(text)             # a chat with a deck: its tools, whatever the words are
+        deck, how = self.deck_now(text)                      # a chat with a deck: its tools, whatever the words are
         if deck:
             self.office_on = True
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
@@ -5526,7 +5548,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self.office_revisions = wants_revisions(asked)   # for this message only
                 if self.office_revisions:
                     self.office_on = True
-        TS.start(self, asked, deck, sent=not built)                          # this message's tools: fixed for the turn, they only grow
+        TS.start(self, asked, deck, how)                          # this message's tools: fixed for the turn, they only grow
         if self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171":
             want = self.office_c171_for(asked)
             self.office_c171 = want                      # another tool list, the same instructions
@@ -5571,7 +5593,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
         if deck:
             from meshpool_harness import deck_state as DS
-            body += DS.note(deck, self.root, asked, sent=not built)      # the deck as it is now; the model chooses the tool
+            body += DS.note(deck, self.root, asked, how)      # the deck as it is now; the model chooses the tool
         lean = self._lean() or self._bare_codex()
         if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_KEEP_NOTE", "1") != "0" \
                 and _KEEP.search(text):
