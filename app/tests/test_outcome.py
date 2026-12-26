@@ -105,7 +105,7 @@ def sh(cmd):
      ["Memo.docx was saved again with the same text."]),
     ("Shorten letter.md", [sh(": > letter.md"), DONE], ["letter.md is empty."]),
     ("Save the memo as a PDF", [sh("printf '' > Memo.pdf"), DONE], ["Memo.pdf is empty."]),
-    ("Change letter.md", [sh("cp letter.md letter_new.md"), DONE], ["New: letter_new.md.", "letter_new.md has the same text as letter.md."]),
+    ("Change letter.md", [sh("cp letter.md letter_new.md"), DONE], ["letter_new.md has the same text as letter.md."]),
     ("Remove the letter", [sh("rm letter.md"), DONE], ["letter.md is not there any more."]),
     ("Write a teaser on Acme", [sh("echo 'Teaser on Acme' > teaser.md"), "teaser.md is ready."], ["teaser.md has 3 words."]),
     # in the person's language
@@ -118,6 +118,13 @@ def test_the_facts_stand_under_the_reply(chat, asked, steps, facts):
         assert f in out
     assert out.startswith(steps[-1].split("\n")[0]) and "Not finished" not in out
     assert chat.posts == len(steps)                                    # and nobody was asked again
+
+
+@pytest.mark.parametrize("asked,reply", [("Écris une note sur Acme", "La note est prête."), ("اكتب مذكرة عن Acme", "المذكرة جاهزة."),
+                                         ("Schreib eine Notiz zu Acme", "Die Notiz ist fertig."), ("Write a memo on Acme", "The memo is ready.")])
+def test_a_new_file_stands_on_its_card_and_not_in_the_reply(chat, asked, reply):
+    """"New: acme.md." stood under the reply, in English also under one in another language. The card shows the file, and the reply is copied."""
+    assert chat.ask(asked, sh("for i in 1 2 3 4 5 6; do echo Acme makes steel in four plants $i; done > acme.md"), reply) == reply
 
 
 @pytest.mark.parametrize("asked,steps", [
@@ -151,7 +158,7 @@ def test_the_answer_to_a_question_of_the_chat_belongs_to_the_request_before(chat
 def _told(tmp_path, make, old, new, name):
     a, b = tmp_path / ("a" + name), tmp_path / name
     make(a, *old[0], **old[1]), make(b, *new[0], **new[1])
-    return " ".join(OC.of_files({name: (a.read_bytes(), b.read_bytes())}, "", "en", tmp_path))
+    return " ".join(OC.of_files({name: (a.read_bytes(), b.read_bytes())}, "en", tmp_path))
 
 
 S = [("Costs rose 9%", "Energy"), ("Next steps", "Hire two people")]
@@ -170,27 +177,27 @@ def test_a_change_is_told_with_its_place(tmp_path, make, old, new, name, line):
 
 
 def test_many_changes_are_counted_and_a_long_line_is_quoted_around_the_change(tmp_path):
-    out = " ".join(OC.of_files({"c.csv": (b"".join(b"r%d,1\n" % i for i in range(9)), b"".join(b"r%d,2\n" % i for i in range(9)))}, "", "en", tmp_path))
+    out = " ".join(OC.of_files({"c.csv": (b"".join(b"r%d,1\n" % i for i in range(9)), b"".join(b"r%d,2\n" % i for i in range(9)))}, "en", tmp_path))
     assert "\u201cr0,1\u201d is now \u201cr0,2\u201d" in out and "and 5 more" in out
     long = "The company makes steel in four plants and sells to builders in nine countries, with a price of %s per tonne agreed for the whole of next year."
-    out = " ".join(OC.of_files({"a.md": ((long % "410").encode(), (long % "395").encode())}, "", "en", tmp_path))
+    out = " ".join(OC.of_files({"a.md": ((long % "410").encode(), (long % "395").encode())}, "en", tmp_path))
     assert "410" in out and "395" in out and len(out) < 260
 
 
 def test_a_file_that_does_not_open_and_one_with_no_copy(tmp_path):
-    assert "a.docx cannot be opened." in OC.of_files({"a.docx": (None, b"nonsense")}, "a.docx is ready", "en", tmp_path)
-    assert OC.of_files({"a.md": (OC.UNKNOWN, b"some text")}, "", "en", tmp_path) == []                 # new or changed: not known
+    assert "a.docx cannot be opened." in OC.of_files({"a.docx": (None, b"nonsense")}, "en", tmp_path)
+    assert OC.of_files({"a.md": (OC.UNKNOWN, b"some text")}, "en", tmp_path) == []                 # new or changed: not known
 
 
 def test_what_is_on_no_line_of_the_job_sheet_is_named_as_that(tmp_path):
-    out = OC.of_files({"letter.md": (b"Price 4,200\n", b"Price 3,900\n")}, "", "en", tmp_path, {"letter.md"})
+    out = OC.of_files({"letter.md": (b"Price 4,200\n", b"Price 3,900\n")}, "en", tmp_path, {"letter.md"})
     assert out == ["letter.md was also changed, which is not on the list of what you asked for: \u201cPrice 4,200\u201d is now \u201cPrice 3,900\u201d. Undo takes back everything from this turn."]
 
 
 def test_long_or_odd_text_takes_no_time(tmp_path):
     t0 = time.time()
     rows = b"".join(b"row %d,%d\n" % (i, i) for i in range(15_000))
-    OC.of_files({"a.csv": (rows, rows.replace(b"1", b"7")), "b.txt": (b"x" * 390_000, b"x" * 200_000 + b"y" + b"x" * 180_000)}, "x" * 60_000, "en", tmp_path)
+    OC.of_files({"a.csv": (rows, rows.replace(b"1", b"7")), "b.txt": (b"x" * 390_000, b"x" * 200_000 + b"y" + b"x" * 180_000)}, "en", tmp_path)
     OC.of_nothing("a.md " + "x" * 60_000, "y." * 30_000, tmp_path, "", False, False, "en")
     assert time.time() - t0 < 6
 

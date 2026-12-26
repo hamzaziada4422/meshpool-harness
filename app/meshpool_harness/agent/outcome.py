@@ -2,8 +2,8 @@
 
 A weak model says "I changed letter.md" after changing nothing, does the first of two changes and calls it done, changes a third
 thing nobody spoke of, or saves an empty file. The app does not guess what was meant and passes no verdict on a reply. It knows what
-every file held before the turn and what it holds now, and says that in a line or two: what changed, what is new and how
-much is in it, what is empty or does not open, and that no file was changed when a file was what the message was about. Each
+every file held before the turn and what it holds now, and says that in a line or two: what changed, how
+much is in a new file, what is empty or does not open, and that no file was changed when a file was what the message was about. Each
 sentence is true on its own, so it can stand under a right reply as well as under a wrong one. What was asked for is on the job sheet
 (engines/review/job.py); only an open line there sends work back (agent/intent.py). Nothing here calls a model or raises.
 """
@@ -31,7 +31,6 @@ _SAY = {
     "extra": ("{f} was also changed, which is not on the list of what you asked for: {v}. Undo takes back everything from this turn.",
               "{f} a aussi été modifié, ce qui n\u2019est pas dans la liste de vos demandes : {v}. Le bouton Undo annule tout ce qui a été fait pour cette demande.",
               "تغيّر {f} أيضًا وهو ليس في قائمة ما طلبته: {v}. زر التراجع يعيد كل ما تغيّر في هذا الطلب."),
-    "new": ("New: {v}.", "Nouveau : {v}.", "جديد: {v}."),
     "copy": ("{f} has the same text as {v}.", "{f} a le même texte que {v}.", "نص {f} هو نفس نص {v}."),
     "short": ("{f} has {n} words.", "{f} contient {n} mots.", "عدد كلمات {f}: {n}."),
     "empty": ("{f} is empty.", "{f} est vide.", "{f} فارغ."),
@@ -163,11 +162,10 @@ def changes(old: bytes, new: bytes, ext: str) -> list | None:
     return text or got
 
 
-def of_files(done: dict, final: str, lang: str, root, extra=(), known: str = "") -> list[str]:
+def of_files(done: dict, lang: str, root, extra=(), known: str = "") -> list[str]:
     """The facts about the files a turn wrote. done: {path relative to the folder: (its bytes before, None for a new file, UNKNOWN when no copy was kept, its bytes now, or
     None when it is gone)}; extra: the paths that are on no line of the job sheet; known: what the app says of these files already."""
-    root, out, new, twins, rest = Path(root), [], [], set(), False
-    reply = final.casefold()
+    root, out, twins, rest = Path(root), [], set(), False                 # a new file stands on its card: no sentence says it again
     for rel, (was, now) in done.items():
         p = Path(rel)
         if _ext(p) not in DOCS or " (your version" in p.name:
@@ -182,8 +180,6 @@ def of_files(done: dict, final: str, lang: str, root, extra=(), known: str = "")
                 out.append(say(how, lang, f=p.name))
             continue
         if was is None:
-            if p.name.casefold() not in reply:
-                new.append(p.name)
             twin = next((q.name for q in files_of(root)[0] if _ext(q) == _ext(p) and q.name != p.name and q.name not in twins and q.stat().st_size < C.OFFICE_CAP
                          and C.words(q.read_bytes(), _ext(q)) == text), "") if text else ""
             n = sum(len(t.split()) for t in text or [])
@@ -204,8 +200,6 @@ def of_files(done: dict, final: str, lang: str, root, extra=(), known: str = "")
             v = joined([told(e, lang) for e in got], lang)
             out.append(say("extra" if rel in extra else "changed", lang, f=p.name, v=v))
             rest = rest or rel not in extra
-    if new:
-        out.insert(0, say("new", lang, v=joined(new, lang, 6)))
     return out + ([say("rest", lang)] if rest else [])
 
 
