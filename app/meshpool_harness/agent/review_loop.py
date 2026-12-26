@@ -385,6 +385,18 @@ def _deck_len(path) -> int:
         return 0
 
 
+def _together(points: list, end: str | None = None):
+    """Several points, some with pictures, as one message."""
+    from meshpool_harness.agent import sendback as SB
+    texts, pictures = [], []
+    for c in points:
+        parts = [{"type": "text", "text": c}] if isinstance(c, str) else c
+        texts.append("\n".join(str(p.get("text") or "") for p in parts if p.get("type") == "text"))
+        pictures += [p for p in parts if p.get("type") != "text"]
+    text = SB.joined(texts) if end is None else SB.joined(texts, end)
+    return [{"type": "text", "text": text}, *pictures] if pictures else text
+
+
 class ReviewLoopMixin:
     """Mixed into agent.core.Agent (after GuardsMixin): the review order, the polish budget, the loop breaker, consent
     and the reply the person gets. `g` is the turn's state dict of Agent._turn_inner."""
@@ -464,6 +476,104 @@ class ReviewLoopMixin:
         del self.messages[n0:]
         return True
 
+    # ---- one message for everything -----------------------------------------------------------------------------------
+    _mending = False                                  # the answer went back: its lines are given again, not shown as they come
+
+    def _back(self, g: dict, note: str) -> bool:
+        """A point that was found on a finished answer. True: it has gone to the model now (a code job works in rounds). Any other answer
+        goes back once in a turn with everything in one message (_send_points): the checks go on, and what comes up after that is said to
+        the person."""
+        if self.profile == "code":
+            self.messages.append({"role": "user", "content": note})
+            return True
+        if g.get("sent_back"):
+            from meshpool_harness import checks as CK
+            CK.not_checked("open_point", "whether every point is put right", "one was still open at the end")
+        else:
+            g.setdefault("points", []).append(note)
+        return False
+
+    def _gathered(self, g: dict, n0: int) -> bool:
+        """The same for a check that put its message into the chat itself (messages[n0:])."""
+        if self.profile == "code":
+            return True
+        added = [m["content"] for m in self.messages[n0:] if m.get("role") == "user"]
+        del self.messages[n0:]
+        for note in added:
+            self._back(g, note)
+        return False
+
+    def _send_points(self, g: dict, final: str) -> bool:
+        """Everything the checks found on this answer, sent back once in a turn. The answer stands meanwhile: the model gives the lines that
+        change, and they are put into it (sendback.mend)."""
+        points = g.pop("points", None)
+        if not points or g.get("sent_back"):
+            return False
+        gate = g.get("office_gate")
+        if not getattr(gate, "about_answer", False):      # an answer that was wrong itself is none to go back to
+            self._keep_draft(g, final)
+        g["sent_back"], g["mend"], self._mending = True, self._own_words(final)[0], True
+        if gate is not None:
+            gate.sent = gate.waits = True
+        self.messages.append({"role": "user", "content": _together(points)})
+        return True
+
+    def _along(self, points: list) -> None:
+        """The work goes on, for a step is still missing: what was found on the answer so far goes with that message."""
+        last = self.messages[-1] if self.messages else {}
+        if last.get("role") == "user" and str(last.get("content") or "").startswith("[meshpool]"):
+            points = [self.messages.pop()["content"], *points]
+        self.messages.append({"role": "user", "content": _together(points, "")})
+
+    def _half_mended(self) -> None:
+        """The turn ends while lines of the answer were being given again: half of them are no answer."""
+        if self._mending:
+            self._partial_text = ""
+            self.__dict__.pop("_stream_parts", None)
+
+    def _office_end(self, g: dict, final: str, how: str = "") -> None:
+        """The one end of the turn's checks (office_finish.Gate.close), with the answer the person has."""
+        from meshpool_harness import office_finish as OF
+        try:
+            if (not OF.enabled() or self.plan or getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0)
+                    or getattr(self, "reports_to_agent", False)):
+                return
+            if g.get("office_gate") is None and not g.get("made") and not self._tool_msgs_since(g.get("msg0", 0)):
+                return                                    # nothing was made and nothing was to be read
+            gate = self._office_gate(g)
+            gate.reply = self._own_words(final)[0] or gate.reply
+            self._with_sources(g, lambda: gate.close(how))
+        except Exception as e:  # noqa: BLE001 - a gate never breaks the turn
+            swallowed(e, "agent.review_loop._office_end")
+
+    def _ended_early(self, g: dict, how: str) -> str:
+        """Stop, the spending limit, an error, or a turn that ends on what it made: the same end as for a finished answer. What it has to say
+        goes under the last whole answer; when there is none, the line about the checks says it.
+        Returns that answer with the note, "" when there is nothing to add."""
+        from meshpool_harness import office_finish as OF
+        out = ""
+        try:
+            self._mending = False
+            if not getattr(g.get("office_gate"), "done", False):
+                last = self.messages[-1] if self.messages else {}
+                had = g.get("mend") or (str(last.get("content") or "") if not how and last.get("role") == "assistant" and not last.get("tool_calls") else "")
+                self._office_end(g, had, how)
+                gate = g.get("office_gate")
+                note = "\n\n".join(x for x in (getattr(gate, "note", ""), getattr(gate, "answer_line", "")) if x)
+                if note and had:
+                    out = had.rstrip() + "\n\n" + note
+                    for m in reversed(self.messages):
+                        if m.get("role") == "assistant" and isinstance(m.get("content"), str) and m["content"].strip().startswith(had.strip()):
+                            m["content"] = out
+                            break
+                    self.emit({"type": "reply_trim", "text": out})
+                self._beside(g)
+            if not getattr(self, "_delegate_depth", 0):
+                OF.ended(getattr(self, "dir", None))
+        except Exception as e:  # noqa: BLE001 - the turn has ended
+            swallowed(e, "agent.review_loop._ended_early")
+        return out
+
     # ---- the reply the person gets ---------------------------------------------------------------------------------------
     def _keep_draft(self, g: dict, final: str) -> None:
         """A finished reply that is sent back because of the file, not of its words: when the next round only repairs or
@@ -493,6 +603,9 @@ class ReviewLoopMixin:
         about meshpool's own checks goes, the reply of the good round stands when the last one only repairs or complains,
         and a real problem left in a file is said in their words and language (filereply.py). Never raises."""
         try:
+            gate = g.get("office_gate")
+            if gate is None or gate.waits or not self._turn_office(g):
+                self._office_end(g, final)
             code, files = getattr(self, "profile", "") == "code", self._turn_office(g)
             if getattr(self, "_is_grader", False) or (code and not files):
                 return final
@@ -503,9 +616,11 @@ class ReviewLoopMixin:
             # (a chat about the person's own checks, a covenant or a safety list, says "all checks pass" about those)
             out = correct_claims(said, self._checker_now(g)) if files and not FR.subject(asks, files) else said
             alone = FR.settle(out, (), files, str(self.root), asks, code)
+            mended = g.get("mend") is not None and final.startswith(g["mend"])
             undone = bool((getattr(g.get("office_gate"), "report", None) or {}).get("kept") or g.get("look_undone"))
-            out = FR.settle(out, g.get("drafts") or (), files, str(self.root), asks, code, now, undone)
+            out = FR.settle(out, g.get("drafts") or (), files, str(self.root), asks, code, now, undone, mended)
             settled = out != alone                              # the words of an earlier round stand
+            self._office_end(g, out)                            # what is open is held against the text the person gets
             note = str(getattr(g.get("office_gate"), "note", "") or "")
             if note:
                 note = g["office_gate"].closing_note(lang if (lang := g["office_gate"].lang) != "en" else FR.language(asks), out)

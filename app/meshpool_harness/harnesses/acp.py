@@ -29,7 +29,7 @@ from pathlib import Path
 from meshpool_harness import __version__ as _VERSION
 from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
-from meshpool_harness import leftovers, proctree
+from meshpool_harness import leftovers, office_finish, proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 
@@ -168,6 +168,55 @@ def stamp_stop(chat: str) -> None:
         fsio.atomic_write_text(stop_file(chat), repr(time.time()), fsync=False)
     except OSError:
         pass
+
+
+def office_end(agent, final: str, ask, gone: bool = False) -> str:
+    """The end of an outside agent's turn, whatever way it ended: the .pptx/.xlsx/.docx files it wrote are checked with meshpool's validators
+    and read, the points go back to it once (ask(message) -> its reply, None when it can't be reached), and the result is recorded in the
+    session's qa.json. Returns the answer as the person gets it, with a real problem that is left; the page shows it in the place of the one
+    before. Only lines are asked for, so what the agent writes meanwhile is not shown."""
+    from meshpool_harness import providers as PV
+    OF = office_finish
+    if not OF.enabled():
+        return final
+    root, since, request = agent.root, getattr(agent, "_turn_t0", 0) or time.time(), getattr(agent, "_turn_text", "") or ""
+    lost, drafts, undone, beside, answer, added = [True] if gone else [], [], [], [], {}, []
+
+    def sent(msg: str) -> str:
+        drafts.append(OF.draft(final, root, since))
+        agent._emit({"type": "reply_superseded", "kind": "again"})
+        agent._emit({"type": "status", "text": "Putting a few things right in the file."})
+        at, agent._quiet = len(agent.events), True
+        try:
+            said = ask(msg)
+        finally:
+            agent._quiet = False
+        if said is None:
+            lost.append(True)
+        added.extend(e for e in agent.events[at:] if e.get("type") == "user")      # the person wrote meanwhile: that reply is for them
+        return said or ""
+
+    try:
+        note = OF.run(root, since, sent, getattr(agent, "dir", None), request=request, scope=str(getattr(agent, "id", "") or ""), writer=str(agent.model or ""),
+                      service=PV.price_base(agent.manifest, agent.model), stopped=lambda: bool(agent._stop), gone=lambda: bool(lost), undone=undone, reply=final,
+                      drafts=drafts, beside=beside, answer=answer)
+    except Exception as e:  # noqa: BLE001 - a gate never breaks the turn
+        swallowed(e, "harnesses.acp.office_end")
+        return final
+    out = str(answer.get("reply", final) or "")
+    whole = out != final and not answer.get("mended")      # a whole new answer instead of lines
+    if whole and added:
+        drafts.clear()
+    if agent._stop or gone and not out.strip():            # nothing more is worked out; without an answer the footer says it
+        out = "\n\n".join(x for x in (out.rstrip(), note) if x) if out.strip() else out
+    else:
+        out = OF.closing(out, drafts, root, since, request, note, undone, chat="" if getattr(agent, "plan", False) else str(getattr(agent, "id", "") or ""),
+                         mended=bool(answer.get("mended")))
+    if out != final:
+        agent._emit({"type": "assistant", "text": out, "streamed": False, "has_tools": False} if whole else {"type": "reply_trim", "text": out})
+    for line in beside:                                    # what no model could say in the answer's own voice: meshpool's note after it
+        agent._emit({"type": "status", "about_reply": True, "text": line})
+    return out
 
 
 class ACPError(Exception):
@@ -635,8 +684,8 @@ class ACPAgent:
 
     # ---------- process + JSON-RPC ----------------------------------------------------------------------------
     def _emit(self, ev: dict):
-        if self._replaying:
-            return
+        if self._replaying or getattr(self, "_quiet", False) and ev.get("type") in ("text_delta", "assistant"):
+            return                                       # _quiet: the lines of an answer that is being mended (office_end)
         if ev.get("type") not in ("text_delta", "thought", "model_start", "model_end", "context"):
             self.events.append({k: v for k, v in ev.items() if k not in ("i", "t")})
         self.emit_cb(ev)
@@ -1596,6 +1645,7 @@ class ACPAgent:
             swallowed(_e, "harnesses.acp.ACPAgent.send")
         self._turn_at = len(self.events)                 # the chat before this turn (earlier_context)
         self._turn_t0, self._turn_text = time.time(), text                      # what this turn made (a malformed reply ends on it)
+        office_finish.opened(getattr(self, "dir", None), self._turn_t0, text)
         self._emit({"type": "user", "text": shown, "images": [im.get("name", "image") for im in images or []],
                     "plan": self.plan})
         if self.manifest.get("engine_line"):     # the user sees meshpool, and which engine does the work
@@ -1613,6 +1663,7 @@ class ACPAgent:
         self._turn = {"in": 0, "cached": 0, "out": 0, "calls": 0}
         self.turn_bill = None
         self._in_turn = True
+        ended = self.plan                                # the files of this turn were looked at (_office_finish)
         self._log_at = _engine_log_size(self.manifest)
         try:
             self._emit({"type": "model_start"})
@@ -1689,8 +1740,9 @@ class ACPAgent:
                 self._emit({"type": "error", "text": final.strip()})
                 final = ""
             final = self._answer_in_words(final)
-            if not self._stop and not self.plan and r.get("stopReason", "end_turn") == "end_turn" and final.strip():
-                final = self._office_finish(final)      # every office file the turn wrote, checked (office_finish)
+            if not self.plan and (final.strip() or self._made_files()):
+                ended = True
+                final = self._office_finish(final, r.get("stopReason", "end_turn") != "end_turn")      # every office file the turn wrote, checked
             self._flush_text()
             stop = r.get("stopReason", "end_turn")
             failed = _engine_model_failure(self.manifest, getattr(self, "_log_at", None),
@@ -1724,6 +1776,9 @@ class ACPAgent:
         finally:
             self._in_turn = False
             self._close_open_tools()
+            if not ended and self._made_files():         # an error or Stop before that: they are named as not checked
+                self._office_finish("", gone=True)
+            office_finish.ended(getattr(self, "dir", None))
             self.turn_bill = USAGE.absorb_bill(self.usage_task, self.usage, 1)
             self._emit({"type": "turn_end", "turn": dict(self._turn), "session": dict(self.usage),
                         "context": self.context})
@@ -1746,47 +1801,22 @@ class ACPAgent:
             self.close()
             return True
 
-    def _office_finish(self, final: str) -> str:
-        """office_finish at the end of a turn: the .pptx/.xlsx/.docx files it wrote are checked with meshpool's
-        validators; failures go back to the engine as fix instructions (once, and once more for its reader), and the result is
-        recorded in the session's qa.json. The answer is the reply of the good round (filereply.settle), with a real problem
-        that is left."""
-        from meshpool_harness import office_finish as OF
-        from meshpool_harness import providers as PV
-        if not OF.enabled():
-            return final
-        asked, broke, drafts, undone, beside = [], [], [], [], []
-
-        def ask(msg: str) -> str:
-            drafts.append(OF.draft("".join(self._text) or (final if not asked else ""), self.root, getattr(self, "_turn_t0", 0)))
-            self._flush_text()                           # a finished answer: the next one takes its place
-            self._emit({"type": "reply_superseded", "kind": "again"})
-            self._emit({"type": "status", "text": "Putting a few things right in the file."})
-            asked.append(msg)
+    def _office_finish(self, final: str, gone: bool = False) -> str:
+        """The end of the turn (office_end). gone: the engine ended the turn on an error, so it is asked nothing more."""
+        def ask(msg: str) -> str | None:
+            self._text = []
             try:
                 self._prompt_call([{"type": "text", "text": msg}])
+                return "".join(self._text)
             except ACPError:
-                broke.append(True)                        # no more rounds: what is known is recorded
-            return "".join(self._text)
+                return None                               # no more rounds: what is known is recorded
+            finally:
+                self._text = []
+        self._flush_text()                               # a finished answer: what comes next is held against it
+        return office_end(self, final, ask, gone)
 
-        try:
-            note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
-                          scope=str(getattr(self, "id", "") or ""), writer=str(self.model or ""),
-                          service=PV.price_base(self.manifest, self.model),
-                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=final, drafts=drafts, beside=beside)
-        except Exception:  # noqa: BLE001 - a gate never breaks the turn
-            return final
-        if asked:
-            final = "".join(self._text) or final
-        out = OF.closing(final, drafts, self.root, getattr(self, "_turn_t0", 0), getattr(self, "_turn_text", "") or "", note, undone, chat="" if getattr(self, "plan", False) else str(getattr(self, "id", "") or ""))
-        if out != final:
-            self._text = self._text or [final]
-            self._flush_text()
-            self._emit({"type": "reply_trim", "text": out})
-        for line in beside:                              # what no model could say in the answer's own voice: meshpool's note after it
-            self._flush_text()
-            self._emit({"type": "status", "about_reply": True, "text": line})
-        return out
+    def _made_files(self) -> bool:
+        return bool(office_finish.enabled() and office_finish.changed(self.root, getattr(self, "_turn_t0", 0) or time.time(), 1))
 
     def _answer_in_words(self, final: str) -> str:
         """A final reply that is a raw command, tool markup, JSON or mostly a path is not an answer (Priya, round 3:

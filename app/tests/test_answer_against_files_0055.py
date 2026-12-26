@@ -183,7 +183,7 @@ WRONG, RIGHT = "Pellworm Dairy owes $11.34 million.", "Pellworm Dairy owes $12.8
 def test_a_wrong_answer_goes_back_once_with_both_values_and_a_right_one_ends_the_turn(folder, reader):
     g = _gate(folder)
     msg = g.step(WRONG)
-    assert "$11.34 million" in msg and "12,800" in msg and "write your whole answer again" in msg and g.about_answer
+    assert "$11.34 million" in msg and "12,800" in msg and "don't write it again" in msg and g.about_answer
     assert g.step(RIGHT) == "" and g.answer_line == "" and len(reader.calls) == 1
 
 

@@ -80,7 +80,7 @@ def _files(d: Path, n: int):
 
 def _turn(d: Path, **kw):
     g = OF.Gate(d, 0, d / "s", render=False, request=ASK, words=ASK, **kw)
-    g.checked = True
+    g.allow = lambda *a: False
     g.step()
     return g
 
@@ -141,15 +141,15 @@ def test_a_chat_that_shares_nothing_says_so_once_and_the_footer_every_time(key, 
     assert len([a for a in told if a[0] == "job_reader"]) == 3
     if who == "own agent" and why == "sign-in":            # another chat is told too
         g = OF.Gate(d, 0, d / "t", render=False, request=ASK, words=ASK, writer=writer, read=False)
-        g.checked = True
+        g.allow = lambda *a: False
         g.step()
         assert "No second model has read" in g.note
 
 
 def test_both_kinds_of_outside_agent_say_where_they_run():
-    for f in ("pi_rpc", "acp"):
-        t = (Path(OF.__file__).parent / "harnesses" / f"{f}.py").read_text(encoding="utf-8")
-        assert "service=PV.price_base(self.manifest, self.model)" in t[t.index("OF.run("):][:700]
+    acp, pi = ((Path(OF.__file__).parent / "harnesses" / f"{f}.py").read_text(encoding="utf-8") for f in ("acp", "pi_rpc"))
+    assert "service=PV.price_base(agent.manifest, agent.model)" in acp[acp.index("OF.run("):][:700]
+    assert "office_end(self, " in pi and "OF.run(" not in pi             # one end for both
 
 
 @pytest.mark.parametrize("read", [True, False])

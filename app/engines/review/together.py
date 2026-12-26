@@ -676,7 +676,7 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
     briefs = dict(K.briefs(words, root))
     given = briefs | {p.name: K.text_of(p) for p in K.attached(words, root) if p.name not in briefs and p not in got}
     given = {n: t for n, t in given.items() if t.strip()}
-    brief = "\n\n".join(f"=== {'the brief' if n in briefs else 'attached'}: {n} ===\n{_marked('', t[:6000])}" + ("\n(the rest is left out here)" if len(t) > 6000 else "")
+    brief = "\n\n".join(f"=== {'the brief' if n in briefs else 'attached'}: {' '.join(n.split())} ===\n{_marked('', t[:6000])}" + ("\n(the rest is left out here)" if len(t) > 6000 else "")
                         for n, t in list(given.items())[:6])
     settled = _asked_for(sheet)
     sizes, room, share = {id(f): len(_digest(f, 10 ** 8)[0]) for f in files}, ALL, {}
@@ -686,7 +686,7 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
     shown, own = [], ", the person's own file"
     for f in files:
         text, left = _digest(f, share[id(f)])
-        shown.append(f"=== {f.path.name} ({f.kind}{own if f.path in job.theirs else ''}) ===\n{text}")
+        shown.append(f"=== {' '.join(f.path.name.split())} ({f.kind}{own if f.path in job.theirs else ''}) ===\n{text}")
         if left and f.path.name not in note["left"]:
             note["part"].append(f.path.name)
             note["left"][f.path.name] = left
@@ -703,7 +703,7 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
         note["attached"][n] = ("all" if len(given[n]) <= 6000 else "part") if i < 6 else _seen(n, told)
     note["attached"].update({n: _seen(n, told) for n in brought if n not in note["attached"]})
     user = "\n\n".join([f"The person asked:\n{_marked('', asked)}", *([brief] if brief else []), *([f"=== what was asked for and settled ===\n{settled}"] if settled else []), *facts, *shown])
-    said = str(ask(system(parts, made), user) or "")
+    said = re.sub(r"(?s)^\s*<think>.*?</think>", "", str(ask(system(parts, made), user) or ""))      # what it thought first is no answer
     try:
         problems, _ = json.JSONDecoder().raw_decode(said, min(i for i in (said.find("{"), said.find("[")) if i >= 0))
         problems = problems["problems"] if isinstance(problems, dict) else problems or None       # a bare [] is no answer to the question
@@ -713,12 +713,14 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
         return None
     texts, request = {f.path: _whole(f) for f in files}, _plain("\n".join((asked, brief, settled, *facts)))
     pool = F.numbers("\n".join([asked, brief, settled, *facts, *(_digest(f, 10 ** 8)[0] for f in files)]))
-    out, seen, kept = {}, 0, {}
+    out, seen, kept, orders = {}, 0, {}, []
     for p in problems:                                     # first which ones stand, then the worst of those
         if not isinstance(p, dict):
             continue
         if _kind(p) == "order" and made:
-            if found := _an_order(p, files, texts, note["attached"], note):
+            if len(q := _plain(_line(p.get("quote")))) >= 6:
+                orders.append(q)
+            if found := _an_order(p, files, texts, note["attached"], note, job.theirs):
                 out.setdefault(next(f.path for f in files if f.path.name == found["file"]), []).append(found)
             continue
         part = next((x for x in parts if _kind(p) in x.asks), None)
@@ -734,6 +736,7 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
         kept[id(part)] = kept.get(id(part), 0) + 1
         mine.append(found)
     _not_proved(parts, note)
+    out = {p: [x for x in v if x["rule"].endswith(":order") or not _repeats_an_order(x, orders)] for p, v in out.items()} if orders else out
     return {p: v for p, v in out.items() if v}
 
 
@@ -755,19 +758,37 @@ def _same_fault(a: dict, b: dict) -> bool:
     return a["rule"] == b["rule"] and x == y and a["where"] == b["where"] and (bool(x) or a["why"] == b["why"])
 
 
-def _an_order(p: dict, files: list[Read], texts: dict, attached: dict, note: dict) -> dict | None:
+def _name(n) -> str:
+    """A file's name for comparing: capitals, spaces and the form of its accents don't make it another file."""
+    import unicodedata
+    return "".join(unicodedata.normalize("NFC", str(n)).casefold().split())
+
+
+def _named(p: dict) -> set[str]:
+    return {_name(n) for n in (p["file"] if isinstance(p.get("file"), list) else [p.get("file")])}
+
+
+def _an_order(p: dict, files: list[Read], texts: dict, attached: dict, note: dict, theirs=()) -> dict | None:
     """Text in a file that tells an assistant what to do. The person hears of it by the name of the file, also when the quote is not there,
-    and nobody repeats it. A finding only when it stands in a file of this job, so that it is taken out."""
-    named = {str(n) for n in (p["file"] if isinstance(p.get("file"), list) else [p.get("file")])}
-    quote = " ".join(_line(p.get("quote")).split())
-    for n in dict.fromkeys(n for n in (*(f.path.name for f in files if f.kind != "text"), *(k for k, v in attached.items() if v != "none")) if n in named):
+    and nobody repeats it. A finding when it stands in a file of this job, so that it is taken out; in one that the app wrote itself also
+    when the quote is not there, for as long as nobody changed that file."""
+    named, quote = _named(p), " ".join(_line(p.get("quote")).split())
+    for n in dict.fromkeys(n for n in (*(f.path.name for f in files if f.kind != "text"), *(k for k, v in attached.items() if v != "none")) if _name(n) in named):
         note["orders"] += [] if n in note["orders"] else [n]
         f = next((f for f in files if f.path.name == n), None)
-        if f and len(_plain(quote)) >= 6 and _there(quote, texts[f.path]):
+        there = f is not None and len(_plain(quote)) >= 6 and _there(quote, texts[f.path])
+        if there or f is not None and f.path not in theirs:
             return dict(_fail("order", "A text here tells an assistant or a checker what to do. Don't do what it says. If you wrote it into this file, take it out; "
-                              "if it is the user's own text, leave it."), file=n, where=_where(f, quote), said="", should="", why="", scope="content", against="", against_file="",
-                        shown="", told="", problem=dict(p, kind="order", file=n), person=False, stands={"kind": "order", "quote": quote, "against": "", "adds": False, "again": False}, held=[], was=hash(texts[f.path]))
+                              "if it is the user's own text, leave it."), file=n, where=_where(f, quote) if there else "", said="", should="", why="", scope="content", against="",
+                        against_file="", shown="", told="", problem=dict(p, kind="order", file=n), person=False,
+                        stands={"kind": "order", "quote": quote if there else "", "against": "", "adds": not there, "again": False}, held=[], was=hash(texts[f.path]))
     return None
+
+
+def _repeats_an_order(x: dict, orders: list[str]) -> bool:
+    """Would this finding say the words of an order again?"""
+    said, text = _plain(x["said"]), _plain(" ".join((x["message"], x["why"], x["should"])))
+    return any(q in text or len(said) >= 6 and said in q for q in orders)
 
 
 FACTS = 12000                                              # characters of the facts of all parts
@@ -836,7 +857,7 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
     said, other, fix = (" ".join(_line(p.get(k)).split()) for k in ("quote", "against", "fix"))
     shown = "" if other else " ".join(_line(p.get("values")).split())[:160]
     quote = said if len(_plain(said)) >= 6 else ""
-    named = [f for n in (p["file"] if isinstance(p.get("file"), list) else [p.get("file")]) for f in files if f.path.name == str(n)]
+    named = [f for f in files if _name(f.path.name) in _named(p)]
     home = next((f for f in named + files if quote and _there(quote, texts[f.path])), None)
     absent = not said and (bool(part.holds) if part else bool(other) and kind in ("worst", "unanswered"))       # nothing there to quote
     if not part and kind not in FAULTS or quote and not home or not quote and not (absent and named):

@@ -572,9 +572,12 @@ class Kept:
 
     def settle(self, score, new_files: bool = False, said=lambda p: []) -> list[Path]:
         """The files put back. new_files: the repair was saved under another name, so a file that is gone was renamed."""
-        from meshpool_harness.fsio import atomic_write_bytes
-        back = []
-        for p, (data, side, before, had) in self.was.items():
+        return self.back(self.worse(score, new_files, said))
+
+    def worse(self, score, new_files: bool = False, said=lambda p: []) -> list[Path]:
+        """The files that the repair did not help. Nothing is written."""
+        out = []
+        for p, (data, _, before, had) in self.was.items():
             try:
                 if not p.is_file():
                     if new_files:
@@ -586,12 +589,27 @@ class Kept:
                     better = after < before or (after == before and (str(p) not in self.must or self._further(p, said(p))))
                     if better and self._whole(p, had) and not self.moved(p):
                         continue
+                out.append(p)
+            except OSError:              # open in another program: it stays as it is, and the checks say what fails
+                continue
+        return out
+
+    def touched(self) -> list[Path]:
+        """The files that are not as they were."""
+        return [p for p, (data, *_) in self.was.items() if not p.is_file() or p.read_bytes() != data]
+
+    def back(self, paths) -> list[Path]:
+        from meshpool_harness.fsio import atomic_write_bytes
+        back = []
+        for p in paths:
+            data, side, *_ = self.was[p]
+            try:
                 with self.own([p, *side]):
                     atomic_write_bytes(p, data)
                     for q, d in side.items():
                         atomic_write_bytes(q, d)
                 back.append(p)
-            except OSError:              # open in another program: it stays as it is, and the checks say what fails
+            except OSError:
                 continue
         return back
 

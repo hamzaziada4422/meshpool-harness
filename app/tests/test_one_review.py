@@ -260,6 +260,9 @@ class _Agent:
         self.proj = tmp_path / "proj"
         self.proj.mkdir()
         self.agent = core.Agent(str(self.proj), mode="auto")
+        from engines.sheets import scanned as SN
+        from meshpool_harness.core.client import MockClient
+        monkeypatch.setattr(SN, "_review_client", lambda: MockClient([{"role": "assistant", "content": '{"problems": []}'}] * 9))    # who holds the answer against the files
         self.main, self.reads, self.events = [], [], []
         turns = list(turns)
 
@@ -345,7 +348,7 @@ def test_what_is_sent_back_has_no_codes_and_asks_for_no_word_on_checks(tmp_path,
     p = tmp_path / "letter.docx"
     FF.docx(FF.swap(FF.LETTER, "Porter", "Portar"))(p)
     sent, _ = _run(tmp_path, LETTER, lambda n: FF.docx(FF.LETTER)(p))
-    assert len(sent) == 2
+    assert len(sent) == 1 and "Portar" in sent[0] and "who hands back the keys" in sent[0]       # what code sees and what the reader says are one message
     for m in sent:
         assert not re.search(r"\[(?!meshpool)[\w:]+\]|\bcheck|\breview", m), m
 

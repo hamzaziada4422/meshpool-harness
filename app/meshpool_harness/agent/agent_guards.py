@@ -329,7 +329,7 @@ class GuardsMixin:
                            + (f" (round {rounds + 1})" if rounds else "") + "..."})
             res = GR.run(self, info, self._grade_commands(g))
             self._grade_usage(res, turn)
-            rework = (not force and "error" not in res and GR.needs_rework(res) and rounds < GR.limits()["rounds"])
+            rework = (not force and "error" not in res and GR.needs_rework(res) and rounds < GR.limits()["rounds"] and not g.get("sent_back"))
             text = GR.report(res, rounds)
             ev = GR.event(res, text=text, rounds=rounds, why=why, secs=res.get("secs", 0), usage=res.get("usage") or {},
                           forced=force, rework=rework, model=res.get("model", ""))
@@ -340,7 +340,7 @@ class GuardsMixin:
             self.emit(ev)
             if rework:
                 g["grade_rounds"] = rounds + 1
-                self.messages.append({"role": "user", "content": GR.inject_text(res)})
+                self.messages.append({"role": "user", "content": GR.inject_text(res, self.profile == "code")})
                 self._trace_note("grader", f"round {rounds + 1}: {res['not_met']} not met")
                 return True, final
             self._trace_note("grader", res.get("verdict", "error"))
@@ -1188,7 +1188,7 @@ class GuardsMixin:
         with the files and results, or, when the mistake stays, delivered with a plain line. Never raises."""
         try:
             from meshpool_harness.agent import rightcheck as RC
-            late = tools_off or self._pace_wrapped or g.get("finals", 0) >= self._sendback_cap()
+            late = tools_off or self._pace_wrapped or g.get("sent_back") or g.get("finals", 0) >= self._sendback_cap()
             note, out = RC.gate(self, g, final, not late)
         except (_c.Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise

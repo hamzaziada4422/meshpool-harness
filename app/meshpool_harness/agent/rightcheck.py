@@ -19,7 +19,6 @@ import time
 from dataclasses import dataclass, replace
 
 from meshpool_harness.agent import evidence as E, saidnum as S
-from meshpool_harness.agent.sendback import WHOLE
 
 
 @dataclass
@@ -406,7 +405,7 @@ def findings(agent, g: dict, final: str) -> list[Finding]:
 NOTE = ("[meshpool] Before your answer goes to the user, it was compared with the files, pages and tool results of this "
         "chat. These points do not agree:\n- {points}\nLook at each one. Correct what is wrong (read the file or do the step "
         "again if you need to), and if something could not be done or is not certain, say so plainly. Where you are sure "
-        "you are right, keep it and say in a few words what it rests on." + WHOLE)
+        "you are right, keep it and say in a few words what it rests on.")
 
 
 def gate(agent, g: dict, final: str, may_send: bool = True) -> tuple[str, str]:

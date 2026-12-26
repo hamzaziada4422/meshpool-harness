@@ -541,20 +541,28 @@ def _join(parts: list[str]) -> str:
 
 
 def settle(final: str, drafts=(), files=(), root: str = "", ask="", code: bool = False, now: set | None = None,
-           undone: bool = False) -> str:
+           undone: bool = False, mended: bool = False) -> str:
     """The reply the person gets: the last one, cleaned; or, when the last one only repairs, repeats or complains, the reply
     of the last round that told them about the file, with what the last one adds that they must know. An earlier reply never
     speaks for a file that has changed since: a sentence of it whose fact is gone from the file, or that is about what the
     last round says it changed, is left out, and the last reply's own words stand in its place.
     drafts: the earlier replies, each a text or (text, file_facts() at that time); now: file_facts() now.
-    undone: the last repair did not help and the file is as it was before it, so the reply given then is the true one."""
+    undone: the last repair did not help and the file is as it was before it, so the reply given then is the true one.
+    mended: final is the last draft with some of its lines given again (sendback.mend), so nothing is taken from the draft; a line of it whose
+    fact the repair took out of the file goes."""
     if not str(final or "").strip():
         return str(final or "")
     end = clean(final, files, root, ask, code)
     if undone and drafts:
         text, then = (drafts[-1], None) if isinstance(drafts[-1], str) else drafts[-1]
         if (then is None or then == (now or set())) and (was := clean(text, files, root, ask, code).strip()):
-            return was
+            new = [u for u in _units(end) if u not in was]
+            # (a line that was right to change stays: what it says stands in the files, and it tells of no repair)
+            return end if mended and new and all(_figs(u) <= (now or set()) and not _changes(u, was) for u in new) else was
+    if mended:
+        text, then = (drafts[-1], None) if drafts and isinstance(drafts[-1], str) else drafts[-1] if drafts else ("", None)
+        old = [u for u in _units(end) if u in text and _gone(u, then, now or set(), end)] if then else []
+        return _without(end, old).strip() or end
     if not files:
         return end
     ends, said = _units(end), []
@@ -565,7 +573,7 @@ def settle(final: str, drafts=(), files=(), root: str = "", ask="", code: bool =
         old = [u for u in _units(text) if _gone(u, then, now or set(), end) or _same_matter(u, changed, text, now or set())]
         said.append((_without(text, old) if old else text, changed))
     good = [d for d in said if _tells(d[0], True) >= 40] or [d for d in said if not d[1] and _tells(d[0]) >= 40]
-    base, changed = good[-1] if good and _tells(end, True) < max(80, 0.4 * _tells(good[-1][0], True)) else ("", [])
+    base, changed = good[-1] if good and _tells(end, True) < max(80, 0.7 * _tells(good[-1][0], True)) else ("", [])
     if good and not base and not any(_FIX.search(u) for u in ends):              # the same said again, and a warning left out
         full = max(good, key=lambda d: len(d[0]))
         if _repeats(end, full[0]) and any(_NEED.search(u) and not _repeats(u, end) for u in _units(full[0])):

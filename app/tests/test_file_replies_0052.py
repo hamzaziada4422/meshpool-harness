@@ -192,13 +192,15 @@ def test_the_first_line_of_a_report_is_read_back():
     assert "- Budget!D2: typed\n" in text and plain("a.xlsx: [X5] D8 (P20) is wrong", "") == "a.xlsx: D8 (P20) is wrong"
 
 
-def test_the_note_that_sends_a_file_back_asks_for_the_whole_answer_again():
+def test_the_note_that_sends_a_file_back_asks_only_for_the_lines_that_change():
     from meshpool_harness import office_finish as OF
     rep = _rep(("md:W2", "The answer does not come first. Open with it."), ("md:W1", "No title or headings. Add a title."), file="Memo.docx")
     rep["files"][0]["tool"] = "check_document"
     msg = OF.fix_message(rep)
     assert "- The answer does not come first. Open with it." in msg and "\nMemo.docx:\n" in msg
-    assert "write your whole answer again" in msg and "in their language" in msg and not CODES.search(msg)
+    from meshpool_harness.agent import sendback as SB
+    sent = SB.joined([msg])
+    assert "whole answer" not in msg and sent.count("don't write it again") == 1 and "NO CHANGE" in sent and not CODES.search(sent)
     from meshpool_harness import capabilities as CAP
     from meshpool_harness.agent import look, review_loop as RL
     for text in (CAP.WORK_RULES, look.TAIL, RL.STALL_NOTE):

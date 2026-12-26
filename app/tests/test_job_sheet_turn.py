@@ -370,7 +370,7 @@ def test_what_is_missing_and_what_is_wrong_are_one_message_that_agrees_with_itse
     OF.run(proj, time.time() - 5, asked.append, chat, request=ASK)
     m = asked[0]
     assert len(asked) == 1 and m.startswith("[meshpool] Before you finish") and m.count("Before you finish") == 1
-    assert 0 < m.index("The credit memo is not made yet") < m.index("Acme model.xlsx:") < m.index("Then write your whole answer again")
+    assert 0 < m.index("The credit memo is not made yet") < m.index("Acme model.xlsx:") < m.index("Your answer to the user stands")
     assert "Change nothing else in these files." in m
 
 

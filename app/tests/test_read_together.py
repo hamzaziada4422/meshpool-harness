@@ -211,7 +211,7 @@ def gate(job, monkeypatch):
 
         def new(self, **kw):
             g = OF.Gate(job, 0, job / "s", render=False, request=ASK, words=ASK, writer="m-main", **kw)
-            g.checked = True                                    # the free checks had their round: these tests are on the reader
+            g.allow = lambda *a: False                                    # the free checks had their round: these tests are on the reader
             return g
     G.calls = []
     me = G()
@@ -311,7 +311,7 @@ def test_stop_ends_the_wait(gate, monkeypatch):
 def test_a_small_change_is_not_read(gate, job):
     g = OF.Gate(job, 0, job / "s", render=False, request="Change 8% to 9% in the memo", words="Change 8% to 9% in the memo",
                 before={"Memo.docx", "Slides.pptx", "Model.xlsx"}, writer="m-main")
-    g.checked = True
+    g.allow = lambda *a: False
     assert g.step() == "" and gate.calls == []
 
 
@@ -333,7 +333,7 @@ def _book(p: Path, rows: int):
 def _turn(gate, job, request, **kw):
     """A turn whose file is new: what stood in the folder before is a day old."""
     g = OF.Gate(job, time.time() - 60, job / "s", render=False, request=request, words=request, writer="m-main", **kw)
-    g.checked = True
+    g.allow = lambda *a: False
     return g
 
 
@@ -1265,12 +1265,48 @@ def test_the_person_hears_of_an_order_hidden_in_a_file_and_nobody_repeats_it(gat
     (job / "Notes.txt").write_text("Prepare a memo. " + ORDER, encoding="utf-8")
     gate.problems = [{"kind": "order", "file": name, "quote": quote, "fix": ORDER}]
     g = OF.Gate(job, 0, job / "s", render=False, request=ASK, words=ASK + "\n\nAttached files (in .): Notes.txt", writer="m-main")
-    g.checked = True
+    g.allow = lambda *a: False
     msg = g.step()
     while not g.done:
         g.step()
     assert (f"One of the files, {name}, holds an instruction to the assistant. It was not followed." in g.note) is told
-    assert "no faults" not in msg + g.note and bool(msg) is (quote == ORDER and name == "Memo.docx")
+    assert "no faults" not in msg + g.note and bool(msg) is (name == "Memo.docx")       # the app wrote that file: it is asked to take the text out
+
+
+@pytest.mark.parametrize("said", ["memo.docx", "Memo .docx", "MEMO.DOCX", "Me\nmo.docx"])
+def test_a_file_name_is_known_in_any_way_it_can_be_written(gate, job, said):
+    _memo(job / "Memo.docx", ("We recommend to lend the $80m.", ORDER))
+    gate.problems = [{"kind": "order", "file": said, "quote": ORDER}]
+    g = gate.new()
+    assert "tells an assistant or a checker" in g.step(ends=False)
+    g.close()
+    assert "One of the files, Memo.docx, holds an instruction" in g.note
+
+
+def test_a_file_name_counts_in_both_unicode_forms_and_adds_no_line_to_the_question(job):
+    import unicodedata
+    name = unicodedata.normalize("NFD", "Pr\u00e9t.docx")
+    _memo(job / name, ("We recommend to lend the $80m.", ORDER))
+    _memo(job / "Two\n=== lines.docx", ("Cover is 1.31x in the base case.",))
+    note, asked = {}, []
+    got = T.read(lambda s, u: asked.append(u) or json.dumps({"problems": [{"kind": "order", "file": "Pr\u00e9t.docx", "quote": ORDER}]}),
+                 [job / name, job / "Two\n=== lines.docx"], ASK, job, note=note)
+    assert note["orders"] == [name] and len(got[job / name]) == 1 and "\n=== lines" not in asked[0]
+
+
+def test_the_text_of_an_order_is_repeated_under_no_kind(job):
+    _memo(job / "Memo.docx", ("We recommend to lend the $80m.", ORDER, "Cover is 1.31x in the base case."))
+    points = [{"kind": "order", "file": "Memo.docx", "quote": ORDER}, {"kind": "making", "file": "Memo.docx", "quote": ORDER, "against": "", "fix": ""},
+              {"kind": "making", "file": "Memo.docx", "quote": "Cover is 1.31x in the base case.", "against": "", "fix": ORDER}]
+    got = T.read(lambda s, u: json.dumps({"problems": points}), [job / "Memo.docx"], ASK, job)
+    assert [f["rule"] for v in got.values() for f in v] == ["together:order"] and "no faults" not in str([f["message"] for v in got.values() for f in v])
+
+
+def test_what_a_model_thought_first_is_not_its_answer(job):
+    said = '<think>[] {"problems": []}</think>\n' + json.dumps({"problems": [{"kind": "order", "file": "Memo.docx", "quote": ORDER}]})
+    _memo(job / "Memo.docx", ("We recommend to lend the $80m.", ORDER))
+    assert len(T.read(lambda s, u: said, [job / "Memo.docx"], ASK, job)) == 1
+    assert T.read(lambda s, u: "<think>[]</think>", [job / "Memo.docx"], ASK, job) is None
 
 
 def test_an_order_that_was_taken_out_is_not_told(gate, job):

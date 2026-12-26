@@ -122,7 +122,8 @@ RUBRIC_DOC = (
     "3. Does it look finished: no placeholder text, no empty pages or slides, consistent fonts and spacing?")
 TAIL = ("The user's explicit choices win over these checks: if the request says something is a placeholder or does "
         "nothing yet, leave it as it is. Fix what is wrong or missing in the files. "
-        "Do not start servers or open other programs for this: meshpool looks again after your fix. Then write your whole "
+        "Do not start servers or open other programs for this: meshpool looks again after your fix.")
+TAIL_PAGE = (" Then write your whole "
         "answer again, as the first one the user reads and in their language: what you made, what in it they should know, "
         "and what they must fill in or decide. They do not know about this note: leave out the review, the pictures, the "
         "measurements and what you repaired. A fix you could not make comes last, in one plain line, only when they need "
@@ -1205,7 +1206,7 @@ def message(kind: str, target: dict, res: dict, request: str, blind: bool, verdi
     scope = request_scope(request)
     if scope != "change":
         text += ["", SCOPE_RULE_ASKED[scope]]
-    text += ["", TAIL]
+    text += ["", TAIL + (TAIL_PAGE if kind == "web" else "")]
     body = "\n".join(text)
     if blind or not shots:
         return {"role": "user", "content": body}
@@ -1387,7 +1388,7 @@ def _is_look(m: dict) -> bool:
     c = m.get("content")
     t = c if isinstance(c, str) else next((p.get("text", "") for p in c or [] if isinstance(p, dict)
                                            and p.get("type") == "text"), "")
-    return t.startswith(("[meshpool] Before you call this done, look at what you made", AGAIN))
+    return t.startswith("[meshpool]") and any(x.removeprefix("[meshpool] ") in t for x in ("Before you call this done, look at what you made", AGAIN))
 
 
 def drop_look_images(messages: list) -> None:

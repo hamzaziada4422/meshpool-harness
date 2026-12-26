@@ -484,8 +484,7 @@ def sendback(bad: list[dict], drift: list[dict], docs: list[dict]) -> str:
                      (f" The workbook has {_show(d['cell'])}." if d.get("cell") else ""))
     return ("[meshpool] Figures in your reply do not match the workbook (" + names + ", " + calc + "):\n" +
             "\n".join(lines) + "\nUse the workbook's values and its labels (WACC and cost of equity are different "
-            "cells; a sensitivity value is not the base case). Write the reply again with the figures as the cells "
-            "show them. The user has not seen this draft, so write it as if it were the first one.")
+            "cells; a sensitivity value is not the base case).")
 
 
 def correction(bad: list[dict], drift: list[dict]) -> str:

@@ -129,7 +129,7 @@ def test_what_the_person_asked_after_a_check_is_in_a_rebuilt_chat(asked):
     from meshpool_harness.agent import grader as GR
     msgs = [{"role": "user", "content": "make a small table"}, {"role": "assistant", "content": "Cairo 22"},
             {"role": "user", "content": asked}, {"role": "assistant", "content": "I added the source."},
-            {"role": "user", "content": GR.INJECT.format(items="- x")}, {"role": "assistant", "content": "Now it has two."}]
+            {"role": "user", "content": SB.joined([GR.INJECT.format(items="- x", again="")])}, {"role": "assistant", "content": "Now it has two."}]
     assert [(e["type"], e.get("text") or e.get("kind")) for e in A.events_from_messages(msgs)] == [
         ("user", "make a small table"), ("assistant", "Cairo 22"), ("user", asked), ("assistant", "I added the source."),
         ("reply_superseded", "again"), ("assistant", "Now it has two.")]
@@ -231,11 +231,13 @@ def test_only_a_note_that_asks_for_the_answer_again_takes_it_away(tmp_path):
     look = LK.message("doc", target, {"findings": []}, "make a deck", True)
     again = [core.FAILED_STEPS_NUDGE, core.UNCHECKED_NUDGE.format(what="x", items="y"), core.IGNORE_NUDGE.format(what="x", items="y"),
              TC.MALFORMED_NUDGE, RT.language_nudge("English", "Chinese"), RT.language_nudge("the language of their messages", "Chinese"),
-             KF.sendback([], [], []), CL.nudge([("x", "y")]), CL.deck_nudge([("x", "y")]), GR.INJECT.format(items="- x"), look["content"], LK.not_looked_message(target, "did not open"),
-             [{"type": "text", "text": look["content"]}],
+             KF.sendback([], [], []), CL.nudge([("x", "y")]), CL.deck_nudge([("x", "y")]), GR.INJECT.format(items="- x", again=""), look["content"], LK.not_looked_message(target, "did not open"),
+             LK.message("web", target, {"findings": []}, "make a page", True)["content"],
              OF.fix_message({"files": [{"file": "a.xlsx", "tool": "check_workbook", "fails": [
                  {"rule": "X1", "message": "B3 is an error", "scope": "content"}]}]})]
-    assert all(again) and [SB.kind(n) for n in again] == ["again"] * len(again)
+    # every point goes in the one message of the turn; that message asks for the lines that change and the merged answer takes the first one's place
+    assert all(again) and [SB.kind(SB.joined([n])) for n in again] == ["again"] * len(again)
+    assert SB.kind([{"type": "text", "text": SB.joined([look["content"]])}]) == "again"
     assert SB.kind(SB.CUT_NOTE) == "goes_on" and SB.kind("Now write your whole answer again") == "more"      # the user's own words
 
 

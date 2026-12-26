@@ -92,7 +92,7 @@ CHECK = ("The agent says it is finished. Do not take its word for it: grade it n
          "with the JSON object only.")
 REPAIR = "Reply again with only the JSON object described in your instructions. No other text, no code fence."
 INJECT = (REVIEWER + " checked it against what you were asked. These are "
-          "not done:\n{items}\n\nFix them, check your fixes yourself by looking only (read files, run tests, call read-only tools; never create, send, book, update or delete anything in a live system just to test it, and never run again a connected-app call that already succeeded this turn: it is done once), then write your whole answer again, as the user will read it. Do not say anything "
+          "not done:\n{items}\n\nFix them, check your fixes yourself by looking only (read files, run tests, call read-only tools; never create, send, book, update or delete anything in a live system just to test it, and never run again a connected-app call that already succeeded this turn: it is done once){again}. Do not say anything "
           "is done unless you checked it. If one of them cannot be done, say plainly why.")
 
 
@@ -468,8 +468,9 @@ def findings_text(res: dict) -> str:
     return "\n".join(out[:14]) + (("\n\nHow to fix:\n" + "\n".join(f"- {f}" for f in fixes[:10])) if fixes else "")
 
 
-def inject_text(res: dict) -> str:
-    return INJECT.format(items=findings_text(res) or "- (the reviewer gave no detail; re-check the request point by point)")
+def inject_text(res: dict, again: bool = True) -> str:
+    """again: a code job answers anew; any other answer has its lines mended (sendback.MEND)."""
+    return INJECT.format(again=", then write your whole answer again, as the user will read it" if again else "", items=findings_text(res) or "- (the reviewer gave no detail; re-check the request point by point)")
 
 
 ACCEPT_WORDS = {"accept": "would accept", "accept_with_notes": "would accept with notes", "would_send_back": "would send it back"}

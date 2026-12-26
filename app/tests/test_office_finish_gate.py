@@ -234,24 +234,26 @@ def test_acp_harnesses_get_the_same_gate(tmp_path, fix):
     assert a.prompts and a.prompts[0].startswith("[meshpool] Before you finish")
     if fix:
         assert len(a.prompts) == 1 and final == "Fixed the broken picture link."
-        assert [e["type"] for e in a.events] == ["assistant", "reply_superseded", "status"]      # one answer, the last one
+        assert [e["type"] for e in a.events] == ["assistant", "reply_superseded", "status", "assistant"]
+        assert a.events[-1]["text"] == final              # one answer, the last one; what is written meanwhile is not shown as it comes
     else:
         assert len(a.prompts) == 1 and final == ("Fixed the broken picture link.\n\nreport.docx may not open properly in Office. "
                                                  "Open it before you send it.")
-        assert a.events[-1] == {"type": "reply_trim", "text": final}      # shown as the answer
+        assert a.events[-1]["type"] == "assistant" and a.events[-1]["text"] == final      # shown as the answer
     assert json.loads((tmp_path / "sess" / "qa.json").read_text())["office_gate"]["rounds"] == len(a.prompts)
 
 
-def test_pi_gets_the_same_gate(tmp_path):
+@pytest.mark.parametrize("way", ["answers", "dies", "can't be reached"])
+def test_pi_gets_the_same_gate(tmp_path, way):
     import threading
-    from meshpool_harness.harnesses.pi_rpc import PiAgent
+    from meshpool_harness.harnesses.pi_rpc import PiAgent, PiError
     proj = tmp_path / "proj"
     proj.mkdir()
     _docx(proj / "report.docx", broken=True)
 
     class Pi:
         root, dir, _turn_t0, _stop, plan = proj, tmp_path / "sess", time.time() - 2, False, False
-        _text, sent = [], []
+        _text, sent, events = [], [], []
         manifest, model = {"id": "pi", "models": "meshpool"}, "m-main"
         _done, _exited = threading.Event(), threading.Event()
 
@@ -263,11 +265,14 @@ def test_pi_gets_the_same_gate(tmp_path):
 
         def _request(self, cmd, timeout=0):
             self.sent.append(cmd)
-            self._done.set()                              # Pi answered without fixing anything
+            if way == "can't be reached":
+                raise PiError("gone")
+            (self._done if way == "answers" else self._exited).set()      # Pi answered without fixing anything, or its process ended
             return {}
     p = Pi()
-    note = PiAgent._office_finish(p)
-    assert [c["type"] for c in p.sent] == ["prompt"] and note.startswith("report.docx may not open properly")
+    final = PiAgent._office_finish(p, "I saved the report.")
+    assert [c["type"] for c in p.sent] == ["prompt"] and final.startswith("I saved the report.\n\nreport.docx may not open properly")
+    assert json.loads((tmp_path / "sess" / "qa.json").read_text())["office_gate"].get("ended", "") == ("" if way == "answers" else "the agent ended before that")
 
 
 def test_any_workbook_with_a_typed_input_and_no_source_fails_the_gate(tmp_path):
@@ -333,3 +338,20 @@ def test_the_users_request_decides_the_document_kind(tmp_path):
     f = OF.check_file(tmp_path, "memo.docx", render=False,
                       request="Write a one-page memo to staff announcing our new hybrid work policy, as a Word document.")
     assert not any("agreement" in x["message"] for x in f["fails"])
+
+
+@pytest.mark.parametrize("way", ["error", "stop"])
+def test_an_outside_agent_that_ends_early_leaves_no_silence(tmp_path, monkeypatch, way):
+    """The engine broke or the person pressed Stop: it is asked nothing more, and the file it left is on record and named (26 December 2026)."""
+    from meshpool_harness import checks as CK
+    from meshpool_harness.harnesses.acp import ACPAgent
+    proj, footer = tmp_path / "proj", []
+    proj.mkdir()
+    _docx(proj / "report.docx", broken=True)
+    monkeypatch.setattr(OF, "to_footer", lambda rep: footer.append(rep))
+    a = _Acp(proj, tmp_path / "sess", True)
+    a._stop, a._text, t = way == "stop", [], time.time()
+    assert ACPAgent._office_finish(a, "", gone=way == "error") == "" and not a.prompts
+    rec = json.loads((tmp_path / "sess" / "qa.json").read_text())["office_gate"]
+    assert rec["ended"] == ("it was stopped" if way == "stop" else "the agent ended before that") and footer[0]["files"][0]["file"] == "report.docx"
+    assert way == "error" or time.time() - t < 2.0         # OF.STOP_S, and time to spare on a busy machine

@@ -136,12 +136,12 @@ def test_the_finish_gate_knows_the_chat_of_an_outside_harness(tmp_path, monkeypa
     monkeypatch.delenv("MH_CHAT_ID", raising=False)
     monkeypatch.setattr(OF, "review", lambda *a, **k: seen.append(a[5] if len(a) > 5 else k.get("scope")) or
                         {"files": []})
-    monkeypatch.setattr(OF, "answer_note", lambda r: "")
+    monkeypatch.setattr(OF, "answer_note", lambda *a: "")
     OF.run(tmp_path, 0, lambda m: None, scope="20261215-143343-4183")
     assert seen == ["20261215-143343-4183"]
-    for f in ("meshpool_harness/harnesses/acp.py", "meshpool_harness/harnesses/pi_rpc.py"):
-        src = open(S.__file__.replace("meshpool_harness/agent/office_mcp_server.py", f), encoding="utf-8").read()
-        assert 'scope=str(getattr(self, "id", "") or "")' in src
+    acp, pi = (open(S.__file__.replace("meshpool_harness/agent/office_mcp_server.py", f"meshpool_harness/harnesses/{f}.py"), encoding="utf-8").read()
+               for f in ("acp", "pi_rpc"))
+    assert 'scope=str(getattr(agent, "id", "") or "")' in acp and "office_end(self, " in pi      # one end for both (acp.office_end)
 
 
 def test_style_findings_on_a_finished_deck_are_named_not_rebuilt(monkeypatch):

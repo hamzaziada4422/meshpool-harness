@@ -29,6 +29,7 @@ from pathlib import Path
 from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
 from meshpool_harness import leftovers, proctree
+from meshpool_harness import office_finish as OF
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 from meshpool_harness.harnesses.acp import _kill_tree
@@ -420,6 +421,8 @@ class PiAgent:
 
     # ---------- process ----------------------------------------------------------------------------------------
     def _emit(self, ev: dict):
+        if getattr(self, "_quiet", False) and ev.get("type") in ("text_delta", "assistant"):
+            return                                       # the lines of an answer that is being mended (acp.office_end)
         if ev.get("type") not in ("text_delta", "thought", "model_start", "model_end", "context"):
             self.events.append({k: v for k, v in ev.items() if k not in ("i", "t")})
         self.emit_cb(ev)
@@ -848,47 +851,31 @@ class PiAgent:
             self._request({"type": "steer", "message": text}, timeout=30)
             return True
 
-    def _office_finish(self, drafts: list | None = None, undone: list | None = None, beside: list | None = None) -> str:
-        """office_finish at the end of a turn: the .pptx/.xlsx/.docx files it wrote are checked with meshpool's
-        validators; failures go back to Pi as fix prompts in the same turn (once, and once more for its reader). Returns
-        a real problem that is left, for the answer (the result is in the session's qa.json). drafts gets each finished
-        answer that was sent back, undone the files whose last repair was put back."""
-        from meshpool_harness import office_finish as OF
-        from meshpool_harness import providers as PV
-        if not OF.enabled():
-            return ""
-        broke = []
+    def _office_finish(self, final: str = "", gone: bool = False) -> str:
+        """The end of the turn, as for every outside agent (harnesses/acp.py office_end). gone: Pi is not there any more."""
+        from meshpool_harness.harnesses.acp import office_end
 
-        def ask(msg: str) -> str:
-            self._flush_text()
-            if drafts is not None:
-                drafts.append(OF.draft(self._turn_reply or "", self.root, getattr(self, "_turn_t0", 0)))
-            self._emit({"type": "reply_superseded", "kind": "again"})
-            self._emit({"type": "status", "text": "Putting a few things right in the file."})
+        def ask(msg: str) -> str | None:
+            self._turn_reply, self._text = "", []
             self._done.clear()
             try:
                 self._request({"type": "prompt", "message": msg}, timeout=120)
             except PiError:
-                broke.append(True)
-                return ""
+                return None
             while not self._done.wait(0.3):
                 if self._exited.is_set():
-                    broke.append(True)
-                    return ""
+                    return None
                 if self._stop and time.time() - getattr(self, "_stop_t", 1e18) > 3:
                     self.close()                         # Pi ignored the abort, as in send()
                     self._p, self.resume = None, True
-                    broke.append(True)
-                    return ""
-            return getattr(self, "_turn_reply", None) or ""
+                    return None
+            said, self._text = "".join(self._text) or getattr(self, "_turn_reply", None) or "", []
+            return said
+        final = self._turn_reply = office_end(self, final, ask, gone or self._exited.is_set())
+        return final
 
-        try:
-            return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
-                          scope=str(getattr(self, "id", "") or ""), writer=str(self.model or ""),
-                          service=PV.price_base(self.manifest, self.model),
-                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=getattr(self, "_turn_reply", None) or "", drafts=drafts, beside=beside)
-        except Exception:  # noqa: BLE001 - a gate never breaks the turn
-            return ""
+    def _made_files(self) -> bool:
+        return bool(OF.enabled() and OF.changed(self.root, getattr(self, "_turn_t0", 0) or time.time(), 1))
 
     def _turn_over(self):
         with self.__dict__.setdefault("_turn_gate", threading.Lock()):
@@ -913,6 +900,7 @@ class PiAgent:
         shown = text.split("\n\n\u200b")[0]          # attached skill text and image OCR go to the agent only
         self._turn_at = len(self.events)                 # the chat before this turn (earlier_context)
         self._turn_t0, self._turn_text = time.time(), text                      # what this turn wrote (the office finish gate)
+        OF.opened(getattr(self, "dir", None), self._turn_t0, text)
         if _show:
             self._emit({"type": "user", "text": shown, "images": [im.get("name", "image") for im in images or []],
                         "plan": self.plan})
@@ -928,7 +916,7 @@ class PiAgent:
         self._text, self._denied = [], set()
         self._turn_reply = ""
         self._turn = {"in": 0, "cached": 0, "out": 0, "calls": 0}
-        final = ""
+        final, ended = "", self.plan                     # ended: the files of this turn were looked at (_office_finish)
         try:
             self._emit({"type": "model_start"})
             if not (self._p and self._p.poll() is None):
@@ -980,23 +968,15 @@ class PiAgent:
                     self.close()
                     self._p, self.resume = None, True
                     break
-            note, drafts, undone, beside = "", [], [], []
-            if not self._stop and not self.plan and not self._exited.is_set():
-                note = self._office_finish(drafts, undone, beside)       # every office file the turn wrote, checked (office_finish)
-            self._turn_over()                         # a nudge after this point is refused
             final = "".join(self._text)
             self._flush_text()
             # Text is flushed into the chat at each message boundary, so the buffer is often empty by now: the
             # answer is the turn's last flushed reply (send() returned "" before, to schedules and sub-agents).
             final = final or self._turn_reply
-            if not self._stop and not self.plan and final:
-                from meshpool_harness import office_finish as OF
-                out = OF.closing(final, drafts, self.root, getattr(self, "_turn_t0", 0), getattr(self, "_turn_text", "") or "", note, undone, chat=str(getattr(self, "id", "") or ""))
-                if out != final:
-                    self._emit({"type": "reply_trim", "text": out})
-                    final = out
-                for line in beside:                       # what no model could say in the answer's own voice: meshpool's note after it
-                    self._emit({"type": "status", "about_reply": True, "text": line})
+            if not self.plan and (final.strip() or self._made_files()):
+                ended = True
+                final = self._office_finish(final)       # every office file the turn wrote, checked (office_finish)
+            self._turn_over()                         # a nudge after this point is refused
             if self._stop:
                 self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
             try:
@@ -1015,6 +995,9 @@ class PiAgent:
                 self._emit({"type": "error", "text": str(e)})
         finally:
             self._turn_over()
+            if not ended and self._made_files():         # an error or Stop before that: they are named as not checked
+                self._office_finish("", gone=True)
+            OF.ended(getattr(self, "dir", None))
             for k in self._turn:
                 self.usage[k] = self.usage.get(k, 0) + self._turn[k]
             self.turn_bill = USAGE.absorb_bill(self.usage_task, self.usage, self._turn["calls"])

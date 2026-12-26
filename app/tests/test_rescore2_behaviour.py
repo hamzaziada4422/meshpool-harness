@@ -475,10 +475,13 @@ def test_failed_steps_a_later_step_redid_are_marked_retried(chat):
 
 
 # ============================================================ 8: review and engine talk in the reply (Lina)
-def test_the_look_step_asks_for_the_whole_answer_again_without_the_look():
+def test_the_look_step_asks_for_the_whole_answer_again_for_a_page_alone():
     from meshpool_harness.agent import look as L
-    msg = L.message("doc", {"label": "chart.png", "files": ["chart.png"]}, {"findings": []}, "make a chart", True)
-    body = msg["content"] if isinstance(msg["content"], str) else msg["content"][0]["text"]
+    def body_of(kind):
+        msg = L.message(kind, {"label": "chart.png", "files": ["chart.png"]}, {"findings": []}, "make a chart", True)
+        return msg["content"] if isinstance(msg["content"], str) else msg["content"][0]["text"]
+    assert "whole answer" not in body_of("doc")            # its answer stands, and only the lines that change are given again (sendback.MEND)
+    body = body_of("web")
     assert "write your whole answer again, as the first one the user reads and in their language" in body, body
     assert "leave out the review, the pictures, the measurements and what you repaired" in body and "List what is wrong" not in body
 
