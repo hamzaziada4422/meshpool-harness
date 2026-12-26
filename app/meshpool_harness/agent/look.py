@@ -75,11 +75,11 @@ _BUILD = re.compile(r"\b(npm|pnpm|yarn|bun)\s+(run\s+)?build\b|\bvite\s+build\b|
 # check_document, check_workbook, make_document and make_workbook only test the file's structure or values and never
 # draw a page, so a Word file or sheet they handled is still looked at once. make_report and build_* are not meshpool
 # tools: a connected server may name a tool that way and only write the file, so those names do not count as a look.
-_LOOKED = re.compile(r"(^|__)(check_deck|view_output|read_document|measure_office_file|make_deck)$")
+_LOOKED = re.compile(r"(^|__)(check_deck|view_output|read_document|recalc_and_read|measure_office_file|make_deck)$")
 _WROTE = re.compile(r"^(write_file|write|edit|edit_file|apply_patch|bash|shell|exec_command|run_python|python)$|"
                     r"(^|__)edit_office_file$")
 _SELF_LOOK = re.compile(r"(^|__)(view_output|read_document|measure_office_file)$")
-_TEXT_LOOK = re.compile(r"(^|__)read_document$")   # reads the text only: not a look at a deck's or picture's layout
+_TEXT_LOOK = re.compile(r"(^|__)(read_document|recalc_and_read)$")   # reads the text only: not a look at a deck's or picture's layout
 # Findings a check measured that a reviewer's pass does not clear: the wrong kind of file, a broken chat rule.
 HARD = {"wrong-kind", "gray-text", "layout"}
 
@@ -359,15 +359,8 @@ def stage(g: dict) -> str:
     return "substance" if any(p["severity"] in ("blocker", "major") for p in v.get("problems") or []) else "presentation"
 
 
-def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None:
-    """A document, deck, sheet, PDF, image or chart the turn made, unless the turn already looked at it (view_output,
-    read_document) or an engine made and checked it after the last write."""
-    changed = _changed(agent, g) if changed is None else changed
-    files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
-             and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
-    if not files:
-        return None
-    steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
+def _seen_since(steps: list, files: list) -> bool:
+    """The turn looked at what it made (view_output, read_document, an engine's check) after its last change to it."""
     last_look = last_write = -1
     # A picture the turn drew itself (PIL, matplotlib) is looked at even after the agent viewed it: its own view is
     # not a check (release report, Nov 2026: "no overlaps, no gray text" over 15 rounds of a PNG that had both).
@@ -382,7 +375,24 @@ def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None
             last_look = i
         elif _WROTE.match(n):
             last_write = i
-    if last_look > last_write:               # the engine's own check or the agent's own look came after the last write: no
+    return last_look > last_write
+
+
+def seen(agent, g: dict, files: list) -> bool:
+    """_seen_since for files a turn made, by path."""
+    return _seen_since(list(getattr(agent, "trace", []))[g.get("trace0", 0):], [Path(f) for f in files])
+
+
+def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None:
+    """A document, deck, sheet, PDF, image or chart the turn made, unless the turn already looked at it (view_output,
+    read_document) or an engine made and checked it after the last write."""
+    changed = _changed(agent, g) if changed is None else changed
+    files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
+             and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
+    if not files:
+        return None
+    steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
+    if _seen_since(steps, files):            # the engine's own check or the agent's own look came after the last write: no
         return None                          # second model reads it too (the owner, 26 Dec 2026: no more reviewers)
     main = max(files, key=lambda p: (p.suffix.lower() in DOC_EXT, p.stat().st_mtime))
     return {"file": str(main), "label": os.path.relpath(main, agent.root) if Path(agent.root) in main.parents

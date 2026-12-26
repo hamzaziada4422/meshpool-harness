@@ -226,7 +226,8 @@ def test_edit_office_file_lists_its_operations_when_none_given(home, tmp_path):
     wb = Workbook()
     wb.save(p)
     text, err = OM.edit_office_file(str(p), [])
-    assert err and "tracked_replace" in text and "set_cell" in text
+    assert not err and "tracked_replace" in text and "set_cell" in text      # asked with []: the list is the answer, no failed step
+    assert OM.edit_office_file(str(p), None)[1]                               # no list at all is a mistake
 
 
 # ---- 7. lazy loading of Meshpool's own servers in the Work profile ------------------------------------------------

@@ -1104,6 +1104,8 @@ class GuardsMixin:
             t0_ = g.get("t0", self.created)
             blind = [f for f in files if not (str(f).lower().endswith(".pptx") and self._engine_built(
                 Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f), t0_))]
+            from meshpool_harness.agent import look as LK
+            blind = [] if LK.seen(self, g, blind) else blind     # its author read it after the last change: no second reader
             from meshpool_harness.filereply import language
             from meshpool_harness import xl_keep as XK
             cp = getattr(self, "checkpoint", None)

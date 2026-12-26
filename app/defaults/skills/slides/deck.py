@@ -143,9 +143,7 @@ class Deck:
                 kind = str(ph.placeholder_format.type)
                 if "SLIDE_NUMBER" in kind:
                     _place(ph, Box(EDGE if self.rtl else W - EDGE - 0.6, 6.98, 0.6, 0.28))
-                    pr = ph._element.txBody.find(qn("a:bodyPr"))
-                    pr.set("lIns", "0")
-                    pr.set("rIns", "0")
+                    _style(ph, SOURCE, "accent6" if lay.name == "Page" else "bg1", "l" if self.rtl else "r", "ctr")
                 elif "DATE" in kind or "FOOTER" in kind:
                     ph._element.getparent().remove(ph._element)
                 elif lay.name == "Page":

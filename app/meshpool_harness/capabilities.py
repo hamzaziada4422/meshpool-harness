@@ -218,7 +218,7 @@ def one_slide_note(asked: str) -> str:
     t = str(asked or "").split(SEP)[0]
     if not (_ONE_SLIDE.search(t) and one_slide(t)):
         return ""
-    return (" The user asks for one slide: call make_deck with slides 1. That one slide is the whole file, with no "
+    return (" The user asks for one slide: that one slide is the whole file (make_deck: slides 1), with no "
             "cover, agenda or closing slide.")
 
 

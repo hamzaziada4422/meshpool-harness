@@ -108,3 +108,52 @@ def test_titles_are_real_placeholders_and_colours_come_from_the_theme(tmp_path, 
     assert (b.x < a.x) is rtl
     xml = "".join(s._element.xml for s in deck.slides if hasattr(s, "_element"))
     assert "srgbClr" not in xml
+
+
+# ------------------------------------------------------------------ what comes after the script (owner, 26 Dec 2026)
+def _drawn(tmp_path, monkeypatch, body):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "defaults" / "skills" / "slides"))
+    from deck import Deck
+    d = Deck()
+    d.cover("Do not go ahead at these terms", "Board, 14 December 2026")
+    p = d.page("The premium is A$106m more than the savings are worth", source="Terms note, 3 December 2026")
+    body(p)
+    path = tmp_path / "Board.pptx"
+    d.save(str(path))
+    return path
+
+
+def test_a_deck_the_model_wrote_is_held_to_faults_and_not_to_the_engines_style(tmp_path, monkeypatch):
+    """A finished five-slide deck came back with 70 points of the engine's own style, 18 of them "to put right"."""
+    from pptx import Presentation
+
+    from engines.forge.integrity import final_gate
+    good = _drawn(tmp_path, monkeypatch, lambda p: p.bars(p.body, ["Premium", "Savings"], {"A$m": [387, 281]}, title="A$m"))
+    assert final_gate(good)["status"] == "pass", final_gate(good)
+    prs = Presentation(str(good))
+    prs.slides[1].shapes.title.text_frame.text = "The premium is far more than the savings are worth to us " * 12
+    prs.save(str(good))
+    assert final_gate(good)["status"] == "fail"                      # text that runs off its box is a fault in any deck
+
+
+def test_the_slide_number_can_be_read(tmp_path, monkeypatch):
+    """It took the layout's pale grey, 2.7 to 1 on white."""
+    from pptx import Presentation
+    prs = Presentation(str(_drawn(tmp_path, monkeypatch, lambda p: p.text(p.body, "One line"))))
+    lay = next(x for x in prs.slide_layouts if x.name == "Page")
+    num = next(p for p in lay.placeholders if "SLIDE_NUMBER" in str(p.placeholder_format.type))
+    assert 'schemeClr val="accent6"' in num._element.xml
+
+
+def test_no_second_model_reads_what_its_author_has_looked_at(tmp_path):
+    from types import SimpleNamespace as NS
+
+    from meshpool_harness.agent import look
+    f = tmp_path / "Board.pptx"
+    f.write_bytes(b"x")
+    wrote, saw, read = {"tool": "shell"}, {"tool": "mcp__browser__view_output"}, {"tool": "read_document"}
+    at = lambda *t: NS(root=str(tmp_path), trace=list(t))  # noqa: E731
+    assert look.doc_target(at(wrote, saw), {}, [f]) is None and look.seen(at(wrote, saw), {}, [f])
+    assert look.doc_target(at(wrote, saw, wrote), {}, [f])           # changed since: the look is out of date
+    assert look.doc_target(at(wrote, read), {}, [f])                 # the text says nothing about a page's layout
+    assert look.doc_target(at(wrote), {}, [f])                       # never looked: a reader does, so nothing goes unseen

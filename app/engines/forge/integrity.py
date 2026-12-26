@@ -268,7 +268,7 @@ def final_gate(path: str | Path, jobs: str | Path | None = None, sent=()) -> dic
                 if src.is_file():
                     shutil.copy2(src, d.with_name(src.name))
         from . import tools
-        from .own_layout import leave_out
+        from .own_layout import leave_out, not_engine_made
         if ext == ".docx":
             from .ooxml_check import check
             r = check(str(d))
@@ -280,7 +280,7 @@ def final_gate(path: str | Path, jobs: str | Path | None = None, sent=()) -> dic
         if ext == ".pptx":
             from .validate_pptx import validate
             res = validate(str(d), tools.rules_for(p, jobs), brief=tools._sidecar(d, "brief"), provenance=tools._sidecar(d, "provenance"),
-                           storyline=tools._sidecar(d, "storyline"), render=False, any_maker=True)
+                           storyline=tools._sidecar(d, "storyline"), render=False, any_maker=not_engine_made(d, jobs))
             leave_out(p, res, sent, lambda q: validate(q, render=False))
         else:
             from .validate_xlsx import validate

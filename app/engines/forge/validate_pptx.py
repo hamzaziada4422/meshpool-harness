@@ -1076,7 +1076,7 @@ def _statement_slide(s: dict) -> bool:
 def validate(path: str, rules: dict | None = None, brief: dict | None = None, provenance: dict | None = None,
              storyline: dict | None = None, render: bool | None = None, density: str | None = None,
              follow: dict | None = None, any_maker: bool = False) -> dict:
-    """any_maker: a deck the slides engine did not draw is held to what is wrong whoever drew it (own_layout.WRONG), never
+    """any_maker (own_layout.not_engine_made): a deck the slides engine did not draw is held to what is wrong whoever drew it (own_layout.WRONG), never
     to the engine's own house style. density: check every slide against this mode's P10 caps and P20 threshold ("present", "balanced", "read");
     by default each slide's own density tag decides."""
     rules = rules or load_rules()

@@ -83,7 +83,7 @@ def _bad_deck(tmp_path):
     p = Presentation()
     s = p.slides.add_slide(p.slide_layouts[1])
     s.shapes.title.text = LONG
-    s.placeholders[1].text_frame.text = "\n".join(f"Point {i} about the regional growth plan" for i in range(9))
+    s.placeholders[1].text_frame.text = "\n".join(f"Point {i} about the regional growth plan" for i in range(30))   # runs off its box
     path = tmp_path / "board.pptx"
     p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
     p.save(path)

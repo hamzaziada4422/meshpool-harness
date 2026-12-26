@@ -661,8 +661,9 @@ def chat_gates(root, files: list[str], seconds: int | None = None, render: bool 
                         "why": f"the check could not run: {str(e)[:80]}"})
         try:
             if low == ".pptx":
+                from engines.forge.own_layout import not_engine_made
                 from engines.forge.validate_pptx import validate
-                res = validate(str(p), render=False, any_maker=True)
+                res = validate(str(p), render=False, any_maker=not_engine_made(p))
                 name = f"check_deck {rel}"
             elif low in (".xlsx", ".xlsm"):
                 from engines.forge.validate_xlsx import validate

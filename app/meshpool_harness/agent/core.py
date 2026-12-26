@@ -6224,7 +6224,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                            ("offslide", lambda: _off_slide_miss(
                                                self.root, t0, str(getattr(getattr(self, "mcp", None), "chat", "")
                                                                   or "") or str(getattr(self, "id", "") or ""),
-                                               attached(self.messages))),
+                                               attached(getattr(self, "messages", None) or []))),
                                            ("unchanged", lambda: _unchanged_output_miss(ask, self.root, t0)),
                                            ("volatile", lambda: _volatile_date_miss(ask, self.root, t0)),
                                            ("formula", lambda: _formula_result_miss(ask, self.root, t0, getattr(self, "checkpoint", None)))):
@@ -7805,7 +7805,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     from engines.forge.integrity import final_gate
                     from meshpool_harness.agent.honesty import attached
                     cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None,
-                                            attached(self.messages))
+                                            attached(getattr(self, "messages", None) or []))
             except Exception as e:  # noqa: BLE001
                 swallowed(e, "agent.gate_send_back")
                 continue
@@ -7847,7 +7847,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     from engines.forge.integrity import final_gate
                     from meshpool_harness.agent.honesty import attached
                     cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None,
-                                            attached(self.messages))
+                                            attached(getattr(self, "messages", None) or []))
                 results.append(cache[key])
             except Exception as e:  # noqa: BLE001 - the gate never stops the receipt
                 swallowed(e, "agent.final_gate")
@@ -9826,9 +9826,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         return ""
 
     def _engine_only(self, name: str, args: dict) -> str:
-        """In Work, every slide goes through the slides engine (make_deck, add_slides, revise_slides): it carries the
-        house style, the libraries and the checks. A command or file that builds a slide by hand is not run; the reply
-        says which tool to use instead. A workbook is written by a script (skill excel-model). "" when the call is fine."""
+        """The calls that are not run as they are: the check files, the person's own LibreOffice, a slide drawn as a
+        picture. A deck and a workbook are written by a script (skills slides, excel-model). "" when the call is fine."""
         held = self._check_guard(name, args)          # the check files, the rules and the engines stay out of reach
         if held:
             return held

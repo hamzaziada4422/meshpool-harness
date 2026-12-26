@@ -36,7 +36,8 @@ KIND = {
     "presentation": ("a PowerPoint deck",
                      "When they have a deck like it (last month's, another client's, a template), copy that file and change its "
                      "words, figures and charts with edit_office_file or python-pptx: it keeps its look. Else write it "
-                     "yourself in one Python script with the page parts below. A slide is a .pptx, never a picture drawn with code."),
+                     "yourself in one Python script with the page parts below. A slide is a .pptx, never a picture drawn with code; "
+                     "a picture they ask for is made from the .pptx with convert_document."),
     "document": ("a Word document", ""),
     "spreadsheet": ("an Excel workbook",
                     "Write it in one script: inputs in their own cells, every total a live formula, no number typed "
@@ -45,21 +46,8 @@ KIND = {
                     "not replace meshpool's check."),
     "pdf": ("a PDF", "Use make_pdf when you have it."),
 }
-# The page parts of a new deck (defaults/skills/slides/deck.py): what the model needs to write the script in one go.
-PAGES = """
-First read what they sent and settle each page: one page, one message, and the title says it in a sentence. The answer comes first. Only facts they gave or files show; work figures out in the script, once, so each has one value on every page. As many pages as they asked for, else as few as carry it.
-from deck import Deck     # deck.py is in $TMPDIR: save the script there and run it from this folder
-d = Deck(colors={{"main": "1F6F68", "dark": "183A37", "mark": "C8553D"}}, font="Calibri", rtl=False)   # colours that suit them and the subject
-d.cover(title, under); d.section(title); p = d.page(title, source="where the figures come from", notes="")
-Boxes, side by side or stacked: a, b = p.body.cols(3, 2); top, low = p.body.rows(1, 2)
-p.bars(a, names, {{"Budget": [..], "Actual": [..]}}, title="Revenue, EUR million", fmt="#,##0.0", highlight=None, stacked=False, across=False); p.line(a, names, series, title="", fmt="", low=None)
-p.bridge(a, [("Budget", 10.5), ("Price", -1.6), ("Actual", 8.9)], title="")   # ("Costs", 0.4, "bad"): a rise that hurts
-p.table(b, rows, widths=None, total=False, mark=[])
-p.bullets(b, "**Price** fell in May", "..", head=""); p.text(b, "..", head=""); p.callout(b, "..", head="Decision"); p.numbers(top, ("8.9m", "EBITDA", "budget 10.5"), ..); p.steps(low, ("By 12 May", "Call the bank"), ..); p.picture(b, file, about="")
-p.slide is the python-pptx slide for anything else. d.save("Name.pptx") prints what overlaps or does not fit.
-Fix that, then look at every page with view_output as its reader would: is the message proved, is anything cut, crowded, empty or wrong? Fix it in the script once, look again at the pages you changed, and stop.
-To change a deck you made here, change that page in its script and run it again; if they have edited the file since, or the script is gone, change the file itself with python-pptx.
-"""
+# The page parts of a new deck: what the model needs to write the script in one go. Written once, in the skill.
+PAGES = "\n" + (C.APP / "defaults" / "skills" / "slides" / "SKILL.md").read_text(encoding="utf-8").split("## Write it\n\n", 1)[1]
 DCF = (" For a DCF follow the kit in order: fetch the financials, init and build, fill the open inputs from one research "
        "pass, build again, recalculate and read once. research_pack is for a DCF or comps workbook only.")
 # SpreadsheetBench sb-374-31 and the volatile dates (tests/test_volatile_date_check.py): the request's own year stays.
@@ -92,7 +80,7 @@ def file_note(caps, asked: str = "") -> str:
         return ""
     how = " ".join(KIND[c][1] for c in kinds if KIND[c][1])
     if "presentation" in kinds and not company_look():
-        how += PAGES.format()
+        how += PAGES
     elif "presentation" in kinds:
         how = how.replace(KIND["presentation"][1], LOOK)
     if "spreadsheet" in kinds:

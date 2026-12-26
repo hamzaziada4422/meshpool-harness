@@ -79,14 +79,14 @@ def rules_for(deck: Path, jobs) -> dict | None:
 
 def check_deck(path: str, slide_count: int | None = None, render: bool = True, data_files=None,
                request: str | None = None, jobs: str | None = None, sent=()) -> tuple[str, bool]:
-    from .own_layout import leave_out
+    from .own_layout import leave_out, not_engine_made
     from .validate_pptx import report_text, validate
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
     brief = {"slide_count": int(slide_count)} if slide_count else _sidecar(p, "brief")
     res = validate(str(p), rules_for(p, jobs), brief=brief, provenance=_sidecar(p, "provenance"), storyline=_sidecar(p, "storyline"),
-                   render=render, any_maker=True)
+                   render=render, any_maker=not_engine_made(p, jobs))
     p22 = _p22(str(p), data_files, request)
     _untrusted_note(res, "P13", "provenance", p)
     res["failures"] += p22

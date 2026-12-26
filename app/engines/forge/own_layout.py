@@ -82,6 +82,18 @@ WRONG = {"P0": None, "P1": None, "P2": None, "P3": {"table_as_picture"}, "P5": {
          "P25": {"cut_sentence"}, "P28": None, "P33": None, "P34": None, "P35": None, "P36": None, "P38": None}
 
 
+def not_engine_made(path, jobs=None) -> bool:
+    """No plan of the slides engine lies with this deck, and none of the chat's runs (jobs: their folder) made it."""
+    from .integrity import sidecar_path
+    if sidecar_path(path, "storyline") or sidecar_path(path, "provenance"):
+        return False
+    try:
+        from .engine import source_run
+        return not (jobs and source_run(path, jobs))
+    except Exception:  # noqa: BLE001 - unknown: held to the whole list, as before
+        return False
+
+
 def wrong(f: dict) -> bool:
     return f.get("rule") in WRONG and (WRONG[f["rule"]] is None or f.get("check") in WRONG[f["rule"]])
 

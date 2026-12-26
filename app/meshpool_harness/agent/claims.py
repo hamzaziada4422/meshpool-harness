@@ -5,8 +5,7 @@ with Python. Reply after reply said "no overlaps" and "no gray text" over pictur
 rules, no model call, used by the look step (agent/look.py):
 
 - wrong_kind(): the chat asked for a slide or deck and this turn made a picture and no .pptx. Unless the user asked
-  for a picture, that is the wrong file: a slide is made with make_deck, which builds a real PowerPoint file and checks
-  it (overlaps, text fit, gray text).
+  for a picture, that is the wrong file: a slide is a real PowerPoint file, whose text and charts can be edited.
 - found_lines(): what the checks of this turn found: the look's own measurements and reviewer, and the deck rules
   that failed on the last build (checks.py record).
 - contradicted(): the reply says a problem is gone ("no overlaps", "no gray text") while a check found it. The agent

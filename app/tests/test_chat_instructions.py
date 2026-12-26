@@ -77,6 +77,8 @@ def test_rules_that_a_failure_put_there_are_kept(rule):
                                   "delegate_task", "run_subtasks", "build-ui", "excel-model", "apply_patch"])
 def test_what_contradicted_the_chat_is_gone_from_it(gone):
     notes = "".join(CHAT.file_note([c], "x") for c in [*CAP.CAPS, "edit"])
+    if gone == "view_output":            # a deck's note names it since 26 Dec 2026: the author looks at the pages it drew, and
+        notes = "".join(CHAT.file_note([c], "x") for c in [*CAP.CAPS, "edit"] if c != "presentation")      # has the tool
     assert gone not in TEXT + notes
 
 
@@ -147,7 +149,8 @@ def test_every_kind_of_message_in_a_chat_has_the_same_instructions(talk):
 def test_the_hidden_notes_are_about_this_message_only(talk, ask):
     body = talk.say(talk.start(folder=False), ask)
     note = _hidden(body)
-    assert len(note) < 2000, note                                    # under 500 tokens
+    # under 500 tokens; a deck's holds the page parts of its script (26 Dec 2026), in place of the engine's 40 calls
+    assert len(note) < (3000 if "deck" in ask else 2000), len(note)
     for line in TEXT.splitlines():                                   # nothing of the instructions is said again
         assert len(line) < 40 or line not in note
     root = next(re.finditer(r"<cwd>(.+?)</cwd>", json.dumps(body["messages"]))).group(1)
@@ -159,6 +162,7 @@ def test_a_tool_is_named_only_when_it_is_there_or_with_a_way_without_it(talk, as
     body = talk.say(talk.start(folder=False), ask)
     names = set(re.findall(r"\b(?:[a-z]+_)+[a-z]+\b", _hidden(body))) - {"brief_ok", "save_as", "environment_context",
                                                                           "approval_policy"}
+    names -= set(re.findall(r"\((\w+); without it, ", _hidden(body)))     # view_output in a deck's note says what to do without it
     assert not names & {"view_output", "ui_audit", "delegate_task", "run_subtasks"}, names
 
 
@@ -177,7 +181,8 @@ def test_an_incognito_chat_is_told_so_and_no_other_chat_is():
 
 
 def test_the_note_for_a_file_says_what_is_special_about_it():
-    assert "make_deck" in CHAT.file_note(["presentation"]) and "never a picture" in CHAT.file_note(["presentation"])
+    # a deck is written by the model in one script (owner, 26 Dec 2026); make_deck only draws in a company look
+    assert "from deck import Deck" in CHAT.file_note(["presentation"]) and "never a picture" in CHAT.file_note(["presentation"])
     assert "slides 1" in CHAT.file_note(["presentation"], "Make a timeline slide of a 12-month product launch")
     assert "live formula" in CHAT.file_note(["spreadsheet"]) and "DCF" not in CHAT.file_note(["spreadsheet"], "a budget")
     assert "fetch the financials" in CHAT.file_note(["spreadsheet"], "Build a DCF of Acme Foods in Excel")
