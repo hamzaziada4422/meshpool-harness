@@ -44,6 +44,20 @@ def test_the_page_is_first_linked_and_printed_on_one_page(which, tmp_path):
         assert c.font.sz >= 10
 
 
+def test_an_arabic_chart_is_read_from_the_right(tmp_path):
+    """The base case stood at the left end, against the table over it, and "10%" had its sign at the far side of the label."""
+    wb, spec = DB.ALL["arabic"]()
+    name = F.add(wb, spec)
+    wb.save(tmp_path / "a.xlsx")
+    ws = load_workbook(tmp_path / "a.xlsx")[name]
+    assert ws._charts and all(c.x_axis.scaling.orientation == "maxMin" for c in ws._charts)
+    linked = [c.value for row in ws.iter_rows() for c in row if isinstance(c.value, str) and c.value.startswith("=") and c.value.endswith('&"\u200f"')]
+    assert len(linked) >= len(ws._charts)                      # one label in each chart ends in a sign
+    wb, spec = DB.lending()
+    F.add(wb, spec)
+    assert all(c.x_axis.scaling.orientation == "minMax" for c in wb.worksheets[0]._charts)
+
+
 def test_the_figures_are_those_of_the_model(tmp_path):
     wb, spec = DB.treasury()
     F.add(wb, spec)

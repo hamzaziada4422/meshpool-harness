@@ -38,6 +38,7 @@ from pptx.util import Inches, Pt
 from engines.sheets import units as U
 
 from . import amount as A
+from .common import is_rtl
 
 CHARTS = ("support", "cases", "path", "bridge", "peers")
 KINDS = CHARTS + ("flow", "grid", "table")
@@ -76,7 +77,7 @@ def settle(ex: dict) -> dict:
     ex["kind"] = text(ex.get("kind")).lower()
     for k in ("head", "unit", "source"):
         ex[k] = text(ex.get(k))
-    ex["lang"] = text(ex.get("lang")) or A.lang()
+    ex["lang"] = text(ex.get("lang")) or ("ar" if A.lang() in ("", "en") and is_rtl(ex["head"]) else A.lang())       # an Arabic heading is no English page
     if ex["kind"] == "grid":
         _grid_in_one_unit(ex)
     if ex["kind"] not in CHARTS:
@@ -331,6 +332,11 @@ def _text(font, look, colour="text", bold=False, size=None) -> None:
     if look.get("font"):
         font.name = look["font"]
     _ink(font.color, look[colour] if colour in look else colour)
+
+
+def _on(fill, look) -> str:
+    """The ink that is read on a column of this colour. The red is the same on every template, so white is read on it also where the page is dark."""
+    return "FFFFFF" if fill == look["bad"] else "text" if fill == look["quiet"] else "ground"
 
 
 def _below(ex) -> bool:
@@ -592,7 +598,8 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
     slot_w = w * (0.99 - side) / n if way != "bar" else w
     own_size = int(size * slot_w * 0.98 / max(0.05, max(_wide(show(ex, v), size) for s in series if s["role"] == "bar" for v in s["values"])))
     lab = max(10, min(size, own_size))
-    few = _worth_saying(ex, slot_w, lab) if ex["kind"] == "path" and own_size < 10 else None        # too many to write a figure over each
+    # too many to write a figure over each: they would not fit, or run into one another like "4.0x4.0x4.1x"
+    few = _worth_saying(ex, slot_w, lab) if ex["kind"] == "path" and (own_size < 10 or n > 12 and own_size < 13) else None
     by_name = {s.name: s for p in ch.plots for s in p.series}
     for s in series:
         se = by_name[s["name"]]
@@ -624,7 +631,7 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
                 fits = {i for i in under if s["values"][i] - max(lo, 0) > band * 1.3 and _wide(show(ex, s["values"][i]), lab) < slot_w * 100 / (100 + plot.gap_width) * 0.94}
                 inside = bool(close) and fits.issuperset(under)
                 for i in under if inside else close:       # inside its column where all have room, else over the line, never on it
-                    _place(se.points[i], fmt, POS.INSIDE_END if inside else POS.OUTSIDE_END, look, lab, "ground" if inside else "text")
+                    _place(se.points[i], fmt, POS.INSIDE_END if inside else POS.OUTSIDE_END, look, lab, _on(s["colours"][i], look) if inside else "text")
                     if not inside:
                         _lift(se.points[i], s["values"][i], limits[i], lo, hi, lab, h)
             if few is not None or s.get("own") or way == "bar":
@@ -641,7 +648,7 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
                                            for v, b, t, lim in zip(s["values"], low, s["labels"], limits))
             inks = next((c["colours"] for c in series if c["role"] == "bar"), [])
             for i, t in enumerate(s["labels"]):            # inside every range where all have room, else over the line, never on it
-                _label(se.points[i], t, POS.BELOW if inside else POS.ABOVE, look, lab, "ground" if inside and inks[i] != look["quiet"] else "text")
+                _label(se.points[i], t, POS.BELOW if inside else POS.ABOVE, look, lab, _on(inks[i], look) if inside else "text")
                 if i in crossed and not inside:
                     _lift(se.points[i], s["values"][i], limits[i], lo, hi, lab, h)
             _no_leader(se)

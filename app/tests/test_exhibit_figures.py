@@ -121,3 +121,30 @@ def test_two_years_of_months_are_a_chart():
     assert list(ch.plots[0].categories) == months                             # none is left out of the data
     xml = ch._chartSpace.xml
     assert "tickLblSkip" in xml and 3 <= len(re.findall("<c:dLbl>", xml)) <= 8          # and few enough are written to be read
+
+
+def test_an_arabic_exhibit_has_no_english_word_when_nobody_named_the_language():
+    from engines.forge import decision_page as P
+    ex = X.settle({"kind": "range", "head": "\u0627\u0644\u0633\u0639\u0631 \u0623\u0642\u0644 \u0645\u0646 \u0643\u0644 \u062a\u0642\u064a\u064a\u0645", "unit": "\u0645\u0644\u064a\u0648\u0646 \u0631\u064a\u0627\u0644",
+                   "rows": [{"label": "\u0623", "low": 126, "high": 141}, {"label": "\u0628", "low": 129, "high": 138}]})
+    assert ex["lang"] == "ar" and not any("a" <= c <= "z" for c in P.unit_line(ex))
+
+
+def test_the_figures_of_two_years_do_not_run_into_one_another():
+    """Fitted to the hundredth of an inch, 24 figures were one line: "4.0x4.0x4.1x4.1x"."""
+    from pptx import Presentation
+    months = [f"{m} {y}" for y in (25, 26) for m in ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")]
+    e = X.settle({**path(months, [3.9 + i * 0.08 for i in range(24)]), "good": "below", "line": {"label": "Covenant", "value": 5.0}})
+    for w in (8.8, 5.5, 4.0):
+        s = Presentation()
+        xml = X.chart(s.slides.add_slide(s.slide_layouts[6]).shapes, e, 0, 0, w, 2.4).chart._chartSpace.xml
+        assert len(re.findall("<c:dLbl>", xml)) <= 8, w
+
+
+def test_a_figure_inside_a_red_column_is_white_on_every_template():
+    from pptx import Presentation
+    e = X.settle({**path(["2027", "2028", "2029"], [1.42, 1.08, 1.35]), "line": {"label": "Covenant", "value": 1.2}})
+    s = Presentation()
+    xml = X.chart(s.slides.add_slide(s.slide_layouts[6]).shapes, e, 0, 0, 8.8, 2.4).chart._chartSpace.xml
+    label = next(d for d in re.findall("<c:dLbl>.*?</c:dLbl>", xml, re.S) if 'val="inEnd"' in d)
+    assert 'val="FFFFFF"' in label

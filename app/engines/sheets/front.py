@@ -488,13 +488,21 @@ def _draw(p, x, table, anchor, width):
     ch.y_axis.graphicalProperties = GraphicalProperties(ln=_line("FFFFFF", 0))
     if not line and few and n < 3:                                    # every bar says its figure: the scale beside it is noise
         ch.y_axis.delete, ch.y_axis.majorGridlines = True, None
-    if x["kind"] == "bar":
+    if x["kind"] == "bar" or p.rtl:                                   # an Arabic chart is read from the right, like the table over it
         ch.x_axis.scaling.orientation = "maxMin"
     if not line and r1 - r0 >= 14 or line and r1 - r0 >= 13:
         ch.x_axis.tickLblSkip = max(2, (r1 - r0 + 1) // 6)
     ch.graphical_properties = GraphicalProperties(noFill=True, ln=_line("FFFFFF", 0))
     ch.graphical_properties.line.noFill, ch.graphical_properties.line.solidFill = True, None
     ws.add_chart(ch, anchor)
+
+
+def _sided(p, c, words) -> str:
+    """What stands under a bar. A chart sets its words from the left: a mark after "10%" keeps the sign on its own side in an Arabic label."""
+    said = c if words else p.wb[c[0]][c[1]].value
+    if not (p.rtl and isinstance(said, str) and not said.startswith("=") and said.rstrip()[-1:] in ("%", ")", "+")):
+        return c if words else _link(c)
+    return c + "\u200f" if words else _link(c) + '&"\u200f"'
 
 
 def _behind(p, charts, r):
@@ -509,7 +517,7 @@ def _behind(p, charts, r):
             p.put(top, FIRST + 1 + i, n, font=p.f(size=10, bold=True), right=True)
         for j, c in enumerate(x["cats"]):
             r += 1
-            p.put(r, FIRST, c if x["words"] else _link(c), font=p.f(size=10), fmt=None if x["words"] else _fmt(p.wb, c))
+            p.put(r, FIRST, _sided(p, c, x["words"]), font=p.f(size=10), fmt=None if x["words"] else _fmt(p.wb, c))
             for i, s in enumerate(x["series"]):
                 p.put(r, FIRST + 1 + i, _link(s["cells"][j]), font=p.f(size=10), fmt=_fmt(p.wb, s["cells"][j]), right=True)
             if x["limit"]:
