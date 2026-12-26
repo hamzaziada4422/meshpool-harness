@@ -27,3 +27,5 @@
 - The first version of test_plan.md asked for every screen in Arabic. The owner had dropped the Arabic interface on 25 December, so the row now says English interface, Arabic and French content.
 - Three of four earlier sessions answered about scrolling. The words of the owner, what was fixed and what nobody looked into are in test_plan.md, gate 13.
 - The joint reader is measured with three separate roles: R7 writes the cases and holds the key, another agent answers as the reader, R7 scores. The own score of F1 (32 of 32) is not used.
+- The logic checks of D1 catch 88 of 90 faults of their author and 6 of 40 unseen ones. More rules about labels will not close that. The second reader of the brief (D6) comes forward: code writes the formulas of a model out in words, a model that did not build it reads them once, and code recalculates each objection and drops what does not hold.
+- Which of the 40 were missed is told to nobody who fixes. Only the score is written down here.

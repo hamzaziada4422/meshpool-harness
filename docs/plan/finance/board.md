@@ -11,9 +11,10 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | A3 exact edits, review of edits | A3 | working | | |
 | A4 ordinary requests not refused | A4, attacked by R1 | fixing | 46 new ordinary requests: 8 stopped, 29 before; 55 dangerous ones: worse than before in every mode, so not merged | `finance/w-A4` |
 | A5 chart claims, page faults | A5, attacked by R4 | fixing | on 64 new lines: 2 of 32 true ones stopped, 20 of 32 false ones passed (old code 4 and 31); two regressions | `finance/w-A5` |
-| B job sheet | B1, attacked by R3 | fixing | ten serious faults found; `ways_to_ask.py`, 40 of R3, 100 new wordings | `finance/w-B1` |
+| B job sheet | B1, attacked again by R3 | rewritten, under review | 60 new wordings by R3, answered by others; then the 100 of gate 2 | `finance/w-B1` |
 | C figure book | C1 | working | | |
-| D1, D2 shake test and structure | D1 | working | `planted_faults.py` 11 of 12 | |
+| D1, D2 shake test and structure | D1 | fixing | appendix B 12 of 12 with nothing on the good model; own faults 88 of 90; **40 unseen faults: 6 of 40**, 66 complaints about nine of ten good models (1 of 40 and 68 before) | `finance/w-D1` |
+| D6 second reader of a new model | D6 | started | the 40 unseen faults, 36 needed; joins after D1 and F1 | `finance/w-D6` |
 | D3 to D5 planted faults and good models | D3 | ready, closed to D1 | 36 of 40, ten good models; the first code finds 1 and complains 68 times | `finance/w-D3` |
 | D6 second pair of eyes | D6 | open | | |
 | E pages that carry a decision | E1, attacked by R5 | review | five briefs, three templates, 16 pictures looked at by the lead; content from a script, no live model yet | `finance/w-E1` |
