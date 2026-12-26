@@ -73,3 +73,15 @@ Message: "Two-page memo and a single slide for tomorrow's committee on the North
 4. Memo and slide are written with references. Code puts in 1.31x and 0.88x and books both uses.
 5. "Use 9% interest". The workbook is saved, `refresh` says DSCR 1.31 -> 1.27 and 0.88 -> 0.85, used in the memo and the slide. Both are filled again in the same turn, and one line says what changed.
 6. The turn can't end while the slide is missing. The app sends the agent back once, then says that the slide was not made.
+
+## Added for the screen (25 December, after the drawings)
+
+In the job sheet, for each of `files`:
+- `length`: what the made file measures, in the unit of its limit, from the one count that `missing()` uses.
+- `why`: when it failed, one of `connection`, `stopped`, `limit`, `file_open`, `file_locked`, `file_unreadable`, `no_space`, `other`. The words belong to the screen, in the person's language.
+- `took`: seconds of work, kept when the file is done.
+
+In the figure book:
+- `change`: the last "what if": `{"inputs": [{"id", "name", "old", "new"}], "moved": [{"id", "name", "case", "old", "new", "files"}], "words": [{"file", "place", "old", "new"}]}`. `refresh()` writes it, and putting back reads it.
+- `used[].box`: page and place in parts of the page, `{"page": 1, "x": 0.12, "y": 0.4, "w": 0.05, "h": 0.02}`, worked out when a preview asks for it and never before.
+- `made_from`: for a worked-out figure, the names and values of what its cell reads directly, at most four.
