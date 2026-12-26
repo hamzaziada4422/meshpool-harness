@@ -6686,6 +6686,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     "\"continue\") to carry on. The limit is \"Max steps per reply\" in Settings (MH_MAX_STEPS; 0 = no "
                     "limit).")})
             final = PRULE.close(self, g, final)          # no picture was made: said below the reply, in one true line (G1)
+            self._beside(g)                              # a figure against the files that no model could say in the reply's own voice
         except (Interrupted, KeyboardInterrupt):
             n0 = len(self.messages)
             self._repair()

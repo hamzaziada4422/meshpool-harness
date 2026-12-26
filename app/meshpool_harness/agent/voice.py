@@ -1,7 +1,8 @@
 """What the app adds to an answer is said the way the answer speaks. A bookkeeper wrote and was answered in Egyptian Arabic, and the line below it told
 her in formal Arabic, as a man, to look again (26 December 2026). So a model writes the line, in the language, dialect and form of address of the
-answer, and code checks that it says the same: the figures and file names of the plain sentence, all of them and no others. When no model can be
-asked, or it says anything else, nothing is added. An answer in English gets the plain sentence itself: it has no gender, dialect or polite form."""
+answer, and code checks that it says the same: the figures and file names of the plain sentence, all of them and no others. A figure that goes
+against the files is never passed over: when no model can be asked, or it says anything else, the plain English sentence is shown beside the answer,
+as a note of meshpool's own like the rest of the page. An answer in English gets that sentence itself: it has no gender, dialect or polite form."""
 from __future__ import annotations
 
 import json
@@ -36,18 +37,26 @@ def says_the_same(line: str, new: str) -> bool:
         and set(_figures(new)) == set(_figures(line)) and set(_FILE.findall(new)) == set(_FILE.findall(line))
 
 
-def add(line: str, reply: str, asked: str, ask) -> str:
-    """The sentence to put below reply, or "". ask(system, user) -> str goes to a model that may see this chat; it may raise."""
-    line = " ".join(str(line or "").split())
+def plainly(line) -> str:
+    """The line without what only a file's own text has: a formula in brackets, and the bars between the cells of a row."""
+    line = re.sub(r"\s*\[=.*?\](?=\s*(?:[|\u201d\"'.,;:)]|$))", "", str(line or ""))
+    line = re.sub(r"(?:\s*\|\s*)+(?=[\u201d\"').]|$)", "", re.sub(r"(^|[\u201c\"'(:])\s*(?:\|\s*)+", r"\1", line))
+    return " ".join(re.sub(r"\s*(?:\|\s*)+", ", ", line).split())
+
+
+def add(line: str, reply: str, asked: str, ask) -> tuple[str, str]:
+    """(the sentence to put below the reply, the one to show beside it): one of them is empty. line: the plain English sentence.
+    ask(system, user) -> str goes to a model that may see this chat; it may raise."""
+    line = plainly(line)
     if not line or english(reply):
-        return line
+        return line, ""
     from meshpool_harness.core.swallowed import swallowed
     from meshpool_harness.core.wire import deadline
     try:
         with deadline(WAIT_S):
             raw = ask(SYSTEM, f"[the person's message]\n{str(asked)[-1500:]}\n\n[the answer]\n{str(reply)[-3000:]}\n\n[the point]\n{line}")
         new = " ".join(str(json.loads(raw[raw.find("{"): raw.rfind("}") + 1]).get("sentence") or "").split())
-        return new if says_the_same(line, new) else ""
-    except Exception as e:  # noqa: BLE001 - offline, out of credit, no JSON: the answer goes out as it is
+        return (new, "") if says_the_same(line, new) else ("", line)
+    except Exception as e:  # noqa: BLE001 - offline, out of credit, no JSON: the note says it
         swallowed(e, "agent.voice")
-        return ""
+        return "", line

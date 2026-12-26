@@ -152,7 +152,7 @@ def play(case, tmp_path, monkeypatch, *, stubborn=False):
         mine = events[e0:]
         drafts = [i for i, e in enumerate(mine) if e.get("type") == "assistant" and (e.get("text") or "").strip() == reply]
         folded = bool(drafts) and any(e.get("type") == "reply_superseded" and e.get("kind") == "again" for e in mine[drafts[0]:])    # off the screen
-        got = types.SimpleNamespace(final=final, notes=notes, asked=str(a.messages[n0].get("content")), folded=folded, extra=state["n"] - len(script), root=root,
+        got = types.SimpleNamespace(final=final, notes=notes, asked=str(a.messages[n0].get("content")), folded=folded, extra=state["n"] - len(script), root=root, events=mine,
                                     errors=errs, tools=[str(m.get("content")) for m in after if m.get("role") == "tool"])
         assert not any("unknown tool" in x or "Not run" in x or "TypeError" in x for x in got.tools), f"the script went wrong: {got.tools}"
     return got

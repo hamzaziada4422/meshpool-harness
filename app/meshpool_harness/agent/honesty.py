@@ -77,8 +77,9 @@ def _typed_cells(line: str) -> str:
     return " | ".join(c for c in line.split("|") if "[=" not in c)
 
 
-def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
-    """Lines of the deliverables that hold a material figure: {id, file, where, line, nums}."""
+def figures(paths: list[Path], limit: int = MAX_FIGURES, named: list | None = None) -> list[dict]:
+    """Lines of the deliverables that hold a material figure: {id, file, where, line, nums}. named gets the rows of a workbook that say
+    themselves where their figure comes from."""
     out: list[dict] = []
     for p in paths:
         where = ""
@@ -95,10 +96,12 @@ def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
             if line.startswith("[") and line.endswith("]") and "|" not in line:
                 continue                 # the reader's own note ("[238 formulas shown ...]", "[... cut at 60000 ...]")
             if is_book and "|" in line and _ROW_SOURCED.search(line):
+                if named is not None:
+                    named.append(_typed_cells(line))
                 continue                 # an input row that names its source or says it is a judgement: sourced in the file
             nums = _stated(_typed_cells(line))
             if nums:
-                out.append({"id": len(out) + 1, "file": p.name, "where": where, "line": line[:220], "nums": nums})
+                out.append({"id": len(out) + 1, "file": p.name, "where": where, "line": line if len(line) <= 220 else re.sub(r"[\d\s.,'%]*\S*$", "", line[:220]), "nums": nums})
             if len(out) >= limit:
                 return out
     return out
@@ -270,7 +273,8 @@ def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, bo
         seen = {int(it.get("id", -1)) for it in data.get("items") or []}
         if not seen:
             raise ValueError("no items")
-        return {"status": "ok", "unsupported": bad, "checked": len(figs), "why": ""}
+        fine = [f for it in data.get("items") or [] if str(it.get("status", "")).lower() in ("sourced", "derived", "assumption") and (f := by_id.get(int(it.get("id", -1))))]
+        return {"status": "ok", "unsupported": bad, "accounted": [_typed_cells(f["line"]) for f in fine], "checked": len(figs), "why": ""}
     except Exception as e:  # noqa: BLE001 - out of credit, offline, bad reply: not verified, never blocked
         msg = str(e)
         why = "you are out of credit" if "QUOTA" in msg or "credit" in msg.lower() else "the check could not run"
@@ -298,25 +302,17 @@ def _plainly(fig: dict) -> str:
     return f"{got} ({name})" if got and name and got not in name else name or got
 
 
-def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en") -> str:
-    """Pass 2. One plain sentence, in the person's language, when a figure is not in their files (and what the reply said
-    about it), or when that could not be looked at; "" when all is well."""
-    ar = lang == "ar"
+def compare_reply(res: dict, final: str, deliverable: str = "") -> str:
+    """Pass 2. One plain sentence when a figure is not in the person's files (and what the reply said about it), or when that could not be
+    looked at; "" when all is well. It is English: agent/voice.py says it as the reply speaks."""
     if res.get("status") == "not_verified" and res.get("todo"):
-        name = deliverable or ("الملف" if ar else "the file")
-        return (f"لم أتمكن من مقارنة الأرقام في «{name}» بملفاتك، فراجعها قبل استخدامها." if ar else
-                f"I could not compare the figures in {name} with your files, so look at them before you use them.")
+        return f"I could not compare the figures in {deliverable or 'the file'} with your files, so look at them before you use them."
     bad = res.get("unsupported") or []
     if not bad:
         return ""
-    ex = _plainly(bad[0])
-    said = _SOURCING.search(final or "")
-    if ar:
-        return (f"بعض الأرقام في «{bad[0]['file']}» ليست في ملفاتك" if len(bad) > 1 else f"أحد الأرقام في «{bad[0]['file']}» ليس في ملفاتك") \
-            + f"، فتأكد منها قبل استخدام الملف، مثل: {ex}." + (" وما ورد أعلاه عن مطابقتها غير دقيق." if said else "")
     return ((f"Some figures in {bad[0]['file']} are not in your files" if len(bad) > 1 else f"One figure in {bad[0]['file']} is not in your files")
-            + f", so make sure of them before you use it, for example {ex}."
-            + (" It says above that they tie out, which is not right." if said else ""))
+            + f", so make sure of them before you use it, for example {_plainly(bad[0])}."
+            + (" It says above that they tie out, which is not right." if _SOURCING.search(final or "") else ""))
 
 
 def _as_it_was(ds: list[Path], before, made=()) -> list[tuple[str, str]]:
@@ -341,7 +337,7 @@ def _as_it_was(ds: list[Path], before, made=()) -> list[tuple[str, str]]:
     return out
 
 
-def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None, words=(), made=(), hand=(), since: float = 0.0, kept=()) -> dict:
+def verify_turn(root: Path, files, messages: list, final: str, chat=None, before=None, words=(), made=(), hand=(), since: float = 0.0, kept=()) -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
     file's bytes from before the turn, or None. words, made, hand: the person's messages with their notes, the files the app made
     in this chat and what the person wrote into those (agent/sources.py). messages: the whole chat, for what it opened and read; since: when it began."""
@@ -350,7 +346,8 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
     ds = deliverables([f if Path(f).is_absolute() else root / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
-    figs = figures(ds)
+    named: list[str] = []
+    figs = figures(ds, named=named)
     given = SRC.listed(root, words, ds, made, web_pages(messages), hand, SRC.opened(messages, root), since, kept)
     if not given.whole:                                    # a figure may stand in what is not here: nothing is said of any
         return {"line": "", "result": {"status": "partly_read"}, "figures": len(figs)}
@@ -360,8 +357,8 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
     if res.get("unsupported"):                             # the model could not place it; the figure book may (engines/sheets/book.py)
         from engines.review import claims as C
         given.items += [(name, text, None) for name, text in _as_it_was(ds, before, made)]
-        res["unsupported"] = C.stands_nowhere(res["unsupported"], given)
-    return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
+        res["unsupported"] = C.stands_nowhere([dict(f, line=_typed_cells(f["line"])) for f in res["unsupported"]], given, [*named, *res.get("accounted", ())])
+    return {"line": compare_reply(res, final, ds[0].name), "result": res, "figures": len(figs)}
 
 
 # ---------- 2. claim to trace -----------------------------------------------------------------------------------------

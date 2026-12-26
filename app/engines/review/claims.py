@@ -90,12 +90,14 @@ def given(job) -> Given:
     return job.claims_given
 
 
-def stands_nowhere(lines: list[dict], src) -> list[dict]:
+def stands_nowhere(lines: list[dict], src, accounted=()) -> list[dict]:
     """Those of the lines, {"line": text}, with a figure that stands nowhere in these sources and that no simple sum of their figures gives:
-    "nowhere" names them."""
+    "nowhere" names them, and only them. A row was called missing for its VAT rate, and the person read it of the 48,000 beside it, which was
+    in their order book. accounted: the lines of the file that have a source or call themselves an assumption (of that same rate, say)."""
     from engines.sheets import book as B
-    g = _gather(src)
-    lost = [(x, [f["text"] for f in B.facts(x["line"], g.figs, g.texts) if not (f["at"] or f["digits"] or f["worked"])]) for x in lines] if g.whole else []
+    from engines.sheets import said as S
+    g, known = _gather(src), {round(m.n, 9) for t in accounted for m in S.mentions(t)}
+    lost = [(x, [f["text"] for f in B.facts(x["line"], g.figs, g.texts) if not (f["at"] or f["digits"] or f["worked"] or not f["value"] or round(f["value"], 9) in known)]) for x in lines] if g.whole else []
     return [dict(x, nowhere=figs) for x, figs in lost if figs]
 
 
@@ -1008,7 +1010,13 @@ def _other_day(figure: str, v) -> bool:
     return bool(nums) and (bool(y and fy and y != fy) or bool(m and fm and m != fm) or bool(nums - have) and len(have) > 1)
 
 
-def told(found: list, lang: str) -> str:
-    """The one line below the answer, for what is still in it after the agent was told: the sentence of the proof, in the person's language."""
+def told(found: list, job=None) -> str:
+    """The one line about the answer, for what is still in it after the agent was told: the sentence of the proof, in plain English
+    (agent/voice.py says it as the answer speaks)."""
+    from dataclasses import replace
+    if job is not None and job.lang != "en":
+        kept, job = given(job), replace(job, lang="en")
+        job.claims_given = kept
+        found = [dict(x, told=str(again)) if x.get("told") and x.get("problem") and isinstance(again := holds(x["problem"], job), str) and again else x for x in found]
     points = list(dict.fromkeys(x.get("told") or x.get("why") or x["message"] for x in found))[:4]
-    return _SAY["check"].get(lang, _SAY["check"]["en"]) + " ".join(points) if points else ""
+    return _SAY["check"]["en"] + " ".join(points) if points else ""

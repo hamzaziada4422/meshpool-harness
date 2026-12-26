@@ -3,6 +3,7 @@ given and the app had quoted it a minute before. "It made me doubt the whole fil
 a file is missing from them, nothing is said of a figure that could stand there; and what the app adds is in the voice of the answer."""
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -206,13 +207,12 @@ def test_the_first_line_of_the_trial_balance_is_in_the_persons_files(tmp_path):
     assert _month(root, words) == ""
 
 
-@pytest.mark.parametrize("lang", ["en", "ar"])
-def test_a_figure_that_is_nowhere_is_told_without_a_raw_row(tmp_path, lang):
+def test_a_figure_that_is_nowhere_is_told_without_a_raw_row(tmp_path):
     root = tmp_path / "chat"
     root.mkdir()
     words = _four(tmp_path / "up")
     _two(root, [[648000, "Other income", 731955, "", ""]])
-    line = _month(root, words, lang=lang)
+    line = _month(root, words)
     assert "731,955" in line and "Other income" in line and "|" not in line and "[=" not in line
 
 
@@ -224,12 +224,42 @@ def test_the_whole_month_in_one_chat(tmp_path, monkeypatch):
     assert "not in your files" not in r.final and "|" not in r.final, r.final
 
 
-# ---- in the voice of the answer -----------------------------------------------------------------------------------------------------
+# ---- an order book given, the bank's form filled in ---------------------------------------------------------------------------------
+ORDERS = [["Menuiserie Falvert, orders 2027"], ["Client", "January", "February", "March", "Total"], ["Lycée Orval (cladding)", 0, 48000, 48000, "=SUM(B3:D3)"], ["Town hall", 22500, 0, 31000, "=SUM(B4:D4)"]]
+
+
+def _form(p, rate_said):
+    _book(p, [["Cash plan for the bank"], *([["VAT on purchases", 0.2, rate_said]] if rate_said else []), ["Client", "VAT", "January", "February", "March", "Total"],
+              ["Lycée Orval (cladding)", 0.2, 0, 48000, 48000, "=SUM(C4:E4)" if rate_said else "=SUM(C3:E3)"]])
+
+
+def _reader_of_rows(system, user):
+    """What the model said that day: the line that calls the rate an assumption is one, and every row with the rate in it is "unsupported"."""
+    figs = re.findall(r"(?m)^\[(\d+)\] (.*)$", user.split("Source documents:")[0])
+    return json.dumps({"items": [{"id": int(n), "status": "assumption" if "hypothèse" in line else "unsupported" if "Orval" in line else "sourced"} for n, line in figs]})
+
+
+@pytest.mark.parametrize("rate_said", ["hypothèse : taux normal", "assumption: the normal rate", ""])
+def test_a_row_is_not_called_missing_for_one_of_its_figures(tmp_path, rate_said):
+    """48,000 is in the order book. The rate beside it is in no file: with a line that calls it an assumption nothing is said, else it is the
+    rate that is named, and never the 48,000, a formula or a row with its bars."""
+    root = tmp_path / "chat"
+    root.mkdir()
+    _book(root / "Orders 2027.xlsx", ORDERS)
+    _form(root / "Bank form 2027.xlsx", rate_said)
+    H.new_turn()
+    form = root / "Bank form 2027.xlsx"
+    line = H.verify_turn(root, [form], [], "Voilà.", _reader_of_rows, words=["Fill in the bank's form, please."], made={str(form.resolve())})["line"]
+    assert "48" not in line and "|" not in line and "[=" not in line
+    assert (line == "") is bool(rate_said) and (rate_said or "0.2 (Lycée Orval (cladding))" in line)
+
+
+# ---- in the voice of the answer, or beside it ----------------------------------------------------------------------------------------
 from meshpool_harness.agent import voice as V  # noqa: E402
 
 ASKED = "ينفع تكتبيلي ملحوظة عن الشيك؟ عايزة أبعته للمراجع"
 ANSWER = "تمام، كتبت الملحوظة تحت في نفس الملف. راجعيها وقوليلي لو عايزة تعديل."
-POINT = "أحد الأرقام في «Kasa.xlsx» ليس في ملفاتك، فتأكد منها قبل استخدام الملف، مثل: 731,955 (Other income)."
+POINT = "One figure in Kasa.xlsx is not in your files, so make sure of it before you use it, for example 731,955 (Other income)."
 
 
 @pytest.mark.parametrize("said, out", [
@@ -239,18 +269,59 @@ POINT = "أحد الأرقام في «Kasa.xlsx» ليس في ملفاتك، ف�
     ("بصي على 731,955 في Kasa.xlsx، المفروض يكون 73,195.", False),                        # a figure nobody read
     ("بصي على 731,955 في Kasse.xlsx قبل ما تبعتيه.", False),                              # another file
     ("| Other income | 731,955 | Kasa.xlsx |", False), ("", False)])
-def test_a_line_in_another_language_is_written_by_the_model_or_not_at_all(said, out):
+def test_a_line_in_another_language_is_written_by_the_model_or_stands_beside(said, out):
     seen = []
 
     def ask(system, user):
         seen.append(user)
         return json.dumps({"sentence": said}, ensure_ascii=False)
-    assert V.add(POINT, ANSWER, ASKED, ask) == (said if out else "")
+    assert V.add(POINT, ANSWER, ASKED, ask) == ((said, "") if out else ("", POINT))
     assert ASKED in seen[0] and ANSWER in seen[0] and POINT in seen[0]
 
 
-def test_where_no_model_can_be_asked_nothing_is_added_and_english_needs_none():
-    def nobody(system, user):
-        raise RuntimeError("offline")
-    assert V.add(POINT, ANSWER, ASKED, nobody) == "" and V.add("Bitte prüfen: 5 statt 6.", "Der Umsatz ist 5 und steht in der Datei.", "", nobody) == ""
-    assert V.add("Please check: 5, not 6.", "The total is 5.", "", nobody) == "Please check: 5, not 6."
+def _nobody(system, user):
+    raise RuntimeError("offline")
+
+
+def test_where_no_model_can_be_asked_the_plain_line_stands_beside_and_english_needs_none():
+    assert V.add(POINT, ANSWER, ASKED, _nobody) == ("", POINT)
+    assert V.add("Please check: 5, not 6.", "Der Umsatz ist 5 und steht in der Datei.", "", _nobody) == ("", "Please check: 5, not 6.")
+    assert V.add("Please check: 5, not 6.", "The total is 5.", "", _nobody) == ("Please check: 5, not 6.", "")
+
+
+@pytest.mark.parametrize("raw, plain", [
+    ("orders.xlsx says \u201c| Lycée Orval | 0.2 | 0 | 48000 [=SUM(C18:H18)] |\u201d, not 47,000.", "orders.xlsx says \u201cLycée Orval, 0.2, 0, 48000\u201d, not 47,000."),
+    ("a | b", "a, b"), ("Nothing to change (here).", "Nothing to change (here).")])
+def test_no_row_and_no_formula_reaches_the_person_whoever_wrote_the_line(raw, plain):
+    assert V.add(raw, "The total is 5.", "", _nobody) == (plain, "")
+
+
+@pytest.mark.parametrize("answer", ["خلصت ملف نوفمبر وحطيته في نفس الفولدر، بصي عليه.", "Le classeur de novembre est prêt, il est dans le même dossier que celui de vos ventes."])
+def test_a_wrong_figure_is_never_passed_over_because_of_the_language(tmp_path, monkeypatch, answer):
+    """No model writes the sentence here: the reply stays as it is, and meshpool's own note comes after it."""
+    words = _four(tmp_path / "up")
+    make = py("import openpyxl\nwb=openpyxl.Workbook()\nfor r in [['Account','Name','November'],[601100,'Sales pumps',42350000],[648000,'Other income',731955]]: wb.active.append(r)\nwb.save('Monthly report November 2026.xlsx')")
+    r = play({"journal": True, "verifier": _all_unsupported, "turns": [(words, [read(str(tmp_path / "up" / "TB_112026_export.csv")), make], answer)]}, tmp_path, monkeypatch)
+    notes = [(i, e["text"]) for i, e in enumerate(r.events) if e.get("type") == "status" and e.get("about_reply")]
+    assert r.final.startswith(answer) and "not in your files" not in r.final and len(notes) == 1 and "731,955 (Other income)" in notes[0][1] and "One figure in" in notes[0][1], (r.final, notes)
+    assert notes[0][0] > max(i for i, e in enumerate(r.events) if e.get("type") in ("assistant", "reply_trim"))
+
+
+def test_a_missing_file_keeps_only_nowhere_silent(desk):
+    """October is gone: that a figure stands in no file can't be said. That 1,073,735.65 is another figure than the file has, can."""
+    from engines.review import claims as C, together as T
+    root, this, last = desk
+    note = "\n\n\u200b" + AN.note(last.name, str(last), last.read_bytes())
+    last.unlink()
+    job = T.Job([], "Do November." + note, root, None, "The bank statement says 1,037,735.65, and cheque 9 is 23,417.00.", "en")
+    mark = C.GIVEN.set(lambda: C.rests_on(root, ["Do November." + note]))
+    try:
+        g = C.given(job)
+        assert not g.whole
+        cell = next(f"{t.id}!{C._cell(r, c)}" for t in g.tables for (r, c), v in t.cells.items() if v == 1073735.65)
+        p = {"kind": "claim", "quote": job.reply}
+        assert C.holds(dict(p, figure="23,417.00", at="nowhere", right=""), job) is False
+        told = C.holds(dict(p, figure="1,037,735.65", at=cell, right="1,073,735.65"), job)
+    finally:
+        C.GIVEN.reset(mark)
+    assert "1,073,735.65" in told and "Reconciliation November.xlsx" in told and not isinstance(told, C.Ask)

@@ -848,7 +848,7 @@ class PiAgent:
             self._request({"type": "steer", "message": text}, timeout=30)
             return True
 
-    def _office_finish(self, drafts: list | None = None, undone: list | None = None) -> str:
+    def _office_finish(self, drafts: list | None = None, undone: list | None = None, beside: list | None = None) -> str:
         """office_finish at the end of a turn: the .pptx/.xlsx/.docx files it wrote are checked with meshpool's
         validators; failures go back to Pi as fix prompts in the same turn (once, and once more for its reader). Returns
         a real problem that is left, for the answer (the result is in the session's qa.json). drafts gets each finished
@@ -886,7 +886,7 @@ class PiAgent:
             return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
                           scope=str(getattr(self, "id", "") or ""), writer=str(self.model or ""),
                           service=PV.price_base(self.manifest, self.model),
-                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=getattr(self, "_turn_reply", None) or "", drafts=drafts)
+                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=getattr(self, "_turn_reply", None) or "", drafts=drafts, beside=beside)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return ""
 
@@ -980,9 +980,9 @@ class PiAgent:
                     self.close()
                     self._p, self.resume = None, True
                     break
-            note, drafts, undone = "", [], []
+            note, drafts, undone, beside = "", [], [], []
             if not self._stop and not self.plan and not self._exited.is_set():
-                note = self._office_finish(drafts, undone)       # every office file the turn wrote, checked (office_finish)
+                note = self._office_finish(drafts, undone, beside)       # every office file the turn wrote, checked (office_finish)
             self._turn_over()                         # a nudge after this point is refused
             final = "".join(self._text)
             self._flush_text()
@@ -995,6 +995,8 @@ class PiAgent:
                 if out != final:
                     self._emit({"type": "reply_trim", "text": out})
                     final = out
+                for line in beside:                       # what no model could say in the answer's own voice: meshpool's note after it
+                    self._emit({"type": "status", "about_reply": True, "text": line})
             if self._stop:
                 self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
             try:

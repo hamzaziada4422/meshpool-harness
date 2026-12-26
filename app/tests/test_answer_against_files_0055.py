@@ -194,6 +194,39 @@ def test_an_answer_that_stays_wrong_is_told_to_the_person_in_one_line(folder, re
     assert g.answer_line.startswith("Please check: ") and "12,800" in g.answer_line and "$11.34 million" in g.answer_line and len(reader.calls) == 1
 
 
+@pytest.mark.parametrize("written", [True, False])
+def test_what_stays_wrong_in_another_language_is_said_in_its_voice_or_beside_it(folder, reader, written):
+    """The sentence may name only figures and files of the proof; else the plain English one comes to the harness, for a note of meshpool's own."""
+    wrong = "يا فندم، شركة Pellworm Dairy عليها لحد دلوقتي $11.34 million في الكشف."
+    reader.problem = dict(reader.problem, quote="Pellworm Dairy عليها لحد دلوقتي $11.34 million")
+    chat, points = reader.chat, []
+
+    def ask(**kw):
+        if "= Loans.xlsx, Book" in kw["messages"][-1]["content"]:
+            return chat(**kw)
+        points.append(kw["messages"][-1]["content"].split("[the point]\n")[1])
+        return {"choices": [{"message": {"content": json.dumps({"sentence": points[0] if written else "كله تمام."})}}]}
+    reader.chat = ask
+    beside = []
+    note = OF.run(folder, time.time(), lambda m: wrong, folder / "s", render=False, request="شركة Pellworm Dairy عليها كام؟", writer="m-main", reply=wrong, beside=beside)
+    assert len(points) == 1 and points[0].startswith("Please check: ") and "12,800" in points[0] and "$11.34 million" in points[0]
+    assert (note, beside) == ((points[0], []) if written else ("", points))
+
+
+def test_an_outside_agent_shows_the_plain_line_as_a_note_of_meshpool_after_the_answer(tmp_path, monkeypatch):
+    import types
+    from meshpool_harness.harnesses import acp
+    events, me = [], types.SimpleNamespace(root=tmp_path, _text=[], _turn_t0=0, model="m", manifest={}, _stop=False, _flush_text=lambda: None, _turn_text="", id="c1")
+    me._emit = events.append
+    monkeypatch.setattr(OF, "enabled", lambda: True)
+    monkeypatch.setattr(OF, "run", lambda *a, beside=None, **k: beside.append("Please check: 5, not 6.") or "")
+    monkeypatch.setattr(OF, "closing", lambda final, *a, **k: final)
+    from meshpool_harness import providers as PV
+    monkeypatch.setattr(PV, "price_base", lambda *a: "")
+    assert next(c for c in vars(acp).values() if isinstance(c, type) and "_office_finish" in vars(c))._office_finish(me, "المجموع 6.") == "المجموع 6."
+    assert events == [{"type": "status", "about_reply": True, "text": "Please check: 5, not 6."}]
+
+
 @pytest.mark.parametrize("why", ["no figure", "no second model", "kept here", "offline"])
 def test_no_call_is_made_when_there_is_nothing_to_ask_or_nobody_who_may_see_the_files(folder, reader, monkeypatch, why):
     if why == "no second model":

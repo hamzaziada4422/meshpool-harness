@@ -477,6 +477,7 @@ class Gate:
         self.answer: dict | None = None      # the reading of an answer on its own, when no file was read with it: {"found", "job"}
         self.about_answer = False            # the last message sent back is about the words of the answer: that draft is no good one to go back to
         self.answer_line = ""    # what still does not agree in the answer, for the person
+        self.beside: list[str] = []      # the same where no model could say it in the voice of the answer: meshpool's own note beside it
         self.remarks: dict = {}  # file -> what the one reader found wrong with it, for a repair that is put back
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
         self.own = own           # the chat's checkpoints.own_write: a version put back is this turn's work, for Undo
@@ -742,9 +743,9 @@ class Gate:
         """After the one correction: what an answer read on its own still says against the files is told in one plain line."""
         if self.answer and self.answer["found"]:
             from engines.review import together as T
-            self._tell_answer([x for v in T.still([], self.answer["found"], replace(self.answer["job"], reply=self.reply or "")).values() for x in v])
+            self._tell_answer([x for v in T.still([], self.answer["found"], replace(self.answer["job"], reply=self.reply or "")).values() for x in v], self.answer["job"])
 
-    def _tell_answer(self, points: list) -> None:
+    def _tell_answer(self, points: list, job) -> None:
         from engines.review import claims as C
         from engines.sheets import scanned as _SN
         from meshpool_harness.agent import voice
@@ -754,7 +755,8 @@ class Gate:
             if kept_here(self.writer, self.service, self.scope, Path(self.session_dir or "").name) or not (model := second_reader(self.writer)):
                 raise RuntimeError("no model may see this chat")
             return _one_call(_SN._review_client(), model, system, user, voice.WAIT_S)
-        self.answer_line = voice.add(C.told(points, self.lang), self.reply or "", self.request, ask)
+        self.answer_line, beside = voice.add(C.told(points, job), self.reply or "", self.request, ask)
+        self.beside = [beside] if beside else []
 
     def _what_stays_open(self) -> None:
         """After the one repair: the points of the joint reading whose words still stand are told; a reading that was due and did not
@@ -775,7 +777,7 @@ class Gate:
         said = [x for path, fails in left.items() if path not in self.paths for x in fails]
         if said:                                                  # open points on the answer itself
             self.reader["reply"] = said
-            self._tell_answer(said)
+            self._tell_answer(said, self.job)
         self.reader["open"] = sum(map(len, left.values()))
         for path, fails in left.items():
             for f in self.report["files"]:
@@ -919,13 +921,14 @@ def _one_call(client, model: str, system: str, user: str, seconds: float) -> str
 
 def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False,
         request: str = "", before: set | None = None, scope: str = "", undone: list | None = None, writer: str = "", service: str = "",
-        reply: str | None = None, drafts: list | None = None) -> str:
+        reply: str | None = None, drafts: list | None = None, beside: list | None = None) -> str:
     """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
     instructions and returns when the agent's turn on them is over, with its new reply. reply: the one it ended with. Returns the note for the answer. scope: the chat id
     the harness gave its office server (MH_CHAT_ID is set only in that child's env, so without it a deck the engine
     built this turn was sent back and the model fought the revise guard; 0.0.36 gate: a minute of refused fixes).
     undone gets the files whose last repair was put back, for closing(). drafts: the earlier replies that ask() keeps for closing(); one that was wrong itself is taken out. writer, service: the agent's model and the address its
-    calls go to, "" for an account of its own: then no other model sees the files."""
+    calls go to, "" for an account of its own: then no other model sees the files.
+    beside gets the lines that no model could say in the voice of the answer: the harness shows them as meshpool's own notes after it."""
     if not enabled():
         return ""
     g = Gate(root, since, session_dir, render, request, before, scope=scope, writer=writer, service=service, stop=stopped)
@@ -947,6 +950,8 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
         if g.report and g.session_dir:
             record(g.session_dir, g.report, g.rounds)
         g.note = answer_note(g.report or {}, g.lang)
+    if beside is not None:
+        beside += g.beside
     if undone is not None:
         undone += (g.report or {}).get("kept") or []
     return "\n\n".join(x for x in (g.note, g.answer_line) if x)

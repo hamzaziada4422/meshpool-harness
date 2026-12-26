@@ -1219,12 +1219,20 @@ class GuardsMixin:
         finally:
             C.GIVEN.reset(mark)
 
-    def _in_its_voice(self, line: str, reply: str) -> str:
-        """The line the app wants to add below this reply, said as the reply speaks, or "" (agent/voice.py)."""
+    def _in_its_voice(self, g: dict, line: str, reply: str) -> str:
+        """The line the app wants to add below this reply, said as the reply speaks. Where nobody can say it so, it is "" and the plain line
+        is shown beside the reply when the turn ends (agent/voice.py, _beside)."""
         from meshpool_harness import providers as PV
         from meshpool_harness.agent import honesty as CL, voice
         nobody, own = self._figures_chat(), PV.split(self.current_model())[1]
-        return voice.add(line, reply, "\n".join(self._user_texts()[-1:]), nobody or (lambda s, u: CL._chat(s, u, own)))
+        below, beside = voice.add(line, reply, "\n".join(self._user_texts()[-1:]), nobody or (lambda s, u: CL._chat(s, u, own)))
+        g.setdefault("beside", []).extend([beside] if beside else [])
+        return below
+
+    def _beside(self, g: dict) -> None:
+        """What the app has to say of the reply and could not say in its voice: meshpool's own notes, below it."""
+        for line in dict.fromkeys([*g.pop("beside", ()), *getattr(g.get("office_gate"), "beside", ())]):
+            self.emit({"type": "status", "about_reply": True, "text": line})
 
     def _reword_final(self, was: str, out: str) -> None:
         """The last reply, in the history and on the page, with these words."""
@@ -1263,7 +1271,7 @@ class GuardsMixin:
                 out = CL.rewrite_unbacked(out, bad)
             cs = getattr(self, "_conflicts", None) or []
             if cs and not CL.reply_has_conflict_line(out, cs):
-                out = "\n\n".join(x for x in (out.rstrip(), self._in_its_voice(CL.conflict_line(cs), final)) if x)
+                out = "\n\n".join(x for x in (out.rstrip(), self._in_its_voice(g, CL.conflict_line(cs), final)) if x)
             from meshpool_harness.agent import grader as GR
             files = GR.files_changed(self.root, g.get("t0", self.created), getattr(self.ws, "turn_files", ()))
             # a deck an engine built this turn is checked by the engine's own trace below (every figure to the fact it
@@ -1271,7 +1279,6 @@ class GuardsMixin:
             t0_ = g.get("t0", self.created)
             blind = [f for f in files if not (str(f).lower().endswith(".pptx") and self._engine_built(
                 Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f), t0_))]
-            from meshpool_harness.filereply import language
             from meshpool_harness import xl_keep as XK
             from meshpool_harness.agent import sources as SRC
             cp = getattr(self, "checkpoint", None)
@@ -1279,7 +1286,7 @@ class GuardsMixin:
             gate = g.get("office_gate")                           # what the reader of the finished work has read (engines/review) is not asked about twice
             read = {str(Path(p).resolve()) for p in getattr(gate, "paths", ())} if (getattr(gate, "reader", None) or {}).get("read") else set()
             blind = [f for f in blind if str(f).lower().endswith(SRC.BOOKS) or str((Path(self.root) / str(f)).resolve()) not in read]
-            res = CL.verify_turn(self.root, blind, self.messages, out, chat=self._figures_chat(), lang=language(self._user_texts()),
+            res = CL.verify_turn(self.root, blind, self.messages, out, chat=self._figures_chat(),
                                  before=(lambda p: XK.before_turn(cp, p)) if cp else None, words=self._user_raw(), made=SRC.made_here(cp), hand=SRC.by_hand(cp),
                                  since=float(getattr(self, "created", 0) or 0), kept=SRC.kept(self.id))
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
@@ -1291,7 +1298,7 @@ class GuardsMixin:
                     out = out.rstrip() + "\n\n" + nf[0] + ". Tell me which file and page it comes from, or say to take it out."
             except Exception as _swx:  # noqa: BLE001
                 swallowed(_swx, "agent.core.trace_line")
-            if res["line"] and (line := self._in_its_voice(res["line"], final)):
+            if res["line"] and (line := self._in_its_voice(g, res["line"], final)):
                 out = out.rstrip() + "\n\n" + line
             if out != final or res["line"]:
                 CL.log(self.ws.run_dir, {"unbacked": [w for _, w in bad], "conflicts": cs, "verify": {
