@@ -11,6 +11,7 @@ import time
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
 
 from engines.sheets import units as U
@@ -37,6 +38,7 @@ _ABOUT = Words("about; around; roughly; approximately; approx; approx.; circa; c
                "environ; pr\u00e8s de; plus de; moins de; ~; \u2248; >; <; \u2265; \u2264; \u062d\u0648\u0627\u0644\u064a; \u0646\u062d\u0648; \u0623\u0643\u062b\u0631 \u0645\u0646; \u0623\u0642\u0644 \u0645\u0646")
 _TO = {"-", "\u2013", "\u2014", "to", "and", "\u00e0", "et", "\u0625\u0644\u0649"}
 _SPACES = "\u00a0\u202f "
+LIMIT = 5.0            # seconds of work for the files of one check: what is left over is said, not waited for
 
 
 @dataclass
@@ -161,6 +163,9 @@ def value(text: str) -> float | None:
     at = [i for i, c in enumerate(t) if digits(c)]
     if not at or not all(digits(c) or c in ".," + _SPACES for c in t[at[0]:at[-1] + 1]):
         return None
+    got = mentions(t)                                      # "23,6 Mio. \u20ac"
+    if len(got) == 1 and got[0].scale > 1 and not any(c.isalnum() for c in t[:got[0].start] + t[got[0].end:]):
+        return -got[0].value if got[0].neg else got[0].value
     point = t[at[0] - 1:at[0]] == "." and "." not in t[at[0]:at[-1]]       # ".5"
     head, tail = t[:at[0] - point].strip(), t[at[-1] + 1:].strip()
     neg = head[:1] in ("-", "\u2212") or head[-1:] in ("-", "\u2212") or "(" in head and tail[-1:] == ")"
@@ -293,9 +298,17 @@ def base(fig: dict) -> tuple[str, float, str]:
     return "num", v * U.size(u), ""                          # 320 "thousand cases" are 320,000
 
 
+def cell(fig: dict) -> tuple[float, str]:
+    """(the number that a reader sees in the cell, the unit that its number format shows): (8.5, "%"), (412.6, "") under a heading that says $m."""
+    unit = fig.get("unit") or ""
+    own = fig.get("own", unit)
+    return float(fig["value"]) * (100 if unit == "%" and (own == "%" or fig.get("points")) else 1), own
+
+
 def _step(fig: dict) -> float:
     """What the last place that the sheet shows of a figure is worth: 1,000 for a whole number in \u00a3k."""
-    return 10.0 ** -len(str(fig.get("format") or "0").partition(".")[2]) * {"%": .01, "bps": 1e-4}.get(fig.get("unit") or "", U.size(fig.get("unit") or ""))
+    v, unit = cell(fig)[0], fig.get("unit") or ""
+    return 10.0 ** -len(str(fig.get("format") or "0").partition(".")[2]) * {"%": .01 if v != fig["value"] else 1.0, "bps": 1e-4}.get(unit, U.size(unit))
 
 
 class Index:
@@ -309,8 +322,9 @@ class Index:
         vals.sort()
         self.things = {w[-1] for f, k in zip(self.figs, self.kind) if k == "num" and f.get("unit") and (w := toks(f["unit"]))}      # what the book counts: "cases"
         priced = {w[0] for f in self.figs for x in (f["name"], f.get("unit") or "") for a, y, _ in U.per(x) if (w := toks(x[y:])[:1]) and not U.TIME.starts(x[y:])}
-        self.count = [k != "%" and k != "x" and not c and not f.get("each") and not U.AMOUNT.find(f["name"]) and bool(f.get("counted") or k == "num" and f.get("unit") or (w := _core(f)) and {w[0], w[-1]} & (self.things | priced))
-                      for f, k, c in zip(self.figs, self.kind, self.cur)]              # "Total cases": how many, whatever scale stands beside it
+        self.loose = [bool(f.get("loose")) for f in self.figs]                          # a heading may give its unit, and may not mean this line
+        self.count = [k != "%" and k != "x" and (not c or l) and not U.AMOUNT.find(f["name"]) and bool(f.get("counted") or k == "num" and f.get("unit") or (w := _core(f)) and {w[0], w[-1]} & (self.things | priced))
+                      for f, k, c, l in zip(self.figs, self.kind, self.cur, self.loose)]              # "Total cases": how many, whatever scale stands beside it
         self.vals, self.at = [v for v, _ in vals], [i for _, i in vals]
         self.own = [abs(float(f["value"])) for f in self.figs]
         order = sorted(range(len(self.figs)), key=lambda i: self.own[i])
@@ -344,14 +358,20 @@ class Index:
             if k == s.kind or s.kind == "bps" and k == "%" or {k, s.kind} == {"%", "x"} and self.own[i] < 1.5 or k == "num" and s.kind != "x" and s.kind != "%" or s.kind == "num" and s.scale == 1:
                 if not s.other_money(self.cur[i]) and not (s.kind == "money" and k == "num" and self.figs[i].get("unit")) and not (s.cur and self.count[i]):      # cases are not pounds
                     out.append(i)
-        if s.kind in ("num", "money"):                       # the number of the cell itself: a table that gives the unit once, a sheet that gives none
-            tol = max(.505 * 10 ** -s.places, .05 * s.n if s.about else 0.0) + 1e-9 * max(1.0, s.n)
-            for i in self._between(self.own_vals, self.own_at, s.n - tol, s.n + tol):
-                if i not in out and (s.kind == "num" or self.kind[i] == "num" and s.scale > 1):
-                    out.append(i)
+        tol = max(.505 * 10 ** -s.places, .05 * s.n if s.about else 0.0) + 1e-9 * max(1.0, s.n)
+        for i in self._between(self.own_vals, self.own_at, s.n - tol, s.n + tol):      # the number of the cell itself: a table that gives the unit once, a sheet that gives none
+            if i not in out and (s.kind == "num" or s.kind == "money" and self.kind[i] == "num" and s.scale > 1 or self.loose[i] and (s.scale <= 1 or self.kind[i] == "num") and (s.scale >= 1 or s.n > 1.5) and not (s.cur and self.count[i])):
+                out.append(i)
+        if s.kind in ("%", "bps"):                           # a share that its cell shows as 0.08
+            out += [i for i in self._between(self.own_vals, self.own_at, s.value - s.half, s.value + s.half) if self.loose[i] and i not in out]
+        if s.kind in ("num", "money"):
             if s.kind == "num" and s.n <= 1000:
                 out += [i for i in self._between(self.vals, self.at, (s.n - tol) / 100, (s.n + tol) / 100) if self.kind[i] == "%" and i not in out]
         return out or (self.fits(other(s)) if s.other else out)
+
+    def like(self, i: int, s: Said) -> bool:
+        """A line under "$m" may be a ratio all the same, and "21%" beside revenue of 1,200 is no wrong revenue: only one of about its size is meant for it."""
+        return s.kind not in ("%", "x", "bps") or any(.75 * x <= self.own[i] <= 1.25 * x for x in (s.n, s.value))
 
     def slip(self, s: Said, have: set, wide: set, when: list[str], fit: list[int]) -> dict | None:
         """The figure that this one was meant to be: its name stands here, and it is one or two steps of the last digit away. have: the words of the
@@ -505,17 +525,14 @@ def _grid(cells: dict, corner: str = "") -> dict:
     return out
 
 
-_ENDS = {"x", "bn", "m", "mn", "k", "bps"}
-
-
+@lru_cache(maxsize=20000)
 def _bare(t: str) -> bool:
-    """A cell that holds a number and at most its unit."""
-    ws = [w for w, _, _ in cut(U.western(t)) if w.isalnum()]
-    left = [w for w in ws if not digits(w)]
-    ok = not left or len(left) == 1 and (ws[-1] in _ENDS or ws[0] == left[0] and len(ws[0]) == 3 and ws[0].upper() in U._CODES + ["USD", "EUR", "GBP"]) or len(left) == 2 and ws[-1] in _ENDS and len(ws[0]) == 3
-    ns = [i for i, c in enumerate(U.western(t)) if digits(c)]
-    one = "".join(c for c in U.western(t)[ns[0]:ns[-1] + 1] if not c.isalpha()) if ns else ""
-    return ok and bool(ns) and all(digits(c) or c in "., " + _SPACES for c in one) and not U.period(t.strip())
+    """A cell that holds one figure and nothing else: "412.6", "(1.2)", "8.5%", "23,6 Mio. \u20ac". It names no row and no column."""
+    t = " ".join(t.split())
+    if not digits(U.western(t)) or U.period(t):
+        return False
+    got = mentions(t)
+    return value(t) is not None or len(got) == 1 and not any(c.isalnum() for c in t[:got[0].start] + t[got[0].end:])
 
 
 def open_file(path):
@@ -527,7 +544,12 @@ def open_file(path):
     return Presentation(str(path))
 
 
-def places(path, doc=None, whole: bool = False) -> list[Place]:
+class Places(list):
+    """The places of a file. unread: [the page where the reading stopped or 0, pages without a word on them]; [] when it was read whole."""
+    unread: list = []
+
+
+def places(path, doc=None, whole: bool = False) -> Places:
     """Where text stands in a file. whole: also in headers, footers, notes, diagrams and the names under a chart."""
     pls = _places(path, doc, whole)
     comma = decimal("\n".join(p.text for p in pls if p.value is None))
@@ -536,21 +558,54 @@ def places(path, doc=None, whole: bool = False) -> list[Place]:
     return pls
 
 
-def _places(path, doc, whole: bool) -> list[Place]:
+TEXTS = (".md", ".txt", ".html", ".htm")
+
+
+def _places(path, doc, whole: bool) -> Places:
     ext = Path(path).suffix.lower()
     if ext in (".docx", ".pptx"):
         doc = doc or open_file(path)
         out = _word(doc) if ext == ".docx" else _deck(doc, whole)
-        return out + _aside(doc) if whole else out
+        return Places(out + _aside(doc) if whole else out)
     if ext == ".pdf":
+        return _pages(path)
+    if ext in TEXTS:                                       # read, and not written into
         from meshpool_harness import docread
-        out, head = [], ""
-        for i, x in enumerate(docread.extract(path, max_chars=120_000, ocr="never").splitlines()):
-            if x.strip():
-                head = x.lstrip("# ").strip() if x.startswith("#") else head
-                out.append(Place(f"l{i}", x.strip(), f"\u201c{head[:60]}\u201d" if head else "", title=x.startswith("#"), head=head))
-        return out
-    return []
+        t = docread.decode_text(Path(path).read_bytes())
+        t = docread._strip_html(t) if ext.startswith(".htm") else t
+        return Places(Place(f"l{i}", x.strip(), f"line {i + 1}", still=True) for i, x in enumerate(t.splitlines()) if x.strip())
+    return Places()
+
+
+def _pages(path) -> Places:
+    """The lines of a PDF, every page of it."""
+    from meshpool_harness import pdfium_lock as PL
+    out, n, end, blind = Places(), 0, time.monotonic() + 4 * LIMIT, []
+    with PL.reader(path) as r:
+        for i, page in enumerate(r.pages, 1):
+            if time.monotonic() > end:
+                out.unread = [i, []]
+                break
+            lines = [x.strip() for x in (page.extract_text() or "").splitlines() if x.strip()]
+            blind += [] if lines else [i]
+            for x in lines:
+                out.append(Place(f"l{n}", x, f"page {i}"))
+                n += 1
+    if blind:                                              # the picture of a page
+        out.unread = [(out.unread or [0])[0], blind]
+    return out
+
+
+def unread(part: list, lang: str = "en") -> str:
+    """That part in words: "from page 41 on, page 3"."""
+    if not part:
+        return ""
+    on, page, more = _UNREAD.get(lang[:2], _UNREAD["en"])
+    return ", ".join([on.format(n=part[0])] * bool(part[0]) + [page.format(n=n) for n in part[1][:4]] + [more.format(n=len(part[1]) - 4)] * (len(part[1]) > 4))
+
+
+_UNREAD = {"en": ("from page {n} on", "page {n}", "{n} more pages"), "fr": ("\u00e0 partir de la page {n}", "page {n}", "{n} autres pages"),
+           "ar": ("\u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 {n} \u0625\u0644\u0649 \u0627\u0644\u0646\u0647\u0627\u064a\u0629", "\u0627\u0644\u0635\u0641\u062d\u0629 {n}", "{n} \u0635\u0641\u062d\u0627\u062a \u0623\u062e\u0631\u0649")}
 
 
 class _Alt:
@@ -905,9 +960,6 @@ def _worked_out(s: Said, idx: Index, names: list, beside: list[Said], sums: list
     return False
 
 
-LIMIT = 5.0            # seconds of work for the files of one check: what is left over is said, not waited for
-
-
 def check(paths, figures, given: Given, show) -> list[dict]:
     idx = Index(figures)
     if not idx.figs:
@@ -978,7 +1030,7 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
     for i, p in enumerate(pls):
         if time.thread_time() > end:
             from meshpool_harness import checks as CK
-            CK.not_checked("figures_told", "the figures in the last part against the model" if i else "the figures against the model", "the files are too long to compare in full", path.name)
+            CK.not_checked("figures_told", f"the figures from {p.here or 'the middle'} on against the model" if i else "the figures against the model", "the files are too long to compare in full", path.name)
             break
         if not digits(U.western(p.text)) or (h := _SOURCE.starts(p.text)) and not p.text[:h.start].strip():
             continue
@@ -997,7 +1049,7 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
                 if s.counts and not cell or s.kind in ("%", "x") and s.value in (0.0, 1.0) or s.value == 0:
                     continue
                 core = _name_of(s, spots, here, a) if not cell else (names[0][2] if names else None)
-                mine = [j for j in idx.names.get(core, ()) if _alike(idx.kind[j], s.kind) and not (s.cur and idx.count[j])] if core else []
+                mine = [j for j in idx.names.get(core, ()) if (_alike(idx.kind[j], s.kind) or idx.loose[j] and idx.like(j, s)) and not (s.cur and idx.count[j])] if core else []
                 fit = idx.fits(s)
                 good = [j for j in mine if j in fit]
                 slip = idx.slip(s, _set(ctx + " " + p.head), _set(p.text + " " + near(p)), periods(ctx), fit) if not good and not given.has(s) and not labels.has(s) else None

@@ -61,7 +61,7 @@ def text(p):
 
 
 NINE = [{"op": "set_cell", "sheet": "Inputs", "cell": "B4", "value": .09}]
-MEMO = ("# Lend, with a rent reserve\n\nInterest is {{Interest rate}} on a loan of {{Inputs!B3}}. Cash flow covers debt service {{DSCR | Base}} in the base case and "
+MEMO = ("# Lend, with a rent reserve\n\nInterest is {{Interest rate}} on a loan of ${{Inputs!B3}}m. Cash flow covers debt service {{DSCR | Base}} in the base case and "
         "{{DSCR | Rents fall 30%}} if rents fall 30%.\n\nThe park has 12 units and opened in 2019.")
 
 
@@ -100,7 +100,7 @@ def test_a_template_with_its_own_fields_is_left_alone(desk):
 def test_an_edit_takes_references_and_keeps_the_ones_the_memo_had(desk):
     model(desk.proj / "Model.xlsx")
     desk("make_document", markdown=MEMO, filename="Memo.docx")
-    desk("edit_office_file", path="Memo.docx", operations=[{"op": "replace_text", "find": "The park has 12 units", "replace": "Yearly interest is {{Scenarios!B4}}. The park has 12 units"}])
+    desk("edit_office_file", path="Memo.docx", operations=[{"op": "replace_text", "find": "The park has 12 units", "replace": "Yearly interest is ${{Scenarios!B4}}m. The park has 12 units"}])
     memo = desk.proj / "Memo.docx"
     assert "Yearly interest is $12.0m." in text(memo)
     desk("edit_office_file", path="Model.xlsx", operations=NINE)
@@ -149,7 +149,7 @@ def test_a_minus_sign_is_written_once_and_a_loss_that_becomes_a_gain_goes_back_t
     for r in (("$m", "Base"), ("Free cash flow", -12), ("Working capital", -4)):
         wb.active.append(r)
     wb.save(p)
-    desk("make_document", markdown="# Cash\n\nFree cash flow is {{Free cash flow}}.\n\nWorking capital takes {{Working capital}}.", filename="Memo.docx")
+    desk("make_document", markdown="# Cash\n\nFree cash flow is ${{Free cash flow}}m.\n\nWorking capital takes ${{Working capital}}m.", filename="Memo.docx")
     was = text(desk.proj / "Memo.docx")
     wb = load_workbook(p)
     wb.active["B2"], wb.active["B3"] = -13, 5

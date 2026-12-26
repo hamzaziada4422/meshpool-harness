@@ -43,9 +43,9 @@ def cells(rows):
 
 
 @pytest.mark.parametrize("text, cell, shown", [
-    ("Revenue is \u20ac6,880k in 2026.", "C2", "\u20ac6,880k"), ("Revenue is \u20ac6.88 million in 2026.", "C2", "\u20ac6,880k"), ("Der Umsatz liegt bei 6,88 Mio. \u20ac.", "C2", "\u20ac6,880k"),
-    ("Le chiffre d'affaires est de 6 880 k\u20ac.", "C2", "\u20ac6,880k"), ("Revenue is \u20ac6.9m in 2026.", "C2", "\u20ac6,880k"), ("The gross margin is 41.0% in 2026.", "C5", "41.0%"),
-    ("There are 731 staff.", "C7", "731"), ("The company gained \u20ac187k.", "C6", "-\u20ac187k"), ("6,880", "C2", "\u20ac6,880k")])
+    ("Revenue is \u20ac6,880k in 2026.", "C2", "6,880"), ("Revenue is \u20ac6.88 million in 2026.", "C2", "6,880"), ("Der Umsatz liegt bei 6,88 Mio. \u20ac.", "C2", "6,880"),
+    ("Le chiffre d'affaires est de 6 880 k\u20ac.", "C2", "6,880"), ("Revenue is \u20ac6.9m in 2026.", "C2", "6,880"), ("The gross margin is 41.0% in 2026.", "C5", "41.0%"),
+    ("There are 731 staff.", "C7", "731"), ("The company gained \u20ac187k.", "C6", "-187"), ("6,880", "C2", "6,880")])
 def test_a_figure_stands_where_it_is_worth_the_same(figs, text, cell, shown):
     f = one(text, figs)
     assert KEYS <= set(f) and all(set(p) == PLACE for p in f["at"])

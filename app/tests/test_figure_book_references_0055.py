@@ -1,5 +1,5 @@
-"""No {{reference}} reaches the person: the writer is asked once, what can be filled is filled, and a sentence with one that names nothing goes, which is
-said. A template keeps its own {{fields}}. Invented company; no model; no network."""
+"""No {{reference}} reaches the person unsaid: the writer is asked once, what can be filled is filled, and a sentence with one that names nothing stays as it is and
+is named. A template keeps its own {{fields}}. Invented company; no model; no network."""
 import sys
 from pathlib import Path
 
@@ -31,14 +31,14 @@ def close(root, reply="Ready.", wrote=(), lang="en"):
 
 
 @pytest.mark.parametrize("reply, stays, told", [
-    ("The memo is ready. Cover is {{DSCR}}.", "The memo is ready.", ["DSCR", "1.31x", "0.92x"]),
-    ("Cover is {{DSCR | Rents fall 50%}}. The rate is {{Interest rate}}.", "The rate is 8.0%.", ["DSCR, Rents fall 50%"]),
+    ("The memo is ready. Cover is {{DSCR}}.", "The memo is ready. Cover is [DSCR].", ["DSCR", "1.31x", "0.92x"]),
+    ("Cover is {{DSCR | Rents fall 50%}}. The rate is {{Interest rate}}.", "The rate is 8.0%.", ["\u201cCover is [DSCR | Rents fall 50%]."]),
     ("- Cover is {{Inputs!B99}}\n- The rate is {{Interest rate}}", "- The rate is 8.0%", ["Inputs!B99"]),
-    ("| Measure | Base |\n|---|---|\n| Cover | {{Inputs!B99}} |", "| Cover | \u2013 |", ["Inputs!B99"]),
+    ("| Measure | Base |\n|---|---|\n| Cover | {{Inputs!B99}} |", "| Cover | [Inputs!B99] |", ["Inputs!B99"]),
 ])
 def test_a_reply_never_shows_a_reference(root, reply, stays, told):
     out = close(root, reply)
-    assert "{{" not in out and "}}" not in out and stays in out and all(t in out for t in told) and "left out" in out, out
+    assert "{{" not in out and "}}" not in out and stays in out and all(t in out for t in told) and ("has no figure behind it" in out or "can mean more than one figure" in out), out
 
 
 def test_a_reply_without_any_workbook_shows_none_either(desk):  # noqa: F811
@@ -86,11 +86,11 @@ def test_a_memo_a_deck_and_a_note_written_by_a_script_are_filled_and_followed(de
     prs.save(root / "Deck.pptx")
     (root / "Notes.md").write_text("The rate is {{Interest rate}}.\nAt {{Inputs!B99}} we stop.", encoding="utf-8")
     out = close(root, wrote=["Memo.docx", "Deck.pptx", "Notes.md", "Model.xlsx"])
-    assert text(root / "Memo.docx").strip() == "Cover is 1.31x in the base case. We lend."
+    assert text(root / "Memo.docx").strip() == "Cover is 1.31x in the base case. Headroom is {{DSCR | Rents fall 50%}}. We lend."          # nothing is cut from the text
     assert Document(str(root / "Memo.docx")).tables[0].cell(1, 1).text == "18.0"
     assert Presentation(str(root / "Deck.pptx")).slides[0].shapes.title.text == "Cover is 1.31x"
-    assert (root / "Notes.md").read_text(encoding="utf-8").strip() == "The rate is 8.0%."
-    assert "left out of Memo.docx" in out and "left out of Notes.md" in out and "Deck.pptx has fields to fill in: Client contact person" in out, out
+    assert (root / "Notes.md").read_text(encoding="utf-8").strip() == "The rate is 8.0%.\nAt {{Inputs!B99}} we stop."
+    assert "Memo.docx: \u201c" in out and "Headroom is [DSCR | Rents fall 50%]." in out and "Notes.md: \u201cAt [Inputs!B99] we stop.\u201d has no figure behind it. It is not finished." in out and "Deck.pptx has fields to fill in: Client contact person" in out, out
     desk("edit_office_file", path="Model.xlsx", operations=NINE)
     assert "Cover is 1.21x in the base case." in text(root / "Memo.docx") and Document(str(root / "Memo.docx")).tables[0].cell(1, 1).text == "19.5"
 
@@ -123,6 +123,6 @@ def test_a_closing_that_fails_shows_no_reference(root, monkeypatch):
     assert "{{" not in out and "Ready." in out
 
 
-@pytest.mark.parametrize("lang, word", [("fr", "phrase"), ("ar", "\u062c\u0645\u0644\u0629")])
+@pytest.mark.parametrize("lang, word", [("fr", "pas de chiffre"), ("ar", "\u0628\u0644\u0627 \u0631\u0642\u0645")])
 def test_it_is_said_in_the_language_of_the_person(root, lang, word):
     assert word in close(root, "OK. {{Inputs!B99}}.", lang=lang)

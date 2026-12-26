@@ -154,7 +154,7 @@ def test_a_figure_that_goes_below_zero_and_comes_back(desk, fmt, shows):  # noqa
 def test_a_sign_in_a_sentence_goes_when_the_figure_is_above_zero_again(desk):  # noqa: F811
     root = desk.proj
     plan(root / "Plan.xlsx")
-    desk("make_document", markdown="# Cash\n\nCover less one turn is {{DSCR | FY2027}} and free cash flow is {{Free cash flow | FY2027}}.", filename="Memo.docx")
+    desk("make_document", markdown="# Cash\n\nCover less one turn is {{DSCR | FY2027}} and free cash flow is ${{Free cash flow | FY2027}}m.", filename="Memo.docx")
     for a, b, want in ((-1.11, -2, "is -1.11x and free cash flow is -$2.0m."), (1.2, 7, "is 1.20x and free cash flow is $7.0m.")):
         plan(root / "Plan.xlsx", (1.31, a, 1.55), (-3.2, b, 6.3))
         close(root)
@@ -208,12 +208,12 @@ def test_a_reference_in_a_header_a_footer_and_a_footnote_is_filled_and_followed(
     assert all(f"{w} cover 1.11x" in x for w in ("Header", "Footer", "Note")) and "Memo.docx" in updated(said), said
 
 
-def test_an_unknown_name_in_a_header_goes_and_is_told(desk):  # noqa: F811
+def test_an_unknown_name_in_a_header_stays_and_is_told(desk):  # noqa: F811
     root = desk.proj
     plan(root / "Plan.xlsx")
     with_parts(root / "Memo.docx", "{{DSCR | FY2031}}")
     said = close(root, wrote=["Plan.xlsx", "Memo.docx"])
-    assert "{{" not in everything(root / "Memo.docx") and "left out of Memo.docx" in said, said
+    assert "{{DSCR | FY2031}}" in everything(root / "Memo.docx") and "[DSCR | FY2031]" in said and "It is not finished" in said, said
 
 
 def test_an_unknown_name_never_goes_out_raw(desk):  # noqa: F811
@@ -423,7 +423,7 @@ def test_no_part_of_a_file_is_forgotten(desk, where, how):  # noqa: F811
         where(o, f"DSCR in FY2026 is {how}")
     o.save(root / name)
     said = close(root, wrote=["Plan.xlsx", name])
-    assert "{{" not in everything(root / name) and (how != "{{DSCR | FY2050}}" or f"left out of {name}" in said), said
+    assert ("{{" in everything(root / name)) == ("FY2050" in how) == (f"{name}: \u201cDSCR in FY2026 is [DSCR | FY2050]\u201d has no figure behind it" in said), said
     if "{" not in how:
         o = make(str(root / name))
         where(o, f"DSCR in FY2026 is {how}")
@@ -431,6 +431,6 @@ def test_no_part_of_a_file_is_forgotten(desk, where, how):  # noqa: F811
     plan(root / "Plan.xlsx", (1.11, 1.22, 1.55))
     said = close(root)
     if "{" in how:
-        assert "1.31x" not in everything(root / name) and name in updated(said) and ("1.11x" in everything(root / name)) == ("FY2026" in how), said
+        assert "1.31x" not in everything(root / name) and (name in updated(said)) == ("1.11x" in everything(root / name)) == ("FY2026" in how), said
     else:
         assert name not in updated(said) and f"{name} (DSCR, FY2026 still says 1.31x)" in said, said

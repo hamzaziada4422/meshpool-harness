@@ -39,13 +39,13 @@ def book(tmp_path):
 
 # ---- fill ----------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("said, want", [
-    ("Exit equity is {{Scenarios!D2}}.", "Exit equity is $301.0m."),
-    ("Exit equity is {{Exit equity | Rents fall 30%}}.", "Exit equity is $301.0m."),
-    ("{{ rents fall 30% | exit equity }} is left.", "$301.0m is left."),                       # in either order
+    ("Exit equity is {{Scenarios!D2}}.", "Exit equity is 301.0."),
+    ("Exit equity is ${{Exit equity | Rents fall 30%}}m.", "Exit equity is $301.0m."),
+    ("{{ rents fall 30% | exit equity }} is left.", "301.0 is left."),                       # in either order
     ("DSCR falls to {{DSCR | Rents fall 30%}}, under {{DSCR covenant}}", "DSCR falls to 0.88x, under 1.2x"),
-    ("at ${{Exit equity | Base}}m", "at $412.6m"), ("at {{Exit equity | Base}} million", "at $412.6m"),       # a unit typed around it is not doubled
+    ("at ${{Exit equity | Base}}m", "at $412.6m"), ("at {{Exit equity | Base}} million", "at 412.6 million"),       # the unit is the writer's, and a cell's own is not doubled
     ("{{Interest rate}}% a year", "8.0% a year"), ("of {{DSCR | Base}}x", "of 1.31x"),
-    ("sales of {{Revenue | 2028}}", "sales of $1,320.0m"), ("{{Revenue | FY28}}", "$1,320.0m"),
+    ("sales of {{Revenue | 2028}}", "sales of 1,320.0"), ("{{Revenue | FY28}}", "1,320.0"),
     ("nothing here", "nothing here"),
 ])
 def test_a_reference_becomes_the_figure(book, said, want):
@@ -58,8 +58,8 @@ def test_in_a_table_the_unit_the_header_gives_is_not_repeated(book):
     out, used, unknown = B.fill(md, book)
     assert "| Exit equity | 412.6 | 301.0 |" in out and "| DSCR | 1.31x | 0.88x |" in out and not unknown
     assert [u["id"] for u in used] == ["Scenarios!C2", "Scenarios!D2", "Scenarios!C4", "Scenarios!D4"]
-    out, *_ = B.fill("| | Base ($bn) |\n|---|---|\n| Revenue | {{Revenue | 2027}} |", book)
-    assert "| Revenue | 1.2 |" in out
+    out, used, _ = B.fill("| | Base ($m) |\n|---|---|\n| Revenue | {{Revenue | 2027}} |\n\nRevenue is {{Revenue | 2027}}.", book)
+    assert "| Revenue | 1,200.0 |" in out and ["bare" in u for u in used] == [False, True]          # the writer hears of the one without a unit
 
 
 def test_an_unknown_or_unclear_name_comes_back_with_the_near_ones(book):
@@ -106,12 +106,12 @@ def faults(tmp_path, book, *paras, table=None, words=""):
 
 
 @pytest.mark.parametrize("text, rule, said, should", [
-    ("Exit equity is $425m in the base case.", "figure", "$425m", "$412.6m"),
-    ("Exit equity is $412.6m if rents fall 30%.", "case", "$412.6m", "$301.0m"),
-    ("Revenue reaches $1,320m in 2029.", "case", "$1,320m", "$1,452.0m"),
+    ("Exit equity is $425m in the base case.", "figure", "$425m", "412.6"),
+    ("Exit equity is $412.6m if rents fall 30%.", "case", "$412.6m", "301.0"),
+    ("Revenue reaches $1,320m in 2029.", "case", "$1,320m", "1,452.0"),
     ("The platform has already saved clients $37.4m.", "figure", "$37.4m", ""),
-    ("Exit equity is $425M in the base case.", "figure", "$425M", "$412.6m"),
-    ("Exit equity is USD 0.45B in the base case.", "figure", "USD 0.45B", "$412.6m"),
+    ("Exit equity is $425M in the base case.", "figure", "$425M", "412.6"),
+    ("Exit equity is USD 0.45B in the base case.", "figure", "USD 0.45B", "412.6"),
 ])
 def test_a_wrong_figure_is_a_finding(tmp_path, book, text, rule, said, should):
     got = faults(tmp_path, book, text)
@@ -203,7 +203,7 @@ def test_a_row_put_in_between_moves_no_figure(chat):
     chat, root = chat
     m = model(root)
     B.refresh(chat, root)
-    p = made(chat, root, "Memo.docx", "Net debt is {{Net debt | Base}} and the DSCR is {{DSCR | Base}}.")
+    p = made(chat, root, "Memo.docx", "Net debt is ${{Net debt | Base}}m and the DSCR is {{DSCR | Base}}.")
     wb = load_workbook(m)
     wb["Scenarios"].insert_rows(3)
     wb["Scenarios"]["A3"], wb["Scenarios"]["B3"], wb["Scenarios"]["C3"], wb["Scenarios"]["D3"] = "Gross debt", "$m", 600, 620
@@ -271,8 +271,8 @@ def test_two_workbooks_with_the_same_cell(chat):
     save(root, {"Scenarios": [["$m", "Base"], ["Capex", 77], ["Tax", 5]]}, name="Other.xlsx")
     B.refresh(chat, root)
     book = B.load(chat)
-    assert B.fill("{{[Other.xlsx]Scenarios!B2}}", book)[0] == "$77m"
-    assert B.fill("{{Capex}}", book)[0] == "$77m" and B.fill("{{Scenarios!B2}}", book)[0] == "$77m"
+    assert B.fill("{{[Other.xlsx]Scenarios!B2}}", book)[0] == "77"
+    assert B.fill("{{Capex}}", book)[0] == "77" and B.fill("{{Scenarios!B2}}", book)[0] == "77"
 
 
 def test_a_real_note_on_a_full_model_raises_nothing_and_a_wrong_figure_in_it_does(tmp_path):

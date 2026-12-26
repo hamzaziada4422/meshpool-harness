@@ -31,8 +31,10 @@ CASH = [["Account", "Currency", "Balance (m)", "Rate to USD", "Balance ($m)"], [
 
 @pytest.mark.parametrize("cell, says", [("C2", "\u00a314.2m"), ("C3", "\u20ac31.5m"), ("C4", "EGP 640m"), ("E2", "$18m"), ("E3", "$34m"), ("E4", "$13.1m"), ("D2", "1.27"), ("D4", "0.0205"), ("D5", "1")])
 def test_a_currency_column_and_a_heading_each_say_their_part(tmp_path, cell, says):
+    """The sheet's words are known and offered to the reader of the book; the number is written as its cell shows it, without them."""
     f = figs(tmp_path, CASH, fmt={"D4": "0.0000"})[cell]
-    assert B.show(f).replace(".0m", "m").replace("1.00", "1") == says, f
+    assert cell[0] == "D" or B.show({**f, "own": f["unit"]}).replace(".0m", "m") == says, f
+    assert f["loose"] and not f["own"] and B.show(f).replace("1.00", "1").removesuffix(".0") == says.strip("$\u00a3\u20acEGPm ")
 
 
 @pytest.mark.parametrize("head, title, unit", [
@@ -53,12 +55,12 @@ def test_years_under_several_cases_are_years(tmp_path):
     got = figs(tmp_path, rows, "Cases")
     assert "B2" not in got and [got["F3"][k] for k in ("case", "date", "unit")] == ["Downside", "2027", "$m"]
     book = list(got.values())
-    assert B.fill("{{DSCR | Downside | 2027}} and {{DSCR | 2027 | Base}}", book)[0] == "1.27x and 1.69x"
+    assert B.fill("{{DSCR | Downside | 2027}} and {{DSCR | 2027 | Base}}", book)[0] == "1.27 and 1.69"
 
 
 def test_a_year_that_was_not_seen_as_one_takes_no_unit(tmp_path):
     got = figs(tmp_path, [["\u00a3m"], ["Name", "Start", "Value"], ["Founded", 2019, 12.5], ["Opened", 1987, 3.5]], "Sites")
-    assert got["B3"]["unit"] == "" and got["C3"]["unit"] == "\u00a3m"
+    assert got["B3"]["loose"] and B.show(got["B3"]) == "2019" and got["C3"]["unit"] == "\u00a3m"
 
 
 @pytest.mark.parametrize("line, unit", [
@@ -94,13 +96,14 @@ def test_the_other_figure_of_the_sentence_is_not_lost():
 
 @pytest.mark.parametrize("title,rows,units", [
     ("Ageing (USD)", [["Customer", "Current", "30 days"], ["Harlow", 1200, 300], ["Penn", 900, 50]], {"B2": "$", "C3": "$"}),
-    ("Data", [["Item", "Value USD"], ["Loan", 1200], ["Margin on sales", .08], ["Number of staff", 12]], {"B2": "$", "B3": "%", "B4": ""}),
+    ("Data", [["Item", "Value USD"], ["Loan", 1200], ["Margin on sales", .08], ["Number of staff", 12]], {"B2": "$", "B3": "$", "B4": "$"}),
     ("Daten", [["Region", "Umsatz in Mio. EUR"], ["Nord", 12.5], ["S\u00fcd", 13.5]], {"B2": "\u20acm", "B3": "\u20acm"}),
     ("Daten", [["Jahr", "Umsatz in Mio. EUR"], ["Nord", 12.5]], {"B2": "\u20acm"}),
     ("Cash", [["\u00a3m"], ["Bank", "Balance", "Cash in USD"], ["Harlow", 12.5, 3.4], ["Penn", 1.5, 8.1]], {"B3": "\u00a3m", "C3": ""}),       # dollars, or pounds held as dollars: nobody knows
     ("Cash", [["$m"], ["Bank", "Cash USD"], ["Harlow", 12.5]], {"B3": "$m"}),
-    ("Rates", [["Currency", "Rate USD"], ["Pound", 1.27], ["Euro", 1.08]], {"B2": "", "B3": ""}),
+    ("Rates", [["Currency", "Rate USD"], ["Pound", 1.27], ["Euro", 1.08]], {"B2": "$", "B3": "$"}),
     ("Desk", [["Pair", "Buy USD", "Go to the TOP"], ["Harlow", 5, 3]], {"C2": ""})])
 def test_a_currency_at_the_end_of_a_heading_or_in_the_name_of_the_sheet(tmp_path, title, rows, units):
     got = figs(tmp_path, rows, title)
     assert {c: got[c]["unit"] for c in units} == units
+    assert all(got[c].get("loose") and not set("$\u00a3\u20ac%x") & set(B.show(got[c])) for c in units if units[c])          # what the heading says may not mean this line, so it is not written

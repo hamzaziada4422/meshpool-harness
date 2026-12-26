@@ -1,4 +1,4 @@
-"""The unit of a figure that is worked out comes from what it is worked out from."""
+"""The unit of a sheet's heading may not mean every line under it. It is known as what it is, and never written onto a number; a text that says the line's own unit is right."""
 import sys
 from pathlib import Path
 
@@ -34,16 +34,16 @@ def made(tmp_path):
     return {f["cell"]: f for f in B.build(path) if f["sheet"] == "Plan"}, B.build(path), path
 
 
-@pytest.mark.parametrize("cell, unit", [
-    ("B5", "thousand cases"), ("B6", "\u00a3k"), ("B7", "\u00a3k"), ("B8", "\u00a3k"), ("B9", "\u00a3k"), ("B10", "x"), ("B11", "\u00a3"), ("B12", "\u00a3"),
-    ("B13", "\u00a3"), ("B14", ""), ("B15", "\u00a3")])
-def test_the_unit_follows_what_is_worked_out_from_what(made, cell, unit):
-    assert (made[0][cell]["name"], made[0][cell]["unit"]) == (made[0][cell]["name"], unit)
+@pytest.mark.parametrize("cell, says", [
+    ("B5", "750"), ("B6", "1,988"), ("B7", "4,214"), ("B8", "527"), ("B9", "2,650"), ("B10", "0.47"), ("B11", "5.62"), ("B12", "49,687.50"), ("B13", "35.12"), ("B14", "0.64"), ("B15", "2.73")])
+def test_a_line_under_thousands_of_pounds_is_written_as_its_cell_shows_it(made, cell, says):
+    """Cases, a ratio, pounds a case and thousands of pounds stand under one heading: which is which is for the writer to say."""
+    assert B.show(made[0][cell]) == says and made[0][cell]["loose"] and B.fill("{{Plan!" + cell + "}}", made[1])[0] == says
 
 
 def test_an_exchange_rate_keeps_its_name(made):
     f = next(f for f in made[1] if f["id"] == "Inputs!B8")
-    assert f["name"] == "Pounds per euro" and f["unit"] == ""
+    assert f["name"] == "Pounds per euro" and f["loose"] and B.show(f) == "0.86"
 
 
 def test_right_text_about_such_a_model_has_no_finding_and_wrong_text_has(made, tmp_path):
@@ -101,9 +101,9 @@ def test_a_count_takes_no_currency_from_the_heading_of_its_sheet(tmp_path, head)
                                                                       "Payments to staff", "Staff training", "Cost of stores")]
     got = built(tmp_path, rows, title="Plan" if head else "Plan \u00a3k")
     for n in ("Number of staff", "Full-time staff", "Staff", "FTEs", "Headcount, year end"):
-        assert got[n]["unit"] == "" and got[n]["counted"], n
+        assert got[n]["loose"] and B.show(got[n]) == "45", n
     for n in ("Revenue", "Staff costs", "Cost of staff", "Payments to staff", "Staff training", "Cost of stores"):
-        assert got[n]["unit"] == "\u00a3k", n
+        assert got[n]["unit"] == "\u00a3k" and B.show(got[n]) == "45", n
 
 
 def test_a_number_format_says_what_is_counted(tmp_path):
@@ -119,7 +119,7 @@ def test_a_column_of_units_is_believed_also_when_the_unit_is_not_known(tmp_path)
 
 def test_a_sure_count_is_none_under_a_column_of_money(tmp_path):
     got = built(tmp_path, [["Item", "2026 \u00a3k", "2027 \u00a3k"], ["Revenue", 300, 310], ["Number of staff", 42, 45], ["Shares", 70, 80]])
-    assert {n: f["unit"] for n, f in got.items()} == {"Revenue": "\u00a3k", "Number of staff": "", "Shares": "\u00a3k"}          # shares may be what they are worth
+    assert {n: (B.show(f), f["loose"]) for n, f in got.items()} == {"Revenue": ("310", True), "Number of staff": ("45", True), "Shares": ("80", True)}          # shares may be what they are worth
 
 
 @pytest.mark.parametrize("label, want", [
@@ -141,23 +141,23 @@ def test_the_memo_may_say_the_count_and_the_area(tmp_path):
 
 
 @pytest.mark.skipif(not __import__("shutil").which("soffice"), reason="LibreOffice is not here")
-def test_staff_that_is_added_up_with_money_is_money(tmp_path):
-    """"Staff" alone may be people or what they are paid. The sheet tells: a cost is negative, or it is summed with the other costs."""
+def test_staff_may_be_people_or_what_they_are_paid(tmp_path):
+    """"Staff" alone does not tell, so neither the heading's unit nor its absence is claimed."""
     got = built(tmp_path, [["\u00a3k", "2026"], ["Rent", 200], ["Staff", 300], ["Total costs", "=SUM(B2:B3)"], ["Average staff", 42], ["Cost for one", "=B4/B5"]], recalc=True)
-    assert {n: f["unit"] for n, f in got.items()} == {"Rent": "\u00a3k", "Staff": "\u00a3k", "Total costs": "\u00a3k", "Average staff": "", "Cost for one": "\u00a3k"}
+    assert all(f["loose"] for f in got.values()) and {n: B.show(f) for n, f in got.items()} == {"Rent": "200", "Staff": "300", "Total costs": "500", "Average staff": "42", "Cost for one": "11.9"}
     got = built(tmp_path, [["\u00a3k", "2026"], ["Revenue", 900], ["Staff", -300], ["Profit", "=B2+B3"], ["People", 42]], recalc=True)
-    assert {n: f["unit"] for n, f in got.items()} == {"Revenue": "\u00a3k", "Staff": "\u00a3k", "Profit": "\u00a3k", "People": ""}
+    assert all(f["loose"] for f in got.values()) and {n: B.show(f) for n, f in got.items()} == {"Revenue": "900", "Staff": "-300", "Profit": "600", "People": "42"}
 
 
 def test_a_rate_of_exchange_by_its_unit_keeps_the_money_worked_out_with_it(tmp_path):
     got = built(tmp_path, [["Item", "Value", "Unit"], ["Price", 200, "$k"], ["Exchange rate", .3845, "\u0631\u064a\u0627\u0644/\u062f\u0648\u0644\u0627\u0631"], ["Life", 7, "seasons"]], title="Inputs SAR k")
-    assert [got[n]["unit"] for n in ("Price", "Exchange rate", "Life")] == ["$k", "", ""] and got["Exchange rate"]["exchange"]
+    assert [got[n]["unit"] for n in ("Price", "Exchange rate", "Life")] == ["$k", "", ""] and [B.show(got[n]) for n in ("Price", "Exchange rate", "Life")] == ["200", "0.3845", "7"]
 
 
 @pytest.mark.parametrize("text, wrong", [
     ("Copley charges \u00a32.53 a case.", []), ("Total cases at \u00a32.53 a case come to \u00a34.0m.", []), ("On total cases the fee is \u00a32.53 per case.", []), ("Rooms are let at \u00a37.10 a room.", []),
     ("Total cases cost \u00a32.61 each.", [("\u00a32.61", "")]), ("Rooms are let at \u00a39 a room.", [("\u00a39", "")]),                   # in no model, but not a wrong count either
-    ("The average price per case is \u00a32.61.", [("\u00a32.61", "\u00a32.53")]), ("Total cases are 1.7 million.", [("1.7 million", "1,580k")]), ("Total cases are 1.58 million.", []),
+    ("The average price per case is \u00a32.61.", [("\u00a32.61", "2.53")]), ("Total cases are 1.7 million.", [("1.7 million", "1,580")]), ("Total cases are 1.58 million.", []),
 ])
 def test_a_price_for_one_is_not_the_count_of_them(tmp_path, text, wrong):
     from docx import Document

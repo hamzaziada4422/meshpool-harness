@@ -33,7 +33,7 @@ N = "\u00a0"
     ("Nestl\u00e9 owes {{Debt}} to the banks that lend to it and to nobody else.", "Nestl\u00e9 owes $12.4m to the banks that lend to it and to nobody else."),
     ("\u0642\u064a\u0645\u0629 \u0627\u0644\u0642\u0631\u0636 {{Loan}} \u0648\u0627\u0644\u0647\u0627\u0645\u0634 {{Margin}}.", "\u0642\u064a\u0645\u0629 \u0627\u0644\u0642\u0631\u0636 320 \u0645\u0644\u064a\u0648\u0646 \u062c\u0646\u064a\u0647 \u0648\u0627\u0644\u0647\u0627\u0645\u0634 40.0%."),
     ("\u0641\u064a \u0635\u0641\u062d\u0629 \u0663 \u0642\u064a\u0645\u0629 \u0627\u0644\u0642\u0631\u0636 {{Loan}} \u0648\u0627\u0644\u0639\u062f\u062f {{Staff}}.", "\u0641\u064a \u0635\u0641\u062d\u0629 \u0663 \u0642\u064a\u0645\u0629 \u0627\u0644\u0642\u0631\u0636 \u0663\u0662\u0660 \u0645\u0644\u064a\u0648\u0646 \u062c\u0646\u064a\u0647 \u0648\u0627\u0644\u0639\u062f\u062f \u0661\u066c\u0662\u0661\u0660."),
-    ("Le chiffre d'affaires est de {{Revenue}} k\u20ac et la r\u00e9serve de {{Reserves}} \u00e0 l'\u00e9t\u00e9.", f"Le chiffre d'affaires est de 19{N}920{N}k\u20ac et la r\u00e9serve de 3,2{N}Md{N}CHF \u00e0 l'\u00e9t\u00e9."),
+    ("Le chiffre d'affaires est de {{Revenue}} k\u20ac et la r\u00e9serve de {{Reserves}} \u00e0 l'\u00e9t\u00e9.", f"Le chiffre d'affaires est de 19{N}920 k\u20ac et la r\u00e9serve de 3,2{N}Md{N}CHF \u00e0 l'\u00e9t\u00e9."),
     ("Le chiffre d'affaires est de \u20ac{{Revenue}} \u00e0 l'\u00e9t\u00e9.", f"Le chiffre d'affaires est de 19{N}920{N}k\u20ac \u00e0 l'\u00e9t\u00e9.")])
 def test_a_figure_is_written_as_the_text_writes_its_figures(text_, says):
     assert B.fill(text_, FIGS)[0] == says
@@ -59,7 +59,7 @@ def test_a_french_memo_follows_the_workbook_in_french(desk):  # noqa: F811
     for r in (["En milliers d'euros", 2025], ["Chiffre d'affaires", 19920], ["Achats", 11952], ["Marge", "=B2-B3"]):
         wb.active.append(r)
     wb.save(desk.proj / "Compta.xlsx")
-    desk("make_document", markdown="# Note\n\nLe chiffre d'affaires r\u00e9alis\u00e9 atteint {{R!B2}} et la marge {{R!B4}}.", filename="Note.docx")
-    assert f"atteint 19{N}920{N}k\u20ac et la marge 7{N}968{N}k\u20ac" in text(desk.proj / "Note.docx")
+    desk("make_document", markdown="# Note\n\nLe chiffre d'affaires r\u00e9alis\u00e9 atteint {{R!B2}} k\u20ac et la marge {{R!B4}} k\u20ac.", filename="Note.docx")
+    assert f"atteint 19{N}920 k\u20ac et la marge 7{N}968 k\u20ac" in text(desk.proj / "Note.docx")
     out = desk("edit_office_file", path="Compta.xlsx", operations=[{"op": "set_cell", "sheet": "R", "cell": "B2", "value": 21000}])
-    assert f"atteint 21{N}000{N}k\u20ac et la marge 9{N}048{N}k\u20ac" in text(desk.proj / "Note.docx") and "Updated to match: Note.docx" in out
+    assert f"atteint 21{N}000 k\u20ac et la marge 9{N}048 k\u20ac" in text(desk.proj / "Note.docx") and "Updated to match: Note.docx" in out

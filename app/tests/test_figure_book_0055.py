@@ -50,7 +50,7 @@ def test_periods_in_columns_with_a_unit_in_the_corner(tmp_path):
     figs = B.build(p)
     has(figs, "Model!C2", name="Revenue", date="2027", value=220.5, unit="$m", case="", sheet="Model", cell="C2", file="Model.xlsx")
     has(figs, "Model!B3", name="EBITDA margin", unit="%", value=0.3, date="2026")
-    has(figs, "Model!C4", name="DSCR", unit="x", value=1.27)
+    has(figs, "Model!C4", name="DSCR", loose=True, value=1.27)          # what "$m" means for it the sheet does not say
     assert not [f for f in figs if f["cell"] in ("B1", "C1")]                       # a year in a header is no figure
 
 
@@ -150,7 +150,7 @@ def test_ratio_in_a_sheet_of_millions_has_no_currency(tmp_path):
     p = save(tmp_path, {"Model": [["$m", "2027"], ["Cash for debt service", 60], ["Interest", 12], ["Repayment", 30], ["Cover for the lender", "=B2/(B3+B4)"]]})
     wb = __import__("openpyxl").load_workbook(p)
     figs = B._figures(wb, {("Model", "B5"): 60 / 42}, "Model.xlsx")
-    has(figs, "Model!B5", unit="x")
+    assert has(figs, "Model!B5", loose=True) and B.show(at(figs, "Model!B5")) == "1.4"
 
 
 def test_a_sensitivity_grid_and_a_flat_list(tmp_path):
@@ -168,7 +168,7 @@ def test_a_sensitivity_grid_and_a_flat_list(tmp_path):
     f = at(figs, "Sens!D4")
     assert f["name"].startswith("Value per share") and f["case"] == "11.0%, 2.5%" and f["unit"] == "EGP"
     has(figs, "Summary!B3", name="Exit equity value", unit="$m", case="", date="")
-    has(figs, "Summary!B4", unit="%")
+    assert has(figs, "Summary!B4", loose=True) and B.show(at(figs, "Summary!B4")) == "0.214"
     has(figs, "Summary!B5", name="Entry multiple", unit="x")
 
 

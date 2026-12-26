@@ -57,35 +57,22 @@ def workbook_values(path: Path) -> set[float]:
     return vals
 
 
-def text_of(path: Path) -> str:
-    ext = path.suffix.lower()
-    if ext == ".docx":
-        import docx
-        d = docx.Document(str(path))
-        parts = [p.text for p in d.paragraphs]
-        for t in d.tables:
-            for row in t.rows:
-                parts += [c.text for c in row.cells]
-        return "\n".join(parts)
-    if ext == ".pptx":
-        from pptx import Presentation
-        parts = []
-        for slide in Presentation(str(path)).slides:
-            for sh in slide.shapes:
-                if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
-                    parts.append(sh.text_frame.text)
-                if getattr(sh, "has_table", False) and sh.has_table:
-                    parts += [c.text for r in sh.table.rows for c in r.cells]
-                if getattr(sh, "has_chart", False) and sh.has_chart:   # the chart's own numbers count too
-                    for plot in sh.chart.plots:
-                        for s in plot.series:
-                            parts += [f"{v:,.2f}" for v in s.values if isinstance(v, (int, float))]
-        return "\n".join(parts)
-    if ext == ".pdf":
-        from meshpool_harness import pdfium_lock as PL
-        with PL.reader(path) as r:
-            return "\n".join((p.extract_text() or "") for p in r.pages[:40])
-    return decode_text(path.read_bytes())[:400_000]
+def _pieces(path: Path, size: int = 8000) -> tuple[list[tuple[str, str]], str]:
+    """([(text, where it begins)], what of the file could not be read) of a whole file: headers, notes and every page too."""
+    from engines.sheets import said
+    if path.suffix.lower() == ".csv":
+        rows, part = [(x, f"line {i}") for i, x in enumerate(decode_text(path.read_bytes()).split("\n"), 1)], ""
+    else:
+        pls = said.places(path, whole=True)                # a chart's own numbers count too
+        rows, part = [(p.text if p.value is None else f"{p.value:,.2f}", p.here) for p in pls], said.unread(pls.unread)
+    out, n = [], size
+    for text, here in rows:
+        if n >= size:
+            out.append(([], here))
+            n = 0
+        out[-1][0].append(text)
+        n += len(text)
+    return [("\n".join(ts), here) for ts, here in out], part
 
 
 class _Pool:
@@ -115,45 +102,36 @@ class _Pool:
 LIMIT = 5.0            # seconds of work for the figures of one turn's files: what is left over is said, not waited for
 
 
-def _parts(text: str, size: int = 8000):
-    """The text in pieces of whole lines."""
-    piece, n = [], 0
-    for line in text.split("\n"):
-        piece.append(line)
-        n += len(line)
-        if n > size:
-            yield "\n".join(piece)
-            piece, n = [], 0
-    yield "\n".join(piece)
-
-
 def compare(workbooks: list[Path], docs: list[Path], limit: float = LIMIT) -> list[dict]:
-    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts; "left": True when time ran out before its end."""
+    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts; "left": [what was not compared, why]."""
     vals: set[float] = set()
+    shut = []
     for w in workbooks:
         try:
             vals |= workbook_values(w)
-        except Exception:  # noqa: BLE001 - an unreadable workbook gives no values to compare with
-            continue
+        except Exception:  # noqa: BLE001 - a workbook that nobody can open gives nothing to compare with, and that is said
+            shut.append({"doc": w.name, "checked": 0, "off": [], "left": ["the figures against it", "it could not be opened"]})
     if not vals:
-        return []
+        return shut if docs else []
     pool, end = _Pool(vals), time.thread_time() + limit
     out = []
     for d in docs:
-        found, left = [], False
+        found, left = [], None
         try:
-            for part in _parts(text_of(d)):
+            pieces, part = _pieces(d)
+            left = [f"the figures in {part}", "there is no text to read"] if part else None
+            for i, (text, here) in enumerate(pieces):
                 if time.thread_time() > end:
-                    left = True
+                    left = [f"the figures from {here} on against the workbook" if i else "the figures against the workbook", "the files are too long to compare in full"]
                     break
-                found += amounts(part)
+                found += amounts(text)
         except Exception:  # noqa: BLE001
-            continue
+            left = ["the figures against the workbook", "it could not be read"]
         if not found and not left:
             continue
         off = list(dict.fromkeys(raw for raw, val, pct in found if not pool.has(val, pct)))
-        out.append({"doc": d.name, "checked": len(found), "off": off, **({"left": True} if left else {})})
-    return out
+        out.append({"doc": d.name, "checked": len(found), "off": off, **({"left": left} if left else {})})
+    return out + shut
 
 
 RULE = "F1"
@@ -346,8 +324,8 @@ def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None =
             CK.failed("figures_match", label, len(r["off"]), r["doc"])
             shown = ", ".join(r["off"][:5]) + (f" and {len(r['off']) - 5} more" if len(r["off"]) > 5 else "")
             CK._detail("figures_match", r["doc"], [f"{RULE}: in {r['doc']}, {shown} match no value in the workbook"])
-        elif r["checked"]:
+        elif r["checked"] and not r.get("left"):           # said of the whole file or not at all
             CK.passed("figures_match", label, r["checked"], r["doc"])
         if r.get("left"):
-            CK.not_checked("figures_match", "the figures in the last part against the workbook" if r["checked"] else "the figures against the workbook", "the files are too long to compare in full", r["doc"])
+            CK.not_checked("figures_match", *r["left"], r["doc"])
     return res + extra

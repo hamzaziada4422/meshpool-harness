@@ -25,7 +25,7 @@ from meshpool_harness.agent import figures as FG  # noqa: E402
 
 MEMO = """# Lend, with a rent reserve
 
-Interest is {{Interest rate}} on a loan of {{Inputs!B3}}. Cash flow covers debt service {{DSCR | Base}} in the base case and {{DSCR | Rents fall 30%}} if rents fall 30%.
+Interest is {{Interest rate}} on a loan of ${{Inputs!B3}}m. Cash flow covers debt service {{DSCR | Base}} in the base case and {{DSCR | Rents fall 30%}} if rents fall 30%.
 
 Interest costs {{Scenarios!B4}} a year. The sponsor put in $40m of its own in 2019, see page 12.
 
@@ -292,7 +292,7 @@ def test_a_figure_nobody_could_find_in_the_finished_file_is_not_forgotten(made):
     B.record(CHAT, root, root / "Head.docx", used=[{"id": "Inputs!B4", "file": "Model.xlsx", "text": "8.0%", "before": "Interest ", "after": ""}])
     set_cell(made.book, "Inputs", "B4", .09)
     said = close(root)
-    assert "Head.docx" in said.partition("Out of date: ")[2] and "Head.docx" in [m["name"] for m in B.marks(CHAT)], said
+    assert "Head.docx (Interest rate may still say 8.0%, its place in the file is not clear)" in said and "Head.docx" in [m["name"] for m in B.marks(CHAT)], said
 
 
 def units(p, cur, by):
@@ -305,24 +305,14 @@ def units(p, cur, by):
     xl_values.fill(p)
 
 
-def test_a_workbook_that_moves_to_thousands_changes_no_words(made):
+@pytest.mark.parametrize("cur, by", [("$k", 1000), ("\u00a3m", .8)])
+def test_a_workbook_in_another_unit_is_not_written_beside_the_old_one(made, cur, by):
+    """The words say "$150m": nobody puts a pound figure or a thousand into them, and the files are named with the reason."""
     was = memo_words(made.memo), deck_words(made.deck)
-    units(made.book, "$k", 1000)
+    units(made.book, cur, by)
     said = close(made.proj)
-    assert (memo_words(made.memo), deck_words(made.deck)) == was and not B.marks(CHAT), said
-
-
-def test_a_workbook_in_another_currency_changes_the_sign_or_marks_the_file(made):
-    units(made.book, "\u00a3m", .8)
-    said = close(made.proj)
-    ws = memo_words(made.memo)
-    assert "Interest is 8.0% on a loan of \u00a3120m. Cash flow covers debt service 1.31x in the base case and 0.92x if rents fall 30%." in ws, ws
-    assert "Memo.docx" in said.partition("Out of date: ")[2], said              # the table says "$m" in its first column: nobody writes a pound figure into it
-    assert "The \u00a3120m loan costs \u00a39.6m a year in interest at 8.0%." in deck_words(made.deck)
-    assert "Deck.pptx" in said.partition("Updated to match:")[2].partition(". ")[0], said
-    units(made.book, "\u00a3k", 800)
-    close(made.proj)
-    assert any("on a loan of \u00a3120m" in t for t in memo_words(made.memo))
+    assert (memo_words(made.memo), deck_words(made.deck)) == was and {m["name"] for m in B.marks(CHAT)} == {"Memo.docx", "Deck.pptx"}
+    assert "Updated" not in said and "Memo.docx (" in said and "the unit in the text and the one in the workbook do not fit" in said, said
 
 
 def test_another_workbook_of_the_same_name_fills_no_old_memo(made):
@@ -363,4 +353,4 @@ def test_a_sheet_with_another_name_is_the_same_sheet(made):
 def test_a_figure_that_left_the_workbook_is_told_and_named(made):
     set_cell(made.book, "Scenarios", "C6", None)
     said = close(made.proj)
-    assert "DSCR, Rents fall 30% is no longer there" in said and "Memo.docx (DSCR, Rents fall 30% may still say 0.92x)" in said, said
+    assert "DSCR, Rents fall 30% is no longer there" in said and "Memo.docx (DSCR, Rents fall 30% may still say 0.92x, Scenarios!C6 is empty now)" in said, said

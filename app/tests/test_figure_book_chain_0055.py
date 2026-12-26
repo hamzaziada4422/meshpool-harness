@@ -21,7 +21,7 @@ from tests.test_phase2_routes import OfficeMCP, chat, offline  # noqa: E402, F40
 
 BUILD = "Build a loan model for Harrow Quay, a two-page credit memo and a two-slide deck for the credit committee"
 DECK = ("Two slides for the credit committee on the Harrow Quay loan.\nSlide 1: cover by case. DSCR is {{DSCR | Base}} in the base case and {{DSCR | Rents fall 30%}} if rents fall 30%.\n"
-        "Slide 2: the loan. Loan amount {{Inputs!B3}}, interest rate {{Interest rate}}, yearly interest {{Scenarios!B4}}, debt service {{Scenarios!B5}}.")
+        "Slide 2: the loan. Loan amount ${{Inputs!B3}}m, interest rate {{Interest rate}}, yearly interest ${{Scenarios!B4}}m, debt service ${{Scenarios!B5}}m.")
 
 
 class Slides:

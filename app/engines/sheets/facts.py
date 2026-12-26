@@ -19,7 +19,7 @@ _TENS = (2, 3, 6, 9, 12)                                   # a share as a percen
 
 def _own(fig: dict) -> float:
     """The number a reader sees in the cell, without its unit: 8.5 of 8.5%."""
-    return abs(float(fig["value"])) * (100 if fig.get("unit") == "%" else 1)
+    return abs(S.cell(fig)[0])
 
 
 @lru_cache(maxsize=64)
@@ -122,13 +122,17 @@ def _stands(t: _Table, s) -> tuple[list[int], list[int]]:
     zeros = .5 * s.round_to if s.kind in ("num", "money") else 0.0
     for i in t.near(s.value, max(s.half, zeros), False):
         k, gap = t.kind[i], abs(t.worth[i] - s.value)
-        if gap > max(s.half, min(zeros, .5 * _step(t.figs[i]))) + 1e-9 * s.value or s.other_money(t.cur[i]):
-            continue
+        if gap > max(s.half, min(zeros, .5 * _step(t.figs[i]))) + 1e-9 * s.value or s.other_money(t.cur[i]) or s.kind == "num" and s.scale == 1 and t.figs[i].get("loose") and t.worth[i] != t.own[i]:
+            continue                                       # "640,000 people" is not the 640 under a heading of thousands, which may not mean that line
         if k == (s.kind if s.kind != "bps" else "%") or s.kind == "num" or k == "num" and not t.figs[i].get("unit") and not (s.kind == "money" and t.figs[i].get("counted")):
             same[i] = True
     if s.kind == "num":                                    # a number without a unit is the one that is seen in the cell
         for i in t.near(s.n, .505 * 10 ** -s.places, True):
             same[i] = True
+    elif s.kind != "money":                                # "21.4%" for a cell that shows 0.214 under a heading of $m, which does not mean this line
+        for i in t.near(s.value, s.half, True):
+            if t.figs[i].get("loose"):
+                same[i] = True
     other: dict = {}
     if s.n:
         for i in (*t.near(s.n, .505 * 10 ** -s.places, True), *t.near(s.value, s.half, False)):

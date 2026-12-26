@@ -24,7 +24,6 @@ EDITS = ("edit_office_file", "add_table", "add_chart")          # their text may
 LOOKS = ("read_document", "read_financials", "recalc_and_read", "company_logo", "find_icon", "check_deck", "check_workbook", "check_document", "measure_office_file",
          "slide_layouts", "deck_search", "deck_check", "excel_map", "excel_trace", "excel_diff", "excel_audit", "office_find", "fit_text", "place_on_grid")
 DOCS = (".docx", ".pptx", ".pdf")
-TEXTS = (".md", ".txt", ".html", ".htm")
 _NOW = threading.local()                                         # the call that runs: what its references were, what it wrote
 
 
@@ -204,13 +203,17 @@ def finish(tool: str, args: dict, failed: bool = False) -> str:
                 _record(B, chat, root, p, used=used or None)
         early = getattr(_NOW, "synced", None) or {}
         _NOW.synced = None
-        return _said(early) + _said(got) + (_HOW.format(f=", ".join(new)) if new and tool not in WRITERS else "")
+        bare = list(dict.fromkeys(f"{u['text']} ({u['id']}, {u['bare']} by its heading)" for u in used if u.get("bare") and not failed))
+        return _said(early) + _said(got) + (_BARE.format(n=", ".join(bare[:12])) if bare else "") + (_HOW.format(f=", ".join(new)) if new and tool not in WRITERS else "")
     except Exception as e:  # noqa: BLE001 - the tool's own result stands
         swallowed(e, "agent.figures.finish")
         return ""
 
 
-_HOW = "\nWrite a figure of {f} as {{{{Sheet!Cell}}}} or {{{{Name | case | year}}}}, in your reply too: it then follows the workbook."
+_HOW = "\nWrite a figure of {f} as {{{{Sheet!Cell}}}} or {{{{Name | case | year}}}}, in your reply too: it then follows the workbook. It gives the number as its cell shows it; write its unit yourself, as in ${{{{Plan!B4}}}}m."
+
+
+_BARE = "\nPut in without a unit, because the cell shows none: {n}. Where the words beside it do not say the unit, write it there."
 
 
 def _said(got: dict) -> str:
@@ -220,7 +223,7 @@ def _said(got: dict) -> str:
     if got["read"]:
         out += "\nThese sentences hold a new figure. Change the words around it where they no longer fit it:\n" + "\n".join(f"- {t}" for t in got["read"])
     if got["stale"]:
-        out += "\nOut of date and not made with references, so not changed: " + ", ".join(p.name for p in got["stale"]) + ". Put the new figures in."
+        out += "\nNot changed, because these places hold no reference, or nobody can say which cell is meant: " + ", ".join(p.name for p in got["stale"]) + ". Put the right figures in."
     return out
 
 
@@ -308,7 +311,7 @@ def closing(chat: str, root, final: str, wrote=(), since: float = 0, own=None, l
             return final
         B, root = _book(), Path(root)
         paths = [p for w in wrote or () if (p := Path(root) / w).is_file() and not p.name.startswith("~$") and ".meshpool" not in p.parts]
-        books, docs = [p for p in paths if p.suffix.lower() in B.BOOKS][:12], [p for p in paths if p.suffix.lower() in DOCS][:24]
+        books, docs = [p for p in paths if p.suffix.lower() in B.BOOKS][:12], [p for p in paths if p.suffix.lower() in B.USERS]
         if not books and not docs and not B.load(chat)["files"] and "{{" not in final:
             return final
         B.note(chat, root, books)
@@ -316,15 +319,16 @@ def closing(chat: str, root, final: str, wrote=(), since: float = 0, own=None, l
         if write:
             B.sync(chat, root, add=[], own=own, remake=_remake(chat, root), lang=lang)
             book = B.load(chat)
-            for p in [*docs, *(p for p in paths if p.suffix.lower() in TEXTS)][:36]:
+            for p in docs:
                 known = (book["made"].get(B._key(p, root)) or {}).get("sha") == B._sha(p)
                 used, gone, fields = _settle(B, chat, root, p, own)
                 if used or gone or fields:
                     rows.append((p.name, gone, fields))
-                if p.suffix.lower() in DOCS and (used or gone or not known):
+                if used or gone or not known:
                     B.record(chat, root, p, used=used or None)
         else:
             B.refresh(chat, root, add=[])
+        _claim(B.load(chat), root)
         if "{{" in final and not B.load(chat)["figures"] or B.open_refs(final, B.load(chat)):                   # a script saved the workbook, and no tool of ours saw it
             B.note(chat, root, _of_folder(root))
             B.refresh(chat, root, add=[])
@@ -339,6 +343,16 @@ def closing(chat: str, root, final: str, wrote=(), since: float = 0, own=None, l
         return _book().left_open(final, [])[0]
 
 
+def _claim(book: dict, root: Path) -> None:
+    """"Checked that the figures match" (checks.py) is not said of a file that holds one that does not, or one that nobody can compare."""
+    from meshpool_harness import checks as CK
+    B = _book()
+    for m in B._marks(book):
+        said = ", ".join(dict.fromkeys(f["text"] for f in m["figures"]))
+        CK.failed("figures_match", f"the figures in {m['name']} match the workbook", len(m["figures"]), m["name"])
+        CK._detail("figures_match", m["name"], [f"F1: in {m['name']}, {said} may not be what the workbook says now"])
+
+
 def _docs_of(root: Path) -> list[Path]:
     """The documents of the chat's folder that can hold fields, newest first."""
     got = [p for p in root.iterdir() if p.suffix.lower() in DOCS[:2] and not p.name.startswith(("~$", ".")) and p.is_file()]
@@ -350,7 +364,7 @@ def _settle(B, chat: str, root, p: Path, own) -> tuple[list, list, list]:
     try:
         if p.suffix.lower() == ".pdf":                     # nobody writes into it: what shows is told
             return [], [], B.raw(p)
-        if "{{" not in (p.read_text(encoding="utf-8", errors="replace") if p.suffix.lower() in TEXTS else B._all_text(p, [])):
+        if "{{" not in (p.read_text(encoding="utf-8", errors="replace") if p.suffix.lower() not in DOCS else B._all_text(p, [])):
             return [], [], []
         book = B.load(chat)
         if any(B.settle(p, book, write=False)[:2]) and not book["files"] or B.settle(p, book, write=False)[1]:
