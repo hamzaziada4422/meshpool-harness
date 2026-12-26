@@ -1042,6 +1042,13 @@ const SLASH = [
   ["/steps", "Show or fold every step", () => toggleSteps()],
   ["/settings", "Open settings", () => openSettings()],
 ];
+// The menus of a chat show what a chat needs. The commands for a project's code still work when they are typed.
+const CODE_CMDS = new Set(["/agent", "/review", "/simplify", "/qa", "/add-dir", "/log", "/diff", "/terminal", "/git", "/prs", "/steps"]);
+const plainChatNow = () => (S.cur ? chatMode() : S.mode !== "code") && !devOn();
+const slashShown = () => plainChatNow() ? SLASH.filter(s => !CODE_CMDS.has(s[0])) : SLASH;
+const skillsShown = () => (S.skills || []).filter(s => s.enabled && !(plainChatNow() && (/^anthropic-/.test(s.name) || skillKind(s) === "dev")));
+// "analyse-data" is "Analyse data" in a chat; the word that goes into the box stays $analyse-data
+const skillLabel = s => plainChatNow() ? s.name.charAt(0).toUpperCase() + s.name.slice(1).replace(/[-_]+/g, " ") : "$" + s.name;
 const ARG_CMDS = new Set(["/goal", "/qa"]);         // these need words after them; /review works on its own
 async function runSlash(text) {
   const cmd = text.split(/\s/)[0].toLowerCase(); const hit = SLASH.find(s => s[0] === cmd);
@@ -1118,7 +1125,7 @@ async function setGoal(text, cur = S.cur) {
 /* Frequency of use: the commands and skills you use most come first in their menus. */
 const USE = (() => { try { return JSON.parse(localStorage.getItem("mp_use") || "{}"); } catch (e) { return {}; } })();
 function used(key) { USE[key] = (USE[key] || 0) + 1; try { localStorage.setItem("mp_use", JSON.stringify(USE)); } catch (e) {} }
-const byUse = items => items.map((x, i) => [x, i]).sort((a, b) => (USE[b[0].label] || 0) - (USE[a[0].label] || 0) || a[1] - b[1]).map(x => x[0]);
+const byUse = items => items.map((x, i) => [x, i]).sort((a, b) => (USE[b[0].k || b[0].label] || 0) - (USE[a[0].k || a[0].label] || 0) || a[1] - b[1]).map(x => x[0]);
 function menuFromInput() {
   const inp = $("#input"); const v = inp.value; const pos = inp.selectionStart;
   const before = v.slice(0, pos);
@@ -1128,13 +1135,13 @@ function menuFromInput() {
   if (at && !slash && !skill) return mentionPop(inp, v, pos, at[2]);
   if (slash) {
     const q = slash[1].toLowerCase();
-    const items = byUse(SLASH.filter(s => s[0].slice(1).startsWith(q)).map(s => ({label: s[0], desc: s[1], fn: () => { used(s[0]); if (ARG_CMDS.has(s[0])) { inp.value = s[0] + " "; inp.focus(); inp.dispatchEvent(new Event("input")); return; } inp.value = ""; s[2](); }})));
-    const sk = byUse(S.skills.filter(s => s.enabled && s.name.toLowerCase().startsWith(q)).map(s => ({label: "$" + s.name, desc: s.description, fn: () => { used("$" + s.name); inp.value = "$" + s.name + " "; inp.focus(); inp.dispatchEvent(new Event("input")); }}))).slice(0, 5);
+    const items = byUse(slashShown().filter(s => s[0].slice(1).startsWith(q)).map(s => ({label: s[0], desc: s[1], fn: () => { used(s[0]); if (ARG_CMDS.has(s[0])) { inp.value = s[0] + " "; inp.focus(); inp.dispatchEvent(new Event("input")); return; } inp.value = ""; s[2](); }})));
+    const sk = byUse(skillsShown().filter(s => s.name.toLowerCase().startsWith(q)).map(s => ({label: skillLabel(s), k: "$" + s.name, desc: s.description, fn: () => { used("$" + s.name); inp.value = "$" + s.name + " "; inp.focus(); inp.dispatchEvent(new Event("input")); }}))).slice(0, 5);
     return items.length || sk.length ? inlinePop([...items, ...sk]) : closePop();
   }
   if (skill) {
     const q = skill[2].toLowerCase();
-    const items = byUse(S.skills.filter(s => s.enabled && s.name.toLowerCase().includes(q)).map(s => ({label: "$" + s.name, desc: s.description, fn: () => {
+    const items = byUse(skillsShown().filter(s => s.name.toLowerCase().includes(q)).map(s => ({label: skillLabel(s), k: "$" + s.name, desc: s.description, fn: () => {
       used("$" + s.name); const start = pos - skill[2].length - 1; inp.value = v.slice(0, start) + "$" + s.name + " " + v.slice(pos); inp.focus();
     }})));
     return items.length ? inlinePop(items.slice(0, 7)) : closePop();      // Miller: a short list to scan

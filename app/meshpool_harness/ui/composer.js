@@ -99,7 +99,7 @@ async function toggleNoNet() {
 }
 function plusMenu(anchor) {
   const c = cfg(), h = harness(c.harness);
-  const skills = (S.skills || []).filter(s => s.enabled).slice(0, 14).map(s => ({label: "$" + s.name, desc: clip(s.description || "", 60), fn: () => { const inp = $("#input"); inp.value = `$${s.name} ` + inp.value; inp.focus(); inp.dispatchEvent(new Event("input")); }}));
+  const skills = skillsShown().slice(0, 14).map(s => ({label: skillLabel(s), desc: clip(s.description || "", 60), fn: () => { const inp = $("#input"); inp.value = `$${s.name} ` + inp.value; inp.focus(); inp.dispatchEvent(new Event("input")); }}));
   const conns = (S.connCache || []).filter(x => x.connected && x.enabled).map(x => ({label: x.name, checked: true, fn: () => goPage("plugins")}));
   ctxMenu({type: "click", currentTarget: anchor}, [
     {label: T('composer.upload_or_add_files'), icon: ICON.clip, kbd: `${MOD}U`, fn: () => $("#fileIn").click()},
@@ -216,7 +216,7 @@ function modelMenu(anchor) {
   const agent = {label: chatUi ? "Other agents" : "Harness", note: S.cur && !S.cur.auto ? harness(c.harness).name.replace(/^meshpool .*/i, "meshpool") : harnessShort(), sub: harnessMenuItems()};
   ctxMenu({type: "click", currentTarget: anchor}, [
     {head: S.cur ? T('composer.model_this_chat') : T('composer.model_new_chats')},
-    ...(M.default ? [{label: S.mode !== "code" && !devOn() ? "Automatic" : "Auto (recommended)", desc: "meshpool picks the model for each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
+    ...(M.default ? [{label: S.mode !== "code" && !devOn() ? "Automatic" : "Auto (recommended)", desc: `Now ${modelName(M.default)}. meshpool picks the model for each request`, checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
     {head: T('composer.choose_a_model')},
     ...(rows.length ? rows : [{label: T('composer.no_models_yet'), desc: T('composer.add_a_key_in_settings'), fn: () => openSettings("general")}]),
     {label: T('composer.all_models'), more: true, fn: () => modelPop(anchor)},

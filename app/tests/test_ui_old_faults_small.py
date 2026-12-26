@@ -56,3 +56,33 @@ def test_a_low_window_keeps_half_for_the_chat(rig):
         assert pg.evaluate(box) <= 0.42 * 350                                    # it scrolls inside
         assert pg.evaluate("() => document.querySelector('#conv').clientHeight") >= 160
         assert pg.is_visible("#sendBtn") and pg.is_visible("#attBtn")
+
+
+def test_a_chats_menus_hold_what_a_chat_needs(rig):
+    """The menus of a chat listed the commands for a project's code and skills called $anthropic-docx, and the button named a model while the
+    menu ticked Automatic (26 Dec 2026). What is not listed still works when it is typed."""
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg)
+        listed = "() => [...document.querySelectorAll('#pop.inline .li, #pop.inline [role=option], #pop.inline button')].map(e => e.innerText.split('\\n')[0].trim())"
+        pg.click("#input")
+        pg.keyboard.type("/")
+        pg.wait_for_selector("#pop.inline")
+        got = pg.evaluate(listed)
+        assert "/new" in got and "/plan" in got and not {"/git", "/terminal", "/review", "/prs"} & set(got), got
+        assert pg.evaluate("() => SLASH.some(s => s[0] === '/git')")
+        pg.fill("#input", "")
+        pg.keyboard.type("$")
+        pg.wait_for_selector("#pop.inline")
+        got = pg.evaluate(listed)
+        assert got and not [x for x in got if x.startswith("$") or "nthropic" in x], got
+        pg.keyboard.press("Enter")
+        assert pg.input_value("#input").startswith("$")                          # the word that calls the skill is unchanged
+        pg.evaluate("() => { localStorage.setItem('mp_dev', '1'); }")
+        assert pg.evaluate("() => slashShown().length === SLASH.length")
+        pg.evaluate("() => { localStorage.setItem('mp_dev', '0'); renderBar(); }")
+        pg.click("#mPill")
+        pg.wait_for_selector("#ctx")
+        name = pg.inner_text("#mPill .lbl")
+        assert f"Now {name}." in pg.inner_text("#ctx .mi:has-text('Automatic')")
+        assert pg.errors == []
