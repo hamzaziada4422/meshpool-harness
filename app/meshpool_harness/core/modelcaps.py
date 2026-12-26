@@ -20,6 +20,7 @@ import json
 import os
 import re
 import threading
+import time
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
@@ -36,7 +37,7 @@ _LOCK = threading.Lock()
 _CACHE: dict[tuple, "ModelCaps"] = {}
 _LEARNED: dict[tuple, dict] = {}            # (host, model) -> fields learned from replies
 _PERSIST = ("refused", "no_tools", "strict_roles", "tool_id_style", "schema_subset", "max_tokens_param", "first_byte_s",
-            "window", "max_output", "reasoning", "thinks_long", "keep_reasoning")      # usage_cached / usage_reasoning change every reply: memory only
+            "window", "max_output", "max_output_at", "reply_room", "reasoning", "thinks_long", "keep_reasoning")      # usage_cached / usage_reasoning change every reply: memory only
 _DISK = {"path": None, "mtime": None}       # what was last read from model_caps_learned.json (None path: not loaded)
 
 
@@ -63,6 +64,8 @@ class ModelCaps:
     max_tokens_param: str = ""        # "max_completion_tokens" when max_tokens is refused
     first_byte_s: float = 0.0         # slowest observed time to the first reply byte (local servers load models)
     thinks_long: bool = False         # once spent a whole reply limit thinking: later calls get room for it (output_room)
+    max_output_at: float = 0.0        # when the endpoint named max_output: after a day it is asked for more again
+    reply_room: tuple = ()            # (tokens, when, True: replies end there | False: one went past it), see reply_room()
     late_system: bool = False         # takes a system message mid-conversation (OpenAI): meshpool's notes go as one
     source: dict = field(default_factory=dict)       # field -> where it came from (for docs and debugging)
 
@@ -320,6 +323,99 @@ def output_room(base: str, model: str, max_tokens: int) -> int:
     return min(32000, max(max_tokens * 3, max_tokens + THINK_ROOM)) if long_ else max_tokens
 
 
+# How much one reply can really hold. An endpoint may take a request for 64,000 tokens and stop at 16,384 all the same,
+# with or without saying so. The request goes on asking for the model's own limit, so a limit that is raised is there for
+# the first reply that needs it; what the replies show is remembered per endpoint and model, and told to the model
+# (agent/room.py), so that it writes a long file in parts from the first try.
+ROOM_TTL_S = 24 * 3600.0             # a limit seen or named longer ago than this is not counted on any more
+
+
+def _fresh(at) -> bool:
+    return isinstance(at, (int, float)) and at > 0 and time.time() - at < ROOM_TTL_S
+
+
+def _gateway_room(base: str, model: str) -> int:
+    """What meshpool's own gateway gives a reply until its replies show more: meshpool_output_cap in the profile."""
+    h = _host(base)
+    if h != "meshpool.ai" and not h.endswith(".meshpool.ai"):
+        return 0
+    from meshpool_harness import profiles as PF
+    for prof in (PF.for_model(_bare(str(model))), PF.load_all().get("default") or {}):
+        cap = (prof.get("limits") or {}).get("meshpool_output_cap")
+        if cap:
+            return int(cap)
+    return 0
+
+
+def reply_room(base: str, model: str) -> int:
+    """The tokens one reply of this model holds on this endpoint, thinking included, where that is known to be less than
+    what is asked for; 0 when no such limit is known."""
+    _ensure_loaded()
+    with _LOCK:
+        d = dict(_LEARNED.get((_hostkey(base), _bare(str(model)))) or {})
+    start, seen = _gateway_room(base, model), d.get("reply_room") or ()
+    room = start
+    if len(seen) == 3 and seen[0]:
+        n, at, ends = int(seen[0]), seen[1], bool(seen[2])
+        if ends:
+            room = n if _fresh(at) else max(start, n) if start else 0
+        else:
+            room = 0 if n > start else start          # a reply went past the old limit: it is not there any more
+    named = int(d.get("max_output") or 0) if _fresh(d.get("max_output_at")) else 0
+    return min(x for x in (room, named) if x) if room or named else 0
+
+
+def _reply_size(usage: dict) -> int:
+    try:
+        return int((usage or {}).get("completion_tokens") or (usage or {}).get("output_tokens") or 0)
+    except (TypeError, ValueError, AttributeError):
+        return 0
+
+
+def at_limit(used: int, room: int) -> bool:
+    """Whether a reply of `used` tokens stopped where the room ends, or at a round number no model picks by itself."""
+    return used >= 1000 and (bool(room) and abs(used - room) <= 32 or used >= 4096 and used % 1024 == 0)
+
+
+def reply_end(base: str, model: str, asked: int, resp: dict):
+    """The finish reason of a reply, "length" when it was cut and does not say so, and what its size shows about the
+    endpoint's limit remembered (reply_room). A cut is silent when a tool call stops in the middle of its arguments, or
+    a text stops exactly where the room ends."""
+    from meshpool_harness.core.wire import arguments_problem
+    ch = ((resp or {}).get("choices") or [{}])[0] or {}
+    m, finish, usage = ch.get("message") or {}, ch.get("finish_reason"), (resp or {}).get("usage") or {}
+    used, room, asked = _reply_size(usage), reply_room(base, model), int(asked or 0)
+    args = [str((c.get("function") or {}).get("arguments") or "") for c in m.get("tool_calls") or [] if isinstance(c, dict)]
+    said = len(str(m.get("content") or "")) + len(str(m.get("reasoning_content") or "")) + sum(map(len, args))
+    long_ = used >= 4096 or at_limit(used, room) or not used and said > 12000
+    if finish != "length":
+        if any(arguments_problem(a)[0] == "cut" for a in args):
+            finish = "length" if long_ else finish       # a short one is a slip of the model: it sends the call again
+        elif args and args[-1].strip() in ("", "{}") and at_limit(used, room):
+            finish = "length"                            # stopped before the call had its first argument
+        elif not args and at_limit(used, room) and (finish is None or finish == "stop" and room and abs(used - room) <= 32):
+            finish = "length"
+    size = used or (said // 4 if finish == "length" and not room else 0)          # no usage given: about four letters a token
+    try:
+        n_in = int(usage.get("prompt_tokens") or 0)
+    except (TypeError, ValueError):
+        n_in = 0
+    if finish == "length" and size >= 1000 and size < asked * 0.95 and (not n_in or n_in + size < resolve(base, model).window * 0.97):
+        with _LOCK:
+            old = (_LEARNED.get((_hostkey(base), _bare(str(model)))) or {}).get("reply_room") or ()
+        if len(old) != 3 or abs(old[0] - size) > 32 or not old[2] or time.time() - old[1] > 3600:
+            learn(base, model, reply_room=(size, round(time.time()), True))
+    elif room and size > room + 32:
+        learn(base, model, reply_room=(size, round(time.time()), False))
+    elif finish == "length" and asked and size >= asked * 0.95:
+        with _LOCK:                                      # cut at the limit the endpoint named: after an hour ask for more
+            d = _LEARNED.get((_hostkey(base), _bare(str(model)))) or {}
+            old_at = d.get("max_output_at") if d.get("max_output") == asked else None
+        if old_at and time.time() - old_at > 3600:
+            learn(base, model, max_output=asked, max_output_at=0)
+    return finish
+
+
 def first_byte_timeout(base: str, model: str, default: float) -> float:
     """Seconds to wait for the first reply byte: a local server may be loading the model (MH_LOCAL_FIRST_BYTE_S, 900),
     and a model seen to be slow gets three times its slowest first byte. At most an hour."""
@@ -399,6 +495,8 @@ def resolve(base: str, model: str, profile: dict | None = None) -> ModelCaps:
     if c.reasoning == "effort" and _local(base):
         put("reasoning", "none", "host")
     # 3. what replies taught
+    if "max_output" in learned and not _fresh(learned.get("max_output_at")):
+        learned.pop("max_output")                # a limit named long ago may have been raised: ask for more, and be told
     for f, v in learned.items():
         put(f, v, "learned")
     if "window" not in learned:                  # a window the replies taught beats the context module's guess
@@ -429,6 +527,8 @@ def learn(base: str, model: str, **fields) -> None:
     field, no_tools ...). "refused" is merged, not replaced. Persisted per endpoint+model (see _PERSIST)."""
     _ensure_loaded()
     host, bare = _hostkey(base), _bare(model)
+    if "max_output" in fields:
+        fields = {"max_output_at": round(time.time()), **fields}
     with _LOCK:
         d = _LEARNED.setdefault((host, bare), {})
         delta = {}

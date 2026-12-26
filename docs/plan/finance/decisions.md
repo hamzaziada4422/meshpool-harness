@@ -128,3 +128,6 @@
 - `swarm_env.sh` shuts the network. A shell without it is used only for `git`, `gh` and fetching public material (logos, skills, documentation), never to start the app or a test.
 - The stand-in writers that play cases are not builders. They run a few at a time, on the smallest Claude model.
 - Test 2 of "Look here for trouble" (a messy workbook) belongs to the lead, 1, 3 and 5 to task 1, 4 to task 2.
+- Room to finish: the app keeps asking for 64,000 tokens and counts on 16,384 on meshpool's gateway. Asking for only 16,384 would hide a raised limit until a release, and the reply is the same either way.
+- A call that is cut off is never run. What it had written is kept in the chat's scratch folder, not in the person's folder, and the model goes on from its last line.
+- After a reply that was only thinking, the next one is asked for with the lowest effort. This holds for that one reply, also when the person chose High.
