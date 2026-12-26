@@ -1,7 +1,7 @@
 """Undo with time in between: a chat works, meshpool is closed, an hour, a day, a week or a month goes by, it is opened again and
 tidies up after its first reply; then the chat changes and deletes files that nobody had touched since, and Undo has to bring
 back the person's version. And files of which no copy can be kept: a full disk, no rights on meshpool's own folder, a very large
-file; in a chat that asks and in one that never asks.
+file; in a chat that asks, in one that asks only before danger, and in one that never asks.
 
 Time is made by moving the dates of meshpool's own data back; the person's files are left alone, as they would be. "left open
 over night" does the same without closing meshpool: its tidying comes every ten minutes at most, so that row waits for eleven.
@@ -123,7 +123,7 @@ def later(app: App, work: Path, rng, name: str, say) -> dict:
 
 
 NO_COPY = {"the disk is full": "disk", "no rights on the folder of the copies": "rights", "one very large file": "large"}
-MODES = {"asks": "ask", "never asks": "bypass"}
+MODES = {"asks": "ask", "asks only before danger": "skip", "never asks": "bypass"}      # skip: what a new installation starts in
 NEXT = {f"{w}, a chat that {m}": (k, mode) for w, k in NO_COPY.items() for m, mode in MODES.items()}
 
 
@@ -207,7 +207,15 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 5, only: str = "
             app = App(app_dir, work)
         try:
             for n in [n for n in want if n not in NEXT]:
-                rows.append(later(app, work, random.Random(f"{seed} {'an hour' if n == 'at once' else n}"), n, say))
+                key = f"{seed} {'an hour' if n == 'at once' else n}"
+                r = later(app, work, random.Random(key), n, say)
+                if r["faults"] and n != "at once":                    # the same chat, folder and changes with no time gone by: is it the time's fault?
+                    c = later(app, work, random.Random(key), "at once", say)
+                    files = lambda x: sorted(set(re.findall(r"'([^']+)'", " ".join(f.split("; it said")[0] for f in x))))
+                    r["without the time"] = c["faults"]
+                    r["because of the time"] = files(r["faults"]) != files(c["faults"])
+                    r["faults"] = [("because of the time: " if r["because of the time"] else "the same with no time gone by: ") + f for f in r["faults"]]
+                rows.append(r)
         finally:
             app.close()
     for n in [n for n in want if n in NEXT]:

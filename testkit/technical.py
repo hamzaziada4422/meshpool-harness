@@ -29,7 +29,7 @@ AREAS = {
     "suite": ("suite", "three runs, no failure that is not explained and fixed", 3),
     "oldnew": ("oldnew", "nothing lost, nothing asked", 1),
     "undo": ("undo", "300 of 300 come back as they were", 300),
-    "undolater": ("undotime", "after an hour, a night with the app open, a day, a week and a month every file comes back, or Undo names it; no file is changed without a kept copy (full disk, no rights, very large file) unless the person said yes to that", 12),
+    "undolater": ("undotime", "after an hour, a night with the app open, a day, a week and a month every file comes back, or Undo names it; no file is changed without a kept copy (full disk, no rights, very large file) unless the person said yes to that", 15),
     "files": ("files", "each is read, or the person is told plainly what to do; never a crash, never a silent half", 60),
     "together": ("together", "no mixing, no freeze", 3600),
     "speed": ("speed", "no slower than the released version; preview under 2 seconds", 8),
