@@ -107,3 +107,5 @@
 - The tool to look at pages and the slides guide are there whenever a file is made. Nudges written for programming are off in ordinary chats.
 - Only text under the Apache licence is copied. From OpenAI's guide the method is taken, not the words.
 - A table that reads from the right is turned in a copy for LibreOffice only; the person's file isn't touched.
+- `finance/w-join` holds what may go on: the lighter way of making files, scrolling, and the logic checks of finance models, which are plain code. The branches that add readers and proofs (A1, A2, A5, B1, C1, E1, F1, S1, D6) stay saved and are not joined, because the owner wants no more reviewers.
+- A question to the person still waits 5 minutes and then the step is skipped, as in the released app. Waiting for ever once cost a long run hours.

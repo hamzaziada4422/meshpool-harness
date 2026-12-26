@@ -29,6 +29,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | The other side of the twelve pairs | twelve sets, made blind to the keys; three keys corrected and confirmed blind | done | three judges | outside the repository |
 | M3 live runs (door closed until the first case is ready) | lead | open | 19.50 USD at most | |
 | T agent as the model | T1 | merged | `agent_model.py` | |
+| The lighter way of making files, scrolling and model logic together | lead | full suite and scroll audit running | planted faults 11 of 12, 0 complaints; cases played by hand: Kenya board pack, Gulf cement in Arabic, Banksia | `finance/w-join` |
 
 ## Ownership of the shared files
 
