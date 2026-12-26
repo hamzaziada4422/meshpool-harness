@@ -10,7 +10,9 @@ The lead, in a shell after `. testkit/swarm_env.sh`:
     python testkit/user_session.py stop DIR        ends it without marks; nothing keeps running
     python testkit/user_session.py read DIR        the folder for the reader: DIR/read, the files and what was asked, no session
 
-The model:   python testkit/agent_model.py next DIR/model     (docs/plan/finance/how_to_answer.md)
+start writes the texts for the three agents to DIR/agents: user.txt and model.txt go to two new agents at once, each the whole
+text and not a word more, reader.txt to a third one after read. None of them may know what the others are told. DIR is in what
+they see, so don't call it a test. Give each a new agent: a person is played once, and a reader has seen nothing before.
 
 The person (every command answers with a few words and a picture to open):
     look DIR                                   the screen as it is
@@ -30,7 +32,7 @@ The person (every command answers with a few words and a picture to open):
     windows DIR [N]                            which windows are open; N brings that one to the front;  shut DIR closes the one in front
     tomorrow DIR                               close meshpool, go home, open it again
     note DIR "words"                           what the person thinks, with the picture and the time
-    end DIR --finished yes|partly|no --send yes|changes|no --tomorrow yes|no --mark 7 --why "..." [--files "a.docx, b.xlsx"]
+    end DIR                                    when you are done: asks its last questions, then turns the computer off
 A person who can't see the screen has  hear DIR [--all] [--from N]  and  go DIR N  in place of pictures and the mouse.
 
 DIR/user is all the person may open. DIR/log has everything with its time: did.jsonl, notes.jsonl, waits.jsonl (over 10 seconds
@@ -1234,6 +1236,16 @@ class Control(BaseHTTPRequestHandler):
 
 
 # ------------------------------------------------------------------------------------------------------------ the commands
+LAST_QUESTIONS = """The computer is still on. Before it goes off, answer as the person, in one command:
+  --finished yes|partly|no      did you finish what you came for?
+  --send yes|changes|no         would you send it on as it is?
+  --tomorrow yes|no             would you use it again tomorrow?
+  --mark N                      out of 10. 10: better than I'd have done myself, and quicker. 8: I'd send it after a look.
+                                6: useful, but I had to put it right. 4: a start. 2: it cost me time. 0: it would have hurt me.
+  --why "..."                   a reason for each, in a sentence or two; with changes: which, and how many minutes
+  --files "a.docx, b.xlsx"      what you would send on"""
+
+
 def start(a) -> int:
     out = a.out.resolve()
     if a.model_url and not on_this_computer(a.model_url):
@@ -1266,9 +1278,43 @@ def start(a) -> int:
     if w.poll() is not None:
         print("The session did not start:\n" + (out / "tool.log").read_text(errors="replace")[-2500:])
         return 1
-    me = Path(__file__).resolve()
-    print(f"The computer is on. {a.user.name}, day 1.\nThe person:  python {me} look {out}\nThe model:   " + (f"python {HERE / 'agent_model.py'} next {out / 'model'}" if not a.model_url else a.model_url))
+    say, me = desks(out, a.user.resolve()), Path(__file__).resolve()
+    print(f"The computer is on. {a.user.name}, day 1.\nNow start two agents, each with the whole text of its file and not a word more:\n  the person:  {say / 'user.txt'}\n  the model:   " + (str(say / "model.txt") if not a.model_url else f"none, {a.model_url} answers") +
+          f"\nWhen the person is done:  python {me} read {out}\n  the reader:  {say / 'reader.txt'}")
     return 0
+
+
+def command(p: Path, script: Path, folder: Path) -> None:
+    """A command of its own for one folder: the word after it is what to do, the folder is filled in."""
+    p.write_text(f'#!/bin/sh\ndo="${{1:?say what to do}}"; shift\nexec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$do" {shlex.quote(str(folder))} "$@"\n', encoding="utf-8")
+    p.chmod(0o755)
+
+
+def desks(out: Path, user: Path) -> Path:
+    """What each of the three agents gets, and nothing that tells it more than it should know: the person no marks and no
+    truth, the model no word about a test, the reader no session. The texts are testkit/users/agents, DIR their only gap."""
+    import py_compile
+    kit, say = R / "testkit" / "users", out / "agents"
+    for d in (out / "user", out / "desk", say):
+        d.mkdir(parents=True, exist_ok=True)
+    fill = lambda p: p.read_text(encoding="utf-8").replace("DIR", str(out))  # noqa: E731
+    shutil.copyfile(user / "user.md", out / "user" / "user.md") if (user / "user.md").exists() else None
+    hands = re.search(r"\nThe person \(.*?\n(.*?)\nA person who can't see the screen has(.*?)\n\n", __doc__, re.S)
+    reader = json.loads((user / "setup.json").read_text()).get("hands") == "reader" if (user / "setup.json").exists() else False
+    page = (kit / "how_to_play.md").read_text(encoding="utf-8") + f"\n## The commands\n\n`{out}/user/pc` and then:\n\n" + re.sub(r" DIR(?=[ \n;|]|$)", "", hands[1]) + "\n"
+    if reader:
+        page += "\nYou can't see the screen: hear [--all] [--from N] reads it out to you, go N moves to the thing with that number, press for the rest.\nThere are no pictures and there is no mouse. Where this page says look, listen.\n"
+    (out / "user" / "how_to_play.md").write_text(page, encoding="utf-8")
+    command(out / "user" / "pc", Path(__file__).resolve(), out)
+    calls, src = out / "desk" / "calls.pyc", out / "desk" / "calls.py"           # without a word in it about what it is for
+    src.write_text((HERE / "agent_model.py").read_text(encoding="utf-8").replace("a real model would have been cut off", "the end of it may be cut off"), encoding="utf-8")
+    py_compile.compile(str(src), cfile=str(calls), dfile="calls.py", optimize=2, doraise=True)
+    src.unlink()
+    command(out / "desk" / "calls", calls, out / "model")
+    (out / "desk" / "how_to_answer.md").write_text(fill(kit / "agents" / "how_to_answer.md"), encoding="utf-8")
+    for name in ("user", "model", "reader"):
+        (say / f"{name}.txt").write_text(fill(kit / "agents" / f"{name}.txt"), encoding="utf-8")
+    return say
 
 
 def stop(out: Path) -> int:
@@ -1353,7 +1399,9 @@ def read(out: Path) -> int:
     for f, box in todo:
         got = json.loads((box / "pages.json").read_text()) if (box / "pages.json").exists() else {"error": "it could not be drawn in 90 seconds"}
         made.append(f"- {f.relative_to(to / 'files')}: " + (got.get("error") or f"{len(got['pages'])} pictures in pages/{f.relative_to(to / 'files')}"))
-    (to / "README.md").write_text("Mark these files with testkit/users/marks.md. truth.md has what is right.\n\nThe person would send: " + (marks.get("files") or "(they did not say which)") + "\n\n" + "\n".join(made or ["No file was made."]) + "\n", encoding="utf-8")
+    marks_page = (R / "testkit" / "users" / "marks.md").read_text(encoding="utf-8")
+    (to / "marks.md").write_text("# Marks\n\n" + marks_page[marks_page.index("## The reader"):], encoding="utf-8")       # the person's own mark is not the reader's business
+    (to / "README.md").write_text("Mark these files with marks.md. truth.md has what is right.\n\nThe person would send: " + (marks.get("files") or "(they did not say which)") + "\n\n" + "\n".join(made or ["No file was made."]) + "\n", encoding="utf-8")
     print(f"For the reader: {to}\n" + "\n".join(made or ["No file was made."]))
     return 0
 
@@ -1394,12 +1442,15 @@ def main(argv=None) -> int:
     cmd("note", ("text", w))
     cmd("hear", ("--all", {"action": "store_true"}), ("--from", {"type": int}))
     cmd("go", ("n", {"type": int}))
-    cmd("end", ("--finished", {"choices": ("yes", "partly", "no"), "required": True}), ("--send", {"choices": ("yes", "changes", "no"), "required": True}),
-        ("--tomorrow", {"choices": ("yes", "no"), "required": True}), ("--mark", {"type": float, "required": True}), ("--why", {"required": True}), ("--files", {"default": ""}))
+    cmd("end", ("--finished", {"choices": ("yes", "partly", "no")}), ("--send", {"choices": ("yes", "changes", "no")}),
+        ("--tomorrow", {"choices": ("yes", "no")}), ("--mark", {"type": float}), ("--why", w), ("--files", {"default": ""}))
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["scroll"]:                               # a minus is a number here, not an option
         argv = [x if not re.fullmatch(r"-\d+(\.\d+)?", x) else " " + x for x in argv]
     a = ap.parse_args(argv)
+    if a.do == "end" and None in (a.finished, a.send, a.tomorrow, a.mark, a.why):
+        print(LAST_QUESTIONS)
+        return 1
     if a.do == "start":
         return start(a)
     if a.do == "_run":

@@ -214,6 +214,26 @@ def test_an_answer_is_written_out_word_by_word(tmp_path):
 
 # ------------------------------------------------------------------------------------------------------------ with a window
 @needs_window
+def test_each_of_the_three_agents_is_told_only_its_own_part(desk, user):
+    (user / "user.md").write_text("Nour, bookkeeper.")
+    (user / "truth.md").write_text("The total is wrong.")
+    out = desk()
+    said = {n: (out / "agents" / f"{n}.txt").read_text() for n in ("user", "model", "reader")}
+    assert all("DIR" not in t and str(out) in t for t in said.values())
+    person = said["user"] + (out / "user/how_to_play.md").read_text()
+    assert (out / "user/user.md").read_text() == "Nour, bookkeeper." and "out of 10" not in person and "truth" not in person and "marks.md" not in person
+    writer = said["model"] + (out / "desk/how_to_answer.md").read_text()
+    code = (out / "desk/calls.pyc").read_bytes()
+    assert not re.search(r"\btest|\bagent|testkit|\buser_session", writer.replace(str(out), "")) and b"tests the app" not in code and b"real model" not in code
+    assert "session" not in said["reader"].replace(str(out), "")
+    # and their commands work
+    got = subprocess.run([str(out / "user/pc"), "scroll", "-10", "--at", "700", "300"], capture_output=True, text=True, timeout=180)
+    assert got.returncode == 0 and pic(got.stdout).parent == out / "user"
+    got = subprocess.run([str(out / "desk/calls"), "next", "--wait", "0"], capture_output=True, text=True, timeout=60)
+    assert got.returncode == 1 and "Nothing is waiting" in got.stdout
+
+
+@needs_window
 def test_mouse_keys_files_and_the_programs_of_the_computer(desk):
     out = desk()
     said = cli("look", out)
@@ -276,6 +296,8 @@ def test_messages_files_after_each_notes_next_day_and_marks(desk):
     time.sleep(6)
     assert [(m["day"], m["n"], m["text"]) for m in rows(out, "messages")][4:] == [(2, 3, "good morning"), (2, 3, "Done: good morning")]
     assert (out / "log/files/3/answer 5.csv").exists()
+    asked = cli("end", out, code=1)                            # the scale is told at the end, not before
+    assert "out of 10" in asked and US.ours(out) != []
     cli("end", out, "--finished", "partly", "--send", "changes", "--tomorrow", "no", "--mark", "6.5", "--why", "too slow", "--files", "answer 3.csv")
     marks = json.loads((out / "log/marks.json").read_text())
     assert (marks["finished"], marks["mark"], marks["days"]) == ("partly", 6.5, 2)
@@ -284,6 +306,8 @@ def test_messages_files_after_each_notes_next_day_and_marks(desk):
     cli("read", out, timeout=600)                              # draws the files, so it waits for its place among the heavy jobs
     assert (out / "read/files/answer 3.csv").exists() and "and again" in (out / "read/asked.md").read_text()
     assert "I don't know" not in (out / "read/asked.md").read_text()
+    page = (out / "read/marks.md").read_text()
+    assert "Right" in page and "Mark out of 10" not in page
 
 
 @needs_window
