@@ -335,7 +335,7 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
-    wrote = [("what the person wrote", said[:20000])] if _numbers(said) else []      # words with no figure are no source
+    wrote = [("what the person wrote", said[:20000])] if any(_material(n) for n in _numbers(said)) else []      # the 3 of "a 3-slide deck" is no source
     res = blind_verify(figs, source_texts(root, ds, messages, sent) + _as_it_was(ds, before) + wrote, chat)
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
