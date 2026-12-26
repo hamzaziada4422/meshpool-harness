@@ -201,7 +201,6 @@ def _shown(s: dict) -> str:
     return "\n".join(parts)
 
 
-_SOURCED = re.compile(r"https?://|\(Source:|\bSource:|\bsourced? from\b|\baccording to\b", re.I)
 
 
 def _nums(text: str) -> set[float]:

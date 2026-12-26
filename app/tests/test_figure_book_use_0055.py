@@ -110,6 +110,8 @@ def faults(tmp_path, book, *paras, table=None, words=""):
     ("Exit equity is $412.6m if rents fall 30%.", "case", "$412.6m", "$301.0m"),
     ("Revenue reaches $1,320m in 2029.", "case", "$1,320m", "$1,452.0m"),
     ("The platform has already saved clients $37.4m.", "figure", "$37.4m", ""),
+    ("Exit equity is $425M in the base case.", "figure", "$425M", "$412.6m"),
+    ("Exit equity is USD 0.45B in the base case.", "figure", "USD 0.45B", "$412.6m"),
 ])
 def test_a_wrong_figure_is_a_finding(tmp_path, book, text, rule, said, should):
     got = faults(tmp_path, book, text)
@@ -130,6 +132,7 @@ def test_an_assumption_told_as_a_fact(tmp_path, book):
 
 
 @pytest.mark.parametrize("text", [
+    "Exit equity is $412.6M in the base case and USD 0.41B when rounded.", "Building 12B is let for 12M, tranche 2B is not drawn, and the 3M contract runs on.",
     "Exit equity is about $413m in the base case.", "Revenue is $1.2bn in 2027.", "Revenue is 1,200 in $m in 2027.", "Exit equity of $0.4bn in the base case.",       # rounding, scale
     "Interest over the three years adds up to $106m.", "Net debt rises by $20m when rents fall 30%.", "Revenue grows 21% from 2027 to 2029.",      # worked out from booked figures
     "Revenue grows 10% a year on our assumption.", "EBITDA margin is 30% in 2027.", "Interest and net debt come to $540m together in 2027.",

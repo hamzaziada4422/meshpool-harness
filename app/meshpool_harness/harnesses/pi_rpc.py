@@ -991,7 +991,7 @@ class PiAgent:
             final = final or self._turn_reply
             if not self._stop and not self.plan and final:
                 from meshpool_harness import office_finish as OF
-                out = OF.closing(final, drafts, self.root, getattr(self, "_turn_t0", 0), getattr(self, "_turn_text", "") or "", note, undone)
+                out = OF.closing(final, drafts, self.root, getattr(self, "_turn_t0", 0), getattr(self, "_turn_text", "") or "", note, undone, chat=str(getattr(self, "id", "") or ""))
                 if out != final:
                     self._emit({"type": "reply_trim", "text": out})
                     final = out

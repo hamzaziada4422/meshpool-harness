@@ -34,6 +34,7 @@ import threading
 import time
 from pathlib import Path
 
+from meshpool_harness.agent import figures as FG
 from meshpool_harness.agent import office_jobs as OJ
 
 
@@ -321,7 +322,7 @@ def _scope() -> str:
 def _engine(engine: str, request: str, files: list | None, save_as: str | None = None) -> tuple[str, bool]:
     if engine == "slides":                       # office_task comes here on its own
         files = _with_attached_template(files)
-        files = files if str(request or "").lstrip().startswith("[") else _with_attached_data(files)   # "[revise deck: ...]"
+        files = files if str(request or "").lstrip().startswith("[") else _with_attached_data(files, request)   # "[revise deck: ...]"
     paths, missing = OJ.resolve_files(_project(), files)
     if missing:
         return f"Input file not found: {missing}", True
@@ -392,6 +393,7 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
                            model=getattr(_CALL, "model", None) or None)   # the chat's model, as office_task passes it
     if reused == "refused":
         return OJ.refusal_text(jid), False
+    FG.job(jid)
     if asked and jid in OJ.JOBS:
         OJ.JOBS[jid].setdefault("asked", asked)  # the user's words this build answered (revise_slides: one ask, one build)
     if save_as and str(save_as).strip() and not SAVE_AS.get(jid):
@@ -549,7 +551,7 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     why = OJ.check_request("slides", request)
     if why:                                        # no deliverable described: refused before any brief questions
         return f"Refused, nothing was built: {why}", True
-    files = _with_attached_data(_with_attached_template(files))
+    files = _with_attached_data(_with_attached_template(files), request)
     wrong = _figure_audit(request, files)
     if wrong:
         return wrong, True
@@ -667,23 +669,25 @@ def _with_attached_template(files: list | None) -> list | None:
     return files
 
 
-def _with_attached_data(files: list | None) -> list | None:
-    """The tables the user attached go to the engine when the call names none. A deck "on this file" was built from the rows
+def _with_attached_data(files: list | None, request: str = "") -> list | None:
+    """The tables the user attached go to the engine when the call names none, and the workbook this chat made when the
+    request is about it (figures.with_book). A deck "on this file" was built from the rows
     the model had typed into its request, with no column names, so nothing could be checked against the file and a note
     said its size and rent were missing (24 Dec 2026)."""
     data = (".csv", ".tsv", ".xlsx", ".xlsm")
     if any(str(f).lower().endswith(data) for f in files or []):
-        return files
+        return FG.with_book(files, request)
     try:
         asked = str(getattr(_CALL, "asked", None) or "").strip() or _asked_file()
         for line in _ATTACHED.findall(asked) if asked.startswith("Latest message:") else reversed(_ATTACHED.findall(asked)):
             got = [n for n in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()) if n.lower().endswith(data)]
             got = [n for n in got if not OJ.resolve_files(_project(), [n])[1]]
             if got:
-                return list(files or []) + got[:4]
+                files = list(files or []) + got[:4]
+                break
     except Exception as e:  # noqa: BLE001 - the deck is built as called
         swallowed(e, "office_mcp_server.attached_data")
-    return files
+    return FG.with_book(files, request)
 
 
 def _memo_not_deck() -> str:
@@ -1563,6 +1567,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     from meshpool_harness import fsio as _FS
     wanted = path
     path = _FS.save_office(doc, path, beside_if_locked=True)   # never a half-written file under the user's name
+    FG.wrote(path)
     moved = (f" {Path(wanted).name} is open in another program, so this version was saved beside it as {path.name}: "
              "tell the user to close the old one.") if Path(path) != Path(wanted) else ""
     pics = _pictures_note(out.left_out)
@@ -3758,6 +3763,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
         note = (f" The first try failed because {why}, so it was made again with {n} part{'s' if n != 1 else ''} "
                 "left out; tell the user which part is missing and offer to add it in a smaller form.") if n else \
             f" The first try failed because {why}; the second try worked."
+    FG.wrote(path)
     return f"Saved the PDF: {path}{_pictures_note(pages.left_out)}{note}{_length_note(path, title or '', markdown) if brand != '' else ''}", False
 
 
@@ -4385,7 +4391,7 @@ TOOLS = {
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
                   "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. It researches the facts "
                   "itself: call it first, without searching beforehand. Pass the user's figures in their own units. "
-                  "TAM, SAM, SOM nest, in one unit. 2-6 min.",
+                  "TAM, SAM, SOM nest, in one unit. Write a workbook's figure as {{Sheet!Cell}} or {{Name | case | year}}: it then follows the workbook. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"},
@@ -4400,7 +4406,7 @@ TOOLS = {
                         {"id": S, "answer": S, "reasons": {"type": "array", "items": S}, "worst": S, "first": {"type": "array", "items": S}, "why_not": S}, ["id"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
-    "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer.",
+    "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer. Write a workbook's figure as {{Sheet!Cell}} or {{Name | case | year}}: it then follows the workbook.",
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or image file as text (OCR for scans), list an archive, or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
                       {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
@@ -4428,7 +4434,7 @@ TOOLS = {
                          "name cells as read), insert_rows, delete_rows, set_format.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
+    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image. Write a workbook's figure as {{Sheet!Cell}} or {{Name | case | year}}: it then follows the workbook.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
                          "docx). `to` is the target extension; `output` names the result.",
@@ -4696,7 +4702,7 @@ except Exception as _e:
     swallowed(_e, "agent.office_mcp_server.<module>")
 
 
-def _as_mcp(fn, props: dict):
+def _as_mcp(fn, props: dict, name: str = ""):
     """An office tool (returns (text, failed)) as an mcp_stdio tool (returns text, raises on failure). Made-up
     arguments not in the schema (seen: engine=) are dropped with a note instead of failing the call."""
     from meshpool_harness.agent.mcp_stdio import ToolFailed
@@ -4724,8 +4730,9 @@ def _as_mcp(fn, props: dict):
         try:
             from meshpool_harness import checks as CK   # its progress lines go to this chat's turn (Costco deck)
             with _U.bind_chat(_CALL.chat), CK.bind_chat(_CALL.chat or ""):
-                text, err = fn(**kw)
-                text = _news(text)
+                kw, back = FG.start(name, kw)        # {{Sheet!Cell}} becomes the figure (agent/figures.py)
+                text, err = (back, True) if back else fn(**kw)
+                text = _news(f"{text}{FG.finish(name, kw, bool(err))}" if isinstance(text, str) else text)
         finally:
             _CALL.project = _CALL.model = _CALL.chat = _CALL.asked = None
         if extra:
@@ -4762,7 +4769,7 @@ def tools() -> dict:
         return d.replace(" (OCR for scans)", " (no OCR in this install: a scan's text is not read)") \
             if plain and k == "read_document" else d
     offered = {**TOOLS, **HELPERS} if only else TOOLS      # the edit helpers come with the edit set
-    return {k: Tool(_as_mcp(fn, p or {}), desc(k, d), p, r) for k, (fn, d, p, r) in offered.items()
+    return {k: Tool(_as_mcp(fn, p or {}, k), desc(k, d), p, r) for k, (fn, d, p, r) in offered.items()
             if only is None or k in only}
 
 

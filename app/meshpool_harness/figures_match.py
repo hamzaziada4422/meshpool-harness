@@ -16,10 +16,14 @@ from __future__ import annotations
 import io
 import re
 from pathlib import Path
+from string import ascii_letters
 
+from engines.sheets.vocab import Words
 from meshpool_harness.docread import decode_text
 
 DOC_EXT = (".docx", ".pptx", ".md", ".txt", ".csv", ".pdf", ".html")
+
+
 def _amount(s, cell: bool = False) -> bool:
     """A figure, not a count, an id, a code or a section number: a bare number counts with a thousands separator, or with more than
     two digits before its point. In a table or a chart its unit may stand beside it."""
@@ -146,9 +150,16 @@ RULE_CHART = "F4"       # a chart series with no values
 
 
 # ---- the workbook against the data it was built from (double counts, amounts on the wrong id) ------------------------
-_ID_HEAD = re.compile(r"\b(?:id|invoice|inv|ref|reference|code|number|no\.?|#)\b", re.I)
-_AMT_HEAD = re.compile(r"amount|total|value|billed|price|revenue|sales|cost|balance|paid|due|net|gross", re.I)
-_ID_VAL = re.compile(r"^[A-Za-z]{0,6}[-_ /]?\d{2,}[A-Za-z0-9-]*$")
+_ID_HEAD = Words("id; invoice; inv; ref; reference; code; number; no")
+_AMT_HEAD = Words("*amount*; *total*; *value*; *billed*; *price*; *revenue*; *sales*; *cost*; *balance*; *paid*; *due*; *net*; *gross*")
+_GAPS = str.maketrans("_.-", "   ")             # invoice_id, Invoice.No, amount-usd
+
+
+def _is_id(k: str) -> bool:
+    """INV-1001, A-17, 20431: at most six letters, then a number of two digits or more."""
+    mark = k.lstrip(ascii_letters)
+    rest = mark[1:] if mark[:1] in ("-", "_", " ", "/") else mark
+    return len(k) - len(mark) <= 6 and rest[:2].isdigit() and len(rest) > 1 and all(c.isalnum() and c.isascii() or c == "-" for c in rest)
 
 
 def _tables(path: Path) -> list[tuple[str, list, list]]:
@@ -180,13 +191,8 @@ def _num(v):
     if isinstance(v, (int, float)):
         return float(v)
     if isinstance(v, str):
-        t = re.sub(r"[$€£¥,\s]|EGP|USD|EUR|GBP|SAR|AED", "", v.strip(), flags=re.I)
-        neg = t.startswith("(") and t.endswith(")")
-        try:
-            x = float(t.strip("()"))
-        except ValueError:
-            return None
-        return -x if neg else x
+        from engines.sheets import said
+        return said.value(v)
     return None
 
 
@@ -198,9 +204,9 @@ def _keyed(path: Path) -> list[tuple[str, dict, int]]:
     except Exception:  # noqa: BLE001 - an unreadable file gives nothing to compare
         return out
     for name, head, rows in tables:
-        head = [re.sub(r"[_.\-]+", " ", str(h or "")) for h in head]     # invoice_id, Invoice.No, amount-usd
-        idc = next((j for j, h in enumerate(head) if _ID_HEAD.search(h)), None)
-        amc = next((j for j, h in enumerate(head) if j != idc and _AMT_HEAD.search(h)), None)
+        head = [str(h or "").translate(_GAPS) for h in head]
+        idc = next((j for j, h in enumerate(head) if _ID_HEAD.find(h)), None)
+        amc = next((j for j, h in enumerate(head) if j != idc and _AMT_HEAD.find(h)), None)
         if idc is None or amc is None:
             continue
         m: dict = {}
@@ -210,7 +216,7 @@ def _keyed(path: Path) -> list[tuple[str, dict, int]]:
                 continue
             k = str(r[idc] if r[idc] is not None else "").strip()
             v = _num(r[amc])
-            if not k or v is None or not _ID_VAL.match(k):
+            if not k or v is None or not _is_id(k):
                 continue
             m.setdefault(k, []).append(round(v, 2))
             n += 1
