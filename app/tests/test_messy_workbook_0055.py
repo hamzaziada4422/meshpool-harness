@@ -134,3 +134,38 @@ def test_a_row_put_in_moves_the_sums_and_keeps_what_is_hidden(proj):
 def test_a_name_with_brackets_is_kept_as_it_was_asked_for(asked, got):
     """"Teaser (Arabic).docx" was saved as "Teaser _Arabic_.docx", without a word. Only what a file system can't take is replaced."""
     assert O._safe_name(asked, "Document.docx", ".docx") == got
+
+
+def test_no_short_text_in_a_cell_stops_the_reader_of_periods():
+    """A note cell with an H and no digit ("h/a") stopped the whole workbook check, and the person read "IndexError"."""
+    import itertools
+
+    from engines.sheets import words as W
+    marks = ["", "h", "H", "hy", "q", "fy", "m", "y", "w", "1", "2", "26", "2026", "/", "-", ".", " ", "'", "a", "e", "٣"]
+    for n in (1, 2, 3):
+        for x in itertools.product(marks, repeat=n):
+            W.period("".join(x))
+    assert W.period("H1 2026") and W.period("h") is None
+
+
+def test_an_effect_in_money_is_no_ratio_and_a_named_rate_is_no_currency(tmp_path):
+    """A price, volume and yield split of a milk cost was right, and the check called its yield effect a ratio, and an amount "at the
+    budget dollar rate, EGP m" an amount in dollars (27 Dec 2026)."""
+    from engines.sheets import words as W
+    assert W.money_unit("Actual at budget dollar rate EGP m") == ("EGP", 1e6)
+    assert W.money_unit("USD per EUR") is None and W.money_unit("USD m") == ("USD", 1e6)
+    import openpyxl
+    from engines.sheets import logic as L
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Calc"
+    for row in [["Milk cost, October, EGP million"], ["Product", "Tonnes", "Budget kg per kg", "Actual kg per kg", "Price per kg", "Volume effect", "Yield effect", "Cost"],
+                ["Fresh milk", 2190, 1.03, 1.04, 19.5, -4.2, "=B3*(D3-C3)*E3/1000", 50.3], ["Cheese", 560, 3.4, 3.55, 19.5, -5.3, "=B4*(D4-C4)*E4/1000", 43.9],
+                ["Total", None, None, None, None, "=SUM(F3:F4)", "=SUM(G3:G4)", "=SUM(H3:H4)"], ["Price effect", 14.7], ["All effects", "=B6+F5+G5"],
+                ["Flexed budget packaging EGP m", 13.83], ["Actual at budget dollar rate EGP m", 13.95], ["Usage effect", "=B9-B8"], ["Actual packaging EGP m", 14.9],
+                ["Dollar rate effect (51.30 vs 48)", "=B11-B9"], ["Both effects", "=B10+B12"]]:
+        ws.append(row)
+    p = tmp_path / "milk.xlsx"
+    wb.save(p)
+    from engines.sheets.qa import recalc
+    done = recalc(str(p), str(tmp_path / "out"))
+    found = L.findings(openpyxl.load_workbook(p), openpyxl.load_workbook(done, data_only=True))
+    assert not [f for f in found if "ratio" in str(f) or "currency" in str(f)], found
