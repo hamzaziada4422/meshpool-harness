@@ -393,6 +393,8 @@ def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
     elif kind and not waits:                       # "should we?" about the paper it made: the list stays as it was
         want = {n for j in {kind + " edit"} | then for n in JOBS.get(j, ())} | used
     want |= {n for j in jobs for n in JOBS.get(j, ())}
+    if office or deck:                             # the note beside the pack: what else is wanted often stands in a file of theirs
+        want.add("make_document")
     if deck and (follows or any(j.startswith("deck") for j in jobs)):
         want |= set(JOBS["deck here" if how == "engine" else "deck sent"])
     if not office and (re.search(_WEB_ASK, own, re.I) or follows and _on_the_web(said)):

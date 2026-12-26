@@ -134,8 +134,9 @@ def test_each_job_gets_its_tools_and_the_first_part_never_moves(tmp_path):
     lists = {}
     for i, (text, want) in enumerate([
             ("What is a lease?", []), ("Write a letter to our landlord", ["make_document", "edit_office_file", "check_document", "convert_document"]),
-            ("Make an Excel budget for the move", ["edit_office_file", "recalc_and_read", "check_workbook", "convert_document"]),
-            ("Make a 10-slide pitch deck", ["edit_office_file", "convert_document"]),   # written by the model (owner, 26 Dec 2026)
+            ("Make an Excel budget for the move", ["make_document", "edit_office_file", "recalc_and_read", "check_workbook", "convert_document"]),
+            # the Word tool stands beside every file job: the CFO's voice note asked for a board paper with the pack (26 Dec 2026)
+            ("Make a 10-slide pitch deck", ["make_document", "edit_office_file", "convert_document"]),   # written by the model (owner, 26 Dec 2026)
             ("Turn notes.docx into a PDF", ["convert_document"])]):
         (tmp_path / str(i)).mkdir()
         lists[text] = say(chat(tmp_path / str(i)), text)[0]
