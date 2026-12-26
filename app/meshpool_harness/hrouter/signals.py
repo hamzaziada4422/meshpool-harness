@@ -182,6 +182,21 @@ def is_repo(workdir: str | None) -> bool:
     return (root / ".git").exists() or any((root / m).exists() for m, _ in MARKERS)
 
 
+def only_documents(text: str, files: list[str] | None = None, workdir: str | None = None) -> bool:
+    """What is in hand is documents and no code: the attached files, or else the files of the folder. A fact from file
+    names, so "the model breaks" or "a failed audit" in a folder of workbooks and memos is not taken for code work."""
+    if is_repo(workdir) or any(m in EXT_LANG for m in re.findall(r"\w\w(\.[A-Za-z]{1,5})\b(?!\.)", cap_text(text) or "")):
+        return False
+    names = list(files or [])
+    if not names and workdir:
+        try:
+            names = [p.name for p in Path(workdir).iterdir()]
+        except OSError:
+            names = []
+    ext = [Path(n).suffix.lower() for n in names]
+    return any(e in OFFICE_EXT for e in ext) and not any(e in EXT_LANG for e in ext)
+
+
 def pasted_error(text: str) -> str | None:
     """The language of an error report pasted into the request, or None."""
     text = cap_text(text)

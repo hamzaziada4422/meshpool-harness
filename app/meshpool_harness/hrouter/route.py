@@ -94,6 +94,9 @@ def _decide(text: str, files: list[str], workdir: str | None, kind: str) -> Rout
     repo = S.is_repo(workdir)
     pace = PACE.classify(text, bool(files))
     lane = {"quick": "chat", "deep": "deep"}.get(pace, "task")
+    papers = not err and S.only_documents(text, files, workdir)
+    if papers:
+        fams.pop("code", None)            # "class", "test", "commit" about documents: no code to work on
     sig = {"error": err, "languages": langs, "families": fams, "repo": repo, "pace": pace}
 
     fam, why, conf = "", "", 0.5
@@ -103,7 +106,7 @@ def _decide(text: str, files: list[str], workdir: str | None, kind: str) -> Rout
         fam, why, conf, lane = "chat", "a request for a short snippet", 0.85, "chat"
     elif _SMALLTALK.match(text or "") and not files:
         fam, why, conf, lane = "chat", "a greeting or thanks", 0.9, "chat"
-    elif kind == "code":
+    elif kind == "code" and not papers:
         other = {k: v for k, v in fams.items() if k not in ("code", "research")}
         if repo or langs or any(S.EXT_LANG.get(Path(f).suffix) for f in files):
             other.pop("docs", None)        # "the sales report is wrong" in a code project is code, not a document
@@ -124,6 +127,8 @@ def _decide(text: str, files: list[str], workdir: str | None, kind: str) -> Rout
         why = f"{fam} words ({fams[fam]:g})"
         if fam == "code" and not (langs or repo or files) and lane == "chat":
             fam, why = "chat", "a quick question about code"
+    elif papers and lane != "chat":
+        fam, why, conf = "docs", "only documents in hand", 0.7
     else:
         fam, why, conf = ("chat", "a short question", 0.75) if lane == "chat" else ("general", "no strong signal", 0.45)
 
@@ -152,7 +157,7 @@ def _decide(text: str, files: list[str], workdir: str | None, kind: str) -> Rout
     elif lane == "chat" and spec in ("research", "docs", "data", "automation", "browser"):
         lane = "task"                 # a named deliverable or a sourced study is not a quick answer
 
-    if lane == "chat" and kind != "code" and _asks_deliverable(text):
+    if lane == "chat" and (kind != "code" or papers) and _asks_deliverable(text):
         # a deck, paper, memo or model asked for is never a quick chat answer: the chat lane has no office engines,
         # so "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages ..." (pace "quick",
         # three research words) came back as a chat reply with no file, run after run (staging stress, Dec 2026)

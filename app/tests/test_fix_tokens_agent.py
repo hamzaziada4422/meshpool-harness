@@ -838,38 +838,16 @@ def test_a_success_or_a_changed_file_resets_the_failure_count(tmp_path, monkeypa
     assert g["fseq"] == 2                                   # a refusal is counted by the refusal guard, not here
 
 
-def test_keep_behaviour_clause_adds_a_hidden_capture_note(tmp_path, monkeypatch):
-    from meshpool_harness.agent import core as C
-    assert C._KEEP.search("Keep the current English output byte-for-byte identical.")
-    assert C._KEEP.search("The public API must remain unchanged.")
-    assert C._KEEP.search("Refactor it without changing the existing behavior")
-    assert not C._KEEP.search("Add French plurals to the report")
-    assert not C._KEEP.search("keep going until the tests pass")
+def test_words_of_the_request_add_no_rules_for_developers(tmp_path, monkeypatch):
+    """"keep ... unchanged" and two rules with "must" used to add notes about saved program output and stdout checks, also
+    to a chat about a workbook. The person's own words are in the message, and the model reads them."""
     a = _agent(tmp_path)
     monkeypatch.setattr(a, "_turn", lambda: "done")
-    a.send("Add French. Keep the current English output byte-for-byte identical.")
-    assert a.messages[-1]["content"].endswith(C.KEEP_NOTE)
-    a.send("Add French plurals.")
-    assert C.KEEP_NOTE not in a.messages[-1]["content"]
-    monkeypatch.setenv("MH_KEEP_NOTE", "0")
-    a.send("Keep the output identical.")
-    assert C.KEEP_NOTE not in a.messages[-1]["content"]
-
-
-def test_requests_with_several_stated_rules_get_the_requirement_check_note(tmp_path, monkeypatch):
-    from meshpool_harness.agent import core as C
-    diff = ("Implement line_diff(a, b) returning '-'/'+' lines. Use a longest common subsequence. When there is a tie, "
-            "put deletions before insertions. Lines must be compared exactly.")
-    assert C._requirements(diff) >= 2 and C._requirements("fix the typo in README") == 0
-    a = _agent(tmp_path)
-    monkeypatch.setattr(a, "_turn", lambda: "done")
-    a.send(diff)
-    assert C.REQ_NOTE in a.messages[-1]["content"]
-    a.send("rename foo to bar")
-    assert C.REQ_NOTE not in a.messages[-1]["content"]
-    monkeypatch.setenv("MH_REQ_NOTE", "0")
-    a.send(diff)
-    assert C.REQ_NOTE not in a.messages[-1]["content"]
+    for text in ("Raise growth to 5%. Keep the tax rate unchanged.",
+                 "The memo must fit on one page. Ties must go first. Only use the figures in the model."):
+        a.send(text)
+        added = a.messages[-1]["content"].replace(text, "")
+        assert "current code" not in added and "command and output" not in added and "large input" not in added
 
 
 def test_each_workspace_runs_commands_with_its_own_tmpdir(tmp_path):

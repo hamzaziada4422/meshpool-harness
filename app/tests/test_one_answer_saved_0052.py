@@ -222,9 +222,9 @@ def test_only_a_note_that_asks_for_the_answer_again_takes_it_away(tmp_path):
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     ran = [{"cmd": "pytest -q", "code": 0, "after_edit": 1}]
     step = [core.AUTO_GO, core.SKIP_GO, core.ACT_NUDGE, core.FILE_NUDGE.format(tools="make_deck"), core.OFFER_NUDGE.format(said="x"),
-            core.CAP_NUDGE, core.tools_nudge(["shell"]), RV.INJECT + "1. x", CR.REPRO_NOTE, "[meshpool] a note nobody listed",
-            CR.verdict("Fix the total", ["a.py"], ran, 2, lambda c: True), CR.verdict("Fix the total", [], [], 0, lambda c: True),
-            CR.unchecked_verdict(["a.py"], [], 1, lambda c: True, tmp_path), CR.repro_verdict(["a.py"], ran, 1, lambda c: True, "Fixed.")]
+            core.CAP_NUDGE, core.tools_nudge(["shell"]), RV.INJECT + "1. x", "[meshpool] a note nobody listed",
+            CR.verdict(["a.py"], ran, 2, lambda c: True),
+            CR.unchecked_verdict(["a.py"], [], 1, lambda c: True, tmp_path)]
     assert all(step), [bool(x) for x in step]
     assert [SB.kind(n) for n in step] == ["more"] * len(step)
     target = {"label": "a.pptx", "files": ["a.pptx"]}

@@ -448,45 +448,16 @@ def test_the_ci_log_excerpt_is_the_failing_steps_own_report():
     assert "DeprecationWarning" not in out and "\x1b[" not in out and "....." not in out
 
 
-class CtxGH:
-    def __init__(self, runs):
-        self.runs, self.asked = runs, []
-
-    def get(self, path, raw=False):
-        self.asked.append(path)
-        if "/jobs?" in path:
-            return {"jobs": [{"id": 9, "name": "pytest (3.12)", "conclusion": "failure",
-                              "steps": [{"name": "Run tests", "conclusion": "failure"}]}]}
-        if path.endswith("/logs"):
-            return GH_LOG
-        return {"workflow_runs": self.runs}
-
-
-def test_a_request_about_ci_starts_from_the_failed_runs_log(repo, monkeypatch):
+def test_words_about_checks_and_pipelines_do_not_read_github(repo, monkeypatch):
+    """"Why are the checks failing?", said of a plant or a covenant, made the app read this folder's GitHub runs."""
     (repo / ".github" / "workflows").mkdir(parents=True)
     (repo / ".github" / "workflows" / "ci.yml").write_text("on: push\n")
     git(repo, "remote", "add", "origin", "https://github.com/acme/app.git")
-    run = {"id": 1, "name": "tests", "status": "completed", "conclusion": "failure", "head_sha": "abc",
-           "created_at": "2026-12-01T10:00:00Z", "html_url": "https://github.com/acme/app/actions/runs/1"}
-    old = dict(run, id=0, conclusion="success", created_at="2026-11-30T10:00:00Z")
-    gh = CtxGH([old, run])
-    out = CI.ci_context(repo, gh=gh)
-    assert "branch main" in out and "- tests: failure" in out and "success" not in out
-    assert "Failed job: pytest (3.12) (step: Run tests)" in out and "Failing step: python -m pytest -q tests" in out
-    assert "Reproduce the failing step" in out and "your checkout is at" in out
-    assert CI.ci_context(repo, gh=CtxGH([])) == ""
-    assert CI.ci_context(repo, gh=CtxGH([dict(run, conclusion="success")])).count("\n") == 1
-
-    seen = []
-    monkeypatch.setattr(CI, "ci_context", lambda root, gh=None: seen.append(root) or "[meshpool] GitHub Actions: X")
-    a = _scripted(repo, lambda n, body: {"content": "It fails in test_x."})
-    a.send("why is CI failing?")
-    assert seen and "[meshpool] GitHub Actions: X" in a.messages[1]["content"]
-    a.send("thanks, what does parse do?")
-    assert len(seen) == 1                                  # not a CI question: nothing read
-    monkeypatch.setenv("MH_CI_CONTEXT", "0")
-    a.send("why is the build failing?")
-    assert len(seen) == 1
+    asked = []
+    monkeypatch.setattr(CI.GitHub, "get", lambda self, path, raw=False: asked.append(path) or {})
+    a = _scripted(repo, lambda n, body: {"content": "Two of the four covenant checks fail."})
+    a.send("why are the checks failing in the pipeline?")
+    assert not asked and "GitHub Actions" not in a.messages[1]["content"]
 
 
 def test_a_dollar_outside_rm_does_not_make_a_temp_delete_ask(tmp_path):

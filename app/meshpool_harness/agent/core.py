@@ -3765,26 +3765,6 @@ def _bad_reply(resp) -> str:
 
 
 # a request that says existing behaviour must not change: the agent is reminded to capture it before editing
-_KEEP = re.compile(r"byte[- ]for[- ]byte|\b(?:keep|leave|preserve)\b[^.\n]{0,60}\b(?:identical|unchanged|the same|as it is|"
-                   r"as is|intact)\b|\b(?:must|should|has to|have to)\s+(?:stay|remain)\s+(?:unchanged|identical|the same)"
-                   r"|\bwithout changing (?:the |its )?(?:current|existing) (?:output|behaviou?r|api)", re.I)
-_REQ = re.compile(r"\b(?:must|should|shall|never|always|only|unless|otherwise|falls? back|instead of|before|after|"
-                  r"at most|at least|rounded|ties?|tie-break|in order|ordered|case[- ]insensitive|exactly)\b", re.I)
-
-
-def _requirements(text: str) -> int:
-    """How many separate stated rules a request has: sentences or list items carrying a constraint word."""
-    t = (text or "").split("\n\n\u200b")[0]
-    parts = [p for p in re.split(r"(?<=[.;:!?])\s+|\n+\s*(?:[-*]|\d+[.)])?\s*", t) if p.strip()]
-    return sum(1 for p in parts if _REQ.search(p))
-
-
-REQ_NOTE = ("\n\n\u200b[meshpool] Before you finish, list each rule the request states, one line each, and next to it "
-            "the check (command and output) that shows it holds. Test the edge cases the request names, and if the input "
-            "could be large, time it on a large input too. A rule you did not check is not done.")
-KEEP_NOTE = ("\n\n\u200b[meshpool] This request says existing behaviour must stay the same. Before your first edit, run "
-             "the current code and save its exact output; after your edits, run it again and compare line by line.")
-
 # Office tools that build or change a file from what the model sends: called with nothing, they are failed back to the
 # model before any approval card is drawn.
 _NEEDS_CONTENT = {"make_document", "make_pdf", "make_spreadsheet", "make_deck", "add_slides", "fill_template",
@@ -4587,10 +4567,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             text += E2E_RULES
         if self.profile == "code":
             text += SCRATCH_RULE
-        if os.environ.get("MH_OBSERVE") == "1" and self.profile == "code":   # a working rule: before the Environment
-            text += ("\n- Before your first edit to fix a bug, reproduce it with probe (a failing test or a short "
+        if self.profile == "code":                      # a working rule: before the Environment
+            text += ("\n- Before your first edit to fix a bug in code, reproduce it with probe (a failing test or a short "
                      "script) and read its diagnosis. If the cause is not clear, run trace on the same command to see "
-                     "which project functions run. After an edit, use probe to see what still fails.")
+                     "which project functions run. After an edit, use probe to see what still fails."
+                     if os.environ.get("MH_OBSERVE") == "1" else
+                     "\n- Before your first edit to fix a bug in code, reproduce it: run a test or a short command that fails "
+                     "because of it. After the fix, run the same thing again.")
         if self._net_off():                             # the tools above that look things up online are not in this chat
             text += ("\n\nThe internet is off for this chat. You have no web search, no page reading from a link, no "
                      "browser and no online apps. If a task needs them, say so in one plain sentence and work from "
@@ -5533,8 +5516,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if not any(m.get("role") == "user" for m in self.messages) and not getattr(self, "_is_grader", False):
             from meshpool_harness.replytext import language_note
             body += language_note(asked)             # once, on the chat's first message
-        body += self._ci_note(text)
-        body += self._repro_note(text)
         body += INT.before(self)                     # the files this chat made and changed
         body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
         if getattr(self, "unfinished", False):
@@ -5546,15 +5527,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             from meshpool_harness import deck_state as DS
             body += DS.note(deck, self.root, asked)  # the deck as it is now; the model chooses the tool
         body += job_note                             # what was asked for: files, limits, decisions
-        lean = self._lean() or self._bare_codex()
-        if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_KEEP_NOTE", "1") != "0" \
-                and _KEEP.search(text):
-            body += KEEP_NOTE                        # eval: the agent changed output it was told to keep, and its own
-                                                     # check printed the regressed line without it noticing
-        if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_REQ_NOTE", "1") != "0" \
-                and _requirements(text) >= 2:
-            body += REQ_NOTE                         # eval: short wrong answers checked the agent's reading of the task,
-                                                     # not each stated rule (line-diff: the tie-break rule went untested)
         fig_note, fig_pages = self._figure_pages(asked)   # a question about "the barriers chart": the pages with
         if fig_note:                                       # figures go with it (Daniel, 0.0.18)
             body += "\n\n" + fig_note
@@ -6286,25 +6258,24 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             and not self._pace_wrapped and not g.get("critic_nudged") and self._turn_ask_is_own(g)
                             and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
                             and _CRITIC.enabled(self._plan_needed) and self._nudge_ok(g, "critic")):
-                        # OpenHands' finish critics, rule-based and once per turn: no change after a request for one,
-                        # or source edited after the last test run (agent/critic.py). No model call.
+                        # OpenHands' finish critics, rule-based and once per turn: source edited after the last test run
+                        # (agent/critic.py). No model call.
                         g["critic_nudged"] = True
                         try:
                             from meshpool_harness.agent import grader as GR
                             changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
-                            why = _CRITIC.verdict(getattr(self, "_asked_text", ""), changed,
-                                                  self.ws.commands[g.get("cmds0", 0):], self.ws.edits, _is_test_cmd)
+                            why = _CRITIC.verdict(changed, self.ws.commands[g.get("cmds0", 0):], self.ws.edits, _is_test_cmd)
                         except Exception:  # noqa: BLE001 - a finish check never breaks a turn
                             why = ""
                         if why:
                             self._nudged(g, "critic")
+                            g["check_nudged"] = g.get("check_nudged", 0) + 1     # the check below says the same
                             self.messages.append({"role": "user", "content": why})
                             continue
                     if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
                             and g.get("check_nudged", 0) < 2 and self._turn_ask_is_own(g)
                             and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
                             and not getattr(self, "_is_grader", False) and _CRITIC.enabled_verify()
-                            and _CRITIC.asks_for_change(getattr(self, "_asked_text", ""))
                             and not self._look_only(g) and self._nudge_ok(g, "check")):
                         # MH_VERIFY_FINISH: source changed and nothing that checks it ran after the last edit (a
                         # model that says "Done" on code it never ran). No model call; twice per turn at most.
@@ -6318,28 +6289,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         if why:
                             g["check_nudged"] = g.get("check_nudged", 0) + 1
                             self._nudged(g, "check")
-                            self.messages.append({"role": "user", "content": why})
-                            continue
-                    if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
-                            and not g.get("repro_nudged") and self._turn_ask_is_own(g)
-                            and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
-                            and not getattr(self, "_is_grader", False) and _CRITIC.enabled_verify()
-                            and os.environ.get("MH_REPRO_FIRST", "1") != "0"
-                            and (self.ws.edits > g["edits0"] or self.ws.turn_files)   # files_changed reads mtimes 1 s back
-                            and _CRITIC.is_bug_report(getattr(self, "_asked_text", ""))
-                            and not self._look_only(g) and self._nudge_ok(g, "repro")):
-                        # MH_REPRO_FIRST: a bug fix needs a check that failed before the fix and passes after it. No
-                        # model call; once per turn, and never when the reply says the bug could not be reproduced.
-                        try:
-                            from meshpool_harness.agent import grader as GR
-                            changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
-                            why = _CRITIC.repro_verdict(changed, self.ws.commands[g.get("cmds0", 0):], self.ws.edits,
-                                                        _is_test_cmd, final)
-                        except Exception:  # noqa: BLE001 - a finish check never breaks a turn
-                            why = ""
-                        if why:
-                            g["repro_nudged"] = True
-                            self._nudged(g, "repro")
                             self.messages.append({"role": "user", "content": why})
                             continue
                     left = [t["content"] for t in getattr(self, "_todos", []) if t.get("status") != "completed"]
@@ -6914,7 +6863,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
     # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
     _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
-                             "mutation", "scope", "repro", "figures", "unread", "sourced", "file"})
+                             "mutation", "scope", "figures", "unread", "sourced", "file"})
 
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
@@ -10709,38 +10658,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             else f"{len(res['findings'])} finding(s), nothing blocking.")})
         text = CI.report(res, blocking)
         return (text, "") if blocking else ("", text)
-
-    def _repro_note(self, text: str) -> str:
-        """A bug report on the code profile: reproduce it with a failing test first (critic.is_bug_report), as a hidden
-        note on the user's message. The fix is then shown to turn that same check green. Once per turn."""
-        if (os.environ.get("MH_REPRO_FIRST", "1") == "0" or self.profile != "code" or self.plan
-                or getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0)):
-            return ""
-        try:
-            if not _CRITIC.is_bug_report(text):
-                return ""
-        except Exception:  # noqa: BLE001 - extra context: never fail the request over it
-            return ""
-        return "\n\n\u200b" + _CRITIC.REPRO_NOTE
-
-    def _ci_note(self, text: str) -> str:
-        """A request about CI ("why is CI failing", "fix the build"): how this branch's latest GitHub Actions runs
-        went, with the failed step's command and log, as a hidden note on the user's message. The model starts from
-        the real error instead of pushing a guess and waiting 40 minutes to see it fail again (cicd.ci_context)."""
-        from meshpool_harness import cicd as CI
-        if (os.environ.get("MH_CI_CONTEXT", "1") == "0" or getattr(self, "_is_grader", False)
-                or not CI.CI_ASK.search(str(text or "").split("\u200b")[0])):
-            return ""
-        self.emit({"type": "status", "text": "Reading this branch's GitHub Actions runs"})
-        try:
-            note = self._wait(CI.ci_context, self.root)
-        except (Interrupted, KeyboardInterrupt):
-            raise
-        except Exception:  # noqa: BLE001 - extra context: never fail the request over it
-            return ""
-        if not note or any(note in str(m.get("content") or "") for m in self.messages if m.get("role") == "user"):
-            return ""
-        return "\n\n\u200b" + note
 
     def _ci_after(self, name: str, args: dict, started: float) -> str:
         """A command that started GitHub Actions runs succeeded: wait for them here, so the agent sees how CI went in

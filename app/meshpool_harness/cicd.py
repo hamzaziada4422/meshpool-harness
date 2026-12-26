@@ -783,52 +783,6 @@ def local_pass_note(report: str, commands: list, edits: int, is_test) -> str:
     return ""
 
 
-# A request about CI: "why is CI failing", "fix the build", "GitHub Actions is red", "the pipeline broke".
-CI_ASK = re.compile(r"\b(ci|ci/cd|github actions|gh actions|workflow runs?|pipelines?|checks? (are|is) (failing|red)|"
-                    r"(the )?build (is )?(failing|broken|red)|failing (build|checks?|jobs?|runs?)|actions? (run|job)s?)\b",
-                    re.I)
-
-
-def ci_context(root, gh: "GitHub | None" = None) -> str:
-    """How the latest GitHub Actions runs of this branch went, read before the model starts on a request about CI:
-    the failed step, its command and the log lines that say why. Without it the model pushed guesses and waited 40
-    minutes a round to learn what one log read would have shown. "" when there is nothing to say."""
-    slug = github_slug(root)
-    if not slug or not has_workflows(root):
-        return ""
-    gh = gh or GitHub(timeout=10)
-    _, branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
-    _, head = _git(root, "rev-parse", "HEAD")
-    runs = []
-    for q in ([f"branch={urllib.parse.quote(branch)}"] if branch and branch != "HEAD" else []) + \
-             ([f"head_sha={head}"] if head else []):
-        try:
-            runs = (gh.get(f"repos/{slug}/actions/runs?per_page=30&{q}") or {}).get("workflow_runs") or []
-        except Exception:  # noqa: BLE001 - no access or offline: say nothing, the model can still run gh itself
-            return ""
-        if runs:
-            break
-    if not runs:
-        return ""
-    latest: dict = {}
-    for r in sorted(runs, key=lambda r: str(r.get("created_at") or ""), reverse=True):
-        latest.setdefault(r.get("name") or r.get("path"), r)        # each workflow's newest run
-    live = [r for r in latest.values() if r.get("status") != "completed"]
-    failed = [r for r in latest.values() if r.get("status") == "completed" and r.get("conclusion") not in _OK]
-    sha = str(next(iter(latest.values())).get("head_sha") or "")
-    where = f"branch {branch}" if branch and branch != "HEAD" else f"commit {head[:10]}"
-    out = [f"[meshpool] GitHub Actions on {slug}, {where} (latest runs, for {sha[:10]}"
-           + ("" if not head or sha == head else f"; your checkout is at {head[:10]}") + "):"]
-    for r in sorted(latest.values(), key=lambda r: str(r.get("name"))):
-        out.append(f"- {r.get('name')}: {r.get('conclusion') or r.get('status')} ({r.get('html_url')})")
-    if failed:
-        out += failed_detail(gh, slug, failed)
-        out.append("\n" + REPRO)
-    elif live:
-        out.append("Runs are still going: `gh run watch` waits for one, or push and meshpool waits for the new runs.")
-    return "\n".join(out)
-
-
 def ci_wait_after(root, cmd: str, started: float, stop=None, emit=None) -> str:
     """After a CI-starting command succeeded: wait for the runs it started and say how they went ("" to add nothing)."""
     if os.environ.get("MH_CI_WAIT", "1") == "0" or not starts_ci(cmd) or not has_workflows(root):

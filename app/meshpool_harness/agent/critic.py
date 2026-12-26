@@ -2,8 +2,8 @@
 
 Design from the OpenHands SDK critics (openhands-sdk 1.21, critic/impl/empty_patch.py and agent_finished.py, MIT): an
 agent that claims it is done is judged by its patch. EmptyPatchCritic fails a run whose patch is empty. meshpool reads
-the same facts from its own log, without a model: the request asked for a change and no file changed, or source files
-changed after the last test run in a task that ran tests. The loop sends the agent back once per turn with one line.
+the same facts from its own log, without a model: source files changed after the last test run in a task that ran tests.
+The loop sends the agent back once per turn with one line. No word of the request decides anything here.
 
 It is on for long tasks (the ones planning.py says need a plan). MH_FINISH_CRITIC=1 turns it on for every code task,
 MH_FINISH_CRITIC=0 (or MH_FINISH_CHECK=0) turns it off."""
@@ -12,12 +12,9 @@ from __future__ import annotations
 import os
 import re
 
-_CHANGE = re.compile(
-    r"\b(fix|implement|add|build|create|write|refactor|rewrite|rename|remove|delete|change|update|modify|patch|port|"
-    r"migrate|make|convert|replace|support|extend)\b", re.I)
-_QUESTION = re.compile(r"^\s*(?:how|why|what|which|where|when|who|can you explain|could you explain|explain|"
-                       r"is there|are there|does|do you|tell me|show me|review|summari[sz]e|describe)\b", re.I)
-_DOC_EXT = (".md", ".txt", ".rst", ".log", ".csv", ".json", ".lock", ".svg", ".png", ".jpg")
+# files that are no source code: words, data, pictures and Office files
+_DOC_EXT = (".md", ".txt", ".rst", ".log", ".csv", ".tsv", ".json", ".lock", ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".doc", ".docx",
+            ".odt", ".rtf", ".xls", ".xlsx", ".xlsm", ".ods", ".ppt", ".pptx", ".odp", ".key", ".parquet", ".eml", ".msg")
 
 
 def enabled(long_task: bool) -> bool:
@@ -28,25 +25,14 @@ def enabled(long_task: bool) -> bool:
     return bool(long_task) and os.environ.get("MH_FINISH_CHECK", "1") != "0"
 
 
-def asks_for_change(text: str) -> bool:
-    """The request asks for a change to code (a verb of change, and it is not a plain question)."""
-    t = (text or "").split("\n\n​")[0].strip()
-    if not t or _QUESTION.match(t):
-        return False
-    return bool(_CHANGE.search(t[:4000]))
-
-
 def _source(path: str) -> bool:
     return not str(path).lower().endswith(_DOC_EXT)
 
 
-def verdict(asked: str, changed: list, commands: list, edits: int, is_test) -> str:
+def verdict(changed: list, commands: list, edits: int, is_test) -> str:
     """The reason to send the agent back, or "". changed: files changed this turn (file tools and anything newer than
     the turn start). commands: the shell commands run this turn, each {"cmd", "after_edit"}. edits: the edit count
     now. is_test: tells a test run from other commands."""
-    if not changed:
-        return ("[meshpool] You were asked to change code, but no file has changed. Make the change now. If none is "
-                "needed, say why in one line.") if asks_for_change(asked) else ""
     commands = [c for c in commands if c.get("kind") not in ("flake-rerun", "base-check")]   # a subset re-run or a run on the base is not the check
     tests = [c for c in commands if is_test(str(c.get("cmd", "")))]
     if tests and tests[-1].get("after_edit", edits) < edits and any(_source(f) for f in changed):
@@ -89,77 +75,13 @@ def has_check(root) -> bool:
 
 
 def unchecked_verdict(changed: list, commands: list, edits: int, is_test, root) -> str:
-    """Source files changed, the project has a runnable check, and nothing that checks ran after the last edit
+    """Source files changed, there is a check (the project has one, or one ran in this turn), and nothing that checks ran after the last edit
     (a failed check is core.py's own "last check failed" nudge). Else ""."""
-    if not changed or not any(_source(f) for f in changed) or not has_check(root):
+    if not any(_source(f) for f in changed):
         return ""
     commands = [c for c in commands if c.get("kind") not in ("flake-rerun", "base-check")]   # a subset re-run or a run on the base is not the check
-    if any(is_test(str(c.get("cmd", ""))) and c.get("after_edit", -1) >= edits for c in commands):
+    checks = [c for c in commands if is_test(str(c.get("cmd", "")))]
+    if any(c.get("after_edit", -1) >= edits for c in checks) or not (checks or has_check(root)):
         return ""
     return ("[meshpool] You changed source files and have not run anything that checks them. Run the project's tests "
             "(or its build or lint) now. If they cannot run here, say why in one line.")
-
-
-# Plan J: a bug report is fixed by showing the bug first. A word that names a defect, or a pasted failure.
-_BUG = re.compile(
-    r"\b(bugs?|crash(?:es|ed|ing)?|broken|breaks?|fails?|failed|failing|failures?|errors?|exceptions?|tracebacks?|"
-    r"regress(?:ion|ed|es)?|segfaults?|hangs?|freez(?:es|ing)|panics?|"
-    r"wrong (?:result|output|value|answer|total|number|order)s?|"
-    r"(?:doesn'?t|does not|don'?t|do not|won'?t|will not|isn'?t|is not|not) (?:work|working|run|start|load|show|save|"
-    r"return|compile|build|parse|match)|"
-    r"(?:returns?|gives?|shows?|prints?|outputs?) .{1,60}? instead of)\b", re.I)
-_TRACE = re.compile(r"Traceback \(most recent call last\)|^\s*File \"[^\"]+\", line \d+|^\s*at \S+ \([^)]+:\d+:\d+\)|"
-                    r"^\s*\w*(?:Error|Exception):\s", re.M)
-# a question that only wants an explanation or a look, never a defect to fix
-_FAILING_TESTS = re.compile(r"\b(?:failing|failed|broken|red)\s+(?:\w+\s+)?(?:tests?|specs?|checks?|builds?)\b|"
-                            r"\btests?\s+(?:that\s+)?(?:fail|are failing)\b", re.I)
-_PLAIN_ASK = re.compile(r"^\s*(?:what|which|can you explain|could you explain|explain|is there|are there|tell me|show me|"
-                        r"review|summari[sz]e|describe)\b", re.I)
-
-
-def is_bug_report(text: str) -> bool:
-    """The request describes a defect (a bug, a crash, a wrong result, a pasted traceback). A question about a defect
-    ("why does X crash?") counts: it is read before it is fixed. Not a plain ask to explain or look, or a CI
-    request (cicd.py has its own start for those). pace.report_only is not asked here: it reads "why does X crash?"
-    as look-only; the finish nudge asks it (core.py) and needs a changed source file anyway."""
-    t = (text or "").split("\n\n\u200b")[0].strip()[:6000]
-    if not t:
-        return False
-    from meshpool_harness import cicd
-    if cicd.CI_ASK.search(t):
-        return False
-    if _TRACE.search(t):
-        return True
-    t = _FAILING_TESTS.sub(" ", t)       # "fix the failing tests": the failure is already shown by the tests themselves
-    return bool(_BUG.search(t)) and not _PLAIN_ASK.match(t)
-
-
-REPRO_NOTE = ("[meshpool] This is a bug report. First reproduce it: write a small test (or a command) that fails "
-              "because of this bug, and run it to see it fail. Then fix the code and run the same test to see it "
-              "pass. If it cannot be reproduced here, say so and say what you tried.")
-_NO_REPRO = re.compile(r"\b(?:could not|couldn'?t|cannot|can'?t|unable to|did not|didn'?t|was not able to) "
-                       r"(?:reproduce|repro)\b|\bno reproduction\b", re.I)
-
-
-def _same(cmd: str) -> str:
-    return re.sub(r"\s+", " ", str(cmd or "")).strip()
-
-
-def repro_verdict(changed: list, commands: list, edits: int, is_test, reply: str) -> str:
-    """A bug fix with no failing check shown first: source changed, and no check command failed before the last edit
-    and then passed (the same command, or a command that names a test id that failed) after it. "" when there is
-    one, or when the reply says it could not reproduce the bug."""
-    if not changed or not any(_source(f) for f in changed) or _NO_REPRO.search(reply or ""):
-        return ""
-    checks = [c for c in commands if is_test(str(c.get("cmd", ""))) and c.get("kind") not in ("flake-rerun", "base-check")]
-    for i, bad in enumerate(checks):
-        if bad.get("code") in (0, None) or bad.get("after_edit", edits) >= edits:
-            continue
-        ids = [str(x) for x in (bad.get("fails") or [])]
-        for ok in checks[i + 1:]:
-            if ok.get("code") != 0 or ok.get("after_edit", -1) < edits:
-                continue
-            if _same(ok.get("cmd")) == _same(bad.get("cmd")) or any(x and x in str(ok.get("cmd", "")) for x in ids):
-                return ""
-    return ("[meshpool] You fixed a reported bug without showing it fail first. Add or name a test that fails without "
-            "your fix and passes with it, and run it. If you cannot reproduce it, say so in one line.")

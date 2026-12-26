@@ -277,7 +277,7 @@ def test_the_base_run_is_logged_and_does_not_cover_the_edit(tmp_path):
     # only the base run is at hand: a check that "ran after the edit" must not be found in it
     only = [dict(base[0])]
     assert CR.unchecked_verdict(["a.py"], only, edits, core._is_test_cmd, r) != ""
-    assert CR.verdict("fix the code", ["a.py"], only, edits, core._is_test_cmd) == ""
+    assert CR.verdict(["a.py"], only, edits, core._is_test_cmd) == ""
 
 
 def test_the_switch_turns_the_base_run_off(tmp_path, monkeypatch):

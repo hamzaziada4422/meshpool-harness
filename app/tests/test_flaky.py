@@ -275,7 +275,7 @@ def test_critic_ignores_a_flake_rerun():
     cmds = [{"cmd": "pytest -q tests", "code": 1, "kind": "bash", "after_edit": 1},
             {"cmd": "pytest -q -p no:randomly tests/t.py::t", "code": 0, "kind": "flake-rerun", "after_edit": 2}]
     assert CR.has_check is not None
-    why = CR.verdict("change f", ["a.py"], cmds, edits, _is_test_cmd)
+    why = CR.verdict(["a.py"], cmds, edits, _is_test_cmd)
     assert "after the last test run" in why                      # the real last run was before the edit
     only = [cmds[1]]
     assert CR.unchecked_verdict(["a.py"], only, edits, _is_test_cmd, Path(__file__).resolve().parents[1])

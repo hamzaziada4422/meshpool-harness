@@ -483,7 +483,7 @@ def test_core_profile_is_codex_style_without_the_extra_verification_layers(tmp_p
     _script(a, [{"role": "assistant", "content": "Done."}])
     a.send("Fix it. Keep the current output byte-for-byte identical. Ties must go first. Lines must match exactly.")
     first = a.bodies[0]["messages"][1]["content"]
-    assert "[Harness:" not in first and C.KEEP_NOTE.strip() not in first and C.REQ_NOTE.strip() not in first
+    assert "[Harness:" not in first and "[meshpool]" not in first
     assert "<environment_context>" in first
     assert a._grade_gate({}, {}, "Done.") == (False, "Done.")               # no independent grader
     b = Agent(str(tmp_path), mode="auto", emit=lambda e: None)

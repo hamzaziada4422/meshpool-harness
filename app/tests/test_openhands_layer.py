@@ -84,13 +84,12 @@ def _is_test(c):
 
 
 def test_critic_rules():
-    assert "no file has changed" in CR.verdict("Fix the login bug", [], [], 0, _is_test)
-    assert CR.verdict("How does the login work?", [], [], 0, _is_test) == ""     # a question needs no change
+    assert CR.verdict([], [], 0, _is_test) == ""              # whether a change was asked for was read from words: gone
     cmds = [{"cmd": "pytest -q", "after_edit": 1}]
-    assert "after the last test run" in CR.verdict("Fix it", ["a.py"], cmds, 2, _is_test)
-    assert CR.verdict("Fix it", ["a.py"], cmds, 1, _is_test) == ""               # the tests ran after the last edit
-    assert CR.verdict("Fix it", ["README.md"], cmds, 2, _is_test) == ""          # only a document changed
-    assert CR.verdict("Fix it", ["a.py"], [{"cmd": "ls", "after_edit": 0}], 2, _is_test) == ""   # no tests ran
+    assert "after the last test run" in CR.verdict(["a.py"], cmds, 2, _is_test)
+    assert CR.verdict(["a.py"], cmds, 1, _is_test) == ""               # the tests ran after the last edit
+    assert CR.verdict(["README.md"], cmds, 2, _is_test) == ""          # only a document changed
+    assert CR.verdict(["a.py"], [{"cmd": "ls", "after_edit": 0}], 2, _is_test) == ""   # no tests ran
 
 
 def test_critic_is_on_for_long_tasks_only_and_has_off_and_on_switches(monkeypatch):
@@ -130,11 +129,12 @@ def _nudges(a):
             and ("no file has changed" in str(m.get("content")) or "after the last test run" in str(m.get("content")))]
 
 
-def test_an_answer_with_no_change_to_a_request_for_one_is_sent_back_once(tmp_path, monkeypatch):
+def test_an_answer_with_no_change_is_not_sent_back_for_the_words_of_the_request(tmp_path, monkeypatch):
+    """"You were asked to change code" was decided by words ("fix", "put in"), so it also met work on documents."""
     monkeypatch.setenv("MH_FINISH_CRITIC", "1")
-    a, sent = _agent(tmp_path, [{"content": "Fixed it, everything works."}, {"content": "Really fixed."}])
+    a, sent = _agent(tmp_path, [{"content": "f returns 1 because the test wants it."}])
     a.send(ASK)
-    assert len(_nudges(a)) == 1 and len(sent) == 2             # once per turn, then the answer stands
+    assert not _nudges(a) and len(sent) == 1
 
 
 def test_the_critic_is_silent_for_a_short_task_by_default(tmp_path):
@@ -153,9 +153,12 @@ def test_critic_off_switch(tmp_path, monkeypatch):
 
 def test_a_long_task_gets_the_critic_and_the_recheck_by_default(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_PLAN", "1")                          # planning decides this task is long
-    a, sent = _agent(tmp_path, [{"content": "Fixed it."}, {"content": "Done."}])
+    a, sent = _agent(tmp_path, [_call(1, "bash", {"command": "python -m pytest -q"}),
+                                _call(2, "edit", {"path": "m.py", "old": "return 1", "new": "return 2"}),
+                                {"content": "Fixed it."}, {"content": "Done."}])
     a.send(ASK)
-    assert PL.RECHECK in json.dumps(sent[0]["messages"]) and len(_nudges(a)) == 1 and len(sent) == 2
+    assert PL.RECHECK in json.dumps(sent[0]["messages"]) and len(_nudges(a)) == 1
+    assert len([m for m in a.messages if "nothing" in str(m.get("content")) and "ran after" in str(m.get("content"))]) <= 1
 
 
 def test_a_long_task_can_turn_both_off(tmp_path, monkeypatch):
