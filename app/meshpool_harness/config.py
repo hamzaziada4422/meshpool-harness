@@ -32,8 +32,8 @@ APP = Path(__file__).resolve().parents[1]
 # What each access mode does, in one place: the web app (ui/app.js MODES), the terminal (first-run choice, /status)
 # and the settings help read these words, so the two surfaces never say different things. A test keeps app.js equal.
 MODE_INFO = {
-    "ask": ("Ask", "Works in this folder on its own where the computer can sandbox commands (Undo keeps every change); "
-                   "without a sandbox it asks first. Always asks before deleting, using the internet, installing "
+    "ask": ("Ask", "Works in this folder on its own where the computer can sandbox commands (Undo brings changes back. If a file "
+                   "can't be kept, meshpool asks first); without a sandbox it asks first. Always asks before deleting, using the internet, installing "
                    "software or going outside the folder."),
     "edits": ("Accept edits", "File edits in this folder and local git commits never ask, sandbox or not. Commands "
                               "follow the same rules as Ask."),

@@ -2036,12 +2036,12 @@ function workTick(cur) {
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
   if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(cur.jobStage ? statusWords(cur) : "Drafting slides");   // the deck card keeps its own time
-  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.view?.rate_wait ? T("busy.footer") : cur.jobStage && !cur.live ? statusWords(cur) : pd ? planLine(pd) : cur.live ? "Writing the answer" : statusWords(cur), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
+  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.view?.undoing?.total ? rvUndoing(cur.view.undoing) : cur.down ? "Waiting for the model service" : cur.view?.rate_wait ? T("busy.footer") : cur.jobStage && !cur.live ? statusWords(cur) : pd ? planLine(pd) : cur.live ? "Writing the answer" : statusWords(cur), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
   else if (cur.view?.state !== "starting" && Date.now() > (S.sendHold || 0)) setWorking(null);
   // A long wait on the model (no reply text, no step running) gets a line in the chat after 20 s, with Stop. It is
   // drawn by this same tick, so it costs no timer of its own.
   const steps = Object.values(cur.tools || {}).some(d => !d.dataset.done);
-  const quiet = cur.working && !waiting && !cur.live && !cur.stage && !steps ? Math.round((Date.now() - Math.max(cur.since || 0, cur.lastEvAt || 0)) / 1000) : 0;
+  const quiet = cur.working && !waiting && !cur.live && !cur.stage && !steps && !cur.view?.undoing ? Math.round((Date.now() - Math.max(cur.since || 0, cur.lastEvAt || 0)) / 1000) : 0;
   // The server says whether a model request is in flight (view.model_inflight). None in flight and 60 s of quiet means
   // the turn is stuck, not slow: say so and offer Try again. A request with nothing back offers it after 90 s.
   const stuck = quiet >= 60 && cur.view?.model_inflight === false && !cur.gateEl && !cur.down;
@@ -2801,7 +2801,7 @@ function applyEvRaw(ev) {
         if (rl) { retryLine(rl, plainStatus(ev.text), ev); colEl().appendChild(rl); markStopped(cur); break; }
       }
       { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>${T("chat.details")}</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
-        if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retried = true; cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
+        if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retried = true; cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.way_back) safe(() => rvWayBack(nn, ev.way_back)); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
       if (cur.gateEl && !inCol(cur.gateEl)) { cur.gateEl.remove(); cur.gateEl = null; }
       if (ev.state === "waiting") {
@@ -4534,7 +4534,7 @@ async function renderSection(sec) {
       upload: `<div class="ofp ofp-menu"><div class="ofp-tabs"><span>File</span><span class="on">Home</span><span>Insert</span></div><div class="ofp-list">
         <span>Add-ins</span><span>More add-ins</span><span class="hi">Upload My Add-in</span></div></div>`,
       browser: `<div class="ofp ofp-browser"><div class="ofp-url">office.com</div><div class="ofp-files"><span class="ofp-app x">X</span><span class="ofp-app p">P</span><span class="ofp-app w">W</span><small>Open any file</small></div></div>`};
-    b.innerHTML = `${close}<div class="of-hero"><h3>Add meshpool to PowerPoint, Excel and Word</h3><p class="lead">Click one button, then open your file. It takes about a minute, and only once. Every change meshpool makes can be undone.</p></div>
+    b.innerHTML = `${close}<div class="of-hero"><h3>Add meshpool to PowerPoint, Excel and Word</h3><p class="lead">Click one button, then open your file. It takes about a minute, and only once. meshpool lists each change it makes in your file, with Undo.</p></div>
       <div class="res" id="ofRes">Checking…</div>
       <ol class="of-steps" id="ofSteps"></ol>
       <p class="of-switch"><button class="linkbtn" id="ofWhere"></button></p>

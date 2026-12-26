@@ -11099,6 +11099,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if cp_ctx and allowed and not steer:
                 cp_ctx.__enter__()
                 cp_on = True
+                if cp.held():                          # a file with no copy: asked with the window shut, so what the
+                    from meshpool_harness.agent import no_copy as NC      # person does meanwhile stays theirs
+                    cp_ctx, allowed, note = NC.ask(self, cp, cp_ctx, name, args)
+                    cp_on = allowed
             if steer:
                 out, ok = steer, False
             elif not allowed and self._stop:
@@ -11306,6 +11310,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         finally:
             if cp_on:
                 cp_ctx.__exit__(None, None, None)
+                gone = cp.lost()
+                if gone:                               # said now, to the person and to the model, not only at Undo
+                    from meshpool_harness.agent import no_copy as NC
+                    out = f"{locals().get('out') or ''}\n\n[meshpool] {NC.tell(self.emit, gone)} Say so in your reply."
                 if ok and not denied and (name == "bash_start" or (
                         name == "exec_command" and T.exec_session_id(locals().get("out")) is not None)):
                     cp.window_open()                    # the background process may still change files

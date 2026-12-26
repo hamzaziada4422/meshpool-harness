@@ -347,8 +347,8 @@ def undo_message(r: dict) -> tuple[str, str]:
     restored, deleted, kept, outside = (once(r.get(k) or []) for k in ("restored", "deleted", "kept", "outside"))
     done = [s for s in (count(restored, "Restored") if restored else "",
                         count(deleted, "removed" if restored else "Removed") if deleted else "") if s]
-    unlooked = once(r.get("unlooked") or [])
-    if not done and r.get("conversation") is False and not kept and not outside and not unlooked:
+    unlooked, unsaved = once(r.get("unlooked") or []), once(r.get("unsaved") or [])
+    if not done and r.get("conversation") is False and not (kept or outside or unlooked or unsaved):
         # OM-08: nothing left the conversation and no file changed: "Undone." said something happened that did not
         return "Nothing to undo: that turn changed no files and is no longer in the conversation.", ""
     from meshpool_harness.checkpoints import CHANGED_AFTER
@@ -358,7 +358,7 @@ def undo_message(r: dict) -> tuple[str, str]:
     # things that cannot both be true. A file the turn changed but Undo kept is named as kept, never as unchanged.
     if done:
         msg = "Undone. " + " and ".join(done) + "."
-    elif kept or outside:
+    elif kept or outside or unlooked or unsaved:
         msg = "Undone. No files were put back."
     else:
         msg = "Undone. No files in this chat's folder had changed."
@@ -373,6 +373,8 @@ def undo_message(r: dict) -> tuple[str, str]:
         msg += f" Not restored, because Undo only covers this chat's folder: {names(outside)}."
     if unlooked:                             # a disk that does not tell when a file changed: said here, never passed over
         msg += f" Not looked at, so please check: {names(unlooked)} (see details for why)."
+    if unsaved:                              # .gitignore leaves it out, or a program installed it: it changed all the same
+        msg += f" Changed, but Undo has no earlier version: {names(unsaved)} (see details for why)."
     gone_c, kept_c = r.get("commits_undone") or [], r.get("commits_kept") or []
     if gone_c:                               # the commit the undone reply made is taken back too (first-hour run)
         msg += (f" Took back the commit it made ({gone_c[0]})." if len(gone_c) == 1 else
@@ -388,7 +390,11 @@ def undo_message(r: dict) -> tuple[str, str]:
     if outside:
         det.append("Changed outside this chat's folder, not restored: " + ", ".join(Path(x).name or x for x in once(outside)))
     if r.get("backup"):                      # the folder of saved copies is not shown: nothing technical in the details
-        det.append("meshpool kept a copy of what Undo replaced, in case you change your mind.")
+        k = r.get("kept_before") or {"replaced": [1]}
+        if k.get("replaced"):
+            det.append("meshpool kept a copy of what Undo replaced, in case you change your mind.")
+        if k.get("older"):
+            det.append(f"The earlier version is kept too, to open under another name: {names(k['older'])}.")
     return msg, "\n".join(det)
 
 
@@ -1032,6 +1038,11 @@ class Session:
                               seq_floor=int(read_meta(self.id).get("turn_seq") or 0))
         if not outside:
             self.agent.checkpoint = self.cp          # the agent books what its own tools wrote (core._run_tool)
+        self.cp.halt = lambda: self._stop_req        # Stop ends an Undo of many files between two of them
+        try:                                         # the app was killed while a command ran: what it changed is booked now
+            self.cp.recover()
+        except Exception as _e:  # noqa: BLE001 - a chat opens all the same
+            swallowed(_e, "ui.agent_api.Session.recover")
         if self.harness["type"] in ("acp", "pi"):
             self._set_state("idle", expect=("starting",))
         else:
@@ -3553,6 +3564,10 @@ class Session:
         try:
             self.cp.end_turn()
             write_meta(self.id, turn_seq=self.cp.seq)
+            gone = self.cp.lost()                  # an outside agent's step, or one that went on in the background
+            if gone:
+                from meshpool_harness.agent import no_copy
+                no_copy.tell(self.emit, gone)
             from meshpool_harness.ui import workbench as W
             turns = self.cp.turns()
             ev = {"type": "checkpoint", "turns": W.own_changes(turns[-1:], self.cp.root)}
@@ -4593,7 +4608,7 @@ class Session:
             swallowed(_e, "ui.agent_api.Session._revert")
         RVA.forget(self.id, turn)
         msg, detail = undo_message(r)
-        self.emit({"type": "status", "text": msg, **({"detail": detail} if detail else {}),
+        self.emit({"type": "status", "text": msg, **({"detail": detail} if detail else {}), **RVA.way_back(r),
                    "undo_files": {"deleted": list(r.get("deleted") or []), "restored": list(r.get("restored") or [])}})
         if r.get("conversation") is not False or r.get("restored") or r.get("deleted"):
             self.note_undo(undo_note(r, undone))
@@ -4632,7 +4647,7 @@ class Session:
             if any(u.get(k) for k in ("restored", "deleted", "kept", "outside")):
                 msg, detail = undo_message(u)
                 self.emit({"type": "status", "text": "Rewound. " + msg[len("Undone. "):],
-                           **({"detail": detail} if detail else {}),
+                           **({"detail": detail} if detail else {}), **RVA.way_back(u),
                            "undo_files": {"deleted": list(u.get("deleted") or []), "restored": list(u.get("restored") or [])}})
             return r
         finally:
@@ -4824,7 +4839,7 @@ class Session:
                 "no_internet": bool(self.no_internet), "internet_off": self.internet_off(),
                 "worktree": meta.get("worktree") or None, "versions": meta.get("versions") or {},
                 "epoch": self.epoch, "turns": _own_turns(self.cp),
-                "checkpoints_note": self.cp.disabled if self.cp else "",
+                "checkpoints_note": self.cp.disabled if self.cp else "", "undoing": self.cp.undoing if self.cp else None,
                 "events": evs, "total": since + len(raw) if since <= n else n,
                 "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir)}
 

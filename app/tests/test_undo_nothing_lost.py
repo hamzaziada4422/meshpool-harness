@@ -326,17 +326,24 @@ def test_a_file_too_large_for_a_copy_moves_back(box, monkeypatch):
 @LINKS
 def test_when_the_system_refuses_the_write_the_moved_file_is_there_again(box, monkeypatch):
     box.turn("mkdir data && mv a.csv data/a.csv")
-    real = C.fsio.atomic_write_bytes
+    real, move = C.fsio.atomic_write_bytes, os.replace
 
     def refuse(p, *a, **k):
         if str(p).endswith("a.csv"):
             raise PermissionError(13, "denied")
         return real(p, *a, **k)
+
+    def no_move(src, dst, **k):                   # what was only moved is renamed back, not written again
+        if str(dst).endswith("a.csv"):
+            raise PermissionError(13, "denied")
+        return move(src, dst, **k)
     monkeypatch.setattr(C.fsio, "atomic_write_bytes", refuse)
+    monkeypatch.setattr(os, "replace", no_move)
     with pytest.raises(ValueError, match="not finished|changed nothing"):
         box.cp.revert_to_before(1)
     assert (box.d / "data/a.csv").read_text() == FILES["a.csv"]
     monkeypatch.setattr(C.fsio, "atomic_write_bytes", real)
+    monkeypatch.setattr(os, "replace", move)
     box.cp.revert_to_before(1)
     assert box.all() == FILES
 

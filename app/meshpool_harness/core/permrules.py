@@ -1534,7 +1534,7 @@ def undo_covers(path, root) -> str:
         rel = p.relative_to(r)
     except (OSError, ValueError):
         return "it is outside the folder"
-    if any(x in CK.SKIP_DIRS for x in rel.parts[:-1]):
+    if not CK.covers(r, rel.as_posix()):
         return "Undo does not keep files in that folder"
     try:
         if p.exists() and p.stat().st_size > CK.MAX_FILE:

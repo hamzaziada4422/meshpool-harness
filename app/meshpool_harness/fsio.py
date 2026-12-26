@@ -120,8 +120,10 @@ def _write_in_place(p: Path, data: bytes, *, fsync: bool, mode: int | None, priv
 
 
 def atomic_write_bytes(path, data: bytes, *, fsync: bool = True, mode: int | None = None,
-                       private: bool = False, keep_links: bool = False) -> None:
+                       private: bool = False, keep_links: bool = False, last: Callable[[], Any] | None = None) -> None:
     """Write ``data`` to ``path``; a reader sees the old file or the new one, never half of one.
+
+    ``last`` is called right before the file is replaced; when it raises, the file stays as it is.
 
     Permission bits: ``mode`` when given. ``private=True`` keeps the file owner-only (0600) from its first byte (keys,
     tokens, chats). Otherwise an existing file keeps its bits and a new file gets what ``open()`` would give it (0o666
@@ -140,6 +142,8 @@ def atomic_write_bytes(path, data: bytes, *, fsync: bool = True, mode: int | Non
     except OSError:
         st = None
     if keep_links and st is not None and st.st_nlink > 1 and stat.S_ISREG(st.st_mode):
+        if last is not None:
+            last()
         _write_in_place(p, data, fsync=fsync, mode=mode, private=private)
         return
     if mode is None and not private:
@@ -157,6 +161,8 @@ def atomic_write_bytes(path, data: bytes, *, fsync: bool = True, mode: int | Non
         elif mode is not None:
             with contextlib.suppress(OSError):
                 os.chmod(tmp, mode)                 # OSS-15: keep the permission bits (an executable stays executable)
+        if last is not None:
+            last()
         _replace(tmp, str(p))
         if fsync:
             _fsync_dir(p.parent)

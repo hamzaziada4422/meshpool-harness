@@ -196,23 +196,32 @@ def test_undo_of_a_case_only_rename_on_a_case_insensitive_disk(tmp_path, monkeyp
     assert r["restored"] == ["calc.py"] and r["deleted"] == ["Calc.py"]
 
 
-def test_case_only_rename_undo_never_writes_over_an_unremovable_other_case_name(tmp_path, monkeypatch):
+@pytest.mark.parametrize("edited", [True, False])
+def test_case_only_rename_undo_never_writes_over_an_unremovable_other_case_name(tmp_path, monkeypatch, edited):
     """Case-insensitive disk (simulated): if Calc.py cannot be removed, calc.py must not be written (it would
     overwrite Calc.py on such a disk); with the removal done first, both steps run in order (previous test)."""
     root, cp = _cp(tmp_path)
     monkeypatch.setattr(cp, "_case_insensitive", lambda: True)
     cp.begin_turn("agent renames")
     (root / "calc.py").rename(root / "Calc.py")
+    if edited:                                    # only renamed, it is renamed back; edited too, it is removed and written
+        (root / "Calc.py").write_text("agent\n")
     cp.end_turn()
     from pathlib import Path
-    real = Path.unlink
+    real, move = Path.unlink, os.replace
+
+    def stuck(src, dst, **k):
+        if str(src).endswith("Calc.py"):
+            raise PermissionError(13, "denied")
+        return move(src, dst, **k)
+    monkeypatch.setattr(os, "replace", stuck)
 
     def deny(self, *a, **k):
         if self.name == "Calc.py":
             raise PermissionError(13, "denied")
         return real(self, *a, **k)
     monkeypatch.setattr(Path, "unlink", deny)
-    with pytest.raises(ValueError, match="Not undone: Calc.py, calc.py"):         # it used to drop the turn and keep both
+    with pytest.raises(ValueError, match="Not undone: Calc.py, calc.py" if edited else "Not undone: calc.py"):         # it used to drop the turn and keep both
         cp.revert_to_before(1)
     assert (root / "Calc.py").exists() and not (root / "calc.py").exists() and len(cp.turns()) == 1
 

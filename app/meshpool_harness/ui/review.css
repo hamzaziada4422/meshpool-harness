@@ -42,3 +42,4 @@
 .rv-moved thead th{color:var(--ink-3);font-size:var(--fs-xs);font-weight:500}
 .rv-moved tbody tr{border-top:1px solid var(--line-2)}.rv-moved tbody th{overflow-wrap:anywhere}
 .rv-moved small{display:block;color:var(--ink-3);font-size:var(--fs-xs)}.rv-moved .w{color:var(--ink);font-weight:600}
+.rv-way ul{list-style:none;margin:0;padding:0}.rv-way li,.rv-wh{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;min-height:28px}.rv-wn{color:var(--ink);overflow-wrap:anywhere}

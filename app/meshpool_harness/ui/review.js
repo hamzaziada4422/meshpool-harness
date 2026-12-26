@@ -184,3 +184,30 @@ function rvAfter(turn, r, again) {
   const foot = $(`#col [data-diff="${+turn}"]`)?.closest(".turnfoot"); if (foot) safe(() => pvTurnCards(cur, foot, turn));
   safe(() => pvRefresh(curRoot(), r.put_back));
 }
+
+/* ---------- after Undo ---------- */
+const rvUndoing = u => T("rv.undoing", {done: u.done.toLocaleString("en-US"), total: u.total.toLocaleString("en-US")});
+// Under the line that says what Undo did: the versions from before it, each to open under another name or to put back.
+function rvWayBack(note, w) {
+  const row = (p, old) => `<li data-path="${esc(p)}"${old ? ` data-old="1"` : ""}><span class="rv-wn" title="${esc(p)}">${esc(ltr(p.split("/").pop()))}</span>`
+    + `<button class="linkbtn" data-w="copy" type="button">${T(old ? "rv.way_older" : "rv.way_copy")}</button>${old ? "" : `<button class="linkbtn" data-w="back" type="button">${T("rv.put_back")}</button>`}</li>`;
+  const part = (xs, n, old) => !n ? "" : `<div class="rv-wh">${T(old ? "rv.way_older_head" : "rv.way_head")}${!old && n > 1 ? ` <button class="linkbtn" data-w="all" type="button">${T("rv.back_all")}</button>` : ""}</div>`
+    + `<ul>${xs.map(p => row(p, old)).join("")}</ul>${n > xs.length ? `<div>${T("rv.way_more", {n: (n - xs.length).toLocaleString("en-US")})}</div>` : ""}`;
+  const d = document.createElement("details"); d.className = "notedet rv-way"; d.open = w.n.replaced + w.n.older <= 3;
+  d.innerHTML = `<summary>${T("rv.way_sum")}</summary>${part(w.replaced, w.n.replaced, false)}${part(w.older, w.n.older, true)}<div class="rv-err" role="alert"></div>`;
+  d.onclick = async e => {
+    const b = e.target.closest("[data-w]"); if (!b || d.getAttribute("aria-busy")) return;
+    const cid = S.cur.id, root = curRoot(), path = b.closest("li")?.dataset.path, copy = b.dataset.w === "copy", err = $(".rv-err", d);
+    d.setAttribute("aria-busy", "true"); err.textContent = "";
+    try {
+      const r = await post("/api/changes/after_undo", {chat: cid, id: w.id, ...(path ? {path} : {}), copy});
+      if (S.cur?.id !== cid) return;
+      announce(r.said); if (!r.restored.length && !Object.keys(r.beside).length) err.textContent = r.said;
+      if (copy && r.beside[path]) openPreview(root, [...path.split("/").slice(0, -1), r.beside[path]].join("/"));
+      else safe(() => pvRefresh(root, r.restored));
+      clearTimeout(S.cur.pollT); poll();
+    } catch (x) { err.textContent = T("rv.failed") + " " + x.message; }
+    finally { d.removeAttribute("aria-busy"); }
+  };
+  note.append(d);
+}

@@ -155,3 +155,51 @@ def test_undo_stays_on_every_turn_and_rewind_and_fork(page, app):
     assert (page.evaluate("S.cur.view.title || ''") or "").startswith("Fork of")
     assert (proj / "one.txt").exists()
     assert page.errors == [], page.errors
+
+
+def test_the_way_back_after_undo(page, app, tmp_path):
+    """Under the line that says what Undo did: the version from before it, to put back or to open under another name, and
+    the older version of a file that was saved since and so was left alone."""
+    proj = Path(app["proj"])
+    (proj / "notes.txt").write_text("hello\n")
+    page.evaluate("p => { newThread && newThread(); S.draft.project = p; S.draft.mode = 'auto'; renderHero(); }", app["proj"])
+    _send(page, "make the file notes.txt")
+    page.wait_for_function("() => S.cur && S.cur.view && S.cur.view.workdir", timeout=60000)
+    _idle(page, app, 1)
+    made = (proj / "notes.txt").read_text()
+    assert made != "hello\n"
+
+    def undo():
+        page.wait_for_function("() => document.querySelectorAll('#col .turnfoot [data-undo]').length === 1", timeout=30000)
+        page.locator("#col .turnfoot [data-undo]").first.click()
+        page.click(".dlg [data-a='1']")
+        page.wait_for_selector("#col .rv-way", timeout=30000)
+    undo()
+    assert (proj / "notes.txt").read_text() == "hello\n"
+    page.screenshot(path=str(tmp_path / "after_undo.png"))
+    page.locator(".rv-way [data-w='back']").click()
+    page.wait_for_function("() => document.querySelectorAll('#col .rv-way').length === 2", timeout=30000)
+    assert (proj / "notes.txt").read_text() == made and "Put back as before Undo: notes.txt." in page.inner_text("#col")
+    page.locator(".rv-way").first.locator("[data-w='copy']").click()
+    page.wait_for_function("() => document.querySelectorAll('#col .rv-way').length === 2 && document.querySelector('#col').innerText.includes('Saved a copy as')", timeout=30000)
+    assert (proj / "notes (before Undo).txt").read_text() == made
+
+    page.fill("#input", "")                                 # now one the person saves before Undo
+    (proj / "notes.txt").write_text("hello\n")
+    page.evaluate("p => { closePreview(true); newThread && newThread(); S.draft.project = p; S.draft.mode = 'auto'; renderHero(); }", app["proj"])
+    _send(page, "make the file notes.txt")
+    page.wait_for_function("() => S.cur && S.cur.view && S.cur.view.workdir && document.querySelectorAll('#col .rv-way').length === 0", timeout=60000)
+    _idle(page, app, 1)
+    (proj / "notes.txt").write_text("the person's\n")
+    undo()
+    assert (proj / "notes.txt").read_text() == "the person's\n"
+    page.screenshot(path=str(tmp_path / "left_alone.png"))
+    page.locator(".rv-way [data-old] [data-w='copy']").click()
+    page.wait_for_function("() => PVX && PVX.path === 'notes (older version).txt'", timeout=30000)
+    assert (proj / "notes (older version).txt").read_text() == "hello\n"
+    page.screenshot(path=str(tmp_path / "older.png"))
+
+    said = page.evaluate("""() => { const c = S.cur; c.working = true; c.view.undoing = {done: 1200, total: 10000}; workTick(c);
+        const t = document.querySelector('#working .wt').textContent; c.working = false; c.view.undoing = null; workTick(c); return t; }""")
+    assert said.startswith("Undoing: 1,200 of 10,000 files"), said
+    assert page.errors == [], page.errors

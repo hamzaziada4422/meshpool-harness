@@ -339,7 +339,7 @@ def review(cp, turn=None) -> dict:
             a, b = _shown(t, p)
             if a != b:
                 files.append(_entry(cp, p, a, b, back.get(p) or (), p in amb))
-        return {"files": files, "note": ""}
+        return {"files": files, "note": "", **cp.aside([t])}
     a, b = {}, {}
     for t in sorted(turns, key=lambda x: x["n"]):
         if t.get("pruned"):
@@ -351,7 +351,8 @@ def review(cp, turn=None) -> dict:
         for p in post:
             a.setdefault(p, pre.get(p))
             b[p] = post[p]
-    return {"files": [_entry(cp, p, a[p], b[p]) for p in sorted(b) if a[p] != b[p]], "note": ""}
+    return {"files": [_entry(cp, p, a[p], b[p]) for p in sorted(b) if a[p] != b[p]], "note": "",
+            **cp.aside([t for t in turns if not t.get("pruned")])}
 
 
 # ---- putting back -------------------------------------------------------------------------------------------------------------------
@@ -377,9 +378,12 @@ def put_back(cp, turn, path=None, change=None, again=False) -> dict:
         for p in paths:
             try:
                 why, data = ("shared", None) if p in cut else _one(cp, t, p, change, again, out)
+            except CP._Newer:
+                why, data = "edited", None
             except OSError as e:
                 CP.swallowed(e, "review_edits.put_back")
                 why, data = "locked", None
+            out.pop("seen", None)
             if data:
                 out["put_back"].append(p)
             if why:
@@ -409,6 +413,7 @@ def _one(cp, t, p, change, again, out) -> tuple:
     """Put back one file, or one change in it -> (why something was kept, whether anything went back)."""
     a, b = _shown(t, p)
     left = (t.get("post") or {}).get(p)                           # what is on disk if nobody else touched it
+    out["seen"] = cp.seen(p)
     cur = cp._value_of(p, store=True)
     if cur is not None and not CP._hashed(cur):
         return "unsaved", False
@@ -534,17 +539,22 @@ def _write(cp, p, data, value, cur, out, keep: bool):
     f = cp.root / p
     if not cp._inside(f.parent) or f.is_symlink():
         raise OSError("behind a link that points outside the project")
+
+    def last():                                                  # the person saved it since it was read
+        if cp.seen(p) != out["seen"] and not CP._same(cp._value_of(p, store=False), cur):
+            raise CP._Newer()
     if keep and f.is_file():
         dst = cp.store / "undone" / time.strftime("%Y%m%d-%H%M%S") / p
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, dst)
         cp._trim_backups()
     if data is None:
+        last()
         f.unlink(missing_ok=True)
         out["deleted"].append(p)
     else:
         f.parent.mkdir(parents=True, exist_ok=True)
-        fsio.atomic_write_bytes(f, data, fsync=False, mode=CP._mode(value) or CP._mode(cur), keep_links=True)
+        fsio.atomic_write_bytes(f, data, fsync=False, mode=CP._mode(value) or CP._mode(cur), keep_links=True, last=last)
         out["restored"].append(p)
     return _adopt(cp, p)
 
@@ -661,7 +671,14 @@ def fill_values(cp, turn, paths) -> list:
             with cp._lk:
                 if not CP._same(cp._value_of(p, store=True), was) or _busy(cp, p, was):
                     continue
-                fsio.atomic_write_bytes(f, data, fsync=False, mode=CP._mode(was), keep_links=True)
+                seen = cp.seen(p)
+                if not CP._same(cp._value_of(p, store=False), was):
+                    continue
+
+                def last(p=p, seen=seen):
+                    if cp.seen(p) != seen:
+                        raise CP._Newer()
+                fsio.atomic_write_bytes(f, data, fsync=False, mode=CP._mode(was), keep_links=True, last=last)
                 now = _adopt(cp, p)
                 for x in cp._load()["turns"]:
                     for side in ("pre", "post"):
@@ -670,7 +687,7 @@ def fill_values(cp, turn, paths) -> list:
                 cp._dirty = True
                 cp._flush()
             done.append(p)
-        except OSError as e:
+        except (OSError, CP._Newer) as e:
             CP.swallowed(e, "review_edits.fill_values")
         finally:
             tmp.unlink(missing_ok=True)
