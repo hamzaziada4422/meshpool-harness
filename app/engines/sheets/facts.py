@@ -38,7 +38,7 @@ def _of_text(name: str, text: str) -> tuple:
         rows = list(csv.reader(io.StringIO(text, newline=""), delimiter="\t" if name.lower().endswith(".tsv") or text.partition("\n")[0].count("\t") > 1 else ";" if text.partition("\n")[0].count(";") > 1 else ","))
         head: list[str] = []
         for r, row in enumerate(rows, 1):
-            nums = {c: got[0] for c, x in enumerate(row) if S.value(x) is not None and len(got := S.mentions(x) or _bare_number(x)) == 1}
+            nums = {c: s for c, x in enumerate(row) if (s := _whole(x))}
             if not nums:
                 head = [x.strip() for x in row] if len(row) > 1 else head
                 continue
@@ -56,10 +56,14 @@ def _of_text(name: str, text: str) -> tuple:
     return tuple(out)
 
 
-def _bare_number(t: str) -> list:
-    """A year or a one-digit number of a table is a number there too."""
-    v = S.value(t)
-    return [] if v is None else [S.Said(0, len(t), t.strip(), abs(v), len(t.strip().partition(".")[2]), "num", 1.0, neg=v < 0)]
+def _whole(t: str):
+    """The figure that a cell of a table is, with its own unit when it has one: "8%", "$1,250", "(300)". None for a cell with other words in it."""
+    t = t.strip()
+    got = S.mentions(t)
+    if len(got) == 1 and t in (got[0].text, f"-{got[0].text}", f"\u2212{got[0].text}", f"({got[0].text})"):
+        return got[0]
+    v = S.value(t)                                         # a year or a one-digit number of a table is a number there too
+    return None if v is None else S.Said(0, len(t), t, abs(v), len(t.partition(".")[2].rstrip(")")), "num", 1.0, neg=v < 0)
 
 
 def _letter(c: int) -> str:
