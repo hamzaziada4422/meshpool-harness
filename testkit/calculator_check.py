@@ -154,6 +154,8 @@ FORMS = {
     "FV": """=FV(0.05,10,-100) | =FV(0.05,10,-100,-1000) | =FV(0.05,10,-100,0,1) | =FV(0,10,-100,-50)""", "PV": """=PV(0.05,10,-100) | =PV(0.05,10,0,-1000) | =PV(0.05,10,-100,0,1) | =PV(0,10,-100)""",
     "IPMT": """=IPMT(0.05,1,10,1000) | =IPMT(0.05,3,10,1000) | =IPMT(0.05,10,10,1000,100) | =IPMT(0.05,3,10,1000,0,1) | =IPMT(0.05,11,10,1000) | =IPMT(0.05,1,10,1000,0,1)""",
     "PPMT": """=PPMT(0.05,1,10,1000) | =PPMT(0.05,3,10,1000) | =PPMT(0.05,3,10,1000,0,1) | =PPMT(0.05,0,10,1000) | =PPMT(0.05,10,10,1000,-100)""",
+    "RANK": """=RANK(D!B1,D!B1:B14) | =RANK(D!B1,D!B1:B14,1) | =RANK(D!B1,D!B1:B14,0) | =RANK(4,D!E1:E7) | =RANK(D!B4,D!B1:B14) | =RANK(D!B5,D!B1:B14) | =RANK(D!C1,D!C1:C14) | =RANK(3,D!J1:J4) | =RANK(1,D!K1:K4)
+        | =RANK(9,D!E1:F7) | =_xlfn.RANK.EQ(D!B3,D!B1:B14) | =RANK(D!A1,D!B1:B14) | =RANK(D!B12*1,D!B1:B14)""",
     "SLN": """=SLN(1000,100,9) | =SLN(1000,0,0) | =SLN(D!B1,0,5)""",
     "DATE": """=DATE(2026,2,30) | =DATE(2026,13,1) | =DATE(2026,0,1) | =DATE(2026,1,0) | =DATE(26,1,1) | =DATE(2026.9,1.9,1.9) | =DATE(2026,-3,5) | =DATE(1899,1,1) | =DATE(2024,2,29)""",
     "YEAR": """=YEAR(D!D1) | =YEAR(2026) | =YEAR(D!B4) | =YEAR("2026-05-01") | =YEAR(-1)""", "MONTH": """=MONTH(D!D3) | =MONTH(0.5) | =MONTH(D!D7+1)""", "DAY": """=DAY(D!D7) | =DAY(D!D1+1) | =DAY(46053.9)""",
@@ -162,7 +164,7 @@ FORMS = {
     "DAYS360": """=DAYS360(D!D1,D!D2) | =DAYS360(D!D2,D!D3) | =DAYS360(D!D7,D!D7+366) | =DAYS360(DATE(2026,1,30),DATE(2026,3,31)) | =DAYS360(DATE(2026,1,15),DATE(2026,3,31)) | =DAYS360(D!D1,D!D3) | =DAYS360(D!D3,D!D1)""",
 }
 # what LibreOffice answers in its own way and Excel in another: we have to refuse these, whatever LibreOffice says
-REFUSED = {"=TRUE=1", "=TRUE>5", "=SUM(D!K1:K4)", "=SUM(D!K1)", "=AVERAGE(D!K1:K4)", "=MEDIAN(D!K1:K4)", "=MIN(D!K1:K4)", "=MAX(D!K1:K2)", "=PRODUCT(D!K1:K4)", "=SUMSQ(D!K1:K4)", "=STDEV(D!K1:K4)", "=COUNT(D!K1:K4)",
+REFUSED = {"=RANK(1,D!K1:K4)", "=TRUE=1", "=TRUE>5", "=SUM(D!K1:K4)", "=SUM(D!K1)", "=AVERAGE(D!K1:K4)", "=MEDIAN(D!K1:K4)", "=MIN(D!K1:K4)", "=MAX(D!K1:K2)", "=PRODUCT(D!K1:K4)", "=SUMSQ(D!K1:K4)", "=STDEV(D!K1:K4)", "=COUNT(D!K1:K4)",
            "=SMALL(D!K1:K4,1)", "=NPV(0.1,D!K1:K4)", "=SUMPRODUCT(D!A1:A3=\"BBB\")", "=SUMPRODUCT(D!E1:E3,D!E1:E3>2)", "=SUMPRODUCT(D!K1:K4,D!E1:E4)", "=SUM(D!E1:E3*D!F1:F3)", "=D!E1:E3*2", "=MAX(D!E1:E3-D!F1:F3)",
            "=NPV(0.1,D!E1:E3*2)", "=IF(D!E1:E3>1,1,2)", "=COUNTIF(D!K1:K4,1)", "=SUMIF(D!K1:K4,TRUE,D!E1:E4)", "=COUNTIF(D!K1:K4,TRUE)", "=MATCH(1,D!K1:K4,0)", "=AND(D!E1:E3>0)"}
 

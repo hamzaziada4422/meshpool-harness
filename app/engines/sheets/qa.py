@@ -11,6 +11,7 @@ from openpyxl import load_workbook
 
 from meshpool_harness.core.swallowed import swallowed
 from engines.sheets.graph import assumed as _assumed
+from engines.sheets.words import money_unit as _money_unit, names_source as _names_source, period as _period, unit as _unit
 
 ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#ERR", "#SPILL!", "#CALC!", "#GETTING_DATA")
 CALC_SHEETS = re.compile(r"calc|model|output|summary|dashboard|p&l|pnl|forecast|valuation", re.I)
@@ -292,6 +293,7 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
         is_checks = bool(CHECK_SHEETS.search(ws.title))
         judged = judgement_rows(ws) if is_checks else set()
         for row in ws.iter_rows(max_row=min(ws.max_row, MAX_SCAN_ROWS)):   # huge data tabs are sampled
+            typed = []
             for c in row:
                 v = c.value
                 if v is None:
@@ -329,8 +331,11 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
                         and str(c.fill.fgColor.rgb).endswith("1B2333")
                     if is_calc and not allow_hardcoded and c.column > 1 and not is_label and not _blue(c) \
                             and (ws.title, c.row, c.column) not in _assumed(wb_f):
-                        issues.append({"check": "hardcoded_number", "cell": f"{ws.title}!{c.coordinate}",
-                                       "detail": f"{v} typed into a calculation sheet; reference Inputs instead"})
+                        typed.append(c)
+            if typed:                                             # a row of them is one finding
+                more = f", and {len(typed) - 1} more in this row" if len(typed) > 1 else ""
+                issues.append({"check": "hardcoded_number", "cell": f"{ws.title}!{typed[0].coordinate}",
+                               "detail": f"{typed[0].value} typed into a calculation sheet{more}; reference Inputs instead"})
     issues += [{"check": h["kind"], "cell": h["cell"], "detail": h["detail"]} for h in hollow_checks(wb_f)]
     if truth:
         try:
@@ -400,13 +405,26 @@ def _last_value_col(ws, r: int) -> int:
 
 
 def _row_note(ws, r: int, col: int) -> bool:
-    """A source written beside a typed figure, in a table with no Source header: text of a dozen characters or more in
+    """A source written beside a typed figure, in a table with no Source header: words that are no unit in
     one of the four cells to its right (Hermes, 0.0.36 gate: Inputs rows of label, value, blank, source, under a line
     that says "Column D gives the source or the reason")."""
     for k in range(col + 1, col + 5):
         v = ws.cell(row=r, column=k).value
-        if isinstance(v, str) and not v.startswith("=") and len(v.strip()) >= 12:
+        if isinstance(v, str) and not v.startswith("=") and (len(v.strip()) >= 12 or len(v.strip()) >= 3 and not (_unit(v) or _money_unit(v) or _period(v))):
             return True
+    return False
+
+
+def _source_line(ws, r: int) -> bool:
+    """A line right under the block of row r, or in it, that begins by naming its source: 'Source: annual reports for 2026'."""
+    for k in range(r + 1, min(ws.max_row, r + 60) + 1):
+        row = [c.value for c in ws[k][:6] if c.value not in (None, "")]
+        first = row[0] if row and isinstance(row[0], str) else ""
+        if first and len(row) == 1 and _names_source(first):
+            return True
+        if not row:                                               # one empty line may stand between a block and its source
+            after = [c.value for c in ws[k + 1][:6] if c.value not in (None, "")] if k < ws.max_row else []
+            return len(after) == 1 and isinstance(after[0], str) and _names_source(after[0])
     return False
 
 
@@ -448,6 +466,7 @@ def missing_sources(xlsx_path: str) -> list[str]:
     Source in its table's Source column (the assumption book on Inputs; the peer/deal rows on Comps/Precedents).
     Returns one entry per input row without a source, e.g. "Inputs!C7 (Risk-free rate (%))"."""
     wb = load_workbook(xlsx_path)
+    heads = _assumed(wb, heads=True)                             # a year or the axis of a table has no source
     out = []
     for ws in wb.worksheets:
         if re.search(r"check|cover", ws.title, re.I):
@@ -458,8 +477,7 @@ def missing_sources(xlsx_path: str) -> list[str]:
             for c in row:
                 dark = c.fill is not None and c.fill.fgColor is not None and str(c.fill.fgColor.rgb).endswith("1B2333")
                 # "Source", or a short header that names it ("Basis, source or note"; 0.0.36 stress: not read)
-                src = isinstance(c.value, str) and (c.value.strip().lower().startswith("source") or (
-                    len(c.value.strip()) <= 40 and re.search(r"(?i)\bsources?\b", c.value) is not None))
+                src = isinstance(c.value, str) and len(c.value.strip()) <= 40 and not c.value.startswith("=") and _names_source(c.value) and ":" not in c.value
                 if dark or src:                         # the house header fill, or any header cell that says Source
                     headers.setdefault(c.row, None)
                     if src:
@@ -469,7 +487,11 @@ def missing_sources(xlsx_path: str) -> list[str]:
         for row in ws.iter_rows():
             for c in row:
                 v = c.value
-                if c.row in done or not (isinstance(v, (int, float)) and not isinstance(v, bool)) or not _blue(c):
+                if c.row in done or not (isinstance(v, (int, float)) and not isinstance(v, bool)) or not _blue(c) or not v \
+                        or (ws.title, c.row, c.column) in heads:
+                    continue
+                if _source_line(ws, c.row):
+                    done.add(c.row)
                     continue
                 label = ws.cell(row=c.row, column=1).value or ""
                 above = [h for h in headers if h < c.row]

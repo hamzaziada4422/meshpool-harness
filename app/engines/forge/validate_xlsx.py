@@ -11,6 +11,7 @@ Exit code 1 when any error-severity failure remains.
 """
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
@@ -27,7 +28,7 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter, ran
 from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
-from .plain_budget import is_check, is_plain_budget, literals, said_in, verdict
+from .plain_budget import adds_days, gives_date, is_check, is_plain_budget, literals, said_in, verdict
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
 
@@ -404,6 +405,15 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         except Exception:
             return None
 
+    def dated(sheet, coord, deep=6) -> bool:
+        """The cell is a date: by its format or value, as what a date function gives, or as a dated cell plus or less some days."""
+        x = wb[sheet][coord] if sheet in sheets else None
+        if x is None or x.value is None or x.is_date or isinstance(v(sheet, coord), datetime.date):
+            return x is not None and x.value is not None
+        if not (isinstance(x.value, str) and x.value.startswith("=") and deep):
+            return False
+        return gives_date(x.value) or adds_days(x.value) and all(dated(*d, deep - 1) for d in _refs(x.value, sheet, names, sheets))
+
     roles = {ws.title: _role(ws.title, wb, R) for ws in wb.worksheets}
     plain_budget = is_plain_budget(wb)
     allowed_lit = {float(x) for x in R["literals"]["allowed"]}
@@ -443,7 +453,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     if "[" in val and re.search(r"\[[^\]]+\.(xls|xlsx|xlsm)\]|\[\d+\]", val):
                         st["external_refs"] += 1
                         ext_cells.append(c.coordinate)
-                    bad = [x for x in literals(val, tolerance=plain_budget, check=role == "checks" or is_check(val)) if x not in allowed_lit
+                    bad = [x for x in literals(val, tolerance=True, check=role == "checks" or is_check(val), dated=dated(ws.title, c.coordinate)) if x not in allowed_lit
                            and not said_in(x, f"{_label(ws, c.row)} {ws.cell(hdr_row or 1, c.column).value}")]
                     if bad:
                         literal_cells.append((c.coordinate, val, bad))
@@ -503,12 +513,19 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                               f"sheet ({XC.cell_list(const_cells, 16)}). Replace each with a formula that links to an "
                               "input cell.", sheet=ws.title, cell=const_cells[0], measured=len(const_cells), limit=0))
             failures[-1]["cells"] = list(const_cells)
-        for coord, f_, bad in literal_cells[:15]:
+        copies: dict = {}                       # a formula and its copies are one finding
+        for coord, f_, bad in literal_cells:
+            copies.setdefault((_r1c1(f_, ws[coord].row, ws[coord].column), *bad), []).append((coord, f_, bad))
+        copies = list(copies.values())
+        for same in copies[:15]:
+            coord, f_, bad = same[0]
             failures.append(F("X2", "formula_literal", f"{ws.title}!{coord}: formula {f_[:60]} contains the number(s) "
-                              f"{', '.join(f'{b:g}' for b in bad)}. Move each to a labelled input cell and reference it.",
-                              sheet=ws.title, cell=coord))
-        if len(literal_cells) > 15:
-            rest = [c for c, _f, _b in literal_cells[15:]]
+                              f"{', '.join(f'{b:g}' for b in bad)}. Move each to a labelled input cell and reference it."
+                              + (f" Copied to {XC.cell_list([c for c, _, _ in same[1:]], 12)}." if len(same) > 1 else ""),
+                              sheet=ws.title, cell=coord, measured=len(same)))
+            failures[-1]["cells"] = [c for c, _, _ in same]
+        if len(copies) > 15:
+            rest = [c for same in copies[15:] for c, _f, _b in same]
             failures.append(F("X2", "formula_literal", f"{ws.title}: {len(rest)} more formulas contain hardcoded "
                               f"numbers: {XC.cell_list(rest, 16)}.", sheet=ws.title, cell=rest[0],
                               measured=len(literal_cells)))
@@ -768,12 +785,12 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             return None
         sh, bang, coord = ref.rpartition("!")
         sh = sh.strip("'").replace("''", "'") if bang else host
-        if re.fullmatch(r"[A-Z]{1,3}\d+", coord.upper()):
+        if CELL_RE.match(coord.upper()):
             return sh, coord.upper()
         d = up.get(coord.upper())                       # a (sheet-qualified) defined name
         if d and "!" in str(d):
             dsh, _, dc = str(d).replace("$", "").rpartition("!")
-            if re.fullmatch(r"[A-Z]{1,3}\d+", dc.upper()):
+            if CELL_RE.match(dc.upper()):
                 return dsh.strip("'").replace("''", "'"), dc.upper()
         return None
     from engines.sheets.words import kind as kind_of
@@ -815,8 +832,9 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     val = v(tg[0], tg[1])
                     cost = bool(cost_re.search(lab)) and not not_cost.search(lab)
                     kinds.append((sign, ref, lab, val, cost))
-                if not any(not k[4] for k in kinds):
-                    continue                                    # a sum of costs is fine
+                earns = {"revenue", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "cash_flow", "fcf", "cfads"}
+                if not any(not k[4] and kind_of(k[2] or "") in earns for k in kinds):
+                    continue                                    # nothing earned in it: a sum of costs, money to raise, a loss to cover
                 for sign, ref, lab, val, cost in kinds:
                     if cost and sign == "+" and _is_num(val) and val > 0:
                         sign_hits.append((ws.title, c.coordinate,

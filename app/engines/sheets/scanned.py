@@ -909,6 +909,15 @@ def _sum_expr(col: str, base: int, members: list, rows: list, total_flipped: boo
     return out
 
 
+def _spread_row(spread: dict, key: str, fc) -> int | None:
+    """The row of the Spread tab that holds this figure. One page can print the same words twice ("Borrowings", non-current and current),
+    and researched statements have neither page nor printed label: then the line itself or the figure says which row it is."""
+    if key in spread["keys"]:
+        return spread["keys"][key]
+    held = spread["held"].get((fc.page, fc.label, fc.year), ())
+    return next((r for v, r in held if fc.value is not None and abs(abs(v) - abs(fc.value)) <= 1e-9 * abs(v)), None) or spread["loc"].get((fc.page, fc.label))
+
+
 def write_spread(ws, fin: Financials, row: int = 3) -> dict:
     """Spread tab: every printed line of each statement page, years across. Line items are blue inputs (the page, the
     row as printed, the confidence and every reading in a cell note; yellow when unsure). A total that adds up from the
@@ -935,6 +944,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
     yellow = PatternFill("solid", fgColor="FFF2A8")
     r = row + 1
     loc: dict = {}
+    keys, held = {}, {}                             # line -> row of researched statements; (page, label, year) -> [(figure, row)]
     formula_rows: list = []
     flagged_totals: list = []
     unmapped_lines = 0
@@ -983,6 +993,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
                     ws[f"{ycol[y]}{rr}"] = _show(cell.pick)
                     notes.append(f"FY{y}: not a number as read ({_show(cell.pick)})")
                     continue
+                held.setdefault((p.index + 1, pr.label, y), []).append((num.value, rr))
                 fmt = "num2" if key == "eps" else "int"
                 ref = f"{ycol[y]}{rr}"
                 note = f"{_how(p, cell)}\nPage {p.index + 1}, row as printed: {pr.label}\nConfidence: " + FCell(
@@ -1030,7 +1041,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
                     if fc is not None and fc.value is not None:
                         B.input_cell(ws, f"{ycol[y]}{r}", fc.value, "num2" if key == "eps" else "int")
                 ws[f"{src}{r}"] = "; ".join(dict.fromkeys(str(c.source) for c in fin.cells[key].values() if c.source))[:300]
-                loc[(first.page, first.label)] = r
+                keys[key] = loc[(first.page, first.label)] = r
                 r += 1
     if "Checks" in wb.sheetnames:
         for pg, lab, rr, ys in formula_rows:
@@ -1041,7 +1052,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
     for c in list(ycol.values()) + list(pcol.values()):
         ws.column_dimensions[c].width = 14
     ws.column_dimensions[src].width = 60
-    return {"loc": loc, "ycol": ycol, "sheet": ws.title, "formula_rows": len(formula_rows), "flagged_totals": flagged_totals,
+    return {"loc": loc, "keys": keys, "held": held, "ycol": ycol, "sheet": ws.title, "formula_rows": len(formula_rows), "flagged_totals": flagged_totals,
             "unmapped_lines": unmapped_lines, "next_row": r}
 
 
@@ -1181,10 +1192,10 @@ def _cash_items(fin: Financials, spread: dict | None, wb) -> list | None:
         return []
     if not spread or spread.get("sheet") not in wb.sheetnames:
         return None
-    sp, ycol, loc = wb[spread["sheet"]], spread["ycol"], spread["loc"]
+    sp, ycol = wb[spread["sheet"]], spread["ycol"]
     fc = next((fin.cell("cash_end", y) for y in years), None)
-    at = loc.get((fc.page, fc.label)) if fc else None
-    bs_at = {y: loc.get((fin.cell("cash", y).page, fin.cell("cash", y).label)) for y in years}
+    at = _spread_row(spread, "cash_end", fc) if fc else None
+    bs_at = {y: _spread_row(spread, "cash", fin.cell("cash", y)) for y in years}
     if not at or not all(bs_at.values()) or not all(y in ycol for y in years):
         return None
     od = _overdraft_item(fin, sp, ycol, years, tol, spread["sheet"])
@@ -1280,7 +1291,7 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
                 if fc is None or fc.value is None:
                     continue
                 fmt = "num2" if key == "eps" else "int"
-                at = spread and spread["loc"].get((fc.page, fc.label))
+                at = spread and _spread_row(spread, key, fc)
                 if at and y in spread["ycol"]:
                     # several reports merged: page 9 "Revenue" of an older report is another report's page 9 too.
                     # Link only to a Spread cell that holds this very number (0.0.34: FY2020-21 revenue showed 0)
@@ -2688,6 +2699,8 @@ def _build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None =
     ins = _IN.post_build(wb, fin, A, out, mc, gate, bool(rbuild), A.get("_answers") or answers,
                          cover_points=_cover_points)          # calibration, tornado, returns, ratios, substance gate
     how_to_read(wb, fin)
+    for ws in wb.worksheets:
+        _in_currency(ws, fin.currency, labels=False)
     from meshpool_harness import fsio as _FS
     _FS.save_office(wb, out_path)                     # never a half-written file under the user's name
     from engines.sheets import assumption_log as _AL
@@ -3715,16 +3728,16 @@ def write_summary_tab(wb, company: str = "", price_given: bool = False, answers:
     _in_currency(ws, currency)
 
 
-def _in_currency(ws, currency: str) -> None:
-    """The Summary in the statements' currency: the shared builders write "$" labels and "$" number formats, which on
-    an EGP model read "Value per share ($)" and "$40.43" (Edita DCF, Dec 2026). The DCF tab was relabelled already;
-    the Summary was not. USD (or an unknown currency) keeps the dollar sign."""
+def _in_currency(ws, currency: str, labels: bool = True) -> None:
+    """A tab in the statements' currency: the shared builders write "$" labels and "$" number formats, which on
+    an EGP model read "Value per share ($)" and "$40.43" (Edita DCF, Dec 2026). The labels are changed on the tabs our
+    builders write in full, the formats on every tab. USD (or an unknown currency) keeps the dollar sign."""
     cur = str(currency or "").strip().upper()
     if not cur or cur in ("USD", "US$", "$"):
         return
     for row in ws.iter_rows():
         for c in row:
-            if isinstance(c.value, str) and not c.value.startswith("="):
+            if labels and isinstance(c.value, str) and not c.value.startswith("="):
                 if "($m" in c.value or "($)" in c.value or "($/" in c.value:
                     c.value = c.value.replace("($m", f"({cur} m").replace("($)", f"({cur})").replace("($/", f"({cur}/")
             fmt = c.number_format or ""

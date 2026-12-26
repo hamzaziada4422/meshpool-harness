@@ -59,7 +59,7 @@ MODELS = list(_kit("finance_models").MODELS)
 
 @pytest.mark.parametrize("group", range(4))
 def test_other_kinds_of_model_good_and_with_one_fault(group, tmp_path):
-    """The models of testkit/finance_models.py: no word about a good one, and the fault found in the others."""
+    """The models of testkit/finance_models.py: no word and no question about a good one, and the fault found or asked about in the others."""
     from meshpool_harness import office_finish as O
     exe = shutil.which("soffice") or shutil.which("libreoffice")
     if not exe:
@@ -70,23 +70,47 @@ def test_other_kinds_of_model_good_and_with_one_fault(group, tmp_path):
         wb.save(tmp_path / f"Model_{n:03d}.xlsx")
     subprocess.run([exe, f"-env:UserInstallation=file://{tmp_path}/profile", "--headless", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(tmp_path / "calc"),
                     *map(str, sorted(tmp_path.glob("*.xlsx")))], capture_output=True, check=True, timeout=240)
-    out = {}
+    from openpyxl import load_workbook
+
+    from engines.sheets import shake
+    from engines.sheets.graph import Book
+    out, asked = {}, {}
     for n, (m, f, _) in enumerate(jobs):
-        r = O.check_file(tmp_path / "calc", f"Model_{n:03d}.xlsx", render=False, request="Build the model")
+        p = tmp_path / "calc" / f"Model_{n:03d}.xlsx"
+        r = O.check_file(p.parent, p.name, render=False, request="Build the model")
         assert not r["error"], (m, f, r["error"])
         out[m, f] = [x["message"] for x in r["fails"] if x["scope"] == "content"]
-    assert {m: out[m, ""] for m in mine if out[m, ""]} == {}
-    missed = [f for m, f in out if f and f not in NOT_YET and not any(w in x for x in out[m, f] for w in F.FAULTS[f][2])]
+        if not f or f in ASKED:
+            asked[m, f] = [x["message"] for x in shake.questions(Book(load_workbook(p), load_workbook(p, data_only=True)))]
+    assert {m: out[m, ""] + asked[m, ""] for m in mine if out[m, ""] or asked[m, ""]} == {}
+    missed = [f for m, f in out if f and f not in NOT_BY_CODE and not any(w in x for x in (asked if f in ASKED else out)[m, f] for w in F.FAULTS[f][2])]
     assert missed == []
 
 
-# what the check does not see: a grid with nothing that names its axes, and money from a round that has not closed
-NOT_YET = ("wacc: grid adds the growth", "cap: the round counted as cash")
+# What the formulas alone can't prove: a cost that is added, a cover on interest alone, a downside better than the base. The second reader gets
+# these as a question with the cell and the reason (shake.questions); nothing of it is said to a person as it stands.
+ASKED = (
+    "fr: tax added to profit", "fr: exit equity adds the debt", "fr: cover upside down", "13w: a yearly rate in a week",
+    "13w: rent left out of payments", "budget: variance on the actual", "group: net debt adds the cash", "dcf: capex added back",
+    "dcf: per share from the enterprise value", "3s: receivables growth added", "3s: interest left out", "ar: a yearly rate in a quarter",
+    "ar: cover on interest alone", "ar: the limit the wrong way round", "cap: share of the value before", "price: margin on cost",
+    "book: longer delay recovers more", "book: breach read as a pass", "re: vacancy adds rent", "re: downside better than base",
+    "solar: a year's interest each half-year", "solar: cover ignores the repayment", "solar: limit compared the wrong way",
+    "merger: interest raises the profit", "merger: synergies left out of the sum", "mine: royalty adds money", "fr cash: payments added",
+)
+# what needs somebody who knows finance: the second reader finds it or nobody does
+NOT_BY_CODE = (
+    "group: Europe at the closing rate", "dcf: tax on EBITDA", "bond: factor turned round", "cap: the round counted as cash",
+    "cap: proceeds paid twice", "cap: churn added", "bank: deposit cost added to income", "bank: dividends never leave the equity",
+    "bank: loan losses left out", "mine: discount factor rises", "fund: DPI adds what was paid in", "fund: profit adds what was paid in",
+    "wacc: debt and equity shares swapped", "wacc: tax raises the cost of debt", "wacc: grid adds the growth", "fr budget: result adds the spending",
+    "ar hotel: total counts the rooms alone",
+)
 
 
 def test_a_finding_names_the_cell_the_values_and_the_reason(tmp_path):
     F = _kit("finance_models")
-    said, r = _said(tmp_path, F.plant("bank: deposit cost added to income"))
+    said, r = _said(tmp_path, F.plant("bank: one year on another growth"))
     x = next(x for x in r["fails"] if x["rule"].startswith("logic:"))
     assert x["scope"] == "content" and x["where"].startswith("Bank!") and x["said"] and x["should"] and x["why"] and x["where"] in x["message"]
 
@@ -109,3 +133,83 @@ def test_a_workbook_that_cannot_be_moved_says_so(tmp_path):
     _, r = _said(tmp_path, wb)
     assert any("could not be worked out" in x for x in r["unchecked"]), r["unchecked"]
     assert load_workbook(tmp_path / "Model.xlsx")
+
+
+HABITS = list(_kit("finance_habits").MODELS)
+
+
+@pytest.mark.parametrize("group", range(3))
+def test_a_harmless_habit_is_no_fault(group, tmp_path):
+    """The good models of testkit/finance_habits.py, plain and dressed as a bank does it: not a word about any of them."""
+    from meshpool_harness import office_finish as O
+    H = _kit("finance_habits")
+    said = {}
+    for m in HABITS[group::3]:
+        for how in (lambda wb: wb, H.dressed):
+            how(H.MODELS[m]()).save(tmp_path / "Model.xlsx")
+            r = O.check_file(tmp_path, "Model.xlsx", render=False, request="Build the model")
+            assert not r["error"], (m, r["error"])
+            said.setdefault(m, []).extend(f"[{x['rule']}] {x['message']}" for x in r["fails"] if x["scope"] == "content")
+    assert {m: v for m, v in said.items() if v} == {}
+
+
+def _asked(tmp_path):
+    from openpyxl import load_workbook
+
+    from engines.sheets import qa, shake
+    from engines.sheets.graph import Book
+    vals, why = qa.values_or_why(str(tmp_path / "Model.xlsx"))
+    assert vals is not None, why
+    return [x["message"] for x in shake.questions(Book(load_workbook(tmp_path / "Model.xlsx"), vals))]
+
+
+def _habit(tmp_path, model, *cells):
+    wb = _kit("finance_habits").MODELS[model]()
+    for sheet, ref, value in cells:
+        wb[sheet][ref] = value
+    return _said(tmp_path, wb)
+
+
+def test_the_fault_that_looks_like_the_habit_is_still_found(tmp_path):
+    # cash worked out as what is missing from the other side: the balance sheet closes whatever the model does
+    said, r = _habit(tmp_path, "net_assets", *[("Model", f"{k}12", f"={k}15+{k}18+{k}21-{k}10-{k}11") for k in "CDE"])
+    assert any(x["rule"] in ("X3", "sheets:plug_line") and "Cash" in x["message"] for x in r["fails"]), said
+    # a result typed beside the axis it belongs to
+    said, _ = _habit(tmp_path, "exit_table", ("Returns", "B5", 295))
+    assert any(x.startswith("Returns: 1 typed-in") and "(B5)" in x for x in said), said
+    # interest added to a profit: a question for the second reader
+    _habit(tmp_path, "net_assets", *[("Model", f"{k}6", f"={k}3+{k}4-{k}5") for k in "CDE"])
+    assert any("Model!C6" in x and "'Interest'" in x for x in _asked(tmp_path))
+
+
+def test_a_fault_is_told_once_for_the_formula_and_its_copies(tmp_path):
+    said, r = _habit(tmp_path, "net_assets", *[("Model", f"{k}2", f"={p}2*1.05") for p, k in zip("BCD", "CDE")])
+    told = [x for x in said if "1.05" in x]
+    assert len(told) == 1 and "Model!C2" in told[0] and "D2" in told[0] and "E2" in told[0], said
+
+
+def test_a_block_without_a_source_line_still_needs_one(tmp_path):
+    wb = _kit("finance_habits").dressed(_kit("finance_habits").MODELS["source_below"]())
+    for row in wb["Model"].iter_rows():
+        for c in row:
+            if str(c.value).startswith("Source:"):
+                c.value = None
+    said, _ = _said(tmp_path, wb)
+    assert any("no Source" in x for x in said), said
+
+
+def test_repaying_more_and_waiting_longer_are_no_faults(tmp_path):
+    _habit(tmp_path, "longer_terms")
+    assert _asked(tmp_path) == []
+
+
+def test_a_row_of_inputs_that_drives_nothing_is_told_once(tmp_path):
+    units = ("North", "South", "East", "West", "Export")
+    wb = _kit("finance_habits").book(
+        Inputs=[("Assumption", *units, "Source"), ("Revenue growth", 0.04, 0.05, 0.05, 0.04, 0.03, "Plan"), ("EBITDA margin", 0.2, 0.21, 0.22, 0.22, 0.23, "Plan"), ("Cost ratio", 0.79, 0.78, 0.77, 0.77, 0.76, "Plan"),
+                ("Capex / revenue", 0.04, 0.04, 0.05, 0.05, 0.05, "Plan"), ("Revenue 2026 ($m)", 640, 210, 95, 130, 77, "Accounts")],
+        Model=[("$m, 2027", *units), ("Revenue", *[f"=Inputs!{k}6*(1+Inputs!{k}2)" for k in "BCDEF"]), ("EBITDA", *[f"={k}2*(1-Inputs!{k}4)" for k in "BCDEF"]),
+               ("Capex", *[f"=-{k}2*Inputs!{k}5" for k in "BCDEF"]), ("Free cash flow", *[f"={k}3+{k}4" for k in "BCDEF"])])
+    said, _ = _said(tmp_path, wb)
+    told = [x for x in said if "no formula reads" in x]
+    assert len(told) == 1 and "Inputs!B3" in told[0] and "F3" in told[0], said

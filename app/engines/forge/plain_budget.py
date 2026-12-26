@@ -9,6 +9,8 @@ import re
 
 from openpyxl.formula.tokenizer import Token, Tokenizer
 
+from engines.sheets.words import period
+
 _BUDGET = re.compile(r"(?i)\bbudgets?\b|\bexpenses\b|ميزاني[ةه]|مصروفات|موازن[ةه]")
 _BANK_TABS = re.compile(
     r"(?i)calc|model|driver|forecast|scenario|valuation|\bdcf\b|\blbo\b|\bwacc\b|p ?& ?l|pnl|\bprofit\b|balance ?sheet|cash ?flow|"
@@ -25,7 +27,6 @@ _BANK_LINE = re.compile(r"(?i)^\W*(?:adjusted )?(?:ebitda?|ebit|gross profit|cos
                         r"(?:net )?working capital|wacc|npv|irr|moic|terminal value|"
                         r"(?:[اإ]جمالي|مجموع) (?:ال)?(?:[اأ]صول|خصوم)|حقوق (?:ال)?(?:ملكي[ةه]|مساهمين)|مجمل (?:ال)?ربح|"
                         r"(?:ال)?[اأ]رباح (?:ال)?(?:محتجز[ةه]|مبقا[ةه]))(?![\w])")
-_YEAR = re.compile(r"(?i)^(?:(?:fy|cy)?\s*'?(?:19|20)\d\d|(?:fy|cy)\s*'?\d\d)\s*[a-z]?$")
 
 
 def bank_tabs(names) -> bool:
@@ -54,7 +55,7 @@ def _bank_lines(ws) -> bool:
 
 
 def _by_year(ws) -> bool:
-    return any(sum(v is not None and not isinstance(v, bool) and bool(_YEAR.match(str(v).strip())) for v in row) >= 3
+    return any(sum(v is not None and not isinstance(v, bool) and (period(v) or "?")[0] == "Y" for v in row) >= 3
                for row in ws.iter_rows(max_row=12, max_col=40, values_only=True))
 
 
@@ -97,8 +98,9 @@ def _side(toks: list, k: int, step: int) -> list:
 
 
 def _is_tolerance(toks: list, k: int, x: float) -> bool:
-    """The number at k is what a check allows for rounding: up to 1 against the size of a difference (ABS(a-b)<0.01,
-    0.01>ABS(a-b), ROUND(ABS(a-b),2)<0.01), or a cent against a difference (a-b<0.01, a-b>-0.01). Not a share or a limit."""
+    """The number at k is what a check allows for rounding: up to 5 against the size of a difference (ABS(a-b)<0.01,
+    0.01>ABS(a-b), MAX(x)-MIN(x)<1, ABS(a/b-1)<0.001), a thousandth of a figure against it (ABS(a-b)<0.001*a), or a cent
+    against a difference (a-b<0.01, a-b>-0.01). Not a share or a limit (a/b<3.5)."""
     sign = k and toks[k - 1].type == Token.OP_PRE
     first = k - 1 if sign else k
     if first and toks[first - 1].type == Token.OP_IN and toks[first - 1].value in _COMPARES:
@@ -107,10 +109,15 @@ def _is_tolerance(toks: list, k: int, x: float) -> bool:
         whole, other = _side(toks, k, -1), _side(toks, k + 2, 1)
     else:
         return False
-    if len([t for t in whole if t.type != Token.OP_PRE]) != 1 or any(t.type == Token.OP_IN and t.value == "/" for t in other):
-        return False
-    size = any(t.type == Token.FUNC and t.value.upper() == "ABS(" for t in other)
-    return x <= 1 if size else x <= 0.01 and any(t.type == Token.OP_IN and t.value == "-" for t in other)
+    alone = [t.value for t in whole if t.type != Token.OP_PRE]
+    funcs = {t.value.upper() for t in other if t.type == Token.FUNC and t.subtype == Token.OPEN}
+    less = any(t.type == Token.OP_IN and t.value == "-" for t in other)
+    over = any(t.type == Token.OP_IN and t.value == "/" for t in other)
+    if len(alone) != 1:
+        return x <= 0.01 and "*" in alone and "ABS(" in funcs and less
+    if over:
+        return x <= 0.01 and "ABS(" in funcs and less
+    return x <= 5 if "ABS(" in funcs or {"MAX(", "MIN("} <= funcs and less else x <= 0.01 and less
 
 
 def _is_count(toks: list, k: int, x: float) -> bool:
@@ -150,14 +157,35 @@ def _is_years(toks: list, k: int, x: float) -> bool:
     return before[-1:] == ["^"] or before[-4:] == ["^", "(", "1", "/"]
 
 
+_DATED = ("DATE(", "EDATE(", "EOMONTH(", "WORKDAY(", "WORKDAY.INTL(", "NETWORKDAYS(", "NETWORKDAYS.INTL(")
+
+
+def _is_days(toks: list, k: int, x: float, dated: bool) -> bool:
+    """The number at k counts days: 6 added to a date gives another date, and 180 or 360 under the line is the basis of an interest."""
+    before, after = (toks[j].value if 0 <= j < len(toks) and toks[j].type == Token.OP_IN else "" for j in (k - 1, k + 1))
+    return before == "/" and x in (180, 360, 365, 366) or dated and x == int(x) and x <= 366 and (before in ("+", "-") or after == "+") and after not in ("*", "/")
+
+
+def gives_date(formula: str) -> bool:
+    toks = _tokens(formula)
+    return bool(toks) and toks[0].type == Token.FUNC and toks[0].value.upper() in (*_DATED[:5], "TODAY(") and toks[-1].subtype == Token.CLOSE
+
+
+def adds_days(formula: str) -> bool:
+    """One cell plus or less a number: =B8-5."""
+    toks = _tokens(formula)
+    return len(toks) == 3 and toks[1].value in ("+", "-") and [t.subtype for t in toks[::2]] == [Token.RANGE, Token.NUMBER]
+
+
 def said_in(x: float, names: str) -> bool:
     """The number stands in the name of the row or column: 0.2 under "Rents fall 20%", 0.01 beside "Yields +100bps"."""
     return any(abs(float(n) - x * k) < 1e-9 for n in re.findall(r"\d+(?:\.\d+)?", names) for k in ((1, 100, 10000) if 0 < x < 1 else ()))
 
 
-def literals(formula: str, tolerance: bool = False, check: bool = False) -> list[float]:
-    """The numbers typed in a formula. Not the parts of a DATE(2026,12,31), which are one date; with `tolerance`, not
-    what a check allows for rounding either; with `check` (the cell is a check), not what it counts either."""
+def literals(formula: str, tolerance: bool = False, check: bool = False, dated: bool = False) -> list[float]:
+    """The numbers typed in a formula. Not the parts of a DATE(2026,12,31), which are one date, or the months of an EDATE; with
+    `tolerance`, not what a check allows for rounding either; with `check` (the cell is a check), not what it counts either; with
+    `dated` (the cell is a date), not the days added to one."""
     tolerance = tolerance or check
     toks, out, funcs = _tokens(formula), [], []
     for k, t in enumerate(toks):
@@ -171,7 +199,8 @@ def literals(formula: str, tolerance: bool = False, check: bool = False) -> list
                 x = float(t.value)
             except ValueError:
                 continue
-            if not (funcs and funcs[-1] == "DATE(") and not (tolerance and _is_tolerance(toks, k, x)) \
+            if not (funcs and funcs[-1] in _DATED) and not (x <= 9 and x == int(x) and k + 1 < len(toks) and toks[k + 1].subtype == Token.CLOSE and funcs and funcs[-1].startswith("ROUND")) \
+                    and not _is_days(toks, k, x, dated) and not (tolerance and _is_tolerance(toks, k, x)) \
                     and not (check and _is_count(toks, k, x)) and not _is_years(toks, k, x):
                 out.append(x)
     return out

@@ -457,6 +457,7 @@ def _statements(wb, tabs, title=None):
         ws = wb.create_sheet(t)
         ws.append(["Line", 2026, 2027, 2028])
         ws.append(["Revenue ($)"] + [f"=Inputs!{c}2*Inputs!{c}3" for c in "BCD"])
+    ws.append(["Revenue after returns ($)"] + [f"={c}2*0.93" for c in "BCD"])
     wb.create_sheet("Checks").append(["Check", "Result"])
     wb["Checks"].append(["Adds up", f"=ABS(SUM('{tabs[0]}'!B2:D2)-SUM('{tabs[-1]}'!B2:D2))<0.5"])
 
@@ -475,7 +476,8 @@ def test_a_model_that_also_has_a_budget_keeps_its_strict_rules(tmp_path, tabs, t
         wb.save(p)
         got = book_fails(str(p))
         if checks:
-            assert any("No master check flag" in x for x in got) and any(x.startswith("X2") and "0.5" in x for x in got), got
+            assert any("No master check flag" in x for x in got) and any(x.startswith("X2") and "0.93" in x for x in got), got
+            assert not any(x.startswith("X2") and "0.5" in x for x in got), got      # what a check allows for rounding is no typed figure
         else:
             assert any("No checks sheet" in x for x in got), got
 

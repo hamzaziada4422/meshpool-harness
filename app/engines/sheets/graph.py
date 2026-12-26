@@ -619,8 +619,45 @@ class Book:
         """The typed figures that belong where they stand, whatever the sheet is called: a formula reads them and they are no gap in a row or
         column of formulas (a balance that a row starts from, a column of data, a list of assumptions), or they are the nothing of a period."""
         if not hasattr(self, "_assumed"):
-            self._assumed = frozenset(x.key for x in self.cells.values() if x.typed and not self._gap(x) and (x.v == 0 or self.readers(x.key) and not self._result(x)))
+            self._assumed = self.headings() | frozenset(x.key for x in self.cells.values() if x.typed and not self._gap(x) and (x.v == 0 or self.readers(x.key) and not self._result(x)))
         return self._assumed
+
+    def headings(self) -> frozenset:
+        """The typed numbers that head a row or a column: years and periods, a numbered list, and the axis of a table (figures side by side, with
+        nothing above them, that the same formula below each one reads)."""
+        if hasattr(self, "_headings"):
+            return self._headings
+        out = {h.cell.key for side in (self.head_rows, self.head_cols) for hs in side.values() for h in (x for g in hs.values() for x in g.values()) if h.period and h.cell.num}
+        for down in (False, True):                                     # along a row, then down a column
+            lines = defaultdict(dict)
+            for x in self.cells.values():
+                if x.typed:
+                    lines[(x.sheet, x.c if down else x.r)][x.r if down else x.c] = x
+            for at in lines.values():
+                run: list = []
+                for i in [*sorted(at), None]:
+                    if run and (i is None or i != run[-1][0] + 1):
+                        if len(run) >= 2 and self._heads([x for _, x in run], down):
+                            out.update(x.key for _, x in run)
+                        run = []
+                    if i is not None:
+                        run.append((i, at[i]))
+        self._headings = frozenset(out)
+        return self._headings
+
+    def _heads(self, xs: list, down: bool) -> bool:
+        vs = [x.v for x in xs]
+        steps = [b - a for a, b in zip(vs, vs[1:])]
+        first = all(self.cells.get((x.sheet, x.r - (not down), x.c - down)) is None or not self.cells[x.sheet, x.r - (not down), x.c - down].num for x in xs)
+        if all(isinstance(v, int) for v in vs) and set(steps) in ({1}, {-1}) and (all(1950 <= v <= 2100 for v in vs) or down and first and len(vs) >= 3 and xs[0].c == min(self.by_sheet[xs[0].sheet][xs[0].r])):
+            return True
+        if not first or not (all(s > 0 for s in steps) or all(s < 0 for s in steps)):
+            return False
+        reads = []
+        for x in xs:
+            mine = [y for y in self.readers(x.key) if y.sheet == x.sheet and y.tree is not None and (y.r == x.r and y.c > x.c if down else y.c == x.c and y.r > x.r)]
+            reads.append({_far(y) for y in mine})
+        return bool(set.intersection(*reads)) and all(len(r) <= 12 for r in reads)
 
     def _gap(self, x: Cell) -> bool:
         """A typed figure where the cells beside it, along a row or a column, are worked out by one formula."""
@@ -644,8 +681,9 @@ class Book:
 
     def _result(self, x: Cell) -> bool:
         """A figure named as a total or a result, on its own among formulas."""
-        if not (W.total(self.name(x)) or self.kind(x) in _RESULTS):
-            return False
+        after = self.cells.get((x.sheet, x.r, x.c + 1))
+        if not (W.total(self.name(x)) or self.kind(x) in _RESULTS) or after is not None and after.tree is not None and x.key in {y.key for y in self.reads(after)}:
+            return False                                           # or the balance that the next period starts from
         near = [self.cells.get((x.sheet, x.r + d, x.c)) for d in (-1, 1)]
         head = self.header(x.sheet, x.r, x.c)
         return any(y is not None and y.f for y in near) and not (head is not None and W.actual(head.text))
@@ -672,17 +710,18 @@ def _far(x: Cell) -> str:
     return " ".join(out)
 
 
-def assumed(wb) -> frozenset:
-    """{(sheet, row, column)} of the typed figures of a workbook that belong where they stand (Book.assumed); none when it can't be read."""
+def assumed(wb, heads: bool = False) -> frozenset:
+    """{(sheet, row, column)} of the typed figures of a workbook that belong where they stand (Book.assumed), or with `heads` of those that head
+    a row or column (Book.headings); none when it can't be read."""
     if not hasattr(wb, "_mh_assumed"):
         try:
             b = Book(wb)
-            wb._mh_assumed = frozenset() if b.too_big else b.assumed()
+            wb._mh_assumed = (frozenset(), frozenset()) if b.too_big else (b.assumed(), b.headings())
         except Exception as e:  # noqa: BLE001 - the rules that ask then judge as they did before
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "sheets.graph.assumed")
-            wb._mh_assumed = frozenset()
-    return wb._mh_assumed
+            wb._mh_assumed = frozenset(), frozenset()
+    return wb._mh_assumed[heads]
 
 
 def _in_years(heads: dict) -> dict:
