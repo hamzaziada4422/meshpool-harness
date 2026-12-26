@@ -376,5 +376,7 @@ def test_a_way_out_of_it_is_asked_about(where, scratch, d):
     assert d.agent._outside("read_file", {"path": path})
     if "second" not in path:                # the temp folder is open to programs, as before; at the person's file one is stopped
         was = (d.base / "Private/ledger.xlsx").read_bytes()
-        d.run("Tidy up", [py(f"open({path!r},'wb').write(b'x')")], mode="skip", yes=False)
+        d.agent.mode = "skip"               # the same chat: its folder goes with it
+        d.asked.clear()
+        d._turn("Tidy up", [py(f"open({path!r},'wb').write(b'x')")], 2, "Done.")
         assert len(d.asked) == 1 and (d.base / "Private/ledger.xlsx").read_bytes() == was
