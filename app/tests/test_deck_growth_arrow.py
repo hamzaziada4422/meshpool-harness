@@ -54,7 +54,8 @@ def test_no_growth_arrow_over_a_ratio(chart):
 def test_a_page_that_writes_the_value_with_an_x_says_it_is_a_ratio():
     c = column([4, 3, 3, 2], name="Interest cover")
     assert CA.annotate_slide({"title": "Interest cover falls to 2x by FY26", "chart": c})["chart"]["cagr"] is False
-    assert CA.annotate_slide({"title": "Stores fall to 2 by FY26", "chart": c})["chart"].get("cagr") is not False
+    assert CA.annotate_slide({"title": "Stores fall to 2 by FY26", "chart": column([4, 3, 3, 2], name="Stores", measure="count")})["chart"].get("cagr") is not False
+    assert CA.annotate_slide({"title": "Fees fall to $2m by FY26", "chart": column([4, 3, 3, 2], name="Fees")})["chart"].get("cagr") is not False
 
 
 @pytest.mark.parametrize("design", ["", "strict"])
@@ -108,3 +109,40 @@ def test_the_average_is_drawn_as_a_line_beside_the_years(tmp_path, design):
     text, names, shapes = drawn(tmp_path, COVER, design)
     ch = next(sh for sh in shapes if sh.has_chart).chart
     assert [str(c) for c in ch.plots[0].categories] == YEARS and "Average 1.93x" in text and not arrow(names)
+
+
+UNKNOWN = [("Interest cover", ""), ("DSCR", ""), ("Interest cover", "times"), ("Loan to value", ""), ("Loan to value", "% of value"), ("ROE", ""), ("Taux de marge", ""),
+           ("Marge brute", ""), ("هامش الربح", ""), ("Spread", "basis points"), ("Spread", "Basispunkte"), ("Bad loans", "percent"), ("Days sales outstanding", "days"),
+           ("Prices", "index")]
+
+
+@pytest.mark.parametrize("name, unit", UNKNOWN)
+def test_what_is_not_known_for_an_amount_or_a_count_gets_no_arrow_asked_or_not(name, unit):
+    """An independent reader put these through the old rule, which drew an arrow unless a word of the name was on a list."""
+    c = column([8, 9, 11, 12], name=name, unit=unit)
+    assert CA.growth_years(c) is None and CA.growth_years(c, asked=True) is None
+    assert CA.annotate_slide({"title": "T", "chart": dict(c, cagr=True)})["chart"]["cagr"] is False
+
+
+@pytest.mark.parametrize("name, more", [("Chiffre d'affaires", {"unit": "M€"}), ("Umsatz", {"unit": "Mio. €"}), ("الإيرادات", {"unit": "مليون ريال"}), ("Rent, EUR", {}),
+                                        ("Customers", {"unit": "thousand"}), ("Stores", {"measure": "count"}), ("متاجر", {"measure": "count"})])
+def test_a_known_amount_or_count_gets_it_in_any_language(name, more):
+    assert CA.growth_years(column([200, 240, 300, 400], name=name, **more)) == 3
+
+
+@pytest.mark.parametrize("cats", [["2023", "2024", "2025 YTD"], ["2023", "2024", "9M 2025"], ["2023", "2024", "LTM Sep-25"], ["2023", "2024", "2025 budget"]])
+def test_a_part_of_a_year_is_no_year(cats):
+    assert CA.growth_years(column([10, 12, 15], cats, unit="$m"), asked=True) is None
+
+
+@pytest.mark.parametrize("vals", [[-20, 10, 30, 60], [60, 30, 10, -20], [-60, -30, -20, -10], [0, 30, 20, 10]])
+def test_no_growth_from_or_to_a_loss(vals):
+    assert CA.growth_years(column(vals, unit="$m"), asked=True) is None
+
+
+@pytest.mark.parametrize("name", ["Average", "Moyenne", "Durchschnitt", "المتوسط", "Promedio", "Ø"])
+def test_an_average_is_known_by_its_value_in_any_language(name):
+    c = CA.annotate_slide({"title": "T", "chart": column([10, 12, 15, 12.3], ["2023", "2024", "2025", name], unit="$m")})["chart"]
+    assert c["categories"] == ["2023", "2024", "2025"] and c["value_line"] == {"value": 12.3, "label": f"{name} 12.3"}
+    other = CA.annotate_slide({"title": "T", "chart": column([10, 12, 15, 16.1], ["2023", "2024", "2025", name], unit="$m")})["chart"]
+    assert len(other["categories"]) == 4 and other["cagr"] is False

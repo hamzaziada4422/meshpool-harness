@@ -20,8 +20,8 @@ from __future__ import annotations
 import re
 from statistics import mean, median
 
-from .common import label_year, numbers, rate_years
-from .table_measure import _RATIO
+from . import quantity as Q
+from .common import label_year, rate_years
 
 PERIOD = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}[aefpb]?|fy\s?\d{2,4}[aefpb]?|q[1-4]|h[12])\b")
 COMPARE = re.compile(r"(?i)\b(vs\.?|versus|than|gap|premium|discount|above|below|higher|lower|more|less|ahead|behind|"
@@ -31,8 +31,6 @@ GROUP = re.compile(r"(?i)\b(together|combined|account(?:s|ed)? for|top \d|top (?
 _AVERAGE_IS = re.compile(r"(?i)\b(?:average|mean|median|norm)\b[^.;:]{0,24}?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)[^.;:\d]{0,24}?\b(?:average|mean|median|norm)\b")
 REFERENCE = re.compile(r"(?i)\b(average|mean|median|peers?|benchmark|industry|sector|typical|norm)\b")
 NOT_PERCENT = ("%", "x", "pp")
-_MEAN = re.compile(r"(?i)\b(?:average|avg|mean|median)\b|متوسط")
-_MONEY = re.compile(r"[$€£¥]|\b(?:EGP|USD|EUR|GBP|SAR|AED|CHF|INR|CNY|JPY)")
 
 
 def _num(v):
@@ -112,39 +110,45 @@ def _same_precision(chart: dict, slide: dict | None) -> dict:
     return dict(chart, cagr=dict(cg, decimals=dec))
 
 
-# ---- growth: an amount, over real and evenly read periods
-def _is_ratio(chart: dict, se: dict, said: str = "") -> bool:
-    """A multiple, a share, a margin or a spread: its change is said in turns or points, never as growth a year. The page says so
-    too when it writes a value of the chart with an x or a % ("cover falls to 2x")."""
-    unit = str(se.get("unit") or chart.get("unit") or "").strip().lower()
-    if unit in NOT_PERCENT or unit in ("bps", "bp", "pts") or unit.endswith("%"):
-        return True
-    named = f"{se.get('name') or ''} {unit}"
-    if _MONEY.search(f"{se.get('name') or ''} {chart.get('unit') or ''}"):
-        return False                                              # "Earnings per share, $" and "Average rent, EUR" grow
-    held = {v for v in se.get("values") or [] if _num(v) is not None}
-    return bool(_RATIO.search(named)) or any(u in ("x", "%") and v in held for _raw, v, u in numbers(said))
+# ---- growth: an amount or a count, over whole and evenly read years
+def grows(chart: dict, se: dict, said: str = "") -> bool:
+    """Is this series known for an amount or a count? By its unit, by the currency in its name, by the chart's mark ("measure":
+    "count"), or by the page, which writes one of its values as money. A multiple, a share or a margin is said in turns or points,
+    never as growth a year, and what nothing says is not guessed from a name."""
+    kind = Q.unit(se.get("unit") or chart.get("unit"))[0]
+    if kind in ("", "scale") and Q.unit(se.get("name"))[0] in ("%", "money"):
+        kind = Q.unit(se.get("name"))[0]
+    if not kind:
+        kind = {"amount": "money", "count": "scale"}.get(str(se.get("measure") or chart.get("measure") or ""), "")
+    if not kind:
+        held = {v for v in map(_num, se.get("values") or []) if v is not None}
+        seen = {f.kind for f in Q.read(said) if f.kind and held & set(f.values)}
+        kind = "money" if seen and seen <= {"money", "scale"} else ""
+    return kind in ("money", "scale")
+
+
+def _whole_year(label: str) -> int | None:
+    """The year of a bar that stands for one whole year. Not of "2025 YTD", "2024 average" or "LTM"."""
+    return None if re.search(r"\d\S*\s+\S", label.strip()) else label_year(label)
 
 
 def growth_years(chart: dict, series=0, said: str = "", j0: int = 0, j1: int | None = None, asked: bool = False) -> int | None:
-    """The years a growth rate over this series runs, or None when it may not be drawn: over a ratio, over a bar that is no single
-    year (an average, a total, "LTM", "2024-25") and over years drawn as equal steps that are not. One nobody asked for also needs
-    a series that is known for an amount: a unit, or whole numbers."""
+    """The years a growth rate over this series runs, or None when it may not be drawn: over anything but a known amount or count,
+    from or to a figure that is not above zero, over a bar that is no whole year and over years drawn as equal steps that are not."""
     cats = [str(v) for v in chart.get("categories") or []]
     all_ = [se for se in chart.get("series") or [] if isinstance(se, dict)]
     j1 = len(cats) - 1 if j1 is None else j1
     pick = next((se for i, se in enumerate(all_) if i == series or se.get("name") == series), None)
     of = [pick] if pick else all_
-    if not of or any(len(se.get("values") or []) != len(cats) for se in of) or any(_is_ratio(chart, se, said) for se in of):
+    if not of or any(len(se.get("values") or []) != len(cats) for se in of) or not all(grows(chart, se, said) for se in of):
         return None
     vals = [sum(v) if None not in v else None for v in zip(*([_num(x) for x in se["values"]] for se in of))][j0:j1 + 1]
-    years = [None if _MEAN.search(c) else label_year(c) for c in cats[j0:j1 + 1]]
+    years = [_whole_year(c) for c in cats[j0:j1 + 1]]
     if len(years) < 2 or None in years or len({b - a for a, b in zip(years, years[1:])}) != 1 or years[1] <= years[0]:
         return None
-    if asked:
-        return years[-1] - years[0]
-    known = _MONEY.search(f"{of[0].get('name') or ''}") or str(of[0].get("unit") or chart.get("unit") or "").strip()
-    return rate_years(cats[j0:j1 + 1], vals) if known or all(v is not None and float(v).is_integer() for v in vals) else None
+    if not all(vals[k] and vals[k] > 0 for k in (0, -1)):
+        return None
+    return years[-1] - years[0] if asked else rate_years(cats[j0:j1 + 1], vals)
 
 
 _GROWS = ("column", "line", "stacked_column")                # the drawer adds a growth rate of its own to these
@@ -169,17 +173,34 @@ def _growth_where_it_belongs(chart: dict, said: str) -> dict:
         out["cagr"] = False
     if out.get("segment_cagr") and not fits(dict(out["segment_cagr"], series=None) if isinstance(out["segment_cagr"], dict) else {"series": None}):
         out.pop("segment_cagr")
+    if out.get("cagr") is not False and not (chart.get("unit") or chart.get("measure")) and series_known(chart, said):
+        out["measure"] = "amount"                          # the page said it: the drawer, which has only the chart, is told
     return chart if out == chart else out
+
+
+def series_known(chart: dict, said: str) -> bool:
+    all_ = [se for se in chart.get("series") or [] if isinstance(se, dict)]
+    return bool(all_) and all(grows(chart, se, said) for se in all_)
+
+
+def _mean_of_the_rest(values: list, j: int) -> bool:
+    rest, v = [_num(x) for k, x in enumerate(values) if k != j], _num(values[j])
+    if v is None or None in rest or len(rest) < 3:         # between two years a steady line passes through their mean
+        return False
+    half = 0.5 * 10.0 ** -max(len(repr(x).partition(".")[2]) if x != int(x) else 0 for x in (v, *rest))
+    return abs(mean(rest) - v) <= half + 1e-9
 
 
 def average_apart(chart: dict) -> tuple[dict, str]:
     """An average never stands in a row of years: a reader takes it for a period. It becomes a line across the bars, or, with
-    several series or a line there already, a note under the chart (the text returned)."""
+    several series or a line there already, a note under the chart (the text returned). It is known by its value, in any language:
+    the one bar that is no year and shows the mean of the others."""
     cats = [str(v) for v in chart.get("categories") or []]
-    means = [j for j, c in enumerate(cats) if _MEAN.search(c)]
+    means = [j for j, c in enumerate(cats) if _whole_year(c) is None]
     series = [se for se in chart.get("series") or [] if isinstance(se, dict)]
-    if len(means) != 1 or len(cats) < 3 or not all(PERIOD.match(c) for j, c in enumerate(cats) if j != means[0]) or \
-            any(len(se.get("values") or []) != len(cats) for se in series):
+    if len(means) != 1 or len(cats) < 3 or any(len(se.get("values") or []) != len(cats) for se in series) or \
+            not series or not all(_mean_of_the_rest(se["values"], means[0]) for se in series) or \
+            all(se["values"].count(se["values"][means[0]]) > 1 for se in series):       # a value that a year has too says nothing
         return chart, ""
     j, name = means[0], cats[means[0]]
 

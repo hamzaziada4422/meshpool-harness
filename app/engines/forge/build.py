@@ -137,7 +137,8 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   pie and doughnut (one series, 2-6 slices, shares of one whole; doughnut "center" text), tornado (two series,
   left and right, e.g. low and high case), scatter ("points" [{x, y, label}]), bubble. Annotations, on any column,
   bar or line form, computed from the data: "cagr": true or {"from", "to", "style": "arrow" for "+8% p.a."}, only on an
-  amount over years one step apart, never on a multiple, a margin or a rate, and never write an average as one of the years;
+  amount over years one step apart, never on a multiple, a margin or a rate, and never write an average as one of the years; bars that count
+  things (stores, staff) say "measure": "count", in place of a unit;
   "deltas": [{"from", "to", "series", "format": "pct" | "abs" | "multiple", "implied": true for a dashed one}];
   "level_delta": {"at", "from_series", "to_series"} (the gap between two lines or bars); "value_line": {"value",
   "label"}; "brackets": [{"from", "to"}] (the sum over a run of columns); stacked columns of years:
