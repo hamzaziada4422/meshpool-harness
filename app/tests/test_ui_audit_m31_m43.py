@@ -89,7 +89,8 @@ def test_m38_tablet_width_starts_with_the_sidebar_closed():
 
 def test_m39_first_plugins_view_is_a_short_curated_set():
     pages = _src("pages.js")
-    assert "const FIRST =" in pages and "plMoreAll" in pages
+    # since 0.0.55 the first view is the first cards of three groups, in the order of mcp_apps.py, not a list of its own
+    assert 'of(6, "Market data and research")' in pages and "plMoreAll" in pages
     assert "G.plgMoreAll" in pages
 
 
