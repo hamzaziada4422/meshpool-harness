@@ -436,16 +436,21 @@ def test_words_printed_over_a_table_go_back_whatever_the_message_was_called(tmp_
     assert "P1" in fails(there=True, was=lambda p: clean)           # this turn broke it
 
 
-def test_the_copy_of_before_the_turn_can_be_read(tmp_path):
+@pytest.mark.parametrize("mode", ["scan", "journal"])
+def test_what_a_file_held_before_this_chat_wrote_it(tmp_path, mode):
+    """A page this chat broke two messages ago is still this chat's work: the next message took it for the person's own."""
     from meshpool_harness.checkpoints import Checkpoints
     root = tmp_path / "w"
     root.mkdir()
     (root / "a.txt").write_text("old")
-    c = Checkpoints(str(root), tmp_path / "store")
-    c.begin_turn("x")
-    (root / "a.txt").write_text("new")
-    (root / "b.txt").write_text("made")
-    assert c.was(root / "a.txt") == b"old" and c.was(root / "b.txt") is None
+    c = Checkpoints(str(root), tmp_path / "store", mode=mode)
+    for n in range(2):
+        c.begin_turn("x")
+        with c.own_write([root / "a.txt", root / "b.txt"]):
+            (root / "a.txt").write_text(f"new {n}")
+            (root / "b.txt").write_text(f"made {n}")
+        assert c.was(root / "a.txt") == b"old" and c.was(root / "b.txt") == b"" and c.was(root / "c.txt") in (None, b"")
+        c.end_turn()
 
 
 def test_a_table_is_as_high_as_its_rows(tmp_path):
@@ -465,3 +470,56 @@ def test_words_over_words_go_back_to_the_one_who_wrote_the_deck():
     f = {"file": "Pack.pptx", "tool": "check_deck", "fails": [OF._fail("P1", "Slide 2: rendered text overlaps other text.", "renderer")]}
     assert "overlaps other text" in OF.fix_message({"files": [f]})
     assert OF.fix_message({"files": [dict(f, engine_built=True)]}) == ""       # drawn by the slides engine: its own to put right
+
+
+def test_a_page_still_broken_goes_back_once_more_and_then_the_person_is_told(tmp_path, monkeypatch):
+    """26 Dec 2026, the board pack: the page went out broken after one round and the reply said nothing of it."""
+    (tmp_path / "Pack.pptx").write_bytes(b"x")
+    bad = {"file": "Pack.pptx", "tool": "check_deck", "unchecked": [], "error": "",
+           "fails": [OF._fail("P1", "Slide 2: rendered text overlaps other text: 'a' x 'b'.", "renderer"), OF._fail("P38", "A name.", "content")]}
+    monkeypatch.setattr(OF.Gate, "_look", lambda self: {"at": "", "files": [dict(bad, fails=list(bad["fails"]))]})
+    g = OF.Gate(tmp_path, 0, read=False, request="make the pack")
+    assert "overlaps other text" in g.step()
+    again = g.step()
+    assert "still not right" in again and "overlaps" in again and "A name" not in again       # only what is broken
+    assert g.step() == "" and g.rounds == 2
+    assert "words are printed over others" in g.note
+
+
+def test_the_footer_does_not_say_passed_over_a_broken_page(tmp_path):
+    from meshpool_harness.agent.core import Agent
+    from pptx import Presentation
+    p = Presentation()
+    p.slides.add_slide(p.slide_layouts[5]).shapes.title.text = "Costs rose by a tenth"
+    f = tmp_path / "Pack.pptx"
+    p.save(f)
+    a = Agent.__new__(Agent)
+    a.messages, a.dir = [], None
+    clean = a._final_gate_line([str(f)], "")
+    a._office_left = [{"file": "Pack.pptx", "fails": [OF._fail("P1", "Slide 2: rendered text overlaps other text: 'a' x '25.2 m'.", "renderer")]}]
+    said = a._final_gate_line([str(f)], "")
+    assert "passed" not in said and (clean != said or "Not verified" in clean)
+
+
+def test_a_repair_that_moves_words_apart_is_kept(tmp_path, monkeypatch):
+    """26 Dec 2026, the board pack: the model moved the line below the table, and the app put the broken page back, because
+    the measure of a repair left out the very fault it had asked for."""
+    from pptx import Presentation
+    f = tmp_path / "Pack.pptx"
+
+    def save(word):
+        p = Presentation()
+        p.slides.add_slide(p.slide_layouts[5]).shapes.title.text = word
+        p.save(f)
+        return f.read_bytes()
+    save("over")
+
+    def look(self):
+        over = Presentation(f).slides[0].shapes.title.text == "over"
+        return {"at": "", "files": [{"file": "Pack.pptx", "tool": "check_deck", "unchecked": [], "error": "", "fails": [
+            OF._fail("P1", "Slide 2: rendered text overlaps other text: 'a' x 'b'.", "renderer")] if over else []}]}
+    monkeypatch.setattr(OF.Gate, "_look", look)
+    g = OF.Gate(tmp_path, 0, read=False, request="make the pack")
+    assert g.step()
+    good = save("apart")
+    assert g.step() == "" and f.read_bytes() == good and not g.report["kept"] and g.note == ""

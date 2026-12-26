@@ -733,14 +733,22 @@ class Checkpoints:
         raise MissingObject(f"the saved copy {sha[:8]} is missing or damaged")
 
     def was(self, path) -> bytes | None:
-        """What a file of the folder held when the open turn began. None: it was not there, or no copy was kept."""
-        rel, t = _rel_in_root(self.root, path), self._open_turn()
-        kept = (self._begin if self.mode == "scan" else (t or {}).get("pre")) or {}
+        """What a file of the folder held before this chat first wrote it. b"": it was not there, so whatever is wrong in
+        it is this chat's own doing. None: no copy was kept, nothing can be said."""
+        rel = _rel_in_root(self.root, path)
         try:
-            sha = _sha(kept.get(rel)) if rel and t else None
-            return self._get(sha) if sha else None
-        except OSError:
-            return None
+            for t in self._load()["turns"] if rel else ():
+                if t.get("pruned"):
+                    return None
+                now = self.mode == "scan" and not self._done(t)
+                if now and self._begin is None:
+                    return None
+                pre = {rel: _val(self._begin, rel)} if now else self._pre_post(t)[0]
+                if rel in pre:
+                    return b"" if pre[rel] is None else self._get(_sha(pre[rel])) if _sha(pre[rel]) else None
+        except (OSError, KeyError, ValueError):
+            pass
+        return None
 
     def _has(self, sha: str) -> bool:
         return (self.objects / sha[:2] / sha[2:]).exists()

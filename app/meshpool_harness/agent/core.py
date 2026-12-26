@@ -5792,6 +5792,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         self._turn_no = getattr(self, "_turn_no", 0) + 1
+        self._office_left = []                        # what the finish step knows is still wrong in this turn's files
         self._tamper_flags = []                       # ways round a check seen this turn (the receipt reports them)
         self._turn_started = time.time()
         cx = self._codex()
@@ -7048,6 +7049,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self.emit({"type": "review_round", "office_gate": gate.rounds})
                 self.messages.append({"role": "user", "content": msg})
                 return True, final
+            self._office_left = OF.fixable(gate.report or {})
         except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise
         except Exception as e:  # noqa: BLE001 - a gate must never break the turn
@@ -7882,6 +7884,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             except Exception as e:  # noqa: BLE001 - the gate never stops the receipt
                 swallowed(e, "agent.final_gate")
                 results.append({"file": os.path.basename(f), "status": "not_run", "why": "the check could not run"})
+        # what the finish step knows is still wrong: "meshpool's own check passed" stood under a page with words over words
+        left = {os.path.basename(f["file"]): f["fails"] for f in getattr(self, "_office_left", None) or []}
+        results = [dict(r, status="fail", why=re.split(r"(?<!\d)\. |\.$", left[r["file"]][0]["message"])[0]) if r["status"] == "pass"
+                   and left.get(r["file"]) else r for r in results]
         bad = [r for r in results if r["status"] == "fail"]
         unk = [r for r in results if r["status"] == "not_run"]
         if flags:
