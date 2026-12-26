@@ -71,3 +71,5 @@
 - The look for something to learn from a chat runs after the reply, at most once in a chat, and is counted by itself; the limit of model calls for an answer isn't raised for it.
 - A check that runs out of time is recorded as not made; it is never dropped in silence.
 - Undo: faults where a person loses work or is told something false are mended before the join, also those that today's app has.
+- When no model could read a request, words don't decide in its place: meshpool saves no file out of a reply by itself. The agent is asked once whether a file it owes is missing; if that fails too, the person can save the reply as Word, PDF or Excel themselves.
+- What a person answered stands. A reading that doubts it asks beside it and never wipes it.
