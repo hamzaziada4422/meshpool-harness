@@ -89,7 +89,7 @@ def test_a_request_for_words_is_told_from_a_request_for_work(text, look):
 
 def nothing_open(monkeypatch):
     """A job sheet that a model read this message into, and that asks for no file (docs/plan/finance/shape.md)."""
-    monkeypatch.setattr(INT, "sheet_of", lambda agent: {"files": [], "decisions": [], "tasks": []})
+    monkeypatch.setattr(INT, "all_done", lambda agent: True)
 
 
 class _Chat:

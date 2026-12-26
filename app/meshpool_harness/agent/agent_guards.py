@@ -1151,12 +1151,15 @@ class GuardsMixin:
         from meshpool_harness.office_finish import answer_note
         note = answer_note(getattr(g.get("office_gate"), "report", None) or {}, language(self._user_texts()), final)      # said after this one
         lines = OC.of_files(did, final, lang, self.root, INT.not_listed(self, sheet, did, asked), f"{line}\n{note}") if did else []
-        if not did:
+        tried = INT.tried(self, g, did)
+        if did:
+            lines += [OC.say("kept", lang, f=n) for n in tried[:3]]
+        else:
             seen = "\n".join(str(m.get("content") or "")[:20000] + json.dumps(m.get("tool_calls") or "", ensure_ascii=False)[:20000]
                              for m in self.messages if m.get("role") == "tool" or m.get("tool_calls"))
             seen += "\n".join(PRELOAD.without_list(str(m.get("content") or "").partition("\u200b")[2])[:20000]      # attached files
                               for m in self.messages if m.get("role") == "user")
-            lines = OC.of_nothing(asked, final, self.root, seen, bool(self._tool_msgs_since(g.get("msg0", 0))), sheet is not None and not INT.left_open(sheet), lang)
+            lines = OC.of_nothing(asked, final, self.root, seen, bool(self._tool_msgs_since(g.get("msg0", 0))), INT.all_done(self), lang, tried, INT.asks_to_look(asked))
         where = HM.copies(st)
         with cp.own_write([c for *_, c in where]) if where and cp is not None else contextlib.nullcontext():      # Undo takes the copy away too
             HM.finish(st, where)

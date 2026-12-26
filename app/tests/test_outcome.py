@@ -212,51 +212,77 @@ def test_plan_first_says_nothing(chat):
 
 
 # ---------------------------------------------------------------- the job sheet (docs/plan/finance/shape.md)
-class _Job:
-    """The two calls of the record that are used here, as shape.md describes them."""
-    def __init__(self, *files, read=True):
-        self.sheet = {"files": list(files), "decisions": [], "tasks": [], "read": read}
-
-    def load(self, _):
-        return self.sheet
-
-    def judges(self, sheet):
-        return bool(sheet and sheet["read"])
+def _sheet(chat, text, *files, read=True):
+    """The chat's job sheet as a model wrote it from this message."""
+    from engines.review import job
+    from test_job_sheet import says
+    lines = [{"kind": k, "what": w, "there": there, "quote": q, "source": "message", "limits": []} for k, w, there, q in files]
+    job.begin(chat.dir, [text], chat.root, says({"files": lines}) if read else None)
+    assert bool(job.judges(job.load(chat.dir))) == read
+    return job
 
 
-def _with(monkeypatch, job):
-    import engines.review
-    monkeypatch.setitem(sys.modules, "engines.review.job", job)
-    monkeypatch.setattr(engines.review, "job", job, raising=False)
+FIX = "Correct the wrong date in Memo.docx"
+MEMO = ("document", "memo", True, "Memo.docx")
+REFUSED = {"content": "", "tool_calls": [{"id": "c9", "type": "function", "function": {"name": "edit", "arguments": json.dumps(
+    {"path": "letter.md", "old": "Heading: bilet", "new": "Heading: billed"})}}]}
+FAILS = sh("python3 -c \"import sys; open('Memo.docx','rb').read(); sys.exit('no such heading')\" --save Memo.docx")
 
 
-NOTE = "If nothing had to change, say so and why. If something had to, do it."
+def test_a_file_that_a_step_could_not_change_is_asked_about_once_and_neutrally(chat):
+    _sheet(chat, FIX, MEMO)
+    out = chat.ask(FIX, FAILS, "The memo is right.", "Nothing had to change: every date in it is right.")
+    notes = [m["content"] for m in chat.messages if m["role"] == "user" and "If nothing had to change, say so and why" in str(m["content"])]
+    assert len(notes) == 1 and "Memo.docx (f1) is as it was" in notes[0] and "settle_decision" in notes[0] and "why_not" in notes[0]
+    assert chat.posts == 3 and out == "Nothing had to change: every date in it is right.\n\nMemo.docx was not changed."
 
 
-def test_an_open_line_and_no_changed_file_is_asked_about_once_and_neutrally(chat, monkeypatch):
-    job = _Job({"id": "f1", "path": "letter.md", "state": "asked"})
-    _with(monkeypatch, job)
-    out = chat.ask("Fix letter.md if it is wrong", sh("cat letter.md"), "The letter is right.", "Nothing had to change: every date in it is right.")
-    notes = [m["content"] for m in chat.messages if m["role"] == "user" and NOTE in str(m["content"])]
-    assert len(notes) == 1 and "Make the change" not in notes[0]
-    assert chat.posts == 3 and out == "Nothing had to change: every date in it is right.\n\nNo file was changed."     # the line is still open
+def test_a_line_closed_with_a_reason_is_quiet(chat):
+    job = _sheet(chat, FIX, MEMO)
+    job.look(s := job.load(chat.dir), chat.root)
+    job.close(chat.dir, "f1", "The date is right as it is.")
+    assert s["files"][0]["path"] == "Memo.docx"
+    assert chat.ask(FIX, sh("cat Memo.docx > /dev/null"), "The date is right as it is.") == "The date is right as it is." and chat.posts == 2
 
 
-def test_a_closed_line_is_quiet(chat, monkeypatch):
-    _with(monkeypatch, _Job({"id": "f1", "path": "letter.md", "state": "dropped", "why": "it is right as it is"}))
-    assert chat.ask("Fix letter.md if it is wrong", sh("cat letter.md"), "The letter is right.") == "The letter is right." and chat.posts == 2
-
-
-@pytest.mark.parametrize("job", [_Job({"id": "f1", "path": "letter.md", "state": "asked"}, read=False), _Job()])
-def test_without_a_sheet_a_model_read_nobody_is_sent_back(chat, monkeypatch, job):
-    _with(monkeypatch, job)
-    chat.ask("Fix letter.md", sh("cat letter.md"), DONE)
+@pytest.mark.parametrize("read", [True, False])
+def test_nobody_is_sent_back_for_a_file_that_was_only_read(chat, read):
+    """A line about a file that is there may want it checked or kept: that no step tried to write it is no unfinished work."""
+    _sheet(chat, FIX, *([MEMO] if read else []), read=read)
+    chat.ask(FIX, sh("cat Memo.docx > /dev/null"), "The date is right.")
     assert chat.posts == 2
 
 
-def test_a_change_the_sheet_does_not_have_is_told(chat, monkeypatch):
-    _with(monkeypatch, _Job({"id": "f1", "path": "Memo.docx", "state": "made"}))
-    assert "letter.md was also changed, which is not on the list" in chat.ask("Fix the memo", sh("sed -i s/Acme/Globex/ letter.md"), DONE)
+def test_a_change_the_sheet_does_not_have_is_told(chat):
+    _sheet(chat, "Fix Memo.docx", MEMO)
+    from engines.review import job
+    job.look(s := job.load(chat.dir), chat.root)
+    job.save(chat.dir, s)
+    assert "letter.md was also changed, which is not on the list" in chat.ask("Fix Memo.docx", sh("sed -i s/Acme/Globex/ letter.md"), DONE)
+
+
+@pytest.mark.parametrize("asked,reply,line", [
+    ("Make the heading say billed", "The heading now says billed.", "letter.md was not changed."),
+    ("\u0627\u062c\u0639\u0644 \u0627\u0644\u0639\u0646\u0648\u0627\u0646 \u064a\u0642\u0648\u0644 \u0645\u0641\u0648\u062a\u0631", "\u0627\u0644\u0639\u0646\u0648\u0627\u0646 \u064a\u0642\u0648\u0644 \u0627\u0644\u0622\u0646 \u0645\u0641\u0648\u062a\u0631.",
+     "\u0644\u0645 \u064a\u062a\u063a\u064a\u0631 letter.md."),
+    ("Mets le mot factur\u00e9 dans le titre", "Le titre dit maintenant factur\u00e9.", "letter.md n\u2019a pas \u00e9t\u00e9 modifi\u00e9."),
+])
+@pytest.mark.parametrize("other", [False, True])
+def test_an_edit_that_was_refused_is_told_beside_the_reply(chat, asked, reply, line, other):
+    """A person read "the heading now says billed" as the answer, and every step of the turn had failed."""
+    steps = [REFUSED] + ([sh("echo note > other.txt")] if other else [])           # another file that did change hides nothing
+    out = chat.ask(asked, *steps, reply)
+    assert out.startswith(reply + "\n\n") and out.endswith(line) and out.count("letter.md") == 1, out
+
+
+@pytest.mark.parametrize("asked,reply", [
+    ("What is the price in letter.md?", "letter.md gives a price of 4,200 EUR."),
+    ("Check letter.md and tell me what you think", "letter.md is clear and short. The price is 4,200 EUR."),
+    ("\u0645\u0627 \u0627\u0644\u0633\u0639\u0631 \u0641\u064a letter.md\u061f", "\u0627\u0644\u0633\u0639\u0631 \u0641\u064a letter.md \u0647\u0648 4,200."),
+    ("Quel est le prix dans letter.md ?", "Le prix dans letter.md est de 4,200 EUR."),
+])
+def test_an_answer_about_a_file_that_was_only_read_gets_no_line(chat, asked, reply):
+    assert chat.ask(asked, sh("cat letter.md"), reply) == reply
 
 
 def test_the_language_is_told_under_the_app_s_own_line_too(chat):

@@ -1,6 +1,7 @@
 """The person gets what they meant, whichever model runs (INTENT, with G9 of the swarm brief): the real chat with
 deliberately weak and sloppy scripted models (tests/weak_models.py). No model calls. The whole bank of 80 requests:
 testkit/intent_bank.py."""
+import json
 import zipfile
 
 import pytest
@@ -52,10 +53,13 @@ def chat(tmp_path, monkeypatch):
         play.s.close()
 
 
-def open_line(monkeypatch):
-    """A job sheet that a model read this message into, with one file still to make (docs/plan/finance/shape.md)."""
-    from meshpool_harness.agent import intent
-    monkeypatch.setattr(intent, "sheet_of", lambda agent: {"files": [{"id": "f1", "path": "", "what": "the file", "state": "asked"}]})
+def open_line(monkeypatch, ask):
+    """A reader that finds one file to make in the message (docs/plan/finance/shape.md), and the finish check that goes by it."""
+    from engines.review import job
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
+    monkeypatch.setenv("MH_OFFICE_GATE_RENDER", "0")
+    monkeypatch.setattr(job, "model", lambda: lambda system, user: json.dumps({"answers": [], "files": [], "waits": ""} if system == job.ANSWERED else {
+        "files": [{"kind": "document", "what": "the file", "quote": ask.text, "source": "message", "limits": []}]}))
 
 
 def find(start):
@@ -68,10 +72,10 @@ SHOWN = ("text_then_words", "text_block")          # a call or a command with wo
 
 @pytest.mark.parametrize("slip", SHOWN)
 def test_a_call_in_the_middle_of_words_is_not_run_and_asked_about_once(slip, chat, monkeypatch):
-    open_line(monkeypatch)
+    open_line(monkeypatch, LIST)
     assert chat(LIST, slip) and len(chat.model.log) == (3 if slip == "text_then_words" else 2)
     told = [W._text(m) for m in chat.model.seen[-1]["messages"] if m["role"] == "user" and "[meshpool] " in W._text(m)[:12]]
-    assert all("If you only quoted it" in t or "If nothing had to change" in t for t in told) and told
+    assert all("If you only quoted it" in t or "The request is not finished" in t for t in told) and told
 
 
 @pytest.mark.parametrize("slip", [x for x in W.STUBBORN if x not in SHOWN])
@@ -119,8 +123,8 @@ def test_a_code_example_the_person_asked_for_is_not_run(chat):
 # ---- 2. a promise is not a result ----------------------------------------------------------------------------------------
 @pytest.mark.parametrize("lang, i", [(x, i) for x in ("en", "ar") for i in range(3)])
 def test_a_promise_without_a_call_is_carried_on(lang, i, chat, monkeypatch):
-    open_line(monkeypatch)
     ask = LIST if lang == "en" else find("لخص العقد")
+    open_line(monkeypatch, ask)
     monkeypatch.setitem(W.PROMISE, lang, [W.PROMISE[lang][i]] * 3)
     bad = chat(ask, "promise")
     assert not bad, (bad, W.shown(chat.events))
@@ -128,8 +132,9 @@ def test_a_promise_without_a_call_is_carried_on(lang, i, chat, monkeypatch):
 
 @pytest.mark.parametrize("slip, start", [("plan_only", "make a shopping"), ("plan_only", "لخص العقد")])
 def test_a_plan_does_not_end_the_turn(slip, start, chat, monkeypatch):
-    open_line(monkeypatch)
-    bad = chat(PARTS.get(start) or find(start), slip)
+    ask = PARTS.get(start) or find(start)
+    open_line(monkeypatch, ask)
+    bad = chat(ask, slip)
     assert not bad, (bad, W.shown(chat.events))
 
 

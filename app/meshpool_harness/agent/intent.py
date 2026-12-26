@@ -2,8 +2,8 @@
 says to any model, once, in words it can act on:
 
 - before the turn: which files this chat made and changed (`before`);
-- before the reply: that a call was written down and not made, and that a line of the job sheet is still open while no file
-  changed (`after`). Without a job sheet nobody is sent back for what a message or a reply seems to mean.
+- before the reply: that a call was written down and not made, and that a file on the job sheet is as it was after a step that
+  set out to change it (`after`). Without a job sheet nobody is sent back for what a message or a reply seems to mean.
 
 Each note names the thing it means and leaves the model a way to say "that was right". None of them refuses a call."""
 from __future__ import annotations
@@ -209,18 +209,56 @@ def whole_ask(agent, g: dict) -> str:
 @_never_raises(None)
 def sheet_of(agent):
     """The chat's job sheet, when a model has read this very message into it; None without one: then nothing is judged."""
-    try:
-        from engines.review import job
-    except ImportError:
-        return None
+    from engines.review import job
     sheet = job.load(getattr(agent, "dir", None))
     return sheet if job.judges(sheet) else None
 
 
-def left_open(sheet: dict) -> list:
-    """The lines nobody has closed: files that are not made or changed yet, decisions without an answer, tasks not done."""
-    return [f for f in sheet.get("files") or [] if f.get("state") in ("asked", "making", "stale") and not f.get("optional")] \
-        + [d for d in sheet.get("decisions") or [] if not d.get("answer")] + [t for t in sheet.get("tasks") or [] if not t.get("done_in")]
+def as_they_were(sheet: dict, root) -> list:
+    """The lines about a file that was there already and has not been written since the message came. Such a line may also want it checked or kept,
+    so it says nothing about the work by itself. What is closed with a reason is done."""
+    from engines.review import job
+    job.look(sheet, root)
+    return [f for f in sheet["files"] if f.get("there") and f.get("path") and f["state"] != "dropped" and not f.get("optional") and not f.get("closed")
+            and (Path(root) / f["path"]).stat().st_mtime < job._began(sheet)]
+
+
+@_never_raises(False)
+def all_done(agent) -> bool:
+    """The job sheet has no open line. False without a sheet: nobody knows."""
+    from engines.review import job
+    sheet = sheet_of(agent)
+    return sheet is not None and not as_they_were(sheet, agent.root) \
+        and all(m["rule"] in ("asked:closed", "asked:unclear") for m in job.missing(sheet, agent.root))
+
+
+_EDITS = {"write_file", "edit", "notebook_edit", "apply_patch", "edit_office_file", "revise_slides", "add_slides"}
+
+
+@_never_raises(())
+def tried(agent, g: dict, did=None) -> list:
+    """The files of the folder that a step of this turn set out to write and that hold what they held before: the names of the ones that were there."""
+    from meshpool_harness.agent import handmade as HM
+    from meshpool_harness.core.tools import read_only
+    root, out, said = Path(agent.root).resolve(), [], {}
+    did = {(root / p).resolve() for p in (agent._turn_did(g) if did is None else did)}
+    msgs = agent.messages[g.get("msg0", 0):]
+    for m in msgs:
+        if m.get("role") == "tool":
+            said[m.get("tool_call_id")] = str(m.get("content") or "")
+    for m in msgs:
+        for c in m.get("tool_calls") or []:
+            name, args = str(c["function"].get("name")).split("__")[-1], str(c["function"].get("arguments") or "")
+            if name not in _EDITS:                      # a command that failed, and that was not only a look
+                try:
+                    cmd = json.loads(args)
+                    cmd = cmd.get("command") or cmd.get("cmd") or ""
+                except (ValueError, AttributeError):
+                    continue
+                if not cmd or not agent._FAILED.match(said.get(c.get("id"), "")) or read_only(cmd if isinstance(cmd, str) else " ".join(map(str, cmd))):
+                    continue
+            out += [p.name for p in HM.named(root, args) if p not in did and p.name not in out]
+    return out
 
 
 @_never_raises(())
@@ -235,22 +273,20 @@ def not_listed(agent, sheet, did, asked: str) -> set:
 def nothing_left(agent, final: str) -> bool:
     """A reply that says what will be done is no unkept promise: the future is the person's own ("we will start"), the reply ends with the
     block it speaks of, or the job sheet has no open line."""
-    sheet = sheet_of(agent)
-    return their_words(str(getattr(agent, "_asked_text", "") or "").split(SEP)[0], final) or final.rstrip().endswith("```") \
-        or sheet is not None and not left_open(sheet)
+    return their_words(str(getattr(agent, "_asked_text", "") or "").split(SEP)[0], final) or final.rstrip().endswith("```") or all_done(agent)
 
 
-def _nothing_changed(agent, g: dict) -> str:
-    """A change to a file is on the sheet, and the turn would end with no file changed: asked once, and either answer will do."""
+def _still_the_same(agent, g: dict) -> str:
+    """A step set out to change a file that is on the sheet, and the file is as it was: asked once, and either answer will do."""
     sheet = None if g.get("open_n") else sheet_of(agent)
-    if not sheet or wrote(agent, g):
-        return ""
-    left = [f.get("path") or f.get("what") for f in left_open(sheet) if f.get("path") or f.get("what")]
+    names = tried(agent, g) if sheet else []
+    left = [f for f in as_they_were(sheet, agent.root) if os.path.basename(f["path"]) in names] if names else []
     if not left:
         return ""
+    from engines.review import job
     g["open_n"] = 1
-    return (f"[meshpool] No file changed in this turn, and {_list(left)} is still open on the list of what was asked for. "
-            "If nothing had to change, say so and why. If something had to, do it.")
+    return (f"[meshpool] {_list(f['path'] + ' (' + f['id'] + ')' for f in left)} is as it was before this turn. If nothing had to change, say so and why, and close "
+            f"the line with {job.TOOL}: its id, and why_not. If something had to, do it.")
 
 
 @_never_raises(("", ""))
@@ -262,6 +298,5 @@ def after(agent, g: dict, final: str) -> tuple:
     note = _call_shown(agent, g, str(getattr(agent, "_asked_text", "") or "").split(SEP)[0].strip(), final)
     if note:
         return "call", note
-    from meshpool_harness.file_net import asks_back
-    note = "" if asks_back(final) else _nothing_changed(agent, g)
+    note = _still_the_same(agent, g)
     return ("open", note) if note else ("", "")
