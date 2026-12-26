@@ -647,6 +647,11 @@ class Session:
                                               "with_a_model_as_fast_as_a_real_one": felt, "the_model_was_being_waited_for": felt < t - self.quiet_from - 1, "picture": f"waits/{pic.name}"})
         self.quiet_from = None
 
+    def minutes(self, t: float | None = None) -> float:
+        """The person's watch. Time in which this tool made a picture of a file isn't theirs."""
+        t = t or time.time()
+        return round((t - self.t0 - sum(max(0, min(b, t) - a - OPENS_S) for a, b in TOOK if a < t)) / 60, 1)
+
     def felt(self, a: float, b: float) -> float:
         """The seconds a person would have waited: an agent that is the model takes minutes where a model takes seconds."""
         if self.model_url:
@@ -795,7 +800,7 @@ class Session:
                         continue
                     if r["scrolled"] and r["part"] == spot["part"]:
                         off = -r["moved"] - want             # the line goes up by as much as the wheel went down
-                        if abs(off) > 2 and not (r["from_end"] <= AT_END and by > 0):
+                        if abs(off) > (8 if r["from_end"] <= AT_END else 2) and not (r["from_end"] <= AT_END and by > 0):      # at the end a chat may grow by a line meanwhile
                             self.record_move("while scrolling", {**r, "turned_by": round(by), "should_move": round(-want), "off_by": round(-off)}, before=before)
                     elif abs(r["moved"]) > 1 and r["from_end"] > AT_END:
                         self.record_move("while scrolling another part", {**r, "turned_by": round(by)}, before=before)
@@ -1033,12 +1038,12 @@ class Session:
 
     def do_note(self, d):
         p = self.picture()
-        append(self.log / "notes.jsonl", {"at": now(), "day": self.day, "minutes": round((time.time() - self.t0) / 60, 1), "words": d["text"], "picture": f"user/{p.name}", "app_at_work": self.busy})
+        append(self.log / "notes.jsonl", {"at": now(), "day": self.day, "minutes": self.minutes(), "words": d["text"], "picture": f"user/{p.name}", "app_at_work": self.busy})
         return {"say": ["Noted."], "no_picture": True}
 
     def do_end(self, d):
         self.keep_files("at the end")
-        row = {"at": now(), "user": self.user_dir.name, "days": self.day, "minutes": round((time.time() - self.t0) / 60, 1), "messages": self.sent,
+        row = {"at": now(), "user": self.user_dir.name, "days": self.day, "minutes": self.minutes(), "minutes_by_the_clock": round((time.time() - self.t0) / 60, 1), "messages": self.sent,
                **{k: d.get(k) for k in ("finished", "send", "tomorrow", "mark", "why", "files")}}
         (self.log / "marks.json").write_text(json.dumps(row, ensure_ascii=False, indent=1), encoding="utf-8")
         self.closing = True
@@ -1129,7 +1134,7 @@ class Session:
                     r = {"say": [f"That did not work. ({type(e).__name__}; it is on record as a fault of the test tool, not of meshpool.)"], "refused": True}
                     append(self.log / "tool.jsonl", {"at": now(), "command": d, "error": f"{type(e).__name__}: {str(e)[:800]}"})
                 r["say"] = r.get("say") or []
-                append(self.log / "did.jsonl", {"at": time.strftime("%H:%M:%S", time.localtime(t)), "day": self.day, "minutes": round((t - self.t0) / 60, 1), **d, "said": [x[:300] for x in r["say"]], "picture": r.get("picture")})
+                append(self.log / "did.jsonl", {"at": time.strftime("%H:%M:%S", time.localtime(t)), "day": self.day, "minutes": self.minutes(t), **d, "said": [x[:300] for x in r["say"]], "picture": r.get("picture")})
                 back.put(r)
             time.sleep(0.3)                                  # the last answer goes out
         finally:
@@ -1146,7 +1151,7 @@ class Session:
             except Exception as e:  # noqa: BLE001
                 append(self.log / "tool.jsonl", {"at": now(), "closing": str(e)[:300]})
         n = sweep(self.out, {os.getpid()})
-        save_state(self.out, state="closed", ended_by_the_sweep=n, minutes=round((time.time() - self.t0) / 60, 1), messages=self.sent)
+        save_state(self.out, state="closed", ended_by_the_sweep=n, minutes=self.minutes(), messages=self.sent)
 
 
 class Paced:
@@ -1190,13 +1195,19 @@ def steps(by: float, kind: str) -> list[float]:
     return out
 
 
-def by_hand(what: str, *a, meanwhile=lambda: time.sleep(0.2)) -> dict:
-    """One job of by_hand.py. What starts LibreOffice goes in the place for short jobs that all agents of this machine share."""
-    queue_up = ["bash", str(HERE / "heavy.sh"), "--short"] if what in ("cell", "draw") else []
+OPENS_S = 4                                  # as long as Word or Excel takes to open a file; what goes beyond is the tool's own time
+TOOK: list = []                              # when a job of by_hand.py began and ended
+
+
+def by_hand(what: str, *a, meanwhile=lambda: time.sleep(0.2), queued=False) -> dict:
+    """One job of by_hand.py. What a person opens or changes never waits for others: a session does one thing at a time, and
+    a file is drawn once for each state. queued: for the reader's folder, in the place for short jobs that all agents share."""
+    queue_up, t0 = ["bash", str(HERE / "heavy.sh"), "--short"] if queued else ["timeout", "180"], time.time()
     with tempfile.TemporaryFile("w+") as f:
         r = subprocess.Popen([*queue_up, sys.executable, str(HERE / "by_hand.py"), what, *map(str, a)], stdout=f, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
         while r.poll() is None:
             meanwhile()
+        TOOK.append((t0, time.time()))
         f.seek(0)
         said = f.read().strip().splitlines()
     try:
@@ -1206,7 +1217,7 @@ def by_hand(what: str, *a, meanwhile=lambda: time.sleep(0.2)) -> dict:
 
 
 def pictures(p: Path, box: Path, **kw) -> dict:
-    """The pages of a file as pictures. Words and pictures need no program, so they don't wait in the queue."""
+    """The pages of a file as pictures. Words and pictures need no program."""
     from by_hand import PICTURES, PLAIN, draw
     return draw(p, box) if p.suffix.lower() in (*PLAIN, *PICTURES) else by_hand("draw", p, box, **kw)
 
@@ -1395,7 +1406,7 @@ def read(out: Path) -> int:
     for n in (4, 1):                                  # four files for each place in the queue; one by one where that was too long
         left = [x for pair in todo if not (pair[1] / "pages.json").exists() for x in pair]
         for i in range(0, len(left), 2 * n):
-            by_hand("draw", *left[i:i + 2 * n])
+            by_hand("draw", *left[i:i + 2 * n], queued=True)
     for f, box in todo:
         got = json.loads((box / "pages.json").read_text()) if (box / "pages.json").exists() else {"error": "it could not be drawn in 90 seconds"}
         made.append(f"- {f.relative_to(to / 'files')}: " + (got.get("error") or f"{len(got['pages'])} pictures in pages/{f.relative_to(to / 'files')}"))

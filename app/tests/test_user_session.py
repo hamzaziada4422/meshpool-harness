@@ -387,6 +387,22 @@ def test_keyboard_only_and_a_person_who_does_not_see_the_screen(desk):
     assert "Announced: Working" in heard + cli("hear", out)
 
 
+def test_a_person_who_opens_a_file_never_queues_and_the_watch_leaves_the_tools_own_time_out(tmp_path, monkeypatch):
+    f = tmp_path / "ledger.csv"
+    f.write_text("a,b\n1,2\n")
+    started = []
+    real = subprocess.Popen
+    monkeypatch.setattr(US.subprocess, "Popen", lambda args, **kw: started.append(args) or real(["echo", '{"pages": []}'], **kw))
+    US.pictures(f, tmp_path / "box")
+    US.by_hand("cell", f, "A1", "2")
+    US.by_hand("draw", f, tmp_path / "box", queued=True)              # the reader's folder may wait
+    assert ["heavy.sh" in " ".join(map(str, a)) for a in started] == [False, False, True]
+    s = US.Session.__new__(US.Session)
+    s.t0 = 1000.0
+    monkeypatch.setattr(US, "TOOK", [(1060.0, 1060.0 + 600 + US.OPENS_S), (1700.0, 1702.0)])
+    assert (s.minutes(1060.0), s.minutes(1000.0 + 1200)) == (1.0, 10.0)
+
+
 @needs_window
 def test_killed_hard_the_app_does_not_live_on(desk):
     out = desk()
