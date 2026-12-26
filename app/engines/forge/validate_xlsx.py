@@ -824,6 +824,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                           + "; ".join(f"{XC.quote_sheet(sh)}!{XC.cell_list([c for s_, c, _ in rest if s_ == sh], 8)}"
                                       for sh in dict.fromkeys(s_ for s_, _, _ in rest)) + ".",
                           sheet=rest[0][0], cell=rest[0][1], measured=len(rest)))
+        failures[-1]["cells"] = [f"{s_}!{c}" for s_, c, _ in rest]
         failures[-1]["cells"] = [f"{sh}!{c}" for sh, c, _ in rest]
 
     # X12 checks sheet and master flag

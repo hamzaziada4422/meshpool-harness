@@ -485,9 +485,18 @@ def _lines(p: Path, typed: bool = True, charts: bool = False) -> str:
         from engines.review import together as T
         if charts:
             return T.lines(p)
-        f = T.load(p)
-        return "\n".join([t for _w, t, _head in f.lines] + [" | ".join(map(str, r)) for _w, rows in f.tables for r in rows]) if f else ""
+        f, own = T.load(p), _worked_out(p) if p.suffix.lower() == ".pptx" else []
+        return "\n".join([t for w, t, _head in f.lines if (w, t) not in own] + [" | ".join(map(str, r)) for _w, rows in f.tables for r in rows]) if f else ""
     return _every_word(p)
+
+
+def _worked_out(p: Path) -> set:
+    """(slide, text) of what the slides engine itself worked out from a chart and wrote on it, an average or a growth rate. It comes and goes with
+    the title and the bars; the bars are compared on their own (figures.data_moved)."""
+    from pptx import Presentation
+
+    from engines.forge.chartforms import WORKED_OUT
+    return {(f"slide {i}", s.text_frame.text.strip()) for i, page in enumerate(Presentation(str(p)).slides, 1) for s in page.shapes if s.name.startswith(WORKED_OUT) and s.has_text_frame}
 
 
 def _filled(was: dict, now: dict) -> bool:
@@ -529,6 +538,7 @@ class Kept:
         self.must, self.was, self.own = {str(p) for p in must}, {}, own or (lambda p: contextlib.nullcontext())
         self.cut, self.request, self.before = asks_shorter(asked), request, {}
         self.asked, self.strict, self.source, self.lines, self.whole, self.data = asked, strict, source, {}, {}, {}
+        self.unsure: list = []                             # what the person is told: {"file", "now": names, "what": values that are others}
         for p in map(Path, paths):
             try:
                 if p.stat().st_size > KEEP_BYTES:
@@ -541,56 +551,78 @@ class Kept:
             except OSError:
                 continue
 
-    def _further(self, p: Path, now: list[str]) -> bool:
+    def _further(self, p: Path, now: list[str], at: Path) -> bool:
         """As many findings as before, and still a step on: a finding is gone and the one in its place stood behind it, or
         empty cells of a workbook are filled in."""
         old, text, cells = self.before[p]
         gone, new = set(old) - set(now), set(now) - set(old)
-        return bool(gone and new and all(_stood_there(m, text) for m in new)) or _filled(cells, _cells(p))
+        return bool(gone and new and all(_stood_there(m, text) for m in new)) or _filled(cells, _cells(at))
 
     def _typed(self, p: Path) -> bool:
         """Only the typed figures of a workbook are compared when the repair is about it: its formulas follow them."""
         return str(p) in self.must or p.name in self.asked
 
-    def moved(self, p: Path) -> list[str]:
-        """Lines whose figures the repair changed although it was not about them, and the values of charts and tables that it changed."""
+    def moved(self, p: Path, now_at: Path | None = None) -> list[str]:
+        """Lines whose figures the repair changed although it was not about them, and the values of charts and tables that it changed.
+        now_at: the file under its new name."""
         from engines.review import figures as F
-        known, now = lambda: "\n".join([self.request, *self.whole.values(), self.source()]), _lines(p, self._typed(p))  # noqa: E731
+        q = now_at or p
+        known, now = lambda: "\n".join([self.request, *self.whole.values(), self.source()]), _lines(q, self._typed(p))  # noqa: E731
         strict = self.strict and not self.cut
         return F.moved(self.lines.get(p, ""), now, self.asked, known, strict) or \
-            F.data_moved(self.data.get(p, []), _data(p), self.asked, "\n".join([self.request, *(t for q, t in self.whole.items() if q != p), self.source(), _facts(p)]), strict, now)
+            F.data_moved(self.data.get(p, []), _data(q), self.asked, "\n".join([self.request, *(t for x, t in self.whole.items() if x != p), self.source(), _facts(q)]), strict, now)
 
-    def _whole(self, p: Path, had: int) -> bool:
+    def _alike(self, p: Path, q: Path) -> bool:
+        """Does q hold most of the text of p, or most of the values of its charts and tables?"""
+        from engines.review import figures as F
+        cells = lambda tables: {(*k, v) for t in tables for k, v in F.cells(t).items()}  # noqa: E731
+        words = lambda t: {x for w in t.lower().split() if (x := "".join(c for c in w if c.isalpha()))}      # noqa: E731 - the figures are what may change
+        for a, b in ((words(self.before[p][1]), words(_every_word(q))), (cells(self.data[p]), cells(_data(q)))):
+            if a and b and 2 * len(a & b) > (min(len(a), len(b)) if self.cut else len(a)):
+                return True
+        return False
+
+    def _heir(self, p: Path, new: list[Path]) -> Path | None:
+        """The file that p was saved as when p is gone: the one new file of its kind that holds most of it; p itself when nothing took its place;
+        None when it went into another kind of file, or when two could be it: then the person is told of the values that are others."""
+        like = [q for q in new if q != p and q.is_file() and self._alike(p, q)]
+        same = [q for q in like if q.suffix.lower() == p.suffix.lower()]
+        if len(same) == 1 or not like:
+            return same[0] if same else p
+        if what := list(dict.fromkeys(x for q in same for x in self.moved(p, q))):
+            self.unsure.append({"file": p.name, "now": [q.name for q in same], "what": what[:2]})
+        return None
+
+    def _whole(self, p: Path, had: int, now_at: Path) -> bool:
         """Nothing that should be there was lost."""
-        left = _amount_of(p)
+        left = _amount_of(now_at)
         if had < 30 or left >= LOST * had:
             return True
         if not self.cut or left < max(20, CUT * had):
             return False
         from engines.review.asked_for import facts_lost
-        return not facts_lost(self.request, self.before[p][1], _every_word(p))
+        return not facts_lost(self.request, self.before[p][1], _every_word(now_at))
 
-    def settle(self, score, new_files: bool = False, said=lambda p: []) -> list[Path]:
-        """The files put back. new_files: the repair was saved under another name, so a file that is gone was renamed."""
+    def settle(self, score, new_files=(), said=lambda p: []) -> list[Path]:
+        """The files put back. new_files: the files that the repair wrote under a name that was not there; one of them may be a file that is gone."""
         from meshpool_harness.fsio import atomic_write_bytes
         back = []
         for p, (data, side, before, had) in self.was.items():
             try:
-                if not p.is_file():
-                    if new_files:
-                        continue
-                elif p.read_bytes() == data:
+                at = p if p.is_file() else self._heir(p, [Path(q) for q in new_files])
+                if at is None or at.is_file() and at.read_bytes() == data:
                     continue
-                else:
-                    after = score(p)
-                    better = after < before or (after == before and (str(p) not in self.must or self._further(p, said(p))))
-                    if better and self._whole(p, had) and not self.moved(p):
+                if at.is_file():
+                    after = score(at)
+                    better = after < before or (after == before and (str(p) not in self.must or self._further(p, said(at), at)))
+                    if better and self._whole(p, had, at) and not self.moved(p, at):
                         continue
-                with self.own([p, *side]):
-                    atomic_write_bytes(p, data)
-                    for q, d in side.items():
+                beside = {q.with_name(at.name + q.name[len(p.name):]): d for q, d in side.items()}      # under the name it has now
+                with self.own([at, *beside]):
+                    atomic_write_bytes(at, data)
+                    for q, d in beside.items():
                         atomic_write_bytes(q, d)
-                back.append(p)
+                back.append(at)
             except OSError:              # open in another program: it stays as it is, and the checks say what fails
                 continue
         return back

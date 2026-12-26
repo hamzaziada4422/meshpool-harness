@@ -341,7 +341,7 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "sheets.qa.truth")
     if n_ph > 5:
-        issues.append({"check": "unformatted_placeholder", "cell": "", "detail": f"{n_ph} formulas in all hold "
+        issues.append({"check": "unformatted_placeholder", "cell": "", "n": n_ph, "detail": f"{n_ph} formulas in all hold "
                        "{name} placeholders; fix the code that writes them (use f-strings), then save again"})
     names = list(wb_f.defined_names.keys()) if hasattr(wb_f.defined_names, "keys") else [d.name for d in wb_f.defined_names.definedName]
     if expect_sheets:

@@ -93,8 +93,9 @@ def _format(cell: str) -> str | None:
     return None if _val(cell) is None else "pct" if "%" in cell else "cur" if re.search(r"[$€£¥]", cell) else "plain"
 
 
-def _fail(rule: str, message: str, fix: str = "") -> dict:
-    return {"rule": rule, "message": message, "fix": fix, "scope": "content"}
+def _fail(rule: str, message: str, fix: str = "", n: int = 1) -> dict:
+    """n: in how many places the fault stands."""
+    return {"rule": rule, "message": message, "fix": fix, "scope": "content", "n": n}
 
 
 def _sentences(t: str):
@@ -211,7 +212,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     if asks_source and unsourced and (len(unsourced) >= 2 or not src_anywhere):
         e = unsourced[0].strip()[:90]
         fails.append(_fail("W5", f"{len(unsourced)} paragraph(s) state figures with no source, for example: \"{e}\".",
-                           "Put the source beside each figure (Source: name, date) or say it is an assumption or an estimate."))
+                           "Put the source beside each figure (Source: name, date) or say it is an assumption or an estimate.", n=len(unsourced)))
     for i, b in [(i, b) for i, b in enumerate(blocks) if b[0] == "t"]:
         body = b[1][1:]
         numeric = sum(_val(c) is not None for r in body for c in r[1:])

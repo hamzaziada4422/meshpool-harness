@@ -58,11 +58,16 @@ def known(n, pool) -> bool:
 
 
 def worked_out(n, pool) -> bool:
+    """Does n follow from these figures: a sum, a difference, a share? In a text each row counts for itself as well: with "A: 18; 9; 13" beside
+    "B: 40; 44; 45" the share of 18 in its own row is lost in the total of both."""
+    if isinstance(pool, str) and len(rows := [r for r in pool.replace("\n", ";").split(";") if r.strip()]) > 1:
+        return any(worked_out(n, numbers(x)) for x in [*rows, pool])
     xs = [h.value / h.scale for h in (numbers(pool) if isinstance(pool, str) else pool) if not 1990 <= h.value <= 2100][:16]
     total = sum(xs)
     got = [total, total / len(xs)] if xs else []
     for a in xs:
         got += [a / total * 100] if total else []
+        got += [total - a, (total - a) / (len(xs) - 1)] if len(xs) > 2 else []          # all of them but one: "the average of the others"
         got += [y for b in xs for y in (a - b, a + b, a * b, a * b / 100, *((a / b, (a / b - 1) * 100, a / b * 100) if b else ()))]
     v = abs(n.value / n.scale)
     return any(abs(abs(x) - v) <= max(0.006 * v, 0.55 * 10 ** -n.decimals) for x in got)
@@ -154,7 +159,7 @@ def _names(text) -> list[str]:
     return re.findall(r"[^\W\d_]{2,}", str(text))
 
 
-def _table(rows: list) -> dict:
+def cells(rows: list) -> dict:
     """{(name of the row, label of the column): figure} of a chart or a table; a cell of words is none."""
     out: dict = {}
     for r in rows[1:]:
@@ -175,7 +180,7 @@ def data_moved(before: list, after: list, asked: str = "", held: str = "", stric
     """before, after: the charts and tables of a file, each as rows of cells with the labels first. The values that are others now, or
     (strict: a reader asked for the repair) stand nowhere in the file any more, text included. One may change only when the finding quotes that
     very value, not a sentence, and a line of `held` gives the new one for the same label."""
-    old, left, out = [t for t in map(_table, before) if t], [t for t in map(_table, after) if t], []
+    old, left, out = [t for t in map(cells, before) if t], [t for t in map(cells, after) if t], []
     alike = lambda a, b: (sum(k in b and b[k] == v for k, v in a.items()), len(a.keys() & b.keys()))  # noqa: E731
     pairs = []
     for _ in old:                                          # the pair that is most alike first: slides change places

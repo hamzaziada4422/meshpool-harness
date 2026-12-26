@@ -8,7 +8,7 @@ from test_chart_part import YEARS, plain
 from meshpool_harness.one_review import Kept
 
 SALES = "Net sales rose every year"
-ASKED = ("- slide 1: \u201cNet sales rose every year\u201d. The chart on slide 1 shows 2022 10, 2023 12, 2024 14, 2025 11. The reader proposes: "
+ASKED = ("- slide 1: \u201cNet sales rose every year\u201d. The chart on slide 1 shows 2022: $10m, 2023: $12m, 2024: $14m, 2025: $11m. The reader proposes: "
          "\u201cNet sales rose until 2024, then fell to $11m.\u201d")
 CHECK = "- Slide 1: the chart gives Net sales 11 for 2025, and the file has 14."
 
@@ -107,3 +107,85 @@ def test_a_row_for_the_reader_that_goes_with_its_sentence_is_no_lost_figure(tmp_
     keep = Kept([p], lambda q: 0, asked="- slide 1: \u201cThe SME team covers 14 towns\u201d. It says nothing about the chart.", strict=True)
     plain(p, ("The SME team covers many towns", [], chart(10, 12, 14, 11)))
     assert keep.settle(lambda q: 0) == []
+
+
+# ---- a file saved under a new name
+def renamed(tmp_path, *after, asked=ASKED, other=None, before=None):
+    """The deck is gone and `after` are the new ones. (what was put back, what the person is told)"""
+    old = tmp_path / "d.pptx"
+    plain(old, *(before or [(SALES, ["In 2024 they reached $14m"], chart(10, 12, 14, 11))]))
+    was = old.read_bytes()
+    keep = Kept([old], lambda p: 0, asked=asked, strict=True)
+    old.unlink()
+    new = [tmp_path / f"{n}.pptx" for n in ("Net sales", "Zebra")[:len(after)]]
+    for p, slides in zip(new, after):
+        plain(p, *slides)
+    if other:
+        other(tmp_path / "Notes.docx")
+        new.append(tmp_path / "Notes.docx")
+    return [p.name for p in keep.settle(lambda p: 0, new)], keep.unsure, {p.name for p in tmp_path.glob("*.*") if p.read_bytes() == was}
+
+
+OK = [(GOOD, ["In 2024 they reached $14m"], chart(10, 12, 14, 11))]
+BAD = [(SALES, ["In 2024 they reached $14m"], chart(10, 12, 14, 14))]
+
+
+def test_a_repair_under_a_new_name_is_held_to_the_same(tmp_path):
+    assert renamed(tmp_path, OK) == ([], [], set())
+    assert not (tmp_path / "d.pptx").exists()
+
+
+def test_a_changed_value_under_a_new_name_is_put_back_there(tmp_path):
+    assert renamed(tmp_path, BAD) == (["Net sales.pptx"], [], {"Net sales.pptx"})       # the reply speaks of the new name
+    assert not (tmp_path / "d.pptx").exists()
+
+
+def test_when_two_files_could_be_it_the_person_is_told(tmp_path):
+    from meshpool_harness.office_finish import renamed_note
+    back, told, _ = renamed(tmp_path, OK, BAD)
+    assert back == [] and told == [{"file": "d.pptx", "now": ["Net sales.pptx", "Zebra.pptx"], "what": ["net sales 2025: 11 became 14"]}]
+    assert "11 became 14" in renamed_note(told) and "Zebra.pptx" in renamed_note(told, "ar") and renamed_note([]) == ""
+
+
+def test_two_files_that_hold_the_same_values_are_nothing_to_tell(tmp_path):
+    assert renamed(tmp_path, OK, OK)[:2] == ([], [])
+
+
+def test_a_file_of_something_else_does_not_take_the_place_of_one_that_is_gone(tmp_path):
+    other = [("Staff costs by region", ["Wages went up in the north"], [(["North", "South"], {"Wages": (3, 4)}, "0")])]
+    assert renamed(tmp_path, other) == (["d.pptx"], [], {"d.pptx"})
+
+
+def test_a_deck_that_became_a_document_is_left(tmp_path):
+    def memo(p):
+        from docx import Document
+        d = Document()
+        d.add_paragraph("Net sales rose every year until 2024. In 2024 they reached $14m, then fell to $11m.")
+        d.save(p)
+    assert renamed(tmp_path, other=memo) == ([], [], set())
+
+
+# ---- what the engine works out itself
+@pytest.mark.parametrize("name, back", [("ov_ValueLabelOwn", False), ("ov_CagrLabel", False), ("ov_ValueLabel", True), ("TextBox 9", True)])
+def test_a_line_that_the_engine_worked_out_may_go_and_one_that_was_given_may_not(tmp_path, name, back):
+    from pptx import Presentation
+    from pptx.util import Inches
+    p = tmp_path / "d.pptx"
+    plain(p, (SALES, [], chart(10, 12, 14, 11)))
+    d = Presentation(p)
+    box = d.slides[0].shapes.add_textbox(Inches(1), Inches(1), Inches(3), Inches(.4))
+    box.name, box.text_frame.text = name, "Average of the others 13.5"
+    d.save(p)
+    keep = Kept([p], lambda q: 0, asked=ASKED, strict=True)
+    plain(p, (GOOD, [], chart(10, 12, 14, 11)))
+    assert (keep.settle(lambda q: 0) == [p]) is back
+
+
+def test_a_share_is_worked_out_in_its_own_row():
+    """The impaired loans of 18, 9 and 13 stood beside the row of all loans: 45% of 40 was taken for a figure that nobody can work out."""
+    from engines.review import figures as F
+    said = "The chart on slide 1 shows All loans Small business: $310m, Corporate: $480m, Consumer: $210m; Impaired loans Small business: $18m, Corporate: $9m, Consumer: $13m."
+    follows = lambda t: F.worked_out(F.numbers(t)[0], said)      # noqa: E731
+    assert follows("45%") and follows("$40m") and follows("31%") and not follows("$77m")
+    said = "Alder: 9.4%, Birch: 8.6%, Marlowe: 8.1%, Cedar: 7.2%, Dogwood: 6.0%"
+    assert follows("7.8%") and not follows("7.1%")          # the average of the four others than Marlowe

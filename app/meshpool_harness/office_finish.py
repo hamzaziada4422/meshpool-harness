@@ -63,15 +63,9 @@ def changed(root, since: float, limit: int = 12) -> list[str]:
 ASSUMPTION_RULE = "dcf:assumption_unexplained"
 
 
-# "3 paragraph(s) state figures with no source", "Budget: 7 typed-in numbers ...": the checks count inside one finding.
-_COUNT = re.compile(r"(?:.{1,160}?: )?(\d{1,5}) [a-z]")
-
-
 def _fail(rule: str, message: str, scope: str = "content", n: int = 0) -> dict:
-    """n: in how many places it is wrong; without it, the number the finding itself begins with, or 1."""
-    text = " ".join(str(message or "").split())
-    m = None if n else _COUNT.match(text)
-    return {"rule": str(rule), "message": text[:300], "scope": scope, "n": n or (int(m.group(1)) if m else 1)}
+    """n: in how many places it is wrong, as the check counted them. A number in its words may be a figure of the file."""
+    return {"rule": str(rule), "message": " ".join(str(message or "").split())[:300], "scope": scope, "n": n or 1}
 
 
 def _forge(res: dict, out: dict) -> None:
@@ -80,7 +74,7 @@ def _forge(res: dict, out: dict) -> None:
         if f.get("status") == "fail" and f.get("severity", "error") == "error":
             # a file that does not open is the author's to put right whoever drew it, never a matter of layout
             scope = "content" if f.get("rule") in ("P0", "X0") and f.get("check") != "custom_rules" else f.get("fix_scope", "content")
-            out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), scope))
+            out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), scope, f.get("n") or len(f.get("cells") or ())))
     for what, why in unchecked_list(res.get("failures") or []):
         out["unchecked"].append(f"{what}: {why}" if why else str(what))
 
@@ -119,7 +113,7 @@ def _light(p: Path, ext: str, out: dict) -> None:
                 out["unchecked"].append(str(i.get("detail")))
             elif i.get("check") in _LIGHT_XLSX:
                 where = f" ({i['cell']})" if i.get("cell") else ""
-                out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
+                out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}", n=i.get("n", 0)))
 
 
 def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
@@ -183,7 +177,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                         out["unchecked"].append(str(i.get("detail")))
                         continue
                     where = f" ({i['cell']})" if i.get("cell") else ""
-                    out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
+                    out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}", n=i.get("n", 0)))
                 _dcf_substance(p, out)
         elif ext == ".docx":
             from engines.forge.ooxml_check import check
@@ -198,7 +192,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                 # agreement and sent back for parties and a signature (0.0.36 stress)
                 g = doc_md.grade(str(p), request=str(request or "").split("\n\n\u200b")[0])
                 for x in g["fails"]:
-                    out["fails"].append(_fail(f"md:{x['rule']}", f"{x['message']} {x['fix']}"))
+                    out["fails"].append(_fail(f"md:{x['rule']}", f"{x['message']} {x['fix']}", n=x.get("n", 0)))
                 if g.get("unchecked"):
                     out["unchecked"].append("the MD's document checks could not read the file")
         if new and request:
@@ -399,6 +393,13 @@ def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
     return note
 
 
+def renamed_note(unsure: list, lang: str = "en") -> str:
+    """A repaired file that was saved under another name, when two files could be it and a value is not what it was (one_review.Kept)."""
+    say = ("تم حفظ «{f}» باسم آخر، وقد يكون أحد هذه الملفات: {now}. وفيها قيم تختلف عمّا كانت عليه: {what}. يُرجى مراجعة أيها الصحيح." if lang == "ar" else
+           "{f} was saved under another name, and more than one file could be it: {now}. Something in them is not what it was: {what}. Please check which one is right.")
+    return " ".join(say.format(f=x["file"], now=", ".join(x["now"]), what="; ".join(x["what"])) for x in unsure[:2])
+
+
 def reader_note(reader: dict | None, lang: str = "en") -> str:
     """What the person is told of the second reading of files with claims in them: that there was none and what is left for them to check (why
     is under "Checked" in the footer), that the model that wrote them read them, or that a file tells an assistant what to do."""
@@ -492,6 +493,7 @@ class Gate:
         self.checked = False     # the free checks had their round
         self.asked = False       # the agent was told what the job sheet still wants
         self.keep = None         # the files before the repair that is being made (one_review.Kept)
+        self.unsure: list = []   # repaired files saved under a name that two of them could have (Kept.unsure)
         self.done = False
         self.left = None         # seconds the end of this turn may still wait for a model that reads
         self.note = ""
@@ -576,8 +578,9 @@ class Gate:
             return []
         by = {str(self.root / f["file"]): f for f in self.report["files"]}
         none = {"fails": []}
-        back = keep.settle(lambda p: score(by.get(str(p), none)), any(f["file"] not in old for f in self.report["files"]),
+        back = keep.settle(lambda p: score(by.get(str(p), none)), [self.root / f["file"] for f in self.report["files"] if f["file"] not in old],
                            said=lambda p: said(by.get(str(p), none)))
+        self.unsure += keep.unsure
         if back:
             self.report = self._look()
         # put back now, or earlier and still so: a later repair that was kept makes the earlier note untrue
@@ -912,7 +915,7 @@ class Gate:
 
     def closing_note(self, lang: str = "en", said: str = "") -> str:
         """Everything the person is told below the answer about the files of this turn, in one place for every kind of chat."""
-        return "\n\n".join(x for x in (answer_note(self.report or {}, lang, said), reader_note(self.reader, lang)) if x)
+        return "\n\n".join(x for x in (answer_note(self.report or {}, lang, said), renamed_note(self.unsure, lang), reader_note(self.reader, lang)) if x)
 
     def _end(self) -> str:
         self.done = True

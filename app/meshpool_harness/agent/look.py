@@ -1838,7 +1838,9 @@ def _settle(g: dict, st: dict, found: int) -> list:
     if checked:
         gate.settle()
     now = _checks_of(g)
-    back = keep.settle(lambda p: (*now.get(str(p), (0, 0, 0)), found), bool(set(now) - st["had"]))
+    back = keep.settle(lambda p: (*now.get(str(p), (0, 0, 0)), found), sorted(set(now) - st["had"]))
+    if checked:
+        gate.unsure += keep.unsure
     if back and checked:
         gate.settle()
     return back

@@ -333,3 +333,13 @@ def test_the_users_request_decides_the_document_kind(tmp_path):
     f = OF.check_file(tmp_path, "memo.docx", render=False,
                       request="Write a one-page memo to staff announcing our new hybrid work policy, as a Word document.")
     assert not any("agreement" in x["message"] for x in f["fails"])
+
+
+def test_a_count_is_what_the_check_counted_never_a_number_in_its_words():
+    """"numbers without a source: 640 thousand" was 640 faults, and a good repair was put back."""
+    from meshpool_harness.office_finish import _fail, _forge, score
+    out = {"fails": [], "unchecked": [], "error": ""}
+    _forge({"failures": [{"rule": "P13", "check": "unsourced_number", "status": "fail", "message": "Slide 1: numbers without a source: 640 thousand. Cite it."},
+                         {"rule": "X1", "check": "hardcoded_value", "status": "fail", "message": "Budget: 7 typed-in numbers on a calculation sheet.", "cells": list("abcdefg")}]}, out)
+    assert [x["n"] for x in out["fails"]] == [1, 7] and score(out)[2] == 8
+    assert _fail("W5", "3 paragraph(s) state figures")["n"] == 1 and _fail("W5", "3 paragraph(s) state figures", n=3)["n"] == 3
