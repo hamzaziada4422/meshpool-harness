@@ -6,7 +6,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 |---|---|---|---|---|
 | Cap, brief, appendices B and C | lead | merged | `test_live_run.py`, `planted_faults.py`, `ways_to_ask.py` | first commits |
 | Shape of the job sheet and figure book | lead | merged | | `shape.md` |
-| A1 outcome and intent | A1, attacked by R2 | fixing | `bad_models.py` on 11ecf9bf7, run by the lead: original script 137 of 144 (62 of the 69 hard ones, not enough), revised script 140 of 144 (65 of 69) | `finance/w-A1` |
+| A1 outcome and intent | A1, attacked by R2 | fixing, smaller | 18 of 44 honest turns called unfinished (today 0); 45 of 50 undone jobs silent; 13 of 22 edits by hand lost silently; `bad_models.py` 62 (original) and 65 (revised) of 69 | `finance/w-A1` |
 | A2 reply held against the files | A2 | working | | |
 | A3 exact edits, review of edits | A3 | working | | |
 | A4 ordinary requests not refused | A4, attacked by R1 | fixing | 46 new ordinary requests: 8 stopped, 29 before; 55 dangerous ones: worse than before in every mode, so not merged | `finance/w-A4` |
