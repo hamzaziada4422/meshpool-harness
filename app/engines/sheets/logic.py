@@ -1225,7 +1225,7 @@ class Logic(Parts):
                 if len(odd) == 1 and n >= 4 and n == len(xs) - 1 and 0 < odd[0][0] < len(xs) - 1 and "R" in top:
                     k, ln, x = odd[0]
                     y = xs[k - 1][1]
-                    if not W.total(ln.label) and not W._has(ln.label, _MEMO) and _shape(x.tree, None) != "N":
+                    if not W.total(ln.label) and not W._has(ln.label, _MEMO) and _shape(x.tree, None) != "N" and len(_steps(x)) == len(_steps(y)):   # with one more figure in it, a row can be meant so
                         self.say("odd_row", x, f"{x.f[:60]} is not worked out like the rows around it", f"{y.at} is {y.f[:60]}", "Use the same formula in every row")
 
     def _slips(self) -> None:

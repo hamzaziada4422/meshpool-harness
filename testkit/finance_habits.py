@@ -208,6 +208,13 @@ def nav_ar():
                  ["القرض"] + ["=المدخلات!$B$6"] * 4, ["صافي قيمة الأصول"] + [f"={k}2+{k}8-{k}9" for k in "BCDE"], ["صافي قيمة الوحدة (ريال)"] + [f"={k}10/المدخلات!$B$10" for k in "BCDE"], ["القرض من قيمة العقارات"] + [f"={k}9/{k}2" for k in "BCDE"]])
 
 
+def against_plan():
+    """Differences against a tolerance: one row's tolerance is a share of revenue, the others' is in points. Ranked by RANK."""
+    k = [("Gross margin", 0.41, 0.4, 0.05), ("Staff turnover", 0.12, 0.1, 0.05), ("Net debt ($m)", 212, 190, 0.02), ("Churn", 0.03, 0.028, 0.05), ("Tax rate", 0.24, 0.25, 0.05)]
+    rows = [(n, a, b, t, f"=ABS(B{r}-C{r})/{f'(D{r}*B9)' if n[0] == 'N' else f'D{r}'}", f"=RANK(E{r},$E$2:$E$6)") for r, (n, a, b, t) in enumerate(k, 2)]
+    return book(Review=[("Measure", "Actual", "Plan", "Tolerance", "Tolerances off plan", "Rank"), *rows, (), ("Source: management accounts, 30 November 2026",), ("Revenue ($m)", 640)])
+
+
 def dressed(wb):
     """The same workbook the way a bank formats it: typed figures in blue, headings in bold on a dark fill, panes frozen."""
     from openpyxl.styles import Font, PatternFill
@@ -227,7 +234,7 @@ def dressed(wb):
 
 
 MODELS = {f.__name__: f for f in (weeks_dates, net_assets, exit_table, source_below, sales_matrix, years_and_regions, longer_terms, money_needed, dates_in_formulas,
-                                  one_sheet, newest_first, quarters_and_years, actuals_then_plan, chosen_case, claims_triangle, currencies, lease, portfolio, nav_ar)}
+                                  one_sheet, newest_first, quarters_and_years, actuals_then_plan, chosen_case, claims_triangle, currencies, lease, portfolio, nav_ar, against_plan)}
 
 if __name__ == "__main__":
     import subprocess

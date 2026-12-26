@@ -185,6 +185,12 @@ class Machine:
         for n in a:
             v = self._ev(n, x)
             got.append(_Rng([v]) if n[0] == "r" and not n[7] and f in _AGG else v)
+        if f in ("RANK", "RANK.EQ"):
+            v, up = _num(self._one(got[0])), len(got) > 2 and _num(self._one(got[2])) != 0
+            field = [float(p) for p in got[1] if isinstance(p, (int, float)) and not isinstance(p, bool)]
+            if v not in field:
+                raise XlError("#N/A")
+            return 1.0 + sum(p < v if up else p > v for p in field)
         return self.fn._func(f, got)
 
     # ---- the whole model
