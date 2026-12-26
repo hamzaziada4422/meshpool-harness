@@ -81,7 +81,7 @@ const atEnd = (row, where, r) => { const late = r.ends.filter(x => x[1] > 40), b
 // ---- what can happen in a chat while somebody reads. Each: the steps of the model; g(name) is a point the test lets go.
 let G = 0; const K = () => `${run}${G}`;                 // the words of this run only: the chat keeps those of the runs before
 const happen = {
-  "a reply is written": g => [{wait: g, text: `${text("reply" + K(), 12, true)}\n\n${TABLE("reply" + K(), 9)}\n\n\`\`\`python\n${Array.from({length: 14}, (_, i) => `rent_${i} = ${i} * margin`).join("\n")}\n\`\`\`\n\n${text("tail" + K(), 10)}`, wps: 90}],
+  "a reply is written": g => [{wait: g, text: `${text("reply" + K(), 12, true)}\n\n${TABLE("reply" + K(), 9)}\n\n\`\`\`python\n${Array.from({length: 14}, (_, i) => `rent_${i} = ${i} * margin`).join("\n")}\n\`\`\`\n\n${text("tail" + K(), 10)}`, wps: 45}],
   "a long reply is written to its end": g => [{wait: g, text: text("reply" + K(), 40, true), wps: 90, hold: g + "end"}],
   "steps open and close": g => [{wait: g, text: `Line 1 of part work${K()}: I look at the files first.`, calls: [["shell", {command: "ls; sleep 1"}]]}, {text: `Line 2 of part work${K()}: now the figures.`, calls: [["shell", {command: "cat notes.md; sleep 1"}], ["shell", {command: "wc -l notes.md; sleep 1"}]]}, {text: text("work" + K(), 4)}],
   "a file card appears": g => [{wait: g, calls: [["shell", {command: `python3 -c "import docx; d=docx.Document(); d.add_paragraph('Rent rose.'); d.save('memo-${G}.docx')"`}]]}, {text: `Line 1 of part card${K()}: the memo is ready, memo-${G}.docx.`}],

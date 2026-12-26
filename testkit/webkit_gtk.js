@@ -21,6 +21,10 @@ function miniBrowser() {
   return "";
 }
 
+// a page without any of the app's code, for a control: go(n) shows another long list in the part that scrolls
+const BARE = `<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;font:15px sans-serif}#box{position:absolute;inset:0 0 0 240px;overflow-y:auto}p{margin:12px 40px}</style><div id="box"></div>
+<script>function go(n){const b=document.getElementById("box");b.innerHTML=Array.from({length:120},(_,i)=>"<p>List "+n+", line "+(i+1)+": "+"rent and margin ".repeat(1+(i*n)%5)+"</p>").join("");b.scrollTop=0}go(0)</script>`;
+
 const listen = srv => new Promise((ok, bad) => { srv.on("error", bad); srv.listen(0, "127.0.0.1", () => ok(srv.address().port)); });
 const freePort = async () => { const s = http.createServer(); const p = await listen(s); await new Promise(r => s.close(r)); return p; };
 
@@ -39,7 +43,16 @@ async function launch() {
   const kids = [], port = await freePort();
   const stop = () => kids.reverse().forEach(k => { try { k.kill(); } catch (e) { /* gone already */ } });
   process.on("exit", stop);
-  kids.push(spawn(driver, [`--port=${port}`], {env: {...process.env, DISPLAY: await xvfb(kids)}, stdio: "ignore"}));
+  const display = await xvfb(kids);
+  kids.push(spawn(driver, [`--port=${port}`], {env: {...process.env, DISPLAY: display}, stdio: "ignore"}));
+  // what the window on the display shows, for drawn(): a small program of its own, started when it is first asked
+  let eye = null; const asks = [];
+  const look = q => new Promise((ok, bad) => {
+    if (!eye) { eye = spawn(process.env.PYTHON || "python3", [path.join(__dirname, "window_eye.py"), display], {stdio: ["pipe", "pipe", "ignore"]}); kids.push(eye); let buf = "";
+      eye.on("exit", () => asks.splice(0).forEach(a => a[1](new Error("window_eye.py ended"))));
+      eye.stdout.on("data", d => { buf += d; for (let i; (i = buf.indexOf("\n")) >= 0;) { const a = asks.shift(), v = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); v.error ? a[1](new Error(v.error)) : a[0](v); } }); }
+    asks.push([ok, bad]); eye.stdin.write(JSON.stringify(q) + "\n");
+  });
   const agent = new http.Agent({keepAlive: true});
   const wd = (method, url, body) => new Promise((ok, bad) => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
@@ -73,7 +86,7 @@ async function launch() {
       ${inits.map(f => `(${f})();`).join("\n")} })();`;
     async function serve(target) {
       const u = new URL(target);
-      proxy = http.createServer((q, a) => late && late.re.test(q.url) ? sleep(late.ms).then(() => pass(q, a)) : pass(q, a));
+      proxy = http.createServer((q, a) => q.url === "/__bare" ? (a.writeHead(200, {"Content-Type": "text/html"}), a.end(BARE)) : late && late.re.test(q.url) ? sleep(late.ms).then(() => pass(q, a)) : pass(q, a));
       const pass = (q, a) => {
         const h = {...q.headers, host: u.host}; delete h["accept-encoding"];
         if (h.origin) h.origin = u.origin; if (h.referer) h.referer = h.referer.replace(base, u.origin);
@@ -129,6 +142,12 @@ async function launch() {
       reload: async () => { await wd("POST", at("/refresh"), {}); await drain(); },
       setViewportSize: ({width, height}) => sized(width, height),
       delay: async (re, ms) => { late = ms ? {re, ms} : null; },      // answers to these addresses come later: a picture on a slow line
+      // Until the window itself shows the page as it stands now, within the part [x, y, w, h]. The engine can be ahead of its window:
+      // a wheel turned in between is held and paid with the next one. Gives {ms, off, looks}, or null when the window never got there.
+      drawn: async (part, {timeout = 8000, save} = {}) => { const t = Date.now(); let v = {};
+        for (let looks = 1; Date.now() - t < timeout; looks++) { const png = await wd("GET", at("/screenshot")), w = await wd("GET", at("/window/rect")), h = await run("() => innerHeight");
+          v = await look({png, page: [w.x, w.y + w.height - h], part, save}); if (v.off < 0.01) return {ms: Date.now() - t, looks, off: v.off}; }
+        page.lastOff = v.off; return null; },
       screenshot: async ({path: p}) => { fs.writeFileSync(p, Buffer.from(await wd("GET", at("/screenshot")), "base64")); },
     };
     // the window has a toolbar: size it so that the page, not the window, is the size asked for

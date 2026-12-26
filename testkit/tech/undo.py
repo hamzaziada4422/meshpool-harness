@@ -136,9 +136,9 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 300, only: str =
     changes = amount
     rng, ways.only = random.Random(seed), only          # only: a regex over the names of the ways
     app = App(app_dir, work)
-    done, back, faults, count, idle, r = 0, 0, [], {}, 0, 0
+    done, back, faults, count, idle, r, made, rounds = 0, 0, [], {}, 0, 0, 0, []
     try:
-        while done < changes:
+        while made < changes:                              # the changes made, not those that came back: every version gets the same ones
             r += 1
             d = work / f"folder {r}"
             d.mkdir()
@@ -153,9 +153,9 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 300, only: str =
                     break
                 steps, names = [], []
                 for _ in range(rng.randint(1, 4)):
-                    if done + len(names) + sum(len(t) for t in turns) >= changes + 3:
+                    if made + len(names) + sum(len(t) for t in turns) >= changes + 3:
                         break
-                    name, calls = ways(rng, files, done * 10 + len(names) + turn * 100, kind)
+                    name, calls = ways(rng, files, made * 10 + len(names) + turn * 100, kind)
                     for c in calls:
                         if c[0] == "PATCH":                # the first line as it stands at that moment
                             c[:] = py("import pathlib,subprocess;p=pathlib.Path(%r);print(p.exists())" % c[1])
@@ -176,6 +176,8 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 300, only: str =
                     names = []
                 turns.append(names)
                 states.append(after)
+                rounds.append({"round": r, "turn": turn + 1, "ways": names, "files changed": sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))})
+            made += sum(map(len, turns))
             # one Undo to a random turn, or one turn after the other from the last
             theirs = rng.random() < 0.25
             mine = "my own.txt"
@@ -209,4 +211,4 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 300, only: str =
                 say(f"{done} changes, {back} back, {len(faults)} faults, {time.strftime('%H:%M:%S')}")
     finally:
         app.close()
-    return {"said": f"{back} of {done} changes came back; {len(count)} ways of writing, {idle} changes had no effect and are not counted", "changes": done, "back": back, "without effect": idle, "ways": count, "faults": faults, "pass": done >= changes and back == done and not faults}
+    return {"said": f"{back} of {done} changes came back; {len(count)} ways of writing, {made - done} more were not tried after a fault in the same chat, {idle} changes had no effect and are not counted", "changes": done, "back": back, "without effect": idle, "made": made, "not tried after a fault in the same chat": made - done, "rounds": rounds, "ways": count, "faults": faults, "pass": done == made >= changes and back == done and not faults}

@@ -57,10 +57,11 @@ def main() -> int:
     a.add_argument("--scale", type=float, default=1.0)
     a.add_argument("--only", default="")
     a.add_argument("--name", default="")
+    a.add_argument("--version", default="", help="what to call an app folder that has neither .git nor a COMMIT file")
     a.add_argument("--keep", action="store_true", help="leave the work folder")
     o = a.parse_args()
     app = Path(o.app).resolve()
-    ver, bad = version(app), 0
+    ver, bad = o.version or version(app), 0
     OUT.mkdir(parents=True, exist_ok=True)
     for area in AREAS if o.area == "all" else [o.area]:
         module, mark, full = AREAS[area]
