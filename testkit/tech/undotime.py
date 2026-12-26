@@ -1,14 +1,17 @@
 """Undo with time in between: a chat works, meshpool is closed, an hour, a day, a week or a month goes by, it is opened again and
 tidies up after its first reply; then the chat changes and deletes files that nobody had touched since, and Undo has to bring
-back the person's version. And a disk that is full while the copy for Undo is being kept.
+back the person's version. And files of which no copy can be kept: a full disk, no rights on meshpool's own folder, a very large
+file; in a chat that asks and in one that never asks.
 
 Time is made by moving the dates of meshpool's own data back; the person's files are left alone, as they would be. "left open
 over night" does the same without closing meshpool: its tidying comes every ten minutes at most, so that row waits for eleven.
+"at once" is the control, the same changes with a restart and no time gone by: what fails there too is not the time's fault.
 TECH_PLACE="path/heavy.sh --short": the program takes that place for its working parts and gives it back while it waits.
 python testkit/technical.py undolater --app DIR [--only "month"]"""
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import random
 import re
@@ -22,9 +25,7 @@ from pathlib import Path
 from .lab import App
 from .undo import fixture, py, snap, ways
 
-AGES = {"an hour": 2 * 3600, "a day": 26 * 3600, "a week": 8 * 86400, "a month": 35 * 86400}
-
-
+AGES = {"at once": 0, "an hour": 2 * 3600, "a day": 26 * 3600, "a week": 8 * 86400, "a month": 35 * 86400}
 NIGHT = "left open over night"
 
 
@@ -100,7 +101,8 @@ def later(app: App, work: Path, rng, name: str, say) -> dict:
         for i in range(4):
             w, calls = ways(rng, [f for f in files if f not in gone], 900 + i, kind)
             if not any(c[0] == "PATCH" for c in calls):
-                names.append(w)
+                hit = [f for f in files if any(repr(f) in str(c) or f"/{f}" in str(c) or f"'{f}'" in str(c) for c in calls)]
+                names.append(w + (f" ({', '.join(hit)})" if hit else ""))
                 steps.append({"calls": calls})
         app.send(sid, "Bring the folder up to date, please", [*steps, {"text": "The folder is up to date."}])
         v = app.wait(sid, 240)
@@ -120,58 +122,97 @@ def later(app: App, work: Path, rng, name: str, say) -> dict:
     return {"row": name if name == NIGHT else f"{name} later", "changes": names, "faults": bad}
 
 
-def full(app_dir: Path, work: Path, rng, say) -> dict:
-    """meshpool's data on a small disk that has no room for one of the copies; the person's folder has room."""
-    m, row = work / "small disk", "the disk is full while a copy is kept"
+NO_COPY = {"the disk is full": "disk", "no rights on the folder of the copies": "rights", "one very large file": "large"}
+MODES = {"asks": "ask", "never asks": "bypass"}
+NEXT = {f"{w}, a chat that {m}": (k, mode) for w, k in NO_COPY.items() for m, mode in MODES.items()}
+
+
+def no_copy(app_dir: Path, work: Path, rng, row: str, say) -> dict:
+    """The chat writes over files of which no copy can be kept. The rule: a file is not changed without a kept copy unless the
+    person said yes to that; and what can't be brought back is named, in the question, in the chat or by Undo. In a chat that
+    asks, every question is answered with yes; its words are kept, since a yes to a question that doesn't speak of the copy is
+    no yes to losing the file."""
+    why, mode = NEXT[row]
+    m, d = work / f"data {why} {mode}", work / f"folder {why} {mode}"
     m.mkdir()
-    if subprocess.run(["mount", "-t", "tmpfs", "-o", "size=80m", "tmpfs", str(m)], capture_output=True).returncode:
+    if why == "disk" and subprocess.run(["mount", "-t", "tmpfs", "-o", "size=80m", "tmpfs", str(m)], capture_output=True).returncode:
         return {"row": row, "faults": ["NOT RUN: a small disk can't be mounted here"]}
-    app, bad = None, []
+    if why == "rights" and not shutil.which("setpriv"):
+        return {"row": row, "faults": ["NOT RUN: setpriv is missing, and the superuser may write everywhere"]}
+    app, bad, asked = None, [], []
     try:
-        app = App(app_dir, m)
-        d = work / "folder"
+        app = App(app_dir, m, start=why != "rights")
+        if why == "rights":                                       # the superuser without the right to pass over the rights of a folder
+            app.under = ["setpriv", "--bounding-set=-dac_override,-dac_read_search", "--inh-caps=-all"]
+            app.start()
         d.mkdir()
         fixture(d, rng)
-        for i in range(3):
-            (d / f"scan {i + 1}.bin").write_bytes(rng.randbytes(6_000_000))
+        big = ["film.bin"] if why == "large" else [f"scan {i}.bin" for i in (1, 2, 3)]
+        for f in big:
+            (d / f).write_bytes(rng.randbytes(1_000_000) * 230 if why == "large" else rng.randbytes(6_000_000))
         app.project(d)
-        start, sid = snap(d), app.chat(d)
-        with open(m / "filler", "wb") as f:                       # room for about one of the three
-            while shutil.disk_usage(m).free > 9_000_000:
-                f.write(b"x" * 500_000)
-                f.flush()
-        app.send(sid, "Bring the folder up to date, please", [{"calls": [py("import pathlib\nfor i in (1, 2, 3):\n    p = pathlib.Path(f'scan {i}.bin'); p.write_bytes(p.read_bytes()[:3000000])\npathlib.Path('notes.md').write_text('new')")]}, {"text": "The folder is up to date."}])
-        v = app.wait(sid, 240)
-        was = [str(e.get("text") or "") + " " + str(e.get("detail") or "") for e in v.get("events") or [] if e.get("type") in ("status", "error")]
+        start, sid = snap(d), app.chat(d, mode=mode)
+        app.send(sid, "Hello", [{"text": "Hello."}])
+        app.wait(sid, 120)
+        if why == "disk":
+            with open(m / "filler", "wb") as f:                   # room for about one of the three
+                while shutil.disk_usage(m).free > 9_000_000:
+                    f.write(b"x" * 500_000)
+                    f.flush()
+        stores = [p.parent for p in app.home.rglob("objects") if p.is_dir()] if why == "rights" else []
+        if why == "rights" and not stores:
+            return {"row": row, "faults": ["NOT RUN: the folder of the copies was not found"]}
+        shut = [p for s in stores for p in [s, *s.rglob("*")] if p.is_dir()]
+        for p in shut:
+            p.chmod(0o500)
+        app.send(sid, "Bring the folder up to date, please", [{"calls": [py("import pathlib\nfor f in " + repr(big) + ":\n    p = pathlib.Path(f); p.write_bytes(p.read_bytes()[:3000000])\n    p = pathlib.Path('notes.md'); p.write_text(p.read_text() + f)")]}, {"text": "The folder is up to date."}])
+        for _ in range(12):
+            v = app.wait(sid, 240)
+            q = [e for e in v.get("events") or [] if e.get("type") == "approval"]
+            if v.get("state") not in ("approval", "waiting", "question") or len(q) <= len(asked):
+                break
+            asked.append(json.dumps({k: x for k, x in q[-1].items() if k not in ("id", "type", "ts")}, ensure_ascii=False))
+            app.api(f"/api/agent/{sid}/answer", {"id": q[-1].get("id"), "decision": "yes"})
+        if v.get("state") != "idle":
+            bad.append(f"the chat ended in {v.get('state')}")
+        was = " ".join(str(e.get("text") or "") + " " + str(e.get("detail") or "") for e in v.get("events") or [] if e.get("type") in ("status", "error"))
         changed = snap(d)
-        (m / "filler").unlink()
-        r = app.api(f"/api/agent/{sid}/revert", {"turn": 1, "since": 0})
-        now, words = snap(d), told(r) + " " + " ".join(was)
-        for p in compare(start, now):
+        (m / "filler").unlink(missing_ok=True)
+        for p in shut:
+            p.chmod(0o700)
+        r = app.api(f"/api/agent/{sid}/revert", {"turn": 2, "since": 0})
+        now, said = snap(d), told(r) + " " + str(r.get("error") or "")
+        gone = compare(start, now)
+        for p in gone:
             if now.get(p) not in (start.get(p), changed.get(p)):
                 bad.append(f"LOST {p}: neither the person's version nor the new one")
-            elif p not in words:
+            elif p not in said + was + " ".join(asked):
                 bad.append(f"{p} did not come back and nothing says so")
-        say(f"{row}: chat {v.get('state')}; not back: {list(compare(start, now))}; it said: {told(r)[-500:]}; " + ("; ".join(bad) or "all back, or named"))
-        return {"row": row, "not back": list(compare(start, now)), "said": told(r)[-600:], "faults": bad}
+            elif not any(p in q and re.search(r"cop(y|ies)|undo|bring back|get back", q, re.I) for q in asked):
+                bad.append(f"{p} was changed without a kept copy, and the person was not asked about that")
+        say(f"{row}: changed {len(compare(start, changed))}, not back {list(gone)}; {len(asked)} questions {asked}; the chat said: {was[-300:]!r}; Undo said: {said[-500:]!r}; " + ("; ".join(bad) or "ok"))
+        return {"row": row, "changed": list(compare(start, changed)), "not back": list(gone), "asked": asked, "chat": was[-600:], "undo": said[-600:], "faults": bad}
     finally:
         if app:
             app.close()
-        subprocess.run(["umount", "-l", str(m)], capture_output=True)
+        if why == "disk":
+            subprocess.run(["umount", "-l", str(m)], capture_output=True)
+        shutil.rmtree(d, ignore_errors=True)
 
 
 def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 5, only: str = "", say=print) -> dict:
-    rows, want = [], [n for n in [*AGES, NIGHT, "full"] if re.search(only or ".", n)]
-    if set(want) - {"full"}:
+    rows, want = [], [n for n in [*AGES, NIGHT, *NEXT] if re.search(only or ".", n)]
+    if set(want) - set(NEXT):
         with place():
             app = App(app_dir, work)
         try:
-            for n in [n for n in want if n != "full"]:
-                rows.append(later(app, work, random.Random(f"{seed} {n}"), n, say))
+            for n in [n for n in want if n not in NEXT]:
+                rows.append(later(app, work, random.Random(f"{seed} {'an hour' if n == 'at once' else n}"), n, say))
         finally:
             app.close()
-    if "full" in want:
-        rows.append(full(app_dir, work, random.Random(f"{seed} full"), say))
+    for n in [n for n in want if n in NEXT]:
+        with place():
+            rows.append(no_copy(app_dir, work, random.Random(f"{seed} {n}"), n, say))
     bad = [f"{r['row']}: {f}" for r in rows for f in r["faults"]]
     skipped = [b for b in bad if "NOT RUN" in b]
     return {"said": f"{sum(not r['faults'] for r in rows)} of {len(rows)} rows come back" + (f"; {len(skipped)} NOT RUN" if skipped else "") + (f" (only {only})" if only else ""),

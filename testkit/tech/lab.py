@@ -256,7 +256,7 @@ class App:
         for d in ("user", "tmp"):
             (self.home / d).mkdir(parents=True, exist_ok=True)
         (self.home / "meshpool.config").write_text(f"MESHPOOL_BASE_URL=http://127.0.0.1:{self.model.port}/v1\nMESHPOOL_API_KEY={KEY}\n")
-        self.port, self.proc, self.n = free_port(), None, 0
+        self.port, self.proc, self.n, self.under = free_port(), None, 0, []
         if start:
             self.start()
 
@@ -268,7 +268,7 @@ class App:
         self.n += 1
         self.log = self.work / f"app-{self.n}.log"
         t0 = time.time()
-        self.proc = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--port", str(self.port), "--no-browser"], cwd=str(self.dir),
+        self.proc = subprocess.Popen([*self.under, sys.executable, "-m", "meshpool_harness", "ui", "--port", str(self.port), "--no-browser"], cwd=str(self.dir),
                                      env=clean_env(self.home, self.extra), stdout=open(self.log, "w"), stderr=subprocess.STDOUT, start_new_session=True)
         while True:
             got = re.search(r"http://127\.0\.0\.1:(\d+)/", self.log.read_text(errors="replace"))
