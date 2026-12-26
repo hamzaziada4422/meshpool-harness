@@ -2972,9 +2972,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         return f"File not found: {p}", True
     ext = p.suffix.lower()
     if ext not in (".docx", ".xlsx", ".xlsm", ".pptx", ".pdf"):
-        return "This edits .docx, .xlsx, .xlsm and .pptx files, and fills the form fields of a .pdf.", True
+        return "This edits .docx, .xlsx, .xlsm and .pptx files, and in a .pdf words and form fields.", True
     if not isinstance(operations, list) or not operations:
-        return ("Give `operations`: a list of {op, ...} steps. Word: " + WE.OPS + ". PDF: fill_form{fields}. "
+        return ("Give `operations`: a list of {op, ...} steps. Word: " + WE.OPS + ". PDF: replace_text{find,replace,page?,occurrence?}, fill_form{fields}. "
                 "Excel: set_cell{sheet,cell,value or =formula}, "
                 "add_row{values} (goes into the list, above its total; name cells as you read them, also in later steps), "
                 "add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
@@ -3253,8 +3253,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 if lost and done and out.resolve() == p.resolve():     # never rewrite the user's own file without those parts
                     out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
         elif ext == ".pdf":
-            from meshpool_harness.agent import pdf_form
-            did, not_did = pdf_form.fill(p, part, operations)
+            from meshpool_harness.agent import pdf_text
+            did, not_did = pdf_text.run(p, part, operations)
             done, errors = done + did, errors + not_did
         else:
             if str(APP) not in sys.path:
@@ -4434,7 +4434,7 @@ TOOLS = {
     "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
                       "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
-    "edit_office_file": (edit_office_file, "Edit .docx, .xlsx, .xlsm, .pptx or a PDF form. operations: [{op,...}]; [] lists their fields. "
+    "edit_office_file": (edit_office_file, "Edit .docx, .xlsx, .xlsm, .pptx, or words and form fields of a .pdf. operations: [{op,...}]; [] lists their fields. "
                          "Word: replace_text, insert_after, append_paragraph, delete_paragraph, format_text, "
                          "set_table_cell, add_row, check_box, fill_form, add_comment, tracked_replace. "
                          "Excel: set_cell{sheet,cell,value}, set_range, clear_cell, add_row (above the total; "
