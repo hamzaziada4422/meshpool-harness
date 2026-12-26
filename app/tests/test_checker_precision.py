@@ -245,8 +245,9 @@ def test_text_chart_mismatch(good, tmp_path):
     f = _failed(tmp_path / "mis.pptx", prov2, "text_chart_mismatch", facts=K.misquote_facts())
     assert not false and len(f) >= 6, (false, f)
     by = CR.judged([f"right/{k}" for k in CR.RIGHT] + [f"misquote/{i}" for i in range(10)])
-    false = {k: v for k, v in by.items() if v and k.startswith("right/") and k not in CR.UNFIT}
-    _score(false, [k for k, v in by.items() if not v and k.startswith("misquote/")], 19)
+    pages = CR.pages()
+    false = {k: v for k, v in by.items() if v and pages[k][2]}
+    _score(false, [k for k, v in by.items() if not v and not pages[k][2]], 20)
     assert not false
 
 

@@ -12,11 +12,8 @@ from engines.forge.validate_pptx import know, load_rules, validate
 
 RIGHT = ["bar_library", "trend_farm", "arg_bus", "arg_blood", "grid_shop", "bar_tram", "trend_gifts", "bridge_energy", "bridge_staff", "bridge_clinic"]
 SETS = {"reviewed": Q.REVIEWED, "unseen": Q.UNSEEN, "fresh": Q.FRESH, "second": Q.SECOND}
-# two pages called right that are not, found when they were read: they count neither as right nor as wrong
-UNFIT = {
-    "right/trend_farm": "Milk per cow \"rose for the fourth year\", and the chart and its fact start in 2022: they show three rises",
-    "reviewed/0/ok/2": "\"supports the same conclusion\" is right beside its chart, but the deck it was put in for this test states no conclusion",
-}
+# a page of the good ones whose line goes against its own chart, found when it was read
+WRONG = {"trend_farm": "\"rose for the fourth year\", and the chart and its fact start in 2022: they show three rises"}
 ASKED = "Make a short deck from the attached figures: one chart to a page, with what each one shows beside it."
 
 
@@ -28,7 +25,7 @@ def _words(x, key="") -> list[str]:
 
 def pages() -> dict:
     """{name: (the slide, its line that is right or wrong, is it right, the lines of the files about it)}."""
-    out = {f"right/{k}": (s, s["title"], True, ["; ".join(_words(s))]) for k, s in zip(RIGHT, K.slides(*RIGHT))}
+    out = {f"right/{k}": (s, s["title"], k not in WRONG, ["; ".join(_words(s))]) for k, s in zip(RIGHT, K.slides(*RIGHT))}
     out |= {f"misquote/{i}": (s, s["title"], False, [f["text"]]) for i, (s, f) in enumerate(zip(K.misquoting(), K.misquote_facts()))}
     for name, cases in SETS.items():
         for i, (c, ok, no, *more) in enumerate(cases):
