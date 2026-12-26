@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 from docx import Document
 from docx.oxml import OxmlElement, parse_xml
+from docx.opc.packuri import PackURI
+from docx.opc.part import Part
 from docx.oxml.ns import nsdecls, qn
 
 from meshpool_harness.agent import office_mcp_server as O
@@ -33,6 +35,12 @@ def agreement(path, lang):
     if lang == "ar":
         p._p.get_or_add_pPr().append(OxmlElement("w:bidi"))
     r._r.append(parse_xml(f'<w:footnoteReference {nsdecls("w")} w:id="2"/>'))
+    notes = "".join(f'<w:footnote {k} w:id="{i}"><w:p><w:r>{x}</w:r></w:p></w:footnote>' for i, k, x in (
+        (0, 'w:type="separator"', "<w:separator/>"), (1, 'w:type="continuationSeparator"', "<w:continuationSeparator/>"),
+        (2, "", "<w:footnoteRef/><w:t> Schedule 4</w:t>")))
+    d.part.relate_to(Part(PackURI("/word/footnotes.xml"), "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
+                          f'<w:footnotes {nsdecls("w")}>{notes}</w:footnotes>'.encode(), d.part.package),
+                     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes")
     d.add_comment(p.runs[1], text="Agreed with counsel?", author="Lina")
     ins = parse_xml(f'<w:ins {nsdecls("w")} w:id="77" w:author="Marc" w:date="2026-11-02T09:00:00Z"><w:r><w:t xml:space="preserve"> (tested quarterly)</w:t></w:r></w:ins>')
     p._p.append(ins)
