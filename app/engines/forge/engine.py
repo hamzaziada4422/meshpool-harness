@@ -1827,7 +1827,6 @@ def plain_rules(codes: list[str]) -> str:
             "P28": "The requested brand is applied", "P29": "No number the sources do not support",
             "P30": "Source lines are complete", "P31": "Nothing is crowded", "P32": "The cover is filled",
             "P33": "Text is legible against its background", "P34": "Market sizes add up",
-            "P35": "Title shares are supported", "P36": "Arithmetic in the text is right",
             "P37": "Labels, lines and markers sit clear of text", "P38": "Table totals add up",
             "P39": "Each table line uses one unit and one number format", "P40": "Tables fit their slide",
             "P41": "Numbers in tables are right-aligned"}

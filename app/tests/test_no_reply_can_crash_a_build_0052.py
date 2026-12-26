@@ -8,9 +8,7 @@ import pytest
 
 from engines.forge import build as B
 from engines.forge import common as C
-from engines.forge import consistency as K
 from engines.forge import engine as E
-from engines.forge import quantifiers as QT
 from engines.forge import render as RN
 from engines.forge import sizing as SZ
 from engines.forge import synthesis as SY
@@ -74,7 +72,7 @@ def _checks():
     rules = B.load_rules()
     one = [B.date_checks, B.tracker_checks, B.repeat_checks, B.restated_figures, B.lone_exhibits, B.chart_checks, B.arith_checks,
            B.multiple_checks, B.table_multiple_checks, B.tile_checks, B.table_checks, B.tie_checks, B.prose_checks,
-           B.variety_checks, B._consistency_text, K.check, SY.deck_checks, SZ.slide_checks, QT.slide_checks, QT.arith_slide_checks]
+           B.variety_checks, B._consistency_text, SY.deck_checks, SZ.slide_checks]
     return one + [lambda s: B.number_checks(s, FACTS, rules), lambda s: B.fill_checks(s, "read", FACTS),
                   lambda s: B.range_checks(s, FACTS), lambda s: B.chart_fact_checks(s, FACTS, rules),
                   lambda s: B.verify_calcs(s, FACTS, rules)]

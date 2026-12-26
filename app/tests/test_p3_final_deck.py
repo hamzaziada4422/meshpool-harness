@@ -13,7 +13,6 @@ from pptx.util import Inches, Pt
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from engines.forge import grounded as GR  # noqa: E402
 from engines.forge import parts as PT  # noqa: E402
-from engines.forge import quantifiers as QT  # noqa: E402
 from engines.forge import render as R  # noqa: E402
 from engines.forge import units as UN  # noqa: E402
 from meshpool_harness.agent import claims as CL  # noqa: E402
@@ -132,54 +131,6 @@ def test_the_look_gate_sends_the_contradiction_back_once(tmp_path, monkeypatch):
     assert again and "does not show" in a.messages[-1]["content"] and "no shape on slide 1" in a.messages[-1]["content"]
     again, _ = LK.gate(a, g, R2_ITEM1_T2)
     assert not again
-
-
-# ---------- 3. a title's share words against its chart ---------------------------------------------------------------------
-R2_ITEM7_CHART = {"kind": "stacked_column", "categories": ["2021", "2022", "2023", "2024", "2025"],
-                  "series": [{"name": "Retail", "values": [40, 46, 52, 60, 70]},
-                             {"name": "SME", "values": [10, 14, 20, 28, 40]}], "unit": "m"}
-
-
-def test_most_of_the_growth_at_half_is_caught_before_drawing():
-    """r2 item 7: "Retail drove most of that growth" while Retail added 30 of the 60."""
-    s = {"title": "Revenue grew every year to 110 in 2025, and Retail drove most of that growth",
-         "chart": R2_ITEM7_CHART}
-    got = QT.slide_checks([s])
-    assert 1 in got and "30 of the 60" in got[1][0] and "50%" in got[1][0], got
-    assert QT.slide_checks([dict(s, title="Retail drove half of the growth to 110 in 2025")]) == {}
-    assert QT.slide_checks([dict(s, title="Retail is the larger segment and SME grew the most")]) == {}
-    assert QT.slide_checks([dict(s, title="Retail holds most of 2025 revenue")]) == {}       # 70 of 110
-    grid = {"archetype": "grid", "title": s["title"], "parts": [{"type": "chart", "chart": R2_ITEM7_CHART}]}
-    assert 1 in QT.slide_checks([grid])
-
-
-@pytest.mark.parametrize("title,bad", [
-    ("Retail drove nearly all of the growth", True),
-    ("SME drove the majority of the growth", True),
-    ("Retail and SME each added half of the growth", False),        # two subjects: a comparison, not checked
-    ("SME delivered half the growth", False),
-    ("SME delivered a third of the growth", True),
-    ("SME contributed most of the growth after 2023", False),       # 20 of the 38 since 2023
-    ("Retail contributed most of the growth after 2023", True),     # 18 of the 38
-])
-def test_share_words(title, bad):
-    assert bool(QT.title_issues(title, R2_ITEM7_CHART)) == bad
-
-
-def test_p35_on_the_built_deck(tmp_path):
-    prs = Presentation()
-    sl = prs.slides.add_slide(prs.slide_layouts[5])
-    sl.shapes.title.text = "Revenue reached 110, and Retail drove most of the growth"
-    cd = CategoryChartData()
-    cd.categories = R2_ITEM7_CHART["categories"]
-    for se in R2_ITEM7_CHART["series"]:
-        cd.add_series(se["name"], se["values"])
-    sl.shapes.add_chart(52, Inches(1), Inches(1.5), Inches(8), Inches(5), cd)
-    prs.save(str(tmp_path / "d.pptx"))
-    from engines.forge import visual_check as VC
-    got = [f for f in VC.check(str(tmp_path / "d.pptx")) if f["rule"] == "P35"]
-    assert got and got[0]["status"] == "fail" and "most" in got[0]["message"], got
-    assert "P35" in VC.RULES
 
 
 # ---------- 4. invented units and filler counts ----------------------------------------------------------------------------

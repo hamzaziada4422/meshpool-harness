@@ -272,3 +272,23 @@ def test_a_wrong_unit_is_told_with_both_units(tmp_path, unit, wrong, right):
     for arabic in (False, True):
         told = _point("deck.pptx", f, arabic)
         assert wrong in told and f"2025: {right}" in told, told
+
+
+@pytest.mark.parametrize("line, values, fix, shown", [
+    ("Retail drove most of the growth to 110 in 2025", ["Retail 2021 40", "Retail 2025 70", "SME 2021 10", "SME 2025 40"], "Retail drove half of the growth, $30m of $60m", "Retail 2025: $70m"),
+    ("SME delivered a third of the growth", ["Retail 2021 40", "Retail 2025 70", "SME 2021 10", "SME 2025 40"], "SME delivered half of the growth", "SME 2025: $40m"),
+    ("SME added $20m of the $30m rise since 2023", ["Retail 2023 52", "Retail 2025 70", "SME 2023 20", "SME 2025 40"], "SME added $20m of the $38m rise since 2023", "Retail 2023: $52m"),
+    ("SME added $25m of the $38m rise since 2023", ["SME 2023 20", "SME 2025 40"], "SME added $20m of the $38m rise since 2023", "SME 2023: $20m"),
+    ("Retail sits below SME in every year", ["Retail 2021 40", "SME 2021 10"], "Retail sits above SME in every year", "Retail 2021: $40m"),
+])
+def test_a_share_a_part_of_a_rise_and_a_comparison_are_the_readers_to_judge(tmp_path, line, values, fix, shown):
+    """Two lists of words (P35, P36) and a third one for "below", "ahead of" (consistency.py) read these sentences in code. On 39 wrong lines of 60 new
+    decks they caught none, and the one reading told 36 of 40. So they are gone; what the reader objects to stands, with the values of the chart."""
+    p = tmp_path / "deck.pptx"
+    r = render([{"archetype": "column_trend", "title": "Revenue by segment", "subtitle": "Revenue, $m", "bullets": [{"text": line}], "source": {"text": "Own records"},
+                 "chart": {"kind": "stacked_column", "unit": "$m", "categories": ["2021", "2022", "2023", "2024", "2025"],
+                           "series": [{"name": "Retail", "values": [40, 46, 52, 60, 70]}, {"name": "SME", "values": [10, 14, 20, 28, 40]}]}}], str(p))
+    assert not r.get("errors")
+    f, = found(p, quote=line, values=values, fix=fix)
+    assert shown.split(" ", 1)[1] in f["shown"] and all(v.split()[-1] in f["shown"] for v in values), f["shown"]
+    assert "work it out" not in f["message"], f["message"]

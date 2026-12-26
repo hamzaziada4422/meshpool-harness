@@ -329,7 +329,7 @@ def structured_checks(path: Path, brief: str = "", chat=None) -> list[tuple[int,
     """The structured path's deterministic checks on a code deck. A check that cannot run is skipped, never a finding."""
     try:
         slides = slide_dicts(path)
-        from engines.forge import build as B, consistency as CON, synthesis as SY
+        from engines.forge import build as B, synthesis as SY
     except Exception:  # noqa: BLE001
         return []
     found: list[tuple[int, str]] = []
@@ -338,7 +338,7 @@ def structured_checks(path: Path, brief: str = "", chat=None) -> list[tuple[int,
         found += _LC.findings(path)
     except Exception as _e:  # noqa: BLE001 - a check that cannot run is skipped, never a finding
         swallowed(_e, "forge.codedeck.layoutcheck")
-    runs = [CON.check, B.repeat_checks, B.date_checks, B.tie_checks, B.arith_checks]
+    runs = [B.repeat_checks, B.date_checks, B.tie_checks, B.arith_checks]
     if SY.checks_on():
         runs.append(SY.deck_checks)
     for fn in runs:

@@ -7,7 +7,6 @@ import pytest
 from pptx import Presentation
 
 from engines.forge import meaning as MG
-from engines.forge import quantifiers as Q
 from engines.forge import render as R
 from test_status_colours_d5 import _body, _chart, _draw, _hue, _paint, _series, _table
 
@@ -219,21 +218,9 @@ def test_the_last_row_alone_overleaf_keeps_its_reading():
 
 
 # ------------------------------------------------------------------ the checks on a built deck know the marks
-def test_a_false_share_claim_is_caught_on_a_status_chart(tmp_path):
-    names = [("Green", [9]), ("Amber", [6]), ("Red", [5])]
-    for mark in (("", "", ""), ("● ", "▲ ", "■ ")):
-        chart = {"kind": "stacked_bar", "categories": ["Sites"], "series": [{"name": m + n, "values": v} for m, (n, v) in zip(mark, names)]}
-        assert len(Q.title_issues("Most projects are red", chart)) == 1
-        assert not Q.title_issues("A quarter of projects are red", chart)
+def test_the_marks_of_a_status_chart_are_no_part_of_its_names(tmp_path):
     s = _chart("stacked_bar", ["North", "South"], [("Green", [5, 4]), ("Amber", [3, 3]), ("Red", [2, 3])], title="Most projects are red")
     _draw([s], tmp_path)
-    assert [f["check"] for f in Q.deck_failures(str(tmp_path / "d.pptx"))] == ["title_share"]
     from engines.forge.codedeck import slide_dicts
     part = next(p for p in slide_dicts(tmp_path / "d.pptx")[0]["parts"] if p["type"] == "chart")
     assert [x["name"] for x in part["chart"]["series"]] == ["Green", "Amber", "Red"]
-
-
-def test_a_share_claim_on_a_status_doughnut_is_checked_too(tmp_path):
-    s = _chart("doughnut", ["On track", "At risk", "Delayed"], [("Share", [61, 27, 12])], "%", title="Most projects are delayed")
-    _draw([s], tmp_path)
-    assert [f["check"] for f in Q.deck_failures(str(tmp_path / "d.pptx"))] == ["title_share"]

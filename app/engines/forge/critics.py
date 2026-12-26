@@ -227,7 +227,7 @@ def deck_material(pngs: list[tuple[int, Path]], slides: list[dict], batch: int, 
     outline = "\n".join(f"{i}. [{s.get('archetype', '?')}] {s.get('title', '')}" for i, s in enumerate(slides, 1))
     try:                                                  # every page's words and figures, so a contradiction between
         from engines.forge import consistency as K        # pages in different batches is still in view
-        sheet, found = K.fact_sheet(slides), K.check(slides)
+        sheet, found = K.fact_sheet(slides), {}
     except Exception:  # noqa: BLE001 - the review runs without it
         sheet, found = "", {}
     cross = ("\n\nDECK FACT SHEET (every page's words and figures; check headline against headline and claim against "
@@ -617,7 +617,6 @@ CONTENT_BLOCKERS = {"[P13]": "a figure on the page has no source", "[P14]": "the
                     "[P38]": "a table total does not add up to its rows",
                     "[restated]": "a figure is stated more than twice on the slide",
                     "[read]": "a client reading it cold would not follow the slide",
-                    "[consistency]": "a claim contradicts the figures or another page",
                     "[layout]": "text sits on text, a body is half empty or a point is said twice on the drawn page",
                     "[synthesis]": "the page restates data instead of arguing, or the deck has no thesis or recommendation"}
 

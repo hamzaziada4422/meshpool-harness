@@ -5305,10 +5305,6 @@ built by the engine: do not write them.""",
             fails.setdefault(n, []).extend(f"[tracker] {m}" for m in msgs)
         for n, msgs in tie_checks(slides).items():
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
-        from engines.forge import consistency as _K     # claims against numbers, headline against headline
-        for n, msgs in _K.check(slides).items():
-            if not is_fixed(n - 1):
-                fails.setdefault(n, []).extend(msgs)
         if synthesis_on:                                # pages that restate data, no thesis, no recommendation
             for n, msgs in SY.deck_checks(slides).items():
                 if not is_fixed(n - 1):
@@ -5326,11 +5322,6 @@ built by the engine: do not write them.""",
         sized = SZ.slide_checks(slides, sizing_on, bands_on)    # bands that nest, sums that hold (P34 on the file)
         for n, msgs in sized.items():
             fails[n] = [m for m in fails.get(n, []) if not m.startswith("[P34]")] + [f"[sizing] {m}" for m in msgs]
-        from engines.forge import quantifiers as QT             # "most", "half" in a title hold for its chart (P35)
-        for n, msgs in QT.slide_checks(slides).items():
-            fails[n] = [m for m in fails.get(n, []) if not m.startswith("[P35]")] + [f"[claim] {m}" for m in msgs]
-        for n, msgs in QT.arith_slide_checks(slides).items():   # "A added X of the Y rise" holds for its chart (P36)
-            fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
         if os.environ.get("MH_TABLE_PRICE_CHECK") == "1":      # opt in: option rows must imply one share price
             for n, msgs in table_checks(slides).items():
                 fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
@@ -5702,13 +5693,6 @@ slide JSON.
             user_revise({int(k): str(v) for k, v in revise.items()})
     pre = {n: [f"[sizing] {m}" for m in v] for n, v in
            (SZ.slide_checks(slides, sizing_on, bands_on) if (not start or revise) and at_state is None else {}).items()}
-    from engines.forge import quantifiers as QT              # a title's "most" or "half" against its own chart
-    for n, v in (QT.slide_checks(slides) if (not start or revise) and at_state is None else {}).items():
-        if not is_fixed(n - 1):
-            pre.setdefault(n, []).extend(f"[claim] {m}" for m in v)
-    for n, v in (QT.arith_slide_checks(slides) if (not start or revise) and at_state is None else {}).items():   # "added 20m of the 30m rise"
-        if not is_fixed(n - 1):
-            pre.setdefault(n, []).extend(f"[calc] {m}" for m in v)
     if pre:                                                  # checked on the spec before anything is drawn: the
         kept_sz = cp.get("sizing-repair")                    # writer gets the exact error
         if isinstance(kept_sz, dict) and isinstance(kept_sz.get("slides"), list) and len(kept_sz["slides"]) == len(slides):

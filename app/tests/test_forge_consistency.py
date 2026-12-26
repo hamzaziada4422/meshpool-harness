@@ -1,5 +1,5 @@
-"""Deterministic contradiction checks (engines/forge/consistency.py): a title against the slide's own figures, a
-figure in words against the deck's tables and charts, and one headline against another."""
+"""The words and figures of a deck, page by page, for a reviewer (engines/forge/consistency.py). What a title says against its own figures or
+another title is the joint reader's: tests/test_chart_part.py."""
 import copy
 
 from engines.forge import consistency as K
@@ -25,62 +25,16 @@ def deck():
             copy.deepcopy(BAR)]
 
 
-def test_a_consistent_deck_raises_nothing():
-    assert K.check(deck()) == {}
-
-
-def test_a_title_its_own_table_contradicts_is_caught():
-    d = deck()
-    d[2]["title"] = "Acme trades at 22.3x EBITDA, below Beta and above the peer median of 32.8x"
-    found = K.check(d)[3]
-    assert any('"below Beta"' in m and "22.3 against 22 for Beta" in m for m in found)
-    assert any("peer median of 32.8x" in m and "against 32.8 for the median" in m for m in found)
-    assert all(m.startswith("[consistency]") for m in found)
-
-
-def test_a_title_its_own_chart_contradicts_is_caught_and_a_group_means_the_median():
-    d = deck()
-    d[3]["title"] = "On EV / EBITDA Acme trades above its peers"
-    assert any("the others' median" in m for m in K.check(d)[4])
-    d[3]["title"] = "On EV / EBITDA Acme trades below its peers"
-    assert 4 not in K.check(d)
-
-
-def test_a_figure_given_two_values_across_pages_is_caught():
-    d = deck()
-    d[1]["points"][0]["bullets"] = ["22.3x EBITDA, level with Beta (24.0x) and below Gamma (28.9x)"]
-    found = K.check(d)[2]
-    assert len(found) == 1 and "Beta 24.0x" in found[0] and "slide 3 shows Beta EV / EBITDA at 22x" in found[0]
-
-
-def test_a_figure_that_belongs_to_the_comparison_is_not_misread():
-    d = deck()   # "Acme's 29.4% margin sits below the 33.2% peer median": 33.2% is the median's, not Acme's
-    assert 3 not in K.check(d)
-
-
-def test_two_headlines_that_disagree_are_caught():
-    d = deck()
-    d[2]["title"] = "Acme trades below Beta on EBITDA"
-    d[3]["title"] = "On EV / EBITDA Acme sits ahead of Beta"
-    found = K.check(d)
-    assert any('slide 3 says "below Beta on EBITDA"' in m and '"ahead of Beta"' in m for m in found[4])
-
-
 def test_negatives_in_parentheses_and_units_read_right():
     assert K.num("(18.3%)") == (-18.3, "%", 1) and K.num("22.0x") == (22.0, "x", 1)
     assert K.num("$1,578m")[:2] == (1578.0, "$m") and K.num("−4") == (-4.0, "", 0) and K.num("n/a") is None
 
 
-def test_the_fact_sheet_carries_every_page_and_the_switch_turns_checks_off(monkeypatch):
+def test_the_fact_sheet_carries_every_page():
     sheet = K.fact_sheet(deck())
     assert sheet.splitlines()[2].startswith("3. [table_focus] Acme trades at 22.3x") and "Beta EV / EBITDA 22x" in sheet
-    d = deck()
-    d[3]["title"] = "On EV / EBITDA Acme trades above its peers"
-    monkeypatch.setenv("MH_CONSISTENCY", "0")
-    assert K.check(d) == {}
 
-
-def test_reviewers_see_the_fact_sheet_and_the_machine_findings(tmp_path):
+def test_reviewers_see_the_fact_sheet(tmp_path):
     from engines.forge import critics as C
     d = deck()
     d[3]["title"] = "On EV / EBITDA Acme trades above its peers"
@@ -90,13 +44,3 @@ def test_reviewers_see_the_fact_sheet_and_the_machine_findings(tmp_path):
     mats = C.deck_material([(1, png)], d, 6)
     text = mats[0][0]["text"]
     assert "DECK FACT SHEET" in text and "4. [bar_takeaway] On EV / EBITDA Acme trades above its peers" in text
-    assert "MACHINE CHECKS" in text and "slide 4: [consistency]" in text
-
-
-def test_a_guided_or_forward_figure_is_not_read_as_the_trailing_one():
-    """"19.4x on FY27 FCF guidance" is a different basis from the table's LTM multiple: no contradiction."""
-    d = deck()
-    d[1]["points"][0]["bullets"] = ["Acme 25.1x EBITDA on FY27 guidance, level with Beta (22.0x)"]
-    assert 2 not in K.check(d)
-    d[1]["points"][0]["bullets"] = ["Acme 25.1x EBITDA, level with Beta (22.0x)"]
-    assert any("Acme" in m for m in K.check(d).get(2, []))
