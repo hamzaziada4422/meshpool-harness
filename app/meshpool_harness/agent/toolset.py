@@ -398,7 +398,7 @@ def for_sheet(agent, sheet: dict | None, late: bool = False) -> None:
         return
     want = {n for f in sheet["files"] if f.get("state") != "dropped" and not f.get("optional")
             for n in (*JOBS.get(f["kind"], ()), *(JOBS.get("deck here" if f["kind"] == "deck" else f["kind"] + " edit", ()) if f.get("path") else ()))}
-    if sheet["decisions"] or want:                         # settles a decision, and closes a file that stays as it is
+    if sheet["decisions"] or want and sheet.get("from") == "model":          # settles a decision, and closes a file that stays as it is
         want.add("settle_decision")
     have = getattr(agent, "_tools_for", None) or set()
     if late:

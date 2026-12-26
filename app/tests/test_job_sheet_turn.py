@@ -481,6 +481,14 @@ def test_a_short_request_that_leads_to_a_file_is_held_to_its_length(tmp_path, mo
     assert len(ask.seen) == 1 and len(seen) == 2 and "une page" not in final and "3 pages" in final and "Note Acme.docx" in final
 
 
+def test_the_tool_that_closes_a_line_is_there_when_the_agent_is_sent_back(tmp_path, monkeypatch):
+    a, got = own(tmp_path, monkeypatch), json.dumps({"files": [file("document", "memo on Acme", "Write a memo on Acme")]})
+    monkeypatch.setattr(J, "model", lambda: lambda system, user: time.sleep(0.8) or ("{}" if system == J.ANSWERED else got))       # it comes after the first step has its tools
+    seen = answers(a, "Here is my view.", makes=lambda n: time.sleep(1.5 * (n == 1)))
+    assert "Memo on Acme was not made." in a.send("Write a memo on Acme")
+    assert len(seen) == 2 and "why_not" in nudges(a)[0] and "settle_decision" in {*(a._tools_for or ()), *a._tools_found}
+
+
 def test_small_talk_costs_no_reading(tmp_path, monkeypatch):
     a = own(tmp_path, monkeypatch)
     ask = says({"files": [], "work": False})

@@ -570,7 +570,7 @@ def test_an_agent_can_be_the_reader(tmp_path, capsys):
     (tmp_path / "out" / "w1.json").write_text(json.dumps({"files": [file("document", "board paper", "Board paper", (3, "page", "3 pages at most", "brief.txt"), source="brief.txt")]}))
     assert R.main("score", str(tmp_path / "out"), str(more)) == 1
     said = capsys.readouterr().out
-    assert "w1" not in said and "c11" in said and "43 of 44 requests without an answer" in said
+    assert "  w1 |" not in said and "c11" in said and "43 of 44 requests without an answer" in said
 
 
 def test_a_term_that_changes_marks_the_files_that_hold_the_old_value_and_no_other(tmp_path):

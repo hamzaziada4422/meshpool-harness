@@ -6999,6 +6999,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self._keep_draft(g, final)
                 self.emit({"type": "review_round", "office_gate": gate.rounds})
                 self.messages.append({"role": "user", "content": msg})
+                from engines.review import job
+                TS.for_sheet(self, job.load(self.dir), True)          # what the message names is there to be called
                 return True, final
         except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise
