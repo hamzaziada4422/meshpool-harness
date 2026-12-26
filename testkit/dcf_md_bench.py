@@ -133,7 +133,7 @@ def md_review(xlsx: Path | None, pptx: Path | None, rubric_txt: str) -> dict:
     from meshpool_harness.core.client import LiveClient
     from meshpool_harness.core.models import reviewer_models
     rub = (APP / "docs" / "dcf" / "MD_RUBRIC.md").read_text(encoding="utf-8")
-    client, model = LiveClient("dcf-md-bench"), reviewer_models(*[m for m in [os.environ.get("MH_REVIEW_MODEL")] if m])[0]
+    client, model = LiveClient("dcf-md-bench"), reviewer_models(role="calculate")[0]
     out = {"model": model}
     lead = ("You review a DCF built by an analyst you have never worked with. Hold it to THE DCF RUBRIC below, item "
             "by item, and to your own standard: would you send this to a client today? Quote cells and slides.\n\n"

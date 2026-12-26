@@ -6995,7 +6995,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                   scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""),
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
                                                   own=getattr(getattr(self, "checkpoint", None), "own_write", None),
-                                                  read=not _LOOK.enabled(),    # the look has the one reader
+                                                  read=not _LOOK.enabled(),    # the look has the one reader of a single file
+                                                  whole=not _LOOK.hand_over_now(self, g),
+                                                  writer=self.current_model(), stop=lambda: bool(getattr(self, "_stop", False)),
                                                   told=lambda name: any(
                                                       m.get("role") == "tool" and OF.TOLD in str(m.get("content"))
                                                       and name in str(m.get("content")).split("\n")[0]
@@ -8966,12 +8968,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         finally:
             _AUX.on = False
 
-    def _aux_complete(self, system: str, user, turn: dict, max_tokens: int = 700, source: str = "review") -> str:
-        """One separate chat completion (fresh messages, no tools) on the same model and endpoint. Goes through
+    def _aux_complete(self, system: str, user, turn: dict, max_tokens: int = 700, source: str = "review", model: str = "") -> str:
+        """One separate chat completion (fresh messages, no tools) on the chat's model, or on `model` of the key endpoint. Goes through
         _post, so auth, the refused-field list and usage accounting are the agent's own. Raises on failure. `user` is
         text, or a list of content parts (text and images, for the look reviewer, agent/lookreview.py)."""
         from meshpool_harness import providers as PV
-        prov, model = PV.split(self.current_model())
+        prov, model = ("key", model) if model else PV.split(self.current_model())
         base, key = PV.endpoint(prov)
         if not key or PV.key_problem(key) or prov == "chatgpt" or os.environ.get("MH_WIRE", "chat") != "chat":
             raise RuntimeError("no plain chat endpoint for the reviewer")

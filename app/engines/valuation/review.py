@@ -112,12 +112,8 @@ def material(aset: AssumptionSet, preview: dict | None = None) -> tuple:
 
 
 def _models() -> list:
-    try:
-        from meshpool_harness import config as C
-        m = os.environ.get("MH_VALUATION_MODEL") or os.environ.get("MH_MODEL") or C.read().get("MH_MODEL")
-    except Exception:  # noqa: BLE001
-        m = None
-    return [m or "deepseek-v4.1-flash"]
+    from meshpool_harness.core.models import role_model
+    return [role_model("calculate", os.environ.get("MH_MODEL") or "")]
 
 
 def review(aset: AssumptionSet, preview: dict | None, client, models: list | None = None) -> dict:

@@ -1,12 +1,17 @@
-"""Which models a reviewer or judge may call on this endpoint: the configured one (plus explicit overrides), never a
-built-in name.
+"""Which model does which job on this endpoint. Four jobs: plan, write, calculate, read (defaults/roles.json, or roles.json
+in the data folder). A job without a model of its own is done by the model the person picked.
 
-A fixed fallback list ("claude-..., gpt-..., kimi-...") named models most endpoints do not deploy. On a single-deployment
-endpoint every other name was a billed 404, and a reasoning model refused the `temperature` each review sent (S-03: 70 of
-130 calls for one deck). Callers pass what the user chose (an env override, a rules entry, a `model` argument); the
-configured main model comes last; models the endpoint is remembered to lack (core/modelcaps.py learn_missing, learned
-from a 404) are dropped, and for image reviews so are models remembered as text-only. An empty list means "skip the
-review and say so": nothing is called."""
+- A company's allowed list always wins: no function here returns a model it forbids.
+- A model of a role is used only when the endpoint lists it for this account. Naming one it does not deploy was a billed 404
+  on every single-deployment endpoint, and a reasoning model refused the `temperature` each review sent (S-03: 70 of 130 calls
+  for one deck). A list the endpoint does not give means: only the model the person picked.
+- The maker's own checks along the way (clear lines, figures against the table, the look at a drawn page) are the maker's:
+  reviewer_models(). The one reading of the finished files is done by a model that did not make them: second_reader(), "" when
+  there is none, and then nobody may say that a second reader was there.
+
+Callers pass what the user chose (a rules entry, a `model` argument); the configured main model comes last; models the endpoint
+is remembered to lack (core/modelcaps.py learn_missing, learned from a 404) are dropped, and for image reviews so are models
+remembered as text-only. An empty list means "skip the review and say so": nothing is called."""
 from __future__ import annotations
 
 import os
@@ -40,26 +45,85 @@ def _base() -> str:
     return PV.key_base()
 
 
-def _chain(explicit, skip) -> list[str]:
+ROLES = ("plan", "write", "calculate", "read")
+
+
+def _role_lists(raw: bytes):
+    import json
+    try:
+        d = json.loads(raw.decode("utf-8"))
+        return {r: [m.strip() for m in d[r] if isinstance(m, str) and m.strip()] for r in ROLES if isinstance(d.get(r), list)}
+    except (ValueError, AttributeError):
+        return None
+
+
+def _named(role: str) -> list[str]:
+    """The models roles.json names for this job, in order: the data folder's list, else the shipped one."""
+    from meshpool_harness import config as C
+    from meshpool_harness import fsio
+    for p in (C.home() / "roles.json", C.APP / "defaults" / "roles.json"):
+        got = fsio.parse_cached(p, _role_lists, "model-roles")
+        if got is not None and role in got:
+            return got[role]
+    return []
+
+
+def _usable(models, account: bool = True) -> list[str]:
+    """Those of `models` that may be called: allowed by the company, not turned down by the endpoint before, and (account)
+    listed for this account. Nothing is asked of the endpoint for an empty list."""
+    from meshpool_harness import policy as POL
+    from meshpool_harness import providers as PV
+    from meshpool_harness.core import context as CTX
     from meshpool_harness.core import modelcaps as MC
-    env = [m.strip() for m in os.environ.get("MH_REVIEWER_MODELS", "").split(",")]
-    base, out = _base(), []
-    for m in [*explicit, *env, configured_model()]:
-        m = (m or "").strip() if isinstance(m, str) else ""
-        if m and m not in out and not MC.is_missing(base, m) and not skip(base, m):
-            out.append(m)
+    base, has, out = _base(), None, []
+    for m in models:
+        m = m.strip() if isinstance(m, str) else ""
+        if not m or m in out or not POL.model_allowed(m) or MC.is_missing(base, m):
+            continue
+        if account:
+            has = CTX.account_models(base, PV.key()) if has is None else has
+            if m not in has:
+                continue
+        out.append(m)
     return out
 
 
-def reviewer_models(*explicit) -> list[str]:
-    """Ordered, de-duplicated: the explicit models, MH_REVIEWER_MODELS, then the configured model."""
-    return _chain(explicit, lambda b, m: False)
+def role_model(role: str, main: str = "") -> str:
+    """The model for one job: the role's own, else `main` (the model the chat runs on), else the configured one."""
+    return next(iter([*_usable(_named(role)), *_usable([main], account=False)]), "") or configured_model()
 
 
-def vision_reviewer_models(*explicit) -> list[str]:
+def _same(a: str, b: str) -> bool:
+    """One model, whichever way in: "chatgpt:x", "key:x" and "vendor/x" are all x."""
+    from meshpool_harness import providers as PV
+    bare = lambda m: PV.split(m)[1].rsplit("/", 1)[-1].lower()
+    return bare(a) == bare(b)
+
+
+def second_reader(writer: str = "") -> str:
+    """The model that reads finished work: none of those that made it (the chat's own, and the one behind the engines). The
+    role's own first, then another model of the company's list. "" when the account or that list leaves only a maker."""
+    from meshpool_harness import policy as POL
+    makers = {writer or configured_model(), role_model("write", writer), role_model("calculate", writer)}
+    return next((m for m in _usable([*_named("read"), *(POL.get("allowed_models") or [])])
+                 if not any(_same(m, w) for w in makers)), "")
+
+
+def _chain(explicit, role: str, skip) -> list[str]:
+    own = _usable(_named(role))
+    base = _base()
+    return [m for m in _usable([*explicit, *own, configured_model()], account=False) if not skip(base, m)]
+
+
+def reviewer_models(*explicit, role: str = "write") -> list[str]:
+    """Who checks work while it is being made, in order: the explicit models, those of the maker's role, the configured one."""
+    return _chain(explicit, role, lambda b, m: False)
+
+
+def vision_reviewer_models(*explicit, role: str = "write") -> list[str]:
     """As reviewer_models, minus models remembered as unable to read images."""
     from meshpool_harness.core import modelcaps as MC
-    return _chain(explicit, MC.no_vision)
+    return _chain(explicit, role, MC.no_vision)
 
 
 def unsupported_param(msg: str, body_keys) -> str | None:

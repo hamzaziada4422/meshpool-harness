@@ -58,7 +58,7 @@ MODES = ("archetype", "image", "auto")
 DEFAULTS = {
     "mode": "archetype",
     "image_model": "gpt-image-2",       # any OpenAI-compatible image model on the gateway; env MH_DESIGN_IMAGE_MODEL
-    "vision_models": [],                # empty: env MH_DESIGN_VISION_MODEL, then the review chain (review.chain)
+    "vision_models": [],                # empty: the writer's model (core/models.py)
     "size": "1536x864",                 # 16:9; the nearest size the API allows is tried next and cropped to 16:9
     "fallback_sizes": ["1536x1024", "1792x1024", "auto"],
     "max_images": 12,                   # image generations per deck (repairs that change a slide count again)
@@ -112,7 +112,7 @@ def settings(rules: dict | None) -> dict:
 
 def vision_models(cfg: dict) -> list[str]:
     from meshpool_harness.core.models import vision_reviewer_models
-    return vision_reviewer_models(os.environ.get("MH_DESIGN_VISION_MODEL"), *cfg.get("vision_models") or [])
+    return vision_reviewer_models(*cfg.get("vision_models") or [])
 
 
 def mode_from(task: str = "", options: dict | None = None) -> str | None:

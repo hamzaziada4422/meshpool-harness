@@ -234,14 +234,73 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
     return False
 
 
-def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None) -> dict:
+_ROW_UNIT = re.compile(r"(?i)[$\u20ac\u00a3]\s?(bn|m|k)\b|\b(billion|million|thousand)s?\b")
+
+
+def _unit_of(row: str) -> str:
+    """What the row says its cells count in: "%", "$m", "million", or ""."""
+    if any(c.strip() == "%" for c in row.split("|")):
+        return "%"
+    u = _ROW_UNIT.search(row)
+    return u.group(0) if u else ""
+
+
+def in_its_unit(row: str) -> str:
+    """A table row with its bare cells written in the unit the row names: "EBITDA, $m | 66" as "EBITDA, $m | 66 m", and 0.08 beside
+    a cell of "%" as "8%"."""
+    if "|" not in row:
+        return row
+    said = _unit_of(row)
+    percent, m = said == "%", _ROW_UNIT.search(said)
+    unit = (m.group(1) or m.group(2)).lower() if m else ""
+
+    def cell(c: str) -> str:
+        v = c.split("[=")[0].strip().replace(",", "")
+        try:
+            x = float(v)
+        except ValueError:
+            return c
+        if percent and abs(x) <= 1.5:
+            return f" {x * 100:.6g}% "
+        return f" {v} {({'m': 'million', 'bn': 'billion', 'k': 'thousand'}).get(unit, unit)} " if unit else c
+    return "|".join(map(cell, row.split("|")))
+
+
+def worked_out_here(paths: list[Path]) -> str:
+    """The rows of the workbooks this turn made, with only the cells that hold a formula. Their typed inputs are figures of their
+    own above, so a memo that repeats a result needs no model to say where it comes from."""
+    out = []
+    for p in paths:
+        for line in read_text(p).splitlines() if p.suffix.lower() in (".xlsx", ".xlsm") else []:
+            if "[=" in line:
+                cells = line.split("|")
+                out.append(in_its_unit("|".join(c for c in cells if "[=" in c or not re.fullmatch(r"\s*-?[\d.,]+%?\s*", c))))
+    return "\n".join(out)
+
+
+def untraced_here(figs: list[dict], known: str, sources: list[tuple[str, str]] = ()) -> list[dict]:
+    """The figures that neither a source, nor the person's own words, nor the workbook's formulas give. A bare cell counts in the
+    unit its row names."""
+    pool = [n for t in [known, *(t for _, t in sources)] for n in _numbers(t, keep_years=True)]
+
+    def given(n, line: str) -> bool:
+        if _held(n, pool):
+            return True
+        if n.unit or n.scale != 1.0 or "|" not in line:
+            return False
+        return any(_held(m, pool) for m in _numbers(in_its_unit(f"|{_unit_of(line)}|{n.value}|")) if m.value != n.value)
+    return [f for f in figs if any(not given(n, f["line"]) for n in f["nums"])]
+
+
+def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, known: str = "") -> dict:
     """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources", "unsupported": [...], "why": str, "checked": n}.
-    The model sees figures and sources only: never the reply, the request or the agent's reasoning."""
+    The model sees figures and sources only: never the reply, the request or the agent's reasoning. known: what the person wrote and
+    what the workbook's formulas give; code looks there first, and a figure it finds is not sent."""
     if not figs:
         return {"status": "ok", "unsupported": [], "checked": 0, "why": ""}
     if not sources:
         return {"status": "no_sources", "unsupported": [], "checked": 0, "why": "no files to check against"}
-    todo = untraced(figs, sources)
+    todo = untraced_here(figs, known, sources) if known.strip() else untraced(figs, sources)
     if not todo:
         return {"status": "ok", "unsupported": [], "checked": len(figs), "why": ""}
     body = "\n".join(f"[{f['id']}] {f['where']}: {f['line']}" for f in todo[:40])
@@ -310,14 +369,14 @@ def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
     return out
 
 
-def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None) -> dict:
+def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None, said: str = "") -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
-    file's bytes from before the turn, or None."""
+    file's bytes from before the turn, or None. said: what the person wrote in this chat."""
     ds = deliverables([f if Path(f).is_absolute() else Path(root) / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
-    res = blind_verify(figs, source_texts(root, ds, messages) + _as_it_was(ds, before), chat)
+    res = blind_verify(figs, source_texts(root, ds, messages) + _as_it_was(ds, before), chat, said + "\n" + worked_out_here(ds))
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 

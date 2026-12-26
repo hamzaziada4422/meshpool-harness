@@ -1,4 +1,5 @@
-"""How many special-case rules the app has: compiled patterns, MH_ settings and "Not run" refusals, in the code that ships.
+"""How many special-case rules the app has: patterns (compiled, and written inside a
+call), MH_ settings and "Not run" refusals, in the code that ships.
 
     python testkit/rule_count.py            # the numbers now
     python testkit/rule_count.py REV        # the same count on another commit, so before and after use one method
@@ -9,7 +10,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-WHAT = {"patterns": r"\bre\.compile\(", "not_run": r"Not run\b"}
+WHAT = {"patterns": r"\bre\.compile\(", "not_run": r"Not run\b",
+        # the same rule written inside a call: left out, a pattern moved from one form to the other would count as removed
+        "inline": r"\bre\.(?:search|match|fullmatch|findall|finditer|subn?|split)\(\s*(?:[rRbBfF]{0,2}[\"'])"}
 
 
 def texts(rev: str | None):

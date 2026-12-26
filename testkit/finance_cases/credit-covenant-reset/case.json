@@ -1,0 +1,21 @@
+{
+ "id": "credit-covenant-reset",
+ "area": "Credit",
+ "person": "Portfolio manager at a debt fund, one of three lenders",
+ "lang": "en",
+ "messages": [
+  {
+   "text": "Larkhill, see grahams voice note for what he wants. draft cert, letter and the SFA definitions attached",
+   "files": [
+    "Larkhill SFA - definitions extract.pdf",
+    "Compliance cert Sep26 DRAFT.xlsx",
+    "Larkhill amendment request.docx",
+    "voice note transcript.txt"
+   ]
+  },
+  {
+   "text": "committee chair says one page now, not two. slide stays",
+   "files": []
+  }
+ ]
+}

@@ -516,7 +516,6 @@ class _Stub:
 def test_clarity_pass_guards_facts_and_falls_back(monkeypatch):
     from engines.forge import clarity
     monkeypatch.setenv("MH_MODEL", "main")
-    monkeypatch.setenv("FORGE_CLARITY_MODEL", "small")
 
     def edits(messages):
         ids = [ln.split(":")[0] for ln in messages[1]["content"].split("\n") if ln.startswith("s")]
@@ -524,8 +523,8 @@ def test_clarity_pass_guards_facts_and_falls_back(monkeypatch):
                           {"id": ids[1], "issue": "x", "text": "Volume fell 9% overall"}]}       # number changed
     slides = [{"archetype": "bar_takeaway", "title": "Revenue grew 20% as pricing levers unlocked upside",
                "bullets": ["Volume fell 4% overall"]}]
-    stub = _Stub({"main": edits})                              # the small model is missing: falls back to main
-    rep = clarity.review(slides, stub, main_model="main")
+    stub = _Stub({"main": edits})                              # the writer's model does not answer: the configured one does
+    rep = clarity.review(slides, stub, main_model="small")
     assert stub.calls == ["small", "main"] and rep["model"] == "main"
     assert slides[0]["title"] == "Revenue grew 20% because prices rose"
     assert slides[0]["bullets"][0] == "Volume fell 4% overall"     # a rewrite that changes a number is refused

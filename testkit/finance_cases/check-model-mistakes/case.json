@@ -1,0 +1,18 @@
+{
+ "id": "check-model-mistakes",
+ "area": "Checking work",
+ "person": "Finance manager who got the model from an adviser",
+ "lang": "en",
+ "messages": [
+  {
+   "text": "find the mistakes in this model. dont change anything. one page: cell, whats wrong, how much it matters",
+   "files": [
+    "Rio Claro Roasters - valuation model v9 (send).xlsx"
+   ]
+  },
+  {
+   "text": "ok now fix them in a copy, keep the original. what is the value now and for the downside",
+   "files": []
+  }
+ ]
+}
