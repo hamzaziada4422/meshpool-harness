@@ -1,6 +1,7 @@
 """The "codex" engine style: Codex's apply_patch, shell and update_plan, its base instructions, and its loop (no review,
 mutation or plan rounds), under Meshpool's routing. No network and no model calls (the transport is scripted)."""
 import json
+import re
 import os
 import sys
 from pathlib import Path
@@ -315,10 +316,13 @@ def test_tool_list_is_exactly_the_codex_set_plus_mcp(tmp_path):
                                                                  "mcp__demo__calculate"]
     assert a._tool_names() == ["shell", "apply_patch", "update_plan"]
     a.mode = "auto"
-    _script(a, [_call("bash", {"command": "echo hi"}), {"role": "assistant", "content": "done"}])
+    _script(a, [_call("read_file", {"path": "a.txt"}), _call("bash", {"command": "echo hi"}), {"role": "assistant", "content": "done"}])
     a.send("go")
-    out = [m["content"] for m in a.messages if m["role"] == "tool"][0]
-    assert "unknown tool 'bash'" in out and "shell, apply_patch, update_plan" in out          # no Meshpool tools
+    out, ran = [m["content"] for m in a.messages if m["role"] == "tool"]
+    listed = re.findall(r"(\w+) \{", out.partition("Available: ")[2])
+    assert "unknown tool 'read_file'" in out and listed == ["shell", "apply_patch", "update_plan"]     # no Meshpool tools
+    calls = [c["function"]["name"] for m in a.messages for c in m.get("tool_calls") or []]
+    assert calls == ["read_file", "shell"] and "hi" in ran           # "bash" is no tool here: it is run as the shell that is (core/callfix.py)
 
 
 def test_route_method_rides_on_the_first_message_not_the_system_prompt(tmp_path):

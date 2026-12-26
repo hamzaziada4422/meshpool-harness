@@ -616,6 +616,32 @@ def test_a_clash_with_the_persons_own_file_is_put_right_in_ours(job):
     assert f["file"] == "Memo.docx" and f["said"] == memo and f["against_file"] == "Model.xlsx" and f["should"] == ""
 
 
+@pytest.mark.parametrize("answer, open_", [("it stands", 1), (False, 0), (ValueError("no such cell"), 1)])
+def test_a_part_is_asked_again_after_the_repair_and_a_broken_one_leaves_the_point_open(job, answer, open_):
+    seen = []
+
+    def proof(problem, j):
+        seen.append(problem)
+        if len(seen) > 1 and isinstance(answer, Exception):
+            raise answer
+        return "it stands" if len(seen) == 1 else answer
+    part = T.Part(name="mine", asks={"claim": "x"}, facts="[mine]", texts={}, holds=proof, again=True)
+    row = next(x for x in T.lines(job / "Model.xlsx").splitlines() if "1.31" in x)
+    memo, note = "Cover is 1.31x in the base case", {}
+    files = [job / n for n in ("Memo.docx", "Slides.pptx", "Model.xlsx")]
+    got = T.read(lambda s, u: json.dumps({"problems": [{"kind": "claim", "file": "Model.xlsx", "quote": row, "against": memo}]}), files, ASK, job, note=note,
+                 parts=[part], theirs={job / "Model.xlsx": T.lines(job / "Model.xlsx")})
+    (f,), = got.values()
+    assert f["file"] == "Memo.docx" and seen[0]["file"] == "Model.xlsx" and seen[0]["quote"] == row        # told against ours, proven as it was said
+    keep = T.parts_of
+    try:
+        T.parts_of = lambda j: [part]
+        assert sum(map(len, T.still(files, got, note["job"]).values())) == open_
+    finally:
+        T.parts_of = keep
+    assert seen[1] == seen[0]
+
+
 def test_what_our_change_made_wrong_in_the_persons_file_is_a_fault(job):
     now = T.lines(job / "Model.xlsx")
     p = {"kind": "chart", "file": "Model.xlsx", "quote": "Volumes fall 30%", "values": [0.74], "fix": ""}

@@ -207,12 +207,11 @@ def one_slide_note(asked: str) -> str:
     """For a message that asks for one slide ("Make a timeline slide of ..."): the deck is that slide alone. p3
     battery: the agent passed slides 2 "title + the slide", and the user got a cover, the slide and a closing page."""
     try:
-        from meshpool_harness.office_intent import _ONE_SLIDE
-        from engines.forge.brief import one_slide
+        from engines.forge.brief import slide_count
     except Exception:  # noqa: BLE001 - engines not shipped
         return ""
     t = str(asked or "").split(SEP)[0]
-    if not (_ONE_SLIDE.search(t) and one_slide(t)):
+    if slide_count(t) != 1:
         return ""
     return (" The user asks for one slide: call make_deck with slides 1. That one slide is the whole file, with no "
             "cover, agenda or closing slide.")
@@ -244,12 +243,14 @@ Replying:
 - Never say a file was made unless it is on disk now."""
 
 
-def work_rules(chat: bool) -> str:
+def work_rules(chat: bool, job: bool = False) -> str:
     """WORK_RULES for an agent without meshpool's Chat instructions. chat: the Chat tab, where the person is no developer:
-    no path in the reply (assistant.CHAT_MODE says so too), and a missing tool is not the end of the job."""
+    no path in the reply (assistant.CHAT_MODE says so too), and a missing tool is not the end of the job. job: the message has a job sheet of
+    several files, which says where to begin; the rule to call make_deck straight away is left out."""
+    rules = "\n".join(x for x in WORK_RULES.split("\n") if not (job and x.startswith("- For a new deck, call make_deck")))
     if not chat:
-        return WORK_RULES
-    return WORK_RULES.replace("is missing, say so in one line and stop.", "is missing, take the next best way you have and "
+        return rules
+    return rules.replace("is missing, say so in one line and stop.", "is missing, take the next best way you have and "
                               "say so in one line.").replace("reply with its name and full path,", "reply with its name,") \
         .replace("reply with the file name and path only", "reply with the file name only")
 
@@ -268,10 +269,9 @@ def note(caps, harness: dict | None = None, asked: str = "") -> str:
            "for an image of it, make the .pptx first, then export it with convert_document.") \
         if "presentation" in caps else ""
     how = "; ".join(f"{CAPS[c][0]}: {CAPS[c][1]}" for c in caps)
-    return (SEP + f"[meshpool] The user asks for {labels(caps)}. Make "
-            + ("these files" if len(caps) > 1 else "this file")
-            + f" with the office tools ({how}), save in the project folder under the name the user gave, check it, "
-            "and say where it is. Do not answer that you cannot, or hand over code to paste. For open details use "
+    # (which kind is asked for is the job sheet's to say, engines/review/job.py: the words behind caps can be wrong)
+    return (SEP + f"[meshpool] You can make the file the user asks for. Use the office tools ({how}), save it in the project folder "
+            "under the name the user gave, check it, and say where it is. Which kind of file it is stands in the user's message, not in this note. Do not answer that you cannot, or hand over code to paste. For open details use "
             "the recommended defaults (make_deck: brief_ok=true and save_as with the "
             "user's file name) and say which; ask at most one question, only if "
             "it changes the whole file. Fix real defects only; rebuild at most once." + pic

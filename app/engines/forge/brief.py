@@ -16,6 +16,7 @@ input files (every audience recommends "read", the McKinsey default; only a requ
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -45,17 +46,6 @@ FAMILY = "Family and friends"                # who a wedding or a memorial is fo
 _AUDIENCE_SAID = re.compile(r"(?i)\baudience\s*[:=]|\bfor (?:the|my|our|a|an) [\w-]+ (?:meeting|review|audience)\b|"
                             r"\bpresent(?:ing|ed)? (?:it )?to\b|\bpurpose\s*[:=]|\bconference\b|\bstakeholders?\b|"
                             r"\bpartners?\b|\bregulators?\b|\bboss\b|\bmanager\b")
-_SLIDES = re.compile(r"(?i)(?<!\d)(\d{1,3})\s*[- ]?\s*(?:(?:slides?|pages?|folien|seiten|diapositiv\w*|p[aá]ginas?)\b|"
-                     "\u5e7b\u706f\u7247|\u9875|\u9801|\u30b9\u30e9\u30a4\u30c9|\uc7a5|"
-                     # Arabic: the word for slides is also the one for customer segments, so only where the phrase ends
-                     "\u0634\u0631(?:\u0627\u0626\u062d|\u064a\u062d\u0629)(?=\\s*(?:$|[.\u060c\u061b!\n]|\u0639\u0646 |\u062d\u0648\u0644 |\u0641\u0642\u0637)))|\\bslides?\\s*[:=]\\s*(\\d{1,3})\\b")
-# One slide asked for in words: "Make a slide that shows the TAM, SAM and SOM", "one slide on hiring", "a single title
-# slide". Release report, Nov 2026: that request was briefed as a 10-slide deck. Not when a deck, a presentation or
-# slides (plural) are asked for, and not "slide 3" or "a slide-in".
-_ONE_SLIDE = re.compile(r"(?i)\b(?:a|an|one|single|1)\s+(?:(?!(?:the|this|that|my|our|your|to|for|on|in|of|from|with)\b)"
-                        r"[\w&'-]+\s+){0,3}?slide\b(?![\s-]*(?:#\s*)?\d)(?!-(?:in|out|over)\b)")
-_MANY = re.compile(r"(?i)\b(?:decks?|presentations?|slides|slideshows?|power ?points?|pptx)\b")
-_PAGES_ONLY = re.compile(r"(?i)(?:pages?|seiten|p[aá]ginas?|\u9875|\u9801)$")
 _THEME_SAID = re.compile(r"(?i)\b(?:theme|palette|colou?rs?|look|brand(?:ing)?|template|style)\s*[:=]|"
                          r"\b(?:our|my|the company'?s?|corporate) (?:brand|template|colou?rs?)\b|"
                          r"\b(?:" + "|".join(THEMES) + r")\b\s*(?:theme|palette|colou?rs?|look)|"
@@ -67,73 +57,40 @@ _DENSITY_SAID = re.compile(r"(?i)[\"']?density[\"']?\s*[:=]|\b(?:present|balance
 
 
 def _asked_length(text: str):
-    """The length a text gives a deck in so many words (engines/review/asks.py), or None."""
+    """The length a task for a deck gives it (engines/review/asks.py), or None. Pages that are said of nothing are the deck's."""
     from engines.review.asks import read
-    return next((a for a in read(text) if a.kind == "deck" and a.n), None)
+    return min((a for a in read(text) if a.kind == "deck" or a.unit == "page" and not a.said), key=lambda a: a.kind != "deck", default=None)
 
 
-def of_brief(files=None, words: str = ""):
-    """The length the person's message or the brief attached to it gives the deck, or None."""
-    from engines.review.asks import length
-    return length("deck", words, files=files)
+def of_sheet(files=None, words: str = "", called: str = "", wait: float = 0.0):
+    """The length the deck may have by the chat's job sheet (engines/review/job.py), or None. MH_CHAT_ID: the chat this process works for."""
+    from engines.review import job
+    return job.limit(job.of(os.environ.get("MH_CHAT_ID"), words, files=files, wait=wait), "deck", called)
 
 
-def slide_count(text: str) -> int | None:
-    """The slide count a request asks for ("6 slides", "6-page", "slides: 6", "6slides"); the Brief line that
-    apply() writes wins over the request's own wording. None when it says none. The engine parses with this too."""
-    brief = re.search(r"\n\nBrief: ([^\n]*)\s*$", text or "")
-    for part in ([brief.group(1)] if brief else []) + [text or ""]:
-        found = [m for m in _SLIDES.finditer(part)]
-        # a figure tied to "slides" is the deck; "80-page report" is only the source's size, so "pages" count
-        # only when no "slides" figure is present
-        found.sort(key=lambda m: bool(m.group(1)) and bool(_PAGES_ONLY.search(m.group(0).strip())))
-        # "10-page report, 2-page presentation": the pages said of the deck; "maximum of two slides", "a two-page deck"
-        if not found or bool(found[0].group(1)) and _PAGES_ONLY.search(found[0].group(0).strip()):
-            own = _asked_length(part)
-            if own:
-                return min(own.n, 60)
-        if found:
-            return min(int(found[0].group(1) or found[0].group(2)), 60)
-    if one_slide(text):
-        return 1
-    m = _FEW.search(text or "")                    # "a few slides for my MD" built ten (live run, Dec 2026)
-    if not m:
-        return None
-    word = re.sub(r"^a\s+", "", m.group(1).lower()).split()[0]
-    if word == "short" and re.search(r"(?i)\b(explain\w*|primer|overview|introduc\w+|how \w+(?: \w+)? works?)\b", text or ""):
-        return 7                                   # an explainer needs room for the mechanism and the evidence (blind MD, Dec 2026)
-    return FEW_COUNTS.get(word)
+def _length(task: str) -> tuple[int, bool] | None:
+    """(how many slides, whether that is a ceiling) of a task: what the Brief line that apply() writes says, else its own words."""
+    text = str(task or "").split("\n--- ", 1)[0]
+    m = re.search(r"\n\nBrief: (?:[^\n]*; )?(up to )?(\d+) slides", text)
+    if m:
+        return min(int(m.group(2)), 60), bool(m.group(1))
+    own = _asked_length(text)
+    if own:
+        return min(own.n, 60), own.most
+    if re.search(r"(?i)\ba short\s+(?:\w+\s+){0,2}?deck\b", text):             # a size without a number; an explainer needs room for the mechanism and the evidence
+        return 7 if re.search(r"(?i)\b(explain\w*|primer|overview|introduc\w+|how \w+(?: \w+)? works?)\b", text) else 5, False
+    return None
 
 
-# words for a small number of slides, as a non-technical user writes them
-_FEW = re.compile(r"(?i)\b(a few|few|a couple(?: of)?|couple(?: of)?|a handful of|handful of|several|a short)\s+"
-                  r"(?:\w+\s+){0,2}?(?:slides?|pages?|deck)\b")
-FEW_COUNTS = {"few": 4, "couple": 3, "handful": 5, "several": 6, "short": 5}
+def slide_count(task: str) -> int | None:
+    got = _length(task)
+    return got[0] if got else None
 
 
-_UP_TO = re.compile(r"(?i)\b(?:up to|at most|no more than|not more than|maximum(?: of)?|max\.?)\s+(\d{1,3})\s*[- ]?\s*slides?\b|"
-                    r"\b(\d{1,3})\s+slides?\s+(?:at most|maximum|max|or fewer|or less)\b|"
-                    "(?:\u0644\u0627 \u062a\u0632\u064a\u062f \u0639\u0646|\u0628\u062d\u062f \u0623\u0642\u0635\u0649)\\s+(\\d{1,3})")
-
-
-def ceiling(text: str) -> bool:
-    """The slide count is the most the deck may have, not the number asked for: the request says "up to 8 slides", or it
-    gives none and complete() filled in the recommendation. A plan with less to say is then not sent back for more."""
-    brief = re.search(r"\n\nBrief: ([^\n]*)", text or "")
-    if brief and _SLIDES.search(brief.group(1)):           # the Brief line that apply() writes wins, as in slide_count
-        return bool(_UP_TO.search(brief.group(1)))
-    own = str(text or "").split("\n--- ", 1)[0]
-    if _UP_TO.search(own):
-        return True
-    said = _asked_length(own)
-    return bool(said and said.most and said.n == slide_count(own))
-
-
-def one_slide(text: str) -> bool:
-    """The request asks for one slide in words ("Make a slide that shows ..."), not a deck."""
-    t = re.split(r"\n\nBrief: ", text or "")[0]
-    t = re.sub(r"(?<![\w.()-])[.()-]*\w[\w.()-]*\.(?:pptx?|potx|docx?|xlsx|pdf)\b", " ", t)   # file names are not asks
-    return bool(_ONE_SLIDE.search(t)) and not _MANY.search(t) and not _SLIDES.search(t)
+def ceiling(task: str) -> bool:
+    """The slide count is the most the deck may have, not the number asked for. A plan with less to say is then not sent back for more."""
+    got = _length(task)
+    return bool(got and got[1])
 
 
 def _text(request: str, files=None) -> str:
@@ -182,7 +139,7 @@ def settled(request: str, files=None, fields: dict | None = None) -> dict:
     aud = bool(_given(fields, "audience") or _given(fields, "purpose") or _AUDIENCE_SAID.search(t)
                or any(re.search(rx, t, re.I) for _, rx, _ in AUDIENCES) or _kind(t) in ("occasion", "teaching", "training"))
     dens = bool(_given(fields, "density") or _DENSITY_SAID.search(t))
-    n = bool(_given(fields, "slides") or _SLIDES.search(t) or one_slide(t))
+    n = bool(_given(fields, "slides") or slide_count(t))
     look = bool(_given(fields, "theme") or _THEME_SAID.search(t)
                 or any(str(f).lower().endswith((".potx", ".pptx")) and "template" in str(f).lower()
                        for f in files or [])
@@ -358,8 +315,8 @@ def _with_length(request: str, files, fields: dict | None) -> dict | None:
     brief that says "2-page presentation" (25 Dec 2026)."""
     if _given(fields, "slides") or slide_count(request) is not None:
         return fields
-    own = of_brief(files, request)
-    return {**(fields or {}), "slides": own.n, "_most": own.most} if own else fields
+    own = of_sheet(files, request)
+    return {**(fields or {}), "slides": own.most_of(), "_most": own.most} if own else fields
 
 
 def complete(request: str, files=None, fields: dict | None = None) -> str:

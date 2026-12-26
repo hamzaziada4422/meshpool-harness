@@ -1170,7 +1170,8 @@ def bad_args_error(name: str, args) -> str:
 
 def validate(name: str, raw_args, allowed: list[str]) -> dict:
     if name not in allowed:
-        raise ToolError(f"unknown tool '{name}'. Available: {', '.join(allowed)}")
+        from .callfix import unknown_tool
+        raise ToolError(unknown_tool(name, {n: SCHEMAS[n]["function"]["parameters"] for n in allowed if n in SCHEMAS}))
     if isinstance(raw_args, str) and raw_args.strip() in ("", "null"):
         raw_args = "{}"                          # some models/gateways send "" for a no-argument call
     try:

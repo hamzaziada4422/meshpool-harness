@@ -9,7 +9,7 @@ whatever the model does:
   moved to <folder>/.meshpool/work/<stamp>/ (strays, put_away): nothing is deleted, the user's own files and the
   files that were there before the turn are never touched, and the chat says what was moved and where.
 
-What counts as asked: the kinds the user's messages name in words ("a deck", "an Excel model", "a CSV") or by a new
+What counts as asked: the files on the chat's job sheet, the formats the user's messages name in words ("a CSV") or by a new
 file name ("save it as plan.xlsx"). A file the user named is always kept. When the messages name no kind at all,
 only pure helper files (scripts, JSON, logs) are moved, never a document, workbook, deck, picture or CSV.
 """
@@ -38,18 +38,12 @@ MAYBE = (".csv", ".tsv", ".txt", ".md", ".xlsx", ".xlsm", ".xls", ".docx", ".doc
 
 _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache", ".meshpool", ".venv", "venv", "meshpool outputs"}
 
-# What each kind of deliverable is called in a request. A word names a kind only outside a file name.
+# What a format is called in a request. A word names one only outside a file name. Slides, documents and workbooks are not here: which of them
+# was asked for stands on the chat's job sheet (engines/review/job.py), read by a model, and until that is known none of them is moved.
+_OFFICE = {".pptx", ".ppt", ".odp", ".xlsx", ".xlsm", ".xls", ".ods", ".docx", ".doc", ".odt"}
 _KINDS = (
-    ((".pptx", ".ppt", ".odp"), r"\b(?:decks?|presentations?|slides?|slideshows?|power ?points?|pptx|ppts?|keynote)\b"),
-    ((".xlsx", ".xlsm", ".xls", ".ods"),
-     r"\b(?:excel|xlsx|xls|spreadsheets?|workbooks?|sheets?|tabs?|three[- ]statement|3[- ]statement|"
-     r"(?:dcfs?|lbos?)(?!\s+(?:decks?|presentations?|slides?|pitch|pages?|memos?|reports?))|"
-     r"(?:financial|valuation|operating|budget|forecast|revenue|pricing|cash ?flow|p&l|saas|merger|accretion)"
-     r"\s+models?|(?:build|make|create|prepare|draft|update|fix|repair|edit)\s+(?:a\s+|an\s+|the\s+|my\s+|this\s+)?"
-     r"(?:[\w&-]+\s+){0,2}?models?)\b"),
-    ((".docx", ".doc", ".odt", ".pdf"), r"\b(?:word|docx|documents?|memos?|memorand(?:um|a)|reports?|letters?|contracts?|"
-                                r"briefs?|briefings?|proposals?|one[- ]pagers?|white ?papers?|essays?|articles?)\b"),
     ((".pdf",), r"\bpdfs?\b"),
+    ((".pdf",), r"بي دي إف|بي دي اف"),
     ((".csv", ".tsv"), r"\b(?:csvs?|tsvs?|comma[- ]separated)\b"),
     ((".md",), r"\b(?:markdown|md files?|\.md)\b|\blogs?\b"),
     ((".txt",), r"\b(?:text files?|txt|plain text|notes? files?)\b"),
@@ -62,13 +56,6 @@ _KINDS = (
     ((".py", ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".js", ".mjs", ".cjs", ".ts", ".vbs", ".bas", ".r",
       ".sql"), r"\b(?:scripts?|python|code|macros?|vba|programs?|bash|powershell|javascript|sql)\b"),
     ((".log",), r"\blogs?\b"),
-)
-# The same kinds asked for in Arabic (meshpool's users write in Arabic as often as in English).
-_KINDS += (
-    ((".pptx", ".ppt", ".odp"), r"عرض(?:ا)? تقديمي|شرائح|شريحة|بوربوينت|باوربوينت|بريزنتيشن"),
-    ((".xlsx", ".xlsm", ".xls", ".ods"), r"إكسل|اكسل|إكسيل|جدول بيانات|ملف بيانات|نموذج مالي|مصنف"),
-    ((".docx", ".doc", ".odt", ".pdf"), r"وورد|مستند|تقرير|مذكرة|خطاب|رسالة|عقد"),
-    ((".pdf",), r"بي دي إف|بي دي اف"),
 )
 _NAMED = re.compile(r"(?<![\w.()-])[.()-]*\w[\w .()&-]*?\.([A-Za-z0-9]{1,5})\b")
 _FILE_WORD = re.compile(r"(?<![\w.()-])[.()-]*\w[\w.()-]*\.[A-Za-z0-9]{1,5}\b")
@@ -103,8 +90,25 @@ _TOGETHER: dict[str, dict] = {}
 _LOCK = threading.Lock()
 
 
-def _said(agent) -> list[str]:
-    return list(getattr(agent, "_user_said", None) or []) or [getattr(agent, "_asked_text", "") or ""]
+def _said(agent) -> list:
+    """What the person said, and the chat's job sheet."""
+    return [*(getattr(agent, "_user_said", None) or [getattr(agent, "_asked_text", "") or ""]), _sheet_of(getattr(agent, "dir", None))]
+
+
+def _sheet_of(chat) -> dict:
+    try:
+        from engines.review import job
+        return job.load(chat) or {}
+    except Exception as e:  # noqa: BLE001 - then no office file is moved
+        swallowed(e, "tidy.sheet")
+        return {}
+
+
+def _on_sheets(texts) -> set[str]:
+    """The office kinds the sheets among the texts ask for; empty when one of them is not known."""
+    from engines.review import job
+    kinds = [job.kinds_of(x) for x in texts or () if isinstance(x, dict)]
+    return set().union(*kinds) if kinds and all(kinds) else set()
 
 
 def last_reply(agent) -> str | None:
@@ -188,27 +192,16 @@ def built_for_others(scope: str, since: float) -> set[str]:
 _ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): .+$")
 
 
-def _of_brief(text: str) -> list[str]:
-    """What an attached brief asks for: "complete this case study" names no kind, its brief a memo, a presentation and a model."""
-    try:
-        from engines.review.asks import deliverables
-        return deliverables(text)
-    except Exception as e:  # noqa: BLE001 - the words of the message are still there
-        swallowed(e, "tidy.of_brief")
-        return []
-
-
 def asked(texts, existing=()) -> tuple[set[str], set[str]]:
     """(extensions the user's messages ask for, file names they name). A name of a file that already exists (the
-    attachment, "about Model.xlsx") is the input, not a request for that kind."""
-    exts: set[str] = set()
+    attachment, "about Model.xlsx") is the input, not a request for that kind. Among the texts stand the job sheets of the chats."""
+    office = _on_sheets(texts)
+    exts: set[str] = set(office)
     names: set[str] = set()
     have = {Path(p).name.lower() for p in existing or ()}
-    for t in texts or ():
+    for t in [x for x in texts or () if not isinstance(x, dict)]:
         t = str(t or "").split("\n\n​")[0]                 # notes only the model sees follow this
-        brief = _of_brief(t)
         t = _ATTACHED.sub(" ", t)                          # "Case study.docx" is what was given, not a kind to make
-        t = "\n".join([t, *brief])
         for m in _FILE_WORD.finditer(t):
             nm = m.group(0).strip(".()-").lower()
             if nm and nm not in have:
@@ -222,7 +215,7 @@ def asked(texts, existing=()) -> tuple[set[str], set[str]]:
         # "a workbook with a chart", "a deck with charts": the chart is inside the office file, not a picture beside it
         # (stress run: a chart request left preview-1.png and preview-2.png). A picture counts only when it is named
         # as one ("a PNG of the chart", "an image") or no office file is asked for.
-        if found & {".xlsx", ".pptx", ".docx"} and not re.search(_PICTURE, bare, re.I):
+        if office and not re.search(_PICTURE, bare, re.I):
             found -= {".png", ".jpg", ".jpeg", ".svg"}
         exts.update(found)
     return exts, names
@@ -315,7 +308,8 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0, reply: str 
     # it is the wrong kind
     made_asked = any(Path(rel).suffix.lower() in exts for rel in now - before)
     made_office = any(Path(rel).suffix.lower() in (".pptx", ".docx", ".xlsx", ".xlsm") for rel in now)
-    movable = HELPER + (MAYBE if exts and made_asked else ())
+    known = _on_sheets(texts)
+    movable = HELPER + (tuple(x for x in MAYBE if known or x not in _OFFICE) if exts and made_asked else ())
     same = twins(root, now - before, str(reply or ""))
     out = []
     for rel in sorted(now - before):
@@ -327,7 +321,7 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0, reply: str 
         copy_ = look or rel in same or ext in MAYBE and bool(_WORKING_COPY.search(p.stem))     # "scores_backup.xlsx", "deck copy.pptx"
         if not copy_ and (ext not in movable or ext in exts):
             continue
-        if p.name.startswith(("~$", ".~lock")):
+        if p.name.startswith(("~$", ".~lock")) or " (your version" in p.name:      # handmade.py: the person's own text
             continue
         try:
             if since and p.stat().st_mtime < since - 2:

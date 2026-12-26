@@ -395,6 +395,9 @@ def test_no_error_when_the_turn_got_its_deck_or_the_agent_asks(tmp_path, monkeyp
         _ended("good", ok=True)
     s = _session(tmp_path, "Which file did you mean?" if case == "asks the user" else "Here is the deck.",
                  [{"type": "files", "files": [{"name": "plan.pptx"}]}] if case == "saved another way" else [])
+    if case == "asks the user":                          # the reader of the reply says so; a "?" at the end used to be enough
+        from engines.review import job
+        job.save(s.id, {**job._new(), "waits": True})
     s._job_failed(0)
     assert not [e for e in s.events if e["type"] == "error"]
 

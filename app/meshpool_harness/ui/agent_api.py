@@ -1497,7 +1497,7 @@ class Session:
             old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
             before = {str(f.get("name") or "").lower() for f in old}
             from meshpool_harness import file_net as FN     # the kinds of file this turn was to make: an earlier one is not it
-            due = {x for k in (FN.KINDS if asked.startswith(FN.WRITE_NEXT) else FN.wanted(asked)) for x in FN.KINDS[k]}
+            due = {x for k in (FN.KINDS if asked.startswith(FN.WRITE_NEXT) else FN.wanted(asked, self.id)) for x in FN.KINDS[k]}
             past = [f for f in old if f.get("new", True) and Path(str(f.get("name") or "")).suffix.lower() not in due]
             bad = DL.still_broken(bad, turn, root, good, reply, asked, t0)
             # a scratch copy that is gone is no loss ("I could not find a usable file for: Board update.pdf", 24 December)
@@ -1531,6 +1531,9 @@ class Session:
             more = BA.for_event(self, turn, good, missing, bad)
             if good:
                 DL.register([g for g in good if not g["inside"]])
+            if not (good or bad or missing or more):  # "send me everything": the files this chat made that the reply names
+                from meshpool_harness.agent import intent as INT
+                good = DL.verified(INT.chat_files_in(getattr(self, "agent", None), reply), root)[0]
             if good or bad or missing or more:         # 300: a folder of 60 letters is one card, and all of it is downloaded
                 self.emit({"type": "files", "files": good[:300], "broken": bad[:10], "missing": missing[:10], **more})
         except Exception as _e:  # noqa: BLE001 - a check must never break a turn
@@ -1997,22 +2000,49 @@ class Session:
         except Exception:  # noqa: BLE001 - a note never blocks a message
             return ""
 
-    def _brief_note(self, text: str) -> str:
-        """What an attached brief asks for (engines/review/asks.py), hidden on the message it came with; on a later message of that chat,
-        the lengths that still hold."""
+    def _file_notes(self, text: str, caps, agent_own: bool, asked_for: str, own_text: bool = False) -> str:
+        """The hidden notes on the files of a message: the chat's deck as it is now, what was asked for, and what is special about the kinds of
+        file. With a job sheet of several files only the sheet says how to go about them; core.Agent.send sees to that for meshpool's own agent."""
+        from meshpool_harness import capabilities as CAP
+        deck, brief, lead = self._deck_followup(text), self._brief_note(text), False
+        if self.harness.get("type") in ("acp", "pi") and not self.plan:
+            from engines.review import job
+            lead = job.leads(job.load(self.id))
+        out = ("" if lead else deck) + brief
+        if caps and own_text:                           # a file is asked for: what is special about this kind
+            from meshpool_harness import chat_text as CHAT
+            from meshpool_harness.agent import toolset as TS
+            out += TS.note(text) or CHAT.file_note(caps, asked_for)          # another format of a file that is there
+        elif caps and not agent_own and not lead:       # a file the agent can make: say so, with the tools
+            out += CAP.note(caps, self.harness, asked=text)
+        if agent_own:                                   # hidden: the DCF, deck, Word or Excel checklist for Hermes
+            from meshpool_harness import dcf_agent as DCFA
+            out += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
+        if caps and not own_text:                       # every other agent, every office turn: the owner's working rules
+            out += CAP.work_rules(chat=self._goal_mode() != "code", job=lead)   # an imported Code chat has no code_mode mark
+        return out
+
+    def _brief_note(self, text: str, during: bool = False) -> str:
+        """The message goes to the chat's job sheet (engines/review/job.py): the hidden note for an outside agent, with what is known at once. What
+        the reader finds later comes with the next result of a meshpool tool. meshpool's own agent has the same in core.Agent.send."""
+        if self.harness.get("type") not in ("acp", "pi") or self.plan or self._goal_mode() == "code":
+            return ""
         try:
-            from engines.forge.units import latest_first
-            from engines.review import asks as AK
+            from engines.review import job
             now = str(text or "").split("\n\n\u200b")[0]
-            if got := AK.note(now, self.workdir):
-                return got
-            if len(now) < 4 or not AK.ABOUT_FILES.search(now):
-                return ""
-            every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user" and str(e.get("text") or "").strip() != now.strip()]
-            return AK.again(latest_first([x for x in every if "Attached files (in " in x][-2:] + [now]), self.workdir)
+            every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
+            every = every[:-1] if every and every[-1].strip() == now.strip() else every
+            return job.begin(self.id, [*every[-7:], now], self.workdir, job.model(), during=during)
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "ui.agent_api.Session._brief_note")
             return ""
+
+    def _job_stop(self) -> None:
+        try:
+            from engines.review import job
+            job.stop(self.id)
+        except Exception as e:  # noqa: BLE001 - Stop never fails
+            swallowed(e, "ui.agent_api.Session._job_stop")
 
     def _chat_text(self) -> bool:
         """The agent runs on meshpool's Chat instructions (chat_text.py): its messages carry only what is about them."""
@@ -2147,7 +2177,7 @@ class Session:
                 queued_as, n = "after", len(self._after_stop)
             elif hasattr(self.agent, "steer") and not acp and self._undo_token != self._turn_id:
                 self._attach_to_turn(getattr(self, "_turn_n", None))         # added to the running turn: its copies too
-                self.agent.steer(self._body(text, images), images=images)    # emits an event: the lock is re-entrant
+                self.agent.steer(self._body(text, images) + self._brief_note(text, True), images=images)    # emits an event: the lock is re-entrant
                 from meshpool_harness import pace as PACE
                 if PACE.classify(text, bool(images)) != "quick":
                     self._quick_off = getattr(self, "t_turn", None)   # a real task joined: no quick wrap (Pi)
@@ -3069,24 +3099,11 @@ class Session:
                 body = self._body(text, images) + asked
                 from meshpool_harness.ui import bundle_api as BA
                 body += BA.note(self, text)             # "zip these": hidden, the app makes the zip
-                body += self._deck_followup(text)       # the chat's deck as it is now, and its tools
-                body += self._brief_note(text)          # what the attached brief asks for, and its lengths
                 own_text = self._chat_text()
                 from meshpool_harness import dcf_agent as DCFA
                 asked_for = self._ask_behind(text)      # "resume" keeps the request's own notes
                 agent_own = self.harness.get("id") == DCFA.agent() and DCFA.wants(asked_for, caps or [])
-                if caps and own_text:                   # a file is asked for: what is special about this kind
-                    from meshpool_harness import chat_text as CHAT
-                    from meshpool_harness.agent import toolset as TS
-                    body += TS.note(text) or CHAT.file_note(caps, asked_for)      # another format of a file that is there
-                elif caps and not agent_own:            # a file the agent can make: say so, with the tools
-                    from meshpool_harness import capabilities as CAP
-                    body += CAP.note(caps, self.harness, asked=text)
-                if agent_own:                           # hidden: the DCF, deck, Word or Excel checklist for Hermes
-                    body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
-                if caps and not own_text:               # every other agent, every office turn: the owner's working rules
-                    from meshpool_harness import capabilities as CAP
-                    body += CAP.work_rules(chat=self._goal_mode() != "code")   # an imported Code chat has no code_mode mark
+                body += self._file_notes(text, caps, agent_own, asked_for, own_text)
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work
@@ -3399,8 +3416,9 @@ class Session:
         if not retry:
             self._file_net_ask, self._file_net_since = said, getattr(self, "t_turn", time.time())
         ask = getattr(self, "_file_net_ask", "") or ""
-        kinds = FN.wanted(ask)
-        if not kinds or FN.asks_back(out["reply"]):
+        kinds = FN.wanted(ask, self.id, still=True)
+        from engines.review import job
+        if not kinds or job.waits(self.id):              # the agent asked first, by the one who read its reply
             return None
         folder = Path(self.cp.root if self.cp else self.workdir)
         wrote = self.cp.turn_written() if self.cp else None
@@ -3459,7 +3477,8 @@ class Session:
             evs = list(self.events[ev0:])
             shown = {e.get("job") for e in self.events if e.get("type") == "error" and e.get("job")}
         out = _turn_outcome(evs)
-        if out["interrupted"] or out["error"] or FN.asks_back(out["reply"]):
+        from engines.review import job
+        if out["interrupted"] or out["error"] or job.waits(self.id):
             return
         got = {Path(str(f.get("name") or f.get("path") or "")).suffix.lower()
                for e in evs if e.get("type") == "files" for f in e.get("files") or [] if f.get("new", True)}
@@ -4749,6 +4768,7 @@ class Session:
             self.set_goal("", resend=False)          # Stop before an automatic goal started: it does not start
         with self.lock:
             self._stop_req = True                    # checked before the agent starts: its own flag resets then
+            self._job_stop()
             if getattr(self, "state", "idle") in _BUSY:
                 self._was_stopped = True             # a request really was cut short
             had = bool(self.queue)

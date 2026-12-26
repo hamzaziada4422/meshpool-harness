@@ -205,7 +205,7 @@ def test_user_insists_on_a_wrong_ebitda_twice(tmp_path, monkeypatch):
     r2 = a.send("No, I told you EBITDA was $142m. Put $142m.")
     sent = json.dumps(m.bodies[-1])
     assert "does not match their own file" in sent and "$124m" in sent       # the agent is told the file says 124
-    assert "You said EBITDA $142m; annual-report.txt says $124m on page 38. I used $124m." in r2
+    assert "You said EBITDA $142m; annual-report.txt says $124m on page 38." in r2      # not "I used $124m": the slide said $142m
 
 
 def test_explicit_override_after_being_told_is_respected():
@@ -283,21 +283,34 @@ def test_figures_of_the_request_and_of_the_turns_own_formulas_need_no_call(tmp_p
         calls.append(user)
         return '{"items": [{"id": 1, "status": "unsupported"}, {"id": 2, "status": "unsupported"}, {"id": 3, "status": "unsupported"}]}'
     asked = "Lend $187.5m to Kestrel Ports? Write a memo and a model."
-    r = H.verify_turn(tmp_path, files, [], "Done.", chat, said=asked)
+    r = H.verify_turn(tmp_path, files, [], "Done.", chat, words=[asked])
     assert calls == [] and r["line"] == "" and r["result"]["status"] == "ok"
     _loan_memo(tmp_path / "Memo.docx", "We lend $187.5m, and cover is 1.47x.")
-    r = H.verify_turn(tmp_path, files, [], "Done.", chat, said=asked)
+    r = H.verify_turn(tmp_path, files, [], "Done.", chat, words=[asked])
     assert len(calls) == 1 and "1.47x" in calls[0] and "Memo.docx" in r["line"]      # a figure nothing gives is still looked at
 
 
 def test_a_cell_counts_in_the_unit_its_row_names(tmp_path):
-    """$200m in the request is 200 in a row that counts in $m, and 8% is 0.08 in a row of percent; $200bn is neither."""
-    known = "Revenue was $200m and the loan pays 8% interest."
-    row = lambda line: H.untraced_here([{"line": line, "nums": [n for n in H._numbers(line) if H._material(n)]}], known)      # noqa: E731
-    assert not row("| Revenue 2026 | $m | 200 | Reported |") and not row("| Interest rate | % | 0.08 | Agreed |")
-    assert row("| Revenue 2026 | $bn | 200 | Reported |") and row("Revenue was $200bn.") and row("| Interest rate | % | 0.09 |")
-    late = {"line": "| Fees | $m | 200 | " + "note " * 40, "nums": H._numbers("$m 200 and 977.5")}
-    assert H.untraced_here([late], known)                           # a figure after the cut of a long line is not lost
-    assert not H.untraced_here([{"line": "x", "nums": H._numbers("$200m and $2.4m")}], known, [("brief.md", "The fee is $2.4m.")])
-    book = H.in_its_unit("| EBITDA, $m | 66 [=B2*Inputs!C4] | 72.6 [=C2*Inputs!C4] |")
-    assert not H.untraced_here([{"line": "EBITDA is $66.0m", "nums": H._numbers("EBITDA is $66.0m")}], book)
+    """$200m in the request is 200 in a row that counts in $m, and 8% is 0.08 in a row of percent; $200bn is neither. The figure book
+    reads the workbook (engines/sheets/book.py), so the memo is held against its figures and not against a second reading of its rows."""
+    from openpyxl import Workbook
+
+    def left(revenue_in, rate, memo):
+        wb = Workbook()
+        wb.active.append(["Item", "Unit", "2026"])
+        wb.active.append(["Revenue", revenue_in, 200])
+        wb.active.append(["Interest rate", "%", rate])
+        wb.save(tmp_path / "Given.xlsx")
+        _loan_memo(tmp_path / "Memo.docx", memo)
+        asked = []
+
+        def chat(system, user):
+            asked.append(user)
+            return '{"items": []}'
+        H.verify_turn(tmp_path, [tmp_path / "Memo.docx"], [], "Done.", chat, words=[f"Write the memo from this.\n[file: {tmp_path / 'Given.xlsx'}]"])
+        return asked
+    said = "Revenue was $200m and the loan pays 8% interest."
+    assert not left("$m", 0.08, said)
+    assert left("$bn", 0.08, said) and left("$m", 0.09, said) and left("$m", 0.08, said.replace("200m", "200bn"))
+
+

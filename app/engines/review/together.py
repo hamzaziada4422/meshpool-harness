@@ -4,7 +4,7 @@ Each file was checked alone, so one slide title approved what the memo declined,
 model lists as an assumption was the headline of a slide, and the model's worst case was in none of them (25 December 2026). Two things
 have to hold at once: every file, and every page of a short deck, can be read alone; and what they say agrees.
 
-    check(paths, words) -> {path: [{"rule": "together:...", "message", "n"}]}       code only, on every turn that made two such files
+    check(paths, words) -> {path: [{"rule": "together:...", "message", "n"}]}       code only, on every turn that made two such files; sheet: the job sheet
     page_tables(path) -> what the charts and tables beside each page's words hold, as small tables
     still(paths, found) -> those findings whose words, and values, are in the files as they are now
     read(ask, paths, words, root, sheet) -> {path: [finding]} from one model call, None when it gave no usable answer; a finding (the
@@ -20,7 +20,6 @@ from pathlib import Path
 from engines.review import figures as F
 
 KINDS = (".docx", ".pptx", ".xlsx", ".xlsm")
-_ROW = re.compile(r"[^\w%$/.]+")
 
 
 @dataclass
@@ -164,23 +163,24 @@ _SAME = (("equity", "stake", "shares", "share", "stock", "round"), ("loan", "deb
 _ONLY_IF = re.compile(r"(?i)\b(?:if|unless|until|only|once|when|whether|would|could|should we|versus|vs|or)\b[^.;:]{0,50}$")
 
 
-def decisions(words: str, root=None) -> list[tuple[str, set[str]]]:
-    """[(the line, the words of the thing decided on)] of every choice the request or its brief asks for ("Buy / Hold / Pass on the equity")."""
-    from engines.review import asks as K
-    out = []
-    texts = [t for _, t in K.briefs(words, root)] + K._messages(words)
-    for line in "\n".join(texts).splitlines():
-        m = re.search(r"(?i)\b(?:buy|hold|pass|participate|approve|decline|accept|reject|invest|go|sell|lend)\s*(?:/|\bor\b)\s*[^/\n]{2,24}(?:/[^/\n]{2,24})?\bon\s+(?:the|our|this|an?)\s+([^().,;\n]{3,70})", line)
-        if not m:
-            continue
-        about = set(re.findall(r"[a-z]{4,}", m.group(1).lower()))
-        for same in _SAME:
-            if about & set(same):
-                about = set(same)
-                break
-        if about not in [a for _, a in out]:
-            out.append((" ".join(line.split())[:160], about))
+def decisions(words: str, root=None, sheet: dict | None = None) -> list[tuple[str, set[str]]]:
+    """[(the question, the words of the thing decided on)] of every decision on the job sheet; without a sheet, of those code finds in the request."""
+    from engines.review import job
+    out: list = []
+    for d in (sheet or job.read_request(words, root))["decisions"]:
+        if (thing := about(d["question"])) not in [a for _, a in out]:
+            out.append((d["question"][:160], thing))
     return out
+
+
+def about(question: str) -> set[str]:
+    """The words of the thing a decision is about ("the equity"): what a sentence has to name to be about it."""
+    m = re.search(r"(?i)\bon\s+(?:the|our|this|an?)\s+([^().,;?\n]{3,70})", question)
+    words = set(re.findall(r"[^\W\d_]{4,}", (m.group(1) if m else _SAID.sub(" ", question)).lower())) - _ASKING
+    return next((set(same) for same in _SAME if words & set(same)), words)
+
+
+_ASKING = {"should", "whether", "which", "what", "would", "could", "will", "with", "from", "this", "that", "your", "their", "recommend", "recommendation", "decision", "final", "clear", "have", "does", "committee"}
 
 
 def verdict(line: str, about: set[str]) -> str:
@@ -203,9 +203,9 @@ def verdict(line: str, about: set[str]) -> str:
     return found[0] if len(set(found)) == 1 else ""
 
 
-def _decided(files: list[Read], words: str, root) -> dict:
+def _decided(files: list[Read], words: str, root, sheet=None) -> dict:
     out: dict = {}
-    for line, about in decisions(words, root):
+    for line, about in decisions(words, root, sheet):
         said = []                                          # (file, where, text, verdict, title)
         for f in files:
             for where, t, title in f.lines:
@@ -237,92 +237,26 @@ def _side(p: Path) -> bool:
 
 
 # ---- the figures --------------------------------------------------------------------------------------------------------
-_NUM = re.compile(r"^\W*?(?P<neg>[-\u2212(])?\s*(?:US)?[$\u20ac\u00a3]?\s*(?P<v>\d[\d,]*(?:\.\d+)?)\s*(?P<u>%|x|bn|billion|m|mn|million|k|bps)?\)?\W*$", re.I)
-_MULT = {"bn": 1000.0, "billion": 1000.0, "m": 1.0, "mn": 1.0, "million": 1.0, "k": 0.001}
-
-
-def _num(cell: str):
-    m = _NUM.match(str(cell or ""))
-    if not m:
-        return None
-    raw = m.group("v").replace(",", "")
-    return (-1 if m.group("neg") else 1) * float(raw), (m.group("u") or "").lower(), len(raw.partition(".")[2])
-
-
-def _name(t: str) -> str:
-    t = re.sub(r"\((?:[^()]{0,24})\)", " ", str(t).lower())
-    return " ".join(w for w in _ROW.sub(" ", t).split() if w not in ("the", "of", "a", "$m", "usd", "$", "in"))
-
-
-def _fits(said, x: float) -> bool:
-    """The figure as written is this value, at the places it is written with, in any of the units it may be kept in."""
-    v, u, places = said
-    keep = [x, x * 100] if u == "%" else [x, x / 1000, x * 1000, x / 1e6, x / 1e9] if u in _MULT or not u else [x, x * 1e4]
-    half = 0.51 * 10 ** -places
-    if u in _MULT and _MULT[u] == 1000.0:
-        keep = [x, x / 1000, x / 1e9]
-    return any(abs(abs(v) - abs(k)) <= max(half, abs(k) * 0.006) for k in keep)
-
-
-def _figures(files: list[Read]) -> dict:
-    """A table cell with the same row and the same column as one in the model, and another value."""
+def _figures(files: list[Read], words: str, root, sheet) -> dict:
+    """A figure of a document or a deck that is in no model, request or source, one told beside another case or year, an assumption told as a fact:
+    the figure book reads the models and says so (engines/sheets/book.py)."""
+    from engines.sheets import book as B
+    figs = [f for m in files if m.kind == "model" for f in B.build(m.path)]
     out: dict = {}
-    for m in (f for f in files if f.kind == "model"):
-        cells: dict = {}
-        for sheet, label, vals, _ in m.rows:
-            for head, v in vals.items():
-                cells.setdefault((_name(label), _name(head)), []).append((sheet, v))
-        for f in files:
-            if f.kind == "model":
-                continue
-            for where, rows in f.tables:
-                if len(rows) < 2:
-                    continue
-                head = rows[0]
-                for r in rows[1:]:
-                    for j in range(1, min(len(r), len(head))):
-                        got, there = _num(r[j]), cells.get((_name(r[0]), _name(head[j])))
-                        if not got or not there or len(_name(r[0])) < 4 or not _name(head[j]) or any(_fits(got, v) for _, v in there):
-                            continue
-                        sheet, v = there[0]
-                        out.setdefault(f.path, []).append(_fail("figure", f"{where + ': ' if where else ''}{r[0].strip()}, {head[j].strip()}: the table says {r[j].strip()}, "
-                                                                f"{m.path.name} ({sheet}) has {v:,.4g}. Use one value in every file."))
-    return {k: v[:6] for k, v in out.items()}
-
-
-_ASSUMED = re.compile(r"(?i)\bassum(?:ed|ption|es|ing)?\b")
-_OWN_UP = re.compile(r"(?i)\b(?:assum\w+|if|scenario|case|estimate\w*|we expect|would|our view|forecast|projected|model(?:led)?)\b")
-_SMALL = {"with", "from", "that", "this", "than", "each", "year", "years", "average", "rate", "total", "assumed", "assumption", "level", "minimum", "maximum"}
-
-
-def _assumed(files: list[Read]) -> dict:
-    """A title that rests on a figure the model lists as an assumption, without saying so."""
-    out: dict = {}
-    rows = [(m, s, label, v, set(re.findall(r"[a-z]{4,}", label.lower())) - _SMALL) for m in files if m.kind == "model" for s, label, vals, words in m.rows
-            if _ASSUMED.search(label) or any(_ASSUMED.match(w.strip()) for w in words) for v in vals.values()]
-    for f in files:
-        if f.kind == "model":
-            continue
-        for where, t, title in f.lines:
-            if not title or _OWN_UP.search(t):
-                continue
-            said = set(re.findall(r"[a-z]{4,}", t.lower()))
-            figs = [_num(x) for x in re.findall(r"(?<![\w.])[$\u20ac\u00a3]?\d[\d,]*(?:\.\d+)?\s?(?:%|x\b|bn\b|m\b)?", t)]
-            hit = next((r for r in rows if r[4] and len(r[4] & said) >= min(2, len(r[4])) and any(g and _fits(g, r[3]) for g in figs)), None)
-            if hit:
-                out.setdefault(f.path, []).append(_fail("assumed", f"{where + ': ' if where else ''}the title {_q(t)} tells as a fact what {hit[0].path.name} lists as an assumption "
-                                                        f"({hit[2]}). Call it an assumption, or carry the title with a figure that is known."))
+    for f in files if 0 < len(figs) < B.MOST else ():
+        if f.kind != "model" and (got := B.check([f.path], figs, sheet, words, root)):
+            out[f.path] = [{**x, **_fail(x["rule"], x["message"])} for x in got[:12]]
     return out
 
 
 _WORST = re.compile(r"(?i)\b(?:worst|severe|extreme|stress(?:ed)?|bear|downside|adverse|contract (?:is )?lost|default|loss given)\b")
 
 
-def _worst(files: list[Read], words: str, root) -> dict:
+def _worst(files: list[Read], words: str, root, sheet=None) -> dict:
     """The model has a bad case and the file that recommends does not show one."""
     labels = [(m, label) for m in files if m.kind == "model" for _, label, vals, _ in m.rows if _WORST.search(label) and vals]
     labels += [(m, h) for m in files if m.kind == "model" for _, _, vals, _ in m.rows for h in vals if _WORST.search(h)]
-    if not labels or not decisions(words, root):
+    if not labels or not decisions(words, root, sheet):
         return {}
     out = {}
     for f in files:
@@ -331,12 +265,12 @@ def _worst(files: list[Read], words: str, root) -> dict:
     return out
 
 
-def check(paths, words: str = "", root=None) -> dict:
+def check(paths, words: str = "", root=None, sheet: dict | None = None) -> dict:
     files = [r for r in (load(p) for p in paths) if r]
     out: dict = {}
-    parts = [_figures(files), _assumed(files)]
-    if words:
-        parts += [_decided(files, words, root), _worst(files, words, root)]
+    parts = [_figures(files, words, root, sheet)]
+    if words or sheet:
+        parts += [_decided(files, words, root, sheet), _worst(files, words, root, sheet)]
     for part in parts:
         for p, fails in part.items():
             out.setdefault(p, []).extend(fails)
@@ -354,6 +288,7 @@ class Part:
     texts: dict = field(default_factory=dict)              # {name: text} to be read and quoted like a file, such as the reply
     holds: object = None                                   # holds(problem, job) -> False: dropped; True: it stands; a str: it stands, for this reason
     adds: tuple = ()                                       # kinds that are mended by adding words, so the quoted ones may stay
+    again: bool = False                                    # holds() is asked again after the repair: the other side may have been put right instead
 
 
 @dataclass
@@ -369,7 +304,7 @@ class Job:
 
 
 # one line for each part: "module:function", function(job) -> Part | None (None: it has nothing to ask of this job)
-PARTS: list[str] = ["engines.forge.chart_text:for_reader"]
+PARTS: list[str] = ["engines.forge.chart_text:for_reader", "engines.review.claims:for_reader"]
 
 FAULTS = {
     "decision": 'a sentence or a title goes against the decision given elsewhere.',
@@ -547,10 +482,10 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
     files += _texts(parts)
     if not files:
         return None
-    asked = K._messages(words)[0][:2000] if words else ""
+    asked = K.messages(words)[0][:2000] if words else ""
     # every text the person attached, also one that code does not take for a brief: what it asks for is the reader's to judge
     briefs = dict(K.briefs(words, root))
-    given = briefs | {p.name: K._text_of(p) for p in K.attached(words, root) if p.name not in briefs and p not in got}
+    given = briefs | {p.name: K.text_of(p) for p in K.attached(words, root) if p.name not in briefs and p not in got}
     brief = "\n\n".join(f"=== {'the brief' if n in briefs else 'attached'}: {n} ===\n{t[:6000]}" + ("\n(the rest is left out here)" if len(t) > 6000 else "")
                         for n, t in list(given.items())[:6])
     settled = _asked_for(sheet)
@@ -619,6 +554,7 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
     if not part and kind not in FAULTS or quote and not home or not quote and not (absent and named):
         return None
     f = home or named[0]
+    problem = dict(p, kind=kind, file=f.path.name)         # the objection as it came, with the file its quote stands in, for the part that proves it
     ground = next((x.path.name for x in sorted(files, key=lambda x: x is f) if other and _there(other, texts[x.path])), "")
     if other and not ground and not _there(other, request):
         if kind != "chart" and not (part and part.holds):
@@ -633,7 +569,7 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
     told = True
     if part and part.holds:
         try:
-            told = part.holds(dict(p, kind=kind, file=f.path.name), job)
+            told = part.holds(problem, job)
         except Exception as e:  # noqa: BLE001 - what cannot be proved is not said
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "together.holds." + kind)
@@ -643,11 +579,12 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
     new = [n for n in F.numbers(fix) if F.counts(n) and not F.known(n, pool)]
     if new and not all(F.worked_out(n, F.numbers(f"{other}\n{shown}\n{said}") + [x for x in F.numbers(fix) if F.known(x, pool)]) for n in new):
         fix = ""                                           # a figure nobody has is not proposed to the one who mends the file
+    person = bool(getattr(told, "person", False))          # a question that only the person can answer: it is told, and not sent back
     told = told if isinstance(told, str) else ""
     why = told or (f"Against it, in {ground or 'the request'}: {_q(other, 160)}." if other else f"The figures there are {shown}." if shown else "")
     return dict(_fail(kind, " ".join(x for x in (_q(said, 200) + "." if quote else "", why, f"The reader proposes: {_q(fix, 300)}" if fix else "") if x)),
                 file=f.path.name, where=_where(f, quote), said=said, should=fix[:300], why=why, scope="content", against=other, against_file=ground,
-                shown=shown, told=told, stands={"kind": kind, "quote": said, "against": other, "adds": kind in (*_ADDS, *(part.adds if part else ()))},
+                shown=shown, told=told, problem=problem, person=person, stands={"kind": kind, "quote": said, "against": other, "adds": kind in (*_ADDS, *(part.adds if part else ()))},
                 held=[str(n.value) for n in F.numbers(shown) if F.counts(n) and F.known(n, pool)], was=hash(texts[f.path]))
 
 
@@ -691,17 +628,33 @@ def _whole(f: Read) -> str:
     return _plain(f.text()) + " \n " + _plain(_digest(f, 10 ** 8, notes=False)[0])
 
 
+def _holds_again(part: Part, problem: dict, job: Job) -> bool:
+    """Does the part still prove its point? When it cannot say, the point stays open: nobody knows that it was put right."""
+    try:
+        return bool(part.holds(problem, job))
+    except Exception as e:  # noqa: BLE001 - the end of the turn does not hang on one part
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "together.still." + str(problem.get("kind")))
+        return True
+
+
 def still(paths, found: dict, job: Job | None = None) -> dict:
     """job: as it is now, with the new reply, for the texts of the parts. After the repair: the findings that rest on words the files still have. One that is mended by adding words is open only when its
     file did not change, one about a chart only while the values it named are there."""
     files, out = [r for r in (load(p) for p in paths) if r], {}
-    files += _texts(parts_of(replace(job, files=list(files)))) if job else []
+    job = replace(job, files=list(files)) if job else None
+    parts = parts_of(job) if job else []
+    files += _texts(parts)
     texts = {r.path: _whole(r) for r in files}
     everything, pool = " \n ".join(texts.values()), F.numbers("\n".join(_digest(r, 10 ** 8)[0] for r in files))
     for path, fails in found.items():
         text = texts.get(path)
         for x in fails if text is not None else ():
             s = x["stands"]
+            if part := next((y for y in parts if y.again and s["kind"] in y.asks), None):
+                if _there(s["quote"], text) and _holds_again(part, x["problem"], job):
+                    out.setdefault(path, []).append(x)
+                continue
             if hash(text) == x["was"] if s["adds"] else (_there(s["quote"], text) and (s["kind"] in ("chart", "making") or not s["against"]
                                                                   or _there(s["against"], everything)) and all(F.known(F.numbers(v)[0], pool) for v in x["held"])):
                 out.setdefault(path, []).append(x)

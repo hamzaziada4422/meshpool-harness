@@ -32,9 +32,20 @@ def on() -> bool:
     return os.environ.get("MH_FILE_NET", "1").strip().lower() not in ("0", "off", "false", "no")
 
 
-def wanted(text: str) -> list[str]:
-    """The kinds of file the message asks meshpool to make, or []."""
+_OF_SHEET = {"workbook": "spreadsheet", "document": "document", "deck": "presentation", "pdf": "pdf"}
+
+
+def wanted(text: str, chat: str = "", still: bool = False) -> list[str]:
+    """The kinds of file the message asks meshpool to make, or []. The chat's job sheet says so once a model has read the message; the words are
+    only for a message nobody has read. still: without the files that are there, stand elsewhere or were left out for a reason."""
     try:
+        if chat:
+            from engines.review import job
+            sheet = job.load(chat)
+            if sheet and sheet["from"] == "model" and sheet["read"]:
+                lines = [f for f in sheet["files"] if f["state"] != "dropped" and not f.get("optional")] if sheet["now"] else []
+                return list(dict.fromkeys(_OF_SHEET[f["kind"]] for f in lines if f["kind"] in _OF_SHEET
+                                          and not (still and (f["path"] or f.get("held") or f.get("closed")))))
         from meshpool_harness import capabilities as CAP
         return [c for c in CAP.needs(str(text or "")) if c in KINDS]
     except Exception:  # noqa: BLE001 - never blocks a turn
@@ -70,14 +81,6 @@ def written_since(folder: Path, since: float) -> list[str]:
 
 
 GO_ON = "Go ahead, do not wait for me. This chat is in Bypass"    # sent up to 0.0.53: kept to know it in saved chats
-
-
-def asks_back(reply: str) -> bool:
-    """The reply ends on a question to the user: the agent is waiting for an answer, not done."""
-    tail = str(reply or "").strip()[-400:]
-    return bool(re.search(r"\?\s*(?:\*\*)?\s*$", tail)) or bool(
-        re.search(r"(?i)\b(?:which (?:one|option|would you)|do you want me to|should i|shall i|could you (?:share|send|"
-                  r"confirm)|please (?:confirm|share|send|upload|attach))\b", tail))
 
 
 def _title(text: str, reply: str) -> str:
