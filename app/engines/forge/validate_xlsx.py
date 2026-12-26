@@ -522,7 +522,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             const_cells = []
         if const_cells:
             rule = "X9" if role == "output" else "X1"
-            failures.append(F(rule, "hardcoded_value", f"{ws.title}: {len(const_cells)} typed-in numbers on a {role} "
+            failures.append(F(rule, "hardcoded_value", f"{ws.title}: {len(const_cells)} typed-in numbers on a{'n' if role == 'output' else ''} {role} "
                               f"sheet ({XC.cell_list(const_cells, 16)}). Replace each with a formula that links to an "
                               "input cell.", sheet=ws.title, cell=const_cells[0], measured=len(const_cells), limit=0))
             failures[-1]["cells"] = list(const_cells)

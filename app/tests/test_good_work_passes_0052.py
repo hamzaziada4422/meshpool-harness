@@ -581,3 +581,30 @@ def test_house_style_is_not_a_check_that_did_not_pass(tmp_path, monkeypatch):
     assert said["style"][0] == 0 and "did not pass" not in str(said["style"]), said
     assert any("header panes" in d for d in sm["details"])             # beside a real fault the list still names it
     assert said["real"][0] == 1 and "1 check on the workbook did not pass" in said["real"][2], said
+
+
+def test_the_axis_of_a_price_and_exit_table_is_typed_and_the_receipt_only_says_what_is_wrong(tmp_path):
+    """A script writes the same formula into every cell of a sensitivity table, no $ on what does not move: its exit multiples were
+    called typed-in numbers on an output sheet, and the person was told "Replace each with a formula" (buyout case, 26 Dec 2026)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    from engines.forge.integrity import final_gate
+    wb = Workbook()
+    s, i = wb.active, wb.create_sheet("Inputs")
+    s.title = "Summary"
+    for r, (name, v) in enumerate([("EBITDA at exit", 305), ("Net debt at exit", 420), ("Price", 2350)], 1):
+        i.cell(r, 1, name)
+        i.cell(r, 2, v).font = Font(color="0000FF")
+    s["A1"] = "Downside: money multiple"
+    for c, x in enumerate((9, 10, 11, 12), 2):
+        s.cell(1, c, x)
+        for r in (2, 3, 4):
+            s.cell(r, 1, f"=Inputs!B3*{1 if r == 2 else 0.9}" if r < 4 else "=Inputs!B3")
+            s.cell(r, c, f"=({s.cell(1, c).coordinate}*Inputs!B1-Inputs!B2)/$A{r}")
+    from engines.sheets.graph import assumed
+    assert {("Summary", 1, c) for c in (2, 3, 4, 5)} <= assumed(wb)
+    s["C3"] = 1.25
+    wb.save(tmp_path / "m.xlsx")
+    got = final_gate(tmp_path / "m.xlsx")
+    assert got["status"] == "fail" and "Replace" not in got["why"] and "Move" not in got["why"], got

@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import time
 from pathlib import Path
@@ -300,7 +301,8 @@ def final_gate(path: str | Path, jobs: str | Path | None = None, sent=()) -> dic
                         "problems": _problems(fails)}
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "engines.forge.integrity.final_gate")
-        first = str(fails[0].get("message", "")).replace(f" ({fails[0]['rule']})", "")   # the receipt shows it: no codes
+        first = str(fails[0].get("message", "")).replace(f" ({fails[0]['rule']})", "")   # the receipt shows it: no codes,
+        first = re.split(r"\. (?=[A-Z])", first)[0]          # and not what to do about it, which is written for the model
         return {"file": p.name, "status": "fail",
                 "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''}: {first[:160]}",
                 "problems": _problems(fails)}
