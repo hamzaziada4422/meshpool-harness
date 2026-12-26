@@ -69,6 +69,31 @@ def test_a_look_at_a_new_workbook_shows_it_as_the_turn_will_leave_it(tmp_path):
     assert "Line 8" in V.texts[got["shots"][0][1]]
 
 
+def test_the_page_set_up_libreoffice_writes_is_nobodys_choice_and_a_chosen_one_stays(tmp_path):
+    """A copy of a model saved by LibreOffice (full size, no fit) was shown cut over ten pages, its new sheet not at all (26 Dec 2026)."""
+    from openpyxl import Workbook
+
+    from meshpool_harness import view as V
+    from meshpool_harness import xl_charts as X
+    wb = Workbook()
+    for i, scale in enumerate((100, 100, 70)):
+        ws = wb.active if not i else wb.create_sheet()
+        for r in range(1, 9):
+            ws.append([f"Line {r}", *range(r, r + 12)])
+        ws.page_setup.orientation, ws.page_setup.paperSize, ws.page_setup.scale = "portrait", 9, scale
+        ws.page_setup.fitToWidth, ws.sheet_properties.pageSetUpPr.fitToPage = 1, False
+        if i == 1:
+            from openpyxl.worksheet.pagebreak import Break
+            ws.col_breaks.append(Break(id=4))
+    p = tmp_path / "model.xlsx"
+    wb.save(p)
+    assert len([n for n, _ in V.render(str(p), out_dir=tmp_path / "out")["shots"]]) >= 3
+    assert X.print_one_page_wide(p) == 1 and X.print_one_page_wide(p) == 0
+    a, b, c = load_workbook(p).worksheets
+    assert a.sheet_properties.pageSetUpPr.fitToPage and a.page_setup.paperSize == 9 and a.page_setup.orientation == "landscape"
+    assert not b.sheet_properties.pageSetUpPr.fitToPage and not c.sheet_properties.pageSetUpPr.fitToPage and c.page_setup.scale == 70
+
+
 def test_a_short_table_stands_whole_on_one_page_and_a_long_one_may_break(tmp_path, monkeypatch):
     """One row of eight was left at the foot of the page before the others (covenant case, 26 Dec 2026)."""
     monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))

@@ -369,6 +369,11 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                               fix_scope="renderer"))
         return {"file": str(path), "sha256": file_sha, "failures": failures, "stats": {}, "evidence": {},
                 "rules": {r: "not_run" if st == "pass" else st for r, st in summarize(failures, RULES).items()}}
+    for ws in wb.worksheets:                             # a formula written out as text (a list of changes) calculates nothing
+        for row in ws.iter_rows():
+            for c in row:
+                if c.data_type == "s" and str(c.value).startswith("="):
+                    c.value = "\u200b" + c.value
     sheets = set(wb.sheetnames)
     names_raw = _defined_names(wb)
     names = {}

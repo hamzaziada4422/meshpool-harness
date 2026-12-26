@@ -175,8 +175,16 @@ def free_charts(path) -> int:
 
 
 def _page_wide(xml: str, landscape: bool) -> str:
-    """The sheet's part with "fit to one page wide" in it; as it was when the sheet has a page set-up of its own."""
-    if "<pageSetup" in xml or re.search(r"fitToPage=", xml) or not re.search(r"<pageMargins\b[^>]*/>", xml):
+    """The sheet's part with "fit to one page wide" in it; as it was when the sheet has a page set-up somebody chose."""
+    setup = re.search(r"<pageSetup\b[^>]*/>", xml)
+    if setup and "<colBreaks" not in xml and 'fitToWidth="1"' in setup.group(0) and 'scale="100"' in setup.group(0):
+        # what LibreOffice writes for every sheet: full size, no fit, no break. Nobody chose it; the paper size stays
+        plain = re.sub(r'(<pageSetUpPr\b[^>]*?)\s*fitToPage="(?:false|0)"', r"\1", xml)
+        if "fitToPage=" not in plain:
+            paper = re.search(r'\bpaperSize="\d+"', setup.group(0))
+            xml = _page_wide(plain.replace(setup.group(0), "", 1), landscape or 'orientation="landscape"' in setup.group(0))
+            return xml.replace("<pageSetup ", f"<pageSetup {paper.group(0)} ", 1) if paper else xml
+    if setup or re.search(r"fitToPage=", xml) or not re.search(r"<pageMargins\b[^>]*/>", xml):
         return xml
     fit = '<pageSetUpPr fitToPage="1"/>'
     if re.search(r"<pageSetUpPr\b[^>]*/>", xml):

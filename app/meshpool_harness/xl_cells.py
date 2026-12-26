@@ -195,9 +195,10 @@ def range_text(fws, vws, rng: str, *, values_note: str = "", formula_cap: int = 
     for r in range(r0, r1 + 1):
         line = [str(r)]
         for c in range(c0, c1 + 1):
-            f = fws.cell(r, c).value
+            cell = fws.cell(r, c)
+            f = cell.value
             v = vws.cell(r, c).value if vws is not None else None
-            is_f = isinstance(f, str) and f.startswith("=") and len(f) > 1
+            is_f = isinstance(f, str) and f.startswith("=") and len(f) > 1 and getattr(cell, "data_type", "f") != "s"    # "s": written as text
             if is_f:
                 key = _r1c1(f, r, c)
                 if key not in groups:

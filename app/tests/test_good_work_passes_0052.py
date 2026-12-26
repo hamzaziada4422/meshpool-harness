@@ -7,7 +7,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
 from openpyxl.workbook.defined_name import DefinedName
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -684,3 +685,31 @@ def test_a_number_typed_in_a_formula_is_one_thing_to_look_at_not_a_file_that_is_
         line[name] = Agent._final_gate_line(type("A", (), {"_GATE_EXT": Agent._GATE_EXT})(), [str(tmp_path / f"{name}.xlsx")], "")
     assert line["rule"].startswith("One thing to look at: rule.xlsx: Rating!B3"), line
     assert "Not verified" in line["broken"] or line["broken"].startswith("Not verified"), line
+
+
+def test_a_list_of_changes_with_the_old_and_new_formulas_as_text_is_no_calculation_sheet(tmp_path):
+    """The corrected model carried a tab with each change, both formulas and its effect, and the reply was marked "Not verified: 9 typed-in
+    numbers on a calc sheet" (26 Dec 2026)."""
+    from engines.forge.integrity import final_gate
+    from meshpool_harness.xl_cells import range_text
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Model"
+    for row in (["", "2026"], ["Units", 10], ["Price", 4], ["Sales", "=B2*B3"]):
+        ws.append(row)
+    for c in ("B2", "B3"):
+        ws[c].font = Font(color="0000FF")
+    s = wb.create_sheet("Changes from v1")
+    s.append(["Sales now", "=Model!B4"])
+    s.append(["Cell", "Was", "Is", "Effect"])
+    for r, eff in enumerate((-12, 7, -3), 3):
+        s.append([f"Model B{r}", None, None, eff])
+        for col, f in (("B", f"=B{r}+1"), ("C", f"=B{r}*2")):
+            s[f"{col}{r}"].value = f
+            s[f"{col}{r}"].data_type = "s"
+    p = tmp_path / "model v2.xlsx"
+    wb.save(p)
+    assert final_gate(str(p))["status"] == "pass", final_gate(str(p))
+    back = load_workbook(p)["Changes from v1"]
+    text = range_text(back, None, "A1:D5")
+    assert "Formulas (1 cells" in text and "=B3+1" in text, text
