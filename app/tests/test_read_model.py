@@ -197,7 +197,7 @@ def test_a_convention_that_is_written_in_the_model_is_not_asked(built):
 def test_what_was_asked_once_is_not_asked_again(built):
     p = built("lbo_fr", GROSS)
     (f,) = _read(p, OBJECTION)
-    assert _read(p, OBJECTION, known={f["key"]}) == [] and len(_read(p, OBJECTION, OBJECTION)) == 1
+    assert _read(p, OBJECTION, known=set(f["keys"])) == [] and len(_read(p, OBJECTION, OBJECTION)) == 1
 
 
 def test_an_answer_nobody_can_read_is_no_reading(built):
@@ -369,3 +369,101 @@ def test_a_row_is_named_by_its_own_words_and_its_year(tmp_path):
     page = R.Model(tmp_path / "m.xlsx").page()
     assert "= (Selling price - Green coffee) * Volume [=(C4-C5)*C6]" in page
     assert "Selling price = 2025: 9.2, 2027: 9.6 USD/kg" in page
+
+
+# ---------------------------------------------------------------- what is told with figures, what as a question
+def _shop(path, cells=(), hide=None, area=""):
+    """An invented chain of shops: five regions, a loan, a cover that switches a margin on, and the profit of three years."""
+    from openpyxl import Workbook
+    wb = Workbook()
+    i, m, r = wb.active, wb.create_sheet("Model"), wb.create_sheet("Result")
+    i.title = "Inputs"
+    regions = ["North", "South", "East", "West", "Centre"]
+    for row in (["Input", "Unit", "2027", "2028", "2029", "Source"], ["Shops", "", None, None, None], *([f"Units {n}", "pieces", 900 + 70 * k, 950 + 80 * k, 990 + 95 * k, "Till reports"] for k, n in enumerate(regions)),
+                ["Price", "EUR", 21, 22, 23, "Price list"], ["Cost of goods", "EUR", 12, 12.5, 13, "Supplier contract"], ["Loan", "EUR", 40000, 30000, 20000, "Bank"],
+                ["Interest rate", "%", 0.45, 0.045, 0.045, "Loan contract: 4.5% a year, fixed"]):
+        i.append(row)
+    m.append(["Profit and loss (EUR)", "2027", "2028", "2029"])
+    for k, n in enumerate(regions, 3):
+        m.append([f"Sales {n}", *(f"=Inputs!{c}{k}*Inputs!{c}$8" for c in "CDE")])
+    for name, f in (("Sales", "=SUM(@2:@6)"), ("Cost of goods sold", "=SUM(Inputs!#3:#7)*Inputs!#9"), ("Interest", "=Inputs!#10*Inputs!#11"), ("Interest cover", "=(@7-@8)/@9"),
+                    ("Extra margin", "=IF(@10<0.5,@9*0.1,0)"), ("Fee base", "=@7"), ("Fee", "=@12*0.02"), ("Profit", "=@7-@8-@9-@11-@13")):
+        m.append([name, *(f.replace("@", a).replace("#", b) for a, b in zip("BCD", "CDE"))])
+    r.append(["Profit of the three years", "=SUM(Model!B14:D14)"])
+    r.append(["Sales by region add up", '=IF(ABS(SUM(Model!B2:D6)-SUM(Model!B7:D7))<1,"OK","ERROR")'])
+    for sheet, at, value in cells:
+        wb[sheet][at] = value
+    if hide:
+        m.row_dimensions[hide].hidden = True
+    if area:
+        m.print_area = area
+    wb.save(path)
+    return path
+
+
+def _by_cost(rows):
+    return [("Model", f"{a}{k}", f"=Inputs!{b}{k + 1}*Inputs!{b}$9") for k in rows for a, b in zip("BCD", "CDE")]
+
+
+def test_the_same_change_to_lines_one_under_another_is_one_point(tmp_path):
+    p = _shop(tmp_path / "a.xlsx", _by_cost(range(2, 7)))
+    said = [{"cell": f"Model!B{k}", "formula": f"=Inputs!C{k + 1}*Inputs!C$9", "wrong": f"Sales are units at the price, not at the cost, line {k}.", "right": f"=Inputs!C{k + 1}*Inputs!C$8"} for k in range(2, 7)]
+    one = _read(p, said[0])[0]
+    (f,) = _read(p, *said)
+    assert f["where"] == "Model!B2:D6" and f["n"] == 5 and f["proved"] and f["message"].count("Sales are units") == 1 and "Sales North, Sales South" in f["message"]
+    end = lambda t: t["message"].rpartition(" to ")[2]
+    assert end(f) != end(one)                                              # the five are worked out together
+    assert len(_read(p, said[0], dict(said[2], right="=Inputs!C5*Inputs!C$8*2"))) == 2          # another change stays a point of its own
+    assert _read(p, *said, known=set(f["keys"])) == []
+
+
+COVER = {"cell": "Model!B10", "formula": "=(B7-B8)/B9", "wrong": "The cover is on profit after the fee.", "right": "=(B7-B8-B13)/B9"}
+
+
+@pytest.mark.parametrize("how, seen", [({}, True), ({"hide": 10}, False), ({"area": "A1:D14"}, True), ({"area": "A1:D8"}, False)])
+def test_a_line_of_a_statement_that_leads_nowhere_is_asked_and_not_told_as_proved(tmp_path, how, seen):
+    found = _read(_shop(tmp_path / "a.xlsx", **how), COVER)
+    assert len(found) == seen
+    if seen:
+        assert not found[0]["proved"] and "no headline figure and no check changes, but 'Interest cover'" in found[0]["message"] and " goes from " in found[0]["message"]
+
+
+RATE = {"cell": "Inputs!C11", "formula": "0.45", "wrong": "The rate is ten times the one in the contract.", "right": "4.5%", "contradicts": "4.5% a year, fixed"}
+
+
+def test_a_typed_input_that_its_own_note_contradicts_is_told_with_both_values(tmp_path):
+    p = _shop(tmp_path / "a.xlsx")
+    (f,) = _read(p, RATE)
+    assert f["proved"] and f["where"] == "Inputs!C11" and "Profit of the three years" in f["message"] and "in C11" in f["message"]
+    assert _read(p, dict(RATE, contradicts="0.045 | 0.045"))[0]["proved"]                       # the years beside it
+    (q,) = _read(p, dict(RATE, right=""))
+    assert not q["proved"] and " goes from " not in q["message"]
+    m = R.Model(p)
+    assert R.still(m, [f]) and not R.still(R.Model(_shop(tmp_path / "b.xlsx", [("Inputs", "C11", 0.045)])), [f])
+
+
+@pytest.mark.parametrize("change", [{"contradicts": ""}, {"contradicts": "Bank says 4.5% a year"}, {"contradicts": "Interest rate"}, {"cell": "Inputs!D11", "formula": "0.045", "right": "5%", "contradicts": "4.5% a year"},
+                                    {"cell": "Inputs!D11", "formula": "0.045", "right": "", "contradicts": "Loan contract: 4.5% a year"}, {"right": "45%"}])
+def test_a_typed_input_is_left_alone_without_words_that_contradict_it(tmp_path, change):
+    assert _read(_shop(tmp_path / "a.xlsx"), {**RATE, **change}) == []
+
+
+def test_two_cells_that_have_to_change_together_are_worked_out_together(tmp_path):
+    p = _shop(tmp_path / "a.xlsx", [("Model", f"{c}{r}", f.replace("@", c)) for c in "BCD" for r, f in ((12, "=@7"), (13, "=@12+@9"), (14, "=@7-@8-@9-@11-@13-@12"))])
+    base = {"cell": "Model!B12", "formula": "=B7", "wrong": "The base holds the fee and the interest.", "right": "=B13+B9"}
+    fee = {"cell": "Model!B13", "formula": "=B12+B9", "wrong": "The fee is on sales alone.", "right": "=B7*Inputs!C11"}
+    (alone,) = _read(p, base)
+    assert not alone["proved"] and "reads itself" in alone["message"]
+    found = _read(p, base, fee)
+    assert [f["proved"] for f in found] == [True, True] and "=B7*Inputs!C11 in Model!B13" in next(f for f in found if f["where"] == "Model!B12:D12")["message"]
+
+
+def test_a_calculator_that_misses_the_workbooks_own_figures_tells_none(tmp_path, monkeypatch):
+    p = _shop(tmp_path / "a.xlsx", _by_cost([2]))
+    said = {"cell": "Model!B2", "formula": "=Inputs!C3*Inputs!C$9", "wrong": "Sales are units at the price.", "right": "=Inputs!C3*Inputs!C$8"}
+    assert _read(p, said)[0]["proved"]
+    from engines.sheets.shake import Calc
+    real = Calc._func
+    monkeypatch.setattr(Calc, "_func", lambda self, name, a: real(self, name, a) * (1.01 if name == "SUM" else 1))
+    (f,) = _read(_shop(tmp_path / "b.xlsx", _by_cost([2])), said)
+    assert not f["proved"] and " goes from " not in f["message"] and "the figures that the workbook holds" in f["message"]

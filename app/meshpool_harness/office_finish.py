@@ -646,7 +646,7 @@ class Gate:
                                  "dropped": [f"{p.get('cell')}: {no}" for f in found for p, no in models[f].dropped][:24],
                                  **({"why": why, "unread": [f for f in models if f not in found]} if why else {})}
             seen["versions"] += [models[f].version for f in found]
-            seen["asked"] += [x["key"] for v in found.values() for x in v]
+            seen["asked"] += [k for v in found.values() for x in v for k in x["keys"]]
             if self.session_dir and found:
                 Path(self.session_dir).mkdir(parents=True, exist_ok=True)
                 (Path(self.session_dir) / "model_read.json").write_text(json.dumps(seen, ensure_ascii=False), encoding="utf-8")

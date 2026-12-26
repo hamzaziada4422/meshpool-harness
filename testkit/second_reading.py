@@ -174,10 +174,10 @@ def proof(out: Path, answers: Path | None, own: bool) -> dict:
             continue
         held, asked = [f for f in found if f["proved"]], [f for f in found if not f["proved"]]
         cut = m.said - len(found) - len(m.dropped)
-        count.update({"said by the readers": m.said, "hold, with both values": len(held), "asked without figures": len(asked), "past the most that is asked": cut})
+        count.update({"said by the readers": m.said, "hold, with both values": len(held), "asked as a question": len(asked), "past the most that is asked": cut})
         count.update(f"dropped: {why}" for _, why in m.dropped)
         result[Path(file).name] = {"said": got, "found": found, "dropped": [{**p, "why": why} for p, why in m.dropped], "cut": cut}
-        print(f"{n} {Path(file).name}: {m.said} said, {len(held)} hold, {len(asked)} asked without figures, {len(m.dropped)} dropped")
+        print(f"{n} {Path(file).name}: {m.said} said, {len(held)} hold, {len(asked)} asked as a question, {len(m.dropped)} dropped")
         for f in found:
             print("   HOLDS  " if f["proved"] else "   ASKED  ", f["message"])
         for p, why in m.dropped:

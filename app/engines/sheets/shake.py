@@ -27,6 +27,7 @@ class _Unknown(Exception):
 
 
 _LOST = object()
+CANT = (_Unknown, Unsupported, RecursionError, TypeError, IndexError, KeyError, ValueError, OverflowError)          # a formula that is not known here
 
 
 class Machine:
@@ -225,7 +226,7 @@ class Machine:
                 if x.tree is None:
                     raise Unsupported("syntax")
                 v = self.run(x)
-            except (Unsupported, _Unknown, RecursionError, TypeError, IndexError, KeyError, ValueError, OverflowError) as e:
+            except CANT as e:
                 self.lost.add(k)
                 odd[str(e)[:20]] += 1
                 continue
@@ -288,7 +289,7 @@ class Machine:
                     else:
                         try:
                             v = self.run(self.b.cells[k])
-                        except (_Unknown, Unsupported, RecursionError, TypeError, IndexError, KeyError, ValueError, OverflowError):
+                        except CANT:
                             v = _LOST
                     self.v[k] = out[k] = v
                     if isinstance(v, float) and isinstance(old, (int, float)):
@@ -307,7 +308,7 @@ class Machine:
         try:
             self.v.update(changes)
             return self.run(x)
-        except (_Unknown, Unsupported, RecursionError, TypeError, IndexError, KeyError, ValueError, OverflowError):
+        except CANT:
             return None
         finally:
             self.v.update(keep)
