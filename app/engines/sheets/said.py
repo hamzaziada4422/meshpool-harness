@@ -17,8 +17,8 @@ from engines.sheets import units as U
 from engines.sheets.vocab import Words, brackets, cut, digits, outside
 
 # ---- numbers as they are written -------------------------------------------------------------------------------------------
-_ABROAD = r"mil\s+millones|" + "|".join(sorted((re.escape(w.rstrip(".")) + (rf"(?:\.(?=\s?(?:{'|'.join(('EUR', 'USD', 'CHF', 'GBP'))}|[\u20ac$\u00a3])))?" if len(w) < 5 else "") for w in {*U._ABROAD, "mio"} if " " not in w and not w.endswith(".")), key=len, reverse=True)) \
-    + r"|miles(?=\sde\s)|mil(?=\s)|mila(?=\s)|T(?=\s?(?:\u20ac|EUR))"
+_ABROAD = r"mil\s+millones|" + "|".join(sorted((re.escape(w.rstrip(".")) + (rf"(?:\.(?=\s?(?:[A-Z]{{3}}|[\u20ac$\u00a3])))?" if len(w) < 5 else "") for w in {*U._ABROAD, "mio"} if " " not in w and not w.endswith(".")), key=len, reverse=True)) \
+    + r"|miles(?=\sde\s)|mil(?=\s)|mila(?=\s)|T(?=\s?(?:\u20ac|EUR))|mds?(?=\s?(?:\u20ac|[$]|\u00a3|[A-Z]{3}))"
 _WORDS = _ABROAD + r"|millions?|billions?|trillions?|thousands?|lakhs?|crores?|milliards?|milliers|bn|tn|mn|mm|cr|m|k|\u0645\u0644\u064a\u0648\u0646|\u0645\u0644\u0627\u064a\u064a\u0646|\u0645\u0644\u064a\u0627\u0631|\u0623\u0644\u0641|آلاف|مليارات|تريليون"
 _SIGNS = "|".join(sorted((re.escape(c) for k in U._SIGNS for c in {k, k.upper()}), key=len, reverse=True))
 _CUR = _SIGNS + r"|USD|EUR|GBP|" + "|".join(U._CODES)

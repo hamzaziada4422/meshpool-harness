@@ -110,7 +110,9 @@ def start(tool: str, args: dict) -> tuple[dict, str]:
         if tool in EDITS:                                      # a file with fields of its own is a template: a plain {{name}} in it is one of them
             whole = not any(m for p in _paths(args) if p.suffix.lower() in DOCS[:2] for m in B.REF.finditer(B._all_text(p, [])))
         book = B.load(chat)
-        out, used, unknown = _fill(B, args, book, whole)
+        had = [B._all_text(p, []) for p in _paths(args) if p.suffix.lower() in DOCS[:2]] if tool in EDITS else []
+        style = B.written_in("\n".join([*had, *_texts(args)]))   # one file writes its figures in one way
+        out, used, unknown = _fill(B, args, book, whole, style)
         if unknown or not book["figures"]:                     # a script saved the workbook, and no tool of ours saw it
             more = _of_folder(root)
             if chat:
@@ -119,7 +121,7 @@ def start(tool: str, args: dict) -> tuple[dict, str]:
                 book = B.load(chat)
             else:
                 book = {"figures": [f for p in more for f in B.build(p)]}
-            out, used, unknown = _fill(B, args, book, whole)
+            out, used, unknown = _fill(B, args, book, whole, style)
         if unknown and (used and whole or any("!" in u["said"] or "|" in u["said"] or whole and u["near"] for u in unknown)):
             return args, B.unknown_note(unknown) + "\nNothing was made or changed."
         _NOW.used = used
@@ -135,7 +137,7 @@ def _texts(v) -> list[str]:
     return [t for x in (v.values() if isinstance(v, dict) else v if isinstance(v, (list, tuple)) else ()) for t in _texts(x)]
 
 
-def _fill(B, v, book, whole: bool):
+def _fill(B, v, book, whole: bool, style: str):
     """fill() in every text of the arguments."""
     if isinstance(v, str):
         if "{{" not in v:
@@ -144,7 +146,7 @@ def _fill(B, v, book, whole: bool):
             v, back = B.REF.sub(lambda m: m.group(0) if set("!|") & set(m.group(1)) else f"\x01{m.group(1)}\x02", v), True      # a template's own field stays one
         else:
             back = False
-        out, used, unknown = B.fill(v, book)
+        out, used, unknown = B.fill(v, book, style)
         if not B._figs(book):
             unknown = [{"said": m.group(1), "near": []} for m in B.REF.finditer(v)]
         return (out.replace("\x01", "{{").replace("\x02", "}}") if back else out), used, unknown
@@ -152,7 +154,7 @@ def _fill(B, v, book, whole: bool):
         used, unknown = [], []
         new = v.copy()
         for k in list(v) if isinstance(v, dict) else range(len(v)):
-            new[k], u, n = _fill(B, v[k], book, whole)
+            new[k], u, n = _fill(B, v[k], book, whole, style)
             used, unknown = used + u, unknown + n
         return new, used, unknown
     return v, [], []
@@ -235,7 +237,7 @@ def _remake(chat, root):
         if how.get("tool") != "make_pdf":
             return False
         OS, B = _server(), _book()
-        kw, used, unknown = _fill(B, how["args"], B.load(chat), True)
+        kw, used, unknown = _fill(B, how["args"], B.load(chat), True, B.written_in("\n".join(_texts(how["args"]))))
         if unknown:
             return False
         had = {k: getattr(OS._CALL, k, None) for k in ("project", "chat", "asked")}

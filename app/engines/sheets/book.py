@@ -898,27 +898,71 @@ def _write(v: float, places: int, sep: bool = True) -> str:
     return ("-" if v < 0 and digits(t).strip("0") else "") + t
 
 
-def show(fig: dict, known: str | None = None) -> str:
-    """The figure with its unit: "$412.6m", "0.88x", "8.0%". known: the unit its table gives already, "" for a cell of a table that gives none."""
+def written_in(text: str) -> str:
+    """How a text writes its figures: "en" 1,234.5, "fr" 1 234,5, "de" 1.234,5, "ar", "ar\u0661" with Arabic digits. What the text itself writes
+    decides; a text without a figure of its own is known by its letters."""
+    t = REF.sub(" ", str(text or ""))
+    letters = [c for c in t if c.isalpha()]
+    if sum("\u0600" <= c <= "\u06ff" for c in letters) * 2 > len(letters):
+        return "ar\u0661" if any("\u0660" <= c <= "\u0669" for c in t) else "ar"
+    point = comma = dots = 0
+    for m in _TYPED.finditer(t):
+        x = m.group(0)
+        if x.count(",") == 1 and len(x.rpartition(",")[2]) in (1, 2):
+            comma += 1
+            dots += "." in x
+        elif x.count(".") == 1 and len(x.rpartition(".")[2]) in (1, 2) or "," in x:
+            point += 1
+        elif "." in x:
+            dots += 1
+    ws = t.lower().replace("\u2019", "'").split()
+    umlaut = sum(any(c in "\u00e4\u00f6\u00fc\u00df" for c in w) for w in ws)
+    odd = umlaut + sum(w.strip("(\u00ab\"")[:2] in ("d'", "l'") or any("\u00e0" <= c <= "\u017f" and c not in "\u00e4\u00f6\u00fc\u00df" for c in w) for w in ws)
+    if point > comma or not comma and not dots and (odd < 2 or odd * 20 < len(ws)) or not comma and odd * 20 < len(ws):
+        return "en"
+    return "de" if dots or umlaut * 2 > odd else "fr"
+
+
+_TYPED = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)+(?![\w]|[.,]\d)")
+_LOCAL = {"fr": {1e3: "k", 1e6: "M", 1e9: "Md"}, "de": {1e3: "Tsd. ", 1e6: "Mio. ", 1e9: "Mrd. "},
+          "ar": {1e3: "\u0623\u0644\u0641 ", 1e6: "\u0645\u0644\u064a\u0648\u0646 ", 1e9: "\u0645\u0644\u064a\u0627\u0631 "}}
+_AR_MONEY = {"EGP": "\u062c\u0646\u064a\u0647", "SAR": "\u0631\u064a\u0627\u0644", "AED": "\u062f\u0631\u0647\u0645", "$": "\u062f\u0648\u0644\u0627\u0631", "\u20ac": "\u064a\u0648\u0631\u0648",
+             "\u00a3": "\u062c\u0646\u064a\u0647 \u0625\u0633\u062a\u0631\u0644\u064a\u0646\u064a"}
+
+
+def _local(t: str, style: str) -> str:
+    """The digits of 1,234.5 as the language of the text writes them."""
+    if style == "ar\u0661":
+        return t.replace(",", "\u066c").replace(".", "\u066b").translate(str.maketrans("0123456789", "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"))
+    return t if style in ("en", "ar") else t.replace(",", "\x00").replace(".", ",").replace("\x00", "." if style == "de" else "\u00a0")
+
+
+def show(fig: dict, known: str | None = None, style: str = "en") -> str:
+    """The figure with its unit: "$412.6m", "0.88x", "8.0%". known: the unit its table gives already, "" for a cell of a table that gives none.
+    style: how the text writes figures (written_in): "412,6 M$" in French."""
     v, unit, places = float(fig["value"]), fig.get("unit") or "", len(str(fig.get("format") or "0").partition(".")[2])
     if unit == "%":
-        t = _write(v * 100, places)
-        return t if known == "%" else t + "%"
+        t = _local(_write(v * 100, places), style)
+        return t if known == "%" else t + ("\u00a0%" if style in ("fr", "de") else "%")
     if unit in ("x", "bps"):
-        return _write(v, places) + ("" if known == unit else "x" if unit == "x" else " bps")
+        return _local(_write(v, places), style) + ("" if known == unit else "x" if unit == "x" else " bps")
     if unit and U.money(unit):
         cur, scale = U.parts(unit)
         if known and U.money(known) and (U.parts(known)[0] in (cur, "") or not cur):
             to = U.parts(known)[1] if U.parts(known)[1] > 1 or scale == 1 else scale
             x = v * scale / to
-            return _write(x, places if to == scale else 1 if abs(x) >= 1 else 2)
+            return _local(_write(x, places if to == scale else 1 if abs(x) >= 1 else 2), style)
         if scale == 1.0 and abs(v) >= 1e6 and known is None:   # 412,600,000 in a sentence is 412.6 million
             scale = 1e9 if abs(v) >= 1e9 else 1e6
             v, places = v / scale, 1
         t = _write(abs(v), places)
+        minus = "-" if v < 0 and float(t.replace(",", "")) else ""
+        if style != "en" and cur and scale in (1.0, 1e3, 1e6, 1e9):
+            big = _LOCAL[style[:2]].get(scale, "")
+            return minus + _local(t, style) + (" " if style[:2] == "ar" else "\u00a0") + big + (_AR_MONEY.get(cur, cur) if style[:2] == "ar" else ("\u00a0" if big and len(cur) > 1 and big[-1:] != " " else "") + cur)
         lead = cur + (" " if len(cur) > 1 else "")
-        return ("-" if v < 0 and float(t.replace(",", "")) else "") + lead + t + U.SUFFIX.get(scale, "")
-    t = _write(v, places, sep="year" not in fig["name"].lower().split() or abs(v) >= 2200)
+        return minus + lead + _local(t, style) + U.SUFFIX.get(scale, "")
+    t = _local(_write(v, places, sep="year" not in fig["name"].lower().split() or abs(v) >= 2200), style)
     return t + (f" {unit}" if unit and known is None else "")
 
 
@@ -1060,14 +1104,15 @@ def _no_year(name: str) -> str:
     return " ".join(U.undated(name).split()).strip(" ,-") or name
 
 
-def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
+def fill(text: str, book, style: str = "") -> tuple[str, list[dict], list[dict]]:
     """Every {{reference}} replaced by its figure, with the unit and the places of the workbook. In a Markdown table a unit the header or the row
-    gives already is not written again. A name nobody knows stays as it is and comes back in `unknown` with the near ones."""
+    gives already is not written again. style: how the file writes figures, when the text is only a part of it. A name nobody knows stays as it is and comes back in `unknown` with the near ones."""
     text = str(text or "")
     figs = _figs(book)
     if "{{" not in text or not figs:
         return text, [], []
     out, used, unknown, long = [], [], [], 0
+    style = style or written_in(text)
     refs = book if isinstance(book, _Refs) else _Refs(figs)
     lines = text.split("\n")
     head: list[str] = []
@@ -1094,17 +1139,19 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
                 alone = REF.sub("", cells[c]).strip(" *_") == "" if 0 <= c < len(cells) else False
                 given = [cells[0] if c else "", head[c] if c < len(head) else "", head[0] if head else ""]
                 known = next((u for t in given if (u := U.label_unit(REF.sub("", t))[1] or U.parse_unit(REF.sub("", t)))), "") if alone else None
-            say = show(fig, known)
+            say = show(fig, known, style)
             before = done + line[at:m.start()]
             if chart and (before.rstrip()[-1:] or ",") in ":,[":
                 say = _write(float(fig["value"]) * (100 if fig.get("unit") == "%" else 1), len(str(fig.get("format") or "0").partition(".")[2]), False)
             after = line[m.end():]
             if known is None or known == "":
                 b = _currency_before(before)
-                if b >= 0 and (say.lstrip("-")[:1] in ("$", "\u20ac", "\u00a3") or say.lstrip("-")[:3].isupper() and say.lstrip("-")[3:4] == " "):
-                    before = before[:b]
+                if b >= 0 and U.parts(fig.get("unit") or "")[0] and known is None:
+                    before = before[:b] + ("" if style == "en" or not before[:b] or before[b - 1:b].isspace() else " ")
                 a = _AFTER.starts(after)
-                if a and after[:a.start] in ("", " ") and say.endswith(("%", "x", "bps", "k", "m", "bn")):
+                if style != "en" and known is None and (own := U._CS.match(after.lstrip("\u00a0 "))) and (own.group("c") or own.group("c2")) and U.parts(fig.get("unit") or "")[0]:
+                    after = after.lstrip("\u00a0 ")[own.end():]           # "{{Revenue}} k\u20ac": the figure brings its own
+                elif a and after[:a.start] in ("", " ") and say.endswith(("%", "x", "bps", "k", "m", "bn")):
                     after = after[a.end:]
             start = long + len(before)
             done = before + say
@@ -1188,6 +1235,7 @@ def settle(path, book, write: bool = True) -> tuple[list[dict], list[dict], list
     doc = S.open_file(p)
     pls = S.places(p, doc)
     used, gone, done = [], [], False
+    style = written_in(_all_text(p, pls)) if any("{{" in x.text for x in pls) else "en"
     for x in pls:
         if x.value is not None or "{{" not in x.text:
             continue
@@ -1199,10 +1247,10 @@ def settle(path, book, write: bool = True) -> tuple[list[dict], list[dict], list
         drop = [(m.start(), m.end()) for m in REF.finditer(x.text) if m.group(1) in said] if x.table is not None else \
             [(a, b + len(x.text[b:]) - len(x.text[b:].lstrip())) for a, b in S._sentences(x.text) if any(m.group(1) in said for m in REF.finditer(x.text[a:b]))]
         for a, b, fig in sorted([(a, b, None) for a, b in drop] + [j for j in jobs if not any(a <= j[0] < b for a, b in drop)], key=lambda j: -j[0]):
-            _splice(x.nodes, a, b, show(fig, x.unit if alone else None) if fig else "\u2013" if x.table is not None else "")
+            _splice(x.nodes, a, b, show(fig, x.unit if alone else None, style) if fig else "\u2013" if x.table is not None else "")
             done = True
         x.text = S._joined(x.nodes)
-        used += [{"id": f["id"], "file": f["file"], "text": show(f, x.unit if alone else None), "before": x.text[max(0, a - 80):a], "after": ""} for a, _, f in sorted(jobs, key=lambda j: j[0])]
+        used += [{"id": f["id"], "file": f["file"], "text": show(f, x.unit if alone else None, style), "before": x.text[max(0, a - 80):a], "after": ""} for a, _, f in sorted(jobs, key=lambda j: j[0])]
     if done and write:
         from meshpool_harness import fsio
         fsio.save_office(doc, p)
