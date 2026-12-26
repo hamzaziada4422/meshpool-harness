@@ -266,3 +266,11 @@ def test_the_language_is_told_under_the_app_s_own_line_too(chat):
     said = "\u4fee\u6539\u5df2\u7ecf\u5b8c\u6210\uff0c\u6240\u6709\u5185\u5bb9\u90fd\u5df2\u6309\u7167\u60a8\u7684\u8981\u6c42\u66f4\u65b0\u3002"
     a._asked_text = "Make a new deck from slides 1 and 3 of the board deck"
     assert a._outcome({}, said + "\n\n" + a.last_look["line"]).startswith("The answer came in Chinese")
+
+
+def test_a_file_that_a_job_of_its_own_wrote_counts_as_changed(chat):
+    """Not through a tool the journal sees: "No file was changed." would be false."""
+    post = lambda: (time.sleep(0.01), open(os.path.join(chat.root, "letter.md"), "a").write("PS\n"))      # noqa: E731
+    first = chat._run_tool
+    chat._run_tool = lambda *a, **k: (first(*a, **k), post())[0]
+    assert chat.ask("Update the letter", sh("cat Memo.docx > /dev/null"), "Done.") == "Done."

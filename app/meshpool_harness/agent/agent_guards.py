@@ -1118,19 +1118,18 @@ class GuardsMixin:
                 return (root / rel).read_bytes() if (root / rel).stat().st_size <= 30_000_000 else None
             except OSError:
                 return None
+        from meshpool_harness.file_net import written_since
         t = cp._open_turn() if cp is not None and cp.mode == "journal" else None
-        if t is not None:
-            for rel, v in sorted(kv for kv in (t.get("pre") or {}).items() if INT._own(kv[0]))[:60]:
-                if str(v or "").startswith("!") or os.path.realpath(root / rel).startswith(mine):
-                    continue
-                was, new = cp._get(v.partition(":")[0]) if v else None, now(rel)
-                if (was is not None or new is not None) and ((t.get("post") or {}).get(rel) != v or was != new):
-                    out[rel] = (was, new)
-            return out
-        from meshpool_harness.file_net import written_since     # Undo is off: what the files held before is not known
-        for rel in written_since(root, g.get("t0", self.created) + 1):
-            if INT._own(rel) and not os.path.realpath(root / rel).startswith(mine):
-                out[rel] = (OC.UNKNOWN, now(rel))
+        pre = {rel: str(v or "") for rel, v in ((t or {}).get("pre") or {}).items() if INT._own(rel)}
+        for rel, v in sorted(pre.items())[:60]:
+            if v.startswith("!") or os.path.realpath(root / rel).startswith(mine):
+                continue
+            was, new = cp._get(v.partition(":")[0]) if v else None, now(rel)
+            if (was is not None or new is not None) and ((t.get("post") or {}).get(rel) != v or was != new):
+                out[rel] = (was, new)
+        for rel in written_since(root, g.get("t0", self.created) + 1):       # Undo is off, the file is too big for it, or a job of its own wrote it:
+            if pre.get(rel, "!").startswith("!") and INT._own(rel) and not os.path.realpath(root / rel).startswith(mine):
+                out.setdefault(rel, (OC.UNKNOWN, now(rel)))                   # something was written, and what was there before is not known
         return out
 
     def _outcome(self, g: dict, final: str) -> str:

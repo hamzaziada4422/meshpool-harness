@@ -212,8 +212,8 @@ def of_nothing(asked: str, final: str, root, seen: str, stepped: bool, quiet: bo
     the chat and the files that came with a message; stepped: a file was opened in this turn. quiet: the job sheet wants no file. A
     message that ends in a question wants an answer: then only that a file it names was never opened."""
     says = [x for x in re.split(r"(?<=[.!?\u061f])\s+|\n+", final.strip()) if x.strip()]
-    if all(x.rstrip(" *_)\"'").endswith(("?", "\u061f")) for x in says):
-        return []                                # it asks the person something: nothing to change yet
+    if not asked.strip() or all(x.rstrip(" *_)\"'").endswith(("?", "\u061f")) for x in says):
+        return []                                # nobody's words are known, or it asks the person something: nothing to change yet
     here, all_seen = files_of(root)
     low, known, reply = asked.casefold(), seen.casefold(), final.casefold()
     names = [p.name for p in here if p.name.casefold() in low]
