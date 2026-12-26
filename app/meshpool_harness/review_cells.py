@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import copy
 import datetime
-import re
 
 from lxml import etree
 
@@ -36,8 +35,8 @@ def col_s(n: int) -> str:
 
 
 def at(ref: str) -> tuple:
-    m = re.fullmatch(r"([A-Z]+)(\d+)", ref)
-    return int(m.group(2)), col_n(m.group(1))
+    letters = ref.rstrip("0123456789")
+    return int(ref[len(letters):]), col_n(letters)
 
 
 def ref_of(rc: tuple) -> str:
@@ -633,10 +632,10 @@ class Workbook:
         """The heading of an Excel table is written in the table's own part too, and must read the same there."""
         for part in now.book.pkg.related(sh.part, "table"):
             root = now.book.pkg.tree(part)
-            m = re.match(r"([A-Z]+)(\d+):([A-Z]+)", root.get("ref") or "")
-            if m and int(m.group(2)) == rc[0] and col_n(m.group(1)) <= rc[1] <= col_n(m.group(3)) and old:
+            first, _, last = (root.get("ref") or "").partition(":")
+            if last and at(first)[0] == rc[0] and at(first)[1] <= rc[1] <= at(last)[1] and old:
                 names = [x for x in root.iter() if local(x) == "tableColumn"]
-                k = rc[1] - col_n(m.group(1))
+                k = rc[1] - at(first)[1]
                 if k < len(names) and names[k].get("name") == new:
                     names[k].set("name", old)
                     now.book.pkg.touch(part)
@@ -1243,7 +1242,10 @@ def _heights(sh, src, line) -> None:
 
 def _plain(text) -> str:
     """'Prices'!A1 and Prices!A1 are the same cell."""
-    return re.sub(r"'([^\W\d][\w.]*)'!", r"\1!", text or "")
+    def one(m):
+        name = (m.group("sheet") or "")[1:-2]
+        return m.group(0).replace("'", "") if m.group("sheet") == f"'{name}'!" and name.replace(".", "_").isidentifier() else m.group(0)
+    return R._REFS.sub(one, text or "")
 
 
 def _names(book, there: dict, back: dict) -> list:

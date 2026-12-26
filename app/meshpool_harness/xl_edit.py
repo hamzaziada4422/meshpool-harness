@@ -928,8 +928,11 @@ def _one_more(ws, v, col: int, last: int, at: int, first: int, yes_no: bool = Fa
     if len(rows) < 2 - only or rows[0] < first or rows != sorted(set(rows)) or rows[-1] > last or any(words_at(ws, r, col) for r in rows) or (
             yes_no and not any(isinstance(ws._cells[(r, col)].value, bool) for r in rows if (r, col) in ws._cells)):
         return ""
-    like = re.search(rf"(\s*\+\s*)?(\$?){L}(\$?)\d+\s*$", v, re.I)      # written as the one before it: " + $B$4"
-    return f"{v.rstrip()}{like.group(1) or '+'}{like.group(2)}{L}{like.group(3)}{at}" if all(_no_figure(ws, r, col) for r in set(range(rows[0], last + 1)) - set(rows)) else ""
+    text = v.rstrip()                                                  # written as the one before it: " + $B$4"
+    head, plus, term = text.rpartition("+")
+    sign = head[len(head.rstrip()):] + "+" + term[:len(term) - len(term.lstrip())] if plus else "+"
+    term = term.lstrip("= ")
+    return f"{text}{sign}{'$' * term.startswith('$')}{L}{'$' * ('$' in term[1:])}{at}" if all(_no_figure(ws, r, col) for r in set(range(rows[0], last + 1)) - set(rows)) else ""
 
 
 def _no_figure(ws, r: int, c: int) -> bool:

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import copy
 import posixpath
-import re
 
 from lxml import etree
 
@@ -140,7 +139,7 @@ def _print(sh, _r):
     ps, hf, fit = _one(sh.root, "pageSetup"), _one(sh.root, "headerFooter"), _one(sh.root, "sheetPr", "pageSetUpPr")
     return ([(k, ps.get(k)) for k in ("orientation", "paperSize", "scale", "fitToWidth", "fitToHeight") if ps is not None and ps.get(k) not in (None, "1", *NOTHING)],
             fit is not None and fit.get("fitToPage") in ("1", "true"), [f for x in _kids(sh.root, "printOptions") for f in facts(x)],
-            re.sub(r"\s+", "", "|".join((x.text or "") for x in hf)).strip("|") if hf is not None else "", [f[1] for x in _kids(sh.root, "rowBreaks", "colBreaks") for f in facts(x)[1:]])
+            "".join("|".join((x.text or "") for x in hf).split()).strip("|") if hf is not None else "", [f[1] for x in _kids(sh.root, "rowBreaks", "colBreaks") for f in facts(x)[1:]])
 
 
 def _margins(sh):
@@ -421,7 +420,7 @@ def rest(book) -> dict:
     """The other things a workbook holds, for "something else changed": pivot tables, slicers, macros, tables, names."""
     out: dict = {}
     for n in book.pkg.names():
-        kind = re.sub(r"\d+$", "", posixpath.splitext(posixpath.basename(n))[0])
+        kind = posixpath.splitext(posixpath.basename(n))[0].rstrip("0123456789")
         if n.startswith("xl/") and not n.endswith(".rels") and kind in ("pivotTable", "slicer", "timeline", "vbaProject", "externalLink", "ctrlProp"):
             out[kind] = out.get(kind, 0) + 1
     return out

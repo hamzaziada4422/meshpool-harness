@@ -7,7 +7,6 @@ import copy
 import difflib
 import io
 import posixpath
-import re
 import zipfile
 
 from lxml import etree

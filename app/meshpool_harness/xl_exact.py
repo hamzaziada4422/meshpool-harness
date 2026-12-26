@@ -21,7 +21,6 @@ from __future__ import annotations
 import copy
 import io
 import posixpath
-import re
 import zipfile
 
 from lxml import etree
@@ -46,6 +45,7 @@ _MERGED = ("sheetPr sheetViews sheetFormatPr sheetCalcPr sheetProtection scenari
            "pageMargins pageSetup headerFooter rowBreaks colBreaks").split()
 _OUTSIDE = ("protectedRanges", "ignoredErrors", "drawing", "legacyDrawing", "oleObjects", "controls", "extLst", "AlternateContent")
 _NAME, _LAST_ROW, _LAST_COL = "_mp_keep_", 1048576, "XFD"
+_SIGNS = {**dict.fromkeys(map(ord, "+-*/^&=<>,;:{})%'\"@!#$~?|\\[]"), " "), ord("("): "( "}
 _ANYTIME = ("INDIRECT(", "OFFSET(", "NOW(", "TODAY(", "RAND", "ROW(", "ROWS(", "COLUMN", "CELL(", "INFO(", "SHEET", "[")
 
 
@@ -1274,7 +1274,9 @@ def _depends(wb, cells: dict, seeds: set) -> set:
                 else:
                     one[(t, r1, c1)].add(me)
         rest = R._REFS.sub(" ", text)
-        for w in re.findall(r"[^\W\d][\w.]*(?![\w.(])", rest):
+        for w in rest.translate(_SIGNS).split():
+            if w.endswith("(") or not (w[0].isalpha() or w[0] == "_"):
+                continue
             got = names.get((w.casefold(), host)) or names.get((w.casefold(), None))
             if got is not None:
                 reads(got, host, me, depth + 1)

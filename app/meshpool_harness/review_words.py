@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import re
 
 from lxml import etree
 
@@ -1023,4 +1022,8 @@ def _frame(el) -> tuple:
     """A shape's look: everything but the words, which are compared on their own, and the ids of its links."""
     box = next((x for x in el if local(x) == "txBody"), None)
     looks = [_runs(x) if local(x) == "p" else canon(x) for x in box] if box is not None else []
-    return re.sub(rb' r:\w+="rId\d+"', b"", canon(el, drop=("txBody",))), looks
+    bare = copy.deepcopy(el)
+    for x in bare.iter():
+        for k in [k for k, v in x.attrib.items() if k.startswith(RID[:-2]) and v.startswith("rId")]:
+            del x.attrib[k]
+    return canon(bare, drop=("txBody",)), looks

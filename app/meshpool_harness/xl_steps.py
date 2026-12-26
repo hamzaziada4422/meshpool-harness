@@ -6,8 +6,8 @@ from __future__ import annotations
 import copy
 import datetime as _dt
 import io
-import re
 import threading
+from string import ascii_uppercase
 
 from meshpool_harness import xl_edit as E
 from meshpool_harness import xl_refs as R
@@ -69,6 +69,12 @@ def _letter(c: int) -> str:
     return get_column_letter(c)
 
 
+def _letters(t: str) -> bool:
+    """B, $AB: a column by its letters."""
+    t = t.removeprefix("$")
+    return 0 < len(t) <= 3 and t.isascii() and t.isalpha()
+
+
 def column(ws, v, area=None) -> int:
     """A column given as a letter, a number or its heading."""
     from openpyxl.utils import column_index_from_string
@@ -76,7 +82,7 @@ def column(ws, v, area=None) -> int:
     heads = [c for c in ws._cells.values() if isinstance(c.value, str) and _plain(c.value) == _plain(t)] if t else []
     if area is not None and area.head:
         heads = [c for c in heads if c.row == area.head] or heads
-    if re.fullmatch(r"\$?[A-Za-z]{1,3}", t) and not (heads and len(t) > 1):
+    if _letters(t) and not (heads and len(t) > 1):
         return column_index_from_string(t.lstrip("$").upper())
     if t.isdigit() and 0 < int(t) <= 16384:
         return int(t)
@@ -89,7 +95,7 @@ def show(v) -> str:
     if v is None or v == "":
         return "empty"
     if isinstance(v, (_dt.datetime, _dt.date)):
-        return v.strftime("%-d %B %Y") if hasattr(v, "strftime") and _has_dash() else str(v)[:10]
+        return f"{v.day} {v:%B %Y}"
     if isinstance(v, float):
         return f"{v:g}"
     s = " ".join(str(getattr(v, "text", v)).split())
@@ -199,7 +205,7 @@ def _colour(v) -> str:
     h = _COLOURS.get(t) or t.lstrip("#")
     if len(h) == 3:
         h = "".join(x * 2 for x in h)
-    if not re.fullmatch(r"[0-9A-Fa-f]{6}", h):
+    if len(h) != 6 or set(h.lower()) - set("0123456789abcdef"):
         raise Miss(f"{v!r} is no colour: give one such as #C00000 or red")
     return h.upper()
 
@@ -446,12 +452,12 @@ def shift_cols(wb, ws, at: int, n: int) -> tuple[int, list[str]]:
         ws.auto_filter.filterColumn = kept
         ws.auto_filter.sortState = None
     if ws.print_area:
-        parts = [_area(p.rpartition("!")[2], cols) for p in re.split(r",(?=(?:[^']*'[^']*')*[^']*$)", str(ws.print_area))]
+        parts = [_area(p.rpartition("!")[2], cols) for p in (m.group(0) for m in R._REFS.finditer(str(ws.print_area)))]
         ws.print_area = [p for p in parts if p] or None
     pane = ws.sheet_view.pane
     if pane is not None and pane.state == "frozen" and pane.xSplit and at <= int(pane.xSplit):
         pane.xSplit = max(1, int(pane.xSplit) + (n if n > 0 else -min(-n, int(pane.xSplit) - at + 1)))
-        pane.topLeftCell = f"{_letter(int(pane.xSplit) + 1)}{re.sub(r'[^0-9]', '', pane.topLeftCell or 'A1') or '1'}"
+        pane.topLeftCell = f"{_letter(int(pane.xSplit) + 1)}{(pane.topLeftCell or 'A1').lstrip('$').lstrip(ascii_uppercase).lstrip('$') or '1'}"
     for tab in list(ws.tables.values()):
         _table_columns(ws, tab, cols, at, n)
     for d in list(ws._charts) + list(ws._images):
@@ -526,9 +532,9 @@ def insert_columns(wb, ws, o: dict) -> str:
 
 def delete_columns(wb, ws, o: dict) -> str:
     given = o.get("column") if o.get("column") is not None else o.get("columns") or o.get("col") or o.get("range") or o.get("start")
-    m = re.fullmatch(r"\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})", str(given or "").strip())
-    if m:
-        a, b = sorted((column(ws, m.group(1)), column(ws, m.group(2))))
+    first, _, last = str(given or "").strip().partition(":")
+    if _letters(first) and _letters(last):
+        a, b = sorted((column(ws, first), column(ws, last)))
     else:
         a = column(ws, given)
         b = a + max(1, int(o.get("count") or 1)) - 1
@@ -625,4 +631,4 @@ def sort(wb, ws, o: dict) -> str:
 
 def _fixed(formula: str, text: str) -> bool:
     """A reference with $ on its rows reads the same cells wherever the line goes."""
-    return bool(re.search(r"[A-Za-z]\$\d", text))
+    return any(m.group("a1") or m.group("a2") for m in R._REFS.finditer(text))

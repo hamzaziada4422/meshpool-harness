@@ -121,11 +121,42 @@ def cut_word(text: str, a: int, b: int) -> str:
     return text[a:b]
 
 
+def _word(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def _tokens(t: str) -> list[str]:
+    """Words, figures ("3,250.50x" is one), runs of blanks, and every other sign alone."""
+    out, i = [], 0
+    while i < len(t):
+        j, kind = i + 1, 0 if _word(t[i]) else 1 if t[i].isspace() else 2
+        while j < len(t) and kind < 2:
+            inside = kind == 0 and t[j] in ".," and t[j - 1].isdigit() and t[j + 1:j + 2].isdigit()
+            if not (inside or (_word(t[j]) if kind == 0 else t[j].isspace())):
+                break
+            j += 1
+        out.append(t[i:j])
+        i = j
+    return out
+
+
+def beside(text: str, last: bool) -> str:
+    """The last word of a text with what follows it, or the first with what stands before it."""
+    order = range(len(text) - 1, -1, -1) if last else range(len(text))
+    seen, end = False, None
+    for i in order:
+        if _word(text[i]):
+            seen, end = True, i
+        elif seen:
+            break
+    return "" if end is None else text[end:] if last else text[:end + 1]
+
+
 def pieces(old: str, new: str) -> list[tuple[int, int, str]]:
     """[(start, end, text)]: the parts of `old` that change and what stands there after, in order. Words that read the
     same stay as they are typed in `old`, with their look. Two texts with little in common are one change."""
     import difflib
-    a, b = (re.findall(r"\d[\d.,]*\d\w*|\w+|\s+|[^\w\s]", t) for t in (old, new))
+    a, b = _tokens(old), _tokens(new)
     ka, kb = ([even(t)[0] or t for t in x] for x in (a, b))
     if ka == kb:                                           # only the typing differs, and that is what was asked
         ka, kb = a, b

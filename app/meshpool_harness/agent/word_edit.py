@@ -1385,7 +1385,7 @@ def tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | N
             put = "".join(t + whole[s + j:s + n] for (_i, j, t), n in zip(parts, [x[0] for x in parts[1:]] + [b]))
             if a == b:                                     # words put in: marked with the word before or after them
                 step = -1 if a else 1
-                word = next(iter(re.findall(r"\w+\W*$" if a else r"^\W*\w+", whole[s:e][:a] if a else whole[s:e][b:])), "")
+                word = WT.beside(whole[s:e][:a] if a else whole[s:e][b:], bool(a))
                 a, b, put = (a - len(word), b, word + put) if step < 0 else (a, b + len(word), put + word)
             s, e, new = s + a, s + b, put
         pos, hit = 0, []
