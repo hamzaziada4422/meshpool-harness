@@ -121,13 +121,15 @@ class Figures:
     """The figures of a text, line by line, and what follows from them. A figure is held when it is one of these at any scale (4,200
     in a table of thousands is 4.2 million; 0.14 is 14%), or worked out: the sum or mean of figures that stand in a run, along a line
     or down a column, or a sum, difference, product, ratio, change or yearly growth of two that are next to each other or of which
-    the answer names one. Everything is worked out once, then looked up."""
+    the answer names one. Everything is worked out once, then looked up. `texts`: the rows of each text, because nobody adds up a
+    column that begins in the message and ends in the file."""
 
-    def __init__(self, rows: list):
-        self.all = sorted({v for r in rows for v in r})
-        rows = [[v for v in r if not 1900 <= v <= 2100] for r in rows]              # nobody adds up years
-        self.have = sorted({v for r in rows for v in r})
-        runs = [*rows, *([r[i] for r in rows if len(r) > i] for i in range(min(12, max(map(len, rows), default=0))))]
+    def __init__(self, texts: list):
+        self.all = sorted({v for rows in texts for r in rows for v in r})
+        texts = [[[v for v in r if not 1900 <= v <= 2100] for r in rows] for rows in texts]              # nor years
+        self.have = sorted({v for rows in texts for r in rows for v in r})
+        runs = [run for rows in texts for run in
+                (*rows, *([r[i] for r in rows if len(r) > i] for i in range(min(12, max(map(len, rows), default=0)))))]
         self.made, self.ratios = [], []
         for run in runs:
             for i, first in enumerate(run):
@@ -149,12 +151,13 @@ class Figures:
     def holds(self, n, named: list) -> bool:
         tol = max(0.5 * 10 ** -n.decimals, 1e-9)
         shown = abs(n.value / (n.scale or 1.0))
-        wants = [(shown * f, tol * f) for f in (1, 1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9, 1e-2, 1e2)]
+        money = n.scale != 1.0 or len(n.unit) == 3                  # "6.2 million" and "EUR 6.2" are no percentages
+        wants = [(shown * f, tol * f) for f in (1, 1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9, *(() if money else (1e-2, 1e2)))]
         if any(_near(w, t, self.all) for w, t in wants):
             return True
         wants = wants[:7]                                    # a figure worked out is in the same unit, or in thousands of it
         share, st = shown / 100, tol / 100
-        grown = [((1 + d) ** y, st * y * (1 + d) ** (y - 1)) for d in (share, -share) if d > -1 for y in range(1, 11)] + [(share, st)]
+        grown = [] if money else [((1 + d) ** y, st * y * (1 + d) ** (y - 1)) for d in (share, -share) if d > -1 for y in range(1, 11)] + [(share, st)]
         if any(_near(w, t, self.made) for w, t in wants) or any(_near(w, t, self.ratios) for w, t in grown):
             return True
         for a in named:
@@ -169,6 +172,21 @@ class Figures:
         return False
 
 
+def _given(said: str) -> str:
+    """A message without what the app put there itself: the clock, the folder's path, the sizes of its files, the programs'
+    versions, its own notes. The clock (14:57) and the folder's number made an invented figure "follow"."""
+    first, *rest = re.sub(r"<environment_snapshot>.*?</environment_snapshot>", "", said, flags=re.S).split("\n\n\u200b")
+    out = [first]
+    for part in rest:
+        if part.startswith("Today is "):
+            out.append(part.partition("\n")[2])                 # below it: what it remembers, the project's notes
+        elif "<environment_context>" in part:
+            out += re.findall(r'<file path="[^"]*">\n(.*?)\n</file>', part, re.S)
+        elif not part.startswith("[meshpool]"):
+            out.append(part)
+    return "\n".join(out)
+
+
 def not_there(agent, g: dict, final: str) -> list:
     """The figures of the answer, as written, that neither the chat nor the named files hold and that do not follow from them."""
     start = g.get("msg0", 0)
@@ -179,19 +197,21 @@ def not_there(agent, g: dict, final: str) -> list:
     said = [n for n in honesty._numbers(final) if honesty._material(n) and abs(n.value) not in (0, 100)]
     if not names or not said:
         return []
-    texts = [str(m.get("content") or "") for m in agent.messages if m.get("role") in ("user", "tool")]
-    texts = [t for t in texts if not t.startswith("[meshpool]")]             # what the app sent back names the figure too
+    texts = [_given(t) if m["role"] == "user" else t for m in agent.messages if m.get("role") in ("user", "tool")
+             for t in [str(m.get("content") or "")] if not t.startswith("[meshpool]")]             # what the app sent back names the figure too
     texts += [honesty.read_text(Path(agent.root) / n, 200000) for n in names[:5]]
-    rows = []
-    for line_ in "\n".join(texts).splitlines():
-        found = honesty._numbers(line_, keep_years=True)
-        if found:                                             # as written, and in full: "4.2 million" is 4.2 and 4,200,000
-            rows.append([abs(x.value / (x.scale or 1.0)) for x in found])
-            if any(x.scale != 1.0 for x in found):
-                rows.append([abs(x.value) for x in found])
-    if not rows or sum(map(len, rows)) > 8000:               # nothing to hold it against, or too much to hold it against while someone waits
+    tables = []
+    for text in texts:
+        tables.append([])
+        for line_ in text.splitlines():
+            found = honesty._numbers(line_, keep_years=True)
+            if found:                                         # as written, and in full: "4.2 million" is 4.2 and 4,200,000
+                tables[-1].append([abs(x.value / (x.scale or 1.0)) for x in found])
+                if any(x.scale != 1.0 for x in found):
+                    tables[-1].append([abs(x.value) for x in found])
+    if not any(tables) or sum(len(row) for t in tables for row in t) > 8000:               # nothing to hold it against, or too much to hold it against while someone waits
         return []
-    known = Figures(rows)
+    known = Figures(tables)
     good = [abs(n.value / (n.scale or 1.0)) for n in honesty._numbers(final) if known.holds(n, [])]
     out = []
     for n in said:

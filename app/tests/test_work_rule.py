@@ -137,3 +137,24 @@ def test_reading_a_document_is_not_a_change(tmp_path):
             m["content"] = "Revenue in 2023"
     from meshpool_harness.agent import work_rule
     assert work_rule.left_out(a, {"msg0": 0}) == ([], [])
+
+
+def test_what_the_app_put_in_the_message_is_no_source_for_a_figure(tmp_path):
+    """The clock and the folder's number made an invented 6.8 million "follow", so the case passed or not by the minute."""
+    hidden = ("\n\n\u200bToday is Saturday 26 December 2026, 06:08 local time (UTC+00:00).\nAbout the user: sells 19 boats"
+              "\n\n\u200b[meshpool] Work in 68 steps.\n\n\u200b<environment_context>\n  <cwd>/tmp/case-68</cwd>\n</environment_context>\n\n"
+              "<workspace>\n\nFiles:\nb.md (68 B)\n\n<file path=\"b.md\">\nRent 240\n</file>\n\n</workspace>")
+    a, seen, evs = _asked(tmp_path, ["Revenue in 2023 was 6.8 million EUR.", "Revenue in 2023 was 4.2 million EUR."],
+                          ask="From report.md: what was the revenue in 2023?" + hidden)
+    assert len(seen) == 3 and "6.8 million" in _nudges(a)[0]
+    from meshpool_harness.agent.work_rule import _given
+    assert _given("How much?" + hidden).split() == "How much? About the user: sells 19 boats Rent 240".split()
+
+
+def test_a_sum_of_money_is_no_percentage():
+    """6.2 million "followed", because some figure of the file is 6.2% above another."""
+    from meshpool_harness.agent import honesty
+    from meshpool_harness.agent.work_rule import Figures
+    known = Figures([[[abs(n.value) for n in honesty._numbers(line)] for line in REPORT.splitlines()]])
+    passing = [i for i in range(1, 100) if known.holds(honesty._numbers(f"{i / 10:.1f} million EUR")[0], [])]
+    assert 42 in passing and 35 in passing and 62 not in passing and len(passing) < 30, passing
