@@ -201,18 +201,20 @@ def route() -> tuple[str, str]:
         return "chat", "test-chat"
     # MH_TRANSCRIBE_MODEL: the model that transcribes; "local" for faster-whisper, a whisper or *-transcribe id for
     # /audio/transcriptions, any other id is sent the audio in a chat request. Empty: picked from the endpoint's models.
+    from meshpool_harness.policy import model_allowed       # a model the company does not allow hears nothing
     forced = (os.environ.get("MH_TRANSCRIBE_MODEL") or _cfg("MH_TRANSCRIBE_MODEL") or "").strip()
     if forced == "local":
         return ("local", "faster-whisper") if _local_ok() else ("", "")
-    if forced:
+    if forced and model_allowed(forced):
         return ("stt" if _STT.search(forced) else "chat"), forced
     base, key = _endpoint()
     unread = None
     if base and (key or "localhost" in base or "127.0.0.1" in base):
         try:
-            ids = endpoint_models(base, key)
+            listed = endpoint_models(base, key)
+            ids = [i for i in listed if model_allowed(i)]
         except NoList as e:                  # the ways that need no list are still tried
-            ids, unread = [], e
+            listed, ids, unread = [], [], e
         low = {i.lower(): i for i in ids}
         stt = [i for i in ids if _STT.search(i)]
         if stt:
@@ -222,7 +224,7 @@ def route() -> tuple[str, str]:
             hit = next((low[i] for i in low if i == want or i.endswith("/" + want)), None)
             if hit:
                 return "chat", hit
-        if not ids and "meshpool" in base:
+        if not listed and "meshpool" in base and model_allowed(CHAT_AUDIO[0]):
             return "chat", CHAT_AUDIO[0]
     if _local_ok():
         return "local", "faster-whisper"
