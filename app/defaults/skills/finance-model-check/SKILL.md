@@ -30,4 +30,4 @@ Repair each mistake alone in a scratch copy, recalculate, and note what the main
 
 As long as they asked. First line: whether the result can be used, what it is now and what it is when repaired. Then a table, the costliest first: cell | what is wrong | what it should be | effect on the result. Add what you checked and found right, in one line.
 
-When fixing: only the cells named, in the model's own style, each marked with a note, and a tab "Changes" with cell, old formula, new formula, result before and after. Then give the repaired result in the base case and in the downside.
+When fixing: only the cells named, in the model's own style, each marked with a note, and a tab "Changes" with cell, old formula, new formula, result before and after. Write a formula there as text, with a word before the "=" ("was =C4*1.06"), and end that tab with `finish(sheet)` from `sheet.py`, so it reads and prints. Then give the repaired result in the base case and in the downside.
