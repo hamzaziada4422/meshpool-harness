@@ -45,6 +45,24 @@ def test_the_reply_is_saved_as_the_files_asked_for(tmp_path):
     assert FN.save_reply(tmp_path, ["spreadsheet"], "x", "No table here.") == []
 
 
+def test_the_kind_of_file_comes_from_the_job_sheet(tmp_path):
+    """The words say "model" and "figures" and a memo is wanted: nobody is told that a workbook is asked for or missing."""
+    from engines.review import job
+    from meshpool_harness import capabilities as CAP
+    from meshpool_harness import chat_text as CHAT
+    ask = "Write a Word memo on what the figures in our Excel model and the financial model say"
+    for note in (CHAT.file_note(["spreadsheet", "document"], ask), CAP.note(["spreadsheet", "document"], asked=ask)):
+        assert note and "asks for a" not in note and "asks for E" not in note and "not in this note" in note
+    line = {"id": "f1", "kind": "document", "what": "memo", "state": "asked", "path": ""}
+    job.save("chat-kinds", {**job._new(), "from": "model", "read": True, "files": [line]})
+    assert FN.wanted(ask, "chat-kinds") == ["document"] and FN.wanted("make me an excel of sales", "chat-kinds") == ["document"]
+    job.update("chat-kinds", lambda s: s["files"][0].update(path="memo.docx", state="made"))
+    assert FN.wanted(ask, "chat-kinds") == ["document"] and FN.wanted(ask, "chat-kinds", still=True) == []
+    s = Stub(tmp_path, ask, REPLY)
+    s.id = "chat-kinds"
+    assert s._file_net(0) is None and s.out == []
+
+
 class Stub:
     _file_net = AA.Session._file_net
     _failed_jobs = AA.Session._failed_jobs             # this chat's builds that ended without a file (0.0.52)
