@@ -224,10 +224,14 @@ def test_a_long_answer_that_ends_leaves_the_line_being_read(rig):
         assert got["there"] and got["far"] <= 1 and pg.errors == [], got
 
 
+# look() is called in the painting step of each frame, after the page has put its scroll right (a new observer is told last): what a person sees. A look
+# taken after the painting can fall between a change and the next painting, and then finds a place that was never on the screen.
+PAINTED = """() => { window.painted = (look, ms, done) => { const t0 = performance.now(), pr = document.createElement('div'); pr.style.cssText = 'position:fixed;left:-9px;top:0;width:1px;height:1px'; document.body.append(pr);
+  const f = () => { const ro = new ResizeObserver(() => { ro.disconnect(); look(); }); ro.observe(pr); if (!ms || performance.now() - t0 < ms) requestAnimationFrame(f); else requestAnimationFrame(() => { pr.remove(); done(); }); }; requestAnimationFrame(f); }; }"""
 DOWN = """() => { window._down = []; let was = new Map(); const c = document.querySelector('#conv');
   const go = () => { const b = c.getBoundingClientRect(), now = new Map(); for (const e of document.querySelectorAll('#col .ln')) { const y = e.getBoundingClientRect().top; if (y > b.top && y < b.bottom) now.set(e, y); }
     for (const [e, y] of now) if (was.has(e) && y > was.get(e) + 1) { _down.push(Math.round(y - was.get(e))); break; } was = now; };
-  const ch = new MessageChannel(); ch.port1.onmessage = go; const f = () => { ch.port2.postMessage(0); requestAnimationFrame(f); }; f(); }"""      # after the frame is painted: what a person sees
+  painted(go); }"""
 LINES = """n => { S.pinned = true; const d = document.createElement('div'); d.innerHTML = Array.from({length: n}, (_, i) => `<p class="ln" style="height:24px;margin:0">Line ${i}</p>`).join(''); document.querySelector('#col').append(d); }"""
 
 
@@ -248,6 +252,7 @@ def test_what_goes_at_the_end_of_a_chat_never_pulls_the_text_down(rig, up):
             pg.mouse.wheel(0, -up)
             pg.wait_for_function("() => !S.pinned")
             pg.wait_for_timeout(300)
+        pg.evaluate(PAINTED)
         pg.evaluate(DOWN)
         pg.evaluate("() => document.querySelector('#goes').remove()")
         pg.wait_for_timeout(3000)
@@ -292,8 +297,9 @@ def test_a_picture_that_arrives_late_leaves_the_line_under_it(rig):
         assert abs(pg.evaluate(look) - was) <= 1 and pg.errors == []
 
 
+@pytest.mark.parametrize("card", [277, 400])                          # a permission question, and one that asks more
 @pytest.mark.parametrize("later", [0, 200])
-def test_the_working_line_that_comes_back_leaves_the_text_under_it(rig, later):
+def test_the_working_line_that_comes_back_leaves_the_text_under_it(rig, later, card):
     """After an answered permission question the working line came back above the reply, while the room of the card was still there: 33 px down."""
     with sync_api.sync_playwright() as pw:
         pg = rig.page(pw, 1280, 700)
@@ -301,13 +307,14 @@ def test_the_working_line_that_comes_back_leaves_the_text_under_it(rig, later):
         rig.say(pg, "Say hello")
         pg.evaluate("() => { workTick = () => {}; }")                 # the line comes and goes when this test says so
         pg.evaluate(LINES, 60)
-        pg.evaluate("""() => { const c = document.querySelector('#col'), u = document.createElement('div'); u.className = 'msg-user'; u.innerHTML = '<div class="b">Go on</div>'; c.append(u);
-          c.insertAdjacentHTML('beforeend', '<p class="ln" style="height:24px;margin:0">The reply so far</p><div id="goes" style="height:277px"></div>'); }""")
+        pg.evaluate(PAINTED)
+        pg.evaluate("""card => { const c = document.querySelector('#col'), u = document.createElement('div'); u.className = 'msg-user'; u.innerHTML = '<div class="b">Go on</div>'; c.append(u);
+          c.insertAdjacentHTML('beforeend', '<p class="ln" style="height:24px;margin:0">The reply so far</p><div id="goes"></div>'); document.querySelector('#goes').style.height = card + 'px'; }""", card)
         pg.wait_for_timeout(500)
-        got = pg.evaluate("""later => new Promise(done => { const e = [...document.querySelectorAll('.ln')].pop(), ch = new MessageChannel(), t0 = performance.now(), at = [];
-          requestAnimationFrame(() => { at.push(e.getBoundingClientRect().top); document.querySelector('#goes').remove(); if (later) setTimeout(() => setWorking('Thinking', 3), later); else setWorking('Thinking', 3); });
+        got = pg.evaluate("""later => new Promise(done => { const e = [...document.querySelectorAll('.ln')].pop(), at = [];
+          at.push(e.getBoundingClientRect().top); setTimeout(() => { document.querySelector('#goes').remove(); if (later) setTimeout(() => setWorking('Thinking', 3), later); else setWorking('Thinking', 3); }, 100);
           setTimeout(() => setWorking(null), 700);
-          ch.port1.onmessage = () => at.push(e.getBoundingClientRect().top); const f = () => { ch.port2.postMessage(0); performance.now() - t0 < 1200 ? requestAnimationFrame(f) : done({down: Math.max(...at) - at[0], up: at[0] - Math.min(...at), wk: !!document.querySelector('#working'), looks: at.length}); }; setTimeout(f, 60); })""", later)
+          painted(() => at.push(e.getBoundingClientRect().top), 1200, () => done({down: Math.max(...at) - at[0], up: at[0] - Math.min(...at), wk: !!document.querySelector('#working'), looks: at.length})); })""", later)
         assert not got["wk"] and got["looks"] > 5 and got["down"] <= 1 and got["up"] <= 1 and pg.errors == [], got
 
 
@@ -318,13 +325,13 @@ def test_a_short_reply_in_the_room_of_a_card_leaves_the_line_under_it(rig):
         rig.new(pg)
         rig.say(pg, "Say hello")
         pg.evaluate(LINES, 60)
+        pg.evaluate(PAINTED)
         pg.evaluate("() => { const d = document.createElement('div'); d.id = 'goes'; d.style.height = '280px'; document.querySelector('#col').append(d); }")
         pg.wait_for_timeout(500)
-        got = pg.evaluate("""() => new Promise(done => { document.querySelector('#goes').remove(); const at = [], t0 = performance.now(), ch = new MessageChannel();
+        got = pg.evaluate("""() => new Promise(done => { document.querySelector('#goes').remove(); const at = [];
           setTimeout(() => { S.cur.q.push({type: 'user', text: 'Which months?', i: 90}, {type: 'text_delta', text: 'All twelve months, then.'}); drainQ(S.cur, true); }, 100);
           setTimeout(() => { S.cur.q.push({type: 'assistant', text: 'All twelve months, then.', i: 91}, {type: 'turn_end', turn: {}, i: 92}); drainQ(S.cur, true); window._foot = [...document.querySelectorAll('.turnfoot')].pop(); }, 130);
-          ch.port1.onmessage = () => { if (window._foot) at.push(Math.round(window._foot.getBoundingClientRect().top)); };
-          const f = () => { ch.port2.postMessage(0); performance.now() - t0 < 1500 ? requestAnimationFrame(f) : done(at); }; f(); })""")
+          painted(() => { if (window._foot) at.push(Math.round(window._foot.getBoundingClientRect().top)); }, 1500, () => done(at)); })""")
         assert len(got) > 5 and max(got) - got[0] <= 1 and pg.errors == [], got
 
 

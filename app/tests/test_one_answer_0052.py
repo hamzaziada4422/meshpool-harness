@@ -370,8 +370,9 @@ def test_a_reply_sent_back_is_readable_until_the_new_one_is_whole(page, kind):  
     for now in seen[1:-2]:
         assert "msg-ai: " + LONG in now, now
         assert not any(x.startswith("msg-ai: " + FIXED[:200]) for x in now if x != "msg-ai: " + LONG), now      # one answer, not two
-    assert [x for x in seen[-1] if x.startswith("msg-ai")] == ["msg-ai: I look at it once more.", "msg-ai: " + FIXED]
-    assert [x for x in _both(page, evs) if x.startswith("msg-ai")] == ["msg-ai: I look at it once more.", "msg-ai: " + FIXED]
+    # with the answer on the screen the steps stay under it, so that it does not move; opened again they stand above it, in the order of the work
+    assert sorted(x for x in seen[-1] if x.startswith("msg-ai")) == ["msg-ai: I look at it once more.", "msg-ai: " + FIXED]
+    assert [x for x in _reopened(page, evs) if x.startswith("msg-ai")] == ["msg-ai: I look at it once more.", "msg-ai: " + FIXED]
 
 
 def test_the_answer_to_an_added_question_leaves_the_first_answer(page):  # noqa: F811
@@ -382,21 +383,26 @@ def test_the_answer_to_an_added_question_leaves_the_first_answer(page):  # noqa:
     got = [x for x in _both(page, [*evs, _d("It is"), _reply("It is all twelve months."), END]) if x.startswith("msg-ai")]
     assert got == ["msg-ai: " + LONG, "msg-ai: All twelve months.", "msg-ai: It is all twelve months."]
     assert page.evaluate(COPY) == LONG + "\n\nIt is all twelve months."
-    got = [x for x in _both(page, [*evs, _reply(FIXED + " It is all twelve months."), END]) if x.startswith("msg-ai")]
+    last = [*evs, _reply(FIXED + " It is all twelve months."), END]
+    assert sorted(_live(page, last)) == sorted(_reopened(page, last))
+    got = [x for x in page.evaluate(SEEN) if x.startswith("msg-ai")]
     assert got == ["msg-ai: All twelve months.", "msg-ai: " + FIXED + " It is all twelve months."]
 
 
 @pytest.mark.parametrize("text,stays", [(FIXED, False), ("The totals on page 3 were wrong and are fixed.", True)])
 @pytest.mark.parametrize("high", [0, 90], ids=["its top in view", "its top above the window"])
-def test_the_line_being_read_stays_when_the_new_reply_takes_its_place(page, text, stays, high):  # noqa: F811
+@pytest.mark.parametrize("end", [False, True], ids=["went up", "at the end"])
+def test_the_line_being_read_stays_when_the_new_reply_takes_its_place(page, text, stays, high, end):  # noqa: F811
     paras = lambda t: t.replace(" Reason", "\n\nReason")  # noqa: E731
     _fake_chat(page)
-    got = page.evaluate("""async ([before, after, high]) => { const cur = S.cur, c = $('#conv'), raf = () => new Promise(f => requestAnimationFrame(() => setTimeout(f, 0))); cur.ready = true; S.settling = false; S.view = 'chat';
+    got = page.evaluate("""async ([before, after, high, end]) => { const cur = S.cur, c = $('#conv'), raf = () => new Promise(f => requestAnimationFrame(() => setTimeout(f, 0))); cur.ready = true; S.settling = false; S.view = 'chat';
         $('#col').insertAdjacentHTML('beforeend', '<div style="height:1500px"></div>'); $('#col').insertAdjacentHTML('beforeend', `<style>#col .msg-ai p{min-height:${high}px}</style>`);
         const give = async evs => { for (const e of evs) { cur.q = [Object.assign({i: cur.log.length}, e)]; drainQ(cur, true); flushLive(cur); await raf(); await raf(); look(); } };
-        const line = () => [...document.querySelectorAll('#col p')].find(p => p.textContent.startsWith('Reason 6:')); let was = null, moved = 0, gone = 0;
-        const look = () => { if (was === null) return; const l = line(); if (!l || !l.getClientRects().length) gone++; else moved = Math.max(moved, Math.abs(l.getBoundingClientRect().top - was)); };
-        await give(before); S.pinned = false; c.scrollTop += line().getBoundingClientRect().top - c.getBoundingClientRect().top - 120; S.convTop = c.scrollTop; S.pinned = false; await raf(); await raf();
+        const line = () => [...document.querySelectorAll('#col p')].find(p => p.textContent.startsWith(end ? 'Reason 11:' : 'Reason 6:')); let was = null, moved = 0, gone = 0;
+        const look = () => { if (was === null) return; const l = line(); if (!l || !l.getClientRects().length) gone++; else { const y = l.getBoundingClientRect().top; moved = Math.max(moved, end ? y - was : Math.abs(y - was)); if (end) was = Math.min(was, y); } };
+        await give(before); S.pinned = end; if (end) c.scrollTop = c.scrollHeight; else c.scrollTop += line().getBoundingClientRect().top - c.getBoundingClientRect().top - 120; S.convTop = c.scrollTop; S.pinned = end; await raf(); await raf();
         was = line().getBoundingClientRect().top; const above = line().closest('.msg-ai').getBoundingClientRect().top < c.getBoundingClientRect().top; await give(after); for (let i = 0; i < 20; i++) { await raf(); look(); }
-        return {was, moved, gone, pinned: S.pinned, view: S.view, above: above}; }""", [[ASK, _reply(paras(LONG))], [AGAIN, _reply("I look at it.", has_tools=True), *STEP, _d(paras(text)), _reply(paras(text)), END], high])
-    assert got["gone"] == 0 and (stays or got["moved"] <= 1) and not got["pinned"] and got["view"] == "chat" and got["above"] == bool(high) and page.errors == [], got
+        return {was, moved, gone, pinned: S.pinned, view: S.view, above: above}; }""", [[ASK, _reply(paras(LONG))], [AGAIN, _reply("I look at it.", has_tools=True), *STEP, _d(paras(text)), _reply(paras(text)), END], high, end])
+    if end:                                                  # at the end new steps push the text up; it never comes back down
+        got["gone"] = 0 if stays else got["gone"]
+    assert got["gone"] == 0 and (stays or got["moved"] <= 1) and got["pinned"] == end and got["view"] == "chat" and got["above"] == bool(high) and page.errors == [], got

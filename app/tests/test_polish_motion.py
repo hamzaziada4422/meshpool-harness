@@ -48,5 +48,5 @@ def test_a_chat_that_is_not_running_gets_shorter_out_of_sight(page):  # noqa: F8
         const now = col.offsetHeight, min = col.style.minHeight;
         S.pinned = true; conv.scrollTop = conv.scrollHeight; await frame(); while (col.children.length > 20) col.lastElementChild.remove(); await frame(); await frame();
         const last = col.lastElementChild.getBoundingClientRect(), box = conv.getBoundingClientRect();
-        return {h, still, now, min, seen: last.bottom > box.top + box.height * .35}; }""")
+        return {h, still, now, min, seen: last.bottom > box.top + 20}; }""")
     assert abs(got["still"]) <= 1 and got["now"] < got["h"] and got["min"] == "" and got["seen"], got

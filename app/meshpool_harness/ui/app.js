@@ -2208,11 +2208,11 @@ function setupScroll() {
   // The column never gets shorter under a reader at the end: a card that closes, the working line that gives way to the reply, a file card that goes
   // after the turn all pulled the text down, by up to 374 px (polish F19, gate 13). The room stays, empty, below the last line. New content fills it;
   // what of it has left the screen of a reader who goes up is given back then, because nothing on the screen moves by that. It goes at once with another
-  // chat or another width, and it is never more than part of the window: a chat that lost most of its text is not shown as an empty page.
+  // chat or another width, and it never fills the window: a chat that lost most of its text is not shown as an empty page.
   const hold = {h: 0, w: 0, cur: null};
-  const natural = () => {
+  const natural = seen => {                      // seen: to the end of the last line alone
     let last = col.lastElementChild; while (last && !last.getClientRects().length) last = last.previousElementSibling;
-    return last ? last.getBoundingClientRect().bottom - col.getBoundingClientRect().top + parseFloat(getComputedStyle(last).marginBottom) + parseFloat(getComputedStyle(col).paddingBottom) : 0; };
+    return last ? last.getBoundingClientRect().bottom - col.getBoundingClientRect().top + (seen ? 0 : parseFloat(getComputedStyle(last).marginBottom) + parseFloat(getComputedStyle(col).paddingBottom)) : 0; };
   const room = h => { hold.h = h; col.style.minHeight = h + "px"; easeNow(); };
   const release = () => { col.style.minHeight = ""; hold.h = col.offsetHeight; };
   const keep = () => {
@@ -2220,7 +2220,8 @@ function setupScroll() {
     if (hold.cur !== S.cur || hold.w !== w || S.settling) { release(); hold.cur = S.cur; hold.w = w; return; }
     const now = col.style.minHeight ? natural() : h;
     if (now >= hold.h - 1) return release();
-    const most = Math.min(hold.h, now - (parseFloat(getComputedStyle(col).paddingBottom) || 0) + conv.clientHeight * .6), short = S.convTop - conv.scrollTop;
+    // the text stands where it stood above the card that went; if none of it was in the window, its last line comes into view (24 px)
+    const most = Math.min(hold.h, natural(true) + Math.max(0, conv.clientHeight - 24)), short = S.convTop - conv.scrollTop;
     if (S.pinned || col.style.minHeight) room(most);
     else if (short > 1 && convLen(conv) - conv.scrollTop < 2) { room(Math.min(most, now + short)); conv.scrollTop = S.convTop; }      // near the end, and what is left no longer reaches the bottom of the window
     else hold.h = h;
@@ -2487,25 +2488,28 @@ function dropRepeatedFold(cur, finalText) {
   if (!inCol(d)) return;
   const a = wordsOf(first), b = wordsOf(finalText), same = sharedWords(a, b);
   const repeat = how === "more" ? saidIn(first, finalText) : a.size && b.size && (same / a.size >= 0.8 || same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5);
-  const seen = beingRead(cur, d);
+  const seen = beingRead(cur, d), up = seen && !S.pinned;
   if (repeat || how === "again" && !askedAfter(d) && (first.length < LONG_ANSWER || finalText.length * 2 >= first.length)) { takePlace(cur, d, finalText, seen); if (e) e.folded = true; }
   else if (how === "more" || askedAfter(d)) { if (e) { e.kept = true; e.folded = false; } }
-  else holdLine(() => { const f = foldUp(d, how || seen ? "keep" : ""); if (how) cur.kept = f; f.open = seen; }, d);      // open for somebody who is reading it
+  else holdLine(() => { const f = foldUp(d, how || up ? "keep" : ""); if (how) cur.kept = f; f.open = up; }, d);      // open for somebody who went up to read it
 }
 // A message the person added after this answer: the next one is about that, so the answer stands unless the next one says it again.
 function askedAfter(d) { for (let n = d.nextElementSibling; n; n = n.nextElementSibling) if (n.matches(".msg-user.steer")) return true; return false; }
-// Is some of it on the screen of a reader who does not follow the end?
+// Is some of it on the screen?
 function beingRead(cur, d) {
-  const c = $("#conv"); if (cur.stage || S.view !== "chat" || S.pinned || !c) return false;
+  const c = $("#conv"); if (cur.stage || S.view !== "chat" || !c) return false;
   const a = d.getBoundingClientRect(), b = c.getBoundingClientRect(); return a.bottom > b.top + 1 && a.top < b.bottom - 1;
 }
-// The whole new answer takes the place of the old one in one step: in the same bubble when somebody reads it, so the words that are the same do not move.
+// The whole new answer takes the place of the old one in one step: in the same bubble when that is on the screen, so the words that are the same do not move.
 function takePlace(cur, d, text, seen) {
-  const el = cur.lastAi; if (!seen || !inCol(el) || el === d) { if (el) el.hidden = false; holdLine(() => dropReply(d)); return; }
+  const el = cur.lastAi, top = n => n.getBoundingClientRect().top;
+  if (!seen || !inCol(el) || el === d || S.pinned && !el.hidden) {      // or both can be read already and the reader is at the new one
+    if (el) el.hidden = false;
+    const was = el && top(el); holdLine(() => dropReply(d)); if (el && !cur.stage) addRoom(top(el) - was); return; }
   holdLine(() => {
     const w = d.previousElementSibling; if (w?.classList.contains("stepwarn")) w.remove();
     // The steps between them stand above the answer, as in a chat opened again; with its top in view they would push it down, and stay under it.
-    if (d.getBoundingClientRect().top < $("#conv").getBoundingClientRect().top) while (d.nextElementSibling && d.nextElementSibling !== el) { const n = d.nextElementSibling; n.classList.remove("enter"); d.before(n); }
+    if (top(d) < top($("#conv"))) { const was = top(d); while (d.nextElementSibling && d.nextElementSibling !== el) { const n = d.nextElementSibling; n.classList.remove("enter"); d.before(n); } addRoom(top(d) - was); }
     EASE.delete(el); el.remove(); mdRender(d, text);
   }, d);
   cur.lastAi = d;
