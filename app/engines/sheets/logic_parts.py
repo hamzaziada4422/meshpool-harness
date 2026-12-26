@@ -2,11 +2,10 @@
 up, an empty cell read as a figure, a yearly growth over the wrong number of years, a year missing from the headings."""
 from __future__ import annotations
 
-import math
 from collections import Counter
 
 from engines.sheets import words as W
-from engines.sheets.graph import Cell, _far, is_check, terms, walk
+from engines.sheets.graph import Cell, _far, is_check, walk
 
 
 

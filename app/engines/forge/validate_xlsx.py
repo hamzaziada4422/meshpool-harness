@@ -243,6 +243,15 @@ def _color(cell) -> str | None:
     return None
 
 
+def _blue(col: str | None) -> bool:
+    """A clear blue marks an input as well as 0000FF does: a workbook in the person's colours has its own shade."""
+    try:
+        r, g, b = (int(str(col)[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return False
+    return b >= 0xA0 and b - max(r, g) >= 0x40
+
+
 def _why(e: BaseException) -> str:
     """Why LibreOffice did not recalculate, in a few plain words (the error's own text, cut short)."""
     try:
@@ -474,7 +483,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     if c.column in pcols:
                         row_formats[c.row][c.number_format] += 1
                     col = _color(c)
-                    styled_input = col in in_colors
+                    styled_input = col in in_colors or _blue(col)
                     if role in ("calc", "output", "checks") and not styled_input and (ws.title, c.row, c.column) not in belongs:
                         const_cells.append(c.coordinate)
                     if role == "input" and not styled_input:

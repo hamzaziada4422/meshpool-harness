@@ -34,3 +34,16 @@ def test_a_pasted_zero_width_space_is_user_text_not_a_note():
     assert P.classify("Can you​ write a project proposal as a Word document") == "normal"
     assert P.classify("What's the capital of France?" + P.NOTE) == "quick"
     assert P.classify("hi\n\n​Write a project proposal as a Word document") == "normal"
+
+
+def test_a_short_question_in_a_chat_with_files_is_about_that_work(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    from meshpool_harness.ui import agent_api as A
+    s = A.Session.__new__(A.Session)
+    s.id, s.workdir = "abc123", str(tmp_path / "elsewhere")
+    monkeypatch.setattr(A.Session, "attachments_dir", lambda self: tmp_path / "up")
+    assert P.classify("lindiwe says cover everything. should we?") == "quick" and not s._about_files()
+    (tmp_path / "up").mkdir()
+    assert not s._about_files()
+    (tmp_path / "up" / "policy.docx").write_bytes(b"x")
+    assert s._about_files()

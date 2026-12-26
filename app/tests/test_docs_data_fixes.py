@@ -158,7 +158,7 @@ def test_a_tall_picture_is_scaled_to_the_page(proj):
 def test_the_document_check_stops_after_one_round(proj, monkeypatch):
     monkeypatch.setenv("MH_DOC_MD", "1")
     from engines.review import doc_md
-    monkeypatch.setattr(doc_md, "grade", lambda p, **kw: {"fails": [{"rule": "W5", "message": "12% has no source.", "fix": "Give one."}]})
+    monkeypatch.setattr(doc_md, "grade", lambda p, **kw: {"fails": [{"rule": "W3", "message": "Placeholder left in the text.", "fix": "Give one."}]})
     monkeypatch.setattr(O._CALL, "asked", "write the memo", raising=False)
     monkeypatch.setattr(O, "_MD_SENT", {})
     notes = [O.make_document("# Memo\n\nSales grew 12%.\n", "memo.docx")[0] for _ in range(3)]

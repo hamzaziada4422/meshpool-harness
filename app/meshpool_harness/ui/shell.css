@@ -266,7 +266,7 @@
 .ssub{color:var(--ink-3);font-size:var(--fs-s);white-space:nowrap;max-width:40%;overflow:hidden;text-overflow:ellipsis}
 .sres .smore,.sres .sret{display:none;color:var(--ink-3)}
 .sres.act .smore,.sres.act .sret{display:inline-grid}.sres.act .ssub{display:none}
-.sres:has(.sbody) .smore{position:relative;top:-3px}
+.sres:has(.sbody) .smore{position:relative;top:-4px}
 .sres:has(.sbody){align-items:flex-start;height:auto;min-height:52px;padding-top:8px;padding-bottom:8px}
 .sbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ssn{color:var(--ink-3);font-size:var(--fs-s);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
@@ -554,7 +554,7 @@
 .topbar .stepbtn #stepLbl{display:inline}
 #mPill .lbl{display:inline!important}
 .gcard .gchip{position:absolute;right:14px;bottom:12px;max-width:50%}
-.selrow .sl{flex:1 1 auto;min-width:0;overflow:hidden}.selrow .sr2{flex:none}.selrow:has(#aPill) .rectag{display:none}      /* two chips: the tag gives its room to the sentence beside them */
+.selrow .sl{flex:1 1 auto;min-width:0;overflow:hidden}.selrow .sr2{flex:none}
 .sel>span{overflow:hidden;text-overflow:ellipsis}
 /* "Auto" and the full model name stay while the side panel is open (a 580 px column at 1280 px); they give way only
    on a column under 520 px */
@@ -607,7 +607,7 @@
 
 /* ---- persona fixes (0.0.19) ---- */
 /* a picture the reply was asked to show: large, never wider than the column, a placeholder height until it loads */
-.pvbigs{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;max-width:100%}
+.pvbigs{display:flex;flex-direction:column;gap:8px;margin:0 0 8px;max-width:100%}
 .pvbig{display:block;padding:0;border:1px solid var(--line-3);border-radius:var(--r-m);overflow:hidden;background:#fff;max-width:100%;cursor:zoom-in}
 .pvbig img{display:block;max-width:100%;height:auto;max-height:520px;margin:0 auto}
 .pvbig.wait{min-height:200px}

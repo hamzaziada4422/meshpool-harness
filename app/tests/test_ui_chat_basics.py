@@ -35,10 +35,10 @@ def test_the_model_chip_says_auto_while_auto_is_chosen(page):
         S.mode = 'chat'; syncMode?.(); newThread(); S.draft.harness = 'meshpool-auto'; S.draft.effort = ''; S.draft.model = ''; renderBar(); }""")
     got = page.evaluate("""() => { const auto = modelIsAuto(), c = document.querySelector('#mPill');
         return {auto, chip: c.querySelector('.lbl').textContent, tip: c.dataset.tip, eff: !!c.querySelector('em')}; }""")
-    # 0.0.30: the chip names the model; "recommended" is only a small tag next to it (chat for non-developers: no "Auto")
+    # 0.0.30: the chip names the model; "automatic", as its menu ticks, is a small tag next to it
     assert got["auto"] and got["chip"] == "M One" and got["eff"], got
-    assert page.evaluate("() => document.querySelector('#mPill em.rectag').textContent") == "recommended"
-    assert "M One" in got["tip"] and "recommended" in got["tip"], got
+    assert page.evaluate("() => document.querySelector('#mPill em.rectag').textContent") == "automatic"
+    assert "M One" in got["tip"] and "Automatic" in got["tip"], got
     page.evaluate("() => { S.draft.model = 'm-two'; renderBar(); }")
     page.wait_for_timeout(300)
     chip = page.evaluate("() => document.querySelector('#mPill .lbl').textContent")

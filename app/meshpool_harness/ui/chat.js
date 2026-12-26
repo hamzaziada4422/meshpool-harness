@@ -153,10 +153,8 @@ function under010(html, cls, f = foot010()) {
   let box = f.parentElement?.querySelector(`:scope > .after010[data-for="${f.dataset.f010 || (f.dataset.f010 = String(Math.random()).slice(2))}"]`);
   if (!box) {
     box = document.createElement("div"); box.className = "after010"; box.dataset.for = f.dataset.f010;
-    // Below the turn's file cards, never between them and the footer: it pushed a card away from under the pointer, and
-    // a chat drawn from its saved events must look as it did when the reply ended.
-    let at = f; for (let n = f.nextElementSibling; n && /\b(pvcards|pvbigs|pvmiss)\b/.test(n.className); n = n.nextElementSibling) at = n;
-    at.after(box);
+    const miss = f.nextElementSibling;           // a chat drawn from its saved events must look as it did when the reply ended
+    (miss?.classList.contains("pvmiss") ? miss : f).after(box);
   }
   const d = document.createElement("div"); d.className = cls; d.innerHTML = html; box.appendChild(d); return d;
 }
@@ -791,8 +789,8 @@ function deckCovered010(box) {
   const wrap = box.closest(".after010") || box.parentElement; if (!wrap) return;
   let foot = wrap.previousElementSibling; const name = box.dataset.deck;      // the cards may stand between the footer and this: the deck's own card stayed, and went later under the reader
   while (foot && !foot.classList.contains("turnfoot")) foot = foot.previousElementSibling;
-  for (let n = foot?.nextElementSibling; n && !n.classList.contains("turnfoot"); n = n.nextElementSibling) {
-    if (!n.classList.contains("pvcards")) continue;
+  const n = pvRowOf(foot);
+  if (n) {
     $$(".pvwrap", n).forEach(w => { const b = $(".pvcard", w); if (b && String(b.dataset.pv || "").split("/").pop() === name) w.remove(); });
     if (!$(".pvwrap", n)) n.hidden = true;
     n.dataset.k = "";                                  // redrawn with the deck left out the next time the row is drawn

@@ -39,7 +39,7 @@
 .mem-main{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
 .mem-text{color:var(--ink);font-size:var(--fs-m);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:text}
 .mem-pin{display:inline-grid;vertical-align:-3px;margin-right:4px;color:var(--ink-3)}
-.mem-row:has(.mem-edit) .mem-main{gap:2px}.mem-row:has(.mem-edit) .mem-meta{row-gap:0;max-height:44px}.mem-row:has(.mem-edit){padding-block:4px}
+.mem-row:has(.mem-edit){padding-block:4px}
 .mem-edit{width:100%;box-sizing:border-box;flex:none;height:28px;border:1px solid var(--pool);border-radius:var(--r-s);background:var(--surface);color:var(--ink);padding:0 8px;font:inherit}
 .mem-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:var(--fs-xs);color:var(--ink-3);min-width:0;height:18px;overflow:hidden}
 .mem-scope{border:1px solid var(--line);border-radius:var(--r-s);padding:0 8px;height:20px;font-size:var(--fs-xs)}
@@ -392,7 +392,7 @@
 
 .firstcards.confirm{grid-template-columns:1fr}
 .firstcards .fcacts{display:flex;gap:8px;margin-top:8px}
-.pvmiss{margin:8px 0;font-size:13px}.pvmiss + .pvcards{margin-top:0}   /* the cards go up under a footer, not over this line */
+.pvmiss{margin:8px 0;font-size:13px}
 
 body.calm .chkwrap,body.calm .chk010,body.calm .goalcheck,body.calm .rev010,body.calm details.notedet.fold:not(.keep),body.calm .note.receipt{display:none}
 .dropzone{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:640px;margin:16px auto;padding:32px 24px;border:2px dashed var(--line);border-radius:var(--r-l);background:var(--surface);color:var(--ink-2);text-align:center;cursor:pointer}

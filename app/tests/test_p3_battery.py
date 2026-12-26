@@ -49,12 +49,16 @@ def test_no_agenda_means_no_agenda():
     assert not B.wants_agenda("no cover or agenda please", 12)
 
 
-def test_a_one_slide_ask_says_slides_1_to_the_agent():
+def test_a_one_slide_ask_says_slides_1_to_the_agent(monkeypatch):
     """Items 4 and 5: "Make a timeline slide ..." and "Make a Mekko slide ..." came back as three slides: the agent
     passed slides 2 ("title + the slide")."""
-    n = CAP.note(["presentation"], asked="Make a timeline slide of a 12-month product launch with 5 milestones")
+    ask = "Make a timeline slide of a 12-month product launch with 5 milestones"
+    n = CAP.note(["presentation"], asked=ask)
+    assert "one slide is the whole file" in n and "no cover" in n and "slides 1" not in n        # it writes the deck itself
+    monkeypatch.setattr("meshpool_harness.chat_text.company_look", lambda: True)     # a look set in Settings: the engine draws
+    n = CAP.note(["presentation"], asked=ask)
     assert "slides 1" in n and "no cover" in n
-    assert "slides 1" not in CAP.note(["presentation"], asked="Make a 5-slide deck on why a bank should lend")
+    assert "one slide is" not in CAP.note(["presentation"], asked="Make a 5-slide deck on why a bank should lend")
 
 
 def test_two_slides_asked_is_two_slides(tmp_path, monkeypatch):

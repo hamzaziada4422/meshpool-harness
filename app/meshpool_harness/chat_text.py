@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import functools
 import re
+import sys
 
 from meshpool_harness import config as C
 from meshpool_harness.capabilities import SEP, one_slide_note
@@ -34,10 +35,10 @@ def instructions() -> str:
 # work as Claude Cowork and ChatGPT Work do); the slides engine only draws in a company look set up in Settings.
 KIND = {
     "presentation": ("a PowerPoint deck",
-                     "When they have a deck like it (last month's, another client's, a template), copy that file and change its "
-                     "words, figures and charts with edit_office_file or python-pptx: it keeps its look. Else write it "
-                     "yourself in one Python script with the page parts below. A slide is a .pptx, never a picture drawn with code; "
-                     "a picture they ask for is made from the .pptx with convert_document."),
+                     "When they have a deck like it (last month's, a template), copy that file and change its "
+                     "words, figures and charts with edit_office_file or python-pptx. Else write "
+                     "one Python script with the page parts below. A slide is a .pptx, never a picture drawn with code; "
+                     "a picture they want is made from it with convert_document."),
     "document": ("a Word document", ""),
     "spreadsheet": ("an Excel workbook",
                     "Write it in one script: inputs in their own cells, every total a live formula, no number typed "
@@ -68,6 +69,18 @@ def company_look() -> bool:
         return bool(BRAND.active())
     except Exception:  # noqa: BLE001 - no look that can be read is no look
         return False
+
+
+def deck_way() -> str:
+    """How an agent other than meshpool's own makes a deck: the same way, with the page parts where it can read them (their
+    skills folder) and a Python that has python-pptx. Its shell has no throwaway folder of ours."""
+    if company_look():
+        return LOOK
+    from meshpool_harness import skills as SK
+    at = next((d for d in (SK.folder() / "slides", C.APP / "defaults" / "skills" / "slides") if (d / "deck.py").is_file()))
+    first, rest = PAGES.split("from deck import Deck", 1)
+    return (KIND["presentation"][1] + first + f"import sys; sys.path.insert(0, {str(at)!r}); from deck import Deck"
+            f"     # run the script with {sys.executable or 'python3'}\n" + rest.split("\n", 1)[1])
 
 
 def file_note(caps, asked: str = "") -> str:

@@ -88,12 +88,12 @@ def _max_out(msg: str) -> dict | None:
                     "note": f"The model's context is {window:,} tokens, so replies are now limited to what is left "
                             "after your conversation."}
         return None                                       # the input itself does not fit: a real overflow
-    cap = (re.search(r"supports at most (\d+) completion tokens", msg, re.I)
+    cap = (re.search(r"supports at most (\d+) completion tokens|valid range of max_tokens is \[\d+, ?(?P<top>\d+)\]", msg, re.I)
            or re.search(r"max(?:_completion)?_tokens[^\n]{0,40}?(?:must be )?(?:less than or equal to|<=) ?(\d+)", msg, re.I)
            or re.search(r"max(?:_completion)?_tokens: \d+ > (\d+), which is the maximum", msg, re.I)
            or re.search(r"(?:must be|should be) (?:less than or equal to|<=) ?(\d+)[^\n]{0,40}(?:tokens)", msg, re.I))
-    if cap and int(cap.group(1)) > 0:
-        n = int(cap.group(1))
+    if cap and int(cap.group(1) or cap.group(2)) > 0:
+        n = int(cap.group(1) or cap.group(2))
         return {"action": "max_out", "max_output": n, "learn": {"max_output": n},
                 "note": f"This model replies with at most {n:,} tokens; the limit is now set to that."}
     return None

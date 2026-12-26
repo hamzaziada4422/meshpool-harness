@@ -617,6 +617,8 @@ _SAY = {
     "part": ("A part of {f} is still missing or empty.", "ما زال جزء من «{f}» ناقصًا أو فارغًا."),
     "two": ("The same figure is given with two different values in {f}.", "الرقم نفسه مذكور بقيمتين مختلفتين في «{f}»."),
     "text": ("Some text on the slides of {f} runs past its box.", "بعض النصوص في شرائح «{f}» تتجاوز إطارها."),
+    "over": ("On a slide of {f}, some words are printed over others. Move them apart before you send it.",
+             "في إحدى شرائح «{f}» كلمات مطبوعة فوق كلمات أخرى. باعد بينها قبل إرسال الملف."),
     "chart": ("A chart in {f} and the text beside it do not agree.", "يوجد رسم بياني في «{f}» لا يتفق مع النص المجاور له."),
     "value": ("The valuation in {f} is not settled yet: an assumption behind it still needs your decision.",
               "التقييم في «{f}» غير نهائي بعد: ما زال أحد افتراضاته يحتاج إلى قرارك."),
@@ -653,6 +655,8 @@ def _kind(rule: str, message: str) -> str:
     if rule.startswith("asked:"):                        # against the request (engines/review/asked_for.py)
         kind = _AGAINST.get(rule[6:], "")
         return kind if kind != "total" or re.search(r"(?i)add up|adds up|sum|total", message) else "part"
+    if rule == "P1" and re.search(r"overlaps other text|running through it", message):
+        return "over"
     if rule in _BY_RULE:
         return "" if rule == "X4" and re.search(r"(?i)unsourced|historical", message) else _BY_RULE[rule]
     if rule == "X12":

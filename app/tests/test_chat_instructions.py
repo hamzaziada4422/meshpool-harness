@@ -183,7 +183,7 @@ def test_an_incognito_chat_is_told_so_and_no_other_chat_is():
 def test_the_note_for_a_file_says_what_is_special_about_it():
     # a deck is written by the model in one script (owner, 26 Dec 2026); make_deck only draws in a company look
     assert "from deck import Deck" in CHAT.file_note(["presentation"]) and "never a picture" in CHAT.file_note(["presentation"])
-    assert "slides 1" in CHAT.file_note(["presentation"], "Make a timeline slide of a 12-month product launch")
+    assert "one slide is the whole file" in CHAT.file_note(["presentation"], "Make a timeline slide of a 12-month product launch")
     assert "live formula" in CHAT.file_note(["spreadsheet"]) and "DCF" not in CHAT.file_note(["spreadsheet"], "a budget")
     assert "fetch the financials" in CHAT.file_note(["spreadsheet"], "Build a DCF of Acme Foods in Excel")
     assert "TODAY()" in CHAT.file_note(["edit"]) and "edit_office_file" in CHAT.file_note(["edit"])
@@ -209,14 +209,15 @@ def _sha(t: str) -> str:
 
 
 def test_code_chats_keep_their_instructions_byte_for_byte():
-    """The texts of 23 Dec 2026 (6e7d52ae; the rules with the CSV line of 2c4d90619). A change here is a change to Code, with its own benchmark."""
+    """The texts of 23 Dec 2026 (6e7d52ae; the rules with the CSV line of 2c4d90619). A change here is a change to Code, with its own benchmark.
+    26 Dec 2026: only what they say about slides changed (one script instead of the slides engine): notes, files, rules, edit."""
     assert {"codex171": _sha(core._c171_prompt()), "lean": _sha(core._codex_prompt(lean=True)),
             "full": _sha(core._codex_prompt()), "system": _sha(core.SYSTEM), "rules": _sha(CAP.WORK_RULES),
             "notes": _sha(AS._notes("all", True, True, False)), "edit": _sha(CAP.note(["edit"])),
-            "files": _sha("".join(CAP.note([c]) for c in ("document", "presentation", "spreadsheet", "pdf")))} == {
+            "files": _sha("".join(CAP.note([c]) for c in ("document", "spreadsheet", "pdf")))} == {
         "codex171": "fb28f72633f86d72", "lean": "32eaf53cdb502add", "full": "948ad2c487f4548b",
-        "system": "17138b54b17feacd", "rules": "3de207e921651bb4", "notes": "c3e126f6c1ccb229",
-        "edit": "4e6b4069c45adbd2", "files": "0ba78f41bbf3ce73"}
+        "system": "17138b54b17feacd", "rules": "7d967b627d4aa373", "notes": "62a035efd416b46b",
+        "edit": "5ab0eb9c8631fda3", "files": "3b6590e3e0b937f4"}
 
 
 @pytest.mark.parametrize("how", ["imported", "from before the mark"])

@@ -21,7 +21,7 @@
     {"match": "gpt-?3\\.5", "window": 16385, "source": "OpenAI docs"},
     {"match": "gemini-?1\\.5-pro", "window": 2097152, "source": "Google AI docs"},
     {"match": "gemini", "window": 1048576, "source": "Google AI docs (long-context page: 1,048,576)"},
-    {"match": "deepseek.*v4", "window": 1048576, "source": "api-docs.deepseek.com pricing page: 1M"},
+    {"match": "deepseek.*(v4|flash)", "window": 1048576, "source": "api-docs.deepseek.com pricing page: 1M"},
     {"match": "deepseek", "window": 131072, "uncertain": true, "source": "DeepSeek V3/R1 era: 128k (65k on early V3 API)"},
     {"match": "kimi-?k3", "window": 1048576, "source": "Moonshot docs"},
     {"match": "kimi-?k2[.-]?(?:5|6|0905|thinking)|kimi-?k2\\.[56]", "window": 262144, "source": "Moonshot docs"},

@@ -203,3 +203,111 @@ def test_an_arabic_page_reads_from_the_right_here_and_in_powerpoint(tmp_path):
     shot = tmp_path / "p.png"
     view._own_text(f, [("page 1 of 1", shot)])
     assert "التوزيعات أعلى من النقد في شركة واحدة" in view.texts[shot] and "القصر | 6.3%" in view.texts[shot] and "العائد: 6.3, 6.1" in view.texts[shot]
+
+
+def test_the_other_agents_make_a_deck_the_same_way_and_their_script_runs(tmp_path, monkeypatch):
+    """Codex, Pi and Hermes were still sent to the slides engine. Their first lines are run as they stand, outside our folder."""
+    from meshpool_harness import capabilities as CAP
+    from meshpool_harness import dcf_agent as DCFA
+    from meshpool_harness.harnesses import pi_rpc
+    monkeypatch.setattr(CHAT, "company_look", lambda: False)
+    for note in (CAP.note(["presentation"], {"type": "acp"}, asked=ASK), DCFA.deck_note(ASK)):
+        assert "make_deck" not in note and "never a picture" in note and "p.bridge(" in note
+        line = next(x for x in note.splitlines() if "from deck import Deck" in x)
+        code, python = line.split("     # run the script with ")
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        r = subprocess.run([python, "-c", code + "\nd = Deck()\nd.page('Sales held').slide\nd.save('x.pptx')"], cwd=tmp_path, env=env,
+                           capture_output=True, text=True)
+        assert r.returncode == 0 and (tmp_path / "x.pptx").is_file(), r.stderr
+        (tmp_path / "x.pptx").unlink()
+    assert "make_deck straight away" not in CAP.WORK_RULES and "make_deck" not in pi_rpc.office_direct(ASK)
+    monkeypatch.setattr(CHAT, "company_look", lambda: True)
+    assert "make_deck" in CAP.note(["presentation"]) and "slides engine" in DCFA.deck_note(ASK) and pi_rpc.office_direct(ASK)["make_deck"]
+
+
+# ---- 26 December 2026: what a lender's deck written with the page parts got wrong when its pages were looked at
+Q = ["Q1", "Q2", "Q3", "Q4"]
+
+
+def _chart(d):
+    return next(x for x in d.pages[-1].slide.shapes if x.name == "Chart").chart
+
+
+def _axis(ch):
+    return ch.value_axis.minimum_scale, ch.value_axis.maximum_scale
+
+
+def test_a_covenant_is_a_dashed_limit_with_its_own_figure_and_the_company_speaks():
+    from pptx.enum.dml import MSO_LINE
+    d = Deck()
+    p = d.page("Leverage falls back under the covenant")
+    ch = p.line(p.body, Q, {"Net debt to EBITDA": [3.2, 3.8, 4.1, 3.5], "Covenant": [3.75] * 4}, fmt="0.0x")
+    limit, lev = ch.plots[0].series
+    assert limit.name == "Covenant 3.75x" and limit.format.line.dash_style == MSO_LINE.DASH          # 3.8x would be another covenant
+    assert lev.format.line.color.theme_color == 5 and lev.format.line.dash_style is None             # accent 1: the one that speaks
+    assert _axis(ch) == (2.5, 4.5), _axis(ch)                                                        # the breach can be seen
+
+
+def test_a_minimum_stands_in_a_column_chart_and_never_in_the_stack():
+    d = Deck()
+    p = d.page("Cash stays above the minimum")
+    p.bars(p.body, Q, {"Cash": [5.1, 4.4, 3.9, 6.2], "Minimum": [3.0] * 4}, stacked=True)
+    bars, line = _chart(d).plots
+    assert [s.name for s in bars.series] == ["Cash"] and [s.name for s in line.series] == ["Minimum 3.0"]
+    p.bars(p.body, Q, {"Budget": [4] * 4, "Actual": [4] * 4})                                        # nothing moves: no limit among them
+    assert len(list(p.slide.shapes)[-1].chart.plots) == 1
+
+
+def test_bars_start_at_zero_and_a_stack_says_its_height():
+    d = Deck()
+    p = d.page("Fees grow")
+    p.bars(p.body, Q, {"Fee": [98, 99, 101, 100]})
+    assert _axis(_chart(d))[0] == 0
+    p = d.page("Fees grow")
+    p.bars(p.body, Q, {"Management": [12, 14, 15, 15], "Performance": [4, 3, 7, 9], "Other": [0.1, 1, 2, 2]}, stacked=True, fmt="0")
+    bars, total = _chart(d).plots
+    assert list(total.series[0].values) == [16.1, 18, 24, 26] and len(bars.series) == 3
+    other = bars.series[2]._element.xml
+    assert '<c:delete val="1"/>' in other                                                            # 0.1 is too thin to hold a figure
+
+
+def test_small_steps_between_large_totals_can_be_seen_and_the_axis_says_so(tmp_path):
+    d = Deck()
+    p = d.page("The fund grows")
+    p.bridge(p.body, [("June", 912), ("Loans", 41), ("Losses", -5), ("September", 948)], title="USD million", fmt="{:,.0f}")
+    start = _axis(_chart(d))[0]
+    assert 800 < start < 912 and any(x.has_text_frame and f"axis starts at {start:g}" in x.text_frame.text for x in p.slide.shapes)
+    p = d.page("The gap to budget")
+    p.bridge(p.body, [("Budget", 7.4), ("Late", -3.0), ("Actual", 4.4)])
+    assert _axis(_chart(d))[0] == 0
+
+
+def test_the_last_figures_of_two_near_lines_do_not_cover_each_other():
+    from pptx.enum.chart import XL_LABEL_POSITION as P
+    d = Deck()
+    p = d.page("Spreads narrow")
+    ch = p.line(p.body, Q, {"Large": [5.6, 5.3, 5.1, 4.9], "Middle": [6.1, 5.7, 5.4, 5.1], "Small": [6.9, 6.7, 6.4, 6.2]})
+    at = [s.points[3].data_label.position for s in ch.plots[0].series]
+    assert at[0] == P.BELOW and at[1] != P.BELOW, at
+
+
+def test_what_stands_under_a_short_panel_moves_up_and_its_chart_grows(tmp_path):
+    d = Deck()
+    p = d.page("One test is waived")
+    top, low = p.body.rows(1, 1)
+    p.callout(top, "Waive one test.", head="Decision")
+    p.bars(low, Q, {"Cash": [5, 4, 3, 6]})
+    end = low.y + low.h
+    d.save(tmp_path / "x.pptx")
+    panel, chart = (next(x for x in p.slide.shapes if x.name == n) for n in ("Panel", "Chart"))
+    gap = (chart.top - panel.top - panel.height) / 914400
+    assert 0.3 < gap < 0.4 and abs((chart.top + chart.height) / 914400 - end) < 0.02, gap
+    assert not d.faults, d.faults
+
+
+@pytest.mark.parametrize("font", ["Calibri", "Arial"])
+def test_a_title_on_two_lines_is_known_before_it_covers_the_page(font):
+    d = Deck(font=font)
+    p = d.page("The fund lost money in two of seven quarters and is up 9.4% in all of the time since" if font == "Calibri" else
+               "The fund lost money in two of seven quarters and is up 9.4% in all")
+    assert p.body.y > 1.5 and any("second line" in what for _, what in d.faults)
