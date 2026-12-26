@@ -371,7 +371,10 @@ class Session:
                 rows_ = self.api("/api/agent?limit=40&offset=0").get("sessions") or []
                 self.busy = any(r.get("state") not in ("idle", "error", "", None) for r in rows_)
                 for r in rows_:
-                    old = self.sessions.setdefault(r["id"], {"at": 0, "state": "", "updated": None, "owed": 0})
+                    old = self.sessions.setdefault(r["id"], {"at": 0, "state": "", "updated": None, "owed": 0, "day": self.day})
+                    if old["day"] != self.day:       # over night the app forgets inner steps, so its count starts again lower
+                        old.update(at=int(self.api(f"/api/agent/{r['id']}?since=0").get("total") or 0), day=self.day, owed=0, state=r.get("state"), updated=r.get("updated"))
+                        continue
                     if r.get("state") == old["state"] and r.get("updated") == old["updated"]:
                         continue
                     v = self.api(f"/api/agent/{r['id']}?since={old['at']}")
@@ -379,7 +382,7 @@ class Session:
                         self.heard(r, e, old)
                     if old["owed"] and v.get("state") in ("idle", "error"):
                         old["owed"] = 0
-                        self.keep_files(r)
+                        self.keep_files()
                     old.update(at=max(old["at"], int(v.get("total") or old["at"])), state=r.get("state"), updated=r.get("updated"))
             except Exception as e:  # noqa: BLE001 - the app is closed over night, or starting
                 self.busy = False
@@ -392,8 +395,9 @@ class Session:
         if kind == "user" and text:
             self.sent += 1
             old["owed"] = 1
-            append(self.log / "messages.jsonl", {"at": now(), "day": self.day, "chat": r["id"], "n": self.sent, "who": "person", "text": text,
-                                                 "files": [f.get("name") if isinstance(f, dict) else f for f in e.get("files") or []]})
+            text, _, paths = text.partition("\n\nAttached files (in meshpool's attachments for this chat): ")        # the app's own line, not theirs
+            names = [x.rsplit("/", 1)[-1] for x in paths.split("\n")[0].split(", /") if x] or [f.get("name") if isinstance(f, dict) else f for f in e.get("files") or []]
+            append(self.log / "messages.jsonl", {"at": now(), "day": self.day, "chat": r["id"], "n": self.sent, "who": "person", "text": text, "files": names})
         elif kind == "assistant" and text.strip() and not e.get("has_tools"):
             append(self.log / "messages.jsonl", {"at": now(), "day": self.day, "chat": r["id"], "n": self.sent, "who": "meshpool", "text": text})
         elif kind in ("error", "notice", "interrupted", "question", "approval"):
@@ -417,9 +421,9 @@ class Session:
         except Exception:  # noqa: BLE001
             return []
 
-    def keep_files(self, r: dict) -> None:
+    def keep_files(self, at: str = "") -> None:
         for name, p in self.made():
-            to = self.log / "files" / str(self.sent) / name
+            to = self.log / "files" / (at or str(self.sent)) / name
             to.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, to)
 
@@ -439,8 +443,8 @@ class Session:
         self.ctx.on("page", self.new_page)
 
     def show_app(self) -> None:
-        pg = self.ctx.new_page()
-        self.main = pg
+        self.main = None                    # the page that opens now is meshpool, not a window it asked for
+        self.main = pg = self.ctx.new_page()
         self.add(pg, "meshpool")
         pg.on("filechooser", lambda c: setattr(self, "chooser", c))
         pg.route("**/api/settings", self.not_ready)
@@ -458,7 +462,7 @@ class Session:
         route.fulfill(response=r, json={**s, "ready": bool(s.get("ready") and key.get("set"))})
 
     def new_page(self, pg) -> None:
-        if pg not in [w["page"] for w in self.win]:
+        if self.main and pg not in [w["page"] for w in self.win]:
             self.add(pg, "web browser")
             self.say("Another window came to the front: the web browser.")
 
@@ -900,9 +904,7 @@ class Session:
     def draw(self, p: Path) -> dict:
         key = sha(p)
         if key not in self.drawn:
-            from by_hand import PICTURES, PLAIN, draw
-            box = self.user / f"file-{key[:8]}"              # words and pictures need no program and no waiting
-            got = draw(p, box) if p.suffix.lower() in (*PLAIN, *PICTURES) else by_hand("draw", p, box, meanwhile=self.go_on)
+            got = pictures(p, self.user / f"file-{key[:8]}", meanwhile=self.go_on)
             self.drawn[key] = got
         return self.drawn[key]
 
@@ -1026,7 +1028,7 @@ class Session:
         return {"say": ["Noted."], "no_picture": True}
 
     def do_end(self, d):
-        self.keep_files({})
+        self.keep_files("at the end")
         row = {"at": now(), "user": self.user_dir.name, "days": self.day, "minutes": round((time.time() - self.t0) / 60, 1), "messages": self.sent,
                **{k: d.get(k) for k in ("finished", "send", "tomorrow", "mark", "why", "files")}}
         (self.log / "marks.json").write_text(json.dumps(row, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -1035,7 +1037,7 @@ class Session:
 
     def do_stop(self, d):
         if self.sent:
-            self.keep_files({})
+            self.keep_files("at the end")
         self.closing = True
         return {"say": ["The session is over."], "no_picture": True}
 
@@ -1194,6 +1196,12 @@ def by_hand(what: str, *a, meanwhile=lambda: time.sleep(0.2)) -> dict:
         return {"error": "The program took too long and was closed." if r.returncode == 124 else "The program stopped."}
 
 
+def pictures(p: Path, box: Path, **kw) -> dict:
+    """The pages of a file as pictures. Words and pictures need no program, so they don't wait in the queue."""
+    from by_hand import PICTURES, PLAIN, draw
+    return draw(p, box) if p.suffix.lower() in (*PLAIN, *PICTURES) else by_hand("draw", p, box, **kw)
+
+
 def save_state(out: Path, **kw) -> None:
     p = out / "session.json"
     old = json.loads(p.read_text()) if p.exists() else {}
@@ -1322,16 +1330,22 @@ def read(out: Path) -> int:
         shutil.copytree(user / "files", to / "given", dirs_exist_ok=True)
     if (user / "truth.md").exists():
         shutil.copyfile(user / "truth.md", to / "truth.md")
-    kept = sorted((log / "files").glob("[0-9]*"), key=lambda p: int(p.name))
+    kept = sorted((log / "files").glob("*"), key=lambda p: int(p.name) if p.name.isdigit() else 10 ** 6)      # "at the end" comes last
     marks = json.loads((log / "marks.json").read_text()) if (log / "marks.json").exists() else {}
-    made = []
+    made, todo = [], []
     for p in sorted(kept[-1].rglob("*")) if kept else []:
         if p.is_file():
             f = to / "files" / p.relative_to(kept[-1])
             f.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, f)
-            got = by_hand("draw", f, to / "pages" / p.relative_to(kept[-1]))
-            made.append(f"- {p.relative_to(kept[-1])}: " + (got.get("error") or f"{len(got['pages'])} pictures in pages/{p.relative_to(kept[-1])}"))
+            todo.append((f, to / "pages" / p.relative_to(kept[-1])))
+    for n in (4, 1):                                  # four files for each place in the queue; one by one where that was too long
+        left = [x for pair in todo if not (pair[1] / "pages.json").exists() for x in pair]
+        for i in range(0, len(left), 2 * n):
+            by_hand("draw", *left[i:i + 2 * n])
+    for f, box in todo:
+        got = json.loads((box / "pages.json").read_text()) if (box / "pages.json").exists() else {"error": "it could not be drawn in 90 seconds"}
+        made.append(f"- {f.relative_to(to / 'files')}: " + (got.get("error") or f"{len(got['pages'])} pictures in pages/{f.relative_to(to / 'files')}"))
     (to / "README.md").write_text("Mark these files with testkit/users/marks.md. truth.md has what is right.\n\nThe person would send: " + (marks.get("files") or "(they did not say which)") + "\n\n" + "\n".join(made or ["No file was made."]) + "\n", encoding="utf-8")
     print(f"For the reader: {to}\n" + "\n".join(made or ["No file was made."]))
     return 0

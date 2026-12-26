@@ -334,14 +334,20 @@ def main(argv=None) -> int:
     ap.add_argument("file", type=Path)
     ap.add_argument("rest", nargs="*")
     a = ap.parse_args(argv)
+    if a.do == "draw":                                 # draw FILE OUT [FILE OUT ...], a line and a pages.json for each
+        some = [str(a.file), *a.rest]
+        for f, out in zip(some[::2], some[1::2], strict=True):
+            try:
+                got = draw(Path(f), Path(out))
+            except (ValueError, OSError, subprocess.TimeoutExpired) as e:
+                got = {"error": str(e)[:400]}
+                Path(out).mkdir(parents=True, exist_ok=True)
+            (Path(out) / "pages.json").write_text(json.dumps(got, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(json.dumps(got, ensure_ascii=False), flush=True)
+        return int("error" in got)
     try:
-        if a.do == "draw":
-            got = draw(a.file, Path(a.rest[0]))
-            (Path(a.rest[0]) / "pages.json").write_text(json.dumps(got, ensure_ascii=False, indent=1), encoding="utf-8")
-            print(json.dumps(got, ensure_ascii=False))
-        else:
-            r = {"cell": set_cell, "words": set_words, "add": add_after, "cut": cut}[a.do](a.file, *a.rest)
-            print(json.dumps({"before": r}, ensure_ascii=False))
+        r = {"cell": set_cell, "words": set_words, "add": add_after, "cut": cut}[a.do](a.file, *a.rest)
+        print(json.dumps({"before": r}, ensure_ascii=False))
     except (ValueError, OSError, subprocess.TimeoutExpired) as e:
         print(json.dumps({"error": str(e)[:400]}, ensure_ascii=False))
         return 1

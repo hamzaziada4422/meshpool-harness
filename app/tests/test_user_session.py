@@ -30,8 +30,14 @@ needs_office = pytest.mark.skipif(not shutil.which("soffice") or not shutil.whic
 STAND_IN = r'''
 import json, os, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-S = {"state": "idle", "events": []}
 OUT = os.environ["MESHPOOL_HOME"]
+KEPT = OUT + "/kept.json"                                      # over night the words stay and the inner steps don't
+S = {"state": "idle", "events": json.load(open(KEPT)) if os.path.exists(KEPT) else []}
+def words():
+    return [e for e in S["events"] if e["type"] != "step"]
+def event(kind, text):
+    S["events"] += [{"type": kind, "text": text}] + [{"type": "step", "text": "x"}] * 3
+    json.dump(words(), open(KEPT, "w"))
 PAGE = """<!doctype html><title>meshpool</title><script>window.MP = {token: "abc"};</script><style>body{margin:0;font:16px Arial}#c{position:absolute;left:300px;top:0;width:900px;height:700px;overflow-y:auto;overflow-anchor:none}
 p{margin:0;height:40px} button{position:absolute;left:20px;width:200px;height:30px}#in{position:absolute;left:300px;top:760px;width:700px;height:60px}</style>
 <div id=c></div><textarea id=in aria-label="Message"></textarea><input type=file id=f multiple hidden><div role=status id=st style="position:absolute;top:850px;left:300px"></div>
@@ -77,10 +83,10 @@ class H(BaseHTTPRequestHandler):
         if a == "page": webbrowser.open(os.environ["MH_SIGNIN_AUTHORIZE_URL"] + "?x=1")
         if a == "folder": got = subprocess.run(["zenity", "--file-selection", "--directory"], capture_output=True, text=True).stdout.strip()
         if a == "say":
-            S["state"] = "working"; S["events"].append({"type": "user", "text": x})
+            S["state"] = "working"; event("user", x)
             os.makedirs(OUT + "/chat", exist_ok=True)
             def later():
-                time.sleep(2); open(OUT + "/chat/answer %d.csv" % len(S["events"]), "w").write("a,b\n1,%d\n" % len(S["events"])); S["events"].append({"type": "assistant", "text": "Done: " + x}); S["state"] = "idle"
+                time.sleep(2); n = len(words()); open(OUT + "/chat/answer %d.csv" % n, "w").write("a,b\n1,%d\n" % n); event("assistant", "Done: " + x); S["state"] = "idle"
             threading.Thread(target=later).start()
         self.out(got, "text/plain")
 port = int(sys.argv[sys.argv.index("--port") + 1])
@@ -257,15 +263,22 @@ def test_messages_files_after_each_notes_next_day_and_marks(desk):
     note = rows(out, "notes")[0]
     assert note["words"] == "I don't know if it is done" and (out / note["picture"]).exists() and note["at"]
     before = US.ours(out)
-    assert "Day 2" in cli("tomorrow", out)
+    morning = cli("tomorrow", out)
+    assert "Day 2" in morning and "web browser" not in morning      # one window is open, and it is meshpool
+    assert re.findall(r"^\d\. (.*)$", cli("windows", out), re.M) == ["meshpool (in front)"]
     assert "Documents/ledger.csv" in cli("files", out)
-    cli("look", out)
+    cli("click", out, 500, 780)
+    cli("paste", out, "good morning")
+    cli("press", out, "Enter")
+    time.sleep(6)
+    assert [(m["day"], m["n"], m["text"]) for m in rows(out, "messages")][4:] == [(2, 3, "good morning"), (2, 3, "Done: good morning")]
+    assert (out / "log/files/3/answer 5.csv").exists()
     cli("end", out, "--finished", "partly", "--send", "changes", "--tomorrow", "no", "--mark", "6.5", "--why", "too slow", "--files", "answer 3.csv")
     marks = json.loads((out / "log/marks.json").read_text())
     assert (marks["finished"], marks["mark"], marks["days"]) == ("partly", 6.5, 2)
     assert len(before) > 4 and US.ours(out) == []
     assert "over" in cli("look", out, code=3)
-    cli("read", out)
+    cli("read", out, timeout=600)                              # draws the files, so it waits for its place among the heavy jobs
     assert (out / "read/files/answer 3.csv").exists() and "and again" in (out / "read/asked.md").read_text()
     assert "I don't know" not in (out / "read/asked.md").read_text()
 
@@ -335,8 +348,8 @@ def test_keyboard_only_and_a_person_who_does_not_see_the_screen(desk):
     heard = cli("hear", out, "--all", "--from", "100")
     n = re.search(r"^(\d+)\. Work with a sign button", heard, re.M)[1]
     cli("go", out, n)
-    cli("wait", out, "--most", 3)
-    assert "Announced: Working" in cli("hear", out)
+    heard = cli("wait", out, "--most", 3)                     # what is announced is spoken once, by whichever comes first
+    assert "Announced: Working" in heard + cli("hear", out)
 
 
 @needs_window
@@ -437,13 +450,16 @@ def test_the_real_app_from_the_first_screen_to_an_answer(tmp_path, user):
         assert "MESHPOOL_API_KEY=" in cfg and "127.0.0.1" in cfg
         cli("click", out, 596, 810)                           # start using meshpool
         cli("wait", out, "--most", 5, "--settled")
-        cli("click", out, 800, 316)
+        cli("attach", out, "ledger.csv", "--at", 860, 340)
+        cli("click", out, 800, 357)                           # the box is lower now, under the file
         cli("type", out, "hello there")
         cli("press", out, "Enter")
         end = time.time() + 90
         while time.time() < end and not any(m["who"] == "meshpool" for m in rows(out, "messages")):
             cli("wait", out, "--most", 5)
         assert [m["who"] for m in rows(out, "messages")][:2] == ["person", "meshpool"]
+        said = rows(out, "messages")[0]
+        assert (said["text"], said["files"]) == ("hello there", ["ledger.csv"])       # as the person wrote it, and what went with it
         assert not rows(out, "tool")
     finally:
         subprocess.run([sys.executable, str(KIT / "user_session.py"), "stop", str(out)], capture_output=True, timeout=120)
