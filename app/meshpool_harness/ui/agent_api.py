@@ -1497,7 +1497,7 @@ class Session:
             old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
             before = {str(f.get("name") or "").lower() for f in old}
             from meshpool_harness import file_net as FN     # the kinds of file this turn was to make: an earlier one is not it
-            due = {x for k in (FN.KINDS if asked.startswith(FN.WRITE_NEXT) else FN.wanted(asked)) for x in FN.KINDS[k]}
+            due = {x for k in (FN.KINDS if asked.startswith(FN.WRITE_NEXT) else FN.wanted(asked, self.id)) for x in FN.KINDS[k]}
             past = [f for f in old if f.get("new", True) and Path(str(f.get("name") or "")).suffix.lower() not in due]
             bad = DL.still_broken(bad, turn, root, good, reply, asked, t0)
             # a scratch copy that is gone is no loss ("I could not find a usable file for: Board update.pdf", 24 December)
@@ -3413,7 +3413,7 @@ class Session:
         if not retry:
             self._file_net_ask, self._file_net_since = said, getattr(self, "t_turn", time.time())
         ask = getattr(self, "_file_net_ask", "") or ""
-        kinds = FN.wanted(ask)
+        kinds = FN.wanted(ask, self.id, still=True)
         from engines.review import job
         if not kinds or job.waits(self.id):              # the agent asked first, by the one who read its reply
             return None
