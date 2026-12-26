@@ -2,6 +2,7 @@
 place on its pages, whole and never guessed."""
 from __future__ import annotations
 
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -66,3 +67,39 @@ def test_figures_have_their_place_on_the_page(chat, tmp_path, monkeypatch):
     assert 0.1 < a["x"] < 0.3 and 0.10 < a["y"] < 0.13 and 0.23 < b["y"] < 0.26, got
     assert all(g["top"] <= g["y"] and g["bottom"] >= g["y"] + g["h"] - 1e-3 and g["bottom"] - g["top"] < 0.05 for g in got), got
     assert FIG.answer(chat, {"op": "page", "root": str(tmp_path), "path": "other.pdf"})["pages"] == {}
+
+
+def test_a_file_that_still_says_the_old_figure_is_out_of_date(chat, tmp_path, monkeypatch):
+    monkeypatch.setattr(FIG, "_engine", lambda: None)
+    assert FIG.view(chat)["stale"] == []
+    write_book(tmp_path, "c1", change={"inputs": [{"id": "Inputs!B4", "name": "Interest rate", "old": "8%", "new": "9%"}], "words": [],
+                                       "moved": [{"id": "Scenarios!C4", "name": "Debt service cover", "case": "Base", "old": "1.31x", "new": "1.22x", "files": ["memo.pdf"]}]})
+    v = FIG.view(chat)
+    assert v["stale"] == [{"path": "memo.pdf", "name": "memo.pdf", "figures": [{"text": "1.31x", "now": "1.22x", "name": "Debt service cover"}]}], v
+    assert v["inputs"] == [{"name": "Interest rate", "new": "9%"}]
+    _pdf(tmp_path / "memo.pdf", ["Cover is 1.31x in the base case.", "In the worst case it drops to 0.88x."])
+    monkeypatch.setattr(FIG, "_pdf", lambda root, rel: (tmp_path / rel, "k2"))
+    got = FIG.answer(chat, {"op": "page", "root": str(tmp_path), "path": "memo.pdf"})["pages"]["0"]
+    assert [g.get("now") for g in got] == ["1.22x", None]
+    # the file is made again: its uses say the new figure, and nothing is out of date
+    write_book(tmp_path, "c1", used=[{"file": "memo.pdf", "where": "p1", "id": "Scenarios!C4", "text": "1.22x"}])
+    assert FIG.view(chat)["stale"] == []
+
+
+def test_a_workbook_saved_in_excel_is_noticed_once_and_never_during_a_turn(chat, tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(FIG, "_engine", lambda: SimpleNamespace(refresh=lambda c, root: asked.append((c, root))))
+    monkeypatch.setattr(FIG, "LOOK_EVERY", 0)
+    monkeypatch.setattr(FIG.threading, "Thread", lambda target, args, daemon: SimpleNamespace(start=lambda: target(*args)))
+    chat.workdir = tmp_path
+    (tmp_path / "Model.xlsx").write_bytes(b"1")
+    write_book(tmp_path, "c1", files={"Model.xlsx": {"sha": "", "at": ""}})
+    FIG.view(chat), FIG.view(chat)
+    assert asked == [("c1", tmp_path)], "once when the chat is opened"
+    os.utime(tmp_path / "Model.xlsx", (1, 1))
+    chat._turn_open = True
+    FIG.view(chat)
+    assert len(asked) == 1
+    chat._turn_open = False
+    FIG.view(chat)
+    assert len(asked) == 2

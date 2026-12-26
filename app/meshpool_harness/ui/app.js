@@ -1975,7 +1975,13 @@ function easeAll() {
 function setWorking(text, secs) {
   const col = colEl(); if (!col) return;
   let wk = document.getElementById("working");
-  if (text == null) { wk?.remove(); return; }
+  if (text == null) {                          // gone at once; its room only when no text on the screen moves with it
+    if (wk && unseen(wk)) holdLine(() => wk.remove());
+    else if (wk) { wk.removeAttribute("id"); wk.setAttribute("aria-hidden", "true"); wk.style.visibility = "hidden"; whenUnseen(wk, () => wk.remove()); }
+    return;
+  }
+  const top = [...col.querySelectorAll(":scope > .msg-user")].pop();
+  if (!wk && !unseen(top?.nextElementSibling?.matches(".jobat") ? top.nextElementSibling : top, true)) return;
   if (!wk) { wk = document.createElement("div"); wk.id = "working"; wk.className = "working wtop"; wk.setAttribute("role", "status"); wk.setAttribute("aria-live", "polite"); wk.innerHTML = `<span class="wk-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="wt"></span><span class="el" aria-hidden="true"></span>`; }
   const mu = [...col.querySelectorAll(":scope > .msg-user")].pop();        // the top of this turn's reply
   const at = mu?.nextElementSibling?.matches(".jobat") ? mu.nextElementSibling : mu;      // under what it will make (job.js)
@@ -2134,7 +2140,8 @@ function waitNote(secs, stuck, again, text) {
 // somebody going up. Code that brings an earlier line into view says so: S.pinned = false.
 const convLen = c => c.scrollHeight - c.clientHeight;
 function bringUp(el) { const c = $("#conv"), was = c?.scrollTop; el?.scrollIntoView({block: "nearest"}); if (c && c.scrollTop < was - 2) S.pinned = false; }
-function scrollConv(force) { const c = $("#conv"); if (!c) return; if (force) { S.pinned = true; S.userScrollAt = 0; } if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; S.convLen = convLen(c); $(".jumpdown")?.setAttribute("hidden", ""); } }
+// The same box holds the pages: a chat at work behind an open page moves nothing in it.
+function scrollConv(force) { const c = $("#conv"); if (!c || S.view !== "chat" || !S.cur) return; if (force) { S.pinned = true; S.userScrollAt = 0; } if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; S.convLen = convLen(c); $(".jumpdown")?.setAttribute("hidden", ""); } }
 // A card that needs an answer (an approval, a question): brought into view only for a reader at the end. Someone who
 // scrolled up to read is not pulled down (owner, Dec 2026: "I need to be able to swipe away without it constantly
 // bringing me back"); the pill says an answer is waiting instead.
@@ -2208,6 +2215,29 @@ function setupScroll() {
   if (window.ResizeObserver) { foldW = 0; new ResizeObserver(() => foldResized(conv)).observe(conv); }
   wakeFrame();
 }
+/* A card that comes, goes or folds by itself above the line being read: the scroll moves by as much, in the same step, so the line stays. One that
+   is on the screen of somebody who is not at the end does not change its height at all: the caller asks unseen() first and tries again later. */
+// The scroll stands on whole points and heights do not: what one correction is short of goes into the next, so many small ones do not add up.
+let shortOf = 0;
+function nudge(conv, d) {
+  const was = conv.scrollTop; conv.scrollTop = was + d + shortOf; shortOf += d - (conv.scrollTop - was); if (Math.abs(shortOf) > 1) shortOf = 0; S.convTop = conv.scrollTop;
+}
+const boxH = n => n.isConnected ? n.getBoundingClientRect().height : 0;
+const ITEM_H = new WeakMap();                  // the height each item of the column was last seen with
+function holdLine(change, own) {              // own: the card itself, whose new height steadyHistory must not count again
+  const conv = $("#conv"), col = $("#col");
+  if (S.view !== "chat" || S.pinned || S.settling || !conv || !col) return change();
+  const top = conv.getBoundingClientRect().top, el = [...col.children].find(n => { const r = n.getBoundingClientRect(); return r.height && r.bottom > top + 1; }), was = el?.getBoundingClientRect().top;
+  const r = change(), d = el?.isConnected ? el.getBoundingClientRect().top - was : 0;
+  if (d) nudge(conv, d);
+  if (own) ITEM_H.set(own, boxH(own));
+  return r;
+}
+const unseen = (el, foot) => {              // out of sight, or the reader follows the end; foot: only its lower edge counts, for what comes after it
+  const c = $("#conv"); if (S.view !== "chat" || S.pinned || !c || !el?.isConnected || c.scrollHeight <= c.clientHeight + 1) return true;
+  const r = el.getBoundingClientRect(), v = c.getBoundingClientRect(); return r.bottom <= v.top + 1 || (foot ? r.bottom : r.top) >= v.bottom - 1;
+};
+const whenUnseen = (el, change, foot) => { if (unseen(el, foot)) holdLine(change); else setTimeout(() => whenUnseen(el, change, foot), 700); };
 /* Steady history (0.0.43): an item above the screen that changes height moves the scroll by as much, so the line being
    read stays where it is. Items off screen are laid out as 96 px guesses (content-visibility) and get their real height
    only as they come near, so on the way up a chat the content jumped 35-120 px at nearly every message (scroll probe:
@@ -2219,12 +2249,12 @@ function setupScroll() {
    Items no longer have guesses since 0.0.52 (app.css): this is for a picture that arrives or a step that is opened. */
 function steadyHistory(conv, col) {
   if (!window.ResizeObserver || !window.MutationObserver || !conv || !col) return;
-  const seen = new WeakMap();
+  const seen = ITEM_H;
   const ro = new ResizeObserver(es => {
-    if (S.view !== "chat" || S.pinned || S.settling) { for (const e of es) seen.set(e.target, e.target.isConnected ? e.target.offsetHeight : 0); return; }
+    if (S.view !== "chat" || S.pinned || S.settling) { for (const e of es) seen.set(e.target, boxH(e.target)); return; }
     const top = conv.getBoundingClientRect().top, ch = [];
     for (const e of es) {
-      const n = e.target, h = n.isConnected ? n.offsetHeight : 0, was = seen.get(n);
+      const n = e.target, h = boxH(n), was = seen.get(n);
       seen.set(n, h);
       if (was && h && h !== was) ch.push([n.getBoundingClientRect().top, was, h]);
     }
@@ -2232,7 +2262,7 @@ function steadyHistory(conv, col) {
     ch.sort((a, b) => a[0] - b[0]);
     let d = 0;
     for (const [t, was, h] of ch) if (t - d + was <= top + 0.5) d += h - was;
-    if (d) { conv.scrollTop += d; S.convTop = conv.scrollTop; }
+    if (d) nudge(conv, d);
   });
   const watch = n => { if (n.nodeType === 1 && !n.classList.contains("hist") && n.id !== "trustBar") ro.observe(n); };
   for (const n of col.children) watch(n);
@@ -2341,12 +2371,12 @@ function stepsFailed(cur, ev) {
   const col = colEl();
   for (let n = col.lastElementChild; n; n = n.previousElementSibling) {
     if (n.classList.contains("msg-user") && !n.classList.contains("steer")) break;
-    if (n.classList.contains("work")) { n.dataset.allbad = "1"; bumpGroup(n, true); }
+    if (n.classList.contains("work")) { n.dataset.allbad = "1"; whenUnseen(n, () => bumpGroup(n, true)); }
     if (n.classList.contains("msg-ai") && !n.previousElementSibling?.classList.contains("stepwarn")) {
       const w = document.createElement("div"); w.className = "stepwarn"; w.setAttribute("role", "note");
       w.innerHTML = `${ICON.warn}<span>${esc(!ev.text || ev.text === MP_STRINGS.en["chat.none_worked"] ? T("chat.none_worked") : ev.text)}</span>`;
       if (ev.summary) w.title = ev.summary;
-      n.before(w); n.classList.add("allbad");
+      n.classList.add("allbad"); whenUnseen(n.previousElementSibling, () => { if (!n.previousElementSibling?.classList.contains("stepwarn")) n.before(w); }, true);
     }
   }
 }
@@ -2358,7 +2388,7 @@ function joinSteps() {
     const up = g.previousElementSibling;
     if (g.classList.contains("msg-user") && !g.classList.contains("steer")) break;
     const both = up && [up, g].every(x => x.matches(".work[data-done]:not([data-allbad])") && !$(".appr:not(.done)", x));
-    if (both) { const to = $(".rows", up); [...$(".rows", g).childNodes].forEach(n => to.appendChild(n)); up.open = up.open || g.open; g.remove(); bumpGroup(up); }
+    if (both && unseen(g)) holdLine(() => { const to = $(".rows", up); [...$(".rows", g).childNodes].forEach(n => to.appendChild(n)); up.open = up.open || g.open; g.remove(); bumpGroup(up); });
     g = up;
   }
 }
@@ -3439,10 +3469,21 @@ function fitPanel() {
 // wait: when another tab or chat was drawn meanwhile, its late answer is dropped instead of drawn over that tab.
 const panelGen = body => (body._gen || 0);
 const panelStale = (body, gen) => !body.isConnected || panelGen(body) !== gen;
-// The open panel lists files: drawn again when a turn ends and after Undo, where the reader was in it.
+// The open panel lists files: drawn again when a turn ends and after Undo. It keeps its length until the new list is there, so the reader's place is
+// never lost and never put back: no jump for one who does nothing, and one who goes on scrolling is not thrown back.
 function panelFresh() {
   if (!["session", "progress", "outputs", "diff", "files"].includes(S.panel) || S.cur?.stage) return;
-  clearTimeout(S.pfT); S.pfT = setTimeout(() => { const at = $("#pbody")?.scrollTop || 0; renderPanel(); const b = $("#pbody"); if (b) { b.scrollTop = at; setTimeout(() => { b.scrollTop = at; }, 300); } }, 120);
+  clearTimeout(S.pfT); S.pfT = setTimeout(() => {
+    const b = $("#pbody"); if (!b || !b.scrollTop) return renderPanel();
+    let held = b.scrollTop + b.clientHeight; b.style.setProperty("--held", held + "px");
+    const t0 = Date.now(), fit = () => {
+      if (!b.isConnected) return;
+      const need = Date.now() - t0 > 3000 ? 0 : Math.max(0, Math.ceil(b.scrollTop + b.clientHeight - (b.scrollHeight - held)));
+      if (need < held) { held = need; held ? b.style.setProperty("--held", held + "px") : b.style.removeProperty("--held"); }
+      if (held) requestAnimationFrame(fit);
+    };
+    renderPanel(); fit();
+  }, 120);
 }
 function renderPanel() {
   const p = $("#panel");

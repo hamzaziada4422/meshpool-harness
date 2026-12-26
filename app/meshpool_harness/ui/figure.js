@@ -7,6 +7,20 @@ const FG_CODES = new Set(Intl.supportedValuesOf?.("currency") || []);      // SA
 const figBook = cur => cur?.view?.book?.k || "";
 const figAsk = (cur, body) => post(`/api/agent/${cur.id}/figures`, body);
 
+// ---- a file that still says what the workbook no longer says
+const figStale = cur => cur?.view?.book?.stale || [];
+const figOld = (cur, path) => figStale(cur).find(f => f.path === path || f.path.endsWith("/" + path) || String(path).endsWith("/" + f.path));
+const figKey = cur => JSON.stringify(figStale(cur).map(f => f.path));
+function figAbove(cur) {
+  const old = figStale(cur); if (!old.length || JOB_BUSY.has(cur.view.state)) return null;
+  const names = old.map(f => ltr(f.name)).join(T("common.comma")), n = old.reduce((a, f) => a + f.figures.length, 0), inp = cur.view.book.inputs || [], d = document.createElement("div");
+  const why = inp.length === 1 ? T("fig.old_one", {name: inp[0].name, value: ltr(inp[0].new)}) : inp.length ? SAY([["fig.old_many", {n: inp.length}]]) : T("fig.old_book");
+  d.className = "upd jobold"; d.setAttribute("role", "status");
+  d.innerHTML = `<p>${esc(why)} ${esc(SAY([["fig.old_files", {n: old.length, files: names}]]))}<small>${esc(SAY([["fig.old_n", {n}]]))}</small></p><button class="btn primary">${esc(SAY([["fig.update", {n: old.length}]]))}</button>`;
+  $("button", d).onclick = () => jobAsk(T("fig.update_ask", {files: names}));
+  return d;
+}
+
 // ---- in the reply
 function figNodes(root) {                          // the text nodes that may hold a figure, not those of code, a link or a mark
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: n => /\d/.test(n.data) && !n.parentElement.closest("code, pre, a, button, .fg-n, .katex") ? 1 : 2}), out = [];
@@ -15,7 +29,7 @@ function figNodes(root) {                          // the text nodes that may ho
 }
 async function figSync(cur) {
   const k = figBook(cur); if (!k && !cur.figK) return;
-  if (cur.figK !== k) { cur.figK = k; PVX.figs = null; figPages(); }
+  if (cur.figK !== k) { cur.figK = k; PVX.figs = null; figPages(); $$("#col .pvcards").forEach(r => r._redraw?.()); }
   if (JOB_BUSY.has(cur.view.state)) return;
   for (const el of $$("#col .msg-ai")) {
     const key = k + el.textContent.length; if (el._figK === key || !el.textContent.trim()) continue;
@@ -49,6 +63,14 @@ document.addEventListener("keydown", e => {
   if ((e.key === "Enter" || e.key === " ") && figHit(e)?.matches(".fg-n")) { e.preventDefault(); e.stopPropagation(); figPop(e.target); }
 }, true);
 addEventListener("resize", () => figShut());
+// The page under the card is scrolled: the card goes with its figure, and closes when the figure is out of sight.
+document.addEventListener("scroll", e => {
+  const d = $(".fg-pop"), b = FG_FROM; if (!d || !b || e.target === d) return;
+  const r = b.getBoundingClientRect(), dy = r.top - d._at[1], dx = r.left - d._at[0]; if (Math.abs(dy) < .5 && Math.abs(dx) < .5) return;
+  const v = e.target.getBoundingClientRect ? e.target.getBoundingClientRect() : {top: 0, bottom: innerHeight};
+  if (!b.isConnected || r.bottom < v.top || r.top > v.bottom) return figShut();
+  d._at = [r.left, r.top]; d.style.top = parseFloat(d.style.top) + dy + "px"; d.style.left = parseFloat(d.style.left) + dx + "px";
+}, {capture: true, passive: true});
 
 // ---- the card. It never covers the sentence it explains: under it, over it, or beside it, whichever has the room.
 let FG_FROM = null;
@@ -77,12 +99,13 @@ async function figPop(b) {
     : f.from === "worked out" ? row("fig.from", f.made_from.length ? f.made_from.map(m => bdi(`${m.name}${m.value ? " " + ltr(m.value) : ""}`)).join("<br>") : bdi(f.source) || T("fig.worked"))
     : row("fig.source", bdi(f.source) || T("fig.no_source"));
   d.className = "fg-pop"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", T("fig.about", {name: f.name}));
-  d.innerHTML = `<div class="fg-v" dir="ltr">${esc(f.text)}</div><div class="fg-t">${bdi([f.name, f.date].filter(Boolean).join(", "))}</div><dl>${row("fig.case", bdi(f.case))}${row("fig.cell", esc(T("fig.cell_in", {cell: ltr(f.id), file: ltr(f.file.split("/").pop())})))}${from}${row("fig.used", f.used.map(bdi).join("<br>"))}</dl>
+  d.innerHTML = `<div class="fg-v" dir="ltr">${esc(f.text)}</div><div class="fg-t">${bdi([f.name, f.date].filter(Boolean).join(", "))}</div><dl>${b.dataset.now ? row("fig.here", esc(T("fig.here_old", {text: ltr(b.dataset.was)})), "warn") : ""}${row("fig.case", bdi(f.case))}${row("fig.cell", esc(T("fig.cell_in", {cell: ltr(f.id), file: ltr(f.file.split("/").pop())})))}${from}${row("fig.used", f.used.map(bdi).join("<br>"))}</dl>
     <div class="fg-a"><button class="btn">${T("fig.show")}</button><button class="btn">${T(f.from === "worked out" ? "fig.ask" : f.from === "assumed" ? "fig.other" : "fig.what_if")}</button></div>`;
   document.body.appendChild(d); FG_FROM = b; b.classList.add("fg-on"); b.setAttribute("aria-expanded", "true");
   const [show, ask] = $$("button", d);
   show.onclick = () => { figShut(); openPreview(curRoot(), f.file, false, {sheet: f.sheet, cell: f.cell}); };
   ask.onclick = () => { figShut(); figWrite(T(f.from === "worked out" ? "fig.ask_text" : "fig.change_text", {name: f.name, value: ltr(f.text), cell: ltr(f.id)})); };
+  d.addEventListener("wheel", e => { if (d.scrollHeight <= d.clientHeight + 1) e.preventDefault(); }, {passive: false});      // over the card the page under it stays
   figPlace(d, b); show.focus({preventScroll: true});
 }
 function figPlace(d, b) {
@@ -96,7 +119,7 @@ function figPlace(d, b) {
       else { const over = s.top - 8 - top, under = low - y; d.style.maxHeight = Math.max(over, under) + "px"; if (over > under) y = top; }
     }
   }
-  d.style.left = x + "px"; d.style.top = y + "px";
+  d.style.left = x + "px"; d.style.top = y + "px"; d._at = [r.left, r.top];
 }
 // The words go into the message box, with the cursor behind them; what was typed stays above.
 function figWrite(text) {
@@ -118,7 +141,8 @@ function figSpots(box, i) {
   if (!im?.complete || !im.naturalWidth) { im?.addEventListener("load", () => figSpots(box, box.matches(".pv-pgbox") ? PVX.page : i), {once: true}); return; }      // the page has its size only with its picture
   for (const f of PVX.figs[i]) {
     const b = document.createElement("button"); b.type = "button"; b.className = "fg-spot"; b.dataset.fig = f.id; b.dataset.top = f.top; b.dataset.bottom = f.bottom; b.setAttribute("aria-haspopup", "dialog");
-    b.setAttribute("aria-label", T("fig.where", {text: ltr(f.text)})); b.title = b.getAttribute("aria-label");
+    if (f.now) { b.dataset.now = f.now; b.dataset.was = f.text; b.classList.add("old"); }
+    b.setAttribute("aria-label", f.now ? T("fig.old_spot", {text: ltr(f.text), now: ltr(f.now)}) : T("fig.where", {text: ltr(f.text)})); b.title = b.getAttribute("aria-label");
     b.style.cssText = `left:${f.x * 100}%;top:${f.y * 100}%;width:${f.w * 100}%;height:${f.h * 100}%`; box.appendChild(b);
   }
 }

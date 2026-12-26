@@ -367,6 +367,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .ptabs button[aria-selected="true"]{background:var(--sel);color:var(--ink)}
 .ptabs .sp{flex:1}
 .pbody{flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column}
+.pbody[style*="--held"]::after{content:"";flex:none;order:9;height:var(--held)}   /* the length it had, while its list is drawn again (panelFresh) */
 .pbar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line-2);flex:none;flex-wrap:nowrap}
 .pbar select,.pbar input{border:1px solid var(--line-3);border-radius:var(--r-s);padding:4px 8px;background:var(--surface);font-size:var(--fs-s)}
 .pbar select{flex:1;min-width:0}
@@ -1417,7 +1418,7 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .job li .rt .dot{display:inline-block;margin-inline-end:8px;vertical-align:1px}
 .job footer{display:flex;gap:16px;align-items:center;justify-content:space-between;border-top:1px solid var(--line-2);padding:8px 16px;color:var(--ink-3);font-size:var(--fs-s)}
 /* What it will make: each line is the button that changes it; the pencil shows under the pointer or the keyboard. */
-.jobat{margin:4px 0 8px}.jobat[hidden]{display:none}.jobat .job{margin:8px 0 12px}
+.jobat{display:flow-root;padding:4px 0 8px}.jobat[hidden]{display:none}.jobat .job{margin:4px 0}.job.over :is(header small,.say,footer){visibility:hidden}      /* nothing outside its box: its height is all the room it takes */
 .sheet>header{align-items:center;padding-block:8px 4px;padding-inline:16px 8px}.sheet>header .iconbtn{flex:none;width:28px;height:28px}
 .sheet>header small{white-space:normal;text-align:end}
 .sheet ul{padding-bottom:4px}.sheet li{padding:0;min-height:32px}
@@ -1443,14 +1444,14 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .fg-spot{position:absolute;padding:0;margin:0;border:0;border-radius:2px;background:transparent;cursor:pointer;z-index:1}
 .fg-spot::after{content:"";position:absolute;inset:-3px -2px;border-bottom:1.5px dotted #1a5fc8;border-radius:2px}
 .fg-spot:hover::after,.fg-spot.fg-on::after{background:rgba(26,95,200,.16);border-bottom-style:solid}
-.fg-pop{position:fixed;z-index:60;width:min(320px,calc(100vw - 16px));background:var(--raise);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow);padding:16px;overflow:auto;font-size:var(--fs-s)}
+.fg-pop{position:fixed;z-index:60;width:min(320px,calc(100vw - 16px));background:var(--raise);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow);padding:16px;overflow:auto;overscroll-behavior:contain;font-size:var(--fs-s)}
 .fg-v{font-size:var(--fs-xl);font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums}html[dir=rtl] .fg-v{text-align:right}
 .fg-t{color:var(--ink-2)}
 .fg-pop dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:12px 0}
 .fg-pop dt{color:var(--ink-3)}.fg-pop dd{margin:0;min-width:0;overflow-wrap:anywhere;text-align:start}.fg-pop dd.warn{color:var(--warn)}
 .fg-a{display:flex;gap:8px;flex-wrap:wrap}
 /* what a turn changed, before and now (figure.js) */
-.wasnow{border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);margin:12px 0;padding:8px 16px 12px;font-size:var(--fs-s);max-width:100%;overflow-x:auto}
+.wasnow{border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);margin:12px 0;padding:8px 16px 12px;font-size:var(--fs-s);max-width:100%;overflow:auto hidden}
 .wasnow table{width:100%;border-collapse:collapse}
 .wasnow .wt{display:block;font-weight:600;padding:4px 0}
 .wasnow :is(th,td){padding:6px 0;text-align:start;vertical-align:baseline;font-weight:400}
@@ -1465,3 +1466,4 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .wasnow footer{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line-2)}
 .wasnow .wt2{table-layout:fixed}.wt2 :is(td,thead th){text-align:start;white-space:normal;padding-inline:0 16px;overflow-wrap:anywhere}
 .wt2 tbody th{padding-bottom:0}.wasnow .wt2 tbody tr+tr{border-top:0}
+.fg-spot.old::after{background:rgba(190,110,0,.2);border-bottom-color:#8a5200}

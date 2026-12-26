@@ -1,0 +1,202 @@
+"""Gate 13 for what this run put on the screen: the page moves when the person moves it, by as much, and at no other time; only a reader at the end follows.
+The cards of a job, a figure's card, "what changed" and the side panel are changed by the app while somebody reads: the line being read stays."""
+from __future__ import annotations
+
+import pytest
+
+from tests.job_record import decision, figure, file, write_book, write_job
+from tests.ui_rig import IDLE, rig_fixture
+
+sync_api = pytest.importorskip("playwright.sync_api")
+rig = rig_fixture("scroll_cards")
+FILES = [file("f1", "document", "Credit memo", limit=2), file("f2", "deck", "Slide", limit=1), file("f3", "workbook", "Model")]
+FILL = """n => { const d = document.createElement('div'); d.className = 'msg-ai fill'; d.innerHTML = Array.from({length: n}, (_, i) => `<p id="ln${i}">Line ${i} of an answer that is long enough to read.</p>`).join('');
+  const at = document.querySelector('#col > .jobat') || [...document.querySelectorAll('#col > .msg-user')].pop(); at.after(d); }"""
+TOP = "s => { const r = document.querySelector(s).getBoundingClientRect(); return r.height ? r.top : null; }"
+CONV = "() => document.querySelector('#conv').scrollTop"
+
+
+def _work(rig, pg, seconds=25):
+    rig.new(pg)
+    cid = rig.send(pg, rig.tools([rig.sh(f"sleep {seconds}")], "Memo, slide and model."))
+    pg.wait_for_selector("#working")
+    write_job(rig.mh, cid, files=FILES, decisions=[decision("d1", "Lend the $40m?")])
+    try:
+        pg.wait_for_selector(".sheet")
+    except Exception as e:
+        raise AssertionError(pg.evaluate("() => { const at = document.querySelector('.jobat'); return JSON.stringify([S.pinned, S.cur.ready, S.cur.view?.state, S.cur.view?.job, S.cur.jobTurn, S.cur.turn, at?._until - Date.now(), at?.outerHTML, document.querySelector('#col').innerText.slice(0, 400)]); }")) from e
+    pg.evaluate(FILL, 60)
+    pg.wait_for_timeout(300)
+    return cid
+
+
+def _wheel(pg, by):
+    """One turn of the wheel, and what the chat moved by once it is at rest."""
+    was = pg.evaluate(CONV)
+    pg.mouse.wheel(0, by)
+    pg.evaluate("""was => new Promise(done => { const e = document.querySelector('#conv'), t0 = performance.now(); let last = -1, same = 0;
+      const tick = () => { same = e.scrollTop === last ? same + 1 : 0; last = e.scrollTop; same > 8 && (last !== was || performance.now() - t0 > 1500) ? done() : requestAnimationFrame(tick); }; tick(); })""", was)
+    return pg.evaluate(CONV) - was
+
+
+def _read(pg, by):
+    """The person turns the wheel: from the start of the turn, as far as asked."""
+    b = pg.locator("#conv").bounding_box()
+    pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    _wheel(pg, -100000)
+    if by:
+        assert _wheel(pg, by) == by
+
+
+def _line(pg) -> str:
+    return pg.evaluate("""() => { const c = document.querySelector('#conv').getBoundingClientRect();
+      return '#' + [...document.querySelectorAll('.fill p')].find(p => p.getBoundingClientRect().top > c.top + c.height * .55).id; }""")
+
+
+def _still(pg, line, was, ms):
+    """The line, frame by frame, for that long: how far it was from its place at most."""
+    return pg.evaluate("""([s, was, ms]) => new Promise(done => { const e = document.querySelector(s), t0 = performance.now(); let far = 0;
+      const tick = () => { far = Math.max(far, Math.abs(e.getBoundingClientRect().top - was)); performance.now() - t0 < ms ? requestAnimationFrame(tick) : done(far); }; tick(); })""", [line, was, ms])
+
+
+@pytest.mark.parametrize("by", [0, 120, 900])
+def test_the_line_being_read_stays_while_the_job_card_changes(rig, by):
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1280, 700)
+        cid = _work(rig, pg)
+        _read(pg, by)
+        line = _line(pg)
+        was = pg.evaluate(TOP, line)
+        pg.evaluate("() => { const at = document.querySelector('.jobat'); if (at) at._until = Date.now() - 1; }")      # it was there long enough: it may fold
+        far = _still(pg, line, was, 2500)
+        write_job(rig.mh, cid, files=[{**FILES[0], "state": "making"}, FILES[1], {**FILES[2], "state": "made", "length": 4}], decisions=[decision("d1", "Lend?"), decision("d2", "On what terms?")])
+        far = max(far, _still(pg, line, was, 4000))
+        pg.evaluate("() => stopNow()")
+        far = max(far, _still(pg, line, was, 5000))
+        assert far <= 1, f"{line} moved {far:.0f} px"
+        assert pg.errors == []
+
+
+def test_a_reader_at_the_end_keeps_the_newest_line(rig):
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1280, 700)
+        _work(rig, pg, 12)
+        gap = "() => { const c = document.querySelector('#conv'); return c.scrollHeight - c.scrollTop - c.clientHeight; }"
+        pg.evaluate("() => { scrollConv(true); document.querySelector('.jobat')._until = Date.now() - 1; }")
+        pg.wait_for_selector("#jobNow", state="attached")
+        pg.wait_for_timeout(500)
+        assert pg.evaluate(gap) < 2
+        pg.wait_for_function(IDLE, timeout=60000)
+        pg.wait_for_timeout(2500)
+        assert pg.evaluate(gap) < 2 and pg.locator("#jobNow").count() == 0
+
+
+def test_a_chat_in_the_background_does_not_move_the_page_that_is_open(rig):
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1000, 420)
+        rig.new(pg)
+        rig.say(pg, "Say hello")
+        pg.evaluate("() => { S.pinned = true; goPage('plugins'); }")
+        pg.wait_for_function("() => S.view !== 'chat'")
+        pg.wait_for_timeout(500)
+        pg.evaluate("() => { const e = document.createElement('div'); e.innerHTML = '<p style=\"height:40px;margin:0\">x</p>'.repeat(60); document.querySelector('#col').append(e); document.querySelector('#conv').scrollTop = 100; }")
+        pg.wait_for_timeout(100)
+        pg.evaluate("() => { S.pinned = true; scrollConv(); }")
+        assert pg.evaluate(CONV) == 100
+        pg.evaluate("() => scrollConv(true)")
+        assert pg.evaluate(CONV) == 100
+
+
+def test_the_side_panel_drawn_again_never_throws_the_reader_back(rig):
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1360, 500)
+        rig.new(pg)
+        rig.say(pg, rig.tools([rig.sh("for i in $(seq 40); do printf x > file$i.txt; done")]))
+        pg.evaluate("() => togglePanel('outputs', true)")
+        pg.wait_for_function("() => { const b = document.querySelector('#pbody'); return b.scrollHeight > b.clientHeight + 300; }")
+        b = pg.locator("#pbody").bounding_box()
+        pg.mouse.move(b["x"] + 100, b["y"] + 150)
+        pg.mouse.wheel(0, 120)
+        pg.wait_for_timeout(400)
+        at = "() => document.querySelector('#pbody').scrollTop"
+        assert pg.evaluate(at) == 120
+        # drawn again under a reader who does nothing: not one frame at another place
+        far = pg.evaluate("""() => new Promise(done => { const b = document.querySelector('#pbody'), t0 = performance.now(); let far = 0; panelFresh();
+          const tick = () => { far = Math.max(far, Math.abs(b.scrollTop - 120)); performance.now() - t0 < 1200 ? requestAnimationFrame(tick) : done(far); }; tick(); })""")
+        assert far == 0
+        # and under one who goes on reading
+        pg.evaluate("() => panelFresh()")
+        pg.wait_for_timeout(170)
+        pg.mouse.wheel(0, 100)
+        pg.wait_for_timeout(900)
+        assert pg.evaluate(at) == 220 and pg.errors == []
+
+
+def _figures(rig, pg):
+    rig.new(pg)
+    cid = rig.say(pg, "markdown demo")
+    n = pg.locator(".turnfoot").count()
+    rig.send(pg, rig.tools([rig.sh("sleep 3")], "What if the revenue is higher?"))
+    pg.wait_for_selector("#working")
+    pg.wait_for_timeout(600)
+    moved = [{"id": f"Sales!B{i}", "name": f"Figure {i}", "case": "Base", "old": "1.0", "new": "2.0", "files": ["Memo.docx"]} for i in range(4, 12)]
+    write_book(rig.mh, cid, figures=[figure("Sales!B4", "Revenue", 4.2, "$M", format="0.0")], change={"inputs": [{"id": "Sales!B4", "name": "Revenue", "old": "$4.0M", "new": "$4.2M"}], "moved": moved, "words": []})
+    pg.wait_for_function("n => document.querySelectorAll('.turnfoot').length > n", arg=n, timeout=60000)
+    pg.wait_for_function(IDLE)
+    pg.wait_for_selector(".wasnow")
+    pg.wait_for_selector(".msg-ai .fg-n")
+
+
+def test_the_wheel_goes_through_what_changed_and_closes_a_figure_card(rig):
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1000, 520)
+        _figures(rig, pg)
+        pg.evaluate("() => { S.pinned = false; document.querySelector('.wasnow').scrollIntoView({block: 'center'}); }")
+        pg.wait_for_timeout(400)
+        b = pg.locator(".wasnow").bounding_box()
+        pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + 60)
+        for by in (-60, -40, 30):
+            assert _wheel(pg, by) == by
+        pg.evaluate("() => { S.pinned = false; document.querySelector('.msg-ai .fg-n').scrollIntoView({block: 'center'}); }")
+        pg.wait_for_timeout(400)
+        pg.click(".msg-ai .fg-n >> nth=0")
+        d = pg.locator(".fg-pop").bounding_box()
+        was = pg.evaluate(CONV)
+        pg.mouse.move(d["x"] + 40, d["y"] + 40)                               # over the card: the page under it stays
+        pg.mouse.wheel(0, 200)
+        pg.wait_for_timeout(300)
+        assert pg.evaluate(CONV) == was and pg.locator(".fg-pop").count() == 1
+        by = -30 if was > 30 else 30
+        pg.mouse.move(d["x"] - 60 if d["x"] > 400 else d["x"] + d["width"] + 40, d["y"] + 40)      # beside it: the page moves, the card goes with its figure
+        assert _wheel(pg, by) == by and abs(pg.locator(".fg-pop").bounding_box()["y"] - (d["y"] - by)) <= 1
+        pg.mouse.wheel(0, 5000 if by > 0 else -5000)                          # and closes when the figure is out of sight, here behind the reply's end
+        pg.wait_for_timeout(300)
+        gone = pg.evaluate("() => { const b = document.querySelector('.msg-ai .fg-n').getBoundingClientRect(), c = document.querySelector('#conv').getBoundingClientRect(); return b.bottom < c.top || b.top > c.bottom; }")
+        assert pg.locator(".fg-pop").count() == (0 if gone else 1) and pg.errors == []
+
+
+def test_back_from_the_cell_to_the_same_line(rig):
+    from pathlib import Path
+
+    from openpyxl import Workbook
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1360, 600)
+        _figures(rig, pg)
+        w = Workbook()
+        w.active.title = "Sales"
+        w.active["B4"] = 4.2
+        w.save(Path(pg.evaluate("() => curRoot()")) / "Model.xlsx")
+        pg.mouse.move(700, 300)
+        pg.mouse.wheel(0, -100000)
+        pg.wait_for_timeout(200)
+        pg.mouse.wheel(0, 70)
+        pg.wait_for_timeout(300)
+        line = ".msg-ai .fg-n"
+        was = pg.evaluate(TOP, line)
+        pg.click(line)
+        pg.click(".fg-pop button >> nth=0")
+        pg.wait_for_selector(".pv-sheet td.pv-at")
+        pg.wait_for_timeout(1000)
+        pg.evaluate("() => closePreview()")
+        pg.wait_for_timeout(1200)
+        assert abs(pg.evaluate(TOP, line) - was) <= 1 and pg.errors == []

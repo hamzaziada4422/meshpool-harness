@@ -11,6 +11,7 @@ The book is the work of engines/sheets/book.py, and its own reading is used wher
 from __future__ import annotations
 
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from meshpool_harness.ui import job_api as J
 _rows = J._rows
 
 MOST_FIND, MOST_PAGES, MOST_ROWS = 80, 60, 60
+LOOK_EVERY = 4                          # seconds between two looks at the workbooks of an open chat
 _END = re.compile(r"[.!?\u061f]['\")\u201d]?\s|\n\s*\n")
 _SEEN: dict = {}                       # (file key, book stamp) -> pages
 
@@ -33,8 +35,65 @@ def _engine():
 
 
 def view(s) -> dict | None:
-    stamp = J._stamp(s.id)[1]
-    return {"k": f"{stamp[0]}-{stamp[1]}"} if stamp else None
+    """The book for the page of a chat: read again only when it changed, because the page asks every few seconds."""
+    try:
+        stamp = J._stamp(s.id)[1]
+        if not stamp:
+            return None
+        _look(s)
+        kept = s.__dict__.get("_book_view")
+        if not kept or kept[0] != stamp:
+            book = _load(s.id)
+            inputs = [{k: str(r.get(k) or "") for k in ("name", "new")} for r in _change(book)["inputs"]]
+            kept = s.__dict__["_book_view"] = (stamp, {"k": f"{stamp[0]}-{stamp[1]}", "stale": stale(s.id, book), "inputs": inputs})
+        return kept[1]
+    except Exception as e:  # noqa: BLE001 - a record that cannot be read never keeps a chat from opening
+        swallowed(e, "ui.figure_api.view")
+        return None
+
+
+def _load(chat) -> dict:
+    return J._load(chat, "book.json") or {}
+
+
+def stale(chat, book: dict) -> list[dict]:
+    """The files that still say a figure the workbook no longer has: [{"path", "name", "figures": [{"text", "now", "name"}]}]."""
+    eng = _engine()
+    if eng and hasattr(eng, "marks"):
+        return eng.marks(chat)
+    gone = {(r["id"], _flat(r["old"])): r for r in [*_change(book)["inputs"], *_change(book)["moved"]] if r.get("id") and r.get("old") and r.get("old") != r.get("new")}
+    out: dict = {}
+    for u in _rows(book, "used"):
+        if r := gone.get((u.get("id"), _flat(u.get("text")))):
+            rows = out.setdefault(str(u.get("file")), [])
+            one = {"text": str(u.get("text")), "now": str(r.get("new") or ""), "name": str(r.get("name") or "")}
+            if one not in rows:
+                rows.append(one)
+    return [{"path": k, "name": Path(k).name, "figures": v[:20]} for k, v in out.items()]
+
+
+def _look(s) -> None:
+    """A workbook saved outside the app, in Excel, while nothing runs here: the book is brought up to it, so the files that use it can say so."""
+    eng, now = _engine(), time.monotonic()
+    if not eng or not hasattr(eng, "refresh") or s.__dict__.get("_turn_open") or now < s.__dict__.get("_book_look", 0):
+        return
+    s.__dict__["_book_look"] = now + LOOK_EVERY
+    root, seen = Path(s.workdir), {}
+    for k in _load(s.id).get("files") or {}:
+        try:
+            seen[k] = (root / k).stat().st_mtime_ns
+        except OSError:
+            continue
+    if seen != s.__dict__.get("_book_files"):
+        s.__dict__["_book_files"] = seen
+        threading.Thread(target=_refresh, args=(eng, s.id, root), daemon=True).start()
+
+
+def _refresh(eng, chat, root) -> None:
+    try:
+        eng.refresh(chat, root)
+    except Exception as e:  # noqa: BLE001 - a workbook that is half saved is read again at its next change
+        swallowed(e, "ui.figure_api.refresh")
 
 
 def _by(book: dict) -> dict:
@@ -60,14 +119,15 @@ def written(f: dict) -> str:
     return f"{'-' if n < 0 else ''}{lead}{t}{tail if len(tail) <= 2 else ' ' + tail}"
 
 
-def _shown(f: dict, uses: list[dict]) -> str:
+def _shown(f: dict, uses: list[dict], change: dict) -> str:
     eng = _engine()
     if eng and hasattr(eng, "show"):
         try:
             return eng.show(f)
         except Exception as e:  # noqa: BLE001 - the record is enough
             swallowed(e, "ui.figure_api.show")
-    return next((str(u["text"]) for u in reversed(uses) if u.get("id") == f.get("id") and u.get("text")), "") or written(f)
+    new = next((str(r["new"]) for r in [*change["inputs"], *change["moved"]] if r.get("id") == f.get("id") and r.get("new")), "")      # a file may still say the old one
+    return new or next((str(u["text"]) for u in reversed(uses) if u.get("id") == f.get("id") and u.get("text")), "") or written(f)
 
 
 def _flat(t) -> str:
@@ -104,7 +164,7 @@ def card(book: dict, fid: str) -> dict:
         raise ValueError("This figure is no longer in the workbook.")
     uses = [u for u in _rows(book, "used") if u.get("id") == f.get("id")]
     made = [m if isinstance(m, dict) else {"name": str(m)} for m in f.get("made_from") or []][:4]
-    return {"id": f["id"], "text": _shown(f, uses), **{k: str(f.get(k) or "") for k in ("name", "case", "date", "file", "sheet", "cell", "source")},
+    return {"id": f["id"], "text": _shown(f, uses, _change(book)), **{k: str(f.get(k) or "") for k in ("name", "case", "date", "file", "sheet", "cell", "source")},
             "from": str(f.get("from") or ""), "made_from": [{"name": str(m.get("name") or ""), "value": str(m.get("text") or m.get("value") or "")} for m in made],
             "used": list(dict.fromkeys(Path(str(u.get("file") or "")).name for u in uses if u.get("file")))[:4]}
 
@@ -123,7 +183,7 @@ def ended(s) -> None:
         turn, stamp = s.__dict__.get("_turn_t0"), J._stamp(s.id)[1]
         if not turn or not stamp or stamp[0] < turn * 1e9:
             return
-        now = _change(J._load(s.id, "book.json"))
+        now = _change(_load(s.id))
         last = next((e for e in reversed(s.events) if e.get("type") == "changed"), {})
         if any(now.values()) and any(now[k] != last.get(k) for k in now):
             s.emit({"type": "changed", **now})
@@ -132,6 +192,12 @@ def ended(s) -> None:
 
 
 # ---- where the figures of a file stand on its pages ------------------------------------------------------------------------------
+def _same(a, b) -> bool:
+    """One file, said from its folder or from a folder over it."""
+    a, b = (str(x or "").replace("\\", "/") for x in (a, b))
+    return bool(a and b) and (a == b or a.endswith("/" + b) or b.endswith("/" + a))
+
+
 def _pdf(root: str, rel: str) -> tuple[Path, str] | None:
     """The pages the preview shows of a file, when they are drawn already."""
     from meshpool_harness.ui import previews as PV
@@ -160,9 +226,7 @@ def _rects(tp, a: int, b: int) -> list[tuple]:
 
 def pages(book: dict, root: str, rel: str) -> dict:
     from meshpool_harness import pdfium_lock as PL
-    name = str(rel).replace("\\", "/")
-    uses = [u for u in _rows(book, "used") if u.get("text") and (str(u.get("file")) == name or name.endswith("/" + str(u.get("file")))
-                                                                 or str(u.get("file")).endswith("/" + name))]
+    uses = [u for u in _rows(book, "used") if u.get("text") and _same(u.get("file"), rel)]
     got = _pdf(root, rel) if uses else None
     if not got:
         return {}
@@ -209,7 +273,7 @@ def _spot(page: tuple, a: int, b: int) -> dict | None:
 
 
 def answer(s, b: dict) -> dict:
-    book, op = J._load(s.id, "book.json") or {}, str(b.get("op") or "")
+    book, op = _load(s.id), str(b.get("op") or "")
     if op == "find":
         return {"ids": find(book, b.get("said") if isinstance(b.get("said"), list) else [])}
     if op == "card":
@@ -222,6 +286,9 @@ def answer(s, b: dict) -> dict:
                 if len(_SEEN) > 32:
                     _SEEN.clear()
                 got = pages(book, root, rel)
+                old = {_flat(x["text"]): x["now"] for f in stale(s.id, book) if _same(f["path"], rel) for x in f["figures"]}
+                for spot in [x for page in got.values() for x in page if x["text"] in old]:
+                    spot["now"] = old[spot["text"]]          # what the workbook says today
                 if not key[2]:
                     return {"pages": {}, "wait": bool(_rows(book, "used"))}
                 _SEEN[key] = got
