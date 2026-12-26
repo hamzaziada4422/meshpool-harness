@@ -350,13 +350,13 @@ def _formula_at(wb, loc):
         return None
 
 
-def _master_cells(wb, loc, depth: int = 0) -> set:
+def _master_cells(wb, loc, depth: int = 0, formula: str = "") -> set:
     """The (sheet, cell) pairs the master flag's own formula reads (=AND(B5:B12), =AND(Checks!B2:B3)), or an empty
     set when its formula names none (a typed value, a name): the caller then takes every flag but the judgement ones."""
     from openpyxl.utils import range_boundaries, get_column_letter
     sh, coord = loc
     try:
-        f = wb[sh][coord].value
+        f = formula or wb[sh][coord].value
     except (KeyError, ValueError):
         return set()
     if not (isinstance(f, str) and f.startswith("=")):
@@ -887,13 +887,6 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                       cell=h["cell"].rpartition("!")[2]))
         except Exception as _swx:  # noqa: BLE001 - the guard must never stop the other workbook rules
             swallowed(_swx, "forge.validate_xlsx.validate")
-        flags = []
-        for s in chk_sheets:
-            for row in vals[s].iter_rows():
-                for c in row:
-                    said = verdict(c.value, wb[s][c.coordinate].value)
-                    if said is not None:
-                        flags.append(((s, c.coordinate), said))
         master = None
         for n, dest in names_raw:
             if n in R["checks"]["master_flag_names"] and dest and "!" in str(dest):
@@ -908,7 +901,6 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             # the checks the master itself covers: the cells its formula reads (=AND(B5:B12)), never the judgement
             # flags below it, which are FALSE by design and explained on the Cover (0.0.36: "Master flag is True but
             # the AND of 10 checks is False" on a workbook whose eight checks all held)
-            covered = _master_cells(wb, master[0]) if master else set()
             judged: set = set()
             try:
                 from engines.sheets.qa import judgement_rows
@@ -916,39 +908,27 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                           for c_ in "ABCDEFGHIJ"}
             except Exception as _swx:  # noqa: BLE001 - the guard must never stop the other workbook rules
                 swallowed(_swx, "forge.validate_xlsx.judgement_rows")
-            said = CW.read(wb, vals, master[0], covered, judged) if master and master[0][0] in wb.sheetnames else CW.Said()
-            held = {loc for loc, _ in flags} | said.seen
-            for _ in range(2):                       # a master that counts reads the counts, and they read the checks
-                if covered and not covered & held:
-                    covered = set().union(*(_master_cells(wb, loc) for loc in covered)) or covered
-            if master and not covered:               # a typed master: only the plain answers are known to be checks
-                flags = [(loc, val) for loc, val in flags if verdict(v(*loc)) is not None or loc == master[0]]
-            flags = [(loc, val) for loc, val in flags if (loc in covered if covered else loc not in judged)
-                     or master and loc == master[0]] + sorted(said.rows.items())
-            others = [val for loc, val in flags if not master or loc != master[0]]
-            expect = all(others) if others else None
-            mv = master[1] if master else expect
-            mv_b = mv if isinstance(mv, bool) else (bool(mv) if _is_num(mv) else str(mv).upper() == "TRUE"
-                                                    or bool(master and verdict(mv, _formula_at(wb, master[0])))
-                                                    or bool(said.master))
-            if said.rows and said.master is None and verdict(mv, _formula_at(wb, master[0])) is None:
-                mv_b = expect                        # what the master says can't be told: the rows speak for themselves
-            if expect is None and (master is None or said.seen):
-                if said.note:                        # nothing is said about passing or failing
-                    failures.append(F("X12", "master_unclear", said.note, sheet=master[0][0], cell=master[0][1], severity="warning"))
-            elif expect is None:
+            at = master[0] if master and master[0][0] in wb.sheetnames else None
+            said = CW.read(wb, vals, at, chk_sheets, judged)
+            unread = [loc for loc, holds in said.left.items() if not holds]
+            bad = [loc for loc, holds in said.rows.items() if not holds] + unread
+            where = lambda locs: "; ".join(f"{XC.quote_sheet(sh)}!{XC.cell_list([c for s_, c in locs if s_ == sh], 12)}"  # noqa: E731
+                                           for sh in dict.fromkeys(s_ for s_, _ in locs))
+            if said.note:                            # nothing is said about passing or failing
+                failures.append(F("X12", "master_unclear", said.note, sheet=at[0], cell=at[1], severity="warning"))
+            elif not said.seen:
                 failures.append(F("X12", "no_check_rows", "The checks sheet has no TRUE/FALSE check cells.",
                                   fix_scope="renderer"))
-            elif mv_b != expect:
-                failures.append(F("X12", "master_flag_wrong", f"Master flag {master[0][0]}!{master[0][1]} is {mv} but the "
-                                  f"AND of {len(others)} checks is {expect}.", cell=master[0][1]))
-            elif not expect:
-                bad = [loc for loc, val in flags if not (master and loc == master[0]) and not val]
-                where = "; ".join(f"{XC.quote_sheet(sh)}!{XC.cell_list([c for s_, c in bad if s_ == sh], 12)}"
-                                  for sh in dict.fromkeys(s_ for s_, _ in bad))
-                failures.append(F("X12", "checks_failing", f"{len(bad)} integrity checks are FALSE: {where}.",
+            elif bad and said.master:
+                failures.append(F("X12", "master_flag_wrong", f"Master flag {at[0]}!{at[1]} is {master[1]} but the AND of {len(said.rows) + len(unread)} checks is "
+                                  f"False: {where(bad)} does not hold" + (f", and the master does not read {where(unread)}." if unread else "."), cell=at[1]))
+            elif bad:
+                failures.append(F("X12", "checks_failing", f"{len(bad)} integrity checks are FALSE: {where(bad)}.",
                                   sheet=bad[0][0], cell=bad[0][1], measured=len(bad), limit=0))
                 failures[-1]["cells"] = [f"{sh}!{c}" for sh, c in bad]
+            elif said.master is False and said.rows.keys() | said.left.keys() == said.seen:
+                failures.append(F("X12", "master_flag_wrong", f"Master flag {at[0]}!{at[1]} is {master[1]} but the "
+                                  f"AND of {len(said.rows)} checks is True.", cell=at[1]))
 
     stats = {"sheets": sheet_stats, "defined_names": len(names_raw), "cycles": len(sccs), "iterative_calc": iterate,
              "balance_sheet_found": bs_found, "errors_after_recalc": len(errors_found),

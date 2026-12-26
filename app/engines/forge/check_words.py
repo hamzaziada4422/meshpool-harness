@@ -1,114 +1,267 @@
-"""What the rows of a checks sheet and its master flag say when they answer in words ("yes" and "no", "oui" and "non").
+"""What the rows of a checks sheet and its master flag say, in whatever words or figures they answer: "yes" and "no", TRUE and FALSE, 1 and 0,
+"level" and "out by 3".
 
-Which word means that a check holds is seen, not read: a row that allows a difference for rounding is given a huge one, and the master is worked out
-again with one row made to fail. The formulas are run by the app's own calculator (meshpool_harness/xl_eval.py); one it does not know tells nothing.
+Which answer means that a check holds is seen, not read. The master is worked out again with every row at one answer and then with one row at another:
+a master that holds needs them all. A row that allows a difference for rounding is given a huge one. The formulas are run by the app's own calculator
+(meshpool_harness/xl_eval.py); one it does not know tells nothing.
 
-    read(wb, vals, master, covered, judged) -> Said"""
+    read(wb, vals, master, sheets, judged) -> Said"""
 from __future__ import annotations
 
-import re
+import itertools
 from dataclasses import dataclass, field
 
+from openpyxl.formula.tokenizer import Token
 from openpyxl.utils.cell import coordinate_from_string
 
-from engines.forge.plain_budget import _answers, _tokens, verdict
+from engines.forge.plain_budget import _OPEN, _args, _tokens, verdict
 
 HUGE = 1e9
+FLIPS = 40                                        # rows of one master that are made to fail, one at a time
 
 
 @dataclass
 class Said:
-    rows: dict = field(default_factory=dict)      # {(sheet, cell): does the check hold}, empty when it can't be told
+    rows: dict = field(default_factory=dict)      # {(sheet, cell): does the check hold}; a row that can't be told is not in it
+    left: dict = field(default_factory=dict)      # the same for the rows beside them that the master does not read
     master: bool | None = None                    # does the master say that all is well
-    seen: set = field(default_factory=set)        # the rows that answer in words
-    note: str = ""                                # what the master does, when it can't be told what the words mean
+    seen: set = field(default_factory=set)        # every cell that answers like a check
+    note: str = ""                                # what the master does, when it can't be told which answer is the good one
 
 
-def _words(wb, vals, loc) -> tuple[str, str] | None:
-    """The two answers of a check cell, the one for a test that is met first; None for a cell that says something else."""
-    try:
-        f, now = wb[loc[0]][loc[1]].value, vals[loc[0]][loc[1]].value
-    except (KeyError, ValueError):
-        return None
-    if not (isinstance(f, str) and f.upper().startswith("=IF(") and isinstance(now, str)) or verdict(now, f) is not None:
-        return None
-    said = [t.casefold() for t, whole in _answers(_tokens(f)) if whole]
-    return (said[0], said[1]) if len(said) == 2 and said[0] != said[1] and now.strip().casefold() in said else None
+@dataclass(frozen=True)
+class Answer:
+    """One answer a formula can give: a "whole" text, TRUE or FALSE, a "figure", a "part" (a text with a figure in it), or an "other", worked out."""
+    kind: str
+    what: object = None
+
+    def is_(self, v) -> bool:
+        if self.kind == "part":
+            return isinstance(v, str) and self.what in v.casefold()
+        return self.kind in ("whole", "figure") and type(v) is type(self.what) and v == self.what
+
+    @property
+    def sample(self):
+        return self.what if self.kind in ("whole", "figure") else f"{self.what}3" if self.kind == "part" else 12345.5
 
 
-def _beside(wb, vals, loc, words) -> list:
-    """The rows above and below a check that answer with the same two words."""
-    col, row = coordinate_from_string(loc[1])
-    out = []
-    for step in (1, -1):
-        r = row + step
-        while r > 0 and set(_words(wb, vals, (loc[0], f"{col}{r}")) or ()) == set(words):
-            out.append((loc[0], f"{col}{r}"))
-            r += step
+def _not_run(text) -> bool:
+    """No answer: empty, a dash, "n/a", "pending". A tick and a cross are answers."""
+    return isinstance(text, str) and bool(_OPEN.match(text)) and (any(map(str.isalnum, text)) or not text.strip(" -\u2013\u2014."))
+
+
+def _plain(v):
+    return v.strip().casefold() if isinstance(v, str) else float(v) if isinstance(v, int) and not isinstance(v, bool) else v
+
+
+def _leaves(toks: list) -> list[Answer]:
+    if toks and toks[0].type == Token.FUNC and toks[0].value.upper() == "IF(" and toks[-1].subtype == Token.CLOSE:
+        return [a for arg in _args(toks)[1:3] for a in _leaves(arg)]
+    if toks and toks[0].value.upper() in ("TRUE(", "FALSE("):
+        return [Answer("whole", toks[0].value.upper() == "TRUE(")]
+    if len(toks) == 1 and toks[0].type == Token.OPERAND and toks[0].subtype in (Token.TEXT, Token.NUMBER, Token.LOGICAL):
+        t = toks[0]
+        if t.subtype == Token.NUMBER:
+            return [Answer("figure", float(t.value))]
+        return [Answer("whole", _plain(t.value[1:-1].replace('""', '"')) if t.subtype == Token.TEXT else t.value.upper() == "TRUE")]
+    text = next((t.value[1:-1].strip().casefold() for t in toks if t.type == Token.OPERAND and t.subtype == Token.TEXT and t.value[1:-1].strip()), "")
+    return [Answer("part", text)] if text else [Answer("other")]
+
+
+class _Book:
+    def __init__(self, wb, vals):
+        from meshpool_harness.xl_eval import Calc
+        self.wb, self.vals, self.calc = wb, vals, Calc(wb, vals)
+        self._known: dict = {}
+        self._read: dict = {}
+
+    def formula(self, loc) -> str:
+        try:
+            f = self.wb[loc[0]][loc[1]].value
+        except (KeyError, ValueError):
+            return ""
+        return f if isinstance(f, str) and f.startswith("=") else ""
+
+    def now(self, loc):
+        try:
+            return _plain(self.vals[loc[0]][loc[1]].value)
+        except (KeyError, ValueError):
+            return None
+
+    def refs(self, loc) -> set:
+        from engines.forge.validate_xlsx import _master_cells
+        if loc not in self._read:
+            self._read[loc] = _master_cells(self.wb, loc, depth=9) if self.formula(loc) else set()
+        return self._read[loc]
+
+    def answers(self, loc) -> frozenset:
+        """The answers a check cell can give; empty for a cell that gives none, or that says now that it was not run."""
+        if loc not in self._known:
+            f, now, got = self.formula(loc), self.now(loc), frozenset()
+            if f and isinstance(now, bool):
+                got = frozenset((Answer("whole", True), Answer("whole", False)))
+            elif f.upper().startswith("=IF(") and now is not None and not _not_run(now):
+                got = frozenset(a for a in _leaves(_tokens(f)) if not _not_run(a.what))
+                figures = [a for a in got if a.kind == "figure"]
+                if len(got) < 2 or figures and {a.what for a in figures} != {0.0, 1.0} or figures and len(figures) < len(got) \
+                        or not figures and not any(a.kind != "other" for a in got) or self.state(loc, got) is None:
+                    got = frozenset()
+            self._known[loc] = got
+        return self._known[loc]
+
+    def state(self, loc, answers) -> Answer | None:
+        now = self.now(loc)
+        return next((a for a in answers if a.is_(now)), None) or next((a for a in answers if a.kind == "other"), None)
+
+    def says(self, loc) -> bool:
+        return bool(self.answers(loc)) or verdict(self.vals[loc[0]][loc[1]].value if self.now(loc) is not None else None, self.formula(loc)) is not None
+
+    def sums_up(self, loc) -> bool:
+        """A cell that only reads the answers of others: the total of a block of checks."""
+        read = self.refs(loc)
+        return any(self.says(x) for x in read) and all(self.says(x) or not self.formula(x) for x in read)
+
+    def run(self, loc, changes: dict):
+        from meshpool_harness.xl_eval import Unsupported, XlError
+        self.calc.reset()
+        self.calc.over.update(changes)
+        try:
+            return _plain(self.calc.run(self.formula(loc)[1:], loc[0]))
+        except (Unsupported, XlError, RecursionError, TypeError, ValueError, KeyError, IndexError, OverflowError):
+            return None
+
+
+def _rows_of(b: _Book, master) -> tuple[list, list]:
+    """The checks a master reads, and the counts and totals between them and it, the ones it reads last first."""
+    rows, between, todo, been = [], [], [(master, 0)], {master}
+    while todo:
+        loc, deep = todo.pop(0)
+        for x in sorted(b.refs(loc) - been):
+            been.add(x)
+            if b.says(x) and not b.sums_up(x):
+                rows.append(x)
+            elif b.formula(x) and deep < 4 and (b.says(x) or any(b.says(y) or b.formula(y) and any(map(b.says, b.refs(y))) for y in b.refs(x))):
+                between.append(x)
+                todo.append((x, deep + 1))
+    return rows, between
+
+
+def _left_out(b: _Book, rows: list, master, judged: set) -> list:
+    """The checks above and below those of the master, in one block with them and with the same answers, that it does not read."""
+    known, out = set(rows), []
+    for loc in rows:
+        col, row = coordinate_from_string(loc[1])
+        for step in (1, -1):
+            r = row + step
+            while r > 0 and (x := (loc[0], f"{col}{r}")) not in known and x != master and x not in judged \
+                    and b.answers(x) and b.answers(x) == b.answers(loc) and not b.refs(x) & known:
+                known.add(x)
+                out.append(x)
+                r += step
     return out
 
 
-class _Run:
-    def __init__(self, wb, vals):
-        from meshpool_harness.xl_eval import Calc
-        self.wb, self.last, self.whole = wb, Calc(wb, vals), Calc(wb, vals, fresh=True)
-
-    def say(self, loc, changes: dict, whole: bool = False):
-        """The answer of one formula with some cells changed. whole: everything between them and the formula is worked out again."""
-        from meshpool_harness.xl_eval import Unsupported, XlError
-        calc = self.whole if whole else self.last
-        calc.reset()
-        for (sheet, cell), v in changes.items():
-            calc.set(sheet, cell, v)
-        try:
-            got = calc.run(self.wb[loc[0]][loc[1]].value[1:], loc[0])
-        except (Unsupported, XlError, RecursionError, TypeError, ValueError, KeyError, IndexError, OverflowError):
-            return None
-        return got.strip().casefold() if isinstance(got, str) else got
-
-
-def _by_a_difference(run: _Run, vals, loc, words) -> str:
-    """The word of a check that allows a small difference when the difference is none: with a huge one either way it says the other."""
+def _by_a_difference(b: _Book, loc) -> Answer | None:
+    """The good answer of a check that allows a small difference: with a huge one, either way, it gives the other."""
     from engines.forge.validate_xlsx import _master_cells
-    if not any(t.value.upper() == "ABS(" for t in _tokens(run.wb[loc[0]][loc[1]].value)):
-        return ""
-    for y in _master_cells(run.wb, loc, depth=9):
-        if isinstance(vals[y[0]][y[1]].value, (int, float)):
-            far = {run.say(loc, {y: HUGE}), run.say(loc, {y: -HUGE})}
-            if len(far) == 1 and (bad := far.pop()) in words:
-                return next(w for w in words if w != bad)
-    return ""
+    answers, toks, size = b.answers(loc), _tokens(b.formula(loc)), ""
+    for i, t in enumerate(toks):
+        if t.type == Token.FUNC and t.value.upper() == "ABS(":
+            size += "+" + "+".join(x.value for arg in _args(toks[i:]) for x in arg if x.type == Token.OPERAND and x.subtype == Token.RANGE)
+    for y in sorted(_master_cells(b.wb, loc, depth=9, formula="=" + size)) if size and len(answers) == 2 else ():
+        if isinstance(b.now(y), float):
+            far = [next((a for a in answers if a.is_(v)), None) for v in (b.run(loc, {y: HUGE}), b.run(loc, {y: -HUGE}))]
+            if far[0] and far[0] == far[1]:
+                return next(a for a in answers if a != far[0])
+    return None
 
 
-def read(wb, vals, master, covered: set, judged: set) -> Said:
-    found = {loc: w for loc in covered if (w := _words(wb, vals, loc))}
-    mine = dict(found)
-    for loc, w in list(found.items()):
-        found.update({x: _words(wb, vals, x) for x in _beside(wb, vals, loc, w) if x not in judged and x != master})
-    if not found:                                                   # a master that reads none of them: every check of its sheet
-        found = {(s, c.coordinate): w for s in {loc[0] for loc in covered} | {master[0]} if s in wb.sheetnames for row in wb[s].iter_rows() for c in row
-                 if (s, c.coordinate) not in judged and (s, c.coordinate) != master and (w := _words(wb, vals, (s, c.coordinate)))}
-    words = {w for pair in found.values() for w in pair}
-    if len(words) != 2:
-        return Said(seen=set(found))
-    run = _Run(wb, vals)
-    now = lambda loc: vals[loc[0]][loc[1]].value  # noqa: E731
-    other = {w: next(x for x in words if x != w) for w in words}
-    formula = isinstance(wb[master[0]][master[1]].value, str) and wb[master[0]][master[1]].value.startswith("=")
-    every = lambda w, but=(): run.say(master, {loc: other[w] if loc in but else w for loc in (mine or found)}, whole=True) if formula else None  # noqa: E731
-    good = {w for loc, pair in found.items() if (w := _by_a_difference(run, vals, loc, pair))}
-    note = ""
-    if not good and len(mine) > 1:                                  # one row that fails is enough for a master: its good answer needs them all
-        alone = [w for w in words if (all_ := every(w)) is not None and all(every(w, (loc,)) not in (all_, None) for loc in mine)]
-        met = {pair[0] for pair in found.values()}
-        if len(alone) == 1 and met == set(alone):
-            good = set(alone)
-        elif len(alone) == 1:
-            note = (f"{master[0]}!{master[1]} says '{every(alone[0])}' only when every check says '{alone[0]}'; one that says '{other[alone[0]]}' is enough for "
-                    f"'{every(other[alone[0]])}'. If '{other[alone[0]]}' means that a check holds, let the master look for the first one that does not.")
-    if len(good) != 1:
-        return Said(seen=set(found), note=note)
-    ok = good.pop()
-    holds, is_ = every(ok), now(master)
-    is_ = is_.strip().casefold() if isinstance(is_, str) else is_
-    return Said({loc: re.sub(r"\s+", " ", now(loc).strip().casefold()) == ok for loc in found}, None if holds is None else is_ == holds, set(found))
+def _plainly(a: Answer) -> bool | None:
+    return verdict(a.what) if a.kind == "whole" and isinstance(a.what, str) else None
+
+
+class _Master:
+    """The master worked out again with its rows at other answers."""
+    def __init__(self, b: _Book, loc, rows: list, between: list):
+        self.b, self.loc, self.rows, self.between = b, loc, rows, between
+
+    def with_(self, state: dict):
+        changes = {loc: a.sample for loc, a in state.items()}
+        for x in reversed(self.between):
+            changes[x] = self.b.run(x, changes)
+            if changes[x] is None:
+                return None
+        return self.b.run(self.loc, changes)
+
+    def needs(self, state: dict) -> dict | None:
+        """{answers: the good ones} when one row at another answer is enough for the master to say something else, None when it is not."""
+        whole = self.with_(state)
+        if whole is None or whole is False or isinstance(whole, str) and verdict(whole) is False:
+            return None
+        good: dict = {}
+        for loc in self.rows[::max(1, len(self.rows) // FLIPS)]:
+            pair = self.b.answers(loc)
+            same = {a for a in pair if a == state[loc] or self.with_({**state, loc: a}) == whole}
+            if same == pair or good.setdefault(pair, same) != same:
+                return None
+        return good
+
+
+def _good_answers(b: _Book, master: _Master | None, rows: list) -> tuple[dict, bool, set]:
+    """{the answers of a row: the good ones among them}, whether only the master's formula tells which they are, and those that a difference tells."""
+    pairs = list(dict.fromkeys(b.answers(x) for x in rows))
+    sure, sized = {}, set()
+    for pair in pairs:
+        by_words = {a for a in pair if _plainly(a)} if any(_plainly(a) is False for a in pair) or len(pair) == 2 else set()
+        by_size = {a for x in rows if b.answers(x) == pair and (a := _by_a_difference(b, x))}
+        if len(by_size) == 1:
+            sized.add(pair)
+        if by_size or by_words:
+            sure[pair] = by_size if pair in sized else by_words
+    seen = []
+    if master and len(rows) > 1:
+        for one in itertools.islice(itertools.product(*(sorted(p, key=repr) for p in pairs)), 64):
+            at = dict(zip(pairs, one))
+            if all(a in sure.get(p, (a,)) for p, a in at.items()) and (got := master.needs({x: at[b.answers(x)] for x in rows})) and got not in seen:
+                seen.append(got)
+    good = {**(seen[0] if len(seen) == 1 else {}), **sure}
+    for pair in pairs:
+        if pair not in good and (true := Answer("whole", True)) in pair:
+            good[pair] = sure[pair] = {true}
+    return {p: g for p, g in good.items() if g}, any(p not in sure for p in good), sized
+
+
+def read(wb, vals, master, sheets: list, judged: set) -> Said:
+    """master: its (sheet, cell), None without one; sheets: the checks sheets; judged: the rows under them that are a matter of opinion."""
+    b = _Book(wb, vals)
+    rows, between = _rows_of(b, master) if master and b.formula(master) else ([], [])
+    reads = bool(rows)
+    if not reads:                                  # a typed master, or one whose references can't be followed: every check of the sheets
+        rows = [x for s in sheets for row in wb[s].iter_rows() for c in row if c.value is not None and (x := (s, c.coordinate)) != master
+                and x not in judged and b.says(x) and Answer("figure", 1.0) not in b.answers(x)]
+    left = _left_out(b, rows, master, judged)
+    asked = [x for x in rows if b.answers(x)]
+    m = _Master(b, master, asked, between) if reads and asked else None
+    good, only_master, sized = _good_answers(b, m, asked)
+
+    def holds(x) -> bool | None:
+        shown = vals[x[0]][x[1]].value
+        if master and not reads and b.answers(x) not in sized and verdict(shown) is None:
+            return None                            # a typed master is held against the plain answers only
+        if b.answers(x) in good:
+            return b.state(x, b.answers(x)) in good[b.answers(x)]
+        return verdict(shown, b.formula(x))
+    out = Said({x: h for x in rows if (h := holds(x)) is not None}, {x: h for x in left if (h := holds(x)) is not None}, None, {*rows, *left})
+    if master:
+        whole = m.with_({x: next(iter(good[b.answers(x)])) for x in asked}) if m and all(b.answers(x) in good for x in asked) else None
+        said = b.now(master)
+        out.master = said == whole if whole is not None else verdict(vals[master[0]][master[1]].value, b.formula(master))
+        if out.master is None and isinstance(said, str) and said == "true":
+            out.master = True
+    if only_master and out.rows and not any(out.rows.values()):     # every check fails at once: then the master may be the one that is the wrong way round
+        x = asked[0]
+        other = next(a.sample for a in b.answers(x) if a in good.get(b.answers(x), ()))
+        out.note = (f"{master[0]}!{master[1]} says '{vals[master[0]][master[1]].value}' while every check says '{vals[x[0]][x[1]].value}', and it would say "
+                    f"'{whole}' if every one said '{other}'. If '{vals[x[0]][x[1]].value}' means that a check holds, the master is the wrong way round.")
+        out.rows, out.left, out.master = {}, {}, None
+    return out

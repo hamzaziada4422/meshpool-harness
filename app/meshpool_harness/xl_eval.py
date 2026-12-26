@@ -245,7 +245,9 @@ def _text_fmt(v, fmt: str) -> str:
 
 
 def _crit(c):
-    """COUNTIF/SUMIF criteria ("ERROR", ">0", "<>OK", 5) as a test on one value."""
+    """COUNTIF/SUMIF criteria ("ERROR", ">0", "<>OK", 5, TRUE) as a test on one value."""
+    if isinstance(c, bool):
+        return lambda v: v is c
     if isinstance(c, str):
         m = re.match(r"^(<=|>=|<>|<|>|=)?(.*)$", c, re.S)
         op, rest = m.group(1) or "=", m.group(2)
