@@ -64,3 +64,5 @@
 - A first message that isn't small waits up to 8 seconds for its reading even when the turn made no file, so that files nobody made are noticed; the reply stands and the person can go on writing meanwhile.
 - The proof of the model reader shows that a figure moves, not that a choice was wrong. A choice somebody can defend goes to the builder as a question with both values; the sealed set waits for one more practice round after that change.
 - A warning that can't name the figure and its place isn't shown to the person.
+- A wrong figure is always told. If no model can write the sentence in the language of the reply, it stands in English as meshpool's own note beside the reply, not in its text.
+- A file the check couldn't read silences only "stands in none of your files"; a contradiction with a file it did read is still told.
