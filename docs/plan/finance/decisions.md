@@ -61,3 +61,4 @@
 - The sealed set of 60 workbooks is read on the branch that holds D1's checks and D6's reader together, because that is what people get.
 - WebKit sometimes holds the first wheel turn on a page that isn't drawn yet, also on the start commit. The audit gives that turn as soon as the page can be seen and counts a miss at the first try; a turn before the drawing is measured apart, with a bare page as the control, and goes to the real Mac check in `pilot.md`.
 - No word in a person's message decides any more that something is a software bug ("before they break the covenant"); only changed source code and a failed check do.
+- A first message that isn't small waits up to 8 seconds for its reading even when the turn made no file, so that files nobody made are noticed; the reply stands and the person can go on writing meanwhile.

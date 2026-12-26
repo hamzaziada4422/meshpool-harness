@@ -5,7 +5,7 @@ The base commit `07d36e7c6`, an agent as the person, another as the model, a thi
 | User | Finished | Would send it | Use it again | Mark by the person | Minutes | Mark by the reader |
 |---|---|---|---|---|---|---|
 | credit fund analyst, one-page quarterly note | yes | yes | yes | 8 | 30 | 7.8 for the note, 7.5 with the replies |
-| accountant in Egypt, bank reconciliation in Arabic, then journal entries | yes | after about ten minutes of their own work | yes | 7 | 17 | being read |
+| accountant in Egypt, bank reconciliation in Arabic, then journal entries | yes | after about ten minutes of their own work | yes | 7 | 17 | 7 for the workbook, 6.5 with the replies |
 
 ## What went wrong
 
@@ -32,3 +32,5 @@ The accountant's session:
 13. "failed" and "Deleted" in red beside the name of their own file, although nothing was lost. (G1)
 14. "Building the model" for a bank reconciliation. (G1)
 15. Two files with the same name in Downloads, one with (2). (G1)
+
+The reader found every figure right and all four traps caught. What cost the marks: the second sheet doesn't look like the first (12), and the file never says that both balances meet at 1,188,235.65 once the cheque is settled; that stood only in the chat. (E1)
