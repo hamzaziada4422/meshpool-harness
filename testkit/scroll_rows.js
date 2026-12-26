@@ -21,7 +21,7 @@ const INIT = () => {
   try { localStorage.setItem("mp_permsAsked", "1"); localStorage.setItem("mp_onbDone", "1"); } catch (e) {}
   const L = window.__L = {};
   const box = sel => typeof sel === "string" ? document.querySelector(sel) : sel;
-  const nodes = b => { const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT, {acceptNode: n => n.data.trim().length > 7 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT}), out = []; while (w.nextNode()) out.push(w.currentNode); return out; };
+  const nodes = b => { const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT, {acceptNode: n => n.data.trim().length > 7 && (!n.parentElement.checkVisibility || n.parentElement.checkVisibility()) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT}), out = []; while (w.nextNode()) out.push(w.currentNode); return out; };
   const at = n => { const r = document.createRange(); r.selectNodeContents(n); const c = r.getClientRects()[0]; return c && c.height ? c : null; };
   // the line of text nearest to `frac` of the way down that a person can see: its words, which one of equal lines it is
   L.line = (sel, frac = .4, rx = "") => {
@@ -34,7 +34,8 @@ const INIT = () => {
   };
   L.where = key => { const b = box(key.sel); if (!b) return null; if (!key.node?.isConnected) { const same = nodes(b).filter(n => n.data === key.text); key.node = same[key.i] || same[0]; }
     if (!key.node) return null; const r = at(key.node); return r ? r.top - b.getBoundingClientRect().top : null; };
-  // from here on, after every painted frame: where is the line, how far is the end
+  // from here on, in every frame as it is painted (inside the painting step, after the page's own corrections: a ResizeObserver made anew
+  // for each frame is the last to be called; a look between two paintings sees what no person sees): where is the line, how far is the end
   L.all = sel => { const b = box(sel), br = b.getBoundingClientRect(); return nodes(b).map(n => [n.data, at(n)]).filter(x => x[1] && x[1].top >= br.top - 2 && x[1].bottom <= br.bottom).map(x => [x[0], x[1].top - br.top]); };
   L.watch = (sel, key) => { const w = L.w = {on: true, key, from: key ? L.where(key) : null, f: [], gone: 0, end: 0, back: 0, backs: [], t0: performance.now()}; let tail = null, tailTop = 0;
     const read = () => { if (!w.on) return; const b = box(sel); if (!b) { w.gone++; return; } const t = Math.round(performance.now() - w.t0);
@@ -44,9 +45,10 @@ const INIT = () => {
       if (!key) { if (tail && tail.isConnected) { const r = at(tail); if (r) { const d = r.top - tailTop; if (d > 2) w.backs.push([t, Math.round(d), tail.data.slice(0, 30)]); } }
         const br = b.getBoundingClientRect(); const c = nodes(b); tail = null; for (let i = c.length - 1; i >= 0 && i > c.length - 60; i--) { const r = at(c[i]); if (r && r.bottom < br.bottom - 40 && r.top > br.top && !c[i].parentElement.closest("#working,.waitnote,.run,.work,.appr,.qcard")) { tail = c[i]; tailTop = r.top; break; } } }
     };
-    const f = () => { if (!w.on) return; const ch = new MessageChannel(); ch.port1.onmessage = read; ch.port2.postMessage(0); requestAnimationFrame(f); }; requestAnimationFrame(f); };
+    const pr = document.createElement("div"); pr.style.cssText = "position:fixed;left:-99px;top:0;width:1px;height:1px"; document.body.append(pr); w.looks = 0; let ro = null;
+    const f = () => { ro?.disconnect(); if (!w.on) return pr.remove(); ro = new ResizeObserver(() => { if (w.on) { w.looks++; read(); } }); ro.observe(pr); requestAnimationFrame(f); }; requestAnimationFrame(f); };
   L.stop = () => { const w = L.w; w.on = false; const now = w.key ? L.where(w.key) : null, off = w.f.map(x => [x[0], Math.round(x[1] - w.from)]), far = off.reduce((a, x) => Math.abs(x[1]) > Math.abs(a[1]) ? x : a, [0, 0]);
-    return {from: w.from, now, moved: now === null || w.from === null ? null : Math.round((now - w.from) * 10) / 10, far: far[1], farAt: far[0], jumps: off.filter((x, i) => i && Math.abs(x[1] - off[i - 1][1]) > 1).length, gone: w.gone, text: w.key?.text.slice(0, 40), endGap: Math.round(w.end), ends: (w.ends || []), backs: w.backs}; };
+    return {from: w.from, looks: w.looks, now, moved: now === null || w.from === null ? null : Math.round((now - w.from) * 10) / 10, far: far[1], farAt: far[0], jumps: off.filter((x, i) => i && Math.abs(x[1] - off[i - 1][1]) > 1).length, gone: w.gone, text: w.key?.text.slice(0, 40), endGap: Math.round(w.end), ends: (w.ends || []), backs: w.backs}; };
   L.still = (sel, ms = 350) => new Promise(done => { let last = NaN, since = performance.now(); const t0 = since; const f = () => { const b = box(sel), v = b ? b.scrollTop + b.scrollHeight * 1e-7 : -1, n = performance.now(); if (v !== last) { last = v; since = n; } if (n - since > ms || n - t0 > 8000) done(b ? b.scrollTop : null); else requestAnimationFrame(f); }; f(); });
 };
 let p, ctx, br, errs = [];
@@ -73,9 +75,10 @@ const text = (part, n, long = false) => Array.from({length: n}, (_, i) => `Line 
 const TABLE = (part, n) => `| Month of ${part} | Rent | Margin | Cash |\n|---|---|---|---|\n` + Array.from({length: n}, (_, i) => `| ${part} month ${i + 1} | ${1000 + i * 7} | ${20 + i} | ${3000 - i * 11} |`).join("\n");
 const rx = "^(Line \\d+ of part|\\w+ month \\d+)";
 const why = sel => ev(s => { const b = document.querySelector(s), r = b.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height * .4); const k = [...document.querySelectorAll("#col p")].find(e => { const q = e.getBoundingClientRect(); return q.top > r.top + 200; }), q = k?.getBoundingClientRect(), t = q && document.elementFromPoint(q.left + 3, q.top + 8); return `${q && [q.left, q.top, q.width, q.height].map(Math.round)} hit ${t?.tagName}#${t?.id}.${t?.className}; ${s} at ${Math.round(b.scrollTop)} of ${b.scrollHeight - b.clientHeight}, in the middle ${h?.tagName}.${h?.className} "${(h?.textContent || "").slice(0, 40)}", view ${S.view}`; }, sel);
-const verdict = (row, where, r, px = 1) => { const bad = r.moved === null || Math.abs(r.moved) > px || Math.abs(r.far) > px;
+const unseen = r => r.looks < 5 ? `NOT MEASURED: only ${r.looks} painted frames were read` : "";
+const verdict = (row, where, r, px = 1) => { if (unseen(r)) return say(row, where, false, unseen(r)); const bad = r.moved === null || Math.abs(r.moved) > px || Math.abs(r.far) > px;
   say(row, where, !bad, bad ? `"${r.text}" ${r.moved === null ? "is no longer there" : `ended ${r.moved} px away`}, at most ${r.far} px away after ${r.farAt} ms, ${r.jumps} jumps` : `"${r.text}" stayed (${r.far} px)`); };
-const atEnd = (row, where, r) => { const late = r.ends.filter(x => x[1] > 40), bad = r.endGap > 8 || late.length > 6 || r.backs.length;
+const atEnd = (row, where, r) => { if (unseen(r)) return say(row, where, false, unseen(r)); const late = r.ends.filter(x => x[1] > 40), bad = r.endGap > 8 || late.length > 6 || r.backs.length;
   say(row, where, !bad, bad ? [r.endGap > 8 ? `left ${r.endGap} px above the newest line` : "", late.length > 6 ? `behind the newest line in ${late.length} frames, by up to ${Math.max(...late.map(x => x[1]))} px` : "", r.backs.length ? `the text went back ${r.backs.length} times, by up to ${Math.max(...r.backs.map(x => x[1]))} px ("${r.backs[0][2]}" after ${r.backs[0][0]} ms)` : ""].filter(Boolean).join("; ") : "the newest line stayed in view"); };
 
 // ---- what can happen in a chat while somebody reads. Each: the steps of the model; g(name) is a point the test lets go.
