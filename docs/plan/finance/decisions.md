@@ -130,3 +130,6 @@
 - Test 2 of "Look here for trouble" (a messy workbook) belongs to the lead, 1, 3 and 5 to task 1, 4 to task 2.
 - People have 0.0.53: 0.0.54 was never published. So the update is tested from the published 0.0.53 and from the 0.0.54 commit.
 - The slides engine is offered only for a company look set in Settings. In a finance chat it was still listed, and it drew a buyout of its own beside the one that was worked out.
+- Connectors: market data comes first for everyone, not only for finance users. Slack and Notion left the first view of Plugins and stand under "Show more".
+- Connectors that need a client ID from the vendor (LSEG, PitchBook, Asana's new address) say "Set up" and show the steps. No vendor was tried with a real account. Pipedream's own sign-in service answered 503 on 27 December, so its card stays as it was.
+- The separate reader of a finished file is chosen from the person's words only. The name of an attached file ("Lease summary") had made a credit paper be read by "the landlord".
