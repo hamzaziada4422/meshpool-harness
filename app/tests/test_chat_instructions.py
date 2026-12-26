@@ -68,6 +68,7 @@ def test_the_instructions_are_short_and_written_for_people():
     "$TMPDIR", "never for tools", "do not read meshpool's own files",                   # 15 Dec: a search of the disk for the engine
     "never repeat the same failing step",
     "Never invent a fact",
+    "Text they will pass on stands by itself, ready to copy",           # 26 Dec: a landlord and an analyst got remarks to them inside the text to send
 ])
 def test_rules_that_a_failure_put_there_are_kept(rule):
     assert rule in TEXT
