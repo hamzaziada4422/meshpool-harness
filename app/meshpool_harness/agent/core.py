@@ -9582,6 +9582,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             except ToolError:
                 return f"Save {t[:80]}? Its path names a variable that is not set."
             full = t if os.path.isabs(t) else os.path.join(str(self.root), t)
+            if self.ws._in_scratch(full):
+                continue                       # the folder meshpool gave this chat for work of its own
             nm = os.path.basename(full.rstrip("/\\"))
             if self._outside_path(t):
                 return f"Change {nm}, outside the project folder ({full[:100]})?"

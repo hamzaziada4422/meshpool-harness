@@ -8,7 +8,7 @@ import pytest
 
 from meshpool_harness.agent import step_files as SF
 from tests import desk
-from tests.desk import add, py, sh
+from tests.desk import add, change, py, sh
 
 P = "from pptx import Presentation\n"
 
@@ -314,3 +314,67 @@ def test_the_apps_own_scratch_folder_is_no_question_and_one_of_its_name_is(d):
     assert not d.agent._outside(look, {"path": f"{own}/page-1.png"}) and not d.agent._outside("read_file", {"path": f"{own}/page-1.png"})
     assert "outside the project" in d.agent._outside(look, {"path": f"{other}/page-1.png"})
     assert json.dumps(d.asked).count("page-1.png") == 0
+
+
+@pytest.fixture
+def scratch(d, monkeypatch):
+    """The chat has run a command, so it has its folder for work of its own, in the temp folder as in the app. Inside it: a
+    link to the person's folder."""
+    monkeypatch.setattr("tempfile.tempdir", str(d.tmp / "tmp"))
+    d.run("Look at the pages", [sh("cp model.xlsx \"$TMPDIR/a.xlsx\"")], mode="ask")
+    own = d.agent.ws.__dict__["_scratch_dir"]
+    (d.base / "Private/ledger.xlsx").write_bytes((d.root / "model.xlsx").read_bytes())
+    import os
+    os.symlink(d.base / "Private", f"{own}/mine")
+    os.symlink(d.base / "Private/ledger.xlsx", f"{own}/ledger.xlsx")
+    other = d.tmp / "tmp/meshpool-scratch-second"
+    other.mkdir()
+    (other / "a.xlsx").write_bytes((d.root / "model.xlsx").read_bytes())
+    d.asked.clear()
+    return own
+
+
+def writes(path):
+    ops = [{"op": "set_cell", "sheet": "Inputs", "cell": "B4", "value": 118}]
+    return {"a copy saved there": ("mcp__meshpool-office__edit_office_file", {"path": "model.xlsx", "output": path, "operations": ops}),
+            "changed there": ("mcp__meshpool-office__edit_office_file", {"path": path, "in_place": True, "operations": ops}),
+            "written": ("write_file", {"path": path, "content": "x"}), "patched": change(path, "x", "y"),
+            "by a program": py(f"open({path!r},'ab').write(b'')"), "deleted": sh(f"rm '{path}'"),
+            "deleted by a program": py(f"import os\nos.remove({path!r})")}
+
+
+@pytest.mark.parametrize("mode", ["ask", "edits", "skip"])
+@pytest.mark.parametrize("name", ["a.xlsx", "new.xlsx"])
+def test_work_in_the_chats_own_scratch_folder_is_never_asked_about(name, mode, scratch, d):
+    d.agent.mode = mode
+    for how, (tool, args) in writes(f"{scratch}/{name}").items():
+        got = d.agent._permit(tool, args)
+        assert got[0] and not d.asked, (how, got, d.asked)
+
+
+def test_a_test_copy_of_the_workbook_goes_there_and_can_be_looked_at(scratch, d):
+    tool, args = writes(f"{scratch}/b.xlsx")["a copy saved there"]
+    d._turn("Put the comment on five lines", [(tool, args), writes(f"{scratch}/b.xlsx")["changed there"], py(
+        f"import openpyxl\nprint(openpyxl.load_workbook({scratch + '/b.xlsx'!r})['Inputs']['B4'].value)")], 3, "Done.")
+    outs = [str(m.get("content")) for m in d.agent.messages if m.get("role") == "tool"][-3:]
+    assert not d.asked and "118" in outs[2] and "Not run" not in "".join(outs), outs
+    assert not d.agent._outside("mcp__browser__view_output", {"path": f"{scratch}/b.xlsx"})
+
+
+@pytest.mark.parametrize("where", ["{own}/mine/salary.xlsx", "{own}/ledger.xlsx", "{own}/../../home/Documents/Private/ledger.xlsx",
+                                   "{own}/../meshpool-scratch-second/a.xlsx"])
+def test_a_way_out_of_it_is_asked_about(where, scratch, d):
+    path = where.format(own=scratch)
+    if "salary" in path:
+        (d.base / "Private/salary.xlsx").write_bytes((d.root / "model.xlsx").read_bytes())
+    d.agent.mode = "ask"
+    calls = writes(path)
+    for how in ("a copy saved there", "changed there", "written"):
+        d.asked.clear()
+        d.agent._permit(*calls[how])
+        assert len(d.asked) == 1, (how, d.asked)
+    assert d.agent._outside("read_file", {"path": path})
+    if "second" not in path:                # the temp folder is open to programs, as before; at the person's file one is stopped
+        was = (d.base / "Private/ledger.xlsx").read_bytes()
+        d.run("Tidy up", [py(f"open({path!r},'wb').write(b'x')")], mode="skip", yes=False)
+        assert len(d.asked) == 1 and (d.base / "Private/ledger.xlsx").read_bytes() == was
