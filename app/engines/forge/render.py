@@ -7287,6 +7287,7 @@ def apply_rtl(prs) -> int:
         turned = any((sh.name or "").startswith("rtl:mirrored") for sh in sl.shapes)
         from .chrome import PREFIXES                       # these keep the edge they hug (chrome.mirrored_align)
         edge = {p for sh in sl.shapes if (sh.name or "").startswith(PREFIXES) for p in sh._element.iter(f"{A}p")}
+        under = {p for sh in sl.shapes if (sh.name or "").startswith("role_subtitle") for p in sh._element.iter(f"{A}p")}
         for p in sl._element.iter(f"{A}p"):
             ts = list(p.iter(f"{A}t")) if turned else []        # the engine's own words, in the slide's language
             whole, own = "".join(t.text or "" for t in ts), False
@@ -7298,12 +7299,16 @@ def apply_rtl(prs) -> int:
             text = "".join(t.text or "" for t in p.iter(f"{A}t"))
             first = next((c for c in text if c.isalpha()), "")            # "سرّعوا SR-01 Al Aziziyah" on an Arabic slide starts from the right
             if not own and not is_rtl(text) and not (turned and is_rtl(first)):
-                ppr = p.find(f"{A}pPr")                    # "01" over an Arabic name: on the side the name starts from
-                if turned and p not in edge and re.fullmatch(r"[\d\W_]*\d[\d\W_]*", text) and (ppr is None or ppr.get("algn") in (None, "l", "just")):
+                if turned and text.strip():
+                    ppr = p.find(f"{A}pPr")
                     if ppr is None:
                         ppr = p.makeelement(f"{A}pPr", {})
                         p.insert(0, ppr)
-                    ppr.set("algn", "r")
+                    ppr.set("rtl", "0")                    # said outright: left open, "+9% p.a." was drawn ".p.a 9%+"
+                    # "01" over an Arabic name, "$m" under an Arabic title: on the side the words start from
+                    if p not in edge and (p in under or not any(c.isalpha() for c in text) and any(c.isdigit() for c in text)) \
+                            and ppr.get("algn") in (None, "l", "just"):
+                        ppr.set("algn", "r")
                 continue
             ppr = p.find(f"{A}pPr")
             if ppr is None:
@@ -8051,6 +8056,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     _reading_order(prs)
     _no_line_shadows(prs)                                   # arrows and lines never carry a shadow
     _chart_rules(prs)                                       # black text, axes without tick marks
+    MG.light_forecasts(prs)
     if OPEN_LOOK:
         _open_boxes(prs)                                    # white space, not grey boxes
     try:                                                    # File > Info: the deck's title and the user, never

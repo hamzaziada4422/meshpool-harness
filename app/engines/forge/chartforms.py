@@ -54,7 +54,7 @@ from pptx.util import Inches, Pt
 from . import meaning as MG
 from . import render as R
 from .chart_auto import growth_years
-from .common import label_year, positive_axis_ids
+from .common import is_rtl, label_year, positive_axis_ids
 from .label_decimals import asked, counted, whole_format
 
 # ------------------------------------------------------------------ kinds
@@ -242,7 +242,7 @@ def annotation_problems(c: dict) -> list[str]:
 
 # ------------------------------------------------------------------ small drawing helpers
 def _txt_w(text: str, size: float, bold: bool = False) -> float:
-    return R._need_w(text, size, bold)
+    return R._need_w(text, size, bold) * (1.15 if is_rtl(text) else 1)    # an Arabic face is measured by another one, which is narrower
 
 
 def _lh(size: float) -> float:
@@ -422,7 +422,7 @@ class Grid:
         self.lh = _lh(lsize)
         self.band = (self.ph if self.horizontal else self.pw) / max(1, self.k)
         self.L = self.pw if self.horizontal else self.ph
-        self._obs = []
+        self._obs, self.line, self.inside = [], None, set()  # a value line across the plot; the labels moved out of its way
         self.group = self.band / (1 + gap)
         self.bw = self.group if self.stacked or kind in ("line",) + AREAS else self.group / max(1, self.ns)
         self.totals_on = totals_on
@@ -540,6 +540,9 @@ class Grid:
                     continue
                 tw = _txt_w(fmt_num(val, self.dec, self.usfx), self.lsize) + 0.06
                 du, dv = self.text_du_dv(tw, self.lh)
+                if self.line is not None and vv < self.v(self.line) <= vv + 0.14 + dv and vv > dv + 0.1 and self.bw >= du - 0.04:
+                    self.inside.add((j, i))                # the line would run through this label: it goes inside the bar's end
+                    continue
                 out.append((c_ - du / 2, c_ + du / 2, vv + 0.03, vv + 0.03 + dv, "label"))
         return out
 
@@ -781,7 +784,11 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         st = "arrow" if st in ("arrow", "straight", "diagonal") else "elbow"
         dec = sp.get("decimals")
         dec = int(dec) if isinstance(dec, int) else (0 if st == "arrow" else 1)
-        lab = sp.get("label") or cagr_label(g, st, dec)
+        lab = str(sp.get("label") or cagr_label(g, st, dec))
+        i = G._series_index(which) if G.ns > 1 and which not in (None, "total") else None
+        name = str(G.series[i].get("name") or "") if i is not None and i < G.ns else ""
+        if name and name not in lab:                       # two lines or groups: the arrow says which one it is about
+            lab = f"{name} \u200e{lab}\u200e" if is_rtl(name) else f"{name} {lab}"
         _plan_cagr(P, G, obs, j0, j1, which, lab, st, size, prov)
         shown_rates.append(g * 100)
     lv = c.get("level_delta")
@@ -1496,6 +1503,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
         G = Grid(kind, cats, series, x, y, w, h, gapf, (fr_x, fr_y, fr_w, fr_h), M, mn, lsize, dec, usfx,
                  totals_on and kind not in AREAS)
         G.shares = bool(c.get("shares")) and G.stacked and not G.pct
+        G.line = _num(c["value_line"].get("value")) if isinstance(c.get("value_line"), dict) else _num(c.get("target"))
         P = plan_annotations(ctx, sl, n, c, G, prov)
         far = (G.base - P.reach) if not horizontal else (G.base + P.reach)
         over = (y + leg_top + 0.02 - far) if not horizontal else (far - (x + w - 0.02 - P.right))
@@ -1730,6 +1738,12 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl, mark="
             side = G.vlab.get((j, i))
             if side:
                 _side_label(s.points[j], fmt, lsize, side, ink(col) if side == "in" else TC.TEXT_1)
+            elif (j, i) in G.inside:
+                _point_label_pos(s.points[j], fmt, lsize, XL_LABEL_POSITION.INSIDE_END)
+                own = s.points[j].format.fill              # a bar picked out has a colour of its own
+                if own.type is None:                       # asking for it gives the bar an empty look: the series' one is said again
+                    MG.fill(own, col)
+                s.points[j].data_label.font.color.theme_color = ink(own.fore_color.theme_color if own.type == 1 and own.fore_color.type == 2 else col)
         return
     if kind == "line":
         dls.show_value = True

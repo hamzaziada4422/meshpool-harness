@@ -1272,6 +1272,7 @@ def render_strict(slides: list[dict], out_path: str, template: str, rules: str |
         set_core(prs.core_properties, title=_clean(first.get("title")))
     except Exception as e:  # noqa: BLE001
         deck.errors.append(f"document properties skipped: {type(e).__name__}")
+    MG.light_forecasts(prs)
     prs.save(out_path)
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
     Path(prov_path).write_text(json.dumps({"slides": prov, "cites": cites}, indent=1))
