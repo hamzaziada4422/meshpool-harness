@@ -100,3 +100,39 @@ def test_the_example_at_the_top_runs_as_written_and_is_short(tmp_path):
     assert done.returncode == 0 and "one page wide" in done.stdout, done.stderr + done.stdout
     wb = load_workbook(tmp_path / "Budget 2027.xlsx")
     assert wb.sheetnames == ["Inputs", "Budget", "Checks"] and re.match(r"=B5\*\(1\+'Inputs'!\$B\$5\)", wb["Budget"]["C5"].value)
+
+
+def test_a_workbook_written_by_hand_is_set_up_to_be_read_and_printed(tmp_path):
+    """The small model wrote its budget and its LBO with plain openpyxl: 19 printed pages with sources on another page than their
+    figures, headers on the left of figures on the right (27 Dec 2026)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Inputs"
+    ws.append(["Inputs. Blue figures are typed from the source files and everything else in the workbook is a formula."])
+    ws.append([])
+    ws.append(["Item", "Unit", "Value", "Actual minus budget (cost up is plus)", "Source"])
+    for i in range(40):
+        ws.append([f"Fresh milk: budget tonnes sold in month {i}", "t", 2400 + i, f"=C{i + 4}*2", "Budget 2026, sheet Volumes and prices, column for October"])
+    for c in ws[3]:
+        c.font = Font(bold=True)
+    kept = {c.coordinate: (c.value, c.number_format, c.font.color and c.font.color.rgb) for r in ws.iter_rows() for c in r}
+    K.finish(wb)
+    wb.save(tmp_path / "x.xlsx")
+    ws = load_workbook(tmp_path / "x.xlsx").active
+    assert all((ws[k].value, ws[k].number_format, ws[k].font.color and ws[k].font.color.rgb) == v for k, v in kept.items())
+    assert ws.sheet_properties.pageSetUpPr.fitToPage and ws.page_setup.fitToWidth == 1 and ws.page_setup.orientation == "landscape"
+    assert ws["C3"].alignment.horizontal == ws["D3"].alignment.horizontal == "right" and ws["E4"].alignment.indent == 1
+    assert ws.column_dimensions["A"].width >= len(ws["A20"].value) and ws.column_dimensions["E"].width >= len(ws["E4"].value)
+    assert ws.column_dimensions["D"].width < 20 and ws["D3"].alignment.wrap_text
+
+
+def test_a_sheet_added_by_hand_to_a_book_is_set_up_too(tmp_path):
+    b = K.Book()
+    b.sheet("Inputs", "Inputs").table(["Line", "2026"], [["Sales", 10]])
+    ws = b.wb.create_sheet("Model")
+    ws.append(["EUR million", 2026, 2027])
+    ws.append(["EBITDA after capitalised development and leases", 10, "=B2*2"])
+    b.save(tmp_path / "x.xlsx")
+    assert ws.page_setup.fitToWidth == 1 and ws.column_dimensions["A"].width > 45 and not ws.sheet_view.showGridLines

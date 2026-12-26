@@ -18,6 +18,8 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
   t.at("2027", "Export") one cell. total="Total" adds a row of sums, and it leaves out columns shown as % or x.
 - formats: by column, as Excel writes them ("0.0%", "0.0x", "#,##0"). Without one, whole numbers and tenths are chosen.
 - mark=["Export"] brings out rows by their first cell. Put the rank or the answer in the first columns.
+- A tab with a layout of its own (a model by year): ws = b.wb.create_sheet("Model") and plain openpyxl. save() sets its widths,
+  figures' headers and printing. Without Book: from sheet import finish, and finish(wb) just before wb.save("Model.xlsx").
 - save() prints what a reader would trip over. Fix that in the script and run it again.
 """
 import datetime as dt
@@ -69,8 +71,11 @@ class Book:
     def save(self, path):
         for s in self.sheets:
             s._finish()
+        for ws in self.wb.worksheets:
+            if ws not in [s.ws for s in self.sheets]:
+                _by_hand(ws, self.rtl)
         self.wb.save(str(path))
-        print(f"{path}: {len(self.sheets)} sheets")
+        print(f"{path}: {len(self.wb.worksheets)} sheets")
         for f in dict.fromkeys(self.faults):
             print(f)
         if not self.faults:
@@ -242,16 +247,88 @@ class Sheet:
             ws.print_title_rows = f"{t.first - 1}:{t.first - 1}"
             if t.last - t.first >= 12:
                 ws.auto_filter.ref = f"A{t.first - 1}:{letter(len(t.header))}{t.last}"
-        flat = sum(wide.values()) > 95
-        high = sum(ws.row_dimensions[r].height or 15 for r in range(1, self.row))
-        ws.page_setup.orientation = "landscape" if flat else "portrait"
-        ws.page_setup.paperSize, ws.page_setup.fitToWidth = 9, 1
-        ws.page_setup.fitToHeight = 1 if high < 1.25 * (490 if flat else 740) else 0          # no second page for the last two lines
-        ws.sheet_properties.pageSetUpPr.fitToPage = True
-        m = ws.page_margins
-        m.left = m.right = 0.5
-        m.top, m.bottom, m.footer = 0.6, 0.75, 0.35
-        ws.oddFooter.left.text, ws.oddFooter.right.text = "&A", "&P / &N"
+        _print(ws, sum(wide.values()), self.row)
+
+
+def _print(ws, wide, rows):
+    """A4, one page wide, the name of the sheet and the page number at the foot."""
+    flat = wide > 95
+    high = sum(ws.row_dimensions[r].height or 15 for r in range(1, rows)) * max(1, wide / (PAGE if flat else 95)) ** -1
+    ws.page_setup.orientation = "landscape" if flat else "portrait"
+    ws.page_setup.paperSize, ws.page_setup.fitToWidth = 9, 1
+    ws.page_setup.fitToHeight = 1 if high < 1.25 * (490 if flat else 740) else 0              # no second page for the last two lines
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    m = ws.page_margins
+    m.left = m.right = 0.5
+    m.top, m.bottom, m.footer = 0.6, 0.75, 0.35
+    ws.oddFooter.left.text, ws.oddFooter.right.text = "&A", "&P / &N"
+
+
+# ------------------------------------------------------------------------------------------ sheets written by hand
+def finish(wb):
+    """Your own new workbook written with plain openpyxl, made ready to send just before wb.save(): widths, headers over figures,
+    printing. Not for a file the person gave: theirs keeps its own look."""
+    for ws in wb.worksheets:
+        _by_hand(ws)
+
+
+def _by_hand(ws, rtl=False):
+    """Widths from the text, a header of figures over its figures, and printing. Values, formulas, formats and colours stay."""
+    rows = [r for r in ws.iter_rows() if any(c.value not in (None, "") for c in r)]
+    if not rows:
+        return
+    joined = {c for m in ws.merged_cells.ranges for row in ws[m.coord] for c in row}
+    words = lambda c: isinstance(c.value, str) and not c.value.startswith("=")
+    figure = lambda c: c.value not in (None, "") and _kind([c.value]) == "number"
+    wide = {}
+    for row in rows:
+        full = [c for c in row if c.value not in (None, "")]
+        for c in full:
+            size = len(_shown(c.value, c.number_format)) * (1.1 if c.font.b else 1.0) + 2.5
+            below = [ws.cell(r, c.column) for r in range(c.row + 1, min(c.row + 4, ws.max_row + 1))]
+            if words(c) and c.column > 1 and c.font.b and any(map(figure, below)) and _kind([x.value for x in below]) == "number":
+                if c.alignment.horizontal in (None, "general", "left"):                    # a header stands over its figures
+                    c.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True)
+                size = max(max(map(len, c.value.split())) * 1.1 + 2.5, min(size, 14))
+            elif words(c) and c.column > 1 and not c.alignment.indent and (
+                    figure(row[c.column - 2]) or any(figure(ws.cell(x.row, c.column - 1)) and words(x) for x in below)):
+                c.alignment = Alignment(horizontal="left", vertical=c.alignment.vertical, wrap_text=c.alignment.wrap_text, indent=1)
+                size += 1                                                                  # air between a figure and the words after it
+            if c in joined or words(c) and not c.alignment.wrap_text and len(full) == 1 and size > 30:
+                continue                                                                   # a title or a note runs over the empty cells beside it
+            wide[c.column] = max(wide.get(c.column, 0), min(size, WIDEST))
+    for col, w in wide.items():
+        d = ws.column_dimensions[letter(col)]
+        if not d.hidden and d.width < w:
+            d.width = round(w, 1)
+    for row in rows:                                                           # words that would run into the next filled cell wrap
+        for c, x in zip(row, row[1:]):
+            if isinstance(c.value, str) and not c.value.startswith("=") and x.value not in (None, "") and c not in joined:
+                n = _rows(c.value, ws.column_dimensions[letter(c.column)].width - 1)
+                if n > 1:
+                    c.alignment = Alignment(horizontal=c.alignment.horizontal, vertical=c.alignment.vertical or "top", wrap_text=True, indent=c.alignment.indent)
+                    ws.row_dimensions[c.row].height = max(ws.row_dimensions[c.row].height or 15, 15 * n + 1)
+    ws.sheet_view.showGridLines = False
+    if rtl:
+        ws.sheet_view.rightToLeft = True
+    last = ws.max_column
+    total = sum(ws.column_dimensions[letter(c)].width for c in range(1, last + 1) if not ws.column_dimensions[letter(c)].hidden)
+    notes = [c for row in rows for c in row if isinstance(c.value, str) and not c.value.startswith("=") and c not in joined
+             and all(x.value in (None, "") for x in row if x.column > c.column)]
+    room = max(total, 95)
+    for c in notes:                                                            # a long note breaks at the edge of the page
+        left = room - sum(ws.column_dimensions[letter(k)].width for k in range(1, c.column))
+        n = _rows(c.value, left)
+        if n > 1 and left >= 40:
+            end, w = c.column, ws.column_dimensions[letter(c.column)].width
+            while w < left - 1:
+                end += 1
+                w += ws.column_dimensions[letter(end)].width
+            if end > c.column and not any(ws.cell(c.row, k) in joined for k in range(c.column, end + 1)):
+                ws.merge_cells(start_row=c.row, end_row=c.row, start_column=c.column, end_column=end)
+            c.alignment = Alignment(horizontal=c.alignment.horizontal or "left", vertical="top", wrap_text=True, indent=c.alignment.indent)
+            ws.row_dimensions[c.row].height = max(ws.row_dimensions[c.row].height or 15, 15 * n + 1)
+    _print(ws, room if notes else total, ws.max_row + 1)
 
 
 # ------------------------------------------------------------------------------------------------------- small parts

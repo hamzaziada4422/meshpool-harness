@@ -23,7 +23,7 @@ You are the Excel engine. You build the workbook yourself, with a Python script 
 
 ## 3. Build with a script, rerun it whole
 
-- `sheet.py` beside this file (in `$TMPDIR` in a chat) writes titles, inputs, tables, totals and the checks tab in the house look and sets up printing: read its first 30 lines and use it for every tab that is a table. The sheet is ordinary openpyxl for the rest.
+- `sheet.py` beside this file (in `$TMPDIR` in a chat) writes titles, inputs, tables, totals and the checks tab in the house look and sets up printing: read its first 30 lines and use it for every tab that is a table. A tab by year is plain openpyxl in the same workbook (`b.wb.create_sheet`), and `save()` sets its widths and printing.
 - Write one Python script under `.meshpool/build/` in the chat folder (never beside the user's files) and run it with the Python that has openpyxl. To fix something, change the script and run it again; do not patch the saved workbook cell by cell.
 - Write formulas as strings (`ws["D12"] = "=D10-D11"`). Typed numbers live only on Inputs and in the historical rows taken from a source; every other cell is a formula.
 - No typed number inside a formula (`=D10*1.05` is wrong; the 5% is an input). No hard-coded totals.
