@@ -6,7 +6,8 @@ written to the turn's log with its kind and its name (`app_note`).
 - **Blocked**: a permission or a safety rule stopped a call.
 - **Carry on**: the reply was cut off, empty, or stopped before the work began.
 - **Fault**: provable from the files or from the turn's own calls. All faults go back together in one message. A second
-  message goes out only while something is still broken. What is left after that is one plain sentence to the person.
+  message goes out only while a file still doesn't open or a cell still shows an error; how a page looks when drawn is told
+  once. What is left after that is one plain sentence to the person.
 - **Opinion**: a taste, a guess, or anything found by the words of a text. The model never gets it, the person never reads
   it. It is in the turn's log and in `qa.json`.
 - **Fact**: what a tool found out, or a budget that is nearly used up. No verdict on the work.
