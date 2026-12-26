@@ -26,7 +26,7 @@ These hold on `finance/w-join`, not in the released app.
 | 4. Twelve exam cases | none run | none run; the exam is still sealed | |
 | 5. Five live cases | none | none, no paid call was allowed | |
 | 6. Ten desktop tasks, 8 of 10 | not run | not run | |
-| 7. Full suite and lint | passed on the released version | lint, flags and interface size pass; the full suite is running, so not passed yet | `finance/w-join` |
+| 7. Full suite and lint | passed on the released version | lint, flags and interface size pass; first full run: 13 of 1,194 files failed; one was a new fault (the side panel ran git every 5 s in an idle chat), two were in the new rule for unfinished work, the rest described screens and routes changed on purpose or were load; all mended, and the second full run is going, so not passed yet | `finance/w-join` |
 | 8. Fewer rules than 795, 50 and 2,625 | 795, 63, 2,611 by our counter | not passed: 794, 59, 2,739 | `testkit/rule_count.py` |
 | 9. Nothing private | | nothing found, but no private file was ever attached, so the list of private words is empty | |
 | 10. At most 19.50 USD | | 0 spent through the guard | |
