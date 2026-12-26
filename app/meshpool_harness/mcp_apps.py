@@ -99,8 +99,9 @@ CATALOG = [
        "messages in Slack.", "Work and documents", needs_client=True, client_key="slack"),
     _c("notion", "Notion", "https://mcp.notion.com/mcp", "Search, read and write Notion pages and databases.",
        "Work and documents"),
-    _c("asana", "Asana", "https://mcp.asana.com/sse", "Tasks, projects, goals and comments in Asana.",
-       "Work and documents", type="sse"),
+    # Asana's first server (/sse) registered apps by itself; it was replaced by this one, which does not
+    _c("asana", "Asana", "https://mcp.asana.com/v2/mcp", "Tasks, projects, goals and comments in Asana.",
+       "Work and documents", needs_client=True, client_key="asana"),
     _c("clickup", "ClickUp", "https://mcp.clickup.com/mcp", "Tasks, lists, docs and comments in ClickUp.",
        "Work and documents"),
     _c("monday", "monday.com", "https://mcp.monday.com/mcp", "Boards, items, updates and docs in monday.com.",
@@ -111,6 +112,8 @@ CATALOG = [
        "Work and documents"),
     _c("box", "Box", "https://mcp.box.com", "Search, read and organise files in Box.", "Work and documents",
        needs_client=True, client_key="box"),
+    _c("egnyte", "Egnyte", "https://mcp-server.egnyte.com/mcp", "Find, read and upload files in Egnyte. Needs an "
+       "Egnyte account.", "Work and documents"),
     _c("miro", "Miro", "https://mcp.miro.com/", "Read and create boards, sticky notes and diagrams in Miro.",
        "Work and documents"),
     _c("granola", "Granola", "https://mcp.granola.ai/mcp", "Your meeting notes and transcripts from Granola.",
@@ -181,7 +184,15 @@ CATALOG = [
     _c("daloopa", "Daloopa", "https://mcp.daloopa.com/server/mcp", "Audited-to-the-source company financials and "
        "KPIs from Daloopa. Sign in with your Daloopa login.", "Finance and data"),
     _c("pitchbook", "PitchBook", "https://premium.mcp.pitchbook.com/mcp", "Deals, companies, investors and "
-       "comparables from PitchBook Premium. Sign in with your PitchBook login.", "Finance and data"),
+       "comparables from PitchBook Premium. Sign in with your PitchBook login.", "Finance and data",
+       needs_client=True, client_key="pitchbook"),     # its sign-in service takes only apps PitchBook approved
+    # Its sign-in service answers, but refuses to register an app by itself (checked 2026-12-27)
+    _c("lseg", "LSEG", "https://api.analytics.lseg.com/lfa/mcp", "Fundamentals, estimates, macro and bond data, and "
+       "Reuters News. Needs an LSEG licence.", "Finance and data", needs_client=True, client_key="lseg"),
+    _c("aiera", "Aiera", "https://mcp-pub.aiera.com", "Earnings calls, transcripts, events and company filings. Needs "
+       "an Aiera subscription.", "Finance and data"),
+    _c("chronograph", "Chronograph", "https://ai.chronograph.pe/mcp", "Your private-market funds and portfolio "
+       "companies. Needs a Chronograph client login.", "Finance and data"),
     _c("exa", "Exa", "https://mcp.exa.ai/mcp", "Web search and page contents built for agents. No sign-in.",
        "Finance and data", auth="none"),
     _c("firecrawl", "Firecrawl", "https://mcp.firecrawl.dev/mcp", "Scrape and search the web into clean text. No "
@@ -200,6 +211,7 @@ _GROUPS = {
     "google-drive": ("Files and documents", "files docs sheets slides storage google drive"),
     "dropbox": ("Files and documents", "files storage share"),
     "box": ("Files and documents", "files storage share"),
+    "egnyte": ("Files and documents", "files storage share data room"),
     "notion": ("Files and documents", "wiki notes docs pages database"),
     "docusign": ("Files and documents", "esign signature contracts agreements"),
     "airtable": ("Files and documents", "spreadsheet database tables records"),
@@ -242,6 +254,10 @@ _GROUPS = {
     "daloopa": ("Market data and research", "daloopa financials kpis models market data licensed"),
     "pitchbook": ("Market data and research", "pitchbook deals private markets comps venture licensed"),
     "bloomberg": ("Market data and research", "bloomberg terminal blpapi bbg market data prices estimates licensed"),
+    "lseg": ("Market data and research", "lseg refinitiv eikon workspace reuters news datastream financials estimates "
+                                         "macro bonds market data licensed"),
+    "aiera": ("Market data and research", "aiera earnings calls transcripts events filings licensed"),
+    "chronograph": ("Market data and research", "chronograph private equity credit portfolio funds monitoring licensed"),
     "exa": ("Market data and research", "web search research"),
     "firecrawl": ("Market data and research", "web scrape crawl research"),
     "zapier": ("Automation", "workflows integrations"),

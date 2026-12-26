@@ -19,7 +19,8 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 
-KEYS = ("google", "slack", "hubspot", "box", "docusign", "mailchimp", "crunchbase", "salesforce")
+KEYS = ("google", "slack", "hubspot", "box", "docusign", "mailchimp", "crunchbase", "salesforce", "lseg", "pitchbook",
+        "asana")
 # The one address the owner registers for a shared client. The app may be on another port (8765 was taken when it
 # started); mcp_apps then listens on this one for the length of the sign-in (signin_port.py).
 REDIRECT = "http://127.0.0.1:8765/oauth/callback"
@@ -73,6 +74,14 @@ def _google(api: str) -> dict:
                       ("cg.paste", "keys", "", {})]}
 
 
+def _vendor(name: str, page: str) -> dict:
+    """A data vendor with no page where a customer makes an app: its account team approves the app for the firm."""
+    v = {"name": name}
+    return {"console": page, "why": "cg.vendor.why",
+            "steps": [("cg.vendor.1", "button", "MCP", v), ("cg.vendor.2", "field", "Redirect URL", v),
+                      ("cg.vendor.3", "keys", "", v)]}
+
+
 GUIDES = {
     "google-gmail": _google("Gmail"),
     "google-calendar": _google("Google Calendar"),
@@ -99,6 +108,12 @@ GUIDES = {
                    "steps": [("cg.salesforce.1", "button", "New External Client App", {}),
                              ("cg.salesforce.2", "field", "Callback URL", {}),
                              ("cg.salesforce.3", "switch", "MCP Servers", {}), ("cg.salesforce.4", "keys", "", {})]},
+    "asana": {"console": "https://app.asana.com/0/my-apps",
+              "steps": [("cg.asana.1", "button", "Create new app", {}), ("cg.asana.2", "field", "Redirect URL", {}),
+                        ("cg.asana.3", "switch", "Manage distribution", {}), ("cg.paste", "keys", "", {})]},
+    "lseg": _vendor("LSEG", "https://www.lseg.com/en/solutions/ai-finance-solutions/lseg-mcp"),
+    "pitchbook": _vendor("PitchBook",
+                         "https://pitchbook.com/help/getting-started-with-pitchbook-premium-connector"),
     # signed in with a key, not in the browser (site_apps.py)
     "odoo": {"console": "https://www.odoo.com/documentation/master/developer/reference/external_api.html",
              "link": "cg.odoo.link", "note": "cg.odoo.note", "redirect": False,
@@ -114,9 +129,10 @@ OWN = {"console": "", "steps": [("cg.own.1", "button", "New app", {}), ("cg.redi
 
 
 def guide(cid: str) -> dict:
-    """The guide for a service as the page draws it: {"console", "link", "note", "redirect", "steps"}."""
+    """The guide for a service as the page draws it: {"console", "link", "why", "note", "redirect", "steps"}."""
     g = GUIDES.get(cid) or OWN
     return {"console": g["console"], "link": g.get("link") or "cg.open", "note": g.get("note") or "",
+            "why": g.get("why") or "",
             "redirect": g.get("redirect", True),
             "steps": [{"key": k, "pic": pic, "label": label, "values": v} for k, pic, label, v in g["steps"]]}
 
