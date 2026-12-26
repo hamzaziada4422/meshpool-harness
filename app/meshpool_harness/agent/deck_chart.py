@@ -211,8 +211,12 @@ def put(chart, cats: list, series: dict, fmt: str) -> str:
     q = next((x for x in (e.text.rpartition("!")[0] for e in cs.iter(qn("c:f")) if e.text) if x.strip("'").replace("''", "'") == sheet),
              R.quoted(sheet))                                  # the sheet as the chart writes it
     shown = _shown(cs)                                         # a formula whose figure did not change stays a formula
+    had_sers = len(list(cs.iter(qn("c:ser"))))
     SeriesXmlRewriterFactory(chart.chart_type, data).replace_series_data(cs)
     sers = sorted(cs.iter(qn("c:ser")), key=lambda s: int(s.find(qn("c:order")).get("val")))
+    for ser in sers[had_sers:]:                                # a new line is a copy of the last one: not in its color
+        for x in [x for at in (ser, *ser.findall(qn("c:marker"))) for x in at if x.tag in (qn("c:spPr"), qn("c:dPt"))]:
+            x.getparent().remove(x)
     if not sheet:
         return note
     at = lambda r, c: f"${get_column_letter(c)}${r}"           # noqa: E731

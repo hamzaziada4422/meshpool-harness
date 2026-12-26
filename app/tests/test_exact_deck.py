@@ -155,6 +155,7 @@ def test_a_year_and_a_line_more_go_beside_the_old_ones(deck):
     assert ws["D1"].value == "EUR m" and ws["B3"].value == "=B2*(1+Drivers!B1)" and wb["Drivers"]["B1"].value == 0.1
     assert [ws[c].value for c in ("A5", "B5", "C1", "C2", "C5")] == ["2029", 13.3, "Capex", 1, 4]
     assert _area(ch, "val") == ["Sheet1!$B$2:$B$5", "Sheet1!$C$2:$C$5"] and len(wb.sheetnames) == 2
+    assert ch.plots[0].series[1].format.fill.type is None                 # not the blue of the line before it: the theme's next color
     assert str(ch.plots[0].series[0].format.fill.fore_color.rgb) == "1F4E79"
 
 
