@@ -2,10 +2,6 @@
 the Pirelli CIM, 8 Dec 2026; Autodesk MD reviews). They read the deck's text and return plain findings
 [(slide_no, message)], no model needed, so the same check runs in the build, the review and the tests.
 
-  question_fit      the deck answers the decision the client asked ("should Ferrari acquire Pirelli?"), on page one,
-                    and is not a different product (a fund's position, a stock tip, a watch-list)
-  acquisition_asks  the parts a buyer's board expects when the decision is a takeover: alternatives, effect on the buyer's
-                    valuation, customer reaction, path to control and approvals, price and financing, precedents
   weak_sources      a crypto exchange, forum or aggregator standing in for the company's own filing or release
   identical_figures two different companies with the same figure on a metric (a copied column)
   unfinished        dash cells, NM, placeholders, empty sensitivity grids
@@ -13,13 +9,15 @@ the Pirelli CIM, 8 Dec 2026; Autodesk MD reviews). They read the deck's text and
   split_conflict    the same named part of a value (explicit, terminal, net debt) with different numbers on different pages
   discount_as_share_of_price  a title "N% of the market price" where N is the discount, not value / price
   identity          EV minus net debt must give equity value, equity value over shares the price per share
+
+Whether a deck on a takeover answers the question, and has the parts a buyer's committee needs, is asked of the reader of the
+finished files (intent.py for_reader): the words for it are different in every deck and every language.
 """
 from __future__ import annotations
 
 import re
 
 WEAK = r"bingx|binance|bybit|okx|kucoin|coinbase|coinmarketcap|crypto|reddit|quora|medium\.com|stocktwits|investopedia|wikipedia|wikiwand|safekipedia|openwiki|open wiki|everybodywiki|britannica|blogspot|substack"
-WRONG_FRAME = r"watch-?list|\bBUY\b|position size|size (?:the )?position|upside to (?:blended )?value|price target|buy rating|entry point|stock tip"
 
 
 def _text(slide) -> str:
@@ -35,52 +33,6 @@ def _text(slide) -> str:
 
 def texts(prs) -> list[str]:
     return [_text(s) for s in prs.slides]
-
-
-def _readable(pages: list[str]) -> bool:
-    """The words looked for below are English: a deck in another language is left to the reader of the files."""
-    from meshpool_harness.replytext import language_name, scripts
-    w = scripts("\n".join(pages))
-    return w.get("latin", 0) >= max(w.values(), default=0) and (len(" ".join(pages).split()) < 40 or language_name(pages, "latin") == "English")
-
-
-def question_fit(pages: list[str], takeover: dict | None) -> list[tuple[int, str]]:
-    """takeover: {"buyer", "company"} from the plan of the deck (intent.py), None when no whole company is bought."""
-    if not takeover or not pages or not _readable(pages):
-        return []
-    first = " ".join(pages[:3]).lower()
-    bad = []
-    if not re.search(r"\b(acquire|acquisition|walk away|partner|do not acquire|should not|proceed)\b", first):
-        bad.append((1, f"page one does not answer the question asked (should {takeover['buyer']} buy {takeover['company']}?): "
-                       "state acquire, partner or walk away, and why"))
-    for n, t in enumerate(pages, 1):
-        m = re.search(WRONG_FRAME, t)
-        if m and n <= 4:
-            bad.append((n, f"'{m.group(0)}' answers a different question: the client asked a corporate decision, not for a "
-                           "fund's position or a stock rating"))
-            break
-    return bad
-
-
-ACQ_PARTS = {
-    "the alternatives (full acquisition against a minority stake, a joint venture, a supply or development agreement)":
-        r"minority|joint venture|\bJV\b|supply agreement|development agreement",
-    "the effect on the buyer's own valuation (multiple, margins, EPS, shareholders)":
-        r"accret|dilut|\bEPS\b|re-?rat|multiple.{0,40}(?:buyer|our|ferrari)|margin.{0,40}(?:consolidat|mix)",
-    "the customer question (the target's other customers and what ownership does to them)": r"customer|competitor|supplies|grid",
-    "the path to control and approvals (who sells, terms, regulators, timing)":
-        r"golden power|antitrust|competition authorit|regulat|who sells|seller|shareholder agreement|approval",
-    "price and financing (control premium, walk-away price, how it is paid, balance sheet)":
-        r"control premium|walk-?away|financ|bridge loan|leverage after|pro forma",
-    "real comparables and precedent transactions": r"precedent|transaction multiple|deal multiple|comparable transactions",
-}
-
-
-def acquisition_asks(pages: list[str], takeover: dict | None) -> list[tuple[int, str]]:
-    if not takeover or not _readable(pages):
-        return []
-    body = "\n".join(pages)
-    return [(0, f"the deck never covers {name}") for name, rx in ACQ_PARTS.items() if not re.search(rx, body, re.I)]
 
 
 def weak_sources(pages: list[str]) -> list[tuple[int, str]]:
@@ -255,11 +207,11 @@ def stale_price(pages: list[str], today=None) -> list[tuple[int, str]]:
     return out
 
 
-def check(prs, takeover: dict | None = None) -> list[tuple[int, str]]:
+def check(prs) -> list[tuple[int, str]]:
     """All gates on a deck, blocking findings first."""
     pages = texts(prs)
     out: list[tuple[int, str]] = []
-    for fn in (lambda: question_fit(pages, takeover), lambda: acquisition_asks(pages, takeover), lambda: weak_sources(pages),
+    for fn in (lambda: weak_sources(pages),
                lambda: identical_figures(pages), lambda: figure_conflicts(pages), lambda: unfinished(pages), lambda: currency(pages),
                lambda: split_conflict(pages), lambda: invented_owners(pages),
                lambda: discount_as_share_of_price(pages)):

@@ -15,8 +15,10 @@ board decision on a capital plan nobody mentioned).
 """
 from __future__ import annotations
 
+import json
 import os
 import re
+from pathlib import Path
 
 from .occasion import KINDS as _OCCASIONS, plain as _plain, reader as _reader_of
 
@@ -42,8 +44,10 @@ the questions they will ask. Return JSON only:
  "kind": "decision | diagnosis | results | update | pitch | sales | teaching | training | occasion | explainer",
  "takeover": {"buyer": "who would buy", "company": "the company bought"} or null}
 Rules:
-- "takeover" only when the reader decides whether a company or a fund buys a whole company, buys control of it, or merges with it, in
-  whatever words and language the request says so. null for everything else: a machine, a building, a licence, a lease, a business
+- "takeover" only when the reader decides for the buyer whether a company or a fund buys a whole company, buys control of it, or merges
+  with it, in whatever words and language the request says so. null when the reader stands on another side of such a purchase: the
+  board or the owners of the company that would be bought, a bank that lends for it, an adviser or auditor after it was done.
+  null for everything else too: a machine, a building, a licence, a lease, a business
   service, shares or bonds held as an investment, teams or units inside one company.
 - kind "decision" when the reader must choose, approve, invest, buy, sell, fund or allocate, even if the request
   does not say "decide": a deck for an investment, credit or deal committee, a board approval, a go/no-go.
@@ -109,6 +113,43 @@ def takeover_block(t: dict) -> str:
             f"the walk-away price, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number ties to the "
             f"company's own filing or a dated source, never an exchange, forum or aggregator; two companies never share a figure unless it is "
             f"true of both; no page is left unfinished.")
+
+
+NEEDS = ("the answer, on one of the first three slides: buy, do not buy, or another way", "the other ways, such as a smaller holding or a contract",
+         "what the purchase does to the buyer's own earnings, debt or value", "what the customers of the company will do",
+         "who sells the company, and who has to approve", "the price, the most to pay, and how it is paid", "what similar companies were sold for")
+
+
+def of_deck(deck, jobs) -> dict | None:
+    """The takeover in the plan this deck was built from. jobs: the folder of the chat's engine runs; the newest run that delivered the deck and
+    has one, since the run of a later small change has a plan of its own that knows of no purchase."""
+    for run in sorted((x for x in Path(jobs).glob("*/delivered.json")), key=lambda x: x.parent.name, reverse=True) if jobs else ():
+        try:
+            if str(Path(deck).resolve()) in [str(Path(f).resolve()) for f in json.loads(run.read_text(encoding="utf-8")).get("files") or []] \
+                    and (got := takeover(json.loads((run.parent / "intent.json").read_text(encoding="utf-8")))):
+                return got
+        except (OSError, ValueError, AttributeError):
+            continue
+    return None
+
+
+def for_reader(job):
+    """For the one reading of finished files (engines/review/together.py): what a buyer's committee needs and no slide deals with. None for
+    a job without slides on a takeover, among them the slides of the board of the company that would be bought."""
+    from engines.review.together import Part
+    decks = {f.path.name: got for f in job.files if f.kind == "deck" and (got := of_deck(f.path, job.jobs))}
+    if not decks:
+        return None
+    facts = ["[takeover]"] + [f"{name} is for the committee of {t['buyer']}, which decides whether to buy {t['company']}." for name, t in decks.items()]
+    facts += ["Such a committee needs:"] + [f"({i}) {x}" for i, x in enumerate(NEEDS, 1)]
+
+    def holds(problem, _job):
+        n = int(m.group()) if (m := re.search(r"\d+", str(problem.get("against") or ""))) else 0
+        return f"No slide deals with this: {NEEDS[n - 1]}." if problem["file"] in decks and 0 < n <= len(NEEDS) else False
+    return Part(name="what a buyer's committee needs", facts="\n".join(facts), holds=holds, adds=("part",), asks={
+        "part": 'something on the list under [takeover] that no slide of that file deals with. A thing is there when a slide deals with it, however briefly, in any words and '
+                'any language, or says that it is not known yet. What the person asked to leave out is no fault, nor is it when they named each slide they want. One problem for each '
+                'missing thing: "file" is the presentation, "against" the number on the list, "quote" the title of the slide that comes nearest to it or empty, "fix" what to add.'})
 
 
 def _valid(got: dict) -> bool:

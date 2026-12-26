@@ -555,6 +555,7 @@ class Gate:
         time, the code checks stand alone and self.reader says that nobody read them."""
         from engines.review import together as T
         from engines.sheets import scanned as _SN
+        from meshpool_harness.agent.office_jobs import scratch_root
         client = _SN._review_client()
         if client is None:
             self.reader["why"] = "no model service is set up"
@@ -573,7 +574,8 @@ class Gate:
 
         def work():
             try:
-                got.append(T.read(ask, paths, self.words or self.request, self.root, self._sheet(), note, self.reply, self.lang))
+                got.append(T.read(ask, paths, self.words or self.request, self.root, self._sheet(), note, self.reply, self.lang,
+                                  jobs=scratch_root(self.scope) if self.scope else None))
             except Exception as e:  # noqa: BLE001 - the reader is advice; the free checks stand
                 from meshpool_harness.core.swallowed import swallowed
                 swallowed(e, "office_finish.read_together")

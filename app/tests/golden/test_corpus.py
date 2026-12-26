@@ -87,12 +87,7 @@ def test_continue_after_a_failed_turn_keeps_what_was_already_done(proj, model):
     assert "mk.py" in last, "the history the model got after 'continue' no longer shows the work done"
 
 
-FERRARI_DEAL = {"buyer": "Ferrari", "company": "Pirelli"}        # what the plan of the deck says of "Should Ferrari acquire Pirelli?" (intent.py)
-
-
 @pytest.mark.parametrize("case, pages, expect", [
-    ("answers a stock-rating question, not the acquisition",
-     ["Pirelli is a Buy with a 12-month price target of EUR 7.20\nThe fund should add to its Pirelli position"], "question"),
     ("a copied column: the same figure for both companies",
      ["Key figures\nMetric | Ferrari | Pirelli\nRevenue 2025 | EUR 6,677m | EUR 6,677m"], "identical"),
     ("one asset priced in dollars here and in euros there",
@@ -101,14 +96,8 @@ FERRARI_DEAL = {"buyer": "Ferrari", "company": "Pirelli"}        # what the plan
 ])
 def test_the_ferrari_pirelli_objections_are_caught_before_the_deck_is_returned(case, pages, expect):
     """Hamza's Ferrari/Pirelli run (8 Dec 2026): the deck answered a different question, repeated one company's figures
-    for the other, mixed currencies and left exhibits unfinished. Each is a blocking finding of the deck gates."""
+    for the other, mixed currencies and left exhibits unfinished. Each but the first is a blocking finding of the deck gates; whether
+    the deck answers the question is asked of the reader of the finished files (engines/forge/intent.py for_reader)."""
     from engines.forge import gates
-    found = gates.question_fit(pages, FERRARI_DEAL) + gates.identical_figures(pages) + gates.currency(pages) + gates.unfinished(pages)
+    found = gates.identical_figures(pages) + gates.currency(pages) + gates.unfinished(pages)
     assert any(expect in msg for _, msg in found), f"{case}: not caught ({found})"
-
-
-def test_a_deck_that_answers_the_acquisition_question_has_no_question_finding():
-    from engines.forge import gates
-    pages = ["Recommendation: acquire a minority stake in Pirelli now, do not buy control at today's price",
-             "Alternatives: minority stake, joint venture, supply agreement; approvals: golden power and antitrust"]
-    assert gates.question_fit(pages, FERRARI_DEAL) == []

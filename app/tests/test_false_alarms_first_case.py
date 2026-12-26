@@ -20,29 +20,71 @@ def _plan(brief, **more):
     return IN.read(lambda system, user, n: got if '"takeover"' in system else {}, brief)
 
 
-@pytest.mark.parametrize("ask", ["Should we buy the second kiln or renew with Tarnow?", "Should Kelda acquire Tarnow?"])
+# Whether a slide deals with the price or the seller was looked for in English words, and three good decks of a new set of twenty were stopped.
+# That is the reader's question now: code gives it who buys what, and the list.
+def _deck_and_run(tmp_path, field, name="Tarnow.pptx", titles=("Buy Tarnow at \u20ac40m", "Four of our rivals buy from Tarnow")):
+    """A deck in the person's folder and the run of the slides engine that made it, with its plan."""
+    import json
+
+    from pptx import Presentation
+    prs = Presentation()
+    for t in titles:
+        prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = t
+    prs.save(deck := tmp_path / name)
+    run = tmp_path / "jobs" / "1-slides-a"
+    run.mkdir(parents=True)
+    (run / "delivered.json").write_text(json.dumps({"files": [str(deck)]}))
+    (run / "intent.json").write_text(json.dumps(_plan("Should Kelda acquire Tarnow?", **field)))
+    return deck, tmp_path / "jobs"
+
+
+def _read_with(answer, deck, jobs):
+    import json
+
+    from engines.review import together as T
+    seen = []
+
+    def ask(system, user):
+        seen.append(system + user)
+        return json.dumps({"problems": answer})
+    got = T.read(ask, [deck], "Should Kelda acquire Tarnow?", deck.parent, jobs=jobs)
+    return got, seen[0]
+
+
 @pytest.mark.parametrize("field", [{}, {"takeover": None}, {"takeover": {}}, {"takeover": {"buyer": "Kelda", "company": " "}}, {"takeover": "yes"}])
-def test_without_a_whole_company_in_the_plan_nothing_of_a_takeover_is_asked(ask, field):
-    from engines.forge import gates as G, intent as IN
-    deal = IN.takeover(_plan(ask, **field))
-    pages = ["Buy the kiln: it saves 350 a year"]
-    assert deal is None and G.acquisition_asks(pages, deal) == [] == G.question_fit(pages, deal)
+def test_without_a_whole_company_in_the_plan_nothing_of_a_takeover_is_asked(tmp_path, field):
+    deck, jobs = _deck_and_run(tmp_path, field)
+    got, asked = _read_with([{"kind": "part", "file": deck.name, "quote": "", "against": "5", "fix": "Say who sells."}], deck, jobs)
+    assert got == {} and "[takeover]" not in asked
 
 
-@pytest.mark.parametrize("ask,company", [("buy tarnow clay plc?", "Tarnow Clay plc"), ("Kelda doit-elle acquérir Tarnow ?", "Tarnow"), ("هل ينبغي أن تستحوذ كيلدا على تارنو؟", "تارنو")])
-def test_a_takeover_in_the_plan_is_held_to_its_parts_in_whatever_words_it_was_asked(ask, company):
-    from engines.forge import gates as G, intent as IN
-    deal = IN.takeover(_plan(ask, takeover={"buyer": "", "company": company}))
+@pytest.mark.parametrize("company", ["Tarnow Clay plc", "\u062a\u0627\u0631\u0646\u0648"])
+def test_the_reader_is_asked_what_a_buyers_committee_needs_and_no_slide_deals_with(tmp_path, company):
+    from engines.forge import intent as IN
+    deck, jobs = _deck_and_run(tmp_path, {"takeover": {"buyer": "", "company": company}})
+    deal = IN.takeover({"takeover": {"buyer": "", "company": company}})
     assert deal == {"buyer": "the buyer", "company": company} and company in IN.takeover_block(deal)
-    pages = ["The year was good for Kelda and its clay"]
-    got = " ".join(m for _, m in G.question_fit(pages, deal) + G.acquisition_asks(pages, deal))
-    assert "does not answer the question" in got and "path to control" in got
+    answer = [{"kind": "part", "file": deck.name, "quote": "", "against": "(5) who sells", "fix": "Say who sells and who approves."},
+              {"kind": "part", "file": deck.name, "quote": "Buy Tarnow at \u20ac40m", "against": 7, "fix": "Add what similar companies were sold for."},
+              {"kind": "part", "file": deck.name, "quote": "", "against": "12", "fix": "Add a page on the weather."},             # not on the list
+              {"kind": "part", "file": "Other.pptx", "quote": "", "against": "3", "fix": "Say what it does to earnings."}]
+    got, asked = _read_with(answer, deck, jobs)
+    assert company in asked and "[takeover]" in asked and deck.name in asked
+    assert [x["rule"] for x in got[deck]] == ["together:part"] * 2
+    assert "who sells the company" in got[deck][0]["message"] and "similar companies" in got[deck][1]["message"]
 
 
-def test_the_words_of_a_takeover_are_not_looked_for_in_a_deck_in_another_language():
-    from engines.forge import gates as G
-    pages = ["Recommandation : acquérir Tarnow au prix de douze euros, avec une prime de contrôle de vingt pour cent et un prix plafond. " * 4]
-    assert G.acquisition_asks(pages, {"buyer": "Kelda", "company": "Tarnow"}) == [] == G.question_fit(pages, {"buyer": "Kelda", "company": "Tarnow"})
+def test_a_missing_part_that_was_added_is_no_longer_open(tmp_path):
+    from pptx import Presentation
+
+    from engines.review import together as T
+    deck, jobs = _deck_and_run(tmp_path, {"takeover": {"buyer": "Kelda", "company": "Tarnow"}})
+    got, _ = _read_with([{"kind": "part", "file": deck.name, "quote": "Buy Tarnow at \u20ac40m", "against": "5", "fix": "Say who sells."}], deck, jobs)
+    assert T.still([deck], got) == got
+    prs = Presentation(deck)
+    prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = "The Tarnow family sells"
+    prs.save(deck)
+    assert T.still([deck], got) == {}
 
 
 # ---- row 4: "some of the workbook's own checks fail" is said only when one does --------------------------------------
@@ -847,7 +889,8 @@ The margin is thin for a purchase of this size. At the end of 2030 we are still 
 def _memo(tmp_path, text, request="Should we buy the kiln or go on renting? I need something for the board on Thursday.", **kw):
     from engines.review import doc_md
     from meshpool_harness.agent import office_mcp_server as O
-    path = tmp_path / "memo.docx"
+    path = tmp_path / f"m{len(list(tmp_path.glob('m*')))}" / "memo.docx"       # a second save under one path may put the first one back
+    path.parent.mkdir()
     O.make_document(text, _clarity=False, brand="", _path=path)
     got = doc_md.grade(str(path), request=request, **kw)
     return got["kind"], [f["message"] for f in got["fails"]]
@@ -908,6 +951,41 @@ def test_a_numbered_list_is_no_next_step_by_itself(tmp_path):
     text = MEMO.replace("## Before we sign", "## What happened").replace("Get the resale promise into the purchase contract, with the date and the price.", "The maker came in March.") \
         .replace("Ask Tarnow once for a price without a minimum. If they offer one, this paper comes back to the board before we order.", "Tarnow wrote in June.")
     assert any("next steps" in m for m in _memo(tmp_path, text, sheet=SHEET)[1])
+
+
+PLAIN = "# Close the Harwich depot\n\n" + "The board asked for one page on the depot, and this is that page. The drivers and the finance team have read it, and nothing has been signed yet. " * 5
+FIGS = "\n\nClosing it saves \u00a31.4 million a year.\n\nSales there fell by 11%."
+
+
+@pytest.mark.parametrize("source,rest", [
+    ("\n\nEvery figure is out of the audited books of 2025.", ""), ("\n\nLes chiffres sont ceux des comptes audit\u00e9s de 2025.", ""),       # told once, before them
+    ("", "\n\nQuelle: Angebot der Hausbank vom 12. Dezember 2026."), ("", "\n\nFonte: bilancio 2025.")])
+def test_a_source_told_once_is_seen_by_where_it_stands_in_any_language(tmp_path, source, rest):
+    assert _no_source(_memo(tmp_path, PLAIN + source + FIGS + rest, sheet=SHEET)[1]) == []
+
+
+def test_a_line_that_names_the_source_of_a_table_is_seen_by_where_it_stands(tmp_path):
+    table = "\n\n| Depot | Sales | Rent |\n|---|---|---|\n| Vigo | 940 | 120 |\n| Lugo | 610 | 95 |\n| Lyme | 580 | 88 |\n\n"
+    assert _no_source(_memo(tmp_path, PLAIN + table + "Fuente: cuentas de las tiendas, 2025.\n", sheet=SHEET)[1]) == []
+    assert _no_source(_memo(tmp_path, PLAIN + table + "The lease ends in June.\n", sheet=SHEET)[1])
+
+
+def test_a_memo_that_nowhere_says_where_its_figures_are_from_is_still_told(tmp_path):
+    assert _no_source(_memo(tmp_path, PLAIN + FIGS, sheet=SHEET)[1])
+    assert _no_source(_memo(tmp_path, PLAIN + FIGS + "\n\n## Next steps\n\nPriya Nair gives notice by 31 January 2027.", sheet=SHEET)[1])       # a date is no source
+
+
+def test_the_gap_between_two_cells_of_a_row_is_in_the_named_workbook(kiln_model):
+    from openpyxl import Workbook
+    wb = Workbook()
+    for r in [["Cost of the lorries"], ["Thousands of pounds"], [], ["", "Now", "New"], ["Fuel", 1240, 1080], ["Repairs", 412, 265]]:
+        wb.active.append(r)
+    folder = kiln_model.parent / "fleet"
+    folder.mkdir(exist_ok=True)
+    wb.save(folder / "Fleet.xlsx")
+    say = lambda fuel, repairs: PLAIN + f"\n\nNew lorries save \u00a3{fuel} a year in fuel.\n\nRepairs fall by \u00a3{repairs}.\n\nIt is worked out in Fleet.xlsx.\n"  # noqa: E731
+    assert _no_source(_memo(folder, say("160,000", "147,000"), files=[folder / "Fleet.xlsx"], sheet=SHEET)[1]) == []
+    assert _no_source(_memo(folder, say("230,000", "390,000"), files=[folder / "Fleet.xlsx"], sheet=SHEET)[1])
 
 
 def test_a_memo_that_hides_its_answer_and_ends_nowhere_is_still_sent_back(tmp_path):

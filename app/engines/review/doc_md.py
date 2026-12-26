@@ -7,6 +7,7 @@ grade() never raises: a file it cannot read is reported, not failed on a guess.
 """
 from __future__ import annotations
 
+import itertools
 import re
 import sys
 from pathlib import Path
@@ -128,13 +129,47 @@ class _Named:
         low = text.casefold()
         paths = [p for p in map(Path, files or ()) if p.name.casefold() in low and p.name != Path(own).name]
         books = [p for p in paths if p.suffix.lower() in B.BOOKS]
-        self.said, self.index = S.mentions, S.Index([f for p in books for f in B.build(p)]) if books else None
+        figs = [f for p in books for f in B.build(p)]
+        self.said, self.index = S.mentions, S.Index(figs + _gaps(figs)) if books else None
         rest = [asks._text_of(p) for p in paths if p not in books]
         self.given = S.Given(rest) if any(rest) else None
 
     def holds(self, text: str) -> bool:
         said = self.said(text) if self.index or self.given else []
         return bool(said) and all(self.index and self.index.fits(s) or self.given and self.given.has(s) for s in said)
+
+
+def _gaps(figs: list[dict]) -> list[dict]:
+    """What two cells of one row are apart ("saves 160,000"): worked out from the workbook, so it comes from there."""
+    rows: dict = {}
+    for f in figs:
+        if isinstance(f.get("value"), (int, float)):
+            rows.setdefault((f.get("sheet"), f["name"], f.get("unit")), []).append(f)
+    return [dict(a, value=abs(a["value"] - b["value"])) for same in rows.values() if len(same) <= 12 for a, b in itertools.combinations(same, 2)
+            if a["value"] != b["value"]]
+
+
+_LABELLED = re.compile(r"\s*[^\W\d_]{2,}(?:[ \u00a0][^\W\d_]+){0,2}[ \u00a0]?[:\uff1a]\s*\S")
+_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
+
+
+def _told_once(blocks, figures) -> bool:
+    """One line gives the source of the whole text, and it is known by where it stands, not by its words. It holds no figure but a year or a date and
+    has the figures beside it: a sentence before the first of them ("... the audited accounts for 2025"), or a line "Source: ..." with a year
+    after them or right under a table. figures: the places of the paragraphs and tables that hold some."""
+    if not figures:
+        return False
+    first = min(figures)
+    for i, b in enumerate(blocks):
+        if b[0] != "p" or _is_heading(b[1]) or i in figures or MEMO_LINE.match(b[2]) or len(b[2].split()) > 30:
+            continue
+        near = next((j for j in range(i - 1, -1, -1) if blocks[j][0] == "t" or blocks[j][2].strip()), -1)
+        if _LABELLED.match(b[2]) and i > first and (_YEAR.search(b[2]) or near in figures and blocks[near][0] == "t"):
+            return True
+        after = next((j for j in range(i + 1, len(blocks)) if blocks[j][0] == "t" or blocks[j][2].strip()), -1)
+        if after == first and i and _YEAR.search(b[2]) and len(_sentences(b[2])) == 1:
+            return True
+    return False
 
 
 def grade(path: str, kind: str | None = None, request: str = "", files=(), sheet: dict | None = None) -> dict:
@@ -216,6 +251,7 @@ def grade(path: str, kind: str | None = None, request: str = "", files=(), sheet
     # W5 sourcing
     src_anywhere = bool(re.search(r"\b(sources?|references|notes?|bibliography)\s*:|^\s*(sources?|references|bibliography)\s*$", full, re.I | re.M)) \
         or any(b[3] for _, b in paras)
+    once = _told_once(blocks, {i for i, b in enumerate(blocks) if (FIGURE.search(b[2]) and not _is_heading(b[1]) if b[0] == "p" else any(_val(c) is not None for r in b[1][1:] for c in r[1:]))})
     named = _Named(files, full, path)                     # "The model is in Kiln.xlsx": the source of each figure that is found in it
     unsourced, sourced, opening, under = [], 0, [], ""
     for i, b in paras:
@@ -236,7 +272,7 @@ def grade(path: str, kind: str | None = None, request: str = "", files=(), sheet
             unsourced.append(t)
     if unsourced or not sourced:                          # a summary needs no source of its own when the text below has them
         unsourced = opening + unsourced
-    asks_source = kind not in K.OWN_FACTS and not foreign
+    asks_source = kind not in K.OWN_FACTS and not foreign and not once
     if asks_source and unsourced and (len(unsourced) >= 2 or not src_anywhere):
         e = unsourced[0].strip()[:90]
         fails.append(_fail("W5", f"{len(unsourced)} paragraph(s) state figures with no source, for example: \"{e}\".",

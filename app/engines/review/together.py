@@ -279,10 +279,11 @@ class Job:
     sheet: dict | None = None                              # the job sheet
     reply: str = ""                                        # the answer the person gets with the files
     lang: str = "en"
+    jobs: object = None                                    # the folder of the chat's engine runs: the plan a file was built from is there
 
 
 # one line for each part: "module:function", function(job) -> Part | None (None: it has nothing to ask of this job)
-PARTS: list[str] = []
+PARTS: list[str] = ["engines.forge.intent:for_reader"]
 
 FAULTS = {
     "decision": 'a sentence or a title goes against the decision given elsewhere.',
@@ -439,7 +440,7 @@ def _where(f: Read, quote: str) -> str:
 
 
 def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note: dict | None = None, reply: str = "", lang: str = "en",
-         parts: list[Part] | None = None) -> dict | None:
+         parts: list[Part] | None = None, jobs=None) -> dict | None:
     """ask(system, user) -> the model's answer as text. All the files with the job sheet, and what each part adds, in one call. None: no
     usable answer, so nobody may say that the files were read. A finding is kept only when the words it quotes are there and its
     part can prove it. {path: [finding]}; the path of a part's own text is its name. note gets "unread", the files that did not
@@ -451,7 +452,7 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
     note.update(unread=[p.name for p, r in got.items() if r not in files], part=[], facts=[])
     if not files:
         return None
-    job = Job(list(files), words, root, sheet, reply, lang)
+    job = Job(list(files), words, root, sheet, reply, lang, jobs)
     note["job"] = job
     parts = parts_of(job) if parts is None else parts
     files += _texts(parts)
