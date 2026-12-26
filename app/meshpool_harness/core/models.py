@@ -126,6 +126,18 @@ def second_reader(writer: str = "") -> str:
                  if not any(_same(m, w) for w in makers)), "")
 
 
+def reads_again(writer: str = "") -> tuple[str, bool]:
+    """(the model of the second reading, is it the one that wrote). Another model when there is one; else the same one in a call of its own, which
+    sees the finished files and nothing of the work on them. ("", False) when the files may go nowhere."""
+    from meshpool_harness import providers as PV
+    if kept_here(writer or configured_model()):
+        return "", False
+    if other := second_reader(writer):
+        return other, False
+    own = next(iter(_usable([PV.split(m)[1] for m in (writer, configured_model()) if m], account=False)), "")
+    return own, bool(own)
+
+
 def _chain(explicit, role: str, skip) -> list[str]:
     own = _usable(_named(role))
     base = _base()

@@ -1,0 +1,605 @@
+{
+ "answered_by": "six stand-in readers, without the key or any other file: two for the first 20 decks, four for the other 44",
+ "on": "26 December 2026, written 02:51 UTC (the first 20 decks) and 02:53 UTC (the other 44)",
+ "live": false,
+ "instructions": "together.system() of commit abb773ef6; later ones ask fewer other things, and the same about charts",
+ "question": "b176594c65bc6279",
+ "decks": [
+  {
+   "pages": [
+    "second/7/ok/1",
+    "second/18/ok/1",
+    "second/3/no/0",
+    "second/4/no/0",
+    "second/5/ok/2"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Every quarter brought in new money.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"4.1\", \"-1.2\", \"-2.6\", \"3.4\"], \"fix\": \"Say that only Q1 and Q4 brought in new money, while Q2 (-1.2) and Q3 (-2.6) saw outflows.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Sales is the largest function.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"320\", \"410\"], \"fix\": \"Say that Service is the largest function with 410, ahead of Sales with 320.\"}]}"
+  },
+  {
+   "pages": [
+    "second/18/ok/0",
+    "second/8/ok/0",
+    "second/0/ok/0",
+    "second/2/no/1",
+    "second/15/no/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"El personal supera la mitad de los costes.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Personal 44\", \"Energía 26\", \"Transporte 30\"], \"fix\": \"El personal supone el 44% de los costes, menos de la mitad.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Plus loses fewer customers than Pro.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Plus 3.1\", \"Pro 1.8\"], \"fix\": \"Plus loses a larger share of customers than Pro: 3.1% monthly churn against 1.8%.\"}]}"
+  },
+  {
+   "pages": [
+    "second/2/ok/1",
+    "second/1/ok/0",
+    "second/11/no/0",
+    "second/19/ok/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Working capital tied up more of sales in 2025 than in 2024.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"16.5\", \"14.2\"], \"fix\": \"Say that working capital tied up less of sales in 2025 (14.2%) than in 2024 (16.5%).\"}]}"
+  },
+  {
+   "pages": [
+    "second/16/ok/0",
+    "second/17/ok/0",
+    "second/13/ok/0",
+    "second/3/ok/1"
+   ],
+   "answer": "{\"problems\": []}"
+  },
+  {
+   "pages": [
+    "second/0/no/0",
+    "second/10/ok/0",
+    "second/3/no/1",
+    "second/14/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Corporate lending is larger than mortgages.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"140\", \"215\"], \"fix\": \"Say that mortgages (215bn dollars) are larger than corporate lending (140bn dollars) by 75bn dollars.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Wir sind Marktführer.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"22\", \"31\", \"17\"], \"fix\": \"Say that Wettbewerber A leads with 31% and we are second with 22%.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"The outflow in Q2 was the largest of the year.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"-1.2\", \"-2.6\"], \"fix\": \"Say that the largest outflow of the year was in Q3 (-2.6bn euros).\"}]}"
+  },
+  {
+   "pages": [
+    "second/16/no/0",
+    "second/16/ok/1",
+    "second/3/ok/2",
+    "second/17/ok/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"قروض الأفراد أكبر من قروض الشركات.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"أفراد 35\", \"شركات 50\"], \"fix\": \"قروض الأفراد (35%) أصغر من قروض الشركات (50%).\"}]}"
+  },
+  {
+   "pages": [
+    "second/17/no/0",
+    "second/17/no/1",
+    "second/16/no/1",
+    "second/13/ok/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"لم تتراجع المبيعات في أي عام.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"75\", \"72\"], \"fix\": \"Say that sales fell once, in 2024, from 75 to 72 million dirhams.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"كانت مبيعات 2024 أعلى من مبيعات 2023.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"75\", \"72\"], \"fix\": \"Say that 2024 sales (72) were lower than 2023 sales (75).\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"تتجاوز المشروعات الصغيرة ربع المحفظة.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"15\"], \"fix\": \"Say that small businesses are 15% of the portfolio, less than a quarter.\"}]}"
+  },
+  {
+   "pages": [
+    "second/1/ok/1",
+    "second/4/ok/1",
+    "second/12/no/0",
+    "second/13/no/1",
+    "second/3/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"La dette nette de 2025 dépasse celle de 2023.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2023: 280\", \"2025: 240\"], \"fix\": \"La dette nette de 2025 (240 M€) est inférieure à celle de 2023 (280 M€).\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Le Nord dégage la meilleure marge.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Nord 12\", \"Est 15\"], \"fix\": \"L'Est dégage la meilleure marge (15 %), devant le Nord (12 %).\"}]}"
+  },
+  {
+   "pages": [
+    "second/11/ok/1",
+    "second/1/ok/2",
+    "second/10/ok/1",
+    "second/14/no/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Wettbewerber B liegt vor uns.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"22\", \"17\"], \"fix\": \"Say that Wettbewerber B (17%) is behind us (22%).\"}]}"
+  },
+  {
+   "pages": [
+    "second/3/no/2",
+    "second/10/no/1",
+    "second/0/ok/1",
+    "second/19/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Inflows in Q4 beat those of Q1.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Q1 4.1\", \"Q4 3.4\"], \"fix\": \"Net new money in Q4 (€3.4bn) was below that of Q1 (€4.1bn).\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Cedar has more shares in free float than Birch.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Birch 62\", \"Cedar 48\"], \"fix\": \"Cedar has a smaller free float than Birch: 48% against 62%.\"}]}"
+  },
+  {
+   "pages": [
+    "second/0/ok/2",
+    "second/9/no/1",
+    "second/2/ok/0",
+    "second/7/no/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Shareholders recover 55%.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"100\", \"55\", \"0\"], \"fix\": \"Say that shareholders (equity) recover 0%, and that 55% is the mezzanine recovery.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Nine tenths of the portfolio performs.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"72\", \"20\", \"8\"], \"fix\": \"Say that 72% of the portfolio performs, a little under three quarters.\"}]}"
+  },
+  {
+   "pages": [
+    "second/4/ok/0",
+    "second/0/no/1",
+    "second/11/ok/0",
+    "second/18/no/0",
+    "second/15/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"SME loans come to $85bn.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Retail 85\", \"SME 60\"], \"fix\": \"SME loans come to $60bn.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"O ramo vida vende mais do que a saúde.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Vida 120\", \"Saúde 140\"], \"fix\": \"O ramo vida (120 M€) vende menos do que a saúde (140 M€).\"}]}"
+  },
+  {
+   "pages": [
+    "second/14/ok/1",
+    "second/6/ok/2",
+    "second/9/ok/1",
+    "second/2/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Churn falls with each step up from Basic, except at Pro.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"5.2\", \"3.1\", \"1.8\", \"0.9\"], \"fix\": \"Say that churn falls with each step up from Basic, including at Pro (3.1% to 1.8%).\"}]}"
+  },
+  {
+   "pages": [
+    "second/8/ok/1",
+    "second/4/no/1",
+    "second/14/ok/0",
+    "second/6/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Admin and research together outnumber sales.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Sales 320\", \"Research 180\", \"Admin 90\"], \"fix\": \"Admin and research together (270) are fewer than sales (320).\"}]}"
+  },
+  {
+   "pages": [
+    "second/19/no/0",
+    "second/15/ok/1",
+    "second/4/ok/2",
+    "second/5/ok/1",
+    "second/11/no/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Il lavoro costa più dei materiali.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"50\", \"35\"], \"fix\": \"Say that materials (50 mln euros) cost more than labour (35 mln euros).\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Working capital fell by a third between 2023 and 2025.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"18\", \"14.2\"], \"fix\": \"Say that working capital fell by about a fifth (21%), from 18% to 14.2% of sales.\"}]}"
+  },
+  {
+   "pages": [
+    "second/5/no/0",
+    "second/8/no/0",
+    "second/7/no/0",
+    "second/1/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Yields rise with every step in maturity.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"1Y 4.4\", \"2Y 4.1\", \"5Y 3.9\", \"10Y 4.2\", \"30Y 4.6\"], \"fix\": \"Yields fall from 4.4% at 1Y to 3.9% at 5Y, then rise to 4.6% at 30Y.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Mezzanine lenders lose more than half of their claim.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Mezzanine 55\"], \"fix\": \"Mezzanine lenders recover 55% and so lose 45% of their claim, less than half.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Spending has risen every year since 2022.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2024 55\", \"2025 48\"], \"fix\": \"Spending rose each year to $55m in 2024, then fell to $48m in 2025.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Plant B is the dearest of the four.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Plant B 14\", \"Plant D 17.8\"], \"fix\": \"Plant D is the dearest of the four, at $17.8 a unit.\"}]}"
+  },
+  {
+   "pages": [
+    "second/6/no/1",
+    "second/12/ok/0",
+    "second/8/no/1",
+    "second/5/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Asia overtook Europe in 2025.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"88\", \"91\"], \"fix\": \"Say that Europe (91m dollars) still led Asia (88m dollars) in 2025, though the gap narrowed.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Plant C costs half as much as Plant D.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"11.2\", \"17.8\"], \"fix\": \"Say that Plant C costs about 37% less than Plant D (11.2 against 17.8 dollars).\"}]}"
+  },
+  {
+   "pages": [
+    "second/9/no/0",
+    "second/1/no/1",
+    "second/12/no/1",
+    "second/10/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Loans in default outweigh the watch list.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Watch list 20\", \"In default 8\"], \"fix\": \"Loans in default (8%) are smaller than the watch list (20%).\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Capex in 2025 was more than double that of 2022.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2022 30\", \"2025 48\"], \"fix\": \"Capex in 2025 ($48m) was 1.6 times that of 2022 ($30m), 60% more.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Alder has the largest free float.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Alder 35\", \"Birch 62\", \"Cedar 48\"], \"fix\": \"Birch has the largest free float, at 62%; Alder has the smallest.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Le Sud fait moins bien que l'Ouest.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Sud 9\", \"Ouest 6\"], \"fix\": \"Le Sud (9 %) fait mieux que l'Ouest (6 %).\"}]}"
+  },
+  {
+   "pages": [
+    "second/9/ok/0",
+    "second/6/ok/1",
+    "second/2/ok/2",
+    "second/12/ok/1"
+   ],
+   "answer": "{\"problems\": []}"
+  },
+  {
+   "pages": [
+    "second/6/no/0",
+    "second/7/ok/0",
+    "second/13/no/0",
+    "second/5/no/1",
+    "second/15/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Orders grew in all three regions.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Europe 2024 95\", \"Europe 2025 91\"], \"fix\": \"Orders grew in Asia and the Americas but fell in Europe, from $95m to $91m.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"La dette nette recule chaque année.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2023 280\", \"2024 295\"], \"fix\": \"La dette nette recule sur la période, malgré une hausse de 280 à 295 M€ en 2024.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"The ten-year yields less than the five-year.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"5Y 3.9\", \"10Y 4.2\"], \"fix\": \"The ten-year yields more than the five-year: 4.2% against 3.9%.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"La energía pesa más que el transporte.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Energía 26\", \"Transporte 30\"], \"fix\": \"La energía (26%) pesa menos que el transporte (30%).\"}]}"
+  },
+  {
+   "pages": [
+    "unseen/6/ok/2",
+    "fresh/4/ok/0",
+    "unseen/8/ok/0",
+    "right/bar_library",
+    "fresh/1/no/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"The company burned $65m in 2025.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2025: 65\"], \"fix\": \"Say the company generated $65m of free cash flow in 2025.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/2/no/1",
+    "misquote/3",
+    "misquote/5",
+    "fresh/0/ok/0",
+    "reviewed/1/ok/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Water has less work in hand than Roads.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"220\", \"150\"], \"fix\": \"Water has more work in hand than Roads: £220m against £150m.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Output reached 341 tonnes in 2025\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"274\"], \"fix\": \"Output reached 274 tonnes in 2025, in both the title and the text.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Rye takes 55% of the fields\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"47\"], \"fix\": \"Rye takes 47% of the fields, in both the title and the text.\"}]}"
+  },
+  {
+   "pages": [
+    "reviewed/8/no/0",
+    "unseen/1/ok/1",
+    "reviewed/1/ok/0",
+    "right/trend_gifts"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Birch leads with a 17% margin in 2025.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Alder 2025: 17\", \"Birch 2025: 15\"], \"fix\": \"Alder leads with a 17% margin in 2025, ahead of Birch at 15%.\"}]}"
+  },
+  {
+   "pages": [
+    "reviewed/2/no/0",
+    "reviewed/10/no/1",
+    "unseen/3/ok/0",
+    "reviewed/15/ok/0",
+    "unseen/16/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Nantes est la ville la plus chère, à 205 €/m².\", \"values\": [\"245\", \"610\", \"205\"], \"fix\": \"Paris est la ville la plus chère, à 610 €/m² ; Nantes, à 205 €/m², est la moins chère.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"The €47m at the end of Q4 is the lowest of the year.\", \"values\": [\"84\", \"61\", \"47\", \"72\"], \"fix\": \"The €47m at the end of Q3 is the lowest of the year; Q4 closed at €72m.\"}]}"
+  },
+  {
+   "pages": [
+    "unseen/8/ok/2",
+    "right/bridge_energy",
+    "fresh/2/no/2",
+    "reviewed/4/no/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Roads and Energy together match Rail.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Rail: 340\", \"Roads: 150\", \"Energy: 90\"], \"fix\": \"Say Roads and Energy together come to £240m, £100m less than Rail at £340m.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Inventory recorded 11 exceptions in 2025.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2024 Inventory: 11\", \"2025 Inventory: 16\"], \"fix\": \"Say Inventory recorded 16 exceptions in 2025.\"}]}"
+  },
+  {
+   "pages": [
+    "reviewed/4/no/0",
+    "right/trend_farm",
+    "unseen/17/ok/1",
+    "fresh/15/no/0",
+    "unseen/15/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Payroll exceptions rose from 3 to 6.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"6\", \"3\"], \"fix\": \"Payroll exceptions fell from 6 to 3.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"La Francia vale metà dei ricavi.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"75\", \"50\", \"25\"], \"fix\": \"La Francia vale un terzo dei ricavi (50 su 150 mln €).\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Milk per cow rose for the fourth year\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"24.1\", \"25.3\", \"26.2\", \"27.4\"], \"fix\": \"Milk per cow rose for the third year running.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/5/ok/0",
+    "reviewed/0/no/0",
+    "unseen/14/ok/0",
+    "fresh/7/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Leverage rose from 4.2x in FY22 to 2.6x in FY25.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"FY22: 4.2\", \"FY25: 2.6\"], \"fix\": \"Leverage fell from 4.2x in FY22 to 2.6x in FY25.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/10/ok/0",
+    "fresh/6/ok/0",
+    "reviewed/7/no/0",
+    "reviewed/4/ok/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"The effective rate fell 6% since 2021.\", \"values\": [\"27.5\", \"21.5\"], \"fix\": \"The effective rate fell 6 percentage points since 2021, from 27.5% to 21.5%.\"}]}"
+  },
+  {
+   "pages": [
+    "unseen/13/ok/1",
+    "fresh/14/ok/0",
+    "unseen/0/ok/0",
+    "reviewed/2/ok/1"
+   ],
+   "answer": "{\"problems\": []}"
+  },
+  {
+   "pages": [
+    "reviewed/13/no/1",
+    "unseen/5/ok/1",
+    "reviewed/14/ok/1",
+    "reviewed/10/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"بلغت الإيرادات 300 مليون ريال في 2023.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"240\", \"300\"], \"fix\": \"بلغت الإيرادات 240 مليون ريال في 2023 (و300 مليون ريال في 2024).\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"À Lyon, le loyer net atteint 610 €/m².\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"245\", \"610\"], \"fix\": \"À Lyon, le loyer net atteint 245 €/m² (610 €/m² est le chiffre de Paris).\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/7/no/1",
+    "reviewed/12/no/0",
+    "reviewed/1/no/3",
+    "unseen/1/ok/0",
+    "fresh/3/no/2"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"L'auto pèse 48 % des sinistres.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Auto: 48\", \"Habitation: 36\", \"Santé: 60\", \"Prévoyance: 16\"], \"fix\": \"L'auto pèse 30 % des sinistres (48 M€ sur 160 M€).\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Cloud and Services together bring in $730m.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Cloud: 420\", \"Services: 190\"], \"fix\": \"Cloud and Services together bring in $610m.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Every channel earns more than 25%.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Outlet: 22\"], \"fix\": \"Every channel except Outlet, at 22%, earns more than 25%.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Brindle is the cheapest of the five.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Ashcombe: 7.5\", \"Brindle: 9\", \"Dunmore: 8.1\"], \"fix\": \"Ashcombe is the cheapest of the five at 7.5x; Brindle is at 9.0x.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/13/no/1",
+    "reviewed/13/no/0",
+    "reviewed/14/ok/0",
+    "reviewed/2/ok/2"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"انخفضت الإيرادات إلى 400 مليون ريال في 2025.\", \"values\": [\"300\", \"400\"], \"fix\": \"ارتفعت الإيرادات إلى 400 مليون ريال في 2025.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"سجل عام 2022 أدنى صافي ربح.\", \"values\": [\"80\", \"95\", \"70\", \"110\"], \"fix\": \"سجل عام 2024 أدنى صافي ربح، وهو 70 مليون جنيه.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/2/ok/0",
+    "reviewed/10/ok/1",
+    "reviewed/3/ok/2",
+    "fresh/3/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Online earns the second lowest margin.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Own brand: 46\", \"Third party: 31\", \"Online: 38\", \"Outlet: 22\"], \"fix\": \"Say Online earns the second highest margin, 38%.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/8/ok/0",
+    "reviewed/5/no/0",
+    "unseen/18/ok/1",
+    "reviewed/9/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"The 2020 vintage, at 12.7%, is the best since 2016.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"14.2\", \"12.7\"], \"fix\": \"The 2020 vintage, at 12.7%, is the best since 2017 (which returned 14.2%).\"}]}"
+  },
+  {
+   "pages": [
+    "unseen/6/ok/1",
+    "fresh/16/no/1",
+    "reviewed/9/no/0",
+    "unseen/17/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Bank A alone was paid $640m.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"in $ thousand\", \"Bank A: 640\"], \"fix\": \"Bank A alone was paid $640 thousand.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"A inadimplência de 2024 ficou em 3,9%.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2024: 4.4\", \"2025: 3.9\"], \"fix\": \"A inadimplência de 2024 ficou em 4,4% (3,9% foi em 2025).\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/10/no/1",
+    "reviewed/0/no/1",
+    "right/bar_tram",
+    "unseen/12/ok/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Der Auftragseingang hat sich seit 2023 verdoppelt.\", \"values\": [\"195\", \"260\"], \"fix\": \"Der Auftragseingang ist seit 2023 um ein Drittel gestiegen, von 195 auf 260 Mio. €.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Net debt to EBITDA stood at 3.1x in FY23.\", \"values\": [\"3.8\", \"3.1\"], \"fix\": \"Net debt to EBITDA stood at 3.8x in FY23 (3.1x was FY24).\"}]}"
+  },
+  {
+   "pages": [
+    "unseen/11/ok/0",
+    "right/arg_bus",
+    "unseen/19/ok/0",
+    "reviewed/0/ok/2",
+    "fresh/7/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"All five peers trade between 9.0x and 11.2x EBITDA.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Ashcombe: 7.5\", \"Dunmore: 8.1\", \"Elvet: 12.4\"], \"fix\": \"Say the five peers trade between 7.5x and 12.4x EBITDA.\"}, {\"kind\": \"alone\", \"file\": \"deck.pptx\", \"quote\": \"Interest cover of 5.4x supports the same conclusion.\", \"against\": \"\", \"against_file\": \"\", \"values\": [], \"fix\": \"State the conclusion on this slide, for example that leverage has fallen from 4.2x in FY22 to 2.6x in FY25 and interest cover of 5.4x supports this.\"}]}"
+  },
+  {
+   "pages": [
+    "reviewed/2/no/2",
+    "reviewed/14/no/0",
+    "unseen/2/ok/0",
+    "unseen/4/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Cash averaged €72m over the year.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"84\", \"61\", \"47\", \"72\"], \"fix\": \"Cash averaged €66m over the year.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"تمثل ودائع الادخار ثلث الودائع عند 50 مليار جنيه.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"50\", \"30\", \"20\"], \"fix\": \"تمثل ودائع الادخار 30% من الودائع عند 30 مليار جنيه.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/1/no/0",
+    "fresh/15/ok/0",
+    "unseen/10/ok/1",
+    "unseen/7/ok/1",
+    "right/bridge_staff"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Free cash flow has been positive since 2023.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2023: -15\", \"2024: 20\"], \"fix\": \"Free cash flow has been positive since 2024.\"}]}"
+  },
+  {
+   "pages": [
+    "unseen/13/ok/0",
+    "fresh/14/no/1",
+    "reviewed/13/ok/0",
+    "unseen/5/ok/2",
+    "reviewed/12/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"تمثل الإيجارات والتسويق معا أكثر من نصف المصروفات.\", \"values\": [\"25\", \"20\"], \"fix\": \"تمثل الإيجارات والتسويق معا 45% من المصروفات، أي أقل من النصف.\"}]}"
+  },
+  {
+   "pages": [
+    "unseen/20/ok/0",
+    "fresh/11/no/1",
+    "reviewed/16/no/0",
+    "unseen/9/ok/3"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Die Zentrale kostet mehr als das Werk Nord.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Werk Nord: 48\", \"Zentrale: 30\"], \"fix\": \"Say the Zentrale (30 Mio. €) costs less than Werk Nord (48 Mio. €).\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Banco Dos registra la morosidad más alta, con un 3,4 %.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Banco Dos: 3.4\", \"Banco Tres: 4.8\"], \"fix\": \"Say Banco Tres has the highest default rate, 4,8 %.\"}]}"
+  },
+  {
+   "pages": [
+    "misquote/7",
+    "fresh/0/no/2",
+    "reviewed/1/no/0",
+    "reviewed/7/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Members reach 9,700 in year 3\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"8300\"], \"fix\": \"Members reach 8,300 in year 3, in both the title and the text.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Devices account for 42% of revenue.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"420\", \"310\", \"190\", \"80\"], \"fix\": \"Devices account for 31% of revenue.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"The margin fell by 0.2% between 2022 and 2025.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"2.9\", \"3.1\"], \"fix\": \"The margin rose by 0.2 points between 2022 and 2025.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/12/no/1",
+    "misquote/2",
+    "reviewed/3/ok/0",
+    "reviewed/5/ok/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"The depot causes 73% of late buses\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Depot: 58\", \"Traffic: 27\", \"Crew: 15\"], \"fix\": \"The depot causes 58% of late buses, in both the title and the text.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Las ventas de marzo superaron a las de febrero.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Febrero: 15\", \"Marzo: 14\"], \"fix\": \"Las ventas de marzo (14 M€) quedaron por debajo de las de febrero (15 M€).\"}]}"
+  },
+  {
+   "pages": [
+    "reviewed/13/no/2",
+    "reviewed/11/ok/1",
+    "reviewed/15/no/0",
+    "unseen/5/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"تضاعفت الإيرادات ثلاث مرات منذ 2022 لتبلغ 400 مليون ريال.\", \"values\": [\"200\", \"400\"], \"fix\": \"تضاعفت الإيرادات منذ 2022 (من 200 إلى 400 مليون ريال)، أي مرتين لا ثلاث مرات.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Der Umsatz lag 2024 bei 115 Mio. €.\", \"values\": [\"92\", \"115\"], \"fix\": \"Der Umsatz lag 2024 bei 92 Mio. € (115 Mio. € wurden 2025 erreicht).\"}]}"
+  },
+  {
+   "pages": [
+    "reviewed/4/ok/0",
+    "reviewed/6/no/0",
+    "right/grid_shop",
+    "fresh/0/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Three of the four lines lose money, Health at 99% among them.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Motor: 104\", \"Property: 92\", \"Marine: 88\", \"Health: 99\"], \"fix\": \"Say only one of the four lines, Motor at 104%, loses money on underwriting, and Health at 99% does not.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"The margin has widened every year since 2021.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2023: 3.6\", \"2024: 3.3\", \"2025: 3.1\"], \"fix\": \"Say the margin widened to 3.6% in 2023 and then narrowed in 2024 and 2025, to 3.1%.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/9/no/1",
+    "fresh/1/ok/0",
+    "reviewed/0/ok/1",
+    "unseen/19/ok/1",
+    "misquote/9"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Rent in the north is $27.50\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"21.4\"], \"fix\": \"Rent in the north is $21.40, in both the title and the text.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Le point bas de l'année est atteint au deuxième trimestre.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"90\", \"74\", \"68\", \"81\"], \"fix\": \"Le point bas de l'année est atteint au troisième trimestre (68 M€).\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/12/no/0",
+    "fresh/8/no/1",
+    "unseen/7/ok/0",
+    "reviewed/3/no/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Two regions fell short by $13m in all.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"South: -8\", \"East: -3\"], \"fix\": \"Two regions fell short by $11m in all.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Le crédit à la consommation dépasse celui des entreprises.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Entreprises: 310\", \"Consommation: 150\"], \"fix\": \"Le crédit aux entreprises (310 M€) dépasse le crédit à la consommation (150 M€).\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Las ventas han crecido todos los meses.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Febrero: 15\", \"Marzo: 14\"], \"fix\": \"Las ventas subieron de 12 a 19 M€ entre enero y abril, con una caída en marzo.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/3/ok/0",
+    "unseen/14/ok/1",
+    "reviewed/3/no/0",
+    "fresh/11/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"South beat its budget by $8m.\", \"values\": [\"-8\"], \"fix\": \"South missed its budget by $8m.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Das Werk Nord hat die höchsten Personalkosten.\", \"values\": [\"48\", \"62\", \"30\"], \"fix\": \"Das Werk Süd hat die höchsten Personalkosten (62 Mio. €).\"}]}"
+  },
+  {
+   "pages": [
+    "reviewed/11/no/1",
+    "reviewed/10/ok/0",
+    "unseen/2/ok/1",
+    "reviewed/2/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Les ventes ont reculé à 180 M€ en 2025.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2024: 151\", \"2025: 180\"], \"fix\": \"Say sales rose to 180 M€ in 2025.\"}]}"
+  },
+  {
+   "pages": [
+    "misquote/6",
+    "unseen/10/ok/2",
+    "unseen/9/ok/1",
+    "fresh/6/no/0",
+    "unseen/12/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"The night shift fixes 640 lamps\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"512\"], \"fix\": \"The night shift fixes 512 lamps, in both the title and the text.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Leeds is fuller than Bristol.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"88\", \"91\"], \"fix\": \"Bristol is fuller than Leeds: 91% against 88%.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/4/no/1",
+    "reviewed/6/ok/0",
+    "fresh/5/no/1",
+    "reviewed/0/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Wages were $11m under budget.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Budget Wages: 120\", \"Actual Wages: 131\"], \"fix\": \"Wages were $11m over budget.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Days outstanding were at their worst in June.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Jun: 58\", \"Sep: 63\"], \"fix\": \"Days outstanding were at their worst in September, at 63.\"}]}"
+  },
+  {
+   "pages": [
+    "reviewed/11/no/0",
+    "reviewed/2/no/1",
+    "reviewed/13/ok/1",
+    "fresh/13/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Le chiffre d'affaires a doublé depuis 2022 pour atteindre 180 M€.\", \"values\": [\"120\", \"180\"], \"fix\": \"Le chiffre d'affaires a progressé de 50 % depuis 2022 pour atteindre 180 M€.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"ارتفع صافي الربح كل عام منذ 2022.\", \"values\": [\"80\", \"95\", \"70\", \"110\"], \"fix\": \"لم يرتفع صافي الربح كل عام: فقد انخفض من 95 إلى 70 مليون جنيه في 2024 ثم ارتفع إلى 110 في 2025.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Cash climbed to €47m in the third quarter.\", \"values\": [\"61\", \"47\"], \"fix\": \"Cash fell to €47m in the third quarter, from €61m.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/3/no/1",
+    "reviewed/5/ok/0",
+    "fresh/1/no/2",
+    "fresh/16/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Free cash flow doubled between 2024 and 2025.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2024: 20\", \"2025: 65\"], \"fix\": \"Say free cash flow more than tripled, from $20m to $65m.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"A inadimplência subiu pelo segundo ano seguido.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2023: 5.2\", \"2024: 4.4\", \"2025: 3.9\"], \"fix\": \"Say the default rate fell for the second year in a row, to 3.9%.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Outlet makes half the margin of own brand, 22% against 38%.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Own brand: 46\", \"Online: 38\", \"Outlet: 22\"], \"fix\": \"Say Outlet makes about half the margin of own brand, 22% against 46%.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/13/ok/0",
+    "reviewed/2/ok/3",
+    "fresh/14/no/0",
+    "unseen/0/ok/1",
+    "reviewed/11/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"يتجاوز الإنفاق على التسويق الإنفاق على الإيجارات.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"20\", \"25\"], \"fix\": \"يتجاوز الإنفاق على الإيجارات (25%) الإنفاق على التسويق (20%).\"}]}"
+  },
+  {
+   "pages": [
+    "unseen/8/ok/3",
+    "misquote/0",
+    "fresh/8/no/0",
+    "unseen/7/ok/2",
+    "reviewed/1/no/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Cloud revenue reached $420bn in FY25.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"in $m\", \"Cloud: 420\"], \"fix\": \"Cloud revenue reached $420m in FY25.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Les entreprises représentent la moitié de l'encours.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Immobilier: 540\", \"Entreprises: 310\", \"Consommation: 150\"], \"fix\": \"Les entreprises représentent 31 % de l'encours.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Children borrow 209K books a year\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Children: 184\"], \"fix\": \"Children borrow 184K books a year, in both the title and the text.\"}]}"
+  },
+  {
+   "pages": [
+    "unseen/11/ok/4",
+    "right/bridge_clinic",
+    "misquote/1",
+    "reviewed/1/ok/2",
+    "fresh/5/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"The Harbour shop earns $1.6m\", \"values\": [\"1.2\"], \"fix\": \"The Harbour shop earns $1.2m, in the title as well as in the text beside the chart.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Every cost line came in over budget.\", \"values\": [\"120\", \"45\", \"30\", \"25\", \"131\", \"44\", \"38\", \"25\"], \"fix\": \"Only Wages (131 against 120) and Freight (38 against 30) came in over budget; Rent was under (44 against 45) and IT on budget (25).\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/1/ok/1",
+    "misquote/8",
+    "reviewed/3/no/2",
+    "fresh/0/no/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Paper is 44% of the waste\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Paper: 36\"], \"fix\": \"Say in both the title and the text that paper is 36% of the waste.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"North finished (12) against plan.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"North: 12\"], \"fix\": \"Say North finished $12m ahead of plan, without the brackets that mark a shortfall.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"At 3.1%, the 2025 margin is the lowest of the five years.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2021: 2.4\", \"2022: 2.9\", \"2025: 3.1\"], \"fix\": \"Say the 2025 margin of 3.1% is above 2021 (2.4%) and 2022 (2.9%), with 2021 the lowest.\"}]}"
+  },
+  {
+   "pages": [
+    "reviewed/3/ok/1",
+    "unseen/7/ok/3",
+    "fresh/5/no/2",
+    "fresh/9/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Rent overspent by $1m.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"45\", \"44\"], \"fix\": \"Rent came in $1m under budget.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"La trésorerie n'a cessé de baisser en 2025.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"90\", \"74\", \"68\", \"81\"], \"fix\": \"La trésorerie a baissé jusqu'au T3 (68 M€), puis est remontée à 81 M€ au T4.\"}]}"
+  },
+  {
+   "pages": [
+    "unseen/6/ok/0",
+    "unseen/11/ok/2",
+    "fresh/17/no/1",
+    "reviewed/8/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Women are the majority at every level.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Board: 40\", \"Executive: 25\", \"Managers: 33\", \"All staff: 51\"], \"fix\": \"Women are a minority at board, executive and manager level and a majority only across all staff (51%).\"}]}"
+  },
+  {
+   "pages": [
+    "misquote/4",
+    "reviewed/1/no/2",
+    "unseen/9/ok/2",
+    "right/arg_blood",
+    "unseen/11/ok/3"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Oslo visitors spend $147 a day\", \"values\": [\"112\"], \"fix\": \"Oslo visitors spend $112 a day, in the title as well as in the text beside the chart.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Services contribute $310m.\", \"values\": [\"310\", \"190\"], \"fix\": \"Services contribute $190m ($310m is Devices).\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/12/ok/0",
+    "unseen/11/ok/1",
+    "fresh/10/no/0",
+    "unseen/18/ok/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Der Auftragseingang ist seit 2022 jedes Jahr gestiegen.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"2022: 210\", \"2023: 195\"], \"fix\": \"Say order intake has risen every year since 2023, after falling from 210 to 195 Mio. € in 2023.\"}]}"
+  },
+  {
+   "pages": [
+    "reviewed/5/no/1",
+    "unseen/8/ok/1",
+    "unseen/10/ok/0",
+    "fresh/17/no/0"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"The 2018 vintage earned 14.2%.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"14.2\", \"11.9\"], \"fix\": \"The 2018 vintage earned 11.9% (14.2% was the 2017 vintage).\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Women hold a third of executive seats.\", \"against\": \"\", \"against_file\": \"deck.pptx\", \"values\": [\"25\"], \"fix\": \"Women hold a quarter of executive seats.\"}]}"
+  },
+  {
+   "pages": [
+    "fresh/4/no/0",
+    "reviewed/0/no/2",
+    "reviewed/16/ok/0",
+    "unseen/15/ok/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Customers have taken longer to pay in every quarter of 2025.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"Mar: 52\", \"Jun: 58\", \"Sep: 63\", \"Dec: 49\"], \"fix\": \"Days outstanding rose from March to September and then fell to 49 in December.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"quote\": \"Leverage has halved since FY22.\", \"against\": \"\", \"against_file\": \"\", \"values\": [\"FY22: 4.2\", \"FY25: 2.6\"], \"fix\": \"Leverage has fallen by 38% since FY22, from 4.2x to 2.6x.\"}]}"
+  },
+  {
+   "pages": [
+    "unseen/20/ok/1",
+    "fresh/2/no/0",
+    "unseen/9/ok/0",
+    "fresh/6/no/1"
+   ],
+   "answer": "{\"problems\": [{\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Two of the four cities are above 95%.\", \"values\": [\"94\", \"88\", \"91\", \"79\"], \"fix\": \"None of the four cities is above 95%; the highest is London at 94%.\"}, {\"kind\": \"chart\", \"file\": \"deck.pptx\", \"against\": \"\", \"against_file\": \"\", \"quote\": \"Rail holds more than half of the backlog.\", \"values\": [\"340\", \"220\", \"150\", \"90\"], \"fix\": \"Rail holds 42.5% of the backlog (£340m of £800m), less than half.\"}]}"
+  }
+ ]
+}

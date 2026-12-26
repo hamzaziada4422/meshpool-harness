@@ -102,6 +102,15 @@ def test_the_company_s_other_model_reads_when_the_app_s_choice_is_not_allowed(ac
     assert MD.second_reader("m-other") == "m-main"
 
 
+def test_with_one_allowed_model_it_reads_again_itself_and_never_on_a_sign_in(account):
+    account.roles(read=["m-strong"])
+    assert MD.reads_again("m-main") == ("m-strong", False)
+    account.allow("m-main")
+    assert MD.reads_again("m-main") == ("m-main", True) == MD.reads_again("key:m-main")
+    assert MD.reads_again("m-strong") == ("m-main", True)        # the model behind the engines made a part of the work too
+    assert MD.reads_again("chatgpt:m-main") == ("", False)
+
+
 def test_the_reader_is_never_the_writer(account):
     account.roles(read=["m-strong", "m-other"])
     assert MD.second_reader("m-strong") == "m-other"

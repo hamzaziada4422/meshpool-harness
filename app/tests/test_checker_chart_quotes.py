@@ -76,3 +76,27 @@ def test_the_drawn_page_gives_the_answer_the_plan_gave(tmp_path):
 def test_a_large_value_is_written_out_for_the_reader():
     rows = T.tables([{"kind": "bar", "categories": ["Alder", "Birch"], "series": [{"name": "Sales", "values": [1250000, 830000.5]}]}], [])[0]
     assert rows[1] == ["Sales", "1,250,000", "830000"]
+
+
+@pytest.mark.parametrize("steps", [[212, 21, 9, -12, 230], [40, -70, 10, -20], [100, -30, 70, 15, -25, 60]])
+def test_a_drawn_bridge_is_told_by_its_steps(tmp_path, steps):
+    """A bridge is drawn as stacked columns over an invisible base: the reader was told that 12 came where 12 went."""
+    from engines.forge.render import render
+    cats = ["2024", *(f"Step {i}" for i in range(1, len(steps) - 1)), "2025"]
+    c = {"kind": "waterfall", "measure": "Staff", "unit": "", "categories": cats, "series": [{"name": "Staff", "values": steps, "prov": ["F1"]}]}
+    r = render([dict(page(c, "The year moved in steps"), archetype="waterfall_bridge")], str(tmp_path / "b.pptx"))
+    assert not r.get("errors")
+    (_where, _about, rows), = T.slide_tables(tmp_path / "b.pptx")
+    assert rows[1:] == [["Staff", *map(str, steps)]]
+
+
+def test_the_reader_sees_what_the_files_say_of_a_figure(tmp_path):
+    """"Services employ 190 people" beside a bar of 190 was read as a misquote of the bar: the line of the file settles it."""
+    from engines.forge.render import render
+    c = {"kind": "bar", "measure": "Revenue by segment, $m", "unit": "$m", "categories": ["Cloud", "Devices", "Services"], "series": [{"name": "Revenue", "values": [420, 310, 190], "prov": ["F1"]}]}
+    facts = [{"id": "F1", "text": "Revenue $m; Cloud: 420; Devices: 310; Services: 190"}, {"id": "F2", "text": "Headcount at year end. Cloud 610 people, Services 190 people, Devices 270 people"},
+             {"id": "F3", "text": "The lease runs to 2031 and costs 190 a month"}]
+    out = tmp_path / "f.pptx"
+    assert not render([page(c, s) for s in ("Services employ 190 people", "Devices contribute $420m", "Cloud leads")], str(out)).get("errors")
+    shown = [[r[1] for r in rows if r[0] == "the files say"] for _w, _a, rows in T.slide_tables(out, facts)]
+    assert shown == [[facts[1]["text"]], [], []]                    # not the line the chart was drawn from, and none that shares no word

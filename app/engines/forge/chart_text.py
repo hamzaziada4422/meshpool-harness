@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import itertools
 import re
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
+from collections import Counter
 from pathlib import Path
 from statistics import median
 
@@ -29,6 +30,25 @@ def _near(a: float, b: float, half: float, rel: float = 1e-9) -> bool:
     return abs(a - b) <= max(half, rel * max(a, b)) + 1e-9 * max(a, b)
 
 
+def _steps(rows: list) -> list | None:
+    """The steps of a bridge that is drawn as stacked columns: an invisible base, the part above zero, the part below it. None when each
+    bar does not start where the one before ended."""
+    if len(rows) not in (2, 3) or max(map(len, rows)) < 3 or not any(rows[0]):
+        return None
+    out, run = [], None
+    for j in range(max(map(len, rows))):
+        base, up, down = ((r[j] if j < len(r) else None) or 0.0 for r in (rows + [[]])[:3])
+        lo, hi = (down, up) if up and down else (base + down, base + up)
+        ends = [(lo, hi), (hi, lo)]                        # from where to where: up, or down
+        whole = next((b for a, b in ends if not a and (run is None or abs(b - run) < 1e-6 * max(abs(b), 1))), None)
+        step = whole if whole is not None or run is None else next((b - a for a, b in ends if abs(a - run) < 1e-6 * max(abs(a), 1)), None)
+        if step is None:
+            return None
+        run = step if whole is not None else run + step
+        out.append(step)
+    return out
+
+
 class Plot:
     """What one chart gives a reader: the value of each bar, and all that follows from its values alone."""
 
@@ -39,6 +59,8 @@ class Plot:
             at = se.get("points") or dict(enumerate(se.get("values") or []))                        # a blank keeps its place
             self.rows.append((str(se.get("name") or ""), [at[j] if _num(at.get(j)) else None for j in range(max(at, default=-1) + 1)]))
         self.stacked = bool(chart.get("stacked")) or str(chart.get("kind") or "").startswith("stacked")
+        if self.stacked and (steps := _steps([r for _n, r in self.rows])):
+            self.rows, self.stacked = [(self.rows[1][0], steps)], False
         formats = [str(f) for f in chart.get("formats") or [] if f]
         plain = " ".join(formats)
         self.kind, self.scale = Q.unit(chart.get("unit"), plain)
@@ -362,6 +384,23 @@ def tables(charts: list, texts: list, about: str = "", agreement: dict | None = 
     return out
 
 
+def files_say(texts: list, facts: list | None, plots: list = ()) -> list[list]:
+    """["the files say", a line of the files, the words of the page] for each sentence with a figure that such a line gives and that
+    shares a word with it: "Services employ 190 people" beside a bar of 190 is right when the files count 190 people there. The
+    line a chart was drawn from says what the chart says: it is left out."""
+    drawn = [{v for v in p.flat if v is not None} for p in plots]
+    rows, words = [], lambda t: {w for w in re.findall(r"[^\W\d_]{3,}", str(t).lower())}
+    lines = [(str(f.get("text")), words(f.get("text")), {v for q in Q.read(str(f.get("text"))) if not q.year() for v in q.values})
+             for f in facts or [] if isinstance(f, dict) and f.get("text") and not f.get("agent_asserted")]
+    lines = [x for x in lines if not any(len(p & x[2]) > max(1, len(p) / 2) for p in drawn)]
+    for said in dict.fromkeys(x.strip() for t in texts for x in _sentences(str(t or ""))):
+        figs, own = [f for f in Q.read(said) if not f.year()], words(said)
+        found = [(sum(bool(set(f.values) & vals) for f in figs), len(own & ws), t) for t, ws, vals in lines if own & ws]
+        best = sorted((x for x in found if x[0]), key=lambda x: -x[1] - x[0])[:2]
+        rows += [["the files say", t if len(t) <= 240 else t[:240] + " ...", said] for _n, _same, t in best]
+    return rows
+
+
 def slide_tables(path, facts: list | None = None) -> list[tuple[str, str, list]]:
     """[(where, what the chart is called, rows)] of a finished deck, for the reader of the finished files: tables() of every slide."""
     from . import measure_pptx as M
@@ -372,6 +411,148 @@ def slide_tables(path, facts: list | None = None) -> list[tuple[str, str, list]]
     for s in M.measure(str(path))["slides"]:
         words = [(sh["text"], str(sh.get("name") or "")) for sh in s["shapes"] if sh.get("text") and sh["role"] in ("title", "title_inferred", "subtitle", "body")]
         about = " ".join(t for t, name in words if "subtitle" in name.lower())
-        out += [(f"slide {s['n']}", about, rows) for rows in
-                tables(sources.named(s["n"], s["charts"]), [t for t, name in words if not name.startswith("ov_")], about, known, sources.ids.get(str(s["n"])))]
+        said = [t for t, name in words if not name.startswith("ov_") or "Label" not in name and len(re.findall(r"[^\W\d_]{2,}", t)) > 2]      # no label of the chart
+        found = tables(sources.named(s["n"], s["charts"]), said, about, known, sources.ids.get(str(s["n"])))
+        if found:
+            found[-1] += files_say(said, facts, _plots(sources.named(s["n"], s["charts"]), about))
+        out += [(f"slide {s['n']}", about, rows) for rows in found]
     return out
+
+
+# ---- the part of the one reading of the finished files that is about charts (engines/review/together.py, PARTS)
+KINDS = ("chart",)                                         # the kinds this part asks for and owns
+NOTES = ("look at", "the files say")                      # rows under a chart that say something of the page's words
+ASK = ("a sentence goes against the CHART or TABLE on its own page, or a memo's sentence against the model's rows. Go through every sentence that says something "
+       "about them, in whatever language it is written, and work it out from the values: the direction (rose, fell, every year, without a break); the size of a "
+       'change (doubled, by half, by 12%); a share of the whole; the highest, the lowest, the order; an average; a count ("three of the four"); whether a figure '
+       "belongs to the period, place or case it is given for; percent against percentage points; a threshold met or missed. What the chart does not show is no "
+       'fault: a cause, a plan, a figure of something else, even when a bar has the same value. A row "look at" under a chart names a figure code could not place in '
+       'it, which may be right. A row "the files say" gives the line of the person\'s files with that figure: words that agree with it are right. When a sentence '
+       'can be read in a way that fits the values, it is no fault. "quote" is the sentence.')
+
+
+def for_reader(job):
+    """The question about the words beside charts and tables, and its proof. The charts themselves stand under their page's words."""
+    from engines.review import together as T
+    own = {f.path.name: [(w, "chart", rows) for w, _name, rows in T._charts(f, notes=False)] + [(w, "table", rows) for w, rows in f.tables if rows] for f in job.files}
+    model = [(f.path.name, r) for f in job.files for r in f.rows]
+    if not model and not any(own.values()):
+        return None
+    cells = [(abs(v), None) for tables in own.values() for _w, _k, rows in tables for c in _bars(rows) for q in Q.read(c[2]) for v in q.values]
+    cells = sorted(cells + [(abs(v), i) for i, (_n, r) in enumerate(model) for v in r[2].values() if _num(v)], key=lambda x: x[0])
+    return T.Part(name="the words beside the charts", asks={"chart": ASK}, holds=lambda problem, job: _holds(problem, job, own, model, cells))
+
+
+def _bars(rows: list) -> list[tuple[str, str, str]]:
+    """(name of its row, label of its column, what stands there) of every cell with a figure; a last word on actual or forecast is none."""
+    return [(str(r[0]), str(h), str(c)) for r in rows[1:] for h, c in zip(rows[0][1:], r[1:]) if any(x.isdigit() for x in str(c))]
+
+
+def _spans(names, text: str) -> list[tuple[int, int, str]]:
+    """Where a text names one of these in full, the longer name first."""
+    out: list = []
+    for n in sorted({n for n in names if n.strip()}, key=len, reverse=True):
+        for m in re.finditer(rf"(?<![^\W_]){re.escape(n)}(?![^\W_])", text, re.I):
+            if not any(a < m.end() and m.start() < b for a, b, _n in out):
+                out.append((*m.span(), n))
+    return sorted(out)
+
+
+def _quoted(rows: list, values) -> tuple[list, int]:
+    """(the cells of a table that these values quote, how many figures were given). A figure beside a label has to be that label's own."""
+    from engines.review.together import _line
+    cells, found, figs, before = _bars(rows), [], 0, ""
+    given = values if isinstance(values, (list, tuple)) else [f"{k}: {_line(v)}" for k, v in values.items()] if isinstance(values, dict) else str("" if values is None else values).split(";")
+    for item in map(_line, given):
+        cols, lines = _spans([h for _r, h, _c in cells], item), _spans([r for r, _h, _c in cells], item)
+        bare = "".join(" " if any(a <= i < b for a, b, _n in cols + lines) else x for i, x in enumerate(item))
+        read = Q.read(bare)
+        if not read:                                       # "2025", and the figure in the next field
+            before = cols[-1][2] if cols else before
+            continue
+        for f in read:
+            col = next((n for a, _b, n in reversed(cols) if a < f.start), "") or (cols[0][2] if cols else before)
+            line = next((n for a, _b, n in reversed(lines) if a < f.start), "") or (lines[0][2] if lines else "")
+            hit = [c for c in cells if (not col or c[1].lower() == col.lower()) and (not line or c[0].lower() == line.lower())
+                   and any(_near(v * k, w, h * k) for v, h in zip(f.values, f.halves) for q in Q.read(c[2]) for w in q.values for k in _STEPS)]
+            same = [c for c in hit if any(_near(v * k, w, 0) for v in f.values for q in Q.read(c[2]) for w in q.values for k in _STEPS)] or hit
+            figs += 1
+            found += [c for c in (same if len(same) < 3 else [("", "", same[0][2])]) if c not in found]
+        before = ""
+    return sorted(found, key=lambda c: cells.index(c) if c in cells else len(cells)), figs
+
+
+def _say(cells: list, many: bool) -> str:
+    """"2024 14, 2025 11"; with several rows "Sales: 2024 14; Costs: 2024 9"."""
+    rows = dict.fromkeys(r for r, _h, _c in cells)
+    return "; ".join((f"{n}: " if many and n else "") + ", ".join(f"{h} {c}".strip() for r, h, c in cells if r == n) for n in rows)
+
+
+def proved(rows: list, values) -> str:
+    """The values a reader gave that this table (rows of cells, the labels first) really shows, each with its own label; "" for none."""
+    return _say(_quoted(rows, values)[0], len(rows) > 2)
+
+
+def in_words(rows: list, row: str = "") -> str:
+    """A table, or the one of its rows that is quoted as "Net sales | 10 | 12", as a person reads it: "2024 14, 2025 11". "" when it is
+    no row of the table."""
+    flat = lambda t: re.sub(r"[\s|]+", " ", str(t)).strip().lower()  # noqa: E731
+    lines = [r for r in rows[1:] if str(r[0]).strip() and _bars([rows[0], r]) and (not row or flat(" ".join(map(str, r))) in flat(row) or len(flat(row)) > 5 and flat(row) in flat(" ".join(map(str, r))))]
+    return "; ".join(_say(_bars([rows[0], r]), bool(row) or len(rows) > 2) for r in lines)
+
+
+def _holds(problem: dict, job, tables: dict, model: list, cells: list) -> bool | dict:
+    """Does an objection rest on what the files show? Its figures, wherever the form has them, have to be there: one that names only
+    figures nobody shows falls. It is held against each page that has the quoted words, then against the model and the other pages and files, and told with what the chart, table or row
+    shows that it quotes; when nobody can say which one that is, without a value. cells: (size of a figure, the row of `model` it is in)."""
+    from engines.review import together as T
+    quote, f = T._line(problem.get("quote")), next((x for x in job.files if x.path.name == problem["file"]), None)
+    if not quote or f is None:
+        return False
+    fields = [problem.get(k) for k in ("values", "against", "fix")]
+    named = [q for x in fields for q in Q.read(T._line(x)) if not q.year()]
+    there = [{i for v, h in zip(q.values, q.halves) for k in _STEPS for _v, i in _between(cells, abs(v * k), h * k)} for q in named]
+    if named and not any(there):
+        return False
+    pages = problem.get("places") or [T._where(f, quote)]
+    first = next((x for x in fields if T._line(x).strip()), None)
+    quoted = lambda ts: any(_quoted(t[2], x)[0] for t in ts for x in fields)  # noqa: E731
+    where, best = _which([t for t in tables[f.path.name] if t[0] in pages], fields, quote)
+    on = ", ".join(w for w in where or pages if w)
+    spot = f" on {on}" if on else ""
+    if not quoted(best):                                   # it goes against a row of the model, or a chart or a table elsewhere
+        fit, text = Counter(i for hit in there for i in hit if i is not None), T._line([quote, *fields]).lower()
+        rank = {i: (str(model[i][1][1]).lower() in text, n) for i, n in fit.items()}
+        rows = [model[i] for i, x in rank.items() if x == max(rank.values())][:2]
+        best = [(n, "row", [["", *map(str, r[2])], [r[1], *(f"{v:.6g}" if _num(v) else str(v) for v in r[2].values())]]) for n, r in rows] if len(rows) == 1 else best
+        far = [(f" on {w} of {n}" if w else f" in {n}", kind, rows) for n, ts in tables.items() for w, kind, rows in ts if n != f.path.name or w not in pages]
+        if not quoted(best) and quoted(got := _which(far, fields, quote)[1]):
+            best, spot = got, got[0][0]
+    if not best or len({in_words(t[2]) for t in best}) > 1:
+        return {"where": on, "why": "", "shown": ""}
+    name, kind, rows = best[0]
+    whole, cells, figs = in_words(rows, " ".join(map(str, rows[1])) if kind == "row" else ""), *_quoted(rows, first)
+    part, size = _say(cells, len(rows) > 2), len(_bars(rows))
+    tell = whole if size <= 24 else part
+    at = f"{name} has" if kind == "row" else f"The {kind}{spot} shows"
+    return {"where": on, "why": f"{at} {tell}." if tell else "", "shown": whole if size <= 8 and (not cells or len(cells) == 1 < figs) else part}
+
+
+def _between(cells: list, v: float, half: float) -> list:
+    """The figures that this one can be, written with half a last digit to spare."""
+    half = max(half, 1e-9 * v)
+    return cells[bisect_left(cells, v - half, key=lambda x: x[0]):bisect_right(cells, v + half, key=lambda x: x[0])]
+
+
+def _which(tables: list, fields: list, quote: str) -> tuple[list, list]:
+    """(the pages an objection is about, the table on each of them). The pages where the most of its values stand, all when it gives none;
+    on a page the table with the most of them, else the one whose rows or labels the sentence names. No table when one page leaves it open."""
+    fit = [len(set().union(*(_quoted(t[2], x)[0] for x in fields))) for t in tables]
+    pages, out = list(dict.fromkeys(t[0] for t, n in zip(tables, fit) if n == max(fit))), []
+    for page in pages:
+        got = [((n, len(_spans([str(r[0]) for r in t[2][1:]], quote)), len(_spans(map(str, t[2][0][1:]), quote))), t) for t, n in zip(tables, fit) if t[0] == page]
+        top = [t for g, t in got if g == max(x for x, _t in got)]
+        if len(top) > 1:
+            return pages, []
+        out += top
+    return pages, out

@@ -111,25 +111,27 @@ In the figure book:
 
 ## 5. The one reading at the end of a turn: `engines/review/together.py`
 
-One call reads all finished files together, by a model that did not write them. Meaning is judged there and nowhere else. A lane adds to it by writing one function and one line in `PARTS`:
+One call reads all finished files together, by a model that did not write them. When only one model is allowed, the same one does it in a call that sees nothing of the work, and the note says "Read a second time by the same model." Meaning is judged there and nowhere else. A lane adds to it by writing one function and one line in `PARTS`:
 
 ```python
 PARTS = ["engines.review.chart_text:for_reader"]          # "module:function"
+
+KINDS = ("chart",)                                         # every kind this module may ask, for owners()
 
 def for_reader(job) -> Part | None:                        # None: nothing to ask of this job
     return Part(name="the words beside the charts",        # what the person reads when its facts did not all fit
                 asks={"chart": 'a sentence goes against ... "quote" is the sentence, "values" the row that shows it.'},
                 facts="[charts]\n...",                      # text; the most important lines first
                 texts={"Your answer": job.reply},          # optional: read and quoted like a file
-                holds=proof,                               # optional: proof(problem, job) -> bool | str
+                holds=proof,                               # optional: proof(problem, job) -> bool | str | dict
                 adds=(),                                   # kinds that are mended by adding words
                 again=False)                               # True: after the repair holds() is asked again, with the new files and reply
 ```
 
 - `job` holds `files` (as read: `path`, `kind`, `lines`, `rows`, `tables`), `words`, `root`, `sheet`, `reply`, `lang`, and `theirs`: the person's own files, `{path: what stood there before the chat wrote to it}`.
-- `asks`: a kind that is in `FAULTS` already is replaced by the part's text, a new one is added. Say what is no fault too, and what the fields hold. Kinds are single lower case words, one owner each.
+- `asks`: the part's own kinds, single lower case words. A kind has one owner: the reading's own are in `FAULTS`, a part names its kinds in `KINDS`, and `owners()` raises an error on two owners, which a test sees. A part that asks a kind of somebody else is left out. Say what is no fault too, and what the fields hold.
 - `facts`: start with a name in brackets that `asks` can point to. A part must not call a model, and must be quick.
-- `holds(problem, job)`: `problem` has `kind`, `file`, `quote`, `against`, `values` and `fix` as the model gave them: any of them may be a string, a number, a list or missing. `False` drops the objection, `True` keeps it, a string keeps it and is the reason the agent and the person read, in plain words. A string with the attribute `person` set is a question for the person alone: it is told at the end and never sent back. An exception drops it. With `again`, `holds` gets the same `problem` after the repair, and an exception there leaves the point open. `file` is the file that `quote` stands in, also when the point is told against a file of ours that clashes with it.
+- `holds(problem, job)`: `problem` has `kind`, `file`, `quote`, `against`, `values` and `fix` as the model gave them: any of them may be a string, a number, a list or missing. `places` is added: every slide or sheet that has the quoted words, or only the one that the reader named. `False` drops the objection, `True` keeps it, a string keeps it and is the reason the agent and the person read, in plain words. A dict `{"why", "where", "shown", "person"}` does the same and gives the place and the values that the person reads. A string with the attribute `person` set is a question for the person alone: it is told at the end and never sent back. An exception drops it. With `again`, `holds` gets the same `problem` after the repair, and an exception or a time limit there leaves the point open. `file` is the file that `quote` stands in, also when the point is told against a file of ours that clashes with it.
 
 What this module does for every part, so that nobody does it again:
 
@@ -140,7 +142,11 @@ What this module does for every part, so that nobody does it again:
 - A proposed figure that nobody has is taken out. At most 8 points for each part, 8 and 4 more for each part in all.
 - Length: all facts together get 12,000 characters, 3,000 when the files are very long. A short part passes on what it does not need. The files are never cut for facts. What was cut is said in the footer, by `name`.
 - After the repair a point is open when its words, and what it was held against, still stand. The gate's `reply` is set by its caller before each `step()`; open points on the reply are in `Gate.reader["reply"]`.
-- A part that fails is left out, and the others are read.
+- A part has 15 seconds for its facts and 15 for all its proofs together, one question may have 6,000 characters and one text 60,000. One that fails, takes longer or gives back something of another type is left out and named in the footer, and the others are read. Each part gets its own copy of the job. Nothing guards the files themselves: a part must not write.
+- Text of a file or of the person has a mark before it: `[slide 3] CHART> ...`. What stands before the first `>` is ours, what follows is theirs, also when it looks like a heading of ours. Put `> ` before such a line in `facts` and `texts`.
+- One fault is told once. Two of the kinds `chart`, `figure` and `claim` about the same words, however they were cut, are one fault, and the one with a proof is told. Two wrong figures in one sentence stay two: give `figure`, so that they can be told apart.
+- A long file: all its sentences first, then the chart rows they speak of, with the last and the turning periods, then the rest. What did not fit is named by slide.
+- `note` says what was read: `unread`, `part` and `left` (what of a file was left out), `facts`, `parts` (those that failed), `attached` (`all`, `part` or `none` for every attached file), `orders` (files with an instruction to the assistant, which the person hears of and nobody repeats).
 - `read(ask, [], ..., reply=...)` for a turn that made no file: only the questions of the parts are asked, about their `texts`. With no `texts` there is no call.
 
 Measure a change of `asks` blind, with `T.system(parts)` as the instructions, before it is joined.
