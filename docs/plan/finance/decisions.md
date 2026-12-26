@@ -91,3 +91,5 @@
 - The 24 new takeover decks for the changed question were fixed on 26 December 2026, 06:02 UTC, before the commit that changes it. SHA-256: decks 4037acc8318ea034cf4c2582b04bef331189561628176ece46f1974cddbff86f, key c0f433fdba7c44068517f97f07c0908cbeb7ec13cc9ef0be788c2c71a02bb562. Bars: 85% of the 12 gaps told rightly, at most 1 of 12 complete decks called incomplete.
 - A call that a model writes as text never runs when its command, path or address also stands in something the chat has read. The model is told that nothing ran.
 - A model's fault is stated as a fault only when something in the model itself contradicts the formula (a label, a note, the same figure elsewhere, its neighbours, an identity). A definition that a careful person may choose is asked as a question with both values, however sure the reader is.
+- The app never rewrites the text of a person's command. A guard on a program is set from outside it, loads nothing the program could load itself, and where it can't be set the app asks first.
+- A yes covers the files its question named and nothing else.
