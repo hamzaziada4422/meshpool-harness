@@ -211,7 +211,7 @@ class Model:
 
     def _name(self, x, most: int = 60) -> str:
         """The name of a line, with the heading over it where the sheet has two of that name."""
-        name = self.title(x)[0] or self.b.row_name(*x.key)[1]
+        name = self.title(x)[0] or self.b.row_name(*x.key)[1] or next((_figure(y.v) for _, y in sorted(self.b.by_sheet[x.sheet][x.r].items()) if y.typed and y.c < x.c), "")
         if not name:
             return x.at
         if (x.sheet, name) not in self._twice:
@@ -534,7 +534,7 @@ def _place(model: Model, cell, formula) -> list:
         first = next((y for y in near.values() if _bare(_raw(y)) == said), None)
         if first is None:
             continue
-        run = [y for y in model.of[first.key].cells if any(z is y for z in inside)] if len({y.r for y in inside}) > 1 else model.run[first.key]
+        run = model.of[first.key].cells if first is model.of[first.key].first else model.run[first.key]          # the page shows them as one line
         return sorted({y.key: y for y in [first, *run]}.values(), key=lambda y: (y is not first, y.key))
     raise _Not("no such formula")
 
@@ -613,7 +613,7 @@ def _far(a, z) -> float:
 
 
 def _changed(model: Model, got: dict) -> list:
-    """[(cell, before, after)] of the headline figures and checks that change: the one that says most first."""
+    """[(cell, before, after)] of the headline figures and checks that change, or of what they are added up from: the one that says most first."""
     m, out = model.m, []
     for x in model.checks:
         a, z = m.v.get(x.key), got.get(x.key)
@@ -628,6 +628,10 @@ def _changed(model: Model, got: dict) -> list:
         q = id(model.of[x.key])
         if q not in best or _far(a, z) > _far(*best[q][2:]):
             best[q] = (rank.get(q, 99), x, a, z)
+    if not best and not out:                                               # it cancels out in the headline figure (cash against receivables in total assets)
+        parts = {y.key: y for x in model.ends for y in model.b.reads(x) if y.f and y.key in got}
+        moved = [(0, y, m.v.get(k), got[k]) for k, y in parts.items() if _figure(m.v.get(k), y) != _figure(got[k], y) and not isinstance(got[k], XlError)]
+        best = {id(model.of[t[1].key]): t for t in sorted(moved, key=lambda t: _far(*t[2:]))}          # of each line the cell that moves most
     big = sorted(best.values(), key=lambda t: (_far(*t[2:]) < 0.01, t[0]))[:2]
     return [t[1:] for t in [*big[:1], *out[:2], *big[1:]]]
 
@@ -684,7 +688,7 @@ def prove(model: Model, problems: list, known=(), dropped: list | None = None) -
 def _finding(model: Model, cells: list, old: str, right: str, wrong: str, changed: list, key: str) -> dict:
     x = cells[0]
     where = f"{x.sheet}!{_area(cells)}"
-    told = [f"{model.b.called(y)} ({y.where}) goes from {_figure(a, y)} to {_figure(z, y)}" for y, a, z in changed]
+    told = [f"'{model._name(y, 80)}'" + (f" ({h})" if (h := model._head(y)) else "") + f" ({y.where}) goes from {_figure(a, y)} to {_figure(z, y)}" for y, a, z in changed]
     y, a, z = changed[0]
     values = f" ({_short(model._name(y), 40)}: {_figure(a, y)} / {_figure(z, y)})"
     return {"rule": "model:read", "where": where, "said": old, "should": right, "why": wrong, "scope": "content", "n": 1, "key": key, "beside": sorted(_words(model, x)),

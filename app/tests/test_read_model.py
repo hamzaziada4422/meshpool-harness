@@ -209,3 +209,35 @@ def test_the_version_is_the_formulas_alone(built):
     one = R.Model(built("dcf_june"))
     assert one.version == R.Model(built("dcf_june", ("Drivers", "C4", 0.07), ("Drivers", "D4", "New plan"))).version
     assert one.version != R.Model(built("dcf_june", ("Value", "B7", "=B5"))).version
+
+
+def test_a_change_that_cancels_out_in_a_total_is_told_by_its_parts(built):
+    p = built("statements", *[("Statements", f"{c}15", f"={c}3*Inputs!$B$8/365") for c in "CDE"])
+    (f,) = _read(p, {"cell": "Statements!C15", "formula": "=C3*Inputs!$B$8/365", "wrong": "Receivable days run on revenue, and the formula takes the cost of sales.", "right": "=C2*Inputs!$B$8/365"})
+    assert "'Receivables'" in f["message"] and "goes from" in f["message"]
+
+
+
+
+def test_the_formula_of_the_good_model_is_proved_right_in_each_practice_fault(tmp_path):
+    """The proof, not the reading: the objection is made from the good model."""
+    P = _kit("practice_readings")
+    for name in ("ar yearly cover on one quarter of debt service", "fr forward the wrong way round", "claims on written premium", "carry on what was paid out"):
+        model, cells, at = P.FAULTS[name]
+        sheet, _, cell = at.rpartition("!")
+        P.built(model, cells).save(tmp_path / "m.xlsx")
+        old = next(v for s, c, v in cells if (s, c) == (sheet, cell))
+        found = R.prove(R.Model(tmp_path / "m.xlsx"), [{"cell": at, "formula": old, "wrong": "The wrong basis.", "right": P.ALL[model]()[sheet][cell].value}])
+        assert len(found) == 1 and "goes from" in found[0]["message"], name
+
+
+def test_the_usual_formula_is_no_objection_where_the_model_names_its_own(tmp_path):
+    P = _kit("practice_readings")
+    for name, at in {"return on opening equity, said": ("Bank", "C16"), "ar loan to value on the opening loan, said": ("الجدول", "B11"), "synergies before tax, said": ("Accretion", "C4")}.items():
+        model, cells = P.RIGHT[name]
+        P.built(model, cells).save(tmp_path / "m.xlsx")
+        old = next(v for s, c, v in cells if (s, c) == at)
+        note = [v for s, c, v in cells if s == at[0] and not str(v).startswith("=")][-1]
+        p = {"cell": f"{at[0]}!{at[1]}", "formula": old, "wrong": "The usual basis is another one.", "right": P.ALL[model]()[at[0]][at[1]].value}
+        m = R.Model(tmp_path / "m.xlsx")
+        assert note in m.page() and R.prove(m, [dict(p, written=note)]) == [] and len(R.prove(m, [p])) == 1, name
