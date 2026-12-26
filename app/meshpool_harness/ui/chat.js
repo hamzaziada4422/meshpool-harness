@@ -590,7 +590,7 @@ async function rich010(node) {
   }
 }
 const _mdRender010 = mdRender;
-mdRender = function (node, text) { const r = _mdRender010.apply(this, arguments); rich010(node); return r; };
+mdRender = function (node, text) { const r = _mdRender010.apply(this, arguments); rich010(node); watchPics(node); return r; };
 
 
 /* ---------- making a deck: one calm progress card, then one result card ----------

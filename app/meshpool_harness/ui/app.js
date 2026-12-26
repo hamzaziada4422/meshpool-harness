@@ -1980,21 +1980,22 @@ function setWorking(text, secs) {
   const col = colEl(); if (!col) return;
   let wk = document.getElementById("working");
   if (text == null) {                          // gone at once; its room only when no text on the screen moves with it
-    if (wk && unseen(wk)) holdLine(() => wk.remove());
+    if (wk && unseen(wk)) { const next = wk.nextElementSibling, was = next?.getBoundingClientRect().top, h = col.offsetHeight; holdLine(() => wk.remove()); if (next) addRoom(col.offsetHeight - h || next.getBoundingClientRect().top - was); }
     else if (wk) { wk.removeAttribute("id"); wk.setAttribute("aria-hidden", "true"); wk.style.visibility = "hidden"; whenUnseen(wk, () => wk.remove()); }
     return;
   }
   const top = [...col.querySelectorAll(":scope > .msg-user")].pop();
   if (!wk && !unseen(top?.nextElementSibling?.matches(".jobat") ? top.nextElementSibling : top, true)) return;
   if (!wk) { wk = document.createElement("div"); wk.id = "working"; wk.className = "working wtop"; wk.setAttribute("role", "status"); wk.setAttribute("aria-live", "polite"); wk.innerHTML = `<span class="wk-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="wt"></span><span class="el" aria-hidden="true"></span>`; }
-  const mu = [...col.querySelectorAll(":scope > .msg-user")].pop();        // the top of this turn's reply
+  const mu = [...col.querySelectorAll(":scope > .msg-user")].pop(); let next = null, was = 0;       // the top of this turn's reply; what the line moves
   const at = mu?.nextElementSibling?.matches(".jobat") ? mu.nextElementSibling : mu;      // under what it will make (job.js)
-  if (mu) { if (wk.previousElementSibling !== at || wk.parentNode !== col) at.after(wk); }
+  if (mu) { if (wk.previousElementSibling !== at || wk.parentNode !== col) { next = at.nextElementSibling; was = next?.getBoundingClientRect().top; at.after(wk); if (next === wk) next = null; } }
   else if (wk.parentNode !== col) col.prepend(wk);
   text = WK(text);
   const wt = $(".wt", wk), el = $(".el", wk);
   if (wt.textContent !== text) wt.textContent = text;
   const e = secs == null ? "" : fmtDur(secs); if (el.textContent !== e) el.textContent = e;
+  if (next) addRoom(next.getBoundingClientRect().top - was);       // with its words in it: the empty line is lower
 }
 // What the engine is doing, in a client's words. Each entry is a step the engine reports (a tool by name, a deck
 // stage line); a step not listed keeps its own label; nothing known is "Thinking".
@@ -2219,10 +2220,15 @@ function setupScroll() {
     if (hold.cur !== S.cur || hold.w !== w || S.settling) { release(); hold.cur = S.cur; hold.w = w; return; }
     const now = col.style.minHeight ? natural() : h;
     if (now >= hold.h - 1) return release();
-    const most = Math.min(hold.h, now + conv.clientHeight * .45), short = S.convTop - conv.scrollTop;
+    const most = Math.min(hold.h, now + conv.clientHeight * .6), short = S.convTop - conv.scrollTop;
     if (S.pinned || col.style.minHeight) room(most);
     else if (short > 1 && convLen(conv) - conv.scrollTop < 2) { room(Math.min(most, now + short)); conv.scrollTop = S.convTop; }      // near the end, and what is left no longer reaches the bottom of the window
     else hold.h = h;
+  };
+  addRoom = px => {                              // px: by how much a line above the text has just moved it
+    if (!px || !S.pinned || S.settling || hold.cur !== S.cur) return;
+    if (!col.style.minHeight && col.offsetHeight - px >= hold.h - 1) { hold.h += px; return; }      // no room and none coming: the end alone keeps the text
+    room(hold.h + px); conv.scrollTop = conv.scrollHeight;
   };
   const giveBack = () => {                       // the reader went up
     if (!col.style.minHeight || S.pinned) return;
@@ -2266,25 +2272,32 @@ const whenUnseen = (el, change, foot) => { if (unseen(el, foot)) holdLine(change
    brought back is only recorded: unparkBlock corrects for a whole block. A reader who follows the end is kept there by
    the column's own observer instead.
    Items no longer have guesses since 0.0.52 (app.css): this is for a picture that arrives or a step that is opened. */
+let addRoom = () => {};                       // a line put in above the text, with room under it: the page goes up by as much, so the text stays
+let watchPics = () => {};                     // the pictures of a reply (mdRender): one that arrives grows inside its message
 function steadyHistory(conv, col) {
   if (!window.ResizeObserver || !window.MutationObserver || !conv || !col) return;
   const seen = ITEM_H;
   const ro = new ResizeObserver(es => {
     if (S.view !== "chat" || S.pinned || S.settling) { for (const e of es) seen.set(e.target, boxH(e.target)); return; }
-    const top = conv.getBoundingClientRect().top, ch = [];
+    const box = conv.getBoundingClientRect(), top = box.top, ch = [], pics = [];
     for (const e of es) {
       const n = e.target, h = boxH(n), was = seen.get(n);
       seen.set(n, h);
-      if (was && h && h !== was) ch.push([n.getBoundingClientRect().top, was, h]);
+      if (n.nodeName === "IMG") { if (was !== undefined && h !== was) pics.push([n, was, h]); }
+      else if (was && h && h !== was) ch.push([n.getBoundingClientRect().top, was, h, n]);
     }
     // in page order: an item's top already holds the change of each one above it, which the scroll does not yet
     ch.sort((a, b) => a[0] - b[0]);
     let d = 0;
-    for (const [t, was, h] of ch) if (t - d + was <= top + 0.5) d += h - was;
+    const above = new Set();
+    for (const [t, was, h, n] of ch) if (t - d + was <= top + 0.5) { d += h - was; above.add(n); }
+    // A picture that arrives in the message that is being read: what is under it stays, unless it stands in the lower half of the window.
+    for (const [n, was, h] of pics) if (![...above].some(a => a.contains(n)) && n.getBoundingClientRect().top - d + was <= top + box.height / 2) d += h - was;
     if (d) nudge(conv, d);
   });
   const watch = n => { if (n.nodeType === 1 && !n.classList.contains("hist") && n.id !== "trustBar") ro.observe(n); };
   for (const n of col.children) watch(n);
+  const known = new WeakSet(); watchPics = el => { for (const i of el.getElementsByTagName("img")) if (!known.has(i)) { known.add(i); ro.observe(i); } };
   new MutationObserver(rs => { for (const r of rs) r.addedNodes.forEach(watch); }).observe(col, {childList: true});
 }
 

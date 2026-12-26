@@ -266,6 +266,51 @@ def test_what_goes_at_the_end_of_a_chat_never_pulls_the_text_down(rig, up):
         assert pg.evaluate("() => document.querySelector('#col').style.minHeight") == "" and pg.errors == []
 
 
+def test_a_picture_that_arrives_late_leaves_the_line_under_it(rig):
+    """The picture of a reply came 2.5 s after the text, above the line that was being read in the same reply: 509 px down."""
+    from PIL import Image
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1280, 700)
+        d = rig.folder("Picture")
+        Image.new("RGB", (900, 700), (40, 90, 140)).save(d / "late.png")
+        rig.new(pg, d)
+        rig.say(pg, "Say hello")
+        held = []
+        pg.route("**/raw?**late.png**", lambda r: held.append(r))
+        pg.evaluate("""() => { const el = document.createElement('div'); el.className = 'msg-ai'; document.querySelector('#col').append(el); S.pinned = false;
+          mdRender(el, 'Before.\\n\\n![Rents](late.png)\\n\\n' + Array.from({length: 40}, (_, i) => `Line ${i} after the picture.`).join('\\n\\n')); el.querySelector('img').scrollIntoView(); }""")
+        b = pg.locator("#conv").bounding_box()
+        pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + 200)
+        pg.mouse.wheel(0, 60)
+        pg.wait_for_timeout(500)
+        look = "() => [...document.querySelectorAll('#col .msg-ai:last-child p')].find(p => p.textContent.startsWith('Line 6 ')).getBoundingClientRect().top"
+        was = pg.evaluate(look)
+        assert held
+        held[0].continue_()
+        pg.wait_for_function("() => document.querySelector('#col img.mdimg').offsetHeight > 300")
+        pg.wait_for_timeout(300)
+        assert abs(pg.evaluate(look) - was) <= 1 and pg.errors == []
+
+
+@pytest.mark.parametrize("later", [0, 200])
+def test_the_working_line_that_comes_back_leaves_the_text_under_it(rig, later):
+    """After an answered permission question the working line came back above the reply, while the room of the card was still there: 33 px down."""
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1280, 700)
+        rig.new(pg)
+        rig.say(pg, "Say hello")
+        pg.evaluate("() => { workTick = () => {}; }")                 # the line comes and goes when this test says so
+        pg.evaluate(LINES, 60)
+        pg.evaluate("""() => { const c = document.querySelector('#col'), u = document.createElement('div'); u.className = 'msg-user'; u.innerHTML = '<div class="b">Go on</div>'; c.append(u);
+          c.insertAdjacentHTML('beforeend', '<p class="ln" style="height:24px;margin:0">The reply so far</p><div id="goes" style="height:277px"></div>'); }""")
+        pg.wait_for_timeout(500)
+        got = pg.evaluate("""later => new Promise(done => { const e = [...document.querySelectorAll('.ln')].pop(), ch = new MessageChannel(), t0 = performance.now(), at = [];
+          requestAnimationFrame(() => { at.push(e.getBoundingClientRect().top); document.querySelector('#goes').remove(); if (later) setTimeout(() => setWorking('Thinking', 3), later); else setWorking('Thinking', 3); });
+          setTimeout(() => setWorking(null), 700);
+          ch.port1.onmessage = () => at.push(e.getBoundingClientRect().top); const f = () => { ch.port2.postMessage(0); performance.now() - t0 < 1200 ? requestAnimationFrame(f) : done({down: Math.max(...at) - at[0], up: at[0] - Math.min(...at), wk: !!document.querySelector('#working'), looks: at.length}); }; setTimeout(f, 60); })""", later)
+        assert not got["wk"] and got["looks"] > 5 and got["down"] <= 1 and got["up"] <= 1 and pg.errors == [], got
+
+
 def test_a_short_reply_in_the_room_of_a_card_leaves_the_line_under_it(rig):
     """After a question the reply opened its box downwards, into the room the card had left, and the cost line under it went down 8 px in three steps."""
     with sync_api.sync_playwright() as pw:
