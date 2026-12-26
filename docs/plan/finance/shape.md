@@ -85,3 +85,35 @@ In the figure book:
 - `change`: the last "what if": `{"inputs": [{"id", "name", "old", "new"}], "moved": [{"id", "name", "case", "old", "new", "files"}], "words": [{"file", "place", "old", "new"}]}`. `refresh()` writes it, and putting back reads it.
 - `used[].box`: page and place in parts of the page, `{"page": 1, "x": 0.12, "y": 0.4, "w": 0.05, "h": 0.02}`, worked out when a preview asks for it and never before.
 - `made_from`: for a worked-out figure, the names and values of what its cell reads directly, at most four.
+
+## 5. The one reading at the end of a turn: `engines/review/together.py`
+
+One call reads all finished files together, by a model that did not write them. Meaning is judged there and nowhere else. A lane adds to it by writing one function and one line in `PARTS`:
+
+```python
+PARTS = ["engines.review.chart_text:for_reader"]          # "module:function"
+
+def for_reader(job) -> Part | None:                        # None: nothing to ask of this job
+    return Part(name="the words beside the charts",        # what the person reads when its facts did not all fit
+                asks={"chart": 'a sentence goes against ... "quote" is the sentence, "values" the row that shows it.'},
+                facts="[charts]\n...",                      # text; the most important lines first
+                texts={"Your answer": job.reply},          # optional: read and quoted like a file
+                holds=proof,                               # optional: proof(problem, job) -> bool | str
+                adds=())                                   # kinds that are mended by adding words
+```
+
+- `job` holds `files` (as read: `path`, `kind`, `lines`, `rows`, `tables`), `words`, `root`, `sheet`, `reply`, `lang`.
+- `asks`: a kind that is in `FAULTS` already is replaced by the part's text, a new one is added. Say what is no fault too, and what the fields hold. Kinds are single lower case words, one owner each.
+- `facts`: start with a name in brackets that `asks` can point to. A part must not call a model, and must be quick.
+- `holds(problem, job)`: `problem` has `kind`, `file`, `quote`, `against`, `values` and `fix` as the model gave them: any of them may be a string, a number, a list or missing. `False` drops the objection, `True` keeps it, a string keeps it and is the reason the agent and the person read, in plain words. An exception drops it.
+
+What this module does for every part, so that nobody does it again:
+
+- One call for a turn, one repair round, 90 seconds at most, and no file goes to a service the chat does not use.
+- A quote has to be in the files, in the part's `texts`, or it is dropped before `holds` is asked. Only with a `holds` may the quote be empty (something is missing), and `file` must be named then. With no `holds`, `against` has to be there too: in a file, the request or the facts.
+- A proposed figure that nobody has is taken out. At most 8 points for each part, 8 and 4 more for each part in all.
+- Length: all facts together get 12,000 characters, 3,000 when the files are very long. A short part passes on what it does not need. The files are never cut for facts. What was cut is said in the footer, by `name`.
+- After the repair a point is open when its words, and what it was held against, still stand. The gate's `reply` is set by its caller before each `step()`; open points on the reply are in `Gate.reader["reply"]`.
+- A part that fails is left out, and the others are read.
+
+Measure a change of `asks` blind, with `T.system(parts)` as the instructions, before it is joined.

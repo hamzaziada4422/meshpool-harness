@@ -923,8 +923,8 @@ class WorkbookReview:
                  min_turns: int | None = None, budget: int | None = None, task_id: str = "sheets"):
         self.client, self.ws, self.max_turns, self.task_id = client, ws, max_turns, task_id
         env = os.environ
-        from meshpool_harness.core.models import reviewer_models      # explicit models, then the configured one
-        self.models = reviewer_models(model, env.get("MH_SHEETS_REVIEW_MODEL"), env.get("MH_REVIEW_MODEL"))
+        from meshpool_harness.core.models import reviewer_models      # the explicit model, the role's, the configured one
+        self.models = reviewer_models(model, role="calculate")
         self.max_rounds = max(1, int(max_rounds or env.get("MH_REVIEW_ROUNDS") or 3))
         self.min_turns = int(min_turns if min_turns is not None else env.get("MH_REVIEW_MIN_TURNS") or 4)
         self.budget = int(budget or env.get("MH_REVIEW_DIGEST_CHARS") or 25000)
@@ -1195,7 +1195,7 @@ def dossier_brief(task: str, workdir: str, client, model: str, task_id: str, fil
         ok, _ = RS.allowed(client, None, task, None)
         if not ok:
             return ""
-        d = build_dossier(task, [], client=client, models=[os.environ.get("MH_STORY_REVIEW_MODEL") or model],
+        d = build_dossier(task, [], client=client, models=[model],
                           out_dir=workdir, task_id=f"{task_id}-dossier", require_company=True)
     except Exception:  # noqa: BLE001 - research never costs the model
         return ""

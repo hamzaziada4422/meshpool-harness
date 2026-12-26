@@ -33,11 +33,9 @@ def instructions() -> str:
 # 15 Dec 2026, 29 minutes for one slide), typed totals and a home-made Checks sheet reported as the check (Edita).
 KIND = {
     "presentation": ("a PowerPoint deck",
-                     "Call make_deck at once with the person's words and facts (never a decision, limit, target or date they did "
-                     "not give), brief_ok=true and save_as the file name: it "
-                     "does its own research and layout. Slides for a deck they have: add_slides, once. Without these "
-                     "tools: python-pptx with native charts. A slide is a .pptx, never a picture drawn with code; "
-                     "for an image of it, export the .pptx with convert_document."),
+                     "Call make_deck at once with their words and facts (no decision, limit or date of your own), brief_ok=true and "
+                     "save_as: it does the research and layout. More slides for their deck: add_slides, once. Without them: "
+                     "python-pptx, native charts. A slide is a .pptx, never a picture drawn with code; convert_document makes an image of it."),
     "document": ("a Word document", ""),
     "spreadsheet": ("an Excel workbook",
                     "Write it in one script: inputs in their own cells, every total a live formula, no number typed "

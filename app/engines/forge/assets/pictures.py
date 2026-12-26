@@ -68,6 +68,8 @@ def settings() -> dict:
     if os.environ.get("MH_PICTURE_MODEL"):
         cfg["models"] = [os.environ["MH_PICTURE_MODEL"]] + [m for m in cfg["models"]
                                                            if m != os.environ["MH_PICTURE_MODEL"]]
+    from meshpool_harness.policy import model_allowed
+    cfg["models"] = [m for m in cfg["models"] if model_allowed(m)]
     return cfg
 
 

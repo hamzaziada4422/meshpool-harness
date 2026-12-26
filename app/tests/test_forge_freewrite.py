@@ -31,7 +31,7 @@ class Whole(FP.Stub):
 
 def test_one_call_writes_the_whole_deck(live, tmp_path, monkeypatch):
     monkeypatch.setenv("MH_DECK_MODE", "free")
-    monkeypatch.setenv("MH_DECK_WRITER_MODEL", "strong-writer")
+    monkeypatch.setattr(B, "MODEL", "strong-writer")
     stub = Whole(lambda who, target, text, n: FP._signoff(who, target, text, n))
     B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="read")
     assert stub.deck_calls == 1 and stub.slide_calls == 0 and stub.model == "strong-writer"

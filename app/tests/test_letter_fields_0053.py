@@ -77,7 +77,7 @@ def test_the_end_of_turn_check_passes_the_request_on(tmp_path, monkeypatch):
     monkeypatch.setattr(scanned, "_review_client", lambda: c)
     monkeypatch.setattr(models, "reviewer_models", lambda *a, **k: ["m"])
     doc(tmp_path, TEXT)
-    g = OF.Gate(tmp_path, 0, request=ASK + "\n\n\u200b[meshpool] a note of ours")
+    g = OF.Gate(tmp_path, 0, request=ASK + "\n\n\u200b[meshpool] a note of ours", writer="m-main")
     g.report = {"files": [{"file": "Notice.docx", "tool": "check_document", "fails": [], "error": "", "unchecked": []}]}
     g._read()
     assert len(c.seen) == 1 and ASK in c.seen[0][1] and "a note of ours" not in c.seen[0][1]
