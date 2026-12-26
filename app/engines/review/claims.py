@@ -434,28 +434,8 @@ def _slack(s) -> float:
 
 
 def _unit(t: Table, r: int, c: int) -> str:
-    """The unit of a cell: its own, or the one that the column, the row, the sheet, a title above or the file gives; "" when nothing says it."""
-    from engines.sheets import units as U
-    f = t.figs.get(_cell(r, c))
-    if f and f["unit"]:
-        return f["unit"]
-    above = [t.cells.get((y, c)) for y in range(r - 1, 0, -1)]
-    titles = [v for (y, x), v in sorted(t.cells.items()) if y < r and x == 1 and not any(k[0] == y and k[1] > 1 for k in t.cells)]
-    for words in [*above, *(t.cells.get((r, x)) for x in range(1, c)), t.sheet, *reversed(titles), Path(t.file).stem]:
-        if isinstance(words, str) and (u := U.label_unit(words)[1] or U.parse_unit(words) or _tail(words)) and (u in ("%", "x", "bps") or U.money(u)):
-            return u
-    return ""
-
-
-def _tail(words: str) -> str:
-    """The unit a title ends with, with its size: "Umsatz in Mio. EUR", "Value USD"."""
-    from engines.sheets import said as S
-    ws = words.split()
-    for n in (3, 2, 1):
-        got = S.mentions("1 " + " ".join(ws[-n:])) if len(ws) > n else []
-        if len(got) == 1 and got[0].kind == "money" and got[0].cur and len(got[0].text.strip()) == len("1 " + " ".join(ws[-n:])):
-            return got[0].unit
-    return ""
+    """The unit of a cell as the book has it: its own, or the one that the column, the row, the sheet or a title gives."""
+    return (t.figs.get(_cell(r, c)) or {}).get("unit") or ""
 
 
 def _fig(t: Table, r: int, c: int) -> dict:

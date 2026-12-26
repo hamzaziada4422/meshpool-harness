@@ -4391,7 +4391,7 @@ TOOLS = {
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
                   "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. It researches the facts "
                   "itself: call it first, without searching beforehand. Pass the user's figures in their own units. "
-                  "TAM, SAM, SOM nest, in one unit. Write a workbook's figure as {{Sheet!Cell}} or {{Name | case | year}}: it then follows the workbook. 2-6 min.",
+                  "TAM, SAM, SOM nest, in one unit. Write workbook figures as {{Sheet!Cell}}. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"},
@@ -4406,7 +4406,7 @@ TOOLS = {
                         {"id": S, "answer": S, "reasons": {"type": "array", "items": S}, "worst": S, "first": {"type": "array", "items": S}, "why_not": S}, ["id"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
-    "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer. Write a workbook's figure as {{Sheet!Cell}} or {{Name | case | year}}: it then follows the workbook.",
+    "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer. Write workbook figures as {{Sheet!Cell}}.",
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or image file as text (OCR for scans), list an archive, or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
                       {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
@@ -4434,7 +4434,7 @@ TOOLS = {
                          "name cells as read), insert_rows, delete_rows, set_format.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image. Write a workbook's figure as {{Sheet!Cell}} or {{Name | case | year}}: it then follows the workbook.",
+    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image. Write workbook figures as {{Sheet!Cell}}.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
                          "docx). `to` is the target extension; `output` names the result.",

@@ -115,9 +115,15 @@ def test_a_size_written_out_in_the_sum_counts_once(folder):
     assert _asked(folder, line.format("$3.51 million"), "$3.51 million", calc="260*1000000*1.35/100", right="$3.15 million") is False
 
 
-@pytest.mark.parametrize("title, unit", [("Umsatz in Mio. EUR", "€m"), ("Value USD", "$"), ("Bilanz, TEUR", "€k"), ("Rooms", ""), ("Reading", "")])
-def test_a_title_gives_the_unit_with_its_size(title, unit):
-    t = C.Table("T1", "Book.xlsx", "Sheet1", {(1, 1): "Line", (1, 2): title, (2, 1): "North", (2, 2): 51.5})
+@pytest.mark.parametrize("title, unit", [("Umsatz in Mio. EUR", "€m"), ("Value USD", "$"), ("Bilanz, TEUR", "€k"), ("Rooms", "rooms"), ("Reading", "")])
+def test_a_title_gives_the_unit_with_its_size(tmp_path, title, unit):
+    """Read from a real workbook since the figure book itself takes the unit from a title."""
+    import openpyxl
+    wb = openpyxl.Workbook()
+    for row in (["Line", title], ["North", 51.5], ["South", 38.2]):
+        wb.active.append(row)
+    wb.save(tmp_path / "Book.xlsx")
+    t = C.given(T.Job([], "", tmp_path)).tables[0]
     assert C._unit(t, 2, 2) == unit
 
 
