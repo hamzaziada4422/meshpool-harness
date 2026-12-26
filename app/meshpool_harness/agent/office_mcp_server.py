@@ -1571,7 +1571,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
 
 
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
-                  ocr: str | None = None, range: str | None = None):  # noqa: A002 - the argument the model sends
+                  ocr: str | None = None, range: str | None = None, version=None):  # noqa: A002 - the model's argument
     from meshpool_harness import docread
     if version not in (None, "", 0, "0"):                # agent/earlier.py answers it where the chat's Undo is
         return "Earlier versions of a file can only be read in a meshpool chat with Undo on.", True
@@ -4449,8 +4449,8 @@ TOOLS = {
                      {"request": S, "files": FILES}, ["request", "files"]),
     "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer.",
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
-    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or image file as text (OCR for scans), list an archive, or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
-                      {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
+    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or image file as text (OCR for scans), list an archive, or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`, `version` (1: the file before this chat's last change to it, 2: before the one before).",
+                      {"path": S, "version": {"type": "integer"}, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
     "recalc_and_read": (recalc_and_read, "Recalculate an .xlsx in LibreOffice (file unchanged) and return computed "
                         "values of `cells` (\"'Sheet'!B4\", ranges, names), a `sheet`, or the key outputs; lists every "
                         "error cell and broken formula. save=true stores the values.",

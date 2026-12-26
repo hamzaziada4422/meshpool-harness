@@ -37,6 +37,7 @@ from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import after_build as AB
 from meshpool_harness.agent import ask as ASK
 from meshpool_harness.agent import command_words as CW
+from meshpool_harness.agent import earlier as EARLIER
 from meshpool_harness.agent import outside as OUT
 from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
@@ -11153,9 +11154,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     words = latest_first(self._user_texts()[-3:])
                     if words:
                         args = {**args, "_asked": words}
+                old = EARLIER.read(getattr(self, "checkpoint", None), args) if name.endswith("__read_document") else None
                 with self._page_gate(name) as gate:
-                    out, err = self._wait(self.mcp.call, name, {**args, "_gate": gate} if gate else args,
-                                          on_stop=getattr(self.mcp, "abort_calls", None))
+                    out, err = (old, False) if old is not None else \
+                        self._wait(self.mcp.call, name, {**args, "_gate": gate} if gate else args,
+                                   on_stop=getattr(self.mcp, "abort_calls", None))
                 paged = self.__dict__.setdefault("_paged", set())
                 pre, post, ok = MA.classify(str(out), bool(err), name in paged)
                 self._saved_tool_result(name, ok, str(out))
