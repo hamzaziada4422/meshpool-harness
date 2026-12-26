@@ -9,6 +9,7 @@ The base commit `07d36e7c6`, an agent as the person, another as the model, a thi
 | planner in Czechia, monthly slides and workbook like October's | yes | after five minutes of their own work | yes | 8 | 33 | 8.4 for the slides, 8.4 for the workbook |
 | landlord of a few flats, who has paid the rent | yes | after rubbing out two lines, two minutes | yes | 8 | 17, six of them the test tool's | 7: the three replies about 9 each, held down by the PDF nobody asked for |
 | bookkeeper of a joinery in France, the bank's cash forecast form | yes | yes | yes | 8 | 37 | 8: every figure right, the bank's comment box broken |
+| equity analyst, keyboard only, a colleague's faulty model and a one-page note | yes | after changes | yes | 7 | 31 | 8.3: note 8.4, workbook 8.2; both model errors and the false premise found |
 
 ## What went wrong
 
@@ -73,3 +74,18 @@ The bookkeeper's session:
 33. A question in English whether meshpool may write its own scratch file; no answer in time, eight minutes for a small wish. (A4)
 34. After the person had rounded a figure in the form, the next answer still gave the old one. (A2)
 35. "Nothing to store in ..." under nearly every answer, as in 22; three users of five. (A3)
+
+The equity analyst's session:
+
+36. Three false lines "Correction from the workbook" under a text for compliance; after their complaint three more, under the text they were to send. "I nearly gave up." The same fault as in earlier sessions. (A2)
+37. The list they were reading vanished when their second question was taken up, and came back further down. (G1)
+38. A step says "Changed" of the colleague's file, of which only a copy was saved. (A3)
+39. Keyboard: a new chat doesn't put the cursor in the message box, no key leads there from the text, about 25 Tabs. (G1)
+40. "Nothing to store in ...", four users of six. (A3)
+41. New sheets in somebody's workbook don't take over its look; "meshpool" stands as author of the comments. (A3)
+
+## The six together
+
+All six finished without help and nobody lost work. Their own marks: 8, 7, 8, 8, 8, 7, on average 7.7. The readers' marks: 7.8, 7, 8.4, 7, 8 and 8.3, on average 7.75. The bar for the last round is an average of 8 and none under 6. This is today's app; none of the branches is in it.
+
+What several of them met: file cards for files that don't exist (four of six), and lines of meshpool's own that call right figures wrong. Both cost trust, though the figures in the files were right.

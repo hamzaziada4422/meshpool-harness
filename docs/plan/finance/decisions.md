@@ -78,3 +78,6 @@
 - The first half of the desktop branch's join tests (977567f2a) was stopped by the lead's own time limit at 96 %, 11 failed and 7 errors, before it had named them. It counts as not run. Join tests now go in small parts that keep every name, on the next commit that stands still.
 - "Was not made" is a claim about the disk: it is said only when no new or changed file could be the one asked for.
 - "Updated to match" stands under a file only when every place of a changed figure was found again and read back with its new value.
+- The proof of an objection has three outcomes: shown, refuted by the very place the line speaks of, and neither. What is neither goes to the agent once as a question; it is not dropped, and not told to the person as a fact.
+- meshpool writes no correction of its own into a reply. What the person has called wrong isn't said again in that chat.
+- finance/w-U0 (the test users and their tool, no code of the app) joins first, on its own tests and six played sessions.
