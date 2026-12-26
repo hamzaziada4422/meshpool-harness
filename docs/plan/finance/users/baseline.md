@@ -7,7 +7,7 @@ The base commit `07d36e7c6`, an agent as the person, another as the model, a thi
 | credit fund analyst, one-page quarterly note | yes | yes | yes | 8 | 30 | 7.8 for the note, 7.5 with the replies |
 | accountant in Egypt, bank reconciliation in Arabic, then journal entries | yes | after about ten minutes of their own work | yes | 7 | 17 | 7 for the workbook, 6.5 with the replies |
 | planner in Czechia, monthly slides and workbook like October's | yes | after five minutes of their own work | yes | 8 | 33 | 8.4 for the slides, 8.4 for the workbook |
-| landlord of a few flats, who has paid the rent | yes | after rubbing out two lines, two minutes | yes | 8 | 17, six of them the test tool's | being read |
+| landlord of a few flats, who has paid the rent | yes | after rubbing out two lines, two minutes | yes | 8 | 17, six of them the test tool's | 7: the three replies about 9 each, held down by the PDF nobody asked for |
 
 ## What went wrong
 
