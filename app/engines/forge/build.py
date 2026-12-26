@@ -5256,6 +5256,9 @@ built by the engine: do not write them.""",
             for b_ in TRU.problems(slides, known_true(), doubted):
                 if not is_fixed(b_.slide - 1):
                     fails.setdefault(b_.slide, []).append(f'[truth] "{b_.text[:140]}": {b_.why}. Say only what the table and the request say, or leave it out')
+            for b_ in TRU.exhibits(slides, known_true()):
+                if not is_fixed(b_.slide - 1):
+                    fails.setdefault(b_.slide, []).append(f"[truth] the chart or table shows {b_.text}, and {b_.why}. Write the file's figure, or say on the slide which case, year or unit this one is")
         except Exception as _swx:  # noqa: BLE001 - the last check before the file is written runs again
             swallowed(_swx, "forge.build.truth")
         for n, msgs in restated_figures(slides).items():
@@ -6471,7 +6474,7 @@ slide JSON.
     return {"timeline": timeline_rep, "pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
             "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel, "trace": trace_rep,
-            "quality": quality, "truth": {k: truth_rep[k] for k in ("changed", "removed")} if truth_rep else None,
+            "quality": quality, "truth": {k: truth_rep[k] for k in ("changed", "removed", "asks")} if truth_rep else None,
             "slides": len(slides), "design": dz, "illustrative": list(illustrative), "illustrative_some": list(illus_some), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),

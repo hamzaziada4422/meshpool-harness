@@ -102,7 +102,7 @@ def deck():
 def test_the_gate_puts_right_what_it_can_and_takes_out_the_rest():
     s = deck()
     rep = T.gate(s, SRC)
-    assert rep["left"] == [] and T.problems(s, SRC) == []
+    assert T.problems(s, SRC) == []
     one, two, three = s
     assert one["chart"]["categories"] == ["DP-01", "DP-02", "DP-03", "DP-04"] and one["chart"]["series"][0]["values"] == [90, 85, 82, 79]
     assert "descriptors" not in one["chart"] and one["chart"]["highlight_categories"] == []
@@ -110,7 +110,7 @@ def test_the_gate_puts_right_what_it_can_and_takes_out_the_rest():
     assert [b["text"] for b in one["bullets"]] == ["Two of the leases are agreed"]              # 16 points was true of the wrong four
     assert [m["value"] for m in one["metrics"]] == ["90"]
     assert one["notes"] == "Two leases are agreed."
-    assert two["table"]["rows"][3] == ["DP-04", "60", "400"] and two["title"] == deck()[1]["title"]
+    assert two == deck()[1] and [x["id"] for x in rep["left"]] == ["s2"]                         # a cell that is not the file's is asked about
     assert [x["action"] for x in three["steps"]] == ["Visit DP-06", "Close DP-03 and DP-04"]
     assert "timing" not in three["steps"][0] and "detail" not in three["steps"][0]              # the step itself is sound
     assert "took out" in T.in_words(rep) and "right" in T.in_words(rep)
@@ -278,3 +278,53 @@ def test_a_source_line_goes_when_nothing_was_given():
     slides = [{"title": "Sales are 5", "source": {"text": "Company accounts"}}, {"title": "y", "source": "Internal data"}]
     assert len(T.right_sources(slides, "Make a slide: sales are 5", [])) == 2
     assert all("source" not in s for s in slides)
+
+
+# ---- a chart or a table beside the file's own one: asked about with both values, never written over
+def beside(values, name="Rent EUR per sqm", **more):
+    return {"archetype": "bar_takeaway", "title": "DP-01 leads", "chart": {"kind": "bar", "categories": ["DP-01", "DP-02", "DP-03", "DP-04", "DP-05"],
+                                                                           "series": [{"name": name, "values": list(values)}], **more}}
+
+
+OTHER = {                                                  # what may stand under the file's own row names, though most of its figures are the file's
+    "a scenario": beside([100, 120, 80, 72, 140], "Rent if DP-04 renews"),
+    "a restated year": beside([90, 85, 82, 81, 74], "Score, restated"),
+    "a rounded column": beside([900, 400, 500, 1000, 400], "Square metres, to the nearest hundred"),
+    "another currency for one": beside([100, 120, 80, 51.6, 140], "Rent, DP-04 in GBP"),
+    "un scénario": beside([100, 120, 80, 72, 140], "Loyer si DP-04 est renouvelé"),
+    "سيناريو": beside([100, 120, 80, 72, 140], "الإيجار بعد التجديد"),
+}
+
+
+@pytest.mark.parametrize("what", OTHER)
+def test_another_column_under_the_same_row_names_is_never_written_over(what):
+    s = [copy.deepcopy(OTHER[what])]
+    T.gate(s, SRC)
+    assert s == [OTHER[what]]
+    rows = [[c, str(v)] for c, v in zip(OTHER[what]["chart"]["categories"], OTHER[what]["chart"]["series"][0]["values"])]
+    s = [{"archetype": "table_takeaway", "title": "DP-01 leads", "table": {"columns": ["Depot", "Value"], "rows": rows}}]
+    was = copy.deepcopy(s)
+    T.gate(s, SRC)
+    assert s == was
+
+
+def test_the_writer_and_the_person_are_asked_with_both_values():
+    s = [beside([100, 120, 80, 72, 140])]
+    got, = T.exhibits(s, SRC)
+    assert got.slide == 1 and "72" in got.text and "60" in got.why and "Rent EUR per sqm" in got.why
+    rep = T.gate(s, SRC)
+    assert "DP-04" in T.in_words(rep) and "72" in T.in_words(rep) and "60" in T.in_words(rep)
+
+
+def test_a_figure_the_person_gave_is_right_and_not_asked_about():
+    src = T.sources(facts(), DEPOTS, ASK + ". If the lease of DP-04 is renewed its rent is EUR 72 a metre.")
+    assert T.exhibits([beside([100, 120, 80, 72, 140])], src) == []
+    assert T.exhibits([beside([100, 120, 80, 60, 140])], SRC) == []
+
+
+def test_a_chart_of_the_best_keeps_the_figures_that_are_not_the_files():
+    s = [{"archetype": "bar_takeaway", "title": "The best four score 79 or more",
+          "chart": {"kind": "bar", "categories": ["DP-01", "DP-02", "DP-04", "DP-05"], "series": [{"name": "Score", "values": [90, 85, 79, 83]}]}}]
+    was = copy.deepcopy(s[0]["chart"])
+    T.gate(s, SRC)
+    assert s[0]["chart"] == was                              # DP-05 was scored again: which four are the best is not for code to say
