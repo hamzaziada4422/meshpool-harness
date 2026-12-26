@@ -642,7 +642,7 @@ class Gate:
         could prove of it goes back as a question. "" when there is nothing to ask."""
         self.formulas = False
         from meshpool_harness.agent.look import reviewer_on
-        if os.environ.get("MH_NO_INTERNET") == "1" or not reviewer_on() or not any(f["tool"] == "check_workbook" for f in self.report["files"]):
+        if not reviewer_on() or not any(f["tool"] == "check_workbook" for f in self.report["files"]):
             return ""
         try:
             _engines()
@@ -652,7 +652,7 @@ class Gate:
             if not models:
                 return ""
             found, name, why = RM.look(models, self.writer, self.words or self.request, _asked_for(self._sheet()),
-                                       seen["asked"], self.stop, JOB_READ_WAIT_S)
+                                       seen["asked"], self.stop, JOB_READ_WAIT_S, self.service, (self.scope, Path(self.session_dir or "").name))
             self.asked = {f: x for f, x in found.items() if x}
             self.model_reader = {"read": bool(found), "model": name, "files": [Path(f).name for f in found], "said": sum(models[f].said for f in found), "found": sum(map(len, found.values())),
                                  "unproved": sum(not x["proved"] for v in found.values() for x in v),
@@ -824,16 +824,17 @@ class Gate:
 
 
 def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False,
-        request: str = "", before: set | None = None, scope: str = "", undone: list | None = None, writer: str = "", service: str = "") -> str:
+        request: str = "", before: set | None = None, scope: str = "", undone: list | None = None, writer: str = "", service: str = "",
+        own=None) -> str:
     """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
     instructions and returns when the agent's turn on them is over. Returns the note for the answer. scope: the chat id
     the harness gave its office server (MH_CHAT_ID is set only in that child's env, so without it a deck the engine
     built this turn was sent back and the model fought the revise guard; 0.0.36 gate: a minute of refused fixes).
     undone gets the files whose last repair was put back, for closing(). writer, service: the agent's model and the address its
-    calls go to, "" for an account of its own: then no other model sees the files."""
+    calls go to, "" for an account of its own: then no other model sees the files. own: the chat's checkpoints.own_write, as in Gate."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render, request, before, scope=scope, writer=writer, service=service, stop=stopped)
+    g = Gate(root, since, session_dir, render, request, before, scope=scope, writer=writer, service=service, stop=stopped, own=own)
     while True:
         msg = g.step()
         if not msg or stopped():

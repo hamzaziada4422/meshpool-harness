@@ -1026,8 +1026,7 @@ class Session:
         outside = self.harness["type"] in ("acp", "pi")
         self.cp = Checkpoints(self.workdir, SESSIONS / self.id / "checkpoints", mode="scan" if outside else "journal",
                               seq_floor=int(read_meta(self.id).get("turn_seq") or 0))
-        if not outside:
-            self.agent.checkpoint = self.cp          # the agent books what its own tools wrote (core._run_tool)
+        self.agent.checkpoint = self.cp              # meshpool's agent books what its own tools wrote (core._run_tool); the end of a turn reads the files before it
         if self.harness["type"] in ("acp", "pi"):
             self._set_state("idle", expect=("starting",))
         else:
@@ -2523,7 +2522,7 @@ class Session:
         if self.cp:                                   # Meshpool's agent books by its tools, an outside agent by scan
             a_out = new["type"] in ("acp", "pi")
             self.cp.mode = "scan" if a_out else "journal"
-            a.checkpoint = None if a_out else self.cp
+            a.checkpoint = self.cp
         try:
             if hasattr(old, "close") and old is not a:
                 old.close()

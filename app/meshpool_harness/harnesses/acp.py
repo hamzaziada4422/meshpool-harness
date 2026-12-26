@@ -1772,7 +1772,7 @@ class ACPAgent:
             note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
                           scope=str(getattr(self, "id", "") or ""), writer=str(self.model or ""),
                           service=PV.price_base(self.manifest, self.model),
-                          stopped=lambda: bool(self._stop or broke), undone=undone)
+                          own=getattr(getattr(self, "checkpoint", None), "own_write", None), stopped=lambda: bool(self._stop or broke), undone=undone)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return final
         if asked:

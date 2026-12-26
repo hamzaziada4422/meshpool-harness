@@ -153,13 +153,16 @@ def _formulas_note(path: str) -> str:
     """The formulas of a finance model read by another model, for what they mean (engines/sheets/read_model.py)."""
     try:
         from engines.sheets import read_model as RM
-        from meshpool_harness.agent.mcp_stdio import stop_check
+        from meshpool_harness.agent.mcp_stdio import private_args, stop_check
+        from meshpool_harness.core.models import configured_model
         m = RM.Model(path)
         if m.version in _READINGS:
             return _READINGS[m.version]
         if not m.wants():
             return "\nThe formulas were not read by a second model: " + (m.why or "this is a table or a list, not a model with a result") + "."
-        found, _, why = RM.look({path: m}, stop=stop_check())
+        chat = private_args().get("_chat") or os.environ.get("MH_CHAT_ID") or ""       # an outside agent's chat names no model here
+        writer = private_args().get("_model") or ("" if chat else configured_model())
+        found, _, why = RM.look({path: m}, writer, stop=stop_check(), chats=(chat,))
         if why:
             return f"\nThe formulas were not read by a second model: {why}. Tell the person."
         lines = ["\nAnother model read what the formulas mean. " + (

@@ -64,7 +64,7 @@ def gate(tmp_path, monkeypatch):
             return {"choices": [{"message": {"content": json.dumps({"headlines": [], "problems": me.problems})}}]}
     from engines.sheets import scanned as SN
     monkeypatch.setattr(SN, "_review_client", lambda: Client())
-    monkeypatch.setattr(MD, "second_reader", lambda writer="": me.second if writer in ("m-main", "") else "")
+    monkeypatch.setattr(MD, "second_reader", lambda writer="": me.second if writer in ("m-main", MD.configured_model()) else "")
     return me
 
 
@@ -173,3 +173,55 @@ def test_the_person_can_have_a_model_they_got_checked(gate):
     gate.second = ""
     _lbo(gate.path, WRONG, ("Rendement", "B8", "=B6*2"))
     assert "no second model is set up or allowed" in FT.check_workbook(str(gate.path), logic=True)[0]
+
+
+@pytest.fixture
+def unread(monkeypatch):
+    from meshpool_harness import checks as CK
+    said = []
+    monkeypatch.setattr(CK, "not_checked", lambda *a, **k: said.append(a))
+    return said
+
+
+def test_without_the_internet_that_is_said_once(gate, unread, monkeypatch):
+    monkeypatch.setenv("MH_NO_INTERNET", "1")
+    _lbo(gate.path, WRONG)
+    assert gate.new().step() == "" and gate.calls == []
+    assert [a for a in unread if a[0] == "model_reader"] == [("model_reader", "what the formulas mean, by a second model", "the internet is off", "Model.xlsx")]
+    from engines.forge import tools as FT
+    monkeypatch.setattr(FT, "_READINGS", {})
+    assert "not read by a second model: the internet is off. Tell the person." in FT.check_workbook(str(gate.path), logic=True)[0]
+
+
+def test_a_workbook_stays_with_the_service_of_its_chat(gate, unread, monkeypatch):
+    from engines.forge import tools as FT
+    _lbo(gate.path, WRONG)
+    assert gate.new(service="").step() == "" and gate.calls == [] and "sign-in of its own" in unread[0][2]
+    monkeypatch.setenv("MH_CHAT_ID", "c1")                                     # an outside agent's office server: nobody says which model asks
+    monkeypatch.setattr(FT, "_READINGS", {})
+    assert "does not know which service" in FT.check_workbook(str(gate.path), logic=True)[0] and gate.calls == []
+
+
+@pytest.mark.parametrize("mode", ["scan", "journal"])
+def test_an_outside_agents_workbook_with_the_logic_it_had_is_not_read(gate, tmp_path, monkeypatch, mode):
+    from meshpool_harness.checkpoints import Checkpoints
+    _lbo(gate.path)
+    cp = Checkpoints(str(gate.path.parent), tmp_path / "cp", mode=mode)
+    cp.begin_turn("a new input")
+    monkeypatch.setattr(OF, "changed", lambda *a, **k: ["Model.xlsx"])
+    run = lambda: OF.run(gate.path.parent, 0, lambda m: None, tmp_path / "s", render=False, request=ASK, writer="m-main", service="https://llm", own=cp.own_write)
+    read = lambda: sum("The model:" in user for _, user in gate.calls)            # the reading of the files together is another one
+    with cp.own_write(gate.path):
+        _lbo(gate.path, ("Hypotheses", "B4", 0.05))
+    run()
+    assert read() == 0
+    with cp.own_write(gate.path):
+        _lbo(gate.path, WRONG)
+    run()
+    assert read() == 1
+
+
+def test_both_kinds_of_outside_agent_hand_over_their_checkpoints():
+    for f in ("pi_rpc", "acp"):
+        t = (Path(OF.__file__).parent / "harnesses" / f"{f}.py").read_text(encoding="utf-8")
+        assert 'own=getattr(getattr(self, "checkpoint", None), "own_write", None)' in t[t.index("OF.run("):][:700]

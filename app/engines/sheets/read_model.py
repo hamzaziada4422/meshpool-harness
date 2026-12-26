@@ -715,16 +715,22 @@ def read(ask, model: Model, words: str = "", settled: str = "", known=()) -> lis
     return None if got is None else prove(model, got, known)
 
 
-def look(models: dict, writer: str = "", words: str = "", settled: str = "", known=(), stop=lambda: False, seconds: float = 90.0) -> tuple:
+def look(models: dict, writer: str = "", words: str = "", settled: str = "", known=(), stop=lambda: False, seconds: float = 90.0,
+         service: str | None = None, chats=()) -> tuple:
     """Each model read once by a model that did not make it: ({its key: findings}, name of the reader, why the others were not read). It ends after
-    `seconds`, or at once with Stop; nobody pays for an answer that nobody waits for any longer."""
+    `seconds`, or at once with Stop; nobody pays for an answer that nobody waits for any longer. writer, service, chats: as in
+    core.models.kept_here, which says whether the workbook may go to another model at all."""
     import contextvars
+    import os
     import threading
 
     from engines.sheets import scanned
-    from meshpool_harness.core.models import second_reader
+    from meshpool_harness.core.models import kept_here, second_reader
     from meshpool_harness.core.swallowed import swallowed
     from meshpool_harness.core.wire import deadline
+    why = "the internet is off" if os.environ.get("MH_NO_INTERNET") == "1" else kept_here(writer, service, *chats)
+    if why:
+        return {}, "", why
     name = second_reader(writer)
     client = scanned._review_client() if name else None
     if client is None:
