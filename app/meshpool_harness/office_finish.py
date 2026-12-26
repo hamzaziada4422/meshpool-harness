@@ -618,6 +618,27 @@ class Gate:
             t.join(0.1)
         return not t.is_alive()
 
+    def _theirs(self, paths: list[Path]) -> dict:
+        """{path: its text before this chat wrote to it} of the files that are the person's own, from the record that Undo keeps."""
+        import tempfile
+
+        from engines.review import together as T
+        from meshpool_harness.checkpoints import Checkpoints
+        store, out = Path(self.session_dir or "") / "checkpoints", {}
+        if not self.session_dir or not store.is_dir():
+            return {}
+        cp = Checkpoints(str(self.root), store)
+        for p in paths:
+            try:
+                data = cp.before_chat(p.relative_to(self.root).as_posix())
+                if data is not None:
+                    with tempfile.TemporaryDirectory() as d:
+                        (Path(d) / p.name).write_bytes(data)
+                        out[p] = T.lines(Path(d) / p.name)
+            except (LookupError, OSError, ValueError):     # nobody knows any more: it counts as ours
+                pass
+        return out
+
     def _read_together(self, paths: list[Path], model: str) -> str:
         """All the files of the job in one reading, by a model that did not make them. Without such a model, or without its answer in
         time, the code checks stand alone and self.reader says that nobody read them."""
@@ -629,6 +650,7 @@ class Gate:
             return ""
         got: list = []
         note: dict = {}
+        theirs = self._theirs(paths)
 
         def ask(system: str, user: str) -> str:
             said = _one_call(client, model, system, user, JOB_READ_WAIT_S)
@@ -637,7 +659,7 @@ class Gate:
 
         def work():
             try:
-                got.append(T.read(ask, paths, self.words or self.request, self.root, self._sheet(), note, self.reply or "", self.lang))
+                got.append(T.read(ask, paths, self.words or self.request, self.root, self._sheet(), note, self.reply or "", self.lang, theirs=theirs))
             except Exception as e:  # noqa: BLE001 - the reader is advice; the free checks stand
                 from meshpool_harness.core.swallowed import swallowed
                 swallowed(e, "office_finish.read_together")
