@@ -4,10 +4,11 @@ looking at a slide never changes it."""
 from __future__ import annotations
 
 import copy
+import difflib
 import re
 
 from lxml import etree
-from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
+from pptx.chart.data import BubbleChartData, XyChartData
 from pptx.dml.color import RGBColor
 from pptx.opc.constants import RELATIONSHIP_TARGET_MODE as RTM
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -18,7 +19,8 @@ from pptx.text.text import Font, _Paragraph
 from pptx.util import Inches, Pt
 
 from engines.forge import merge as MG
-from meshpool_harness.agent import word_edit
+from meshpool_harness.agent import deck_chart, word_edit
+from meshpool_harness.agent import word_text as WT
 
 ALIASES = {"replace": "replace_text", "find_replace": "replace_text"}
 _RTL = {"ar", "he", "fa", "ur"}
@@ -115,7 +117,7 @@ def _main_rpr(p):
     return None if rpr is None else copy.deepcopy(rpr)
 
 
-def _para_text(p, text: str):
+def _afresh(p, text: str):
     """One paragraph's words replaced; its level, bullet and the look of its longest run stay."""
     rpr, end = _main_rpr(p), p.find(qn("a:endParaRPr"))
     for c in list(p):
@@ -130,20 +132,72 @@ def _para_text(p, text: str):
         p.append(end)
 
 
+def _rows(p) -> list:
+    """The runs of a paragraph, one list for each line of it (a:br starts the next)."""
+    out = [[]]
+    for c in p:
+        if c.tag == qn("a:br"):
+            out.append([])
+        elif c.tag in (qn("a:r"), qn("a:fld")):
+            out[-1].append(c)
+    return out
+
+
+def _said(runs) -> str:
+    return "".join(r.findtext(qn("a:t")) or "" for r in runs)
+
+
+def _reword(runs, text: str):
+    """Only the words that differ change, each in the look of the words it takes the place of."""
+    was = _said(runs)
+    for i, j, t in reversed(WT.pieces(was, text)):
+        if i == j and i:                                       # words put in look like the word before them
+            i, t = i - 1, was[i - 1] + t
+        elif i == j:
+            j, t = j + 1, t + was[j]
+        pos, first = 0, True
+        for r in runs:
+            el = r.find(qn("a:t"))
+            old = "" if el is None else el.text or ""
+            lo, hi = max(i, pos), min(j, pos + len(old))
+            if lo < hi:
+                el.text, first = old[:lo - pos] + (t if first else "") + old[hi - pos:], False
+            pos += len(old)
+    for r in runs:                                             # a run left with no words goes, a field stays
+        if r.tag == qn("a:r") and not r.findtext(qn("a:t")) and len(runs) > 1 and text:
+            r.getparent().remove(r)
+
+
+def _para_text(p, text: str):
+    rows = _rows(p)
+    if len(rows) == 1 and text and _said(rows[0]).strip():
+        _reword(rows[0], text)
+    elif len(rows) > 1 or _said(rows[0]) != text:
+        _afresh(p, text)
+
+
 def _body_text(body, lines: list):
-    """A text body's paragraphs replaced, line i in the look of paragraph i (else of the last one)."""
+    """The words of a text body. As many lines as before, line breaks counted: each line is reworded where it stands. Else
+    the paragraphs that read the same stay, a changed one is reworded, and a new one looks like the one before it."""
     old = body.findall(qn("a:p"))
-    new = []
-    for i, line in enumerate(lines):
-        src = old[min(i, len(old) - 1)]
-        p = body.makeelement(qn("a:p"), {})
-        for c in src:
-            p.append(copy.deepcopy(c))
-        _para_text(p, line)
-        new.append(p)
+    rows = [r for p in old for r in _rows(p)]
+    if len(rows) == len(lines) and all(_said(r).strip() and t or _said(r) == t for r, t in zip(rows, lines)):
+        for r, t in zip(rows, lines):
+            _reword(r, t)
+        return
+    at = 0                                                     # how many of the old paragraphs are used up
+    texts, prev, out = [_said(p.iter(qn("a:r"), qn("a:fld"))) for p in old], None, []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, texts, lines, autojunk=False).get_opcodes():
+        for k in range(j2 - j1):
+            p = old[i1 + k] if tag != "insert" and i1 + k < i2 else copy.deepcopy(prev if prev is not None else old[min(at, len(old) - 1)])
+            if tag != "equal":
+                _para_text(p, lines[j1 + k])
+            out.append(p)
+            prev = p
+        at = i2
     for p in old:
         body.remove(p)
-    for p in new:
+    for p in out:
         body.append(p)
 
 
@@ -292,10 +346,8 @@ def _set_chart_data(prs, o, ctx):
         cats = o.get("categories") or list(chart.plots[0].categories)
         if any(len(v) != len(cats) for v in series.values()):
             raise NotDone(f"each series needs {len(cats)} figures, one per category")
-        data = CategoryChartData(number_format=fmt)
-        data.categories = cats
-        for name, values in series.items():
-            data.add_series(str(name), [None if v is None else float(v) for v in values])
+        return f"chart on slide {n} given its new figures" + deck_chart.put(
+            chart, cats, {str(name): [None if v is None else float(v) for v in values] for name, values in series.items()}, fmt)
     chart.replace_data(data)
     return f"chart on slide {n} given its new figures"
 
