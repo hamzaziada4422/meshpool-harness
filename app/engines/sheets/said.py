@@ -382,6 +382,8 @@ class Place:
     table: object = None
     rc: tuple = ()
     value: float | None = None      # of a chart value
+    key: str = ""                   # an address that outlives a slide put in front, and the name of our bookmark in a paragraph
+    mark: str = ""
 
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -473,6 +475,7 @@ def _word(doc) -> list[Place]:
         if up is not None and up.tag.endswith(_SKIP):
             continue
         pl = Place(f"p{i}", text, f"\u201c{head[:60]}\u201d" if head else f"paragraph {i + 1}", nodes, head=head)
+        pl.mark = next((n for b in p.iter(W + "bookmarkStart") if (n := b.get(W + "name") or "").startswith("_mp")), "")
         if up is not None and up.tag == W + "tc":
             tr = up.getparent()
             tb = tr.getparent()
@@ -519,7 +522,9 @@ def _shapes(tree):
 
 def _deck(prs) -> list[Place]:
     out: list[Place] = []
+    ids = {}
     for n, s in enumerate(prs.slides, 1):
+        ids[f"s{n}"] = f"i{s.slide_id}"
         shapes = list(_shapes(s.shapes))
         boxes = [x for x in shapes if x.has_text_frame and x.text_frame.text.strip()]
         own = s.shapes.title
@@ -548,6 +553,9 @@ def _deck(prs) -> list[Place]:
             for j, p in enumerate(s.notes_slide.notes_text_frame._txBody.iter(A + "p")):
                 nodes = _own(p, A + "p", A + "t")
                 out.append(Place(f"s{n}/n/p{j}", _joined(nodes), f"slide {n}, notes", nodes, head=head))
+    for p in out:
+        slide, _, rest = p.where.partition("/")
+        p.key = f"{ids[slide]}/{rest}"
     return out
 
 
