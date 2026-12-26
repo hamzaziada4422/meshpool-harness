@@ -58,6 +58,17 @@ def test_an_arabic_chart_is_read_from_the_right(tmp_path):
     assert all(c.x_axis.scaling.orientation == "minMax" for c in wb.worksheets[0]._charts)
 
 
+def test_whoever_writes_the_tab_hears_what_the_limits_say():
+    """"The return clears the cost of capital in every case" stood over five cases of six that do not. Code gives the facts, the writer reads the sentence."""
+    wb, spec = DB.lending()
+    said = []
+    F.add(wb, spec, said=said)
+    line = next(t for t in said if spec["charts"][0]["title"][:30] in t)
+    assert "the limit is 1.2" in line and "under it: " in line and "1.08" in line
+    q = next(c.value for row in wb.worksheets[0].iter_rows() for c in row if isinstance(c.value, str) and "Do we lend" in c.value)
+    assert q.startswith("=") and "Inputs" in q                # the question moves with the amount, like the title over it
+
+
 def test_the_figures_are_those_of_the_model(tmp_path):
     wb, spec = DB.treasury()
     F.add(wb, spec)

@@ -41,8 +41,9 @@ Each page:
   figure under it: count them before you write "every", "all", "below" or "falls".
 - "answers": for each decision the page carries, the one value its title gives, copied from the values listed with the decision: {{"d1": "decline"}}.
 - "side": two or three short parts beside the exhibits, each {{"head", "lines"}} or {{"head", "terms": [["Margin", "4.25%"]]}}. They hold what the
-  reader has to know before saying yes: the conditions, the price or terms, the limits, the worst case with its figure, what would
-  change the answer. At most 80 words together. Every condition, limit, fee and risk that matters is there, in few words.
+  reader has to know before saying yes: the conditions, the price or terms, the limits, the worst case with its figure, and what would
+  turn the answer round and when (the date, the figure it asks for then, the figure today), with what is done about it. An action says
+  who does what by when, so that somebody who was not in the room understands it. At most 80 words together. Every condition, limit, fee and risk that matters is there, in few words.
 - "source": where the figures come from, as a reader would look them up (a sheet, a report and its date). Never how the page was made.
 - "notes": two to four sentences the presenter can say.
 
@@ -70,7 +71,8 @@ Add "good": "below" when a lower figure is the better one (a loss, a cost, a deb
 Rules for the figures:
 - Use only figures from the record, the workbook and the facts. A figure you work out goes in "worked": [{{"said": "1.7%", "from": "3% * 55%"}}].
 - Refer to a figure of the workbook as {{{{its name}}}}, exactly as it is listed. It is put in with its unit.
-- Say which figures are assumptions. Leave the worst modelled case on the page that recommends.
+- Say which figures are assumptions. A figure that rests on a choice says the choice in a few words where it stands, and the parts of the ratio
+  the answer turns on are on the page or in the notes, with what each counts and leaves out. Leave the worst modelled case on the page that recommends.
 - A row of years holds years: no average or total among them. One figure is a sentence, not a chart.
 - The title, the exhibits and the words beside them agree to the last digit.
 

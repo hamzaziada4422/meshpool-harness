@@ -134,3 +134,19 @@ def test_a_memo_is_in_one_language_whatever_one_of_its_charts_shows(tmp_path):
         text, err = OM.make_document(f"## Le rendement baisse\n\n{first.replace('[{', '[{' + lang)}\n\n{flow}\n", f.name, "Offre sur Vauquelin", _path=f)
         cells = [c.text for t in Document(f).tables for r in t.rows for c in r.cells]
         assert not err and "Vendeur" in cells and all((h in cells) == bool(lang) for h in heads), cells
+        assert all(any(c.text for c in t.rows[0].cells) for t in Document(f).tables), "an empty row of heads"
+
+
+def test_what_turns_the_answer_and_its_ratio_are_on_the_page_that_shows_how():
+    """The example for a decision that turns on a date: a reader with the page alone gets every figure again, and meets the date before the first chart."""
+    md = M.FERRY["md"]
+    parts = {k: float(re.search(p, md).group(1).replace(",", "")) for k, p in {
+        "riders": r"Passengers \| ([\d,]+)", "seats": r"of ([\d,]+) seats", "each": r"passenger \| £([\d.]+)", "costs": r"route \| £([\d,]+)", "aid": r"council \| £([\d,]+)", "then": r"to £([\d,]+) a year"}.items()}
+    need = lambda aid, each: (parts["costs"] - aid) / each                                                                            # noqa: E731
+    pct = lambda n: f"{n / parts['seats']:.1%}"                                                                                       # noqa: E731
+    assert [pct(parts["riders"]), pct(need(parts["aid"], parts["each"])), pct(need(parts["then"], parts["each"])), pct(need(parts["then"], parts["each"] + 1))] == ["61.0%", "58.3%", "66.7%", "60.0%"]
+    gain = parts["riders"] * parts["each"] - (parts["costs"] - parts["aid"])
+    assert f"lose {gain / parts['each'] / parts['riders']:.1%} of" in md and f"only {gain / (parts['each'] + 3) / parts['riders']:.1%} if" in md
+    assert f"keep {need(parts['then'], parts['each'] + 1) / parts['riders']:.1%} of" in md
+    assert [r["value"] for r in M._RESULT["rows"]] == [round((parts["riders"] * e - parts["costs"] + a) / 1000) for a, e in ((parts["aid"], 9), (parts["then"], 9), (parts["then"], 10))]
+    assert md.index("turns on 1 July 2027") < md.index("```exhibits") < md.index("by 26 February 2027")

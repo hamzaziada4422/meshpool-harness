@@ -513,7 +513,7 @@ class Writer:
         if not exs:
             return True                                    # nothing to show, and never its code on the page
         start = max(1, self.exhibit_no)
-        self.exhibit_no = DX.write(self.doc, exs, self.room, start, self.font, lambda rows: self._table(M.Block("table", rows=rows, align=[""] * len(rows[0]))))
+        self.exhibit_no = DX.write(self.doc, exs, self.room, start, self.font, lambda rows: self._table(M.Block("table", rows=rows if any(rows[0]) else rows[1:], align=[""] * len(rows[0]), head=any(rows[0]))))   # no words of ours in a language nobody named
         self.after = 0
         return True
 

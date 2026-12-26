@@ -581,7 +581,7 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
         lines = max(_wrapped(c, slot * _every(cats, slot, size_c) * 0.94, size_c) for c in cats)
         foot = (lines * size_c * 1.22 / 72 + 0.1) / h
         _area(ch, 0.005, 0.01, 0.99 - side, max(0.3, 0.985 - foot))
-        plot.gap_width = max(40 if n > 7 else 55 if n > 3 else 90, min(400, int(100 * (slot / 1.3 - 1))))       # a few columns on a wide place stay columns
+        plot.gap_width = max(40 if n > 7 else 55 if n > 3 else 90, min(400, int(100 * (slot / 1.15 - 1))))       # a few columns on a wide place stay columns
         if stacked:
             plot.overlap = 100
         step = _every(cats, slot, size_c)

@@ -3305,8 +3305,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                         errors.append(f"add_sensitivity: {e}")
                 elif op == "add_summary":
                     from engines.sheets import front
+                    limits_: list[str] = []
                     try:
-                        tab = front.add(wb, o.get("summary") or {}, o.get("name") or "")
+                        tab = front.add(wb, o.get("summary") or {}, o.get("name") or "", limits_)
                     except ValueError as e:
                         errors.append(f"add_summary: {e}")
                         continue
@@ -3314,6 +3315,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     done.append(f"wrote the first tab {tab!r}, one printed page, its figures linked to the model" + (f"; {', '.join(wide)} print one page wide" if wide else ""))
                     notes_ = front.faults(wb)
                     done += [f"to put right in the workbook: {t}" for t in notes_]
+                    if limits_:
+                        done.append("read each heading and answer against its figures, and write the tab again where they disagree: " + " | ".join(limits_))
                 elif op == "add_row":
                     said = new_rows.add(wb, ws, o)
                     (done if said else errors).append(said or "add_row needs values: one row's cells")

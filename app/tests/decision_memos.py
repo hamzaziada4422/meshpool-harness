@@ -126,4 +126,44 @@ ARABIC = {"title": "مستودعات الواحة: الشراء بمبلغ 120 �
 المصدر: نموذج الواحة؛ تقرير التقييم، نوفمبر 2026.
 """}
 
-ALL = {"lending": LENDING, "budget": BUDGET, "arabic": ARABIC}
+# A decision that holds today and turns on a date: what turns it, and when, stands beside the answer and has its own action
+_SEATS = {"kind": "cases", "head": "From July 61.0% is no longer enough", "unit": "Seats we have to fill to cover our costs", "in": "%", "good": "below", "lang": "en",
+          "rows": [{"label": "Today", "value": 58.3}, {"label": "July, same fare", "value": 66.7}, {"label": "July, £1.00 more", "value": 60.0}], "line": {"label": "Filled now", "value": 61.0}}
+_RESULT = {"kind": "cases", "head": "Without the fare rise the route loses", "unit": "Result of the route, £000 a year", "in": "£000", "lang": "en",
+           "rows": [{"label": "Today", "value": 58}, {"label": "July, same fare", "value": -122}, {"label": "July, £1.00 more", "value": 24}]}
+FERRY = {"title": "Skerra route: keep it, with a higher fare", "file": "skerra_memo.docx", "limit": 1,
+         "decisions": [{"id": "d1", "question": "Do we keep the Skerra route?", "answer": "Keep it, with £1.00 more on the fare from 1 July 2027", "worst": "A loss of £122,000 a year if the fare rise is refused"}],
+         "ask": "A one-page memo for the board: do we keep the Skerra ferry route next year.",
+         "md": f"""Board of Fennmoor Ferries, 14 December 2026. From: planning.
+
+## One decision on Skerra
+
+| Decision | We recommend | Why | Worst case |
+|---|---|---|---|
+| Do we keep the Skerra route? | Keep it, with £1.00 more on the fare from 1 July 2027 | We fill 61.0% of the seats and need 58.3% to cover our costs | A loss of £122,000 a year if the fare rise is refused |
+
+This answer turns on 1 July 2027. The council's support then falls from £540,000 to £360,000 a year, and at today's fare we would have to fill 66.7% of the seats. We fill 61.0%.
+
+{block(_SEATS, _RESULT)}
+
+## With the council's support the route just covers its costs
+
+| A year, at today's fare | Figure | What it counts |
+|---|---|---|
+| Passengers | 146,400 | Paid tickets, of 240,000 seats sailed |
+| Earned on each passenger | £9.00 | Average fare £11.00, less £2.00 of fuel and port dues |
+| Costs of the route | £1,800,000 | Crew, vessel, harbour; not £300,000 of head office |
+| Support from the council | £540,000 | Until 30 June 2027 |
+
+Costs less support, over £9.00, is 140,000 passengers: 58.3% of the seats. The head office costs stay if we close, so they are left out. We can lose 4.4% of our passengers at today's average fare, and only 3.3% if those we lose are summer visitors, who pay £14.00.
+
+## Three actions, the first by 26 February
+
+- Commercial files the £1.00 fare rise with the harbour authority by 26 February 2027: the authority needs four months.
+- Planning counts passengers monthly from January: the rise pays only if we keep 98.4% of them.
+- If the authority refuses, the board decides in June whether to give notice on the vessel lease.
+
+Figures: Skerra route accounts to November 2026; council support agreement, schedule 2.
+"""}
+
+ALL = {"lending": LENDING, "budget": BUDGET, "arabic": ARABIC, "ferry": FERRY}

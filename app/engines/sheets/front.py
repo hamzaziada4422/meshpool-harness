@@ -190,7 +190,7 @@ def _check(wb, spec: dict) -> dict:
             wrong.append(f"{what}: kind is column, bar or line")
         if len(cats) == 1 and len(series) == 1 and not x.get("limit"):
             wrong.append(f"{what}: one figure is not a chart; put it under outputs")
-        out["charts"].append({"title": _said(x.get("title")), "kind": kind, "cats": cats, "words": words, "series": series,
+        out["charts"].append({"title": _said(x.get("title")), "said": _said(x.get("title")), "kind": kind, "cats": cats, "words": words, "series": series,
                               "limit": go(_one, wb, x["limit"], what) if x.get("limit") else None, "limit_name": _said(x.get("limit_name"))})
     if len(out["charts"]) > 4:
         wrong.append("charts: at most four; keep those that prove the decision")
@@ -247,6 +247,7 @@ def _sentences(wb, page: dict) -> None:
     for d in page["decisions"]:
         for k in ("answer", "why"):
             go(d, k, k, True)
+        go(d, "question", "question", False)               # "Do we lend 40 million?" beside a title that says 55
     for x in page["charts"]:
         go(x, "title", "charts, title", True)
     for x in page["outputs"]:
@@ -549,11 +550,13 @@ def _charts(p, charts):
     return end
 
 
-def add(wb, spec: dict, name: str = "") -> str:
-    """Write the first tab. One this app wrote before, under the same name, is written again from the new spec."""
+def add(wb, spec: dict, name: str = "", said: list | None = None) -> str:
+    """Write the first tab. One this app wrote before, under the same name, is written again from the new spec. said: a list that gets facts()."""
     if not isinstance(spec, dict):
         raise ValueError("give the page as an object: title, decisions, outputs, cases, charts, side")
     page = _check(wb, spec)
+    if said is not None:
+        said += facts(wb, page)
     words = page["words"]
     name = name or next((n for n in words["tab"] if n not in wb.sheetnames or _ours(wb[n])), "")
     if not name or name in wb.sheetnames and not _ours(wb[name]):
@@ -633,6 +636,29 @@ def _is_blue(cell) -> bool:
         return False
     r, g, b = (int(rgb[-6:][i:i + 2], 16) for i in (0, 2, 4))
     return b > 120 and b > r + 60 and b > g + 40
+
+
+def facts(wb, page: dict) -> list[str]:
+    """What each limit says about the figures it stands over, for whoever wrote the sentences: code cannot tell what a heading means."""
+    def shown(c):
+        v = page["now"][c]
+        return f"{v * 100:.4g}%" if "%" in _fmt(wb, c) else f"{round(v, 3):,.9g}"
+
+    def one(title, cells, names, limit, test):
+        if not limit or limit not in page["now"] or not all(isinstance(page["now"].get(c), (int, float)) for c in cells):
+            return
+        lim = page["now"][limit]
+        parts = [f"{word} {', '.join(f'{n} {shown(c)}'.strip() for n, c in zip(names, cells) if hit(page['now'][c]))}"
+                 for word, hit in (("above it:", lambda v: v > lim), ("on it:", lambda v: v == lim), ("under it:", lambda v: v < lim)) if any(hit(page["now"][c]) for c in cells)]
+        out.append(f"{title[:120]!r}: the limit is {shown(limit)}{f' and has to be {test} it' if test else ''}; {'; '.join(parts)}")
+    out: list[str] = []
+    for x in page["charts"]:
+        names = x["cats"] if x["words"] else [str(wb[c[0]][c[1]].value) for c in x["cats"]]
+        for s in x["series"]:
+            one(x["said"] + (f" ({s['name']})" if s["name"] and len(x["series"]) > 1 else ""), s["cells"], names, x["limit"], "")
+    for x in page["outputs"]:
+        one(x["label"], [x["cell"]], [""], x["limit"], x["test"])
+    return out[:12]
 
 
 def faults(wb) -> list[str]:
