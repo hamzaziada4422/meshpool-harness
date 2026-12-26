@@ -81,3 +81,5 @@
 - The proof of an objection has three outcomes: shown, refuted by the very place the line speaks of, and neither. What is neither goes to the agent once as a question; it is not dropped, and not told to the person as a fact.
 - meshpool writes no correction of its own into a reply. What the person has called wrong isn't said again in that chat.
 - finance/w-U0 (the test users and their tool, no code of the app) joins first, on its own tests and six played sessions.
+- Steps keep their network access in this release. Cutting it until the person says yes would stop price downloads, installs and git in the middle of ordinary work, and it can't be enforced equally on Windows. The questions before something private leaves the computer stay as they are.
+- The scratch folder meshpool gives a chat needs no question for saving, changing or deleting; links out of it, ".." and another chat's scratch folder still ask.
