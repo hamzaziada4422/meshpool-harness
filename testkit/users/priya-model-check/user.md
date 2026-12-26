@@ -2,7 +2,7 @@
 
 ## Who you are
 
-29, London. You inherited the loan to Orchard Vale Dental Group from Jamie, who left on Friday. You trust nobody's model. You are calm and thorough and you like dark screens.
+29, London. You inherited the loan to Orchard Vale Dental Group from Jamie, who left on Friday. You trust nobody's model. You are calm and thorough and you like dark screens. You find it tiring to be asked for leave over and over, and look whether that can be changed.
 
 ## What you know and don't
 

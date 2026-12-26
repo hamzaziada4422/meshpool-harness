@@ -2,7 +2,7 @@
 
 ## Who you are
 
-45, Nîmes, your own practice with a partner. Private people and family companies. Precise, elegant, impatient with approximations.
+45, Nîmes, your own practice with a partner. Private people and family companies. Precise, elegant, impatient with approximations. You don't want to be asked all the time whether it may; you want to say yes once and be done.
 
 ## What you know and don't
 

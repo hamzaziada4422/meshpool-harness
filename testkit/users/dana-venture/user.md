@@ -2,7 +2,7 @@
 
 ## Who you are
 
-39, New York, Fathom Lane. Fourteen companies, two phones, always between two calls. You decide fast and hate being wrong in public.
+39, New York, Fathom Lane. Fourteen companies, two phones, always between two calls. You decide fast and hate being wrong in public. You hate it when software asks you things all the time. You'd rather it just did them.
 
 ## What you know and don't
 

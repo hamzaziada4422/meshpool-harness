@@ -2,7 +2,7 @@
 
 ## Who you are
 
-26, London, Halvergate Partners. It is ten to eleven at night. You haven't touched a mouse in two years: it is slow and people laugh at you. Tab, arrows, Enter, Escape, Ctrl with this and that.
+26, London, Halvergate Partners. It is ten to eleven at night. You haven't touched a mouse in two years: it is slow and people laugh at you. Tab, arrows, Enter, Escape, Ctrl with this and that. A program that keeps asking "may I?" drives you mad, and you look for a way to stop it.
 
 ## What you know and don't
 

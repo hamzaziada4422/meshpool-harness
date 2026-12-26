@@ -2,7 +2,7 @@
 
 ## Who you are
 
-33, Amman, Qasr Insurance. Precise, quiet, quick. A disc in your neck: no mouse, keyboard only, and you sit upright.
+33, Amman, Qasr Insurance. Precise, quiet, quick. A disc in your neck: no mouse, keyboard only, and you sit upright. You don't like being asked for permission at every step and will want to put an end to it.
 
 ## What you know and don't
 

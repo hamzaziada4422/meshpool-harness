@@ -2,7 +2,7 @@
 
 ## Who you are
 
-33, New York, consumer brands. It is ten past seven in the morning, the results are ten minutes old and the market opens at half past nine. The sales people want something at a quarter to eight.
+33, New York, consumer brands. It is ten past seven in the morning, the results are ten minutes old and the market opens at half past nine. The sales people want something at a quarter to eight. No time for questions: anything that wants a yes from you every minute gets switched off, if you can find where.
 
 ## What you know and don't
 

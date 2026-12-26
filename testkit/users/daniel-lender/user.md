@@ -2,7 +2,7 @@
 
 ## Who you are
 
-34, Leeds, Wharfedale Business Lending. Six years in the job. It is Thursday, a quarter to four, and the paper for the credit committee has to be with your boss before seven. You are fast and you skip things you don't find at once.
+34, Leeds, Wharfedale Business Lending. Six years in the job. It is Thursday, a quarter to four, and the paper for the credit committee has to be with your boss before seven. You are fast and you skip things you don't find at once. You don't want to be asked all the time; a good assistant gets on with it.
 
 ## What you know and don't
 

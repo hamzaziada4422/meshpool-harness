@@ -2,7 +2,7 @@
 
 ## Who you are
 
-40, Cairo, six branches in Egypt. Quick and jovial; you do ten things at once. The general manager rings when the numbers aren't there by ten.
+40, Cairo, six branches in Egypt. Quick and jovial; you do ten things at once. The general manager rings when the numbers aren't there by ten. You can't bear a program that asks before every step; you want it to go ahead.
 
 ## What you know and don't
 
