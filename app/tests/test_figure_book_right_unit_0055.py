@@ -90,3 +90,17 @@ def test_a_figure_in_a_sentence_has_its_size(text, value, cur, kind):
 
 def test_the_other_figure_of_the_sentence_is_not_lost():
     assert [round(m.value, 4) for m in S.mentions("Umsatz 48.200 Tsd. \u20ac, 3,5 % mehr als 2025.")] == [48.2e6, .035]
+
+
+@pytest.mark.parametrize("title,rows,units", [
+    ("Ageing (USD)", [["Customer", "Current", "30 days"], ["Harlow", 1200, 300], ["Penn", 900, 50]], {"B2": "$", "C3": "$"}),
+    ("Data", [["Item", "Value USD"], ["Loan", 1200], ["Margin on sales", .08], ["Number of staff", 12]], {"B2": "$", "B3": "%", "B4": ""}),
+    ("Daten", [["Region", "Umsatz in Mio. EUR"], ["Nord", 12.5], ["S\u00fcd", 13.5]], {"B2": "\u20acm", "B3": "\u20acm"}),
+    ("Daten", [["Jahr", "Umsatz in Mio. EUR"], ["Nord", 12.5]], {"B2": "\u20acm"}),
+    ("Cash", [["\u00a3m"], ["Bank", "Balance", "Cash in USD"], ["Harlow", 12.5, 3.4], ["Penn", 1.5, 8.1]], {"B3": "\u00a3m", "C3": ""}),       # dollars, or pounds held as dollars: nobody knows
+    ("Cash", [["$m"], ["Bank", "Cash USD"], ["Harlow", 12.5]], {"B3": "$m"}),
+    ("Rates", [["Currency", "Rate USD"], ["Pound", 1.27], ["Euro", 1.08]], {"B2": "", "B3": ""}),
+    ("Desk", [["Pair", "Buy USD", "Go to the TOP"], ["Harlow", 5, 3]], {"C2": ""})])
+def test_a_currency_at_the_end_of_a_heading_or_in_the_name_of_the_sheet(tmp_path, title, rows, units):
+    got = figs(tmp_path, rows, title)
+    assert {c: got[c]["unit"] for c in units} == units

@@ -306,7 +306,14 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         for u in (U.parse_unit(section, loose=True), U.label_unit(corner)[1], U.parse_unit(corner), U.parse_unit(corner, loose=True), title_unit, U.parse_unit(sh.title, loose=True)):
             if u and (U.money(u) or U.size(u) > 1 and not cur):
                 return u
-        return ""
+        return U.told_last(sh.title)
+
+    def headed(heads: list, wide: str) -> str:
+        """The same for one column, whose heading may end in a currency. Dollars in a sheet of \u00a3m have a size that nobody knows."""
+        last = next((u for x in reversed(heads) if (u := U.told_last(x))), "")
+        if not last or not U.money(wide) or U.size(last) > 1:
+            return last or wide
+        return wide if U.parts(wide)[0] in ("", U.parts(last)[0]) else "" if U.size(wide) > 1 else last
 
     def text(k):
         return str(sh.v[k]) if k else ""
@@ -532,15 +539,15 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
             c2, s2 = U.parts(said)
             unit = U.make(c2 or cur, s2 if scale == 1.0 else scale)
         elif _counts(name) and not cur and not grid:
-            counted, unsaid = True, (cur, wide_of(section, corner, cur))
+            counted, unsaid = True, (cur, headed(heads, wide_of(section, corner, cur)))
         elif _people(name) and v >= 0 and not cur and not grid:
-            unit, maybe = "", _by_sheet(False, cur, wide_of(section, corner, cur))
+            unit, maybe = "", _by_sheet(False, cur, headed(heads, wide_of(section, corner, cur)))
         elif _TIMES.find(name) and abs(v) < 1000 and not grid:
             unit = "x"
         elif _SHARE.find(name) and not cur and abs(v) <= 1.5 and not grid:
             unit = "%"
         elif scale == 1.0:
-            wide = wide_of(section, corner, cur)
+            wide = headed(heads, wide_of(section, corner, cur))
             unsaid = (cur, wide)                           # its formula may say more than its sheet: _worked_out
             unit = _by_sheet(each, cur, wide)
             if not cur and not grid and (q := _quotient(formula)) and D.refs(q[1]) and D.refs(q[0]) and abs(v) < 1000 and not each \
