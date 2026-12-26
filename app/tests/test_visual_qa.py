@@ -291,6 +291,16 @@ def _slide6_deck(tmp_path, label_pos=None):
     return out, json.loads(Path(r["provenance"]).read_text())
 
 
+def _line_on_top(path):
+    """The median line drawn over the bars. Under them, as the renderer sets it, a bar hides it, and nothing runs through the label on the bar."""
+    prs = Presentation(path)
+    tree = prs.slides[0].shapes._spTree
+    line = next(sh._element for sh in prs.slides[0].shapes if sh.name == "ov_Bench1Median")
+    tree.remove(line)
+    tree.append(line)
+    prs.save(path)
+
+
 @needs_office
 def test_median_line_through_the_peer_labels_fails_before_and_passes_after_the_relayout(tmp_path):
     from engines.forge.common import load_rules
@@ -299,7 +309,10 @@ def test_median_line_through_the_peer_labels_fails_before_and_passes_after_the_r
     p, prov = _slide6_deck(tmp_path)                       # the renderer now places each label clear of the lines
     first = validate(p, rules, provenance=prov, render=True, density="balanced")
     assert not any(f["check"] == "render_line_through_label" and f["status"] == "fail" for f in first["failures"])
-    p, prov = _slide6_deck(tmp_path, "inside_end")         # forced back to the bar end, the median crosses them
+    p, prov = _slide6_deck(tmp_path, "inside_end")         # forced back to the bar end: the bar hides the line
+    under = validate(p, rules, provenance=prov, render=True, density="balanced")
+    assert not any(f["check"].startswith("render_") and f["status"] == "fail" for f in under["failures"])
+    _line_on_top(p)                                        # over the bars the median crosses the labels
     before = validate(p, rules, provenance=prov, render=True, density="balanced")
     assert any(f["check"] == "render_line_through_label" and f["status"] == "fail" for f in before["failures"])
     slides = json.loads((FIXTURES / "02_due_diligence" / "slides.json").read_text())[5:6]
@@ -308,6 +321,7 @@ def test_median_line_through_the_peer_labels_fails_before_and_passes_after_the_r
     def draw():
         from engines.forge.render import render
         r = render(slides, p, carry=False, density="balanced", fix_labels=False)
+        _line_on_top(p)
         return r, validate(p, rules, provenance=json.loads(Path(r["provenance"]).read_text()), render=True,
                            density="balanced")
     rep = RL.repair(slides, draw)
