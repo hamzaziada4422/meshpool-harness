@@ -919,7 +919,7 @@ class GuardsMixin:
                     "once more, and answer. Do not write new probe scripts.")
         return ""
 
-    _LOOKED_FILE = re.compile(r"([^\\/\"'\n=(]*\.(?:pptx|docx|xlsx|xlsm))\b", re.I)
+    _LOOKED_FILE = re.compile(r"([^\\/\"'\n=(]{0,200}\.(?:pptx|docx|xlsx|xlsm))\b", re.I)
 
     def _same_file_looks(self, calls: list, g: dict) -> str:
         """Step after step that only looks at the same Office file. "Slide 3 has too much text, make it lighter" on a slide

@@ -274,3 +274,12 @@ def test_a_file_that_a_job_of_its_own_wrote_counts_as_changed(chat):
     first = chat._run_tool
     chat._run_tool = lambda *a, **k: (first(*a, **k), post())[0]
     assert chat.ask("Update the letter", sh("cat Memo.docx > /dev/null"), "Done.") == "Done."
+
+
+def test_a_long_unbroken_text_does_not_hold_up_the_turn(chat):
+    """80,000 characters with no space or quote: looking for the names of Office files in them took two minutes."""
+    call = {"function": {"name": "write_file", "arguments": json.dumps({"path": "big.txt", "content": "x" * 80_000})}}
+    t = time.process_time()
+    chat._same_file_looks([call], {})
+    assert time.process_time() - t < 3
+    assert [m.group(1).strip() for m in chat._LOOKED_FILE.finditer("python fix.py 'Q3 board.pptx'")] == ["Q3 board.pptx"]
