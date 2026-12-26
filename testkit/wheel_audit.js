@@ -44,17 +44,25 @@ const settle = i => new Promise(done => { const e = document.querySelector(`[dat
 // the first try. (WebKitGTK holds a turn that comes before the drawing and pays it with the next one, 0 and then 120, also on a page
 // without the app's code: early() measures that apart, bare() is the control.) Beside each: the time from the click to the drawn page.
 const first = [], EARLY = [], BARE = [];
-const shown = async (p, s) => { if (!p.drawn) { await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); return true; } return p.drawn([s.x0, s.y0, s.w, s.h]); };
+const two = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+const shown = async (p, s) => { if (!p.eye) { await two(p); return {off: 1}; } const v = await p.eye.change([s.x0, s.y0, s.w, s.h]); return v.never ? null : v; };
 async function firstTurn(p, where, t0) {
   let list = [], s = null, d = null; const until = Date.now() + 9000;
   while (Date.now() < until) { list = await p.evaluate(SCROLLERS); s = list.filter(e => !/#side/.test(e.name)).sort((a, b) => b.w * b.h - a.w * a.h)[0]; if (s) break; await p.waitForTimeout(30); }
   if (!s) { first.push({where, said: "nothing to scroll"}); return; }
   d = await shown(p, s); const ms = Date.now() - t0, i = list.indexOf(s);
-  if (!d) { first.push({where, ms, said: `NOT MEASURED: the window never showed the page drawn (${Math.round((p.lastOff || 0) * 100)}% looks different)`}); console.log(`NOT MEASURED first turn, ${where}`); return; }
+  if (!d) { first.push({where, ms, said: `NOT MEASURED: the window showed no change in 8 s`}); console.log(`NOT MEASURED first turn, ${where}`); return; }
   const a = await p.evaluate(mark, i); if (!a) { first.push({where, ms, said: "NOT MEASURED: drawn again from nothing"}); console.log(`NOT MEASURED first turn, ${where}`); return; }
   await p.mouse.move(s.x, s.y); const went = Date.now() - t0; await p.mouse.wheel(0, 60); const b = await p.evaluate(settle, i);
   const want = Math.max(0, Math.min(a.max, a.top + 60)) - a.top, got = b ? b.top - a.top : null, text = b && a.y !== null && b.y !== null ? a.y - b.y : null;
-  first.push({where, part: s.name, drawn: ms, turned: went, want, got, text, longer: b ? b.max - a.max : null});
+  // was the picture that let the turn go the page? What it showed has to be there now, moved by the scroll; a small part that is drawn later
+  // (a picture on a card) is noted by itself, and the text may not move for it: looked at once more, 1.2 s after
+  const rest = p.eye && b ? (await p.eye.shift([s.x0, s.y0, s.w, s.h], got, process.env.SHOT && `${process.env.SHOT}-${where.replace(/\W+/g, "-")}`)).off : 0, whole = rest < .15;
+  first.push({where, part: s.name, drawn: ms, turned: went, want, got, text, longer: b ? b.max - a.max : null, whole, rest: +rest.toFixed(3)});
+  if (!whole && b) { console.log(`NOT MEASURED first turn, ${where}: the page was still being drawn (${Math.round(rest * 100)}% changed afterwards); it moved ${Math.round(got)} of ${Math.round(want)}`); return; }
+  if (whole && rest >= .03) console.log(`LATE ${where}: ${Math.round(rest * 100)}% of the part was drawn after the first turn`);
+  if (b && b.y !== null) { await p.waitForTimeout(1200); const c = await p.evaluate(settle, i), by = c && c.y !== null ? c.y - b.y : null; first[first.length - 1].later = by;
+    if (by !== null && Math.abs(by) > 1.5) add(`${where} ${s.name}`, `the text moved ${Math.round(by)} px by itself in the 1.2 s after the first turn (the scroll ${Math.round(c.top - b.top)}, the page ${Math.round(c.max - b.max)} longer)`); }
   if (!b) add(`${where} ${s.name}`, "first turn: the part was drawn again from nothing");
   else if (Math.abs(got - want) > 1.5) add(`${where} ${s.name}`, `first turn, ${went} ms after the click (drawn after ${ms} ms): moved ${Math.round(got)}, not ${Math.round(want)}`);
   else if (text !== null && Math.abs(text - got) > 1.5) add(`${where} ${s.name}`, `first turn, ${went} ms after the click (drawn after ${ms} ms): the text moved ${Math.round(text)} for a scroll of ${Math.round(got)}`);
@@ -109,12 +117,12 @@ async function turn(p, where) {
       const ctx = await b.newContext(VIEW);
       try {
         const p = await open(ctx), [name, go, tabs, wait] = w;
-        const goes = async () => { const t0 = Date.now(); if (go) await p.evaluate(new Function(`return (${go})()`)).catch(e => add(name, "did not open: " + e.message.split("\n")[0])); return t0; };
+        const goes = async () => { await p.eye?.keep(); const t0 = Date.now(); if (go) await p.evaluate(new Function(`return (${go})()`)).catch(e => add(name, "did not open: " + e.message.split("\n")[0])); return t0; };
         const t0 = await goes(); if (go && !/setTimeout/.test(go)) await firstTurn(p, name, t0);      // what opens in steps of its own has no single click to count from
         await p.waitForTimeout(wait || 1200); await turn(p, name);
         const n = tabs ? await p.evaluate(s => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length && !e.closest("#side")).length, tabs) : 0;
         for (let i = 0; i < n; i++) {
-          const t = await p.evaluate(([s, i]) => { const e = [...document.querySelectorAll(s)].filter(e => e.getClientRects().length && !e.closest("#side"))[i]; e?.click(); return e ? e.textContent.trim().slice(0, 20) : ""; }, [tabs, i]), at = Date.now();
+          await p.eye?.keep(); const t = await p.evaluate(([s, i]) => { const e = [...document.querySelectorAll(s)].filter(e => e.getClientRects().length && !e.closest("#side"))[i]; e?.click(); return e ? e.textContent.trim().slice(0, 20) : ""; }, [tabs, i]), at = Date.now();
           if (!seen.has(`first ${name}, ${t}`)) await firstTurn(p, `${name}, ${t}`, at); await p.waitForTimeout(600); await turn(p, `${name}, ${t}`);
         }
         if (go && /^(page|settings)/.test(name)) { await p.evaluate(() => { try { document.querySelector(".scrim")?.remove(); goPage("home"); } catch (e) { /* the next line opens it anyway */ } }); await p.waitForTimeout(500); await goes(); await early(p, name); }
@@ -125,11 +133,11 @@ async function turn(p, where) {
   // the control: a page without the app's code, the same way
   if (ENGINE === "webkit") { const c = await b.newContext(VIEW), p = await c.newPage(); try { await p.goto(BASE + "/__bare"); await p.waitForTimeout(500);
     const part = {x: Math.round(VIEW.viewport.width * .6), y: Math.round(VIEW.viewport.height / 2), x0: 240, y0: 0, w: VIEW.viewport.width - 240, h: VIEW.viewport.height}, top = () => p.evaluate(() => document.querySelector("#box").scrollTop);
-    for (let n = 1; n <= +(process.env.BARE || 6); n++) for (const wait of [true, false]) { const t = Date.now(); await p.evaluate(n => go(n), n * 2 + wait); const d = wait ? await shown(p, part) : true, ms = Date.now() - t; await p.mouse.move(part.x, part.y); await p.mouse.wheel(0, 60); await p.waitForTimeout(350); const one = await top(); await p.mouse.wheel(0, 60); await p.waitForTimeout(350); BARE.push({after: wait ? "drawn" : "at once", ms, seen: !!d, moved: [one, await top() - one]}); }
+    for (let n = 1; n <= +(process.env.BARE || 6); n++) for (const wait of [true, false]) { await p.eye.keep(); const t = Date.now(); await p.evaluate(n => go(n), n * 2 + wait); const d = wait ? await shown(p, part) : true, ms = Date.now() - t; await p.mouse.move(part.x, part.y); await p.mouse.wheel(0, 60); await p.waitForTimeout(350); const one = await top(); await p.mouse.wheel(0, 60); await p.waitForTimeout(350); BARE.push({after: wait ? "drawn" : "at once", ms, seen: !!d, moved: [one, await top() - one]}); }
   } catch (e) { console.log("the control stopped: " + e.message); } await c.close(); }
   await b.close();
-  const rate = (l, f = () => true) => { const x = l.filter(f); return `${x.filter(e => Math.abs(e.moved[0] - 60) > 1.5).length} of ${x.length}`; }, m = first.filter(f => f.part);
-  console.log(`first turns: ${m.length} measured, ${m.filter(f => Math.abs(f.got - f.want) > 1.5).length} moved wrongly; ${first.filter(f => /NOT MEASURED/.test(f.said || "")).length} NOT MEASURED; ${first.filter(f => f.said === "nothing to scroll").length} with nothing to scroll; drawn after ${m.map(f => f.drawn).sort((a, b) => a - b).join(", ")} ms`);
+  const rate = (l, f = () => true) => { const x = l.filter(f); return `${x.filter(e => Math.abs(e.moved[0] - 60) > 1.5).length} of ${x.length}`; }, m = first.filter(f => f.part && f.whole);
+  console.log(`first turns: ${m.length} measured, ${m.filter(f => Math.abs(f.got - f.want) > 1.5).length} moved wrongly; ${first.filter(f => /NOT MEASURED/.test(f.said || "") || f.whole === false).length} NOT MEASURED; ${first.filter(f => f.said === "nothing to scroll").length} with nothing to scroll; drawn after ${m.map(f => f.drawn).sort((a, b) => a - b).join(", ")} ms`);
   console.log(`apart, a turn before the drawing: ${rate(EARLY)} held back` + (BARE.length ? `; the bare page: ${rate(BARE, b => b.after === "drawn" && b.seen)} held back once drawn, ${rate(BARE, b => b.after === "at once")} at once` : ""));
   if (outFile) fs.writeFileSync(outFile, JSON.stringify({finds, seen: [...seen], first, early: EARLY, bare: BARE}, null, 1));
   const bad = new Set(finds.map(f => f.where)).size;

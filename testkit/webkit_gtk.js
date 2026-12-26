@@ -45,7 +45,7 @@ async function launch() {
   process.on("exit", stop);
   const display = await xvfb(kids);
   kids.push(spawn(driver, [`--port=${port}`], {env: {...process.env, DISPLAY: display}, stdio: "ignore"}));
-  // what the window on the display shows, for drawn(): a small program of its own, started when it is first asked
+  // what the window on the display shows, for page.eye: a small program of its own, started when it is first asked
   let eye = null; const asks = [];
   const look = q => new Promise((ok, bad) => {
     if (!eye) { eye = spawn(process.env.PYTHON || "python3", [path.join(__dirname, "window_eye.py"), display], {stdio: ["pipe", "pipe", "ignore"]}); kids.push(eye); let buf = "";
@@ -74,7 +74,7 @@ async function launch() {
     version.v = s.capabilities.browserVersion;
     const inits = [], on = {pageerror: [], console: [], response: [], dialog: []};
     const emit = (ev, x) => on[ev].forEach(f => f(x));
-    let origin = "", proxy = null, base = "", late = null;
+    let origin = "", proxy = null, base = "", late = null, spot = [0, 0];
     const KEYS = {PageUp: "\ue00e", PageDown: "\ue00f", End: "\ue010", Home: "\ue011", ArrowLeft: "\ue012", ArrowUp: "\ue013", ArrowRight: "\ue014", ArrowDown: "\ue015", Tab: "\ue004", Enter: "\ue007", Escape: "\ue00c", Space: " ", Shift: "\ue008", Control: "\ue009"};
     const press = async combo => { const ks = combo.split("+").map(k => KEYS[k] || k);
       await wd("POST", at("/actions"), {actions: [{type: "key", id: "keys", actions: [...ks.map(value => ({type: "keyDown", value})), ...ks.slice().reverse().map(value => ({type: "keyUp", value}))]}]}); };
@@ -142,12 +142,9 @@ async function launch() {
       reload: async () => { await wd("POST", at("/refresh"), {}); await drain(); },
       setViewportSize: ({width, height}) => sized(width, height),
       delay: async (re, ms) => { late = ms ? {re, ms} : null; },      // answers to these addresses come later: a picture on a slow line
-      // Until the window itself shows the page as it stands now, within the part [x, y, w, h]. The engine can be ahead of its window:
-      // a wheel turned in between is held and paid with the next one. Gives {ms, off, looks}, or null when the window never got there.
-      drawn: async (part, {timeout = 8000, save} = {}) => { const t = Date.now(); let v = {};
-        for (let looks = 1; Date.now() - t < timeout; looks++) { const png = await wd("GET", at("/screenshot")), w = await wd("GET", at("/window/rect")), h = await run("() => innerHeight");
-          v = await look({png, page: [w.x, w.y + w.height - h], part, save}); if (v.off < 0.01) return {ms: Date.now() - t, looks, off: v.off}; }
-        page.lastOff = v.off; return null; },
+      // The window's own picture (window_eye.py): keep() before a click, change(part) waits until the part [x, y, w, h] of the page looks
+      // different in the window, shift(part, by) says how much of that picture isn't there any more "by" points further up.
+      eye: {keep: () => look({do: "keep"}), change: (part, ms = 8000) => look({do: "change", part, page: spot, ms}), shift: (part, by, save) => look({do: "shift", part, page: spot, by, save})},
       screenshot: async ({path: p}) => { fs.writeFileSync(p, Buffer.from(await wd("GET", at("/screenshot")), "base64")); },
     };
     // the window has a toolbar: size it so that the page, not the window, is the size asked for
@@ -155,7 +152,7 @@ async function launch() {
       await wd("POST", at("/window/rect"), {width, height});
       for (let i = 0; i < 20; i++) {
         const [w, h] = await run("() => [innerWidth, innerHeight]");
-        if (w === width && h === height) return;
+        if (w === width && h === height) { const r = await wd("GET", at("/window/rect")); spot = [r.x + (r.width - w) / 2, r.y + r.height - h]; return; }
         if (i === 19) throw new Error(`WebKitGTK's page is ${w}x${h}, not ${width}x${height}`);
         const r = await wd("GET", at("/window/rect"));
         await wd("POST", at("/window/rect"), {width: r.width + width - w, height: r.height + height - h}); await sleep(200);
