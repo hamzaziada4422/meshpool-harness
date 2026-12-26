@@ -125,7 +125,7 @@ def for_reader(job) -> Part | None:                        # None: nothing to as
                 adds=())                                   # kinds that are mended by adding words
 ```
 
-- `job` holds `files` (as read: `path`, `kind`, `lines`, `rows`, `tables`), `words`, `root`, `sheet`, `reply`, `lang`.
+- `job` holds `files` (as read: `path`, `kind`, `lines`, `rows`, `tables`), `words`, `root`, `sheet`, `reply`, `lang`, and `theirs`: the person's own files, `{path: what stood there before the chat wrote to it}`.
 - `asks`: a kind that is in `FAULTS` already is replaced by the part's text, a new one is added. Say what is no fault too, and what the fields hold. Kinds are single lower case words, one owner each.
 - `facts`: start with a name in brackets that `asks` can point to. A part must not call a model, and must be quick.
 - `holds(problem, job)`: `problem` has `kind`, `file`, `quote`, `against`, `values` and `fix` as the model gave them: any of them may be a string, a number, a list or missing. `False` drops the objection, `True` keeps it, a string keeps it and is the reason the agent and the person read, in plain words. An exception drops it.
@@ -134,6 +134,8 @@ What this module does for every part, so that nobody does it again:
 
 - One call for a turn, one repair round, 90 seconds at most, and no file goes to a service the chat does not use.
 - A quote has to be in the files, in the part's `texts`, or it is dropped before `holds` is asked. Only with a `holds` may the quote be empty (something is missing), and `file` must be named then. With no `holds`, `against` has to be there too: in a file, the request or the facts.
+- What the person wrote in their own file is not objected to, unless our change made it wrong. When it clashes with a file of ours, ours is put right.
+- A question that asks for something to be added stays only when somebody would be embarrassed to send the file on without it, and cases show that.
 - A proposed figure that nobody has is taken out. At most 8 points for each part, 8 and 4 more for each part in all.
 - Length: all facts together get 12,000 characters, 3,000 when the files are very long. A short part passes on what it does not need. The files are never cut for facts. What was cut is said in the footer, by `name`.
 - After the repair a point is open when its words, and what it was held against, still stand. The gate's `reply` is set by its caller before each `step()`; open points on the reply are in `Gate.reader["reply"]`.
