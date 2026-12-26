@@ -22,12 +22,14 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 from openpyxl.formula.tokenizer import Token, Tokenizer
+from openpyxl.formula.translate import Translator
 from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
 
 from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
 from . import check_words as CW
+from . import lookup_keys
 from .plain_budget import is_plain_budget, literals, verdict
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
@@ -818,6 +820,24 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             if re.fullmatch(r"[A-Z]{1,3}\d+", dc.upper()):
                 return dsh.strip("'").replace("''", "'"), dc.upper()
         return None
+    wide: dict = {}
+
+    def takes_back(ws, c, fx, sh, coord) -> bool:
+        """The other figures of the cost's own line are negative: a plus in it takes a part of the cost back (a booking made twice). Not so when
+        the same formula in the next column adds a negative one there: then this one lost its minus."""
+        row, col = int(re.sub(r"\D", "", coord)), column_index_from_string(re.sub(r"\d", "", coord))
+        if sh not in wide:
+            wide[sh] = wb[sh].max_column or 0
+        beside = [x for k in range(1, wide[sh] + 1) if k != col and _is_num(x := v(sh, f"{get_column_letter(k)}{row}")) and x]
+        if sum(x < 0 for x in beside) <= len(beside) / 2:
+            return False
+        for step in (-1, 1):
+            if min(c.column, col) + step < 1:
+                continue
+            to, cost = f"{get_column_letter(c.column + step)}{c.row}", v(sh, f"{get_column_letter(col + step)}{row}")
+            if _is_num(cost) and cost < 0 and ws[to].value == Translator(fx, c.coordinate).translate_formula(to):
+                return False
+        return True
     sign_hits = []
     if not have_values:
         no_values("X14", "Signs of added costs")
@@ -857,7 +877,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 if not any(not k[4] for k in kinds):
                     continue                                    # a sum of costs is fine
                 for sign, ref, lab, val, cost in kinds:
-                    if cost and sign == "+" and _is_num(val) and val > 0:
+                    if cost and sign == "+" and _is_num(val) and val > 0 and not takes_back(ws, c, fx, *target(ref, ws.title)):
                         sign_hits.append((ws.title, c.coordinate,
                                           f"{ws.title}!{c.coordinate} adds '{lab}' ({val:,.4g}, positive) in {fx}"))
     for sh, coord, h in sign_hits[:8]:
@@ -871,7 +891,12 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                           sheet=rest[0][0], cell=rest[0][1], measured=len(rest)))
         failures[-1]["cells"] = [f"{sh}!{c}" for sh, c, _ in rest]
 
+    # X8 a lookup by a name that is typed twice: a remark for the builder, never an error
+    for sh, coord, says in lookup_keys.findings(wb, vals) if have_values else []:
+        failures.append(F("X8", "lookup_by_name", says, sheet=sh, cell=coord, severity="warning"))
+
     # X12 checks sheet and master flag
+    failing: list[str] = []                        # the checks that do not hold, by name and cell, for the closing line
     chk_sheets = [s for s, r in roles.items() if r == "checks"]
     if not chk_sheets and plain_budget:
         failures.append(F("X12", "not_applicable", "Not run: a budget needs no checks sheet.", status="not_run",
@@ -915,23 +940,28 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             bad = [loc for loc, holds in said.rows.items() if not holds] + unread
             where = lambda locs: "; ".join(f"{XC.quote_sheet(sh)}!{XC.cell_list([c for s_, c in locs if s_ == sh], 12)}"  # noqa: E731
                                            for sh in dict.fromkeys(s_ for s_, _ in locs))
+            named = lambda locs: [f"{_label(wb[s_], int(re.sub(r'[A-Z]+', '', c)))[:60]} ({XC.quote_sheet(s_)}!{c})".strip() for s_, c in locs]  # noqa: E731
             if said.note:                            # nothing is said about passing or failing
                 failures.append(F("X12", "master_unclear", said.note, sheet=at[0], cell=at[1], severity="warning"))
             elif said.apart:
                 (one, some), (two, others) = sorted(said.apart.items(), key=lambda x: len(x[1]))
                 failures.append(F("X12", "checks_failing", f"The checks do not all hold: {where(some)} says '{one}' and {where(others)} '{two}'. The master flag {at[0]}!{at[1]} "
                                   "reads only a part of them: let it read each check.", sheet=at[0], cell=at[1]))
+                failing = named(some)
             elif not said.seen:
                 failures.append(F("X12", "no_check_rows", "The checks sheet has no TRUE/FALSE check cells.",
                                   fix_scope="renderer"))
             elif bad and said.master:
+                failing = named(bad)
                 failures.append(F("X12", "master_flag_wrong", f"Master flag {at[0]}!{at[1]} is {master[1]} but the AND of {len(said.rows) + len(unread)} checks is "
                                   f"False: {where(bad)} does not hold" + (f", and the master does not read {where(unread)}." if unread else "."), cell=at[1]))
             elif bad:
+                failing = named(bad)
                 failures.append(F("X12", "checks_failing", f"{len(bad)} integrity checks are FALSE: {where(bad)}.",
                                   sheet=bad[0][0], cell=bad[0][1], measured=len(bad), limit=0))
                 failures[-1]["cells"] = [f"{sh}!{c}" for sh, c in bad]
             elif said.master is False and said.rows.keys() | said.left.keys() == said.seen:
+                failing = named([at])
                 failures.append(F("X12", "master_flag_wrong", f"Master flag {at[0]}!{at[1]} is {master[1]} but the "
                                   f"AND of {len(said.rows)} checks is True.", cell=at[1]))
 
@@ -947,7 +977,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         # A list, table or simple summary is not a model: a Checks tab with a master flag (X12) and "typed numbers
         # on a calc sheet" (X1, the data itself) do not apply, so they are not run or reported. priya018: a room list
         # was reported as failing X1 and X12, and the reply explained "a rule meant for financial models".
-        failures = [f for f in failures if f["rule"] not in TABLE_SKIPS]
+        failures, failing = [f for f in failures if f["rule"] not in TABLE_SKIPS], []
         failures += [F(r, "not_applicable", "Not run: the workbook is a list or table, not a model.",
                        status="not_run", severity="info", fix_scope="renderer") for r in TABLE_SKIPS]
     rules_status = summarize(failures, RULES)
@@ -968,8 +998,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                             has_total = has_total or "SUM(" in c.value.upper() or "SUBTOTAL(" in c.value.upper()
                         elif re.match(r"\s*(?:grand\s+|sub)?totals?\b", c.value, re.I):
                             has_total = True
-        checks.fact("workbook_checks_fail", any(f["rule"] == "X12" and f.get("status") == "fail" and f.get("check") in (
-            "checks_failing", "master_flag_wrong") for f in failures), os.path.basename(str(path)))
+        checks.fact("workbook_checks_fail", bool(failing), json.dumps([os.path.basename(str(path)), failing]))
         checks.fact("workbook_totals", has_total, os.path.basename(str(path)))
         checks.fact("workbook_formulas", has_formula, os.path.basename(str(path)))
     except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
@@ -987,7 +1016,7 @@ RULE_TITLES = {"X0": "the file does not open cleanly in Excel",
                "X5": "error values, broken formulas or undefined names",
                "X6": "circular references",
                "X7": "key outputs that differ from an independent recompute",
-               "X8": "more than one formula pattern across a row's periods",
+               "X8": "more than one formula pattern across a row's periods, or a lookup by a name typed twice",
                "X9": "outputs or charts with pasted values instead of formulas",
                "X10": "formatting: inputs not styled, units or frozen panes missing",
                "X11": "cells changed from the version before",

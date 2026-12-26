@@ -1024,3 +1024,76 @@ def test_looking_for_units_adds_no_rows_to_the_workbook(kiln_model):
     before = [(ws.max_row, ws.max_column, len(ws._cells)) for ws in wb.worksheets]
     V._units_known(wb, lambda s, c: None)
     assert [(ws.max_row, ws.max_column, len(ws._cells)) for ws in wb.worksheets] == before
+
+
+# ---- a planner's monthly report: a check that fails is named, a booking taken back is no sign error, a lookup by a name typed twice ----
+def test_the_check_that_fails_is_named_with_its_cell_and_a_missing_master_is_no_failure(tmp_path, recorder):
+    from engines.forge.validate_xlsx import validate
+    from openpyxl import load_workbook
+    validate(_kiln_book(tmp_path / "Kiln.xlsx", limit=200))
+    assert SAID + ": Within the money set aside (Checks!C2)" in recorder.summary("r")["line"]
+    wb = load_workbook(_kiln_book(tmp_path / "Kiln.xlsx"))
+    del wb.defined_names["MasterCheck"]
+    wb.save(tmp_path / "Kiln.xlsx")
+    validate(tmp_path / "Kiln.xlsx")
+    assert SAID not in recorder.summary("r")["line"]
+
+
+def _yard_book(path, total="=B2+Lines!E4", lines=None, budget_key="name"):
+    """A boatyard's costs, held below zero: account, name, ledger, correction, actual, budget."""
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Lines"
+    ws.append(["Account", "Line of costs", "", "Ledger", "Correction", "Actual", "Budget"])
+    names = [(4110, "Timber costs"), (4120, "Paint costs"), (4130, "Crane costs"), (4140, "Harbour costs")]
+    for r, (no, name) in enumerate(names, 2):
+        find = f"MATCH(B{r},Budget!$B$2:$B$5,0)" if budget_key == "name" else f"MATCH(A{r},Budget!$A$2:$A$5,0)"
+        ws.append([no, name, "", -700 - r, 90 if r == 4 else 0, f"=D{r}+E{r}", f"=INDEX(Budget!$C$2:$C$5,{find})"])
+    for at, value in (lines or {}).items():
+        ws[at] = value
+    b = wb.create_sheet("Budget")
+    b.append(["Account", "Line", "Thousand"])
+    for r, (no, name) in enumerate(names, 2):
+        b.append([no, f"=Lines!B{r}" if budget_key == "one list" else name, -650 - r])
+    s = wb.create_sheet("Forecast")
+    s.append(["Thousand euros", "November", "December"])
+    s.append(["Crane in the ledger", "=Lines!D4", "=Lines!E4"])
+    s.append(["Crane in the report", total])
+    wb.save(path)
+    return path
+
+
+def _found(path, rule, check):
+    from engines.forge.validate_xlsx import validate
+    return [f for f in validate(path)["failures"] if (f["rule"], f["check"]) == (rule, check)]
+
+
+def test_a_booking_taken_back_from_a_cost_below_zero_is_no_sign_error(tmp_path):
+    assert _found(_yard_book(tmp_path / "Yard.xlsx"), "X14", "sign_convention") == []
+    positive = {"D4": 704, "F4": 794, "G4": 654}                                         # the same line held above zero: the plus is wrong
+    assert _found(_yard_book(tmp_path / "Yard.xlsx", lines=positive), "X14", "sign_convention")
+
+
+def test_a_cost_that_lost_its_minus_in_one_month_is_still_a_sign_error(tmp_path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.active.title = "Forecast"
+    for r in [["Thousand euros", "Q1", "Q2", "Q3", "Q4"], ["Sales", 900, 910, 920, 930], ["Harbour costs", -300, -310, 320, -330],
+              ["Left", "=B2+B3", "=C2+C3", "=D2+D3", "=E2+E3"]]:
+        wb.active.append(r)
+    wb.save(tmp_path / "Q.xlsx")
+    assert [f["cell"] for f in _found(tmp_path / "Q.xlsx", "X14", "sign_convention")] == ["D4"]
+
+
+@pytest.mark.parametrize("key,remarks", [("name", 1), ("number", 0), ("one list", 0)])
+def test_a_lookup_by_a_name_typed_twice_is_a_remark_for_the_builder_only(tmp_path, recorder, key, remarks):
+    from engines.forge import findings
+    from engines.forge.validate_xlsx import ranked, validate
+    res = validate(_yard_book(tmp_path / "Yard.xlsx", budget_key=key))
+    got = [f for f in res["failures"] if f["check"] == "lookup_by_name"]
+    assert [f["severity"] for f in got] == ["warning"] * remarks
+    if remarks:
+        assert "Lines!A2:A5" in got[0]["message"] and got[0]["message"] in findings.report(res, ranked([f for f in res["failures"] if f["status"] == "fail"]))
+    said = recorder.summary("r")
+    assert "name" not in said["line"] and not any("typed again" in str(d) for d in said["details"])

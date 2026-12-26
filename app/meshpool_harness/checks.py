@@ -519,9 +519,16 @@ def _problems(run_id: str, kinds: dict) -> list[str]:
             elif rule == "R1":                           # agent/core._record_unread: a source that could not be read
                 add(msg.strip().rstrip(".")[:140])
     # by what the validator found, not by the words of its message: the rule's own name holds "master flag"
-    failing = {r.get("subject"): r["ok"] for r in _rows(run_id) if r.get("kind") == "fact" and r.get("label") == "workbook_checks_fail"}
-    if any(failing.values()):
-        add("some of the workbook's own checks fail")
+    failing: dict = {}                                   # {file: the checks that did not hold when it was last looked at}
+    for r in _rows(run_id):
+        if r.get("kind") == "fact" and r.get("label") == "workbook_checks_fail":
+            try:
+                name, names = json.loads(r.get("subject") or "")
+            except (ValueError, TypeError):
+                continue                                 # written by an earlier version: it can't name the check, so nothing is said
+            failing[name] = names
+    if names := [n for names in failing.values() for n in names]:
+        add("some of the workbook's own checks fail: " + "; ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else ""))
     for kind in ("office_structure", "office_schema"):
         k = kinds.get(kind)
         if k and k["badrow"] and not k["okrow"]:
