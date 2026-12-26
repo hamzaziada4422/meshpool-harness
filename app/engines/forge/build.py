@@ -1046,15 +1046,17 @@ def told_facts(text: str, head: bool = True) -> list[str]:
 MAX_NAMED_ROWS = 60        # of one table; a longer one keeps its bare rows, under a line that names the columns
 
 
-def _named_cells(lines: list[str]) -> list[str]:
+def _named_cells(lines: list[str], units: dict | None = None) -> list[str]:
     """The rows of an attached table with each cell under its column's name: "| SR-01 | 580 | 690 | 74 | Visited |" alone told the
-    writer nothing, and a deck called 870 the lowest rent of a list that held 650 (24 December 2026)."""
+    writer nothing, and a deck called 870 the lowest rent of a list that held 650 (24 December 2026).
+    units: filled with the figures of each row and their units, {place of the row in the answer: figures}."""
     def cells(x):
-        return [c.strip() for c in x.strip().strip("|").split("|")]
-    out, i = [], 0
+        return [c.strip() for c in x.strip().removeprefix("|").removesuffix("|").split("|")]
+    out, i, sheet = [], 0, ""
     while i < len(lines):
         head = lines[i]
         if not (head.strip().startswith("|") and i + 1 < len(lines) and re.match(r"^\|[\s:|-]+\|$", lines[i + 1].strip())):
+            sheet = head.partition("## Sheet: ")[2].rpartition(" (")[0] or sheet
             out.append(head)
             i += 1
             continue
@@ -1070,6 +1072,9 @@ def _named_cells(lines: list[str]) -> list[str]:
             for r in rows:
                 cs = cells(r)
                 out.append("; ".join(f"{n}: {c}" if n else c for n, c in zip(names, cs) if c) if len(cs) == len(names) else r)
+        if units is not None:
+            from engines.forge import cell_units as CU
+            units.update({len(out) - len(rows) - 1 + r: f for r, f in CU.of([names, *map(cells, rows)], sheet).items()})
     return out
 
 
@@ -1090,12 +1095,13 @@ def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
     part = re.split(r"(?im)^\W*facts\W*$", text)
     body = part[1] if len(part) > 1 else text
     told, rest = body.split("\n--- ", 1)[0], "\n--- ".join([""] + body.split("\n--- ", 1)[1:])
-    lines = [(x, True) for x in told_facts(told, head=len(part) == 1)] + [
-        (x.strip().lstrip("-*• ").strip(), False) for x in _named_cells(rest.splitlines()) if re.search(r"\d", x)]
-    for line, of_request in lines:
+    units: dict = {}
+    lines = [(x, True, None) for x in told_facts(told, head=len(part) == 1)] + [
+        (x.strip().lstrip("-*• ").strip(), False, units.get(i)) for i, x in enumerate(_named_cells(rest.splitlines(), units)) if re.search(r"\d", x)]
+    for line, of_request, figures in lines:
         if not line or re.fullmatch(r"\d+ rows x \d+ columns", line):      # the reader's own note on a table
             continue
-        f = {"id": f"F{len(facts) + 1}", "text": line}
+        f = {"id": f"F{len(facts) + 1}", "text": line, **({"figures": figures} if figures else {})}
         if known and of_request and not _in_sources(line, pool):
             _tag(f, line, pool, research)
         elif of_request and words is not None and " ".join(line.split()).lower() not in " ".join(words.split()).lower():
@@ -1139,46 +1145,31 @@ def fact_numbers(text: str) -> list:
     return out
 
 
-_LINE_UNIT = re.compile(r"(?i)^(?:all (?:figures|amounts) )?(?:are )?(?:in )?(?:[£$€]|[A-Z]{3}\b)?\s?(thousand|million|billion)s?\b")
-_FULL = re.compile(r"\d{1,3}(?:,\d{3})+")                     # a figure written out in full: 161,000
-
-
-def _sheet_units(facts) -> dict[str, str]:
-    """{the title a sheet's rows start with: k, m or b}, from its line of units: "Kiln or rent: Thousands of pounds, after tax"."""
-    out = {}
-    for f in facts:
-        head, sep, rest = str(f.get("text") or "").partition(": ")
-        m = _LINE_UNIT.match(rest) if sep else None
-        if m:
-            out[head + sep] = m.group(1)[0].lower().replace("t", "k")
-    return out
-
-
-def _fact_values(facts, ids, ignore) -> list[tuple[float, str]]:
-    out, units = [], _sheet_units(facts)
+def _fact_values(facts, ids) -> tuple[list[tuple[float, str]], list[dict]]:
+    """What the cited facts prove: the figures they write, and the cells of a workbook with their units. A cell whose unit is known proves only itself."""
+    out, cells = [], []
     for f in facts:
         if f["id"] in ids and not f.get("agent_asserted"):
-            unit = next((u for head, u in units.items() if str(f["text"]).startswith(head)), "")
-            for _, v, u in fact_numbers(f["text"]):
-                out += [(abs(v), u)] + ([(abs(v), "sheet " + unit)] if unit and not u else [])
-    return out
+            own = f.get("figures") or []
+            cells += own
+            known = [abs(x["value"]) * (100 if x["unit"] == "%" else 1) for x in own if x["unit"] or x.get("counted")]
+            out += [(abs(v), u) for _, v, u in fact_numbers(f["text"]) if u or not any(abs(abs(v) - k) < 1e-9 * max(1.0, k) for k in known)]
+    return out, cells
+
+
+def _unproved(text: str, nums, facts, ids) -> list[tuple]:
+    """The figures of a text that none of the cited facts holds."""
+    from engines.forge import cell_units as CU
+    vals, cells = _fact_values(facts, ids)
+    left = [x for x in nums if not any(_same_number(*x, fv, fu) for fv, fu in vals)]
+    held = CU.proves(text, cells) if left and cells else []
+    return [x for x in left if abs(x[1]) not in held]
 
 
 def _same_number(raw: str, v: float, u: str, fv: float, fu: str) -> bool:
     """Is the quoted number (raw, v, unit u) the fact's value (fv, fu)? Within 0.6% or the rounding of the decimals
     shown ($7m matches $7.2m, never $45m), and only through same-unit scalings ($7.2m = 7,200,000; never $7.2bn)."""
     v = abs(v)
-    if fu.startswith("sheet "):                               # a bare cell of a sheet in thousands: £161,000 written in full, or £161k
-        scale = _RANGE_SCALE[fu[6:]]
-        if u in ("%", "pp", "x") or not u and not _FULL.search(raw):
-            return False
-        if u:
-            return abs(v * _RANGE_SCALE.get(u, 1) - fv * scale) <= 0.006 * fv * scale
-        # Zeros at the end may be rounding, never coarser than the sheet shows: 350.077 is 350,000, and 161 is not 160,000. A long
-        # fraction is a cell's bare value, which a sheet in thousands shows whole and one in millions to one place.
-        zeros, places = len(raw) - len(raw.replace(",", "").rstrip("0")) - raw.count(","), len(f"{fv:.12g}".partition(".")[2])
-        shown = 10.0 ** -places if places <= 2 else 1.0 if scale == 1e3 else 0.1
-        return abs(v - fv * scale) <= min(0.5 * 10 ** zeros, max(0.5 * shown, min(0.5, 0.006 * fv)) * scale) + 1e-6
     m = re.search(r"\.(\d+)", raw)
     half = 0.5 * 10 ** -(len(m.group(1)) if m else 0) + 1e-9   # a figure shown with d decimals is rounded to d
     # (the epsilon: 3.6 - 3.55 is 0.0500000000000003 in floating point, and 3.6x was refused for 7.1 / 2)
@@ -1211,8 +1202,7 @@ def number_checks(slides, facts, rules) -> dict[int, list[str]]:
         if not prov:
             out.setdefault(n, []).append(f"{where}: numbers {', '.join(r for r, _, _ in nums)} have no fact id in prov")
             return
-        vals = _fact_values(facts, set(prov), ignore)
-        bad = [raw for raw, v, u in nums if not any(_same_number(raw, v, u, fv, fu) for fv, fu in vals)]
+        bad = [raw for raw, _, _ in _unproved(text, nums, facts, set(prov))]
         if bad:
             out.setdefault(n, []).append(f"{where}: {', '.join(bad)} not found in cited facts {', '.join(prov)}; "
                                          "use the fact's value or a [GAP] marker")
@@ -1282,11 +1272,8 @@ def auto_prov(slides, facts, rules) -> list[str]:
         nums = _numbers(text, ignore)
         if not nums:
             return []
-        vals = _fact_values(facts, set(prov or []), ignore)
         add = []
-        for raw, v, u in nums:
-            if any(_same_number(raw, v, u, fv, fu) for fv, fu in vals):
-                continue
+        for raw, v, u in _unproved(text, nums, facts, set(prov or [])):
             if not (u or "." in raw):                    # "3 plants" could be anything; "31%" or "$4.2B" is a figure
                 continue
             ids = holders(raw, v, u, words(f"{text} {ctx}"))
@@ -1705,25 +1692,12 @@ def fill_checks(slides, density: str = "read", facts=None, more: bool = True) ->
                             "that figure on the slide or drop the note")
         if a not in ("cover", "executive_summary", "closing", "next_steps", "agenda", "section_divider", "end") \
                 and s.get("title"):                        # the title's figures are proved on the page: a title
-            units_t = " ".join(str(x) for x in ((s.get("exhibit") or {}).get("unit"), c.get("unit"), s.get("subtitle"),
-                                                *[(se or {}).get("name") for se in c.get("series") or [] if isinstance(se, dict)]) if x)   # a
-            # bar of 350 in £ thousand shows the title's £350,000
-            body_t = json.dumps({k: v for k, v in s.items() if k not in ("title", "notes", "calcs", "source",
-                                                                          "title_prov")}, ensure_ascii=False)
-            shown = [v * k for _, v, _u in _numbers(body_t, None) for k in (1, 1e3, 1e6, 1e9)
-                     if k == 1 or re.search({1e3: r"thousand|[£$€]k\b|000s?\b", 1e6: r"million|[£$€]m\b", 1e9: r"billion|[£$€]bn\b"}[k], units_t)]
-            for ch_ in [s.get("chart")] + [p_.get("chart") for p_ in s.get("parts") or [] if isinstance(p_, dict)]:
-                for se_ in (ch_ or {}).get("series") or [] if isinstance(ch_, dict) else []:
-                    vv = [float(x) for x in (se_ or {}).get("values") or [] if isinstance(x, (int, float)) and x]
-                    for a_ in vv:                          # what the bars show between them: the change, the
-                        for b_ in vv:                      # multiple, the gap ("grew 20%" over two bars is shown)
-                            if a_ != b_:
-                                shown += [(b_ / a_ - 1) * 100, b_ / a_, b_ - a_]
-            missing = [raw for raw, v, u in _numbers(re.sub(r"\*\*", "", str(s["title"])), None)
-                       if (u or abs(v) >= 10 or "." in raw or re.search(re.escape(raw) + r"\s*(?:points|pts|times)\b",
-                                                                        str(s["title"])))
-                       and not any(abs(abs(v) - abs(pv)) <= 0.5 * 10 ** -len((raw.split(".") + [""])[1].strip("%xX"))
-                                   + 0.006 * abs(v) for pv in shown)]
+            # bar of 350 in £ thousand shows the title's £350,000; "530 pieces a day" shows no £530,000
+            from engines.forge import cell_units as CU
+            title = re.sub(r"\*\*", "", str(s["title"]))
+            lacks = CU.not_shown(title, s)
+            missing = [raw for raw, v, u in _numbers(title, None) if abs(v) in lacks
+                       and (u or abs(v) >= 10 or "." in raw or re.search(re.escape(raw) + r"\s*(?:points|pts|times)\b", title))]
             if missing:                                    # promising a 5-point staff gap over a rent-only chart
                 msgs.append(f"the title states {', '.join(missing[:3])}, which the slide never shows: put that "
                             "figure on the exhibit (a bar, a label, a figure tile) or make the title say what the "

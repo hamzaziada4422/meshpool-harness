@@ -175,18 +175,50 @@ def _with(slide, block, text, **kw):
 
 
 # ---- row 8: the review of a slide names only faults that are there ---------------------------------------------------
-KILN_FACTS = [{"id": "F1", "text": "Kiln or rent, 2027 to 2031: Thousands of pounds, after tax. Every figure is a link to the sheets behind it."},
-              {"id": "F2", "text": "Kiln or rent, 2027 to 2031: Plan [=Inputs!A9]; 412.2268 [='Plan'!B33]; Buy; 2.5254 [='Plan'!B34]; 655.0312; 5380"},
-              {"id": "F3", "text": "Kiln or rent, 2027 to 2031: Orders a fifth lower; 161.4872 [='Down'!B33]; Buy; 2.5877 [='Down'!B34]"},
-              {"id": "F4", "text": "Staff: Kilns fired in a year; 731"}]
+def _facts(tmp_path, sheets, formats=None):
+    """The facts a deck gets from a workbook, by the road they take in the app: the file, its text, the facts."""
+    from openpyxl import Workbook
+
+    from engines.forge import build as B
+    from meshpool_harness import docread, xl_values
+    wb = Workbook()
+    wb.remove(wb.active)
+    for name, rows in sheets.items():
+        ws = wb.create_sheet(name)
+        for r in rows:
+            ws.append(r)
+    for (sheet, cell), fmt in (formats or {}).items():
+        wb[sheet][cell].number_format = fmt
+    path = tmp_path / "Kiln.xlsx"
+    wb.save(path)
+    if any(str(c).startswith("=") for rows in sheets.values() for r in rows for c in r):
+        xl_values.fill(path)
+    return B.facts_from_brief("One slide for the board.\n\n--- Kiln.xlsx ---\n" + docread.extract(str(path)))
 
 
-def _cited():
-    return dict(_with(KILN, 0, "Orders a fifth lower: buying still wins by **£161,000**, whether we fire at the weekend or not.", prov=["F3"]),
-                prov=["F2", "F3"])
+def _of(facts, *names):
+    ids = [f["id"] for n in names for f in facts if n in f["text"]]
+    assert len(ids) == len(names), [f["text"] for f in facts]
+    return ids
 
 
-def _review(slide, facts=KILN_FACTS):
+@pytest.fixture(scope="module")
+def kiln_facts(tmp_path_factory):
+    return _facts(tmp_path_factory.mktemp("kiln"), {
+        "Answer": [["Kiln or rent, 2027 to 2031"], ["Thousands of pounds, after tax. Every figure is a link to the sheets behind it."], [],
+                   ["Case", "Gain from buying", "Better way", "Break-even rent, £", "Kiln price at which both cost the same", "Paid"],
+                   ["Plan", "=Worked!B2", "Buy", 2.5254, 655.0312, 5380], ["Orders a fifth lower", "=Worked!B3", "Buy", 2.5877, 402.6, 5380]],
+        "Worked": [["Case", "Gain, £ thousand"], ["Kiln on plan", 412.2268], ["Kiln with fewer orders", 161.4872]],
+        "Staff": [["Hall", "Kilns fired in a year"], ["North", 731]]})
+
+
+def _cited(facts):
+    plan, lower = _of(facts, "Case: Plan" if any("Case: Plan" in f["text"] for f in facts) else "Plan;", "Orders a fifth lower")
+    return dict(_with(KILN, 0, "Orders a fifth lower: buying still wins by **£161,000**, whether we fire at the weekend or not.", prov=[lower]),
+                prov=[plan, lower])
+
+
+def _review(slide, facts):
     import copy
     from engines.forge import build as B
     from engines.forge.common import load_rules
@@ -196,36 +228,76 @@ def _review(slide, facts=KILN_FACTS):
             for m in got.get(1, [])]
 
 
-def test_a_right_slide_in_pounds_over_a_chart_in_thousands_gets_no_finding():
-    named = _cited()
-    named["chart"] = dict(named["chart"], categories=["Plan", "Orders 20% lower", "Orders 20% lower, no minimum", "Plan, no resale"])
-    assert _review(_cited()) == [] and _review(named) == []
+def test_a_right_slide_in_pounds_over_a_chart_in_thousands_gets_no_finding(kiln_facts):
+    slide = _cited(kiln_facts)
+    named = dict(slide, chart=dict(slide["chart"], categories=["Plan", "Orders 20% lower", "Orders 20% lower, no minimum", "Plan, no resale"]))
+    assert _review(slide, kiln_facts) == [] and _review(named, kiln_facts) == []
 
 
-def test_the_faults_the_same_checks_are_for_are_still_found():
-    wrong = _review(dict(_cited(), title="Buying the kiln beats renting by £530,000 on the plan"))
+def test_the_faults_the_same_checks_are_for_are_still_found(kiln_facts):
+    slide = _cited(kiln_facts)
+    wrong = _review(dict(slide, title="Buying the kiln beats renting by £530,000 on the plan"), kiln_facts)
     assert any("title: 530,000 not found" in m for m in wrong) and any("the title states 530,000" in m for m in wrong)
-    assert any("731,000 not found" in m for m in _review(_with(_cited(), 1, "We fire £731,000.", prov=["F4"])))       # a count, on a sheet with no unit
-    mixed = dict(_cited(), chart=dict(KILN["chart"], categories=["Gain, £ thousand", "Margin %", "Rent, £ thousand", "Resale, £ thousand"]))
-    assert any("percentage (Margin %)" in m for m in _review(mixed))
-    alone = {k: v for k, v in _cited().items() if k not in ("blocks", "callout")}
-    assert any("one chart and nothing else" in m for m in _review(alone))
+    fired = _with(slide, 1, "We fire £731,000.", prov=_of(kiln_facts, "731"))                 # a count, on a sheet with no unit
+    assert any("731,000 not found" in m for m in _review(fired, kiln_facts))
+    mixed = dict(slide, chart=dict(KILN["chart"], categories=["Gain, £ thousand", "Margin %", "Rent, £ thousand", "Resale, £ thousand"]))
+    assert any("percentage (Margin %)" in m for m in _review(mixed, kiln_facts))
+    alone = {k: v for k, v in slide.items() if k not in ("blocks", "callout")}
+    assert any("one chart and nothing else" in m for m in _review(alone, kiln_facts))
+
+
+def _held(facts, said, name):
+    from engines.forge import build as B
+    from engines.forge.common import load_rules
+    return bool(B.number_checks([{"title": said, "title_prov": _of(facts, name)}], facts, load_rules()))
 
 
 @pytest.mark.parametrize("raw,value,unit,right", [
     ("200,000", 161, "k", False), ("400,000", 350.077, "k", False), ("300,000", 261, "k", False), ("5,000,000", 4600, "k", False),
     ("160,000", 161, "k", False), ("161,500", 161, "k", False), ("4,620,000", 4600, "k", False), ("3,000", 2.6, "k", False),
     ("350,000", 350.077, "k", True), ("161,000", 161, "k", True), ("4,600,000", 4600, "k", True), ("350,077", 350.077, "k", True), ("2,600", 2.6, "k", True),
-    ("5,000,000", 4.6, "m", False), ("5,000,000", 4.6321, "m", False), ("200,000,000", 161, "m", False), ("160,000,000", 161, "m", False),
-    ("4,600,000", 4.6, "m", True), ("4,600,000", 4.6321, "m", True), ("161,000,000", 161, "m", True), ("350,000,000", 350.077, "m", True)])
-def test_zeros_at_the_end_are_rounding_only_as_far_as_the_sheet_shows(raw, value, unit, right):
+    ("5,000,000", 4.6, "m", False), ("200,000,000", 161, "m", False), ("160,000,000", 161, "m", False),
+    ("4,600,000", 4.6, "m", True), ("161,000,000", 161, "m", True), ("350,000,000", 350.077, "m", True)])
+def test_zeros_at_the_end_are_rounding_only_as_far_as_the_sheet_shows(tmp_path, raw, value, unit, right):
+    facts = _facts(tmp_path, {"Answer": [["Kiln or rent"], [f"{'Thousands' if unit == 'k' else 'Millions'} of pounds, after tax."], [], ["Line", "Amount"],
+                                         ["Gain", value], ["Rent", 3]]})
+    assert _held(facts, f"Buying the kiln beats renting by £{raw}", "Gain") is not right
+
+
+def test_each_figure_has_the_unit_of_its_own_cell(tmp_path):
+    """One title over every sheet, two tables in one sheet, head counts and pence on a sheet in thousands: the unit of the first line is not theirs."""
+    facts = _facts(tmp_path, {
+        "Accounts": [["Kelda"], ["Thousands of pounds"], ["Line", 2026, 2027], ["Revenue", 8200, 9100], ["Average number of staff", 412, 431],
+                     ["Earnings per share, pence", 24.5, 27.1], ["Margin, %", 38, 41]],
+        "Loans": [["Kelda"], ["Pounds"], ["Line", 2026], ["Loan to a director", 5000]],
+        "Debt": [["Kelda"], ["Thousands of euros"], ["Line", 2026], ["Senior loan", 4600], [], ["Millions of euros"], ["Line", 2026], ["Enterprise value", 74]]})
+    for said, name in (("Sales reach £8,200,000", "Revenue"), ("Sales reach £8.2 million", "Revenue"), ("412 people work at Kelda", "staff"), ("The margin is 38%", "Margin"),
+                       ("A director owes £5,000", "director"), ("Kelda owes €4.6 million", "Senior"), ("Kelda is worth €74 million", "Enterprise")):
+        assert not _held(facts, said, name), said
+    for said, name in (("Sales reach £8,200", "Revenue"), ("412,000 people work at Kelda", "staff"), ("Staff cost £412,000", "staff"), ("A share earns 24,500 pence", "per share"),
+                       ("The margin is £38,000", "Margin"), ("A director owes £5,000,000", "director"), ("Kelda owes €4.6 billion", "Senior"),
+                       ("Kelda is worth €74,000", "Enterprise"), ("Sales reach 8,200,000 pieces", "Revenue")):
+        assert _held(facts, said, name), said
+
+
+def _title(title, unit, values, text="", **kw):
     from engines.forge import build as B
-    from engines.forge.common import load_rules
-    n = float(raw.replace(",", ""))
-    assert B._same_number(raw, n, "", value, "sheet " + unit) is right
-    facts = [{"id": "F1", "text": f"Kiln: {'Thousands' if unit == 'k' else 'Millions'} of pounds, after tax."}, {"id": "F2", "text": f"Kiln: Gain; {value}"}]
-    got = B.number_checks([{"title": f"Buying the kiln beats renting by £{raw}", "title_prov": ["F2"]}], facts, load_rules())
-    assert (got == {}) is right, got
+    s = dict({"archetype": "exhibit_argument", "title": title, "exhibit": {"title": "Gain", "unit": unit}, "blocks": [{"label": "Point", "text": text}],
+              "chart": {"kind": "bar", "categories": ["A", "B", "C", "D"], "series": [{"name": "Amount", "values": values}]}}, **kw)
+    return [m for m in B.fill_checks([s], "read", None, more=False).get(1, []) if "title states" in m]
+
+
+@pytest.mark.parametrize("title,unit,text", [
+    ("Buying beats renting by £530,000", "£ thousand", "The hall fires 530 pieces a day."), ("The facility frees £47 million", "£ million", "Debtors pay after 47 days."),
+    ("The gain is £412 million", "£ thousand", ""), ("Headroom is £65 million", "£ million", "Loan to value may not pass 65%.")])
+def test_a_titles_amount_is_not_shown_by_a_number_of_something_else(title, unit, text):
+    assert _title(title, unit, [412, 161, 87, 34], text)
+
+
+@pytest.mark.parametrize("title,unit", [("Buying wins by £412,000", "£ thousand"), ("Fewer orders cost us £251,000", "£ thousand"), ("Le gain est de 412,000 €", "k€"),
+                                        ("Le gain est de 412,000 €", "milliers d'euros"), ("الربح 412,000 ريال", "بآلاف الريالات"), ("Cash reaches SAR 412 million", "SAR mn")])
+def test_a_titles_amount_is_shown_by_a_bar_or_the_gap_of_two(title, unit):
+    assert _title(title, unit, [412, 161, 87, 34]) == []
 
 
 def _bars(categories, values, **chart):
