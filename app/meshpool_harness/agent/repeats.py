@@ -97,7 +97,13 @@ def note_run(st: dict, key: str, state, out: str) -> None:
     st["same"] = same
 
 
-def long_run(st: dict | None, key: str, state) -> str:
+def many(asked: str) -> int:
+    """How many small steps of one kind are still work: MANY, or as many as a number in the request ("all 300 steps",
+    "the 120 loans"). Any number counts: too high a limit costs a few steps, too low a one ends the job half done."""
+    return max([MANY, *(n for n in map(int, re.findall(r"(?<![\d.,])\d{2,4}(?![\d.,]\d|\d)", str(asked or "")[:20000])) if n <= 1000)])
+
+
+def long_run(st: dict | None, key: str, state, most: int = MANY) -> str:
     """Why this command is not run once more, or "". Every kind of repeating ends somewhere, whatever is printed."""
     if not st or st.get("state") != state:
         return ""
@@ -112,11 +118,11 @@ def long_run(st: dict | None, key: str, state) -> str:
         return (f"you have looked at these lines {len(was)} times, moved a little each time, and no file changed. They are plain "
                 f"text, with no hidden characters unless a tool says so. Lines after {max(b for _, b in was)} were not shown yet: read "
                 "on from there, make the change, run your check, or answer.")
-    if st.get("kind_n", 0) >= MANY and st["kind"][0] == re.sub(r"\d+", "#", key):
-        return (f"this command has run {MANY} times with only its numbers changed, and the answers differ only in numbers. Do the "
+    if st.get("kind_n", 0) >= most and st["kind"][0] == re.sub(r"\d+", "#", key):
+        return (f"this command has run {most} times with only its numbers changed, and the answers differ only in numbers. Do the "
                 "rest in one script, or answer with what you have.")
-    if st.get("same_n", 0) >= MANY:
-        return f"the last {MANY} commands all gave the same answer and no file changed. Do the rest in one script, or answer."
+    if st.get("same_n", 0) >= most:
+        return f"the last {most} commands all gave the same answer and no file changed. Do the rest in one script, or answer."
     return ""
 
 

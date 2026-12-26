@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import time
 
+from meshpool_harness import config
 from meshpool_harness.agent import mcp_assist as MA
 from meshpool_harness.agent import repeats as RP
 from meshpool_harness.core import usage
@@ -400,14 +401,17 @@ class GuardsMixin:
     def _tree_sig(self):
         """A fingerprint of the project's files except the ones the agent makes only to probe with (_probe.py, check_*.py,
         scratch files): None for a very large tree. Equal fingerprints mean no task file changed in between.
-        _tree_own is the same without the chats' own folder: inside the project, that one changes with every call."""
+        _tree_own is the same without the chats' own folder: inside the project, that one changes with every call. The app's
+        own data folder is no project file either: with a whole home folder open it changed all the time, and a model that
+        repeated itself was never told."""
         h, n, own = 0, 0, 0
         self._tree_own = None
         chats = str(self.dir.parent) + os.sep
+        home = str(config.home())
         skip = {".git", "node_modules", "__pycache__", ".run", ".meshpool", ".venv", "venv", ".pytest_cache", ".mypy_cache"}
         try:
             for dp, dn, fn in os.walk(self.root):
-                dn[:] = [d for d in dn if d not in skip]
+                dn[:] = [d for d in dn if d not in skip and os.path.join(dp, d) != home]
                 for f in fn:
                     rel = os.path.relpath(os.path.join(dp, f), self.root).replace("\\", "/")
                     if self._SCRATCH.search(rel):
@@ -471,7 +475,7 @@ class GuardsMixin:
                     a_ = {}
                 st["n"] += RP.goes_over_it_again(st, *RP.tiny_edit(nm, a_))
                 st["all"] = st.get("all", 0) + 1
-                if st["n"] > 8 or st["all"] > RP.MANY:
+                if st["n"] > 8 or st["all"] > RP.many(getattr(self, "_asked_text", "")):
                     return (f"[meshpool] Not done: you have changed the same words in {wf[0]} {max(st['n'], st['all']) - 1} times and nothing "
                             "else changed. Run the real check or answer; no more edits of these words this turn.")
             else:
@@ -557,7 +561,7 @@ class GuardsMixin:
                 return ("[meshpool] Not run: you already ran this command three times with the same result, and no project file "
                         "changed since. It was: " + str(same[-1][4])[:200].replace("\n", " "))
         if sh and not wanted:
-            why = RP.long_run(g.get("long"), key, (edits, self._tree_own))
+            why = RP.long_run(g.get("long"), key, (edits, self._tree_own), RP.many(getattr(self, "_asked_text", "")))
             if why:
                 g["refused"] = g.get("refused", 0) + 1
                 return "[meshpool] Not run: " + why
