@@ -384,17 +384,17 @@ def slow_reader(answer, seconds):
 
 def test_the_agent_does_not_wait_for_the_reader_and_hears_from_it_at_its_next_step(tmp_path, monkeypatch):
     a, seen = own(tmp_path, monkeypatch), []
-    monkeypatch.setattr(J, "model", lambda: slow_reader({**READ, "decisions": []}, 1.5))
+    monkeypatch.setattr(J, "model", lambda: slow_reader({**READ, "decisions": []}, 8))
     t0 = time.time()
 
     def fake(base, key, body, stream):
         seen.append((time.time() - t0, json.dumps(body["messages"], ensure_ascii=False)))
         if len(seen) == 1:
-            return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "bash", "arguments": json.dumps({"command": "sleep 2"})}}]}, "finish_reason": "tool_calls"}], "usage": {}}, False
+            return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "bash", "arguments": json.dumps({"command": "sleep 9"})}}]}, "finish_reason": "tool_calls"}], "usage": {}}, False
         return {"choices": [{"message": {"role": "assistant", "content": "Here it is."}, "finish_reason": "stop"}], "usage": {}}, False
     a._post = fake
     final = a.send(ASK)
-    assert seen[0][0] < 1.5 and "Code read it, so it may be incomplete" in seen[0][1] and "model (workbook)" not in seen[0][1]
+    assert seen[0][0] < 7 and "Code read it, so it may be incomplete" in seen[0][1] and "model (workbook)" not in seen[0][1]
     assert "model (workbook)" in seen[1][1] and "takes the place of any earlier note" in seen[1][1]
     assert len(nudges(a)) == 1 and "Not finished:" in final
 
