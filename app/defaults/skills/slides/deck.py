@@ -594,7 +594,7 @@ class Page:
         cd = CategoryChartData()
         cd.categories = [str(n) for n in names]
         for n, v in series.items():
-            cd.add_series(str(n), [None if x is None else round(x, 4) for x in v])     # what opens under "edit data"
+            cd.add_series(str(n), [None if x is None else float(f"{x:.12g}") for x in v])     # whole, as 17.448% cut to 17.45% shows as 17.5%
         gf = self.slide.shapes.add_chart(kind, Inches(box.x), Inches(box.y + top), Inches(box.w), Inches(box.h - top), cd)
         gf.name, ch = "Chart", gf.chart
         gf._element.nvGraphicFramePr.cNvPr.set("descr", f"{title or 'Chart'}. " + "; ".join(     # read out to people who can't see it

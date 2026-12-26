@@ -334,3 +334,10 @@ def test_the_first_column_of_a_table_names_the_rows_also_when_it_holds_prices():
     p.table(p.body, [["Price", "Exit 12x"], ["2,350", "13.8%"], ["2,170", "16.3%"]])
     t = next(x for x in p.slide.shapes if x.has_table).table
     assert t.cell(1, 0).text_frame.paragraphs[0].alignment != PP_ALIGN.RIGHT and t.cell(1, 1).text_frame.paragraphs[0].alignment == PP_ALIGN.RIGHT
+
+
+def test_a_chart_is_never_rounded_twice():
+    """17.448% was kept as 17.45% and then shown as 17.5%, beside a table that said 17.4% (buyout case, 26 Dec 2026)."""
+    d = Deck()
+    ch = d.page("The price earns 17.4%").bars(d.page("x").body, ["2,350", "2,170"], {"Return": [.174476, 0.1 + 0.2]}, fmt="0.0%")
+    assert [f"{v:.1%}" for v in ch.plots[0].series[0].values] == ["17.4%", "30.0%"] and ch.plots[0].series[0].values[1] == 0.3
