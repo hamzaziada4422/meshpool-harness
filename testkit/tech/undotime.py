@@ -152,14 +152,15 @@ def no_copy(app_dir: Path, work: Path, rng, row: str, say) -> dict:
             (d / f).write_bytes(rng.randbytes(1_000_000) * 230 if why == "large" else rng.randbytes(6_000_000))
         app.project(d)
         start, sid = snap(d), app.chat(d, mode=mode)
-        app.send(sid, "Hello", [{"text": "Hello."}])
+        app.send(sid, "Hello", [{"calls": [py("open('log.txt','a').write('first')")]}, {"text": "Hello."}])
         app.wait(sid, 120)
         if why == "disk":
             with open(m / "filler", "wb") as f:                   # room for about one of the three
                 while shutil.disk_usage(m).free > 9_000_000:
                     f.write(b"x" * 500_000)
                     f.flush()
-        stores = [p.parent for p in app.home.rglob("objects") if p.is_dir()] if why == "rights" else []
+        start = snap(d)
+        stores = [p for p in app.home.rglob("checkpoints") if p.is_dir()] if why == "rights" else []
         if why == "rights" and not stores:
             return {"row": row, "faults": ["NOT RUN: the folder of the copies was not found"]}
         shut = [p for s in stores for p in [s, *s.rglob("*")] if p.is_dir()]
