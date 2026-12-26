@@ -476,6 +476,9 @@ class Gate:
         self.reader: dict | None = None      # that reading: {"read": did it happen, "model", "files", "found"} or {"read": False, "why"}
         self.answer: dict | None = None      # the reading of an answer on its own, when no file was read with it: {"found", "job"}
         self.about_answer = False            # the last message sent back is about the words of the answer: that draft is no good one to go back to
+        self.points: list = []   # those points, until the end of the turn
+        self.by_hand: list | None = None     # the workbooks the person changed since the app wrote them, as they were and as they are
+        self.asked_old = False   # the agent was told of a figure from before such a change
         self.answer_line = ""    # what still does not agree in the answer, for the person
         self.beside: list[str] = []      # the same where no model could say it in the voice of the answer: meshpool's own note beside it
         self.remarks: dict = {}  # file -> what the one reader found wrong with it, for a repair that is put back
@@ -705,13 +708,15 @@ class Gate:
             if kept_here(self.writer, self.service, self.scope, Path(self.session_dir or "").name) or not (model := second_reader(self.writer)):
                 return ""
             job = self.answer["job"] = T.Job([], self.words or self.request, self.root, self._sheet(), self.reply, self.lang)
-            part, client = C.for_reader(job), _SN._review_client()
-            if part is None or client is None:
+            client = _SN._review_client()
+            if client is None:
                 return ""
             got: list = []
 
-            def work():
+            def work():                                    # with the facts: those of a folder full of files take time too
                 try:
+                    if (part := C.for_reader(job)) is None:
+                        return
                     got.append(T.read(lambda s, u: _one_call(client, model, s, u, ANSWER_READ_WAIT_S), [], job.words, self.root, job.sheet, None, self.reply, self.lang, [part]))
                 except Exception as e:  # noqa: BLE001 - the answer goes out as it is
                     from meshpool_harness.core.swallowed import swallowed
@@ -732,8 +737,34 @@ class Gate:
                           "right what is wrong. Where the point is mistaken, keep your figure. The user doesn't know about this note, so don't mention it.",
                           *("- " + x for x in points)]) + WHOLE
 
+    def _outdated(self) -> list[dict]:
+        """The figures of the answer that the person's own change of a workbook has made old (engines/review/byhand.py). Code alone sees it, so it
+        needs no model, in every kind of chat."""
+        if os.environ.get("MH_CLAIMS", "1") == "0" or not self.session_dir or not any(c.isdigit() for c in self.reply or ""):
+            return []
+        try:
+            _engines()
+            from engines.review import byhand
+            store = Path(self.session_dir) / "checkpoints"
+            if self.by_hand is None:
+                self.by_hand = []
+                if store.is_dir():
+                    from meshpool_harness.checkpoints import Checkpoints
+                    self.by_hand = byhand.versions(Checkpoints(str(self.root), store).left())
+            return byhand.outdated(self.reply, self.by_hand) if self.by_hand else []
+        except Exception as e:  # noqa: BLE001 - a check never breaks the turn
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "office_finish.outdated")
+            return []
+
     def _answer_back(self) -> str:
         msg = self._read_answer()
+        if not self.asked_old and (old := self._outdated()):
+            from meshpool_harness.agent.sendback import WHOLE
+            self.asked_old = self.about_answer = True
+            msg = "\n".join(["[meshpool] The user changed a workbook by hand after you last read or wrote it, and your answer still has figures from before that:",
+                             *("- " + x["told"] for x in old), "Read the file again and give the figures as they are now. If you mean the earlier one on purpose, give both. "
+                             "The user doesn't know about this note, so don't mention it."]) + (f"\n\n{msg}" if msg else WHOLE)
         if msg:
             self.hold([], msg)
             self.rounds += 1
@@ -743,7 +774,13 @@ class Gate:
         """After the one correction: what an answer read on its own still says against the files is told in one plain line."""
         if self.answer and self.answer["found"]:
             from engines.review import together as T
-            self._tell_answer([x for v in T.still([], self.answer["found"], replace(self.answer["job"], reply=self.reply or "")).values() for x in v], self.answer["job"])
+            self.points += [x for v in T.still([], self.answer["found"], replace(self.answer["job"], reply=self.reply or "")).values() for x in v]
+
+    def _say_answer(self) -> None:
+        old = self._outdated()
+        points = [*old, *(x for x in self.points if not any(o["figure"] and o["figure"] == str((x.get("problem") or {}).get("figure")) for o in old))]
+        if points:
+            self._tell_answer(points, self.job or (self.answer or {}).get("job"))
 
     def _tell_answer(self, points: list, job) -> None:
         from engines.review import claims as C
@@ -777,7 +814,7 @@ class Gate:
         said = [x for path, fails in left.items() if path not in self.paths for x in fails]
         if said:                                                  # open points on the answer itself
             self.reader["reply"] = said
-            self._tell_answer(said, self.job)
+            self.points += said
         self.reader["open"] = sum(map(len, left.values()))
         for path, fails in left.items():
             for f in self.report["files"]:
@@ -904,6 +941,7 @@ class Gate:
             if p and str(self.root / f["file"]) in self.report.get("kept", ()):
                 f["fails"].append(dict(_fail("md:review", (f"{p['where']}: " if p["where"] else "") + p["what"]), issue=p["what"]))
         self._what_stays_open()
+        self._say_answer()
         self.note = "\n\n".join(x for x in (answer_note(self.report, self.lang), unread_note(self.reader, self.lang)) if x)
         to_footer(self.report)
         if self.session_dir and (self.report["files"] or self.report.get("missing") or self.report.get("closed")):
