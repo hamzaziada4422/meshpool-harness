@@ -273,3 +273,18 @@ def test_an_input_that_a_formula_reads_is_never_left_out(tmp_path):
     wb.save(tmp_path / "m.xlsx")
     page = R.Model(tmp_path / "m.xlsx").page()
     assert all(f"B{k + 2}: Driver {k} = {10 + k}" in page for k in range(30))
+
+
+def test_a_row_is_named_by_its_own_words_and_its_year(tmp_path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    a = wb.active
+    a.title = "Plan"
+    for row in (["Rio Claro Roasters", None, None, None, None], [None, None, 2025, 2026, 2027], [None, None, "audited", "audited", "budget"],
+                ["Selling price", "USD/kg", 9.2, 9.4, 9.6], ["Green coffee", "USD/kg", 4.1, 4.2, 4.3], ["Volume", "tonnes", 100, 110, 120],
+                ["Margin", "USD 000", "=(C4-C5)*C6", "=(D4-D5)*D6", "=(E4-E5)*E6"]):
+        a.append(row)
+    wb.save(tmp_path / "m.xlsx")
+    page = R.Model(tmp_path / "m.xlsx").page()
+    assert "= (Selling price - Green coffee) * Volume [=(C4-C5)*C6]" in page
+    assert "Selling price = 2025: 9.2, 2027: 9.6 USD/kg" in page

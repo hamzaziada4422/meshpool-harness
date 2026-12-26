@@ -604,7 +604,7 @@ def look(models: dict, writer: str = "", words: str = "", settled: str = "", kno
 
     def ask(system: str, user: str) -> str:
         with deadline(seconds):
-            r = client.chat(model=name, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=6000, temperature=0.1,
+            r = client.chat(model=name, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=8000, temperature=0.1,
                             task_id="model-review", role="verifier", extra={"response_format": {"type": "json_object"}})
         return r["choices"][0]["message"].get("content") or ""
 
