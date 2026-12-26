@@ -141,3 +141,12 @@ def test_a_book_reads_its_figures_with_these_units(tmp_path):
 def test_an_exchange_rate_is_a_unit_without_a_scale(text):
     u = U.parse_unit(text)
     assert u and not U.money(u) and U.size(u) == 1 and S.base({"value": .86, "unit": u}) == ("num", .86, "")
+
+
+@pytest.mark.parametrize("cell, want", [
+    ("EGP 1,250.50", 1250.5), ("(300)", -300.0), ("1,250 USD", 1250.0), ("\u20b91,20,000", 120000.0), ("-$5.00", -5.0), (".5", .5), ("+3", 3.0), ("2026", 2026.0), ("1 250,5", 1250.5),
+    ("12%", None), ("n/a", None), ("INV-1001", None), ("40 pounds a month, with no joining fee", None), ("", None),
+])
+def test_a_cell_of_text_that_is_one_number(cell, want):
+    from engines.sheets import said
+    assert said.value(cell) == want

@@ -13,39 +13,28 @@ amounts, or a turn with no workbook, records nothing: no check ran, so none is c
 from __future__ import annotations
 
 import io
-import re
 from pathlib import Path
+from string import ascii_letters
 
+from engines.sheets.vocab import Words
 from meshpool_harness.docread import decode_text
 
 DOC_EXT = (".docx", ".pptx", ".md", ".txt", ".csv", ".pdf", ".html")
-_AMOUNT = re.compile(
-    r"(?<![\w.\-/#:])(?P<cur>[$€£¥]|EGP\s?|USD\s?|EUR\s?|GBP\s?|SAR\s?|AED\s?)?"
-    r"(?P<neg>[-−(])?(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{3,})(?P<pct>\s?%)?(?![\w])", re.I)
-
-
-def _is_year(raw: str, val: float) -> bool:
-    return "," not in raw and "." not in raw and 1900 <= val <= 2100
 
 
 def amounts(text: str) -> list[tuple[str, float, bool]]:
     """(as written, value, is a percent) for each amount in the text. Years, ids and counts are left out: a bare
     integer counts only with a currency mark or a percent sign."""
+    from engines.sheets import said
     out = []
-    for m in _AMOUNT.finditer(text or ""):
-        raw, cur, pct = m.group("num"), m.group("cur"), bool(m.group("pct"))
-        try:
-            val = float(raw.replace(",", ""))
-        except ValueError:
-            continue
-        if _is_year(raw, val):
-            continue
-        plain_int = "," not in raw and "." not in raw
-        if plain_int and not cur and not pct:           # a bare integer is a count, an id or a code, not an amount
-            continue
-        if re.match(r"\d{1,2}\.\d{1,2}$", raw) and not cur and not pct:   # "3.2", "section 4.1": not an amount
-            continue
-        out.append((m.group(0).strip(), -val if m.group("neg") in ("-", "−", "(") else val, pct))
+    for m in said.mentions(text or ""):
+        end = m.text.rstrip("%\u066a ")
+        tail = end[max((i for i, c in enumerate(end) if c.isdigit()), default=0) + 1:]
+        if m.kind in ("x", "bps") or m.scale > 1 and tail[:1].isalpha() or m.kind == "%" and tail:
+            continue                                    # "1.35x", "$1.2m": figures.py knows their unit and looks at them
+        if not m.sep and (not m.places and (m.kind == "num" or m.n < 100 or 1900 <= m.n <= 2100) or m.kind == "num" and m.n < 100 and m.places <= 2):
+            continue                                    # a bare integer is a count, an id or a code, "3.2" may be a section, and "8%" is often the brief's
+        out.append((m.text.strip(), -m.n if m.neg else m.n, m.kind == "%"))
     return out
 
 
@@ -142,9 +131,16 @@ RULE_CHART = "F4"       # a chart series with no values
 
 
 # ---- the workbook against the data it was built from (double counts, amounts on the wrong id) ------------------------
-_ID_HEAD = re.compile(r"\b(?:id|invoice|inv|ref|reference|code|number|no\.?|#)\b", re.I)
-_AMT_HEAD = re.compile(r"amount|total|value|billed|price|revenue|sales|cost|balance|paid|due|net|gross", re.I)
-_ID_VAL = re.compile(r"^[A-Za-z]{0,6}[-_ /]?\d{2,}[A-Za-z0-9-]*$")
+_ID_HEAD = Words("id; invoice; inv; ref; reference; code; number; no")
+_AMT_HEAD = Words("*amount*; *total*; *value*; *billed*; *price*; *revenue*; *sales*; *cost*; *balance*; *paid*; *due*; *net*; *gross*")
+_GAPS = str.maketrans("_.-", "   ")             # invoice_id, Invoice.No, amount-usd
+
+
+def _is_id(k: str) -> bool:
+    """INV-1001, A-17, 20431: at most six letters, then a number of two digits or more."""
+    mark = k.lstrip(ascii_letters)
+    rest = mark[1:] if mark[:1] in ("-", "_", " ", "/") else mark
+    return len(k) - len(mark) <= 6 and rest[:2].isdigit() and len(rest) > 1 and all(c.isalnum() and c.isascii() or c == "-" for c in rest)
 
 
 def _tables(path: Path) -> list[tuple[str, list, list]]:
@@ -176,13 +172,8 @@ def _num(v):
     if isinstance(v, (int, float)):
         return float(v)
     if isinstance(v, str):
-        t = re.sub(r"[$€£¥,\s]|EGP|USD|EUR|GBP|SAR|AED", "", v.strip(), flags=re.I)
-        neg = t.startswith("(") and t.endswith(")")
-        try:
-            x = float(t.strip("()"))
-        except ValueError:
-            return None
-        return -x if neg else x
+        from engines.sheets import said
+        return said.value(v)
     return None
 
 
@@ -194,9 +185,9 @@ def _keyed(path: Path) -> list[tuple[str, dict, int]]:
     except Exception:  # noqa: BLE001 - an unreadable file gives nothing to compare
         return out
     for name, head, rows in tables:
-        head = [re.sub(r"[_.\-]+", " ", str(h or "")) for h in head]     # invoice_id, Invoice.No, amount-usd
-        idc = next((j for j, h in enumerate(head) if _ID_HEAD.search(h)), None)
-        amc = next((j for j, h in enumerate(head) if j != idc and _AMT_HEAD.search(h)), None)
+        head = [str(h or "").translate(_GAPS) for h in head]
+        idc = next((j for j, h in enumerate(head) if _ID_HEAD.find(h)), None)
+        amc = next((j for j, h in enumerate(head) if j != idc and _AMT_HEAD.find(h)), None)
         if idc is None or amc is None:
             continue
         m: dict = {}
@@ -206,7 +197,7 @@ def _keyed(path: Path) -> list[tuple[str, dict, int]]:
                 continue
             k = str(r[idc] if r[idc] is not None else "").strip()
             v = _num(r[amc])
-            if not k or v is None or not _ID_VAL.match(k):
+            if not k or v is None or not _is_id(k):
                 continue
             m.setdefault(k, []).append(round(v, 2))
             n += 1

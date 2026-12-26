@@ -20,8 +20,8 @@ _WORDS = r"millions?|billions?|trillions?|thousands?|lakhs?|crores?|milliards?|m
 _SIGNS = "|".join(sorted((re.escape(c) for k in U._SIGNS for c in {k, k.upper()}), key=len, reverse=True))
 _CUR = _SIGNS + r"|USD|EUR|GBP|" + "|".join(U._CODES)
 _SAID = re.compile(rf"""(?x)(?<![\w.,/])(?P<neg>[-\u2212(]\s?)?(?P<cur>(?:{_CUR})\s?)?(?P<neg2>[-\u2212(])?
-    (?P<n>\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?|\d{{1,3}}(?:[\u00a0\u202f\ ]\d{{3}})+(?:,\d+)?(?!\d)|\d+(?:[.,]\d+)?)
-    (?:(?P<s>\s?(?:{_WORDS}))(?![^\W\d_]))?
+    (?P<n>\d{{1,3}}(?:,\d{{2,3}})*,\d{{3}}(?:\.\d+)?|\d{{1,3}}(?:[\u00a0\u202f\ ]\d{{3}})+(?:,\d+)?(?!\d)|\d+(?:[.,]\d+)?)
+    (?:(?P<s>\s?(?:(?i:{_WORDS})|B))(?![^\W\d_]))?
     (?:(?P<u>\s?(?:%|\u066a|per\ ?cent|pour\ cent|percentage\ points?|pp|bps|basis\ points|x|\u00d7|times)(?![^\W\d_])))?
     (?:\s?(?:d['\u2019]|de\s|of\s)?(?P<cur2>{_CUR})(?![^\W\d_]))?""")
 # a number that names a place or a thing: page 12, note 4, tranche 2, article 5
@@ -82,10 +82,28 @@ def _number(t: str) -> tuple[float, int, bool]:
     """(what it is worth, its places, whether it is written with thousands separators) of "1,250.5", "1 250,5" or "8,5"."""
     first, *more = t.split(".")[0].split(",")
     spaced = any(c in t for c in _SPACES)
-    if more and len(first) <= 3 and all(len(x) == 3 for x in more) and not spaced:
+    if more and len(first) <= 3 and len(more[-1]) == 3 and all(len(x) in (2, 3) for x in more) and not spaced:          # 1,250,000 and 12,50,000
         return float(t.replace(",", "")), len(t.partition(".")[2]), True
     a, _, b = "".join(c for c in t if c not in _SPACES).replace(",", ".").partition(".")
     return float(a + ("." + b if b else "")), len(b), spaced
+
+
+def value(text: str) -> float | None:
+    """What a cell of text is worth when it is one number and nothing else: "EGP 1,250.50", "(300)", "2026"."""
+    t = U.western(str(text)).strip()
+    at = [i for i, c in enumerate(t) if digits(c)]
+    if not at or not all(digits(c) or c in ".," + _SPACES for c in t[at[0]:at[-1] + 1]):
+        return None
+    point = t[at[0] - 1:at[0]] == "." and "." not in t[at[0]:at[-1]]       # ".5"
+    head, tail = t[:at[0] - point].strip(), t[at[-1] + 1:].strip()
+    neg = head[:1] in ("-", "\u2212") or head[-1:] in ("-", "\u2212") or "(" in head and tail[-1:] == ")"
+    if any(x and (len(x.split()) > 2 or not U.currency(x)[0]) for x in (head.strip("-+\u2212( "), tail.strip("(). "))):
+        return None
+    try:
+        n = _number("0" * point + t[at[0] - point:at[-1] + 1])[0]
+    except ValueError:
+        return None
+    return -n if neg else n
 
 
 def _names_a_thing(t: str, m, n: float, places: int, sep: bool, b: int) -> bool:
@@ -127,6 +145,8 @@ def mentions(text: str) -> list[Said]:
             cur, code, may = "", "", frozenset()
         if s == "cr" and not cur:                           # 1,200 cr: a credit
             s, b = "", m.start("s")
+        if s and len(s) <= 2 and not cur and m.group("s").strip() != s and not {".", ","} & set(raw):
+            continue                                        # "12M" is twelve months, "2B" a tranche; "$12M" and "12.5M" are figures
         spaced = " " in raw and "," not in raw and not (s or unit or cur)
         n, places, sep = _number(raw.split(" ")[0] if spaced else raw)
         if spaced:
