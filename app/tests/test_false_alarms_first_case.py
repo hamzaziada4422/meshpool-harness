@@ -704,30 +704,77 @@ The margin is thin for a purchase of this size. At the end of 2030 we are still 
 """
 
 
-def _memo(tmp_path, text, request="Should we buy the kiln or go on renting? I need something for the board on Thursday."):
+def _memo(tmp_path, text, request="Should we buy the kiln or go on renting? I need something for the board on Thursday.", **kw):
     from engines.review import doc_md
     from meshpool_harness.agent import office_mcp_server as O
     path = tmp_path / "memo.docx"
     O.make_document(text, _clarity=False, brand="", _path=path)
-    got = doc_md.grade(str(path), request=request)
+    got = doc_md.grade(str(path), request=request, **kw)
     return got["kind"], [f["message"] for f in got["fails"]]
 
 
-def test_a_memo_that_names_the_workbook_its_figures_come_from_has_its_source(tmp_path):
-    kind, fails = _memo(tmp_path, MEMO + '\nThe model is in "Kiln or rent.xlsx".\n')
-    assert kind == "memo" and fails == []
+SHEET = {"files": [{"id": "f1", "kind": "document", "what": "board memo", "path": ""}, {"id": "f2", "kind": "workbook", "what": "the model"}]}
+FROM_IT = MEMO + '\nThe model is in "Kiln or rent.xlsx".\n'
 
 
-def test_a_memo_that_says_nowhere_where_its_figures_come_from_is_still_sent_back(tmp_path):
-    kind, fails = _memo(tmp_path, MEMO)
-    assert kind == "memo" and any("state figures with no source" in m for m in fails) and any("no source line" in m for m in fails)
+@pytest.fixture
+def kiln_model(tmp_path):
+    """The workbook the memo takes its figures from, in the chat's folder."""
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    for r in [["Thousands of pounds", 2027], ["Sales plan", 412], ["Orders a fifth lower", 161], ["Orders a fifth lower, no minimum", -1874], ["Sales plan, no resale", -234],
+              ["Paid for the kiln", 5380], ["Short at the end of 2030", -620]]:
+        ws.append(r)
+    ws = wb.create_sheet("Rates")
+    ws.append(["Discount rate", 0.09])
+    ws["B1"].number_format = "0%"
+    wb.save(tmp_path / "Kiln or rent.xlsx")
+    return tmp_path
+
+
+def _no_source(fails):
+    return [m for m in fails if "no source" in m]
+
+
+def test_a_file_of_the_chat_is_the_source_of_the_figures_that_are_found_in_it(kiln_model):
+    from engines.review import doc_md
+    files = doc_md.files_of("", kiln_model)
+    assert _no_source(_memo(kiln_model, FROM_IT, files=files)[1]) == []
+    wrong = FROM_IT.replace("£5.38 million", "£7.15 million").replace("£0.62 million", "£0.94 million")
+    assert _no_source(_memo(kiln_model, wrong, files=files)[1])
+
+
+def test_the_name_of_a_file_alone_is_no_source(kiln_model):
+    """The name of any file used to be enough: an agenda, a contract, a file that was not used."""
+    from engines.review import doc_md
+    files = doc_md.files_of("", kiln_model)
+    assert _no_source(_memo(kiln_model, FROM_IT)[1])                                                       # a file that is not in this chat
+    assert _no_source(_memo(kiln_model, MEMO, files=files)[1])                                             # one that the memo does not name
+    assert _no_source(_memo(kiln_model, MEMO + "\nThe agenda is in Board agenda.pdf.\n", files=files)[1])
+
+
+def test_the_kind_of_a_document_is_the_one_the_job_sheet_gives(tmp_path):
+    """To, From and Subject lines used to make a memo of anything. Now the sheet says it, and without a sheet all is as it was."""
+    from engines.review import doc_kinds as K
+    ask = "Should we buy the kiln or go on renting? I need something for the board on Thursday."
+    assert _memo(tmp_path, MEMO, sheet=SHEET)[0] == "memo" and _memo(tmp_path, MEMO)[0] == K.classify(ask, "word", MEMO)
+    two = {"files": [{"kind": "document", "what": "board memo", "path": "memo.docx"}, {"kind": "document", "what": "loan agreement", "path": "Loan.docx"}]}
+    assert K.asked_kind(two, "/x/memo.docx") == "memo" and K.asked_kind(two, "/x/Loan.docx") == "contract" and K.asked_kind(two, "/x/other.docx") == ""
+    assert K.asked_kind(None, "memo.docx") == "" == K.asked_kind({"files": [{"kind": "deck", "what": "memo slides"}]}, "memo.docx")
+
+
+def test_a_numbered_list_is_no_next_step_by_itself(tmp_path):
+    text = MEMO.replace("## Before we sign", "## What happened").replace("Get the resale promise into the purchase contract, with the date and the price.", "The maker came in March.") \
+        .replace("Ask Tarnow once for a price without a minimum. If they offer one, this paper comes back to the board before we order.", "Tarnow wrote in June.")
+    assert any("next steps" in m for m in _memo(tmp_path, text, sheet=SHEET)[1])
 
 
 def test_a_memo_that_hides_its_answer_and_ends_nowhere_is_still_sent_back(tmp_path):
-    text = MEMO.split("## Decisions")[0].replace("Buy the kiln, once the maker signs the resale promise", "Kiln review") + "## Background\n\n" + (
+    text = MEMO.split("## Decisions")[0].replace("Buy the kiln, once the maker signs the resale promise", "Kiln review") + "## Decisions of 2024\n\n" + (
         "The kiln in the north hall was put in by the founders and has been relined twice since. " * 5) + "\n\n## History\n\n" + (
         "Staff have used the rented one for the larger pieces since the fair, and it has been moved once. " * 1) + "\n\nThe rest is in Kiln.xlsx.\n"
-    kind, fails = _memo(tmp_path, text)
+    kind, fails = _memo(tmp_path, text, sheet=SHEET)
     assert kind == "memo" and any("answer does not come first" in m for m in fails) and any("next steps" in m for m in fails)
 
 

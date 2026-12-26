@@ -1356,7 +1356,7 @@ def _md_note(path, request: str = "") -> str:
         from meshpool_harness.office_finish import TOLD, _fail
         from meshpool_harness.one_review import Kept, is_change
         asked = latest_of(str(getattr(_CALL, "asked", None) or ""))
-        res = doc_md.grade(str(path), request=asked)
+        res = doc_md.grade(str(path), request=asked, files=doc_md.files_of(str(getattr(_CALL, "asked", None) or ""), _project()))
         fails = [dict(x, fix="") for x in asked_for.check(str(path), asked)] if not is_change(asked, False) else []
         fails = asked_for.once(fails + list(res.get("fails") or []))
         fix = re.sub(r"(?m)^\[[\w:]+\] ", "- ", doc_md.fix_text(dict(res, fails=fails)))   # no codes

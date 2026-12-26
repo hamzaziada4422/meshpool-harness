@@ -193,7 +193,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                 from engines.review import doc_md
                 # the user's words decide the kind: from the text alone a staff memo on a policy was graded as an
                 # agreement and sent back for parties and a signature (0.0.36 stress)
-                g = doc_md.grade(str(p), request=str(request or "").split("\n\n\u200b")[0])
+                g = doc_md.grade(str(p), request=str(request or "").split("\n\n\u200b")[0], files=doc_md.files_of(request, root))
                 for x in g["fails"]:
                     out["fails"].append(_fail(f"md:{x['rule']}", f"{x['message']} {x['fix']}"))
                 if g.get("unchecked"):

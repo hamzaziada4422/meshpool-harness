@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import sys
+from pathlib import Path
 
 from engines.review import doc_kinds as K
 from engines.review import doc_words as DW
@@ -32,7 +33,6 @@ SOURCE_WORDS = re.compile(r"\b(source|sources|per |according to|based on|as repo
                           r"census|bls|oecd|gartner|mckinsey|ipcc)\b|\[\d+\]|\(\w[\w .&-]*,? ?(?:19|20)\d\d\)|https?://", re.I)
 FIGURE = re.compile(r"(?<![\w.])(?:[$€£¥]\s?\d[\d,.]*\s?(?:k|m|mm|bn|b|million|billion|thousand|trillion)?|"
                     r"\d[\d,.]*\s?(?:%|percent|x|bps|million|billion|trillion|bn|mm)\b|\d{1,3}(?:,\d{3})+(?:\.\d+)?)", re.I)
-FILE_NAMED = re.compile(r"\w\.(?:xlsx|xlsm|xls|csv|pdf|docx|pptx)\b", re.I)
 NUM = re.compile(r"^[-+(]?\s*[$€£¥]?\s*\(?(\d[\d,]*\.?\d*)\)?\s*(%|x|bn|m|k|mm|b)?\)?$", re.I)
 REF = re.compile(r"\b(Table|Figure|Chart|Exhibit|Appendix|Section|Annex)\s+([A-Z]|\d+(?:\.\d+)?)\b")
 ACRO = re.compile(r"\b[A-Z]{3,6}\b")
@@ -40,7 +40,7 @@ COMMON = set("USD EUR GBP CEO CFO COO CTO CIO PDF API FAQ NDA SOP KPI ROI GDP VA
              "URL FTE YTD QTD MTD CAGR EPS FCF LBO IRR NPV SaaS PMO RFP SLA OKR CRM ERP B2B B2C USA EGP SAR AED EMEA APAC LATAM "
              "AND THE FOR NOT ALL TBD TBC TODO NOTE".split())
 KEY_NOUNS = r"(revenue|sales|ebitda|ebit|net income|profit|margin|headcount|employees|budget|cost|costs|price|valuation|market share|growth|churn|users|customers)"
-SECTION = {"summary": r"\b(executive summary|summary|bottom line|recommendation|key (?:points|findings|takeaways)|overview|purpose|decisions?|conclusion|abstract|in short|tl;?dr)\b",
+SECTION = {"summary": r"\b(executive summary|summary|bottom line|recommendation|key (?:points|findings|takeaways)|overview|purpose|decision|conclusion|abstract|in short|tl;?dr)\b",
            "next": r"\b(next steps?|recommendations?|actions?|way forward|decisions? (?:needed|required)|proposed (?:actions?|plan)|conclusion|roadmap|what happens next|what (?:you|we) (?:need|have) to do|what to do now)\b"}
 DEMANDING = {"proposal": "price", "memo": "recommendation"}
 LONG_PARA, WALL = 170, 650
@@ -111,8 +111,35 @@ ANNOUNCE = re.compile(r"\b(?:we are (?:moving|introducing|changing|launching|ado
                       r"jul|aug|sep|oct|nov|dec|next|this)|please \w+(?: \w+){0,6} (?:by|before) )", re.I)
 
 
-def grade(path: str, kind: str | None = None, request: str = "") -> dict:
-    """{"kind", "fails": [{"rule","message","fix"}], "notes": [str], "passed": bool, "stats": {...}}."""
+def files_of(words: str, root) -> list[Path]:
+    """The files of the chat a document can take its figures from: what the person attached, and the workbooks and tables in the chat's folder."""
+    from engines.review import asks
+    root = Path(root)
+    tables = [p for p in root.iterdir() if p.suffix.lower() in (".xlsx", ".xlsm", ".csv") and not p.name.startswith("~$")] if root.is_dir() else []
+    return list(dict.fromkeys(p.resolve() for p in [*asks.attached(words, root), *tables]))
+
+
+class _Named:
+    """The files of the chat that the text names, and whether a figure stands in one of them."""
+
+    def __init__(self, files, text: str, own: str):
+        from engines.review import asks
+        from engines.sheets import book as B, said as S
+        low = text.casefold()
+        paths = [p for p in map(Path, files or ()) if p.name.casefold() in low and p.name != Path(own).name]
+        books = [p for p in paths if p.suffix.lower() in B.BOOKS]
+        self.said, self.index = S.mentions, S.Index([f for p in books for f in B.build(p)]) if books else None
+        rest = [asks._text_of(p) for p in paths if p not in books]
+        self.given = S.Given(rest) if any(rest) else None
+
+    def holds(self, text: str) -> bool:
+        said = self.said(text) if self.index or self.given else []
+        return bool(said) and all(self.index and self.index.fits(s) or self.given and self.given.has(s) for s in said)
+
+
+def grade(path: str, kind: str | None = None, request: str = "", files=(), sheet: dict | None = None) -> dict:
+    """{"kind", "fails": [{"rule","message","fix"}], "notes": [str], "passed": bool, "stats": {...}}. files: those of the chat (files_of), which can
+    be the source of a figure; sheet: the job sheet, which says what kind of document was asked for."""
     try:
         blocks = _blocks(str(path))
     except Exception as e:  # noqa: BLE001
@@ -121,7 +148,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     paras = [(i, b) for i, b in enumerate(blocks) if b[0] == "p"]
     texts = [b[2] for _, b in paras if b[2].strip()]
     head = "\n".join(texts[:12])
-    kind = kind or K.classify(request, "word", head)
+    kind = kind or K.asked_kind(sheet, path) or K.classify(request, "word", head)
     names = " | ".join(b[2].lower() for _, b in paras if _is_heading(b[1]))
     if kind in ("document", "brief") and re.search(r"\b(?:experience|employment)\b", names) and re.search(r"\beducation\b", names):
         kind = "cv"
@@ -189,8 +216,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     # W5 sourcing
     src_anywhere = bool(re.search(r"\b(sources?|references|notes?|bibliography)\s*:|^\s*(sources?|references|bibliography)\s*$", full, re.I | re.M)) \
         or any(b[3] for _, b in paras)
-    from_file = bool(FILE_NAMED.search(full))             # "The model is in Kiln.xlsx": one source for all its figures, said once
-    src_anywhere = src_anywhere or from_file
+    named = _Named(files, full, path)                     # "The model is in Kiln.xlsx": the source of each figure that is found in it
     unsourced, sourced, opening, under = [], 0, [], ""
     for i, b in paras:
         t = b[2]
@@ -202,7 +228,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
         if all(DW.OWN_TERMS.search(s) for s in _sentences(t) if FIGURE.search(s)):
             continue                                      # the writer's own price, limit or salary: they are the source
         near = t + " " + " ".join(x[2] for x in blocks[i + 1:i + 3] if x[0] == "p" and re.match(r"\s*(source|sources|note)\b", x[2], re.I))
-        if SOURCE_WORDS.search(near) or b[3]:
+        if SOURCE_WORDS.search(near) or b[3] or named.holds(t):
             sourced += 1
         elif (first and b is first[0]) or re.search(SECTION["summary"], under, re.I):
             opening.append(t)
@@ -211,7 +237,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     if unsourced or not sourced:                          # a summary needs no source of its own when the text below has them
         unsourced = opening + unsourced
     asks_source = kind not in K.OWN_FACTS and not foreign
-    if asks_source and unsourced and not from_file and (len(unsourced) >= 2 or not src_anywhere):
+    if asks_source and unsourced and (len(unsourced) >= 2 or not src_anywhere):
         e = unsourced[0].strip()[:90]
         fails.append(_fail("W5", f"{len(unsourced)} paragraph(s) state figures with no source, for example: \"{e}\".",
                            "Name the file they come from once, or the source beside a figure from elsewhere (Source: name, date), and say "
@@ -223,7 +249,8 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
         before = blocks[i - 1] if i else None
         has = any(x and x[0] == "p" and re.match(r"\s*(source|sources|note|notes)\b", x[2], re.I) for x in (after, before)) \
             or any(re.search(r"source", c, re.I) for c in b[1][0] + (b[1][-1] if b[1] else []))
-        if asks_source and kind != "proposal" and numeric >= 4 and not has and not src_anywhere:
+        if asks_source and kind != "proposal" and numeric >= 4 and not has and not src_anywhere \
+                and not all(named.holds(c) for r in body for c in r[1:] if _val(c) is not None):
             fails.append(_fail("W5", "A table of figures has no source line under it.", "Add 'Source: ...' or 'Note: assumptions ...' under the table."))
             break
     # W7 arithmetic + W8 formats + W9 table hygiene
@@ -316,7 +343,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     told = kind == "memo" and news and not re.search(r"\b(?:recommend|propose|approv|decide|decision)", lead, re.I)
     if spec.get("next_steps") and not told and not short and not foreign and "no next steps" not in req:
         tail = " ".join(b[2] for _, b in paras[-14:]) + " " + " ".join(b[2] for _, b in heads)
-        if not re.search(SECTION["next"], tail, re.I) and not any("number" in b[1].lower() for _, b in paras[-14:]):   # numbered steps are steps
+        if not re.search(SECTION["next"], tail, re.I):
             fails.append(_fail("W13", "No recommendation or next steps at the end: the reader does not know what happens next.",
                                "Close with actions, owners and dates."))
     # W14 kind structure + W15 date

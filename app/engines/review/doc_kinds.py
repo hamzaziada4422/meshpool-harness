@@ -11,6 +11,7 @@ Never raises.
 """
 from __future__ import annotations
 
+import os
 import re
 
 OFFICE = {".docx": "word", ".xlsx": "excel", ".xlsm": "excel", ".pptx": "deck"}
@@ -166,7 +167,7 @@ def classify(text: str, office: str = "word", head: str = "") -> str:
     """The kind for a request (text) and, if given, the start of the document itself (head). The request decides,
     but not by the first kind it mentions: "summarize the attached supply contract in a one-page memo" asks for a memo
     (0.0.36 review: it was graded as an agreement and sent back for parties and a signature). In order: a letter's
-    opening "Dear"; the one kind a making verb or "in a" points at; a memo's To, From and Subject lines; the document's own kind when the request names it
+    opening "Dear"; the one kind a making verb or "in a" points at; the document's own kind when the request names it
     too; the one kind the request names; the document's own kind; the first kind the request names."""
     try:
         if office == "word" and re.search(r"(?m)^\s*(?:dear|to whom it may concern|تحية طيبة)\b", (head or "").lower()):
@@ -178,8 +179,6 @@ def classify(text: str, office: str = "word", head: str = "") -> str:
                       or m[0][:2] not in ("ال", "لل") and _AR_INTO.search(low[:m.start()]) for m in _found(k, low))]
         if len(made) == 1:
             return made[0]
-        if office == "word" and len(set(re.findall(r"(?mi)^\W*(to|from|subject|re)\W*:", head or ""))) >= 3:
-            return "memo"                               # To, From and Subject head a memo, whatever its text goes on to name
         both = [k for k in own if k in asked]
         if both:
             return both[0]
@@ -192,6 +191,15 @@ def classify(text: str, office: str = "word", head: str = "") -> str:
     except Exception:  # noqa: BLE001, S110
         pass
     return _DEFAULT.get(office, "document")
+
+
+def asked_kind(sheet, path) -> str:
+    """The kind the job sheet gives for this document ("credit memo"); "" when there is no sheet, or it does not tell which of its documents this is."""
+    lines = [f for f in (sheet or {}).get("files") or [] if isinstance(f, dict) and f.get("kind") == "document"]
+    name = os.path.basename(str(path))
+    mine = [f for f in lines if os.path.basename(str(f.get("path") or "")) == name] or (lines if len(lines) == 1 else [])
+    kinds = _named(str(mine[0].get("what") or ""), "word") if len(mine) == 1 else []
+    return kinds[-1] if kinds else ""                   # "a report in a memo": the last word is the thing itself
 
 
 def demands(kind: str) -> list[tuple[str, str]]:
