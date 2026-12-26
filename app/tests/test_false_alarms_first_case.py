@@ -295,6 +295,39 @@ def test_a_page_whose_labels_are_clear_is_said_to_be_ready(tmp_path, monkeypatch
     assert "finished and the file is ready" in got and "nothing to put right" in got and "Put right" not in got
 
 
+FOUND = [("P5", "Slide 3: 'Net debt vs. EBITDA' overlaps 'Source' (0.12in x 0.30in) without a declared overlay."),
+         ("P25", "Slide 2: text is cut off or ends mid-sentence: 'Tarnow Clay Ltd. Revenue grew by a'. Give it room, or shorten it to a whole sentence."),
+         ("P21", "Slide 4: '412,000. The' text box laid over 'ov_PointCard1'. Write the text into the shape itself so it moves and edits with it."),
+         ("P3", "Slide 2, ov_ArgumentPanel: text overflows by 2 lines at 11pt; cut about 14 words to 60."),
+         ("P20", "Slide 1: node 1.1.2 is not in the approved outline."),
+         ("P18", "Slide 3: archetype 'exhibit_argument' used 4 times in a row; pick the archetype that best proves this title."),
+         ("P9", "Slide 2: Marge d'exploitation, art. 12. Écart de 3 points."),
+         ("P25", "الشريحة 2: النص مقطوع. اكتبه كاملا."),
+         ("P29", "Slide 6: 731 is in neither the brief nor its files.")]
+
+
+def test_an_answer_gives_every_finding_whole_and_the_invented_figure_first():
+    from engines.forge.engine import plain_findings
+    from meshpool_harness.agent import office_jobs as OJ
+    said = plain_findings([{"rule": r, "message": m} for r, m in FOUND])
+    assert said.startswith("numbers the sources do not support: slide 6: 731 is in neither the brief nor its files; ")
+    assert OJ.UNSOURCED.search(f"Checks that did not fully pass: {said} (9 items; the details are in qa.json next to the deck).")
+    for whole in ("'Net debt vs. EBITDA' overlaps 'Source' (0.12in x 0.30in) without a declared overlay;", "'Tarnow Clay Ltd. Revenue grew by a'. Give it room,",
+                  "'412,000. The' text box laid over 'point card'. Write the text into the shape itself so it moves and edits with it;",
+                  "slide 2, argument panel: text overflows by 2 lines", "art. 12. Écart de 3 points;", "النص مقطوع. اكتبه كاملا"):
+        assert whole in said, said
+    for code in ("ov_", "node 1", "exhibit_argument", " more"):
+        assert code not in said, said
+
+
+@pytest.mark.parametrize("seen", ["text in 'Net debt (adj.)' runs past its box", "labels overlap: 'Kelda plc. Revenue'",
+                                  "labels inside a chart overlap each other: " + ", ".join(f"'Case {i}' x '-1,{i}74'" for i in range(20))])
+def test_the_verdict_on_a_slide_gives_what_was_seen_whole(seen):
+    from engines.forge import critics, relayout
+    left = {1: [relayout.plain(1, [{"message": f"Slide 1: {seen}."}], ["form"])]}
+    assert critics.gate_add_content({"ready": True, "slides": [], "summary": ""}, left)["summary"] == f"1 slide not ready: slide 1 ({seen})."
+
+
 # ---- row 10: a point keeps its header, and a changed title its colour --------------------------------------------------
 FULL = dict(KILN, callout={"bullets": ["**Renting wins** if the maker does not take the kiln back.",
                                        "**Renting wins** if Tarnow drops its minimum and orders fall by a fifth.",
@@ -393,6 +426,34 @@ def test_only_the_same_look_at_an_unchanged_workbook_is_called_enough(tmp_path, 
     build(405)                                                                              # saved again as it was
     assert not enough(sheet="Answer") and enough(sheet="Answer")                            # the third look at the same thing
     assert not FT.rounds_note(book) and not FT.rounds_note(book) and FT.rounds_note(book)   # check_workbook the same
+
+
+@pytest.mark.parametrize("change", ["a dot in a note", "another name", "saved again", "a longer range"])
+def test_a_change_of_words_is_no_new_file_to_read(tmp_path, monkeypatch, change):
+    from engines.forge import tools as FT
+    from openpyxl import Workbook
+    monkeypatch.setattr(FT, "_CHECKS", {})
+    book, said = tmp_path / "Kiln.xlsx", []
+    for i in range(12):
+        wb = Workbook()
+        wb.active.append(["Gain" + " " * i if change == "another name" else "Gain", 412, "=B1*2", "." * i if change == "a dot in a note" else "note"])
+        wb.save(book)
+        said.append(bool(FT.rounds_note(book, "recalc_and_read", f"Plan A1:C{i}" if change == "a longer range" else "")))
+    assert said.index(True) == (FT.MOST_LOOKS - 1 if change == "a longer range" else 2) and all(said[said.index(True):])
+
+
+def test_one_file_is_not_looked_at_for_ever_whatever_changes(tmp_path, monkeypatch):
+    from engines.forge import tools as FT
+    from openpyxl import Workbook
+    monkeypatch.setattr(FT, "_CHECKS", {})
+    said = []
+    for i in range(20):
+        wb = Workbook()
+        wb.active.append(["Gain", 412 + i])
+        wb.save(tmp_path / "Kiln.xlsx")
+        said.append(bool(FT.rounds_note(tmp_path / "Kiln.xlsx")))
+    assert said == [i >= FT.MOST_LOOKS - 1 for i in range(20)] and FT.MOST_LOOKS <= 10
+    assert not FT.rounds_note(tmp_path / "Other.xlsx")
 
 
 # ---- row 12: a unit said once for the sheet, a source said once for the memo, and a memo is a memo ---------------------

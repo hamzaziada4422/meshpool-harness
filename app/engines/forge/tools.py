@@ -125,33 +125,42 @@ def _unchecked_note(res: dict, tool: str) -> str:
 _CHECKS: dict[str, list[float]] = {}
 
 
-def _made_of(p: Path) -> str:
-    """What the file's sheets hold: another value once it was built again, the same after saving it as it was."""
-    import hashlib
-    import zipfile
+MOST_LOOKS = 10                                            # at one file with one tool in 30 minutes, whatever changed in it
+
+
+def _figures_of(p: Path) -> str:
+    """The numbers and formulas of the file's sheets, each at its cell. Another note, a colour or another save leaves them as they are."""
+    out = []
     try:
         with zipfile.ZipFile(p) as z:
-            return str(sorted((i.filename, i.CRC) for i in z.infolist() if i.filename.startswith("xl/")))
+            for name in sorted(n for n in z.namelist() if n.startswith("xl/worksheets/") and n.endswith(".xml")):
+                for head, cell in re.findall(r"<c\b([^>]*[^/>])>(.*?)</c>", z.read(name).decode("utf-8", "replace"), re.S):
+                    where, sep, rest = cell.partition("<f")
+                    if sep:                                # a formula: its words, not the value kept beside it
+                        out.append((name, head.partition('r="')[2].partition('"')[0], rest.partition("</f>")[0].partition("<v>")[0]))
+                    elif not any(f't="{t}"' in head for t in ("s", "str", "inlineStr")):
+                        out.append((name, head.partition('r="')[2].partition('"')[0], cell))
     except (OSError, zipfile.BadZipFile):
-        return hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else ""
+        pass
+    return str(hash(tuple(out)))
 
 
 def _count_check(p: Path, tool: str = "", what: str = "") -> int:
-    """How many times this file, as it is now, was looked at in the last 30 minutes, this call included. `tool` counts one
-    checker on its own (recalc_and_read, excel_audit); check_workbook keeps the plain count. `what`: the sheet or cells read;
-    another sheet is another look."""
+    """How many times this file, with the figures and formulas it has now, was looked at in the last 30 minutes, this call included.
+    `tool` counts one checker on its own (recalc_and_read, excel_audit); check_workbook keeps the plain count. `what`: the sheet
+    or cells read; another sheet is another look. A file looked at MOST_LOOKS times counts them all."""
     import time as _t
-    key, now = "|".join((tool, what, str(p.resolve()), _made_of(p))), _t.time()
-    seen = [t for t in _CHECKS.get(key, []) if now - t < 1800] + [now]
-    _CHECKS[key] = seen
-    return len(seen)
+    file, now = f"{tool}|{p.resolve()}", _t.time()
+    for key in (file, same := f"{file}|{what}|{_figures_of(p)}"):
+        _CHECKS[key] = [t for t in _CHECKS.get(key, []) if now - t < 1800] + [now]
+    return len(_CHECKS[file if len(_CHECKS[file]) >= MOST_LOOKS else same])
 
 
 def rounds_note(p, tool: str = "", what: str = "") -> str:
     """The note on the third look at one file in 30 minutes, or "": stop checking, deliver and list what is open. The
     call itself still runs. check_workbook, recalc_and_read and excel_audit each keep their own count (0.0.36 DCF run:
-    recalc_and_read 31 times and excel_audit again and again on one workbook). A file built again starts anew, and so does
-    another sheet: four sheets read once each and a rebuild were called enough (25 Dec 2026). MH_CHECK_ROUNDS=0 turns it off."""
+    recalc_and_read 31 times and excel_audit again and again on one workbook). A file whose figures or formulas changed starts anew,
+    and so does another sheet: four sheets read once each and a rebuild were called enough (25 Dec 2026). MH_CHECK_ROUNDS=0 turns it off."""
     n = _count_check(Path(p), tool, what)
     if n >= 3 and os.environ.get("MH_CHECK_ROUNDS", "1") != "0":
         return ("\nYou have looked at this file often enough. Stop now and deliver it. Do not change figures or add lines "
