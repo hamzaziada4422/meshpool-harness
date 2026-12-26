@@ -348,6 +348,10 @@ def _by_hand(ws, rtl=False):
                     a.vertical = "top"
                     c.alignment = a
     _print(ws, room if notes else total, ws.max_row + 1)
+    if not ws.page_setup.fitToHeight and not ws.print_title_rows:              # the header stands on every printed page
+        full = {row[0].row: sum(c.value not in (None, "") for c in row) for row in rows}
+        head = next(r for r, n in full.items() if n >= max(full.values()) - 1)
+        ws.print_title_rows = f"{head}:{head}"
 
 
 # ------------------------------------------------------------------------------------------------------- small parts
