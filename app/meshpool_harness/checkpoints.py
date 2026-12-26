@@ -1094,6 +1094,21 @@ class Checkpoints:
             self._dirty = True
             self._flush()
 
+    def before_chat(self, rel: str) -> bytes | None:
+        """What this file held before the chat first wrote to it; None when the chat made it. LookupError when nobody knows."""
+        for t in self._load()["turns"]:
+            pre = t.get("pre") or {}
+            if rel in pre or t.get("mode") == "scan" and not self._done(t) and (pre := self._begin_manifest(t)) is not None:
+                v = _val(pre, rel)
+                if v is None:
+                    return None
+                if not _stored(v):
+                    raise LookupError(rel)
+                return self._get(_sha(v))
+            if t.get("pruned") and any(c.get("path") == rel for c in t.get("changed") or []):
+                raise LookupError(rel)
+        return (self.root / rel).read_bytes()
+
     def turns(self) -> list:
         return [{"n": t.get("n"), "title": t.get("title"), "time": t.get("time"), "changed": t.get("changed"),
                  "done": self._done(t), "pruned": bool(t.get("pruned")), "message_index": t.get("message_index"),
