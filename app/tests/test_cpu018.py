@@ -486,13 +486,13 @@ def test_cpu13_session_panel_scans_each_tool_output_once(tmp_path, monkeypatch):
         s.events.append({"type": "tool_end", "ok": True, "output": f"step {k}\n" + "noise line\n" * 50
                          + ("Wrote a.md\n" if k == 3 else "Saved b.csv\n" if k == 7 else "")})
     scanned = [0]
-    real = W._OUT_RX
+    from meshpool_harness.core import deliver as DL        # the one reader of a tool's output (the page's own is gone)
+    real = DL._written
 
-    class Counting:
-        def finditer(self, text):
-            scanned[0] += 1
-            return real.finditer(text)
-    monkeypatch.setattr(W, "_OUT_RX", Counting())
+    def counting(text):
+        scanned[0] += 1
+        return real(text)
+    monkeypatch.setattr(DL, "_written", counting)
     for k in range(10):                                # ten panel refreshes while the chat runs, one step each
         add(k)
         W.session_outputs(s, root)

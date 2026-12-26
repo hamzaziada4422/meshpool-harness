@@ -4406,9 +4406,9 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
         try:
             from meshpool_harness import xl_values
             n = xl_values.fill(p, timeout=180)
-            lines.append(f"Saved: stored {n} computed value(s) in {p.name} (its formulas and styles are unchanged)."
-                         if n else f"Saved: nothing to store in {p.name} (its formulas already carry their values, "
-                         "or it is open in another app).")
+            lines.append(f"{n} computed value(s) are now stored in {p.name}; its formulas and styles are unchanged."
+                         if n else f"Nothing had to be stored in {p.name}: its formulas already carry their values, "
+                         "or it is open in another app.")
         except Exception as e:  # noqa: BLE001 - the values were read; only storing them failed
             lines.append(_err(e, "recalc_and_read", f"The values were not stored in {p.name}: "))
     return _capped("\n".join(lines), p, "recalc"), False

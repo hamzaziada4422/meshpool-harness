@@ -2661,7 +2661,6 @@ function applyEvRaw(ev) {
       break; }
     case "tool_end": {
       cur.jobStage = ""; cur.jobStageRaw = "";           // the engine job (if any) has answered
-      if (ev.output) for (const m of String(ev.output).matchAll(OUT_RX)) (cur.tpaths ||= []).push(relPath(m[1]));   // this turn's files, for the cards under the reply
       const d = cur.tools[ev.id] || document.getElementById("tool-" + ev.id); if (!d) break;
       d.dataset.done = "1"; $("pre.live", d)?.remove(); if (d.dataset.autoOpen) { d.open = false; delete d.dataset.autoOpen; }
       // A step the user stopped, or one Plan mode blocked, did not fail: label it for what happened.
@@ -3465,12 +3464,12 @@ function progressSteps() {
   for (const it of merged) if (it.n > 1) it.text = `${it.text} (${it.n} times)`;
   return {kind: "steps", items: merged};
 }
-const OUT_RX = /(?:Saved(?: the [\w ]+)?|[Ww]rote|[Cc]reated)[: ]+((?:[A-Za-z]:)?[^\n"'`<>():]+?\.(?:docx|xlsx|pptx|pdf|csv|md|png|jpg|html|txt|json))(?![\w.])/g;
 const relPath = p => { const n = String(p).replace(/\\/g, "/"), r = String(curRoot()).replace(/\\/g, "/").replace(/\/$/, ""); return n.startsWith(r + "/") ? n.slice(r.length + 1) : n; };
 function outputFiles() {
   const seen = new Map(), rel = relPath;
   for (const t of S.cur?.view?.turns || []) for (const c of t.changed || []) if (c.status !== "deleted") seen.set(rel(c.path), {path: rel(c.path), turn: t.n});
-  for (const e of threadLog()) if (e.type === "tool_end" && e.output) for (const m of String(e.output).matchAll(OUT_RX)) { const r = rel(m[1]); if (!r.startsWith("/") && !/^[A-Za-z]:/.test(r)) seen.set(r, {path: r}); }
+  // the files the server found on disk (its "files" event): no sentence of a tool is read for a name ("nothing to store in X.xlsx" had a card)
+  for (const e of threadLog()) if (e.type === "files") for (const f of e.files || []) if (f.inside && f.new !== false) seen.set(rel(f.path), {path: rel(f.path)});
   const back = rvGone(S.cur);
   return [...seen.values()].filter(o => !pvBuildFile(o.path) && !pvScratch(S.cur, o.path) && !S.cur?.gone?.has(o.path) && !back.has(o.path));   // the user's files, not an engine's build files or one since deleted
 }
