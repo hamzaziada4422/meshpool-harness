@@ -683,6 +683,8 @@ def _point(name: str, p: dict, ar: bool) -> str:
             f"، بينما الأرقام هي {shown}" if shown else \
             {"alone": "، ولا يُفهم دون ملف آخر", "making": "، وهذا عن إعداد الملف نفسه", "cut": "، وهو نص ينقطع قبل أن يكتمل",
              "source": "، دون ذكر مصدر الأرقام"}.get(kind, "")
+        if not more and kind in ("claim", "cause") and p.get("told"):
+            more = ". " + str(p["told"]).strip().rstrip(".")
         return f"أمر يستحق المراجعة في {at}: {what}{more}."
     at = name + (f", slide {page}" if page else "")
     there = file or "your request"
@@ -694,6 +696,8 @@ def _point(name: str, p: dict, ar: bool) -> str:
         more = f", but {there} says {cut(other)}" if other else f", but the figures are {shown}" if shown else \
             {"alone": ", which cannot be understood without another file", "making": ", which is about how the file was made", "cut": ", which stops before it is finished",
              "source": " and does not say where the figures come from"}.get(kind, "")
+        if not more and kind in ("claim", "cause") and p.get("told"):         # the proof's own sentence, in the person's language
+            more = ". " + str(p["told"]).strip().rstrip(".")
         what = f"it says {cut(said)}{more}"
     return f"One thing to look at in {at}: {what}."
 
@@ -719,7 +723,9 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
         fails = [x for x in f.get("fails") or [] if x.get("scope", "content") == "content"]
         told = {id(x): line for x in fails if x.get("rule") == "md:review" and (line := _remark(name, x.get("issue"), bool(i), x.get("point")))}
         out += [line for line in told.values() if line not in said]
-        kinds = [_kind(str(x.get("rule") or ""), str(x.get("message") or "")) for x in fails if id(x) not in told]
+        pages = {w for x in fails if id(x) in told and (x.get("point") or {}).get("rule") in ("together:chart", "together:figure", "together:claim") for w in x["point"]["where"].lower().split(", ")}
+        kinds = [_kind(str(x.get("rule") or ""), str(x.get("message") or "")) for x in fails if id(x) not in told
+                 and not (x.get("rule") == "P14" and str(x.get("message")).lower().partition(":")[0] in pages)]       # the reader said what is wrong there
         for u in list(f.get("unchecked") or []) + ([f["error"]] if f.get("error") else []):
             kinds.append("calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")
         if "opens" in kinds:                              # nothing else can be said of a file that does not open

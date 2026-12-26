@@ -598,11 +598,13 @@ class Gate:
         """Does a file of this turn say something of its own? The files decide, not the words of the request."""
         from engines.review import together as T
         from meshpool_harness import one_review as ONE
+        from meshpool_harness.agent import sources as SRC
         here = [self.root / f["file"] for f in self.report["files"]]
         if ONE.unwanted(self.request):
             return False
         older = self._older()
-        return any(T.has_claims(p, older, len(paths) > 1) for p in paths if p in here)
+        beside = len(paths) > 1 or bool(SRC.attached(self.words, self.root))
+        return any(T.has_claims(p, older, beside) for p in paths if p in here)
 
     def _sheet(self) -> dict | None:
         try:
@@ -794,7 +796,7 @@ class Gate:
             for f in self.report["files"]:
                 if self.root / f["file"] == path:
                     f["fails"] += [dict(_fail("md:review", (f"{x['where']}: " if x["where"] else "") + x["message"]), issue=x["message"],
-                                        point={k: x[k] for k in ("rule", "where", "said", "against", "against_file", "shown", "should")}) for x in fails]
+                                        point={k: x[k] for k in ("rule", "where", "said", "against", "against_file", "shown", "should", "told")}) for x in fails]
 
     def _read(self) -> str:
         """The one reader: what to send back, "" for nothing. The files of a job, one or more and whoever built them, are read together by

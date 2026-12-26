@@ -194,16 +194,20 @@ def test_an_answer_that_stays_wrong_is_told_to_the_person_in_one_line(folder, re
     assert g.answer_line.startswith("Please check: ") and "12,800" in g.answer_line and "$11.34 million" in g.answer_line and len(reader.calls) == 1
 
 
-@pytest.mark.parametrize("why", ["no figure", "no second model", "kept here", "offline"])
+@pytest.mark.parametrize("why", ["no figure", "kept here", "offline"])
 def test_no_call_is_made_when_there_is_nothing_to_ask_or_nobody_who_may_see_the_files(folder, reader, monkeypatch, why):
-    if why == "no second model":
-        reader.second = ""
     if why == "kept here":
         monkeypatch.setattr(MD, "kept_here", lambda *a, **k: "the chat is private")
     if why == "offline":
         monkeypatch.setenv("MH_NO_INTERNET", "1")
     g = _gate(folder)
     assert g.step("The book is fine." if why == "no figure" else WRONG) == "" and reader.calls == [] and g.answer_line == ""
+
+
+def test_with_one_model_the_answer_is_read_by_the_same_one_in_a_call_of_its_own(folder, reader):
+    """Until 26 December 2026 nobody read it then."""
+    reader.second = ""
+    assert "12,800" in _gate(folder).step(WRONG) and len(reader.calls) == 1
 
 
 def test_an_outside_agent_is_told_too_and_its_wrong_answer_is_not_gone_back_to(folder, reader):

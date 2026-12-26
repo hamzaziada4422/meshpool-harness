@@ -292,6 +292,7 @@ class Part:
     again: bool = False                                    # holds() is asked again after the repair: the other side may have been put right instead
     job: object = None                                     # its own copy of the job, set here
     spent: float = 0.0                                     # seconds its proofs took; at PART_S nothing more is asked of it
+    failed: bool = False                                   # one of its proofs broke or took too long
 
 
 @dataclass
@@ -423,7 +424,11 @@ def parts_of(job: Job, note: dict | None = None, given=None, seconds: float = 0)
             if got is None:
                 continue
             _fits(got, owned)
-            got = replace(got, job=mine, spent=0.0, texts={k: v[:TEXT_MOST] for k, v in got.texts.items()})
+            for k, v in got.texts.items():
+                if note is not None and len(v) > TEXT_MOST:
+                    note.setdefault("part", []).append(k)
+                    note.setdefault("left", {})[k] = f"it is too long, so only its first {TEXT_MOST:,} characters were read"
+            got = replace(got, job=mine, spent=0.0, failed=False, texts={k: v[:TEXT_MOST] for k, v in got.texts.items()})
             owned.update(dict.fromkeys(got.asks, got.name))
             out.append(got)
         except Exception as e:  # noqa: BLE001
@@ -602,7 +607,7 @@ SMALL = 12                                                 # a table of fewer ro
 
 def has_claims(path, older: str = "", beside: bool = False) -> bool:
     """Does this file on its own say something that can be wrong: words over a chart or a slide's table, two sentences with a figure, a
-    model of some size? beside: another file of the job stands next to it, so any two sentences can go against that one. older: the text of the files that were there before; what it repeats of them (a file that was only
+    model of some size? beside: another file of the job stands next to it, or one that the person attached, so any two sentences can go against that one. older: the text of the files that were there before; what it repeats of them (a file that was only
     converted, sorted or copied) is not its own."""
     f, old = load(path), _plain(older)
     if f is None:
@@ -645,6 +650,8 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
     files = [r for r in got.values() if r and (r.lines or r.rows or r.tables)]
     note.update(unread=[p.name for p, r in got.items() if r not in files], part=[], left={}, facts=[], parts=[], orders=[], attached={})
     made = bool(files)
+    for f in files:                                        # once, before each part gets its own copy
+        _charts(f)
     job = Job(list(files), words, root, sheet, reply, lang, theirs or {})
     note["job"] = job
     parts = parts_of(job, note, parts, seconds)
@@ -661,13 +668,13 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
     settled = _asked_for(sheet)
     sizes, room, share = {id(f): len(_digest(f, 10 ** 8)[0]) for f in files}, ALL, {}
     for i, f in enumerate(sorted(files, key=lambda f: sizes[id(f)])):      # what a short file does not need goes to the longer ones
-        share[id(f)] = max(room // (len(files) - i), 4000)
+        share[id(f)] = max(room // (len(files) - i), LEAST)
         room -= min(sizes[id(f)], share[id(f)])
     shown, own = [], ", the person's own file"
     for f in files:
         text, left = _digest(f, share[id(f)])
         shown.append(f"=== {f.path.name} ({f.kind}{own if f.path in job.theirs else ''}) ===\n{text}")
-        if left:
+        if left and f.path.name not in note["left"]:
             note["part"].append(f.path.name)
             note["left"][f.path.name] = left
     room = max(FACTS // 4, min(FACTS, ALL - sum(map(len, shown))))      # it is the facts that give way to the text, never the other way
@@ -689,11 +696,11 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
         problems = problems["problems"] if isinstance(problems, dict) else problems or None       # a bare [] is no answer to the question
     except (ValueError, KeyError):
         return None
-    if not isinstance(problems, list):
+    if not isinstance(problems, list) or problems and not any(isinstance(p, dict) for p in problems):
         return None
     texts, request = {f.path: _whole(f) for f in files}, _plain("\n".join((asked, brief, settled, *facts)))
     pool = F.numbers("\n".join([asked, brief, settled, *facts, *(_digest(f, 10 ** 8)[0] for f in files)]))
-    out, seen, kept = {}, {}, {}
+    out, seen, kept = {}, 0, {}
     for p in problems:                                     # first which ones stand, then the worst of those
         if not isinstance(p, dict):
             continue
@@ -702,22 +709,37 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
                 out.setdefault(next(f.path for f in files if f.path.name == found["file"]), []).append(found)
             continue
         part = next((x for x in parts if _kind(p) in x.asks), None)
-        found = _finding(p, files, texts, request, pool, part, job, seconds) if kept.get(id(part), 0) < EACH and len(seen) < _most(parts) else None
+        found = _finding(p, files, texts, request, pool, part, job, seconds) if kept.get(id(part), 0) < EACH and seen < _most(parts) else None
         if not found:
             continue
-        key = (found["file"], "figure" if found["rule"].split(":")[-1] in _FIGURES and found["said"] else found["rule"], _plain(found["said"] or found["why"]), found["where"] or found["told"])
         mine = out.setdefault(next(f.path for f in files if f.path.name == found["file"]), [])
-        if key in seen:                                    # one fault under two kinds is told once, by the one with the proof
-            if found["told"] and not seen[key]["told"]:
-                mine[next(i for i, x in enumerate(mine) if x is seen[key])] = seen[key] = found
+        if (i := next((i for i, x in enumerate(mine) if _same_fault(x, found)), None)) is not None:      # told once, by the one with the proof
+            stays, goes = (found, mine[i]) if found["told"] and not mine[i]["told"] else (mine[i], found)
+            mine[i] = dict(stays, message=stays["message"] if not goes["why"] or goes["why"] in stays["message"] else f"{stays['message']} {goes['why']}")
             continue
-        seen[key] = found
+        seen += 1
         kept[id(part)] = kept.get(id(part), 0) + 1
         mine.append(found)
+    note["parts"] += [x.name for x in parts if x.failed]   # what it could not prove was dropped, and that is said
     return {p: v for p, v in out.items() if v}
 
 
 _FIGURES = ("chart", "figure", "claim")                    # a wrong figure may be reported as any of these
+
+
+def _same_fault(a: dict, b: dict) -> bool:
+    """Do two findings tell one fault? The same words of the same place, whichever of the kinds for figures they came under and however the
+    quote was cut. Two wrong figures in one sentence are two faults."""
+    x, y = _plain(a["said"]), _plain(b["said"])
+    if a["said"] and b["said"] and {a["rule"].split(":")[-1], b["rule"].split(":")[-1]} <= set(_FIGURES):
+        if x not in y and y not in x or set(a["where"].split(", ")).isdisjoint(b["where"].split(", ")):
+            return False
+        one, two = (_plain(_line(f["problem"].get("figure"))) for f in (a, b))
+        if one and two:
+            return one == two
+        other = b if one else a                            # the one that names no figure: does it leave this one as it is?
+        return not (one or two) or f" {one or two} " not in f" {_plain(_line(other['problem'].get('fix')))} "
+    return a["rule"] == b["rule"] and x == y and a["where"] == b["where"] and (bool(x) or a["why"] == b["why"])
 
 
 def _an_order(p: dict, files: list[Read], texts: dict, attached: dict, note: dict) -> dict | None:
@@ -736,6 +758,7 @@ def _an_order(p: dict, files: list[Read], texts: dict, attached: dict, note: dic
 
 
 FACTS = 12000                                              # characters of the facts of all parts
+LEAST = 4000                                               # of a file, however many there are
 ALL = 100000                                               # of the files, shared out among them; when they are longer, the facts get less
 
 
@@ -764,6 +787,20 @@ def _source_of(line: str, job: Job) -> str | None:
         by[x.file] = by.get(x.file, "") + "\n" + "\n".join(str(v) for v in x.cells.values())
     held = {name: F.Held(F.numbers(text)) for name, text in by.items()}
     return next((name if name != "your messages" else "" for name, h in held.items() if all(F.known(n, h) for n in figures)), None)
+
+
+def _tables(f: Read, places=()) -> list[list]:
+    """The rows of each chart and table of a file, or of these pages of it."""
+    from engines.forge.chart_text import NOTES
+    if f.kind == "model":
+        return [[["", *map(str, vals)], [label, *map(_shown, vals.values())]] for _, label, vals, _ in f.rows]
+    return [[r for r in rows if r[0] not in NOTES] for w, rows in [(w, r) for w, _, r in _charts(f)] + f.tables if rows and (not places or w in places)]
+
+
+def _drawn(line: str, files: list[Read]) -> bool:
+    """Do the charts and tables themselves show every figure of this line?"""
+    held = F.Held(F.numbers("\n".join(str(c) for f in files for rows in _tables(f) for r in rows for c in r)))
+    return bool(found := [n for n in F.numbers(line) if F.counts(n)]) and all(F.known(n, held) for n in found)
 
 
 def _proposal(fix: str, near: str, said: str, pool: list) -> tuple[str, bool]:
@@ -803,10 +840,11 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
         home_of = _source_of(line, job) if line else None
         if home_of is not None:
             other, ground = line, home_of
-        elif not (part and part.holds):
-            return None                                    # what it holds against the words is not there
+        elif line and _drawn(line, files) or part and part.holds:
+            other = ""                                     # its values are in a chart or a table, or the part proves them
+            shown = " ".join(_line(p.get("values")).split())[:160]
         else:
-            other = ""
+            return None                                    # what it holds against the words is not there
     if f.path in job.theirs and quote and _there(quote, before := _plain(job.theirs[f.path])):
         ours = next((x for x in files if other and x.path not in job.theirs and _there(other, texts[x.path])), None)
         if ours:                                           # the two do not agree, and only one of them is ours to change
@@ -814,28 +852,37 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
             places = _places(f, quote)
         elif _there(other, before) if other else not _changed(shown, job.theirs[f.path], _digest(f, 10 ** 8)[0]):
             return None                                    # nothing we wrote is wrong there
-    where, why, told = ", ".join(places), "", True
+    from engines.forge import chart_text as CT
+    where, why, told, raw = ", ".join(places), "", True, other
     if part and part.holds:
         try:
             told = _proof(part, problem, job, seconds)
         except Exception as e:  # noqa: BLE001 - what cannot be proved is not said
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "together.holds." + kind)
+            part.failed = True
             return None
         if not told:
             return None
     fix, whole = _proposal(fix, f"{other}\n{shown}", said, pool)
     person = bool(getattr(told, "person", False))          # a question that only the person can answer: it is told, and not sent back
     held = [n.raw for n in F.numbers(shown) if F.counts(n) and F.known(n, pool)]
+    rows = [] if isinstance(told, dict) and told.get("why") else _tables(f, places) + [r for x in files for r in _tables(x)]
+    row = lambda text: next((x for r in rows if "|" in text and (x := CT.in_words(r, text))), "")      # noqa: E731
     if isinstance(told, dict):                             # the place and the values the proof found itself
         where, shown, person = str(told.get("where", where)), str(told.get("shown", shown)), bool(told.get("person", person))
         told = str(told.get("why") or "")
+        if not told and (one := row(other or _line(p.get("values")))):       # it found no place of its own: the quoted row is one
+            told = f"The figures there are {one}."
+    elif not (part and part.holds):                        # nobody proved it: what the files show is told in their words
+        shown = row(shown) or next((x for r in rows if shown and (x := CT.proved(r, p.get("values")))), "")
+        raw, other = other, row(other) or other
     told = told if isinstance(told, str) else ""
     why = told or (f"Against it, in {ground or 'the request'}: {_q(other, 160)}." if other else f"The figures there are {shown}." if shown else "")
     return dict(_fail(kind, " ".join(x for x in (_q(said, 200) + "." if quote else "", why, f"The reader proposes: {_q(fix, 300)}" if fix else "") if x)),
                 file=f.path.name, where=where, said=said, should=fix[:300] if whole else "", why=why, scope="content", against=other, against_file=ground,
                 shown=shown, told=told, problem=problem, person=person,
-                stands={"kind": kind, "quote": said, "against": other, "adds": kind in (*_ADDS, *(part.adds if part else ())), "again": bool(part and part.again)},
+                stands={"kind": kind, "quote": said, "against": raw, "adds": kind in (*_ADDS, *(part.adds if part else ())), "again": bool(part and part.again)},
                 held=held, was=hash(texts[f.path]))
 
 
