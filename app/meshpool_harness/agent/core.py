@@ -5893,10 +5893,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 elif not said and cut_off and msg.get("reasoning_content") and g.get("think_cont", 0) < 2:
                     g["think_cont"] = g.get("think_cont", 0) + 1     # the room went on thinking: go on from it
                     self._less_think = True               # the same length of thinking again would fill the next reply too
-                    self.messages.append({"role": "user", "content": (
-                        "[meshpool] Your reply ran out of room while you were still thinking, before any answer or step. "
+                    NOTE.send(self, NOTE.CARRY_ON, "room went on thinking", (
+                        "Your reply ran out of room while you were still thinking, before any answer or step. "
                         "Do not start over: go on from the end of your thinking, below, and take the next step or answer "
-                        "now.\n\n" + str(msg["reasoning_content"])[-12000:])})
+                        "now.\n\n" + str(msg["reasoning_content"])[-12000:]))
                     continue
                 if not calls and not content.strip() and not said and g.get("made"):
                     # Daniel, 0.0.19: the deck job finished and wrote its file, then the last model turn came back
@@ -5915,13 +5915,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     g["empty_retry"] = g.get("empty_retry", 0) + 1
                     if cut_off:           # r10, r12, r13: a huge tool call hit the output limit and vanished; asking the same thing fails again
                         self._less_think = True
-                        self.messages.append({"role": "user", "content": (
-                            "[meshpool] Your last call was cut off at the output limit and did not run, so nothing was made. Do not "
-                            "repeat it at that size: " + RO.in_parts(self._tool_names(), RO.room_of(self)) + ".")})
+                        NOTE.send(self, NOTE.CARRY_ON, "call cut off", (
+                            "Your last call was cut off at the output limit and did not run, so nothing was made. Do not "
+                            "repeat it at that size: " + RO.in_parts(self._tool_names(), RO.room_of(self)) + "."))
                         continue
-                    self.messages.append({"role": "user", "content": (
-                        "[meshpool] Your last reply was empty. Carry on with the task from where you were: call the next tool, "
-                        "or say in a sentence what is done and what is not.")})
+                    NOTE.send(self, NOTE.CARRY_ON, "empty reply", (
+                        "Your last reply was empty. Carry on with the task from where you were: call the next tool, "
+                        "or say in a sentence what is done and what is not."))
                     continue
                 if (not calls and not content.strip() and not said and self._finish in (None, "stop") and not tools_off and not g.get("empty_first")
                         and self.messages[-1].get("role") == "user" and self._last_user_index() == len(self.messages) - 1):
@@ -5977,7 +5977,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         g["cont"] = g.get("cont", 0) + 1   # a long reply cut off mid-way: let it continue
                         said = final
                         self._less_think = True            # it knows what it is saying: the room is for the rest of it
-                        self.messages.append({"role": "user", "content": _SB.CUT_NOTE})
+                        NOTE.send(self, NOTE.CARRY_ON, "reply cut off", _SB.CUT_NOTE)
                         continue
                     if cut_off and content and g.get("cont", 0) >= 3:
                         # still cut after three continuations: never end silently on half an answer
@@ -5994,10 +5994,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     if g.get("cut_pending") and not tools_off and not self._pace_wrapped and g.get("cut_nudges", 0) < 3:
                         g["cut_nudges"] = g.get("cut_nudges", 0) + 1
                         what = g["cut_pending"]
-                        self.messages.append({"role": "user", "content": (
-                            f"[meshpool] Your {what} call was cut off at the output limit and did not run, so the file "
+                        NOTE.send(self, NOTE.CARRY_ON, "file call cut off", (
+                            f"Your {what} call was cut off at the output limit and did not run, so the file "
                             "you were making does not exist. Do not stop and do not ask the user to say go. A large "
-                            "file: " + RO.in_parts(self._tool_names(), RO.room_of(self)) + ", then check the file exists.")})
+                            "file: " + RO.in_parts(self._tool_names(), RO.room_of(self)) + ", then check the file exists."))
                         continue
                     if (os.environ.get("MH_SCOPE_CHECK") == "1" and self.profile == "code" and not self.plan and not cx
                             and self.ws.edits > g["edits0"] and not g.get("scope_shown")):

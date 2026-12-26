@@ -28,6 +28,7 @@ written to the turn's log with its kind and its name (`app_note`).
 | A figure changed in one file still stands in another file of the chat | fault | the files before and after (`agent/left_behind.py`) | test_app_gets_out_of_the_way_0055 |
 | A page looks broken when drawn | fault | what is measured on the page | test_look_review |
 | "Shall I proceed?" in Full access, with `meshpool -p` or in CI, and nothing else is asked | carry on, once | the person gave leave beforehand | test_auto_mode_ci, test_nudge_budget |
+| The reply or a call was cut off, the reply was empty, or the room went on thinking | carry on | the model's own stop reason (`agent/room.py`) | test_reply_room_0055, test_one_answer_saved_0052 |
 | The reply announces a step, and nothing was made | carry on, once | the reply's last sentence | test_e2e_autonomy, test_nudge_budget |
 
 ## The 13 played cases
@@ -77,7 +78,7 @@ One line: what was checked, and a fault that is left, in its own words with its 
 
 | Where | Kind |
 |---|---|
-| `core.py`: cut off, empty reply, content filter, "still thinking"; `sendback.CUT_NOTE`; `ui/carry_on.py` | carry on |
+| `core.py`: content filter; `ui/carry_on.py` | carry on |
 | `cicd.py`, `core.py` "Not run" for push, delete, off-limits calls; `after_build.STOP` | blocked |
 | `agent_guards.py`: the same call again and again | blocked |
 | `verify`, `critic.py`, `basecheck.py`, `stuck.py`, `flaky.py`, `envfail.py` | fault or fact, code chats only |
