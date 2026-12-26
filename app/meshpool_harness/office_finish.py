@@ -433,7 +433,8 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None, read: bool = True,
-                 told=lambda name: False, own=None, words: str = "", writer: str = "", whole: bool = True, stop=lambda: False):
+                 told=lambda name: False, own=None, words: str = "", writer: str = "", whole: bool = True, stop=lambda: False,
+                 service: str | None = None):
         self.words = str(words or "")      # the person's recent messages, with the files they attached
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
@@ -441,6 +442,7 @@ class Gate:
         self.read = read
         self.whole = whole       # the files of the job are still to be read together (once, whoever has the reader of one file)
         self.writer = str(writer or "")      # the model that made the files, so that another one reads them
+        self.service = service   # where an outside agent's calls go, "" for an account of its own (core/models.py kept_here)
         self.stop = stop         # stop() -> bool: the person pressed Stop
         self.found, self.paths = {}, []      # what the reading of all the files objected to, {path: [finding]}, and what it read
         self.reader: dict | None = None      # that reading: {"read": did it happen, "model", "files", "found"} or {"read": False, "why"}
@@ -497,13 +499,12 @@ class Gate:
         return [p for p in out if p.suffix.lower() in T.KINDS][:8]
 
     def _worth_reading(self, paths: list[Path]) -> bool:
-        """Is there a second model, and does a file of this turn say something of its own? The files decide, not the words of the request."""
+        """Does a file of this turn say something of its own? The files decide, not the words of the request."""
         from engines.review import together as T
         from meshpool_harness import one_review as ONE
         from meshpool_harness.agent import honesty as HO
-        from meshpool_harness.core.models import second_reader
         here = [self.root / f["file"] for f in self.report["files"]]
-        if ONE.unwanted(self.request) or not second_reader(self.writer):
+        if ONE.unwanted(self.request):
             return False
         old = [p for p in HO._candidates(self.root) if p not in here and p.is_file() and p.stat().st_mtime < self.since][:24]
         older = "\n".join(HO.read_text(p, 40000) for p in old)
@@ -614,14 +615,21 @@ class Gate:
         lines: list = []
         try:
             _engines()
+            from meshpool_harness.core.models import kept_here, second_reader
             paths = self._job_files() if together else []
-            if len(paths) > 1 and todo or paths and self._worth_reading(paths):
+            due = bool(paths) and (len(paths) > 1 and bool(todo) or self._worth_reading(paths))
+            why = kept_here(self.writer, self.service, self.scope, Path(self.session_dir or "").name)
+            if why:                                         # nothing of this chat goes to another service
+                if due:
+                    self.reader = {"read": False, "of": len(paths), "why": why}
+                return ""
+            if due and (len(paths) > 1 and todo or second_reader(self.writer)):
                 return self._read_together(paths)
             todo = [x for x in todo if alone and not x[0].get("engine_built")]       # an engine's file had its own review this turn
             if not todo:
                 return ""
             from engines.sheets import scanned as _SN
-            from meshpool_harness.core.models import reviewer_models, second_reader
+            from meshpool_harness.core.models import reviewer_models
             client = _SN._review_client()
             if client is None:
                 return ""
@@ -690,15 +698,16 @@ class Gate:
 
 
 def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False,
-        request: str = "", before: set | None = None, scope: str = "", undone: list | None = None) -> str:
+        request: str = "", before: set | None = None, scope: str = "", undone: list | None = None, writer: str = "", service: str = "") -> str:
     """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
     instructions and returns when the agent's turn on them is over. Returns the note for the answer. scope: the chat id
     the harness gave its office server (MH_CHAT_ID is set only in that child's env, so without it a deck the engine
     built this turn was sent back and the model fought the revise guard; 0.0.36 gate: a minute of refused fixes).
-    undone gets the files whose last repair was put back, for closing()."""
+    undone gets the files whose last repair was put back, for closing(). writer, service: the agent's model and the address its
+    calls go to, "" for an account of its own: then no other model sees the files."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render, request, before, scope=scope)
+    g = Gate(root, since, session_dir, render, request, before, scope=scope, writer=writer, service=service, stop=stopped)
     while True:
         msg = g.step()
         if not msg or stopped():

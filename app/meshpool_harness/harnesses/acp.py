@@ -1752,6 +1752,7 @@ class ACPAgent:
         recorded in the session's qa.json. The answer is the reply of the good round (filereply.settle), with a real problem
         that is left."""
         from meshpool_harness import office_finish as OF
+        from meshpool_harness import providers as PV
         if not OF.enabled():
             return final
         asked, broke, drafts, undone = [], [], [], []
@@ -1769,7 +1770,8 @@ class ACPAgent:
 
         try:
             note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
-                          scope=str(getattr(self, "id", "") or ""),
+                          scope=str(getattr(self, "id", "") or ""), writer=str(self.model or ""),
+                          service=PV.price_base(self.manifest, self.model),
                           stopped=lambda: bool(self._stop or broke), undone=undone)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return final
