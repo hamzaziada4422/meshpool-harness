@@ -21,27 +21,55 @@ from pathlib import Path
 
 from engines.sheets import dims as D
 from engines.sheets import units as U
+from engines.sheets.vocab import Words, brackets, cut, digits
 
 MOST_ROWS, MOST_COLS, MOST = 2000, 90, 20_000
-_REF = re.compile(r"(?:(?:'([^']+)'|([A-Za-z_\u00c0-\u06ff][\w.]*))!)?\$?([A-Z]{1,3})\$?(\d{1,7})(?![\w(])")
-_LINK = re.compile(r"^=\s*\+?\s*(?:(?:'([^']+)'|([A-Za-z_\u00c0-\u06ff][\w.]*))!)?\$?([A-Z]{1,3})\$?(\d{1,7})\s*$")
-_ASSUMED = re.compile(r"(?i)\b(?:assum\w+|judge?ments?|estimated? by us|placeholder|illustrative|not disclosed|hypoth[\u00e8e]ses?)\b|\u0627\u0641\u062a\u0631\u0627\u0636|\u0641\u0631\u0636\u064a")
-_ASSUMED_CELL = re.compile(r"(?i)^\W*(?:assum\w+|inputs? \(assumed\)|stress(?:ed)?|scenario|case|judge?ment|estimate|hypoth[\u00e8e]se|\u0627\u0641\u062a\u0631\u0627\u0636\w*|\u0641\u0631\u0636\u064a\u0629)\W*$")
-_REPORTED = re.compile(r"(?i)\b(?:reported|actuals?|audited|annual report|filings?|10-[kq]|term sheet|agreement|contract|publi\u00e9\w*|r\u00e9el\w*|audit\u00e9\w*)\b|\u0641\u0639\u0644\u064a|\u0645\u062f\u0642\u0642|\u0627\u0644\u062a\u0642\u0631\u064a\u0631 \u0627\u0644\u0633\u0646\u0648\u064a")
-_ORIGIN_HEAD = re.compile(r"(?i)^\W*(?:actuals?|audited|reported|forecast|projected|projections?|budget|estimates?|r\u00e9el|pr\u00e9vision\w*|\u0641\u0639\u0644\u064a|\u062a\u0642\u062f\u064a\u0631\u064a)\W*$")
-_UNIT_HEAD = re.compile(r"(?i)^\W*(?:units?|uom|unit\u00e9s?|measure|\u0627\u0644\u0648\u062d\u062f\u0629|\u0648\u062d\u062f\u0629)\W*$")
-_NOTE_HEAD = re.compile(r"(?i)^\W*(?:sources?|notes?|comments?|basis|references?|refs?|links?|description|rationale|type|status|remarks?|commentaires?|\u0627\u0644\u0645\u0635\u062f\u0631|\u0645\u0644\u0627\u062d\u0638\u0627\u062a|\u0627\u0644\u0646\u0648\u0639)\b.*$")
-_SOURCE_HEAD = re.compile(r"(?i)^\W*(?:sources?|basis|references?|refs?|\u0627\u0644\u0645\u0635\u062f\u0631)\b")
-_INDEX_HEAD = re.compile(r"(?i)^\W*(?:#|no\.?|n[\u00b0o]|id|row|line|year number)?\W*$")
-_CASE_HEAD = re.compile(r"(?i)^\W*(?:cases?|scenarios?|sc\u00e9narios?|cas|\u0627\u0644\u062d\u0627\u0644\u0629|\u0627\u0644\u0633\u064a\u0646\u0627\u0631\u064a\u0648)\W*$")
-_YEAR_HEAD = re.compile(r"(?i)^\W*(?:(?:fiscal|financial|calendar)\s+)?(?:years?|yrs?|periods?|fy|ann\u00e9es?|exercices?|month|quarter|\u0627\u0644\u0633\u0646\u0629|\u0633\u0646\u0629|\u0627\u0644\u0639\u0627\u0645)(?:\s+end(?:ed|ing)?)?\W*$")
+# what a cell or a header says about the figures beside it
+_ASSUMED = Words("assum*; judgement(s); judgment(s); estimated by us; estimate by us; placeholder; illustrative; not disclosed; hypoth\u00e8se(s); hypothese(s); *\u0627\u0641\u062a\u0631\u0627\u0636*; *\u0641\u0631\u0636\u064a*")
+_ASSUMED_CELL = Words("assum*; input (assumed); inputs (assumed); stress(ed); scenario; case; judgement; judgment; estimate; hypoth\u00e8se; hypothese; \u0627\u0641\u062a\u0631\u0627\u0636*; \u0641\u0631\u0636\u064a\u0629")
+_REPORTED = Words("reported; actual(s); audited; annual report; filing(s); 10-k; 10-q; term sheet; agreement; contract; publi\u00e9*; r\u00e9alis\u00e9(s); r\u00e9el*; audit\u00e9*; *\u0641\u0639\u0644\u064a*; *\u0645\u062f\u0642\u0642*; *\u0627\u0644\u062a\u0642\u0631\u064a\u0631 \u0627\u0644\u0633\u0646\u0648\u064a*")
+_ORIGIN_HEAD = Words("actual(s); audited; reported; forecast; projected; projection(s); budget; estimate(s); r\u00e9alis\u00e9(s); r\u00e9el; pr\u00e9vision*; \u0641\u0639\u0644\u064a; \u062a\u0642\u062f\u064a\u0631\u064a")
+_UNIT_HEAD = Words("unit(s); uom; unit\u00e9(s); measure; \u0627\u0644\u0648\u062d\u062f\u0629; \u0648\u062d\u062f\u0629")
+_SOURCES = "source(s); basis; reference(s); ref(s); \u0627\u0644\u0645\u0635\u062f\u0631"
+_SOURCE_HEAD = Words(_SOURCES)
+_NOTE_HEAD = Words(_SOURCES + "; note(s); comment(s); link(s); description; rationale; type; status; remark(s); commentaire(s); \u0645\u0644\u0627\u062d\u0638\u0627\u062a; \u0627\u0644\u0646\u0648\u0639")
+_INDEX_HEAD = Words("#; no; no.; n\u00b0; no; id; row; line; year number")
+_CASE_HEAD = Words("case(s); scenario(s); sc\u00e9nario(s); cas; \u0627\u0644\u062d\u0627\u0644\u0629; \u0627\u0644\u0633\u064a\u0646\u0627\u0631\u064a\u0648")
+_YEAR_HEAD = Words("year(s); yr(s); period(s); fy; ann\u00e9e(s); exercice(s); month; quarter; \u0627\u0644\u0633\u0646\u0629; \u0633\u0646\u0629; \u0627\u0644\u0639\u0627\u0645")
+_COMPARED = Words("change; difference; variance; delta; \u0394; vs; versus; \u00e9cart; \u0627\u0644\u0641\u0631\u0642; \u0627\u0644\u062a\u063a\u064a\u0631")
+_ENDING = Words("fiscal; financial; calendar; end; ended; ending")
+_NOTHING = Words("n/a; na; n/m; nm; n.a.; n.a; n.m.; n.m; nil; none; tbc; tbd")
 # what a figure is measured in when the sheet does not say: a multiple, a share, a count
-_TIMES = re.compile(r"(?i)\b(?:dscr|icr|fccr|moic|tvpi|dpi|cover(?:age)?|multiples?|leverage|times|turns?|current ratio|quick ratio)\b|(?:debt|ev|price|p)\s*/\s*(?:ebitda|ebit|sales|e|book|equity)\b|\u0645\u0636\u0627\u0639\u0641")
-_SHARE = re.compile(r"(?i)\b(?:irr|xirr|ltv|ltc|wacc|margins?|growth|yields?|rates?|probabilit\w+|roe|roic|roa|occupancy|churn|haircut|shock|discount|premium|percent\w*|weights?|taux|marges?|croissance|rendement)\b|\u0646\u0633\u0628\u0629|\u0645\u0639\u062f\u0644|\u0647\u0627\u0645\u0634|\u0646\u0645\u0648")
-_COUNT = re.compile(r"(?i)\b(?:shares|number|count|units|days?|months?|years?|headcount|employees|rooms|stores|sites|selector|switch|flag|checks?|toggle|beta)\b|\(\s*[01]\s*=|\(\s*[01]\b[^()]*\b[01]\b[^()]*\)|\u0639\u062f\u062f")
-_PER = re.compile(r"(?i)\bper (?:share|unit|room|sq)|/\s?share|share price|price per|\bpar action|\bnav/s|\u0644\u0644\u0633\u0647\u0645")
-_SPAN = re.compile(r"(?i)(?<!per )(?<!a )(?<!an )(?<!each )\b(?:days?|weeks?|months?|quarters?|years?|jours?|mois|ans|ann\u00e9es?)\b")
-_NOTHING = re.compile(r"(?i)^\W*(?:n/?[am]\.?|n\.[am]\.?|nil|none|tb[cd]|-+|\u2013|\u2014)?\W*$")
+_TIMES = Words("dscr; icr; fccr; moic; tvpi; dpi; cover(age); multiple(s); leverage; times; turn(s); current ratio; quick ratio; *\u0645\u0636\u0627\u0639\u0641*; "
+               + "; ".join(f"{a}/{b}" for a in ("debt", "ev", "price", "p") for b in ("ebitda", "ebit", "sales", "e", "book", "equity")))
+_SHARE = Words("irr; xirr; ltv; ltc; wacc; margin(s); growth; yield(s); rate(s); probabilit*; roe; roic; roa; occupancy; churn; haircut; shock; discount; premium; percent*; weight(s); taux; marge(s); croissance; rendement; "
+               "*\u0646\u0633\u0628\u0629*; *\u0645\u0639\u062f\u0644*; *\u0647\u0627\u0645\u0634*; *\u0646\u0645\u0648*")
+_COUNT = Words("shares; number; count; units; day(s); month(s); year(s); headcount; employees; rooms; stores; sites; selector; switch; flag; check(s); toggle; beta; *\u0639\u062f\u062f*")
+_PER = Words("per share*; per unit*; per room*; per sq*; /share*; share price; price per; par action; nav/s*; \u0644\u0644\u0633\u0647\u0645")
+_SPAN = Words("day(s); week(s); month(s); quarter(s); year(s); jour(s); mois; ans; ann\u00e9e(s)")
+
+
+def _empty_text(t: str) -> bool:
+    return not any(c.isalnum() for c in t) or bool(_NOTHING.whole(t))
+
+
+def _counts(name: str) -> bool:
+    """A name of how many there are of something, or of a switch: "Rooms", "Case (1 = base)", "Include tax (1 yes, 0 no)"."""
+    for _, _, x in brackets(name):
+        ps = [w for w, _, _ in cut(x)]
+        if ps[:1] in (["0"], ["1"]) and (ps[1:2] == ["="] or {"0", "1"} & set(ps[1:])):
+            return True
+    return _COUNT.find(name) is not None
+
+
+def _spans(name: str) -> bool:
+    """A length of time: "Days in the year", not "Price per day"."""
+    return any(name[:h.start].lower().split()[-1:] not in (["per"], ["a"], ["an"], ["each"]) for h in _SPAN.all(name))
+
+
+def _after_year(when: str, *ends: str) -> bool:
+    """ "2025A", "FY2026 actual": the letter or the word after the digits of a period."""
+    return any(when.lower().endswith(e) and digits(when[:-len(e)][-1:]) for e in ends)
 
 
 def told(fig: dict) -> bool:
@@ -52,7 +80,7 @@ def told(fig: dict) -> bool:
 def words(t) -> str:
     """A label to compare: lower case, no signs, no unit in brackets."""
     t = U.label_unit(U.western(t).lower())[0] if t else ""
-    return " ".join(re.sub(r"[^\w%/&+.]+", " ", t).replace(" . ", " ").split())
+    return " ".join("".join(c if c.isalnum() or c in "_%/&+." else " " for c in t).replace(" . ", " ").split())
 
 
 # ---- one sheet -------------------------------------------------------------------------------------------------------------
@@ -106,7 +134,7 @@ class _Sheet:
 
     def _yearish(self, k) -> bool:
         v = self.v[k]
-        return self.number(v) and float(v).is_integer() and 1950 <= v <= 2100 and not re.search(r"[%$\u20ac\u00a3,.]", str(self.fmt.get(k) or ""))
+        return self.number(v) and float(v).is_integer() and 1950 <= v <= 2100 and not any(c in str(self.fmt.get(k) or "") for c in "%$\u20ac\u00a3,.")
 
     def _periods(self) -> None:
         from datetime import date
@@ -122,11 +150,11 @@ class _Sheet:
             label = first if isinstance(first, str) else ""
             vals = [self.rows[r][c] for c in cs]
             step = {round(b - a, 6) for a, b in zip(vals, vals[1:])}
-            if all(self._yearish((r, c)) for c in cs) and (len(cs) > 1 and step == {1} or len(cs) == 1 and (not label or _YEAR_HEAD.match(label) or U.parse_unit(label)) and min(self.rows[r]) < cs[0]
+            if all(self._yearish((r, c)) for c in cs) and (len(cs) > 1 and step == {1} or len(cs) == 1 and (not label or _YEAR_HEAD.whole(_ENDING.without(label)) or U.parse_unit(label)) and min(self.rows[r]) < cs[0]
                                                            and any((q, cs[0]) in self.v for q in (r + 1, r + 2))):
                 for c in cs:
                     self.period[r, c] = str(int(self.rows[r][c]))
-            elif len(cs) > 1 and step == {1} and _YEAR_HEAD.match(label):
+            elif len(cs) > 1 and step == {1} and _YEAR_HEAD.whole(_ENDING.without(label)):
                 for c in cs:
                     self.period[r, c] = f"{label.strip().rstrip('s').capitalize()} {int(self.rows[r][c])}"
         run: list = []
@@ -150,7 +178,7 @@ class _Sheet:
         self.header: set = set()
         for i, r in enumerate(self.at):
             row = self.rows[r]
-            kinds = {c: self.kind[r, c] for c in row if not (isinstance(row[c], str) and _NOTHING.match(row[c]))}
+            kinds = {c: self.kind[r, c] for c in row if not (isinstance(row[c], str) and _empty_text(row[c]))}
             if "n" in kinds.values() or len(kinds) == 0:
                 continue
             first = min(kinds)
@@ -204,21 +232,27 @@ class _Sheet:
 
 
 def _refs(formula: str, sheet: str) -> list[tuple[str, str]]:
-    return [(a or b or sheet, col + n) for a, b, col, n in _REF.findall(re.sub(r'"[^"]*"', "", formula))]
+    return [(s, x) for s, a, b in D.refs(formula, sheet) for x in ((a,) if a == b else (a, b))]
+
+
+def _link(formula: str, sheet: str) -> str:
+    """The cell that a formula only repeats: "Inputs!B2" of =Inputs!$B$2."""
+    toks = D.tokens(formula) if formula else None
+    return next((f"{s}!{a}" for s, a, b in D.refs(formula, sheet) if a == b), "") if toks and len(toks) == 1 and toks[0][0] == "ref" else ""
 
 
 def _quotient(formula: str) -> tuple[str, str] | None:
     """The two sides of a formula that is one division."""
     f = formula.lstrip("=+ ")
-    m = re.fullmatch(r"(?i)IF(?:ERROR)?\((.*)\)", f)
-    if m:
+    if f.upper().startswith(("IF(", "IFERROR(")) and f.endswith(")"):
+        inner = f[f.index("(") + 1:-1]
         args, depth, at = [], 0, 0
-        for i, ch in enumerate(m.group(1)):
+        for i, ch in enumerate(inner):
             depth += (ch == "(") - (ch == ")")
             if ch in ",;" and depth == 0:
-                args.append(m.group(1)[at:i])
+                args.append(inner[at:i])
                 at = i + 1
-        args.append(m.group(1)[at:])
+        args.append(inner[at:])
         f = next((a for a in args if _quotient("=" + a)), args[0]) if f.upper().startswith("IF(") else args[0]
     depth, cut = 0, -1
     for i, ch in enumerate(f):
@@ -296,9 +330,9 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         for r in rs:
             for c in {*sh.rows[r], *over_rows[r]}:
                 k = sh.over.get((r, c), (r, c))
-                if sh.kind.get(k) == "t" and not U.parse_unit(sh.v[k]) and not _ASSUMED_CELL.match(text(k)) and not _NOTHING.match(text(k)):
+                if sh.kind.get(k) == "t" and not U.parse_unit(sh.v[k]) and not _ASSUMED_CELL.whole(text(k)) and not _empty_text(text(k)):
                     h = head_text(last_head(r), c)
-                    if not (h and (_UNIT_HEAD.match(h) or _NOTE_HEAD.match(h))):
+                    if not (h and (_UNIT_HEAD.whole(h) or _NOTE_HEAD.starts(h))):
                         got[c] += 1
         label_cols[b] = {c for c, k in got.items() if k >= max(1, .5 * len(rs))}
 
@@ -325,12 +359,14 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
                         rr, cc = coordinate_to_tuple(a)
                         same_row += rr == r and cc != c
                         same_col += cc == c and rr != r
-        if _CASE_HEAD.match(corner) or in_head >= 2:
+        if _CASE_HEAD.whole(corner) or in_head >= 2:
             out = True
         elif len(cols) < 2 or len(rs) < 2:
             out = False
         elif all(len(x) <= 1 for x in by_col) and any(len(x) > 1 for x in by_row):
             out = True
+        elif any(_COMPARED.find(head_text(h, c)) for c in cols) and not any((r, x) in sh.period for r in rs for x in sh.rows[r]):
+            out = False                                    # "Model, Market, Change": one quantity a row, seen from two sides
         elif any(len(x) > 1 for x in by_col):
             out = False
         else:
@@ -363,7 +399,7 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         heads = [text(k) for k in stack if k not in sh.period]
         if len(ps) > 1 and not U.year_of(ps[-1]) and U.year_of(ps[0]):
             ps = [f"{ps[-1]} {ps[0]}"]
-        origin = [h for h in heads if _ORIGIN_HEAD.match(h)]
+        origin = [h for h in heads if _ORIGIN_HEAD.whole(h)]
         h = last_head(r)
         corner = head_text(h, min(sh.rows[h])) if h and min(sh.rows[h]) < c else ""
         section = section_of(r)
@@ -379,7 +415,7 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
             name, when, case, listed = heads[-1], row_period, ", ".join([*reversed(labels), *heads[:-1]]), True
         elif labels:
             name, when = labels[0], ps[-1] if ps else ""
-            plain = [x for x in heads if not (_ORIGIN_HEAD.match(x) and ps)]
+            plain = [x for x in heads if not (_ORIGIN_HEAD.whole(x) and ps)]
             if ps:
                 case = ", ".join(plain)
             elif plain and columns_are_names(h, r):
@@ -390,7 +426,7 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
                 when = row_period
         elif heads:
             name, when, case = heads[-1], row_period or (ps[-1] if ps else ""), ", ".join(heads[:-1])
-            if _INDEX_HEAD.match(name):
+            if not any(c.isalnum() for c in name) or _INDEX_HEAD.whole(name):
                 continue
         else:                                              # a grid with numbers on both sides, or a number that nothing names
             r0, c0 = r, c
@@ -409,7 +445,7 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         full = name
         name, name_unit = U.label_unit(name)
         across = {a for s_, a in _refs(formula, sh.title) if s_ == sh.title} if formula else set()
-        if (case or when) and labels and not listed and h and len({re.sub(r"\d", "", a) for a in across}) > 1:
+        if (case or when) and labels and not listed and h and len({a.rstrip("0123456789") for a in across}) > 1:
             if sum(sh.kind[r, x] == "n" for x in row) == 1 and filled(h, blocks[r]) > 1:
                 when, case = "", ""                        # one total over all the columns belongs to none of them
         exchange = _exchange(name)
@@ -434,25 +470,25 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         elif said:
             c2, s2 = U.parts(said)
             unit = U.make(c2 or cur, s2 if scale == 1.0 else scale)
-        elif _COUNT.search(name) and not cur and not grid:
+        elif _counts(name) and not cur and not grid:
             counted, unsaid = True, (cur, wide_of(section, corner, cur))
-        elif _TIMES.search(name) and abs(v) < 1000 and not grid:
+        elif _TIMES.find(name) and abs(v) < 1000 and not grid:
             unit = "x"
-        elif _SHARE.search(name) and not cur and abs(v) <= 1.5 and not grid:
+        elif _SHARE.find(name) and not cur and abs(v) <= 1.5 and not grid:
             unit = "%"
         elif scale == 1.0:
             wide = wide_of(section, corner, cur)
             unsaid = (cur, wide)                           # its formula may say more than its sheet: _worked_out
             unit = _by_sheet(each, cur, wide)
-            if not cur and not grid and (q := _quotient(formula)) and _REF.search(q[1]) and _REF.search(q[0]) and abs(v) < 1000 and not each \
+            if not cur and not grid and (q := _quotient(formula)) and D.refs(q[1]) and D.refs(q[0]) and abs(v) < 1000 and not each \
                     and not (U.money(wide) and "," in fmt):
                 unit = "x"
         if axis and unit not in ("%", "x"):
             unit = ""
         # ---- reported, worked out or assumed
         beside = [(x, text((r, x))) for x in row if x not in run and x != c and sh.kind[r, x] == "t" and not U.parse_unit(sh.v[r, x])]
-        src = next((t for x, t in beside if _SOURCE_HEAD.match(head_text(h, x))), "")
-        note = src or next((t for x, t in beside if x > c and len(t) > 3 and not _ASSUMED_CELL.match(t) and not _REPORTED.fullmatch(t)), "")
+        src = next((t for x, t in beside if _SOURCE_HEAD.starts(head_text(h, x))), "")
+        note = src or next((t for x, t in beside if x > c and len(t) > 3 and not _ASSUMED_CELL.whole(t) and not _REPORTED.whole(t)), "")
         link = getattr(ws.cell(r, c).hyperlink, "target", None) if not src else None
         fig = {"id": f"{sh.title}!{_col(c)}{r}", "file": file, "name": name, "case": case, "date": when, "value": value, "unit": unit,
                "format": "0" if not places else "0." + "0" * places, "from": "worked out", "source": note or link or "", "sheet": sh.title, "cell": f"{_col(c)}{r}"}
@@ -469,8 +505,8 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         if fmt in ("General", "@", ""):
             fig["free"] = True
             fig["format"] = _free(value * (100 if unit == "%" else 1), unit, bool(formula))
-        if m := re.search(r"(?<!\d)(?:FY|CY|FYE )?(?:19|20)\d\d(?:[/\u2013-](?:20)?\d\d)?(?:[AEFBP]\b)?(?!\d)", U.western(full)):
-            fig["date"] = U.period(m.group(0)) or when
+        if m := next((d for d in U.dates(full) if d[2] in ("year", "span", "month", "day")), None):
+            fig["date"] = U.period(m[3]) or when
         if section:
             fig["section"] = section
         if col_head and not U.parse_unit(col_head):
@@ -481,21 +517,21 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
             fig["grid"] = True
         if ws.sheet_state != "visible" or getattr(ws.row_dimensions.get(r), "hidden", False) or _hidden_col(ws, c):
             fig["hidden"] = True
-        if m := _LINK.match(formula):
-            fig["link"] = f"{m.group(1) or m.group(2) or sh.title}!{m.group(3)}{m.group(4)}"
+        if link_ := _link(formula, sh.title):
+            fig["link"] = link_
         if formula:
             fig["formula"] = formula
         else:
             here = [t for _, t in beside] + [full, *origin, *heads]
             around = [section, corner, sh.title, *titles]
-            says = next((t for t in here if _ASSUMED_CELL.match(t) or _ASSUMED.search(t)), "")
+            says = next((t for t in here if _ASSUMED_CELL.whole(t) or _ASSUMED.find(t)), "")
             when = fig["date"]
-            real = next((t for t in here if _REPORTED.search(t)), "") or (when if re.search(r"(?i)\d(?:A| actual)$", when) else "")
-            if says or not real and not note and not _past(when) and (says := next((t for t in around if _ASSUMED.search(t)), "")):
+            real = next((t for t in here if _REPORTED.find(t)), "") or (when if _after_year(when, "a", " actual") else "")
+            if says or not real and not note and not _past(when) and (says := next((t for t in around if _ASSUMED.find(t)), "")):
                 fig["from"], fig["mark"] = "assumed", says[:120]
             elif real or note or link:
                 fig["from"] = "reported"
-            elif re.search(r"(?i)\d(?:E|F|B|P)$", when):
+            elif _after_year(when, "e", "f", "b", "p"):
                 fig["from"] = "assumed"
             elif listed:
                 fig["from"] = "reported"                   # a list somebody entered
@@ -508,7 +544,7 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
     rows: dict = defaultdict(list)                         # 412.6 beside 301 in one row is 301.0
     for f in figs:
         if f.pop("free", False):
-            rows[f["name"], f["unit"], re.sub(r"\D", "", f["cell"])].append(f)
+            rows[f["name"], f["unit"], digits(f["cell"])].append(f)
     for row in rows.values():
         widest = max((f["format"] for f in row), key=len)
         for f in row:
@@ -565,7 +601,7 @@ def _figures(wb, values: dict, file: str, shown=None) -> list[dict]:
     for ws in wb.worksheets:
         try:
             sh = _Sheet(ws, values, shown[ws.title] if shown is not None else None)
-            formulas += [f for f in sh.f.values() if re.search(r"[A-Za-z_]{3,}", f)]
+            formulas += sh.f.values()
             for f in sh.f.values():
                 used |= {f"{s}!{a}" for s, a in _refs(f, ws.title)} | _ranges(f, ws.title)
             figs += _read(sh, file)
@@ -575,8 +611,8 @@ def _figures(wb, values: dict, file: str, shown=None) -> list[dict]:
         if len(figs) >= MOST:
             break
     for name, d in getattr(wb, "defined_names", {}).items():       # a formula may run on a cell by its name
-        if (m := _LINK.match("=" + str(getattr(d, "attr_text", "") or ""))) and any(name in f for f in formulas):
-            used.add(f"{m.group(1) or m.group(2)}!{m.group(3)}{m.group(4)}")
+        if (at := _link("=" + str(getattr(d, "attr_text", "") or ""), "")) and any(name in f for f in formulas):
+            used.add(at)
     _same_layout(figs)
     by = {f["id"]: f for f in figs}
     for f in figs:
@@ -600,13 +636,17 @@ def _figures(wb, values: dict, file: str, shown=None) -> list[dict]:
 
 
 def _per_one(name: str) -> bool:
-    return bool(_PER.search(name)) or U.rate(name)
+    return _PER.find(name) is not None or U.rate(name)
 
 
 def _exchange(name: str) -> bool:
     """ "Pounds per euro", "USD/EGP": the price of one currency in another, a plain number."""
-    m = re.search(r"(?i)([^\W\d_]+|[$\u20ac\u00a3])\s*(?:\bper\b|\bpar\b|/|\u0644\u0643\u0644)\s*([^,(:;]+)", name or "")
-    return bool(m) and len(m.group(2).split()) <= 2 and bool(U.currency(m.group(1))[0] and U.currency(m.group(2).strip())[0])
+    name = name or ""
+    for a, y, how in U.per(name)[:1]:
+        one = name[:a].split()[-1:] if "each" not in name[a:y].lower() else []
+        other = next((name[y:i] for i in range(y, len(name)) if name[i] in ",(:;"), name[y:]).strip()
+        return bool(one) and len(other.split()) <= 2 and bool(U.currency(one[0].strip("("))[0] and U.currency(other)[0])
+    return False
 
 
 def _by_sheet(each: bool, cur: str, wide: str) -> str:
@@ -630,10 +670,10 @@ def _worked_out(figs: list[dict], by: dict) -> None:
         if x is None and "unsaid" not in f or not f.get("formula"):
             if f.get("exchange"):
                 x = D.Dim(cur=D.OTHER)
-            elif u in ("%", "x", "bps") or u and re.fullmatch(rf"(?i){U._TIME}", u):
+            elif u in ("%", "x", "bps") or u and U.TIME.whole(u):
                 x = D.PLAIN
-            elif f.get("counted") or u and u in U.SUFFIX.values() and _COUNT.search(f["name"]):
-                x = D.PLAIN if _SPAN.search(f["name"]) else D.Dim(count=1, scale=U.parts(u)[1])
+            elif f.get("counted") or u and u in U.SUFFIX.values() and _counts(f["name"]):
+                x = D.PLAIN if _spans(f["name"]) else D.Dim(count=1, scale=U.parts(u)[1])
             elif u and U.parts(u)[0]:
                 c, s = U.parts(u)
                 x = D.Dim(1, -1 if f.get("each") else 0, s, c)
@@ -676,8 +716,10 @@ def _inherit(figs: list[dict], by: dict) -> None:
     for _ in range(4):
         left = []
         for f in todo:
-            test = re.search(r"[<>=]|\b(?:AND|OR|COUNT\w*|MATCH|ROW|YEAR)\(", f["formula"][1:]) and not re.search(r"(?i)\bIF\(", f["formula"])
-            if test or re.search(r",\s*[01]\s*,\s*[01]\s*\)$", f["formula"]) or _quotient(f["formula"]):
+            toks = D.tokens(f["formula"]) or []
+            fns = {t.upper() for k, t in toks if k == "fn"}
+            test = "IF" not in fns and (any(k == "op" and t in ("<", ">", "=", "<=", ">=", "<>") for k, t in toks) or fns & {"AND", "OR", "MATCH", "ROW", "YEAR"} or any(x.startswith("COUNT") for x in fns))
+            if test or f["formula"].replace(" ", "").endswith((",0,1)", ",1,0)", ",0,0)", ",1,1)")) or _quotient(f["formula"]):
                 continue
             refs = [by[x] for s, a in _refs(f["formula"], f["sheet"]) if (x := f"{s}!{a}") in by] or []
             refs += [by[x] for x in _ranges(f["formula"], f["sheet"]) if x in by]
@@ -695,11 +737,12 @@ def _inherit(figs: list[dict], by: dict) -> None:
 
 def _ranges(formula: str, sheet: str) -> set[str]:
     out = set()
-    for a, b, c1, r1, c2, r2 in re.findall(r"(?:(?:'([^']+)'|([A-Za-z_\u00c0-\u06ff][\w.]*))!)?\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)", formula):
-        from openpyxl.utils import column_index_from_string as ci
-        lo, hi, top, end = ci(c1), ci(c2), int(r1), int(r2)
-        if (hi - lo + 1) * (end - top + 1) <= 5000:
-            out |= {f"{a or b or sheet}!{_col(c)}{r}" for c in range(lo, hi + 1) for r in range(top, end + 1)}
+    from openpyxl.utils.cell import range_boundaries
+    for where, a, b in D.refs(formula, sheet):
+        if a != b:
+            lo, top, hi, end = range_boundaries(f"{a}:{b}")
+            if (hi - lo + 1) * (end - top + 1) <= 5000:
+                out |= {f"{where}!{_col(c)}{r}" for c in range(lo, hi + 1) for r in range(top, end + 1)}
     return out
 
 
@@ -782,7 +825,7 @@ def show(fig: dict, known: str | None = None) -> str:
         t = _write(abs(v), places)
         lead = cur + (" " if len(cur) > 1 else "")
         return ("-" if v < 0 and float(t.replace(",", "")) else "") + lead + t + U.SUFFIX.get(scale, "")
-    t = _write(v, places, sep=not re.search(r"(?i)\byear\b", fig["name"]) or abs(v) >= 2200)
+    t = _write(v, places, sep="year" not in fig["name"].lower().split() or abs(v) >= 2200)
     return t + (f" {unit}" if unit and known is None else "")
 
 
@@ -793,24 +836,44 @@ def label(fig: dict) -> str:
 
 # ---- references ------------------------------------------------------------------------------------------------------------------
 REF = re.compile(r"\{\{\s*([^{}\n]{1,160}?)\s*\}\}")
-_CELL = re.compile(r"^(?:\[(?P<file>[^\]]+)\])?'?(?P<sheet>[^'!]+)'?!\$?(?P<col>[A-Za-z]{1,3})\$?(?P<row>\d+)$")
-_BEFORE = re.compile(r"(?:US\$|[$\u20ac\u00a3]|\b(?:" + "|".join(["USD", "EUR", "GBP", *U._CODES]) + r")\s?)$")
-_AFTER = re.compile(r"^\s?(?:%|(?:x|bps|bn|mn|m|k|million|billion|thousand|millions|milliards?)\b)")
+_AFTER = Words("%; x; bps; bn; mn; m; k; million(s); billion; thousand; milliard(s)")
+
+
+def _address(ref: str) -> tuple[str, str, str, str] | None:
+    """("Model.xlsx", "Plan", "B", "5") of [Model.xlsx]Plan!$B$5."""
+    left, sep, cell = ref.rpartition("!")
+    cell = cell.replace("$", "").upper()
+    col = cell.rstrip("0123456789")
+    if not sep or not 1 <= len(col) <= 3 or not col.isascii() or not col.isalpha() or col == cell:
+        return None
+    left = left.strip("'")
+    file, sep, sheet = left[1:].partition("]") if left.startswith("[") else ("", "", left)
+    return file.strip(), sheet.strip().strip("'"), col, cell[len(col):]
+
+
+def _currency_before(t: str) -> int:
+    """Where a currency begins that a text ends with: the writer typed it, and the figure brings its own; -1 when there is none."""
+    sign = next((x for x in ("US$", "$", "\u20ac", "\u00a3") if t.endswith(x)), "")
+    word = t.removesuffix(" ")
+    if not sign and word[-3:] in {"USD", "EUR", "GBP", *U._CODES} and not word[-4:-3].isalnum():
+        return len(word) - 3
+    return len(t) - len(sign) if sign else -1
 
 
 def resolve(ref: str, book) -> tuple[dict | None, list[str]]:
     """(the figure, []) or (None, the nearest names)."""
     figs = _figs(book)
     ref = " ".join(str(ref).split())
-    if m := _CELL.match(ref):
-        want = f"{m['sheet'].strip()}!{m['col'].upper()}{m['row']}".lower()
-        got = [f for f in figs if f["id"].lower() == want and (not m["file"] or f["file"].lower() == m["file"].strip().lower())]
+    if at := _address(ref):
+        file, sheet, col, row = at
+        want = f"{sheet}!{col}{row}".lower()
+        got = [f for f in figs if f["id"].lower() == want and (not file or f["file"].lower() == file.lower())]
         if len({f["file"] for f in got}) == 1:
             return got[0], []
         if got:
             return None, [f"[{f['file']}]{f['id']} = {label(f)}, {show(f)}" for f in got]
-        same = [f for f in figs if f["sheet"].lower() == m["sheet"].strip().lower()]
-        near = sorted(same, key=lambda f: (abs(int(re.sub(r"\D", "", f["cell"])) - int(m["row"])), f["cell"]))[:4]
+        same = [f for f in figs if f["sheet"].lower() == sheet.lower()]
+        near = sorted(same, key=lambda f: (abs(int(digits(f["cell"])) - int(row)), f["cell"]))[:4]
         return None, [f"{f['id']} = {label(f)}, {show(f)}" for f in near]
     parts = [words(p) for p in ref.split("|") if words(p)]
     file = next((p for p in ref.split("|") if any(p.strip().lower() == f["file"].lower() for f in figs)), "").strip().lower()
@@ -864,8 +927,7 @@ def _spread(figs: list[dict], n: int) -> list[dict]:
 
 
 def _no_year(name: str) -> str:
-    from engines.sheets.said import _PER_YEAR
-    return _PER_YEAR.sub(" ", U.western(name)).strip(" ,-") or name
+    return " ".join(U.undated(name).split()).strip(" ,-") or name
 
 
 def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
@@ -888,7 +950,7 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
         for m in REF.finditer(line):
             fig, near = resolve(m.group(1), figs)
             if fig is None:
-                if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*(?:[_.][A-Za-z0-9]+)+", m.group(1)):       # {{client_name}} is a field of somebody's template
+                if not (m.group(1)[0].isalpha() and set(m.group(1)) & {"_", "."} and m.group(1).isascii() and all(x.isalnum() for x in m.group(1).replace("_", ".").split("."))):       # {{client_name}} is a field of somebody's template
                     unknown.append({"said": m.group(1), "near": near})
                 continue
             known = None
@@ -902,12 +964,12 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
             before = done + line[at:m.start()]
             after = line[m.end():]
             if known is None or known == "":
-                if (b := _BEFORE.search(before)) and re.match(r"-?(?:[$\u20ac\u00a3]|[A-Z]{3} )", say):
-                    before = before[:b.start()]
-                elif b and fig["unit"] == "":
-                    pass
-                if (a := _AFTER.match(after)) and re.search(r"(?:%|x|bps|k|m|bn)$", say):
-                    after = after[a.end():]
+                b = _currency_before(before)
+                if b >= 0 and (say.lstrip("-")[:1] in ("$", "\u20ac", "\u00a3") or say.lstrip("-")[:3].isupper() and say.lstrip("-")[3:4] == " "):
+                    before = before[:b]
+                a = _AFTER.starts(after)
+                if a and after[:a.start] in ("", " ") and say.endswith(("%", "x", "bps", "k", "m", "bn")):
+                    after = after[a.end:]
             start = sum(len(x) + 1 for x in out) + len(before)
             done = before + say
             at = len(line) - len(after)
@@ -921,7 +983,7 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
 
 def _cells(line: str) -> list[str]:
     s = REF.sub(lambda m: m.group(0).replace("|", "\x00"), line.strip()).strip("|")
-    return [c.replace("\x00", "|").strip() for c in re.split(r"(?<!\\)\|", s)]
+    return [c.replace("\x00", "|").replace("\x01", "\\|").strip() for c in s.replace("\\|", "\x01").split("|")]
 
 
 def unknown_note(unknown: list[dict]) -> str:
@@ -1140,8 +1202,11 @@ def _mult(n: float, places: int, value: float) -> float | None:
     return None
 
 
+_RUN = re.compile(r"[-\u2212]?\d[\d.,\u00a0\u202f ]*(?<![., \u00a0\u202f])")          # one number with its separators
+
+
 def _mask(t: str) -> str:
-    return re.sub(r"[-\u2212]?\d[\d.,\u00a0\u202f]*(?<![.,])", "0", U.western(t))
+    return _RUN.sub("0", U.western(t))
 
 
 def _around(text: str, at: int, end: int) -> str:
@@ -1221,7 +1286,7 @@ def record(chat, root, path, used=None, ids=None, made=None) -> list[dict]:
 
     spot = lambda w: w.split("/")[0]  # noqa: E731            # one slide, one paragraph
     for i, s in spots:                                     # "0.39x lower": the difference of two figures told beside it is no figure of its own
-        if (i, s.start) in taken or s.counts or s.about or s.kind not in ("x", "money", "%") or len(re.sub(r"\D", "", s.text).strip("0")) < 2:
+        if (i, s.start) in taken or s.counts or s.about or s.kind not in ("x", "money", "%") or len(digits(s.text).strip("0")) < 2:
             continue
         near = list({(u["book"], u["id"]): u for u in uses if spot(u["where"]) == spot(pls[i].where) and "less" not in u}.values())[:12]
         pair = next(((a, b) for a in near for b in near if a is not b and (f := by[a["book"], a["id"]])["unit"] == (g := by[b["book"], b["id"]])["unit"]
@@ -1256,7 +1321,9 @@ class _Letters:
 
     @staticmethod
     def _bare(t: str) -> str:
-        return re.sub(r"[\W_]+", "", U.western(re.sub(r"\]\([^)]*\)", "]", t)).lower())
+        for a, b, _ in reversed(brackets(t)):              # the address of a link is not read
+            t = t[:a] + t[b:] if t[a - 1:a] == "]" else t
+        return "".join(c for c in U.western(t).lower() if c.isalnum())
 
     def like(self, i, s, before: str, after: str) -> int:
         a = self.start[i] + s.start
@@ -1276,21 +1343,21 @@ def _now_written(u: dict, f: dict) -> str | None:
             return None                                    # "a loss of $12m" is a gain now
         v = abs(v)
     west = U.western(text)
-    m = re.search(r"\d[\d.,\u00a0\u202f ]*(?<![., ])", west)
+    m = _RUN.search(west)
     if not m:
         return None
-    raw, places = m.group(0), u["places"]
-    dec = "," if places and re.search(r",\d{%d}$" % places, raw) and not re.fullmatch(r"\d{1,3}(?:,\d{3})+", raw) else "."
+    raw, places = m.group(0).lstrip("-\u2212"), u["places"]
+    dec = "," if places and raw[-places - 1] == "," else "."
     space = next((c for c in "\u00a0\u202f " if c in raw), "")
     whole = raw.rsplit(dec, 1)[0] if places else raw
-    sep = bool(space) or "," in whole or "." in whole and dec == "," or len(re.sub(r"\D", "", whole)) < 4
+    sep = bool(space) or "," in whole or "." in whole and dec == "," or len(digits(whole)) < 4
     t = f"{abs(v):,.{places}f}" if sep else f"{abs(v):.{places}f}"
     if dec == "," or space:
         t = t.replace(",", "\x00").replace(".", dec).replace("\x00", space or ".")
-    if re.search(r"[\u0660-\u0669]", text):
+    if any("\u0660" <= c <= "\u0669" for c in text):
         t = t.translate(str.maketrans("0123456789.", "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u066b"))
-    out = text[:m.start()] + t + text[m.end():]
-    return ("-" + out if v < 0 and re.search(r"[1-9]", t) else out)
+    out = text[:m.end() - len(raw)] + t + text[m.end():]
+    return ("-" + out if v < 0 and digits(U.western(t)).strip("0") else out)
 
 
 def _of(u: dict, by: dict) -> dict | None:
@@ -1333,6 +1400,11 @@ def _splice(nodes: list, a: int, b: int, new: str) -> None:
         at += len(t)
 
 
+def _kind(where: str) -> str:
+    """s/h/p of "s2/h5/p0"."""
+    return "".join(c for c in where if not c.isdigit())
+
+
 def _locate(uses: list[dict], pls: list) -> dict:
     """{index of the use: (place, where in it)}; a use whose words are gone is left out, one whose words changed has None for its position."""
     by = {p.where: p for p in pls}
@@ -1350,8 +1422,8 @@ def _locate(uses: list[dict], pls: list) -> dict:
         if p is not None and (got := spots(p)):
             out[i] = (p, min(got, key=lambda j: abs(j - u["at"])))
             continue
-        kind = re.sub(r"\d+", "", u["where"])
-        far = [(q, j) for q in pls if re.sub(r"\d+", "", q.where) == kind for j in spots(q)] if u["around"].strip("\x00 ") else []
+        kind = _kind(u["where"])
+        far = [(q, j) for q in pls if _kind(q.where) == kind for j in spots(q)] if u["around"].strip("\x00 ") else []
         if len(far) == 1:
             out[i] = far[0]
         elif p is not None and spots(p, near=False):
@@ -1397,7 +1469,7 @@ def _chart_data(prs, at: str, vals: list) -> None:
 
     from engines.sheets import said as S
     try:
-        n, shape = re.fullmatch(r"s(\d+)/h(\d+)", at).groups()
+        n, shape = (x[1:] for x in at.split("/"))
         x = next(s for s in S._shapes(prs.slides[int(n) - 1].shapes) if s.shape_id == int(shape))
         part = x.chart.part.chart_workbook.xlsx_part
         from openpyxl import load_workbook

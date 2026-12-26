@@ -33,6 +33,30 @@ _LIKE = {**dict.fromkeys("SUM MAX MIN AVERAGE MEDIAN IFERROR IFNA LARGE SMALL".s
 _PLAIN = set("IRR XIRR MIRR RATE AND OR NOT YEARFRAC".split())
 
 
+def tokens(formula: str) -> list[tuple[str, str]] | None:
+    """[(kind, text)] of a formula; None when it holds something nobody can read."""
+    out, at = [], 0
+    text = formula.lstrip("= +").rstrip()
+    while at < len(text):
+        m = _TOKEN.match(text, at)
+        if not m:
+            return None
+        out.append((m.lastgroup, m.group(m.lastgroup)))
+        at = m.end()
+    return out
+
+
+def refs(formula: str, sheet: str = "") -> list[tuple[str, str, str]]:
+    """[(sheet, first cell, last cell)] a formula speaks of: ("Plan", "B5", "G5") of Plan!$B$5:G5. A cell alone is its own last one."""
+    out = []
+    for m in _TOKEN.finditer(formula):
+        if m.lastgroup == "ref":
+            where, _, area = m.group("ref").rpartition("!")
+            a, _, b = area.replace("$", "").partition(":")
+            out.append((where.strip("'") or sheet, a, b or a))
+    return out
+
+
 def like(xs) -> Dim | None:
     """Things added up, compared or chosen from are of one kind; one of them that nobody can place takes the kind of the others."""
     xs = [x for x in xs if x != ANY]
@@ -50,7 +74,7 @@ def times(a: Dim | None, b: Dim | None, sign: int = 1) -> Dim | None:
         return None
     if a.lit is not None and b.lit is not None:
         return Dim(lit=a.lit * b.lit if sign > 0 else a.lit / b.lit if b.lit else 0.0)
-    size = lambda x: 1 / x.lit if x.lit and x.lit >= 1000 and re.fullmatch(r"10+", f"{x.lit:.0f}") else x.scale  # noqa: E731  # "* 1000" turns thousands into ones
+    size = lambda x: 1 / x.lit if x.lit and x.lit >= 1000 and f"{x.lit:.0f}".rstrip("0") == "1" else x.scale  # noqa: E731  # "* 1000" turns thousands into ones
     if not (a.money or a.count or b.money or b.count):
         return PLAIN
     return Dim(a.money + sign * b.money, a.count + sign * b.count, size(a) * size(b) ** sign, "" if OTHER in (a.cur, b.cur) else a.cur or b.cur, a.of or b.of)
@@ -58,14 +82,9 @@ def times(a: Dim | None, b: Dim | None, sign: int = 1) -> Dim | None:
 
 def of(formula: str, leaf: Callable[[str], Dim | None], cells: Callable[[str], list]) -> Dim | None:
     """The Dim of a formula. leaf("Plan!B5") gives that of a cell, cells("Plan!B5:G5") those of a range."""
-    toks, at = [], 0
-    text = formula.lstrip("= +")
-    while at < len(text.rstrip()):
-        m = _TOKEN.match(text, at)
-        if not m:
-            return None
-        toks.append((m.lastgroup, m.group(m.lastgroup)))
-        at = m.end()
+    toks = tokens(formula)
+    if toks is None:
+        return None
     toks.append(("end", ""))
     pos = 0
 
