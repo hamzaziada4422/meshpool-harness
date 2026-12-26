@@ -94,9 +94,9 @@ def test_what_is_made_on_the_second_try_needs_no_word(tmp_path, monkeypatch):
 
 
 def test_a_small_request_is_left_alone(tmp_path, monkeypatch):
-    a = own(tmp_path, monkeypatch)
+    a = own(tmp_path, monkeypatch, {"files": [], "work": False})
     seen = answers(a, "The bank has lent 4m.")
-    assert a.send("fix this sentence: the bank have lent 4m") == "The bank has lent 4m." and len(seen) == 1 and J.load(a.dir) is None
+    assert a.send("fix this sentence: the bank have lent 4m") == "The bank has lent 4m." and len(seen) == 1 and not J.judges(J.load(a.dir))
 
 
 def test_a_thank_you_after_unfinished_work_is_not_sent_back(tmp_path, monkeypatch):
@@ -489,18 +489,39 @@ def test_the_tool_that_closes_a_line_is_there_when_the_agent_is_sent_back(tmp_pa
     assert len(seen) == 2 and "why_not" in nudges(a)[0] and "settle_decision" in {*(a._tools_for or ()), *a._tools_found}
 
 
-def test_small_talk_costs_no_reading(tmp_path, monkeypatch):
+@pytest.mark.parametrize("msg,lines,want", [
+    ("Write a note on Acme", [file("document", "note on Acme", "Write a note on Acme")], ["Note on Acme was not made."]),
+    ("Pr\u00e9pare la note de cr\u00e9dit et le classeur sur Acme", [file("document", "note de cr\u00e9dit", "la note de cr\u00e9dit"), file("workbook", "classeur", "le classeur sur Acme")], ["Pas termin\u00e9 :", "Pas encore fait : Note de cr\u00e9dit.", "Pas encore fait : Classeur."])])
+@pytest.mark.parametrize("slow", [0, 1.5])
+def test_an_agent_that_only_answers_does_not_end_as_if_the_file_were_made(tmp_path, monkeypatch, msg, lines, want, slow):
     a = own(tmp_path, monkeypatch)
-    ask = says({"files": [], "work": False})
-    monkeypatch.setattr(J, "model", lambda: ask)
-    answers(a, "Fine, here it is.")
-    for msg in ("write a haiku about audits", "bonjour, \u00e7a va ?", "draft a two-line reply to Anna saying Tuesday works", "give me a regex for IBANs"):
-        assert a.send(msg) == "Fine, here it is."
-    assert not ask.seen and not ask.looked
+    ask = says({"lang": "fr" if "la note" in msg else "en", "files": lines})
+    monkeypatch.setattr(J, "READER_AT_ONCE", 0.0)
+    monkeypatch.setattr(J, "model", lambda: lambda s, u: time.sleep(slow) or ask(s, u))
+    seen = answers(a, "Acme makes pumps and is doing well.")
+    final = a.send(msg)
+    assert len(seen) == 2 and len(ask.seen) == 1 and all(x in final for x in want), final      # also when the agent is done before the reader
+
+
+def test_the_first_word_on_a_haiku_comes_as_fast_as_without_a_reader(tmp_path, monkeypatch):
+    first, done = {}, []
+    monkeypatch.setattr(J, "READER_AT_ONCE", 0.0)
+    monkeypatch.setattr(J, "LOOK_S", 0.7)
+    for i, reader in enumerate([None, None, "hangs", None, "hangs", None, "hangs"]):
+        (tmp_path / str(i)).mkdir()
+        a, at = own(tmp_path / str(i), monkeypatch), []
+        monkeypatch.setattr(J, "model", lambda: (lambda s, u: time.sleep(20)) if reader else None)
+        seen = answers(a, "Fine, here it is.", makes=lambda n: at.append(time.monotonic()))
+        t = time.monotonic()
+        assert a.send("write a haiku about audits") == "Fine, here it is." and len(seen) == 1
+        if i:                                                       # the first one loads the program
+            first.setdefault(reader, []).append(at[0] - t)
+        done.append(time.monotonic() - at[0])
+    assert min(first["hangs"]) < min(first[None]) + 0.2, first
+    assert done[2] < 0.7 + done[1] + 1                              # the ending waits its seconds, once
 
 
 def test_the_person_is_told_in_the_language_of_the_request(tmp_path):
-    (tmp_path / "Valmont 2025.txt").write_text("Ventes 12")           # there is something to work from, so the request is read at once
     chat, msg = tmp_path / "chat", "Une note de cr\u00e9dit sur Valmont"
     J.begin(chat, [msg], tmp_path, says({"lang": "fr", "files": [file("document", "note de cr\u00e9dit", "Une note de cr\u00e9dit")]}))
     assert OF.run(tmp_path, time.time() - 1, lambda m: "Voici mon avis.", chat, request=msg, reply="Voici.") == "Pas encore fait : Note de cr\u00e9dit."

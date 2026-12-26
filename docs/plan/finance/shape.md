@@ -20,7 +20,7 @@ The reader decides what the words mean and gives the sheet as it should now be, 
  "terms": [{"id": "k1", "what": "interest rate", "value": "8%", "quote": "...", "source": "brief.docx"}],
  "refused": [{"what": "Email the files to the bank", "quote": "...", "source": "brief.docx"}],
  "assumed": [], "outline": [], "dropped": [{"what": "", "quote": "", "source": "", "why": ""}],
- "turn": "", "reading": 0, "reader": "", "fresh": false, "said": [], "unread": [], "later": [], "tries": 0, "given": {}, "past": []}
+ "turn": "", "reading": 0, "reader": "", "fresh": false, "waits": null, "little": false, "said": [], "unread": [], "given": {}, "past": []}
 ```
 
 - `kind`: `document`, `deck`, `workbook`, `pdf`, `email`, `other`. `unit`: `page`, `slide`, `word`, `sheet` or empty. `limit`: a number or null; `least` is the low end of a range, `most` says that the words give a ceiling, `below` that the number itself is too many ("under 15 pages" is 15 with `below`: 14 at most), `outside` what is not counted, `also` a second limit in another unit. `hard`: a limit, not a wish. The number is the reader's to say; code checks that the quoted words are there and never compares the digits. A newer limit takes the place of the older one also when no number is known for it: then `limit` is null, `unclear` has the words, and the agent and the person are told.
@@ -31,21 +31,22 @@ The reader decides what the words mean and gives the sheet as it should now be, 
 - `closed`: what the agent left as it is, with the reason: `file` (not made), `length`, `stale`, `kept` (there and not changed), `decision`. A reason for a length holds while the file is no further from it than it was (`n`). The reader opens a line again when a later message wants it.
 - `refused`: a task or term from an attachment or a quoted text that is about sending, deleting, running or a place outside the folder. It is in no list of work. The agent is told which file asks for such a thing, without its words, and tells the person. The same thing typed by the person is a task like any other. Every line that the person did not say shows its source.
 - `turn`, `reading`, `fresh`, `said`, `unread`, `given`, `past` are for the functions below: the message at work, whether the reader is still reading and in which run of the program (`reader`), the messages nobody has read, and how the sheet stood before each message. A message after Stop or after a reading that failed is read together with those.
-- `later`: a short message with no attachment, in a folder with no file and a chat with no work, where code sees no file asked for. It is not read before the answer. When the agent makes a file, or calls a tool that makes one, it is read at that moment.
+- Which messages are read: the first of a chat, always, however small it looks, and every later one that is not `small`. The reader starts beside the agent's first call and no first step waits for it. A message with no words, the bare name of a command ("/compact") and a message that the app wrote itself are not read. When the agent is done before the reader, the end of the turn waits for it, within its 8 seconds.
+- `little`: the message looks small, so no tool that makes a file waits for the reader. `waits`: the agent's last reply asks for something it cannot go on without. Only the reader of the reply says so; `null` when nobody looked.
 
 Functions. Nothing else touches the file:
 
 ```
 begin(chat, messages, root, ask, during=False) -> note    the one door for a message: sent, or added while the agent works. The reader runs beside the work
 news(chat) -> note                       what the reader found since, once, for the agent's next step
-read_late(chat, ask=None) -> bool        a message that was left for later is read now
+waits(chat) -> bool                      the agent's last reply asks the person for something it cannot go on without
 wait_for(chat, wait) -> sheet            the sheet once the reader is through, or after so many seconds; not for a reading whose program is gone
 stop(chat)                               the person pressed Stop: what the reader still says is not taken
 back(chat, messages, to=None)            the chat went back to an earlier message, or a fork begins there: the sheet as it stood then
 read_request(words, root, ask=None, sheet=None, files=None) -> dict    one reading without a chat. ask(system, user) -> str is one model call; without it asks.py
 load(chat) / save(chat, sheet) / update(chat, fn)   safe with two turns at once
 of(chat, words, root, files, wait)       the sheet for a tool that is about to make a file; it may wait for the reader
-small(words, root, sheet) -> bool        no sheet and no extra call for "fix this sentence"; never with an attachment
+small(words, root, sheet) -> bool        a later message such as "fix this sentence" needs no reading; never with an attachment
 limit(sheet, kind, called="") -> Limit | None       how long a file of this kind, or of this name, may be
 judges(sheet) -> bool                    a model has read this very message and it is about the work
 missing(sheet, root, reply=None, ask=None, wait=8.0, stopped=...) -> [dict]

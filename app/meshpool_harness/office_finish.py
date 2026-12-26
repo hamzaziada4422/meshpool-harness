@@ -476,8 +476,7 @@ class Gate:
             from engines.review import job
             self.left = job.LOOK_S if self.left is None else self.left
             sheet = job.load(self.session_dir) if self.session_dir else None
-            if sheet and (sheet["later"] or sheet["tries"] and sheet["reading"]) and job.output(sheet):       # a short message that led to a file after all: it is read now
-                job.read_late(self.session_dir)
+            if sheet and sheet["reading"]:              # the agent was quicker than the reader of the request
                 t = time.monotonic()
                 sheet = job.wait_for(self.session_dir, self.left, self.stopped)
                 self.left -= time.monotonic() - t
@@ -494,6 +493,7 @@ class Gate:
 
             def put(s):
                 if s and s["turn"] == sheet["turn"]:
+                    s["waits"] = sheet["waits"]
                     for f in s["files"]:
                         if f["id"] in paths and f["state"] != "dropped":
                             f["path"], f["state"], f["held"] = paths[f["id"]]

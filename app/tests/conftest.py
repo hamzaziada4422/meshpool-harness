@@ -275,6 +275,7 @@ def _offline_gateway(monkeypatch, tmp_path):
     from engines.review import job as _JOB
     _JOB.live_model = getattr(_JOB, "live_model", _JOB.model)
     monkeypatch.setattr(_JOB, "model", lambda: None)
+    monkeypatch.setattr(_JOB, "READER_AT_ONCE", 0.5)        # a reader whose answers are written down is there with the message; a real one never is
     threads_before = {t.ident for t in threading.enumerate()}
     yield
     _stop_live_chats(threads_before)

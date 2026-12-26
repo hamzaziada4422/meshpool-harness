@@ -234,7 +234,7 @@ def test_a_reader_that_hangs_holds_the_end_for_eight_seconds_at_most(tmp_path, m
     assert time.monotonic() - t < 2 and "Deck was not made." in J.told(left) and "Lend to Acme" not in J.told(left) and 0.3 < s["took"] < 1
 
 
-def test_no_tool_waits_for_a_reading_that_went_with_the_app(tmp_path):
+def test_nobody_waits_for_a_reading_that_went_with_the_app(tmp_path):
     chat = tmp_path / "chat"
     J.begin(chat, [ASKED], tmp_path, lambda *a: time.sleep(20))
     assert J.load(chat)["reading"]
@@ -264,41 +264,21 @@ def test_go_on_reads_the_request_that_was_never_read(tmp_path, how):
     assert not J.load(chat)["unread"]
 
 
-@pytest.mark.parametrize("msg", ["write a haiku about audits", "c'est quoi le BFR ?", "list five KPIs for a treasury team", "\u0627\u0643\u062a\u0628 \u0641\u0642\u0631\u0629 \u0639\u0646 \u0627\u0644\u0645\u0631\u0627\u0628\u062d\u0629", "Pr\u00e9pare la note de cr\u00e9dit sur Acme"])
-def test_a_short_message_without_files_is_read_when_the_agent_makes_one(tmp_path, monkeypatch, msg):
-    chat, root = tmp_path / "chat", tmp_path / "proj"
-    root.mkdir()
-    ask = says({"files": [file("document", "note", msg, (1, "page", msg, "message"))]})
-    monkeypatch.setattr(J, "model", lambda: ask)
-    assert J.begin(chat, [msg], root, ask) == "" and J.news(chat) == "" and not ask.seen
-    (root / "haiku.py").write_text("x")
-    assert J.news(chat) == "" and not ask.seen                         # not a file anybody would ask for
-    pages(root / "Note.docx", 2)
-    J.news(chat)
-    s = J.wait_for(chat, 5)
-    assert len(ask.seen) == 1 and J.judges(s) and [m["rule"] for m in J.missing(s, root, "Done.")] == ["asked:length"]
+@pytest.mark.parametrize("msg", ["write a haiku about audits", "c'est quoi le BFR ?", "Which of the two bids should we accept?", "thanks", "Pr\u00e9pare la note de cr\u00e9dit sur Acme"])
+def test_the_first_message_is_always_read_and_nothing_waits_for_it(tmp_path, monkeypatch, msg):
+    monkeypatch.setattr(J, "READER_AT_ONCE", 0.0)                      # as in the app
+    chat, asked = tmp_path / "chat", threading.Event()
+    J.begin(chat, ["x"], tmp_path / "warm", None)
 
-
-def test_a_tool_that_makes_a_file_has_the_message_read_first(tmp_path, monkeypatch):
-    chat, root, msg = tmp_path / "chat", tmp_path / "proj", "Trois planches sur Acme"
-    root.mkdir()
-    ask = says({"files": [file("deck", "planches sur Acme", "planches sur Acme", (3, "slide", "Trois planches", "message"))]})
-    monkeypatch.setattr(J, "model", lambda: ask)
-    J.begin(chat, [msg], root, ask)
-    assert not ask.seen and J.limit(J.of(chat, "Latest message:\n" + msg, root, wait=5), "deck").n == 3 and len(ask.seen) == 1
-
-
-def test_a_reader_that_fails_is_not_asked_at_every_step(tmp_path, monkeypatch):
-    chat, root = tmp_path / "chat", tmp_path / "proj"
-    root.mkdir()
-    ask = says("sorry")
-    monkeypatch.setattr(J, "model", lambda: ask)
-    J.begin(chat, ["Une note sur Acme"], root, ask)
-    doc(root / "Note.docx", "Acme")
-    for _ in range(5):
-        J.news(chat)
-        J.wait_for(chat, 5)
-    assert len(ask.seen) == 2
+    def slow(system, user):
+        asked.set()
+        time.sleep(5)
+        return "{}"
+    t = time.monotonic()
+    assert J.begin(chat, [msg], tmp_path, slow) == "" and time.monotonic() - t < 2 and asked.wait(2) and J.load(chat)["reading"]
+    t, small = time.monotonic(), J.small(msg, tmp_path)
+    J.of(chat, "Latest message:\n" + msg, tmp_path, wait=2.0)
+    assert (time.monotonic() - t < 1) == small                        # a file tool waits for a real request, as it did, and not for a small message
 
 
 @pytest.mark.parametrize("bad", ["I cannot do that", "{\"files\": [", "[]", "{}", TimeoutError("slow"), "null"])
@@ -448,10 +428,20 @@ def test_two_turns_at_once_lose_nothing(tmp_path):
 
 
 # ---------------------------------------------------------------- small requests
-@pytest.mark.parametrize("msg", ["fix this sentence", "Fix this sentence: the bank have lent 4m.", "thanks", "What is EBITDA?", "translate this into French", "\u0634\u0643\u0631\u0627", "make the title blue", ""])
-def test_a_small_request_makes_no_record_and_no_call(tmp_path, msg):
-    ask = says({"files": []})
-    assert J.begin(tmp_path / "chat", [msg], tmp_path, ask) == "" and not ask.seen and not (tmp_path / "chat").exists()
+@pytest.mark.parametrize("msg", ["fix this sentence", "Fix this sentence: the bank have lent 4m.", "thanks", "What is EBITDA?", "translate this into French", "\u0634\u0643\u0631\u0627", "make the title blue"])
+def test_a_small_request_is_read_when_it_is_the_first_and_not_after_that(tmp_path, msg):
+    """The first one used to go unread too. Whether it asks for a file is then a guess of code, and nobody is told when none was made."""
+    ask = says({"files": [], "work": False})
+    assert J.begin(tmp_path / "chat", [msg], tmp_path, ask) == "" and len(ask.seen) == 1
+    assert J.begin(tmp_path / "chat", [msg, msg + " "], tmp_path, ask) == "" and len(ask.seen) == 1
+    assert J.begin(tmp_path / "other", [msg], tmp_path, None) == "" and not (tmp_path / "other").exists()        # without a reader there is nothing to note
+
+
+@pytest.mark.parametrize("msg,read", [("", 0), ("  ", 0), ("/compact", 0), ("/memo on Acme", 1), ("/data/acme.xlsx", 1)])
+def test_what_asks_for_nothing_for_certain_is_not_read(tmp_path, msg, read):
+    ask = says({"files": [], "work": False})
+    J.begin(tmp_path / "chat", [msg], tmp_path, ask)
+    assert len(ask.seen) == read
 
 
 @pytest.mark.parametrize("msg", ["Make a deck on Acme", "Prepare a teaser for the sale", "Put together the pack for Monday's committee", "Work out the return and tell me if we should buy", "Two sides of A4 on the bond please", "R\u00e9dige une note de cr\u00e9dit sur Acme", "\u0645\u0630\u0643\u0631\u0629 \u0645\u0646 \u0635\u0641\u062d\u062a\u064a\u0646"])

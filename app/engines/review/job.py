@@ -5,7 +5,6 @@ back the sheet as it should now be. Code checks two things, that the quoted word
 changes a line by itself. What only code read (asks.py) helps the agent and judges nothing.
 
     begin(chat, messages, root, ask) -> note     the one door for a message: sent, or added while the agent works (during=True)
-    read_late(chat)                              a short message without files is read when the agent makes one
     news(chat) -> note                           what the reader found since, once: for the agent's next step
     back(chat, messages) / stop(chat)            the chat went back to an earlier message; the person pressed Stop
     read_request(words, root, ask) -> sheet      one reading without a chat. ask(system, user) -> str is one model call
@@ -43,7 +42,7 @@ UNITS = ("page", "slide", "word", "sheet")
 READ_S = 20.0                     # a reading takes no longer than three times this
 LOOK_S = 8.0                      # the end of a turn waits this long for a reader, all its questions together, and then goes by what is known
 AT_ONCE = 0.3                     # what is there by then goes with the message itself
-SHORT = 25                        # words of a message that may be read later, when there is no file to work from and none is made
+READER_AT_ONCE = 0.0              # the first step of the agent never waits for the reader; tests with a scripted one do
 _ME = f"{os.getpid()}:{time.time()}"       # this run of the program: a reading begun by one that is gone never ends
 WHOLE, PART = 60_000, 9_000       # characters of a brief, and of another attachment, that the reader gets
 PASSED = "a text the person passed on"      # the source of a line that stands in a mail or text they only quote
@@ -97,7 +96,7 @@ def load(chat) -> dict | None:
 
 
 _NEEDS = {"files": ("id", "kind", "what"), "decisions": ("id", "question"), "tasks": ("id", "what"), "terms": ("id", "what", "value"), "dropped": ("what", "why"),
-          "refused": ("what", "source"), "assumed": (), "outline": (), "past": (), "said": (), "unread": (), "later": ()}
+          "refused": ("what", "source"), "assumed": (), "outline": (), "past": (), "said": (), "unread": ()}
 
 
 def _sound(d) -> dict | None:
@@ -139,7 +138,7 @@ def update(chat, fn) -> dict:
 
 def _new() -> dict:
     return {"v": 1, "at": _now(), "from": "code", "files": [], "decisions": [], "tasks": [], "terms": [], "assumed": [], "outline": [], "dropped": [], "refused": [], "given": {},
-            "now": True, "read": False, "turn": "", "said": [], "past": [], "unread": [], "later": [], "tries": 0, "reading": 0, "reader": "", "fresh": False, "lang": "", "only": "", "guess": 0}
+            "now": True, "read": False, "turn": "", "said": [], "past": [], "unread": [], "reading": 0, "reader": "", "fresh": False, "waits": None, "little": False, "lang": "", "only": "", "guess": 0}
 
 
 def _now() -> str:
@@ -702,11 +701,12 @@ def limit(sheet: dict | None, kind: str, called: str = "") -> Limit | None:
 
 
 def of(chat, words: str, root=None, files=None, wait: float = 0.0) -> dict:
-    """The chat's sheet for a tool that is about to make a file. wait: a reading that is under way may take this long, the file takes minutes.
-    While nobody has read the message, a length that code sees in it stands above the record."""
-    if wait:
-        read_late(chat)
-    s = wait_for(chat, wait)
+    """The chat's sheet for a tool that is about to make a file. wait: a reading that is under way may take this long, the file takes minutes; a small
+    message is not waited for, and what the reader finds in it is held against the file at the end of the turn. While nobody has read the message, a
+    length that code sees in it stands above the record."""
+    s = load(chat)
+    if s and s["reading"] and not s["little"]:
+        s = wait_for(chat, wait)
     if s and s["read"]:
         return s
     mine = {**_new(), **_by_code(words, root, files)} if words else None
@@ -721,6 +721,11 @@ def wait_for(chat, wait: float, stopped=lambda: False) -> dict | None:
     return s
 
 
+def waits(chat) -> bool:
+    """The agent's last reply asks the person for something it cannot go on without. Only the reader says so, at the end of a turn."""
+    return bool((load(chat) or {}).get("waits"))
+
+
 def _runs(reader: str) -> bool:
     from meshpool_harness.agent.office_jobs import _pid_alive
     return reader == _ME or str(reader).partition(":")[0] != str(os.getpid()) and _pid_alive(str(reader).partition(":")[0])
@@ -732,7 +737,8 @@ def kinds_of(sheet: dict | None) -> set[str]:
 
 
 def small(words: str, root=None, sheet: dict | None = None) -> bool:
-    """A message that needs no sheet and no reader: a thank you, a plain question, a change to a line. Never one that brings a file."""
+    """A message that looks like a thank you, a plain question or a change to a line. It is read when it is the first of the chat, and not when it
+    follows a request that was read. Never one that brings a file."""
     from meshpool_harness.agent import toolset as TS
     now, _ = _parts(words)
     text = K.bare(now)
@@ -756,36 +762,10 @@ def _ours(message: str) -> bool:
     return message.lstrip().startswith("[meshpool")
 
 
-def _later(words: str, root, old: dict | None) -> bool:
-    """A short message that brings no file, in a chat with no work and a folder with no file, where code sees no file asked for: most of these want an
-    answer and no file. The reader reads it when the agent makes one after all."""
-    from meshpool_harness.agent import toolset as TS
-    text = K.bare(_parts(words)[0])
-    if old and not old["later"] or len(text.split()) > SHORT or K.files_named(words) or K.read(text) or TS.kinds(text) & {"deck", "document", "workbook"}:
-        return False
-    return not root or not any(not p.name.startswith(".") for p in Path(root).glob("*"))
-
-
-def output(sheet: dict) -> bool:
-    """The agent has made a file that somebody could have asked for."""
-    return bool(sheet["root"] and any(p.suffix.lower() in {e for x in _EXT.values() for e in x} for p in _made(sheet, sheet["root"])))
-
-
-def read_late(chat, ask=None) -> bool:
-    """A message that was left for later is read now, beside the work. False when there is none, or nobody to read it."""
-    s = load(chat)
-    if not s or not s["later"] or s["tries"] > 1 or not (ask := ask or model()):
-        return False
-    took: list = []
-
-    def take(s):
-        if s and s["later"]:
-            took.extend(s["later"])
-            s.update(later=[], tries=s["tries"] + 1, reading=time.time(), reader=_ME)
-    record = update(chat, take)
-    if took:
-        _read(chat, record, took, record.get("root") or None, ask)
-    return bool(took)
+def _nothing_in(message: str) -> bool:
+    """Nothing can be asked for: no words, or the bare name of a command."""
+    text = K.bare(message).strip()
+    return not K.files_named(message) and (not text or text.startswith("/") and "/" not in text[1:] and len(text.split()) == 1)
 
 
 def begin(chat, messages, root=None, ask=None, during: bool = False) -> str:
@@ -793,22 +773,23 @@ def begin(chat, messages, root=None, ask=None, during: bool = False) -> str:
     back as the hidden note, and news() has the rest. during: the message was added while the agent works."""
     messages = [str(m or "") for m in messages or []]
     if messages and _ours(messages[-1]):
+        if waits(chat):
+            update(chat, lambda s: s.update(waits=None))
         return ""                                          # the app speaks: what the person asked for stays as it was
     messages = [m for m in messages if not _ours(m)]
     words = words_of(messages)
     key, old = _key(messages[-1] if messages else ""), load(chat)
-    little = bool(words) and small(words, root, old)
-    later = bool(words) and _later(words, root, old) and (not little or bool(old))
-    unread = (old["unread"] if not old["later"] else []) if old else [m for m in messages[:-1] if not small(words_of([m])) and not _later(words_of([m]), None, None)]
-    if not words or little and not later and not (ask and unread):          # "go on" after Stop or a reading that failed: the request is still to be read
+    # the first message of a chat is always read, however small it looks, and so is a "go on" after Stop or after a reading that failed
+    read, little = bool(old and old["from"] == "model" and not old["unread"]), bool(words) and small(words, root, old)
+    if not words or _nothing_in(messages[-1]) or little and (read or ask is None):
         if old:
-            update(chat, lambda s: s.update(said=[*s["said"], key], now=during and s["now"]))
+            update(chat, lambda s: s.update(said=[*s["said"], key], now=during and s["now"], waits=None))
         return ""
     turn, known = f"{time.time():.6f}", bool(old and old["from"] == "model")
 
     def start(s):
         new = json.loads(json.dumps(s)) if known and s else _new()
-        new.update(turn=turn, at=_now(), said=[key], read=False, now=True, fresh=known, later=messages if later else [], tries=0, reading=time.time() if ask and not later else 0, reader=_ME, chat=home(chat).name, root=str(root or ""),
+        new.update(turn=turn, at=_now(), said=[key], read=False, now=True, fresh=known, waits=None, little=little, reading=time.time() if ask else 0, reader=_ME, chat=home(chat).name, root=str(root or ""),
                    given={**((s or {}).get("given") or {}), **{p.name: p.stat().st_mtime for p in K.files_named(_parts(words)[0], root) if p.is_file()}},
                    past=[*s["past"], {k: v for k, v in s.items() if k != "past"}][-20:] if s else [], unread=[*(s["unread"] if s else []), key])
         for f in new["files"]:
@@ -817,12 +798,6 @@ def begin(chat, messages, root=None, ask=None, during: bool = False) -> str:
                 break
         return new
     record = update(chat, start)
-    return "" if later else _read(chat, record, messages, root, ask, during)
-
-
-def _read(chat, record: dict, messages: list[str], root, ask, during: bool = False) -> str:
-    """One reading beside the work, onto the record it began with."""
-    words, turn, known = words_of(messages), record["turn"], record["from"] == "model"
     late = [p for m in messages[:-1] if _key(m) in record["unread"] for p in K.attached(m, root, True)]       # sent with a message no reader has read
     first, done = threading.Event(), threading.Event()
 
@@ -844,7 +819,7 @@ def _read(chat, record: dict, messages: list[str], root, ask, during: bool = Fal
             def on(s):
                 was = _told_by(s)
                 if heard is None:
-                    return s.update(reading=0, later=messages if s["tries"] else [])
+                    return s.update(reading=0)
                 on_it = s["now"] if during else True
                 heard(s, root)
                 for f in s["files"]:
@@ -863,7 +838,7 @@ def _read(chat, record: dict, messages: list[str], root, ask, during: bool = Fal
     if not during:
         first.wait(2.0 if ask is None else AT_ONCE)
         if ask is not None:
-            done.wait(AT_ONCE)
+            done.wait(READER_AT_ONCE)
     return news(chat)
 
 
@@ -874,8 +849,6 @@ def _told_by(sheet: dict) -> str:
 def news(chat) -> str:
     """The note on what came to be known since the last one, once. "" when there is nothing new."""
     s, out = load(chat), []
-    if s and s["later"] and output(s) and read_late(chat):
-        s = load(chat)
     if not s or not s["fresh"]:
         return ""
 
@@ -1284,6 +1257,7 @@ def missing(sheet: dict | None, root, reply: str | None = None, ask=None, wait: 
     for d in sheet["decisions"]:
         if d.get("closed") and not d["answer"]:
             closed(d, "decision", _miss("decision", f"{d['id']} is closed.", said=d["question"], id=d["id"]))
+    sheet["waits"] = waits
     if waits:                          # the agent needs an answer first, and that is what the person has to see
         return shut
     left = [d for d in sheet["decisions"] if not d["answer"] and not d.get("closed")]
