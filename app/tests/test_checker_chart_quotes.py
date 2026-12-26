@@ -10,10 +10,10 @@ from engines.forge import quantity
 from engines.forge import writer_rules as WR
 
 SETS = {"tuned": Q.TUNED, "held": Q.HELD, "held2": Q.HELD2, "held3": Q.HELD3, "held4": Q.HELD4, "held5": Q.HELD5, "held6": Q.HELD6, "held7": Q.HELD7,
-        "finance": Q.FINANCE, "finance_held": Q.FINANCE_HELD}
+        "finance": Q.FINANCE, "finance_held": Q.FINANCE_HELD, "reviewed": Q.REVIEWED, "unseen": Q.UNSEEN}
 # how many of the false lines code stops by itself: a figure in no file, a wrong unit or scale, another bar's value, a turned sign.
 # Before, lists of verbs and of words for up and down stopped nine of ten here and one in eight of the lines nobody had written yet
-BY_CODE = {"tuned": 9, "held": 15, "held2": 7, "held3": 3, "held4": 7, "held5": 11, "held6": 10, "held7": 4, "finance": 21, "finance_held": 11}
+BY_CODE = {"tuned": 9, "held": 15, "held2": 7, "held3": 3, "held4": 7, "held5": 11, "held6": 10, "held7": 4, "finance": 21, "finance_held": 11, "reviewed": 6, "unseen": 0}
 
 
 def files(chart, true_lines) -> dict:

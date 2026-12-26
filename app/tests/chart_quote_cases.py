@@ -449,3 +449,165 @@ FINANCE_HELD = [
     (C("Tax paid", ["2023", "2024", "2025"], [22, 26, 24], "EUR M", "column"), [
         "Tax fell to EUR 24M in 2025", "The effective rate was 23.5%", "A refund of EUR 3M is due in May"], ["Tax fell to EUR 21M in 2025"]),
 ]
+
+
+# written by an independent reviewer who had not seen the rule: four languages, half of the lines false
+REVIEWED = [
+    (C('Net debt / EBITDA', ['FY22', 'FY23', 'FY24', 'FY25'], [4.2, 3.8, 3.1, 2.6], 'x', about='Net debt / EBITDA, x'), [
+        'Leverage fell from 4.2x in FY22 to 2.6x in FY25.',
+        'At 2.6x, leverage sits 0.9x inside the 3.5x covenant.',
+        'Interest cover of 5.4x supports the same conclusion.',], [
+        'Leverage rose from 4.2x in FY22 to 2.6x in FY25.',
+        'Net debt to EBITDA stood at 3.1x in FY23.',
+        'Leverage has halved since FY22.',]),
+    (C('Revenue', ['Cloud', 'Devices', 'Services', 'Licences'], [420, 310, 190, 80], '$m', about='Revenue by segment, FY25, $m'), [
+        'Cloud and Devices together bring in $730m, 73% of the total.',
+        'Licences are only 8% of revenue.',
+        'Cloud sells more than twice as much as Services.',], [
+        'Devices account for 42% of revenue.',
+        'Cloud revenue reached $420bn in FY25.',
+        'Services contribute $310m.',
+        'Cloud and Services together bring in $730m.',]),
+    (C('Cash balance', ['Q1 2025', 'Q2 2025', 'Q3 2025', 'Q4 2025'], [84, 61, 47, 72], '€m', about='Closing cash balance, €m'), [
+        'Cash bottomed at €47m in Q3 before recovering to €72m.',
+        'The average closing balance was €66m, against a policy floor of €50m.',
+        'The €120m revolving facility remains undrawn.',
+        'Quarterly payroll of €19m is covered 3.8 times by the closing cash.',], [
+        'The €47m at the end of Q4 is the lowest of the year.',
+        'Cash climbed to €47m in the third quarter.',
+        'Cash averaged €72m over the year.',]),
+    (C('EBITDA variance', ['North', 'South', 'East', 'West'], [12, -8, -3, 5], '$m', about='EBITDA against budget by region, H1, $m'), [
+        'South missed budget by $8m and East by a further $3m.',
+        'The four regions net to $6m ahead of budget.',
+        'The shortfall in South (8) is offset by North 12.',], [
+        'South beat its budget by $8m.',
+        'Two regions fell short by $13m in all.',
+        'North finished (12) against plan.',]),
+    (C('2024', ['Revenue', 'Payroll', 'Inventory'], {'2024': [14, 6, 11], '2025': [9, 3, 16]}, '', about='Control exceptions by cycle, number'), [
+        'Exceptions in revenue fell by five, while inventory rose from 11 to 16.',
+        'Total exceptions slipped from 31 to 28.',], [
+        'Payroll exceptions rose from 3 to 6.',
+        'Inventory recorded 11 exceptions in 2025.',]),
+    (C('Net IRR', ['2016', '2017', '2018', '2019', '2020'], [18.4, 14.2, 11.9, 9.6, 12.7], '%', about='Net IRR by vintage, %'), [
+        'The 2016 vintage returned 18.4%, almost double the 9.6% of 2019.',
+        'The 2020 vintage recovered 3.1 points to 12.7%.',], [
+        'The 2020 vintage, at 12.7%, is the best since 2016.',
+        'The 2018 vintage earned 14.2%.',]),
+    (C('Combined ratio', ['Motor', 'Property', 'Marine', 'Health'], [104, 92, 88, 99], '%', about='Combined ratio by line, 2025, %'), [
+        'Motor loses four cents on every euro of premium at a combined ratio of 104%.',], [
+        'Three of the four lines lose money, Health at 99% among them.',]),
+    (C('Effective tax rate', ['2021', '2022', '2023', '2024', '2025'], [27.5, 26.0, 24.5, 22.0, 21.5], '%', about='Effective tax rate, %'), [
+        'The rate is down 6 points since 2021 and stands 3.5 points under the 25% statutory rate.',], [
+        'The effective rate fell 6% since 2021.',]),
+    (C('Alder', ['2023', '2024', '2025'], {'Alder': [12, 14, 17], 'Birch': [19, 18, 15]}, '%', about='Operating margin, %'), [
+        'Alder overtook Birch in 2025, 17% against 15%.',], [
+        'Birch leads with a 17% margin in 2025.',]),
+    (C('Fees', ['Bank A', 'Bank B', 'Bank C'], [640, 410, 150], '$ thousand', about='Bank fees paid in 2025, $ thousand'), [
+        'The three banks were paid $1.2m in fees, more than half of it by Bank A.',], [
+        'Bank A alone was paid $640m.',]),
+    (C('Loyer', ['Lyon', 'Paris', 'Nantes'], [245, 610, 205], '€/m²', about='Loyer net annuel, €/m²'), [
+        'À 610 €/m², Paris se loue près de trois fois plus cher que Nantes.',
+        'Le taux de vacance de 4,5 % reste stable sur les trois villes.',], [
+        'À Lyon, le loyer net atteint 610 €/m².',
+        'Nantes est la ville la plus chère, à 205 €/m².',]),
+    (C("Chiffre d'affaires", ['2022', '2023', '2024', '2025'], [120, 138, 151, 180], 'M€', about="Chiffre d'affaires, M€"), [
+        "Le chiffre d'affaires a progressé de moitié en trois ans, à 180 M€.",
+        'Entre 2024 et 2025, les ventes gagnent 29 M€, soit 19 %.',], [
+        "Le chiffre d'affaires a doublé depuis 2022 pour atteindre 180 M€.",
+        'Les ventes ont reculé à 180 M€ en 2025.',]),
+    (C('Sinistres', ['Auto', 'Habitation', 'Santé', 'Prévoyance'], [48, 36, 60, 16], 'M€', about='Sinistres payés par branche, 2025, M€'), [
+        'La santé représente 37,5 % des sinistres, soit 60 M€.',], [
+        "L'auto pèse 48 % des sinistres.",]),
+    (C('الإيرادات', ['2022', '2023', '2024', '2025'], [200, 240, 300, 400], 'مليون ريال', about='الإيرادات، مليون ريال'), [
+        'تضاعفت الإيرادات من 200 مليون ريال في 2022 إلى 400 مليون ريال في 2025.',
+        'نمت الإيرادات بنسبة 33% في 2025.',], [
+        'انخفضت الإيرادات إلى 400 مليون ريال في 2025.',
+        'بلغت الإيرادات 300 مليون ريال في 2023.',
+        'تضاعفت الإيرادات ثلاث مرات منذ 2022 لتبلغ 400 مليون ريال.',]),
+    (C('الودائع', ['جارية', 'ادخار', 'لأجل'], [50, 30, 20], 'مليار جنيه', about='الودائع حسب النوع، مليار جنيه'), [
+        'تشكل الودائع الجارية نصف إجمالي الودائع البالغ 100 مليار جنيه.',
+        'الودائع لأجل هي الأقل عند 20 مليار جنيه.',], [
+        'تمثل ودائع الادخار ثلث الودائع عند 50 مليار جنيه.',]),
+    (C('Umsatz', ['2023', '2024', '2025'], [80, 92, 115], 'Mio. €', about='Umsatz, Mio. €'), [
+        'Der Umsatz stieg 2025 um 25 % auf 115 Mio. €.',], [
+        'Der Umsatz lag 2024 bei 115 Mio. €.',]),
+    (C('Morosidad', ['Banco Uno', 'Banco Dos', 'Banco Tres'], [2.1, 3.4, 4.8], '%', about='Tasa de morosidad por banco, 2025, %'), [
+        'La morosidad de Banco Tres (4,8 %) es 2,7 puntos superior a la de Banco Uno.',], [
+        'Banco Dos registra la morosidad más alta, con un 3,4 %.',]),
+]
+
+# true lines only, written after the rule: comparisons that do not name the other bar, and figures of the file that the chart does not hold
+UNSEEN = [
+    (C('Loyer', ['Lyon', 'Paris', 'Nantes'], [245, 610, 205], '€/m²', about='Loyer net annuel, €/m²'), [
+        'Lyon reste loin des 610 €/m² du quartier le plus cher.',
+        'Nantes still trails the €610 peak.',], []),
+    (C('Net IRR', ['2016', '2017', '2018', '2019', '2020'], [18.4, 14.2, 11.9, 9.6, 12.7], '%', about='Net IRR by vintage, %'), [
+        'The 2018 vintage slipped from 14.2%.',
+        'The 2019 vintage marks the low, after 11.9% a year earlier.',], []),
+    (C('Umsatz', ['2023', '2024', '2025'], [80, 92, 115], 'Mio. €', about='Umsatz, Mio. €'), [
+        'Der Umsatz liegt über 2024 bei 115 Mio. €.',
+        'Seit 2023 kletterte der Umsatz auf 115 Mio. €.',], []),
+    (C("Chiffre d'affaires", ['2022', '2023', '2024', '2025'], [120, 138, 151, 180], 'M€', about="Chiffre d'affaires, M€"), [
+        "Le chiffre d'affaires a progressé de moitié depuis 2022 pour atteindre 180 M€.",], []),
+    (C('الإيرادات', ['2022', '2023', '2024', '2025'], [200, 240, 300, 400], 'مليون ريال', about='الإيرادات، مليون ريال'), [
+        'ارتفعت الإيرادات منذ 2023 لتبلغ 400 مليون ريال.',], []),
+    (C('Cash balance', ['Q1 2025', 'Q2 2025', 'Q3 2025', 'Q4 2025'], [84, 61, 47, 72], '€m', about='Closing cash balance, €m'), [
+        'Cash rose from €47m in Q4 2025.',
+        'Q1 2025 was the high at €84m; the floor is €50m.',
+        'A €30m draw in Q3 2025 would have kept the floor.',], []),
+    (C('Revenue', ['Cloud', 'Devices', 'Services', 'Licences'], [420, 310, 190, 80], '$m', about='Revenue by segment, FY25, $m'), [
+        'Cloud needs a further $80m of data centres.',
+        'Services employ 190 people.',
+        'Devices lost a $420m contract that Cloud had won.',], []),
+    (C('Net debt / EBITDA', ['Alder', 'Birch', 'Cedar', 'Dogwood'], [5.1, 3.4, 2.2, 4.0], 'x', about='Net debt / EBITDA, x'), [
+        'Cedar could borrow up to 4.0x under its loan terms.',
+        'Birch is 1.7x below the most indebted peer.',
+        'Dogwood sits 0.6x above Birch at 4.0x.',
+        'Birch trades at 11.5x EBITDA.',], []),
+    (C('AUM', ['Equity', 'Credit', 'Real estate', 'Cash'], [12.4, 8.1, 5.6, 1.9], '$bn', about='Assets under management, $bn'), [
+        'Credit manages $8.1bn, less than two thirds of Equity.',
+        'The firm runs $28bn.',
+        'Real estate raised $750m in the year.',
+        'Cash is 7% of assets.',], []),
+    (C('EBITDA', ['EBITDA 2024', 'Price', 'Volume', 'Wages', 'EBITDA 2025'], [100, 22, -9, -14, 99], '$m', about='EBITDA bridge, $m'), [
+        'Wages took $14m out, more than volume at $9m.',
+        'Price (22) outweighed the rest.',
+        'EBITDA slipped 1% to $99m.',
+        'Wage costs of $212m rose 7%.',], []),
+    (C('EBITDA variance', ['North', 'South', 'East', 'West'], [12, -8, -3, 5], '$m', about='EBITDA against budget by region, H1, $m'), [
+        'North (12) and West (5) beat the budget.',
+        'South fell short by 8.',
+        'The budget for South was $64m.',], []),
+    (C('Subscriptions', ['2023', '2024', '2025'], {'Subscriptions': [40, 55, 75], 'Licences': [60, 50, 30]}, '$m', about='Revenue by type, $m'), [
+        'Subscriptions overtook Licences in 2024, 55 against 50.',
+        'Licences halved from $60m to $30m.',
+        'Subscriptions reached $75m, 71% of revenue in 2025.',
+        'In 2025 revenue came to $105m.',
+        'Licences in 2025 fell short of the $50m of a year before.',], []),
+    (C('Morosidad', ['Banco Uno', 'Banco Dos', 'Banco Tres'], [2.1, 3.4, 4.8], '%', about='Tasa de morosidad por banco, 2025, %'), [
+        'Banco Uno se mantiene en el 2,1 %, menos de la mitad que el 4,8 % del sector.',
+        'Banco Dos provisiona el 65 % de los préstamos dudosos.',], []),
+    (C('الودائع', ['جارية', 'ادخار', 'لأجل'], [50, 30, 20], 'مليار جنيه', about='الودائع حسب النوع، مليار جنيه'), [
+        'تبلغ ودائع الادخار 30 مليار جنيه، أي 30% من الإجمالي.',
+        'يدفع البنك فائدة قدرها 18% على الودائع لأجل.',], []),
+    (C('Effective tax rate', ['2021', '2022', '2023', '2024', '2025'], [27.5, 26.0, 24.5, 22.0, 21.5], '%', about='Effective tax rate, %'), [
+        'A 1 point change in the rate moves net income by $4.2m.',
+        'The 2025 rate benefits from a one-off credit worth 2.5 points.',], []),
+    (C('Fees', ['Bank A', 'Bank B', 'Bank C'], [640, 410, 150], '$ thousand', about='Bank fees paid in 2025, $ thousand'), [
+        'Bank B charged 85 bps on a $48m loan.',
+        'Bank C earned $150 thousand.',], []),
+    (C('Sinistres', ['Auto', 'Habitation', 'Santé', 'Prévoyance'], [48, 36, 60, 16], 'M€', about='Sinistres payés par branche, 2025, M€'), [
+        'Les sinistres Auto reculent de 20 % par rapport à la santé, à 48 M€.',], []),
+    (C('Combined ratio', ['Motor', 'Property', 'Marine', 'Health'], [104, 92, 88, 99], '%', about='Combined ratio by line, 2025, %'), [
+        'Marine makes 12 cents on each euro of premium at 88%.',
+        'Property runs a 31% expense ratio.',], []),
+    (C('Net debt / EBITDA', ['FY22', 'FY23', 'FY24', 'FY25'], [4.2, 3.8, 3.1, 2.6], 'x', about='Net debt / EBITDA, x'), [
+        'At 3.1x in FY24, leverage was already under 3.5x.',
+        'FY23 closed at 3.8x, down from 4.2x.',], []),
+    (C('Alder', ['2023', '2024', '2025'], {'Alder': [12, 14, 17], 'Birch': [19, 18, 15]}, '%', about='Operating margin, %'), [
+        'Birch lost its lead to Alder at 17%.',
+        'Birch slid to 15% in 2025 from 19%.',], []),
+    (C('2024', ['Revenue', 'Payroll', 'Inventory'], {'2024': [14, 6, 11], '2025': [9, 3, 16]}, '', about='Control exceptions by cycle, number'), [
+        'Payroll halved to three exceptions.',
+        'Revenue tests covered 120 invoices in 2025.',], []),
+]
