@@ -213,9 +213,10 @@ class Machine:
             self.wide -= f == "SUMPRODUCT"
         if f in ("RANK", "RANK.EQ"):
             v, up = _num(self._one(got[0])), len(got) > 2 and _num(self._one(got[2])) != 0
-            if any(isinstance(p, (XlError, bool)) for p in got[1]):
+            field = got[1] if len(got) > 1 and isinstance(got[1], _Rng) else got[1:2]
+            if not field or any(isinstance(p, (XlError, bool)) for p in field):
                 raise Unsupported(f)
-            field = [float(p) for p in got[1] if isinstance(p, (int, float))]
+            field = [float(p) for p in field if isinstance(p, (int, float))]
             if v not in field:
                 raise XlError("#N/A")
             return 1.0 + sum(p < v if up else p > v for p in field)
