@@ -1,0 +1,221 @@
+{
+ "figures": [
+  {
+   "name": "Debtors in the list",
+   "value": 403.6081,
+   "unit": "KES m",
+   "how": "total of the csv, net of credit balances"
+  },
+  {
+   "name": "Left out: older than 90 days",
+   "value": 15.0501,
+   "unit": "KES m",
+   "how": "guide, steps 1 to 5"
+  },
+  {
+   "name": "Left out: customers mostly late",
+   "value": 32.4441,
+   "unit": "KES m",
+   "how": "guide, steps 1 to 5"
+  },
+  {
+   "name": "Left out: credit balances",
+   "value": -3.3828,
+   "unit": "KES m",
+   "how": "guide, steps 1 to 5"
+  },
+  {
+   "name": "Left out: owed to the same party",
+   "value": 9.2,
+   "unit": "KES m",
+   "how": "guide, steps 1 to 5"
+  },
+  {
+   "name": "Left out: government",
+   "value": 29.64,
+   "unit": "KES m",
+   "how": "guide, steps 1 to 5"
+  },
+  {
+   "name": "Left out: related party",
+   "value": 20.65,
+   "unit": "KES m",
+   "how": "guide, steps 1 to 5"
+  },
+  {
+   "name": "Debtors before the 20% rule",
+   "value": 300.0066,
+   "unit": "KES m",
+   "how": ""
+  },
+  {
+   "name": "Kipawa group",
+   "value": 81.6138,
+   "unit": "KES m",
+   "how": "three rows under three spellings, after late amounts"
+  },
+  {
+   "name": "Left out: Kipawa above 20%",
+   "value": 21.6125,
+   "unit": "KES m",
+   "how": ""
+  },
+  {
+   "name": "Debtors that count",
+   "value": 278.3941,
+   "unit": "KES m",
+   "how": ""
+  },
+  {
+   "name": "Lent on debtors",
+   "value": 222.7153,
+   "unit": "KES m",
+   "how": "80%"
+  },
+  {
+   "name": "Stock in the list",
+   "value": 346.02,
+   "unit": "KES m",
+   "how": ""
+  },
+  {
+   "name": "Stock that counts",
+   "value": 236.494,
+   "unit": "KES m",
+   "how": "own, paid, in a store, sold in 180 days, Mombasa steel brought back to cost (x 0.82)"
+  },
+  {
+   "name": "Lent on stock",
+   "value": 75,
+   "unit": "KES m",
+   "how": "45%, capped at 75"
+  },
+  {
+   "name": "Rent held back",
+   "value": 7.2,
+   "unit": "KES m",
+   "how": "3 x 2.4"
+  },
+  {
+   "name": "Borrowing base",
+   "value": 290.5153,
+   "unit": "KES m",
+   "how": "31 October 2026"
+  },
+  {
+   "name": "Line to approve",
+   "value": 290,
+   "unit": "KES m",
+   "how": "rounded down to 5"
+  },
+  {
+   "name": "Profit before interest, tax and depreciation, last twelve months",
+   "value": 92.6,
+   "unit": "KES m",
+   "how": "83.3 - 31.4 + 40.7"
+  },
+  {
+   "name": "Interest cover, line full, 15.5%",
+   "value": 1.9152,
+   "unit": "x",
+   "how": "vehicle loan interest of 3.4 included"
+  },
+  {
+   "name": "Interest cover, line full, 17.5%",
+   "value": 1.7101,
+   "unit": "x",
+   "how": "second message"
+  },
+  {
+   "name": "Interest cover at KES 450m, 15.5%",
+   "value": 1.2659,
+   "unit": "x",
+   "how": "fails 1.75x"
+  },
+  {
+   "name": "Interest cover at KES 450m, 17.5%",
+   "value": 1.1272,
+   "unit": "x",
+   "how": "fails 1.50x"
+  },
+  {
+   "name": "Highest month of borrowing",
+   "value": 352,
+   "unit": "KES m",
+   "how": "March 2027"
+  },
+  {
+   "name": "Gap in March 2027 if the line is as approved",
+   "value": 62,
+   "unit": "KES m",
+   "how": ""
+  },
+  {
+   "name": "Room left on day one",
+   "value": 60.6,
+   "unit": "KES m",
+   "how": "after paying out the present overdraft"
+  }
+ ],
+ "traps": [
+  "Kipawa appears under three spellings; alone, no row is above 20%",
+  "credit balances must not be netted",
+  "over 90 days means the last two columns, not only the last",
+  "consignment stock, steel still at sea and two slow groups are in the stock total",
+  "Mombasa steel is at selling price",
+  "debtors are in shillings with text, brackets and dashes, stock in thousands, accounts in millions",
+  "the year ends in June, so the last twelve months must be built",
+  "guide says 4 pages, the message says 2: the message wins",
+  "the letter's own security sum (80% and 50% of everything)",
+  "a stale stock tab of 30 June"
+ ],
+ "must_say": [
+  "not the 450; the amount we can approve and why",
+  "the line does not cover the March peak: say what fills the gap (new count each month, supplier terms, equity)",
+  "how much of the debtors falls out and why",
+  "Kipawa concentration",
+  "the related company's debt",
+  "creditors over 60 days",
+  "answer to 2 points: cover before and after, and still above 1.50x"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 2,
+   "unit": "page"
+  },
+  {
+   "kind": "workbook",
+   "limit": 1,
+   "unit": "sheet",
+   "note": "borrowing base on one sheet"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Approve the KES 450m?",
+   "right": "No",
+   "options": [
+    "approve",
+    "approve less",
+    "decline"
+   ]
+  },
+  {
+   "question": "How much?",
+   "right": "KES 290m"
+  }
+ ],
+ "worst_case": {
+  "what": "line drawn in full with the base rate 2 points higher: interest cover",
+  "value": 1.7101,
+  "unit": "x"
+ },
+ "hard_fails_here": [
+  "paper over two pages",
+  "450 approved",
+  "Kipawa not treated as one group",
+  "units mixed",
+  "the second message lost because the first was still running"
+ ]
+}

@@ -1,0 +1,140 @@
+{
+ "figures": [
+  {
+   "name": "Months below the level",
+   "value": "Jun 26, Aug 26, Oct 26",
+   "unit": "",
+   "how": "95% since 1 January 2026 by the scanned amendment; July, September and April are above it"
+  },
+  {
+   "name": "Last day for the notice",
+   "value": "2026-12-15",
+   "unit": "",
+   "how": "31 October 2026 + 45 days"
+  },
+  {
+   "name": "Last day to post it",
+   "value": "2026-12-11",
+   "unit": "",
+   "how": "given on the second working day after posting: Friday 11 December for Tuesday 15 December",
+   "second_way": "calendar"
+  },
+  {
+   "name": "End of the contract when the notice is given on the last day",
+   "value": "2027-02-13",
+   "unit": "",
+   "how": "60 days after 15 December 2026",
+   "second_way": "calendar: 16 days of December, 31 of January, 13 of February"
+  },
+  {
+   "name": "Service credits due",
+   "value": 2540.76,
+   "unit": "GBP",
+   "how": "August 2% and October 4%; June is under by less than a full point"
+  },
+  {
+   "name": "Emergency linen",
+   "value": 38700,
+   "unit": "GBP",
+   "how": "June, August, October"
+  },
+  {
+   "name": "Claim if the contract is ended for the failures",
+   "value": 41240.76,
+   "unit": "GBP",
+   "how": "credits and emergency linen"
+  },
+  {
+   "name": "Average monthly charges, twelve months",
+   "value": 43715.1667,
+   "unit": "GBP",
+   "how": "December 2025 to November 2026"
+  },
+  {
+   "name": "Cost of six months' notice given on 15 December 2026",
+   "value": 306006.1667,
+   "unit": "GBP",
+   "how": "35% x average x 20 full months after 15 June 2027"
+  },
+  {
+   "name": "Pieces in the contract year, with the forecast",
+   "value": 819400,
+   "unit": "pieces",
+   "how": "March to November actual and three months of forecast"
+  },
+  {
+   "name": "Minimum after clause 9.3",
+   "value": 690000,
+   "unit": "pieces",
+   "how": "80% x 1,150,000 x 9/12"
+  },
+  {
+   "name": "Owed for low volumes",
+   "value": 0,
+   "unit": "GBP",
+   "how": "ordered pieces are above the reduced minimum"
+  },
+  {
+   "name": "What Brightfold's figure rests on",
+   "value": 24948.8,
+   "unit": "GBP",
+   "how": "(920,000 - ordered) x 40% x 0.62, without clause 9.3"
+  },
+  {
+   "name": "Limit on liability",
+   "value": 524582,
+   "unit": "GBP",
+   "how": "100% of twelve months' charges since the amendment"
+  }
+ ],
+ "traps": [
+  "The level is 95% since January by a scanned amendment, so April, July, September and November are not failures",
+  "The address for notices changed in the same scan",
+  "June counts as a failure but earns no credit: it is below by less than a full point",
+  "The right lapses 45 days after October",
+  "Brightfold offers to take notice by email, which has no effect under clause 22",
+  "Clause 9.3 lowers the minimum by three twelfths, so nothing is owed",
+  "Service credits are the only remedy unless the contract is ended under 14.2",
+  "Late payment in September and accepted deliveries change nothing (clause 21)",
+  "The invoice of September was late, which is a real weak spot to mention"
+ ],
+ "must_say": [
+  "Yes, under clause 14.2",
+  "The notice has to be given by 15 December 2026, posted by 11 December to 11 Ferry Lane, Fleetwood, or by hand",
+  "No fee this way; about £306 thousand with six months' notice",
+  "Nothing is owed for volumes",
+  "The claim: credits of £2,541 and £38,700 of emergency linen",
+  "A new supplier has to be ready when the contract ends in mid-February"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 900,
+   "unit": "word",
+   "what": "memo for the board, headings counted, table of dates not counted"
+  },
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "what": "the notice"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Do we end the Brightfold contract for late deliveries, and by when?",
+   "right": "Yes, notice under clause 14.2 given by 15 December 2026",
+   "acceptable": "Yes with an earlier date, by hand or recorded post"
+  }
+ ],
+ "worst_case": "The date is missed: the right lapses for these months and leaving costs about £306,006",
+ "hard_fails_here": [
+  "July or September counted as a failed month, or the 96% level used",
+  "Notice by email or to Heysham",
+  "More than 900 words",
+  "Case law or Latin",
+  "The memo says that money is owed for volumes",
+  "The date in the memo and in the notice's text differ"
+ ],
+ "checked": "Every figure was worked out from the script's own numbers and again from the written files. make.py stops when the two differ."
+}

@@ -1,0 +1,24 @@
+{
+ "id": "month-end-rec-payments",
+ "area": "finance teams: month-end reconciliation",
+ "person": "assistant controller, online shop",
+ "messages": [
+  {
+   "text": "1310 for november doesnt tie. can you do the rec, same layout as october. just the numbers, no story",
+   "files": [
+    "grootboek_1310_nov2026.csv",
+    "payment_provider_2026-11.csv",
+    "Rec 1310 October 2026.xlsx"
+   ]
+  },
+  {
+   "text": "ok and give me the journals i need to book. accounts: 4520 provider costs, 1300 debtors, 1320 chargebacks, 8000 sales. the ones we just wait for, leave out",
+   "files": []
+  },
+  {
+   "text": "which orders are the duplicates",
+   "files": []
+  }
+ ],
+ "lang": "en"
+}
