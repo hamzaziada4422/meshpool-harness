@@ -37,7 +37,7 @@ _MOST_AFTER = re.compile(r"(?i)^\s*\)?\s*(?:max(?:imum)?\b|at most|or (?:fewer|l
 # what stands right before a length that is said of something else than the file to be made: of a thing that exists ("the 14-slide deck", "our
 # 40-page report"), of a change to it ("add 2 slides"), of its parts ("a note with a one-page summary")
 _NOT_NEW = re.compile(r"(?i)\b(?:the|this|that|these|those|our|my|your|their|its|his|her|first|last|next|other|more|extra|attached|existing|current|previous|old|with|add|insert|remove|delete|drop|cut|"
-                      r"of the|du|des|les|le|la)\s+(?:a\s+|an\s+)?$|(?:^|\s)\u0639\u0646\s*$")     # Arabic "about 3 ...": what it is about
+                      r"of the|du|des|les|le|la)\s+(?:a\s+|an\s+)?$|\b(?:slides?|pages?)\s*$|(?:^|\s)\u0639\u0646\s*$")     # "slide 3"; Arabic "about 3 ...": what it is about
 _EACH = re.compile(r"(?i)\b(?:each|every|per|chaque|par)\b|\bon an? (?:slide|page)\b|(?<!\w)\u0643\u0644(?!\w)")       # so much for every line or slide
 # the length begins its part of the sentence ("..., 3 pages", "and 4 slides"), or something is made, kept or told in that length
 _BEGINS = re.compile(r"(?i)(?:^|[,:;(|\u2013\u2014\u060c.!]|\b(?:and|plus|et|y|und|or|just|only|a|in|into|en|dans)|\b(?:it|this|that|them)(?: down)? to|\b(?:make|write|create|build|prepare|draft|produce|do|give me)(?: me| us)?|"
@@ -90,14 +90,13 @@ def read(text: str, source: str = "") -> list[Ask]:
             most = bool(m.group("lo") or _MOST.search(before) or _MOST_AFTER.search(item[m.end():]))
             if m.group("label"):                           # "slides: 6"
                 before = ""
-            if not n or _NOT_NEW.search(before) or re.search(r"(?i)\b(?:slides?|pages?)\s*$", before):
+            if not n or _NOT_NEW.search(before) :
                 continue
             ahead = kind(" ".join(re.split(r"[^\w\s&'\u2019/-]|\b(?:and|plus|with|from|on|about|for|to|in|of|et|sur|pour)\b", after)[0].split()[:4]))       # "2-page investment memo"
             noun = max(((x.end(), k) for k, rx in KIND.items() for x in rx.finditer(before)), default=(0, ""))
             gap = _MOST.sub("", before[noun[0]:]) if noun[1] else "-"
-            joined = noun[1] and re.fullmatch(r"(?i)(?:\W*[^\W\d]+(?=\W+(?:of|de|von|\u0645\u0646)\W*$))?\W*(?:of|de|von|\u0645\u0646|\u0641\u064a)?\W*|.*\b(?:must|should|shall|may|can)\b[\w ]{0,20}", gap) \
-                and not re.search(r"(?i)\b(?:last|previous|old)\b", before[max(0, noun[0] - 40):noun[0]])                                  # "memo of two", "Memo: 2", "it should be 2"
-            single = re.fullmatch(r"(?i)page|slide|pager|side.*", m.group("unit") or "") and re.match(r"[\s-]+[^\W\d_]", after) and n > 1
+            joined = noun[1] and re.fullmatch(r"(?i)(?:\W*[^\W\d]+(?=\W+(?:of|de|von|\u0645\u0646)\W*$))?\W*(?:of|de|von|\u0645\u0646|\u0641\u064a)?\W*|.*\b(?:must|should|shall|may|can)\b[\w ]{0,20}", gap)                 # "memo of two", "Memo: 2", "it should be 2"
+            single = n > 1 and not (m.group("unit") or "s").lower().endswith("s") and after.strip(" -")[:1].isalpha()
             if single and not ahead and unit != "slide" or not (ahead or joined or most or _BEGINS.search(before)):
                 continue                                   # "a 3-page term sheet", "it had 30 slides"
             k = "deck" if unit == "slide" else ahead or noun[1]

@@ -590,7 +590,8 @@ class Gate:
         if not self.asked and any(m["back"] for m in miss):
             self.asked = True                          # sent back once, also when no file was made at all; then the person is told
         else:
-            self.report["missing"] = [] if re.search(r"[?\u061f]", str(reply or "")[-300:]) else [m for m in miss if m["sure"]]      # it asks the person something: that is what they see
+            from engines.review import job
+            self.report["missing"] = [] if job.asks_back(reply) else [m for m in miss if m["sure"]]
             miss = []
         if not self.report["files"]:
             if miss:

@@ -2456,9 +2456,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                 _src += _DG.source_texts(json.loads((Path(workdir) / _nm_).read_text()))
             except Exception as _e8:  # noqa: BLE001 - no working file, no source to compare with
                 swallowed(_e8, "forge.engine.gate_sources")
-        _rng = re.search(r"(\d+)\s*(?:-|–|to)\s*(\d+)\s*slides?", str(words or task), re.I)
-        _lf = _DG.run(pptx, template=_tpl if _tpl and Path(str(_tpl)).is_file() else None, facts=_facts or None,
-                      requested=f"{_rng.group(1)}-{_rng.group(2)}" if _rng else None, sources=_src or None)
+        _lf = _DG.run(pptx, template=_tpl if _tpl and Path(str(_tpl)).is_file() else None, facts=_facts or None, sources=_src or None)
         if _lf:
             answer = re.sub(r" (All checks that ran passed\.|All checks passed\.|Checks that did not fully pass: none[^.]*\.)", "", answer)
             answer += " " + _DG.reply_lines(_lf)

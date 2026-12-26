@@ -198,7 +198,7 @@ def _at(part: str, whole: str) -> int:
     i = whole.rfind(part)
     if i >= 0 or len(part) < 20:
         return i
-    digits = re.sub(r"\D", "", part)
+    digits = list(filter(str.isdigit, part))
     seen = set()
     for off in range(0, len(part) - 6, max(3, len(part) // 12)):
         for m in re.finditer(re.escape(part[off:off + 6]), whole):
@@ -207,7 +207,7 @@ def _at(part: str, whole: str) -> int:
                 continue
             seen.add(a)
             here = whole[a:a + len(part)]
-            if re.sub(r"\D", "", here) == digits and SequenceMatcher(None, part, here, autojunk=False).ratio() >= 0.9:
+            if list(filter(str.isdigit, here)) == digits and SequenceMatcher(None, part, here, autojunk=False).ratio() >= 0.9:
                 return a
             if len(seen) > 60:
                 return -1
@@ -225,8 +225,12 @@ def _where(quote, flat: str) -> int:
 
 def _said_number(quote: str, n: float) -> bool:
     """The number of a limit is in its quote. Words for a number are left to the reader, digits are not."""
-    said = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", re.sub(r"(?<=\d)[,\u066c' ](?=\d{3}(?!\d))", "", _digits(quote)))]
+    said = _numbers(quote)
     return not said or n in said or any(v == n for w, v in K.NUMBERS.items() if re.search(rf"(?i)(?<!\w){re.escape(w)}(?!\w)", quote)) or 0 < n < 1
+
+
+def _numbers(t: str) -> list[float]:
+    return [float(x) for x in re.findall(r"\d+(?:\.\d+)?", re.sub(r"(?<=\d)[,\u066c' ](?=\d{3}(?!\d))", "", _digits(t)))]
 
 
 def _digits(t: str) -> str:
@@ -342,7 +346,7 @@ def _hear(words: str, root, ask, record: dict | None, files=None):
     """One question to the reader. None when it gives nothing usable, else what puts its answer on a sheet."""
     try:
         src = _sources(words, root, record, files, True)
-        got = _parse(ask(*prompt(words, root, record, files, src)))
+        got = _object(ask(*prompt(words, root, record, files, src)), "files", "decisions", "tasks", "terms", "work")
     except Exception as e:  # noqa: BLE001 - a reader that fails is no reason to stop
         _log(e, "job.read")
         return None
@@ -392,23 +396,18 @@ def _log(e: Exception, where: str) -> None:
 
 
 def _object(text, *keys) -> dict | None:
-    """The first JSON object in the text that has one of these keys with a list, also from between words or fences."""
+    """The first JSON object in the text that has one of these keys, also from between words or fences."""
     t = str(text or "")
     i = t.find("{")
     while 0 <= i <= 4000:
         try:
             d, _ = json.JSONDecoder().raw_decode(t[i:])
-            if isinstance(d, dict) and any(isinstance(d.get(k), list) for k in keys):
+            if isinstance(d, dict) and any(isinstance(d.get(k), (list, bool)) for k in keys):
                 return d
         except ValueError:
             pass
         i = t.find("{", i + 1)
     return None
-
-
-def _parse(text) -> dict | None:
-    got = _object(text, "files", "decisions", "tasks", "terms")
-    return got or ({"work": False} if re.search(r'"work"\s*:\s*false', str(text or "")) else None)
 
 
 def _checked(got: dict, src: list[tuple[str, str, int]]) -> tuple[dict, int]:
@@ -450,7 +449,7 @@ def _checked(got: dict, src: list[tuple[str, str, int]]) -> tuple[dict, int]:
             value = _line(d.get("value"), 120)
             if not (_line(d.get(says)) or d.get("id")) or not (at := find(d)):
                 continue
-            if key == "terms" and not (d.get("drop") is True or value and set(re.findall(r"\d+", _digits(value))) <= set(re.findall(r"\d+", _digits(str(d.get("quote")))))):
+            if key == "terms" and not (d.get("drop") is True or value and set(_numbers(value)) <= set(_numbers(str(d.get("quote"))))):
                 continue
             out[key].append({"id": _line(d.get("id"), 8), says: _line(d.get(says)), "drop": d.get("drop") is True, **({"value": value} if key == "terms" else {}),
                              **({"options": [o for o in (_line(x, 80) for x in _list(d.get("options"))) if o][:8]} if key == "decisions" else {}), **at})
@@ -482,7 +481,7 @@ def _by_code(words: str, root=None, files=None) -> dict:
     out: dict = {"files": [], "decisions": [], "tasks": []}
 
     def put(kind, a, line, source, whose):
-        f = {"id": _id("f", out["files"]), "kind": {"model": "workbook"}.get(kind, kind), "what": K.what(line, kind), "optional": bool(re.search(r"(?i)\boptional\b", line)), "reader": "", "lang": "",
+        f = {"id": _id("f", out["files"]), "kind": {"model": "workbook"}.get(kind, kind), "what": K.what(line, kind), "optional": False, "reader": "", "lang": "",
              "limit": None, "unit": "", "path": "", "state": "asked", "quote": line[:300], "source": source}
         if a:
             _set_limit(f, {"n": a.n, "unit": a.unit, "hard": True, "most": a.most, "outside": "", "quote": line[:300], "source": source, "whose": whose})
@@ -589,7 +588,7 @@ def _set_limit(o: dict, best: dict, also: list = ()) -> None:
 
 
 def _id(letter: str, lines: list, lost: list = ()) -> str:
-    return letter + str(max([int(x["id"][1:]) for x in lines if re.fullmatch(r"[a-z]\d+", x.get("id", ""))] + [0]) + 1)
+    return letter + str(max([int(x["id"][1:]) for x in lines if x.get("id", "")[1:].isdigit()] + [0]) + 1)
 
 
 def _from(source: str) -> str:
@@ -645,7 +644,7 @@ def _line_of(sheet: dict | None, kind: str, called: str = "") -> dict | None:
     """The line of the sheet a file belongs to. called: its name or title. None for a file nobody asked for."""
     kind = {"model": "workbook"}.get(kind, kind)
     near = [f for f in _open(sheet) if f["kind"] == kind or {f["kind"], kind} == {"document", "pdf"}]
-    called = re.sub(r"[_-]+", " ", str(called or ""))
+    called = str(called or "").replace("_", " ")
     if K.beside(called):
         near = [f for f in near if K.beside(f["what"])]        # a backup deck is not the deck that was asked for
     if called and kind != "deck" and (mine := _nouns(called)):
@@ -889,7 +888,7 @@ def look(sheet: dict, root) -> dict:
             if f["kind"] == "other" or ext in _EXT[f["kind"]]:
                 if f["kind"] == "deck" and ext == ".pdf" and not _wide(p):
                     continue
-                stem = re.sub(r"[_-]+", " ", p.stem)
+                stem = p.stem.replace("_", " ")
                 if K.beside(stem) and not K.beside(f["what"]):
                     continue
                 rel = _rel(p, root)
@@ -941,7 +940,7 @@ def _size(p: Path, unit: str) -> int | None:
         key = (str(p), st.st_mtime_ns, st.st_size, unit)
         if key not in _SIZES:
             if unit == "word":
-                got = len(re.findall(r"\w+", _text(p)))
+                got = len(_text(p).split())
             elif unit == "sheet":
                 from openpyxl import load_workbook
                 wb = load_workbook(str(p), read_only=True)
@@ -1019,6 +1018,11 @@ def _look_for_answers(sheet: dict, texts: list[str], ask, stopped=lambda: False)
     return True
 
 
+def asks_back(reply) -> bool:
+    """The reply ends with a question: the agent needs an answer first, and that is what the person has to see."""
+    return any(q in str(reply or "")[-300:] for q in "?\u061f")
+
+
 def missing(sheet: dict | None, root, reply: str | None = None, ask=None, last: bool = True, stopped=lambda: False) -> list[dict]:
     """What the sheet still wants: files nobody made, files over their limit, decisions neither the files nor the reply answers. Nothing on a sheet that
     no reader has read for this message, and nothing when the agent stopped to ask the person something. reply: None when it is not known."""
@@ -1042,8 +1046,8 @@ def missing(sheet: dict | None, root, reply: str | None = None, ask=None, last: 
             out.append(_miss("length", few, p.name, id=f["id"], kind=f["kind"], sure=False))
         if f["kind"] != "workbook" and (t := _text(p)):
             texts.append(t)
-    if not made and re.search(r"[?\u061f]", str(reply or "")[-300:]):
-        return []                                          # it needs an answer first: its question is what the person has to see
+    if not made and asks_back(reply):
+        return []
     if any(not d["answer"] for d in sheet["decisions"]) and any(not f.get("optional") and f["kind"] != "email" for f in _open(sheet)):
         said = [t for t in [*texts, reply or ""] if t.strip()]
         known = not said and reply is not None or bool(said and ask and (last or not out) and _look_for_answers(sheet, said, ask, stopped))
