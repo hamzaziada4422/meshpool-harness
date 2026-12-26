@@ -22,10 +22,12 @@ _ABROAD = r"mil\s+millones|" + "|".join(sorted((re.escape(w.rstrip(".")) + (rf"(
 _WORDS = _ABROAD + r"|millions?|billions?|trillions?|thousands?|lakhs?|crores?|milliards?|milliers|bn|tn|mn|mm|cr|m|k|\u0645\u0644\u064a\u0648\u0646|\u0645\u0644\u0627\u064a\u064a\u0646|\u0645\u0644\u064a\u0627\u0631|\u0623\u0644\u0641|آلاف|مليارات|تريليون"
 _SIGNS = "|".join(sorted((re.escape(c) for k in U._SIGNS for c in {k, k.upper()}), key=len, reverse=True))
 _CUR = _SIGNS + r"|USD|EUR|GBP|" + "|".join(U._CODES)
-_SAID = re.compile(rf"""(?x)(?<![\w.,/])(?P<neg>[-\u2212(]\s?)?(?P<cur>(?:{_CUR})\s?)?(?P<neg2>[-\u2212(])?
+_UNIT = r"%|\u066a|per\ ?cent|pour\ cent|percentage\ points?|pp|bps|basis\ points|x|\u00d7|times"
+_SAID = re.compile(rf"""(?x)(?<![\w.,/])(?P<neg>(?:[-\u2212]|(?P<open>\())\s?)?(?P<cur>(?:{_CUR})\s?)?(?P<neg2>[-\u2212(])?
     (?P<n>\d{{1,3}}(?:,\d{{2,3}})*,\d{{3}}(?:\.\d+)?|\d{{1,3}}(?:[\u00a0\u202f\ ]\d{{3}})+(?:,\d+)?(?!\d)|\d{{1,3}}(?:\.\d{{3}})+(?:,\d{{1,2}})?(?![.,]?\d)|\d+(?:[.,]\d+)?)
+    (?(open)(?P<shut>\)(?=\s?(?:{_UNIT}|(?i:{_WORDS})|B|{_CUR})(?![^\W\d_])))?)
     (?:(?P<s>\s?(?:(?i:{_WORDS})|B))(?![^\W\d_]))?
-    (?:(?P<u>\s?(?:%|\u066a|per\ ?cent|pour\ cent|percentage\ points?|pp|bps|basis\ points|x|\u00d7|times)(?![^\W\d_])))?
+    (?:(?P<u>\s?(?:{_UNIT})(?![^\W\d_])))?
     (?:\s?(?:d['\u2019]|de\s|of\s)?(?P<cur2>{_CUR})(?![^\W\d_]))?""")
 # a number that names a place or a thing: page 12, note 4, tranche 2, article 5
 _PLACE = Words("page(s); p.; pp.; slide(s); section(s); sect.; clause(s); article(s); art.; chapter(s); appendix; annex(e); exhibit(s); figure(s); fig.; table(s); chart(s); note(s); item(s); step(s); phase(s); "
@@ -91,7 +93,7 @@ def _number(t: str) -> tuple[float, int, bool]:
     """(what it is worth, its places, whether it is written with thousands separators) of "1,250.5", "1 250,5" or "8,5"."""
     first, *more = t.split(".")[0].split(",")
     spaced = any(c in t for c in _SPACES)
-    if more and len(first) <= 3 and len(more[-1]) == 3 and all(len(x) in (2, 3) for x in more) and not spaced:          # 1,250,000 and 12,50,000
+    if more and first != "0" and len(first) <= 3 and len(more[-1]) == 3 and all(len(x) in (2, 3) for x in more) and not spaced:          # 1,250,000 and 12,50,000
         return float(t.replace(",", "")), len(t.partition(".")[2]), True
     whole, comma, rest = t.partition(",")
     if whole.count(".") > 1 or comma and "." in whole and "." not in rest:                                             # 1.250.000 and 1.234,56
@@ -106,6 +108,51 @@ _POINT = re.compile(r"\d{1,3}\.\d{3}")
 def _thousand(raw: str, comma: bool, s: str, unit: str, after: bool) -> bool:
     """Is the point of "640.000" between thousands? comma: the text writes 3,5 for three and a half. after: its currency follows it and has no scale."""
     return _POINT.fullmatch(raw) is not None and raw[0] != "0" and unit not in ("x", "\u00d7") and (comma or raw.endswith(".000") or after or s in U._ABROAD or s in ("t", "miles", "mil", "mila"))
+
+
+_TYPED = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)+(?![\w]|[.,]\d)")
+_ENGLISH = {"the", "of", "and", "is", "are"}
+
+
+def marks(text: str) -> tuple[int, int, int]:
+    """How often a text writes 8.5 and 1,234.5, how often 8,5 and 1.234,5, and how often a point between thousands."""
+    point = comma = dots = 0
+    for m in _TYPED.finditer(text):
+        x = m.group(0)
+        if x.count(",") == 1 and (len(x.rpartition(",")[2]) in (1, 2) or x[:2] == "0,"):
+            comma += 1
+            dots += "." in x
+        elif x.count(".") == 1 and (len(x.rpartition(".")[2]) in (1, 2) or x[:2] == "0.") or x.count(",") > 1 or "," in x and "." in x:
+            point += 1
+        elif "." in x:
+            dots += 1
+    return point, comma, dots
+
+
+def decimal(text: str) -> bool | None:
+    """Does a text write three and a half as 3,5? None when nothing in it says so: there "1,240" can be two numbers."""
+    t = U.western(text)
+    point, comma, _ = marks(t)
+    if point != comma:
+        return comma > point
+    return False if _ENGLISH & set(re.findall(r"[a-z]+", t.lower())) else None
+
+
+def other(s: "Said") -> "Said":
+    """The second number that a form like "1.240" or "1,240" can be."""
+    fine = s.other < s.n
+    return replace(s, n=s.other, places=3 if fine else 0, sep=not fine, other=0.0)
+
+
+def _told(t: str, a: int) -> tuple[str, float, bool] | None:
+    """(currency, scale, is the scale a word of a language that writes 8,5) told in words right before a figure: "Umsatz in Tausend Euro 8.110", "(en milliers d'euros) : 8 110"."""
+    before = t[max(0, a - 60):a].replace("\n", "\x00").rpartition("\x00")[2].rstrip(" :=)(\u00a0\u202f")
+    if not before or before[-1:] in ".;,!?" or digits(before[-1:]):
+        return None
+    if not any(w in U._SCALE or w in U._ABROAD or U._arabic(w) in U._SCALE or w == "miles" for w, _, _ in cut(before)[-6:]):
+        return None
+    cur, scale = U.parts(U.told_last(before))
+    return (cur, scale, any(w in U._ABROAD or w in ("miles", "milliers") for w, _, _ in cut(before)[-6:])) if scale > 1 else None
 
 
 def value(text: str) -> float | None:
@@ -143,14 +190,14 @@ def _names_a_thing(t: str, m, n: float, places: int, sep: bool, b: int) -> bool:
     return after[:1] in (".", ")") and after[1:2].isspace() and n < 100 and not places or bool(places) and n < 30 and rest[:1].isspace() and "A" <= rest.lstrip()[:1] <= "Z"
 
 
-def mentions(text: str) -> list[Said]:
-    """The figures in a text. Dates, years, page numbers, list numbers and the like are none."""
+def mentions(text: str, comma: bool | None = None) -> list[Said]:
+    """The figures in a text. Dates, years, page numbers, list numbers and the like are none. comma: whether its file writes 3,5 for three and a half."""
     t = U.western(text)
     if not digits(t):
         return []
     taken = [(a, b) for a, b, kind, _ in U.dates(t) if kind in ("name", "day", "clock", "span")]
     out: list[Said] = []
-    comma = "," in t and any((x := m.group("n")).count(",") == 1 and len(x.partition(",")[2]) < 3 and "." not in x.partition(",")[2] for m in _SAID.finditer(t))
+    comma = decimal(t) if comma is None else comma
     for m in _SAID.finditer(t):
         a, b = m.start("n"), m.end()
         raw, unit, cur = m.group("n"), (m.group("u") or "").strip().lower(), (m.group("cur") or m.group("cur2") or "").strip()
@@ -170,23 +217,30 @@ def mentions(text: str) -> list[Said]:
             s, b = "", m.start("s")
         if s and len(s) <= 2 and not cur and s != "t" and m.group("s").strip() != s and not {".", ","} & set(raw):
             continue                                        # "12M" is twelve months, "2B" a tranche; "$12M" and "12.5M" are figures
-        spaced = " " in raw and "," not in raw and not (s or unit or cur)
+        told = None if s or unit or cur else _told(t, m.start())
+        spaced = " " in raw and "," not in raw and not (s or unit or cur or told)
         n, places, sep = _number(raw.split(" ")[0] if spaced else raw)
-        big, other = _thousand(raw, comma, s, unit, bool(cur and not m.group("cur") and not s)), 0.0
+        big, two = _thousand(raw, comma or told is not None and told[2], s, unit, bool(cur and not m.group("cur") and not s)), 0.0
         if big:
             n, places, sep = float(raw.replace(".", "")), 0, True
         elif _POINT.fullmatch(raw) and raw[0] != "0" and not unit:
-            other = float(raw.replace(".", ""))
+            two = float(raw.replace(".", ""))
+        elif comma is not False and re.fullmatch(r"[1-9]\d{0,2},\d{3}", raw):          # "1,240" in a file that writes 8,5 is one and a quarter
+            two = float(raw.replace(",", "."))
+            if comma:
+                n, two, places, sep = two, n, 3, False
         if spaced:
             b = a + len(raw.split(" ")[0])
         if not (s or unit or cur) and _names_a_thing(t, m, n, places, sep, b):
             continue
         scale = 1e3 if s in ("t", "miles", "mil", "mila") else U._SCALE.get(s, 1.0)
+        if told:
+            code, scale, s = told[0], told[1], "k"
         kind = "%" if unit.startswith(("%", "\u066a", "per", "pour", "pp")) else "bps" if unit.startswith(("bps", "basis")) else "x" if unit else "money" if cur or s else "num"
         scale = .01 if kind == "%" else 1e-4 if kind == "bps" else scale
-        neg = bool(m.group("neg") or m.group("neg2")) and ("(" not in (m.group("neg") or "") + (m.group("neg2") or "") or t[b:b + 1] == ")" and not t[max(0, m.start() - 2):m.start()].strip()[-1:].isalpha())
+        neg = bool(m.group("shut")) or bool(m.group("neg") or m.group("neg2")) and ("(" not in (m.group("neg") or "") + (m.group("neg2") or "") or t[b:b + 1] == ")" and not t[max(0, m.start() - 2):m.start()].strip()[-1:].isalpha())
         start = m.start("cur") if m.group("cur") and cur else a
-        out.append(Said(start, b, text[start:b], n, places, kind, scale, code, neg, _ABOUT.ends(t[max(0, start - 16):start]) is not None, sep, may, other))
+        out.append(Said(start, b, text[start:b], n, places, kind, scale, code, neg, _ABOUT.ends(t[max(0, start - 16):start]) is not None, sep, may, two))
     for x, y in zip(out, out[1:]):                          # "3 to 5%", "$10-12m": the first has the unit of the second
         if t[x.end:y.start].strip() in _TO and y.kind != "num" and (x.kind == "num" or x.kind == y.kind == "money" and x.scale == 1 < y.scale):
             x.kind, x.scale, x.cur, x.may = y.kind, y.scale, x.cur or y.cur, x.may or y.may
@@ -297,7 +351,7 @@ class Index:
                     out.append(i)
             if s.kind == "num" and s.n <= 1000:
                 out += [i for i in self._between(self.vals, self.at, (s.n - tol) / 100, (s.n + tol) / 100) if self.kind[i] == "%" and i not in out]
-        return out or (self.fits(replace(s, n=s.other, places=0, sep=True, other=0.0)) if s.other else out)
+        return out or (self.fits(other(s)) if s.other else out)
 
     def slip(self, s: Said, have: set, wide: set, when: list[str], fit: list[int]) -> dict | None:
         """The figure that this one was meant to be: its name stands here, and it is one or two steps of the last digit away. have: the words of the
@@ -412,6 +466,8 @@ class Place:
     value: float | None = None      # of a chart value
     key: str = ""                   # an address that outlives a slide put in front, and the name of our bookmark in a paragraph
     mark: str = ""
+    comma: bool | None = None       # the file writes 8,5
+    still: bool = False             # seen, and not written into: the names under a chart come from its own workbook
 
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -471,12 +527,21 @@ def open_file(path):
     return Presentation(str(path))
 
 
-def places(path, doc=None) -> list[Place]:
+def places(path, doc=None, whole: bool = False) -> list[Place]:
+    """Where text stands in a file. whole: also in headers, footers, notes, diagrams and the names under a chart."""
+    pls = _places(path, doc, whole)
+    comma = decimal("\n".join(p.text for p in pls if p.value is None))
+    for p in pls:
+        p.comma = comma
+    return pls
+
+
+def _places(path, doc, whole: bool) -> list[Place]:
     ext = Path(path).suffix.lower()
-    if ext == ".docx":
-        return _word(doc or open_file(path))
-    if ext == ".pptx":
-        return _deck(doc or open_file(path))
+    if ext in (".docx", ".pptx"):
+        doc = doc or open_file(path)
+        out = _word(doc) if ext == ".docx" else _deck(doc, whole)
+        return out + _aside(doc) if whole else out
     if ext == ".pdf":
         from meshpool_harness import docread
         out, head = [], ""
@@ -486,6 +551,57 @@ def places(path, doc=None) -> list[Place]:
                 out.append(Place(f"l{i}", x.strip(), f"\u201c{head[:60]}\u201d" if head else "", title=x.startswith("#"), head=head))
         return out
     return []
+
+
+class _Alt:
+    """The words behind a picture, for who cannot see it: an attribute that is read and written like a text."""
+
+    def __init__(self, el):
+        self.el = el
+
+    text = property(lambda self: self.el.get("descr") or "", lambda self, t: self.el.set("descr", t))
+
+
+_PARTS = {"header": "the page header", "footer": "the page footer", "footnotes": "a footnote", "endnotes": "an endnote", "comments": "a comment", "comment": "a comment", "data": "a diagram",
+          "slideLayout": "the slide layout", "slideMaster": "the slide master", "document": "", "slide": ""}
+
+
+def _aside(doc) -> list[Place]:
+    """What a reader of the body does not see: headers, footers, footnotes, comments, diagrams, layouts, and the words behind the pictures of every part."""
+    from docx.opc.part import XmlPart as WordPart
+    from lxml import etree
+    from pptx.opc.package import XmlPart as SlidePart
+    out = []
+    for part in doc.part.package.iter_parts():
+        name = str(part.partname).strip("/")
+        kind = name.rpartition("/")[2].removesuffix(".xml")
+        plain = _PARTS.get(kind.rstrip("0123456789"))
+        if plain is None or not name.startswith(("word/", "ppt/")) or not name.endswith(".xml"):
+            continue
+        if isinstance(part, (WordPart, SlidePart)):
+            root = part._element
+        else:                                              # kept as bytes by the reader: written back when the file is saved
+            root = etree.fromstring(part.blob, etree.XMLParser(resolve_entities=False, huge_tree=True))
+            part.__class__ = type("Read", (type(part),), {"blob": property(lambda self: etree.tostring(self._read, xml_declaration=True, encoding="UTF-8", standalone=True))})
+            part._read = root
+        for tag_p, tag_t in ((W + "p", W + "t"), (A + "p", A + "t")) if plain else ():
+            for j, p in enumerate(root.iter(tag_p)):
+                if not any(a.tag.endswith(_SKIP) for a in p.iterancestors()):
+                    nodes = _own(p, tag_p, tag_t)
+                    out.append(Place(f"{kind}/p{j}", _joined(nodes), plain, nodes, still=plain == "a diagram"))
+        alts = [_Alt(e) for e in root.iter("{*}docPr", "{*}cNvPr") if e.get("descr")]
+        out += [Place(f"{kind}/a{j}", x.text, "the words behind a picture", [x]) for j, x in enumerate(alts)]
+    return [p for p in out if "{{" in p.text or digits(U.western(p.text))]
+
+
+def twins(doc) -> None:
+    """A text box in Word is written twice, the second time for old programs: that one says what the first one says."""
+    for part in doc.part.package.iter_parts():
+        for x in part._element.iter("{*}AlternateContent") if hasattr(part, "_element") else ():
+            both = [[t for t in x.iter(W + "t") if any(a.tag.endswith(end) for a in t.iterancestors())] for end in ("}Choice", "}Fallback")]
+            if len(both[0]) == len(both[1]):
+                for a, b in zip(*both):
+                    b.text = a.text
 
 
 def _word(doc) -> list[Place]:
@@ -548,7 +664,7 @@ def _shapes(tree):
             yield sh
 
 
-def _deck(prs) -> list[Place]:
+def _deck(prs, whole: bool = False) -> list[Place]:
     out: list[Place] = []
     ids = {}
     for n, s in enumerate(prs.slides, 1):
@@ -576,7 +692,7 @@ def _deck(prs) -> list[Place]:
                     _name_cells(pls)
                     out += pls
             elif getattr(x, "has_chart", False) and x.has_chart:
-                out += _chart(x, n, at, head)
+                out += _chart(x, n, at, head, whole)
         if s.has_notes_slide and s.notes_slide.notes_text_frame is not None:
             for j, p in enumerate(s.notes_slide.notes_text_frame._txBody.iter(A + "p")):
                 nodes = _own(p, A + "p", A + "t")
@@ -587,7 +703,7 @@ def _deck(prs) -> list[Place]:
     return out
 
 
-def _chart(x, n: int, at: str, head: str) -> list[Place]:
+def _chart(x, n: int, at: str, head: str, whole: bool = False) -> list[Place]:
     out = []
     root = x.chart._chartSpace
     title = " ".join(_joined([t]) for tt in root.iter(C + "title") for t in tt.iter(A + "t"))
@@ -612,7 +728,8 @@ def _chart(x, n: int, at: str, head: str) -> list[Place]:
         nodes = _own(p, A + "p", A + "t")
         if nodes:
             out.append(Place(f"{at}/t{j}", _joined(nodes), f"slide {n}, chart", nodes, head=head))
-    return out
+    names = [v for tag in ("tx", "cat") for e in root.iter(C + tag) for r in e.iter(C + "strCache") for v in r.iter(C + "v")] if whole else []
+    return out + [Place(f"{at}/n{j}", v.text or "", f"slide {n}, chart", [v], head=head, still=True) for j, v in enumerate(names)]
 
 
 def near(p: Place) -> str:
@@ -626,7 +743,7 @@ def said_in(p: Place) -> list[Said]:
         s = Said(0, len(p.text), p.text, abs(p.value), len(t.partition(".")[2]) if "e" not in t else 6, "num", 1.0, neg=p.value < 0)
         got = [s]
     else:
-        got = mentions(p.text)
+        got = mentions(p.text, p.comma)
     if p.table is not None and p.unit and len(got) == 1 and got[0].kind == "num":
         s = got[0]
         if p.unit == "%":

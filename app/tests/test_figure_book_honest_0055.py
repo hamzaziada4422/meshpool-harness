@@ -263,9 +263,9 @@ def test_a_figure_typed_over_by_hand_is_kept_and_named_beside_the_workbook(made)
     d.save(str(made.memo))
     set_cell(made.book, "Inputs", "B4", .09)
     said = close(made.proj)
-    assert any("Interest is 8.5% on a loan" in t for t in memo_words(made.memo)) and "8.5%" in said and "9.0%" in said and "by hand" in said, said
+    assert any("Interest is 8.5% on a loan" in t for t in memo_words(made.memo)) and "Memo.docx says 8.5% for Interest rate, the workbook 9.0%." in said and "by hand" not in said, said
     assert "Memo.docx" not in said.partition("Updated to match:")[2].partition(". ")[0]
-    assert "by hand" not in close(made.proj)                                    # told once
+    assert "8.5%" not in close(made.proj)                                    # told once
 
 
 def test_the_writer_that_fails_half_way_is_found_out(made, monkeypatch):
@@ -287,7 +287,7 @@ def test_a_figure_nobody_could_find_in_the_finished_file_is_not_forgotten(made):
     root = made.proj
     d = Document()
     d.add_paragraph("Nothing to see")
-    d.sections[0].header.paragraphs[0].text = "Interest 8.0%"
+    d.core_properties.title = "Interest 8.0%"
     d.save(root / "Head.docx")
     B.record(CHAT, root, root / "Head.docx", used=[{"id": "Inputs!B4", "file": "Model.xlsx", "text": "8.0%", "before": "Interest ", "after": ""}])
     set_cell(made.book, "Inputs", "B4", .09)

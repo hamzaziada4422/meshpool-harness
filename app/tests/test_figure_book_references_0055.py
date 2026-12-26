@@ -47,6 +47,9 @@ def test_a_reply_without_any_workbook_shows_none_either(desk):  # noqa: F811
 
 
 def test_a_reply_about_a_template_keeps_its_fields(root):
+    d = Document()
+    d.add_paragraph("Dear {{Client contact person}}, thank you.")
+    d.save(root / "Letter.docx")
     for t in ("Fill in {{client_name}} and send it.", "Fill in {{Client contact person}} and send it.", "Use {{ name | upper }} there."):
         assert close(root, t) == t
 

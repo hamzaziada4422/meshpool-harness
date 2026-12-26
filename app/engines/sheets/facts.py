@@ -302,7 +302,7 @@ def facts(text: str, figs: list, texts, show) -> list[dict]:
     said = S.mentions(text)
     for s in said:
         a, b = next(((a, b) for a, b in lines if a <= s.start < b), (0, len(text)))
-        both = [s, S.replace(s, n=s.other, places=0, sep=True, other=0.0)] if s.other else [s]
+        both = [s, S.other(s)] if s.other else [s]
         same: dict = {}
         other: dict = {}
         for x in both:

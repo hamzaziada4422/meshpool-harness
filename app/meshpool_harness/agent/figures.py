@@ -122,7 +122,7 @@ def start(tool: str, args: dict) -> tuple[dict, str]:
             else:
                 book = {"figures": [f for p in more for f in B.build(p)]}
             out, used, unknown = _fill(B, args, book, whole, style)
-        if unknown and (used and whole or any("!" in u["said"] or "|" in u["said"] or whole and u["near"] for u in unknown)):
+        if unknown and (used and whole or any("!" in u["said"] or "|" in u["said"] or whole and (u["near"] or tool == "make_pdf") for u in unknown)):
             return args, B.unknown_note(unknown) + "\nNothing was made or changed."
         _NOW.used = used
         return out, ""
@@ -329,7 +329,9 @@ def closing(chat: str, root, final: str, wrote=(), since: float = 0, own=None, l
             B.note(chat, root, _of_folder(root))
             B.refresh(chat, root, add=[])
         book = B.load(chat)
-        out, gone = B.left_open(B.fill(final, book)[0], book)
+        text = B.fill(final, book)[0]
+        keep = {n for p in _docs_of(root) for n in B.raw(p)} if B.open_refs(text, book) else ()          # a reply may speak of the fields of a template
+        out, gone = B.left_open(text, book, keep=keep)
         say = "\n\n".join(t for t in (B.told_once(chat, since, lang), B.left_out([("", gone, [])] + rows, lang)) if t and t not in out)
         return f"{out.rstrip()}\n\n{say}".strip() if say else out
     except Exception as e:  # noqa: BLE001 - the reply stands as written
@@ -337,11 +339,17 @@ def closing(chat: str, root, final: str, wrote=(), since: float = 0, own=None, l
         return _book().left_open(final, [])[0]
 
 
+def _docs_of(root: Path) -> list[Path]:
+    """The documents of the chat's folder that can hold fields, newest first."""
+    got = [p for p in root.iterdir() if p.suffix.lower() in DOCS[:2] and not p.name.startswith(("~$", ".")) and p.is_file()]
+    return sorted(got, key=lambda p: -p.stat().st_mtime)[:12]
+
+
 def _settle(B, chat: str, root, p: Path, own) -> tuple[list, list, list]:
     """The references a script left in a file, filled or taken out (book.settle)."""
-    if p.suffix.lower() == ".pdf":
-        return [], [], []
     try:
+        if p.suffix.lower() == ".pdf":                     # nobody writes into it: what shows is told
+            return [], [], B.raw(p)
         if "{{" not in (p.read_text(encoding="utf-8", errors="replace") if p.suffix.lower() in TEXTS else B._all_text(p, [])):
             return [], [], []
         book = B.load(chat)

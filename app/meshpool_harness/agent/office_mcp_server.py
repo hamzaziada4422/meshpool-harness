@@ -4363,7 +4363,7 @@ TOOLS = {
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
                   "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. It researches the facts "
                   "itself: call it first, without searching beforehand. Pass the user's figures in their own units. "
-                  "TAM, SAM, SOM nest, in one unit. Write workbook figures as {{Sheet!Cell}}. 2-6 min.",
+                  "TAM, SAM, SOM nest, in one unit. Workbook figures: {{Sheet!Cell}}. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"},
