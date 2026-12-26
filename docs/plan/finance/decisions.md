@@ -49,3 +49,5 @@
 - An author's own cases are no evidence for the board. A row says who wrote the cases.
 - Before the sealed set of 60 workbooks is used, the 52 known ones are read again as a rehearsal. Its numbers are never reported as a score. The set is used once, after D6's last change to prompt or proof; any later change to either needs a new set.
 - A case is never taken out of a count because it came out badly. A wrong key is corrected and the case moves to the other side; a poor case stays and counts against us. Tests of the reader print both counts and hold them to the bar, they don't say "none".
+- A deck that comes out of a deck of the person's own is an edit, however much text changed; only a deck begun from nothing in code is held back. A file held back is always named to the person, with the place where it lies.
+- In Ask mode a file can leave the computer without a question through a mail or copy program in a script; that is so in today's app. It gets one general answer after the refusals branch is joined, no list of programs. If it isn't finished by the freeze, the report says so.
