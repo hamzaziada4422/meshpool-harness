@@ -56,6 +56,7 @@ class Words:
                         self.wild.append((parts, value)) if parts[0][1] or parts[0][2] else self.first.setdefault(parts[0][0], []).append((parts, value))
         for v in (*self.first.values(), self.wild):
             v.sort(key=lambda x: -len(x[0]))
+        self._all, self._one = lru_cache(maxsize=5000)(self._hits), lru_cache(maxsize=5000)(self._whole)          # a column repeats its names
 
     @staticmethod
     def _parts(form: str) -> list:
@@ -82,30 +83,43 @@ class Words:
                 return False
         return True
 
-    def at(self, ps, i):
-        """(how many pieces, value) of the longest phrase that begins at piece i, or None."""
+    def _may(self, text: str) -> list:
+        """The phrases with an open beginning whose letters stand in the text at all."""
+        low = text.lower()
+        return [x for x in self.wild if all(w in low for w, _, _ in x[0])]
+
+    def at(self, ps, i, wild=None):
+        """(how many pieces, value) of the longest phrase that begins at piece i, or None. wild: what _may() says of the text."""
         best = None
         w = ps[i][0]
-        for parts, value in (*self.first.get(w, ()), *(self.first.get(_bare(w), ()) if _bare(w) != w else ()), *self.wild):
+        for parts, value in (*self.first.get(w, ()), *(self.first.get(_bare(w), ()) if _bare(w) != w else ()), *(self.wild if wild is None else wild)):
             if (best is None or len(parts) > best[0]) and self._fits(parts, ps, i):
                 best = (len(parts), value)
         return best
 
     def all(self, text) -> list[Hit]:
-        ps, i, out = cut(str(text)), 0, []
+        text = str(text)
+        return list(self._all(text) if len(text) < 300 else self._hits(text))
+
+    def _hits(self, text: str) -> tuple:
+        ps, i, out, wild = cut(text), 0, [], self._may(text)
         while i < len(ps):
-            got = self.at(ps, i)
+            got = self.at(ps, i, wild)
             if got and got[1] is not None:                 # None: a phrase that only looks like one ("per cent" is no "per")
                 out.append(Hit(ps[i][1], ps[i + got[0] - 1][2], got[1]))
             i += got[0] if got else 1
-        return out
+        return tuple(out)
 
     def find(self, text) -> Hit | None:
         return next(iter(self.all(text)), None)
 
     def whole(self, text):
         """The value when the text is one phrase and nothing else but signs around it."""
-        ps = cut(str(text))
+        text = str(text)
+        return self._one(text) if len(text) < 300 else self._whole(text)
+
+    def _whole(self, text: str):
+        ps = cut(text)
         if len(ps) > 14:
             return None
         got = self.at(ps, 0) if ps else None

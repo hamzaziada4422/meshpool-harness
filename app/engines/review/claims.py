@@ -435,28 +435,8 @@ def _slack(s) -> float:
 
 
 def _unit(t: Table, r: int, c: int) -> str:
-    """The unit of a cell: its own, or the one that the column, the row, the sheet, a title above or the file gives; "" when nothing says it."""
-    from engines.sheets import units as U
-    f = t.figs.get(_cell(r, c))
-    if f and f["unit"]:
-        return f["unit"]
-    above = [t.cells.get((y, c)) for y in range(r - 1, 0, -1)]
-    titles = [v for (y, x), v in sorted(t.cells.items()) if y < r and x == 1 and not any(k[0] == y and k[1] > 1 for k in t.cells)]
-    for words in [*above, *(t.cells.get((r, x)) for x in range(1, c)), t.sheet, *reversed(titles), Path(t.file).stem]:
-        if isinstance(words, str) and (u := U.label_unit(words)[1] or U.parse_unit(words) or _tail(words)) and (u in ("%", "x", "bps") or U.money(u)):
-            return u
-    return ""
-
-
-def _tail(words: str) -> str:
-    """The unit a title ends with, with its size: "Umsatz in Mio. EUR", "Value USD"."""
-    from engines.sheets import said as S
-    ws = words.split()
-    for n in (3, 2, 1):
-        got = S.mentions("1 " + " ".join(ws[-n:])) if len(ws) > n else []
-        if len(got) == 1 and got[0].kind == "money" and got[0].cur and len(got[0].text.strip()) == len("1 " + " ".join(ws[-n:])):
-            return got[0].unit
-    return ""
+    """The unit of a cell as the book has it: its own, or the one that the column, the row, the sheet or a title gives."""
+    return (t.figs.get(_cell(r, c)) or {}).get("unit") or ""
 
 
 def _fig(t: Table, r: int, c: int) -> dict:
@@ -483,6 +463,8 @@ def _in_cell(at: str, s, figure: str, right: str, g: Given, lang: str):
         return False
     t, r, c = spot
     v = t.cells[r, c]
+    if isinstance(v, str):                                 # every date of a CSV is text
+        v = _date(v) or v
     if isinstance(v, (datetime, date)):
         return _say(lang, _place(t, r, c), _shown(t, r, c), figure) if _other_day(figure, v) else False
     if s is None or isinstance(v, (str, bool)):
@@ -507,7 +489,7 @@ def _name(at: str, calc: str, figure: str, right: str, quote: str, g: Given, lan
     from engines.review import together as T
     spot = _ref(at, g)
     v = spot and spot[0].cells.get((spot[1], spot[2]))
-    if not isinstance(v, str) or not T._plain(v):
+    if not isinstance(v, str) or not T._plain(v) or _date(v):
         return None
     t, r, c = spot
     a, b, x = T._plain(v), T._plain(right), T._plain(figure)
@@ -613,8 +595,20 @@ def _span(quote: str, wants: list, lang: str) -> tuple[str, str] | None:
     return None
 
 
+def _iso(words: str) -> date | None:
+    """2026-04-01, the way a table writes a date as text."""
+    from engines.sheets import units as U
+    t = U.western(words).strip()
+    try:
+        return date.fromisoformat(t) if len(t) == 10 and t[4::3] == "--" else None
+    except ValueError:
+        return None
+
+
 def _date(words: str) -> date | None:
     """A date that gives its day, month and year; None when a part is left out or could be read two ways."""
+    if d := _iso(words):
+        return d
     y, m, nums = _day(words)
     rest = nums - {y}
     try:
@@ -896,6 +890,8 @@ def _day(v) -> tuple:
     from engines.sheets import units as U
     if isinstance(v, (datetime, date)):
         return v.year, v.month, {v.day, v.month, v.year, v.year % 100}
+    if d := _iso(v):
+        return _day(d)
     t = U.western(v).lower()
     nums = {int(x) for x in re.findall(r"\d+", t)}
     year = next((n for n in nums if 1900 <= n <= 2100), 0)

@@ -115,9 +115,15 @@ def test_a_size_written_out_in_the_sum_counts_once(folder):
     assert _asked(folder, line.format("$3.51 million"), "$3.51 million", calc="260*1000000*1.35/100", right="$3.15 million") is False
 
 
-@pytest.mark.parametrize("title, unit", [("Umsatz in Mio. EUR", "€m"), ("Value USD", "$"), ("Bilanz, TEUR", "€k"), ("Rooms", ""), ("Reading", "")])
-def test_a_title_gives_the_unit_with_its_size(title, unit):
-    t = C.Table("T1", "Book.xlsx", "Sheet1", {(1, 1): "Line", (1, 2): title, (2, 1): "North", (2, 2): 51.5})
+@pytest.mark.parametrize("title, unit", [("Umsatz in Mio. EUR", "€m"), ("Value USD", "$"), ("Bilanz, TEUR", "€k"), ("Rooms", "rooms"), ("Reading", "")])
+def test_a_title_gives_the_unit_with_its_size(tmp_path, title, unit):
+    """Read from a real workbook since the figure book itself takes the unit from a title."""
+    import openpyxl
+    wb = openpyxl.Workbook()
+    for row in (["Line", title], ["North", 51.5], ["South", 38.2]):
+        wb.active.append(row)
+    wb.save(tmp_path / "Book.xlsx")
+    t = C.given(T.Job([], "", tmp_path)).tables[0]
     assert C._unit(t, 2, 2) == unit
 
 
@@ -196,3 +202,15 @@ def test_the_value_is_written_with_the_digits_of_the_figure(folder, figure, righ
 def test_a_wrong_direction_is_not_told_as_a_wrong_figure(folder):
     got = _asked(folder, "أما هامش جازان فارتفع إلى ١٩٫٣٪.", "١٩٫٣٪", "ar", calc="Margin!C2-Margin!B2", right="انخفض إلى ١٩٫٣٪ (من ٢١٫٤٪)")
     assert isinstance(got, C.Ask) and "21.4%, 19.3%" in got and "وليس" not in got and "؟" in got and "هل «" not in got
+
+
+@pytest.mark.parametrize("line, date, stands", [
+    ("The roof is due on 1 May 2026.", "1 May 2026", False), ("The roof is due on 1 April 2026.", "1 April 2026", True), ("The roof is due in April 2026.", "April 2026", True),
+    ("Le toit est prévu pour le 1er mai 2026.", "1er mai 2026", False), ("موعد السقف 1 مايو 2026.", "1 مايو 2026", False), ("The lift is due on 12 May 2026.", "12 May 2026", False)])
+def test_a_date_written_as_text_in_a_cell_is_a_date(tmp_path, line, date, stands):
+    """Every date of a CSV is text. Seven of the 189 wrong everyday replies were lost on it."""
+    (tmp_path / "tasks.csv").write_text("Task,Due\nRoof,2026-04-01\nLift,5 December 2026\n", encoding="utf-8")
+    job = T.Job([], "When is it due?", tmp_path, None, line)
+    at = "T1!B3" if "lift" in line else "T1!B2"
+    got = C.holds({"kind": "claim", "quote": line, "figure": date, "at": at, "right": "1 April 2026"}, job)
+    assert got is False if stands else date in got and ("2026-04-01" in got or "5 December 2026" in got)
