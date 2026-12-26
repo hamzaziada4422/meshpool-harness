@@ -8,7 +8,7 @@ The base commit `07d36e7c6`, an agent as the person, another as the model, a thi
 | accountant in Egypt, bank reconciliation in Arabic, then journal entries | yes | after about ten minutes of their own work | yes | 7 | 17 | 7 for the workbook, 6.5 with the replies |
 | planner in Czechia, monthly slides and workbook like October's | yes | after five minutes of their own work | yes | 8 | 33 | 8.4 for the slides, 8.4 for the workbook |
 | landlord of a few flats, who has paid the rent | yes | after rubbing out two lines, two minutes | yes | 8 | 17, six of them the test tool's | 7: the three replies about 9 each, held down by the PDF nobody asked for |
-| bookkeeper of a joinery in France, the bank's cash forecast form | yes | yes | yes | 8 | 37 | being read |
+| bookkeeper of a joinery in France, the bank's cash forecast form | yes | yes | yes | 8 | 37 | 8: every figure right, the bank's comment box broken |
 
 ## What went wrong
 
