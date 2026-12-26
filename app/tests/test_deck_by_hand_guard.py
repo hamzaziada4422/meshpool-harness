@@ -369,3 +369,33 @@ def test_the_page_number_brings_its_own_colour_and_typeface():
     own = next(d.page("A page").slide.shapes._spTree.iter(qn("a:fld"))).find(qn("a:rPr"))
     assert own.get("sz") == "1000" and own.find(qn("a:latin")).get("typeface") == "+mn-lt"
     assert own.find(qn("a:solidFill")).find(qn("a:schemeClr")).get("val") == "accent6"
+
+
+def test_words_of_one_kind_have_one_size_on_a_page(tmp_path):
+    """Two lists side by side stood in 11 and 10 points: "not consistent" (owner, 26 Dec 2026)."""
+    d = Deck()
+    p = d.page("Costs rose in three places")
+    a, b = p.body.cols(1, 1)
+    top, low = a.rows(1, 3)
+    p.bullets(top, "Freight went up in May because the harbour was closed", "Wages went up in June with the new agreement", "Rent went up")
+    p.bullets(low, "Two lines are new and three lines were stopped")
+    p.text(b, "The board decides in July.")
+    d.save(tmp_path / "a.pptx")
+    sizes = {r.font.size.pt for sh in p.slide.shapes if sh.name == "Text" for par in sh.text_frame.paragraphs for r in par.runs}
+    assert len(sizes) == 1, sizes
+
+
+def test_a_sheet_to_print_is_upright_and_the_next_deck_is_wide_again(tmp_path):
+    """A teaser "printed on both sides" could only be made as wide screen pages (26 Dec 2026)."""
+    for paper, size in (("A4", (8.27, 11.69)), ("Letter", (8.5, 11.0)), ("", (13.333, 7.5))):
+        d = Deck(paper=paper)
+        p = d.page("A dental group that doubled its profit in two years and has no bank debt", source="Accounts 2023 to 2025")
+        top, mid, low = p.body.rows(1, 3, 3)
+        p.numbers(top, ("745m", "income"), ("115m", "profit"))
+        p.bars(mid, ["2023", "2024", "2025"], {"Income": [415, 560, 745]}, title="Income, EGP million")
+        p.table(low, [["", "2024", "2025"], ["Income", "560", "745"], ["Profit", "75", "115"], ["Share", "13%", "15%"], ["Visits", "270", "320"], ["Clinics", "24", "27"]])
+        assert not d.save(tmp_path / "a.pptx"), (paper, d.faults)
+        prs = Presentation(tmp_path / "a.pptx")
+        assert (round(prs.slide_width / 914400, 2), round(prs.slide_height / 914400, 2)) == (round(size[0], 2), size[1])
+        for sh in prs.slides[0].shapes:
+            assert sh.left >= 0 and sh.left + sh.width <= prs.slide_width and sh.top + sh.height <= prs.slide_height, sh.name
