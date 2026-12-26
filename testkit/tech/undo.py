@@ -1,13 +1,14 @@
 """The person's own files: random changes through every way a chat can write a file, then Undo, and every file has to be
 as it was, byte for byte. Also what is not the chat's: a file the person changed or made in between stays theirs.
 
-python testkit/technical.py undo --app DIR [--seed N]"""
+python testkit/technical.py undo --app DIR [--seed N] [--only "link where"]"""
 from __future__ import annotations
 
 import base64
 import hashlib
 import os
 import random
+import re
 import shlex
 import shutil
 import stat
@@ -124,18 +125,16 @@ def ways(rng: random.Random, files: list[str], n: int, kind: str) -> tuple[str, 
     if kind == "code":
         for k in [k for k in w if k.split(":")[0] in ("sheet", "memo", "deck", "patch") or k in ("make a document", "make a PDF", "convert")]:
             w.pop(k)
-    name = rng.choice(list(w)) if not ways.queue else ways.queue.pop()
-    if name not in w:
-        name = rng.choice(list(w))
+    name = rng.choice([k for k in w if re.search(ways.only, k)] or list(w))
     return name, w[name]()
 
 
-ways.queue = []
+ways.only = ""
 
 
 def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 300, only: str = "", say=print) -> dict:
     changes = amount
-    rng = random.Random(seed)
+    rng, ways.only = random.Random(seed), only          # only: a regex over the names of the ways
     app = App(app_dir, work)
     done, back, faults, count, idle, r = 0, 0, [], {}, 0, 0
     try:

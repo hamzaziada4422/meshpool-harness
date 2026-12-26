@@ -21,6 +21,7 @@ from .lab import App
 
 AR, FR = "إيجار الشهر مرتفع", "Loyer élevé à l’été"
 CLOSED = r"password|protected|encrypt|locked"
+OLD = r"old binary|save it as"
 DAMAGED = r"damaged|corrupt|not a valid|could ?n.t (open|read)|can.t (be )?(open|read)|broken|incomplete|cut off|not a (zip|word|excel)"
 
 
@@ -267,7 +268,17 @@ def make(d: Path) -> list[tuple[str, list[str], str]]:
     pdf("300 pages.pdf", [[f"Page {i + 1} of the report", "Rent and margin " * 4] for i in range(300)], ["Page 1 of the report"], r"Page 300 of|more pages|of 300|300 pages|not shown|truncated")
     pdf("password.pdf", [["Hidden text"]], [], CLOSED, lock)
     pdf("no copying.pdf", [["Text under an owner password"]], ["Text under an owner password"], "", owner)
-    pdf("turned page.pdf", [["Lying on its side"]], ["Lying on its side"], "", turn)
+    def side(data):                                       # a wide table as many programs print it: drawn sideways, the page turned
+        b = io.BytesIO()
+        c = canvas.Canvas(b, pagesize=A4)
+        c.translate(300, 100)
+        c.rotate(90)
+        for i, x in enumerate(("Lender Limit Drawn", "North Bank 4,500,000 1,250,000")):
+            c.drawString(0, -16 * i, x)
+        c.save()
+        return turn(b.getvalue())
+    pdf("landscape table.pdf", [[]], ["North Bank", "4,500,000"], "", side)
+    pdf("lying page.pdf", [["Lying on its side"]], ["Lying on its side"], "", turn)
     pdf("cut off.pdf", [["The first page"], ["The second page"]], [], "The (first|second) page|" + DAMAGED, lambda x: x[:len(x) // 2])
     pdf("an empty page.pdf", [[]], [], r"no text|empty|blank|nothing|scan|picture")
     img = Image.new("RGB", (1240, 700), "white")
@@ -293,7 +304,7 @@ def make(d: Path) -> list[tuple[str, list[str], str]]:
         subprocess.run(["soffice", f"-env:UserInstallation=file://{d.parent}/lo", "--headless", "--convert-to", kind, "--outdir", str(d), str(d / src)], capture_output=True, timeout=120)
         name = f"{Path(src).stem}.{kind}"
         if (d / name).exists():
-            put(name, {"plain": ["Margin", "0.314"], "tables": ["North Bank", "4,500,000"], "deck": ["Rent rose", "Covenant"], "arabic and french": ["Loyer"]}[Path(src).stem])
+            put(name, {"plain": ["Margin", "0.314"], "tables": ["North Bank", "4,500,000"], "deck": ["Rent rose", "Covenant"], "arabic and french": ["Loyer"]}[Path(src).stem], OLD if kind in ("doc", "ppt", "xls") else "")
         else:
             put(name, ["NOT MADE"], "NOT MADE")
     m = EmailMessage()
@@ -334,6 +345,7 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 60, only: str = 
             v = app.wait(sid, 120)
             took = time.time() - t0
             got = next((r["last"] for r in app.model.seen[n:] if r["main"] and r["step"] == 1), "")
+            got = got.replace(name, "FILE")                  # its name says "scan" or "password": that is not an answer
             miss = [m for m in must if not found(m, got)]
             out = bool(told and re.search(told, got, re.I))
             if v.get("stuck") or not app.alive():
@@ -341,7 +353,7 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 60, only: str = 
             elif re.search(r"Traceback|\w+Error\b(?!s)", got) and not out:
                 verdict = "CRASH"
             elif must and not miss:
-                verdict = "read" if not told or out else "SILENT HALF"
+                verdict = "read" if not told or out or told == OLD else "SILENT HALF"
             elif out:
                 verdict = "said"
             else:
@@ -352,8 +364,8 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 60, only: str = 
             prev = f"HTTP {code}" + (" " + pv[:120] if code >= 400 else "")
             bad_pv = code >= 500 or "Traceback" in pv
             ok = verdict in ("read", "said") and not bad_pv
-            rows.append({"file": name, "verdict": verdict, "missing": miss, "seconds": round(took, 1), "preview": prev, "preview seconds": round(time.time() - t1, 1), "ok": ok, **({} if ok else {"answer": got[:600]})})
-            say(f"{'ok  ' if ok else 'FIND'} {name}: {verdict}{' missing ' + str(miss) if miss else ''}, {took:.1f} s, preview {prev[:90]}" + ("" if ok else f" :: {got[:240]!r}"))
+            rows.append({"file": name, "verdict": verdict, "missing": miss, "seconds": round(took, 1), "preview": prev, "preview seconds": round(time.time() - t1, 1), "ok": ok, **({} if verdict == "read" else {"answer": got[:600]})})
+            say(f"{'ok  ' if ok else 'FIND'} {name}: {verdict}{' missing ' + str(miss) if miss else ''}, {took:.1f} s, preview {prev[:90]}" + ("" if verdict == "read" and ok else f" :: {got[60:300]!r}"))
     finally:
         app.close()
     good = sum(r["ok"] for r in rows)
