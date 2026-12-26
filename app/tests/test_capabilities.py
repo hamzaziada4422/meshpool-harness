@@ -215,3 +215,15 @@ def test_a_named_input_file_is_not_a_file_to_make():
     assert C.needs("Make budget.xlsx for my coffee shop") == ["spreadsheet"]          # a name to save under still counts
     assert C.needs("Save it as budget.xlsx") == ["spreadsheet"]
     assert C.needs("Extract the table in report.pdf into an Excel file.") == ["spreadsheet"]
+
+
+@pytest.mark.parametrize("ask,want", [
+    ("Can you do what Henrik asks for in the brief. Everything we have is attached", []),
+    ("Make what the brief asks for", []), ("can you do what's in the attached letter", []),
+    ("Put together the 5 slides described in the attached memo", ["presentation"]),
+    ("Build the Excel model from the brief", ["spreadsheet"]), ("Prepare a memo from the brief", ["document"]),
+    ("Write a brief for the board", ["document"]), ("Please prepare the brief for Henrik", ["document"]),
+    ("Write a report on the move and put a cost table in the report", ["document"])])
+def test_a_document_that_holds_the_task_is_not_the_file_to_make(ask, want):
+    """A buyout brief asked for an Excel model and 5 slides; the model was told the message wanted a Word document (26 Dec 2026)."""
+    assert CAP.needs(ask) == want

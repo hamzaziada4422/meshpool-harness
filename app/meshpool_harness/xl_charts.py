@@ -223,10 +223,26 @@ def _wider(xml: str, need: dict) -> str:
     return re.sub(r"<col\b[^>]*/>", one, xml)
 
 
+def _one_typeface(xml: str) -> str:
+    """The styles part with the workbook's own typeface and size in each font that names none. A script's Font(bold=True) names
+    neither, and the headings came out in another typeface than the figures under them (26 Dec 2026)."""
+    fonts = re.search(r"<fonts\b[^>]*>.*?</fonts>", xml, re.S)
+    every = re.findall(r"<font>.*?</font>|<font\s*/>", fonts.group(0), re.S) if fonts else []
+    base = {tag: re.search(rf"<{tag}\b[^>]*/>", every[0]) for tag in ("name", "sz")} if every else {}
+    if not all(base.values()) or not every:
+        return xml
+
+    def whole(m):
+        own = "" if m.group(0).endswith("/>") else m.group(0)[6:-7]
+        return "<font>" + own + "".join(base[tag].group(0) for tag in ("sz", "name") if not re.search(rf"<{tag}\b", own)) + "</font>"
+    return xml[:fonts.start()] + re.sub(r"<font>.*?</font>|<font\s*/>", whole, fonts.group(0), flags=re.S) + xml[fonts.end():]
+
+
 def print_one_page_wide(path) -> int:
     """Every sheet of a workbook the turn made prints one page wide, lying down when it is wider than a standing page: a
     budget came out over two pages with its totals cut (24 December 2026). A sheet with a page set-up keeps it. A
-    column whose words are cut by the cell beside them gets the width they need. Returns how many sheets changed."""
+    column whose words are cut by the cell beside them gets the width they need, and a font with no typeface the one of
+    the workbook. Returns how many parts changed."""
     import io
 
     import openpyxl
@@ -258,6 +274,10 @@ def print_one_page_wide(path) -> int:
             now = _wider(_page_wide(was, wide[title]), cut[title])
             if now != was:
                 new[part] = now
+        if "xl/styles.xml" in z.namelist():
+            was = z.read("xl/styles.xml").decode("utf-8")
+            if (now := _one_typeface(was)) != was:
+                new["xl/styles.xml"] = now
         if not new:
             return 0
         buf = io.BytesIO()

@@ -311,3 +311,26 @@ def test_a_title_on_two_lines_is_known_before_it_covers_the_page(font):
     p = d.page("The fund lost money in two of seven quarters and is up 9.4% in all of the time since" if font == "Calibri" else
                "The fund lost money in two of seven quarters and is up 9.4% in all")
     assert p.body.y > 1.5 and any("second line" in what for _, what in d.faults)
+
+
+def test_headline_figures_in_a_narrow_column_stand_under_each_other():
+    """Three figures were squeezed into a quarter of the page and "capitalised" broke in two (buyout case, 26 Dec 2026)."""
+    items = [("15.9x", "price on reported EBITDA"), ("21.0x", "price after capitalised development"), ("14.0x", "exit in our case")]
+    at = {}
+    for shape, (chart, side) in (("narrow", (3, 1)), ("wide", (1, 9))):
+        d = Deck()
+        p = d.page("The gain has to come from growth")
+        p.numbers(p.body.cols(chart, side)[1], *items)
+        at[shape] = [(x.left, x.top) for x in p.slide.shapes if x.name == "Figure"]
+        assert not d.faults, d.faults
+    assert len({x for x, _ in at["narrow"]}) == 1 and len({y for _, y in at["narrow"]}) == 3
+    assert len({x for x, _ in at["wide"]}) == 3 and len({y for _, y in at["wide"]}) == 1
+
+
+def test_the_first_column_of_a_table_names_the_rows_also_when_it_holds_prices():
+    from pptx.enum.text import PP_ALIGN
+    d = Deck()
+    p = d.page("The price is our protection")
+    p.table(p.body, [["Price", "Exit 12x"], ["2,350", "13.8%"], ["2,170", "16.3%"]])
+    t = next(x for x in p.slide.shapes if x.has_table).table
+    assert t.cell(1, 0).text_frame.paragraphs[0].alignment != PP_ALIGN.RIGHT and t.cell(1, 1).text_frame.paragraphs[0].alignment == PP_ALIGN.RIGHT

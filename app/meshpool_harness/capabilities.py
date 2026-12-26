@@ -126,7 +126,9 @@ _INPUT_NAMED = re.compile(r"\b(?:on|from|of|about|using|based on|for|summari[sz]
                           r"that\s+|attached\s+)?(?:file\s+)?\w[\w()-]*\.(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?![\w])", re.I)
 # "a deck from the attached pdf", "a memo based on my Excel file": the type of a file the user has, not one to make
 _INPUT_TYPE = re.compile(r"\b(?:on|from|of|about|using|based on|summari[sz]ing|analy[sz]ing)\s+(?:the|this|that|my|attached|"
-                         r"your|their|our)\s+(?:attached\s+)?(?:" + "|".join(_STRONG.values()) + r")\b", re.I)
+                         r"your|their|our)\s+(?:attached\s+)?(?:" + "|".join(_STRONG.values()) + r")\b"
+                         # "do what Henrik asks for in the brief": it holds the task, and was told to be a Word document to make
+                         r"|\b(?:in|from|what)\s+(?:the|this|that|my|his|her|their|our)\s+(?:attached\s+)?(?:" + _WEAK["document"] + r")\b", re.I)
 # "Just tell me, don't make a file": an answer in the chat, whatever else the message names. Only a "no" on a making
 # verb counts: "No files attached, use the web" and "I have no files yet" still ask for the deck they name.
 _NO_FILE = re.compile(r"\b(?:do not|don'?t|dont|no need to|without)\s+(?:make|making|create|creating|build|building|write|"

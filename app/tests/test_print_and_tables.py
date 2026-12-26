@@ -30,3 +30,21 @@ def test_word_tables_align_numbers_right(tmp_path, monkeypatch):
     align = [str(c.paragraphs[0].alignment) for c in rows[1].cells]
     assert align[0] == "None" and align[3] == "None"      # text stays left
     assert "RIGHT" in align[1] and "RIGHT" in align[2]
+
+
+def test_headings_of_a_script_get_the_typeface_of_the_workbook(tmp_path):
+    """Font(bold=True) names no typeface and no size: the headings came out in another one than the figures (26 Dec 2026)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    from meshpool_harness import xl_charts as X
+    wb = Workbook()
+    ws = wb.active
+    ws["A1"], ws["A2"], ws["A3"], ws["A4"] = "Summary", "Price", 2350, "Note"
+    ws["A1"].font, ws["A2"].font, ws["A4"].font = Font(bold=True, size=14), Font(bold=True, color="FFFFFF"), Font(name="Georgia", size=9)
+    p = tmp_path / "m.xlsx"
+    wb.save(p)
+    assert X.print_one_page_wide(p) == 2 and X.print_one_page_wide(p) == 0
+    ws = load_workbook(p).active
+    got = [(ws[a].font.name, ws[a].font.sz, bool(ws[a].font.b)) for a in ("A1", "A2", "A3", "A4")]
+    assert got == [("Calibri", 14, True), ("Calibri", 11, True), ("Calibri", 11, False), ("Georgia", 9, False)]
+    assert ws["A2"].font.color.rgb == "00FFFFFF"

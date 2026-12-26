@@ -373,8 +373,9 @@ class Page:
         sh._element.remove(sh._element.find(qn("p:style")))         # no shadow and no outline from the theme
 
     def numbers(self, box, *items):
-        """Two to four headline figures side by side: ("9.1 million", "EBITDA in November", "budget 10.5")."""
-        for b, it in zip(box.cols(*[1] * len(items)), items):
+        """Two to four headline figures side by side, or one under the other in a narrow box: ("9.1 million", "EBITDA in November", "budget 10.5")."""
+        parts = [1] * len(items)
+        for b, it in zip(box.rows(*parts) if box.cols(*parts)[0].w < 1.5 <= box.h / len(items) + 0.4 else box.cols(*parts), items):
             big, label, *more = it
             size, used = self._text(Box(b.x, b.y, b.w, 0.62, b.rtl), [str(big)], 36, 24, MAIN, True, name="Figure", what="a headline figure")
             _, under = self._text(Box(b.x, b.y + 0.66, b.w, max(0.25, b.h - 0.66), b.rtl), [str(label), *map(str, more)], MIN, LABEL,
@@ -400,7 +401,7 @@ class Page:
         rows = [[("" if c is None else str(c)) for c in r] for r in rows]
         nc = max(map(len, rows))
         rows = [r + [""] * (nc - len(r)) for r in rows]
-        figs = [_figures([r[c] for r in rows[1:]]) for c in range(nc)]
+        figs = [c > 0 and _figures([r[c] for r in rows[1:]]) for c in range(nc)]             # the first column names the rows, also when it holds prices or years
         if not widths:
             widths = [max(1.0, min(4.5, max(_wide(_plain(r[c]), size) for r in rows) + 0.25)) for c in range(nc)]
         cw = [box.w * w / sum(widths) for w in widths]
