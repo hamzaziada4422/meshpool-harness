@@ -129,11 +129,15 @@ def file_note(caps, asked: str = "") -> str:
 
 
 # A digit read wrong in a photo of a balance sheet stays wrong in every file made from it, and no total shows it when the line
-# beside it is blurred (27 Dec 2026: the same two digits in three runs). The app's own reader is a second pair of eyes.
-PICTURE = (SEP + "[meshpool] If figures from an attached picture go into your answer or a file: digits in a photo are easily misread, "
-           "so also run read_document on the picture, if you have it. It is a second reader: it drops zeros and signs, but where it shows another "
-           "digit than you read, one of you is wrong. Compare every figure, and add up every total. What differs you cut out, "
-           "enlarge four times and look at again. Say which figure was not proved by a total.")
+# beside it is blurred (27 Dec 2026: the same two digits in three runs). The Windows and Linux apps put their own reader's text
+# in the message (ui/agent_api._image_text); it had both right, and nothing said what it is good for.
+def picture_note(read: bool) -> str:
+    """Goes with a message that holds pictures. read: the message also holds their text, read by the app."""
+    second = ("The text marked OCR above is a second reader of the same picture. It drops zeros and signs, but where it shows another "
+              "digit than you read, one of you is wrong: go through it line by line against your figures. What differs you cut out, "
+              if read else "Before you use them, cut each column of figures out, ")
+    return (SEP + "[meshpool] If figures from an attached picture go into your answer or a file: digits in a photo are easily misread. "
+            + second + "enlarge four times and look at again. Add up every total. Say which figure no total proves.")
 
 
 def folder_note(root) -> str:

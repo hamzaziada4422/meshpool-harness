@@ -3108,7 +3108,7 @@ class Session:
                     body += CAP.note(caps, self.harness, asked=text)
                 if images and own_text:                 # figures in a photo: read twice
                     from meshpool_harness import chat_text as CHAT
-                    body += CHAT.PICTURE
+                    body += CHAT.picture_note("(OCR)]" in body)
                 if agent_own:                           # hidden: the DCF, deck, Word or Excel checklist for Hermes
                     body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
                 if caps and not own_text:               # every other agent, every office turn: the owner's working rules

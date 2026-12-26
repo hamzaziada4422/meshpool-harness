@@ -167,8 +167,10 @@ def test_a_picture_with_figures_is_read_twice_and_a_message_without_one_says_not
     Image.new("RGB", (40, 30), "white").save(out, "PNG")
     s = talk.start(folder=False)
     note = _hidden(talk.say(s, "Can you add these up?", [{"name": "sheet.png", "data": base64.b64encode(out.getvalue()).decode()}]))
-    assert "run read_document on the picture, if you have it" in note and "add up every total" in note
-    assert "on the picture" not in _hidden(talk.say(s, "Thank you, and what is a balance sheet?"))
+    assert "digits in a photo are easily misread" in note and "Add up every total" in note
+    assert "marked OCR" not in note                                  # no text was read here: nothing is said about one
+    assert "marked OCR above" in CHAT.picture_note(True)
+    assert "in a photo" not in _hidden(talk.say(s, "Thank you, and what is a balance sheet?"))
 
 
 @pytest.mark.parametrize("ask", [MEMO, LETTER, "Make a deck about our office move"])
