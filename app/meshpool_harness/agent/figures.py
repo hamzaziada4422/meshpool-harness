@@ -210,8 +210,7 @@ def finish(tool: str, args: dict, failed: bool = False) -> str:
         return ""
 
 
-_HOW = ("\nIn a memo, deck, PDF or your reply, write a figure of {f} as {{{{Sheet!Cell}}}} or {{{{Name | case | year}}}}: meshpool puts in the value with its unit, "
-        "and puts in the new one when the workbook changes.")
+_HOW = "\nWrite a figure of {f} as {{{{Sheet!Cell}}}} or {{{{Name | case | year}}}}, in your reply too: it then follows the workbook."
 
 
 def _said(got: dict) -> str:
