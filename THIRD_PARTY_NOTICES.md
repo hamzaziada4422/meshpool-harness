@@ -55,7 +55,7 @@ These are not inside the app. The first message to one of these agents downloads
 | Bootstrap Icons 1.13.2 without brand logos (`app/engines/icons/bundles/bootstrap.json.gz`, `LICENSE-bootstrap-icons.txt`), Copyright (c) 2019-2024 The Bootstrap Authors | MIT | https://icons.getbootstrap.com (npm bootstrap-icons) |
 | Material Symbols 0.49.0, outlined, rounded and sharp at weight 400, with fill, without product logos (`app/engines/icons/bundles/material.json.gz`, `LICENSE-material-symbols.txt`), by Google | Apache-2.0 | https://fonts.google.com/icons (npm @material-symbols/svg-400) |
 | IBM Carbon icons 11.92.0, 32 px, without the Brand category and IBM product marks (`app/engines/icons/bundles/carbon.json.gz`, `LICENSE-carbon.txt`), Copyright IBM Corp. | Apache-2.0 | https://carbondesignsystem.com (npm @carbon/icons) |
-| Simple Icons 16.40.0, 37 brand marks for the Connectors directory (`app/meshpool_harness/ui/brand/connectors.json`), shown only to identify each connector; the drawings are CC0, the marks remain their owners' trademarks (Microsoft 365 shows a letter tile) | CC0-1.0 | https://simpleicons.org (npm simple-icons) |
+| Simple Icons 16.40.0, and 16.41.0 for Odoo, Shopify and Egnyte: 40 one-colour brand marks for the connector list (`app/meshpool_harness/ui/brand/connectors.json`, entries with a `path`), shown only to identify each service; the drawings are CC0, the marks remain their owners' trademarks | CC0-1.0 | https://simpleicons.org (npm simple-icons) |
 | Lucide icons 1.96.0, the drawings used in the interface (`app/meshpool_harness/ui/icons.js`), Copyright (c) 2026 Lucide Icons and Contributors; parts from Feather, Copyright (c) Cole Bemis | ISC License (parts MIT); text: `app/meshpool_harness/ui/brand/LICENSE-lucide.txt` |
 | Selawik font, Regular and Bold, compiled unmodified from source (`app/engines/forge/fonts`): measures slides set in Segoe UI | SIL Open Font License 1.1 (`Selawik-LICENSE.txt` beside it) | https://github.com/microsoft/Selawik |
 | markdown-it 15.1.0 with its footnote plugin 4.0.0 (`app/meshpool_harness/ui/vendor/markdown-it.min.js`, `markdown-it-footnote.min.js`, `LICENSE-markdown-it.txt`, `LICENSE-markdown-it-footnote.txt`; npm markdown-it and markdown-it-footnote, unmodified but for the source map line; the licence file also covers linkify-it, mdurl, uc.micro, entities and punycode.js, which are inside it): Markdown in chat and in file previews | MIT (entities: BSD-2-Clause) | https://github.com/markdown-it/markdown-it |
@@ -71,6 +71,44 @@ These are not inside the app. The first message to one of these agents downloads
 | ECC, "Everything Claude Code" (Affaan Mustafa), commit 4adeee6: 17 skills (`app/defaults/skills/ecc-*`) and 13 sub-agents (`app/defaults/agents/ecc-*.md`), copied unchanged apart from the `ecc-` name prefix and two reworded sentences in `ecc-tdd-workflow`; its hooks, scripts and installer are not included. Copyright (c) 2026 Affaan Mustafa; licence and notice in `app/defaults/licenses/ecc` | MIT | https://github.com/affaan-m/ecc |
 | think-cell slide library (`app/engines/forge/data/slide-library`): slide layouts, chart styles and icons by think-cell, included in meshpool with think-cell's permission. It is not covered by meshpool's Apache-2.0 license, and it may not be reused outside meshpool. Notice in `app/engines/forge/data/slide-library/NOTICE.md` | think-cell's terms (not open source) | https://www.think-cell.com |
 | Hermes Agent (Nous Research), Copyright (c) 2025 Nous Research: the skill folder rules of `tools/skill_manager_tool.py` (name pattern, size limits) and a subset of the scan rules and trust policy of `tools/skills_guard.py`, ported to `app/meshpool_harness/tools_store.py` (rules adapted, no Hermes code imported) | MIT | https://github.com/NousResearch/hermes-agent |
+
+## Service marks in the connector list
+
+The marks below were taken from each service's own site on 27 December 2026 and are kept in `app/meshpool_harness/ui/brand/connectors/`. They only identify the service a card connects to. They are not covered by meshpool's licence, they remain their owners' trademarks, and showing one does not mean that the owner endorses meshpool or works with it. The drawings are unchanged, apart from being scaled down, stripped of hidden data, or cut to the symbol where the table says so.
+
+| Service | File | Taken from |
+|---|---|---|
+| S&P Capital IQ (the S&P Global mark) | `sp-global.png` | https://www.marketplace.spglobal.com/apple-touch-icon.png |
+| FactSet | `factset.svg` | https://images.ctfassets.net/kd28algmhxt8/5qWi06DAuGWfvnsyXf6yR8/402bf1af0640c694215c5e3424a98afa/factset-logo_white.svg |
+| Bloomberg | `bloomberg.png` | https://www.bloomberg.com/apple-touch-icon.png |
+| LSEG | `lseg.svg` | https://www.lseg.com/content/dam/lseg/en_us/images/logos/bespoke/lseg-logo.svg |
+| PitchBook | `pitchbook.png` | the logo in the header of https://pitchbook.com (https://k2-prod-pitchbook-prod.s3.us-east-1.amazonaws.com/brightspot/bc/07/de7fe26e4ad9aa3fe4f990ef52c0/pitchbook-a-morningstar-company-logo-rgb-white.png), the symbol cut from the full logo |
+| Morningstar | `morningstar.png` | https://www.morningstar.com/favicon-512.png |
+| Daloopa | `daloopa.png` | https://daloopa.com/wp-content/uploads/2026/02/cropped-Favicon-Light-192x192.png |
+| Aiera | `aiera.png` | https://aiera.com/wp-content/uploads/2026/06/aiera-favicon.png |
+| Chronograph | `chronograph.png` | https://www.chronograph.pe/wp-content/themes/chronograph/assets/images/favicon/apple-touch-icon.png |
+| Microsoft 365 (the Microsoft mark) | `microsoft-365.png` | https://www.microsoft.com/favicon.ico?v2 |
+| Slack | `slack.svg` | https://a.slack-edge.com/1f40066/marketing/img/nav/logo.svg |
+| Salesforce | `salesforce.svg` | https://images.ctfassets.net/ct4bxoykjwgb/4d9QNKh54Xnpy6bT3mgffN/0da717aa8debd3941435a18bce842d80/logo-salesforce-no-type.svg |
+| Docusign | `docusign.png` | https://www.docusign.com/assets/images/apple-touch-icon-180x180.png |
+| Jam | `jam.svg` | https://framerusercontent.com/images/3zAY5a6TukbdTWkNAkTDO1Yqpc.svg |
+| Context7 | `context7.svg` | https://context7.com/context7-icon-green.svg |
+| DeepWiki (the mark of Devin, whose maker runs it) | `deepwiki.svg` | https://devin.ai/favicon.svg |
+| monday.com | `monday.png` | https://cdn.prod.website-files.com/656da6fea306219773d04208/65af6bd6e742d497b5f23f69_645898132bbaac20f1963919_256x256.png |
+| Granola | `granola.png` | https://www.granola.ai/favicon/apple-touch-icon.png |
+| Fireflies | `fireflies.png` | https://fireflies.ai/icon.png |
+| Otter | `otter.png` | https://cdn.prod.website-files.com/618e9316785b3582a5178502/618e943a80919a98b5e9bf69_apple-icon.png |
+| tl;dv | `tldv.png` | https://assets.tldv.io/wv2/d/e5c56b22f570ae48f007c6ccd39f3d0d76acf0b8d056378263da93b769957d46/site-icon/apple-touch-180.006dea99.png |
+| Pipedream | `pipedream.png` | https://pipedream.com/assets/favicon.svg (drawn at 96 px) |
+| Attio | `attio.svg` | https://attio.com/brand/v2/attio-logomark.svg |
+| Close | `close.svg` | https://cdn.prod.website-files.com/61717799a852418a278cfa9b/68793d8479790aec5ed95512_close-logo-color-atom.svg |
+| Apollo | `apollo.png` | https://www.apollo.io/apple-icon.png |
+| Lusha | `lusha.png` | https://www.lusha.com/wp-content/uploads/2020/09/cropped-Favicon-192x192.png |
+| Instantly | `instantly.png` | https://cdn.prod.website-files.com/63860c8c65e7bef4a1eeebeb/63f62e4d1df86f1bf7f133d5_cleaned_rounded.png |
+| Canva | `canva.png` | https://static.canva.com/static/images/apple-touch-120x120.png |
+| Gamma | `gamma.svg` | https://static.gamma.app/favicons/favicon_light.svg |
+| Exa | `exa.svg` | https://exa.ai/icon.svg |
+| Firecrawl | `firecrawl.png` | https://docs.firecrawl.dev/mintlify-assets/_mintlify/favicons/firecrawl/XqnL63rz4lpKQF4P/_generated/favicon/android-chrome-192x192.png |
 
 ## Designs followed (no code copied)
 

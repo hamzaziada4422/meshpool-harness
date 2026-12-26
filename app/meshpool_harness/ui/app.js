@@ -209,7 +209,7 @@ async function api(path, opts = {}, again) {
   try { r = await fetch(path, {...opts, headers: {"X-Meshpool-Token": MP.token, ...chat, ...(opts.body ? {"Content-Type": "application/json"} : {}), ...(opts.headers || {})}}); }
   catch (e) { const er = new Error(T('net.no_answer')); er.down = true; throw er; }
   let j = null, unread = false; try { const t = await r.text(); if (t) j = SAID(JSON.parse(t)); else unread = r.status !== 204; } catch (e) { unread = true; }   /* not JSON */
-  if (j && j.inapp && r.ok && typeof showSignIn === "function") { try { showSignIn(); } catch (e) { /* the page still opened */ } }   // a sign-in page opened inside Meshpool
+  if (j && j.inapp && r.ok && typeof showSignIn === "function") { try { showSignIn(j.connectors?.find(c => c.id === (j.id || JSON.parse(opts.body).id))); } catch (e) { /* the page still opened */ } }   // a sign-in page opened inside Meshpool
   if (!r.ok) {
     if (r.status === 403 && (!j || j.error === "forbidden")) { if (!again && await newKey()) return api(path, opts, true); throw new Error(T('net.lost')); }
     if (j && typeof j.error === "string" && j.error.trim()) { const er = new Error(j.error); er.status = r.status; er.data = j; if (typeof j.detail === "string" && j.detail.trim()) er.detail = j.detail; throw er; }   // the server's own plain words; its technical text for a Details toggle
@@ -4390,10 +4390,9 @@ async function renderSection(sec) {
     $("#wSave").onclick = async () => { const values = {}; $$("[data-wk]", b).forEach(x => { if (x.value.trim() || x.dataset.wk === "SEARXNG_URL" || x.dataset.wk === "MH_SHARP_FETCH") values[x.dataset.wk] = x.value.trim(); }); try { await post("/api/settings", {values}); RES("wRes").className = "res ok"; RES("wRes").textContent = "Saved."; } catch (e) { RES("wRes").className = "res bad"; RES("wRes").textContent = e.message; } };
     $("#wTest").onclick = async () => { RES("wRes").className = "res"; RES("wRes").textContent = "Searching..."; try { const r = await post("/api/web-test"); RES("wRes").className = "res " + (r.ok ? "ok" : "bad"); RES("wRes").textContent = r.ok ? `Search works: ${r.count} results in ${r.seconds} s, first: ${r.first}` : r.error; } catch (e) { RES("wRes").className = "res bad"; RES("wRes").textContent = e.message; } };
   } else if (sec === "connectors") {
-    if (!S.brandIcons) fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {icons: {}}).then(j => {
-      S.brandIcons = j.icons || {};
-      document.querySelectorAll("#cnl > li").forEach(li => { const t = li.querySelector(".clogo"); if (t) t.outerHTML = connLogo({id: li.dataset.id, name: li.querySelector("b")?.textContent || ""}); });
-    }).catch(() => { S.brandIcons = {}; });
+    if (!S.brandIcons) loadMarks().then(() => document.querySelectorAll("#cnl > li").forEach(li => {
+      const t = li.querySelector(".clogo"); if (t) t.outerHTML = connLogo({id: li.dataset.id, name: li.querySelector("b")?.textContent || ""});
+    }));
     const cats = ["Connected", "Email and calendar", "Files and documents", "Projects and tasks", "Chat and meetings",
       "CRM and sales", "Marketing and web", "Design and content", "Finance and payments", "Market data and research",
       "Automation", "Developer tools", "Cloud and databases", "Yours"];
@@ -4425,7 +4424,7 @@ async function renderSection(sec) {
     };
     const signIn = (r, id) => {                       // poll until the browser sign-in finished
       if (r.needs_client) { S.cgOpen = r.needs_client; draw(r.connectors); $(`#cnl form[data-cg="${CSS.escape(r.needs_client)}"]`)?.scrollIntoView({block: "nearest"}); return; }
-      RES("cnRes").className = "res"; RES("cnRes").innerHTML = `Finish signing in in the ${r.inapp ? "Browser panel" : "browser window"}. <a href="${esc(r.url)}" target="_blank" rel="noopener">Open the sign-in page again</a>`;
+      RES("cnRes").className = "res"; RES("cnRes").innerHTML = `${connLogo((r.connectors || S.connCache || []).find(c => c.id === id) || {id})}Finish signing in in the ${r.inapp ? "Browser panel" : "browser window"}. <a href="${esc(r.url)}" target="_blank" rel="noopener">Open the sign-in page again</a>`;
       const t0 = Date.now(), again = () => { const x = $(`[data-go="${CSS.escape(id)}"]`, b); if (x) { x.disabled = false; x.textContent = "Connect"; } };
       const tick = async () => {
         if (!$("#cnl")) return;
@@ -5573,13 +5572,15 @@ async function prPreview(p, i, det) {
   } catch (e) { fb.innerHTML = `<div class="stat" style="padding:12px">${esc(e.message)}</div>`; }
 }
 
-// A connector's brand mark (simple-icons, CC0, in brand/connectors.json) on a tile of its colour; a letter tile
-// when there is none. The marks only identify each connector.
-function connLogo(c) {
-  const ic = (S.brandIcons || {})[c.id];
-  const mono = c.id === "microsoft-365" ? "M365" : (c.name || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 2) || "?";
-  if (!ic) return `<span class="clogo mono" aria-hidden="true">${esc(mono)}</span>`;
-  return `<span class="clogo" aria-hidden="true" style="background:#${esc(ic.hex)}"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="${contrastOn(ic.hex)}" d="${esc(ic.path)}"/></svg></span>`;
+// A connector's brand mark, from brand/connectors.json: a one-colour drawing (simple-icons, CC0) on a tile of its colour,
+// or the service's own mark, a file in brand/connectors/. Two letters stand in for an app the user added. The marks
+// only identify each connector.
+const loadMarks = async () => S.brandIcons ||= await fetch("/brand/connectors.json?v=2").then(r => r.ok ? r.json() : {}).then(j => j.icons || {}, () => ({}));
+function connLogo(c, cls = "") {
+  const ic = (S.brandIcons || {})[c.id], tile = (a, x) => `<span class="clogo ${cls}${a}" aria-hidden="true"${x}</span>`;
+  if (!ic) return tile(" mono", `>${esc((c.name || "?").replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2) || "?")}`);
+  return tile("", ` style="background:#${esc(ic.hex)}">` + (ic.file ? `<img src="/brand/connectors/${esc(ic.file)}" alt="" style="width:${+ic.w}%;height:${+ic.w}%">`
+    : `<svg viewBox="0 0 24 24" style="width:${+ic.w || 56}%;height:auto"><path fill="${contrastOn(ic.hex)}" d="${esc(ic.path)}"/></svg>`));
 }
 function contrastOn(hex) {
   const n = parseInt(hex, 16), r = n >> 16 & 255, g = n >> 8 & 255, bl = n & 255;

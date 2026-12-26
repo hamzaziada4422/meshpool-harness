@@ -896,10 +896,12 @@ const BRW = {back: "", src: "chat", tok: 0, timer: 0, known: "", info: null, fas
 function brwQuery() { return `src=${BRW.src}&chat=${encodeURIComponent(S.cur?.id || "")}`; }
 function brwStop() { BRW.tok++; clearTimeout(BRW.timer); BRW.timer = 0; if (BRW.img) { try { URL.revokeObjectURL(BRW.img); } catch (e) {} BRW.img = ""; } }
 // A sign-in page opened inside Meshpool. Settings covers the panel, so it steps aside and comes back on Done.
-function showSignIn() {
+// `who`: the connector it signs in to, when it is one; its mark and name stand in the panel.
+function showSignIn(who) {
   const settings = $(".scrim:not(.dlg-scrim):not(.srch-scrim)");
   if (settings) { BRW.back = $("#cnl") ? "connectors" : ""; closeSettings(); }
-  BRW.src = "signin"; BRW.known = ""; togglePanel("browser", true);
+  BRW.src = "signin"; BRW.known = ""; BRW.who = who; if (who) loadMarks().then(() => { const l = $("#bWho .clogo"); if (l) l.outerHTML = connLogo(who); });
+  togglePanel("browser", true);
 }
 // The sign-in panel is closed, with Done or with its X: its browser closes too, and the next chat does not bring it back.
 function endSignIn() { post("/api/browser/close", {src: "signin"}).catch(() => {}); BRW.src = "chat"; brwStop(); S.connCache = null; S.panelWas = null; }
@@ -954,7 +956,7 @@ function panelBrowser(body) {
   brwStop(); const id = BRW.tok;
   const signin = BRW.src === "signin";
   body.innerHTML = `<div class="pbar brw-bar"><button class="btn" id="bBack" aria-label="Back">Back</button><button class="btn" id="bReload" aria-label="Reload">Reload</button><input id="bUrl" aria-label="Address" placeholder="Address" spellcheck="false" autocomplete="off"><button class="btn" id="bGo">Go</button>${signin ? `<button class="btn primary" id="bDone">Done</button>` : ""}</div>
-    <div class="brw-title" id="bTitle"></div>
+    ${signin && BRW.who ? `<div class="brw-who" id="bWho">${connLogo(BRW.who)}<b>${esc(BRW.who.name)}</b></div>` : ""}<div class="brw-title" id="bTitle"></div>
     <div class="brw-stage" id="bStage" tabindex="0" role="application" aria-label="Browser view. Click it, then type to enter text."><img id="bImg" alt="The page the browser shows" draggable="false" hidden><div class="pnote" id="bNote">Loading...</div></div>
     <div class="brw-foot">${signin ? "Sign in here, then press Done." : "This is the browser the agent uses. Sign in here, or solve a check, and the agent carries on."}${signin ? ` <button class="linkbtn" id="bSystem" title="Opens this page in your own browser, for sites that will not sign you in here">This site refuses? Open it in my browser</button>` : ""}${signin && S.cur ? ` <button class="linkbtn" id="bAgent">Show the agent's browser</button>` : ""}</div>`;
   const stage = $("#bStage"), img = $("#bImg");
