@@ -94,3 +94,4 @@
 - The app never rewrites the text of a person's command. A guard on a program is set from outside it, loads nothing the program could load itself, and where it can't be set the app asks first.
 - A yes covers the files its question named and nothing else.
 - How that is decided: code compares the formula with the proposed one and states a fault only for the same cells with other arithmetic, a constant that its own quoted unit refutes, a check that fails now and then passes, or a neighbour in the same line worked out the proposed way. A line that nothing reads is told as that fact with both values, not as a fault.
+- 26 December 2026: the owner has no more budget for this run. No paid call is made at all, the 20 USD are not used, no new agents and no new test rounds. Every branch is saved as it stands; only what is finished and tested may still join finance/integration. Nothing goes into main, because the gates have not passed.
