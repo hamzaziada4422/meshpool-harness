@@ -67,3 +67,13 @@ def test_a_look_at_a_new_workbook_shows_it_as_the_turn_will_leave_it(tmp_path):
     got = V.render(str(p), out_dir=tmp_path / "out")
     assert len(got["shots"]) == 1 and p.read_bytes() == was, got
     assert "Line 8" in V.texts[got["shots"][0][1]]
+
+
+def test_a_short_table_stands_whole_on_one_page_and_a_long_one_may_break(tmp_path, monkeypatch):
+    """One row of eight was left at the foot of the page before the others (covenant case, 26 Dec 2026)."""
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
+    for rows, held in ((8, 7), (40, 1)):
+        O.make_document("Tests\n\n| Date | Ratio |\n|---|---|\n" + "\n".join(f"| Q{i} | {i}.5x |" for i in range(1, rows)), f"t{rows}.docx")
+        t = Document(tmp_path / f"t{rows}.docx").tables[0]
+        assert [bool(r.cells[0].paragraphs[0].paragraph_format.keep_with_next) for r in t.rows].count(True) == held
+        assert not t.rows[-1].cells[0].paragraphs[0].paragraph_format.keep_with_next

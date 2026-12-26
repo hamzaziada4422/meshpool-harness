@@ -475,6 +475,8 @@ class Writer:
             widths = [w * self.room / sum(widths) for w in widths]       # a narrow one would stand on the far side
         side = {"right": WD_ALIGN_PARAGRAPH.RIGHT, "center": WD_ALIGN_PARAGRAPH.CENTER}
         sides = M.aligns(b)
+        # a short table stands whole on one page: one row of eight was left behind at the foot of the page before (26 Dec 2026)
+        whole = len(b.rows) <= 12 and all(len(c) <= 60 for r in b.rows for c in map(M.plain, r))
         t = self.doc.add_table(rows=len(b.rows), cols=len(b.rows[0]))
         if "Table Grid" in {s.name for s in self.doc.styles if s.type == 3}:
             t.style = "Table Grid"
@@ -490,7 +492,7 @@ class Writer:
                 if sides[ci] in side:
                     p.alignment = side[sides[ci]]
                 p.paragraph_format.space_after = Pt(0)
-                if ri < 1 and len(b.rows) > 2:
+                if ri < 1 and len(b.rows) > 2 or whole and ri < len(b.rows) - 1:
                     p.paragraph_format.keep_with_next = True         # the header is never alone at the foot of a page
         for ri in M.group_rows(b):
             row = t.rows[ri].cells
