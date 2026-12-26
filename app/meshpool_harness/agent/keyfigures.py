@@ -312,7 +312,7 @@ _GAP_WORDS = {"is", "was", "are", "were", "be", "been", "of", "at", "now", "stay
               "its", "this", "that", "s", "lands", "landed", "works", "out", "calculated", "computed", "comes",
               "egp", "usd", "us", "eur", "gbp", "sar", "aed", "my", "our", "your", "rate", "itself", "estimated"}
 _BEFORE_WORDS = {"a", "an", "the", "base", "case", "nominal", "real", "implied", "annual", "model", "pre", "post", "tax",
-                 "after", "local", "egp", "usd", "its", "of", "dcf", "average"}
+                 "after", "local", "egp", "usd", "its", "dcf", "average"}      # not "of": "each 1.0x of exit multiple" is an amount of it
 _APPROX = re.compile(r"(?:about|around|roughly|approximately|approx\.?|nearly|near|close to|~|≈)\s*$", re.I)
 
 
@@ -413,6 +413,11 @@ def matches(c: dict, v: float) -> bool:
     return any(abs(said - v * s) <= tol + 1e-9 * abs(said) for s in (1.0, 1e3, 1e6, 1e9))
 
 
+def _same_size(c: dict, v: float) -> bool:
+    """The number can be meant for this cell. A rate or a multiple a fifth of it or less is a step, a gap or a change."""
+    return abs(c["value"]) * 5 > abs(_pct_of(v) if c["kind"] == "pct" else v)
+
+
 def fmt(kind: str, v: float) -> str:
     if kind == "pct":
         return f"{_pct_of(v):,.1f}%"
@@ -451,6 +456,8 @@ def check(said: list[dict], figs: list[dict]) -> tuple[list[dict], int]:
         base = [f for f in mine if not f.get("rank")] or mine
         if any(matches(c, v) for f in base for _, v in f["cells"]):
             continue
+        if c["kind"] in ("pct", "x") and not any(_same_size(c, v) for f in mine for _, v in f["cells"]):
+            continue                                   # "each point of WACC costs 1.1x": a step or a change, not the figure
         near = _RELATED.get(c["key"], ())
         other = next((f for f in mine if f not in base and any(matches(c, v) for _, v in f["cells"])), None) or \
             next((f for f in figs if f["key"] in near and not f.get("rank")

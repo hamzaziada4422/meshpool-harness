@@ -716,7 +716,9 @@ class Page:
             lab = s.points[last].data_label
             falls = last and vals[last] < next((v for v in reversed(vals[:last]) if v is not None), vals[last])
             under = s.name == ends[0][1] if s.name in near else falls                          # clear of the line and of the other label
-            lab.position = XL_LABEL_POSITION.BELOW if under else XL_LABEL_POSITION.RIGHT if s.name in near and s.name != ends[-1][1] else XL_LABEL_POSITION.ABOVE
+            gap = [(vs[0] - vals[last]) * (-1 if under else 1) for vs in list(series.values())[:len(limits)]]
+            beside = any(0 <= g < 0.12 * (va.maximum_scale - va.minimum_scale) for g in gap) if flat else False  # a limit runs where it would stand
+            lab.position = XL_LABEL_POSITION.RIGHT if beside else XL_LABEL_POSITION.BELOW if under else XL_LABEL_POSITION.RIGHT if s.name in near and s.name != ends[-1][1] else XL_LABEL_POSITION.ABOVE
             lab.has_text_frame = False
             dl = lab._get_or_add_dLbl()
             dl.find(qn("c:showVal")).set("val", "1")
