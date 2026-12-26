@@ -1811,7 +1811,7 @@ function ingest(cur, v) {
   if ("job" in v) jobSync(cur);                               // the job sheet: lengths and limits on the cards (job.js)
   if ("goal_state" in v) window.renderGoal010?.(cur);   // goal mode: the card above the thread (goal.js)
   renderTrust(cur);
-  if (first && S.panel) renderPanel();
+  if (first && S.panel) panelAgain();
   if (first && S.pinned) scrollConv(true);
   if (!cur.stage) cur.place = null;                          // used: a chat rebuilt later (undo, rewind) opens at its end
   if (!cur.ready) setTimeout(() => { if (S.cur === cur && !cur.stage) cur.ready = true; }, 50);
@@ -3475,23 +3475,25 @@ const panelStale = (body, gen) => !body.isConnected || panelGen(body) !== gen;
 // (Files, Changes) is made anew: its place is given to it once, when it has its height, unless the person has moved by then.
 function panelFresh() {
   if (!["session", "progress", "outputs", "diff", "files"].includes(S.panel) || S.cur?.stage) return;
-  clearTimeout(S.pfT); S.pfT = setTimeout(() => {
-    const b = $("#pbody"); if (!b) return;
-    if (S.panel === "session" && $(".spw", b) && S.spTick) return S.spTick(false);      // it draws only what changed, in place
-    const name = e => e.id ? "#" + CSS.escape(e.id) : e.tagName.toLowerCase() + [...e.classList].map(c => "." + CSS.escape(c)).join("");
-    let own = $$("*", b).filter(e => e.scrollTop).map(e => [name(e), e.scrollTop]);
-    if (!b.scrollTop && !own.length) return renderPanel();
-    for (const ev of ["wheel", "touchstart", "keydown", "mousedown"]) b.addEventListener(ev, () => { own = []; }, {once: true, passive: true});
-    let held = b.scrollTop + b.clientHeight; b.style.setProperty("--held", held + "px");
-    const t0 = Date.now(), fit = () => {
-      if (!b.isConnected) return;
-      const need = Date.now() - t0 > 3000 ? 0 : Math.max(0, Math.ceil(b.scrollTop + b.clientHeight - (b.scrollHeight - held)));
-      if (need < held) { held = need; held ? b.style.setProperty("--held", held + "px") : b.style.removeProperty("--held"); }
-      own = need || Date.now() - t0 < 3000 ? own.filter(([k, top]) => { const e = $(k, b); if (!e || e.scrollHeight - e.clientHeight < top) return true; e.scrollTop = top; return false; }) : [];
-      if (held || own.length) requestAnimationFrame(fit);
-    };
-    renderPanel(); fit();
-  }, 120);
+  clearTimeout(S.pfT); S.pfT = setTimeout(panelAgain, 120);
+}
+function panelAgain() {
+  const b = $("#pbody"); if (!b) return;
+  if (b._of !== S.panel + S.cur?.id) return renderPanel();                            // another chat or tab: from its top
+  if (S.panel === "session" && $(".spw", b) && S.spTick) return S.spTick(false);      // it draws only what changed, in place
+  const name = e => e.id ? "#" + CSS.escape(e.id) : e.tagName.toLowerCase() + [...e.classList].map(c => "." + CSS.escape(c)).join("");
+  let own = $$("*", b).filter(e => e.scrollTop).map(e => [name(e), e.scrollTop]);
+  if (!b.scrollTop && !own.length) return renderPanel();
+  for (const ev of ["wheel", "touchstart", "keydown", "mousedown"]) b.addEventListener(ev, () => { own = []; }, {once: true, passive: true});
+  let held = b.scrollTop + b.clientHeight; b.style.setProperty("--held", held + "px");
+  const t0 = Date.now(), fit = () => {
+    if (!b.isConnected) return;
+    const need = Date.now() - t0 > 3000 ? 0 : Math.max(0, Math.ceil(b.scrollTop + b.clientHeight - (b.scrollHeight - held)));
+    if (need < held) { held = need; held ? b.style.setProperty("--held", held + "px") : b.style.removeProperty("--held"); }
+    own = need || Date.now() - t0 < 3000 ? own.filter(([k, top]) => { const e = $(k, b); if (!e || e.scrollHeight - e.clientHeight < top) return true; e.scrollTop = top; return false; }) : [];
+    if (held || own.length) requestAnimationFrame(fit);
+  };
+  renderPanel(); fit();
 }
 function renderPanel() {
   const p = $("#panel");
@@ -3513,7 +3515,7 @@ function renderPanel() {
     fade(); bring(); fade();      // the arrows take room from the row: the open tab is brought into view once more with them in place
     st.addEventListener("scroll", fade, {passive: true});
     st.addEventListener("wheel", e => { if (e.deltaY && !e.deltaX && st.scrollWidth > st.clientWidth) { st.scrollLeft += e.deltaY; e.preventDefault(); } }, {passive: false}); }
-  const body = $("#pbody"); body.innerHTML = "";
+  const body = $("#pbody"); body.innerHTML = ""; body._of = S.panel + S.cur?.id;
   if (!S.cur && S.panel !== "session" && S.panel !== "browser") { body.innerHTML = `<div class="pnote">Start a chat and what it makes, changes or runs shows up here.</div>`; return; }
   ({session: panelSession, progress: panelProgress, outputs: panelOutputs, diff: panelDiff, files: panelFiles, term: panelTerm, git: panelGit,
     preview: panelPreview, browser: panelBrowser, worktree: panelWorktree})[S.panel](body);
