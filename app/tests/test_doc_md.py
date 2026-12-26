@@ -187,3 +187,13 @@ def test_a_row_that_names_a_group_is_one_cell_across(tmp_path, monkeypatch):
     t = Document(str(tmp_path / "x.docx")).tables[0]
     assert t.cell(1, 0)._tc is t.cell(1, 2)._tc and t.cell(1, 0).text == "Dollars, USD thousand"
     assert t.cell(2, 1).paragraphs[0].alignment == 2 and t.cell(3, 2).text == "2,050"      # an amount with its share: right
+
+
+def test_a_heading_wraps_before_the_labels_under_it():
+    from meshpool_harness import mdblocks as M
+    rows = [["Period", "Net to cover", "Covered now", "Policy band", "Trade now", "Cover after", "Average rate"],
+            ["0 to 3 months", "5,150", "3,400 (66%)", "75 to 100%", "1,100", "87%", "18.01"],
+            ["7 to 12 months", "12,000", "0 (0%)", "25 to 50%", "4,500", "38%", "18.42"]]
+    w, size, fits = M.fit_columns(rows, 450, lambda t, s, b: len(t) * s * 0.55, 12, (11, 10, 9, 8))
+    assert fits and abs(sum(w) - 450) < 1 and size == 11
+    assert all(len(r[c]) * size * 0.55 + 12 <= w[c] + 0.01 for r in rows[1:] for c in range(7))

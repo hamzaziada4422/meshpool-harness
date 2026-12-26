@@ -909,7 +909,12 @@ def fit_columns(rows: list[list[str]], room: float, width_of, pad: float, sizes:
             whole = [max([a, *(width_of(plain(row[c]), size, (head and ri == 0) or "**" in row[c]) + pad for ri, row in
                                enumerate(rows) if c < len(row) and len(plain(row[c])) <= 14 and "<br" not in row[c])])
                      for c, a in enumerate(least)]
-            if sum(whole) <= room * 0.85:
+            # a heading wraps before the words under it do: "Covered / now", and "0 to 3 months" on one line
+            body = [max([a, *(width_of(max((plain(x) for x in re.split(r"<br\s*/?>", row[c])), key=len), size, "**" in row[c]) + pad
+                              for row in rows[int(head):] if c < len(row))]) for c, a in enumerate(least)]
+            if sum(body) <= room < sum(max(a, b) for a, b in zip(least, wish)):
+                least = body
+            elif sum(whole) <= room * 0.85:
                 least = whole
             break
     if sum(least) > room:
