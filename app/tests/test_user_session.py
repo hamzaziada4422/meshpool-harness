@@ -395,8 +395,14 @@ def test_a_person_who_opens_a_file_never_queues_and_the_watch_leaves_the_tools_o
     monkeypatch.setattr(US.subprocess, "Popen", lambda args, **kw: started.append(args) or real(["echo", '{"pages": []}'], **kw))
     US.pictures(f, tmp_path / "box")
     US.by_hand("cell", f, "A1", "2")
-    US.by_hand("draw", f, tmp_path / "box", queued=True)              # the reader's folder may wait
-    assert ["heavy.sh" in " ".join(map(str, a)) for a in started] == [False, False, True]
+    out = tmp_path / "session"                                        # the reader's folder: the same, one file after the other
+    (out / "log" / "files" / "1").mkdir(parents=True)
+    for n in ("a.csv", "b.csv"):
+        (out / "log" / "files" / "1" / n).write_text("x\n")
+    (out / "session.json").write_text('{"state": "closed", "user": "nobody"}')
+    assert US.read(out) == 0
+    assert [Path(a[a.index("draw") + 1]).name for a in started if "draw" in a] == ["ledger.csv", "a.csv", "b.csv"]
+    assert not any("heavy.sh" in str(x) for a in started for x in a)
     s = US.Session.__new__(US.Session)
     s.t0 = 1000.0
     monkeypatch.setattr(US, "TOOK", [(1060.0, 1060.0 + 600 + US.OPENS_S), (1700.0, 1702.0)])

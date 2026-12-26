@@ -1199,12 +1199,12 @@ OPENS_S = 4                                  # as long as Word or Excel takes to
 TOOK: list = []                              # when a job of by_hand.py began and ended
 
 
-def by_hand(what: str, *a, meanwhile=lambda: time.sleep(0.2), queued=False) -> dict:
-    """One job of by_hand.py. What a person opens or changes never waits for others: a session does one thing at a time, and
-    a file is drawn once for each state. queued: for the reader's folder, in the place for short jobs that all agents share."""
-    queue_up, t0 = ["bash", str(HERE / "heavy.sh"), "--short"] if queued else ["timeout", "180"], time.time()
+def by_hand(what: str, *a, meanwhile=lambda: time.sleep(0.2)) -> dict:
+    """One job of by_hand.py. It never waits for other agents' jobs: a session does one thing at a time, and a file is drawn
+    once for each state."""
+    t0 = time.time()
     with tempfile.TemporaryFile("w+") as f:
-        r = subprocess.Popen([*queue_up, sys.executable, str(HERE / "by_hand.py"), what, *map(str, a)], stdout=f, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        r = subprocess.Popen(["timeout", "180", sys.executable, str(HERE / "by_hand.py"), what, *map(str, a)], stdout=f, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
         while r.poll() is None:
             meanwhile()
         TOOK.append((t0, time.time()))
@@ -1403,12 +1403,10 @@ def read(out: Path) -> int:
             f.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, f)
             todo.append((f, to / "pages" / p.relative_to(kept[-1])))
-    for n in (4, 1):                                  # four files for each place in the queue; one by one where that was too long
-        left = [x for pair in todo if not (pair[1] / "pages.json").exists() for x in pair]
-        for i in range(0, len(left), 2 * n):
-            by_hand("draw", *left[i:i + 2 * n], queued=True)
+    for f, box in todo:                               # one after the other
+        by_hand("draw", f, box)
     for f, box in todo:
-        got = json.loads((box / "pages.json").read_text()) if (box / "pages.json").exists() else {"error": "it could not be drawn in 90 seconds"}
+        got = json.loads((box / "pages.json").read_text()) if (box / "pages.json").exists() else {"error": "it could not be drawn in 3 minutes"}
         made.append(f"- {f.relative_to(to / 'files')}: " + (got.get("error") or f"{len(got['pages'])} pictures in pages/{f.relative_to(to / 'files')}"))
     marks_page = (R / "testkit" / "users" / "marks.md").read_text(encoding="utf-8")
     (to / "marks.md").write_text("# Marks\n\n" + marks_page[marks_page.index("## The reader"):], encoding="utf-8")       # the person's own mark is not the reader's business
