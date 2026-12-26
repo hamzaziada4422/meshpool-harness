@@ -134,6 +134,7 @@ class Model:
             vals = load_workbook(str(path), data_only=True)
         self.b = b = G.Book(wb, vals)
         self.version = self.version_of(wb)
+        self._unit_columns: dict = {}
         self.blocks, self.headlines, self.checks, self.same, self._worded = [], [], [], {}, set()
         if b.too_big:
             self.why = "it holds too many cells"
@@ -244,7 +245,33 @@ class Model:
         for t, ln, i in self.b.place.get(x.key, ()):
             if t.down:
                 return ln.label, t.heads[i]
-        return self.b.label(x), self.b.header(x.sheet, x.r, x.c)
+        return self._row(x)[0], self._header(x)
+
+    def _row(self, x) -> tuple:
+        """(name, unit) of a row. Words in a column that holds units in the other rows are the unit, whatever they are ('USD/kg')."""
+        b = self.b
+        name, unit, rest = b.row_name(*x.key)
+        if rest and not unit:
+            c = next((c for c, y in sorted(b.by_sheet[x.sheet][x.r].items(), reverse=True) if c < x.c and b._text(y) == name), None)
+            if c not in self._unit_columns.setdefault(x.sheet, {}):
+                texts = [t for row in b.by_sheet[x.sheet].values() if c in row and (t := b._text(row[c]))]
+                self._unit_columns[x.sheet][c] = 2 * sum(1 for t in texts if G.W.unit(t)) >= len(texts)
+            if self._unit_columns[x.sheet][c]:
+                return rest, name
+        return b.label(x), unit
+
+    def _unit(self, x) -> str:
+        return self._row(x)[1]
+
+    def _header(self, x):
+        """The heading over a figure; of two rows of headings the one that tells its columns apart (the years, not 'audited' three times)."""
+        h = self.b.header(x.sheet, x.r, x.c)
+        if h is None:
+            return h
+        rows = [(r, hs) for r, hs in self.b.head_rows[x.sheet].items() if 0 <= h.cell.r - r <= 3 and x.c in hs]
+        best = max(rows, key=lambda t: (len({k.text for k in t[1].values()}) >= len(self.b.head_rows[x.sheet][h.cell.r]), t[0] == h.cell.r, t[0]), default=None) \
+            if len({k.text for k in self.b.head_rows[x.sheet].get(h.cell.r, {}).values()}) < len(self.b.head_rows[x.sheet].get(h.cell.r, {})) else None
+        return best[1][x.c] if best else h
 
     def _head(self, x) -> str:
         """The period, case or column of a figure, when its line has more than one."""
@@ -259,12 +286,15 @@ class Model:
 
     def _name(self, x, most: int = 60) -> str:
         """The name of a line, with the heading over it where the sheet has two of that name."""
-        name = self.title(x)[0] or self.b.row_name(*x.key)[1] or next((_figure(y.v) for _, y in sorted(self.b.by_sheet[x.sheet][x.r].items()) if y.typed and y.c < x.c), "")
+        name = self.title(x)[0] or self._unit(x) or next((_figure(y.v) for _, y in sorted(self.b.by_sheet[x.sheet][x.r].items()) if y.typed and y.c < x.c), "")
         if not name:
             return x.at
         if (x.sheet, name) not in self._twice:
             return _short(name, most)
-        return _short(f"{self.b.section(x.sheet, x.r, x.c) or x.at}: {name}", most)
+        over = self.b.section(x.sheet, x.r, x.c)
+        if not over or any(self.b._text(y) == over for r in (1, 2) for y in self.b.by_sheet[x.sheet].get(r, {}).values()):
+            return f"{_short(name, most)} (row {x.r})"                      # the title of the sheet tells nothing apart
+        return f"{_short(name, most)} ({_short(over, 24)})"
 
     @property
     def _twice(self) -> set:
@@ -272,7 +302,7 @@ class Model:
             rows: dict = defaultdict(set)
             for x in self.b.cells.values():
                 if x.num and x.key not in self._down:
-                    rows[x.sheet, self.b.label(x)].add(x.r)
+                    rows[x.sheet, self._row(x)[0]].add(x.r)
             self._twos = {k for k, rs in rows.items() if len(rs) > 1}
         return self._twos
 
@@ -372,7 +402,7 @@ class Model:
             values = "; ".join(f"{self._name(k[0], 28)} {self._values(k, level)}" for k in ([y for y in shown if y.r == r] for r in dict.fromkeys(y.r for y in shown)))
         else:
             values = self._values(block.cells, level)
-        own = self.b.row_name(*x.key)[1]
+        own = self._unit(x)
         out = f"{_area(block.cells)}: {'same line' if name == last else name}" + (f" ({own})" if own not in ("", unit) else "") + (f" = {words}" if words else "") + f" [{_raw(x)}] {values}"
         first, then = (_powers(y.tree) if y.tree is not None else () for y in (x, block.cells[-1]))
         notes = [f"the power goes on by the same step, to ^{then[0]:g} in the last cell" if first != then else "", self._odd(block), _short(self._beside(x), 200)]
@@ -381,7 +411,7 @@ class Model:
     def _typed(self, xs: list, level: int, unit: str) -> str:
         """The typed figures of one row."""
         x = xs[0]
-        own = self.b.row_name(*x.key)[1]
+        own = self._unit(x)
         notes = []
         if not any(self.b.readers(y.key) for y in xs) and any(y.v for y in xs):
             notes.append("no formula reads it")
@@ -395,7 +425,7 @@ class Model:
         """The lines of one sheet, in the order of its rows."""
         b, out = self.b, []
         rows, heads = b.by_sheet[sh], b.head_rows[sh]
-        units = {b.row_name(*x.key)[1] for row in rows.values() for x in row.values() if x.num and x.key not in self._down}
+        units = {self._unit(x) for row in rows.values() for x in row.values() if x.num and x.key not in self._down}
         unit = units.pop() if len(units) == 1 else ""
         if unit:
             out.append(f"All figures in: {unit}")
@@ -449,6 +479,8 @@ class Model:
     def _columns(self, hs: dict) -> str:
         """What stands over the columns: 'C:G are 31/03/2027 to 31/03/2031'."""
         out = []
+        if len({h.text for h in hs.values()}) == 1:                        # a title over the whole width
+            return f"{min(hs.values(), key=lambda h: h.cell.c).cell.at}: {next(iter(hs.values())).text}"
         for (kind, _), g in groupby(sorted(hs.items()), lambda t: (t[1].period and t[1].period[0], t[1].case if t[1].period else 0)):
             g = list(g)
             if kind and len(g) > 2:
@@ -463,7 +495,9 @@ class Model:
         if len(self.headlines) > 14:
             top.append(f"- and {len(self.headlines) - 14} more: " + ", ".join(f"{q.first.sheet}!{q.first.at}" for q in self.headlines[14:40]))
         if self.checks:
-            top.append("The checks of the model: " + "; ".join(f"{x.where} {self._name(x)}: {_figure(x.v)}" for x in self.checks[:20]))
+            of = {id(self.of[x.key]): self.of[x.key] for x in self.checks}
+            top.append("The checks of the model: " + "; ".join(f"{q.first.sheet}!{_area(q.cells)} {self._name(q.first)}: {', '.join(dict.fromkeys(_figure(x.v) for x in q.cells))}"
+                                                               for q in list(of.values())[:20]))
         self._worded = set()
 
         def whole(level: int) -> list:
