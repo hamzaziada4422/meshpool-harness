@@ -23,7 +23,7 @@ FAULTS = {
     "card grows above": ("what grows above the line being read pushes it down", "steadyHistory = () => {};", "reading further up", ["test_steady_scroll_0043.py"]),
     "place lost": ("a chat opened again starts at its end", "keepPlace = cur => { PLACE.delete(cur.id); };", "leaving and coming back", ["test_chat_place_kept_0052.py"]),
     "page thrown by a chat": ("a chat that works out of sight throws the open page to its end",
-        "setInterval(() => { " + CONV + " if (S.view !== 'chat' && S.cur && S.cur.busy !== undefined && S.threads.some(t => t.id === S.cur.id && t.state === 'working')) c.scrollTop = c.scrollHeight; }, 700);",
+        "setInterval(() => { " + CONV + " if (S.view !== 'chat' && S.threads.some(t => t.state === 'working')) c.scrollTop = c.scrollHeight; }, 700);",
         "a page while a chat works", ["test_page_scroll_0054.py"]),
     "end not followed": ("new text comes in below the window of a reader at the end", "Object.defineProperty(S, 'pinned', {get: () => false, set: () => {}});",
         "at the end", ["test_steady_scroll_0043.py", "test_page_scroll_0054.py"]),
