@@ -127,3 +127,10 @@ def test_a_row_put_in_moves_the_sums_and_keeps_what_is_hidden(proj):
     assert ws.row_dimensions[5].hidden and not ws.row_dimensions[6].hidden and ws.column_dimensions["D"].hidden
     assert wb["Debt m"]["B7"].value == "=SUM(B3:B5)*1000/'P&L k'!C10" and wb.defined_names["EBITDA_25"].attr_text == "'P&L k'!$C$10"
     assert sorted(map(str, ws.merged_cells.ranges)) == ["A1:F1", "B2:C2", "D2:F2"] and wb["old"].sheet_state == "hidden"
+
+
+@pytest.mark.parametrize("asked, got", [("Teaser (Arabic).docx", "Teaser (Arabic).docx"), ("Smith & Co, P&L [v2].docx", "Smith & Co, P&L [v2].docx"),
+                                        ("Zaytouna's plan.docx", "Zaytouna's plan.docx"), ('a:b|c?"d".docx', "a_b_c__d_.docx"), ("../x/y.docx", "y.docx")])
+def test_a_name_with_brackets_is_kept_as_it_was_asked_for(asked, got):
+    """"Teaser (Arabic).docx" was saved as "Teaser _Arabic_.docx", without a word. Only what a file system can't take is replaced."""
+    assert O._safe_name(asked, "Document.docx", ".docx") == got
