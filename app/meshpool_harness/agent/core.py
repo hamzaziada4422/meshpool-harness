@@ -6993,8 +6993,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     def _asks_styled_file(self) -> bool:
         """The turn's request asks for a new deck, paper, report, memo or model (office_intent.styled_deliverable)."""
         try:
-            from meshpool_harness.office_intent import styled_deliverable
-            return styled_deliverable(getattr(self, "_asked_text", "") or "")
+            from meshpool_harness.office_intent import _QUESTION_ONLY, styled_deliverable
+            asked = str(getattr(self, "_asked_text", "") or "").split("\u200b")[0]
+            return styled_deliverable(asked) and not _QUESTION_ONLY.search(asked)       # a question is answered in the chat
         except Exception:  # noqa: BLE001
             return False
 

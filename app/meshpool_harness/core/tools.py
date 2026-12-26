@@ -612,7 +612,9 @@ def shell_script(argv) -> str:
         return ""
     argv = [str(a) for a in argv]
     if len(argv) >= 3 and os.path.basename(argv[0]) in ("bash", "sh", "zsh") and argv[1] in ("-c", "-lc"):
-        return argv[2]
+        # ["bash", "-c", 'wc -l "$1"', "x", "a.csv"]: what comes after $0 is $1, $2...; it was dropped, so "$1" ran empty.
+        # Said in the script itself, so the permission rules read the same values that run.
+        return (f"set -- {shlex.join(argv[4:])}\n" if len(argv) > 4 else "") + argv[2]
     if not argv:
         return ""
     if len(argv) == 1:

@@ -115,7 +115,8 @@ MAX_SCAN_ROWS = 20000
 PLACEHOLDER = re.compile(r"\{[A-Za-z_][A-Za-z0-9_]*\}")
 # Checks, Check, Error checks (not Checklist). Not "Market check": it sets the model against prices the user types on
 # that tab, so reading its own input cells is the design (a live DCF was sent back 4 times for 16 such "failures")
-CHECK_SHEETS = re.compile(r"(?<!market )\bchecks?\b", re.I)
+CHECK_SHEETS = re.compile(r"(?<!market )\bchecks?\b|\bcontr[oôóò]l(?:es?|os|l[io])\b|\bv[eé]rifications?\b|\bkontroll(?:e|en)\b|"
+                          r"\bpr[uü]fung(?:en)?\b|\bverificaciones\b|(?:ال)?(?:تحقق|فحوصات|اختبارات)", re.I)     # a French "Contrôles" was not seen
 FAILING = ("ERROR", "FAIL", "FAILED", "NOT OK", "MISMATCH", "DOES NOT TIE")
 _CELLREF = re.compile(r"^(\$?[A-Za-z]{1,3}\$?\d+(:\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|"
                       r"\$?\d+:\$?\d+)$")
