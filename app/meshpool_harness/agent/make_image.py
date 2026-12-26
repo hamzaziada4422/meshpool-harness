@@ -242,10 +242,11 @@ def _bare(model: str) -> str:
 def models(ids: list[str], edit: bool = False) -> list[str]:
     """The account's image models, best first. `ids`: what it lists; with no list, the ones meshpool knows are tried."""
     from engines.forge.assets import pictures as P
+    from meshpool_harness.policy import model_allowed
     named = list(P.settings()["models"])                  # the one chosen in the settings first
     if not ids:
         return named[:2]
-    have = [i for i in ids if _IMAGE_MODEL.search(i) and not _NOT_MAKER.search(i)
+    have = [i for i in ids if model_allowed(i) and _IMAGE_MODEL.search(i) and not _NOT_MAKER.search(i)
             and (edit or not _EDIT_ONLY.search(i)) and not (edit and "dall-e-3" in i.lower())]
     order = [*named, *_BEST]
 
