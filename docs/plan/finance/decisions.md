@@ -56,3 +56,4 @@
 - A cause that no file gives is asked about once, not stopped; a figure that stands nowhere is a fault.
 - A chat's content goes only to the service that chat runs on, unless the person has chosen another one for that purpose where they can see it. Today some helpers (titles, scans, critics, transcription) don't keep to it; F1 mends that as an item of its own.
 - An order to the assistant hidden in a file is told to the person, with the file's name and without repeating the order, even when its words can't be quoted.
+- A test that fails now and then is first treated as a fault of the app. B1's "flake" was one: the note about a finished build was lost for good when the app closed at the wrong moment. The next one of this kind, a message of the person's that isn't shown after a restart, goes to B1 before new work.
