@@ -51,3 +51,6 @@
 - A case is never taken out of a count because it came out badly. A wrong key is corrected and the case moves to the other side; a poor case stays and counts against us. Tests of the reader print both counts and hold them to the bar, they don't say "none".
 - A deck that comes out of a deck of the person's own is an edit, however much text changed; only a deck begun from nothing in code is held back. A file held back is always named to the person, with the place where it lies.
 - In Ask mode a file can leave the computer without a question through a mail or copy program in a script; that is so in today's app. It gets one general answer after the refusals branch is joined, no list of programs. If it isn't finished by the freeze, the report says so.
+- With one allowed model, that same model does the second reading in a fresh call, and the note says so.
+- A repair of a sentence never changes the data of a chart or a table.
+- A cause that no file gives is asked about once, not stopped; a figure that stands nowhere is a fault.
