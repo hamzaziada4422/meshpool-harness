@@ -1,0 +1,163 @@
+"""The formulas of a finance model read by a second model at the end of a turn (office_finish.Gate._read_formulas, engines/sheets/read_model.look)."""
+import importlib.util
+import json
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from engines.sheets import read_model as R  # noqa: E402
+from meshpool_harness import office_finish as OF  # noqa: E402
+from meshpool_harness.core import models as MD  # noqa: E402
+
+ASK = "Build a three-statement model for the takeover of the bakery."
+OBJECTION = {"cell": "Rendement!B3", "formula": "=Projections!G14", "wrong": "Net debt is debt less cash, and the closing cash is left out.",
+             "right": "=Projections!G14-Projections!G19", "written": ""}
+
+
+def _lbo(p: Path, *cells):
+    spec = importlib.util.spec_from_file_location("finance_models", Path(__file__).resolve().parents[2] / "testkit" / "finance_models.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    wb = mod.lbo_fr()
+    for sheet, ref, value in cells:
+        wb[sheet][ref] = value
+    wb.save(str(p))
+
+
+WRONG = ("Rendement", "B3", "=Projections!G14")
+
+
+@pytest.fixture
+def gate(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
+    monkeypatch.setenv("MH_OFFICE_GATE_RENDER", "0")
+    monkeypatch.setenv("MH_LOOK_REVIEWER", "1")
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
+    root = tmp_path / "job"
+    root.mkdir()
+
+    class G:
+        calls: list = []
+        problems = [OBJECTION]
+        wait, second = 0.0, "m-second"
+        path = root / "Model.xlsx"
+
+        def new(self, **kw):
+            g = OF.Gate(root, 0, tmp_path / "s", render=False, request=ASK, words=ASK, writer="m-main", read=False, whole=False, **kw)
+            g.checked = True
+            return g
+
+        def qa(self):
+            return json.loads((tmp_path / "s" / "qa.json").read_text(encoding="utf-8"))["office_gate"]
+    G.calls = []
+    me = G()
+
+    class Client:
+        def chat(self, *, model, messages, **kw):
+            me.calls.append((model, messages[-1]["content"]))
+            time.sleep(me.wait)
+            return {"choices": [{"message": {"content": json.dumps({"headlines": [], "problems": me.problems})}}]}
+    from engines.sheets import scanned as SN
+    monkeypatch.setattr(SN, "_review_client", lambda: Client())
+    monkeypatch.setattr(MD, "second_reader", lambda writer="": me.second if writer in ("m-main", "") else "")
+    return me
+
+
+def test_what_holds_goes_back_once_as_a_question_with_both_values(gate):
+    _lbo(gate.path, WRONG)
+    g = gate.new()
+    msg = g.step()
+    assert [m for m, _ in gate.calls] == ["m-second"] and ASK in gate.calls[0][1] and "[=Projections!G14]" in gate.calls[0][1]
+    assert "Model.xlsx" in msg and "goes from 0.1368 to 0.164" in msg and "write the reason" in msg
+    _lbo(gate.path)                                                          # corrected
+    assert g.step() == "" and g.done and len(gate.calls) == 1 and g.note == ""
+    assert gate.qa()["model_reader"]["read"] is True and gate.qa()["model_reader"]["open"] == 0
+
+
+def test_what_stays_open_is_told_in_one_plain_sentence(gate):
+    _lbo(gate.path, WRONG)
+    g = gate.new()
+    g.step()
+    assert g.step() == "" and len(gate.calls) == 1
+    assert "Net debt is debt less cash" not in g.note and "net debt is debt less cash" in g.note and "0.1368 / 0.164" in g.note
+    assert "Projections!" not in g.note and gate.qa()["model_reader"]["open"] == 1
+
+
+def test_a_reason_written_beside_the_figure_closes_the_point_for_good(gate):
+    _lbo(gate.path, WRONG)
+    g = gate.new()
+    g.step()
+    _lbo(gate.path, WRONG, ("Rendement", "C3", "Before cash, as the loan agreement defines it"))
+    assert g.step() == "" and g.note == ""
+    _lbo(gate.path, WRONG, ("Rendement", "C3", "Before cash, as the loan agreement defines it"), ("Rendement", "B8", "=B6*2"))        # a later turn, new logic
+    assert gate.new().step() == "" and len(gate.calls) == 2                      # read again, and that point isn't asked again
+
+
+def test_the_same_formulas_are_read_once_a_chat(gate):
+    gate.problems = []
+    _lbo(gate.path)
+    assert gate.new().step() == "" and len(gate.calls) == 1
+    _lbo(gate.path, ("Hypotheses", "B4", 0.05))                               # another input, the same logic
+    assert gate.new().step() == "" and len(gate.calls) == 1
+
+
+def test_a_changed_format_is_not_read(gate, monkeypatch):
+    from meshpool_harness import xl_keep
+    _lbo(gate.path)
+    was = gate.path.read_bytes()
+    monkeypatch.setattr(xl_keep, "before_turn", lambda cp, p: was)
+    _lbo(gate.path, ("Hypotheses", "B4", 0.05))
+    assert gate.new().step() == "" and gate.calls == []
+    _lbo(gate.path, WRONG)
+    assert gate.new().step() and len(gate.calls) == 1
+
+
+def test_one_allowed_model_reads_nothing_and_that_is_said(gate, monkeypatch):
+    from meshpool_harness import checks as CK
+    said = []
+    monkeypatch.setattr(CK, "not_checked", lambda *a, **k: said.append(a))
+    gate.second = ""
+    _lbo(gate.path, WRONG)
+    assert gate.new().step() == "" and gate.calls == []
+    assert ("model_reader", "what the formulas mean, by a second model", "no second model is set up or allowed", "Model.xlsx") in said
+    assert gate.qa()["model_reader"]["read"] is False
+
+
+def test_stop_and_a_slow_reader_end_it(gate, monkeypatch):
+    _lbo(gate.path, WRONG)
+    gate.wait = 5.0
+    t0 = time.monotonic()
+    assert gate.new(stop=lambda: bool(gate.calls)).step() == ""
+    monkeypatch.setattr(OF, "JOB_READ_WAIT_S", 0.5)
+    g = gate.new()
+    assert g.step() == "" and time.monotonic() - t0 < 25 and gate.qa()["model_reader"]["why"] == "it did not answer in time"
+
+
+def test_a_list_costs_no_call(gate):
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.active.append(["Guest", "Seats", "Price", "Total"])
+    for k in range(2, 40):
+        wb.active.append([f"Guest {k}", k, 20, f"=B{k}*C{k}"])
+    wb.save(gate.path)
+    assert gate.new().step() == "" and gate.calls == []
+
+
+def test_the_person_can_have_a_model_they_got_checked(gate):
+    from engines.forge import tools as FT
+    _lbo(gate.path, WRONG)
+    was = gate.path.read_bytes()
+    plain, bad = FT.check_workbook(str(gate.path))
+    assert not bad and gate.calls == [] and "logic" in FT.TOOLS["check_workbook"][2]
+    out, bad = FT.check_workbook(str(gate.path), logic=True)
+    assert not bad and "goes from 0.1368 to 0.164" in out and gate.path.read_bytes() == was
+    again = FT.check_workbook(str(gate.path), logic=True)[0]
+    assert "goes from 0.1368 to 0.164" in again and len(gate.calls) == 1                         # once per version
+    gate.second = ""
+    _lbo(gate.path, WRONG, ("Rendement", "B8", "=B6*2"))
+    assert "no second model is set up or allowed" in FT.check_workbook(str(gate.path), logic=True)[0]

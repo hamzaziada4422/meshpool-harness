@@ -431,7 +431,7 @@ def to_footer(report: dict) -> None:
 
 def record(session_dir, report: dict, rounds: int) -> dict:
     """Put the gate's result under "office_gate" in <session_dir>/qa.json. Returns what was written for the gate."""
-    gate = {"at": report.get("at"), "rounds": rounds, **({"reader": report["reader"]} if report.get("reader") else {}),
+    gate = {"at": report.get("at"), "rounds": rounds, **{k: report[k] for k in ("reader", "model_reader") if report.get(k)},
             "files": [{"file": f["file"], "tool": f["tool"], "fails": f["fails"], "unchecked": f["unchecked"],
                        **({"error": f["error"]} if f["error"] else {})} for f in report.get("files") or []],
             "still_failing": sum(len(f["fails"]) for f in fixable(report, all_files=True)),
@@ -454,8 +454,8 @@ def record(session_dir, report: dict, rounds: int) -> dict:
 
 class Gate:
     """One turn's gate. step() after each finished reply: a fix message to send back (then the agent works and
-    replies again), or "" when the turn may end; note is then what to add to the answer. At most two messages: what the
-    free checks found, once, and what the one reader found, once. read: the reader runs here (an outside agent's file, or
+    replies again), or "" when the turn may end; note is then what to add to the answer. At most three messages: what the
+    free checks found, what the reader of a finance model's formulas asked, and what the one reader found, each once. read: the reader runs here (an outside agent's file, or
     the look is off); meshpool's own agent has it in the look."""
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
@@ -466,6 +466,9 @@ class Gate:
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
         self.read = read
+        self.formulas = True     # the formulas of a finance model are still to be read by a second model (once)
+        self.asked: dict = {}    # workbook -> what that reading asked
+        self.model_reader: dict | None = None      # that reading, as self.reader for the files together
         self.whole = whole       # the files of the job are still to be read together (once, whoever has the reader of one file)
         self.writer = str(writer or "")      # the model that made the files, so that another one reads them
         self.stop = stop         # stop() -> bool: the person pressed Stop
@@ -586,6 +589,76 @@ class Gate:
             lines += ["- " + (f"{x['where']}: " if x["where"] else "") + x["message"] for x in fails]
         return "\n".join(lines + [REPLY_AGAIN])
 
+    def _models(self) -> tuple:
+        """The finance models whose formulas this turn wrote or changed, each version once a chat: ({file: Model}, the chat's record)."""
+        from engines.sheets.read_model import Model
+        from meshpool_harness import xl_keep
+        try:
+            seen = json.loads((Path(self.session_dir) / "model_read.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            seen = {"versions": [], "asked": []}
+        out: dict = {}
+        for f in self.report["files"]:
+            if f["tool"] != "check_workbook" or f.get("error") or len(out) == 3:
+                continue
+            m = Model(self.root / f["file"])
+            if not m.wants() or m.version in seen["versions"]:
+                continue
+            was = xl_keep.before_turn(getattr(self.own, "__self__", None), self.root / f["file"])
+            if was and Model.version_of(was) == m.version:           # a new look, or a new input: the logic is as it was
+                continue
+            out[f["file"]] = m
+        return out, seen
+
+    def _read_formulas(self) -> str:
+        """The formulas of each finance model of this turn read by a model that did not write them, for what they mean; what code
+        could prove of it goes back as a question. "" when there is nothing to ask."""
+        self.formulas = False
+        from meshpool_harness.agent.look import reviewer_on
+        if os.environ.get("MH_NO_INTERNET") == "1" or not reviewer_on() or not any(f["tool"] == "check_workbook" for f in self.report["files"]):
+            return ""
+        try:
+            _engines()
+            from engines.review.together import _asked_for
+            from engines.sheets import read_model as RM
+            models, seen = self._models()
+            if not models:
+                return ""
+            found, name, why = RM.look(models, self.writer, self.words or self.request, _asked_for(self._sheet()),
+                                       seen["asked"], self.stop, JOB_READ_WAIT_S)
+            self.asked = {f: x for f, x in found.items() if x}
+            self.model_reader = {"read": bool(found), "model": name, "files": [Path(f).name for f in found], "found": sum(map(len, found.values())),
+                                 **({"why": why, "unread": [f for f in models if f not in found]} if why else {})}
+            seen["versions"] += [models[f].version for f in found]
+            seen["asked"] += [x["key"] for v in found.values() for x in v]
+            if self.session_dir and found:
+                Path(self.session_dir).mkdir(parents=True, exist_ok=True)
+                (Path(self.session_dir) / "model_read.json").write_text(json.dumps(seen, ensure_ascii=False), encoding="utf-8")
+            if not self.asked:
+                return ""
+            lines = [f"[meshpool] {RM.ASKED} For a workbook the engine built in this chat, call the engine again with the fix in the request."]
+            for f, x in self.asked.items():
+                lines += [f"{f}:", *RM.asked(x)]
+            return "\n".join(lines + [REPLY_AGAIN])
+        except Exception as e:  # noqa: BLE001 - the reader is advice; a gate never breaks the turn
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "office_finish.read_formulas")
+            return ""
+
+    def _formulas_left(self) -> None:
+        """After the one round: a question neither corrected nor answered in the workbook is told to the person; a reading that was
+        due and did not happen is named in the footer."""
+        for f in (self.model_reader or {}).get("unread") or []:
+            from meshpool_harness import checks as CK
+            CK.not_checked("model_reader", "what the formulas mean, by a second model", self.model_reader["why"], Path(f).name)
+        for f in self.report["files"]:
+            if f["file"] not in self.asked:
+                continue
+            from engines.sheets import read_model as RM
+            left = RM.still(RM.Model(self.root / f["file"]), self.asked[f["file"]])
+            self.model_reader["open"] = self.model_reader.get("open", 0) + len(left)
+            f["fails"] += [dict(_fail("model:read", x["message"]), issue=x["short"]) for x in left]
+
     def _what_stays_open(self) -> None:
         """After the one repair: the points of the joint reading whose words still stand are told; a reading that was due and did not
         happen is named in the footer, never passed over."""
@@ -678,6 +751,12 @@ class Gate:
                 self.allow("substance", [], by_stage(self.report))     # nothing to send
         elif self.allow is not None:
             self.allow("substance", [], by_stage(self.report))    # what still fails is known to the agent
+        if self.formulas:
+            msg = self._read_formulas()
+            if msg:
+                self.hold([], msg)
+                self.rounds += 1
+                return msg
         if self.read or self.whole:
             msg = self._read()
             if msg:
@@ -690,10 +769,11 @@ class Gate:
             if p and str(self.root / f["file"]) in self.report.get("kept", ()):
                 f["fails"].append(dict(_fail("md:review", (f"{p['where']}: " if p["where"] else "") + p["what"]), issue=p["what"]))
         self._what_stays_open()
+        self._formulas_left()
         self.note = answer_note(self.report, self.lang)
         to_footer(self.report)
         if self.session_dir:
-            record(self.session_dir, dict(self.report, reader=self.reader), self.rounds)
+            record(self.session_dir, dict(self.report, reader=self.reader, model_reader=self.model_reader), self.rounds)
         return ""
 
 

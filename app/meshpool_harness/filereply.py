@@ -631,12 +631,14 @@ _SAY = {
     "language": ("{f} is not in the language you asked for.", "الملف «{f}» ليس باللغة التي طلبتها."),
     "settle": ("One thing to look at in {f}: something in it is missing or does not agree. Read it through before you send it.",
                "ما زال في «{f}» شيء ناقص أو غير متسق. اقرأه قبل إرساله."),
+    "formula": ("One formula in {f} may not work out what its name says. Look at it before you use the file.",
+                "قد لا تحسب إحدى المعادلات في «{f}» ما يدل عليه اسمها. راجعها قبل استخدام الملف."),
     "calc": ("I could not recalculate the figures in {f} on this computer. Open it in Excel and look at the totals before you use it.",
              "تعذّر عليّ إعادة حساب الأرقام في «{f}» على هذا الجهاز. افتحه في Excel وراجع المجاميع قبل استخدامه."),
     "seen": ("I could not look at how {f} turned out on this computer. Look through it before you send it.",
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله."),
 }
-_BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6": "loop", "X7": "total", "X13": "links", "X14": "total",
+_BY_RULE = {"model:read": "formula", "X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6": "loop", "X7": "total", "X13": "links", "X14": "total",
             "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "md:W6": "two", "md:W7": "total", "md:W14": "part",
             "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors", "dcf:assumption_unexplained": "why",
             **dict.fromkeys(("opens", "zip", "xml_syntax", "schema", "content_type", "broken_relationship", "duplicate_shape_id",
@@ -688,7 +690,7 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
     for f in (report or {}).get("files") or []:
         name = os.path.basename(str(f.get("file") or ""))
         fails = [x for x in f.get("fails") or [] if x.get("scope", "content") == "content"]
-        told = {id(x): line for x in fails if x.get("rule") == "md:review" and (line := _remark(name, x.get("issue"), bool(i)))}
+        told = {id(x): line for x in fails if x.get("rule") in ("md:review", "model:read") and (line := _remark(name, x.get("issue"), bool(i)))}
         out += [line for line in told.values() if line not in said]
         kinds = [_kind(str(x.get("rule") or ""), str(x.get("message") or "")) for x in fails if id(x) not in told]
         for u in list(f.get("unchecked") or []) + ([f["error"]] if f.get("error") else []):

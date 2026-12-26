@@ -146,7 +146,33 @@ def rounds_note(p, tool: str = "") -> str:
     return ""
 
 
-def check_workbook(path: str) -> tuple[str, bool]:
+_READINGS: dict = {}                                       # the formulas of a workbook, by version -> what the second reading said
+
+
+def _formulas_note(path: str) -> str:
+    """The formulas of a finance model read by another model, for what they mean (engines/sheets/read_model.py)."""
+    try:
+        from engines.sheets import read_model as RM
+        from meshpool_harness.agent.mcp_stdio import stop_check
+        m = RM.Model(path)
+        if m.version in _READINGS:
+            return _READINGS[m.version]
+        if not m.wants():
+            return "\nThe formulas were not read by a second model: " + (m.why or "this is a table or a list, not a model with a result") + "."
+        found, _, why = RM.look({path: m}, stop=stop_check())
+        if why:
+            return f"\nThe formulas were not read by a second model: {why}. Tell the person."
+        lines = ["\nAnother model read what the formulas mean. " + (
+            "Each point was worked out in the workbook. If the person got this file from somebody else, tell them each point with both values and "
+            "change nothing they did not ask for:" if found[path] else "It found nothing that changes a result."), *RM.asked(found[path])]
+        return _READINGS.setdefault(m.version, "\n".join(lines))
+    except Exception as e:  # noqa: BLE001 - the reading never stops the workbook check
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "forge.tools.formulas_note")
+        return "\nThe formulas could not be read by a second model. Tell the person."
+
+
+def check_workbook(path: str, logic: bool = False) -> tuple[str, bool]:
     from .validate_xlsx import report_text, validate
     p = Path(path)
     if not p.exists():
@@ -161,7 +187,7 @@ def check_workbook(path: str) -> tuple[str, bool]:
     # 0.0.36 DCF: check_workbook four times and three rebuilds of a tab, solving for a score (14 minutes)
     must = rounds_note(p) or must
     return (report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
-            + _dcf_note(str(p)) + _assumption_note(str(p)) + _source_note(str(p)) + _for_you()), False
+            + _dcf_note(str(p)) + _assumption_note(str(p)) + _source_note(str(p)) + (_formulas_note(str(p)) if logic is True else "") + _for_you()), False
 
 
 def _source_note(path: str) -> str:
@@ -458,7 +484,9 @@ TOOLS = {
                     "request": S}, ["path"]),
     "check_workbook": (check_workbook, "Check an .xlsx after recalculating it against Meshpool's financial-model rules "
                        "(opens without repair, no hardcodes or plugs, no errors or circular references, consistent "
-                       "formulas, checks sheet).", {"path": S}, ["path"]),
+                       "formulas, checks sheet). logic: true when the person wants a finance model they got checked: another "
+                       "model then also reads whether each formula works out what its name says (up to 90 seconds).",
+                       {"path": S, "logic": {"type": "boolean"}}, ["path"]),
     "check_document": (check_document, "Check that a .docx, .pptx or .xlsx opens in Office without a repair prompt; "
                        "returns each problem with its part.", {"path": S}, ["path"]),
     "measure_office_file": (measure_office_file, "Measure how a .pptx, .xlsx or .pdf is built (masters, theme, fonts, "

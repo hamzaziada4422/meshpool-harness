@@ -106,6 +106,7 @@ class Model:
         if vals is None:
             vals = load_workbook(str(path), data_only=True)
         self.b = b = G.Book(wb, vals)
+        self.version = self.version_of(wb)
         self.blocks, self.headlines, self.checks, self.same, self._worded = [], [], [], {}, set()
         if b.too_big:
             self.why = "it holds too many cells"
@@ -124,10 +125,16 @@ class Model:
         self._find_same()
         self._find_headlines()
 
-    @property
-    def version(self) -> str:
-        """The logic of the workbook: its formulas and where they stand. A new input, colour or note is no new version."""
-        return hashlib.sha1("\n".join(f"{x.where}{_bare(x.f)}" for x in sorted(self.b.formulas, key=lambda x: x.key)).encode()).hexdigest()
+    @staticmethod
+    def version_of(wb) -> str:
+        """The logic of a workbook (opened, or its bytes): its formulas and where they stand. A new input, colour or note is no new version."""
+        if isinstance(wb, bytes):
+            from io import BytesIO
+
+            from openpyxl import load_workbook
+            wb = load_workbook(BytesIO(wb))
+        cells = (c for ws in wb.worksheets for c in getattr(ws, "_cells", {}).values() if c.data_type == "f")
+        return hashlib.sha1("\n".join(sorted(f"{c.parent.title}!{c.coordinate}{_bare(getattr(c.value, 'text', c.value))}" for c in cells)).encode()).hexdigest()
 
     def wants(self) -> bool:
         return bool(not self.why and self.headlines and len(self.b.formulas) >= MIN_FORMULAS and len(self.blocks) >= MIN_DIFFERENT
@@ -500,6 +507,55 @@ def read(ask, model: Model, words: str = "", settled: str = "", known=()) -> lis
     """ask(system, user) -> the reader's words. None: no usable answer, so nobody may say that the model was read."""
     got = answer(ask(SYSTEM, question(model, words, settled)))
     return None if got is None else prove(model, got, known)
+
+
+def look(models: dict, writer: str = "", words: str = "", settled: str = "", known=(), stop=lambda: False, seconds: float = 90.0) -> tuple:
+    """Each model read once by a model that did not make it: ({its key: findings}, name of the reader, why the others were not read). It ends after
+    `seconds`, or at once with Stop; nobody pays for an answer that nobody waits for any longer."""
+    import contextvars
+    import threading
+
+    from engines.sheets import scanned
+    from meshpool_harness.core.models import second_reader
+    from meshpool_harness.core.swallowed import swallowed
+    from meshpool_harness.core.wire import deadline
+    name = second_reader(writer)
+    client = scanned._review_client() if name else None
+    if client is None:
+        return {}, "", "no second model is set up or allowed"
+    out: dict = {}
+
+    def ask(system: str, user: str) -> str:
+        with deadline(seconds):
+            r = client.chat(model=name, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=6000, temperature=0.1,
+                            task_id="model-review", role="verifier", extra={"response_format": {"type": "json_object"}})
+        return r["choices"][0]["message"].get("content") or ""
+
+    def one(key, model):
+        try:
+            got = read(ask, model, words, settled, known)
+            if got is not None:
+                out[key] = got
+        except Exception as e:  # noqa: BLE001 - the reader is advice; the code checks stand
+            swallowed(e, "sheets.read_model")
+    threads = [threading.Thread(target=contextvars.copy_context().run, args=(one, k, m), daemon=True) for k, m in models.items()]
+    for t in threads:
+        t.start()
+    end = time.monotonic() + seconds
+    while any(t.is_alive() for t in threads) and time.monotonic() < end and not stop():
+        time.sleep(0.05)
+    return dict(out), name, "" if len(out) == len(models) else "it did not answer in time"
+
+
+def asked(found: list) -> list:
+    """The objections as questions for whoever builds the workbook."""
+    return [f"- {f['message']}" for f in found]
+
+
+ASKED = ("Another model read the formulas of the workbook. Each point below was worked out in it: the formula that stands there, what may be wrong with it, "
+         "and what changes with the other one. Decide each point. Right: correct the formula and its copies and save the workbook under the same "
+         "name. Meant as it is: leave the formula and write the reason in a few words in the row of that figure, in an empty cell or a comment. "
+         "Change nothing else.")
 
 
 # ------------------------------------------------------------------------------------------------ the proof

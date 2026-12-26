@@ -15,7 +15,6 @@ from engines.sheets.graph import assumed as _assumed
 ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#ERR", "#SPILL!", "#CALC!", "#GETTING_DATA")
 CALC_SHEETS = re.compile(r"calc|model|output|summary|dashboard|p&l|pnl|forecast|valuation", re.I)
 INPUT_SHEETS = re.compile(r"input|assumption|data|source|raw", re.I)
-FINANCE_SHEETS = re.compile(r"comps|precedent|dcf|valuation", re.I)
 RECALC_TIMEOUT_S = 180
 
 
