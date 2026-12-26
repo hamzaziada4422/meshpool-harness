@@ -6,6 +6,7 @@ edges line up by themselves. Text goes down in size only as far as MIN; what sti
 page is printed by save(), so a script never fails without saying so and never hides a fault either.
 """
 import copy
+import math
 import re
 from dataclasses import dataclass
 
@@ -13,11 +14,13 @@ from lxml import etree
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
-from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
+from pptx.enum.chart import XL_AXIS_CROSSES, XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
+from pptx.enum.dml import MSO_LINE
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+from pptx.oxml.xmlchemy import OxmlElement
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
@@ -30,15 +33,22 @@ COLORS = {"ink": "22282B", "dark": "183A37", "tint": "EEF2F1", "main": "1F6F68",
 _SLOT = {"ink": "dk1", "dark": "dk2", "tint": "lt2", "main": "accent1", "mark": "accent2", "muted": "accent3",
          "good": "accent4", "bad": "accent5", "soft": "accent6"}
 # Widths of Calibri's letters in thousandths of the type size: text is measured here, on any computer, fonts or not.
-_WIDTH = {**{c: 230 for c in "ijlI.,:;'|!"}, **{c: 330 for c in "rtf()[]{}-/\\ \""}, **{c: 400 for c in "csz"},
-          **{c: 800 for c in "mwMW@%"}, **{c: 507 for c in "0123456789$€£+=<>#"}}
+_WIDTH = {c: w for w, cs in {
+    220: " 'il", 240: ",j’‘", 260: ".:;I", 300: "()-[]`f", 320: "!J{}", 340: "rt", 380: "/\\", 400: "\"sz", 420: "Lc“”", 440: "x",
+    460: "?FSZkvy|", 480: "ETYag", 500: "#$*+0123456789<=>^_e~–•−€£", 520: "KPXbdhnopqu", 540: "BCR", 560: "V", 580: "A", 620: "DH",
+    640: "GNU", 660: "O", 680: "&Q", 720: "%w", 800: "m", 860: "M", 880: "W", 900: "@—"}.items() for c in cs}
+# Other fonts against Calibri, and how much wider their bold is.
+_WIDER = {"arial": (1.12, 1.09), "helvetica": (1.12, 1.09), "segoe ui": (1.1, 1.09), "tahoma": (1.1, 1.15), "aptos": (1.08, 1.06), "georgia": (1.12, 1.13),
+          "trebuchet ms": (1.08, 1.07), "verdana": (1.29, 1.14), "century gothic": (1.2, 1.05), "cambria": (1.02, 1.07), "times new roman": (1.02, 1.06)}
+_font = {"wider": (1.0, 1.03)}
 _ARABIC = re.compile(r"[\u0590-\u08ff\ufb1d-\ufefc]")
 
 
 def _wide(text, size, bold=False):
     """The width of one line in inches."""
     n = sum(_WIDTH.get(c) or (1000 if ord(c) > 0x2e7f and not _ARABIC.match(c) else 600 if c.isupper() else 510) for c in text)
-    return n * size * (1.05 if bold else 1) / 72000
+    wider, thick = _font["wider"]
+    return n * size * wider * (thick if bold else 1) * 1.03 / 72000
 
 
 def _lines(text, size, width, bold=False):
@@ -100,6 +110,7 @@ class Deck:
         self.prs, self.rtl, self.font, self.pages, self.faults = Presentation(), rtl, font, [], []
         self.colors = {**COLORS, **{k: str(v).lstrip("#").upper() for k, v in (colors or {}).items() if k in COLORS}}
         self.prs.slide_width, self.prs.slide_height = Inches(W), Inches(H)
+        _font["wider"] = _WIDER.get(font.lower(), (1.0, 1.03))
         self._theme()
         self._layouts()
 
@@ -181,8 +192,15 @@ class Deck:
                 else:
                     ph._element.getparent().remove(ph._element)
         page = Page(self, sl, cover=True)
-        if _lines(title, 40, W - 2 * EDGE - 1.4, True) > 2:
+        full = w = W - 2 * EDGE - 1.2
+        n = _lines(title, 40, full, True)
+        if n > 2:
             page.fault("the title takes more than two lines")
+        elif n == 2:                                    # two lines of about the same length, not one long line and a stray word
+            while w > 4 and _lines(title, 40, w - 0.1, True) == 2:
+                w -= 0.1
+            w = min(full, w + 0.25)
+            _place(sl.shapes.title, Box(EDGE + 0.3 + (full - w if self.rtl else 0), 2.3, w, 1.5))
         return page
 
     def section(self, title, under=""):
@@ -200,6 +218,8 @@ class Deck:
         n = _lines(title, TITLE, W - 2 * EDGE, True)
         if n > 2:
             page.fault("the title takes more than two lines: shorten it")
+        elif n == 2 and _wide(str(title), TITLE, True) < 1.2 * (W - 2 * EDGE):
+            page.fault("only a word or two of the title stand on its second line: shorten it to one line")
         top = 1.15 if n == 1 else 1.6
         page.body = Box(EDGE, top, W - 2 * EDGE, 6.75 - top, self.rtl)
         if source:
@@ -210,6 +230,7 @@ class Deck:
     def save(self, path):
         """Writes the file and prints the faults page by page. Fix those in the script, then look at the pages."""
         for p in self.pages:
+            p._close_gaps()
             p._layout_faults()
         self.prs.save(str(path))
         print(f"{path}: {len(self.pages)} slides")
@@ -233,6 +254,38 @@ class Page:
         if box.x < -0.01 or box.y < -0.01 or box.x + box.w > W + 0.01 or box.y + box.h > 6.95:
             self.fault(f"{what} leaves the page or runs into the source line")
         self.placed.append((box, what))
+
+    def _close_gaps(self):
+        """Words and panels are only as high as they need, so under them the page had a hole. What stands below moves up and
+        its charts take the room. A page with shapes of the script's own is left as it was drawn."""
+        own = {"Text", "Heading", "Panel", "Figure", "Figure label", "Table", "Chart", "Chart title", "Picture"}
+        shapes = [x for x in self.slide.shapes if not x.is_placeholder and x.name != "Source"]
+        if self.cover or any(x.name not in own for x in shapes):
+            return
+        bands = []
+        for box, what in sorted(self.placed, key=lambda t: t[0].y):
+            if bands and box.y < bands[-1][1]:
+                bands[-1][1] = max(bands[-1][1], box.y + box.h)
+            else:
+                bands.append([box.y, box.y + box.h])
+        moved, ups = 0.0, []
+        for k, (top, _) in enumerate(bands):
+            hole = top - bands[k - 1][1] - GAP if k else 0
+            moved += hole if hole > 0.2 else 0
+            ups.append(moved)
+        if not moved:
+            return
+
+        def band(y):
+            return max(k for k, (top, _) in enumerate(bands) if y >= top - 0.03)
+        last, grew = len(bands) - 1, False
+        for x in shapes:
+            k = band(x.top / 914400)
+            x.top = Inches(x.top / 914400 - ups[k])
+            if k == last and x.name == "Chart":
+                x.height, grew = Inches(x.height / 914400 + moved), True
+        self.placed = [(Box(b.x, b.y - ups[band(b.y)], b.w, b.h + (moved if grew and band(b.y) == last and what == "the chart" else 0), b.rtl), what)
+                       for b, what in self.placed]
 
     def _layout_faults(self):
         for i, (a, x) in enumerate(self.placed):
@@ -360,7 +413,7 @@ class Page:
         hs = heights(size)
         if sum(hs) > box.h + 0.04:
             self.fault("the table is too long for its box: fewer rows or columns, or a second page")
-        room = min(1.45, max(1.0, box.h / sum(hs)))
+        room = min(1.8, max(1.0, box.h / sum(hs)))
         hs = [h * room for h in hs]
         gf = self.slide.shapes.add_table(len(rows), nc, Inches(box.x), Inches(box.y), Inches(box.w), Inches(sum(hs)))
         gf.name, t = "Table", gf.table
@@ -393,11 +446,22 @@ class Page:
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="#,##0.0", highlight=None, stacked=False, across=False):
         """Columns, or bars lying down with across=True. series: {"Budget": [..], "Actual": [..]}; the last one is the one that
-        speaks, the others are grey. highlight: the names or numbers of the bars to bring out when there is one series."""
+        speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line.
+        highlight: the names or numbers of the bars to bring out when there is one series."""
         T = XL_CHART_TYPE
         kind = (T.BAR_STACKED if stacked else T.BAR_CLUSTERED) if across else (T.COLUMN_STACKED if stacked else T.COLUMN_CLUSTERED)
+        limits = [] if across else _limits(series)
+        series = {**{n: v for n, v in series.items() if n not in limits}, **{f"{n} {_say(fmt, series[n][0])}": series[n] for n in limits}}
+        k = len(series) - len(limits)
+        heights = [sum(v or 0 for v in c) for c in zip(*list(series.values())[:k])]
+        over = stacked and not across and k > 1 and len({round(h, 6) for h in heights}) > 1 and all((v or 0) >= 0 for vs in series.values() for v in vs)
+        if over:                                         # the height of the whole stack, as a figure over it
+            series["Total"] = heights
         ch = self._chart(box, kind, names, series, title, fmt)
-        plot, k = ch.plots[0], len(series)
+        plot = ch.plots[0]
+        if limits or over:
+            _as_lines(ch, len(limits) + over, fmt if over else "")
+        _from_zero(ch, series)
         plot.gap_width, plot.overlap = (45 if k == 1 or stacked else 60), (100 if stacked else -5)
         ch.value_axis.visible = False
         if across or self.deck.rtl and not all(TIME.search(str(n)) for n in names):       # read from the right; time keeps its way
@@ -414,27 +478,44 @@ class Page:
                     _solid(s.points[j].format.fill, MAIN)
             _labels(s, fmt, XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END,
                     PAPER if stacked and order[i % len(order)] not in (MUTED,) else INK)
+            least = 0.24 * max(map(abs, heights), default=0) / max(0.5, box.h - 1.3) if stacked and not across else 0
+            for j, v in enumerate(s.values):
+                if v is not None and abs(v) < least:         # too thin to hold its figure: the table or the text has it
+                    _no_label(s, j)
         return ch
 
     def line(self, box, names, series, title="", fmt="#,##0.0", low=None):
-        """Lines over time; the last point of each is labelled. low: where the axis starts, when that is not zero."""
+        """Lines over time; the last series is the one that speaks and the last point of each is labelled. A series that never
+        changes is a limit, drawn dashed. low: where the axis starts, when it should not be worked out from the figures."""
+        limits = _limits(series)
+        series = {**{f"{n} {_say(fmt, series[n][0])}": series[n] for n in limits}, **{n: v for n, v in series.items() if n not in limits}}
         ch = self._chart(box, XL_CHART_TYPE.LINE, names, series, title, fmt)
         va = ch.value_axis
         va.has_major_gridlines = True
         va.major_gridlines.format.line.color.theme_color = TINT
         va.format.line.fill.background()
         va.tick_labels.number_format, va.tick_labels.number_format_is_linked = fmt, False
-        if low is not None:
-            va.minimum_scale = low
-        order = [MAIN] if len(series) == 1 else [MUTED, TC.ACCENT_6, MARK, DARK][:len(series) - 1] + [MAIN]
+        flat = [v for vs in series.values() for v in vs if v is not None]
+        if flat:
+            va.minimum_scale, va.maximum_scale, va.major_unit = _axis(min(flat), max(flat), fmt, low)
+            va.crosses = XL_AXIS_CROSSES.MINIMUM if va.minimum_scale > 0 else va.crosses
+        k = len(series) - len(limits)
+        order = [MARK] * len(limits) + [MUTED, TC.ACCENT_6, DARK, GOOD][:k - 1] + [MAIN]
+        ends = sorted((next((v for v in reversed(vs) if v is not None), 0), n) for n, vs in list(series.items())[len(limits):])
+        near = {n for (a, m), (b, o) in zip(ends, ends[1:]) if b - a < 0.12 * (va.maximum_scale - va.minimum_scale) for n in (m, o)} if flat else set()
         for i, s in enumerate(ch.plots[0].series):
             s.smooth = False
             s.format.line.width = Pt(2.75)
             s.format.line.color.theme_color = order[i % len(order)]
+            if i < len(limits):
+                _dashed(s)
+                continue
             vals = [v for v in s.values]
             last = max((j for j, v in enumerate(vals) if v is not None), default=0)
             lab = s.points[last].data_label
-            lab.position = XL_LABEL_POSITION.ABOVE
+            falls = last and vals[last] < next((v for v in reversed(vals[:last]) if v is not None), vals[last])
+            under = s.name == ends[0][1] if s.name in near else falls                          # clear of the line and of the other label
+            lab.position = XL_LABEL_POSITION.BELOW if under else XL_LABEL_POSITION.RIGHT if s.name in near and s.name != ends[-1][1] else XL_LABEL_POSITION.ABOVE
             lab.has_text_frame = False
             dl = lab._get_or_add_dLbl()
             dl.find(qn("c:showVal")).set("val", "1")
@@ -459,7 +540,17 @@ class Page:
             at = v if tot else at + v
             how = st[2] if len(st) > 2 else ""
             spans.append((name, v, lo, hi, tot, how == "good" or v >= 0 and how != "bad"))
-        pad = max(abs(x) for s in spans for x in s[2:4]) * 0.09
+        ends, start = [x for s in spans for x in s[2:4] if x], 0
+        moves = [s[2:4] for s in spans if not s[4]]
+        tops = [s[3] for s in spans if s[4]]
+        if moves and min(tops) > 0 and min(m[0] for m in moves) > 0:
+            low, high = min(tops + [m[0] for m in moves]), max(tops + [m[1] for m in moves])
+            if high - low < 0.2 * high:                  # small steps between large totals: they could not be seen from zero
+                step = 10 ** math.floor(math.log10(high - low or high))
+                start = max(0, math.floor((low - (high - low)) / step) * step)
+        if start:
+            title = f"{title} ({'المحور يبدأ من' if self.deck.rtl else 'axis starts at'} {fmt.format(start)})".strip()
+        pad = (max(abs(x) for x in ends) - start) * 0.09
         data = {"Below": [s[2] if s[2] > 0 else s[3] if s[3] < 0 else 0 for s in spans],
                 "Change": [max(0, s[3]) - max(0, s[2]) for s in spans],
                 "Change under zero": [min(0, s[2]) - min(0, s[3]) for s in spans],
@@ -468,6 +559,9 @@ class Page:
             del data["Change under zero"]
         ch = self._chart(box, XL_CHART_TYPE.COLUMN_STACKED, [s[0] for s in spans], data, title, "0.0", legend=False)
         ch.value_axis.visible = False
+        _from_zero(ch, {n: v for n, v in data.items() if n != "Label"})
+        if start:
+            ch.value_axis.minimum_scale = start
         plot = ch.plots[0]
         plot.gap_width, plot.overlap = 35, 100
         for s in plot.series:
@@ -481,7 +575,7 @@ class Page:
                     lab = s.points[j].data_label
                     lab.position = XL_LABEL_POSITION.CENTER
                     par = lab.text_frame.paragraphs[0]
-                    _fill(par, ("" if sp[4] or sp[1] < 0 else "+") + fmt.format(sp[1]).replace("-", "\u2212"), LABEL + 1, INK, True)
+                    _fill(par, ("\u200e" if self.deck.rtl else "") + ("" if sp[4] or sp[1] < 0 else "+") + fmt.format(sp[1]).replace("-", "\u2212"), LABEL + 1, INK, True)
         self.slide.shapes[-1]._element.nvGraphicFramePr.cNvPr.set("descr", (f"{title or 'Bridge'}. " + ", ".join(
             f"{sp[0]} {'' if sp[4] or sp[1] < 0 else '+'}{fmt.format(sp[1])}" for sp in spans))[:900])
         return ch
@@ -526,6 +620,7 @@ class Page:
         pic = self.slide.shapes.add_picture(str(path), Inches(box.x), Inches(box.y))
         f = min(Inches(box.w) / pic.width, Inches(box.h) / pic.height)
         pic.width, pic.height = Emu(int(pic.width * f)), Emu(int(pic.height * f))
+        pic.name = "Picture"
         pic._element.nvPicPr.cNvPr.set("descr", about)
         self._took(Box(box.x, box.y, Emu(pic.width).inches, Emu(pic.height).inches), "the picture")
 
@@ -570,6 +665,95 @@ def _fill(par, text, size, color, bold):
                 run.font.color.rgb = color
             else:
                 run.font.color.theme_color = color
+
+
+def _limits(series):
+    """The series that hold one figure all along, beside others that move: a covenant, a minimum, a target."""
+    flat = [n for n, v in series.items() if len(v) > 2 and None not in v and len(set(v)) == 1]
+    return flat if len(flat) < len(series) else []
+
+
+def _places(fmt):
+    m = re.search(r"0\.(0+)", fmt)
+    return len(m[1]) if m else 0
+
+
+def _say(fmt, v):
+    """One figure as the chart's number format writes it, with every place it has: 3.75x, not 3.8x."""
+    v, n = v * (100 if "%" in fmt else 1), _places(fmt)
+    while n < 3 and abs(round(v, n) - v) > 1e-9:
+        n += 1
+    before, _, after = re.sub(r"[\"\\\\]", "", fmt.split(";")[0]).partition("0" if "#" not in fmt else "#")
+    return before + f"{v:{',' if ',' in fmt else ''}.{n}f}".replace("-", "\u2212") + re.sub(r"^[#0,.]*", "", after)
+
+
+def _axis(lo, hi, fmt, low=None):
+    """(where the axis starts, where it ends, its step): about four steps, each a figure the format can write. It starts at
+    zero unless every figure lies far from it, when the lines would be one flat band at the top."""
+    start = low if low is not None else 0 if 0 <= lo < 0.5 * hi else lo - 0.3 * (hi - lo) if lo != hi else lo * 0.8
+    least = 10.0 ** -(_places(fmt) + (2 if "%" in fmt else 0))
+    want, step = max((hi - start) / 4, least), least
+    for k in range(40):
+        step = least * (1, 2, 5)[k % 3] * 10 ** (k // 3)
+        if step >= want * 0.8:
+            break
+    start = low if low is not None else math.floor(start / step + 1e-9) * step
+    if low is None and lo >= 0:
+        start = max(0, start)
+    end = start + math.ceil((hi - start) / step + 0.15) * step
+    return round(start, 6), round(end, 6), round(step, 6)
+
+
+def _from_zero(ch, series):
+    """Bars are read by their length: PowerPoint would start them at, say, 80 when all figures are near 100."""
+    flat = [v for vs in series.values() for v in vs if v is not None]
+    if flat and min(flat) >= 0:
+        ch.value_axis.minimum_scale = 0
+    elif flat and max(flat) <= 0:
+        ch.value_axis.maximum_scale = 0
+
+
+def _dashed(s):
+    s.smooth = False
+    s.format.line.width, s.format.line.dash_style = Pt(1.75), MSO_LINE.DASH
+    s.format.line.color.theme_color = MARK
+
+
+def _no_label(s, j):
+    dl = s.points[j].data_label._get_or_add_dLbl()
+    for old in list(dl)[1:]:
+        dl.remove(old)
+    etree.SubElement(dl, qn("c:delete")).set("val", "1")
+
+
+def _as_lines(ch, n, total=""):
+    """The last n series of a column chart become lines on the same axes. total: the last one is only figures, in this format."""
+    bars = ch._chartSpace.find(".//" + qn("c:barChart"))
+    new = OxmlElement("c:lineChart")
+    etree.SubElement(new, qn("c:grouping")).set("val", "standard")
+    etree.SubElement(new, qn("c:varyColors")).set("val", "0")
+    for ser in bars.findall(qn("c:ser"))[-n:]:
+        for old in ser.findall(qn("c:invertIfNegative")):
+            ser.remove(old)
+        mark = OxmlElement("c:marker")
+        etree.SubElement(mark, qn("c:symbol")).set("val", "none")
+        ser.insert([etree.QName(x).localname for x in ser].index("tx") + 1, mark)
+        new.append(ser)
+    etree.SubElement(new, qn("c:marker")).set("val", "1")
+    for ax in bars.findall(qn("c:axId")):
+        new.append(copy.deepcopy(ax))
+    bars.addnext(new)
+    line = next(x for x in ch.plots if x._element.tag == qn("c:lineChart"))
+    for s in line.series:
+        _dashed(s)
+    if total:
+        s.format.line.fill.background()
+        _labels(s, total, XL_LABEL_POSITION.ABOVE, INK)
+        s.data_labels.font.bold = True
+        gone = etree.Element(qn("c:legendEntry"))
+        etree.SubElement(gone, qn("c:idx")).set("val", s._element.find(qn("c:idx")).get("val"))
+        etree.SubElement(gone, qn("c:delete")).set("val", "1")
+        ch._chartSpace.find(".//" + qn("c:legendPos")).addnext(gone)
 
 
 def _solid(fill, color):

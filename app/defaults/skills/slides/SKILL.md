@@ -14,7 +14,7 @@ from deck import Deck     # deck.py is in $TMPDIR: save the script there and run
 d = Deck(colors={"main": "1F6F68", "dark": "183A37", "mark": "C8553D"}, font="Calibri", rtl=False)   # colours that suit them and the subject
 d.cover(title, under); d.section(title); p = d.page(title, source="where the figures come from", notes="")
 Boxes, side by side or stacked: a, b = p.body.cols(3, 2); top, low = p.body.rows(1, 2)
-p.bars(a, names, {"Budget": [..], "Actual": [..]}, title="Revenue, EUR million", fmt="#,##0.0", highlight=None, stacked=False, across=False); p.line(a, names, series, title="", fmt="", low=None)
+p.bars(a, names, {"Budget": [..], "Actual": [..]}, title="Revenue, EUR million", fmt="#,##0.0", highlight=None, stacked=False, across=False); p.line(a, names, series, title="", fmt="", low=None)   # a series with one figure all along (a covenant, a minimum) becomes a dashed limit
 p.bridge(a, [("Budget", 10.5), ("Price", -1.6), ("Actual", 8.9)], title="")   # ("Costs", 0.4, "bad"): a rise that hurts
 p.table(b, rows, widths=None, total=False, mark=[])
 p.bullets(b, "**Price** fell in May", "..", head=""); p.text(b, "..", head=""); p.callout(b, "..", head="Decision"); p.numbers(top, ("8.9m", "EBITDA", "budget 10.5"), ..); p.steps(low, ("By 12 May", "Call the bank"), ..); p.picture(b, file, about="")
