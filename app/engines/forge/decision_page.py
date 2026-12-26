@@ -409,24 +409,24 @@ def _in_columns(side: list[dict], cols: list[tuple], size: float) -> list[tuple]
 
 
 def _over_a_mark(exs, side) -> tuple | None:
-    """A template with a mark of its own in the right margin leaves a narrow page beside it and room over it. The second exhibit stands there, the
-    first keeps the width, and the words go under it in two columns."""
+    """A template with a mark of its own in the right margin leaves a narrow page beside it and room over it. The first of two exhibits keeps the
+    width. The words begin in the room over the mark and go on beside the second exhibit."""
     from . import client_frame as C
     from . import render as R
     room = (C.NOW.get("frame") or {}).get("beside")
-    if not room or _rtl({"title": exs[0]["head"]}) or len(exs) != 2 or wide(exs[1]) or exs[1]["kind"] not in X.CHARTS:
+    if not room or _rtl({"title": exs[0]["head"]}) or len(exs) != 2 or wide(exs[1]):
         return None
     x, y, _w, h, _sx, _sw = _frame(False)
     w, right, bw, bh = R.span24(0, R.COLS - 1)[1], room[0], room[2] - room[0], room[3] - y
-    low = max(_least(exs[0], w), 1.9)
-    if bw < 2.2 or bh < _least(exs[1], bw) or low + GAP + 1.0 > h:
-        return None
     half = (w - R.GUT) / 2
+    top, low, spare = _least(exs[0], w), _least(exs[1], half), h - GAP
+    if bw < 2.2 or bh < 1.2 or top + low > spare:
+        return None
+    tall = min(max(top, spare * 0.5), spare - low)
     for size in SIZES:
-        for tall in (h * 0.5, low):
-            got = _in_columns(side, [(x + (w - half) * i, y + max(tall, low) + GAP, half, h - max(tall, low) - GAP) for i in range(2)], size)
-            if got:
-                return [(x, y, w, max(tall, low)), (right, y, bw, min(bh, max(tall, low, _least(exs[1], bw))))], got, size
+        got = _in_columns(side, [(right, y, bw, bh), (x + w - half, y + tall + GAP, half, spare - tall)], size)
+        if got:
+            return [(x, y, w, tall), (x, y + tall + GAP, half if len(got) > 1 else w, spare - tall)], got, size
     return None
 
 
@@ -442,7 +442,7 @@ def arrange(exs: list[dict], side: list[dict]) -> tuple[list[tuple], list[tuple]
     size, got = _side_size(side, sw, h)
     under = exs[1:]
     full = sx + sw - x
-    if got <= 0.6 * h and (len(exs) == 3 and not any(wide(e) for e in under) or len(exs) == 2 and wide(exs[1])):
+    if got <= 0.6 * h and (len(exs) == 2 or len(exs) == 3 and not any(wide(e) for e in under)):
         half = full if len(under) == 1 else (full - R.GUT) / 2
         top, low, room = max(_least(exs[0], w), got + 0.05), max(_least(e, half) for e in under), h - GAP
         if top + low <= room:
@@ -494,7 +494,7 @@ def a_decision(ctx, s, sl, n) -> None:
     boxes, cols, size, got = arrange(exs, side)
     for i, (ex, box) in enumerate(zip(exs, boxes)):
         _exhibit(ctx, sl, n, ex, no + i, box, rtl, ex.get("prov") or s.get("title_prov"))
-    if len(cols) == 1:
+    if got:                                                # one column of its own, with a line before it
         sx, y, _sw, h = cols[0][0]
         mid = (boxes[0][0] + _frame()[2] + sx) / 2
         line = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(mid), Inches(y + 0.03), Inches(mid), Inches(y + h))

@@ -123,3 +123,14 @@ def test_a_figure_is_never_struck_through_by_the_limit(tmp_path):
         charts = [z.read(n).decode() for n in z.namelist() if n.startswith("word/charts/chart") and n.endswith(".xml")]
     cover = next(c for c in charts if "1.42" in c and "2030" in c)
     assert 'c:dLblPos val="inEnd"' in cover
+
+
+def test_a_memo_is_in_one_language_whatever_one_of_its_charts_shows(tmp_path):
+    """The first chart had figures with a decimal comma, the second had none and came out with "From, To, What is paid"."""
+    first = '```exhibits\n[{"kind": "cases", "head": "Le rendement passe sous le coût du capital", "unit": "Rendement", "rows": [{"label": "Offre actuelle", "value": "8,9 %"}, {"label": "Offre relevée", "value": "6,8 %"}]}]\n```'
+    flow = '```exhibits\n[{"kind": "flow", "head": "Le prix est payé en deux fois", "parties": ["Nous", "Vendeur"], "payments": [{"from": "Nous", "to": "Vendeur", "label": "90 M€ en janvier"}]}]\n```'
+    for lang, heads in (("", ("From", "What is paid")), ('"lang": "fr", ', ("De", "Ce qui est versé"))):
+        f = tmp_path / f"m{len(lang)}.docx"
+        text, err = OM.make_document(f"## Le rendement baisse\n\n{first.replace('[{', '[{' + lang)}\n\n{flow}\n", f.name, "Offre sur Vauquelin", _path=f)
+        cells = [c.text for t in Document(f).tables for r in t.rows for c in r.cells]
+        assert not err and "Vendeur" in cells and all((h in cells) == bool(lang) for h in heads), cells

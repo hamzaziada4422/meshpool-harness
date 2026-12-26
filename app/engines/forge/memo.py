@@ -84,10 +84,11 @@ def _abbreviations(text: str, asked: str) -> list[str]:
 def faults(md: str, sheet: dict | None = None, pages: float | None = None, over: bool = False, asked: str = "") -> list[str]:
     """pages: the most it may have. over: the document as drawn has more."""
     out, exs = [], []
-    for m in DX.FENCE.finditer(md):
-        got, wrong = DX.read(m.group(1))
+    blocks = [m.group(1) for m in DX.FENCE.finditer(md)]
+    for b in blocks:
+        got, wrong = DX.read(b, "\n".join(blocks))
         exs += got
-        out += wrong
+        out += [w for w in wrong if w not in out]
     ds = REC.decisions(sheet)
     if not ds:
         return out

@@ -229,7 +229,7 @@ def test_a_large_mark_on_an_old_wide_page_leaves_the_words_their_room(tmp_path):
     sl = Presentation(res["pptx"]).slides[0]
     box = {sh.name: [v / 914400 for v in (sh.left, sh.top, sh.left + sh.width, sh.top + sh.height)] for sh in sl.shapes if sh.name.startswith(("Exhibit", "Side", "Terms", "Source"))}
     words = [b for n, b in box.items() if n.startswith("Side ") and n != "Side rule"]
-    assert words and all(b[2] - b[0] > 2.4 and b[3] <= box["Source"][1] + 0.06 for b in words)
+    assert len(words) == 2 and all(b[2] - b[0] > 2.4 and b[3] <= box["Source"][1] + 0.06 for b in words)
     assert all(b[2] <= 6.85 or b[3] <= 4.6 or b[1] >= 5.5 for n, b in box.items()), box                      # nothing on the mark
     assert any(b[0] > 6.8 for b in box.values())                                                               # and the room over it is used
 
@@ -459,3 +459,25 @@ def test_the_reply_names_what_is_still_open_and_what_nobody_checked(tmp_path):
     said = E.open_points(res)
     assert 'the decision is "Decline"' in said and "This one cannot be drawn since its figures are words" in said and "about four" in said
     assert "whether each heading says what its chart shows was not checked (nobody but their writer has read the pages)" in E.checked_phrase(res)
+
+
+def test_an_answer_that_begins_with_its_option_is_held_against_the_page_when_nobody_can_be_asked(tmp_path):
+    res = make(declined(), tmp_path, Writer({"pages": declined()["pages"]}))
+    assert any("the decision is \"Decline\"" in m for ms in res["unresolved"].values() for m in ms)
+    assert DE.valued([{"id": "a", "answer": "Do not approve it", "options": ["Approve", "Decline"]}])[0]["value"] is None
+    assert DE.valued([{"id": "a", "answer": "Approver les comptes", "options": ["Approve", "Decline"]}])[0]["value"] is None
+
+
+def test_a_limit_never_runs_through_the_figures_of_a_range():
+    from pptx.enum.chart import XL_LABEL_POSITION as P
+    ex = {"kind": "support", "head": "The price is over two of three measures", "unit": "€ a share", "line": {"label": "Offer", "value": 14.5},
+          "rows": [{"label": "Cash flows", "low": 11.8, "high": 14.1}, {"label": "Comparable companies", "low": 12.2, "high": 13.9}, {"label": "Past deals", "low": 13.4, "high": 15.6}]}
+
+    def words(e):
+        ch = X.chart(Presentation().slides.add_slide(Presentation().slide_layouts[6]).shapes, e, 1, 1, 8, 2.2).chart
+        return next(s for p in ch.plots for s in p.series if s.points[0].data_label.has_text_frame and "\u2013" in s.points[0].data_label.text_frame.text)
+    d = [p.data_label for p in (words(ex).points[i] for i in range(3))]
+    up = [float(y.get("val")) if (y := p._dLbl.find(".//{*}manualLayout/{*}y")) is not None else 0 for p in d]
+    assert up[0] < 0 and up[1] < up[0] and up[2] == 0 and {p.position for p in d} == {P.ABOVE}              # lifted over the line, as far as each needs
+    high = {**ex, "rows": [{"label": "Cash flows", "low": 8, "high": 14.1}, {"label": "Comparable companies", "low": 9, "high": 14.2}]}
+    assert {words(high).points[i].data_label.position for i in range(2)} == {P.BELOW}                        # in the bars where all of them have room

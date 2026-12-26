@@ -25,6 +25,7 @@ FENCE = re.compile(r"(?ms)^[ \t]*```[ \t]*exhibits?[ \t]*\n(.*?)^[ \t]*```[ \t]*
 HIGH = {1: 2.0, 2: 1.95}                                   # inches a chart is high, alone or beside another
 
 
+_LANG = re.compile(r'"lang"\s*:\s*"([A-Za-z]{2})')
 _COMMA = re.compile(r'"[^"\d]{0,4}\d[\d .\u00a0\u202f]*,\d{1,2}(?!\d)[^"\d]{0,14}"')            # "8,9 %", "41,5 M€"
 
 
@@ -33,17 +34,18 @@ def _tongue(text: str, exs: list[dict]) -> str:
     a decimal comma in a language nobody named: they are written that way, and no word of ours stands beside them."""
     from .common import is_rtl
     from . import record as REC
-    said = next((str(e["lang"]) for e in exs if e.get("lang")), "") or next((str(f["lang"]) for f in (REC.sheet() or {}).get("files") or [] if f.get("kind") == "document" and f.get("lang")), "")
+    said = next((str(e["lang"]) for e in exs if e.get("lang")), "") or next(iter(_LANG.findall(text)), "") or next((str(f["lang"]) for f in (REC.sheet() or {}).get("files") or [] if f.get("kind") == "document" and f.get("lang")), "")
     return said.lower()[:2] or ("ar" if any(is_rtl(X.text(e.get("head"))) for e in exs) else "xx" if _COMMA.search(text) else "en")
 
 
-def read(text: str) -> tuple[list[dict], list[str]]:
+def read(text: str, whole: str = "") -> tuple[list[dict], list[str]]:
+    """The exhibits of one block. whole: all blocks of the document, which is in one language whatever one block alone shows."""
     try:
         got = json.loads(text)
     except ValueError as e:
         return [], [f"an exhibits block is no valid JSON ({str(e)[:80]})"]
     exs = [e for e in (got if isinstance(got, list) else [got]) if isinstance(e, dict)]
-    lang = _tongue(text, exs)
+    lang = _tongue(whole or text, exs)
     exs = [X.settle(dict(e, lang=lang)) for e in exs]
     said = [f"the exhibit \"{e.get('head', '')[:60]}\": {f}" for e in exs for f in X.faults(e)]
     if lang == "xx":

@@ -138,7 +138,7 @@ def _like(a, b) -> bool:
 
 def valued(ds: list[dict], read=None, known: list | None = None) -> list[dict]:
     """The decisions, each settled one with the value its answer comes to: the option it names word for word, what an earlier build read, else what a
-    reader says it is. No word of an answer is ever searched for here: "do not approve" holds "approve"."""
+    reader says it is, else the option it begins with. No word is ever searched for inside an answer: "do not approve" holds "approve"."""
     out = [dict(d) for d in ds]
     before = {(X.text(k.get("question")), X.text(k.get("answer"))): k.get("value") for k in known or []}
     for d in out:
@@ -149,6 +149,10 @@ def valued(ds: list[dict], read=None, known: list | None = None) -> list[dict]:
         got = got.get("values") if isinstance(got, dict) else None
         for d in ask:
             d["value"] = next((v for v in allowed(d) if isinstance(got, dict) and _like(v, got.get(str(d.get("id"))))), None)
+    for d in ask:                                          # nobody could be asked: "Decline the loan" begins with one of its own options
+        if not d["value"]:
+            begins = [v for v in allowed(d)[:-2] if re.match(re.escape(v) + r"(?!\w)", X.text(d["answer"]), re.I)]
+            d["value"] = max(begins, key=len) if begins else None
     return out
 
 

@@ -206,7 +206,7 @@ class Writer:
             self._house()
         self.after: float = 0                              # space the next paragraph needs above it (after a table)
         self.toc = None
-        self.exhibit_no, self.exhibit_faults = 1, []       # exhibits are numbered through the document
+        self.exhibit_no, self.exhibit_faults, self.exhibit_text = 1, [], ""       # exhibits are numbered through the document
 
     def _house(self) -> None:
         """The looks our own documents add to Word's styles: points of a list close together whatever their level (Word
@@ -338,6 +338,7 @@ class Writer:
     # ---- blocks ------------------------------------------------------------------------------------------------
     def write(self, blocks: list, level: int = 0) -> None:
         from docx.shared import Pt
+        self.exhibit_text = self.exhibit_text or "\n".join(b.text for b in blocks if b.kind == "code" and b.src in ("exhibit", "exhibits"))
         for k, b in enumerate(blocks):
             nxt = blocks[k + 1] if k + 1 < len(blocks) else None
             if b.kind == "heading":
@@ -505,7 +506,7 @@ class Writer:
         """Charts and short tables that each show one point (engines/forge/doc_exhibits.py). False: the block could not be read."""
         try:
             from engines.forge import doc_exhibits as DX
-            exs, said = DX.read(b.text)
+            exs, said = DX.read(b.text, self.exhibit_text)
         except ImportError:                                # engines not shipped
             return False
         self.exhibit_faults += said

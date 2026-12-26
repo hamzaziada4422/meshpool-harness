@@ -574,7 +574,7 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
         lines = max(_wrapped(c, slot * _every(cats, slot, size_c) * 0.94, size_c) for c in cats)
         foot = (lines * size_c * 1.22 / 72 + 0.1) / h
         _area(ch, 0.005, 0.01, 0.99 - side, max(0.3, 0.985 - foot))
-        plot.gap_width = 40 if n > 7 else 55 if n > 3 else 90
+        plot.gap_width = max(40 if n > 7 else 55 if n > 3 else 90, min(400, int(100 * (slot / 1.3 - 1))))       # a few columns on a wide place stay columns
         if stacked:
             plot.overlap = 100
         step = _every(cats, slot, size_c)
@@ -621,17 +621,30 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
                 need = max((_wide(show(ex, s["values"][i]), lab) for i in close), default=0)
                 if need and way != "bar" and need >= slot_w * 100 / (100 + plot.gap_width) * 0.94:      # wider columns, so that it goes inside
                     plot.gap_width = max(25, min(plot.gap_width, int(slot_w * 94 / need) - 101))
-                fits = {i for i in under if s["values"][i] - lo > band * 1.2 and _wide(show(ex, s["values"][i]), lab) < slot_w * 100 / (100 + plot.gap_width) * 0.94}
+                fits = {i for i in under if s["values"][i] - max(lo, 0) > band * 1.3 and _wide(show(ex, s["values"][i]), lab) < slot_w * 100 / (100 + plot.gap_width) * 0.94}
                 inside = bool(close) and fits.issuperset(under)
                 for i in under if inside else close:       # inside its column where all have room, else over the line, never on it
                     _place(se.points[i], fmt, POS.INSIDE_END if inside else POS.OUTSIDE_END, look, lab, "ground" if inside else "text")
                     if not inside:
                         _lift(se.points[i], s["values"][i], limits[i], lo, hi, lab, h)
+            if few is not None or s.get("own") or way == "bar":
+                _no_leader(se)
         elif s["role"] == "words":
             se.format.line.fill.background()
             _no_marker(se)
-            for i, t in enumerate(s["labels"]):
-                _label(se.points[i], t, POS.ABOVE, look, lab, "text")
+            low = next((c["values"] for c in series if c["role"] == "clear"), [None] * n)
+            limits = line["values"] if line else [None] * n
+            band = lab * 1.35 / 72 / tall * (hi - lo)
+            crossed = [i for i, (v, lim) in enumerate(zip(s["values"], limits)) if None not in (v, lim) and v < lim < v + band * 1.1]
+            room = slot_w * 100 / (100 + plot.gap_width) * 0.94
+            inside = bool(crossed) and all(b is not None and v - b > band * 1.3 and _wide(t, lab) < room and not (lim is not None and v - band * 1.2 < lim <= v)
+                                           for v, b, t, lim in zip(s["values"], low, s["labels"], limits))
+            inks = next((c["colours"] for c in series if c["role"] == "bar"), [])
+            for i, t in enumerate(s["labels"]):            # inside every range where all have room, else over the line, never on it
+                _label(se.points[i], t, POS.BELOW if inside else POS.ABOVE, look, lab, "ground" if inside and inks[i] != look["quiet"] else "text")
+                if i in crossed and not inside:
+                    _lift(se.points[i], s["values"][i], limits[i], lo, hi, lab, h)
+            _no_leader(se)
         else:
             level = len({v for v in s["values"]}) == 1
             f = se.format.line
