@@ -46,14 +46,14 @@ def test_a_company_look_from_settings_is_still_drawn_by_the_engine(monkeypatch):
 def test_every_call_in_the_note_works_as_written(tmp_path):
     """What the note shows the model is run as it stands, so the two cannot drift apart."""
     note = CHAT.file_note(["presentation"], ASK)
-    lines = [x for x in note.splitlines() if x.startswith(("from deck", "d = Deck", "d.cover", "Boxes", "p.", "p.bridge"))]
+    lines = [x for x in note.splitlines() if x.startswith(("import os", "d = Deck", "d.cover", "Boxes", "p.", "p.bridge"))]
     code = "\n".join(lines[:-1]).replace("Boxes: ", "").replace(", series, title=\"\", fmt=\"\"", ", series")
     code = code.replace('"Budget": [..]', '"Budget": [3, 4]').replace('"Actual": [..]', '"Actual": [2, 5]').replace(', ".."', ', "Costs"')
     code = code.replace(', ..)', ')').replace('"By 12 May"', '"By 12 May"').replace("; p.picture(b, file, about=\"\")", "")
     head = "title, under, names, series, rows = 'T', 'U', ['A', 'B'], {'Cash': [1, 2]}, [['Item', 'EUR'], ['Rent', '4.0']]\n"
     r = subprocess.run([sys.executable, "-c", head + code + "\nd.save('x.pptx')"], cwd=tmp_path, capture_output=True, text=True,
-                       env={**os.environ, "PYTHONPATH": str(APP / "defaults" / "skills" / "slides")})
-    assert r.returncode == 0, r.stderr
+                       env={**{k: v for k, v in os.environ.items() if k != "PYTHONPATH"}, "TMPDIR": str(APP / "defaults" / "skills" / "slides")})
+    assert r.returncode == 0, r.stderr                         # from any folder: "No module named 'deck'" cost the credit case a turn
     assert len(Presentation(tmp_path / "x.pptx").slides) == 3
 
 
@@ -491,7 +491,8 @@ def test_words_have_one_size_whatever_the_script_asks_for(tmp_path):
     """Bullets of 12 points stood over a panel of 18, with room between the two (budget case with the small model, 27 Dec 2026)."""
     d = Deck()
     p = d.page("October was under budget", source="Accounts")
-    a, b = p.body.rows(3, 2)
+    _, side = p.body.cols(1, 1)
+    a, b = side.rows(3, 2)
     p.bullets(a, *["**Milk** cost more than the budget had and stays there"] * 5, size=12)
     p.callout(b, "Decide the price of milk before the year ends.", head="What it means")
     assert d.save(tmp_path / "x.pptx") == []
@@ -553,3 +554,32 @@ def test_a_rise_in_an_arabic_bridge_has_no_sign_on_the_wrong_side():
     ch = p.bridge(p.body, [("الموازنة", 57.2), ("الأسعار", 18.2), ("الحليب", -26.3), ("الفعلي", 49.1)], title="مليون جنيه")
     text = [x.text for x in ch._chartSpace.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t")]
     assert "\u200e18.2" in text and "\u200e\u221226.3" in text and not any("+" in x for x in text)
+
+
+def test_a_panel_across_the_bottom_is_told_to_go_and_one_beside_a_table_is_not():
+    """No summary box at the bottom of a slide (owner); the small model put "Decision" under a table that said it (27 Dec 2026)."""
+    rows = [["A$ million", "0.42", "0.38"]] + [[f"Line {i}", "387", "271"] for i in range(7)]
+    d = Deck()
+    p = d.page("Offer 0.38 shares and not 0.42", source="Model")
+    top, low = p.body.rows(3, 1)
+    p.table(top, rows)
+    p.callout(low, "Do not approve 0.42. Offer 0.38 or lower.", head="Decision")
+    p = d.page("Offer 0.38 shares and not 0.42", source="Model")
+    a, b = p.body.cols(3, 2)
+    p.table(a, rows)
+    p.callout(b, *["Do not approve 0.42. Offer 0.38 or lower, as the savings are worth less than the premium at 0.42."] * 3, head="Decision")
+    d.save(os.devnull)
+    assert [n for n, w in d.faults if "across the bottom" in w] == [1] and any("beside the table" in w for _, w in d.faults)
+
+
+@pytest.mark.parametrize("text,shown", [
+    ("+0.0% before costs, barely; -4.3% after", "+0.0% before costs, barely; \u22124.3% after"),
+    ("Lend EUR 16.2 m at 5 %", "Lend EUR\u00a016.2\u00a0m at 5\u00a0%"),
+    ("1 258,3 en 2026 et 2025-2026", "1\u00a0258,3 en 2026 et 2025-2026"),
+    ("Pay 4-6 people by 31 March 2027", "Pay 4-6 people by 31 March 2027")])
+def test_a_minus_and_a_unit_stay_with_their_figure(text, shown):
+    d = Deck()
+    p = d.page("Offer", source="Model")
+    p.table(p.body, [["Test", "Result", "What it says"], ["1", "FAIL", text]])
+    t = next(x for x in p.slide.shapes if x.name == "Table").table
+    assert (t.cell(1, 1).text, t.cell(1, 2).text) == ("fails", shown)
