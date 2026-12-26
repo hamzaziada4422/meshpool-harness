@@ -72,14 +72,6 @@ def written_since(folder: Path, since: float) -> list[str]:
 GO_ON = "Go ahead, do not wait for me. This chat is in Bypass"    # sent up to 0.0.53: kept to know it in saved chats
 
 
-def asks_back(reply: str) -> bool:
-    """The reply ends on a question to the user: the agent is waiting for an answer, not done."""
-    tail = str(reply or "").strip()[-400:]
-    return bool(re.search(r"\?\s*(?:\*\*)?\s*$", tail)) or bool(
-        re.search(r"(?i)\b(?:which (?:one|option|would you)|do you want me to|should i|shall i|could you (?:share|send|"
-                  r"confirm)|please (?:confirm|share|send|upload|attach))\b", tail))
-
-
 def _title(text: str, reply: str) -> str:
     m = re.search(r"(?m)^#\s+(.+)$", reply or "")
     t = (m.group(1) if m else str(text or "").strip().splitlines()[0] if str(text or "").strip() else "Document")

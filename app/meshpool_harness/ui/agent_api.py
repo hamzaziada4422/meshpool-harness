@@ -3414,7 +3414,8 @@ class Session:
             self._file_net_ask, self._file_net_since = said, getattr(self, "t_turn", time.time())
         ask = getattr(self, "_file_net_ask", "") or ""
         kinds = FN.wanted(ask)
-        if not kinds or FN.asks_back(out["reply"]):
+        from engines.review import job
+        if not kinds or job.waits(self.id):              # the agent asked first, by the one who read its reply
             return None
         folder = Path(self.cp.root if self.cp else self.workdir)
         wrote = self.cp.turn_written() if self.cp else None
@@ -3473,7 +3474,8 @@ class Session:
             evs = list(self.events[ev0:])
             shown = {e.get("job") for e in self.events if e.get("type") == "error" and e.get("job")}
         out = _turn_outcome(evs)
-        if out["interrupted"] or out["error"] or FN.asks_back(out["reply"]):
+        from engines.review import job
+        if out["interrupted"] or out["error"] or job.waits(self.id):
             return
         got = {Path(str(f.get("name") or f.get("path") or "")).suffix.lower()
                for e in evs if e.get("type") == "files" for f in e.get("files") or [] if f.get("new", True)}
