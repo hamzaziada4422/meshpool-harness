@@ -554,3 +554,8 @@ FINE = {   # a good model, an objection to it that is wrong or changes nothing a
 def test_a_good_model_is_not_asked_about_a_figure_nobody_reads_as_a_result(tmp_path, why):
     sheets, how, said = FINE[why]
     assert _read(_table(tmp_path / "a.xlsx", sheets, **how), said) == []
+
+
+def test_the_last_digit_of_the_arithmetic_is_no_change_of_a_line(built):
+    p = built("statements")
+    assert _read(p, {"cell": "Statements!C3", "formula": "=C2*Inputs!$B$3", "wrong": "It is not the share of revenue.", "right": "=C2-C2*(1-Inputs!$B$3)"}) == []

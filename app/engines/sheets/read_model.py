@@ -1181,8 +1181,9 @@ def _seen(model: Model, g: _Point) -> list:
     best: dict = {}
     for k, z in g.got.items():
         y, a = model.b.cells.get(k), model.m.v.get(k)
-        if y is None or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, z)) or not model.shown(y):
+        if y is None or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, z)) or _agree(a, z) or not model.shown(y):
             continue
+        a, z = float(a), float(z)
         if _figure(a, y).replace(",", "") == _figure(z, y).replace(",", ""):       # 5100 and 5100.02 are written '5100' and '5,100'
             continue
         q = (y.sheet, k in model._down, y.c if k in model._down else y.r)
