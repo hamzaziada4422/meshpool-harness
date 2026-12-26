@@ -114,6 +114,9 @@ class Logic(Parts):
                     hits += self._odd(ln, fs, order, t.down)
                 if t.down:                                         # along a row the hardcode check of truth.py sees it
                     self._typed(ln, order)
+            tail = {i: t.heads[i].text.strip().rstrip("0123456789")[-1:] == t.heads[i].text.strip()[-1:] and t.heads[i].text.strip()[-1:] for i in order}
+            if len(order) > 1 and tail[order[-1]] and not tail[order[-2]]:      # "Q3 FY27", then "Q4 FY27E": the forecast begins there
+                hits = [h for h in hits if h[1] != order[-1]]
             where = Counter(i for _, i, _, _ in hits)
             for x, i, why, should in hits:
                 if where[i] < max(3, len(t.lines) / 2):            # the whole table changes there: a new block, not a slip

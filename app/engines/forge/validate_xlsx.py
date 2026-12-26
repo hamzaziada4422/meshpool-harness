@@ -853,6 +853,9 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 earns = {"revenue", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "cash_flow", "fcf", "cfads"}
                 if not any(not k[4] and kind_of(k[2] or "") in earns for k in kinds):
                     continue                                    # nothing earned in it: a sum of costs, money to raise, a loss to cover
+                name = _label(ws, c.row).lower()
+                if any(not k[4] and k[0] == "+" and len(k[2] or "") > 2 and k[2].lower() in name for k in kinds) and not any(k[4] and k[2].lower() in name for k in kinds):
+                    continue                                    # EBITDA to "Adjusted EBITDA": a cost counted in it is added back
                 for sign, ref, lab, val, cost in kinds:
                     if cost and sign == "+" and _is_num(val) and val > 0:
                         sign_hits.append((ws.title, c.coordinate,

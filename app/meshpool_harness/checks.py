@@ -270,10 +270,11 @@ def rules_ran(kind: str, label: str, statuses: dict, subject: str = "", names: d
     `unchecked` ([(what, why)]): checks that were meant to run and could not; each is recorded with not_checked()
     after the rows of this pass, so a later pass that did run them clears them."""
     try:
-        ran = [s for s in (statuses or {}).values() if s != "not_run"]
+        ran, all_names = [s for s in (statuses or {}).values() if s != "not_run"], names or {}
         ok = sum(1 for s in ran if s in ("pass", "warn"))
-        bad = sum(1 for k, s in (statuses or {}).items() if s == "fail" and k not in _HOUSE.get(kind, ())
-                  and "No checks sheet" not in str((names or {}).get(k)))          # a tab it does without is no check that failed
+        names = {k: v for k, v in all_names.items() if "No checks sheet" not in str(v)}
+        none = {k for k, s in (statuses or {}).items() if s == "fail" and k in all_names and k not in names}      # a tab it does without is no check that failed
+        bad = sum(1 for k, s in (statuses or {}).items() if s == "fail" and k not in _HOUSE.get(kind, ()) and k not in none)
         if ok:
             passed(kind, label, ok, subject)
         if bad:

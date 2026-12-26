@@ -191,7 +191,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             from engines.forge.tools import _sidecar
             from engines.forge.plain_budget import wants_sources
             from engines.forge.validate_xlsx import is_model, validate
-            from engines.forge.own_layout import leave_out
+            from engines.forge.own_layout import base_of, leave_out
             res = validate(str(p), recompute=_sidecar(p, "recompute"))
             leave_out(p, res, sent, validate)
             _forge(res, out)
@@ -205,6 +205,8 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             if sourced and os.environ.get("MH_DOC_MD", "1") != "0":
                 from engines.sheets import qa as _qa
                 gaps = _qa.missing_sources(str(p))
+                own = base_of(p, sent) if gaps else None
+                gaps = [g for g in gaps if g not in _qa.missing_sources(str(own))] if own else gaps      # their layout has no Source column
                 if gaps:
                     out["fails"].append(_fail("md:source_missing", f"{len(gaps)} typed input(s) have no Source, for example "
                                               f"{'; '.join(gaps[:3])}. Add a Source column (name, date) or mark each as an assumption.", n=len(gaps)))
@@ -218,7 +220,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                     where = f" ({i['cell']})" if i.get("cell") else ""
                     out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
                 _dcf_substance(p, out)
-            _logic(p, out)
+            _logic(p, out, sent)
         elif ext == ".docx":
             from engines.forge.ooxml_check import check
             from engines.forge.tools import _problem_words
@@ -241,6 +243,9 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
         out["error"] = f"the check could not run ({type(e).__name__}: {str(e)[:120]})"
     if ext in (".xlsx", ".xlsm"):                     # an edit too: a key assumption moved with no basis
         try:
+            from engines.forge.own_layout import slips, theirs
+            kept = theirs(p, sent)[1] if sent else set()
+            out["tell"] = {**{x["where"]: x["message"] for x in (slips(p, kept) if kept else [])}, **out.get("tell", {})}
             from engines.sheets import assumption_log as _AL
             for b in _AL.unexplained(str(p)):
                 out["fails"].append(_fail(ASSUMPTION_RULE, b["message"]))
@@ -256,7 +261,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
     return out
 
 
-def _logic(p: Path, out: dict) -> None:
+def _logic(p: Path, out: dict, sent=()) -> None:
     """What the model means, whoever built it and whatever its tabs are called: its structure (engines/sheets/logic.py) and what happens when an
     input moves (shake.py). The same said about several cells of one row is one finding. At most three findings of a kind; the fourth and later are
     counted in the third."""
@@ -264,6 +269,12 @@ def _logic(p: Path, out: dict) -> None:
     found, note = shake.check(str(p))
     if note:
         out["unchecked"].append(note)
+    from engines.forge.own_layout import theirs
+    kept = theirs(p, sent)[1]
+    if kept:                                               # in their own cells: told, not mended behind their back
+        own = [f for f in found if (f["where"].rpartition("!")[0].strip("'"), f["where"].rpartition("!")[2]) in kept]
+        found = [f for f in found if f not in own]
+        out["tell"] = {f["where"]: f["message"] for f in own}
     kinds, rows = {}, {}
     for f in found:
         sheet, _, at = f["where"].rpartition("!")
@@ -424,6 +435,17 @@ def fix_message(report: dict) -> str:
         if len(fails) > PER_FILE:
             lines.append(f"- and {len(fails) - PER_FILE} more")
     return "\n".join(lines + [REPLY_AGAIN])
+
+
+def tell_message(report: dict, reply: str | None) -> str:
+    """What stands wrong in the person's own cells and the reply doesn't name yet. A bank compares its copy cell by cell, so nothing there is
+    changed unasked, but they must hear of it (26 Dec 2026). reply None: not known, nothing is asked."""
+    left = [] if reply is None else [said for f in report.get("files") or [] for at, said in (f.get("tell") or {}).items()
+                                     if not re.search(rf"\b{re.escape(at.rpartition('!')[2])}\b", reply)]
+    if not left:
+        return ""
+    return ("\nThis stands in the file they sent, and your answer doesn't name it. Leave it as it is in the file. If it is a mistake, say so in your "
+            "answer: the cell, what it should be, and what that changes in the result.\n" + "\n".join(f"- {x}" for x in left[:5]))
 
 
 def score(f: dict) -> tuple:
@@ -622,7 +644,7 @@ class Gate:
             swallowed(e, "office_finish.read")
         return "\n".join(lines)
 
-    def step(self) -> str:
+    def step(self, reply: str | None = None) -> str:
         if self.done:
             return ""
         self.settle()
@@ -636,12 +658,18 @@ class Gate:
             stages = by_stage(ask)
             first = next(iter(stages), "")              # by_stage keeps review order: the earliest failing stage
             if first and (self.allow is None or self.allow(first, [x for v in stages.values() for x in v], stages)):
-                msg = fix_message(ask)
+                msg = fix_message(ask).replace("\n" + REPLY_AGAIN, tell_message(self.report, reply) + "\n" + REPLY_AGAIN)
                 self.hold([f["file"] for f in fixable(ask)], msg)
                 self.rounds += 1
                 return msg
             if self.allow is not None and not first:
                 self.allow("substance", [], by_stage(self.report))     # nothing to send
+            msg = tell_message(self.report, reply)
+            if msg:
+                msg = "[meshpool] Before you finish." + msg + "\n" + REPLY_AGAIN
+                self.hold([], msg)
+                self.rounds += 1
+                return msg
         else:
             if self.allow is not None:
                 self.allow("substance", [], by_stage(self.report))    # what still fails is known to the agent

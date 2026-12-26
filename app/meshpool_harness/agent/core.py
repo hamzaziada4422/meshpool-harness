@@ -7042,7 +7042,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                       m.get("role") == "tool" and OF.TOLD in str(m.get("content"))
                                                       and name in str(m.get("content")).split("\n")[0]
                                                       for m in self.messages[g.get("msg0", -60):]))
-            msg = gate.step()
+            msg = gate.step(final)
             if msg:
                 g.pop("office_done", None)             # a finished file is open again: this asks for its repair
                 self._keep_draft(g, final)

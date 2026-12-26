@@ -120,9 +120,64 @@ def past_edge(m: dict) -> list[tuple]:
     return out
 
 
+def raw_cells(path) -> dict:
+    """{(sheet, "B7"): what is typed in it, formula or value}"""
+    from openpyxl import load_workbook
+    return {(ws.title, c.coordinate): c.value for ws in load_workbook(str(path)).worksheets for row in ws.iter_rows() for c in row if c.value is not None}
+
+
+def theirs(path, sent) -> tuple:
+    """(the workbook they sent that this one was made from, the cells that stand in it as they do here), (None, set()) when there is none. A file
+    beside it may be an earlier try of the same work, so it doesn't count."""
+    old = base_of(path, sent) if sent else None
+    if old is None or old not in [Path(q) for q in sent]:
+        return None, set()
+    was, now = raw_cells(old), raw_cells(path)
+    return old, {k for k, v in now.items() if k in was and was[k] == v}
+
+
+def slips(path, kept: set) -> list[dict]:
+    """Numbers typed over one formula of a row, in cells the person's own file has too: to tell them about, not to mend unasked."""
+    from openpyxl.utils import coordinate_to_tuple, get_column_letter
+
+    from engines.forge.validate_xlsx import _label, _r1c1
+    now, out = raw_cells(path), []
+    for sheet, at in kept:
+        v = now[(sheet, at)]
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            continue
+        r, c = coordinate_to_tuple(at)
+        beside = [now.get((sheet, f"{get_column_letter(c + d)}{r}")) for d in (-1, 1)] if c > 1 else []
+        if len(beside) == 2 and all(isinstance(x, str) and x.startswith("=") for x in beside) and _r1c1(beside[0], r, c - 1) == _r1c1(beside[1], r, c + 1):
+            out.append((sheet, at, r, v, beside[0]))
+    if not out or len(out) > 5:                            # a whole block typed in is how they work, not a slip
+        return []
+    from openpyxl import load_workbook
+    wb = load_workbook(str(path))
+    return [{"where": f"{s}!{at}", "message": f"{s}!{at}, '{_label(wb[s], r)}': {v:,.6g} is typed between formulas like {f[:60]}."} for s, at, r, v, f in sorted(out)]
+
+
+def _workbook(path, res: dict, sent) -> None:
+    """Out of res["failures"]: what is said of cells the person's own workbook has, unchanged."""
+    if not any(f.get("status") == "fail" and f.get("cell") for f in res.get("failures", [])):
+        return
+    old, kept = theirs(path, sent)
+    if old is None:
+        return
+    rest = []
+    for f in res["failures"]:
+        at = [str(c) for c in (f.get("cells") or [f.get("cell")]) if c]
+        at = [(c.rpartition("!")[0].strip("'") or f.get("sheet"), c.rpartition("!")[2]) for c in at]
+        if f.get("status") != "fail" or not at or f.get("rule") not in ("X1", "X2", "X8", "X9", "X10", "X14") or not all(k in kept for k in at):
+            rest.append(f)
+    res["failures"] = rest
+
+
 def leave_out(path, res: dict, sent, look, drawn: bool = False) -> str:
     """Takes out of res["failures"] what the person's own file has too. sent: the files they sent in this chat. look(path) -> the same check's result for that
     file, drawn: with its pages drawn. Returns the line that says so, "" when the file comes from none of theirs."""
+    if Path(path).suffix.lower() in (".xlsx", ".xlsm"):
+        _workbook(path, res, sent)
     fails = [f for f in res.get("failures", []) if f.get("status") == "fail" and (f.get("rule") in _LOOK or f.get("check") in _LOOK_CHECKS)]
     deck = Path(path).suffix.lower() == ".pptx" and (res.get("measurement") or {}).get("slide_size_in")
     old = base_of(path, sent) if fails or deck else None
