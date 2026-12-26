@@ -43,10 +43,10 @@ def _shapes(shapes):
 def _cells(c: dict) -> list[list[str]]:
     """A chart as measure_pptx reads it, as rows: what its numbers count in and the labels, then each series."""
     fmt = next((f for f in c.get("formats") or [] if f), "")
-    words = "".join(a or b for a, b in re.findall(r'"([^"]*)"|\\(.)', fmt))
-    signs = re.sub(r'"[^"]*"|\\.', "", fmt)
+    parts = re.findall(r'"([^"]*)"|\\(.)|([$\u20ac\u00a3%])', fmt)         # words in quotes, a sign after a backslash, a bare sign
+    signs = "".join(s for _, _, s in parts)
     share = "%" in signs and not c.get("unit")             # Excel's own percent: 0.312 is shown as 31.2%
-    unit = c.get("unit") or ("%" if share else "".join(re.findall("[$\u20ac\u00a3]", signs)) + words)
+    unit = c.get("unit") or ("%" if share else signs + "".join(a or b for a, b, _ in parts))
     n = max([len(c.get("categories") or [])] + [len(s["values"]) for s in c["series"]], default=0)
     rows = [[f"in {unit}" if unit else "", *map(str, c.get("categories") or range(1, n + 1))]]
     for s in c["series"]:
@@ -218,31 +218,7 @@ def _decided(files: list[Read], words: str, root) -> dict:
 
 def _side(p: Path) -> bool:
     from engines.review.asks import beside
-    return beside(re.sub(r"[_-]+", " ", p.stem))
-
-
-# ---- read alone ---------------------------------------------------------------------------------------------------------
-_ELSEWHERE = re.compile(r"(?i)\b(?:see|refer to|as (?:shown|set out|described|noted|discussed|explained) (?:in|on)|details? (?:are )?in|explained in)\s+(?:the |our |its )?"
-                        r"(?:attached |separate |accompanying |other |previous |next |earlier |following )?(?:investment )?(?:memo(?:randum)?|deck|presentation|slides?|report|paper|model|workbook|spreadsheet)\b")
-_PAGE_BEFORE = re.compile(r"(?i)\b(?:previous|next|earlier|preceding|following|other) (?:slide|page)\b|\b(?:see|on|from) (?:slide|page) \d+\b|\bas (?:we )?(?:saw|said|shown) (?:above|before|earlier)\b|\boverleaf\b")
-_SOURCE = re.compile(r"(?i)^\W*(?:sources?|notes?|basis)\b")
-
-
-def _alone(files: list[Read]) -> dict:
-    out: dict = {}
-    for f in files:
-        if f.kind == "model":
-            continue
-        n = len({w for w, _, _ in f.lines})
-        for where, t, _ in f.lines:
-            if _SOURCE.match(t):
-                continue
-            m = len(files) > 1 and _ELSEWHERE.search(t) or f.kind == "deck" and n <= 3 and _PAGE_BEFORE.search(t)
-            if m:
-                out.setdefault(f.path, []).append(_fail("alone", f"{where + ': ' if where else ''}{_q(t)} sends the reader somewhere else. Say here what they need: each file"
-                                                        + (" and each page" if f.kind == "deck" else "") + " is read on its own."))
-                break
-    return out
+    return beside(" ".join(p.stem.replace("_", " ").replace("-", " ").split()))
 
 
 # ---- the figures --------------------------------------------------------------------------------------------------------
@@ -343,7 +319,7 @@ def _worst(files: list[Read], words: str, root) -> dict:
 def check(paths, words: str = "", root=None) -> dict:
     files = [r for r in (load(p) for p in paths) if r]
     out: dict = {}
-    parts = [_alone(files), _figures(files), _assumed(files)]
+    parts = [_figures(files), _assumed(files)]
     if words:
         parts += [_decided(files, words, root), _worst(files, words, root)]
     for part in parts:
@@ -454,8 +430,9 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None) -> d
     user = (f"The person asked:\n{asked}\n\n{brief}\n\n" + (f"=== what was asked for and settled ===\n{settled}\n\n" if settled else "")
             + "\n\n".join(f"=== {f.path.name} ({f.kind}) ===\n{_digest(f, 16000 if f.kind == 'model' else 12000)}" for f in files))
     try:
-        problems = json.loads(re.search(r"\{.*\}", str(ask(SYSTEM, user) or ""), re.S).group(0))["problems"]
-    except (AttributeError, ValueError, KeyError, TypeError):
+        said = str(ask(SYSTEM, user) or "")
+        problems = json.loads(said[said.find("{"):said.rfind("}") + 1])["problems"]
+    except (ValueError, KeyError, TypeError):
         return None
     if not isinstance(problems, list):
         return None
@@ -490,7 +467,10 @@ def _number(t) -> float | None:
     if not m:
         return None
     x = m.group(0).rstrip(".,").lstrip("-\u2212( ")
-    x = x.replace(",", "") if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", x) else x.replace(".", "").replace(",", ".") if x.count(",") == 1 else x
+    whole, _, part = x.partition(".")
+    first, *rest = whole.split(",")
+    thousands = rest and "," not in part and 1 <= len(first) <= 3 and all(len(r) == 3 for r in rest)
+    x = x.replace(",", "") if thousands else x.replace(".", "").replace(",", ".") if x.count(",") == 1 else x
     try:
         return float(x)
     except ValueError:
