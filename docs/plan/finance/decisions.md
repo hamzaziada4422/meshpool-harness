@@ -29,3 +29,5 @@
 - The joint reader is measured with three separate roles: R7 writes the cases and holds the key, another agent answers as the reader, R7 scores. The own score of F1 (32 of 32) is not used.
 - The logic checks of D1 catch 88 of 90 faults of their author and 6 of 40 unseen ones. More rules about labels will not close that. The second reader of the brief (D6) comes forward: code writes the formulas of a model out in words, a model that did not build it reads them once, and code recalculates each objection and drops what does not hold.
 - Which of the 40 were missed is told to nobody who fixes. Only the score is written down here.
+- Trial merge of the old desktop faults (G1): 5435 passed, 7 failed, 4 errors. The seven are real and pass on 07d36e7c6; the errors were a page that took over 15 s on the full machine and passes alone. Not joined.
+- The lead reported this run as "no failures so far" from 39% to 95%, from the last lines of the log. The first two failures stood at 5%. `testkit/run_state.sh` counts them over the whole log and is used from now on.
