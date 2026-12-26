@@ -1440,8 +1440,6 @@ def _git_local_seg(w: list, root, cwd, chat_made=None) -> bool:
     return False
 
 
-_MSG_SUBST = re.compile(r"""((?:-\w*m|--message)(?:\s+|=))"\$\(\s*cat\s*<<-?\s*(['"])(\w+)\2[ \t]*\n.*?\n[ \t]*\3[ \t]*\n?\s*\)\"""",
-                        re.S)
 _MSG_FILE = re.compile(r"""((?:-F|--file)(?:\s+|=)-)[ \t]*<<-?[ \t]*(['"])(\w+)\2[ \t]*\n.*?\n[ \t]*\3[ \t]*(?:\n|$)""",
                        re.S)
 

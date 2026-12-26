@@ -15,6 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from engines.forge.deck_gates import numbers_unsupported
+
 KIT = Path(__file__).with_name("kit.py")
 
 KIT_API = """KIT (import kit as K; every position in inches, slide 13.333 x 7.5):
@@ -319,145 +321,8 @@ def slide_dicts(path: Path) -> list[dict]:
     return out
 
 
-_NUM = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(%|x|×|bn|b|m|k|million|billion|trillion|km3|km³|years?|days?)?", re.I)
-_NUMBERING = re.compile(r"\s*0\d[.)]?\s*")   # "01" alone: a section or list mark, never a figure
-_MARKS = re.compile(r"^(?:Firm|ov_SectionNo|ov_PointBadge\d*|ov_Badge\d*|ov_StepNum\d*|ov_Num\d*)$")   # page and list numbers
-_POINTS = re.compile(r"\s*-?\s*(?:percentage[- ]points?|points?|pp|pts?)\b", re.I)
 
 
-def _a_gap(x: float, raw: str, pcts: list) -> bool:
-    """Is x the gap between two percentages the facts or the page give (0.0.40: "churn fell 0.7 percentage points"
-    from 3.1% to 2.4% was flagged as a figure in no fact, and the deck was called not ready)?"""
-    dec = len(raw.split(".")[1]) if "." in raw else 0
-    vs = sorted(set(pcts))[:60]
-    return any(abs(abs(a - b) - x) <= 0.5 * 10 ** -dec + 1e-9 for k, a in enumerate(vs) for b in vs[k + 1:])
-_SHOWN = re.compile(r"[=÷×]|\bderived\b|\bcalc|\bcomputed\b|\bour (?:own )?(?:arithmetic|estimate)\b|\b\d[\d,.]*\s*(?:/|÷)\s*\d", re.I)
-
-
-def _norm_num(t: str) -> str:
-    t = t.replace(",", "")
-    return t.rstrip("0").rstrip(".") if "." in t else t
-
-
-def _page_pct(x: float, raw: str, page: str) -> bool:
-    """A percentage the page works out from two of its own figures: the gap between them ("41.34 is within 1.4% of
-    40.78", "the 37.85 low is 62% above the 23.29 high") or the yearly growth between them ("4.02 to 20.92 is +39% a
-    year" over 1 to 10 years). 0.0.37: the Edita deck was held back for each of these."""
-    import itertools
-    nums = []
-    for m in re.finditer(r"(?<![\d.])\d[\d,]*(?:\.\d+)?", page):
-        try:
-            v = float(m.group(0).replace(",", ""))
-        except ValueError:
-            continue
-        if v > 0 and not re.fullmatch(r"(19|20)\d\d", m.group(0)) and v not in nums:
-            nums.append(v)
-    if len(nums) > 25:                    # a page dense with figures would match anything by chance
-        return False
-    years = sorted({int(y) for y in re.findall(r"(?<!\d)((?:19|20)\d\d)(?!\d)", page)})
-    spans = {b - a for a in years for b in years if 1 <= b - a <= 10}   # growth only over the years the page names
-    dec = len(raw.split(".")[1]) if "." in raw else 0
-    tol = 0.5 * 10 ** -dec + 1e-9
-    for a, b in itertools.permutations(nums, 2):
-        r = a / b
-        if abs(abs(r - 1) * 100 - x) <= tol or abs(r * 100 - x) <= tol and x < 100:
-            return True
-        if r > 1:
-            for k in spans:
-                if abs((r ** (1 / k) - 1) * 100 - x) <= tol:
-                    return True
-    return False
-
-
-def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
-    """Every figure in a page's text (title, bodies, table cells) must be in a fact (within rounding) or shown as arithmetic on the
-    page: the writer deriving a number in prose is the commonest correctness failure ("7x" where the facts give 5x, a 86% title
-    whose bullet says 86% of something else). Each is a finding on its page, so that page's writer regenerates it."""
-    try:
-        from pptx import Presentation
-        vals = []
-        for f in facts:
-            for m in _NUM.finditer(str(f.get("text") or "")):
-                try:
-                    vals.append(float(m.group(1).replace(",", "")))
-                except ValueError:
-                    pass
-
-        pct_vals = []
-        for f in facts:
-            for m in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*(?:%|percent|per cent|pp\b)", str(f.get("text") or ""), re.I):
-                try:
-                    pct_vals.append(float(m.group(1).replace(",", "")))
-                except ValueError:
-                    pass
-        for f in facts:                                      # a workbook keeps a percent as a fraction
-            for m in re.finditer(r"(?<![\d.])(-?[01]?\.\d{3,})(?![\d.])", str(f.get("text") or "")):
-                pct_vals.append(float(m.group(1)) * 100)        # ("| EBITDA margin | % | 0.1879 |" is 18.79%)
-        ftext = " ".join(str(f.get("text") or "") for f in facts).lower()
-
-        def known(x: float, raw: str) -> bool:
-            dec = len(raw.split(".")[1]) if "." in raw else 0
-            return any(abs(v - x) <= max(abs(v) * 0.015, 0.5 * 10 ** -dec) for v in vals)
-        out = []
-        for i, sl in enumerate(Presentation(str(path)).slides, 1):
-            if i == 1 and sum(len(sh.text_frame.text.split()) for sh in sl.shapes if sh.has_text_frame) < 40:
-                continue                                          # a cover carries no figures; a first page that is a content page does (ds11: invented budget on slide 1)
-            if "computed:1" in (getattr(sl, "name", "") or ""):
-                continue                                          # a page drawn from the user's model is traced cell by cell
-            texts = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()
-                     and not _NUMBERING.fullmatch(sh.text_frame.text) and not _MARKS.match(sh.name or "")]
-            for sh in sl.shapes:
-                if getattr(sh, "has_table", False) and sh.has_table:
-                    texts += [c.text_frame.text for r in sh.table.rows for c in r.cells if c.text_frame.text.strip()]
-            if not texts:
-                continue
-            page = " ".join(texts)
-            made = set()                               # numbers the page itself derives: 'a / b = c', 'a x b = c'
-            for mm in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*(?:[=≈]|equals|is about)\s*(\d[\d,]*(?:\.\d+)?)", page):
-                made.add(mm.group(2).replace(",", ""))
-            for mm in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*=\s*(\d[\d,]*(?:\.\d+)?)[^\d=.]{1,40}?(?:-|−|–|\bminus\b|\bless\b|ناقص|\+|\bplus\b|زائد|\bوبعد طرح\b)[^\d=.]{0,10}(\d[\d,]*(?:\.\d+)?)", page):
-                c, a, b = (float(g.replace(",", "")) for g in mm.groups())
-                if min(abs(a - b - c), abs(a + b - c)) <= 0.06:           # "5.3 = 85 for the agreed sites minus 79.7", when it is so
-                    made.update(g.replace(",", "") for g in mm.groups())
-            for mm in re.finditer(r"\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:/|÷|×|x|\+|-|–)\s*\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:=|≈)?\s*(\d[\d,]*(?:\.\d+)?)?", page):
-                for nm_ in re.findall(r"\d[\d,]*(?:\.\d+)?", mm.group(0)):      # the operands of shown arithmetic are shown, not invented
-                    made.add(nm_.replace(",", ""))
-            for x in texts:                            # the key of a scoring table on the page ("85+ = 4; 80-84 = 3; 76-79 = 2") sets
-                steps = re.findall(r"(\d[\d,.]*)?\s*[-–+]?\s*(\d[\d,.]*)?[^\d=؛،;]{0,24}=\s?[0-5](?![\d.,]*\d)", x)      # its own limits: no fact has them
-                if len(steps) >= 3:
-                    made.update(g.rstrip(".,").replace(",", "") for st in steps for g in st if g)
-            pcts = pct_vals + [float(v.replace(",", "")) for v in re.findall(r"(\d[\d,]*(?:\.\d+)?)\s*%", page)]
-            bad = set()
-            for t in texts:
-                for m in _NUM.finditer(t):
-                    raw, unit = m.group(1), (m.group(2) or "").lower()
-                    digits = len(re.sub(r"\D", "", raw))
-                    if re.fullmatch(r"(19|20)\d\d", raw) or (digits < 2 and unit not in ("x", "×", "%")):
-                        continue
-                    if re.match(_POINTS, t[m.end():]) and _a_gap(float(raw.replace(",", "")), raw, pcts):
-                        continue                  # "0.7 percentage points" between 3.1% and 2.4%: shown arithmetic
-                    try:
-                        x = float(raw.replace(",", ""))
-                    except ValueError:
-                        continue
-                    if raw.replace(",", "") in made:
-                        continue
-                    if unit == "%":                     # a percentage must be a percentage in the facts (60% is not the 60 attendees)
-                        if not any(abs(v - x) <= max(abs(v) * 0.015, 0.05) for v in pct_vals) and \
-                                not _page_pct(x, raw, page):
-                            bad.add(raw + "%")
-                        continue
-                    if not known(x, raw):
-                        bad.add(raw + (unit if unit in ("x", "×", "%") else ""))
-            for dom in sorted(set(re.findall(r"\b[a-z0-9][a-z0-9-]{2,}\.(?:com|app|io|org|net|ai|co|gov|edu)\b", page.lower()))):
-                if dom not in ftext:
-                    out.append((i, f"the page cites '{dom}', which is not in the facts or the attachments: remove the claim or use a source from the facts"))
-            if bad:
-                out.append((i, "figures " + ", ".join(sorted(bad)[:8]) + " are in no fact and the page shows no arithmetic: use the fact's own "
-                               "value, or compute it in the script from fact values and show the sum in the Source line"))
-        return out
-    except Exception:  # noqa: BLE001
-        return []
 
 
 def structured_checks(path: Path, brief: str = "", chat=None) -> list[tuple[int, str]]:
