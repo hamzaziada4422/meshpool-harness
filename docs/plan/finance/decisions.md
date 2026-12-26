@@ -42,3 +42,5 @@
 - Code never writes one figure over another because names or values look alike (claims.py, trace.py, truth.right_exhibits). It asks, with both values.
 - "Updated to match" is said only after code has read the finished file again and found every recorded figure with its new value. Otherwise the file is marked and the reply names what may be old.
 - Order of joining stays C1 before S1, A2 and E1; they wait for C1's honesty rule, not for all of its points.
+- Every first message is read for the job sheet, in the background. A small extra reading of small talk is the lesser harm; "Write a note on Acme" without a note and without a word is the greater one.
+- The check of series never refuses to build: it left people no way on. It builds and asks, with both values.
