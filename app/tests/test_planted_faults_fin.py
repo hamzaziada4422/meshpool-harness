@@ -213,3 +213,13 @@ def test_a_row_of_inputs_that_drives_nothing_is_told_once(tmp_path):
     said, _ = _said(tmp_path, wb)
     told = [x for x in said if "no formula reads" in x]
     assert len(told) == 1 and "Inputs!B3" in told[0] and "F3" in told[0], said
+
+
+@pytest.mark.parametrize("model, cell, formula", [("budget_rows", "Months!B9", "=SUM(B3:B7)"), ("fund", "Flows!E5", "=B5-D5")])
+def test_the_checks_say_one_fault_of_a_cell_once(tmp_path, model, cell, formula):
+    from engines.sheets import shake
+    wb = _kit("finance_models").MODELS[model]()
+    sheet, _, at = cell.rpartition("!")
+    wb[sheet][at] = formula
+    wb.save(tmp_path / "m.xlsx")
+    assert [f["where"] for f in shake.check(str(tmp_path / "m.xlsx"))[0]] == [cell]

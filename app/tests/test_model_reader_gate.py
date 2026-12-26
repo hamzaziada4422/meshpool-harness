@@ -268,7 +268,7 @@ def test_what_the_checks_and_the_reader_both_find_is_told_once(gate):
     assert "Months!B9" in first and gate.calls == []                         # the checks, before the reader
     assert g.step() == "" and len(gate.calls) == 1                           # still wrong: the reader finds it too, and nobody is asked again
     assert "leaves out the last month" not in g.note and g.note.count("B9") <= 1 and gate.qa()["model_reader"]["twice"] == 1
-    assert {x["rule"].partition(":")[0] for x in gate.qa()["files"][0]["fails"] if "B9" in x["message"]} == {"logic"}
+    assert [x["rule"].partition(":")[0] for x in gate.qa()["files"][0]["fails"] if "B9" in x["message"]] == ["logic"]      # and by the checks once
 
 
 def test_another_point_of_the_reader_is_still_asked_beside_what_the_checks_found(gate):
@@ -288,3 +288,18 @@ def test_a_good_model_is_silent_through_the_checks_and_the_reader(gate, name):
     g = gate.new()
     g.checked = False
     assert g.step() == "" and g.done and g.rounds == 0 and g.note == "" and len(gate.calls) == 1
+
+
+def test_two_faults_in_one_cell_go_out_as_one_point_with_both_reasons(gate):
+    _model(gate.path, "budget_rows", ("Months", "B9", "=SUM(B3:B7)*1.1"))
+    gate.problems = [{"cell": "Months!B9", "formula": "=SUM(B3:B7)*1.1", "wrong": "A tenth is put on top.", "right": "=SUM(B3:B7)"}]
+    g = gate.new()
+    g.checked = False
+    assert "left out" in g.step()
+    msg = g.step()
+    point = [ln for ln in msg.split("\n") if ln.startswith("- ")]
+    assert len(point) == 1 and "A tenth is put on top" in point[0] and "left out" in point[0]
+    assert g.step() == ""
+    (left,) = [x for x in gate.qa()["files"][0]["fails"] if x["rule"].partition(":")[0] in ("logic", "model")]
+    assert left["rule"] == "model:read"
+    assert g.note.count("Model.xlsx") == 1 and "tenth is put on top" in g.note and "left out" in g.note

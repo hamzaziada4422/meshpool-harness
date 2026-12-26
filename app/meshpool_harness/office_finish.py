@@ -670,8 +670,8 @@ class Gate:
                 return ""
             found, name, why = RM.look(models, self.writer, self.words or self.request, _asked_for(self._sheet()),
                                        seen["asked"], self.stop, JOB_READ_WAIT_S, self.service, (self.scope, Path(self.session_dir or "").name))
-            mine = {f: [x for x in v if not self._found_already(f, x["where"])] for f, v in found.items()}
-            self.asked = {f: x for f, x in mine.items() if x}
+            mine = {f: [y for x in v if (y := self._once(f, x))] for f, v in found.items()}
+            self.asked = {f: [x for x in found[f] if x["keys"] in [y["keys"] for y in v]] for f, v in mine.items() if v}
             self.model_reader = {"read": bool(found), "model": name, "files": [Path(f).name for f in found], "said": sum(models[f].said for f in found), "found": sum(map(len, found.values())),
                                  "twice": sum(map(len, found.values())) - sum(map(len, mine.values())), "unproved": sum(not x["proved"] for v in found.values() for x in v),
                                  "dropped": [f"{p.get('cell')}: {no}" for f in found for p, no in models[f].dropped][:24],
@@ -684,22 +684,46 @@ class Gate:
             if not self.asked:
                 return ""
             lines = [f"[meshpool] {RM.ASKED} For a workbook the engine built in this chat, call the engine again with the fix in the request."]
-            for f, x in self.asked.items():
-                lines += [f"{f}:", *RM.asked(x)]
+            for f in self.asked:
+                lines += [f"{f}:", *RM.asked(mine[f])]
             return "\n".join(lines + [REPLY_AGAIN])
         except Exception as e:  # noqa: BLE001 - the reader is advice; a gate never breaks the turn
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "office_finish.read_formulas")
             return ""
 
-    def _found_already(self, file: str, where: str) -> bool:
-        """Do the checks name one of these cells, in the file as it stands? Then the point is told once, in their words."""
+    def _once(self, file: str, x: dict) -> dict | None:
+        """A point of the reader beside what the checks say of the file as it stands: one cell, one sentence. Where the checks name one of its cells
+        and are content with it as the reader wants it, it is the same fault, told in their words (None). Where they are not, it is another fault,
+        and the two go out as one point with both reasons. A point that can't be worked out is taken for the same."""
         from openpyxl.utils import range_boundaries
-        sheet, _, area = where.rpartition("!")
+        sheet, _, area = x["where"].rpartition("!")
         boxes = [range_boundaries(a) for a in area.split(",")]
-        cells = [c.rpartition("!") for f in self.report["files"] if f["file"] == file for x in f["fails"] for c in x.get("cells") or ()]
-        at = [range_boundaries(c)[:2] for s, _, c in cells if s == sheet and re.fullmatch(r"[A-Z]+\d+", c)]
-        return any(c1 <= c <= c2 and r1 <= r <= r2 for c, r in at for c1, r1, c2, r2 in boxes)
+
+        def named(cells) -> list:
+            at = [range_boundaries(c)[:2] for s, _, c in (q.rpartition("!") for q in cells) if s == sheet and re.fullmatch(r"[A-Z]+\d+", c)]
+            return [any(c1 <= c <= c2 and r1 <= r <= r2 for c1, r1, c2, r2 in boxes) for c, r in at]
+        fail = next((q for f in self.report["files"] if f["file"] == file for q in f["fails"] if any(named(q.get("cells") or ()))), None)
+        if fail is None:
+            return x
+        if not x["new"]:
+            return None
+        from tempfile import TemporaryDirectory
+
+        from openpyxl import load_workbook
+
+        from engines.sheets import shake
+        wb = load_workbook(self.root / file)
+        for at, value in x["new"].items():
+            wb[at.rpartition("!")[0]][at.rpartition("!")[2]] = value
+        with TemporaryDirectory() as folder:
+            wb.save(Path(folder) / "m.xlsx")
+            after = shake.check(str(Path(folder) / "m.xlsx"))[0]
+        if not any(any(named([q["where"]])) for q in after if fail["rule"] == f"logic:{q['rule']}"):
+            return None
+        both = {**x, "message": f"{x['message']} The checks say of the same cell: {fail['said']}. {fail['why']}. {fail['should']}.",
+                "short": "; ".join(q["why"][:85].rstrip(". ") for q in (x, fail))}
+        return {**both, "with": fail} if all(named(fail["cells"])) and len(named(fail["cells"])) == len(fail["cells"]) else both
 
     def _formulas_left(self) -> None:
         """After the one round: a question neither corrected nor answered in the workbook is told to the person; a reading that was
@@ -711,7 +735,8 @@ class Gate:
             if f["file"] not in self.asked:
                 continue
             from engines.sheets import read_model as RM
-            left = [x for x in RM.still(RM.Model(self.root / f["file"]), self.asked[f["file"]]) if not self._found_already(f["file"], x["where"])]
+            left = [y for x in RM.still(RM.Model(self.root / f["file"]), self.asked[f["file"]]) if (y := self._once(f["file"], x))]
+            f["fails"] = [x for x in f["fails"] if not any(x is y.get("with") for y in left)]
             self.model_reader["open"] = self.model_reader.get("open", 0) + len(left)
             f["fails"] += [dict(_fail("model:read", x["message"]), issue=x["short"]) for x in left]
 

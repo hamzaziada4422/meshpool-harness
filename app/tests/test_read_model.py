@@ -572,3 +572,16 @@ def test_the_same_formula_written_another_way_is_never_told(tmp_path):
             n += 1
             told += [(name, f["message"]) for f in R.prove(m, [{"cell": f"{x.sheet}!{x.at}", "formula": x.f, "wrong": "It is wrong.", "right": f"{x.f}+0*({x.f[1:]})"}])]
     assert n > 200 and told == []
+
+
+def test_a_change_nobody_can_see_is_no_change(tmp_path):
+    from openpyxl import Workbook
+    for add, told in ((0.02, []), (1, ["5100 to 5101"])):
+        wb = Workbook()
+        ws = wb.active
+        for row in (["Rent", 5000], ["Service charge", 100], ["Late fee", add], ["Paid", "=B1+B2"], ["Still to pay", "=B4*1"]):
+            ws.append(row)
+        p = tmp_path / f"{told and 'seen' or 'unseen'}.xlsx"
+        wb.save(p)
+        found = _read(p, {"cell": "Sheet!B4", "formula": "=B1+B2", "wrong": "The late fee is left out.", "right": "=B1+B2+B3"})
+        assert [f["message"].rpartition(" goes from ")[2].rstrip(".") for f in found] == told and all(f["proved"] for f in found)

@@ -53,11 +53,12 @@ class Logic(Parts):
     def __init__(self, book: Book):
         self.b, self.out, self.asked, self._seen, self._based = book, [], [], set(), set()
 
-    def say(self, rule: str, x, said: str, why: str, should: str) -> None:
+    def say(self, rule: str, x, said: str, why: str, should: str, about: str = "") -> None:
+        """about: what two rules can both see in one cell (the figure a total leaves out, a formula unlike its neighbours); it is said once."""
         where = x.where if isinstance(x, Cell) else str(x)
-        if (rule, where) in self._seen:
+        if (about or rule, where) in self._seen:
             return
-        self._seen.add((rule, where))
+        self._seen.add((about or rule, where))
         name = self.b.called(x) if isinstance(x, Cell) else ""
         head = f"{where}, {name}" if name and name != where else where
         (self.asked if rule in ASKED else self.out).append({"rule": rule, "where": where, "said": said, "should": should, "why": why, "message": f"{head}: {said}. {why}. {should}."})
@@ -117,7 +118,7 @@ class Logic(Parts):
             where = Counter(i for _, i, _, _ in hits)
             for x, i, why, should in hits:
                 if where[i] < max(3, len(t.lines) / 2):            # the whole table changes there: a new block, not a slip
-                    self.say("odd_one", x, f"{x.f[:70]} is not worked out like the years around it", why, should)
+                    self.say("odd_one", x, f"{x.f[:70]} is not worked out like the years around it", why, should, "unlike")
 
     def _adds(self, x: Cell, y: Cell | None) -> bool:
         """The formula of the year before, and something more."""
@@ -264,10 +265,10 @@ class Logic(Parts):
                 if equal >= max(1, wider) or not (wider or (len(after) == 1 and len(used) >= 2 and (W.total(label) or fn in ("NPV", "IRR") or W.kind(label) == ln.kind))):
                     return
                 self.say("sum_period", x, f"{x.f[:60]} stops at {t.heads[used[-1]].text}", f"The row runs to {t.heads[after[-1]].text} ({show(ln.cells[after[0]].v)} left out)",
-                         f"Take {_span(ln, [i for i in order if i >= lo])}")
+                         f"Take {_span(ln, [i for i in order if i >= lo])}", ln.cells[after[0]].where)
             elif before and sum(e[0] <= before[0] for e in ends) >= 2 and not any(e[0] == lo for e in ends):
                 self.say("sum_period", x, f"{x.f[:60]} starts at {t.heads[used[0]].text}", f"The other totals of this table start at {t.heads[before[0]].text}",
-                         f"Take {_span(ln, [i for i in order if i <= hi])}")
+                         f"Take {_span(ln, [i for i in order if i <= hi])}", ln.cells[before[-1]].where)
             return
 
     def _plain(self, y: Cell) -> bool:
@@ -298,7 +299,7 @@ class Logic(Parts):
                 y = gap[0]
                 others = sum(1 for z in b.readers(y.key) if z.c == c and z.r > x.r and x.key in {q.key for q in b.reads(z)})
                 if not others and y.v and (W.total(b.name(x)) or pure):
-                    self.say("sum_row", x, f"{x.f[:60]} stops above {b.called(y)} in {y.at}", f"{show(y.v, y)} is left out of the total", f"Take the range down to {gap[-1].at}")
+                    self.say("sum_row", x, f"{x.f[:60]} stops above {b.called(y)} in {y.at}", f"{show(y.v, y)} is left out of the total", f"Take the range down to {gap[-1].at}", y.where)
                     return
         y = rows.get(n[2] - 1, {}).get(c)
         if x.r > n[4] and y is not None and self._plain(y) and y.r == n[2] - 1 and y.key not in read and y.v and all(self._plain(z) for z in inside) \
@@ -306,7 +307,7 @@ class Logic(Parts):
             sec, lab = W.tokens(b.section(sh, y.r, c)), W.tokens(b.name(x))
             if sec and lab and sec <= lab | W.tokens("total") and W.total(b.name(x)) and i_kind(y) == i_kind(inside[0]):
                 self.say("sum_row", x, f"{x.f[:60]} starts below {b.called(y)} in {y.at}", f"{show(y.v, y)} belongs to the same block and is left out",
-                         f"Start the range at {y.at}")
+                         f"Start the range at {y.at}", y.where)
 
     def _columns_missed(self, t: Table) -> None:
         """A total across entities, segments or loans that stops before the last of them."""
@@ -1226,7 +1227,7 @@ class Logic(Parts):
                     k, ln, x = odd[0]
                     y = xs[k - 1][1]
                     if not W.total(ln.label) and not W._has(ln.label, _MEMO) and _shape(x.tree, None) != "N" and len(_steps(x)) == len(_steps(y)):   # with one more figure in it, a row can be meant so
-                        self.say("odd_row", x, f"{x.f[:60]} is not worked out like the rows around it", f"{y.at} is {y.f[:60]}", "Use the same formula in every row")
+                        self.say("odd_row", x, f"{x.f[:60]} is not worked out like the rows around it", f"{y.at} is {y.f[:60]}", "Use the same formula in every row", "unlike")
 
     def _slips(self) -> None:
         """One cell of a column, or of a row of cases, that reads its neighbours' cells in another place or with a turned sign: the figures it
@@ -1267,7 +1268,7 @@ class Logic(Parts):
             turned = bool(x.refs) and Counter(_steps(x)) == Counter(_steps(y)) and [n for n in walk(x.tree) if n[0] in "ns"] == [n for n in walk(y.tree) if n[0] in "ns"]
             if not (slipped or turned) or slipped and not turned and not self._one_step(x, y):
                 continue
-            self.say("odd_row", x, f"{x.f[:60]} is not worked out like the cells beside it", f"{y.at} is {y.f[:60]}", "Use the same formula in both")
+            self.say("odd_row", x, f"{x.f[:60]} is not worked out like the cells beside it", f"{y.at} is {y.f[:60]}", "Use the same formula in both", "unlike")
             return
 
     def _one_step(self, x: Cell, y: Cell) -> bool:

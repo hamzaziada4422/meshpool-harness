@@ -1015,8 +1015,8 @@ def _far(a, z) -> float:
 
 
 def _same(a, z, x) -> bool:
-    """Is it no change: the same to the calculator, or written alike?"""
-    return _figure(a, x) == _figure(z, x) or not any(v is None or v is _LOST for v in (a, z)) and _agree(a, z)
+    """Is it no change: the same to the calculator, or written alike? 5100 and 5100.02 are written '5100' and '5,100'."""
+    return _figure(a, x).replace(",", "") == _figure(z, x).replace(",", "") or not any(v is None or v is _LOST for v in (a, z)) and _agree(a, z)
 
 
 def _changed(model: Model, got: dict, alone=None) -> list:
@@ -1186,11 +1186,9 @@ def _seen(model: Model, g: _Point) -> list:
     best: dict = {}
     for k, z in g.got.items():
         y, a = model.b.cells.get(k), model.m.v.get(k)
-        if y is None or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, z)) or _agree(a, z) or not model.shown(y):
+        if y is None or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, z)) or _same(a, z, y) or not model.shown(y):
             continue
         a, z = float(a), float(z)
-        if _figure(a, y).replace(",", "") == _figure(z, y).replace(",", ""):       # 5100 and 5100.02 are written '5100' and '5,100'
-            continue
         q = (y.sheet, k in model._down, y.c if k in model._down else y.r)
         if q not in best or _far(a, z) > _far(*best[q][1:]):
             best[q] = (y, a, z)
@@ -1254,7 +1252,7 @@ def _finding(model: Model, g: _Point) -> dict:
     also += "".join(f" In {q.cells[0].where}: {_raw(q.cells[0])}. {q.wrong}." for q in g.also if not q.changed)
     lines = [(y, k) for q in [g, *(q for q in g.also if not q.changed)] for y, k in zip([y for y in q.cells if mark(model, y) in q.keys], q.keys)]
     return {"rule": "model:read", "where": where, "said": old, "should": g.right, "why": g.wrong, "scope": "content", "n": g.lines, "keys": [k for _, k in lines],
-            "proved": bool(g.changed and g.seen), "beside": sorted(set().union(*(_words(model, y) for y, _ in lines))),
+            "proved": bool(g.changed and g.seen), "new": {y.where: f if y.f else tree[1] for y, f, tree in g.new.values()}, "beside": sorted(set().union(*(_words(model, y) for y, _ in lines))),
             "message": f"{where}, {name}: {old}{' and the like in each line' if g.lines > 1 else ''}. {g.wrong}.{also} {told}",
             "short": _short(g.wrong, max(60, 170 - len(values))) + values}
 
