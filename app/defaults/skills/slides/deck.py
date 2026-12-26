@@ -654,6 +654,12 @@ def _style(ph, size, color, side, anchor):
     run.set("b", "1" if size > 20 else "0")
     run.set("cap", "none")
     etree.SubElement(etree.SubElement(run, qn("a:solidFill")), qn("a:schemeClr")).set("val", color)
+    for own in body.iterfind(".//" + qn("a:fld") + "/" + qn("a:rPr")):     # LibreOffice draws a page number in the master's pale grey
+        for old in list(own):
+            own.remove(old)
+        own.set("sz", str(size * 100))
+        etree.SubElement(etree.SubElement(own, qn("a:solidFill")), qn("a:schemeClr")).set("val", color)
+        etree.SubElement(own, qn("a:latin")).set("typeface", "+mn-lt")
 
 
 def _fill(par, text, size, color, bold):

@@ -360,3 +360,12 @@ def test_a_bridge_is_checked_by_the_figures_a_reader_sees(tmp_path):
         d.save(tmp_path / "d.pptx")
         assert FM.compare([tmp_path / "model.xlsx"], [tmp_path / "d.pptx"])[0]["off"] == wrong
     assert "Below" not in docread.extract(tmp_path / "d.pptx") and "Change" in docread.extract(tmp_path / "d.pptx")
+
+
+def test_the_page_number_brings_its_own_colour_and_typeface():
+    """LibreOffice drew it in the master's pale grey, 2.4 to 1, and the model was sent back for every page (26 Dec 2026)."""
+    from pptx.oxml.ns import qn
+    d = Deck()
+    own = next(d.page("A page").slide.shapes._spTree.iter(qn("a:fld"))).find(qn("a:rPr"))
+    assert own.get("sz") == "1000" and own.find(qn("a:latin")).get("typeface") == "+mn-lt"
+    assert own.find(qn("a:solidFill")).find(qn("a:schemeClr")).get("val") == "accent6"
