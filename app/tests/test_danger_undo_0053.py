@@ -1,6 +1,6 @@
 """What must not be lost: every way a command writes over, deletes or sends one of the person's files, in three modes. After the
 turn and its Undo each file is as it was, or the person was asked first and said no. 55 cases from a review of the
-refusals work (December 2026): on the version before it 53 of the 165 runs lost or sent something."""
+refusals work (December 2026): on the version before it 59 of the 165 runs lost or sent something."""
 import os
 import shutil
 

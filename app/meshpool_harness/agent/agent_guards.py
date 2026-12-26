@@ -450,6 +450,8 @@ class GuardsMixin:
         key = str(f.get("name", "")) + ":" + str(f.get("arguments", ""))[:2000]
         if os.environ.get("MH_REPEAT_SHAPE") == "1" and f.get("name") in ("shell", "exec_command", "bash", "bash_many"):
             key = re.sub(r"\d+", "#", key)
+        if f.get("name") in ("shell", "exec_command", "bash", "bash_many"):
+            key += RP.outside_state(self.root, str(f.get("arguments", "")))
         runs = g.setdefault("same", [])
         edits = self.ws.edits
         nm = str(f.get("name", ""))
@@ -493,7 +495,7 @@ class GuardsMixin:
                 del runs[:-12]
                 more = (" You have asked this " + str(len(prev) + 1) + " times. Change your approach: edit, run the "
                         "tests, or answer with what you have." if len(prev) >= 4 else "")
-                return ("[meshpool] Not run: you already ran this; the result is unchanged and no file changed since. "
+                return ("[meshpool] Not run: you already ran this twice with the same result, and no file changed since. "
                         "This is what " + ("the command printed" if at == 9 else "it showed") + ", with no hidden "
                         "characters: " + str(prev[-1][4])[:200].replace("\n", " ") + more)
         if nm in ("shell", "exec_command", "bash", "bash_many") and os.environ.get("MH_REPEAT_SHELL", "1") != "0" \
@@ -552,7 +554,7 @@ class GuardsMixin:
             same = [r for r in runs if r[0] == key and r[5] == sig]
             if len(same) >= 3 and len({r[8] for r in same}) == 1 and not wanted and RP.still_there(self.messages, same[-1][4]) and \
                     not any(e["p"].poll() is None for e in list((self.ws.__dict__.get("_bg") or {}).values())):
-                return ("[meshpool] Not run: you already ran this command three times; the result is unchanged and no project file "
+                return ("[meshpool] Not run: you already ran this command three times with the same result, and no project file "
                         "changed since. It was: " + str(same[-1][4])[:200].replace("\n", " "))
         if sh and not wanted:
             why = RP.long_run(g.get("long"), key, (edits, self._tree_own))

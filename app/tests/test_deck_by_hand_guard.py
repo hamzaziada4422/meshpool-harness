@@ -3,7 +3,7 @@ engine"). Outside Work, a python-pptx deck written by the agent itself was allow
 import pytest
 
 from meshpool_harness.office_intent import builds_deck_by_hand
-from tests.refusal_replay import Case, add, replay, stopped
+from tests.refusal_replay import Case, add, replay, sh, stopped
 
 ASK = "Make me a 6 slide pitch book for a SaaS take-private with comps and an LBO summary"
 
@@ -40,3 +40,12 @@ def test_a_program_that_makes_slides_is_written_and_the_model_is_told(ask, told,
     (out,) = replay(Case("x", ask, (add("build.py", "from pptx import Presentation\n" + FILLED),)), tmp_path, monkeypatch)
     assert (tmp_path / "build.py").is_file() and not stopped([out])
     assert ("call make_deck" in out[2]) is told
+
+
+@pytest.mark.parametrize("ask, runs", [(ASK, False), ("Write a script that makes a slide per region, and run it", True)])
+def test_the_program_that_was_written_is_then_run(ask, runs, tmp_path, monkeypatch):
+    """Written, and run by the next command: the deck is held, the program that was asked for makes its slides."""
+    code = ("from pptx import Presentation\nprs = Presentation()\ns = prs.slides.add_slide(prs.slide_layouts[5])\n"
+            "s.shapes.title.text = 'North'\nprs.save('North.pptx')")
+    outs = replay(Case("x", ask, (add("build.py", code), sh("python3 build.py")), real=True), tmp_path, monkeypatch)
+    assert bool(stopped(outs)) is not runs and (tmp_path / "North.pptx").exists() is runs

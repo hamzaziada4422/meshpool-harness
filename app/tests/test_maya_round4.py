@@ -215,6 +215,12 @@ def test_a_command_on_an_office_file_is_asked_about_and_not_refused(cmd, tmp_pat
     asked = []
     a.mode, a.approve = "ask", lambda *x, **k: (asked.append(x), (False, ""))[1]
     assert a._permit("exec_command", {"cmd": cmd})[0] is False and len(asked) == 1
+    # after the one yes for the folder, and in Skip permissions, it is ordinary work: Undo covers what it changes
+    monkeypatch.setenv("MH_SANDBOX_AUTO", "1")
+    a._folder_ok = True
+    assert a._permit("exec_command", {"cmd": cmd})[0] is True
+    a._folder_ok, a.mode = False, "skip"
+    assert a._permit("exec_command", {"cmd": cmd})[0] is True and len(asked) == 1
 
 
 def test_the_editor_sets_a_column_width(tmp_path, monkeypatch):

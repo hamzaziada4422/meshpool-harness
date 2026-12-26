@@ -550,7 +550,7 @@ PICTURE_DRAW = re.compile(r"\bImageDraw\b|(\bmatplotlib\b|\bplt\.\w+\(|savefig\(
                           r"\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
 PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
 # matplotlib that plots data, saved under a name that is not a slide's, is a chart; words and boxes on a figure are a page
-_PLOTS_DATA = re.compile(r"\.(?:barh?|pie|hist2?d?|scatter|boxplot|fill_between|imshow|errorbar|step|(?!\w*subplot)\w*plot)\(")
+_PLOTS_DATA = re.compile(r"\.(?:barh?|pcolor(?:mesh|fast)?|contourf?|hexbin|matshow|heatmap|violinplot|stem|eventplot|pie|hist2?d?|scatter|boxplot|fill_between|imshow|errorbar|step|(?!\w*subplot)\w*plot)\(")
 
 
 # Slides are added and something is put on them. An empty file, a slide copied to another deck or a look at one is no deck
@@ -559,8 +559,8 @@ DECK_BY_HAND = re.compile(r"\.slides\.add_slide\(|pptxgenjs|PptxGenJS")
 _ON_SLIDE = re.compile(r"\.text\s*=(?!=)|\.add_run\(|\.add_(?:textbox|table|chart|shape)\(|\.add(?:Text|Table|Chart|Shape)\(")
 # the library, "with code", "run the script", or a program as the thing to make: "a script that makes a slide per row". A deck
 # on a loyalty program and a script for a talk are neither.
-_CODE_ASKED = re.compile(r"python-pptx|pptxgenjs|\bby hand\b|\b(?:with|run|use) (?:(?:a|the|that|this|your|my) )?(?:python )?(?:script|code)\b|"
-                         r"\b(?:write|make|build|create|give|need|want)(?: me| us)? (?:an?|the|one) (?:(?:[\w.+-]+ )?(?:script|program|macro|tool) "
+_CODE_ASKED = re.compile(r"\bpython\b|pptxgenjs|\bby hand\b|\b(?:with|run|use) (?:(?:a|the|that|this|your|my) )?(?:python )?(?:script|code)\b|"
+                         r"\b(?:write|make|build|create|give|need|want)(?: me| us)? (?:an?|the|one) (?:(?:[\w.+-]+ )?(?:script|program|macro|tool) (?:(?:we|I|you|they) [\w ]{1,25} )?"
                          r"(?:that|which|to)|(?:python|node|javascript|shell|vba) (?:script|program|macro|tool))\b", re.I)
 
 
@@ -592,7 +592,7 @@ def draws_slide_picture(command: str, asked: str, followup: bool = False) -> boo
     if not PICTURE_OUT.search(t):
         return False
     drawn = list(PICTURE_DRAW.finditer(t))
-    chart = _PLOTS_DATA.search(t) and not re.search(r"(?i)slide[^/'\"\n]*\.(?:png|jpe?g|svg|webp|gif)\b", t)
+    chart = _PLOTS_DATA.search(t) and not re.search(r"(?i)slides?[ _-]?\d*\.(?:png|jpe?g|svg|webp|gif)\b", t)
     if not any(not m[1] or not chart for m in drawn):
         return False
     try:

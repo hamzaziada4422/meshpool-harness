@@ -119,6 +119,23 @@ def test_a_turn_has_one_research_budget_and_later_calls_are_told_to_use_what_the
     assert [round(b) for b in budgets] == [120, 80, 120]
 
 
+def test_searches_past_the_budget_end(tmp_path, monkeypatch, agent_env):
+    """Past the turn's research time each call was still one more short search, 25 of 25. Eight run, then the answer is written."""
+    monkeypatch.setenv("MH_RESEARCH_TURN_S", "30")
+    a = Agent(str(tmp_path), mode="auto")
+    short = []
+    monkeypatch.setattr(W, "research", lambda question, *a, **k: short.append(question) or f"Short search: {question}")
+    monkeypatch.setattr(W, "deep_research", lambda *k, **kw: a._research_spent(30) and "Deep")
+    seq = [_deep(f"c{i}", f"peer {i}") for i in range(12)] + [{"role": "assistant", "content": "done"}, _deep("n", "beta"),
+                                                              {"role": "assistant", "content": "again"}]
+    a._post = lambda base, key, body, stream: ({"choices": [{"message": seq.pop(0), "finish_reason": "stop"}], "usage": {}}, False)
+    a.send("compare the peers")
+    outs = [m["content"] for m in a.messages if m["role"] == "tool"]
+    assert len(short) == 8 and "say which part has no source yet" in outs[9] and "Short search" not in outs[11]
+    a.send("and beta")                                            # the next message starts again
+    assert [m["content"] for m in a.messages if m["role"] == "tool"][-1].startswith("Deep")
+
+
 def test_a_later_round_does_not_repeat_a_search_it_already_ran(monkeypatch, quiet):
     asked = []
     monkeypatch.setattr(W, "_sub_queries", lambda sub, rnd, question, texts=None, used="": [
