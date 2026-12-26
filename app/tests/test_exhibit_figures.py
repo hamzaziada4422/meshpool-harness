@@ -141,10 +141,12 @@ def test_the_figures_of_two_years_do_not_run_into_one_another():
         assert len(re.findall("<c:dLbl>", xml)) <= 8, w
 
 
-def test_a_figure_inside_a_red_column_is_white_on_every_template():
+def test_a_figure_inside_a_red_column_is_light_on_a_dark_template():
+    """The page's own ground colour is dark there, and dark on red is hard to read. Only the theme's colours are used."""
     from pptx import Presentation
-    e = X.settle({**path(["2027", "2028", "2029"], [1.42, 1.08, 1.35]), "line": {"label": "Covenant", "value": 1.2}})
-    s = Presentation()
-    xml = X.chart(s.slides.add_slide(s.slide_layouts[6]).shapes, e, 0, 0, 8.8, 2.4).chart._chartSpace.xml
-    label = next(d for d in re.findall("<c:dLbl>.*?</c:dLbl>", xml, re.S) if 'val="inEnd"' in d)
-    assert 'val="FFFFFF"' in label
+    e = {**path(["2027", "2028", "2029"], [1.42, 1.08, 1.35]), "line": {"label": "Covenant", "value": 1.2}}
+    for look, ink in (({}, "bg1"), ({"on_bad": X.SLIDE_LOOK["text"]}, "tx1")):
+        s = Presentation()
+        xml = X.chart(s.slides.add_slide(s.slide_layouts[6]).shapes, e, 0, 0, 8.8, 2.4, look).chart._chartSpace.xml
+        label = next(d for d in re.findall("<c:dLbl>.*?</c:dLbl>", xml, re.S) if 'val="inEnd"' in d)
+        assert f'schemeClr val="{ink}"' in label

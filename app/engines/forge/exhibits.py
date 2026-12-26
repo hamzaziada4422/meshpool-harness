@@ -335,8 +335,8 @@ def _text(font, look, colour="text", bold=False, size=None) -> None:
 
 
 def _on(fill, look) -> str:
-    """The ink that is read on a column of this colour. The red is the same on every template, so white is read on it also where the page is dark."""
-    return "FFFFFF" if fill == look["bad"] else "text" if fill == look["quiet"] else "ground"
+    """The ink that is read on a column of this colour. on_bad: the red is the same on every template, so a dark page keeps its light ink there."""
+    return "text" if fill == look["quiet"] else "on_bad" if fill == look["bad"] and "on_bad" in look else "ground"
 
 
 def _below(ex) -> bool:

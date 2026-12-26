@@ -324,8 +324,11 @@ def _exhibit(ctx, sl, n, ex, no, box, rtl, prov) -> None:
     name = f"Exhibit {no}"
     if ex["kind"] in X.CHARTS:
         look = {"font": None, "size": 12, "rtl": rtl}
-        from . import client_frame as C
+        from . import client_frame as C, design as D
         look["bad"] = TC.TEXT_1 if C.same_colour(X.RED) == "accent1" else X.RED       # a client whose own colour is red: bad news is dark there
+        page = (C.palette() or {}).get("lt1", "FFFFFF")
+        if look["bad"] == X.RED and D.lum(page) < 0.4:
+            look["on_bad"] = TC.TEXT_1
         gf = X.chart(sl.shapes, ex, x, top, w, room, look, name)
         gf._element.find(".//" + qn("p:cNvPr")).set("descr", alt(ex))
         for v in X.figures(ex):
