@@ -11,7 +11,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | A3 exact edits, review of edits | A3 | working | | |
 | A4 ordinary requests not refused | A4, attacked by R1 | fixing | 46 new ordinary requests: 8 stopped, 29 before; 55 dangerous ones: worse than before in every mode, so not merged | `finance/w-A4` |
 | A5 chart claims, page faults | A5, attacked by R4 | fixing | on 64 new lines: 2 of 32 true ones stopped, 20 of 32 false ones passed (old code 4 and 31); two regressions | `finance/w-A5` |
-| B job sheet | B1, attacked again by R3 | rewritten, under review | 60 new wordings by R3, answered by others; then the 100 of gate 2 | `finance/w-B1` |
+| B job sheet | B1, attacked twice by R3 | small fixes, then the join | 58 new requests read by others: 0 of 75 files missed, 0 extra, 0 of 8 decisions missed, 0 of 3 hidden instructions obeyed, 1 of 57 limits lost; three serious faults around it | `finance/w-B1` |
 | C figure book | C1, attacked by R9 | built, under review | refills memo, slides and reply; 32 rules fewer than integration; own two bakery turns 70 of 84 planted figures found | `finance/w-C1` |
 | D1, D2 shake test and structure | D1 | fixing | appendix B 12 of 12 with nothing on the good model; own faults 88 of 90; **40 unseen faults: 6 of 40**, 66 complaints about nine of ten good models (1 of 40 and 68 before) | `finance/w-D1` |
 | D6 second reader of a new model | D6 | started | the 40 unseen faults, 36 needed; joins after D1 and F1 | `finance/w-D6` |
