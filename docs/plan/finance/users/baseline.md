@@ -53,3 +53,5 @@ The reader found every figure right. What kept the files from a 9:
 25. What October's slide had announced, two export orders moved to November, isn't answered. (E1)
 26. Rounded figures on a slide don't add up in sight, and nothing says why. (E1)
 27. One formula reads the first of four correction rows, so December would break it. (E1)
+
+About the tool: for people with a zoomed screen the clicks landed beside what the picture showed (0.8 of the place at zoom 1.25). The landlord's five dead presses on "sign in" and the first lost day come from that, not from meshpool; they don't count as a fault or as time. It is mended before the next round (U0). The planner's wrong click in 17 is meshpool's: the page moved 143 px, exactly the distance between the two places.
