@@ -67,3 +67,4 @@
 - A wrong figure is always told. If no model can write the sentence in the language of the reply, it stands in English as meshpool's own note beside the reply, not in its text.
 - A file the check couldn't read silences only "stands in none of your files"; a contradiction with a file it did read is still told.
 - A reply is saved as a file only when the person asked for that kind of file as the result and none came, and they are told. Never because of the kind of a file they gave, and never besides files that were made.
+- `testkit/planted_faults_40.py` is closed to D6 from now on and becomes the second blind test of the model reader, after exam-b.
