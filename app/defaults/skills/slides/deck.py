@@ -765,7 +765,8 @@ class Page:
                     lab = s.points[j].data_label
                     lab.position = XL_LABEL_POSITION.CENTER
                     par = lab.text_frame.paragraphs[0]
-                    _fill(par, ("\u200e" if self.deck.rtl else "") + ("" if sp[4] or sp[1] < 0 else "+") + fmt.format(sp[1]).replace("-", "\u2212"), LABEL + 1, INK, True)
+                    # LibreOffice writes "+18.2" as "18.2+" in an Arabic chart whatever marks it gets: there the green bar says it
+                    _fill(par, ("\u200e" if self.deck.rtl else "") + ("" if sp[4] or sp[1] < 0 or self.deck.rtl else "+") + fmt.format(sp[1]).replace("-", "\u2212"), LABEL + 1, INK, True)
         self.slide.shapes[-1]._element.nvGraphicFramePr.cNvPr.set("descr", (f"{title or 'Bridge'}. " + ", ".join(
             f"{sp[0]} {'' if sp[4] or sp[1] < 0 else '+'}{fmt.format(sp[1])}" for sp in spans))[:900])
         return ch

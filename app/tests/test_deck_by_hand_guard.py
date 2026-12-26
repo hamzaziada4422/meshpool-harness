@@ -544,3 +544,12 @@ def test_lists_side_by_side_keep_one_distance_and_an_empty_cell_does_not_open_it
     assert len(lists) == 2 and len({x.text_frame.paragraphs[0].space_after for x in lists}) == 1
     cell = next(x for x in p.slide.shapes if x.name == "Table").table.cell(1, 1).text_frame.paragraphs[0]
     assert not cell.runs and cell._p[-1].get("sz") == "1000"
+
+
+def test_a_rise_in_an_arabic_bridge_has_no_sign_on_the_wrong_side():
+    """The page and every PDF showed "18.2+": the drawing program turns the plus sign whatever marks stand beside it."""
+    d = Deck(rtl=True)
+    p = d.page("الربح", source="الحسابات")
+    ch = p.bridge(p.body, [("الموازنة", 57.2), ("الأسعار", 18.2), ("الحليب", -26.3), ("الفعلي", 49.1)], title="مليون جنيه")
+    text = [x.text for x in ch._chartSpace.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t")]
+    assert "\u200e18.2" in text and "\u200e\u221226.3" in text and not any("+" in x for x in text)

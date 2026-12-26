@@ -278,6 +278,9 @@ def _by_hand(ws, rtl=False):
     if not rows:
         return
     joined = {c for m in ws.merged_cells.ranges for row in ws[m.coord] for c in row}
+    if rtl:
+        ws.sheet_view.rightToLeft = True
+    side = "right" if ws.sheet_view.rightToLeft else "left"
     words = lambda c: isinstance(c.value, str) and not c.value.startswith("=")
     figure = lambda c: c.value not in (None, "") and _kind([c.value]) == "number"
     wide = {}
@@ -292,7 +295,7 @@ def _by_hand(ws, rtl=False):
                 size = max(max(map(len, c.value.split())) * 1.1 + 2.5, min(size, 14))
             elif words(c) and c.column > 1 and not c.alignment.indent and (
                     figure(row[c.column - 2]) or any(figure(ws.cell(x.row, c.column - 1)) and words(x) for x in below)):
-                c.alignment = Alignment(horizontal="left", vertical=c.alignment.vertical, wrap_text=c.alignment.wrap_text, indent=1)
+                c.alignment = Alignment(horizontal=side, vertical=c.alignment.vertical, wrap_text=c.alignment.wrap_text, indent=1)
                 size += 1                                                                  # air between a figure and the words after it
             if c in joined or words(c) and not c.alignment.wrap_text and len(full) == 1 and size > 30:
                 continue                                                                   # a title or a note runs over the empty cells beside it
@@ -309,8 +312,6 @@ def _by_hand(ws, rtl=False):
                     c.alignment = Alignment(horizontal=c.alignment.horizontal, vertical=c.alignment.vertical or "top", wrap_text=True, indent=c.alignment.indent)
                     ws.row_dimensions[c.row].height = max(ws.row_dimensions[c.row].height or 15, 15 * n + 1)
     ws.sheet_view.showGridLines = False
-    if rtl:
-        ws.sheet_view.rightToLeft = True
     last = ws.max_column
     total = sum(ws.column_dimensions[letter(c)].width for c in range(1, last + 1) if not ws.column_dimensions[letter(c)].hidden)
     notes = [c for row in rows for c in row if isinstance(c.value, str) and not c.value.startswith("=") and c not in joined
@@ -326,7 +327,7 @@ def _by_hand(ws, rtl=False):
                 w += ws.column_dimensions[letter(end)].width
             if end > c.column and not any(ws.cell(c.row, k) in joined for k in range(c.column, end + 1)):
                 ws.merge_cells(start_row=c.row, end_row=c.row, start_column=c.column, end_column=end)
-            c.alignment = Alignment(horizontal=c.alignment.horizontal or "left", vertical="top", wrap_text=True, indent=c.alignment.indent)
+            c.alignment = Alignment(horizontal=c.alignment.horizontal or side, vertical="top", wrap_text=True, indent=c.alignment.indent)
             ws.row_dimensions[c.row].height = max(ws.row_dimensions[c.row].height or 15, 15 * n + 1)
     _print(ws, room if notes else total, ws.max_row + 1)
 
