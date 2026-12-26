@@ -40,6 +40,7 @@ from meshpool_harness.agent import repeats as RP
 from meshpool_harness.agent import ask as ASK
 from meshpool_harness.agent import command_words as CW
 from meshpool_harness.agent import outside as OUT
+from meshpool_harness.agent import room as RO
 from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import nocure as NC
@@ -5773,7 +5774,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     msg, streamed = self._chat(turn)
                     self._partial_text = ""           # this call came back whole: the pieces of its failed tries are history
                 finally:
-                    self._no_tools = False
+                    self._no_tools = self._less_think = False
                 native = bool(msg.get("tool_calls"))
                 msg = self._text_tools(msg)             # a model without tool calling asks for tools in text (W-02)
                 if not tools_off and not msg.get("tool_calls"):
@@ -5828,8 +5829,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         + " Rephrase the request, or pick another model in the model menu.")}
                 # a call read from the reply's text has well-formed arguments even when the text stopped mid-way (an
                 # unclosed <tool_call> or <parameter=content> up to the end): after a cut-off none of them is run
-                cut = {i for i, c in enumerate(msg.get("tool_calls") or [])
-                       if cut_off and (not native or not _args_ok(c))}
+                cut = {i for i, c in enumerate(msg.get("tool_calls") or [])      # or stopped before its first argument
+                       if cut_off and (not native or not _args_ok(c) or RO.blank(c))}
                 bad_args: list = []
                 calls = _sanitize_calls(msg.get("tool_calls") or [], bad_args)
                 cut = {calls[i]["id"] for i in cut}
@@ -5838,6 +5839,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     for b in bad_args:
                         _RT.bad_args(self, b["name"], b["raw"], b["kind"], b["why"], self._finish)
                 if cut:
+                    # what it had written is kept, to go on from; where that is nothing, the room went on thinking
+                    self._less_think = not RO.cut_calls(self, calls, cut, bad_args)
                     # Edita, 0.0.29: a one-shot apply_patch of a whole workbook hit the 8192-token limit; the "quick
                     # request" clock then refused the retry and the turn ended with no file. A cut call is real work:
                     # no quick budget, and the turn does not end until the same job runs in smaller pieces.
@@ -5846,7 +5849,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                              if c["id"] in cut and isinstance(c.get("function"), dict)), "a write")
                 elif g.get("cut_pending") and any(isinstance(c.get("function"), dict) and c["function"].get("name")
                                                   in ("write_file", "apply_patch", "edit", "run_code", "shell", "bash",
-                                                      "dcf_from_scanned", "make_spreadsheet", "edit_office_file")
+                                                      "exec_command", "dcf_from_scanned", "make_spreadsheet", "edit_office_file")
                                                   for c in calls):
                     g.pop("cut_pending", None)
                 for c in calls:                        # a call without a name makes every later request invalid
@@ -5866,6 +5869,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     g["think_cont"] = 0
                 elif not said and cut_off and msg.get("reasoning_content") and g.get("think_cont", 0) < 2:
                     g["think_cont"] = g.get("think_cont", 0) + 1     # the room went on thinking: go on from it
+                    self._less_think = True               # the same length of thinking again would fill the next reply too
                     self.messages.append({"role": "user", "content": (
                         "[meshpool] Your reply ran out of room while you were still thinking, before any answer or step. "
                         "Do not start over: go on from the end of your thinking, below, and take the next step or answer "
@@ -5887,10 +5891,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     # Mid-task an empty reply is a hiccup: ask again, twice at most, before the turn is called over.
                     g["empty_retry"] = g.get("empty_retry", 0) + 1
                     if cut_off:           # r10, r12, r13: a huge tool call hit the output limit and vanished; asking the same thing fails again
+                        self._less_think = True
                         self.messages.append({"role": "user", "content": (
                             "[meshpool] Your last call was cut off at the output limit and did not run, so nothing was made. Do not "
-                            "repeat it at that size. Use write_file for the "
-                            "first part, then write_file with append=true for each next part of about 150 lines or fewer.")})
+                            "repeat it at that size: " + RO.in_parts(self._tool_names(), RO.room_of(self)) + ".")})
                         continue
                     self.messages.append({"role": "user", "content": (
                         "[meshpool] Your last reply was empty. Carry on with the task from where you were: call the next tool, "
@@ -5900,6 +5904,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         and self.messages[-1].get("role") == "user" and self._last_user_index() == len(self.messages) - 1):
                     g["empty_first"] = True             # the first reply of a turn: the same request once more, before the person has to
                     continue
+                if not calls and not content.strip() and not said and cut_off:
+                    # every reply went on thinking until the room was full: said in words, never an empty reply
+                    final = ("The model ran out of room before it could answer, several times in a row, so this is not "
+                             "done. Ask for one part at a time, or pick another model." + self._unfinished_note(g))
+                    self.messages.append({"role": "assistant", "content": final})
+                    self.emit({"type": "assistant", "text": final, "streamed": False, "has_tools": False})
+                    break
                 if not calls and not content.strip() and not said:
                     # nothing said and nothing asked for: not a reply to keep in the history
                     self.emit({"type": "assistant", "text": "", "streamed": streamed, "has_tools": False})
@@ -5942,6 +5953,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     if cut_off and content and g.get("cont", 0) < 3:
                         g["cont"] = g.get("cont", 0) + 1   # a long reply cut off mid-way: let it continue
                         said = final
+                        self._less_think = True            # it knows what it is saying: the room is for the rest of it
                         self.messages.append({"role": "user", "content": _SB.CUT_NOTE})
                         continue
                     if cut_off and content and g.get("cont", 0) >= 3:
@@ -5962,8 +5974,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         self.messages.append({"role": "user", "content": (
                             f"[meshpool] Your {what} call was cut off at the output limit and did not run, so the file "
                             "you were making does not exist. Do not stop and do not ask the user to say go. A large "
-                            "file: write_file the first part, then write_file with "
-                            "append=true for each next part of about 150 lines or fewer, then check the file exists.")})
+                            "file: " + RO.in_parts(self._tool_names(), RO.room_of(self)) + ", then check the file exists.")})
                         continue
                     if (os.environ.get("MH_SCOPE_CHECK") == "1" and self.profile == "code" and not self.plan and not cx
                             and self.ws.edits > g["edits0"] and not g.get("scope_shown")):
@@ -7662,7 +7673,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             # tokens three times in a row, $0.11 for one task) is cut short and told to split the edit. A step that
             # legitimately needed more (a long single write that ended normally) lifts the cap for the chat.
             lim = min(lim, int(os.environ.get("MH_STEP_MAX_TOKENS", "0")))
-        body = {"model": model, "max_tokens": lim, "tools": self.tool_schemas(),
+        body = {"model": model, "max_tokens": lim, "tools": RO.tell(self, self.tool_schemas()),
                 "tool_choice": "none" if getattr(self, "_no_tools", False) else "auto"}
         src = repair_tool_pairs(list(self.messages))[0]
         if c171 and src and src[0].get("role") == "system":
@@ -7700,6 +7711,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         if asked and asked not in ("off", "none", "default") and eff != asked and self._effort_noted != asked + model:
             self._effort_noted = asked + model            # said once per level and model, and never sent
             self.emit({"type": "status", "text": f"{model} does not take effort '{asked}'; using its default."})
+        if getattr(self, "_less_think", False) and caps.reasoning == "effort" and caps.efforts:
+            eff = caps.efforts[0]                         # the reply after one that was all thinking: little of it
         if eff and "reasoning_effort" not in body:
             body["reasoning_effort"] = eff            # only what the person chose; else the model's own default
         try:
@@ -8390,6 +8403,11 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self._last_usage = u or None                       # for the run's trace (runtrace.llm)
         choice = (resp.get("choices") or [{}])[0]
         self._finish = choice.get("finish_reason")
+        try:                                               # cut without a word, and how much a reply holds here
+            if wire != "chatgpt":
+                self._finish = _MC.reply_end(base, body["model"], body.get("max_tokens") or body.get("max_completion_tokens"), resp)
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core._chat_call_raw.reply_end")
         try:
             if self._finish != "length" and int((resp.get("usage") or {}).get("completion_tokens") or 0) > 3800:
                 self._need_more = True                     # a long single write ended normally: do not cap this chat
@@ -8859,9 +8877,11 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 if stream or _MC.is_local(base):
                     _MC.observe_first_byte(base, _bare, time.time() - t_sent)   # remembered: the next wait is 3x it
                 thinking = []                            # one "Thinking…" status per call, before any text
+                live_calls: dict = {}                    # the tool calls so far: kept if the user stops it (room.keep_stopped)
                 parts: list = []                         # the reply so far: kept if the stream drops (_keep_partial)
                 if not aux:                              # and if the user stops it (_mark_stopped, OM-06)
                     self._stream_parts = (len(self.messages), parts)
+                    self._stream_calls = (len(self.messages), live_calls)
                 thought: list = []                       # the model's reasoning, when it sends it
 
                 def flush_thought():
@@ -8908,7 +8928,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     flush_thought()
                     return _tag(asm.result()), got_text
                 if not anthropic and stream:
-                    res = sse_to_chat(lines(), on_text=on_text, on_reasoning=on_reasoning, data_idle=first, check=check)
+                    res = sse_to_chat(lines(), on_text=on_text, on_reasoning=on_reasoning, data_idle=first, check=check,
+                                      room=_MC.reply_room(base, _bare), live_calls=live_calls)
                     flush_thought()
                     return _tag(res), got_text
                 raw_body = ST.read_body(r, first)
@@ -10451,10 +10472,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         "and why, so the user can say which of those to fix next.")
         bad = None                                 # validate first: the card shows the arguments that will run
         if cut:
-            bad = ToolError(f"this {name} call was cut off at the model's output limit, so its arguments are "
-                            "incomplete and it was not run. Split the content into smaller pieces: write_file the "
-                            "first part, then write_file with append=true for each further part, or make several "
-                            "smaller edits.")
+            bad = ToolError(RO.note(self, cid, name))
         elif sent_bad:
             # arguments the loop replaced (unreadable or cut-off JSON): said here for every tool, MCP ones included,
             # so the sentinel never reaches a server as an "unknown argument"
@@ -10995,6 +11013,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         cut = cut if cut.strip() else getattr(self, "_partial_text", "") or ""
         self._partial_text = ""
         last = self.messages[-1] if self.messages else {}
+        sc = self.__dict__.pop("_stream_calls", None)
+        if sc and sc[0] == n0 and last.get("role") in ("user", "tool"):     # a file it was writing is not lost
+            self.messages += RO.keep_stopped(self, sc[1])
         if last.get("role") in ("user", "tool"):
             self.messages.append({"role": "assistant",
                                   "content": (cut.rstrip() + "\n\n" if cut.strip() else "") + STOPPED_MARK})

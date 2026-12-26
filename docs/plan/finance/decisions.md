@@ -135,3 +135,6 @@
 - Connectors: market data comes first for everyone, not only for finance users. Slack and Notion left the first view of Plugins and stand under "Show more".
 - Connectors that need a client ID from the vendor (LSEG, PitchBook, Asana's new address) say "Set up" and show the steps. No vendor was tried with a real account. Pipedream's own sign-in service answered 503 on 27 December, so its card stays as it was.
 - The separate reader of a finished file is chosen from the person's words only. The name of an attached file ("Lease summary") had made a credit paper be read by "the landlord".
+- Room to finish: the app keeps asking for 64,000 tokens and counts on 16,384 on meshpool's gateway. Asking for only 16,384 would hide a raised limit until a release, and the reply is the same either way.
+- A call that is cut off is never run. What it had written is kept in the chat's scratch folder, not in the person's folder, and the model goes on from its last line.
+- After a reply that was only thinking, the next one is asked for with the lowest effort. This holds for that one reply, also when the person chose High.

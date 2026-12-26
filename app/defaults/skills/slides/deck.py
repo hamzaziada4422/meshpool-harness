@@ -57,7 +57,7 @@ def _wide(text, size, bold=False):
 def _lines(text, size, width, bold=False):
     """How many lines the text takes in that width."""
     count, at, space = 1, 0.0, _wide(" ", size, bold)
-    for word in _plain(text).split():
+    for word in re.split(r"[ \t\n]+", _plain(text).strip()):
         w = _wide(word, size, bold)
         if at and at + space + w > width:
             count, at = count + 1, w
@@ -68,9 +68,18 @@ def _lines(text, size, width, bold=False):
     return count
 
 
-def _plain(text):
-    return re.sub(r"\*\*(.+?)\*\*", r"\1", str(text))
+def _held(text):
+    """A minus stays with its figure and a figure with its unit or currency, wherever the line breaks: "-4.3%", "EUR 16.2 m"."""
+    text = re.sub(r"(?<![\w.,)\-\u2212])-(?=(?:[A-Z]{0,3}[$€£])?\d)", "\u2212", str(text))
+    text = re.sub(r"\b([A-Z]{3}) (?=[\u2212(]?\d)", "\\1\u00a0", text)
+    return re.sub(r"(?<=\d) (?=(?:m|bn|k|x|bps|million|billion)\b|%)|(?<=\d)(?<!\d{4}) (?=\d{3}(?!\d))", "\u00a0", text)
 
+
+def _plain(text):
+    return re.sub(r"\*\*(.+?)\*\*", r"\1", _held(text))
+
+
+WORDS = {"PASS": "passes", "FAIL": "fails", "TRUE": "yes", "FALSE": "no", "True": "yes", "False": "no"}      # a table speaks plainly
 
 TIME = re.compile(r"\d|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^(?:ال)?(?:يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|"
                   r"[أا]كتوبر|نوفمبر|ديسمبر|ربع)", re.I)
@@ -410,6 +419,10 @@ class Page:
                 if p.high(step) > p.slot.h + 0.04:
                     self.fault(f"{p.what} is too long for its box: shorten it or give it more room")
             return
+        for p in self.parts:
+            if p.what.startswith("the panel ") and p.slot.w > 0.9 * self.body.w and any(q.slot.y < p.slot.y - 0.05 for q in self.parts):
+                self.fault(f"{p.what} lies across the bottom of the page and repeats what stands above it: say it in the title and leave the panel out, "
+                           "or put it beside the table or chart, with l, r = p.body.cols(3, 2)")
         tree = Tree(self.parts)
         over = tree.high(step) - room.h
         if over > 0.04:
@@ -492,7 +505,8 @@ class Page:
         self._add(f"the text {_plain(head or paras[0])[:40]!r}", box, [*heads, body], high, put, lambda step: high(step, 14))
 
     def callout(self, box, *paras, head=""):
-        """Words on a tinted panel, as high as they need: the decision asked for, the one thing to remember."""
+        """Words on a tinted panel, as high as they need, beside a chart or table and never across the bottom of a page: the
+        decision asked for, the one thing the title does not say."""
         self._panels(box, [box], [(head, _flat(paras))], f"the panel {_plain(head or _flat(paras)[0])[:40]!r}")
 
     def steps(self, box, *items):
@@ -559,7 +573,7 @@ class Page:
         """rows[0] is the header. Columns of figures are set right by themselves. title: what it shows and its unit, when the
         header's first cell does not say it. total=True: the last row is the total. mark: numbers of the rows (header 0) to
         bring out, or their first words. widths: shares, such as [3, 1, 1]."""
-        rows = [[("" if c is None else str(c)) for c in r] for r in rows]
+        rows = [[("" if c is None else WORDS.get(str(c).strip(), str(c))) for c in r] for r in rows]
         nc = max(map(len, rows))
         rows = [r + [""] * (nc - len(r)) for r in rows]
         mark = [mark] if isinstance(mark, (int, str)) else list(mark or ())
@@ -895,7 +909,7 @@ def _style(ph, size, color, side, anchor):
 
 
 def _fill(par, text, size, color, bold):
-    for i, bit in enumerate(re.split(r"\*\*(.+?)\*\*", str(text))):
+    for i, bit in enumerate(re.split(r"\*\*(.+?)\*\*", _held(text))):
         if bit or not i:
             run = par.add_run()
             run.text = bit
