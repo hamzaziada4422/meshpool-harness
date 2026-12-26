@@ -49,6 +49,7 @@ _NUMBER_OF = Words("number; count; headcount; fte(s); nombre; effectif(s); *\u06
 _THINGS = Words("shares; units; employees; rooms; stores; sites")
 _PEOPLE = Words("staff; people; persons; workers; workforce; customers; subscribers; patients; salari\u00e9(s); \u0645\u0648\u0638\u0641*")
 _OF = Words("of; to; from; for; per; by; with; on; and; de; des; du; par; pour")
+_RATE_OF = Words("rate(s); fx; spot; exchange; taux; cours; kurs; wechselkurs; *\u0635\u0631\u0641*")          # beside a column of currencies: a price of one in another
 _PER = Words("per share*; per unit*; per room*; per sq*; /share*; share price; price per; par action; nav/s*; \u0644\u0644\u0633\u0647\u0645")
 _SPAN = Words("day(s); week(s); month(s); quarter(s); year(s); jour(s); mois; ans; ann\u00e9e(s)")
 
@@ -167,7 +168,9 @@ class _Sheet:
             label = first if isinstance(first, str) else ""
             vals = [self.rows[r][c] for c in cs]
             step = {round(b - a, 6) for a, b in zip(vals, vals[1:])}
-            if all(self._yearish((r, c)) for c in cs) and (len(cs) > 1 and step == {1} or len(cs) == 1 and (not label or _YEAR_HEAD.whole(_ENDING.without(label)) or U.parse_unit(label)) and min(self.rows[r]) < cs[0]
+            again = [i for i, v in enumerate(vals) if v == vals[0]]             # 2026 2027 2028, 2026 2027 2028: under two cases
+            turn = len(again) > 1 and all(vals[i:j] == vals[:again[1]] for i, j in zip(again, [*again[1:], len(vals)])) and all(b - a == 1 for a, b in zip(vals[:again[1]], vals[1:again[1]]))
+            if all(self._yearish((r, c)) for c in cs) and (len(cs) > 1 and (step == {1} or turn) or len(cs) == 1 and (not label or _YEAR_HEAD.whole(_ENDING.without(label)) or U.parse_unit(label)) and min(self.rows[r]) < cs[0]
                                                            and any((q, cs[0]) in self.v for q in (r + 1, r + 2))):
                 for c in cs:
                     self.period[r, c] = str(int(self.rows[r][c]))
@@ -314,6 +317,12 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         i = bisect_left(sh._head_rows, r)
         return sh._head_rows[i - 1] if i else 0
 
+    def corner_of(h: int, c: int) -> str:
+        """What stands left of the headers: "$m" over the names of the rows, in the last row of headers or in one right above it."""
+        while sh.kind[h, min(sh.rows[h])] == "p" and h - 1 in sh.header:
+            h -= 1
+        return head_text(h, min(sh.rows[h])) if min(sh.rows[h]) < c else ""
+
     @lru_cache(maxsize=None)
     def section_of(r: int) -> str:
         for q in reversed(sh.at[:bisect_left(sh.at, r)]):
@@ -335,6 +344,11 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
     def filled(h: int, b: int) -> int:
         """How many columns under this header hold numbers in this run of rows."""
         return sum(1 for x in sh.rows[h] if any(q > h and sh.kind.get((q, x)) == "n" for q in by_block[b]))
+
+    @lru_cache(maxsize=None)
+    def year_column(b: int, c: int) -> bool:
+        ks = [(q, c) for q in by_block[b] if sh.kind.get((q, c)) == "n"]
+        return len(ks) > 1 and all(sh._yearish(k) for k in ks)
 
     # the columns that hold the names of the rows, for each run of rows
     label_cols: dict = {}
@@ -418,7 +432,7 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
             ps = [f"{ps[-1]} {ps[0]}"]
         origin = [h for h in heads if _ORIGIN_HEAD.whole(h)]
         h = last_head(r)
-        corner = head_text(h, min(sh.rows[h])) if h and min(sh.rows[h]) < c else ""
+        corner = corner_of(h, c) if h else ""
         section = section_of(r)
         # one column of values in a run of its own does not belong to the first year of the table above it
         if h and blocks.get(h) != blocks[r]:
@@ -476,6 +490,24 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         head_unit = next((u for x in reversed([text(k) for k in stack]) if (u := U.label_unit(x)[1] or U.parse_unit(x))), "")
         said = unit_cell or name_unit or head_unit
         thing = U.format_thing(fmt)
+        coin, unsure = "", False                           # a column of currencies: "Currency | Balance (m)" with GBP in it
+        if U.money(unit_cell) and U.size(unit_cell) == 1 and (at_ := next(x for x in row if x not in run and sh.kind[r, x] == "t" and U.parse_unit(sh.v[r, x]))) and head_text(h, at_) and not _UNIT_HEAD.whole(head_text(h, at_)) \
+                and not U.parse_unit(head_text(h, at_)):
+            coin, told_ = U.parts(unit_cell)[0], name_unit or head_unit
+            if U.money(told_):
+                said = told_ if U.parts(told_)[0] else U.make(coin, U.size(told_))
+            elif told_:
+                said = told_
+            elif unit == "%":
+                said = ""
+            elif _RATE_OF.find(name) and (any(U.currency(w)[0] for w in name.split()) or any(abs(sh.v[q, c]) > 1.5 for q in by_block[blocks[r]] if sh.kind.get((q, c)) == "n") or not _SHARE.find(name)):
+                exchange, said = True, ""
+            elif _counts(name) or _people(name) or _TIMES.find(name) or _SHARE.find(name) or U.parts(unit)[0]:
+                said = ""
+            else:
+                c3, s3 = U.parts(wide_of(section, corner, ""))
+                said, unsure = U.make(coin, s3) if c3 in ("", coin) else "", c3 not in ("", coin) and s3 > 1
+                said = said or ("" if unsure else unit_cell)
         own = "" if unit_cell else next((text((r, x)) for x in row if x not in run and x != c and sh.kind[r, x] == "t" and _UNIT_HEAD.whole(head_text(h, x))
                                          and not _empty_text(sh.v[r, x]) and text((r, x)) not in labels), "")
         exchange = exchange or _exchange(own)
@@ -493,7 +525,7 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
             pass
         elif thing and not cur:
             unit, counted = "", True
-        elif exchange or own and not cur:                  # the sheet gives a unit, one that nobody here knows: it is not the money of the heading
+        elif exchange or unsure or own and not cur:        # the sheet gives a unit, one that nobody here knows: it is not the money of the heading
             unit = ""
         elif said:
             c2, s2 = U.parts(said)
@@ -515,6 +547,8 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
                 unit = "x"
         if axis and unit not in ("%", "x"):
             unit = ""
+        if unit and not said and not cur and U.money(unit) and not when and sh._yearish((r, c)) and year_column(blocks[r], c):
+            unit, unsaid = "", None                        # "Founded  2019  12.5" in a sheet of \u00a3m
         # ---- reported, worked out or assumed
         beside = [(x, text((r, x))) for x in row if x not in run and x != c and sh.kind[r, x] == "t" and not U.parse_unit(sh.v[r, x])]
         src = next((t for x, t in beside if _SOURCE_HEAD.starts(head_text(h, x))), "")
@@ -1175,6 +1209,13 @@ def check(paths, book, sheet=None, words: str = "", root=None) -> list[dict]:
                 out.append({"rule": "reference", "file": Path(p).name, "where": x.here, "said": u["said"], "should": "", "why": "names no single figure", "scope": "content",
                             "message": f"{x.here}: {{{{{u['said']}}}}} names no single figure of the workbook." + (f" Near it: {'; '.join(u['near'][:4])}." if u["near"] else "")})
     return out + S.check(paths, figs, S.Given(given(words, root, sheet)), show)
+
+
+def facts(text: str, figs, texts=()) -> list[dict]:
+    """For each figure of a text, in the order written: every place where it stands, the places with the same digits and another unit or scale, and what
+    it can be worked out from (engines/sheets/facts.py). texts: [(name, text)] of whatever else the person gave. States this and judges nothing."""
+    from engines.sheets import facts as F
+    return F.facts(text, _figs(figs), texts, show)
 
 
 def given(words: str, root=None, sheet=None) -> list[str]:
