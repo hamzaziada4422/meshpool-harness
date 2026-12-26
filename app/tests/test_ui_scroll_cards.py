@@ -224,6 +224,78 @@ def test_a_long_answer_that_ends_leaves_the_line_being_read(rig):
         assert got["there"] and got["far"] <= 1 and pg.errors == [], got
 
 
+DOWN = """() => { window._down = []; let was = new Map(); const c = document.querySelector('#conv');
+  const go = () => { const b = c.getBoundingClientRect(), now = new Map(); for (const e of document.querySelectorAll('#col .ln')) { const y = e.getBoundingClientRect().top; if (y > b.top && y < b.bottom) now.set(e, y); }
+    for (const [e, y] of now) if (was.has(e) && y > was.get(e) + 1) { _down.push(Math.round(y - was.get(e))); break; } was = now; };
+  const ch = new MessageChannel(); ch.port1.onmessage = go; const f = () => { ch.port2.postMessage(0); requestAnimationFrame(f); }; f(); }"""      # after the frame is painted: what a person sees
+LINES = """n => { S.pinned = true; const d = document.createElement('div'); d.innerHTML = Array.from({length: n}, (_, i) => `<p class="ln" style="height:24px;margin:0">Line ${i}</p>`).join(''); document.querySelector('#col').append(d); }"""
+
+
+@pytest.mark.parametrize("up", [0, 40])
+def test_what_goes_at_the_end_of_a_chat_never_pulls_the_text_down(rig, up):
+    """A card under the last line goes, during a turn or after it. A finance planner saw the text fall by 374 and by 143 px after the end of a turn, and
+    a click meant for "Open in Excel" landed on thumbs down: the room was held for two seconds and then let go under the pointer."""
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1280, 700)
+        rig.new(pg)
+        rig.say(pg, "Say hello")
+        pg.evaluate(LINES, 60)
+        pg.evaluate("() => { const d = document.createElement('div'); d.id = 'goes'; d.style.height = '143px'; d.textContent = 'A card'; document.querySelector('#col').append(d); }")
+        pg.wait_for_timeout(700)
+        if up:
+            b = pg.locator("#conv").bounding_box()
+            pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + 200)
+            pg.mouse.wheel(0, -up)
+            pg.wait_for_function("() => !S.pinned")
+            pg.wait_for_timeout(300)
+        pg.evaluate(DOWN)
+        pg.evaluate("() => document.querySelector('#goes').remove()")
+        pg.wait_for_timeout(3000)
+        assert pg.evaluate("() => _down") == []
+        # what comes next fills the room, and nothing moves for it
+        top = pg.evaluate(CONV)
+        pg.evaluate("() => { const d = document.createElement('div'); d.style.height = '60px'; document.querySelector('#col').append(d); }")
+        pg.wait_for_timeout(300)
+        assert pg.evaluate(CONV) == top and pg.evaluate("() => _down") == []
+        # and a reader who goes up leaves it behind: nothing empty is under the last line when they come back
+        b = pg.locator("#conv").bounding_box()
+        pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + 200)
+        pg.mouse.wheel(0, -300)
+        pg.wait_for_function("t => document.querySelector('#conv').scrollTop === t - 300", arg=top)
+        pg.wait_for_timeout(200)
+        assert pg.evaluate("() => document.querySelector('#col').style.minHeight") == "" and pg.errors == []
+
+
+@pytest.mark.parametrize("cards_first", [False, True])
+def test_a_deck_with_a_result_card_has_no_second_card(rig, cards_first):
+    """A chat opened again drew the deck's file card too and took it away a moment later: 143 px, two seconds after the chat was there."""
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1280, 700)
+        rig.new(pg)
+        rig.say(pg, "Say hello")
+        got = pg.evaluate("""first => { const cur = S.cur, foot = [...document.querySelectorAll('.turnfoot')].pop(); cur.ready = false; cur.tpaths = ['Report.pptx', 'Report.xlsx']; foot._ct = cur.turn;
+          const card = () => pvTurnCards(cur, foot, 0), deck = () => deckResult010({type: 'deck_preview', deck: 'Report.pptx', path: '/w/Report.pptx', rel: 'Report.pptx', slides: 1, images: [], checks: 'ok', failed: 0, details: []});
+          if (first) { card(); document.querySelector('.pvcards').after(...document.querySelectorAll('.after010')); deck(); } else { deck(); card(); }
+          return [...document.querySelectorAll('.pvcards .pvcard')].map(b => b.dataset.pv); }""", cards_first)
+        assert got == ["Report.xlsx"] and pg.errors == []
+
+
+def test_a_deck_that_opens_beside_the_chat_leaves_a_reader_at_the_end_there(rig):
+    """The card of a finished deck is added and the deck opens on the right in the same step. The reader at the end was taken for somebody reading
+    further up, because the new card stood under them: 374 px up, and "Jump to latest" over the reply."""
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1536, 864)
+        rig.new(pg)
+        rig.say(pg, "Say hello")
+        pg.evaluate("() => togglePanel('progress', true)")
+        pg.evaluate(LINES, 60)
+        pg.wait_for_timeout(900)
+        got = pg.evaluate("""() => new Promise(done => { const c = document.querySelector('#conv'), t0 = performance.now(); let up = 0, last = c.scrollTop;
+          const d = document.createElement('div'); d.style.height = '240px'; document.querySelector('#col').append(d); openPreview(curRoot(), 'deck.pptx', true);
+          const go = () => { up = Math.max(up, last - c.scrollTop); last = c.scrollTop; performance.now() - t0 < 1800 ? requestAnimationFrame(go) : done({up, gap: c.scrollHeight - c.scrollTop - c.clientHeight, pinned: S.pinned}); }; go(); })""")
+        assert got["up"] <= 1 and got["gap"] < 8 and got["pinned"], got
+
+
 def test_the_end_of_a_turn_goes_one_way_for_a_reader_who_follows(rig):
     """The checks of a workbook come in after the end of the turn. They opened a group of steps of their own, which their one line then emptied:
     the chat went up 37 px and back down, at the end of every turn that made a file."""

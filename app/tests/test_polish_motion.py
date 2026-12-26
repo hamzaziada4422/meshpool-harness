@@ -34,12 +34,19 @@ def test_a_card_closing_mid_turn_does_not_move_a_reader_at_the_end(page):  # noq
     assert page.errors == [], page.errors
 
 
-def test_a_chat_that_is_not_running_can_get_shorter(page):  # noqa: F811
+def test_a_chat_that_is_not_running_gets_shorter_out_of_sight(page):  # noqa: F811
+    """This test asked for the room to go at once, and that pulled the text down under the pointer after the end of a turn (gate 13: a click meant for
+    "Open in Excel" landed on thumbs down). The room goes when nothing on the screen moves by it, and it never fills the window."""
     _fake_chat(page, "t-idle")
     got = page.evaluate("""async () => {
         const col = $('#col'), conv = $('#conv'), frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-        for (let i = 0; i < 30; i++) { const p = document.createElement('p'); p.textContent = 'Line ' + i; p.style.height = '60px'; col.appendChild(p); }
-        S.cur.busy = false; S.pinned = true; await frame();
-        const h = col.offsetHeight; col.lastElementChild.remove(); col.lastElementChild.remove(); await frame();
-        return {h, now: col.offsetHeight, min: col.style.minHeight}; }""")
-    assert got["now"] < got["h"] and got["min"] == "", got   # deleting or folding something takes its room at once
+        for (let i = 0; i < 60; i++) { const p = document.createElement('p'); p.textContent = 'Line ' + i; p.style.height = '60px'; col.appendChild(p); }
+        S.cur.busy = false; S.settling = false; S.pinned = true; await frame(); await frame();
+        const h = col.offsetHeight, line = col.children[56], was = line.getBoundingClientRect().top; col.lastElementChild.remove(); col.lastElementChild.remove(); await frame();
+        const still = line.getBoundingClientRect().top - was;
+        S.pinned = false; S.userScrollAt = Date.now(); conv.scrollTop -= 200; await frame(); await frame();
+        const now = col.offsetHeight, min = col.style.minHeight;
+        S.pinned = true; conv.scrollTop = conv.scrollHeight; await frame(); while (col.children.length > 20) col.lastElementChild.remove(); await frame(); await frame();
+        const last = col.lastElementChild.getBoundingClientRect(), box = conv.getBoundingClientRect();
+        return {h, still, now, min, seen: last.bottom > box.top + box.height * .4}; }""")
+    assert abs(got["still"]) <= 1 and got["now"] < got["h"] and got["min"] == "" and got["seen"], got

@@ -789,7 +789,8 @@ function deckResult010(ev) {
 // The file card of a deck that has a result card for the same turn is not drawn: one card per deck.
 function deckCovered010(box) {
   const wrap = box.closest(".after010") || box.parentElement; if (!wrap) return;
-  const foot = wrap.previousElementSibling, name = box.dataset.deck;
+  let foot = wrap.previousElementSibling; const name = box.dataset.deck;      // the cards may stand between the footer and this: the deck's own card stayed, and went later under the reader
+  while (foot && !foot.classList.contains("turnfoot")) foot = foot.previousElementSibling;
   for (let n = foot?.nextElementSibling; n && !n.classList.contains("turnfoot"); n = n.nextElementSibling) {
     if (!n.classList.contains("pvcards")) continue;
     $$(".pvwrap", n).forEach(w => { const b = $(".pvcard", w); if (b && String(b.dataset.pv || "").split("/").pop() === name) w.remove(); });

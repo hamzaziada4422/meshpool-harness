@@ -2199,21 +2199,33 @@ function setupScroll() {
     S.convTop = conv.scrollTop; S.convLen = convLen(conv);
     const g = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
     if (S.pinned || g < 160) jd.textContent = T("chat.jump_latest");
-    jd.hidden = g < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
+    jd.hidden = g < 160 || S.view !== "chat" || !S.cur; giveBack(); }, {passive: true});
   // The column growing, and the pane shrinking (a card or chips taking room above the composer), both keep a pinned
   // reader at the end.
-  // While a turn runs, the column never gets shorter under a reader at the end: an approval card closing and the
-  // working line giving way to the reply took up to 200 px for a moment, and the page jumped up and back (polish F19).
-  // The old height is held as blank room below the last line until the new content fills it, or 2 s at most.
-  const hold = {h: 0, cur: null, t: 0};
-  const natural = () => { const last = col.lastElementChild; return last ? last.getBoundingClientRect().bottom - col.getBoundingClientRect().top : 0; };
-  const release = () => { clearTimeout(hold.t); hold.t = 0; col.style.minHeight = ""; hold.h = col.offsetHeight; };
-  const recheck = (n = 0) => { hold.t = setTimeout(() => { if (natural() >= hold.h - 1 || n >= 6 || hold.cur !== S.cur) release(); else recheck(n + 1); }, 300); };
+  // The column never gets shorter under a reader at the end: a card that closes, the working line that gives way to the reply, a file card that goes
+  // after the turn all pulled the text down, by up to 374 px (polish F19, gate 13). The room stays, empty, below the last line. New content fills it;
+  // what of it has left the screen of a reader who goes up is given back then, because nothing on the screen moves by that. It goes at once with another
+  // chat or another width, and it is never more than part of the window: a chat that lost most of its text is not shown as an empty page.
+  const hold = {h: 0, w: 0, cur: null};
+  const natural = () => {
+    let last = col.lastElementChild; while (last && !last.getClientRects().length) last = last.previousElementSibling;
+    return last ? last.getBoundingClientRect().bottom - col.getBoundingClientRect().top + parseFloat(getComputedStyle(last).marginBottom) + parseFloat(getComputedStyle(col).paddingBottom) : 0; };
+  const room = h => { hold.h = h; col.style.minHeight = h + "px"; };
+  const release = () => { col.style.minHeight = ""; hold.h = col.offsetHeight; };
   const keep = () => {
-    const h = col.offsetHeight;
-    if (hold.cur !== S.cur) { release(); hold.cur = S.cur; hold.h = h; return; }
-    if (!col.style.minHeight && h < hold.h - 1 && S.pinned && S.cur?.busy && !S.settling) { col.style.minHeight = hold.h + "px"; recheck(); return; }
-    if (!col.style.minHeight) hold.h = h;
+    const h = col.offsetHeight, w = col.offsetWidth;
+    if (hold.cur !== S.cur || hold.w !== w || S.settling) { release(); hold.cur = S.cur; hold.w = w; return; }
+    const now = col.style.minHeight ? natural() : h;
+    if (now >= hold.h - 1) return release();
+    const most = Math.min(hold.h, now + conv.clientHeight * .45), short = S.convTop - conv.scrollTop;
+    if (S.pinned || col.style.minHeight) room(most);
+    else if (short > 1 && convLen(conv) - conv.scrollTop < 2) { room(Math.min(most, now + short)); conv.scrollTop = S.convTop; }      // near the end, and what is left no longer reaches the bottom of the window
+    else hold.h = h;
+  };
+  const giveBack = () => {                       // the reader went up
+    if (!col.style.minHeight || S.pinned) return;
+    const seen = hold.h - (conv.scrollHeight - conv.scrollTop - conv.clientHeight), now = natural();
+    if (seen <= now) release(); else if (seen < hold.h) room(seen);
   };
   if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } keep(); if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; S.convLen = convLen(conv); } else { S.placing?.(); const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
   steadyHistory(conv, col);
@@ -3229,14 +3241,15 @@ let flipBusy = false;
 function readerAnchor() {
   const c = $("#conv"), col = $("#col");
   const cur = S.cur; if (!c || !col || !onScreen(cur)) return () => {};
-  const gap = c.scrollHeight - c.scrollTop - c.clientHeight, top = c.getBoundingClientRect().top;
-  const atEnd = gap < 80;
+  const top = c.getBoundingClientRect().top;
+  const atEnd = S.pinned;                        // asked of the reader, not of the distance: a card that was just added under them made it more than any limit
   let el = null, off = 0;
   if (!atEnd) for (const k of col.children) { const r = k.getBoundingClientRect(); if (r.bottom > top + 1) { el = k; off = r.top - top; break; } }
   const was = c.scrollTop;
   const put = () => {
     if (!c.isConnected || !onScreen(cur)) return;
-    if (atEnd) { if (S.pinned) c.scrollTop = c.scrollHeight; return; }
+    if (S.pinned) { c.scrollTop = c.scrollHeight; return; }
+    if (atEnd) return;
     if (el && el.isConnected) c.scrollTop += (el.getBoundingClientRect().top - c.getBoundingClientRect().top) - off;
     else c.scrollTop = was;
     const g = c.scrollHeight - c.scrollTop - c.clientHeight; $(".jumpdown")?.toggleAttribute("hidden", g < 160);
