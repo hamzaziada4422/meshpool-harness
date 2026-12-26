@@ -1573,6 +1573,8 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
                   ocr: str | None = None, range: str | None = None):  # noqa: A002 - the argument the model sends
     from meshpool_harness import docread
+    if version not in (None, "", 0, "0"):                # agent/earlier.py answers it where the chat's Undo is
+        return "Earlier versions of a file can only be read in a meshpool chat with Undo on.", True
     p = _resolve(path)
     if not p.exists():
         return f"File not found: {p}", True
@@ -3050,6 +3052,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             except XX.Unkept as e:
                 swallowed(e, "edit_office_file.exact")
             heads, fresh = XE.table_heads(wb), []        # fresh: sheets made here, whose columns fit what is written
+            for o in operations:                          # a row for a place that was named goes there, above what stands in it
+                if _XLSX_ALIASES.get(o.get("op"), o.get("op")) == "add_row" and str(o.get("row") or "").isdigit() and o.get("values"):
+                    o.update(op="insert_rows", values=[o["values"]])
             new_rows = Rows(wb, operations, lambda s: _XLSX_ALIASES.get(s.get("op"), s.get("op")))
             places = new_rows.places
             for o in operations:
@@ -3183,8 +3188,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                         up = ws._cells.get((at - 1, c))
                         for k in range(at, at + n) if up is not None and up.has_style and at > 1 else ():
                             XR.copy_style(up, ws.cell(k, c))
+                    edge = XS.at_the_edge(wb, ws, at, n)[0]
                     done.append(f"inserted {n} empty row(s) above row {at} on {ws.title}"
-                                + (f"; {moved} formula(s) re-pointed" if moved else ""))
+                                + (f"; {moved} formula(s) re-pointed" if moved else "")
+                                + (f"; {edge} range(s) that a total beside them reads now include them" if edge else ""))
                 elif op == "add_sheet":
                     name = o.get("name") or o.get("title") or o.get("new_sheet")
                     if not name or name in wb.sheetnames:
@@ -3335,7 +3342,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         msg = (f"Did not change {p.name} in place: the edit goes through openpyxl, which would drop its {what}. "
                f"Saved a copy as {out} instead, and the original is unchanged. ")
     else:
-        msg = f"{'Changed' if out == p else 'Saved a copy as'} {out}. "
+        msg = f"Changed {out}. " if out == p else f"Saved a copy as {out}; {p.name} itself was not changed. "
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
             msg += "Undo in meshpool takes this change back; no backup copy is needed. "
     msg += "; ".join(done)
@@ -3775,31 +3782,33 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
             return _err(e, "make_pdf", "The PDF could not be made: ") + ". Nothing was saved.", True
         return _err(e, "add_chart", "Could not draw the chart: ") + ". Nothing was saved.", True
     path = _path or _dest(filename, "document.pdf", ".pdf", _named, subject=title or markdown[:160])
-    note, left = "", [0]
+    note, left, half = "", [0], Path(path).with_name(f".{Path(path).stem[:60]}.{os.getpid()}.part")
 
     def refit(flow):
         flow, left[0] = _pdf_fit(flow, pages.width, pages.height, pages.body)
         return flow
     try:
-        pages.build(path)
+        pages.build(half)                                 # the file that is there stays until the new one is whole
     except Exception as e:  # noqa: BLE001 - ReportLab's LayoutError and markup errors: said plainly, then one retry
         why = _pdf_reason(e)
         swallowed(e, "agent.office_mcp_server.make_pdf")
         try:
-            pages.build(path, refit)                      # once more, without the parts that fit on no page
+            pages.build(half, refit)                      # once more, without the parts that fit on no page
         except Exception as e2:  # noqa: BLE001
             swallowed(e2, "agent.office_mcp_server.make_pdf.retry")
-            try:
-                if not _path:                            # a free name from _dest is ours to remove, an earlier conversion is not
-                    Path(path).unlink(missing_ok=True)
-            except OSError:
-                pass
+            with contextlib.suppress(OSError):
+                half.unlink(missing_ok=True)
             return (f"The PDF could not be made: {_pdf_reason(e2)}. Nothing was saved. Make that part smaller (fewer "
                     "columns, shorter cells, a smaller picture) and call make_pdf again.", True)
         n = left[0]
         note = (f" The first try failed because {why}, so it was made again with {n} part{'s' if n != 1 else ''} "
                 "left out; tell the user which part is missing and offer to add it in a smaller form.") if n else \
             f" The first try failed because {why}; the second try worked."
+    try:
+        os.replace(half, path)
+    except OSError as e:                                  # open in another app on Windows
+        half.unlink(missing_ok=True)
+        return _err(e, "make_pdf", f"{Path(path).name} could not be written: ") + ". Close it in other apps and try again.", True
     return f"Saved the PDF: {path}{_pictures_note(pages.left_out)}{note}{_length_note(path, title or '', markdown) if brand != '' else ''}", False
 
 

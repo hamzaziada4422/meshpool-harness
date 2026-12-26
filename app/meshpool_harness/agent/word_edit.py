@@ -173,6 +173,10 @@ class Editor:
             if n > len(hits):
                 raise NotDone(f"{find[:60]!r} is in {len(hits)} paragraph(s), so there is no number {n}")
             return hits[n - 1][0]
+        exact = WT.Finder(find, texts) if sure else None
+        if sure and not any(exact and exact.next(t) or WT.even(t, True)[0].startswith(WT.even(hunt.what, True)[0]) for _, t in hits):
+            raise NotDone(f"{find[:60]!r} is not there in these letters, so nothing was removed. The nearest is in "
+                          f"{hits[0][1].strip()[:90]!r}: quote it as it is written")      # "Rose" is not in "Prices rose"
         whole = [p for p, t in hits if hunt.next(t) and WT.even(t, True)[0].strip(" :") == WT.even(hunt.what, True)[0].strip(" :")]
         if sure and len(whole) != 1 and len(hits) > 1:
             raise NotDone(f"{find[:60]!r} is in {len(hits)} paragraphs, so nothing was removed. Quote more of the one that is "

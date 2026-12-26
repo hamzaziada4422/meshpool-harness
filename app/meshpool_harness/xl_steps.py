@@ -267,6 +267,45 @@ def _rows_of(v) -> list:
     return [r if isinstance(r, list) else [r] for r in v] if any(isinstance(r, list) for r in v) else [v] if v else []
 
 
+def at_the_edge(wb, ws, at: int, n: int) -> tuple[int, list]:
+    """New rows `at`..`at+n-1` that stand right above a total, or first under the heading of the lines it adds up. The rows
+    a range already read are inside it by themselves; these two places are outside it, and the total beside them counts them
+    all the same, with every range, name and chart that reads the same lines. -> (ranges made longer, who still misses it)"""
+    new, grown, missed = range(at, at + n), 0, []
+
+    def own(row, col, want):                              # the ranges of its own column that the formula in this cell reads
+        v = getattr(ws._cells.get((row, col)), "value", None)
+        return {(r1, r2) for s, c1, r1, c2, r2, _ in R.refs(v) if r2 and c1 == c2 == _letter(col) and want(r1, r2)
+                and (s is None or R._same(s, ws.title))} if R._is_formula(v) else set()
+    under = {c for r, c in ws._cells if r == at + n}
+    over = {c: got for c in under if (got := own(at + n, c, lambda a, b: b == at - 1))}
+    if over:
+        first = min(a for got in over.values() for a, _ in got)
+        grown += R.grow_ranges(wb, ws, at - 1, {a for got in over.values() for a, _ in got}, (min(under), max(under)),
+                               set(range(first, at + n)), n)[0]
+    begin = {(a, b) for r, c in list(ws._cells) if r > at + n for a, b in own(r, c, lambda a, b, r=r: a == at + n and b == r - 1)}
+    if begin:
+        def fn(text, host, cell, sqref):
+            def sub(m):
+                if m.group("skip") or not m.group("r2") or (int(m.group("r1")), int(m.group("r2"))) not in begin \
+                        or not R._same(R._sheet_of(m) or host or "", ws.title):
+                    return m.group(0)
+                nonlocal grown
+                grown += 1
+                return f"{m.group('sheet') or ''}{m.group('c1')}{m.group('a1')}{at}:{m.group('c2')}{m.group('a2')}{m.group('r2')}"
+            return text if sqref is not None else R._REFS.sub(sub, text)
+        R.each_formula(wb, fn)
+    foot = [v for c in under if R._is_formula(v := getattr(ws._cells.get((at + n, c)), "value", None))]
+    if not over and not begin and any(r2 is None and r1 == at - 1 for v in foot for _, _, r1, _, r2, _ in R.refs(v)):      # a total that names its lines one by one
+        low = at
+        while low > 1 and any(isinstance(getattr(ws._cells.get((low - 1, c)), "value", None), (int, float)) for c in under):
+            low -= 1
+        cols, lines = (min(under), max(under)), range(low, at)
+        grown = T.count_in(wb, ws, cols, lines, new)
+        missed = T.left_out(wb, ws, cols, lines, new)
+    return grown, missed
+
+
 def add_rows(wb, ws, at: int, rows: list) -> str:
     """Rows with values, inside the list, above its row `at`: they look like the lines beside them, the worked-out columns
     go on, and a total that names its lines one by one counts them too. What reads a range over the list grew already."""
@@ -285,8 +324,12 @@ def add_rows(wb, ws, at: int, rows: list) -> str:
         lines, new = {r for r in range(area.first, area.last + n + 1) if not at <= r < at + n}, range(at, at + n)
         grown = T.count_in(wb, ws, (area.c0, area.c1), lines, new)
         missed += T.left_out(wb, ws, (area.c0, area.c1), lines, new)
-    return "; ".join([f"inserted {n} row(s) above row {at + n} on {ws.title}"] + ([f"{moved} formula(s) re-pointed"] if moved else [])
-                     + ([f"{grown} total(s) that name each line now count them"] if grown else []) + said + missed)
+    edge, short = at_the_edge(wb, ws, at, n)
+    missed += [x for x in short if x not in missed]
+    where = f"row {at}" if n == 1 else f"rows {at} to {at + n - 1}"
+    return "; ".join([f"inserted {n} row(s) on {ws.title}: {where} now"] + ([f"{moved} formula(s) re-pointed"] if moved else [])
+                     + ([f"{grown} total(s) that name each line now count them"] if grown else [])
+                     + ([f"{edge} range(s) that a total beside them reads now include them"] if edge else []) + said + missed)
 
 
 class _Cols(R.RowMap):
