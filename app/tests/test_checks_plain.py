@@ -90,3 +90,13 @@ def test_the_engine_report_tells_the_agent_to_speak_plainly(home, tmp_path, monk
         assert "in plain words" in text and "rule ids" in text and "nothing else to copy, move or delete" in text
     finally:
         OJ.JOBS.pop(jid, None)
+
+
+def test_a_workbook_that_does_without_a_checks_tab_has_no_failed_check(home):
+    """ "own check passed" stood above "1 check on the file did not pass": the workbook had no tab named Checks (26 Dec 2026)."""
+    K.begin("t")
+    K.rules_ran("workbook_rules", "workbook rules", {"X5": "pass", "X12": "fail"}, "b.xlsx", names={"X12": "No checks sheet"})
+    assert not K.summary("t")["failed"] and "did not pass" not in K.summary("t")["line"]
+    K.begin("u")
+    K.rules_ran("workbook_rules", "workbook rules", {"X5": "pass", "X12": "fail"}, "b.xlsx", names={"X12": "2 integrity checks are FALSE: Checks!B4."})
+    assert K.summary("u")["failed"]

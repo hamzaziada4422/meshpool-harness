@@ -272,7 +272,8 @@ def rules_ran(kind: str, label: str, statuses: dict, subject: str = "", names: d
     try:
         ran = [s for s in (statuses or {}).values() if s != "not_run"]
         ok = sum(1 for s in ran if s in ("pass", "warn"))
-        bad = sum(1 for k, s in (statuses or {}).items() if s == "fail" and k not in _HOUSE.get(kind, ()))
+        bad = sum(1 for k, s in (statuses or {}).items() if s == "fail" and k not in _HOUSE.get(kind, ())
+                  and "No checks sheet" not in str((names or {}).get(k)))          # a tab it does without is no check that failed
         if ok:
             passed(kind, label, ok, subject)
         if bad:

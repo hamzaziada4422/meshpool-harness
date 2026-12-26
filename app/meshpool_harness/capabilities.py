@@ -145,6 +145,9 @@ _EXT_CAP = {"xls": "spreadsheet", "xlsx": "spreadsheet", "xlsm": "spreadsheet", 
             "ppt": "presentation", "pptx": "presentation", "pdf": "pdf"}
 
 
+# "draft cert, letter and the SFA definitions attached": a clause that ends in "attached" lists what was sent, unless it asks for something
+_SENT = re.compile(r"(?:^|(?<=[.;:!?\n]))(?:(?!" + _MAKE.pattern.replace("draft|", r"draft (?:an?|the|me|us|up|this|one)\b|")
+                   + r")[^.;:!?\n])*\b(?:attached|enclosed)\b(?=\s*(?:[.;:!?,\n]|$))", re.I)
 _ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\):.*$")
 
 
@@ -169,6 +172,7 @@ def needs(text: str) -> list[str]:
     make = bool(_MAKE.search(t))
     derived = [_EXT_CAP[m.group(1).lower()] for m in _DERIVED.finditer(t)] if make else []
     t = _INPUT_TYPE.sub(" ", _INPUT_NAMED.sub(" ", t)) if make else _strip_named(t)
+    t = _SENT.sub(" ", t)
     if not make:
         t = _HAVE.sub(" ", t)
     if _QUESTION.search(t) or (_SUMMARY.search(t) and not _DO_MAKE.search(t)):
