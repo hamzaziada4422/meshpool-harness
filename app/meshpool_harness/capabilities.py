@@ -158,7 +158,8 @@ def _no_file(t: str) -> bool:
 def needs(text: str) -> list[str]:
     """The capabilities a message asks for, in CAPS order. Empty for a question about a file the user already has
     ("summarize this pdf", "it's the PDF in this folder") unless it also asks to make one."""
-    t = str(text or "").split(SEP)[0]
+    from meshpool_harness.ui.message_files import without_note
+    t = without_note(str(text or "").split(SEP)[0])   # the app's own line naming what is attached: what they give, not what they want
     if not t.strip() or edits(t) or _no_file(t):
         return []
     make = bool(_MAKE.search(t))

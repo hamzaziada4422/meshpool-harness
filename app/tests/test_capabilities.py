@@ -215,3 +215,27 @@ def test_a_named_input_file_is_not_a_file_to_make():
     assert C.needs("Make budget.xlsx for my coffee shop") == ["spreadsheet"]          # a name to save under still counts
     assert C.needs("Save it as budget.xlsx") == ["spreadsheet"]
     assert C.needs("Extract the table in report.pdf into an Excel file.") == ["spreadsheet"]
+
+
+ATT = "\n\nAttached files (in meshpool's attachments for this chat): /data/runs/_uploads/chat-1/"
+RENT = ("hello can you tell me whos paid the rent this month, ive got a photo of the list and the statement from the building society. "
+        "my son does the tax and he wants a little table to go in an email, who should pay what in december, whos paid and whats still missing")
+OCTOBER = ("Hello, I need same report like October but for November please. Slides like the October ones and the Excel table behind them. "
+           "Trial balance, budget and a mail from accounting are here.")
+
+
+def test_an_attached_file_is_not_the_file_asked_for():
+    """The app's own line "Attached files (in ...): Statement.pdf" was read as the person's words: a landlord who wanted a little
+    table for an email was taken to ask for a PDF, and got one."""
+    from meshpool_harness import chat_text as CHAT
+    assert CAP.needs(RENT) == [] == CAP.needs(RENT + ATT + "Statement_Dec.pdf")
+    assert CHAT.file_note(CAP.needs(RENT + ATT + "Statement_Dec.pdf"), RENT) == ""
+    for name in ("Statement.pdf", "TB.xlsx", "Old deck.pptx", "Letter.docx"):
+        for ask in (RENT, OCTOBER, "Make a memo on the covenant", "Make a deck on the covenant and a workbook"):
+            assert CAP.needs(ask + ATT + name) == CAP.needs(ask), (ask[:30], name)
+
+
+def test_no_note_says_which_file_a_message_asks_for():
+    from meshpool_harness import chat_text as CHAT
+    for note in (CHAT.file_note(CAP.needs(OCTOBER), OCTOBER), CAP.note(CAP.needs(OCTOBER), asked=OCTOBER)):
+        assert "message asks for" not in note and "asks for E" not in note
