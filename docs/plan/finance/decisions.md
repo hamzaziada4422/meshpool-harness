@@ -22,3 +22,4 @@
 - End of a turn: code states facts (which files changed, what is gone, what is empty) and gives no verdict on a reply. What was asked comes from the job sheet alone, and the agent closes a line with a reason. This replaces the word lists of the old outcome and intent branches, which called 18 of 44 honest turns unfinished.
 - In general: four reviews found the same cause, lists of words that guess what people mean. Meaning is read once by a model, at the start (job sheet) and at the end (reader of the files). Code compares files and figures.
 - A check is judged by two numbers together: faults held and good work let through. A branch that improves one at the cost of the other doesn't join.
+- The owner asked for real-world user testing and technical testing, done properly. Two gates are added to the ten (test_plan.md), with pass marks set before any result. No merge into main without them.

@@ -22,6 +22,8 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | G desktop: the ten tasks | G1 | drawings approved, being built | ten tasks, two testers each | |
 | K case bank | K1, K2 | merged | 28 cases here, 12 exam cases outside the repository | |
 | S1 false alarms of the checks | S1, attacked by R6 | fixing, joins after C1 | wrong inputs held: 121 of 134 today, 31 on the branch; right ones stopped: 51 of 58 today, 26 on the branch | `finance/w-S1` |
+| Gate 11, real-world users | U0 prepares; then a user, a model and a reader for each session | started | 24 new users on the frozen commit, `test_plan.md` | `finance/w-U0` |
+| Gate 12, technical tests | V0 | started | twelve areas, `test_plan.md` | `finance/w-V0` |
 | Fewer rules (gate 8) | C1 for figures, then one owner after B and C merge | open | `rule_count.py`: start 2,741 compiled, 4,572 inline, 63 "Not run", 795 settings; the open branches add about 200 and 410 | |
 | The other side of the twelve pairs | twelve sets, made blind to the keys; three keys corrected and confirmed blind | done | three judges | outside the repository |
 | M3 live runs (door closed until the first case is ready) | lead | open | 19.50 USD at most | |
