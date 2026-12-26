@@ -61,7 +61,7 @@ import time
 import zlib
 from pathlib import Path
 
-from meshpool_harness import fsio
+from meshpool_harness import changetime, fsio
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -84,8 +84,8 @@ MAX_FILES = 20_000
 WRITE_TOOLS = {"write_file", "edit", "notebook_edit"}
 RACY_NS = 2_000_000_000          # a file modified this recently is re-hashed next time (same-size, same-mtime edits)
 EMPTY = hashlib.sha1(b"").hexdigest()
-HAS_CTIME = os.name != "nt"      # st_ctime is when the file last changed and no program can set it back; on Windows it is
-                                 # when it was made, so there the content is read again after a command ran
+REREAD_BYTES, REREAD_S = 100_000_000, 5.0     # where the disk does not tell when a file last changed (changetime.py), its
+                                 # content is read again after a command, up to this much; the rest is named by Undo
 GC_EVERY = 600
 GC_GRACE = 3600
 BACKUPS_KEEP = 20
@@ -318,18 +318,18 @@ def default_shared_dir(root) -> Path:
     return config.runs_dir() / "checkpoints" / key
 
 
-def _stamp(st) -> list:
-    """What tells that a file is as it was when it was last read: `cp -p` and `touch -r` set the time stamp back, not this."""
-    return [st.st_size, st.st_mtime_ns, st.st_ctime_ns if HAS_CTIME else 0]
-
-
-def _racy(st) -> int:
+def _racy(stamp: list) -> int:
     """How new a stamp is, against RACY_NS: a change right after the file was read could carry the same one. A disk that
-    keeps parts of a millisecond needs a moment only for st_ctime, so a folder of files just copied is read once."""
-    if not HAS_CTIME:
-        return st.st_mtime_ns
-    c = st.st_ctime_ns
-    return max(st.st_mtime_ns, c - RACY_NS + 50_000_000 if c % 1_000_000 else c)
+    keeps parts of a millisecond needs a moment only for the change time, so a folder of files just copied is read once."""
+    _, m, c = stamp[:3]
+    return max(m, c - RACY_NS + 50_000_000 if c % 1_000_000 else c)
+
+
+def _not_looked_at(n: int, files: list) -> str:
+    names = ", ".join(files[:20]) + (f" and {n - 20} more" if n > 20 else "")
+    return (f"Not looked at after a command ran: {names}. This disk does not say when a file last changed, and reading "
+            f"{'it' if n == 1 else 'them all'} each time takes too long. If a command changed {'it' if n == 1 else 'one of them'} and kept "
+            "the size and the date, Undo did not see it")
 
 
 def _link(p) -> str:
@@ -443,7 +443,7 @@ def _foreign_since(root: Path, shared: Path, start: float) -> dict:
     f = shared / "foreign.jsonl"
     try:
         st = f.stat()
-        sig = (*_stamp(st), st.st_ino)
+        sig = (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
         cached = _FW_FILE.get(str(f))
         if cached and cached[0] == sig:
             disk = cached[1]
@@ -635,6 +635,8 @@ class Checkpoints:
         self._win = None
         self._begin = None
         self._legacy: dict = {}
+        self._clock = None             # when a file last changed, as this folder's disk tells it (changetime.py)
+        self._unread: list | None = None   # what the window that just ended did not look at, until the turn has it
         self._maybe: dict = {}         # what the window that just ended may have moved (_moved), until the turn has it
         self.windows: list = []        # the scan windows open now and
         self.writing: set = set()      # the files a tool is writing now: review_edits puts nothing back under them
@@ -797,16 +799,17 @@ class Checkpoints:
 
     # ---------- reading the folder -----------------------------------------------------------------------------------
     def _scan(self, store: bool = True, persist: bool = True, dirs: set | None = None, ids: dict | None = None,
-              reread: bool = False) -> dict | None:
+              unread: list | None = None) -> dict | None:
         """Walk the folder (stat only; hash just the files whose stamp changed). -> manifest or None.
         `dirs`, when given, collects the folders walked (so a window can tell which ones a turn made); `ids` what tells the
-        entries nobody reads apart (_moved); `reread` reads every file again where a stamp can be set back (Windows)."""
+        entries nobody reads apart (_moved); `unread`, after a command: files whose disk does not tell when they changed are
+        read again, the small ones first, and it collects those left out by the limit."""
         if self.disabled:
             return None
         cache = self._load_cache()
         rules = _ignore_rules(self.root)
         files, count, new_cache, hashed = {}, 0, {}, False
-        racy = time.time_ns() - RACY_NS
+        racy, again = time.time_ns() - RACY_NS, []
 
         def note(rel: str, marker: str) -> bool:
             nonlocal count
@@ -864,8 +867,11 @@ class Checkpoints:
                     continue
                 mode = f":{stat.S_IMODE(st.st_mode):o}"
                 prev = cache.get(rel)
-                if prev and prev[:3] == _stamp(st) and (HAS_CTIME or not reread):
+                stamp = self._stamp(p, st)
+                if prev and prev[:3] == stamp:
                     new_cache[rel] = prev
+                    if unread is not None and not stamp[2] and st.st_size:
+                        again.append((st.st_size, rel, p, mode))
                     if not note(rel, prev[3] + mode):
                         return None
                     continue
@@ -875,15 +881,41 @@ class Checkpoints:
                     sha = ""
                 if not note(rel, sha + mode if sha else "!unreadable"):
                     return None
-                if sha and _racy(st) < racy:
-                    new_cache[rel] = [*_stamp(st), sha]
+                if sha and _racy(stamp) < racy:
+                    new_cache[rel] = [*stamp, sha]
                 hashed = True
+        room, until = REREAD_BYTES, time.monotonic() + REREAD_S
+        for size, rel, p, mode in sorted(again):
+            if size > room or time.monotonic() > until:
+                unread.append(rel)
+                continue
+            room -= size
+            prev = new_cache[rel]
+            try:
+                if _hash_file(p) == prev[3].removeprefix(HASHED):
+                    continue
+                new_cache[rel] = [*prev[:3], self._file_sha(p, size, store)]
+                files[rel] = new_cache[rel][3] + mode
+            except OSError:
+                del new_cache[rel]
+                files[rel] = "!unreadable"
+            hashed = True
         if persist:
             if hashed or len(new_cache) != len(cache):
                 self._cache_dirty = True
             self._cache = new_cache
             self._save_cache()
         return files
+
+    def _stamp(self, p: Path, st) -> list:
+        """What tells that a file is as it was when it was last read. The last part is 0 where the disk does not say."""
+        if self._clock is None:
+            try:
+                self._clock = changetime.clock(self.root)
+            except OSError as e:
+                swallowed(e, "checkpoints._stamp")
+                self._clock = lambda p, st: 0
+        return [st.st_size, st.st_mtime_ns, self._clock(p, st)]
 
     def _value_of(self, rel: str, rules=None, store: bool = True, durable: bool = False):
         """The recorded value of one path now, the way a scan would see it."""
@@ -922,16 +954,17 @@ class Checkpoints:
         mode = f":{stat.S_IMODE(st.st_mode):o}"
         cache = self._load_cache()
         prev = cache.get(rel)
-        if HAS_CTIME and prev and prev[:3] == _stamp(st) and (
-                not store or str(prev[3]).startswith(HASHED) or self._has(prev[3])):
-            return prev[3] + mode
+        stamp = self._stamp(p, st)
         try:
+            if prev and prev[:3] == stamp and (not store or str(prev[3]).startswith(HASHED) or self._has(prev[3])) and (
+                    stamp[2] or _hash_file(p) == prev[3].removeprefix(HASHED)):
+                return prev[3] + mode
             sha = self._file_sha(p, st.st_size, store, durable=durable)
         except OSError:
             return "!unreadable"
         if store:
-            if _racy(st) < time.time_ns() - RACY_NS:
-                cache[rel] = [*_stamp(st), sha]
+            if _racy(stamp) < time.time_ns() - RACY_NS:
+                cache[rel] = [*stamp, sha]
                 self._cache_dirty = True
         return sha + mode
 
@@ -968,7 +1001,8 @@ class Checkpoints:
             return {}, {}, set(), set()
         self.windows = [x for x in self.windows if x is not w]
         dirs = set()
-        after = self._scan(dirs=dirs, reread=True)
+        self._unread = []
+        after = self._scan(dirs=dirs, unread=self._unread)
         over = _win_close(w) if "id" in w else w.get("over", False)
         if after is None:
             return {}, {}, set(), set()
@@ -1022,7 +1056,8 @@ class Checkpoints:
             if p.endswith("/"):
                 d = folders.get(ino) if ino else None
                 for f in [f for f in new if d and f.startswith(d + "/")]:
-                    if max(new[f].st_mtime_ns, _stamp(new[f])[2]) < w["start"] * 1e9:        # nothing touched it since: it moved with its folder
+                    at = self._stamp(self.root / f, new[f])
+                    if at[2] and max(at[1:]) < w["start"] * 1e9:        # nothing touched it since: it moved with its folder
                         pre[p + f[len(d) + 1:]], post[p + f[len(d) + 1:]] = post[f], None
                     else:
                         maybe[f] = p.rstrip("/")
@@ -1040,6 +1075,12 @@ class Checkpoints:
             with self._lk:
                 t["dirs"] = sorted(set(t.get("dirs") or []) | set(made))
                 self._dirty = True
+        if self._unread is not None:                            # each window looks at all of them, so the last one says it
+            with self._lk:
+                out, self._unread = self._unread, None
+                if out or t.get("unread"):
+                    t["unread"] = {"n": len(out), "files": sorted(out)[:200]}
+                    self._dirty = True
         if not post:
             return
         with self._lk:
@@ -1167,7 +1208,7 @@ class Checkpoints:
         turns = self._load()["turns"]
         live = [t for t in turns if not t.get("pruned") and self._done(t)]
         for t in live[:max(0, len(live) - undo_turns())]:
-            for k in ("pre", "post", "before", "after", "dirs", "left", "back", "maybe"):
+            for k in ("pre", "post", "before", "after", "dirs", "left", "back", "maybe", "unread"):
                 t.pop(k, None)
             t["pruned"] = True
             t["done"] = True
@@ -1573,11 +1614,15 @@ class Checkpoints:
             for path in [p for p in unlinks if _hashed(now[p]) in stays]:
                 unlinks.remove(path)
                 keep(path, _all_there_is(stays[_hashed(now[path])]))
+            rows = [x["unread"] for x in later if (x.get("unread") or {}).get("files")]
+            unlooked = sorted({p for r in rows for p in r["files"] if p not in agent_left and os.path.lexists(self.root / p)})
+            if unlooked:
+                notes.append(_not_looked_at(max(len(unlooked), *(r["n"] for r in rows if r["n"] > len(r["files"])), 0), unlooked))
             if dry:
                 # QA report: the dialog before Undo listed every file as one that would change, then Undo kept the
                 # ones edited since. The same decisions, made without touching anything, for the dialog to show.
                 return {"restore": sorted(writes), "delete": sorted(unlinks), "kept": list(kept), "notes": list(notes),
-                        "outside": list(outside)}
+                        "outside": list(outside), **({"unlooked": unlooked} if unlooked else {})}
             # Windows: a file open in Word or Excel can be neither replaced nor deleted. Said before anything is touched:
             # Undo used to put the others back, drop the turn from its list and leave this one for good, with no second try
             from meshpool_harness import winlock
@@ -1772,6 +1817,8 @@ class Checkpoints:
         out = {"restored": restored, "deleted": deleted, "kept": kept, "message_index": t.get("message_index")}
         if outside:
             out["outside"] = outside
+        if unlooked:
+            out["unlooked"] = unlooked
         if removed_dirs:
             out["removed_folders"] = removed_dirs
         if notes:

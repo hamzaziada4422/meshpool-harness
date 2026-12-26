@@ -80,19 +80,118 @@ def test_a_change_that_keeps_length_and_time_stamp_is_seen(box, command):
     assert box.all() == was
 
 
-def test_where_a_stamp_can_be_set_back_the_content_is_read_after_a_command(box, monkeypatch):
-    """Windows: st_ctime is when a file was made, so it tells nothing."""
-    monkeypatch.setattr(C, "HAS_CTIME", False)
+def _same_stamp(p, text):
+    """A command that changes a file and keeps its length and its date."""
+    s = os.stat(p)
+    assert len(text) == s.st_size
+    p.write_text(text, newline="\n")
+    os.utime(p, ns=(s.st_atime_ns, s.st_mtime_ns))
+
+
+def _silent_disk(monkeypatch):
+    """A network drive or FAT on Windows: it does not tell when a file last changed."""
+    monkeypatch.setattr(C.changetime, "clock", lambda root: lambda p, st: 0)
+
+
+def test_where_the_disk_does_not_tell_the_content_is_read_after_a_command(box, monkeypatch):
+    _silent_disk(monkeypatch)
     was = box.all()
     box.turn("cd .")
-    s = os.stat(box.d / "a.csv")
     box.cp.begin_turn("a reply")
     with box.cp.tool("shell", {"command": "x"}):
-        (box.d / "a.csv").write_text(FILES["a.csv"].replace("100", "999"), newline="\n")
-        os.utime(box.d / "a.csv", ns=(s.st_atime_ns, s.st_mtime_ns))
+        _same_stamp(box.d / "a.csv", FILES["a.csv"].replace("100", "999"))
     box.cp.end_turn()
-    box.undo()
-    assert box.all() == was
+    r = box.undo(2)
+    assert box.all() == was and "unlooked" not in r
+
+
+@pytest.mark.parametrize("limit", ["size", "time"])
+def test_what_was_too_much_to_read_is_named(box, monkeypatch, limit):
+    from meshpool_harness.ui.agent_api import undo_message
+    _silent_disk(monkeypatch)
+    (box.d / "Scans").mkdir()
+    (box.d / "Scans/site.tif").write_text("x" * 5000)
+    os.utime(box.d / "Scans/site.tif", (1_700_000_000, 1_700_000_000))
+    box.turn("cd .")
+    monkeypatch.setattr(C, "REREAD_BYTES" if limit == "size" else "REREAD_S", 1000 if limit == "size" else -1)
+    box.cp.begin_turn("a reply")
+    with box.cp.tool("shell", {"command": "x"}):
+        _same_stamp(box.d / "Scans/site.tif", "y" * 5000)
+        (box.d / "b.csv").write_text("other\n")
+    box.cp.end_turn()
+    r = box.undo(2)
+    assert "Scans/site.tif" in r["unlooked"] and "b.csv" not in r["unlooked"] and (box.d / "b.csv").read_text() == FILES["b.csv"]
+    assert r["unlooked"] == ["Scans/site.tif"] or limit == "time"             # small ones first
+    assert "Not looked at, so please check: " in undo_message(r)[0] and "Scans/site.tif" in undo_message(r)[1]
+    # a turn that seems to have changed nothing says it as well
+    assert "site.tif" in undo_message({"restored": [], "deleted": [], "kept": [], "conversation": False, "unlooked": r["unlooked"]})[0]
+
+
+def test_reading_again_uses_up_no_room_for_copies(box, monkeypatch):
+    _silent_disk(monkeypatch)
+    monkeypatch.setattr(C, "MAX_FILE", 10)
+    box.turn("cd .")
+    used = getattr(box.cp, "_big_used", 0)
+    for _ in range(3):
+        box.turn("cd .")
+    assert getattr(box.cp, "_big_used", 0) == used
+
+
+# ---- when a file last changed, on Windows (no Windows here: the calls are checked against a stand-in for kernel32) ---------
+class Kernel:
+    """kernel32 with one disk."""
+    def __init__(self, fs="NTFS", drive=3, change=133_000_000_000_000_000, opens=True, answers=1):
+        self.open, self.asked = set(), []
+
+        def volume(path, buf, n):
+            buf.value = "D:\\"
+            return 1
+
+        def info(vol, a, b, c, d, e, buf, n):
+            buf.value = fs
+            return 1
+
+        def create(path, access, share, sec, how, flags, template):
+            self.asked.append((path, access, share, how, flags))
+            if not opens:
+                return C.changetime.ctypes.c_void_p(-1).value
+            self.open.add(7)
+            return 7
+
+        def by_handle(h, what, ref, size):
+            assert h == 7 and what == 0 and size == 40
+            ref._obj.ChangeTime = change
+            return answers
+        self.GetVolumePathNameW, self.GetVolumeInformationW, self.CreateFileW, self.GetFileInformationByHandleEx = volume, info, create, by_handle
+        self.GetDriveTypeW = lambda vol: drive
+
+        def close(h):
+            self.open.discard(h)
+            return 1
+        self.CloseHandle = close
+
+
+def test_windows_is_asked_for_the_change_time_and_no_content():
+    k = Kernel()
+    ns = C.changetime.clock("D:\\Deal", "nt", k)("D:\\Deal\\a.csv", None)
+    assert ns == (133_000_000_000_000_000 - 116_444_736_000_000_000) * 100 and 1.6e18 < ns < 1.8e18
+    assert k.asked == [("D:\\Deal\\a.csv", 0x80, 7, 3, 0x02200000)] and not k.open      # attributes only, shared with all, closed
+
+
+@pytest.mark.parametrize("k", [{"drive": 4}, {"fs": "FAT32"}, {"fs": "exFAT"}, {"change": 0}, {"opens": False}, {"answers": 0}], ids=str)
+def test_where_windows_does_not_tell_it_says_so(k):
+    k = Kernel(**k)
+    assert C.changetime.clock("D:\\Deal", "nt", k)("D:\\Deal\\a.csv", None) == 0 and not k.open
+
+
+@pytest.mark.skipif(os.name != "nt", reason="asks a real Windows disk")
+def test_on_a_real_windows_the_change_time_moves_when_the_date_is_set_back(tmp_path):
+    p, clock = tmp_path / "a.csv", C.changetime.clock(tmp_path)
+    p.write_text("2026,100\n")
+    a = clock(p, None)
+    C.time.sleep(0.05)
+    _same_stamp(p, "2026,999\n" if os.stat(p).st_size == 9 else "2026,999\r\n")
+    assert 0 < a < clock(p, None)
 
 
 @LINKS

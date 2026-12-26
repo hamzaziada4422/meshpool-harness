@@ -347,7 +347,8 @@ def undo_message(r: dict) -> tuple[str, str]:
     restored, deleted, kept, outside = (once(r.get(k) or []) for k in ("restored", "deleted", "kept", "outside"))
     done = [s for s in (count(restored, "Restored") if restored else "",
                         count(deleted, "removed" if restored else "Removed") if deleted else "") if s]
-    if not done and r.get("conversation") is False and not kept and not outside:
+    unlooked = once(r.get("unlooked") or [])
+    if not done and r.get("conversation") is False and not kept and not outside and not unlooked:
         # OM-08: nothing left the conversation and no file changed: "Undone." said something happened that did not
         return "Nothing to undo: that turn changed no files and is no longer in the conversation.", ""
     from meshpool_harness.checkpoints import CHANGED_AFTER
@@ -370,6 +371,8 @@ def undo_message(r: dict) -> tuple[str, str]:
             msg += f" Kept as {'it is' if one else 'they are'}: {names(kept)} (see details for why)."
     if outside:
         msg += f" Not restored, because Undo only covers this chat's folder: {names(outside)}."
+    if unlooked:                             # a disk that does not tell when a file changed: said here, never passed over
+        msg += f" Not looked at, so please check: {names(unlooked)} (see details for why)."
     gone_c, kept_c = r.get("commits_undone") or [], r.get("commits_kept") or []
     if gone_c:                               # the commit the undone reply made is taken back too (first-hour run)
         msg += (f" Took back the commit it made ({gone_c[0]})." if len(gone_c) == 1 else
