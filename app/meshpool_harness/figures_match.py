@@ -3,8 +3,9 @@
 A turn that writes a workbook and a document from it (a memo, a report, a deck) used to end with "Checked the totals
 and formulas" even when the memo's total, or a deck's chart value, no longer matched the workbook: the checks looked at
 each file alone. This compares them. Every amount written in the documents (a number with a thousands separator, a
-decimal part, a currency mark or a percent sign) must be one of the workbook's own values,
-within rounding. A figure that matches none is named under the reply ("1 to look at: a figure in memo.docx does not
+decimal part, a currency mark or a percent sign) must be one of the workbook's own figures, in any scale and within
+rounding, or one the person gave, or a change between two of them where the sentence says it is one
+("up 180,000 or 15.0%"). A figure that matches none is named under the reply ("1 to look at: a figure in memo.docx does not
 match the workbook: 12,450.00"), and the footer never says "all good" over it.
 
 It cannot say which of the two is right, only that they disagree, and it says no more than that. A document with no
@@ -13,6 +14,8 @@ amounts, or a turn with no workbook, records nothing: no check ran, so none is c
 from __future__ import annotations
 
 import io
+import re
+import time
 from pathlib import Path
 from string import ascii_letters
 
@@ -22,37 +25,16 @@ from meshpool_harness.docread import decode_text
 DOC_EXT = (".docx", ".pptx", ".md", ".txt", ".csv", ".pdf", ".html")
 
 
+def _amount(s, cell: bool = False) -> bool:
+    """A figure, not a count, an id, a code or a section number: a bare number counts with a thousands separator, or with more than
+    two digits before its point. In a table or a chart its unit may stand beside it."""
+    return s.kind != "num" or s.sep or bool(s.places) and (cell or s.places > 2 or s.n >= 100)
+
+
 def amounts(text: str) -> list[tuple[str, float, bool]]:
-    """(as written, value, is a percent) for each amount in the text. Years, ids and counts are left out: a bare
-    integer counts only with a currency mark or a percent sign."""
-    from engines.sheets import said
-    out = []
-    for m in said.mentions(text or ""):
-        end = m.text.rstrip("%\u066a ")
-        tail = end[max((i for i, c in enumerate(end) if c.isdigit()), default=0) + 1:]
-        if m.kind in ("x", "bps") or m.scale > 1 and tail[:1].isalpha() or m.kind == "%" and tail:
-            continue                                    # "1.35x", "$1.2m": figures.py knows their unit and looks at them
-        if not m.sep and (not m.places and (m.kind == "num" or m.n < 100 or 1900 <= m.n <= 2100) or m.kind == "num" and m.n < 100 and m.places <= 2):
-            continue                                    # a bare integer is a count, an id or a code, "3.2" may be a section, and "8%" is often the brief's
-        out.append((m.text.strip(), -m.n if m.neg else m.n, m.kind == "%"))
-    return out
-
-
-def workbook_values(path: Path) -> set[float]:
-    """Every number the workbook holds (stored formula results included), rounded to cents."""
-    from meshpool_harness import xl_open
-    vals: set[float] = set()
-    wb = xl_open.open_rows(path, data_only=True)
-    try:
-        for ws in wb.worksheets:
-            for row in ws.iter_rows(values_only=True):
-                for v in row:
-                    if isinstance(v, bool) or not isinstance(v, (int, float)):
-                        continue
-                    vals.add(round(float(v), 2))
-    finally:
-        wb.close()
-    return vals
+    """(as written, value, is a percent) for each amount in the text."""
+    from engines.sheets import said as S
+    return [(s.text.strip(), -s.value if s.neg else s.value, s.kind == "%") for s in S.mentions(text or "") if _amount(s)]
 
 
 def text_of(path: Path) -> str:
@@ -86,41 +68,86 @@ def text_of(path: Path) -> str:
     return decode_text(path.read_bytes())[:400_000]
 
 
-def _matches(val: float, pct: bool, pool: set[float]) -> bool:
-    cands = [val, abs(val)] + ([val / 100, abs(val) / 100] if pct else [])
-    for c in cands:
-        tol = max(0.011, abs(c) * 0.0005)                # a cent, or rounding to four significant figures
-        if any(abs(c - v) <= tol for v in pool):
-            return True
-        if pct and any(abs(c - round(v, 4)) <= 0.0006 for v in pool):   # 12.5% shown for 0.12497
-            return True
-    for v in pool:                                       # shown in thousands or millions ("1.2m", "12,450" for 12,450,312)
-        for unit in (1000.0, 1_000_000.0):
-            if abs(v) >= unit and abs(abs(val) - abs(v) / unit) <= max(0.051, abs(v) / unit * 0.005):
-                return True
-    return False
+_CHANGE = re.compile(r"\b(?:up|down|by|rose|risen|fell|fallen|grew|grow\w*|increas\w*|decreas\w*|declin\w*|drop\w*|change[ds]?|cut|"
+                     r"differ\w*|gain\w*|higher|lower|more|less|above|below|ahead|behind|variance|gap)\b", re.I)
 
 
-def compare(workbooks: list[Path], docs: list[Path]) -> list[dict]:
-    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts."""
-    pool: set[float] = set()
-    for w in workbooks:
-        try:
-            pool |= workbook_values(w)
-        except Exception:  # noqa: BLE001 - an unreadable workbook gives no values to compare with
-            continue
-    if not pool:
+def _is_change(s, text: str, beside: list, idx) -> bool:
+    """The sentence says the figure is a change, and it is the one between two figures of the paragraph, between one of them and one of
+    the workbook that the paragraph names, or between two of the workbook's own."""
+    if s.kind not in ("money", "num", "%") or not _CHANGE.search(text[max(0, s.start - 60):s.start] + " " + text[s.end:s.end + 20]):
+        return False
+
+    def near(a: float, b: float) -> bool:
+        got = [b / a - 1, a / b - 1, a / b, b / a] if s.kind == "%" and a and b else [] if s.kind == "%" else [a - b]
+        return a != b and any(abs(abs(x) - s.value) <= 1.1 * s.half for x in got)
+    here = [x.value for x in beside if x is not s and (x.kind != "%" or s.kind == "%")]
+    if any(near(a, b) for i, a in enumerate(here) for b in here[i + 1:]):
+        return True
+    vals = [v for v in idx.vals if v]
+    if len(vals) > 400:
+        return False
+    if s.places or s.kind != "%":                           # a whole percent is between some two figures of any workbook
+        return any(near(a, b) for i, a in enumerate(vals) for b in vals[i + 1:])
+    names = {tuple(core) for _, _, core in idx.bound(text)}
+    mine = [idx.vals[idx.at.index(j)] for core in names for j in idx.names.get(core, ())]
+    return any(near(a, b) for a in here for b in mine)
+
+
+def _is_share(s, text: str, beside: list, idx) -> bool:
+    """"It can cost \u00a3243,000 more, or 5%": a percent written right behind an amount is that amount as a share of a figure of the
+    workbook that has a word of its name in the paragraph."""
+    from engines.sheets import said as S
+    before = [x for x in beside if x.end <= s.start and x.kind == "money"]
+    if s.kind != "%" or not before or s.start - before[-1].end > 20 or re.search(r"[.!?;]\s", text[before[-1].end:s.start]):
+        return False
+    have = S._set(text)
+    return any(v and idx.words[i] & have and abs(before[-1].value / v - s.value) <= 1.1 * s.half for v, i in zip(idx.vals, idx.at) if idx.kind[i] == "money")
+
+
+def _places(path: Path) -> list:
+    from engines.sheets import said as S
+    if path.suffix.lower() in (".docx", ".pptx", ".pdf"):
+        return S.places(path)
+    return [S.Place(f"l{i}", x, "") for i, x in enumerate(text_of(path).splitlines()) if x.strip()]
+
+
+LIMIT = 5.0            # seconds of work for the figures of one turn's files: what is left over is said, not waited for
+
+
+def compare(workbooks: list[Path], docs: list[Path], given=None, limit: float = LIMIT) -> list[dict]:
+    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts; "left": True when time ran out
+    before its end. Whether a figure is one of the
+    workbook's is the figure book's answer (engines/sheets): it knows the units and the scale of the sheet. given: the list of what the
+    person gave (agent/sources.py), or their words; a figure from there (a target, last year's number) need not be in the workbook."""
+    from engines.sheets import said as S
+    from meshpool_harness.agent import sources as SRC
+    figures = SRC.book_figures(workbooks)
+    if not figures:
         return []
+    given = (SRC.Sources([("your messages", given, None)]) if isinstance(given, str) else given or SRC.Sources()).without([*workbooks, *docs])
+    held = SRC.Held(given.texts, figures + SRC.book_figures([p for p in given.files if p.suffix.lower() in SRC.BOOKS]))
+    own, end = S.Index(figures), time.thread_time() + limit
     out = []
     for d in docs:
+        found, off, left = 0, [], False
         try:
-            found = amounts(text_of(d))
+            pls = _places(d)
         except Exception:  # noqa: BLE001
             continue
-        if not found:
-            continue
-        off = list(dict.fromkeys(raw for raw, val, pct in found if not _matches(val, pct, pool)))
-        out.append({"doc": d.name, "checked": len(found), "off": off})
+        for p in pls:
+            if time.thread_time() > end:
+                left = True
+                break
+            said = S.said_in(p)
+            for s in said:
+                if p.value is None and not _amount(s, p.table is not None):      # a chart holds figures only
+                    continue
+                found += 1
+                if not held.has(s) and not _is_change(s, p.text, said, own) and not _is_share(s, p.text, said, own):
+                    off.append(s.text.strip() if p.value is None else f"{p.value:,.2f}")
+        if found or left:
+            out.append({"doc": d.name, "checked": found, "off": list(dict.fromkeys(off)), **({"left": True} if left else {})})
     return out
 
 
@@ -289,12 +316,12 @@ def empty_series(docs: list[Path]) -> list[dict]:
     return out
 
 
-def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None = None) -> list[dict]:
+def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None = None, given=None) -> list[dict]:
     """Compare and record the result in the turn's checks (checks.py): a pass per matching document, a failure with
     the figures that match nothing; then the workbook against its source data, PDFs against their documents and
     charts for empty series. Returns what compare() found, the other findings after it."""
     from meshpool_harness import checks as CK
-    res = compare(workbooks, docs)
+    res = compare(workbooks, docs, given)
     extra = []
     for kind, rule, rows, what in (("figures_rows", RULE_ROWS, reconcile(workbooks, list(sources or [])),
                                     "the workbook matches its source data"),
@@ -314,6 +341,8 @@ def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None =
             CK.failed("figures_match", label, len(r["off"]), r["doc"])
             shown = ", ".join(r["off"][:5]) + (f" and {len(r['off']) - 5} more" if len(r["off"]) > 5 else "")
             CK._detail("figures_match", r["doc"], [f"{RULE}: in {r['doc']}, {shown} match no value in the workbook"])
-        else:
+        elif r["checked"]:
             CK.passed("figures_match", label, r["checked"], r["doc"])
+        if r.get("left"):
+            CK.not_checked("figures_match", "the figures in the last part against the workbook" if r["checked"] else "the figures against the workbook", "the files are too long to compare in full", r["doc"])
     return res + extra

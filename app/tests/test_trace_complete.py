@@ -317,14 +317,35 @@ def test_same_price_guide_with_different_values_is_a_conflict(tmp_path):
     assert not any("1,050M" in raw for _, raw in got)               # the methods' range is another quantity
 
 
-def test_conflicts_are_repaired_to_the_traced_value_and_the_deck_is_done(tmp_path):
-    p, slides = _guide_deck("$1.18B to $1.35B", "$1.1B to $1.3B", "$1,100M to $1,300M", "$1.12B to $1.24B", tmp_path)
-    out = TR.complete(p, brief=GUIDE_BRIEF, facts=[], rules=RULES, slides=slides, redraw=lambda: _draw(slides, p),
-                      revise=lambda asks: set())
-    assert out["before"] >= 2 and out["done"] and out["missing"] == []
+def _words(p) -> str:
     from pptx import Presentation
-    text = " ".join(sh.text_frame.text for sl in Presentation(str(p)).slides for sh in sl.shapes if sh.has_text_frame)
-    assert "$1.18B" not in text and "$1.12B" not in text and "$1.1B to $1.3B" in text
+    return " ".join(sh.text_frame.text for sl in Presentation(str(p)).slides for sh in sl.shapes if sh.has_text_frame)
+
+
+def test_the_writer_is_asked_about_ranges_that_differ_with_both_values(tmp_path):
+    p, slides = _guide_deck("$1.18B to $1.35B", "$1.1B to $1.3B", "$1,100M to $1,300M", "$1.12B to $1.24B", tmp_path)
+    asked = {}
+
+    def writer(asks):
+        asked.update(asks)
+        if 1 in asks:
+            slides[0]["title"] = slides[0]["title"].replace("$1.18B to $1.35B", "$1.1B to $1.3B")
+        slides[1]["bullets"][1]["text"] = "Approve the process and a guide of $1.1B to $1.3B"
+        return set(asks)
+    out = TR.complete(p, brief=GUIDE_BRIEF, facts=[], rules=RULES, slides=slides, redraw=lambda: _draw(slides, p), revise=writer)
+    assert '"$1.18B to $1.35B"' in asked[1] and '"$1.1B to $1.3B"' in asked[1]
+    assert out["before"] >= 2 and out["done"] and out["missing"] == []
+    assert "$1.18B" not in _words(p) and "$1.12B" not in _words(p) and "$1.1B to $1.3B" in _words(p)
+
+
+def test_code_never_writes_one_range_over_another(tmp_path):
+    """Net debt of $1.12B to $1.24B, as the person's file gives it, lay near the price guide: the app wrote the guide's range over it."""
+    line = "Net debt runs at $1.12B to $1.24B over the plan"
+    p, slides = _guide_deck("$1.1B to $1.3B", "$1.1B to $1.3B", "$1.1B to $1.3B", "$1.1B to $1.3B", tmp_path)
+    slides[1]["bullets"][1]["text"] = line
+    _draw(slides, p)
+    out = TR.complete(p, brief=GUIDE_BRIEF + line + ".\n", facts=[], rules=RULES, slides=slides, redraw=lambda: _draw(slides, p), revise=lambda asks: set())
+    assert line in _words(p) and out["done"]
 
 
 def test_a_sourced_narrowing_is_allowed_an_unsourced_one_is_not(tmp_path):

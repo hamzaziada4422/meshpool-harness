@@ -81,6 +81,14 @@ def _long_table(p: Path) -> str:
         return ""
 
 
+def _headed(p: Path, what: str = "") -> str:
+    """The file's name over its text; a deck this app drew is said to be an earlier version, so it is never cited as a source."""
+    from engines.forge.brand_guard import made_by_us
+    from engines.forge.truth import EARLIER
+    what = EARLIER if p.suffix.lower() == ".pptx" and made_by_us(p) else what
+    return f"{p.name} ({what})" if what else p.name
+
+
 def _brief(task: str, workdir: str, files: list[str] | None) -> str:
     import time
     # the model does not know the date: without this a cover reads "March 2026" in November
@@ -99,7 +107,7 @@ def _brief(task: str, workdir: str, files: list[str] | None) -> str:
         if len(text) > BRIEF_CHARS:                           # said, not hidden: the writer took a part for the whole
             text = text[:BRIEF_CHARS].rsplit("\n", 1)[0] + (f"\n[{p.name} goes on: only its first part is here. State no total, count, \"only\" or "
                                                              "\"none\" of the whole file, and say on the slide that it covers the first part]")
-        parts.append(f"\n--- {p.name} ---\n{text}")
+        parts.append(f"\n--- {_headed(p)} ---\n{text}")
     return "\n".join(parts)
 
 
@@ -1105,7 +1113,7 @@ def redesign_deck(task: str, deck: str, *, workdir: str, task_id: str, client=No
              "table, whichever proves the title), an icon on every step, stage, card and pillar, native charts for "
              "numbers, short labels, generous even spacing and nothing crowded. Never a slide of plain bullets.")
     others = [f for f in files or [] if Path(f).resolve() != src.resolve()]
-    brief_text = _brief(f"{task}\n\n{guide}", workdir, others) + f"\n--- {src.name} (the deck to redesign) ---\n{text[:30000]}"
+    brief_text = _brief(f"{task}\n\n{guide}", workdir, others) + f"\n--- {_headed(src, 'the deck to redesign')} ---\n{text[:30000]}"
     look, _prof = brand_from(task, [])                    # the house look or the request's; never the old deck's
     from engines.forge import requested as RQ
     look = RQ.merge(look, RQ.parse(task))
@@ -2327,11 +2335,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     # an open brief (audience, density, length, look) gets the recommended answers (engines/forge/brief.py)
     n = (options or {}).get("slides")                           # an explicit slides field wins over the wording
     if not n and words:                                         # ...and so does a count in the user's latest message
-        n = slide_count(re.sub(r"(?m)^Attached files \(in .+$", " ", _UN.latest_of(words)))   # ("one slide", "3 slides"), over the agent's wording
-        if not n:                                               # ...then the brief they attached: "2-page presentation"
-            from engines.forge.brief import of_brief
-            from engines.review.asks import beside
-            n = getattr(None if beside(task[-400:]) else of_brief(None, words), "n", None)
+        from engines.forge.brief import of_sheet                # ...or in the brief they attached, by the chat's job sheet
+        own = of_sheet(None, words, task[-400:], 15.0)          # ("one slide", "2-page presentation"), over the agent's wording
+        n = own.most_of() if own else None
     task = complete(task, attached, {"slides": n} if n else None)
     from engines.forge import follow as FW
     example = FW.example_in(words or task, attached) if client is not None else None
@@ -2577,9 +2583,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                 _src += _DG.source_texts(json.loads((Path(workdir) / _nm_).read_text()))
             except Exception as _e8:  # noqa: BLE001 - no working file, no source to compare with
                 swallowed(_e8, "forge.engine.gate_sources")
-        _rng = re.search(r"(\d+)\s*(?:-|–|to)\s*(\d+)\s*slides?", str(words or task), re.I)
-        _lf = _DG.run(pptx, template=_tpl if _tpl and Path(str(_tpl)).is_file() else None, facts=_facts or None,
-                      requested=f"{_rng.group(1)}-{_rng.group(2)}" if _rng else None, sources=_src or None)
+        _lf = _DG.run(pptx, template=_tpl if _tpl and Path(str(_tpl)).is_file() else None, facts=_facts or None, sources=_src or None)
         if _lf:
             answer = re.sub(r" (All checks that ran passed\.|All checks passed\.|Checks that did not fully pass: none[^.]*\.)", "", answer)
             answer += " " + _DG.reply_lines(_lf)
@@ -2594,8 +2598,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     answer += panel_sentence(res.get("panel"))
     give_model = False
     if built_model:                                            # the Excel model behind the numbers: delivered only when
-        from meshpool_harness.agent import tidy as _TD         # the request asks for a workbook too (owner, Dec 2026:
-        give_model = ".xlsx" in _TD.asked([words or task])[0]  # "I asked for one PowerPoint and got several files")
+        from engines.review import job as _JOB                 # the request asks for a workbook too (owner, Dec 2026:
+        give_model = ".xlsx" in _JOB.kinds_of(_JOB.load(os.environ.get("MH_CHAT_ID")))  # "I asked for one PowerPoint and got several files")
         answer = (" ".join((built_model.get("notes") or [])[:1]) + " " if built_model.get("notes") else "") + answer
         rest = " ".join((built_model.get("notes") or [])[1:])
         answer += (f" Every number on the deal pages comes from {Path(built_model['path']).name}, which is attached"

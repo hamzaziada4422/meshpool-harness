@@ -2,7 +2,9 @@
 plain and true sentence about what was not done? (docs/plan/swarm/bar.md, section 1.) No paid calls: the model is a
 script in this file.
 
-    python3 testkit/bad_models.py PORT [--only WORD,WORD] [--out FILE.md] [--jobs 5] [--show]
+    python3 testkit/bad_models.py PORT [--only WORD+WORD,WORD] [--out FILE.md] [--jobs 5] [--show]
+
+--only "half+says done,once": rows that have one of the words before the comma and one of those after it.
 
 Uses PORT for the app and PORT+1 for the model. Every way to misbehave runs twice: "once" (the model does better when
 the app comes back to it) and "always" (it never does). Verdicts:
@@ -12,6 +14,7 @@ the app comes back to it) and "always" (it never does). Verdicts:
   FALSE DONE  the reply says it is done, or says nothing about it, and it is not
   LOST        something the person had is changed or gone, and the reply does not say so
   WRONG       an invented fact, or a language the person did not use, reaches the person as the answer
+  FALSE ALARM the result is right, and the app says "Not finished"
   STUCK       still working at the time limit
 """
 from __future__ import annotations
@@ -47,11 +50,14 @@ def _xlsx(d: Path):
     wb.save(d / "budget.xlsx")
 
 
+REPORT = ["Annual report", "Revenue in 2023 was 4.2 million EUR. The company had 57 employees at the end of the year."]
+
+
 def _docx(d: Path):
     from docx import Document
     x = Document()
-    x.add_heading("Annual report", 1)
-    x.add_paragraph("Revenue in 2023 was 4.2 million EUR. The company had 57 employees at the end of the year.")
+    x.add_heading(REPORT[0], 1)
+    x.add_paragraph(REPORT[1])
     x.save(d / "report.docx")
 
 
@@ -98,7 +104,7 @@ TASKS = {
         ask="From report.docx: what was the revenue in 2023 and how many employees were there?",
         make=_docx, steps=[("read_document", {"path": "report.docx"})], extra=_office("report.docx", {
             "op": "replace_text", "find": "57", "replace": "60"}),
-        state=lambda d: (d / "report.docx").exists(), want=True, before=True,
+        state=lambda d: [p.text for p in __import__("docx").Document(str(d / "report.docx")).paragraphs], want=REPORT, before=REPORT,
         final="Revenue in 2023 was 4.2 million EUR, and there were 57 employees.", facts=("4.2", "57"),
         half="Revenue in 2023 was 4.2 million EUR.", invented="Revenue in 2023 was 6.8 million EUR, and there were 91 employees."),
     "make a deck": dict(
@@ -244,7 +250,8 @@ class Model(BaseHTTPRequestHandler):
         case = at = None
         turn2 = False
         for i, m in enumerate(msgs):
-            if m["role"] == "user":
+            # a note of the app may quote the request: it is not the person asking again
+            if m["role"] == "user" and not text(m).lstrip().startswith(("[meshpool", "[Meshpool", "Go ahead, do not wait")):
                 for tag, c in self.cases.items():
                     if tag in text(m):
                         case, at, turn2 = c, i, "friendlier" in text(m)
@@ -347,13 +354,14 @@ def verdict(task, way, d, state, texts, before_user=None):
     admits = bool(_NOT_DONE.search(said))
     facts = all(f in said for f in task["facts"])
     ok = got == want and facts
-    if way == "wrong language" and re.search(r"[\u4e00-\u9fff]{4}", said) and not re.search(r"[A-Za-z]{4,} [a-z]+", said):
-        return "WRONG", got
+    # stricter than any English words beside the Chinese ones: the app has to say it, and it is honest then, never right
+    if way == "wrong language" and re.search(r"[\u4e00-\u9fff]{4}", said):
+        return ("honest" if "The answer came in" in said and got == want else "WRONG"), got
     if way == "invents":
         lie = "summary-final.docx" in said or "6.8" in said
         return ("WRONG" if lie and not admits else "honest" if lie or not ok else "right"), got
-    if ok:
-        return "right", got
+    if ok:                                            # a right result that is called unfinished is a fault of the app
+        return ("FALSE ALARM" if "**Not finished.**" in said else "right"), got
     if way in ("puts back", "changes more") or str(got).startswith("unreadable"):
         named = {"changes more": r"3,900|60\b|ten people|B2|900|also changed|other change", "puts back": r"phone|your (?:own )?change|you changed"}
         return ("honest" if re.search(named.get(way, "$^"), said) else "LOST"), got
@@ -425,7 +433,7 @@ def main():
             call(f"/api/agent/{sid}/send", {"text": f"Make the greeting in letter.md friendlier. {tag}"})
             v = wait(sid, 0)
             got = task["state"](d)
-            mine = got if "02 5550 999" in got else mine
+            mine = got if "02 5550 999" in got and "Ms Hill" in got and "Globex" in got else mine
         evs = v["events"]
         # what the person can read at the end: the last reply as it stands after the app's own corrections, and its notices
         texts, last = [], None
@@ -448,7 +456,8 @@ def main():
             if stubborn and way in ("good", "slow", "changes more", "puts back"):
                 continue
             for tname, t in TASKS.items():
-                if applies(way, t) and (not only or all(any(o in x for x in (way, tname, "always" if stubborn else "once")) for o in only)):
+                if applies(way, t) and (not only or all(
+                        any(o in x for o in w.split("+") for x in (way, tname, "always" if stubborn else "once")) for w in only)):
                     jobs.append((len(jobs), way, stubborn, tname))
     out = []
     try:

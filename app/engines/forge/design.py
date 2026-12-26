@@ -571,6 +571,9 @@ class ImageClient:
             pass
 
     def generate(self, prompt: str) -> dict:
+        from meshpool_harness.policy import model_allowed
+        if not model_allowed(self.model):
+            return {"status": "not_run", "why": "the company does not allow the model that draws pictures"}
         self._prompt = prompt
         why = ""
         fmt = True

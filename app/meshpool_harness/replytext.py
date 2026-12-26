@@ -175,6 +175,30 @@ NAMES = {"han": "Chinese", "kana": "Japanese", "hangul": "Korean", "cyrillic": "
          "thai": "Thai", "latin": "Latin script"}
 
 
+# Languages that share the Latin letters are told apart by the small words every sentence needs (articles, prepositions,
+# pronouns), the ones each language has for itself. A text with too few of them has no language here.
+_SMALL = {k: frozenset(v.split()) for k, v in {
+    "English": "the and with this that is are was were of to for it you your from have has i we be not will on",
+    "Spanish": "el la los las del al y que es una para por con se está he ha lo su sus como más pero",
+    "French": "le la les des du et est une pour dans avec j'ai ce cette je vous nous au aux sur que ne pas il elle",
+    "German": "der die das und ist ein eine einen dem den mir ich sie für mit auf nicht zu von habe bitte sag wird im",
+    "Portuguese": "o os as do da dos das e que é uma para por com não eu você seu sua ao no na foi mais",
+    "Italian": "il lo gli dei del della e che è una per con non ho sono di nel nella alla questo questa più",
+    "Dutch": "de het een en van is dat voor met niet op ik je deze zijn heb aan er naar wordt",
+    "Turkish": "ve bir bu için ile olarak da de çok var ben sen olan gibi daha değil mi",
+    "Indonesian": "dan yang di ke dari untuk dengan ini itu saya anda tidak pada adalah akan sudah",
+}.items()}
+_LATIN_WORD = re.compile(r"[A-Za-zÀ-ɏ]+(?:['\u2019][A-Za-zÀ-ɏ]+)?")
+
+
+def latin_language(text: str) -> str:
+    """The language of prose in Latin letters, or "" when it is short, mixed or not one of _SMALL."""
+    ws = [w.lower().replace("\u2019", "'") for w in _LATIN_WORD.findall(_counted(text))]
+    n = {k: sum(w in v for w in ws) for k, v in _SMALL.items()}
+    first, second = sorted(n, key=n.get, reverse=True)[:2]
+    return first if n[first] >= 4 and n[first] * 5 >= len(ws) and n[first] >= 1.5 * n[second] else ""
+
+
 def _counted(text: str) -> str:
     t = _FENCE.sub(" ", str(text or ""))
     t = _INLINE.sub(" ", t)
@@ -226,6 +250,13 @@ def wrong_language(user_texts, reply: str) -> tuple[str, str] | None:
     us, ushare = _main(uw, 8)
     rw = scripts(body)
     rs, rshare = _main(rw, 24)
+    if us == rs == "latin" and ushare >= 0.7 and rshare >= 0.7:
+        mine, its = latin_language(texts[-1]), latin_language(body)
+        said = " ".join(texts)
+        if mine and its and mine != its and not _TRANSLATE.search(said) and not re.search(r"(?i)" + _ASKS["latin"], said) \
+                and its not in {latin_language(t) for t in texts}:
+            return mine, its
+        return None
     if not us or not rs or us == rs or ushare < 0.7 or rshare < 0.55:
         return None
     if uw.get(rs, 0) / max(1, sum(uw.values())) >= 0.15:   # the user writes some of it too: a mixed chat
@@ -305,7 +336,6 @@ def language_nudge(user_lang: str, reply_lang: str) -> str:
 # A question the agent needs answered ("Which brand colours should the deck use, yours or the default navy?") stays,
 # and nothing in or after a code block is touched.
 _SENT = re.compile(r"(?<=[.!?])\s+(?=\S)")
-_CHOICE_Q = re.compile(r"(?i)^\W*(?:which|what|where|when|who|how|whose)\b|\bor\b|\beither\b")
 _CLAUSE = re.compile(r"[,;:]\s+")
 _SUBORDINATE = re.compile(r"(?i)^\W*(?:when|whenever|if|once|after|before|until|unless|as soon as|should|while|"
                           r"since you|in case)\b")       # "When the file tools are back, ask me ...": no finding

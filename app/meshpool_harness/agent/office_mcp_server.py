@@ -581,7 +581,7 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
         return _engine("slides", request, files, save_as)
     own = _asked_length("deck", f"{save_as or ''} {request[:200]}")
     if own:                                        # the user's message or the brief they attached, not the agent's own count
-        fields["slides"] = own.n
+        fields["slides"] = own.most_of()
         request = _own_count(request, own)
     qs = BR.questions(request, files, fields)
     if qs and not (brief_ok or BR.wants_defaults(request) or os.environ.get("MH_ASK_AUTO") == "1"):
@@ -593,15 +593,44 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     return _engine("slides", BR.complete(request, files, fields), files, save_as)
 
 
-def _asked_length(kind: str, called: str = "", name: str = ""):
-    """engines/review/asks.py: the length the user's messages or their brief give this file, or None. called: what the file is about; a backup
-    or an appendix made beside it has none."""
+def _sheet() -> dict:
+    """The job sheet of the chat this call serves (engines/review/job.py)."""
+    from engines.review import job
+    return job.of(_scope(), str(getattr(_CALL, "asked", None) or "").strip() or _asked_file(), _project(), wait=15.0)
+
+
+def _news(text):
+    """What the reader of the request found meanwhile goes to an outside agent with a tool's result; meshpool's own agent gets it before its next step."""
     try:
-        from engines.review import asks as AK
-        if AK.beside(called):
-            return None
-        words = str(getattr(_CALL, "asked", None) or "").strip() or _asked_file()
-        return AK.length(kind, words, _project(), called=name)
+        from engines.review import job
+        return text + job.news(_scope()) if isinstance(text, str) and os.environ.get("MESHPOOL_ASKED_FILE") else text
+    except Exception as e:  # noqa: BLE001 - the result stands without it
+        swallowed(e, "office_mcp_server.news")
+        return text
+
+
+def settle_decision(id: str, answer: str = "", reasons: list | None = None, worst: str | None = None, first: list | None = None, why_not: str | None = None):
+    """The agent's answer to a decision of the job sheet, before it writes pages: the files and the end of the turn go by it. With why_not a line (a
+    file, its length, a decision) is closed as it is, with the reason."""
+    from engines.review import job
+    try:
+        if why_not:
+            c = job.close(_scope(), id, why_not)
+            return f"Closed: {c.get('what') or c['question']}. The person reads " + ("that the file still has the old value, with your reason: " if c["rule"] == "stale" else "your reason: ") + c["why"], False
+        d = job.answer(_scope(), id, answer, reasons or (), worst or "", first or ())
+    except ValueError as e:
+        return str(e), True
+    left = [x for x in (job.load(_scope()) or {}).get("decisions") or [] if not x["answer"] and not x.get("closed")]
+    return (f"Settled: {d['question']} {d['answer']}\nEvery file that carries this decision says it in these terms, with the reasons"
+            + (" and the worst case" if d["worst"] else "") + "." + (" Still open: " + "; ".join(f"{x['id']}: {x['question']}" for x in left) if left else "")), False
+
+
+def _asked_length(kind: str, called: str = ""):
+    """How long the job sheet lets this file be, or None. called: its name, title or what it is about; a backup or an appendix made beside
+    the file that was asked for has no limit."""
+    try:
+        from engines.review import job
+        return job.limit(_sheet(), kind, called)
     except Exception as e:  # noqa: BLE001 - the file is made as called
         swallowed(e, "office_mcp_server.asked_length")
         return None
@@ -610,9 +639,10 @@ def _asked_length(kind: str, called: str = "", name: str = ""):
 def _own_count(request: str, own) -> str:
     """The agent's wording with the asked number of slides in place of its own ("Twelve-slide deck" for a brief of two pages)."""
     from engines.review import asks as AK
-    out = AK._LEN.sub(lambda m: f"{own.n}-slide" if AK._unit(m.group("unit")) == "slide" and AK._int(m.group("n")) != own.n and re.search(r"[-\u2010\u2011]", m.group(0)) else m.group(0), request)
+    n = own.most_of()
+    out = AK._LEN.sub(lambda m: f"{n}-slide" if m.group("n") and AK._unit(m.group("unit")) == "slide" and AK._int(m.group("n")) != n and re.search(r"[-\u2010\u2011]", m.group(0)) else m.group(0), request)
     where = f"{own.source}, the brief the user attached," if own.source else "The user"
-    return f"{out.rstrip()}\n\n{where} asks for {own.words()} in all. That is the whole deck: no cover, agenda or closing page on top." if own.n <= 5 else out
+    return f"{out.rstrip()}\n\n{where} asks for {own.words()} in all. That is the whole deck: no {'' if own.outside else 'cover, '}agenda or closing page on top." if n <= 5 else out
 
 
 _ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): (.+)$")
@@ -667,12 +697,10 @@ def _memo_not_deck() -> str:
     end-of-turn tidy then put away as a kind nobody asked for, so the user got the workbook and no memo. Off with the
     tidy (MH_TIDY_OUTPUTS=0), which is what would hide the deck."""
     try:
+        from engines.review import job
         from meshpool_harness.agent import tidy
-        t = str(getattr(_CALL, "asked", "") or "")
-        if not t or not tidy.enabled():
-            return ""
-        exts, names = tidy.asked([t], [m.group(0) for m in re.finditer(r"[^/,\n]+\.\w{2,5}(?=, |$)", "\n".join(_ATTACHED.findall(t)), re.M)])
-        if ".docx" not in exts or exts & {".pptx", ".ppt", ".odp"}:
+        exts = job.kinds_of(_sheet()) if tidy.enabled() else set()
+        if ".docx" not in exts or ".pptx" in exts:
             return ""
     except Exception as e:  # noqa: BLE001 - a guard on the kind, never a reason not to build
         swallowed(e, "office_mcp_server._memo_not_deck")
@@ -1355,14 +1383,14 @@ def _length_note(path, title: str = "", text: str = "") -> str:
     """The length the user's message or their brief gives this document, when it has more: "2-page investment memo" in the attached case
     study, and the memo had three pages (25 December 2026). "" when it fits or no length is given."""
     name = f"{Path(path).stem} {title or ''}"
-    own = _asked_length("document", name, name)
+    own = _asked_length("document", name)
     if own is None:
         return ""
     n = len(re.findall(r"\w+", text)) if own.unit == "word" else _pages_of(path)
-    if n <= own.n:
+    if own.under(n):
         return ""
     where = f"{own.source}, the brief the user attached," if own.source else "The user"
-    return (f"\n{where} asks for {own.words()} and this has {n:,} {own.unit}s. Cut it to about {round(100 * own.n / n)}% of its length and save it again under the same "
+    return (f"\n{where} asks for {own.words()} and this has {n:,} {own.unit}s. Cut it to about {round(100 * own.most_of() / n)}% of its length and save it again under the same "
             "name: keep the decisions, what carries them, the worst case and the conditions; put figures from running text into one short table; drop what repeats. "
             "Never a smaller type or narrower margins.")
 
@@ -4507,7 +4535,7 @@ TOOLS = {
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
                   "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. It researches the facts "
                   "itself: call it first, without searching beforehand. Pass the user's figures in their own units. "
-                  "TAM, SAM, SOM nest, in one unit. Write a workbook's figure as {{Sheet!Cell}} or {{Name | case | year}}: it then follows the workbook. 2-6 min.",
+                  "TAM, SAM, SOM nest, in one unit. Write workbook figures as {{Sheet!Cell}}. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"},
@@ -4516,9 +4544,13 @@ TOOLS = {
                    "sources": S, "brief_ok": {"type": "boolean", "description": "Build with the recommendations"},
                    "save_as": {"type": "string", "description": "The file name the user asked for, or a short one in the language they write in, e.g. deck.pptx"}},
                   ["request"]),
+    "settle_decision": (settle_decision, "Record your answer to a decision the request asks for (its id is in the note on the message), before you write "
+                        "the files. worst: the worst case, with its figure. first: what has to be true first. Or close a line of that note that stays as it is "
+                        "(a file, its length, a decision): id and why_not, the reason in one sentence in the person's language, which they read.",
+                        {"id": S, "answer": S, "reasons": {"type": "array", "items": S}, "worst": S, "first": {"type": "array", "items": S}, "why_not": S}, ["id"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
-    "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer. Write a workbook's figure as {{Sheet!Cell}} or {{Name | case | year}}: it then follows the workbook. Decision memos and Word charts (```exhibits blocks): read skill `memo` first.",
+    "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer. Write workbook figures as {{Sheet!Cell}}. Decision memos and Word charts (```exhibits blocks): read skill `memo` first.",
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or image file as text (OCR for scans), list an archive, or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`, `version` (1: the file before this chat's last change to it, 2: before the one before).",
                       {"path": S, "version": {"type": "integer"}, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
@@ -4546,7 +4578,7 @@ TOOLS = {
                          "name cells as read), insert_rows, delete_rows, insert_columns, sort, replace_text, set_format.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image. Write a workbook's figure as {{Sheet!Cell}} or {{Name | case | year}}: it then follows the workbook.",
+    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image. Write workbook figures as {{Sheet!Cell}}.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
                          "docx). `to` is the target extension; `output` names the result.",
@@ -4845,7 +4877,7 @@ def _as_mcp(fn, props: dict, name: str = ""):
             with _U.bind_chat(_CALL.chat), CK.bind_chat(_CALL.chat or ""):
                 kw, back = FG.start(name, kw)        # {{Sheet!Cell}} becomes the figure (agent/figures.py)
                 text, err = (back, True) if back else fn(**kw)
-                text = f"{text}{FG.finish(name, kw, bool(err))}" if isinstance(text, str) else text
+                text = _news(f"{text}{FG.finish(name, kw, bool(err))}" if isinstance(text, str) else text)
             if _CALL.beside and not err:
                 text = f"{text}\n{_CALL.beside} was changed by the user after you made it, so it was left as it is and this is a file of its own. Tell the user."
         finally:

@@ -9,11 +9,11 @@ from engines.forge import validate_pptx as V  # noqa: E402
 def test_cagr_over_year_columns_uses_years():
     c = {"categories": ["2025", "2032"], "series": [{"name": "Revenue", "values": [410.0, 1260.0]}]}
     g = (1260 / 410) ** (1 / 7) - 1
-    got = V._chart_derived(c)
-    assert any(abs(x - g * 100) < 1e-9 for x in got)
-    assert V._periods(["2025", "2032"], 2) == 7.0
-    assert V._periods(["Q1", "Q2", "Q3"], 3) == 2.0
-    assert V._periods([], 4) == 3.0
+    from engines.forge.chart_text import Plot
+    assert any(abs(x - g * 100) < 1e-9 for x in Plot(c).pct)
+    assert Plot(c)._years(0, 1) == 7.0
+    assert Plot({"categories": ["Q1", "Q2", "Q3"]})._years(0, 2) == 2.0
+    assert Plot({"categories": []})._years(0, 3) == 3.0
 
 
 def test_p14_accepts_the_year_cagr(tmp_path):
@@ -68,6 +68,7 @@ def test_p14_skips_an_amount_beside_a_chart_of_shares_but_still_checks_shares(tm
         gf.chart.plots[0].data_labels.number_format = '0"%"'
         gf.chart.plots[0].data_labels.number_format_is_linked = False
         prs.save(str(tmp_path / "d.pptx"))
-        res = V.validate(str(tmp_path / "d.pptx"), render=False)
+        facts = [{"id": "F1", "text": "Share of revenue: institutional 46%, retail 31%, wealth 15%, advisory 8%"}, {"id": "F2", "text": "Institutional mandates brought $3.4B of net flows"}]
+        res = V.validate(str(tmp_path / "d.pptx"), V.know(V.load_rules(), facts), render=False)
         bad = [f for f in res["failures"] if f["rule"] == "P14" and f.get("status", "fail") == "fail"]
         assert (not bad) == ok, (body, bad)

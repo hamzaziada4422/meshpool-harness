@@ -54,12 +54,17 @@ _SCALE = {"k": 1e3, "'000": 1e3, "'000s": 1e3, "000": 1e3, "000s": 1e3, "thousan
           "m": 1e6, "mn": 1e6, "mm": 1e6, "mio": 1e6, "million": 1e6, "millions": 1e6, "\u0645\u0644\u064a\u0648\u0646": 1e6, "\u0645\u0644\u0627\u064a\u064a\u0646": 1e6,
           "bn": 1e9, "b": 1e9, "billion": 1e9, "billions": 1e9, "milliard": 1e9, "milliards": 1e9, "md": 1e9, "mds": 1e9, "\u0645\u0644\u064a\u0627\u0631": 1e9, "مليارات": 1e9,
           "tn": 1e12, "trn": 1e12, "trillion": 1e12, "trillions": 1e12, "تريليون": 1e12, "lakh": 1e5, "lakhs": 1e5, "crore": 1e7, "crores": 1e7, "cr": 1e7}
+# the same in German, Spanish, Portuguese, Italian and Dutch. "Miles" alone is a distance: _coded
+_ABROAD = {**dict.fromkeys(("tsd", "tsd.", "tausend", "milhares", "migliaia", "duizend", "duizenden"), 1e3),
+           **dict.fromkeys(("mio.", "millionen", "millones", "mill\u00f3n", "milh\u00f5es", "milh\u00e3o", "milioni", "milione", "miljoen"), 1e6),
+           **dict.fromkeys(("mrd", "mrd.", "milliarden", "miliardi", "miliardo", "miljard", "mil millones"), 1e9)}
+_SCALE.update(_ABROAD)
 SUFFIX = {1.0: "", 1e3: "k", 1e5: "lakh", 1e6: "m", 1e7: "cr", 1e9: "bn", 1e12: "tn"}
 _LONG = {1e3: "thousand", 1e5: "lakh", 1e6: "million", 1e7: "crore", 1e9: "billion", 1e12: "trillion"}
 _words = lambda xs: "|".join(sorted((re.escape(x) for x in xs), key=len, reverse=True))  # noqa: E731
 _C = rf"(?i:{_words([*_SIGNS, 'usd', 'eur', 'gbp', *(c.lower() for c in _ANY_CASE)])})|(?-i:{_words(_CODES)})"
 _S = _words(_SCALE)
-_OFS = r"(?:of\s+|de\s+|d['\u2019]\s*)?"
+_OFS = r"(?:of\s+|d[ei]\s+|d['\u2019]\s*)?"
 _CS = re.compile(rf"(?i)(?<![\w$])(?:(?P<c>{_C})[\s,]*(?P<s>{_S})?|(?P<s2>{_S})\s*{_OFS}(?P<c2>{_C})?)(?![\w])")
 _FILL = Words("all; figures; amounts; values; in; en; of; de; unless; otherwise; stated; shown; expressed; exprim*; chiffres; montants; d'; d\u2019")
 _PLAIN = Words({"%; per cent; percent; pct; pour cent; pourcent; \u066a; percentage": "%", "x; \u00d7; times; fois; multiple": "x", "bp(s); basis points; pdb": "bps"})
@@ -173,6 +178,11 @@ def _arabic(w: str) -> str:
 
 def _coded(t: str) -> str:
     """The text with every currency name as its sign or code: "thousands of Egyptian pounds" -> "thousands of EGP"."""
+    for w, a, b in reversed(cut(t)):                       # "miles de euros" are thousands, "TEUR" and "T\u20ac" too
+        if w == "miles" and t[b:b + 4].lower() == " de ":
+            t = t[:a] + "milliers" + t[b:]
+        elif w == "teur" or w == "t" and t[b:b + 1] == "\u20ac" and t[a] == "T":
+            t = t[:a] + "k\u20ac" + t[b + (w == "t"):]
     scaled = any(w in _SCALE for w, _, _ in cut(t))
     for a, b, *_ in reversed(_named_in(t)):
         code, _, alone = currency(t[a:b])
@@ -236,7 +246,7 @@ def _count_unit(t: str, inside: bool) -> str:
     if not inside and size_[:1].isupper() and not t.isupper() and n[:1].isupper():
         return ""
     # a scale in another language stays in the words of the sheet
-    return t.lower() if not size_.isascii() or size_.lower().startswith("milli") and size_.lower() not in ("million", "millions") else f"{_LONG[_SCALE[size_.lower()]]} {n.lower()}"
+    return t.lower() if not size_.isascii() or size_.lower() in _ABROAD or size_.lower().startswith("milli") and size_.lower() not in ("million", "millions") else f"{_LONG[_SCALE[size_.lower()]]} {n.lower()}"
 
 
 def _own_unit(t: str) -> str:
@@ -258,6 +268,15 @@ def _last(t: str) -> int:
         if tail == "%" or _SIZES.whole(tail) and ws[-k - 1][-1:].isalnum() and ws[-k - 1].lower() not in ("per", "a", "each", "par", "of", "de") or sign and (rest.lower() in ("k", "m", "bn", "tn") or one != rest and one and all(c.isalnum() or c == "_" for c in one)):
             return len(t) - len(tail)
     return 0
+
+
+@lru_cache(maxsize=20000)
+def told_last(t: str) -> str:
+    """The money that the last words of a heading name: "Value USD", "Umsatz in Mio. EUR", "Ageing (USD)". Weaker than a unit of its own."""
+    if money(u := label_unit(t)[1]):
+        return u
+    ws = _coded(western(" ".join(str(t).split()))).split(" ")
+    return next((u for k in (2, 1) if len(ws) > k and money(u := parse_unit(" ".join(ws[-k:])))), "")
 
 
 @lru_cache(maxsize=20000)
@@ -380,7 +399,7 @@ def _year(s: str) -> int:
 
 _DAY = r"\d{1,2}(?:st|nd|rd|th|er)?"
 # whatever has digits in a text and is no figure: a date, a span of years, a clock, a link, a file name, the mark of a source
-_IN_TEXT = re.compile(rf"""(?ix)(?P<name>https?://\S+|\S+@\S+|\[\d+(?:,\s?\d+)*\]|\w+\.(?:xlsx|docx|pptx|pdf)\b)
+_IN_TEXT = re.compile(rf"""(?ix)(?P<name>(?:https?://|data:\w+/)\S+|(?<!\S)\S+@\S+|\[\d+(?:,\s?\d+)*\]|(?<!\w)\w+\.(?:xlsx|docx|pptx|pdf)\b)
     |(?P<day>\b{_DAY}\s+(?:of\s+)?(?:{_M})\b\.?(?:,?\s+{_Y})?|\b(?:{_M})\.?\s+{_DAY}\b(?!\d)(?:,?\s+{_Y})?
         |\b\d{{1,2}}[/.-]\d{{1,2}}[/.-](?:19|20)?\d\d\b|\b{_Y}-(?:0\d|1[0-2])(?:-\d\d)?\b)
     |(?P<clock>\b\d{{1,2}}:\d\d\b|\b\d{{1,2}}\s?(?:am|pm)\b)

@@ -441,9 +441,10 @@ def helper_model(chat_id: str = "", chat_model: str = "") -> str:
     """The model for meshpool's own helper calls about a chat (its summary, what to remember, compaction): the fast
     model the user set (MH_MODEL_FAST), else the model the chat itself runs on, else the default model in settings.
     QA report: helper and summary jobs called DeepSeek, the built-in default, while the chat ran on another model the
-    user had picked, so they went to a model the user never chose."""
+    user had picked, so they went to a model the user never chose. A company's list of models holds for them too."""
+    from meshpool_harness import policy as POL
     fast = (os.environ.get("MH_MODEL_FAST") or "").strip()
-    if fast:
+    if fast and POL.model_allowed(fast):
         return fast
     m = (chat_model or "").strip()
     if not m and chat_id:
@@ -452,7 +453,7 @@ def helper_model(chat_id: str = "", chat_model: str = "") -> str:
             m = str(read_meta(chat_id).get("model") or "").strip()
         except Exception:  # noqa: BLE001 - no meta: the settings default
             m = ""
-    return m or (os.environ.get("MH_MODEL") or "").strip() or DEFAULT_MODEL
+    return POL.enforce_model(m or (os.environ.get("MH_MODEL") or "").strip() or DEFAULT_MODEL, substitute=True)
 
 
 def configured_model(explicit: str | None = None) -> str:

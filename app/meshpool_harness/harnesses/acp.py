@@ -1752,11 +1752,12 @@ class ACPAgent:
         recorded in the session's qa.json. The answer is the reply of the good round (filereply.settle), with a real problem
         that is left."""
         from meshpool_harness import office_finish as OF
+        from meshpool_harness import providers as PV
         if not OF.enabled():
             return final
         asked, broke, drafts, undone = [], [], [], []
 
-        def ask(msg: str) -> None:
+        def ask(msg: str) -> str:
             drafts.append(OF.draft("".join(self._text) or (final if not asked else ""), self.root, getattr(self, "_turn_t0", 0)))
             self._flush_text()                           # a finished answer: the next one takes its place
             self._emit({"type": "reply_superseded", "kind": "again"})
@@ -1766,11 +1767,13 @@ class ACPAgent:
                 self._prompt_call([{"type": "text", "text": msg}])
             except ACPError:
                 broke.append(True)                        # no more rounds: what is known is recorded
+            return "".join(self._text)
 
         try:
             note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
-                          scope=str(getattr(self, "id", "") or ""),
-                          stopped=lambda: bool(self._stop or broke), undone=undone)
+                          scope=str(getattr(self, "id", "") or ""), writer=str(self.model or ""),
+                          service=PV.price_base(self.manifest, self.model),
+                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=final, drafts=drafts)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return final
         if asked:

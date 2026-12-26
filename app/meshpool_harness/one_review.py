@@ -459,6 +459,37 @@ def _every_word(p: Path) -> str:
     return text_of(p, 10 ** 7)
 
 
+def _data(p: Path) -> list:
+    """The charts and tables of a deck or a document, each as rows of cells."""
+    from engines.review import together as T
+    f = T.load(p) if p.suffix.lower() in (".docx", ".pptx") else None
+    return [rows for _w, _name, rows in T._charts(f, notes=False)] + [rows for _w, rows in f.tables if rows] if f else []
+
+
+def _facts(p: Path) -> str:
+    """What the files say, as the slides engine left it beside its deck."""
+    from engines.forge.tools import _sidecar
+    facts = _sidecar(p, "facts") if p.suffix.lower() == ".pptx" else None
+    facts = facts.get("facts") if isinstance(facts, dict) else facts
+    return "\n".join(str(f.get("text") or "") for f in facts or [] if isinstance(f, dict) and not f.get("agent_asserted"))
+
+
+def _lines(p: Path, typed: bool = True, charts: bool = False) -> str:
+    """The file a line for each paragraph and row, for its figures. typed: a formula stands as "=", else as it is written."""
+    if p.suffix.lower() in (".xlsx", ".xlsm"):
+        rows: dict = {}
+        for (sheet, i, _), v in _cells(p).items():
+            rows.setdefault((sheet, i), []).append("=" if typed and str(v).startswith("=") else str(v))
+        return "\n".join(" | ".join(r) for r in rows.values())
+    if p.suffix.lower() in (".docx", ".pptx"):
+        from engines.review import together as T
+        if charts:
+            return T.lines(p)
+        f = T.load(p)
+        return "\n".join([t for _w, t, _head in f.lines] + [" | ".join(map(str, r)) for _w, rows in f.tables for r in rows]) if f else ""
+    return _every_word(p)
+
+
 def _filled(was: dict, now: dict) -> bool:
     """Empty cells inside the tables that were there are filled in, and nothing else is touched."""
     if not was or any(now.get(k) != v for k, v in was.items()):
@@ -488,12 +519,16 @@ class Kept:
     is what the checks say, lower is better. must: the files whose repair those checks asked for, which have to be better;
     any other (a reader asked for it, or nobody did) only must not be worse. said(path): the findings as sentences: a check
     that names one fault at a time shows the next one when the first is put right, and that is a better file. asked: the
-    message that asked for the repair: a file that is to be shorter may lose most of its words. own: the chat's
+    message that asked for the repair: a file that is to be shorter may lose most of its words, and only a figure it is about may be
+    another one afterwards (engines/review/figures.py moved). strict: a reader asked for the repair, not a check that wants a part added.
+    source(): what else a new figure may come from. own: the chat's
     checkpoints.own_write, so that Undo still knows the file as this turn's."""
 
-    def __init__(self, paths, score, must=(), own=None, said=lambda p: [], asked: str = "", request: str = ""):
+    def __init__(self, paths, score, must=(), own=None, said=lambda p: [], asked: str = "", request: str = "",
+                 strict: bool = False, source=lambda: ""):
         self.must, self.was, self.own = {str(p) for p in must}, {}, own or (lambda p: contextlib.nullcontext())
         self.cut, self.request, self.before = asks_shorter(asked), request, {}
+        self.asked, self.strict, self.source, self.lines, self.whole, self.data = asked, strict, source, {}, {}, {}
         for p in map(Path, paths):
             try:
                 if p.stat().st_size > KEEP_BYTES:
@@ -501,6 +536,8 @@ class Kept:
                 side = {q: q.read_bytes() for q in p.parent.glob(glob_safe(p.name) + ".*.json")}
                 self.was[p] = (p.read_bytes(), side, score(p), _amount_of(p))
                 self.before[p] = (list(said(p)), _every_word(p), _cells(p))
+                self.lines[p] = _lines(p, self._typed(p))
+                self.whole[p], self.data[p] = _lines(p, self._typed(p), charts=True), _data(p)
             except OSError:
                 continue
 
@@ -510,6 +547,18 @@ class Kept:
         old, text, cells = self.before[p]
         gone, new = set(old) - set(now), set(now) - set(old)
         return bool(gone and new and all(_stood_there(m, text) for m in new)) or _filled(cells, _cells(p))
+
+    def _typed(self, p: Path) -> bool:
+        """Only the typed figures of a workbook are compared when the repair is about it: its formulas follow them."""
+        return str(p) in self.must or p.name in self.asked
+
+    def moved(self, p: Path) -> list[str]:
+        """Lines whose figures the repair changed although it was not about them, and the values of charts and tables that it changed."""
+        from engines.review import figures as F
+        known, now = lambda: "\n".join([self.request, *self.whole.values(), self.source()]), _lines(p, self._typed(p))  # noqa: E731
+        strict = self.strict and not self.cut
+        return F.moved(self.lines.get(p, ""), now, self.asked, known, strict) or \
+            F.data_moved(self.data.get(p, []), _data(p), self.asked, "\n".join([self.request, *(t for q, t in self.whole.items() if q != p), self.source(), _facts(p)]), strict, now)
 
     def _whole(self, p: Path, had: int) -> bool:
         """Nothing that should be there was lost."""
@@ -535,7 +584,7 @@ class Kept:
                 else:
                     after = score(p)
                     better = after < before or (after == before and (str(p) not in self.must or self._further(p, said(p))))
-                    if better and self._whole(p, had):
+                    if better and self._whole(p, had) and not self.moved(p):
                         continue
                 with self.own([p, *side]):
                     atomic_write_bytes(p, data)

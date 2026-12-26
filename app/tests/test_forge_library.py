@@ -344,7 +344,9 @@ def _chart_slide(vals_a, vals_b):
 
 def test_chart_preset_styles_the_decks_own_numbers(home_lib, tmp_path):
     a, b = [40, 46, 52, 60, 70], [10, 14, 20, 28, 40]
-    out, _ = _render(tmp_path, [_chart_slide(a, b)])
+    slide = _chart_slide(a, b)
+    slide["chart"]["unit"] = "$m"                         # a growth rate is drawn over a known amount only
+    out, _ = _render(tmp_path, [slide])
     z = zipfile.ZipFile(out)
     cx = next(z.read(n).decode() for n in z.namelist() if re.match(r"ppt/charts/chart\d+\.xml$", n))
     vals = [float(v) for v in re.findall(r"<c:v>([-\d.]+)</c:v>", cx)]

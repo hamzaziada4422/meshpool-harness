@@ -282,9 +282,22 @@ def test_the_footer_line_is_short_with_the_sentence_in_its_fold(look, checks, sh
     assert got == short and full and "Checked" in full, (got, full)
 
 
+def _really_made(monkeypatch, proj):
+    """The workbook the scripted reply speaks of is there: a reply that is not true gets the fact under it (test_outcome.py)."""
+    post = core.Agent._post
+
+    def made(*a):
+        wb = openpyxl.Workbook()
+        wb.active.append(["Room", "Area"])
+        wb.save(proj / "rooms-summary.xlsx")
+        return post(*a)
+    monkeypatch.setattr(core.Agent, "_post", made)
+
+
 def test_the_turn_footer_carries_the_look_and_the_reply_has_no_checked_sentence(chat, monkeypatch):
     A, proj, made = chat
     _model(monkeypatch, [{"role": "assistant", "content": "I made rooms-summary.xlsx with the areas and a total."}])
+    _really_made(monkeypatch, proj)
     v = A.create({"kind": "cowork", "harness": "meshpool-work", "task": "rooms", "workdir": str(proj)})
     made.append(v["id"])
     s = A.LIVE[v["id"]]
@@ -344,6 +357,7 @@ def test_a_raw_command_as_the_final_answer_is_nudged_once(chat, monkeypatch):
     A, proj, made = chat
     seen = _model(monkeypatch, [{"role": "assistant", "content": PRIYA_RAW},
                                 {"role": "assistant", "content": "I made rooms-summary.xlsx with a total of 24 m²."}])
+    _really_made(monkeypatch, proj)
     v = A.create({"kind": "code", "harness": "meshpool-code", "task": "rooms", "workdir": str(proj)})
     made.append(v["id"])
     s = A.LIVE[v["id"]]

@@ -854,11 +854,12 @@ class PiAgent:
         a real problem that is left, for the answer (the result is in the session's qa.json). drafts gets each finished
         answer that was sent back, undone the files whose last repair was put back."""
         from meshpool_harness import office_finish as OF
+        from meshpool_harness import providers as PV
         if not OF.enabled():
             return ""
         broke = []
 
-        def ask(msg: str) -> None:
+        def ask(msg: str) -> str:
             self._flush_text()
             if drafts is not None:
                 drafts.append(OF.draft(self._turn_reply or "", self.root, getattr(self, "_turn_t0", 0)))
@@ -869,21 +870,23 @@ class PiAgent:
                 self._request({"type": "prompt", "message": msg}, timeout=120)
             except PiError:
                 broke.append(True)
-                return
+                return ""
             while not self._done.wait(0.3):
                 if self._exited.is_set():
                     broke.append(True)
-                    return
+                    return ""
                 if self._stop and time.time() - getattr(self, "_stop_t", 1e18) > 3:
                     self.close()                         # Pi ignored the abort, as in send()
                     self._p, self.resume = None, True
                     broke.append(True)
-                    return
+                    return ""
+            return getattr(self, "_turn_reply", None) or ""
 
         try:
             return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
-                          scope=str(getattr(self, "id", "") or ""),
-                          stopped=lambda: bool(self._stop or broke), undone=undone)
+                          scope=str(getattr(self, "id", "") or ""), writer=str(self.model or ""),
+                          service=PV.price_base(self.manifest, self.model),
+                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=getattr(self, "_turn_reply", None) or "", drafts=drafts)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return ""
 

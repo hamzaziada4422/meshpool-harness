@@ -94,7 +94,7 @@ def _written(name: str, said: str, root) -> bool:
 _FENCE = re.compile(r"```.*?(?:```|$)", re.S)
 _DIFFISH = re.compile(r"^(?:diff --git|@@ |--- a/|\+\+\+ b/)", re.M)
 _QUESTION = re.compile(r"[?\uff1f\u061f]|\b(?:explain|describe|compare|choose|pick|which|what|why|how|where|check if|tell me)\b"
-                       r"|^\s*(?:is|are|can|could|does|do|did|should|would|will|has|have)\s+(?:there|it|this|that|i|we|you|they"
+                       r"|^\s*(?!do\s+(?:it|this|that)\b)(?:is|are|can|could|does|do|did|should|would|will|has|have)\s+(?:there|it|this|that|i|we|you|they"
                        r"|[a-z]+ing)\b", re.I | re.M)
 _DIGEST = re.compile(r"\b(?:summari[sz]e|summary|review|translate|rewrite|rephrase|proofread)\b", re.I)
 

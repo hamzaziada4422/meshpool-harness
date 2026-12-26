@@ -583,6 +583,7 @@ class Checkpoints:
         self.index_path = self.store / "turns.json"
         self.bak_path = self.store / "turns.json.bak"
         self.seq_path = self.store / "seq"
+        self.own_stamps: dict = {}             # path -> stamp of the last write meshpool made itself (own_write)
         self.disabled = ""
         self.warning = ""
         self.seq_floor = int(seq_floor or 0)
@@ -1100,10 +1101,52 @@ class Checkpoints:
             self._dirty = True
             self._flush()
 
+    def before_chat(self, rel: str) -> bytes | None:
+        """What this file held before the chat first wrote to it; None when the chat made it. LookupError when nobody knows."""
+        for t in self._load()["turns"]:
+            pre = t.get("pre") or {}
+            if rel in pre or t.get("mode") == "scan" and not self._done(t) and (pre := self._begin_manifest(t)) is not None:
+                v = _val(pre, rel)
+                if v is None:
+                    return None
+                if not _stored(v):
+                    raise LookupError(rel)
+                return self._get(_sha(v))
+            if t.get("pruned") and any(c.get("path") == rel for c in t.get("changed") or []):
+                raise LookupError(rel)
+        return (self.root / rel).read_bytes()
+
     def turns(self) -> list:
         return [{"n": t.get("n"), "title": t.get("title"), "time": t.get("time"), "changed": t.get("changed"),
                  "done": self._done(t), "pruned": bool(t.get("pruned")), "message_index": t.get("message_index"),
                  "event_index": t.get("event_index")} for t in self._load()["turns"]]
+
+    def left(self, files: int = 40, gaps: int = 6) -> dict:
+        """What meshpool left in the files it changed, from the finished turns that were not taken back: {path: [(the bytes a turn left, the bytes
+        the next turn that wrote the file found, None for the last), ...]}, only where the two may differ (agent/handmade.py)."""
+        out: dict = {}
+        with self._lk:
+            for t in self._load()["turns"]:
+                if t.get("pruned"):
+                    continue
+                pre, post = self._pre_post(t)
+                for ch in t.get("changed") or ([{"path": p} for p in pre] if not self._done(t) else []):
+                    p = ch["path"]
+                    if out.get(p) and out[p][-1][1] is None:
+                        out[p][-1] = (out[p][-1][0], pre.get(p) or "")
+                    if self._done(t):
+                        out.setdefault(p, []).append((post.get(p) or "", None))
+            rows: dict = {}
+            for p, pairs in list(out.items())[-files:]:
+                got = []
+                for a, b in pairs[-gaps:]:
+                    if a and not a.startswith("!") and (b is None or b and b != a and not b.startswith("!")):
+                        try:
+                            got.append(tuple(None if v is None else self._get(v.partition(":")[0]) for v in (a, b)))
+                        except (OSError, ValueError, KeyError):
+                            continue                          # its copy is not kept any more
+                rows[os.path.realpath(os.path.join(self.root, p))] = got
+        return rows
 
     # ---------- journal: tool calls ------------------------------------------------------------------------------------
     def _missing_parents(self, rel: str) -> list:
@@ -1214,11 +1257,24 @@ class Checkpoints:
             r = _rel_in_root(self.root, p)
             if r and r not in rels:
                 rels.append(r)
-        if t is None or not rels:
-            yield
-            return
-        with self._journal_paths(t, rels):
-            yield
+        try:
+            if t is None or not rels:
+                yield
+            else:
+                with self._journal_paths(t, rels):
+                    yield
+        finally:
+            self._own(rels)
+
+    def _own(self, rels) -> None:
+        """These files are now as meshpool itself wrote them: the change is not the person's (agent/handmade.py)."""
+        for r in rels:
+            p = os.path.realpath(os.path.join(self.root, r))
+            try:
+                st = os.stat(p)
+                self.own_stamps[p] = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                pass
 
     def _note_outside(self, t: dict, name: str, args: dict) -> None:
         """A write to a file outside this folder: Undo cannot put it back, so the turn keeps its path and Undo names it
@@ -1619,6 +1675,7 @@ class Checkpoints:
             self._save_cache(True)
             self._trim_backups()
         self.gc()
+        self._own([] if dry else restored)
         out = {"restored": restored, "deleted": deleted, "kept": kept, "message_index": t.get("message_index")}
         if outside:
             out["outside"] = outside

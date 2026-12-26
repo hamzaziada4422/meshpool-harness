@@ -395,10 +395,11 @@ def context_model() -> str:
     """The model that reads an export: MH_CONTEXT_MODEL, else the one the person configured (Settings, or the settings
     file), never a name written into the code (F-32)."""
     from meshpool_harness import config as C
+    from meshpool_harness import policy as POL
     for k in ("MH_CONTEXT_MODEL", "MH_MODEL"):
         v = os.environ.get(k) or C.read().get(k)
         if v:
-            return v
+            return POL.enforce_model(v, substitute=True)
     return next(d for key, _l, d, _h in C.FIELDS if key == "MH_MODEL")
 
 

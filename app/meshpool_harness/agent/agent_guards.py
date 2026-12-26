@@ -6,6 +6,7 @@ core.py unchanged, except that names core itself defines are read as _c.NAME at 
 core.NAME still reaches them."""
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -553,10 +554,12 @@ class GuardsMixin:
         self.__dict__.pop("_sig_post", None)
         self._sig_pre = (id(c), sig) if sh else None
         count[key] = count.get(key, 0) + 1
+        self._hand_before()
         try:
             out = self._run_tool(c, cut=cut)
         finally:
             self._sig_pre = None
+        out = self._hand_after(f, out)
         import hashlib
         h = hashlib.md5(str(out).encode("utf-8", "replace")).hexdigest()
         failed = bool(re.search(r"\[exit (?!0\b)\d+\]|Process exited with code (?!0\b)-?\d+|timed out|Traceback|Error|"
@@ -612,6 +615,31 @@ class GuardsMixin:
         except (ValueError, AttributeError):
             return None
         return RP.file_state(self.root, path) if name == "read_file" and path else self._tree_sig()
+
+    def _hand_state(self):
+        from meshpool_harness.agent import handmade as HM
+        st, cp = self.__dict__.setdefault("_hand", HM.State()), getattr(self, "checkpoint", None)
+        t = cp._open_turn() if cp is not None and cp.mode == "journal" else None
+        HM.begin(st, t["n"] if t else self.__dict__.get("_hand_turn", 0), cp)
+        return HM, st, cp
+
+    def _hand_before(self) -> None:
+        """Files the person changed by hand since the app last wrote them (agent/handmade.py)."""
+        try:
+            HM, st, cp = self._hand_state()
+            bg = self.ws.__dict__.get("_bg") or {}
+            HM.before(st, any(e["p"].poll() is None for e in list(bg.values())), getattr(cp, "own_stamps", None))
+        except Exception as e:  # noqa: BLE001 - never the reason a call does not run
+            swallowed(e, "agent.handmade.before")
+
+    def _hand_after(self, f: dict, out):
+        try:
+            HM, st, _ = self._hand_state()
+            note = HM.after(st, self.root, str(f.get("arguments", "")), getattr(self.ws, "turn_files", ()))
+            return str(out) + note if note else out
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.handmade.after")
+            return out
 
     @staticmethod
     def _tool_error(out: str) -> bool:
@@ -891,7 +919,7 @@ class GuardsMixin:
                     "once more, and answer. Do not write new probe scripts.")
         return ""
 
-    _LOOKED_FILE = re.compile(r"([^\\/\"'\n=(]*\.(?:pptx|docx|xlsx|xlsm))\b", re.I)
+    _LOOKED_FILE = re.compile(r"([^\\/\"'\n=(]{0,200}\.(?:pptx|docx|xlsx|xlsm))\b", re.I)
 
     def _same_file_looks(self, calls: list, g: dict) -> str:
         """Step after step that only looks at the same Office file. "Slide 3 has too much text, make it lighter" on a slide
@@ -1054,6 +1082,22 @@ class GuardsMixin:
                          "it afterwards if steps remain.")
         return " ".join(notes)
 
+    def _user_raw(self) -> list:
+        """The person's messages of this chat as they were sent, with the notes that name their files."""
+        said = [str(t or "") for t in getattr(self, "_user_said", None) or []]
+        for m in self.messages:                               # a chat that was opened again, or is longer than what is kept
+            t = m.get("content") if m.get("role") == "user" else None
+            t = t if isinstance(t, str) else " ".join(str(p.get("text") or "") for p in t or [] if isinstance(p, dict) and p.get("type") == "text")
+            if t and "saved at:" in t and not t.startswith("[meshpool]") and t not in said:
+                said.append(t)
+        return said
+
+    def _sources(self, messages=(), skip=()):
+        """What a figure of this chat may rest on: one list for every check (agent/sources.py)."""
+        from meshpool_harness.agent import honesty as CL, sources as SRC
+        cp = getattr(self, "checkpoint", None)
+        return SRC.listed(self.root, self._user_raw(), skip, SRC.made_here(cp), CL.web_pages(list(messages)), SRC.by_hand(cp))
+
     def _claims_pre(self, asked: str) -> str:
         """Before the turn: a number the user states that differs by more than 0.5 percent from their own file gets a
         hidden note (use the file's figure, say so in one line); a push-back with no new evidence gets a note not to
@@ -1072,12 +1116,126 @@ class GuardsMixin:
                 return CL.PUSHBACK_NOTE
             if not any(CL._metric_values(own, m) for m in CL._METRICS):
                 return ""
-            src = CL.source_texts(self.root, [], self.messages[-30:])
+            src = [x for x in self._sources(self.messages[-30:]).texts if x[0] != "your messages"]      # what they said, against their files
             self._conflicts = CL.conflicts(own, src)
             return CL.pre_note(self._conflicts)
         except Exception as e:  # noqa: BLE001 - a guard must never break the turn
             swallowed(e, "agent.core._claims_pre")
             return ""
+
+    def _turn_did(self, g: dict) -> dict:
+        """{path relative to the folder: (its bytes before this turn, or None when it is new, its bytes now, or None when it is gone)}."""
+        from meshpool_harness.agent import intent as INT, outcome as OC
+        root, cp, out = Path(self.root), getattr(self, "checkpoint", None), {}
+        mine = os.path.realpath(self.dir) + os.sep                  # the chat's own records, when they are kept inside the project
+
+        def now(rel):
+            try:
+                return (root / rel).read_bytes() if (root / rel).stat().st_size <= 30_000_000 else None
+            except OSError:
+                return None
+        from meshpool_harness.file_net import written_since
+        t = cp._open_turn() if cp is not None and cp.mode == "journal" else None
+        pre = {rel: str(v or "") for rel, v in ((t or {}).get("pre") or {}).items() if INT._own(rel)}
+        for rel, v in sorted(pre.items())[:60]:
+            if v.startswith("!") or os.path.realpath(root / rel).startswith(mine):
+                continue
+            was, new = cp._get(v.partition(":")[0]) if v else None, now(rel)
+            if (was is not None or new is not None) and ((t.get("post") or {}).get(rel) != v or was != new):
+                out[rel] = (was, new)
+        for rel in written_since(root, g.get("t0", self.created) + 1):       # Undo is off, the file is too big for it, or a job of its own wrote it:
+            if pre.get(rel, "!").startswith("!") and INT._own(rel) and not os.path.realpath(root / rel).startswith(mine):
+                out.setdefault(rel, (OC.UNKNOWN, now(rel)))                   # something was written, and what was there before is not known
+        return out
+
+    def _outcome(self, g: dict, final: str) -> str:
+        """The reply with what this turn did to the files, as facts (agent/outcome.py), and what of the person's own changes is not in them."""
+        if self.plan or getattr(self, "goal_active", False) or not self._turn_ask_is_own(g):
+            return final
+        from meshpool_harness.agent import intent as INT, outcome as OC, preload as PRELOAD
+        asked = INT.whole_ask(self, g)
+        lang, sheet = OC.tongue(asked), INT.sheet_of(self)
+        from meshpool_harness.agent.look import strip_checked
+        line = str((getattr(self, "last_look", None) or {}).get("line") or "")
+        lead = OC.other_language(asked, strip_checked(final, line), lang)      # the app's own "Checked:" line is no part of the answer
+        out = f"{final.rstrip()} \u2026\n\n{OC.say('broken', lang)}" if OC.breaks_off(final, getattr(self, "_finish", None) or "stop") else final
+        out = f"{lead}\n\n{out.strip()}" if lead else out
+        HM, st, cp = self._hand_state()
+        HM.before(st, False, getattr(cp, "own_stamps", None))       # changed since the last call
+        did = self._turn_did(g)
+        from meshpool_harness.filereply import language
+        from meshpool_harness.office_finish import answer_note
+        note = answer_note(getattr(g.get("office_gate"), "report", None) or {}, language(self._user_texts()), final)      # said after this one
+        lines = OC.of_files(did, final, lang, self.root, INT.not_listed(self, sheet, did, asked), f"{line}\n{note}") if did else []
+        tried = [n for n in INT.tried(self, g, did) if n not in note]      # the reason it was left as it is stands there
+        if did:
+            lines += [OC.say("kept", lang, f=n) for n in tried[:3]]
+        else:
+            seen = "\n".join(str(m.get("content") or "")[:20000] + json.dumps(m.get("tool_calls") or "", ensure_ascii=False)[:20000]
+                             for m in self.messages if m.get("role") == "tool" or m.get("tool_calls"))
+            seen += "\n".join(PRELOAD.without_list(str(m.get("content") or "").partition("\u200b")[2])[:20000]      # attached files
+                              for m in self.messages if m.get("role") == "user")
+            lines = OC.of_nothing(asked, final, self.root, seen, bool(self._tool_msgs_since(g.get("msg0", 0))), INT.all_done(self), lang, tried, INT.asks_to_look(asked))
+        where = HM.copies(st)
+        with cp.own_write([c for *_, c in where]) if where and cp is not None else contextlib.nullcontext():      # Undo takes the copy away too
+            HM.finish(st, where)
+        self._hand_turn = self.__dict__.get("_hand_turn", 0) + 1
+        return "\n\n".join(x for x in (out if not lines and not st.lost else out.rstrip(), " ".join(lines), HM.line(st, lang)) if x)
+
+    def _right_gate(self, g: dict, final: str, tools_off: bool = False) -> tuple[bool, str]:
+        """Is the reply right (agent/rightcheck.py)? (send back, reply): sent back with everything that does not agree
+        with the files and results, or, when the mistake stays, delivered with a plain line. Never raises."""
+        try:
+            from meshpool_harness.agent import rightcheck as RC
+            late = tools_off or self._pace_wrapped or g.get("finals", 0) >= self._sendback_cap()
+            note, out = RC.gate(self, g, final, not late)
+        except (_c.Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
+            raise
+        except Exception as e:  # noqa: BLE001 - a guard must never break the turn
+            swallowed(e, "agent.core._right_gate")
+            return False, final
+        if note:
+            self.messages.append({"role": "user", "content": note})
+            return True, final
+        if out != final:
+            self._reword_final(final, out)
+        return False, out
+
+    def _with_sources(self, g: dict, step):
+        """step() while the reader of the answer knows what this turn rests on (engines/review/claims.py): the person's files and words, what
+        they changed by hand, the pages and the results of its steps. Read only when there is something to compare."""
+        from engines.review import claims as C
+        from meshpool_harness.agent import honesty as HO
+        from meshpool_harness.agent import sources as SRC
+
+        def rests_on():
+            cp, msgs = getattr(self, "checkpoint", None), self.messages[g.get("msg0", 0):]
+            return C.rests_on(self.root, self._user_raw(), SRC.made_here(cp), SRC.by_hand(cp), HO.web_pages(msgs), HO.step_results(msgs))
+        mark = C.GIVEN.set(rests_on)
+        try:
+            return step()
+        finally:
+            C.GIVEN.reset(mark)
+
+    def _reword_final(self, was: str, out: str) -> None:
+        """The last reply, in the history and on the page, with these words."""
+        for m in reversed(self.messages):
+            if m.get("role") == "assistant" and not m.get("tool_calls"):
+                if isinstance(m.get("content"), str) and m["content"].strip() == str(was).strip():
+                    m["content"] = out
+                break
+        self.emit({"type": "reply_trim", "text": out})
+
+    def _figures_chat(self):
+        """Who looks where a figure comes from: the check's own model (None), or nobody when this chat runs on a sign-in, because its
+        files go to no other service."""
+        from meshpool_harness import providers as PV
+        if PV.split(self.current_model())[0] == "key":
+            return None
+
+        def nobody(*_a, **_k):
+            raise RuntimeError("this chat runs on a sign-in")
+        return nobody
 
     def _claims_gate(self, g: dict, final: str) -> str:
         """The last look at the reply (agent/claims.py): the one plain line about a figure the user gave, sentences that
@@ -1090,7 +1248,7 @@ class GuardsMixin:
                     or getattr(self, "_delegate_depth", 0) or not str(final or "").strip() or final.strip() == "(no reply)"):
                 return final
             msgs = self.messages[g.get("msg0", 0):]
-            out = final
+            out = self._outcome(g, final)
             bad = CL.unbacked_claims(out, msgs, self.root)
             if bad:
                 out = CL.rewrite_unbacked(out, bad)
@@ -1106,10 +1264,11 @@ class GuardsMixin:
                 Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f), t0_))]
             from meshpool_harness.filereply import language
             from meshpool_harness import xl_keep as XK
+            from meshpool_harness.agent import sources as SRC
             cp = getattr(self, "checkpoint", None)
-            said = self._user_texts()
-            res = CL.verify_turn(self.root, blind, msgs, out, lang=language(said), said="\n".join(said) if isinstance(said, list) else str(said),
-                                 before=(lambda p: XK.before_turn(cp, p)) if cp else None)
+            blind = [f for f in blind if " (your version" not in str(f)]          # a copy of the person's own file (handmade.py)
+            res = CL.verify_turn(self.root, blind, msgs, out, chat=self._figures_chat(), lang=language(self._user_texts()),
+                                 before=(lambda p: XK.before_turn(cp, p)) if cp else None, words=self._user_raw(), made=SRC.made_here(cp), hand=SRC.by_hand(cp))
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
                 from engines.forge import trace as TR
                 nf = [TR.not_finished(TR.read_report(f if os.path.isabs(str(f)) else os.path.join(self.root, str(f))))
@@ -1126,12 +1285,7 @@ class GuardsMixin:
                     k: v for k, v in res["result"].items() if k != "unsupported"} | {
                     "unsupported": [u["line"] for u in res["result"].get("unsupported") or []]}})
             if out != final:
-                for m in reversed(self.messages):
-                    if m.get("role") == "assistant" and not m.get("tool_calls"):
-                        if isinstance(m.get("content"), str) and m["content"].strip() == str(final).strip():
-                            m["content"] = out
-                        break
-                self.emit({"type": "reply_trim", "text": out})
+                self._reword_final(final, out)
             return out
         except (_c.Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise

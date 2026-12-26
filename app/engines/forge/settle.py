@@ -12,7 +12,7 @@ in code, the same way every time:
 3. If the body then runs past the foot, or starts above the title's last line, it is scaled into the space between
    them as one piece: positions, heights and type together (never under BODY_FLOOR), so bars stay level with their
    labels and icons with their lines.
-4. Two texts side by side on the same line that still collide: the smaller one goes to the speaker notes.
+4. Two texts side by side on the same line that still collide: the smaller one comes off, its words kept in the record.
 
 Every move is measured with the font the text is set in. Nothing is cut from a title, a table, a chart or the So-what
 bar. What it changed is returned, one line per change.
@@ -31,7 +31,6 @@ EMU = 914400
 TITLE_FLOOR = 18.0
 BODY_FLOOR = 9.0
 GAP = 0.08
-NOTE_HEAD = "Moved off the slide so nothing overlaps:"
 
 
 def _in(v) -> float:
@@ -270,15 +269,6 @@ def _keeps_aspect(sh) -> bool:
         return False
 
 
-def _note(slide, texts: list[str]) -> None:
-    texts = [t.strip() for t in texts if t and t.strip()]
-    if not texts:
-        return
-    tf = slide.notes_slide.notes_text_frame
-    para = tf.add_paragraph() if tf.text.strip() else tf.paragraphs[0]
-    para.text = NOTE_HEAD + " " + " ".join(t if t.endswith((".", "!", "?")) else t + "." for t in texts)
-
-
 def _foot(b: Box, H: float, W: float) -> bool:
     t = b.sh.text_frame.text.strip() if b.text else ""
     if re.match(r"(?i)^(so what|source|sources|note|notes)\b", t):
@@ -393,7 +383,7 @@ def settle_slide(slide, W: float, H: float, n: int, cover: bool = False) -> list
         done.append(f"slide {n}: body fitted between the title and the foot (scale {f:.2f})")
         if f >= 0.999:
             break
-    # 4. what still collides: side by side on one line, or nothing left to scale. The smaller text goes to the notes:
+    # 4. what still collides: side by side on one line, or nothing left to scale. The smaller text goes to the build's record:
     # only for a real overlap. With the extra room of a later round, rows that stood close lost all their words.
     _CTX.pop("pad", None)
     for _ in range(40):
@@ -414,10 +404,10 @@ def settle_slide(slide, W: float, H: float, n: int, cover: bool = False) -> list
         if not cand:
             break
         drop = min(cand, key=lambda x: (len(x.sh.text_frame.text.split()), x.w * x.h))
-        _note(slide, [drop.sh.text_frame.text])
+        words = drop.sh.text_frame.text.strip()
         drop.sh._element.getparent().remove(drop.sh._element)
         body.remove(drop)
-        done.append(f"slide {n}: '{_label(drop)}' moved to the speaker notes: it overlapped other text")
+        done.append(f"slide {n}: taken off, it overlapped other text: {words}")
     # the foot: a So-what bar and the source line never sit on each other
     feet.sort(key=lambda b: b.y)
     for a, b in zip(feet, feet[1:]):

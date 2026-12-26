@@ -7,20 +7,23 @@
 from __future__ import annotations
 
 import re
+import time
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from engines.sheets import units as U
 from engines.sheets.vocab import Words, brackets, cut, digits, outside
 
 # ---- numbers as they are written -------------------------------------------------------------------------------------------
-_WORDS = r"millions?|billions?|trillions?|thousands?|lakhs?|crores?|milliards?|milliers|bn|tn|mn|mm|cr|m|k|\u0645\u0644\u064a\u0648\u0646|\u0645\u0644\u0627\u064a\u064a\u0646|\u0645\u0644\u064a\u0627\u0631|\u0623\u0644\u0641|آلاف|مليارات|تريليون"
+_ABROAD = r"mil\s+millones|" + "|".join(sorted((re.escape(w.rstrip(".")) + (rf"(?:\.(?=\s?(?:[A-Z]{{3}}|[\u20ac$\u00a3])))?" if len(w) < 5 else "") for w in {*U._ABROAD, "mio"} if " " not in w and not w.endswith(".")), key=len, reverse=True)) \
+    + r"|miles(?=\sde\s)|mil(?=\s)|mila(?=\s)|T(?=\s?(?:\u20ac|EUR))|mds?(?=\s?(?:\u20ac|[$]|\u00a3|[A-Z]{3}))"
+_WORDS = _ABROAD + r"|millions?|billions?|trillions?|thousands?|lakhs?|crores?|milliards?|milliers|bn|tn|mn|mm|cr|m|k|\u0645\u0644\u064a\u0648\u0646|\u0645\u0644\u0627\u064a\u064a\u0646|\u0645\u0644\u064a\u0627\u0631|\u0623\u0644\u0641|آلاف|مليارات|تريليون"
 _SIGNS = "|".join(sorted((re.escape(c) for k in U._SIGNS for c in {k, k.upper()}), key=len, reverse=True))
 _CUR = _SIGNS + r"|USD|EUR|GBP|" + "|".join(U._CODES)
 _SAID = re.compile(rf"""(?x)(?<![\w.,/])(?P<neg>[-\u2212(]\s?)?(?P<cur>(?:{_CUR})\s?)?(?P<neg2>[-\u2212(])?
-    (?P<n>\d{{1,3}}(?:,\d{{2,3}})*,\d{{3}}(?:\.\d+)?|\d{{1,3}}(?:[\u00a0\u202f\ ]\d{{3}})+(?:,\d+)?(?!\d)|\d+(?:[.,]\d+)?)
+    (?P<n>\d{{1,3}}(?:,\d{{2,3}})*,\d{{3}}(?:\.\d+)?|\d{{1,3}}(?:[\u00a0\u202f\ ]\d{{3}})+(?:,\d+)?(?!\d)|\d{{1,3}}(?:\.\d{{3}})+(?:,\d{{1,2}})?(?![.,]?\d)|\d+(?:[.,]\d+)?)
     (?:(?P<s>\s?(?:(?i:{_WORDS})|B))(?![^\W\d_]))?
     (?:(?P<u>\s?(?:%|\u066a|per\ ?cent|pour\ cent|percentage\ points?|pp|bps|basis\ points|x|\u00d7|times)(?![^\W\d_])))?
     (?:\s?(?:d['\u2019]|de\s|of\s)?(?P<cur2>{_CUR})(?![^\W\d_]))?""")
@@ -48,6 +51,12 @@ class Said:
     about: bool = False
     sep: bool = False               # written with thousands separators
     may: frozenset = frozenset()    # every currency its name may be: "pounds" are \u00a3 or EGP
+    other: float = 0.0              # "3.400" may also be 3,400: nothing in the text says which
+
+    @property
+    def unit(self) -> str:
+        """The unit written beside it: "$m", "%", "x", "bps", "" when there is none."""
+        return "" if self.kind == "num" else U.make(self.cur, self.scale) if self.kind == "money" else self.kind
 
     def other_money(self, cur: str) -> bool:
         """The other figure is of another currency than this one."""
@@ -84,8 +93,19 @@ def _number(t: str) -> tuple[float, int, bool]:
     spaced = any(c in t for c in _SPACES)
     if more and len(first) <= 3 and len(more[-1]) == 3 and all(len(x) in (2, 3) for x in more) and not spaced:          # 1,250,000 and 12,50,000
         return float(t.replace(",", "")), len(t.partition(".")[2]), True
+    whole, comma, rest = t.partition(",")
+    if whole.count(".") > 1 or comma and "." in whole and "." not in rest:                                             # 1.250.000 and 1.234,56
+        return float(whole.replace(".", "") + ("." + rest if rest else "")), len(rest), True
     a, _, b = "".join(c for c in t if c not in _SPACES).replace(",", ".").partition(".")
     return float(a + ("." + b if b else "")), len(b), spaced
+
+
+_POINT = re.compile(r"\d{1,3}\.\d{3}")
+
+
+def _thousand(raw: str, comma: bool, s: str, unit: str, after: bool) -> bool:
+    """Is the point of "640.000" between thousands? comma: the text writes 3,5 for three and a half. after: its currency follows it and has no scale."""
+    return _POINT.fullmatch(raw) is not None and raw[0] != "0" and unit not in ("x", "\u00d7") and (comma or raw.endswith(".000") or after or s in U._ABROAD or s in ("t", "miles", "mil", "mila"))
 
 
 def value(text: str) -> float | None:
@@ -108,7 +128,7 @@ def value(text: str) -> float | None:
 
 def _names_a_thing(t: str, m, n: float, places: int, sep: bool, b: int) -> bool:
     """A number without a unit that is no figure: "3rd", "COVID-19", "page 4", "2026", "2.1 Returns", "3-year"."""
-    before, after = t[:m.start()], t[b:b + 24]
+    before, after = t[max(0, m.start() - 60):m.start()], t[b:b + 24]       # what stands far away says nothing, and a long text is not cut again for each figure
     x = after[1:] if after[:1] in ("-", "\u2010", "\u2011") else after
     if x[:1].isascii() and x[:1].isalpha() or after[:1] in ("-", "\u2010", "\u2011", "/") and digits(after[1:2]):
         range_ = _SAID.match(t, b + 1 + (after[1:2] in (" ", *"$\u20ac\u00a3"))) if after[:1] == "-" else None
@@ -117,7 +137,7 @@ def _names_a_thing(t: str, m, n: float, places: int, sep: bool, b: int) -> bool:
         return True
     if before[-1:] in ("-", "\u2010", "\u2011", "&") and before[-2:-1].isascii() and before[-2:-1].isalpha():
         return True
-    if before.strip():
+    if before.strip() or m.start() > 60 and t[:m.start()].strip():
         return False
     rest = after.lstrip("0123456789.)")                     # the number of a list or of a heading
     return after[:1] in (".", ")") and after[1:2].isspace() and n < 100 and not places or bool(places) and n < 30 and rest[:1].isspace() and "A" <= rest.lstrip()[:1] <= "Z"
@@ -130,6 +150,7 @@ def mentions(text: str) -> list[Said]:
         return []
     taken = [(a, b) for a, b, kind, _ in U.dates(t) if kind in ("name", "day", "clock", "span")]
     out: list[Said] = []
+    comma = "," in t and any((x := m.group("n")).count(",") == 1 and len(x.partition(",")[2]) < 3 and "." not in x.partition(",")[2] for m in _SAID.finditer(t))
     for m in _SAID.finditer(t):
         a, b = m.start("n"), m.end()
         raw, unit, cur = m.group("n"), (m.group("u") or "").strip().lower(), (m.group("cur") or m.group("cur2") or "").strip()
@@ -138,27 +159,34 @@ def mentions(text: str) -> list[Said]:
             named, cur, b = b, t[got[0]:got[1]], got[1]
         if any(x < m.end("n") and a < y for x, y in taken):
             continue
-        s = (m.group("s") or "").strip().lower()
+        s = " ".join((m.group("s") or "").lower().split()).rstrip(".")
+        if s in ("mil", "mila") and not cur:                # "120 mil euros"
+            s, b = "", m.start("s")
         code, may, alone = U.currency(cur) if cur else ("", frozenset(), True)
         if cur and not s and not alone and not (len(raw) > 4 and not raw.isdigit() and digits(raw[-3:]) == raw[-3:]):     # "3 won" is a verb, COP 28 a conference
             b = named or (m.end("cur2") - len(m.group("cur2")) if m.group("cur2") else b)
             cur, code, may = "", "", frozenset()
         if s == "cr" and not cur:                           # 1,200 cr: a credit
             s, b = "", m.start("s")
-        if s and len(s) <= 2 and not cur and m.group("s").strip() != s and not {".", ","} & set(raw):
+        if s and len(s) <= 2 and not cur and s != "t" and m.group("s").strip() != s and not {".", ","} & set(raw):
             continue                                        # "12M" is twelve months, "2B" a tranche; "$12M" and "12.5M" are figures
         spaced = " " in raw and "," not in raw and not (s or unit or cur)
         n, places, sep = _number(raw.split(" ")[0] if spaced else raw)
+        big, other = _thousand(raw, comma, s, unit, bool(cur and not m.group("cur") and not s)), 0.0
+        if big:
+            n, places, sep = float(raw.replace(".", "")), 0, True
+        elif _POINT.fullmatch(raw) and raw[0] != "0" and not unit:
+            other = float(raw.replace(".", ""))
         if spaced:
             b = a + len(raw.split(" ")[0])
         if not (s or unit or cur) and _names_a_thing(t, m, n, places, sep, b):
             continue
-        scale = U._SCALE.get(s, 1.0)
+        scale = 1e3 if s in ("t", "miles", "mil", "mila") else U._SCALE.get(s, 1.0)
         kind = "%" if unit.startswith(("%", "\u066a", "per", "pour", "pp")) else "bps" if unit.startswith(("bps", "basis")) else "x" if unit else "money" if cur or s else "num"
         scale = .01 if kind == "%" else 1e-4 if kind == "bps" else scale
-        neg = bool(m.group("neg") or m.group("neg2")) and ("(" not in (m.group("neg") or "") + (m.group("neg2") or "") or t[b:b + 1] == ")" and not t[:m.start()][-2:].strip()[-1:].isalpha())
+        neg = bool(m.group("neg") or m.group("neg2")) and ("(" not in (m.group("neg") or "") + (m.group("neg2") or "") or t[b:b + 1] == ")" and not t[max(0, m.start() - 2):m.start()].strip()[-1:].isalpha())
         start = m.start("cur") if m.group("cur") and cur else a
-        out.append(Said(start, b, text[start:b], n, places, kind, scale, code, neg, _ABOUT.ends(t[max(0, start - 16):start]) is not None, sep, may))
+        out.append(Said(start, b, text[start:b], n, places, kind, scale, code, neg, _ABOUT.ends(t[max(0, start - 16):start]) is not None, sep, may, other))
     for x, y in zip(out, out[1:]):                          # "3 to 5%", "$10-12m": the first has the unit of the second
         if t[x.end:y.start].strip() in _TO and y.kind != "num" and (x.kind == "num" or x.kind == y.kind == "money" and x.scale == 1 < y.scale):
             x.kind, x.scale, x.cur, x.may = y.kind, y.scale, x.cur or y.cur, x.may or y.may
@@ -269,7 +297,7 @@ class Index:
                     out.append(i)
             if s.kind == "num" and s.n <= 1000:
                 out += [i for i in self._between(self.vals, self.at, (s.n - tol) / 100, (s.n + tol) / 100) if self.kind[i] == "%" and i not in out]
-        return out
+        return out or (self.fits(replace(s, n=s.other, places=0, sep=True, other=0.0)) if s.other else out)
 
     def slip(self, s: Said, have: set, wide: set, when: list[str], fit: list[int]) -> dict | None:
         """The figure that this one was meant to be: its name stands here, and it is one or two steps of the last digit away. have: the words of the
@@ -760,6 +788,9 @@ def _worked_out(s: Said, idx: Index, names: list, beside: list[Said], sums: list
     return False
 
 
+LIMIT = 5.0            # seconds of work for the files of one check: what is left over is said, not waited for
+
+
 def check(paths, figures, given: Given, show) -> list[dict]:
     idx = Index(figures)
     if not idx.figs:
@@ -768,17 +799,18 @@ def check(paths, figures, given: Given, show) -> list[dict]:
     books = {f["file"] for f in idx.figs}
     labels = Given(sorted({x for f in idx.figs for x in (f["name"], f["case"], f.get("section", ""), f.get("source", ""), f.get("mark", "")) if digits(x or "")}), labels=True)
     given.things = idx.things
+    end = time.thread_time() + LIMIT
     for path in paths:
         p = Path(path)
         try:
             pls = places(p)
         except Exception:  # noqa: BLE001 - a file that does not open is told by its own check
             continue
-        out += _file(p, pls, idx, given, labels, show, books)
+        out += _file(p, pls, idx, given, labels, show, books, end)
     return out
 
 
-def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given, show, books: set) -> list[dict]:
+def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given, show, books: set, end: float) -> list[dict]:
     found: list[dict] = []
     model = " and ".join(sorted(books)[:2])
     by_table: dict = defaultdict(dict)
@@ -827,6 +859,10 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
     used = [sorted(v)[:12] for v in pools.values() if len(v) > 1]
     facts: list = []
     for i, p in enumerate(pls):
+        if time.thread_time() > end:
+            from meshpool_harness import checks as CK
+            CK.not_checked("figures_told", "the figures in the last part against the model" if i else "the figures against the model", "the files are too long to compare in full", path.name)
+            break
         if not digits(U.western(p.text)) or (h := _SOURCE.starts(p.text)) and not p.text[:h.start].strip():
             continue
         cell = p.table is not None

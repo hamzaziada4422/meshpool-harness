@@ -206,6 +206,11 @@ def _walk(shapes, depth=0, xform=None):
             yield from _walk(sh.shapes, depth + 1, xform)
 
 
+# Lines that say something, so never decoration (P9): the arrows and axes, a cut axis' two strokes, the line of a road or
+# "today" on it, a leader or link from a mark to its words. A line that joins nothing keeps the name its maker gave it.
+MEANT_LINE = re.compile(r"^ov_(?:DeltaArrow|CagrArrow|Arrow|MxXAxis|MxYAxis|BridgeBreak|Road|\w*(?:Leader|Link|Stem|Today)(?![a-z]))")
+
+
 def _chart_info(gf, slide_part) -> dict:
     rid = gf._element.find(".//" + qn("c:chart")).get(qn("r:id"))
     part = slide_part.related_part(rid)
@@ -227,6 +232,7 @@ def _chart_info(gf, slide_part) -> dict:
                 cp = {int(p.get("idx", i)): (p.findtext("c:v", namespaces=NS) or "")
                       for i, p in enumerate(ser.findall("c:cat//c:pt", NS))}
                 cats = [cp[i] for i in sorted(cp)]
+            lab = ser.find("c:dLbls/c:numFmt", NS) if ser.find("c:dLbls", NS) is not None else pt.find("c:dLbls/c:numFmt", NS)
             for key in ("c:val", "c:yVal", "c:bubbleSize"):
                 v = ser.find(key, NS)
                 if v is None:
@@ -237,7 +243,7 @@ def _chart_info(gf, slide_part) -> dict:
                        for i, p in enumerate(v.findall(".//c:pt", NS)) if _isnum(p.findtext("c:v", namespaces=NS))}
                 cnt = v.find(".//c:ptCount", NS)
                 series.append({"name": name, "field": key[2:], "ref": ref.text if ref is not None else None,
-                               "literal": lit, "values": [pts[i] for i in sorted(pts)],
+                               "literal": lit, "label_format": lab.get("formatCode") if lab is not None else None, "values": [pts[i] for i in sorted(pts)],
                                "points": pts,                  # by c:pt idx: a blank point is absent, not shifted
                                "count": int(cnt.get("val")) if cnt is not None else None})
     ext = x.find(".//c:externalData", NS)
@@ -249,9 +255,9 @@ def _chart_info(gf, slide_part) -> dict:
         except Exception:
             embedded = {"partname": None, "error": "externalData relationship does not resolve"}
     label_sizes = [int(s) / 100 for s in x.xpath(".//c:txPr//a:defRPr/@sz", namespaces=NS)]
-    return {"partname": str(part.partname), "types": types, "series": series, "categories": cats, "embedded": embedded,
-            "label_sizes": label_sizes, "formats": [f for f in x.xpath(".//c:numFmt/@formatCode", namespaces=NS)
-                                                    if f and f != "General"],
+    return {"partname": str(part.partname), "types": types, "stacked": any(t.endswith((":stacked", ":percentStacked")) for t in types), "series": series, "categories": cats, "embedded": embedded,
+            "label_sizes": label_sizes, "formats": [f for f in x.xpath(".//c:numFmt/@formatCode", namespaces=NS) + x.xpath(".//c:val//c:formatCode/text()", namespaces=NS)
+                                                    if f and f != "General"],      # last the format of the data, which its labels may follow
             "srgb": len(x.findall(".//a:srgbClr", NS)),
             "scheme": len(x.findall(".//a:schemeClr", NS)), "srgb_values": x.xpath(".//a:srgbClr/@val", namespaces=NS)}
 
@@ -400,8 +406,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                                    el.find(".//" + qn("a:prstGeom")).get("prst") in ("line", "straightConnector1")):
                 connected = (el.find(".//" + qn("a:stCxn")) is not None or el.find(".//" + qn("a:endCxn")) is not None
                              or el.find(".//" + qn("a:tailEnd")) is not None   # an arrow points at data: not decor,
-                             or (shname or "").startswith(("ov_DeltaArrow", "ov_CagrArrow", "ov_Arrow",
-                                                              "ov_MxXAxis", "ov_MxYAxis")))   # nor any piece of one
+                             or MEANT_LINE.match(shname or "") is not None)   # nor any piece of one
                 # (heads are drawn as chevron shapes beside the line, so the line itself has no head)
                 # (a difference arrow is broken around its pill, the run before the pill has no head)
                 ln = el.find(".//" + qn("a:ln"))
@@ -452,7 +457,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                 srec.update(bp)
                 paras = []
                 for p in sh.text_frame.paragraphs:
-                    txt = "".join(r.text for r in p.runs) if p.runs else p.text
+                    txt = ("".join(r.text for r in p.runs) if p.runs else p.text).replace("\u200e", "")
                     if not txt.strip():
                         continue
                     lvl = p.level

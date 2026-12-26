@@ -70,7 +70,8 @@ LIMITS = {
     "workbook": {"calls": 7, "after": 1, "fixed": 3609, "notes": 481, "all_fixed": 22090, "all_sent": 41030, "failing": 1},
     "report": {"calls": 4, "after": 1, "fixed": 3595, "notes": 387, "all_fixed": 11221, "all_sent": 19787, "failing": 0},
     "deck": {"calls": 28, "after": 1, "fixed": 3737, "notes": 475, "all_fixed": 254311, "all_sent": 280911, "failing": 0},
-    "brief": {"calls": 18, "after": 1, "fixed": 4557, "notes": 594, "all_fixed": 145812, "all_sent": 178964, "failing": 0},
+    # after: the summary, and the look for something to learn that every turn of six or more steps ends with (skill_learn.should_review)
+    "brief": {"calls": 18, "after": 2, "fixed": 4557, "notes": 594, "all_fixed": 145812, "all_sent": 178964, "failing": 0},
 }
 SPARE = 1.02          # tool descriptions name counts of this install (layouts, icons), so a few characters may differ
 

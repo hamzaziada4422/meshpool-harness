@@ -137,13 +137,16 @@ def _objects(*what):
             "problems": [{"what": w, "where": "line 3", "severity": "major", "in_request": True} for w in what]}
 
 
+KEY = "https://key.example/v1"      # the chat runs on the key endpoint: only then may another model there see its files
+
+
 def _run(root, ask, fix):
     sent = []
 
     def answer(msg):
         sent.append(msg)
         fix(len(sent))
-    note = OF.run(root, 0, answer, request=ask, before=set())
+    note = OF.run(root, 0, answer, request=ask, before=set(), service=KEY)
     return sent, note
 
 
@@ -195,7 +198,7 @@ def test_a_repair_that_makes_it_worse_is_put_back(tmp_path, monkeypatch, repair)
         {"a new fault": FF.docx(FF.swap(FF.LETTER, "Porter", "Portar")), "half the text gone": FF.docx(FF.LETTER[:2]),
          "does not open": FF.broken}[repair](p)
     sent, undone = [], []
-    note = OF.run(tmp_path, 0, lambda m: (sent.append(m), fix(1)), request=LETTER, before=set(), undone=undone)
+    note = OF.run(tmp_path, 0, lambda m: (sent.append(m), fix(1)), request=LETTER, before=set(), undone=undone, service=KEY)
     assert len(sent) == 1 and p.read_bytes() == first and note == "One thing to look at in letter.docx: the tone is cold."
     assert [Path(u).name for u in undone] == ["letter.docx"]          # so the reply given before the repair stands
 
@@ -240,7 +243,7 @@ def test_the_document_tool_sends_back_once_and_keeps_the_better_version(tmp_path
 def test_what_the_document_tool_sent_back_is_not_sent_back_again(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_LOOK_REVIEWER", "0")
     FF.docx(FF.swap(FF.LETTER, "Porter", "Portar"))(tmp_path / "letter.docx")
-    g = OF.Gate(tmp_path, 0, request=LETTER, before=set(), told=lambda name: name == "letter.docx")
+    g = OF.Gate(tmp_path, 0, request=LETTER, before=set(), told=lambda name: name == "letter.docx", service=KEY)
     assert g.step() == "" and g.note.startswith("A name in letter.docx")      # said to the person, no second round
 
 
@@ -429,11 +432,13 @@ LONG = [*FF.LETTER[:4], *["We have been very happy here and we remember the many
 def test_a_shorter_file_is_kept_when_the_reader_asked_for_it(tmp_path, monkeypatch, what, short, stays):
     _reader(monkeypatch, _objects(what))
     p = tmp_path / "letter.docx"
-    # (nothing in it is said twice when nobody asks for less: a repeated sentence is a fault the checks send back)
-    D(LONG if "long" in what else [*LONG[:4], *(f"{x} was a good year here and we thank you for it with all our heart, {x + 1} even more so." for x in range(2001, 2013)), *FF.LETTER[4:]])(p)
+    # (nothing in it is said twice when nobody asks for less: a repeated sentence is a fault the checks send back. No figures: a file with two
+    # sentences about figures is read together with the job's other files, by the same model when there is no other)
+    names = "Ann Bashir Carla Dmitri Elif Farid Greta Hana Idris Jonas Karima Lars Mina".split()
+    D(LONG if "long" in what else [*LONG[:4], *(f"{x} was a kind neighbour here and we thank {y} for it with all our heart, and {x} even more so." for x, y in zip(names, names[1:])), *FF.LETTER[4:]])(p)
     first = p.read_bytes()
     undone = []
-    OF.run(tmp_path, 0, lambda m: D(short)(p), request=LETTER, before=set(), undone=undone)
+    OF.run(tmp_path, 0, lambda m: D(short)(p), request=LETTER, before=set(), undone=undone, service=KEY)
     assert (p.read_bytes() != first) is stays and bool(undone) is not stays
 
 

@@ -100,13 +100,42 @@ def _same(a: str, b: str) -> bool:
     return bare(a) == bare(b)
 
 
+def kept_here(writer: str = "", service: str | None = None, *chats) -> str:
+    """Why the files of a chat may not go to another model of the key endpoint, in the person's words; "" when they may. They go only
+    to a service the chat uses itself. writer: the chat's model. service: the address an outside agent's calls go to
+    (providers.price_base), "" for an account of its own. chats: the chat's ids; an incognito one shares nothing."""
+    from meshpool_harness import memstore as MS
+    from meshpool_harness import providers as PV
+    if any(MS.incognito_chat(str(c)) for c in chats if c):
+        return "this chat is incognito"
+    if service is None and not writer:
+        return "meshpool does not know which service this chat uses"
+    if service if service is not None else PV.split(writer)[0] == "key":
+        return ""
+    return "this chat runs on a sign-in of its own, and its files go to no other service"
+
+
 def second_reader(writer: str = "") -> str:
     """The model that reads finished work: none of those that made it (the chat's own, and the one behind the engines). The
     role's own first, then another model of the company's list. "" when the account or that list leaves only a maker."""
     from meshpool_harness import policy as POL
+    if kept_here(writer or configured_model()):
+        return ""
     makers = {writer or configured_model(), role_model("write", writer), role_model("calculate", writer)}
     return next((m for m in _usable([*_named("read"), *(POL.get("allowed_models") or [])])
                  if not any(_same(m, w) for w in makers)), "")
+
+
+def reads_again(writer: str = "") -> tuple[str, bool]:
+    """(the model of the second reading, is it the one that wrote). Another model when there is one; else the same one in a call of its own, which
+    sees the finished files and nothing of the work on them. ("", False) when the files may go nowhere."""
+    from meshpool_harness import providers as PV
+    if kept_here(writer or configured_model()):
+        return "", False
+    if other := second_reader(writer):
+        return other, False
+    own = next(iter(_usable([PV.split(m)[1] for m in (writer, configured_model()) if m], account=False)), "")
+    return own, bool(own)
 
 
 def _chain(explicit, role: str, skip) -> list[str]:

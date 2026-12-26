@@ -8,8 +8,9 @@ Four small, structural safeguards. None of them is a prompt that asks the agent 
    No money or no network: the result is "not verified", the turn is never blocked.
 2. unbacked_claims / rewrite_unbacked: a sentence that says something was checked, tied or sourced from X needs a tool
    call this turn that touched X. Otherwise the sentence is rewritten to say it was not verified.
-3. conflicts / conflict_line: a number the user states that differs from the figure in their own files by more than
-   0.5 percent. The sourced figure is used and the reply names both in one plain line.
+3. conflicts / conflict_line: a plain statement by the user ("our EBITDA was $142m") that differs from the figure in
+   their own files by more than 0.5 percent. The reply names both in one plain line. A target, a what-if, another
+   year, a budget or somebody else's figure is not a statement about the file and is left alone.
 4. blocker_text: the plain closing message of report_blocker ("Can't finish this honestly").
 """
 from __future__ import annotations
@@ -36,13 +37,14 @@ def _numbers(text: str, keep_years: bool = False):
 
 
 def _material(n) -> bool:
-    """A figure worth tracing: it has a unit, a scale, decimals or is a large number (not 3 of 5 slides)."""
+    """A number worth comparing: it has a unit, a scale, decimals or is a large number (not 3 of 5 slides)."""
     return bool(n.unit or n.scale != 1.0 or n.decimals or abs(n.value) >= 100)
 
 
-def _held(n, pool: list) -> bool:
-    from engines.research.library import same_number
-    return any(same_number(n, h) for h in pool)
+def _stated(line: str) -> list:
+    """The figures of a line that are worth tracing, as the figure book reads them (engines/sheets/said.py)."""
+    from engines.sheets import said as S
+    return [s for s in S.mentions(line) if s.kind != "num" or s.places or s.n >= 100]
 
 
 def read_text(path: Path, cap: int = 60000) -> str:
@@ -94,7 +96,7 @@ def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
                 continue                 # the reader's own note ("[238 formulas shown ...]", "[... cut at 60000 ...]")
             if is_book and "|" in line and _ROW_SOURCED.search(line):
                 continue                 # an input row that names its source or says it is a judgement: sourced in the file
-            nums = [n for n in _numbers(_typed_cells(line)) if _material(n)]
+            nums = _stated(_typed_cells(line))
             if nums:
                 out.append({"id": len(out) + 1, "file": p.name, "where": where, "line": line[:220], "nums": nums})
             if len(out) >= limit:
@@ -160,21 +162,22 @@ def _candidates(root: Path) -> list[Path]:
     return found
 
 
-def source_texts(root: Path, skip: list[Path], messages: list) -> list[tuple[str, str]]:
-    """The user's files (not the deliverables) and what the agent read from the web this turn."""
-    out, used = [], 0
-    skip_names = {p.name for p in skip}
-    cand = [p for p in _candidates(Path(root)) if p.name not in skip_names][:24]
-    for p in cand:
-        t = read_text(p, 40000)
-        if t.strip() and used < MAX_SOURCE_CHARS:
-            out.append((p.name, t))
-            used += len(t)
-    for name, args, text in _calls(messages):
-        if re.search(r"fetch_url|web_research|web_search", name) and text.strip() and used < MAX_SOURCE_CHARS:
-            out.append(("a web page the agent fetched", text[:15000]))
-            used += min(len(text), 15000)
-    return out
+_STEP = re.compile(r"(?i)^(?:exec_command|shell|bash|bash_many|write_stdin|run_python|python|calculate|calc)$|^mcp__(?!meshpool)")
+
+
+def step_results(messages: list) -> list[tuple[str, str]]:
+    """What the turn's own calculations and connected services gave back. Not what a writing step says of its file: that is the text to check."""
+    return [(f"a step of this turn ({name.rpartition('__')[2]})", out) for name, _, out in _calls(messages) if _STEP.search(name) and any(c.isdigit() for c in out)]
+
+
+def source_texts(root: Path, skip: list[Path], messages: list, words=(), made=()) -> list[tuple[str, str]]:
+    """What a figure may rest on (agent/sources.py): the person's words and files and what the agent read from the web this turn."""
+    from meshpool_harness.agent import sources as SRC
+    return SRC.listed(root, words, skip, made, web_pages(messages)).texts
+
+
+def web_pages(messages: list) -> list[tuple[str, str]]:
+    return [("a web page the agent fetched", text) for name, _args, text in _calls(messages) if re.search(r"fetch_url|web_research|web_search", name)]
 
 
 # ---------- 1. the claim-blind verifier ----------------------------------------------------------------------------------
@@ -201,12 +204,19 @@ def _chat(system: str, user: str, model: str = "") -> str:
     return ((r.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
 
 
-def untraced(figs: list[dict], sources: list[tuple[str, str]]) -> list[dict]:
-    """The figures whose numbers no source states in any formatting: the only ones the model has to look at."""
-    pool = []
-    for _, t in sources:
-        pool += _numbers(t, keep_years=True)
-    return [f for f in figs if any(not _held(n, pool) for n in f["nums"])]
+def untraced(figs: list[dict], sources: list[tuple[str, str]], books=(), own=()) -> list[dict]:
+    """The figures that no source gives in any currency sign, scale or rounding: the only ones the model has to look at. books: figures of
+    the person's workbooks. own: figures of the workbooks of this chat: a document may rest on them, and the bare 4,900 of a row in
+    thousands of euros is read with them as what it is."""
+    from meshpool_harness.agent import sources as SRC
+    theirs, chats = SRC.Held(sources, books), SRC.Held(sources, [*books, *own]) if own else None
+    says = SRC.readings(own) if own else {}
+
+    def held(f: dict, s) -> bool:
+        if not str(f.get("file", "")).lower().endswith((".xlsx", ".xlsm")):
+            return (chats or theirs).has(s)
+        return theirs.has(s) or any(theirs.has(x) for x in says.get(round(s.n * (.01 if s.kind == "%" else 1), 6), ()))
+    return [f for f in figs if any(not held(f, s) for s in f["nums"])]
 
 
 def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
@@ -214,8 +224,9 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
     to each other in a line, or in the same place of two rows (actual over plan)? "Q3 beat plan by $0.3 million" beside 5.3
     and 5.0 was called untraceable. Small whole numbers
     are left to the model: two numbers three apart are everywhere."""
-    pool = [n for _, t in sources for n in _numbers(t, keep_years=True)]
-    left = [n for n in fig["nums"] if not _held(n, pool)]
+    from meshpool_harness.agent import sources as SRC
+    held = SRC.Held(sources)
+    left = [n for n in fig["nums"] if not held.has(n)]
 
     def value(n) -> float:
         return round(abs(n.value / (n.scale or 1.0)), 9)      # 0.3 of "$0.3 million": the chart beside it counts in millions
@@ -234,73 +245,15 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
     return False
 
 
-_ROW_UNIT = re.compile(r"(?i)[$\u20ac\u00a3]\s?(bn|m|k)\b|\b(billion|million|thousand)s?\b")
-
-
-def _unit_of(row: str) -> str:
-    """What the row says its cells count in: "%", "$m", "million", or ""."""
-    if any(c.strip() == "%" for c in row.split("|")):
-        return "%"
-    u = _ROW_UNIT.search(row)
-    return u.group(0) if u else ""
-
-
-def in_its_unit(row: str) -> str:
-    """A table row with its bare cells written in the unit the row names: "EBITDA, $m | 66" as "EBITDA, $m | 66 m", and 0.08 beside
-    a cell of "%" as "8%"."""
-    if "|" not in row:
-        return row
-    said = _unit_of(row)
-    percent, m = said == "%", _ROW_UNIT.search(said)
-    unit = (m.group(1) or m.group(2)).lower() if m else ""
-
-    def cell(c: str) -> str:
-        v = c.split("[=")[0].strip().replace(",", "")
-        try:
-            x = float(v)
-        except ValueError:
-            return c
-        if percent and abs(x) <= 1.5:
-            return f" {x * 100:.6g}% "
-        return f" {v} {({'m': 'million', 'bn': 'billion', 'k': 'thousand'}).get(unit, unit)} " if unit else c
-    return "|".join(map(cell, row.split("|")))
-
-
-def worked_out_here(paths: list[Path]) -> str:
-    """The rows of the workbooks this turn made, with only the cells that hold a formula. Their typed inputs are figures of their
-    own above, so a memo that repeats a result needs no model to say where it comes from."""
-    out = []
-    for p in paths:
-        for line in read_text(p).splitlines() if p.suffix.lower() in (".xlsx", ".xlsm") else []:
-            if "[=" in line:
-                typed = [c for c in line.split("|") if "[=" not in c and c.strip().lstrip("-").rstrip("%").replace(",", "").replace(".", "").isdigit()]
-                out.append(in_its_unit("|".join(c for c in line.split("|") if c not in typed)))
-    return "\n".join(out)
-
-
-def untraced_here(figs: list[dict], known: str, sources: list[tuple[str, str]] = ()) -> list[dict]:
-    """The figures that neither a source, nor the person's own words, nor the workbook's formulas give. A bare cell counts in the
-    unit its row names."""
-    pool = [n for t in [known, *(t for _, t in sources)] for n in _numbers(t, keep_years=True)]
-
-    def given(n, line: str) -> bool:
-        if _held(n, pool):
-            return True
-        if n.unit or n.scale != 1.0 or "|" not in line:
-            return False
-        return any(_held(m, pool) for m in _numbers(in_its_unit(f"|{_unit_of(line)}|{n.value}|")) if m.value != n.value)
-    return [f for f in figs if any(not given(n, f["line"]) for n in f["nums"])]
-
-
-def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, known: str = "") -> dict:
+def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, books=(), own=()) -> dict:
     """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources", "unsupported": [...], "why": str, "checked": n}.
     The model sees figures and sources only: never the reply, the request or the agent's reasoning. known: what the person wrote and
     what the workbook's formulas give; code looks there first, and a figure it finds is not sent."""
     if not figs:
         return {"status": "ok", "unsupported": [], "checked": 0, "why": ""}
-    if not sources:
+    if all(name == "your messages" for name, _ in sources):   # nothing was given to trace a figure to
         return {"status": "no_sources", "unsupported": [], "checked": 0, "why": "no files to check against"}
-    todo = untraced_here(figs, known, sources) if known.strip() else untraced(figs, sources)
+    todo = untraced(figs, sources, books, own)
     if not todo:
         return {"status": "ok", "unsupported": [], "checked": len(figs), "why": ""}
     body = "\n".join(f"[{f['id']}] {f['where']}: {f['line']}" for f in todo[:40])
@@ -350,12 +303,15 @@ def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en"
             + (" It says above that they tie out, which is not right." if said else ""))
 
 
-def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
-    """The text of each file as it stood before this turn: a figure the user's own deck already had is theirs (24 December
+def _as_it_was(ds: list[Path], before, made=()) -> list[tuple[str, str]]:
+    """The text of each of the person's files as it stood before this turn (a file the app made in this chat is not theirs): a figure
+    the user's own deck already had is theirs (24 December
     2026: "6 figures in Board update.pptx could not be traced to your files" under an edit of their own chart's labels)."""
     import tempfile
     out = []
     for p in ds if before else []:
+        if str(p.resolve()) in made:
+            continue
         try:
             old = before(p)
             if old:
@@ -369,14 +325,20 @@ def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
     return out
 
 
-def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None, said: str = "") -> dict:
+def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None, words=(), made=(), hand=()) -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
-    file's bytes from before the turn, or None. said: what the person wrote in this chat."""
-    ds = deliverables([f if Path(f).is_absolute() else Path(root) / f for f in files or []])
+    file's bytes from before the turn, or None. words, made, hand: the person's messages with their notes, the files the app made
+    in this chat and what the person wrote into those (agent/sources.py)."""
+    from meshpool_harness.agent import sources as SRC
+    root = Path(root)
+    ds = deliverables([f if Path(f).is_absolute() else root / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
-    res = blind_verify(figs, source_texts(root, ds, messages) + _as_it_was(ds, before), chat, said + "\n" + worked_out_here(ds))
+    given = SRC.listed(root, words, ds, made, web_pages(messages), hand)
+    chats = [p for p in dict.fromkeys([*ds, *(Path(m) for m in sorted(made))]) if p.suffix.lower() in SRC.BOOKS and p.is_file()][:4]
+    res = blind_verify(figs, given.texts + _as_it_was(ds, before, made), chat,
+                       SRC.book_figures([p for p in given.files if p.suffix.lower() in SRC.BOOKS]) if figs else (), SRC.book_figures(chats) if figs else ())
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 
@@ -384,6 +346,12 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
 _CLAIM = re.compile(r"(?i)\b(?:(?:i|we)(?:'ve| have)?\s+)?(?:checked|cross-checked|verified|confirmed|reconciled|tied|"
                     r"ties|tie|tie out|tied out|traced|sourced|validated|compared|matched?(?:es)?)\b[^.!?\n]*?"
                     r"\b(?:to|against|with|from|in|on|using)\b\s+(?:the |your |each |every )?(?P<what>[^.!?\n]{2,70})")
+# "I checked ...", "Checked against ...", "All figures tie to ...": somebody says a check was made. "The rent is tied
+# each year to the index in the annual report" says what the lease does.
+_DID_CHECK = re.compile(r"(?i)^\W*(?:(?:also|then|yes|done)\W+)?(?:cross-)?(?:checked|verified|confirmed|reconciled|validated|compared|traced|tied|matched)\b|"
+                        r"\b(?:i|we)(?:'ve|\u2019ve| have| also)?\s+(?:\w+\s+){0,2}(?:cross-)?(?:checked|verified|confirmed|reconciled|tied|traced|sourced|validated|compared|matched)\b|"
+                        r"\b(?:figures?|numbers?|totals?|amounts?|values?|inputs?|everything|all of (?:it|them)|it all|sums?|balances?|results?|model|data|slides?|claims?)\b"
+                        r"[^.,;]{0,30}\b(?:checked|verified|confirmed|reconciled?s?|ties?|tied|traced?s?|sourced|validated|match(?:es|ed)?)\b")
 _RAN = re.compile(r"(?i)\b(check_(?:deck|workbook|document)|validate_xlsx|view_output)\b[^.!?\n]*\b(passed|ran|clean|ok)\b")
 _FILE = re.compile(r"(?i)([\w][\w .()-]{0,60}\.(?:pdf|xlsx|xlsm|docx|csv|pptx|txt|md))")
 _DOCWORDS = re.compile(r"(?i)\b(10-?k|10-?q|annual report|filings?|your (?:files?|documents?|data|source)|source (?:files?|documents?)|"
@@ -418,7 +386,7 @@ def unbacked_claims(final: str, messages: list, root: Path | None = None) -> lis
         if r and not any(r.group(1).lower() in n or n.endswith(r.group(1).lower()) for n in names):
             out.append((s, r.group(1)))
             continue
-        if not m:
+        if not m or not _DID_CHECK.search(s):
             continue
         what = m.group("what").strip()
         f = _FILE.search(what)
@@ -492,6 +460,26 @@ def _same_scale(a: float, b: float) -> bool:
     return any(abs(r / f - 1) < 0.02 or abs(r * f - 1) < 0.02 for f in (1e3, 1e6, 1e9))
 
 
+# The number is a wish, a question, another period or another company: it does not contradict the file
+_NOT_A_STATEMENT = re.compile(
+    r"(?i)\b(?:want|need|target\w*|goals?|aim\w*|plan\w*|budget\w*|forecast\w*|project(?:ed|ions?)|expect\w*|estimat\w*|assum\w*|"
+    r"suppos\w*|if|would|could|should|might|scenario\w*|case|guidance|reach|hit|get to|competitors?|rivals?|peers?|industry|their|his|her|"
+    r"compar\w*|versus|vs|last (?:year|quarter|month)|next (?:year|quarter|month)|previous\w*|prior|before|used to|by 20\d\d|"
+    r"what|how|which)\b")
+_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
+
+
+def _statements(asked: str, sources: list[tuple[str, str]]) -> str:
+    """The sentences that plainly say what a figure is, for a year the files are about."""
+    years = {y for _, t in sources for y in _YEAR.findall(t)}
+    out = []
+    for s in re.split(r"(?<=[.!?;])\s+|\n+", asked):
+        ys = set(_YEAR.findall(s))
+        if not _NOT_A_STATEMENT.search(s) and not (ys and years and not ys & years):
+            out.append(s)
+    return "\n".join(out)
+
+
 def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) -> list[dict]:
     """[{metric, said, sourced, raw_said, raw_source, file}] where the user's figure differs from every figure the
     sources give for the same metric by more than tol."""
@@ -499,6 +487,7 @@ def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) ->
     asked = str(asked or "")
     if _OVERRIDE.search(asked):
         return out
+    asked = _statements(asked, sources)
     for metric in _METRICS:
         said = _metric_values(asked, metric)
         if not said:
@@ -534,14 +523,14 @@ def pre_note(cs: list[dict]) -> str:
         return ""
     bits = "; ".join(f"the user said {c['metric']} {c['said']}, but {c['file']} says {c['sourced']}"
                      + (f" on page {c['page']}" if c['page'] else "") for c in cs)
-    return ("\n\n[meshpool] A figure the user gave does not match their own file: " + bits + ". Use the figure from the "
-            "file in the work, and say so in one plain line in your reply naming both. Change it only if the user, "
-            "told this, says to use theirs.")
+    return ("\n\n[meshpool] A figure the user gave does not match their own file: " + bits + ". If both are about the same "
+            "thing and period, use the figure from the file and say so in one plain line naming both, unless the user, "
+            "told this, says to use theirs. If theirs is about something else, use it as they gave it.")
 
 
 def conflict_line(cs: list[dict]) -> str:
     return " ".join(f"You said {c['metric'].upper() if len(c['metric']) < 7 else c['metric']} {c['said']}; {c['file']} "
-                    f"says {c['sourced']}" + (f" on page {c['page']}" if c['page'] else "") + f". I used {c['sourced']}."
+                    f"says {c['sourced']}" + (f" on page {c['page']}" if c['page'] else "") + "."
                     for c in cs)
 
 

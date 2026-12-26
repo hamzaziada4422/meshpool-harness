@@ -345,8 +345,8 @@ def _static_page(p: Path) -> bool:
 def _read_for(agent, g: dict, path):
     """Whether a model reads this file, and as whom (one_review.decide)."""
     from meshpool_harness import one_review as ONE
-    if getattr(g.get("office_gate"), "reader", None) is not None:      # the files of this job were read together, or nobody could:
-        return ONE.Read(False, "", "")                                 # one reading a turn, and never one that passes for it
+    if (getattr(g.get("office_gate"), "reader", None) or {}).get("read"):      # the files of this job were read together: one reading a turn
+        return ONE.Read(False, "", "")
     before = getattr(agent, "_tidy_before", None)
     try:
         there = before is not None and os.path.relpath(path, agent.root) in before

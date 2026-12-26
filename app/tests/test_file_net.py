@@ -23,10 +23,15 @@ def test_what_counts_as_asking_for_a_file():
     assert FN.missing(["document"], ["Memo.pdf"]) == []
 
 
-def test_a_reply_that_asks_the_user_is_waiting_not_done():
-    assert FN.asks_back("Which quarter should the deck cover?")
-    assert FN.asks_back("I have the numbers. Do you want me to split it by region first")
-    assert not FN.asks_back(REPLY)
+def test_only_the_reader_says_that_the_agent_waits(tmp_path):
+    """A question mark at the end, or "shall I", used to end it. The deck was then not missed after "Ready. Shall I shorten it?"."""
+    from engines.review import job
+    for i, (reply, waits, want) in enumerate([("Which quarter's numbers should I use?", True, None), ("Please send me the numbers of the third quarter.", True, None),
+                                              ("The deck is ready. Would you like me to change anything?", False, (FN.WRITE_NEXT, None)), ("Which quarter's numbers should I use?", None, (FN.WRITE_NEXT, None))]):
+        s = Stub(tmp_path, "build a deck on Q3", reply)
+        s.id = f"chat-file-net-{i}"
+        job.save(s.id, {**job._new(), "waits": waits})
+        assert s._file_net(0) == want, reply
 
 
 def test_the_reply_is_saved_as_the_files_asked_for(tmp_path):
@@ -38,6 +43,24 @@ def test_the_reply_is_saved_as_the_files_asked_for(tmp_path):
     assert [c.value for c in ws[1]] == ["Month", "Use (m3)", "Change"]
     assert ws["B2"].value == 1200 and abs(ws["C3"].value + 0.08) < 1e-9
     assert FN.save_reply(tmp_path, ["spreadsheet"], "x", "No table here.") == []
+
+
+def test_the_kind_of_file_comes_from_the_job_sheet(tmp_path):
+    """The words say "model" and "figures" and a memo is wanted: nobody is told that a workbook is asked for or missing."""
+    from engines.review import job
+    from meshpool_harness import capabilities as CAP
+    from meshpool_harness import chat_text as CHAT
+    ask = "Write a Word memo on what the figures in our Excel model and the financial model say"
+    for note in (CHAT.file_note(["spreadsheet", "document"], ask), CAP.note(["spreadsheet", "document"], asked=ask)):
+        assert note and "asks for a" not in note and "asks for E" not in note and "not in this note" in note
+    line = {"id": "f1", "kind": "document", "what": "memo", "state": "asked", "path": ""}
+    job.save("chat-kinds", {**job._new(), "from": "model", "read": True, "files": [line]})
+    assert FN.wanted(ask, "chat-kinds") == ["document"] and FN.wanted("make me an excel of sales", "chat-kinds") == ["document"]
+    job.update("chat-kinds", lambda s: s["files"][0].update(path="memo.docx", state="made"))
+    assert FN.wanted(ask, "chat-kinds") == ["document"] and FN.wanted(ask, "chat-kinds", still=True) == []
+    s = Stub(tmp_path, ask, REPLY)
+    s.id = "chat-kinds"
+    assert s._file_net(0) is None and s.out == []
 
 
 class Stub:
@@ -67,9 +90,8 @@ def test_the_agent_is_sent_back_once_then_meshpool_saves_the_reply(tmp_path):
     assert any("meshpool saved its reply" in str(e.get("text")) for e in s.out)
 
 
-def test_nothing_happens_when_the_file_was_saved_or_the_agent_asked_back(tmp_path):
+def test_nothing_happens_when_the_file_was_saved(tmp_path):
     assert Stub(tmp_path, "make me an excel of sales by month", "Saved Sales.xlsx.", ["Sales.xlsx"])._file_net(0) is None
-    assert Stub(tmp_path, "build a deck on Q3", "Which quarter's numbers should I use?")._file_net(0) is None
     assert Stub(tmp_path, "what does row 5 in this excel say", "It says 12.")._file_net(0) is None
     s = Stub(tmp_path, "write a word memo", REPLY)
     s.events.append({"type": "interrupted"})
