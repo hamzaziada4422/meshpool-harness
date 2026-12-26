@@ -271,12 +271,13 @@ def test_what_stays_open_after_the_one_repair_is_told_in_plain_words(gate, job, 
 @pytest.mark.parametrize("how", ["slow", "broken"])
 def test_a_slow_or_broken_reader_never_holds_the_turn_or_counts_as_a_reading(gate, job, monkeypatch, how):
     monkeypatch.setattr(OF, "JOB_READ_WAIT_S", 0.3)
-    gate.wait, gate.fail = (1.2, False) if how == "slow" else (0.0, True)
+    gate.wait, gate.fail = (8.0, False) if how == "slow" else (0.0, True)
     g = gate.new()
-    t = time.monotonic()
-    assert g.step() == "" and time.monotonic() - t < 5
+    assert g.step() == "" and gate.answered is (how == "broken")      # nobody waited for the slow one
     assert _qa(job)["reader"]["read"] is False
-    time.sleep(1.2 if how == "slow" else 0)
+    while not gate.answered:
+        time.sleep(0.1)
+    time.sleep(0.3)                                         # and its late answer changes nothing
     assert not g.remarks and not [x for f in g.report["files"] for x in f["fails"] if x["rule"].startswith("together")]
 
 
