@@ -274,12 +274,12 @@ async function dvRefresh(m, id) {
 }
 async function dvRefresh1(m, id) {
   const tok = DV.tok, old = DV.sigs.slice(), oldN = DV.n, was = DV.m;
-  const sc = $(".dv-scroll"), top = sc ? sc.scrollTop : 0;
   DV.m = m;
   let info; try { info = await api(dvInfoUrl(true)); } catch (e) { info = null; }
   if (id !== PVX.id || tok !== DV.tok || !DV.on) return;
   DV.info = info || DV.info; DV.sigs = (info?.sigs || []).length ? info.sigs : [];
-  const n = m.pages, list = $(".dv-list"), rail = $(".dv-rail");
+  const n = m.pages, list = $(".dv-list"), rail = $(".dv-rail"), sc = $(".dv-scroll");
+  const top = sc ? sc.scrollTop : 0, side = [rail?.scrollTop || 0, rail?.scrollLeft || 0];      // read now: the reader may have moved while the answer was on its way
   DV.n = n;
   for (let i = oldN; i < n; i++) {                      // slides the deck grew by
     const b = dvEl("button", "dv-rt"); b.type = "button"; b.dataset.i = i; b.setAttribute("aria-label", T("preview.go_to_slide", {n: i + 1}));
@@ -298,7 +298,7 @@ async function dvRefresh1(m, id) {
   });
   const cap = $(".dv-cap", list); if (cap) cap.textContent = m.total > m.pages ? T("preview.first_slides", {n: m.pages, total: m.total}) : "", cap.hidden = !(m.total > m.pages);
   if (sc) sc.scrollTop = top;
-  dvSet(Math.min(DV.cur, n - 1), false); dvFooters(); dvJump(redrawn); figPages(); if (FV.el) fvShow(FV.i);
+  dvSet(Math.min(DV.cur, n - 1), false); if (rail) { rail.scrollTop = side[0]; rail.scrollLeft = side[1]; } dvFooters(); dvJump(redrawn); figPages(); if (FV.el) fvShow(FV.i);
 }
 // The place in the deck is the reader's: a change does not scroll it away. When no slide that changed is on the screen,
 // one button names the first and goes there.

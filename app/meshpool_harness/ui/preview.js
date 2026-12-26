@@ -279,6 +279,7 @@ async function pvRefresh(root, paths) {
     await Promise.race([next.decode().catch(() => {}), new Promise(f => setTimeout(f, 8000))]);
     if (id !== PVX.id || PVX.again !== mine || PVX.m?.kind !== "pages") return;      // closed, or made once more meanwhile
     const at = $(".pv-pagewrap"), t = at?.scrollTop || 0, l = at?.scrollLeft || 0, tall = $(".pv-pg")?.offsetHeight || 0, page = PVX.page || 0;
+    const strip = $("#pvStrip"); if (strip && !strip.hidden) { strip.style.minHeight = strip.offsetHeight + "px"; setTimeout(() => { strip.style.minHeight = ""; }, 5000); }      // refilled with small pages: without its height the page above it moved
     PVX.m = m; pvPages(m, page);
     const w = $(".pv-pagewrap"), box = $(".pv-pgbox"), img = $(".pv-pg");
     if (w && box && img && page < m.pages) {

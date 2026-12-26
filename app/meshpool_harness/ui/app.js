@@ -1415,6 +1415,9 @@ function stashChat(cur) {
    far into it, never as pixels: older items are guesses until they are near the screen, and a chat may have grown while
    nobody looked. A reader at the end has no place to keep: that chat opens at the latest message, as one never opened. */
 const PLACE = new Map(), isItem = n => n.nodeType === 1 && n.matches(".msg-user, .msg-ai, details.work");
+// The window loaded again (an update, a page that had to start over) comes back to the line being read; the app opened anew starts at the latest message.
+try { const p = JSON.parse(sessionStorage.getItem("mp_place") || "null"); if (p) PLACE.set(p.id, p.at); } catch (e) { /* no storage */ }
+window.addEventListener("pagehide", () => { try { const c = S.cur; if (c && S.view === "chat") keepPlace(c); const at = c && PLACE.get(c.id); if (at) sessionStorage.setItem("mp_place", JSON.stringify({id: c.id, at})); else sessionStorage.removeItem("mp_place"); } catch (e) { /* leaving goes on */ } });
 function chatItems(box, out = []) {              // every item in order, those in parked blocks too
   for (const n of PARKED.get(box)?.kids || box.childNodes) { if (n.classList?.contains("hist")) chatItems(n, out); else if (isItem(n)) out.push(n); }
   return out;
