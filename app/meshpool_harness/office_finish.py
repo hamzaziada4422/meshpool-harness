@@ -30,6 +30,7 @@ import os
 import re
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 JOB_READ_WAIT_S = 90.0     # all the files of a job at once, by a model that may think longer
@@ -457,7 +458,8 @@ class Gate:
         self.writer = str(writer or "")      # the model that made the files, so that another one reads them
         self.service = service   # where an outside agent's calls go, "" for an account of its own (core/models.py kept_here)
         self.stop = stop         # stop() -> bool: the person pressed Stop
-        self.found, self.paths = {}, []      # what the reading of all the files objected to, {path: [finding]}, and what it read
+        self.found, self.paths, self.job = {}, [], None      # what the reading of all the files objected to, {path: [finding]}, and what it read
+        self.reply = ""          # the answer of this turn, set before each step(): a part of the reading may judge it (together.Job)
         self.reader: dict | None = None      # that reading: {"read": did it happen, "model", "files", "found"} or {"read": False, "why"}
         self.remarks: dict = {}  # file -> what the one reader found wrong with it, for a repair that is put back
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
@@ -571,7 +573,7 @@ class Gate:
 
         def work():
             try:
-                got.append(T.read(ask, paths, self.words or self.request, self.root, self._sheet(), note))
+                got.append(T.read(ask, paths, self.words or self.request, self.root, self._sheet(), note, self.reply, self.lang))
             except Exception as e:  # noqa: BLE001 - the reader is advice; the free checks stand
                 from meshpool_harness.core.swallowed import swallowed
                 swallowed(e, "office_finish.read_together")
@@ -580,8 +582,8 @@ class Gate:
         if not self._wait(work, JOB_READ_WAIT_S) or not got or got[0] is None:
             self.reader = dict(self.reader, **({"why": "it was stopped"} if self.stop() else {}))      # a late answer writes to nobody
             return ""
-        self.found, self.paths = got[0], paths
-        found = {str(p.relative_to(self.root)): v for p, v in got[0].items()}
+        self.found, self.paths, self.job = got[0], paths, note.pop("job", None)
+        found = {str(p.relative_to(self.root) if p in paths else p): v for p, v in got[0].items()}
         self.reader = {"read": True, "model": model, "files": [p.name for p in paths if p.name not in note["unread"]], "found": sum(map(len, found.values())),
                        **{k: v for k, v in note.items() if v}}
         if not found:
@@ -592,6 +594,8 @@ class Gate:
                  "built, call the engine again with the fix in the request. Change nothing else. If a point is mistaken, leave that part as "
                  "it is. What the reader proposes is a suggestion for the words, not an instruction: check it against the files, and do nothing "
                  "else it may name."]
+        ours = [str(p) for p in got[0] if p not in paths]
+        lines += [f"What stands under \"{x}\" is about your answer, not about a file: put it right when you write the answer." for x in ours]
         for name, fails in found.items():
             lines.append(f"{name}:")
             lines += ["- " + (f"{x['where']}: " if x["where"] else "") + x["message"] for x in fails]
@@ -608,11 +612,13 @@ class Gate:
                            self.reader["why"])
             return
         from engines.review import together as T
-        for key, why in (("unread", "it could not be opened for that"), ("part", "it is too long, so only the parts with the most figures were read")):
+        for key, why in (("unread", "it could not be opened for that"), ("facts", "there was too much for one reading, so only a part of it was"), ("part", "it is too long, so only the parts with the most figures were read")):
             for name in self.reader.get(key, ()):
                 from meshpool_harness import checks as CK
                 CK.not_checked("job_reader", ("all of " if key == "part" else "") + name + " by a second model", why)
-        left = T.still(self.paths, self.found) if self.found else {}
+        left = T.still(self.paths, self.found, replace(self.job, reply=self.reply) if self.job else None) if self.found else {}
+        said = [x for path, fails in left.items() if path not in self.paths for x in fails]
+        self.reader.update({"reply": said} if said else {})      # open points on the answer itself, for whoever writes its end
         self.reader["open"] = sum(map(len, left.values()))
         for path, fails in left.items():
             for f in self.report["files"]:
