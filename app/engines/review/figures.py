@@ -3,7 +3,8 @@
     numbers(text) -> its figures, in the digits of any language, with a point or a comma for the decimals
     known(n, text) -> does the text hold this figure
     worked_out(n, text) -> is it the sum, difference, product, change, share or average of the few figures in this text
-    moved(before, after, asked, known) -> the lines whose figures a repair changed although nobody objected to them"""
+    moved(before, after, asked, known) -> the lines whose figures a repair changed although nobody objected to them
+    data_moved(before, after, asked, held) -> the values of its charts and tables that a repair changed"""
 from __future__ import annotations
 
 import bisect
@@ -145,3 +146,73 @@ def _spoken_of(line: str, about: str) -> bool:
     """Does the message quote this line, or a part of it?"""
     quoted = [_line(x).strip(" .\u2026") for x in re.findall(r"[\"\u201c\u00ab]([^\"\u201c\u201d\u00ab\u00bb]{6,})[\"\u201d\u00bb]", about)]
     return any(q and (q in line or len(line) >= 6 and line in q) for q in quoted)
+
+
+# ---- a repair of a sentence never changes data
+def _table(rows: list) -> dict:
+    """{(name of the row, label of the column): figure} of a chart or a table; a cell of words is none."""
+    out: dict = {}
+    for r in rows[1:]:
+        for h, c in zip(rows[0][1:], r[1:]):
+            got = numbers(c)
+            if len(got) == 1 and len(re.findall(r"[^\W\d_]{2,}", str(c))) <= 2:
+                out.setdefault((_line(r[0]), _line(h)), got[0].value)
+    return out
+
+
+def _step(old: dict, new: dict) -> float:
+    """What the whole table was multiplied by, when it is told in thousands or millions now; else 1."""
+    ks = {round(new[k] / v, 6) for k, v in old.items() if k in new and v}
+    return ks.pop() if len(ks) == 1 and ks <= {1e3, 1e6, 1e-3, 1e-6} else 1.0
+
+
+def data_moved(before: list, after: list, asked: str = "", held: str = "", strict: bool = False, text: str = "") -> list[str]:
+    """before, after: the charts and tables of a file, each as rows of cells with the labels first. The values that are others now, or
+    (strict: a reader asked for the repair) stand nowhere in the file any more, text included. One may change only when the finding quotes that
+    very value, not a sentence, and a line of `held` gives the new one for the same label."""
+    old, left, out = [t for t in map(_table, before) if t], [t for t in map(_table, after) if t], []
+    alike = lambda a, b: (sum(k in b and b[k] == v for k, v in a.items()), len(a.keys() & b.keys()))  # noqa: E731
+    pairs = []
+    for _ in old:                                          # the pair that is most alike first: slides change places
+        i, j = max(((i, j) for i in range(len(old)) for j in range(len(left)) if old[i] is not None and left[j] is not None), key=lambda x: alike(old[x[0]], left[x[1]]), default=(None, None))
+        if i is None or not alike(old[i], left[j])[1]:
+            break
+        pairs.append((old[i], left[j]))
+        old[i] = left[j] = None
+    there = Held(numbers(text) + [n for t in after for r in t for c in r[1:] for n in numbers(c)])
+    for was, now in pairs + [(t, {}) for t in old if t]:
+        k = _step(was, now)
+        for (row, col), v in was.items():
+            new = now.get((row, col))
+            if new is None:
+                if strict and not any(there.has(n) for n in numbers(f"{v:.12g}")):
+                    out.append(f"{row} {col}: {v:g} is gone".strip())
+            elif abs(new - v * k) > 1e-9 * max(abs(new), 1) and not (_the_fault(row, col, v, asked) and _given(row, col, new, held)):
+                out.append(f"{row} {col}: {v:g} became {new:g}".strip())
+    return out
+
+
+def _the_fault(row: str, col: str, v: float, asked: str) -> bool:
+    """Is a finding of this message about that very value? A reader's finding opens with what it quotes: the value or its row, not a
+    sentence. A check says the value and its label in its own words."""
+    for x in asked.splitlines():
+        body = re.sub(r"^-\s*(?:slide \d+:\s*)?", "", x, flags=re.I)
+        if body == x:
+            continue
+        quote = re.match(r"\u201c([^\u201d]*)\u201d", body)
+        said = _line(quote[1] if quote else body)
+        names = set(re.findall(r"[^\W\d_]{2,}", f"{row} {col}"))
+        if any(abs(n.value - v) < 1e-9 for n in numbers(said)) and (not (set(re.findall(r"[^\W\d_]{2,}", said)) - names) if quote else row and row in said or col and col in said):
+            return True
+    return False
+
+
+def _given(row: str, col: str, v: float, held: str) -> bool:
+    """Does a line give this value for this label: is it the first figure after the label?"""
+    for x in map(_line, west(held).splitlines()):
+        for name in (col, row) if not col or col not in x else (col,):
+            for m in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", x) if name else ():
+                n = next(iter(numbers(x[m.end():])), None)
+                if n and any(abs(n.value * k - v) < 1e-9 * max(abs(v), 1) for k in (1.0, 1e-3, 1e-6, 1e-9, 1e3, 1e6)):
+                    return True
+    return False
