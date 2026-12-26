@@ -61,7 +61,10 @@ async function launch() {
     version.v = s.capabilities.browserVersion;
     const inits = [], on = {pageerror: [], console: [], response: [], dialog: []};
     const emit = (ev, x) => on[ev].forEach(f => f(x));
-    let origin = "", proxy = null, base = "";
+    let origin = "", proxy = null, base = "", late = null;
+    const KEYS = {PageUp: "\ue00e", PageDown: "\ue00f", End: "\ue010", Home: "\ue011", ArrowLeft: "\ue012", ArrowUp: "\ue013", ArrowRight: "\ue014", ArrowDown: "\ue015", Tab: "\ue004", Enter: "\ue007", Escape: "\ue00c", Space: " ", Shift: "\ue008", Control: "\ue009"};
+    const press = async combo => { const ks = combo.split("+").map(k => KEYS[k] || k);
+      await wd("POST", at("/actions"), {actions: [{type: "key", id: "keys", actions: [...ks.map(value => ({type: "keyDown", value})), ...ks.slice().reverse().map(value => ({type: "keyUp", value}))]}]}); };
 
     const hook = () => `(() => { const k = window.__wkErrs = []; const add = (t, m) => { if (k.length < 200) k.push([t, String(m).slice(0, 500)]); };
       addEventListener("error", e => { if (e.error || e.message) add("pageerror", e.message || e.error); });
@@ -70,7 +73,8 @@ async function launch() {
       ${inits.map(f => `(${f})();`).join("\n")} })();`;
     async function serve(target) {
       const u = new URL(target);
-      proxy = http.createServer((q, a) => {
+      proxy = http.createServer((q, a) => late && late.re.test(q.url) ? sleep(late.ms).then(() => pass(q, a)) : pass(q, a));
+      const pass = (q, a) => {
         const h = {...q.headers, host: u.host}; delete h["accept-encoding"];
         if (h.origin) h.origin = u.origin; if (h.referer) h.referer = h.referer.replace(base, u.origin);
         const up = http.request({host: u.hostname, port: u.port, method: q.method, path: q.url, headers: h}, r => {
@@ -83,7 +87,7 @@ async function launch() {
           });
         });
         up.on("error", () => { a.statusCode = 502; a.end(); }); a.on("close", () => up.destroy()); q.pipe(up);
-      });
+      };
       origin = u.origin; base = `http://127.0.0.1:${await listen(proxy)}`;
     }
 
@@ -120,17 +124,25 @@ async function launch() {
       // the wheel's last value (60, 60 moves once; 60, -40 moves back 100), so it is given the running total.
       mouse: ((at0, x = 0, y = 0) => ({move: async (a, b) => { at0 = {x: Math.round(a), y: Math.round(b)}; },
         wheel: async (dx, dy) => { x += dx; y += dy; await wd("POST", at("/actions"), {actions: [{type: "wheel", id: "wheel", actions: [{type: "scroll", ...at0, deltaX: x, deltaY: y, duration: 0, origin: "viewport"}]}]}); }}))({x: 0, y: 0}),
+      keyboard: {press, type: async t => { for (const c of t) await press(c); }},
+      click: async (sel, o) => page.locator(sel).nth(0).click(o),
+      reload: async () => { await wd("POST", at("/refresh"), {}); await drain(); },
+      setViewportSize: ({width, height}) => sized(width, height),
+      delay: async (re, ms) => { late = ms ? {re, ms} : null; },      // answers to these addresses come later: a picture on a slow line
       screenshot: async ({path: p}) => { fs.writeFileSync(p, Buffer.from(await wd("GET", at("/screenshot")), "base64")); },
     };
     // the window has a toolbar: size it so that the page, not the window, is the size asked for
-    await wd("POST", at("/window/rect"), {width: viewport.width, height: viewport.height});
-    for (let i = 0; i < 20; i++) {
-      const [w, h] = await run("() => [innerWidth, innerHeight]");
-      if (w === viewport.width && h === viewport.height) break;
-      if (i === 19) throw new Error(`WebKitGTK's page is ${w}x${h}, not ${viewport.width}x${viewport.height}`);
-      const r = await wd("GET", at("/window/rect"));
-      await wd("POST", at("/window/rect"), {width: r.width + viewport.width - w, height: r.height + viewport.height - h}); await sleep(200);
-    }
+    const sized = async (width, height) => {
+      await wd("POST", at("/window/rect"), {width, height});
+      for (let i = 0; i < 20; i++) {
+        const [w, h] = await run("() => [innerWidth, innerHeight]");
+        if (w === width && h === height) return;
+        if (i === 19) throw new Error(`WebKitGTK's page is ${w}x${h}, not ${width}x${height}`);
+        const r = await wd("GET", at("/window/rect"));
+        await wd("POST", at("/window/rect"), {width: r.width + width - w, height: r.height + height - h}); await sleep(200);
+      }
+    };
+    await sized(viewport.width, viewport.height);
     const ctx = {newPage: async () => page, close: async () => { open.delete(ctx); await wd("DELETE", at("")).catch(() => {}); proxy?.closeAllConnections(); proxy?.close(); }};
     open.add(ctx); return ctx;
   }
