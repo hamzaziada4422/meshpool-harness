@@ -63,3 +63,5 @@ The landlord's session:
 29. The last column of a table ran off the edge of the reply. (G1)
 30. "No spending limit is set" and small dollar figures: four users in a row asked what they are paying. (G1)
 31. A PDF nobody asked for, made from the reply and named after their message; the app had told the model "this message asks for a PDF". The same as the Word file in 22. (A1)
+
+A third user, the joiner's bookkeeper, saw "not in your files" too, but for another reason than in 10 and 18: the check had read the order book, turned down the whole row because of a tax rate in it that stands in no file, and the app then named the right figure beside it. The verdict is per figure now. (A2)
