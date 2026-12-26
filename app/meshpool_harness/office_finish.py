@@ -458,7 +458,23 @@ class Gate:
         self.done = False
         self.note = ""
 
+    def _mend(self) -> None:
+        """What needs no judgement is put right here, not sent back to the model (ooxml_check.mend)."""
+        import contextlib
+        _engines()
+        from engines.forge.ooxml_check import mend
+        for rel in changed(self.root, self.since):
+            p = self.root / rel
+            if p.suffix.lower() == ".pptx":
+                try:
+                    with (self.own or (lambda _p: contextlib.nullcontext()))([p]):
+                        mend(p)
+                except Exception as e:  # noqa: BLE001 - a file that cannot be mended is reported by the check
+                    from meshpool_harness.core.swallowed import swallowed
+                    swallowed(e, "office_finish.mend")
+
     def _look(self) -> dict:
+        self._mend()
         return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent)
 
     def hold(self, must: list, asked: str) -> None:

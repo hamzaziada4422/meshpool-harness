@@ -359,41 +359,41 @@ def stage(g: dict) -> str:
     return "substance" if any(p["severity"] in ("blocker", "major") for p in v.get("problems") or []) else "presentation"
 
 
-def _seen_since(steps: list, files: list) -> bool:
-    """The turn looked at what it made (view_output, read_document, an engine's check) after its last change to it."""
-    last_look = last_write = -1
+def _seen(steps: list, files: list) -> bool:
+    """The turn looked at what it made (view_output, read_document, an engine's check). A small repair or a plain command
+    after that look calls no reader: the free checks still run on the finished file."""
     # A picture the turn drew itself (PIL, matplotlib) is looked at even after the agent viewed it: its own view is
     # not a check (release report, Nov 2026: "no overlaps, no gray text" over 15 rounds of a PNG that had both).
     pics_only = all(p.suffix.lower() in IMG_EXT for p in files)
     # Reading a deck's text says nothing about its layout: after an edit_office_file change and a read_document, the
     # first live run of the fix still had a line running out of its card, and the reply said it was not re-rendered.
     laid_out = any(p.suffix.lower() in IMG_EXT | {".pptx"} for p in files)
-    for i, t in enumerate(steps):
+    wrote = False                                 # reading their files before the first change is no look at the result
+    for t in steps:
         n = str(t.get("tool", "")).replace("-", "_")
         if _LOOKED.search(n) and t.get("ok", True) and not (pics_only and _SELF_LOOK.search(n)) \
-                and not (laid_out and _TEXT_LOOK.search(n)):
-            last_look = i
-        elif _WROTE.match(n):
-            last_write = i
-    return last_look > last_write
+                and not (laid_out and _TEXT_LOOK.search(n)) and (wrote or n.endswith("make_deck")):
+            return True
+        wrote = wrote or bool(_WROTE.match(n) or re.search(r"(^|__)(make_\w+|add_slides|revise_slides|office_task)$", n))
+    return False
 
 
 def seen(agent, g: dict, files: list) -> bool:
-    """_seen_since for files a turn made, by path."""
-    return _seen_since(list(getattr(agent, "trace", []))[g.get("trace0", 0):], [Path(f) for f in files])
+    """_seen for files a turn made, by path."""
+    return _seen(list(getattr(agent, "trace", []))[g.get("trace0", 0):], [Path(f) for f in files])
 
 
 def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None:
     """A document, deck, sheet, PDF, image or chart the turn made, unless the turn already looked at it (view_output,
-    read_document) or an engine made and checked it after the last write."""
+    read_document) or an engine made and checked it."""
     changed = _changed(agent, g) if changed is None else changed
     files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
              and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
     if not files:
         return None
     steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
-    if _seen_since(steps, files):            # the engine's own check or the agent's own look came after the last write: no
-        return None                          # second model reads it too (the owner, 26 Dec 2026: no more reviewers)
+    if _seen(steps, files):                  # its author or the engine looked at it: no second model reads it too
+        return None                          # (the owner, 26 Dec 2026: no more reviewers)
     main = max(files, key=lambda p: (p.suffix.lower() in DOC_EXT, p.stat().st_mtime))
     return {"file": str(main), "label": os.path.relpath(main, agent.root) if Path(agent.root) in main.parents
             else main.name, "files": files}

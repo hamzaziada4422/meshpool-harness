@@ -154,6 +154,7 @@ def test_no_second_model_reads_what_its_author_has_looked_at(tmp_path):
     wrote, saw, read = {"tool": "shell"}, {"tool": "mcp__browser__view_output"}, {"tool": "read_document"}
     at = lambda *t: NS(root=str(tmp_path), trace=list(t))  # noqa: E731
     assert look.doc_target(at(wrote, saw), {}, [f]) is None and look.seen(at(wrote, saw), {}, [f])
-    assert look.doc_target(at(wrote, saw, wrote), {}, [f])           # changed since: the look is out of date
+    assert look.doc_target(at(wrote, saw, wrote), {}, [f]) is None   # a small repair after it calls no reader either
+    assert look.doc_target(at(saw, wrote), {}, [f])                  # their old file was looked at, not the new one
     assert look.doc_target(at(wrote, read), {}, [f])                 # the text says nothing about a page's layout
     assert look.doc_target(at(wrote), {}, [f])                       # never looked: a reader does, so nothing goes unseen

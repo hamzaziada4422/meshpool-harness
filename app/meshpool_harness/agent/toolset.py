@@ -38,6 +38,7 @@ JOBS = {
     "deck edit": ("edit_office_file", "view_output"),
     "deck add": ("add_slides", "edit_office_file", "view_output"),
     "deck here": ("revise_slides", "add_slides", "edit_office_file", "convert_document", "check_deck"),   # the chat has a finished deck
+    "deck sent": ("edit_office_file", "view_output", "convert_document"),     # the person's own deck: changed in place, never redrawn
     "template": ("house_template", "deck_profile", "deck_idmap", "deck_structure", "deck_fill", "deck_check"),
     "workbook": ("edit_office_file", "recalc_and_read", "check_workbook"),
     "workbook edit": ("edit_office_file", "recalc_and_read", "check_workbook"),
@@ -363,8 +364,8 @@ def _follows(own: str, said, waits: bool) -> bool:
     return not MI.asks(own) or bool(_ITS.search(p))
 
 
-def start(agent, asked: str, deck: str = "") -> None:
-    """deck: the finished deck this chat has (built here or sent in). Its slides go to the model with the message, so its tools
+def start(agent, asked: str, deck: str = "", sent: bool = False) -> None:
+    """deck: the finished deck this chat has (built here by the engine, or sent in: sent). Its slides go to the model with the message, so its tools
     do too, whatever the words are and whether or not the chat was closed since. A new message: the tools it gets. A follow-up ("change the date", "shorter", "investors") keeps those of the file
     the chat works on; a plain question or a picture does not need them, and the list goes back to what every chat has."""
     from meshpool_harness.agent.core import _WEB_ASK
@@ -388,7 +389,7 @@ def start(agent, asked: str, deck: str = "") -> None:
             want = {n for j in ({kind + " edit"} if kind else set()) | then for n in JOBS.get(j, ())} | used
     want |= {n for j in jobs for n in JOBS.get(j, ())}
     if deck and (follows or any(j.startswith("deck") for j in jobs)):
-        want |= set(JOBS["deck here"])
+        want |= set(JOBS["deck sent" if sent else "deck here"])
     if not office and (re.search(_WEB_ASK, own, re.I) or follows and _on_the_web(said)):
         want.add("browser")
     agent._tools_for, agent._tools_found = want, []

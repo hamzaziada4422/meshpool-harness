@@ -52,7 +52,8 @@ def _wordy_deck(path: Path) -> Path:
     p = Presentation()
     s = p.slides.add_slide(p.slide_layouts[5])
     s.shapes.title.text = "Revenue"
-    s.shapes.add_textbox(Inches(1), Inches(2), Inches(8), Inches(4)).text_frame.text = "word " * 300
+    box = s.shapes.add_textbox(Inches(1), Inches(2), Inches(8), Inches(4)).text_frame
+    box.word_wrap, box.text = True, "word " * 300
     p.save(str(path))
     return path
 
@@ -72,12 +73,13 @@ def test_a_broken_document_fails_and_a_clean_one_passes(tmp_path):
 
 
 def test_a_deck_gets_the_same_failures_check_deck_reports(tmp_path):
-    """No rule of its own: the gate's list is check_deck's error failures (P10 for 300 words, P11 for a topic title)."""
+    """No rule of its own: the gate's list is check_deck's error failures. A deck no engine made is held to what is wrong
+    whoever made it, here text that runs out of its box; the engine's own style (P10, P11) is not asked of it (26 Dec 2026)."""
     from engines.forge.tools import check_deck
     deck = _wordy_deck(tmp_path / "deck.pptx")
     rep = OF.check_file(tmp_path, "deck.pptx", render=False)
     rules = {x["rule"] for x in rep["fails"]}
-    assert {"P10", "P11"} <= rules
+    assert "P5" in rules and not {"P10", "P11"} & rules
     text, _ = check_deck(str(deck), render=False)
     for x in rep["fails"]:
         assert OF.plain(x["message"], x["rule"])[:120] in text and f"[{x['rule']}" not in text      # the same words, no code
@@ -331,3 +333,27 @@ def test_the_users_request_decides_the_document_kind(tmp_path):
     f = OF.check_file(tmp_path, "memo.docx", render=False,
                       request="Write a one-page memo to staff announcing our new hybrid work policy, as a Word document.")
     assert not any("agreement" in x["message"] for x in f["fails"])
+
+
+def test_a_copied_table_gets_its_own_number_without_another_round(tmp_path):
+    """A model that copies a table with python-pptx leaves two shapes with one number. It was sent back for that and wrote
+    its whole answer twice; the app now puts it right itself."""
+    import copy
+
+    from pptx import Presentation
+
+    from engines.forge.ooxml_check import check, mend
+    prs = Presentation()
+    a, b = (prs.slides.add_slide(prs.slide_layouts[5]) for _ in range(2))
+    a.shapes.title.text = b.shapes.title.text = "Costs rose in May"
+    t = a.shapes.add_table(2, 2, 914400, 1828800, 4572000, 914400)
+    b.shapes.add_textbox(914400, 1828800, 4572000, 457200).text_frame.text = "Staff cost more than planned"
+    b.shapes._spTree.append(copy.deepcopy(t._element))
+    f = tmp_path / "Costs.pptx"
+    prs.save(str(f))
+    assert [p["check"] for p in check(str(f))["problems"]] == ["duplicate_shape_id"]
+    g = OF.Gate(tmp_path, 0, render=False, request="make it", read=False)
+    g._mend()
+    assert not check(str(f))["problems"] and not mend(f) and [p.name for p in tmp_path.iterdir() if p.is_file()] == ["Costs.pptx"]
+    back = Presentation(str(f)).slides[1].shapes
+    assert [s.name for s in back] == [s.name for s in b.shapes] and len({s.shape_id for s in back}) == len(back)
