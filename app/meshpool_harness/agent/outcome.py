@@ -230,12 +230,10 @@ def of_nothing(asked: str, final: str, root, seen: str, stepped: bool, quiet: bo
         return []
     if shut and not stepped:
         return [say("untouched", lang, f=n) for n in shut[:3]]
-    if names:
-        return [say("kept", lang, f=n) for n in names[:3]]
     absent = all_seen and any(not (Path(root) / n).exists() for n in _NAME.findall(asked))
     a, b = set(_words(asked)), set(_words(reply))
     spoken = any(w and w <= a and w <= b for p in here if _ext(p) in DOCS for w in [set(_words(p.stem))])
-    return [say("nothing", lang)] if absent or stepped or spoken else []
+    return [say("nothing", lang)] if names or absent or stepped or spoken else []
 
 
 # ---------- how the reply reads ----------------------------------------------------------------------------------------------------
