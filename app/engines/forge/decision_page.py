@@ -397,13 +397,48 @@ def _least(ex: dict, w: float) -> float:
     return head + sum(_row_h(r, wd, CELL, i == 0) for i, r in enumerate(rows))
 
 
-def arrange(exs: list[dict], side: list[dict]) -> tuple[list[tuple], tuple | None, float, float]:
-    """(where each exhibit stands, where the column beside them stands, its type size, the height it takes). A short column stands beside the first
-    exhibit only and the others take the whole width under both, so no corner of the page is left empty."""
+def _in_columns(side: list[dict], cols: list[tuple], size: float) -> list[tuple] | None:
+    """The parts of the words over columns [(x, y, w, h)], in their order and none cut in two: [(column, its parts)], or None when they do not fit."""
+    out, left = [], list(side)
+    for c in cols:
+        mine: list = []
+        while left and sum(p[2] for p in _side_parts([*mine, left[0]], size, c[2])) <= c[3]:
+            mine.append(left.pop(0))
+        out.append((c, mine))
+    return None if left else [o for o in out if o[1]]
+
+
+def _over_a_mark(exs, side) -> tuple | None:
+    """A template with a mark of its own in the right margin leaves a narrow page beside it and room over it. The second exhibit stands there, the
+    first keeps the width, and the words go under it in two columns."""
+    from . import client_frame as C
+    from . import render as R
+    room = (C.NOW.get("frame") or {}).get("beside")
+    if not room or _rtl({"title": exs[0]["head"]}) or len(exs) != 2 or wide(exs[1]) or exs[1]["kind"] not in X.CHARTS:
+        return None
+    x, y, _w, h, _sx, _sw = _frame(False)
+    w, right, bw, bh = R.span24(0, R.COLS - 1)[1], room[0], room[2] - room[0], room[3] - y
+    low = max(_least(exs[0], w), 1.9)
+    if bw < 2.2 or bh < _least(exs[1], bw) or low + GAP + 1.0 > h:
+        return None
+    half = (w - R.GUT) / 2
+    for size in SIZES:
+        for tall in (h * 0.5, low):
+            got = _in_columns(side, [(x + (w - half) * i, y + max(tall, low) + GAP, half, h - max(tall, low) - GAP) for i in range(2)], size)
+            if got:
+                return [(x, y, w, max(tall, low)), (right, y, bw, min(bh, max(tall, low, _least(exs[1], bw))))], got, size
+    return None
+
+
+def arrange(exs: list[dict], side: list[dict]) -> tuple[list[tuple], list[tuple], float, float]:
+    """(where each exhibit stands, [(column of words, its parts)], their type size, the height the words take in a column of their own). A short column
+    stands beside the first exhibit only and the others take the whole width under both, so no corner of the page is left empty."""
     from . import render as R
     x, y, w, h, sx, sw = _frame(bool(side))
     if not side:
-        return places(exs, x, y, w, h), None, 0, 0
+        return places(exs, x, y, w, h), [], 0, 0
+    if over := _over_a_mark(exs, side):
+        return over[0], over[1], over[2], 0
     size, got = _side_size(side, sw, h)
     under = exs[1:]
     full = sx + sw - x
@@ -412,8 +447,8 @@ def arrange(exs: list[dict], side: list[dict]) -> tuple[list[tuple], tuple | Non
         top, low, room = max(_least(exs[0], w), got + 0.05), max(_least(e, half) for e in under), h - GAP
         if top + low <= room:
             tall = min(max(top, room * 0.5), room - low)
-            return [(x, y, w, tall), *((x + (full - half) * i, y + tall + GAP, half, room - tall) for i in range(len(under)))], (sx, y, sw, tall), size, got
-    return places(exs, x, y, w, h), (sx, y, sw, h), size, got
+            return [(x, y, w, tall), *((x + (full - half) * i, y + tall + GAP, half, room - tall) for i in range(len(under)))], [((sx, y, sw, tall), side)], size, got
+    return places(exs, x, y, w, h), [((sx, y, sw, h), side)], size, got
 
 
 def too_long(page: dict) -> list[str]:
@@ -421,8 +456,8 @@ def too_long(page: dict) -> list[str]:
     out = []
     side = [p for p in page.get("side") or [] if isinstance(p, dict)]
     exs = order([X.settle(e) for e in page.get("exhibits") or []])
-    boxes, col, _size, got = arrange(exs, side) if exs else ([], None, 0, 0)
-    h = col[3] if col else 0
+    boxes, cols, _size, got = arrange(exs, side) if exs else ([], [], 0, 0)
+    h = cols[0][0][3] if cols else 0
     if got > h:
         words = sum(len(X.text(t).split()) for p in page.get("side") or [] for t in [p.get("head"), *(_points(p) or []), *[" ".join(map(str, t)) for t in p.get("terms") or []]])
         out.append(f"the column beside the exhibits has {words} words and has room for about {int(words * h / got * 0.95)}: say the same in fewer words; "
@@ -456,25 +491,26 @@ def a_decision(ctx, s, sl, n) -> None:
     side = [p for p in s.get("side") or [] if isinstance(p, dict)]
     exs = order([X.settle(e) for e in s["exhibits"]])
     no = int(s.get("first") or 1)
-    boxes, col, size, got = arrange(exs, side)
+    boxes, cols, size, got = arrange(exs, side)
     for i, (ex, box) in enumerate(zip(exs, boxes)):
         _exhibit(ctx, sl, n, ex, no + i, box, rtl, ex.get("prov") or s.get("title_prov"))
-    if not side:
-        return
-    sx, y, sw, h = col
-    mid = (boxes[0][0] + _frame()[2] + sx) / 2
-    line = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(mid), Inches(y + 0.03), Inches(mid), Inches(y + h))
-    line.name = "Side rule"
-    R._strip_style(line)
-    line.line.color.theme_color, line.line.width = TC.ACCENT_5, Pt(0.75)
-    if got > h + 0.02:
-        ctx.miss(n, "the column beside the exhibits", 10)
-    at = y
-    for k, (kind, what, tall) in enumerate(_side_parts(side, size, sw)):
-        if kind == "words" and what:
-            R._write(R._box(sl, sx, at, sw, tall, f"Side {k + 1}"), what, ctx, n)
-        elif kind == "terms":
-            _table(sl, what, sx, at, _term_w(what, sw, min(size, 13)), min(size, 13), f"Terms {k + 1}", heads=False)
-            for t in what:
-                ctx.track(n, t[1], s.get("title_prov"))
-        at += tall
+    if len(cols) == 1:
+        sx, y, _sw, h = cols[0][0]
+        mid = (boxes[0][0] + _frame()[2] + sx) / 2
+        line = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(mid), Inches(y + 0.03), Inches(mid), Inches(y + h))
+        line.name = "Side rule"
+        R._strip_style(line)
+        line.line.color.theme_color, line.line.width = TC.ACCENT_5, Pt(0.75)
+        if got > h + 0.02:
+            ctx.miss(n, "the column beside the exhibits", 10)
+    k = 0
+    for (sx, at, sw, _h), mine in cols:
+        for kind, what, tall in _side_parts(mine, size, sw):
+            k += 1
+            if kind == "words" and what:
+                R._write(R._box(sl, sx, at, sw, tall, f"Side {k}"), what, ctx, n)
+            elif kind == "terms":
+                _table(sl, what, sx, at, _term_w(what, sw, min(size, 13)), min(size, 13), f"Terms {k}", heads=False)
+                for t in what:
+                    ctx.track(n, t[1], s.get("title_prov"))
+            at += tall

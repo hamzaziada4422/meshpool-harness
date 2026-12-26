@@ -2,6 +2,7 @@
 conditions and the worst case beside them, and nothing else inside the limit (engines/forge/decide.py, decision_page.py, exhibits.py)."""
 import copy
 import json
+import re
 from pathlib import Path
 
 import decision_briefs as B
@@ -194,6 +195,43 @@ def test_a_persons_own_template_holds_the_pages_within_its_margins(name, brief, 
         assert max(sh.top + sh.height for sh in mine) <= source.top + 0.06 * 914400
     if any("in and has" in m for m in w.said[-1][1].splitlines()):
         assert "left out" in str(res["unresolved"])
+
+
+def test_a_large_mark_on_an_old_wide_page_leaves_the_words_their_room(tmp_path):
+    """The words stood in a strip of 1.7 inches beside the logo and ran under the source line, with the page empty over the logo."""
+    from PIL import Image
+    from pptx.oxml.ns import qn
+    from pptx.util import Inches as I
+
+    from engines.forge import brand as BR
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = I(10), I(7.5)
+    for host in [prs.slide_master, *prs.slide_layouts]:
+        for sh in host.placeholders:
+            k = str(sh.placeholder_format.type)
+            if "TITLE" in k and "SUB" not in k:
+                sh.left, sh.top, sh.width, sh.height = I(0.5), I(0.4), I(9), I(1)
+            elif "BODY" in k or "OBJECT" in k:
+                sh.left, sh.top, sh.width, sh.height = I(0.5), I(1.7), I(9), I(4.9)
+    Image.new("RGB", (600, 220), "#7A1F5C").save(tmp_path / "mark.png")
+    ex = prs.slides.add_slide(prs.slide_layouts[1])
+    ex.shapes.title.text, ex.placeholders[1].text = "Example title", "Example text"
+    for lay in prs.slide_layouts:                                          # the mark stands on every layout
+        pic = ex.shapes.add_picture(str(tmp_path / "mark.png"), I(6.9), I(4.6), I(2.5), I(0.92))._element
+        pic.find(".//" + qn("a:blip")).set(qn("r:embed"), lay.part.get_or_add_image_part(str(tmp_path / "mark.png"))[1])
+        lay.shapes._spTree.append(pic)
+    theme = next(r.target_part for r in prs.slide_master.part.rels.values() if r.reltype.endswith("/theme"))
+    for k, v in ((b"accent1", b"7A1F5C"), (b"accent2", b"F1E3EC")):         # a look of its own: a file in Office's colours is no template
+        theme._blob = re.sub(b"(<a:%s>).*?(</a:%s>)" % (k, k), b'\\1<a:srgbClr val="%s"/>\\2' % v, theme.blob, flags=re.S)
+    prs.save(tmp_path / "old.pptx")
+    kw = BR.render_kwargs(BR.learn([str(tmp_path / "old.pptx")], folder=str(tmp_path / "look")))
+    res = make(B.TREASURY, tmp_path, Writer({"pages": B.TREASURY["pages"]}), **{k: kw[k] for k in ("template", "brand", "theme") if k in kw})
+    sl = Presentation(res["pptx"]).slides[0]
+    box = {sh.name: [v / 914400 for v in (sh.left, sh.top, sh.left + sh.width, sh.top + sh.height)] for sh in sl.shapes if sh.name.startswith(("Exhibit", "Side", "Terms", "Source"))}
+    words = [b for n, b in box.items() if n.startswith("Side ") and n != "Side rule"]
+    assert words and all(b[2] - b[0] > 2.4 and b[3] <= box["Source"][1] + 0.06 for b in words)
+    assert all(b[2] <= 6.85 or b[3] <= 4.6 or b[1] >= 5.5 for n, b in box.items()), box                      # nothing on the mark
+    assert any(b[0] > 6.8 for b in box.values())                                                               # and the room over it is used
 
 
 def test_bad_news_is_not_red_on_a_page_that_is_red():

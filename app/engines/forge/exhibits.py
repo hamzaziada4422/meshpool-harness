@@ -104,7 +104,7 @@ def _figures_in_one_unit(ex: dict) -> None:
             a = A.read(holder[k])
             slots.append((holder, k))
             got.append(a._replace(unit=a.unit or own))
-    asks = list(dict.fromkeys(a.why or f"\"{text(h[k])[:40]}\" is words and no figure, so no bar can be drawn for it" for (h, k), a in zip(slots, got) if a.why or a.n is None and text(h[k])))
+    asks = list(dict.fromkeys(a.why or f"every row has a label and a figure, and \"{text(h[k])[:40]}\" is words" for (h, k), a in zip(slots, got) if a.why or a.n is None and text(h[k])))
     unit, places, vals = "", 0, [None] * len(got)
     if not asks:
         unit, places, vals, why = A.one_scale(got, said)
@@ -134,10 +134,11 @@ def _grid_in_one_unit(ex: dict) -> None:
     lim = h.get("value") if isinstance(h, dict) else h
     was = A.LANG.set(ex["lang"])
     try:
-        got = [A.read(v) for r in cells for v in r] + [A.read(lim)]
+        said = [*(v for r in cells for v in r), lim]
+        got = [A.read(v) for v in said]
     finally:
         A.LANG.reset(was)
-    asks = list(dict.fromkeys(a.why or f"\"{text(h[k])[:40]}\" is words and no figure, so no bar can be drawn for it" for (h, k), a in zip(slots, got) if a.why or a.n is None and text(h[k])))
+    asks = list(dict.fromkeys(a.why or f"every cell of a grid is a figure, and \"{text(v)[:40]}\" is words" for v, a in zip(said, got) if a.why or a.n is None and text(v)))
     unit, places, vals, why = A.one_scale(got, _unit(ex)) if not asks else ("", 0, [None] * len(got), "")
     ex["asks"] = asks or ([why] if why else [])
     vals = iter(vals if not ex["asks"] else [None] * len(got))

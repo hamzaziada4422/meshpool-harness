@@ -666,10 +666,10 @@ def add_left(left: dict, sl: list[dict], lead_: dict) -> None:
 def fitted(pages: list[dict], wrong: list[str], frame=None) -> tuple[list[dict], list[str]]:
     """The last resort for a page its writer left too full: one of three exhibits goes, so nothing lies over anything else. The one whose
     leaving costs the page least goes, the conditions and the worst case never do, and what is said of the pages says so."""
-    out, said = [], [w for w in wrong if not re.search(r"needs [\d.]+ in and has|needs more columns", w)]
+    out, said = [], [w for w in wrong if not re.search(r"needs [\d.]+ in and has|needs more columns|has room for about", w)]
     for i, p in enumerate(pages, 1):
         with (frame or D.on_page)():
-            tight = lambda q: [m for m in D.too_long(q) if " in and has " in m or "more columns" in m]  # noqa: E731
+            tight = lambda q: [m for m in D.too_long(q) if re.search(" in and has |more columns|has room for about", m)]  # noqa: E731
             if tight(p) and len(p["exhibits"]) == 3:
                 fewer = [dict(p, exhibits=p["exhibits"][:k] + p["exhibits"][k + 1:]) for k in (2, 1, 0)]     # the first exhibit is the strongest: on a tie the last goes
                 best = min(fewer, key=lambda q: (len(tight(q)), len(_figures(q, [X.settle(e) for e in q["exhibits"]], None))))

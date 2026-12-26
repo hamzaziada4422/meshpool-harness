@@ -173,12 +173,14 @@ def _read(prs) -> dict | None:
     foots = {k: b for p in lay.placeholders if (k := _kind(p)) in FOOT and (b := _box(p))}
     floor = min([b[1] for b in foots.values() if b[1] > H * 0.8] + [b[1] for _, b in art if b[1] > H * 0.8 and b[0] < x1 and b[2] > x0]
                 + [H - 0.25])
+    beside = None
     for nm, b in art:                                                  # what the master draws stays clear of the content
         if min(b[2], x1) - max(b[0], x0) <= 0.01 or min(b[3], floor) - max(b[1], y0) <= 0.01:
             continue
         if b[2] < x0 + (x1 - x0) * 0.3:
             x0 = b[2] + 0.2
         elif b[0] > x1 - (x1 - x0) * 0.3:
+            beside = (b[0], y0, x1, b[1] - 0.15) if beside is None else ()      # the room over a mark in the right margin: a decision page may use it
             x1 = b[0] - 0.2
         elif b[3] < y0 + 1.0:
             y0 = b[3] + 0.15
@@ -201,7 +203,7 @@ def _read(prs) -> dict | None:
     theme, fonts = _theme(lay.slide_master)
     from .brand import luminance
     bg = theme.get(cmap.get("bg1", "lt1"), "FFFFFF")
-    return {"size": (W, H), "layout": lay.name, "title": title, "title_pt": size, "title_bold": bold, "body": (x0, y0, x1, y1),
+    return {"size": (W, H), "layout": lay.name, "title": title, "title_pt": size, "title_bold": bold, "body": (x0, y0, x1, y1), "beside": beside or None,
             "floor": floor, "src_y": src_y, "foot": sorted(foots), "crumb": crumb, "theme": theme, "cmap": cmap, "fonts": fonts,
             "dark": luminance(bg) < 0.2, "cover": cov.name if cov is not None else None, "section": sec.name if sec is not None else None,
             "closing": end.name if end is not None else None}
