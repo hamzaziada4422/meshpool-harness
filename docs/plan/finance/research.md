@@ -63,3 +63,25 @@ That test covers the loop. The desktop app itself is killed in the middle of its
 | Checks written as word lists | ours | take away one by one, each time with a pair before and after |
 
 Checked licences: Codex Apache-2.0; Pi, OpenCode, mini-SWE-agent, [Stirrup](https://github.com/ArtificialAnalysis/Stirrup) and PPTAgent MIT.
+
+## Our harness beside Claude Cowork and ChatGPT Work
+
+Written on 26 December 2026, after the owner asked to copy Cowork first and ChatGPT Work second. What is known of both comes from their makers' pages and from people who took them apart; the second kind is marked "unofficial".
+
+| | Claude Cowork | ChatGPT Work | meshpool before | meshpool on `finance/w-lighter` |
+|---|---|---|---|---|
+| Who makes the file | the model, with a script, guided by one written guide per file type | the model, with a script, guided by one guide per file type | a slides engine of its own; a script by the model was refused | the model, with a script, guided by one guide and ready page parts |
+| Requests to a model for a new deck | the model's own steps | the model's own steps | about 40 on the side, besides the model's own | 4 in all, none on the side |
+| Who checks it | the same model: a text check, a file check, then it looks at the drawn pages, mends once and stops | the same model: overlap warnings, then all pages drawn and looked at | up to three other models, and about 70 house-style remarks on a clean deck | the same model: a check of the file and of overlaps, then it looks at up to 8 pages. Another model reads only when the author never looked |
+| A deck the person brings | changed in place | changed in place | drawn again in our look | changed in place, own look kept |
+| Small faults in the file | the script is put right | the script is put right | the whole answer sent back | mended by code, no new round |
+| Messages from the app inside the work | few | few | about 100 kinds, some wrong ("fix the project code" for a slide script) | the wrong ones met in the test cases are gone; most of the 100 are still there |
+| Where scripts run | a virtual machine that sees only the chosen folder | a sandbox | on the computer; writing outside the folder is stopped, except in the mode "Full access" | the same as before |
+
+What is copied: the way of working, and the page parts of Anthropic's published skills under the Apache 2.0 licence. OpenAI's text has no licence, so only the method is used, not the words.
+
+What isn't copied: Cowork's virtual machine. It is the largest difference left. It would make "Full access" as safe as the other modes, and it is a project of its own on Windows and macOS.
+
+What the cases show (the model's part played by hand, so they show the app's part, not the default model's skill): a board pack with two follow-ups took 8 requests, an Arabic sector page with a workbook and a question took 9, and neither had a side call.
+
+Sources: [Cowork, getting started](https://support.claude.com/en/articles/13345190-get-started-with-claude-cowork), [Cowork, safety](https://claude.com/docs/cowork/safety), [Anthropic's skills](https://github.com/anthropics/skills), [ChatGPT Work](https://openai.com/index/chatgpt-for-your-most-ambitious-work/). Unofficial: [inside Cowork](https://pvieito.com/2026/01/inside-claude-cowork), [how its agent works](https://pluto.security/blog/inside-claude-cowork-how-anthropics-autonomous-agent-actually-works/), [a copy of the presentations guide](https://codex-tool-reference.simonw.chatgpt.site/skills/presentations).

@@ -100,3 +100,10 @@
 - Office files are written with openpyxl, python-docx, python-pptx and LibreOffice by the model itself. A file that follows the person's own is held to that file, not to our house style. Our slides engine is for a new deck or a new look.
 - Where finance/w-lighter and finance/w-A4, w-A5 or w-B1 change the same place, w-lighter goes first: it has pairs behind it, they don't.
 - Which model is the default is the owner's choice, because it is a question of cost. The numbers are in `research.md`.
+- 26 December 2026, evening: the owner wants better and steadier slides, no more reviewers and agents, and as much as possible copied from Claude Cowork, then ChatGPT Work. This replaces the rule of 10 December against decks made with code: a new deck is now written by the model with ready page parts, and the slides engine stays for decks it made itself.
+- No agents are started any more. The lead answers the app's requests to the model by hand. That tests the app, not the default model, and the report says so.
+- House style is asked only of decks our engine drew. A deck the person brings is changed in place and keeps its look.
+- Another model reads a file only when its author never looked at the pages. No hidden call traces figures after the author has looked.
+- The tool to look at pages and the slides guide are there whenever a file is made. Nudges written for programming are off in ordinary chats.
+- Only text under the Apache licence is copied. From OpenAI's guide the method is taken, not the words.
+- A table that reads from the right is turned in a copy for LibreOffice only; the person's file isn't touched.
