@@ -108,6 +108,7 @@ def _broken_pages(p: Path, out: dict, render: bool, sent=(), was=None, there: bo
     before this chat wrote it, or the person's own file it was made from, has too is no fault of this work."""
     import tempfile
     from engines.forge import own_layout as OWN
+    from meshpool_harness.checks import off_record
     from engines.forge.validate_pptx import validate
 
     def look(q) -> list:
@@ -121,7 +122,8 @@ def _broken_pages(p: Path, out: dict, render: bool, sent=(), was=None, there: bo
             q = Path(d) / p.name
             if old:
                 q.write_bytes(old)
-            same = {OWN._key(f) for f in look(q if old else had)}
+            with off_record():
+                same = {OWN._key(f) for f in look(q if old else had)}
         found = [f for f in found if OWN._key(f) not in same]
     for f in found:
         out["fails"].append(_fail(f["rule"], " ".join(str(f.get("message") or "").split()), scope=f.get("fix_scope") or "content"))

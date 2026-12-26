@@ -131,7 +131,12 @@ def leave_out(path, res: dict, sent, look, drawn: bool = False) -> str:
     st = old.stat()
     at = (str(old), st.st_size, st.st_mtime, bool(drawn))
     if at not in _FOUND:
-        got = look(str(old))
+        try:
+            from meshpool_harness.checks import off_record
+        except ImportError:                                # the engine used by itself: nothing books
+            from contextlib import nullcontext as off_record
+        with off_record():
+            got = look(str(old))
         _FOUND[at] = {_key(f) for f in got.get("failures", []) if f.get("status") == "fail"} | {
             _key({"rule": "P1", "check": "off_slide", "slide": n, "shape": name, "message": said})
             for n, name, said in (past_edge(got["measurement"]) if (got.get("measurement") or {}).get("slide_size_in") else ())}

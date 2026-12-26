@@ -523,3 +523,13 @@ def test_a_repair_that_moves_words_apart_is_kept(tmp_path, monkeypatch):
     assert g.step()
     good = save("apart")
     assert g.step() == "" and f.read_bytes() == good and not g.report["kept"] and g.note == ""
+
+
+def test_the_faults_of_the_persons_own_file_are_not_booked_as_ours(tmp_path, monkeypatch):
+    from meshpool_harness import checks as CK
+    monkeypatch.setenv("MH_CHECK_RUN", "r1")
+    monkeypatch.delenv("MH_CHECK_CHAT", raising=False)
+    assert CK.current() == "r1"
+    with CK.off_record():
+        assert CK.current() == ""
+    assert CK.current() == "r1"

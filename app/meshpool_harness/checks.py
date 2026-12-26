@@ -65,6 +65,7 @@ _SAID = {"office_structure": ("the file opens and reads correctly", "the file ma
 
 _RUN: contextvars.ContextVar = contextvars.ContextVar("meshpool_check_run", default="")
 _CHAT: contextvars.ContextVar = contextvars.ContextVar("meshpool_check_chat", default="")
+_OFF: contextvars.ContextVar = contextvars.ContextVar("mh_check_off", default=False)
 _ACTIVE: dict = {}                            # run id -> start time: runs begun in this process and not ended
 _ACTIVE_LOCK = threading.Lock()
 
@@ -117,6 +118,8 @@ def end(run_id: str) -> None:
 
 def current() -> str:
     """The run being recorded now ("" when none): this context's own run first, then the process-wide one."""
+    if _OFF.get():
+        return ""
     own = _RUN.get()
     if own:
         with _ACTIVE_LOCK:
@@ -136,6 +139,17 @@ def current() -> str:
     except (OSError, ValueError):
         pass
     return ""
+
+
+@contextmanager
+def off_record():
+    """Checks run inside this block are booked nowhere: the person's own earlier file is looked at only to tell its faults
+    from this work's, and its "10 checks did not pass" stood in the footer under a clean deck (26 Dec 2026)."""
+    tok = _OFF.set(True)
+    try:
+        yield
+    finally:
+        _OFF.reset(tok)
 
 
 @contextmanager
