@@ -385,6 +385,7 @@
  "settings.cost": "التكلفة",
  "settings.cost_today": "تكلفة اليوم",
  "settings.call_not_priced": "طلب واحد بلا سعر",
+ "settings.credit_not_loaded": "تعذّر تحميل رصيدك.",
  "settings.calls_not_priced": "{n} طلبات بلا سعر",
  "settings.why_no_answer": "طلبات لم تصل إجابتها: {n}. تكلفتها غير معروفة.",
  "settings.why_before_tracking": "بعض الطلبات أجريت قبل أن يبدأ meshpool في تسجيل التكلفة.",

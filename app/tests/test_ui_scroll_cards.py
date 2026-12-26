@@ -309,3 +309,28 @@ def test_back_from_the_cell_to_the_same_line(rig):
         pg.evaluate("() => closePreview()")
         pg.wait_for_timeout(1200)
         assert abs(pg.evaluate(TOP, line) - was) <= 1 and pg.errors == []
+
+
+def test_the_account_card_of_the_usage_page_pushes_nothing(rig):
+    """Settings, Usage: the card with the credit came when meshpool.ai had answered, above what somebody was reading, and pushed it down 186 px.
+    Its place is there from the start, and what it needs beyond that goes up, out of the view, for a reader further down."""
+    day = {"day": "2026-12-22", "in": 5000, "out": 900, "calls": 4, "cost": 0.2, "unpriced_calls": 0}
+    days = [dict(day, day=f"2026-12-{d}") for d in range(22, 15, -1)]
+    said = {"key": {"available": True, "spent": 3.5, "budget": 20.0}, "days": days, "billing_url": "https://example.com"}
+    look = """at => new Promise(done => { const e = document.querySelector('#mbody'); e.scrollTop = at; const top = e.scrollTop,
+      line = [...e.querySelectorAll('h3, .pnote')].find(x => x.getBoundingClientRect().top > e.getBoundingClientRect().top + 60 && x.previousElementSibling && !x.closest('.card')), was = line.getBoundingClientRect().top;
+      let far = 0; const t = performance.now(), go = () => { far = Math.max(far, Math.abs(line.getBoundingClientRect().top - was));
+        performance.now() - t > 2600 ? done({top, far: Math.round(far), there: line.isConnected, card: !!document.querySelector('#spDays')}) : requestAnimationFrame(go); }; go(); })"""
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1000, 460)
+        rig.new(pg)
+        pg.route("**/api/spend", lambda r: (pg.wait_for_timeout(1500), r.fulfill(json=said)))
+        for at in (120, 0):                                # further down; then at the top, on a computer that has seen the card once
+            pg.evaluate("() => { openSettings('usage'); }")
+            pg.wait_for_selector("#mbody h3:has-text('By model')")
+            assert not pg.query_selector("#spDays")
+            got = pg.evaluate(look, at)
+            assert got["there"] and got["card"] and got["far"] <= 1, got
+            assert got["top"] == at, got
+            pg.evaluate("() => closeSettings()")
+        assert pg.errors == []

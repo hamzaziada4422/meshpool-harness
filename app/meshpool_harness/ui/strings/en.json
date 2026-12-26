@@ -384,6 +384,7 @@
  "settings.cost": "Cost",
  "settings.cost_today": "Cost today",
  "settings.call_not_priced": "1 call not priced",
+ "settings.credit_not_loaded": "Your credit could not be loaded.",
  "settings.calls_not_priced": "{n} calls not priced",
  "settings.why_no_answer": "Calls that got no answer: {n}. What they cost is not known.",
  "settings.why_before_tracking": "Some calls were made before meshpool kept track of costs.",
