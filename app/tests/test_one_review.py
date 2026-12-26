@@ -432,8 +432,10 @@ LONG = [*FF.LETTER[:4], *["We have been very happy here and we remember the many
 def test_a_shorter_file_is_kept_when_the_reader_asked_for_it(tmp_path, monkeypatch, what, short, stays):
     _reader(monkeypatch, _objects(what))
     p = tmp_path / "letter.docx"
-    # (nothing in it is said twice when nobody asks for less: a repeated sentence is a fault the checks send back)
-    D(LONG if "long" in what else [*LONG[:4], *(f"{x} was a good year here and we thank you for it with all our heart, {x + 1} even more so." for x in range(2001, 2013)), *FF.LETTER[4:]])(p)
+    # (nothing in it is said twice when nobody asks for less: a repeated sentence is a fault the checks send back. No figures: a file with two
+    # sentences about figures is read together with the job's other files, by the same model when there is no other)
+    names = "Ann Bashir Carla Dmitri Elif Farid Greta Hana Idris Jonas Karima Lars Mina".split()
+    D(LONG if "long" in what else [*LONG[:4], *(f"{x} was a kind neighbour here and we thank {y} for it with all our heart, and {x} even more so." for x, y in zip(names, names[1:])), *FF.LETTER[4:]])(p)
     first = p.read_bytes()
     undone = []
     OF.run(tmp_path, 0, lambda m: D(short)(p), request=LETTER, before=set(), undone=undone, service=KEY)

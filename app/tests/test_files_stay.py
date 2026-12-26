@@ -172,6 +172,6 @@ def test_the_figures_check_of_a_sign_in_chat_sends_nothing_either(key, tmp_path,
     a = core.Agent(str(d), mode="auto")
     for model, goes in (("chatgpt:gpt-6.1", False), ("m-main", True)):
         monkeypatch.setattr(a, "current_model", lambda model=model: model)
-        got = H.blind_verify([{"id": 1, "file": "Memo.docx", "where": "", "line": WORDS, "nums": H._numbers("1.31x")}], [("notes.txt", "Nothing here.")],
+        got = H.blind_verify([{"id": 1, "file": "Memo.docx", "where": "", "line": WORDS, "nums": H._stated("1.31x")}], [("notes.txt", "Nothing here.")],
                              a._figures_chat())
         assert bool(key) is goes and (got["status"] == "not_verified") is not goes or goes
