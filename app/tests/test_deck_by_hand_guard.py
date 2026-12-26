@@ -46,7 +46,7 @@ def test_every_call_in_the_note_works_as_written(tmp_path):
     """What the note shows the model is run as it stands, so the two cannot drift apart."""
     note = CHAT.file_note(["presentation"], ASK)
     lines = [x for x in note.splitlines() if x.startswith(("from deck", "d = Deck", "d.cover", "Boxes", "p.", "p.bridge"))]
-    code = "\n".join(lines[:-1]).replace("Boxes, side by side or stacked: ", "").replace(", series, title=\"\", fmt=\"\"", ", series")
+    code = "\n".join(lines[:-1]).replace("Boxes: ", "").replace(", series, title=\"\", fmt=\"\"", ", series")
     code = code.replace('"Budget": [..]', '"Budget": [3, 4]').replace('"Actual": [..]', '"Actual": [2, 5]').replace(', ".."', ', "Costs"')
     code = code.replace(', ..)', ')').replace('"By 12 May"', '"By 12 May"').replace("; p.picture(b, file, about=\"\")", "")
     head = "title, under, names, series, rows = 'T', 'U', ['A', 'B'], {'Cash': [1, 2]}, [['Item', 'EUR'], ['Rent', '4.0']]\n"
