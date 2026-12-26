@@ -26,8 +26,8 @@ The test tool made the person wait 50 minutes for five files to open. That time 
 
 The accountant's session:
 
-10. A figure that stands in the October file was told as "not in your files". It made them doubt the whole workbook. (A2)
-11. A strange second file, "nothing to store in ...", appeared twice; a click on it said it was deleted. (being traced)
+10. A figure that stands in the October file was told as "not in your files". It made them doubt the whole workbook. The check had been given only the new workbook, not the October one. (A2)
+11. A strange second file, "nothing to store in ...", appeared twice; a click on it said it was deleted. The app takes the sentence "Saved: nothing to store in X.xlsx" for the name of a file. (A3)
 12. Giving the second sheet the look of the first failed after two minutes and a permission question in English with a path in it: scripts on Office files are refused and the edit tool can't set a fill or a sheet's direction. (A4, A3)
 13. "failed" and "Deleted" in red beside the name of their own file, although nothing was lost. (G1)
 14. "Building the model" for a bank reconciliation. (G1)
