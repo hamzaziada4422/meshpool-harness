@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import html
+import re
 import tempfile
 from pathlib import Path
 
@@ -161,6 +162,7 @@ def render(path: str, pages=None, out_dir: Path | None = None, launch=None, widt
         with tempfile.TemporaryDirectory() as tmp:
             pdf = soffice_convert(str(p), "pdf", tmp)
             shots, notes = _pdf_pages(pdf, pages, out, stem)
+        _own_text(p, shots)
     elif k == "web":
         if launch is None:
             raise RuntimeError("No browser is available to draw this page.")
@@ -181,6 +183,41 @@ def render(path: str, pages=None, out_dir: Path | None = None, launch=None, widt
         _screenshot_page(launch, tmp_html.as_uri(), f, 1100)
         shots.append(("first 200 rows", f))
     return {"kind": k, "shots": shots, "notes": notes, "file": str(p)}
+
+
+def _own_text(p: Path, shots: list) -> None:
+    """The words from the Office file itself. Read back from the drawn page, Arabic comes in the order of its shapes, with
+    letters and signs swapped (يزوتلا ع for التوزيع), and a model that cannot see then "corrects" words that are right."""
+    try:
+        if p.suffix.lower() == ".pptx":
+            from pptx import Presentation
+
+            def words(shapes):
+                for sh in shapes:
+                    if sh.shape_type == 6:
+                        yield from words(sh.shapes)
+                    elif getattr(sh, "has_table", False) and sh.has_table:
+                        yield from (" | ".join(c.text for c in r.cells) for r in sh.table.rows)
+                    elif getattr(sh, "has_chart", False) and sh.has_chart:
+                        for pl in sh.chart.plots:
+                            yield "Chart: " + ", ".join(str(c) for c in pl.categories)
+                            yield from (f"{s.name}: " + ", ".join(f"{v:g}" for v in s.values if v is not None) for s in pl.series)
+                    elif sh.has_text_frame and sh.text_frame.text.strip():
+                        yield sh.text_frame.text
+            shown = [s for s in Presentation(str(p)).slides if s._element.get("show") != "0"]     # hidden slides are not drawn
+            for label, f in shots:
+                m = re.match(r"page (\d+) of (\d+)", label)
+                if m and int(m.group(2)) == len(shown):
+                    texts[f] = "\n".join(words(shown[int(m.group(1)) - 1].shapes))
+        elif p.suffix.lower() == ".docx" and any(re.search(r"[\u0600-\u06ff]", texts.get(f, "")) for _, f in shots):
+            from docx import Document
+            from docx.table import Table
+            whole = "\n".join("\n".join(" | ".join(c.text for c in r.cells) for r in b.rows) if isinstance(b, Table) else b.text
+                              for b in Document(str(p)).iter_inner_content())
+            for i, (_, f) in enumerate(shots):
+                texts[f] = "(the whole document) " + whole if not i else "(its text is above)"
+    except Exception as _e:  # noqa: BLE001 - what the page gave stands
+        swallowed(_e, "view._own_text")
 
 
 def reading(shots: list) -> str:

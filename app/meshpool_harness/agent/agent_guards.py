@@ -778,8 +778,10 @@ class GuardsMixin:
     def _scratch_rewrite_note(self, c: dict, g: dict) -> str:
         """Eval (4530fc66): 3.3 run calls and 0.8 failed runs a task against Codex's 2.1 and 0.2, mostly the same
         check script written again and again (7 rewrites of /tmp/check.py in a row on one task) while the project
-        code stayed as it was. From the 3rd write of one scratch path with no project change, the result says so."""
-        if os.environ.get("MH_SCRATCH_NOTE", "1") == "0":
+        code stayed as it was. From the 3rd write of one scratch path with no project change, the result says so. For code
+        only: a script that makes a file is the work itself, and "fix the project code it tests" came while a chat was
+        still getting its slide script to run (26 Dec 2026)."""
+        if os.environ.get("MH_SCRATCH_NOTE", "1") == "0" or getattr(self, "chat_mode", False) or self._deliverable_task(g):
             return ""
         f = c.get("function", {})
         args = str(f.get("arguments", ""))
@@ -908,6 +910,9 @@ class GuardsMixin:
                     raw = "\n".join(str(v) for v in vals.values()) if isinstance(vals, dict) else raw
                 except ValueError:
                     pass
+                if self._SAVES.search(raw):              # a script that writes the file, also one that stopped half way: that is
+                    g["looks"] = {}                         # work ("you looked in 6 steps" came for a deck that was not made yet)
+                    continue
                 named |= {m.group(1).strip().lower() for m in self._LOOKED_FILE.finditer(raw)}
             now = tuple(sorted((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in Path(self.root).iterdir()
                                if p.suffix.lower() in (".pptx", ".docx", ".xlsx", ".xlsm") and not p.name.startswith("~$")))

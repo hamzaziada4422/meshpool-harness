@@ -59,6 +59,10 @@ def _plain(text):
     return re.sub(r"\*\*(.+?)\*\*", r"\1", str(text))
 
 
+TIME = re.compile(r"\d|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^(?:ال)?(?:يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|"
+                  r"[أا]كتوبر|نوفمبر|ديسمبر|ربع)", re.I)
+
+
 @dataclass(frozen=True)
 class Box:
     x: float
@@ -265,7 +269,7 @@ class Page:
             self._side(par, align)
             if bullet:
                 pr = par._p.get_or_add_pPr()
-                pr.set("marR" if self.deck.rtl else "marL", str(Inches(0.25)))
+                pr.set("marL", str(Inches(0.25)))                   # the side the line starts from, right to left too
                 pr.set("indent", str(-Inches(0.25)))
                 etree.SubElement(pr, qn("a:buFont")).set("typeface", "Arial")
                 etree.SubElement(pr, qn("a:buChar")).set("char", "•")
@@ -396,7 +400,7 @@ class Page:
         plot, k = ch.plots[0], len(series)
         plot.gap_width, plot.overlap = (45 if k == 1 or stacked else 60), (100 if stacked else -5)
         ch.value_axis.visible = False
-        if across:
+        if across or self.deck.rtl and not all(TIME.search(str(n)) for n in names):       # read from the right; time keeps its way
             ch.category_axis.reverse_order = True
         pick = [highlight] if isinstance(highlight, (str, int)) else list(highlight or [])
         pick = {names.index(p) if p in names else p for p in pick}

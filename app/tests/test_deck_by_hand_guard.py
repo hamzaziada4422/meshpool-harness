@@ -1,6 +1,7 @@
 """A new deck is written by the model itself, in one script, with the page parts of defaults/skills/slides, and it looks at
 its own pages (owner, 26 Dec 2026: "copy as much as we can from" Claude Cowork and ChatGPT Work). Until then this file
 said that every such script is refused and the slides engine builds the deck."""
+import json
 import os
 import subprocess
 import sys
@@ -158,3 +159,47 @@ def test_no_second_model_reads_what_its_author_has_looked_at(tmp_path):
     assert look.doc_target(at(saw, wrote), {}, [f])                  # their old file was looked at, not the new one
     assert look.doc_target(at(wrote, read), {}, [f])                 # the text says nothing about a page's layout
     assert look.doc_target(at(wrote), {}, [f])                       # never looked: a reader does, so nothing goes unseen
+
+
+def _calls(cmd):
+    return [{"function": {"name": "shell", "arguments": json.dumps({"command": ["bash", "-lc", cmd]})}}]
+
+
+def test_getting_a_slide_script_to_run_is_not_called_looking_or_a_check(tmp_path):
+    """26 Dec 2026: a script that stopped three times on a badly saved price list was told "fix the project code it tests"
+    and "you have looked at Page.pptx in 6 steps", for a file that was not made yet. Claude Cowork says nothing here."""
+    from meshpool_harness.agent.core import Agent
+    a = Agent(str(tmp_path), mode="auto", emit=lambda e: None)
+    a.chat_mode = True
+    g = {}
+    make = _calls("cat > $TMPDIR/page.py <<'EOF'\nd = Deck()\nd.save('Page.pptx')\nEOF\npython3 $TMPDIR/page.py")
+    assert not any(a._scratch_rewrite_note(make[0], g) or a._same_file_looks(make, g) for _ in range(20))
+    look = _calls("python3 -c \"from pptx import Presentation; print(len(Presentation('Page.pptx').slides))\"")
+    said = [a._same_file_looks(look, g) for _ in range(8)]
+    assert "changed nothing" in said[5] + said[6], said                 # looking and looking is still said
+
+
+def test_an_arabic_page_reads_from_the_right_here_and_in_powerpoint(tmp_path):
+    """26 Dec 2026: PowerPoint turns a table marked right to left, LibreOffice does not, so the preview and the PDF of an Arabic
+    deck had the first column on the left; and the text read back from the drawing was scrambled."""
+    from lxml import etree
+
+    from engines.forge.rtl_table import for_libreoffice
+    from meshpool_harness import view
+    d = Deck(rtl=True)
+    p = d.page("التوزيعات أعلى من النقد في شركة واحدة", source="بيانات الشركات")
+    a, b = p.body.cols(1, 1)
+    p.bars(a, ["القصر", "الفلج"], {"العائد": [6.3, 6.1]}, title="عائد التوزيع")
+    p.table(b, [["الشركة", "العائد"], ["القصر", "6.3%"]])
+    f = tmp_path / "صفحة.pptx"
+    d.save(str(f))
+    sl = Presentation(str(f)).slides[0]
+    chart = next(s for s in sl.shapes if s.has_chart).chart
+    assert chart.category_axis.reverse_order                                       # the first company stands at the right
+    drawn = for_libreoffice(f, tmp_path / "x" if (tmp_path / "x").mkdir() else tmp_path / "x")
+    rows = lambda q: [[c.text for c in r.cells] for s in Presentation(str(q)).slides[0].shapes if s.has_table for r in s.table.rows]   # noqa: E731
+    assert rows(f)[0] == ["الشركة", "العائد"] and rows(drawn)[0] == ["العائد", "الشركة"]
+    assert drawn != f and b"rtl" not in etree.tostring(next(s for s in Presentation(str(drawn)).slides[0].shapes if s.has_table)._element.graphic.graphicData.tbl.tblPr)
+    shot = tmp_path / "p.png"
+    view._own_text(f, [("page 1 of 1", shot)])
+    assert "التوزيعات أعلى من النقد في شركة واحدة" in view.texts[shot] and "القصر | 6.3%" in view.texts[shot] and "العائد: 6.3, 6.1" in view.texts[shot]
