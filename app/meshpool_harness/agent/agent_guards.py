@@ -1147,7 +1147,10 @@ class GuardsMixin:
         HM, st, cp = self._hand_state()
         HM.before(st, False, getattr(cp, "own_stamps", None))       # changed since the last call
         did = self._turn_did(g)
-        lines = OC.of_files(did, final, lang, self.root, INT.not_listed(self, sheet, did, asked)) if did else []
+        from meshpool_harness.filereply import language
+        from meshpool_harness.office_finish import answer_note
+        note = answer_note(getattr(g.get("office_gate"), "report", None) or {}, language(self._user_texts()), final)      # said after this one
+        lines = OC.of_files(did, final, lang, self.root, INT.not_listed(self, sheet, did, asked), f"{line}\n{note}") if did else []
         if not did:
             seen = "\n".join(str(m.get("content") or "")[:20000] + json.dumps(m.get("tool_calls") or "", ensure_ascii=False)[:20000]
                              for m in self.messages if m.get("role") == "tool" or m.get("tool_calls"))

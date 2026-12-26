@@ -162,9 +162,9 @@ def changes(old: bytes, new: bytes, ext: str) -> list | None:
     return text or got
 
 
-def of_files(done: dict, final: str, lang: str, root, extra=()) -> list[str]:
+def of_files(done: dict, final: str, lang: str, root, extra=(), known: str = "") -> list[str]:
     """The facts about the files a turn wrote. done: {path relative to the folder: (its bytes before, None for a new file, UNKNOWN when no copy was kept, its bytes now, or
-    None when it is gone)}; extra: the paths that are on no line of the job sheet."""
+    None when it is gone)}; extra: the paths that are on no line of the job sheet; known: what the app says of these files already."""
     root, out, new, twins, rest = Path(root), [], [], set(), False
     reply = final.casefold()
     for rel, (was, now) in done.items():
@@ -177,7 +177,8 @@ def of_files(done: dict, final: str, lang: str, root, extra=()) -> list[str]:
             continue
         how, text = _state(p, now)
         if how:
-            out.append(say(how, lang, f=p.name))
+            if p.name not in known:
+                out.append(say(how, lang, f=p.name))
             continue
         if was is None:
             if p.name.casefold() not in reply:
