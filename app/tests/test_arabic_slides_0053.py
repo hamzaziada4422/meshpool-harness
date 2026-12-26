@@ -87,8 +87,11 @@ def test_the_figures_of_a_csv_are_read_one_by_one_and_with_their_names(tmp_path)
     assert "Rent SAR per sqm: 690" in row and "Status: Visited" in row
     assert {580.0, 690.0, 13900.0, 74.0} <= {v for _, v, _ in B.fact_numbers(row)}
     assert not [x for x in facts if "rows x" in x["text"]]
-    held = H._numbers(H.read_text(f), keep_years=True)
-    assert all(H._held(H._numbers(n)[0], held) for n in ("690", "870", "15,300", "650"))
+    from engines.sheets import said as S
+    from meshpool_harness.agent import sources as SRC
+    held = SRC.Held([(f.name, H.read_text(f))])
+    assert all(held.has(S.mentions(n)[0]) for n in ("690", "870", "15,300", "650"))
+    assert not any(held.has(S.mentions(n)[0]) for n in ("691", "580,690"))
 
 
 def test_a_long_table_says_its_columns_once():

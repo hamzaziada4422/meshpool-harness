@@ -37,13 +37,14 @@ def _numbers(text: str, keep_years: bool = False):
 
 
 def _material(n) -> bool:
-    """A figure worth tracing: it has a unit, a scale, decimals or is a large number (not 3 of 5 slides)."""
+    """A number worth comparing: it has a unit, a scale, decimals or is a large number (not 3 of 5 slides)."""
     return bool(n.unit or n.scale != 1.0 or n.decimals or abs(n.value) >= 100)
 
 
-def _held(n, pool: list) -> bool:
-    from engines.research.library import same_number
-    return any(same_number(n, h) for h in pool)
+def _stated(line: str) -> list:
+    """The figures of a line that are worth tracing, as the figure book reads them (engines/sheets/said.py)."""
+    from engines.sheets import said as S
+    return [s for s in S.mentions(line) if s.kind != "num" or s.places or s.n >= 100]
 
 
 def read_text(path: Path, cap: int = 60000) -> str:
@@ -95,7 +96,7 @@ def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
                 continue                 # the reader's own note ("[238 formulas shown ...]", "[... cut at 60000 ...]")
             if is_book and "|" in line and _ROW_SOURCED.search(line):
                 continue                 # an input row that names its source or says it is a judgement: sourced in the file
-            nums = [n for n in _numbers(_typed_cells(line)) if _material(n)]
+            nums = _stated(_typed_cells(line))
             if nums:
                 out.append({"id": len(out) + 1, "file": p.name, "where": where, "line": line[:220], "nums": nums})
             if len(out) >= limit:
@@ -161,21 +162,14 @@ def _candidates(root: Path) -> list[Path]:
     return found
 
 
-def source_texts(root: Path, skip: list[Path], messages: list) -> list[tuple[str, str]]:
-    """The user's files (not the deliverables) and what the agent read from the web this turn."""
-    out, used = [], 0
-    skip_names = {p.name for p in skip}
-    cand = [p for p in _candidates(Path(root)) if p.name not in skip_names][:24]
-    for p in cand:
-        t = read_text(p, 40000)
-        if t.strip() and used < MAX_SOURCE_CHARS:
-            out.append((p.name, t))
-            used += len(t)
-    for name, args, text in _calls(messages):
-        if re.search(r"fetch_url|web_research|web_search", name) and text.strip() and used < MAX_SOURCE_CHARS:
-            out.append(("a web page the agent fetched", text[:15000]))
-            used += min(len(text), 15000)
-    return out
+def source_texts(root: Path, skip: list[Path], messages: list, words=(), made=()) -> list[tuple[str, str]]:
+    """What a figure may rest on (agent/sources.py): the person's words and files and what the agent read from the web this turn."""
+    from meshpool_harness.agent import sources as SRC
+    return SRC.listed(root, words, skip, made, web_pages(messages)).texts
+
+
+def web_pages(messages: list) -> list[tuple[str, str]]:
+    return [("a web page the agent fetched", text) for name, _args, text in _calls(messages) if re.search(r"fetch_url|web_research|web_search", name)]
 
 
 # ---------- 1. the claim-blind verifier ----------------------------------------------------------------------------------
@@ -202,12 +196,19 @@ def _chat(system: str, user: str, model: str = "") -> str:
     return ((r.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
 
 
-def untraced(figs: list[dict], sources: list[tuple[str, str]]) -> list[dict]:
-    """The figures whose numbers no source states in any formatting: the only ones the model has to look at."""
-    pool = []
-    for _, t in sources:
-        pool += _numbers(t, keep_years=True)
-    return [f for f in figs if any(not _held(n, pool) for n in f["nums"])]
+def untraced(figs: list[dict], sources: list[tuple[str, str]], books=(), own=()) -> list[dict]:
+    """The figures that no source gives in any currency sign, scale or rounding: the only ones the model has to look at. books: figures of
+    the person's workbooks. own: figures of the workbooks of this chat: a document may rest on them, and the bare 4,900 of a row in
+    thousands of euros is read with them as what it is."""
+    from meshpool_harness.agent import sources as SRC
+    theirs, chats = SRC.Held(sources, books), SRC.Held(sources, [*books, *own]) if own else None
+    says = SRC.readings(own) if own else {}
+
+    def held(f: dict, s) -> bool:
+        if not str(f.get("file", "")).lower().endswith((".xlsx", ".xlsm")):
+            return (chats or theirs).has(s)
+        return theirs.has(s) or any(theirs.has(x) for x in says.get(round(s.n * (.01 if s.kind == "%" else 1), 6), ()))
+    return [f for f in figs if any(not held(f, s) for s in f["nums"])]
 
 
 def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
@@ -215,8 +216,9 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
     to each other in a line, or in the same place of two rows (actual over plan)? "Q3 beat plan by $0.3 million" beside 5.3
     and 5.0 was called untraceable. Small whole numbers
     are left to the model: two numbers three apart are everywhere."""
-    pool = [n for _, t in sources for n in _numbers(t, keep_years=True)]
-    left = [n for n in fig["nums"] if not _held(n, pool)]
+    from meshpool_harness.agent import sources as SRC
+    held = SRC.Held(sources)
+    left = [n for n in fig["nums"] if not held.has(n)]
 
     def value(n) -> float:
         return round(abs(n.value / (n.scale or 1.0)), 9)      # 0.3 of "$0.3 million": the chart beside it counts in millions
@@ -235,14 +237,14 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
     return False
 
 
-def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None) -> dict:
+def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, books=(), own=()) -> dict:
     """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources", "unsupported": [...], "why": str, "checked": n}.
     The model sees figures and sources only: never the reply, the request or the agent's reasoning."""
     if not figs:
         return {"status": "ok", "unsupported": [], "checked": 0, "why": ""}
-    if not sources:
+    if all(name == "your messages" for name, _ in sources):   # nothing was given to trace a figure to
         return {"status": "no_sources", "unsupported": [], "checked": 0, "why": "no files to check against"}
-    todo = untraced(figs, sources)
+    todo = untraced(figs, sources, books, own)
     if not todo:
         return {"status": "ok", "unsupported": [], "checked": len(figs), "why": ""}
     body = "\n".join(f"[{f['id']}] {f['where']}: {f['line']}" for f in todo[:40])
@@ -292,12 +294,15 @@ def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en"
             + (" It says above that they tie out, which is not right." if said else ""))
 
 
-def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
-    """The text of each file as it stood before this turn: a figure the user's own deck already had is theirs (24 December
+def _as_it_was(ds: list[Path], before, made=()) -> list[tuple[str, str]]:
+    """The text of each of the person's files as it stood before this turn (a file the app made in this chat is not theirs): a figure
+    the user's own deck already had is theirs (24 December
     2026: "6 figures in Board update.pptx could not be traced to your files" under an edit of their own chart's labels)."""
     import tempfile
     out = []
     for p in ds if before else []:
+        if str(p.resolve()) in made:
+            continue
         try:
             old = before(p)
             if old:
@@ -311,14 +316,20 @@ def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
     return out
 
 
-def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None) -> dict:
+def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None, words=(), made=(), hand=()) -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
-    file's bytes from before the turn, or None."""
-    ds = deliverables([f if Path(f).is_absolute() else Path(root) / f for f in files or []])
+    file's bytes from before the turn, or None. words, made, hand: the person's messages with their notes, the files the app made
+    in this chat and what the person wrote into those (agent/sources.py)."""
+    from meshpool_harness.agent import sources as SRC
+    root = Path(root)
+    ds = deliverables([f if Path(f).is_absolute() else root / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
-    res = blind_verify(figs, source_texts(root, ds, messages) + _as_it_was(ds, before), chat)
+    given = SRC.listed(root, words, ds, made, web_pages(messages), hand)
+    chats = [p for p in dict.fromkeys([*ds, *(Path(m) for m in sorted(made))]) if p.suffix.lower() in SRC.BOOKS and p.is_file()][:4]
+    res = blind_verify(figs, given.texts + _as_it_was(ds, before, made), chat,
+                       SRC.book_figures([p for p in given.files if p.suffix.lower() in SRC.BOOKS]) if figs else (), SRC.book_figures(chats) if figs else ())
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 

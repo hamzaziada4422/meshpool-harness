@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from meshpool_harness.agent import saidnum as S
+from meshpool_harness.agent.sources import SAVED as _SAVED
 
 TABLE_EXT = {".csv", ".tsv", ".xlsx", ".xlsm"}
 TEXT_EXT = {".txt", ".md", ".log", ".json", ".html", ".htm", ".xml", ".yaml", ".yml", ".rst", ".srt", ".vtt"}
@@ -270,7 +271,6 @@ def calls(messages: list) -> list[Call]:
     return res
 
 
-_SAVED = re.compile(r"'([^'\n]+)'[^\n]*?saved at:\s*([^\n]+?)(?:\]|\. (?:It|Its|Read|Use)\b)([^\u200b]*)")
 _NAMED = re.compile(r"[\w][\w .()&+-]*?\.(?:csv|tsv|xlsx|xlsm|docx|pdf|pptx|txt|md|log|json|html?)\b", re.I)
 
 

@@ -3555,11 +3555,11 @@ def _record_unread(paths: list) -> None:
         swallowed(_swx, "agent.core._record_unread")
 
 
-def _check_figures(root, since: float, cp=None, given: str = "") -> list:
+def _check_figures(root, since: float, cp=None, given=None) -> list:
     """MP-04: a turn that wrote a workbook and a memo, report or deck from it: the documents' figures are compared with
     the workbook's values (figures_match.py) and the result goes into the turn's checks, so the line under the reply
     never says the work was checked while a memo total no longer matches the workbook. [] when there is nothing to
-    compare. Never stops a turn."""
+    compare. given: what the person gave (agent/sources.py). Never stops a turn."""
     try:
         from meshpool_harness import figures_match as FM
         rootp = Path(root)
@@ -3577,11 +3577,12 @@ def _check_figures(root, since: float, cp=None, given: str = "") -> list:
             return []
         # the data the workbook was built from: tables in the folder this turn did not write (invoices.csv ...)
         mine = {str(f) for f in files}
-        sources = []
+        given = given.without(files) if hasattr(given, "without") else given
+        sources = [f for f in getattr(given, "files", ()) if f.suffix.lower() in (".csv", ".xlsx", ".xlsm") and str(f) not in mine]
         if books:
             for pat in ("*.csv", "*.xlsx", "*/*.csv", "*/*.xlsx"):
                 for f in sorted(rootp.glob(pat)):
-                    if str(f) not in mine and not f.name.startswith("~$") and ".meshpool" not in f.parts \
+                    if str(f) not in mine and f not in sources and not f.name.startswith("~$") and ".meshpool" not in f.parts \
                             and "Meshpool outputs" not in f.parts and f.stat().st_size < 20_000_000:
                         sources.append(f)
                 if len(sources) >= 10:
@@ -6150,7 +6151,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if os.environ.get("MH_FIGURES_CHECK", "1") != "0" and not g.get("figures_checked"):
                         g["figures_checked"] = True       # once per turn, after the workbook's values are stored
                         off = [r for r in _check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None),
-                                                         "\n".join(map(str, self._user_texts())))
+                                                         self._sources(self.messages[g.get("msg0", 0):]))
                                if r["off"]]
                         if off and not g.get("figures_nudged") and self._nudge_ok(g, "figures"):
                             g["figures_nudged"] = True    # the model hears it once and may fix it or say so

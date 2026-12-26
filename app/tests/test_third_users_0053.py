@@ -275,7 +275,7 @@ def test_a_difference_of_two_figures_side_by_side_is_traced():
     src = [("Board.pptx", "Actual: Q1 4.1, Q2 4.6, Q3 5.3\nPlan: Q1 4.0, Q2 4.7, Q3 5.0\n")]
 
     def ok(s):
-        return H._worked_out({"nums": H._numbers(s)}, src)
+        return H._worked_out({"nums": H._stated(s)}, src)
     assert ok("Q3 beat plan by $0.3 million") and ok("up 15.2% on Q2")
     assert not ok("beat plan by $0.9 million") and not ok("a margin of 41.5%") and not ok("$3 million ahead")
 

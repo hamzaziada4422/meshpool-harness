@@ -1080,6 +1080,22 @@ class GuardsMixin:
                          "it afterwards if steps remain.")
         return " ".join(notes)
 
+    def _user_raw(self) -> list:
+        """The person's messages of this chat as they were sent, with the notes that name their files."""
+        said = [str(t or "") for t in getattr(self, "_user_said", None) or []]
+        for m in self.messages:                               # a chat that was opened again, or is longer than what is kept
+            t = m.get("content") if m.get("role") == "user" else None
+            t = t if isinstance(t, str) else " ".join(str(p.get("text") or "") for p in t or [] if isinstance(p, dict) and p.get("type") == "text")
+            if t and "saved at:" in t and not t.startswith("[meshpool]") and t not in said:
+                said.append(t)
+        return said
+
+    def _sources(self, messages=(), skip=()):
+        """What a figure of this chat may rest on: one list for every check (agent/sources.py)."""
+        from meshpool_harness.agent import honesty as CL, sources as SRC
+        cp = getattr(self, "checkpoint", None)
+        return SRC.listed(self.root, self._user_raw(), skip, SRC.made_here(cp), CL.web_pages(list(messages)), SRC.by_hand(cp))
+
     def _claims_pre(self, asked: str) -> str:
         """Before the turn: a number the user states that differs by more than 0.5 percent from their own file gets a
         hidden note (use the file's figure, say so in one line); a push-back with no new evidence gets a note not to
@@ -1098,7 +1114,7 @@ class GuardsMixin:
                 return CL.PUSHBACK_NOTE
             if not any(CL._metric_values(own, m) for m in CL._METRICS):
                 return ""
-            src = CL.source_texts(self.root, [], self.messages[-30:])
+            src = [x for x in self._sources(self.messages[-30:]).texts if x[0] != "your messages"]      # what they said, against their files
             self._conflicts = CL.conflicts(own, src)
             return CL.pre_note(self._conflicts)
         except Exception as e:  # noqa: BLE001 - a guard must never break the turn
@@ -1218,10 +1234,11 @@ class GuardsMixin:
                 Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f), t0_))]
             from meshpool_harness.filereply import language
             from meshpool_harness import xl_keep as XK
+            from meshpool_harness.agent import sources as SRC
             cp = getattr(self, "checkpoint", None)
             blind = [f for f in blind if " (your version" not in str(f)]          # a copy of the person's own file (handmade.py)
             res = CL.verify_turn(self.root, blind, msgs, out, lang=language(self._user_texts()),
-                                 before=(lambda p: XK.before_turn(cp, p)) if cp else None)
+                                 before=(lambda p: XK.before_turn(cp, p)) if cp else None, words=self._user_raw(), made=SRC.made_here(cp), hand=SRC.by_hand(cp))
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
                 from engines.forge import trace as TR
                 nf = [TR.not_finished(TR.read_report(f if os.path.isabs(str(f)) else os.path.join(self.root, str(f))))
