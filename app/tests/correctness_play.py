@@ -8,7 +8,7 @@ import types
 from pathlib import Path
 
 from meshpool_harness import attach_notes as AN
-from meshpool_harness.agent import core, honesty
+from meshpool_harness.agent import core, honesty, intent
 
 READ = "mcp__meshpool-office__read_document"
 FETCH = "mcp__meshpool-web__fetch_url"
@@ -111,11 +111,17 @@ def play(case, tmp_path, monkeypatch, *, stubborn=False):
     same reply again). Returns what the person ends up with and what the app did in the last turn."""
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
     monkeypatch.setenv("MESHPOOL_API_KEY", "k")
-    monkeypatch.setattr(honesty, "_chat", _verifier)
+    monkeypatch.setattr(honesty, "_chat", case.get("verifier") or _verifier)
     root = tmp_path / "proj"
     root.mkdir()
     for name, make in (case.get("files") or {}).items():
         make(root / name) if callable(make) else (root / name).write_text(make, encoding="utf-8")
+    # The job sheet is read by a model too (engines/review/job.py), and these turns have none: it says that nothing is left to do, so
+    # the reply gets no "No file was changed." under it (agent/outcome.py, tested in test_outcome.py).
+    monkeypatch.setattr(intent, "all_done", lambda agent: True)
+    if case.get("reader"):
+        from stand_in_reader import Reader, slip
+        case = {**case, "seen": Reader(monkeypatch, *slip(case["turns"][-1][-1], case.get("fixed", "")))}
     events = []
     a = core.Agent(str(root), mcp=Apps(root, case.get("pages"), case.get("mail_error", ""), case.get("meanwhile")), emit=events.append,
                    mode="bypass", profile="work", sessions_dir=str(tmp_path / "s"))
@@ -152,7 +158,7 @@ def play(case, tmp_path, monkeypatch, *, stubborn=False):
         mine = events[e0:]
         drafts = [i for i, e in enumerate(mine) if e.get("type") == "assistant" and (e.get("text") or "").strip() == reply]
         folded = bool(drafts) and any(e.get("type") == "reply_superseded" and e.get("kind") == "again" for e in mine[drafts[0]:])    # off the screen
-        got = types.SimpleNamespace(final=final, notes=notes, asked=str(a.messages[n0].get("content")), folded=folded, extra=state["n"] - len(script), root=root,
+        got = types.SimpleNamespace(final=final, notes=notes, asked=str(a.messages[n0].get("content")), folded=folded, extra=state["n"] - len(script), root=root, events=mine,
                                     errors=errs, tools=[str(m.get("content")) for m in after if m.get("role") == "tool"])
         assert not any("unknown tool" in x or "Not run" in x or "TypeError" in x for x in got.tools), f"the script went wrong: {got.tools}"
     return got

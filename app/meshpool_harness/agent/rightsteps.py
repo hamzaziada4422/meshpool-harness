@@ -9,8 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from meshpool_harness.agent import evidence as E, rightacts as RA, samefact as SF, saidnum as S
-from meshpool_harness.agent.rightcheck import _AT_ONCE, _NOT_ADDED, _TIME, Finding, _short, added_up
+from meshpool_harness.agent import evidence as E, rightacts as RA, saidnum as S
+from meshpool_harness.agent.rightcheck import _AT_ONCE, _NOT_ADDED, _TIME, Finding, _short, _slip, added_up
 
 # ------------------------------------------------------------------------------------------------------------------ done
 _LOOKS = re.compile(r"^\s*(?:cd\s+\S+\s*(?:&&|;)\s*)?(?:!\s*)?(?:e?grep|rg|diff|cmp|test|\[|which|command|type|ls|find|stat|file|pgrep|git diff|git grep)\b")
@@ -215,6 +215,11 @@ def _flat(t: str) -> str:
     return "".join(re.findall(r"[^\W_]+", S.plain(t).lower())).replace("ـ", "")
 
 
+def _strangers(text: str, have: set) -> bool:
+    """The text names somebody or something that no file knows: "As Churchill said"."""
+    return any(S.stems(w) - have for w in re.findall(r"(?<![\w.])[A-Z][\w&'-]*", S.plain(text)))
+
+
 def quotes_check(ev: E.Evidence, final: str) -> list[Finding]:
     docs = [d for d in ev.docs if not d.made]
     if not docs or ev.unread:                                 # a scan or a file that is not read here may hold it
@@ -226,7 +231,7 @@ def quotes_check(ev: E.Evidence, final: str) -> list[Finding]:
     found = []
     for m in re.finditer(r'"([^"\n]{12,900})"', text):
         before, after = text[max(0, m.start() - 110):m.start()].split("\n")[-1], text[m.end():m.end() + 40]
-        if SF.strangers(re.split(r"[.!?]\s", before)[-1], ev.words | _A_PART):
+        if _strangers(re.split(r"[.!?]\s", before)[-1], ev.words | _A_PART):
             continue                                          # "As Churchill said": somebody else's words
         if _SAYS.search(before) and not _OWN_WORDS.search(before) and not _NOT_THERE.search(before) \
                 and not re.match(r"(?i)\W*(?:does not|doesn't|is not|isn't|never|nowhere|did not)\b", after):
@@ -327,7 +332,7 @@ def _sheet(name: str, ws, vals, wants: bool, many: bool) -> list[Finding]:
                 continue
             seen = [num(x, col) for x in [*rows, r]]
             off = [x for x in added_up([label[x] for x in [*rows, r]], seen, 0.005 if float(v) != int(v) else 0.0) if x[0] == len(seen) - 1]
-            if off and _TIME.search(head) and (_AT_ONCE.search(" ".join(label.values())) or not SF._slip(float(v), off[0][1])):
+            if off and _TIME.search(head) and (_AT_ONCE.search(" ".join(label.values())) or not _slip(float(v), off[0][1])):
                 continue                                      # steps may run side by side
             if off and None not in seen and abs(off[0][1] - v) > 1:
                 out.append(Finding(f"xl-total:{name}:{at}", f"{name}: the total typed in {at} is {S.fmt(float(v))}, but the rows above it add up to {S.fmt(off[0][1])}.",

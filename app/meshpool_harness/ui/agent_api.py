@@ -3185,6 +3185,12 @@ class Session:
                         commits.append(lambda: write_meta(self.id, undo_note=""))
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "ui.agent_api.Session._start_turn.go")
+                try:                                    # what meshpool told the person itself, beside the last answer
+                    from meshpool_harness.agent import voice as VOICE
+                    if told := VOICE.shown_beside(self.events, self.harness.get("type") in ("acp", "pi")):
+                        body += "\n\n\u200b" + told
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 try:                                    # facts the user left out of this chat after its start
                     if not self.ctx_pending:
                         m1 = read_meta(self.id)

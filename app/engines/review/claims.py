@@ -14,9 +14,10 @@ import csv
 import io
 import itertools
 import re
+from calendar import monthrange
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 KINDS = ("claim", "cause")                                 # the kinds this part asks for and owns
@@ -60,11 +61,11 @@ class Given:
 
 
 # ---- the files, once for a reading ------------------------------------------------------------------------------------------------
-def rests_on(root, words=(), made=(), hand=(), pages=(), steps=(), skip=()):
+def rests_on(root, words=(), made=(), hand=(), pages=(), steps=(), skip=(), opened=(), since: float = 0.0, kept=()):
     """The one list of sources (agent/sources.py) with what an answer may rest on besides: the workbooks this chat made, and what the steps
     of the turn gave back. steps: (name, text)."""
     from meshpool_harness.agent import sources as SRC
-    out = SRC.listed(root, words, skip, made, pages, hand)
+    out = SRC.listed(root, words, skip, made, pages, hand, opened, since, kept)
     out.items += [(Path(m).name, "", Path(m)) for m in sorted(made) if Path(m).suffix.lower() in BOOKS and Path(m).is_file()][:6]
     out.items += [(name, text[:12000], None) for name, text in steps if text.strip()][-8:]
     return out
@@ -86,10 +87,40 @@ def given(job) -> Given:
     """The person's files and words, and the workbooks of this job: the answer and the memo rest on those too."""
     if (kept := getattr(job, "claims_given", None)) is not None:
         return kept
-    src = _sources(job)
-    out = Given(whole=src.whole)
-    books = [f.path for f in job.files if f.kind == "model"]
-    for name, text, path in src.without([f.path for f in job.files]).items:
+    job.claims_given = _gather(_sources(job).without([f.path for f in job.files]), [f.path for f in job.files if f.kind == "model"])
+    return job.claims_given
+
+
+def stands_nowhere(lines: list[dict], src, accounted=()) -> list[dict]:
+    """Those of the lines, {"line": text}, with a figure that stands nowhere in these sources and that no simple sum of their figures gives:
+    "nowhere" names them, and only them. A row was called missing for its VAT rate, and the person read it of the 48,000 beside it, which was
+    in their order book. accounted: the lines of the file that have a source or call themselves an assumption (of that same rate, say)."""
+    from engines.sheets import book as B
+    from engines.sheets import said as S
+    g, known = _gather(src), {round(m.n, 9) for t in accounted for m in S.mentions(t)}
+    lost = [(x, [f["text"] for f in B.facts(x["line"], g.figs, g.texts) if not (f["at"] or f["digits"] or f["worked"] or not f["value"] or round(f["value"], 9) in known)]) for x in lines] if g.whole else []
+    return [dict(x, nowhere=figs) for x, figs in lost if figs]
+
+
+def in_cell(src, place: str, col: str, row: str, nums: list) -> str | None:
+    """What the cell that a row names as its source says, when it is none of the figures of that row; "" when it is one of them, and None when
+    there is no such figure to be read. place: the words around the name of the cell, for the sheet."""
+    c, r = 0, int(row)
+    for x in col:
+        c = 26 * c + ord(x) - 64
+    tables = [t for t in _gather(src).tables if isinstance(t.cells.get((r, c)), (int, float)) and not isinstance(t.cells[r, c], bool)]
+    tables = [t for t in tables if t.sheet and t.sheet.casefold() in place.casefold()] or tables
+    if len(tables) != 1:
+        return None
+    v = tables[0].cells[r, c]
+    if any(_same(s, v * k, True) for s in nums for k in (1, 100, .01, 1e3, 1e-3, 1e6, 1e-6)):
+        return ""
+    return str(_shown(tables[0], r, c))
+
+
+def _gather(src, books=()) -> Given:
+    out, books = Given(whole=src.whole), list(books)
+    for name, text, path in src.items:
         if path is not None and path.suffix.lower() in BOOKS:
             books.append(path)
         elif path is not None and path.suffix.lower() == ".csv":
@@ -99,7 +130,6 @@ def given(job) -> Given:
     for p in dict.fromkeys(Path(b) for b in books):
         _workbook(out, p)
     _versions(out)
-    job.claims_given = out
     return out
 
 
@@ -190,12 +220,17 @@ def _cell(r: int, c: int) -> str:
 
 
 # ---- what the reader gets -----------------------------------------------------------------------------------------------------------
+def _answers(job) -> list[tuple]:
+    """(name, text) of the reply and of each memo and deck with a figure in it."""
+    said = [(REPLY, job.reply or "")] + [(f.path.name, "\n".join([t for _, t, _ in f.lines] + [" | ".join(map(str, r)) for _, rows in f.tables for r in rows]))
+                                         for f in job.files if f.kind != "model"]
+    return [(n, t) for n, t in said if any(c.isdigit() for c in t)] or [(n, t) for n, t in said if job.files and t.strip()]      # "half of the rent" has no digit
+
+
 def for_reader(job):
     """The part of this lane, or None when the text has no figure or there is nothing to hold it against."""
     from engines.review import together as T
-    said = [(REPLY, job.reply or "")] + [(f.path.name, "\n".join([t for _, t, _ in f.lines] + [" | ".join(map(str, r)) for _, rows in f.tables for r in rows]))
-                                         for f in job.files if f.kind != "model"]
-    said = [(n, t) for n, t in said if any(c.isdigit() for c in t)] or [(n, t) for n, t in said if job.files and t.strip()]      # "half of the rent" has no digit
+    said = _answers(job)
     if not said:
         return None
     g = given(job)
@@ -378,13 +413,16 @@ def holds(problem: dict, job) -> str | bool:
     from engines.review import together as T
     g, quote = given(job), " ".join(T._line(problem.get("quote")).split())
     figure, right, at, calc, other = (" ".join(T._line(problem.get(k)).split()) for k in ("figure", "right", "at", "calc", "against"))
-    if not quote or not figure or T._plain(figure) not in T._plain(quote):
+    if not quote or not figure or not any(f(figure) in f(quote) for f in (str.lower, T._plain)):       # as it stands, or however it is written
         return False
     if problem.get("kind") == "cause":
         return _no_reason(figure, quote, g, job)
-    said = _said(figure, quote)
+    clear = _names_aside(figure, quote, g)
+    said = _said(figure, clear)
     if at.lower().strip(". ") == "nowhere":
-        return _nowhere(said, quote, other, g, job.lang)
+        return _nowhere(said, quote, other, g, job, clear)
+    if said is None and (end := _term(f"{quote} {calc} {other}", figure, right, g, job.lang)) is not None:
+        return end
     if said is None and at and (name := _name(at, calc, figure, right, quote, g, job.lang)) is not None:
         return name
     if calc:
@@ -392,13 +430,18 @@ def holds(problem: dict, job) -> str | bool:
     if at:
         return _in_cell(at, said, figure, right, g, job.lang)
     if other:
-        return _in_words(other, T._line(problem.get("against_file")), said, figure, right, g, job.lang)
+        return _in_words(other, T._line(problem.get("against_file")), said, figure, right, quote, g, job.lang)
     return False
 
 
 class Told(Ask):
     """A question for the person alone: nothing goes back to the agent for it."""
     person = True
+
+
+class Shown(Ask):
+    """A question that the agent answers by showing how the figure comes about. The person never reads what it is told to do."""
+    todo = "Show the calculation in the text, with the figures of the files it uses, or take the figure out."
 
 
 def _no_reason(reason: str, quote: str, g: Given, job) -> Told | bool:
@@ -415,6 +458,22 @@ def _no_reason(reason: str, quote: str, g: Given, job) -> Told | bool:
     if not getattr(job, "claims_seen", True) and len(S._set(quote) & set().union(*words)) < 2:
         return False                                       # the reader saw only a part of files that may be written in another language
     return Told(_SAY["cause"].get(job.lang, _SAY["cause"]["en"]).format(x=reason))
+
+
+def _names_aside(figure: str, quote: str, g: Given) -> str:
+    """The sentence with the digits masked in which a name of the files ends directly before the figure: "Line 7 957,300" is Line 7 and 957,300."""
+    from engines.sheets import said as S
+    text, x = S.U.western(quote), S.U.western(figure)
+    at = text.lower().find(x.lower())
+    head = text[:max(at, 0)].rstrip()
+    digits = len(head) - len(head.rstrip("0123456789"))
+    if len(text) != len(quote) or not digits:
+        return quote
+    names = {" ".join(S.U.western(str(v)).lower().split()) for t in g.tables for v in (t.sheet, *t.cells.values()) if isinstance(v, str)}
+    low = head.lower()
+    if not any(n[-1:].isdigit() and not n.isdigit() and low.endswith(n) and not low[:-len(n)][-1:].isalnum() for n in names):
+        return quote
+    return quote[:len(head) - digits] + "n" * digits + quote[len(head):]
 
 
 def _said(figure: str, quote: str):
@@ -445,8 +504,11 @@ def _fig(t: Table, r: int, c: int) -> dict:
     return dict(f, unit=_unit(t, r, c))
 
 
-def _same(s, value: float, known: bool) -> bool:
-    """Is the figure of the sentence this value? Without a unit in the file its size and its percent sign are open."""
+def _same(s, value: float, known: bool, cur: str = "") -> bool:
+    """Is the figure of the sentence this value? Without a unit in the file its size and its percent sign are open. cur: the currency of the
+    value, when the file gives one; 117,420 dollars are not 117,420 Egyptian pounds."""
+    if s.other_money(cur):
+        return False
     v = abs(value)
     tries = [(s.value, _slack(s))]
     if s.kind == "%":
@@ -470,7 +532,7 @@ def _in_cell(at: str, s, figure: str, right: str, g: Given, lang: str):
     if s is None or isinstance(v, (str, bool)):
         return False
     f = _fig(t, r, c)
-    if not _same(s, S.base(f)[1], bool(f["unit"])):
+    if not _same(s, S.base(f)[1], bool(f["unit"]), S.U.parts(f["unit"])[0]):
         if (k := _in_twin(t, r, c)) and isinstance(k[0].cells[k[1:]], (int, float)) and _same(s, S.base(w := _fig(*k))[1], bool(w["unit"])):
             if t.older:                                    # the sentence has the value that counts now
                 return False
@@ -509,23 +571,25 @@ def _labels(t: Table, r: int, c: int) -> list:
     return [str(v) for (y, x), v in t.cells.items() if isinstance(v, str) and (y == r or x == c)]
 
 
-def _in_words(other: str, file: str, s, figure: str, right: str, g: Given, lang: str):
+def _in_words(other: str, file: str, s, figure: str, right: str, quote: str, g: Given, lang: str):
     from engines.review import together as T
     from engines.sheets import said as S
     home = next((n for n, text in sorted(g.texts, key=lambda x: x[0] != file) if T._there(other, T._plain(text))), "")
     if not home:
         return False
-    line = f"\u201c{other[:200]}\u201d"
+    line = "\u201c" + ", ".join(x for c in other[:200].split("|") if (x := c.strip())) + "\u201d"        # a row of a table without its bars
     if s is None:
         days = [x for x in S.U.dates(other) if x[2] != "name"]
         if S.U.dates(figure):
+            if {_date(x[3]) for x in days} & {d for x in S.U.dates(quote) if not T._there(x[3], T._plain(figure)) and (d := _date(x[3]))}:
+                return False                               # the sentence gives that date too, for something else than this one
             return _say(lang, home, line, figure) if days and all(_other_day(figure, x[3]) for x in days) else False
         words, other = T._plain(figure), T._plain(other)
         return _ask(lang, home, line, figure) if words not in other and (b := T._plain(right)) and (b in other or not any(c.isdigit() for c in b) and b != words) else False
     there = S.mentions(other)
     if not there:
         return False
-    if not any(_same(s, x.value, x.kind != "num") for x in there):
+    if not any(_same(s, x.value, x.kind != "num", x.cur) for x in there):
         return _say(lang, home, line, figure)
     # the words hold both values, one for another time or case than the other: which one the sentence speaks of, code cannot tell
     return _ask(lang, home, line, figure) if any(_same(r, x.value, x.kind != "num") and not _same(s, r.value, True) for r in S.mentions(right) for x in there) else False
@@ -595,6 +659,37 @@ def _span(quote: str, wants: list, lang: str) -> tuple[str, str] | None:
     return None
 
 
+def _term(words: str, figure: str, right: str, g: Given, lang: str):
+    """A date that lies so many days, weeks, months or years after another: both the date and the number stand in one file and are named in the
+    objection. Which of the four it is shows in the date the reader gives, so no word is needed. None when this is no such date."""
+    from engines.sheets import said as S
+    if not S.U.dates(figure) or not S.U.dates(right) or not all(_day(x)[0] and _day(x)[1] for x in (figure, right)):
+        return None
+    def is_it(d: date, x: str) -> bool:
+        whole = _date(x)
+        return abs((d - whole).days) <= 1 if whole else (d.year, d.month) == _day(x)[:2]
+    def named(text: str) -> tuple:
+        return {d: x[3] for x in S.U.dates(text) if (d := _date(x[3]))}, {int(m.n): m for m in S.mentions(S.U.undated(text)) if m.kind == "num" and m.n == int(m.n) and 1 <= m.n <= 600}
+    starts, spans = named(words)
+    rows = [(t.name, " | ".join(_shown(t, *k) for k in sorted(t.cells) if k[0] == r)) for t in g.tables for r in sorted({r for r, _ in t.cells})] if starts and spans else []
+    for name, text in [*g.texts, *rows] if starts and spans else ():
+        there, many = named(text)
+        for d in starts.keys() & there.keys():
+            for n in spans.keys() & many.keys():
+                ends = []
+                for months, days in ((0, n), (0, 7 * n), (n, 0), (12 * n, 0)):
+                    y, m = divmod(d.month - 1 + months, 12)
+                    try:
+                        ends.append(date(d.year + y, m + 1, min(d.day, monthrange(d.year + y, m + 1)[1])) + timedelta(days))
+                    except (ValueError, OverflowError):
+                        continue
+                if any(is_it(e, figure) for e in ends):
+                    return False
+                if any(is_it(e, right) for e in ends):
+                    return _ask(lang, name, f"{there[d]} + {n} = {right}", figure)
+    return None
+
+
 def _iso(words: str) -> date | None:
     """2026-04-01, the way a table writes a date as text."""
     from engines.sheets import units as U
@@ -617,21 +712,29 @@ def _date(words: str) -> date | None:
         return None
 
 
-def _nowhere(s, quote: str, other: str, g: Given, lang: str):
+def _nowhere(s, quote: str, other: str, g: Given, job, clear: str):
     """The reader finds the figure in no file. Where it does stand, that is the finding: the place shows what it belongs to."""
     from engines.review import together as T
     from engines.sheets import book as B
     from engines.sheets import said as S
+    lang = job.lang
     if s is None:                                          # a word is wrong: the figure beside it shows where it comes from
         s = next((x for x in S.mentions(quote) if any(_same(x, y.value, y.kind != "num") for y in S.mentions(other))), None)
-    fact = s and next((f for f in B.facts(quote, g.figs, g.texts) if f["start"] <= s.start < f["end"]), None)
+    fact = s and next((f for f in B.facts(clear, g.figs, g.texts) if f["start"] <= s.start < f["end"]), None)
     if not fact:
         return False
     if s.counts and (like := [t for t in g.tables if not t.older and sum(1 for r in {r for r, _ in t.cells} if _names_a_row(t, r)) == s.n]):
         # as many as a table has rows: it may be counted from there
         return _ask(lang, "; ".join(t.name for t in like[:2]), ", ".join(str(t.cells[r, 1]) for t in like[:2] for r in sorted({r for r, _ in t.cells}) if _names_a_row(t, r))[:160], s.text.strip())
     if not fact["at"]:
-        return _SAY["nowhere"].get(lang, _SAY["nowhere"]["en"]).format(x=s.text.strip()) if g.whole and not any(w["named"] for w in fact["worked"]) else False
+        if not g.whole or any(w["named"] for w in fact["worked"]) or _shown_sum(s, g, job):
+            return False
+        if spot := _other_money(s, g):
+            return _say(lang, *spot, s.text.strip())
+        if s.kind in ("%", "x", "bps") or s.kind == "num" and s.places:
+            # an IRR, a weighted average, a discount: code tried simple sums only, so it asks for the calculation
+            return Shown(_SAY["sum"].get(lang, _SAY["sum"]["en"]).format(x=s.text.strip()))
+        return _SAY["nowhere"].get(lang, _SAY["nowhere"]["en"]).format(x=s.text.strip())
     mine = [p for p in fact["at"] if _speaks_of(quote, p)]
     if mine:
         t = _table(g, mine[0].get("file", ""), mine[0].get("sheet", ""))
@@ -640,6 +743,43 @@ def _nowhere(s, quote: str, other: str, g: Given, lang: str):
         return _say(lang, _place(*k), _amount(*k), s.text.strip())        # the value of an older version, and the one that counts now
     at = sorted(fact["at"], key=lambda p: not (p.get("line") and T._plain(other) in T._plain(str(p["line"]))) if other else 0)[:2]
     return _SAY["else"].get(lang, _SAY["else"]["en"]).format(x=s.text.strip(), place="; ".join(_home(p, g) for p in at))
+
+
+def _other_money(s, g: Given) -> tuple[str, str] | None:
+    """(where the same amount stands in another currency, how it stands there): not nowhere, and the finding itself."""
+    from engines.sheets import said as S
+    if not s.cur:
+        return None
+    for t in g.tables:
+        for a, f in t.figs.items():
+            if s.other_money(S.U.parts(f["unit"])[0]) and _same(s, S.base(f)[1], True):
+                return _place(t, *_rc(a)), _amount(t, *_rc(a))
+    for name, text in g.texts:
+        for a, b in S._sentences(text):
+            if any(s.other_money(x.cur) and _same(s, x.value, True) for x in S.mentions(text[a:b])):
+                return name, "\u201c" + ", ".join(x for c in text[a:b][:200].split("|") if (x := " ".join(c.split()))) + "\u201d"
+    return None
+
+
+def _shown_sum(s, g: Given, job) -> bool:
+    """Somewhere in the reply, the memo or the slides stands a calculation that gives the figure, with numbers of the files."""
+    from engines.sheets import book as B
+    from engines.sheets import said as S
+    for _, text in _answers(job):
+        for line in S.U.western(text).translate({0xd7: "*", 0xf7: "/", 0x2212: "-"}).splitlines():       # "14.9 \u00d7" alone would be a multiple
+            bare = line
+            for m in S.mentions(line):                     # "\u00a397.7 million" stands in a calculation as one number
+                bare = bare[:m.start] + "0" * (m.end - m.start) + bare[m.end:]
+            for m in _SUM.finditer(bare):
+                calc = line[m.start():m.end()]
+                calc = calc[calc.count(")") < calc.count("(") and calc.startswith("("):]
+                try:
+                    results, _ = _work_out(calc, None, g, line)
+                except (ValueError, SyntaxError, ZeroDivisionError, OverflowError, KeyError, TypeError):
+                    continue
+                if any(_same(s, v, True) for v, _ in results) and all(f["at"] or f["digits"] or f["value"] == int(f["value"]) and abs(f["value"]) <= 100 for f in B.facts(calc, g.figs, g.texts)):
+                    return True
+    return False
 
 
 def _names_a_row(t: Table, r: int) -> bool:
@@ -655,10 +795,12 @@ def _speaks_of(quote: str, p: dict) -> bool:
         name = S.U.undated(str(p.get("line") or ""))
         for m in reversed([x for x in S.mentions(name) if x.kind != "num"]):
             name = name[:m.start] + " " + name[m.end:]
-    want = S._set(name)
+    want, have = S._set(name), S._set(quote)
+    if not want:                                           # "Total: EGP 117,420": a name of a small word only is a name
+        want, have = set(S.toks(name)), set(S.toks(quote))
     told = S.U.periods(quote)
     when = str(p.get("period") or "")
-    return bool(want) and want <= S._set(quote) and not (told and when and S.U.period(when) and not any(S.U.same_period(x, S.U.period(when)) for x in told))
+    return bool(want) and want <= have and not (told and when and S.U.period(when) and not any(S.U.same_period(x, S.U.period(when)) for x in told))
 
 
 def _home(p: dict, g: Given) -> str:
@@ -698,6 +840,7 @@ def _spots(refs: str, last: Table | None, g: Given) -> list:
 
 
 _MORE = {"SUM": sum, "AVERAGE": lambda x: sum(x) / len(x), "MIN": min, "MAX": max, "COUNT": len}
+_SUM = re.compile(r"[(\d][\d()\s]*[-+*/^][-+*/^\d()\s]*[\d)]")          # numbers are masked whole, so a full stop ends it
 _PLAIN = {1, 2, 3, 4, 5, 10, 12, 52, 100, 360, 365, 1000, 10000, 1000000}
 
 
@@ -816,6 +959,8 @@ _SAY = {
     "nowhere": {"en": "{x} is in none of the files, and no simple sum of their figures gives it.", "fr": "{x} ne figure dans aucun des fichiers, et aucun calcul simple \u00e0 partir de leurs chiffres ne le donne.",
                 "ar": "{x} غير موجود في أي من الملفات، ولا ينتج عن أي حساب بسيط لأرقامها.", "es": "{x} no est\u00e1 en ninguno de los archivos, y ning\u00fan c\u00e1lculo sencillo con sus cifras lo da.",
                 "de": "{x} steht in keiner der Dateien, und keine einfache Rechnung mit ihren Zahlen ergibt es."},
+    "sum": {"en": "{x} is in none of the files. Which calculation gives it?", "fr": "{x} ne figure dans aucun des fichiers. Quel calcul le donne ?", "ar": "{x} غير موجود في أي من الملفات. ما الحساب الذي يعطيه؟",
+            "es": "{x} no est\u00e1 en ninguno de los archivos. \u00bfQu\u00e9 c\u00e1lculo lo da?", "de": "{x} steht in keiner der Dateien. Welche Rechnung ergibt es?"},
     "else": {"en": "In the files, {x} stands for something else: {place}.", "fr": "Dans les fichiers, {x} correspond \u00e0 autre chose : {place}.",
              "ar": "في الملفات، {x} يخص شيئًا آخر: {place}.", "es": "En los archivos, {x} corresponde a otra cosa: {place}.", "de": "In den Dateien steht {x} f\u00fcr etwas anderes: {place}."},
     "off": {"en": "{x} is not what {place} gives.", "fr": "{x} n'est pas ce que donne {place}.", "ar": "{x} ليس ناتج {place}.", "es": "{x} no es lo que da {place}.", "de": "{x} ist nicht das Ergebnis von {place}."},
@@ -905,7 +1050,13 @@ def _other_day(figure: str, v) -> bool:
     return bool(nums) and (bool(y and fy and y != fy) or bool(m and fm and m != fm) or bool(nums - have) and len(have) > 1)
 
 
-def told(found: list, lang: str) -> str:
-    """The one line below the answer, for what is still in it after the agent was told: the sentence of the proof, in the person's language."""
+def told(found: list, job=None) -> str:
+    """The one line about the answer, for what is still in it after the agent was told: the sentence of the proof, in plain English
+    (agent/voice.py says it as the answer speaks)."""
+    from dataclasses import replace
+    if job is not None and job.lang != "en":
+        kept, job = given(job), replace(job, lang="en")
+        job.claims_given = kept
+        found = [dict(x, told=str(again)) if x.get("told") and x.get("problem") and isinstance(again := holds(x["problem"], job), str) and again else x for x in found]
     points = list(dict.fromkeys(x.get("told") or x.get("why") or x["message"] for x in found))[:4]
-    return _SAY["check"].get(lang, _SAY["check"]["en"]) + " ".join(points) if points else ""
+    return _SAY["check"]["en"] + " ".join(points) if points else ""

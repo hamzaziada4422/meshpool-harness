@@ -1,4 +1,5 @@
-"""The numbers, units, dates and words of a sentence, read the way a person reads them (agent/rightcheck.py).
+"""The numbers of a calculation, full dates and words of a sentence (agent/rightcheck.py). The figures of a file and what the reply says of
+them are read by the figure book (engines/sheets), not here.
 
 "EGP 120.5k", "120,500", "١٢٠٬٥٠٠" and "12.500,00 EUR" are amounts with a value, a precision (how finely it was written,
 so 143.8k matches 143,750), a currency, a unit and a period. What is not an amount is left out first: a link, a file
@@ -56,11 +57,6 @@ UNITS["°c"], UNITS["°f"] = ("temperature", "°C", 1.0), ("temperature", "°F",
 
 _SCALE = {"k": 1e3, "thousand": 1e3, "ألف": 1e3, "الف": 1e3, "m": 1e6, "mn": 1e6, "mm": 1e6, "million": 1e6, "millions": 1e6,
           "مليون": 1e6, "bn": 1e9, "b": 1e9, "billion": 1e9, "billions": 1e9, "مليار": 1e9, "tn": 1e12, "trillion": 1e12}
-_PERIOD = {"day": "day", "daily": "day", "week": "week", "weekly": "week", "month": "month", "monthly": "month",
-           "quarter": "quarter", "quarterly": "quarter", "year": "year", "yearly": "year", "annually": "year", "annum": "year",
-           "annual": "year"}
-_PER = re.compile(r"(?i)\b(?:(?:per|an?|each|every)\s+(?:calendar\s+)?(day|week|month|quarter|year|annum)|"
-                  r"(daily|weekly|monthly|quarterly|yearly|annually|annual))\b|/\s?(day|week|month|quarter|year)\b")
 
 
 @dataclass
@@ -78,11 +74,6 @@ class Num:
     noun: str = ""                 # the word after it
     after: str = ""                # the text up to the next number: "a month"
     fine: float = 0.0              # rounding its decimals allow, for sums: 0.05 for 33.3, none for a whole number
-
-    @property
-    def period(self) -> str:
-        m = _PER.search(self.after[:28])
-        return _PERIOD[next(x for x in m.groups() if x).lower()] if m else ""
 
     @property
     def slack(self) -> float:
@@ -154,19 +145,6 @@ def weekdays_off(text: str) -> list[tuple[str, dt.date]]:
         if day is not None and ds[0].weekday() != day:
             out.append((t[s - (len(a.group(0)) if a else 0):e + (b.end() if b and not a else 0)].strip(" ,("), ds[0]))
     return out
-
-
-def add_months(d: dt.date, n: int) -> dt.date:
-    y, m = divmod(d.year * 12 + d.month - 1 + n, 12)
-    return dt.date(y, m + 1, min(d.day, calendar.monthrange(y, m + 1)[1]))
-
-
-def shifted(d: dt.date, n: int, unit: str) -> dt.date | None:
-    try:
-        return {"days": lambda: d + dt.timedelta(days=n), "weeks": lambda: d + dt.timedelta(weeks=n),
-                "months": lambda: add_months(d, n), "years": lambda: add_months(d, 12 * n)}[unit]()
-    except (KeyError, ValueError, OverflowError):
-        return None
 
 
 def says_date(d: dt.date) -> str:
@@ -269,13 +247,6 @@ def numbers(text: str) -> tuple:
     for i, n in enumerate(out):
         n.after = t[n.end: out[i + 1].start if i + 1 < len(out) else len(t)].split("\n")[0]
     return tuple(out)
-
-
-def ranges(text: str) -> list[tuple[int, int]]:
-    """Where "30-60" and "30 to 60" stand: a range says less than either of its ends."""
-    return [m.span() for m in re.finditer(r"\d[\d.,]*\s?(?:[%kKmM]|°\s?[CF]|million|billion)?\s?(?:[-\u2013\u2014]|to|and)\s?(?:US\$|[$€£]|[A-Z]{3} ?)?\d[\d.,]*",
-                                          mask(text)) if not re.search(r"\band\b", m.group(0))
-            or re.search(r"(?i)\bbetween\s+(?:[A-Z]{3}\s?|[$€£])?$", mask(text)[:m.start()])]
 
 
 # ---------------------------------------------------------------------------------------------------------------- words

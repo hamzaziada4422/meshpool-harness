@@ -1755,7 +1755,7 @@ class ACPAgent:
         from meshpool_harness import providers as PV
         if not OF.enabled():
             return final
-        asked, broke, drafts, undone = [], [], [], []
+        asked, broke, drafts, undone, beside = [], [], [], [], []
 
         def ask(msg: str) -> str:
             drafts.append(OF.draft("".join(self._text) or (final if not asked else ""), self.root, getattr(self, "_turn_t0", 0)))
@@ -1773,7 +1773,7 @@ class ACPAgent:
             note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
                           scope=str(getattr(self, "id", "") or ""), writer=str(self.model or ""),
                           service=PV.price_base(self.manifest, self.model),
-                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=final, drafts=drafts)
+                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=final, drafts=drafts, beside=beside)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return final
         if asked:
@@ -1783,6 +1783,9 @@ class ACPAgent:
             self._text = self._text or [final]
             self._flush_text()
             self._emit({"type": "reply_trim", "text": out})
+        for line in beside:                              # what no model could say in the answer's own voice: meshpool's note after it
+            self._flush_text()
+            self._emit({"type": "status", "about_reply": True, "text": line})
         return out
 
     def _answer_in_words(self, final: str) -> str:

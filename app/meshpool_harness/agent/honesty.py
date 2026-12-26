@@ -69,6 +69,8 @@ _ROW_SOURCED = re.compile(r"(?i)https?://|\b(?:statements?|10-?[KQ]|20-?F|annual
                           r"\b(?:19|20)\d\d-\d\d(?:-\d\d)?\b|given by the user|\bjudg(?:e)?ment\b|placeholder|"
                           r"\bassum(?:ption|ed)\b|\bconvention\b|research range")
 
+_OPENLY = re.compile(r"(?i)\bjudg(?:e)?ment\b|placeholder|\bassum(?:ption|ed)\b")          # what the row says of itself, and no source
+
 
 def _typed_cells(line: str) -> str:
     """A table row of a workbook without its formula cells (read as "value [=formula]"): what is left was typed."""
@@ -77,8 +79,9 @@ def _typed_cells(line: str) -> str:
     return " | ".join(c for c in line.split("|") if "[=" not in c)
 
 
-def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
-    """Lines of the deliverables that hold a material figure: {id, file, where, line, nums}."""
+def figures(paths: list[Path], limit: int = MAX_FIGURES, named: list | None = None) -> list[dict]:
+    """Lines of the deliverables that hold a material figure: {id, file, where, line, nums}. named gets the rows of a workbook that say
+    themselves where their figure comes from: {file, line}."""
     out: list[dict] = []
     for p in paths:
         where = ""
@@ -95,10 +98,12 @@ def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
             if line.startswith("[") and line.endswith("]") and "|" not in line:
                 continue                 # the reader's own note ("[238 formulas shown ...]", "[... cut at 60000 ...]")
             if is_book and "|" in line and _ROW_SOURCED.search(line):
+                if named is not None:
+                    named.append({"file": p.name, "line": line})
                 continue                 # an input row that names its source or says it is a judgement: sourced in the file
             nums = _stated(_typed_cells(line))
             if nums:
-                out.append({"id": len(out) + 1, "file": p.name, "where": where, "line": line[:220], "nums": nums})
+                out.append({"id": len(out) + 1, "file": p.name, "where": where, "line": line if len(line) <= 220 else re.sub(r"[\d\s.,'%]*\S*$", "", line[:220]), "nums": nums})
             if len(out) >= limit:
                 return out
     return out
@@ -270,7 +275,8 @@ def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, bo
         seen = {int(it.get("id", -1)) for it in data.get("items") or []}
         if not seen:
             raise ValueError("no items")
-        return {"status": "ok", "unsupported": bad, "checked": len(figs), "why": ""}
+        fine = [f for it in data.get("items") or [] if str(it.get("status", "")).lower() == "assumption" and (f := by_id.get(int(it.get("id", -1))))]
+        return {"status": "ok", "unsupported": bad, "accounted": [f["line"] for f in fine], "checked": len(figs), "why": ""}
     except Exception as e:  # noqa: BLE001 - out of credit, offline, bad reply: not verified, never blocked
         msg = str(e)
         why = "you are out of credit" if "QUOTA" in msg or "credit" in msg.lower() else "the check could not run"
@@ -281,26 +287,69 @@ _SOURCING = re.compile(r"(?i)\b(all|every|each)\b[^.\n]{0,40}\b(figures?|numbers
                        r"\b(tie|tied|ties|sourced|traced|match(?:es|ed)?|verified|from your|come from|reconcile[sd]?)\b")
 
 
-def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en") -> str:
-    """Pass 2. One plain sentence, in the person's language, when a figure is not in their files (and what the reply said
-    about it), or when that could not be looked at; "" when all is well."""
-    ar = lang == "ar"
+def _plainly(fig: dict) -> str:
+    """A line of a finished file as somebody would say it: a sentence in quotation marks, a row of a table by its figure and its name."""
+    line = " ".join(str(fig["line"]).split())
+    if "|" not in line:
+        return "\u201c" + (line if len(line) <= 110 else line[:107].rsplit(" ", 1)[0].rstrip(" ,;:(") + "...") + "\u201d"
+    cells = [x for c in line.split("|") if (x := re.sub(r"\s*\[=.*?\]", "", c).strip())]
+    name = next((c for c in cells if sum(x.isalpha() for x in c) >= 3), "")
+    after = cells[cells.index(name) + 1:] if name else cells          # an account's number stands before its name, its amounts behind it
+    lost = [str(x) for x in fig.get("nowhere") or ()]
+    wanted = [c for c in after if c in lost] or lost or [c for c in after if any(x.isdigit() for x in c)]
+    got = wanted[0] if wanted else ""
+    if re.fullmatch(r"-?\d{5,}(?:\.\d+)?", got):
+        got = f"{float(got):,.10g}" if "." in got else f"{int(got):,}"
+    name = name if len(name) <= 60 else name[:57].rsplit(" ", 1)[0] + "..."
+    return f"{got} ({name})" if got and name and got not in name else name or got
+
+
+def compare_reply(res: dict, final: str, deliverable: str = "") -> str:
+    """Pass 2. One plain sentence when a figure is not in the person's files (and what the reply said about it), or when that could not be
+    looked at; "" when all is well. It is English: agent/voice.py says it as the reply speaks."""
     if res.get("status") == "not_verified" and res.get("todo"):
-        name = deliverable or ("الملف" if ar else "the file")
-        return (f"لم أتمكن من مقارنة الأرقام في «{name}» بملفاتك، فراجعها قبل استخدامها." if ar else
-                f"I could not compare the figures in {name} with your files, so look at them before you use them.")
+        return f"I could not compare the figures in {deliverable or 'the file'} with your files, so look at them before you use them."
     bad = res.get("unsupported") or []
     if not bad:
         return ""
-    line = " ".join(str(bad[0]["line"]).split())
-    ex = line if len(line) <= 110 else line[:107].rsplit(" ", 1)[0].rstrip(" ,;:(") + "..."
-    said = _SOURCING.search(final or "")
-    if ar:
-        return (f"بعض الأرقام في «{bad[0]['file']}» ليست في ملفاتك" if len(bad) > 1 else f"أحد الأرقام في «{bad[0]['file']}» ليس في ملفاتك") \
-            + f"، فتأكد منها قبل استخدام الملف، مثل: «{ex}»." + (" وما ورد أعلاه عن مطابقتها غير دقيق." if said else "")
     return ((f"Some figures in {bad[0]['file']} are not in your files" if len(bad) > 1 else f"One figure in {bad[0]['file']} is not in your files")
-            + f", so make sure of them before you use it, for example \"{ex}\"."
-            + (" It says above that they tie out, which is not right." if said else ""))
+            + f", so make sure of them before you use it, for example {_plainly(bad[0])}."
+            + (" It says above that they tie out, which is not right." if _SOURCING.search(final or "") else ""))
+
+
+def _false_sources(rows: list[dict], given, openly=()) -> list[dict]:
+    """The rows of a finished workbook that name a file of the person as their source, while that file, or the one cell they name in it, gives
+    another figure: the worst of all, for it looks checked. {file, line, source, says}. openly: rows that call themselves an assumption. A file
+    that was not read whole is not held against anybody, and neither is a row that shows a calculation beside its source."""
+    from engines.review import claims as C
+    from meshpool_harness.agent import sources as SRC
+    out = []
+    for r in rows:
+        cells = [c.strip() for c in _typed_cells(r["line"]).split("|")]
+        if len(cells) < 2 or not r["file"].lower().endswith(tuple(SRC.BOOKS)) or _OPENLY.search(r["line"]) or r["line"] in openly:
+            continue
+        for p in given.files:
+            name = re.compile(r"(?<!\w)" + re.escape(p.stem) + r"(?:" + re.escape(p.suffix) + r")?(?!\w)", re.I)
+            place = " ".join(c for c in cells if len(p.stem) >= 4 and name.search(c))
+            line = " | ".join(c for c in cells if not name.search(c))
+            nums = _stated(line)
+            if not place or not nums or _stated(name.sub(" ", place)):
+                continue
+            text = read_text(p, 40000)
+            if not SRC._read_whole(p, text) or len(text) >= 40000:
+                continue
+            only = SRC.Sources([(p.name, text, p)], True)
+            cell = re.findall(r"(?<![\w:])([A-Z]{1,3})(\d{1,6})(?![\w:])", name.sub(" ", place))
+            says = C.in_cell(only, name.sub(" ", place), *cell[0], nums) if len(cell) == 1 else None
+            lost = C.stands_nowhere([{"line": line}], only) if says is None else []
+            if says or lost and all(m.text.strip() in lost[0]["nowhere"] for m in nums):
+                out.append(dict(r, line=line, nowhere=[m.text.strip() for m in nums], source=p.name + (", " + "".join(cell[0]) if says else ""), says=says or ""))
+    return out
+
+
+def _false_source_line(wrong: list[dict]) -> str:
+    return " ".join(f"{x['file']} names {x['source']} as the source of {_plainly(x)}, but " + (f"that cell says {x['says']}." if x["says"] else "that file does not give it.")
+                    for x in wrong[:2])
 
 
 def _as_it_was(ds: list[Path], before, made=()) -> list[tuple[str, str]]:
@@ -325,21 +374,32 @@ def _as_it_was(ds: list[Path], before, made=()) -> list[tuple[str, str]]:
     return out
 
 
-def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None, words=(), made=(), hand=()) -> dict:
+def verify_turn(root: Path, files, messages: list, final: str, chat=None, before=None, words=(), made=(), hand=(), since: float = 0.0, kept=()) -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
     file's bytes from before the turn, or None. words, made, hand: the person's messages with their notes, the files the app made
-    in this chat and what the person wrote into those (agent/sources.py)."""
+    in this chat and what the person wrote into those (agent/sources.py). messages: the whole chat, for what it opened and read; since: when it began."""
     from meshpool_harness.agent import sources as SRC
     root = Path(root)
     ds = deliverables([f if Path(f).is_absolute() else root / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
-    figs = figures(ds)
-    given = SRC.listed(root, words, ds, made, web_pages(messages), hand)
+    named: list[dict] = []
+    figs = figures(ds, named=named)
+    given = SRC.listed(root, words, ds, made, web_pages(messages), hand, SRC.opened(messages, root), since, kept)
+    if not given.whole:                                    # a figure may stand in what is not here: that it stands nowhere is said of none
+        wrong = _false_sources([*named, *figs], given)
+        return {"line": _false_source_line(wrong), "result": {"status": "partly_read", "false_sources": wrong}, "figures": len(figs)}
     chats = [p for p in dict.fromkeys([*ds, *(Path(m) for m in sorted(made))]) if p.suffix.lower() in SRC.BOOKS and p.is_file()][:4]
     res = blind_verify(figs, given.texts + _as_it_was(ds, before, made), chat,
                        SRC.book_figures([p for p in given.files if p.suffix.lower() in SRC.BOOKS]) if figs else (), SRC.book_figures(chats) if figs else ())
-    return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
+    if res.get("unsupported"):                             # the model could not place it; the figure book may (engines/sheets/book.py)
+        from engines.review import claims as C
+        given.items += [(name, text, None) for name, text in _as_it_was(ds, before, made)]
+        res["unsupported"] = C.stands_nowhere([dict(f, line=_typed_cells(f["line"])) for f in res["unsupported"]], given,
+                                               [_typed_cells(x) for x in (*(r["line"] for r in named if _OPENLY.search(r["line"])), *res.get("accounted", ()))])
+    wrong = _false_sources([*named, *figs], given, res.get("accounted", ()))
+    line = " ".join(x for x in (_false_source_line(wrong), compare_reply(res, final, ds[0].name)) if x)
+    return {"line": line, "result": dict(res, false_sources=wrong), "figures": len(figs)}
 
 
 # ---------- 2. claim to trace -----------------------------------------------------------------------------------------

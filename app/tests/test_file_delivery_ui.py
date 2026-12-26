@@ -54,3 +54,17 @@ def test_download_uses_the_servers_save_and_says_why_when_it_fails(page):
     }""")
     assert got["calls"] == ["/api/fs/save_downloads", "/api/fs/save_downloads"], got
     assert got["toasts"][0] == "Saved good.xlsx to Downloads" and "Downloads folder" in got["toasts"][1], got
+
+
+def test_meshpools_own_note_stands_after_the_reply_and_stays(page):
+    """A figure that goes against the files, where no model could say it in the reply's own language (agent/voice.py)."""
+    _fake_chat(page, "t-own-note", view={"workdir": page.app["work"]})
+    line = "Please check: Loans.xlsx, sheet Book, C3 (Pellworm Dairy) says 12,800, not $11.34 million."
+    got = page.evaluate("""(line) => {
+        applyEv({type: "user", text: "كام الرصيد؟", i: 0});
+        for (const e of [{type: "assistant", text: "الرصيد $11.34 million.", i: 1}, {type: "status", about_reply: true, text: line, i: 2}, {type: "turn_end", i: 3}]) applyEv(e);
+        const said = document.querySelector('#col .msg-ai'), notes = [...document.querySelectorAll('#col .note')].filter(n => n.textContent.includes("Pellworm"));
+        return {text: notes.map(n => n.textContent.trim()), after: !!(said.compareDocumentPosition(notes[0]) & 4), inside: said.contains(notes[0]), high: notes[0].getBoundingClientRect().height > 0};
+    }""", line)
+    assert got == {"text": [line], "after": True, "inside": False, "high": True}, got
+    assert page.errors == [], page.errors
