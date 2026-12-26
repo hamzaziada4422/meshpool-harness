@@ -22,7 +22,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | G desktop: the ten tasks | G1 | drawings approved, being built | ten tasks, two testers each | |
 | K case bank | K1, K2 | merged | 28 cases here, 12 exam cases outside the repository | |
 | A fewer false alarms | S1, attacked twice by R6 | fixing | old cases 130 of 134 held and 5 of 58 stopped; new cases 52 of 65 held (needs 85%) and 20 of 75 stopped (at most 10%); base 36 and 38 | `finance/w-S1` |
-| Gate 11, baseline users | U0's tool, the lead | 1 of 6 finished, 2 at work | first user: finished, would send it, 8 of 10; five faults, all routed: `users/baseline.md` | `finance/w-U0` |
+| Gate 11, baseline users | U0's tool, the lead | 1 of 6 finished, 2 at work | first user: finished, would send it, 8 of 10; the reader gives the note 7.8 (the bar at the end: average 8); nine faults, all routed: `users/baseline.md` | `finance/w-U0` |
 | Gate 12, technical tests | V0 | started | twelve areas, `test_plan.md` | `finance/w-V0` |
 | Gate 13, scrolling | V0 measures, G1 fixes | cause proven, audit running | WebKit, today's app: a page opened right after a chat is thrown to its end (954 and 1,740 px, `app.js:1505`); on `finance/w-G1` at b6c722cd0 0 px in 12 of 12 cases; Chromium and the 33 px jump at the end of a reply still being measured | `finance/w-V0`, `finance/w-G1` |
 | Fewer rules (gate 8) | C1 for figures, then one owner after B and C merge | open | `rule_count.py`: start 2,741 compiled, 4,572 inline, 63 "Not run", 795 settings; the open branches add about 200 and 410 | |
