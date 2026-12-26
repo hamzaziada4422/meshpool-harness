@@ -10096,7 +10096,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         shown = [str(args.get("code") or "")] if name == "run_code" else PR.commands_of(name, args)
         detail = "\n".join(c for c in shown if c) or json.dumps(args, indent=1, ensure_ascii=False)[:3000]
         kind = "mcp" if name.startswith("mcp__") else "bash"
-        decision, note = self._asked(PR.approve_with_scope, self.approve, kind, why if why.startswith(("Send this", "Change ")) else f"{why} Go ahead?", detail[:3000], scope)
+        decision, note = self._asked(PR.approve_with_scope, self.approve, kind, why if "?" in why else f"{why} Go ahead?", detail[:3000], scope)
         if decision in ("always", "save") and scope != "once":
             self.ws.may_leave.add(scope)
         if decision in ("yes", "always", "save"):
