@@ -149,7 +149,7 @@ def fill(text: str, bk: dict | None) -> tuple[str, list[dict], list[str]]:
     if "{{" not in str(text):
         return text, [], []
     if BOOK is not None and hasattr(BOOK, "fill"):
-        text, used, lost = BOOK.fill(text, bk)
+        text, used, lost = BOOK.fill(text, bk, "en")       # one way for all of the page: the next lines write it in the page's own
         near = {u["said"]: u.get("near") or [] for u in lost}
         names = dict.fromkeys([*near, *(m.group(1) for m in REF.finditer(text))])
         return _in_the_pages_words(text, used), used, [n + (f" (near it: {'; '.join(near[n][:4])})" if near.get(n) else "") for n in names]

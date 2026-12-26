@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from engines.forge import amount as A, decide as DE, exhibits as X
+from engines.forge import amount as A, decide as DE, exhibits as X, record as REC
 
 
 @pytest.fixture
@@ -24,14 +24,15 @@ def values(ex):
 
 # ---- decimal commas -------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("said, value, unit", [("8,9 %", 8.9, "%"), ("4,25 %", 4.25, "%"), ("13,40", 13.4, ""), ("1 240,0", 1240.0, ""), ("41,5 M€", 41.5, "€m"),
-                                               ("1.31x", 1.31, "x"), ("(4.2)%", -4.2, "%"), ("€1.2bn", 1.2, "€bn"), ("٨٫٥٪", 8.5, "%"), ("25 bps", 25.0, "bps")])
+                                               ("1.31x", 1.31, "x"), ("(4.2)%", -4.2, "%"), ("€1.2bn", 1.2, "€bn"), ("٨٫٥٪", 8.5, "%"), ("25 bps", 25.0, "bps"),
+                                               ("1.240,5 €", 1240.5, "€"), ("1.250.000", 1250000.0, "")])
 def test_a_figure_with_a_comma_is_never_ten_times_itself(said, value, unit, lang):
     for tongue in ("fr", "en", "ar", ""):
         lang(tongue)
         assert A.read(said)[:2] == (value, unit)
 
 
-@pytest.mark.parametrize("said, tongue", [("1,250", "fr"), ("1,250", ""), ("1.250", "de"), ("0,125", "en"), ("1.240,5 €", "de"), ("about 5", "en"), ("5–7%", "en"), ("3 of 4", "en")])
+@pytest.mark.parametrize("said, tongue", [("1,250", "fr"), ("1,250", ""), ("1.250", "de"), ("3.400 €", "de"), ("0,125", "en"), ("about 5", "en"), ("5–7%", "en"), ("3 of 4", "en")])
 def test_a_figure_that_cannot_be_read_for_certain_is_not_drawn_and_goes_back(said, tongue, lang):
     lang(tongue)
     e = cases(said, 3.0, 2.0)
@@ -199,3 +200,36 @@ def test_a_usual_slide_gets_the_same_line_as_a_footnote():
     DE.say_rounding(sl, "en")
     DE.say_rounding(sl, "en")
     assert sl[0]["footnotes"] == ["One", "Rounded: shown figures can differ from their sum by the last digit."] and "footnotes" not in sl[1]
+
+
+def _plan():
+    """Three figures of a plan as the figure book keeps them."""
+    of = {"file": "plan.xlsx", "sheet": "Plan", "section": "", "case": "", "date": "2026", "formula": False}
+    return {"figures": [{**of, "id": "Plan!B2", "cell": "B2", "name": "Sales", "value": 3400, "unit": "\u20acm", "format": "#,##0"},
+                        {**of, "id": "Plan!B3", "cell": "B3", "name": "Costs", "value": 1234.5, "unit": "\u20acm", "format": "#,##0.0"},
+                        {**of, "id": "Plan!B4", "cell": "B4", "name": "Vacancy", "value": 0.08125, "unit": "%", "format": "0.000"}]}
+
+
+@pytest.mark.parametrize("tongue, sentence, sales, costs, rate", [
+    ("de", "Der Umsatz steigt um 3,5 % auf {{Plan!B2}}, die Kosten f\u00fcr die L\u00e4nder betragen {{Plan!B3}}, der Leerstand {{Plan!B4}}, nach 1.200,5 im Vorjahr", "3.400 Mio. \u20ac", "1.234,5 Mio. \u20ac", "8,125 %"),
+    ("fr", "Les ventes augmentent de 3,5 % \u00e0 {{Plan!B2}}, les co\u00fbts s'\u00e9l\u00e8vent \u00e0 {{Plan!B3}}, la vacance \u00e0 {{Plan!B4}}", "3 400 M\u20ac", "1 234,5 M\u20ac", "8,125 %"),
+    ("ar", "\u0627\u0644\u0645\u0628\u064a\u0639\u0627\u062a {{Plan!B2}} \u0648\u0627\u0644\u062a\u0643\u0627\u0644\u064a\u0641 {{Plan!B3}} \u0648\u0627\u0644\u0634\u063a\u0648\u0631 {{Plan!B4}} \u0628\u0639\u062f \u0663\u066b\u0665", "3,400 \u0645\u0644\u064a\u0648\u0646 \u064a\u0648\u0631\u0648",
+     "1,234.5 \u0645\u0644\u064a\u0648\u0646 \u064a\u0648\u0631\u0648", "8.125%"),
+    ("en", "Sales rise by 3.5% to {{Plan!B2}}, costs are {{Plan!B3}} and vacancy is {{Plan!B4}}", "\u20ac3,400m", "\u20ac1,234.5m", "8.125%")])
+def test_a_figure_of_the_book_keeps_its_size_in_the_words_of_every_page(tongue, sentence, sales, costs, rate, lang):
+    """3.400 Mio. \u20ac stood as "3,400 Mio. \u20ac" on a German page, a thousandth of it: the sentence round it, not the page, had said how to write it."""
+    lang(tongue)
+    plain = lambda t: " ".join(re.sub("[\u200e\u200f]", "", t).split())      # noqa: E731
+    page, used, unknown = REC.fill_all({"title": sentence, "points": ["{{Plan!B2}}", "{{Plan!B3}}", "{{Plan!B4}}"]}, _plan())
+    assert unknown == [] and len(used) == 6
+    assert [plain(t) for t in page["points"]] == [sales, costs, rate]
+    for want in (sales, costs, rate):
+        assert want in plain(page["title"]), plain(page["title"])
+    assert [plain(u["text"]) for u in used] == [sales, costs, rate] * 2
+
+
+def test_a_sentence_in_another_language_does_not_change_how_the_page_writes_figures(lang):
+    """An English page quotes a German line: one page writes its figures in one way."""
+    lang("en")
+    said, _used, _unknown = REC.fill("\u201eDer Umsatz f\u00fcr die L\u00e4nder steigt um 3,5 % auf {{Plan!B2}}\u201c", _plan())
+    assert "\u20ac3,400m" in said, said
