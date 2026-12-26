@@ -1097,7 +1097,6 @@ def redraw_slides(task: str, deck, given: str = "", *, workdir: str, task_id: st
     """The slides a request is about, of a deck no run has a plan for (the person's own, one from an earlier chat,
     one with slides added since): each is built again from its own words, figures and notes plus the request and the
     attached files, then put back in its place in the deck's own master (merge.replace). The others stay as they were."""
-    import shutil
     from engines.forge.build import build
     from engines.forge.merge import carry_chrome, deck_title_bold, deck_title_pt, match_title_size, replace
     from engines.forge.research import NeedFacts

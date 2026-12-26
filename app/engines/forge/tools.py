@@ -358,7 +358,6 @@ LAYOUT_RULES = [
 
 def suggest_layouts(message: str, limit: int = 3) -> list[dict]:
     """Archetypes for a slide's message, best first: [{"archetype", "why"}]. Falls back to the exhibit argument."""
-    import re
     out = []
     for pat, arch, why in LAYOUT_RULES:
         if re.search(pat, message or "", re.I) and all(o["archetype"] != arch or o["why"] != why for o in out):

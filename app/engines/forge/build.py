@@ -4265,7 +4265,6 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         findings = (findings + "\n\n" if findings else "") + (
             "The company's template comes with house rules. Write every slide so it follows them:\n"
             + house_rules.strip()[:4000])
-    fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)
 
     # ---- stage 1b+: DEEP RESEARCH (MH_DECK_AUTHOR=md|vp). First principles: the deck that scored 8.0 stood on 205 sourced
     # facts, ours on 9 to 18. The model lists what a 10 needs (from the request and the MD playbook), and every question is

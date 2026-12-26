@@ -12,7 +12,7 @@ import math
 from collections import Counter, defaultdict
 
 from engines.sheets import words as W
-from engines.sheets.graph import Book, Cell, Line, Table, _far, is_check, letters, terms, walk
+from engines.sheets.graph import Book, Cell, Line, Table, _far, is_check, terms, walk
 from engines.sheets.logic_parts import Parts
 
 FLOWS = frozenset(("revenue", "cost", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "tax", "capex", "da", "fcf", "cfads", "nopat", "interest",
@@ -398,7 +398,6 @@ class Logic(Parts):
         return bool(u and v) and not u & v and not (W.kind(a) and W.kind(a) == W.kind(c))
 
     def rolls(self) -> None:
-        b = self.b
         for t, what, o, mid, c in self._rolls():
             order = [i for i in t.order() if t.heads[i].period]
             gaps = [(i, j) for i, j in zip(order, order[1:]) if i in c.cells and j in o.cells and not _same(c.cells[i].v, o.cells[j].v, 5e-3 if o.cells[j].typed else 1e-4)]
