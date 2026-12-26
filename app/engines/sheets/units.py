@@ -63,7 +63,10 @@ _OFS = r"(?:of\s+|de\s+|d['\u2019]\s*)?"
 _CS = re.compile(rf"(?i)(?<![\w$])(?:(?P<c>{_C})[\s,]*(?P<s>{_S})?|(?P<s2>{_S})\s*{_OFS}(?P<c2>{_C})?)(?![\w])")
 _FILL = Words("all; figures; amounts; values; in; en; of; de; unless; otherwise; stated; shown; expressed; exprim*; chiffres; montants; d'; d\u2019")
 _PLAIN = Words({"%; per cent; percent; pct; pour cent; pourcent; \u066a; percentage": "%", "x; \u00d7; times; fois; multiple": "x", "bp(s); basis points; pdb": "bps"})
-_MEASURE = "day(s); jours; \u064a\u0648\u0645; month(s); mois; year(s); yr(s); ans; shares; units; sq ft; sqft; sqm; m2; m\u00b2; mw; mwh; tonne(s); rooms; keys"
+_MEASURE = "day(s); jours; \u064a\u0648\u0645; month(s); mois; year(s); yr(s); ans; shares; units; rooms; keys; fte(s)"
+_SIZE = "sq ft; sq. ft; sqft; sq m; sq. m; sqm; m2; m\u00b2; km; km2; km\u00b2; square metre(s); square meter(s); square feet; hectare(s); acre(s); kw; mw; gw; kwh; mwh; gwh; kg; tonne(s); litre(s); barrel(s)"
+_SIZES = Words(_SIZE)                                                                       # an area, a weight, a power: never the name of a line
+_MEASURE += "; " + _SIZE
 _MEASURES = Words(_MEASURE)
 TIME = Words("day(s); week(s); month(s); quarter(s); year(s); yr(s); annum; an(s); jour(s); semaine(s); mois; trimestre(s); ann\u00e9e(s); يوم; شهر; سنة; عام; ليوم; لشهر; لسنة; لعام")
 _THINGS = Words("share; action; unit; room; key; " + _MEASURE)                                # after a stroke: "rent/sq ft", not "USD/EUR"
@@ -250,7 +253,7 @@ def _last(t: str) -> int:
         sign = next((c for c in sorted(_SIGNS, key=len, reverse=True) if tail.startswith(c.upper())), "")
         rest = tail[len(sign):].strip()
         one = rest.removeprefix("/").removeprefix("per ").strip()
-        if tail == "%" or sign and (rest.lower() in ("k", "m", "bn", "tn") or one != rest and one and all(c.isalnum() or c == "_" for c in one)):
+        if tail == "%" or _SIZES.whole(tail) and ws[-k - 1][-1:].isalnum() and ws[-k - 1].lower() not in ("per", "a", "each", "par", "of", "de") or sign and (rest.lower() in ("k", "m", "bn", "tn") or one != rest and one and all(c.isalnum() or c == "_" for c in one)):
             return len(t) - len(tail)
     return 0
 
@@ -276,9 +279,26 @@ _FORMAT = re.compile(r'"(?P<text>[^"]*)"|\\(?P<char>.)|(?P<gap>[_*].)|\[\$(?P<cu
 
 
 @lru_cache(maxsize=20000)
+def format_thing(fmt: str) -> str:
+    """What a number format says it counts: "people" of '#,##0 "people"', "m\u00b2" of '0 "m\u00b2"', "" of '$0"m"' and '0.0"x"'."""
+    code = str(fmt or "").split(";")[0]
+    ms = list(_FORMAT.finditer(code))
+    last = max((i for i, m in enumerate(ms) if m.lastgroup == "n" and any(c in m.group("n") for c in "0#?")), default=-1)
+    t = "".join(m.group("text") or m.group("char") or (m.group("other") or "").replace(" ", "\0") for m in ms[last + 1:] if m.lastgroup).replace("\0", " ").strip() if last >= 0 else ""
+    if not t or any(m.group("cur") for m in ms) or _SIGN.search(code) or "%" in code:
+        return ""
+    if _MEASURES.whole(t):
+        return t
+    ws = t.lower().split()
+    return t if len(ws) <= 2 and all(w.isalpha() and len(w) > 2 and w not in _SCALE for w in ws) and not _PLAIN.find(t) and not _EACH.find(t) else ""
+
+
+@lru_cache(maxsize=20000)
 def format_unit(fmt: str) -> tuple[str, int, float]:
     """(unit, places, divisor) a number format shows: '0.0%' -> ("%", 1, 1), '$#,##0.0,,"m"' -> ("$m", 1, 1e6)."""
     got: dict = {k: [] for k in _FORMAT.groupindex}
+    if (thing := format_thing(fmt)) and _MEASURES.whole(thing):
+        return thing.lower(), max((len(x.partition(".")[2]) for x in _FORMAT.sub(lambda m: m.group("n") or " ", str(fmt).split(";")[0]).split()), default=0), 1.0
     for m in _FORMAT.finditer(str(fmt or "").split(";")[0]):
         if m.lastgroup:
             got[m.lastgroup].append(m.group(m.lastgroup))

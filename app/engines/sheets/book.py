@@ -44,7 +44,13 @@ _TIMES = Words("dscr; icr; fccr; moic; tvpi; dpi; cover(age); multiple(s); lever
                + "; ".join(f"{a}/{b}" for a in ("debt", "ev", "price", "p") for b in ("ebitda", "ebit", "sales", "e", "book", "equity")))
 _SHARE = Words("irr; xirr; ltv; ltc; wacc; margin(s); growth; yield(s); rate(s); probabilit*; roe; roic; roa; occupancy; churn; haircut; shock; discount; premium; percent*; weight(s); taux; marge(s); croissance; rendement; "
                "*\u0646\u0633\u0628\u0629*; *\u0645\u0639\u062f\u0644*; *\u0647\u0627\u0645\u0634*; *\u0646\u0645\u0648*")
-_COUNT = Words("shares; number; count; units; day(s); month(s); year(s); headcount; employees; rooms; stores; sites; selector; switch; flag; check(s); toggle; beta; *\u0639\u062f\u062f*")
+_COUNT = Words("day(s); month(s); year(s); selector; switch; flag; check(s); toggle; beta")
+_NUMBER_OF = Words("number; count; headcount; fte(s); nombre; effectif(s); *\u0639\u062f\u062f*")          # whatever stands beside it, this is a count
+_THINGS = Words("shares; units; employees; rooms; stores; sites")
+_PEOPLE = Words("staff; people; persons; workers; workforce; customers; subscribers; patients; salari\u00e9(s); \u0645\u0648\u0638\u0641*")
+_AMOUNT = Words("cost(s); revenue(s); sales; value; price(s); pay; paid; payment(s); payroll; wage(s); salary; salaries; fee(s); expense(s); charge(s); tax(es); income; profit(s); spend; spending; "
+                "bonus(es); capex; opex; rent(s); capital; proceeds; benefits; loan(s); debt; co\u00fbt(s); charges; ventes; chiffre")
+_OF = Words("of; to; from; for; per; by; with; on; and; de; des; du; par; pour")
 _PER = Words("per share*; per unit*; per room*; per sq*; /share*; share price; price per; par action; nav/s*; \u0644\u0644\u0633\u0647\u0645")
 _SPAN = Words("day(s); week(s); month(s); quarter(s); year(s); jour(s); mois; ans; ann\u00e9e(s)")
 
@@ -54,12 +60,24 @@ def _empty_text(t: str) -> bool:
 
 
 def _counts(name: str) -> bool:
-    """A name of how many there are of something, or of a switch: "Rooms", "Case (1 = base)", "Include tax (1 yes, 0 no)"."""
+    """A name of how many there are of something, or of a switch: "Rooms", "Number of staff", "Case (1 = base)", "Include tax (1 yes, 0 no)".
+    What is about people or things in money is none: "Cost of stores"."""
     for _, _, x in brackets(name):
         ps = [w for w, _, _ in cut(x)]
         if ps[:1] in (["0"], ["1"]) and (ps[1:2] == ["="] or {"0", "1"} & set(ps[1:])):
             return True
-    return _COUNT.find(name) is not None
+    if _COUNT.find(name) or _NUMBER_OF.find(name):
+        return True
+    return _THINGS.find(name) is not None and not _AMOUNT.find(name)
+
+
+def _people(name: str) -> bool:
+    """ "Full-time staff", "Staff at year end": how many there are, or what they are paid. "Staff costs" and "Payments to staff" are money."""
+    who = _PEOPLE.find(name)
+    if not who or _AMOUNT.find(name) or _OF.find(name[:who.start]):
+        return False
+    after = next((w for w, a, _ in cut(name) if a >= who.end), "")
+    return not after.isalpha() or after in ("at", "in", "employed")
 
 
 def _spans(name: str) -> bool:
@@ -140,7 +158,8 @@ class _Sheet:
         from datetime import date
         for k, v in self.v.items():
             if isinstance(v, date) or isinstance(v, str):
-                if p := U.period(v):
+                name, unit = U.label_unit(v) if isinstance(v, str) and len(v) < 40 else ("", "")
+                if p := U.period(v) or (U.period(name) if U.money(unit) else ""):          # "2026 \u00a3k" is a year
                     self.period[k] = p
         for r in self.at:                                  # a row of years
             cs = [c for c, v in self.rows[r].items() if self.number(v)]
@@ -456,22 +475,35 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         # ---- the unit
         unit, places, div = U.format_unit(fmt)
         unit_cell = next((u for x in row if x not in run and sh.kind[r, x] == "t" and (u := U.parse_unit(sh.v[r, x]))), "")
-        head_unit = next((u for x in reversed(heads) if (u := U.label_unit(x)[1] or U.parse_unit(x))), "")
+        head_unit = next((u for x in reversed([text(k) for k in stack]) if (u := U.label_unit(x)[1] or U.parse_unit(x))), "")
         said = unit_cell or name_unit or head_unit
+        thing = U.format_thing(fmt)
+        own = "" if unit_cell else next((text((r, x)) for x in row if x not in run and x != c and sh.kind[r, x] == "t" and _UNIT_HEAD.whole(head_text(h, x))
+                                         and not _empty_text(sh.v[r, x]) and text((r, x)) not in labels), "")
+        exchange = exchange or _exchange(own)
+        maybe = ""
+        if own:
+            thing, said = thing or _people(own) or _NUMBER_OF.find(own) is not None, ""
+        elif said and said == head_unit and _NUMBER_OF.find(name) and not U.parts(unit)[0] and all(not U.label_unit(x)[0].strip() or U.parse_unit(x) for x in heads):
+            thing, said = "in number", ""                  # "Number of staff" under "2026 \u00a3k"
         each = _per_one(name) or any(U.rate(t) for t in (*(text((r, x)) for x in row if x not in run and sh.kind[r, x] == "t" and U.parse_unit(sh.v[r, x])), full, *heads))
         cur, scale = U.parts(unit)
         value, points, counted, unsaid = v / div, False, False, None
-        if unit in ("%", "x", "bps"):
-            pass
-        elif exchange:
-            unit = ""
-        elif said and not U.money(said):
+        if said and not U.money(said) and unit not in ("%", "x", "bps"):
             unit, points = said, said == "%"
+        elif unit in ("%", "x", "bps") or unit and not U.money(unit):
+            pass
+        elif thing and not cur:
+            unit, counted = "", True
+        elif exchange or own and not cur:                  # the sheet gives a unit, one that nobody here knows: it is not the money of the heading
+            unit = ""
         elif said:
             c2, s2 = U.parts(said)
             unit = U.make(c2 or cur, s2 if scale == 1.0 else scale)
         elif _counts(name) and not cur and not grid:
             counted, unsaid = True, (cur, wide_of(section, corner, cur))
+        elif _people(name) and v >= 0 and not cur and not grid:
+            unit, maybe = "", _by_sheet(False, cur, wide_of(section, corner, cur))
         elif _TIMES.find(name) and abs(v) < 1000 and not grid:
             unit = "x"
         elif _SHARE.find(name) and not cur and abs(v) <= 1.5 and not grid:
@@ -496,6 +528,8 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
             fig["points"] = True
         if counted:
             fig["counted"] = True
+        if maybe and U.money(maybe):
+            fig["maybe"] = maybe
         if exchange:
             fig["exchange"] = True
         if each:
@@ -618,6 +652,7 @@ def _figures(wb, values: dict, file: str, shown=None) -> list[dict]:
     for f in figs:
         if f["from"] == "typed":                           # no word about it: the model runs on it, or it is data somebody entered
             f["from"] = "assumed" if f["id"] in used and not _past(f["date"]) else "reported"
+    _people_or_pay(figs, by)
     _worked_out(figs, by)
     for f in figs:
         seen, end = set(), f
@@ -708,6 +743,20 @@ def _worked_out(figs: list[dict], by: dict) -> None:
                     f["unit"] = "x" if _quotient(f["formula"]) else ""
     for f in figs:
         f.pop("unsaid", None)
+
+
+def _people_or_pay(figs: list[dict], by: dict) -> None:
+    """ "Staff" in a sheet of money: summed with money it is money, else it is how many there are."""
+    for f in figs:
+        toks = (D.tokens(f["formula"]) or []) if f.get("formula") else []
+        if all(k in ("ref", "op") and t not in ("*", "/", "^") or k == "fn" and t.upper() == "SUM" for k, t in toks if t not in ("(", ")", ",")):
+            refs = [by[k] for k in {f"{s}!{a}" for s, a in _refs(f["formula"], f["sheet"])} | _ranges(f["formula"], f["sheet"]) if k in by] if toks else []
+            if any("maybe" not in x and U.money(x["unit"]) for x in refs):
+                for x in refs:
+                    x["unit"] = x.pop("maybe", x["unit"])
+    for f in figs:
+        if f.pop("maybe", ""):
+            f["counted"] = True
 
 
 def _inherit(figs: list[dict], by: dict) -> None:
