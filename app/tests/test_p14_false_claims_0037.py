@@ -2,6 +2,15 @@
 range bar that brackets it, and reported revenue growth quoted in a card beside a chart of volume growth."""
 from engines.forge import validate_pptx as V
 
+
+def known(*facts):
+    """What the check knows of the files. Without it, a figure that is not on the chart is for the reader of the finished files."""
+    return V.know({}, [{"id": f"F{i}", "text": t} for i, t in enumerate(facts, 1)])["pptx"]["agreement"]
+
+
+EDITA = known("Broker targets EGP 18.10 to EGP 32.70, traded EGP 15.60 to EGP 23.29", "DCF range EGP 37.85 to EGP 44.12, base value EGP 40.78")
+VOLUMES = known("Volume growth in the first forecast year: cake 13%, croissants 12%, rusks 14%, wafer 15%, candy 12%", "Reported 9M2026 revenue grew 32.6% year on year")
+
 FF = [{"series": [{"name": "Low", "values": [18.1, 15.6, 37.85]}, {"name": "Range", "values": [14.6, 7.69, 6.27]}],
        "categories": ["Broker target range", "52-week trading range", "DCF range"], "formats": []}]
 VG = [{"series": [{"name": "Volume growth, first forecast year", "values": [13, 12, 14, 15, 12]}],
@@ -10,31 +19,37 @@ VG = [{"series": [{"name": "Volume growth, first forecast year", "values": [13, 
 
 def test_a_value_inside_a_range_bar_is_on_the_chart():
     assert V.unplotted(FF, ["The DCF range EGP 37.85-44.12 brackets the base value of EGP 40.78"]) == []
+    assert V.unplotted(FF, ["The DCF range EGP 37.85-44.12 brackets the base value of EGP 40.78"], EDITA) == []
 
 
 def test_a_value_outside_every_range_bar_is_still_flagged():
-    assert V.unplotted(FF, ["The DCF puts Edita at EGP 55.0 a share"]) == ["55.0"]
+    assert V.unplotted(FF, ["The DCF puts Edita at EGP 55.0 a share"], EDITA) == ["EGP 55.0"]
 
 
 def test_a_figure_of_another_named_measure_is_context():
-    assert V.unplotted(VG, ["Reported 9M2026 revenue grew 32.6% year on year"]) == []
+    assert V.unplotted(VG, ["Reported 9M2026 revenue grew 32.6% year on year"], VOLUMES) == []
 
 
 def test_a_wrong_figure_of_the_charted_measure_is_still_flagged():
-    assert V.unplotted(VG, ["Volume grows 32% in cake"]) == ["32%"]
+    assert V.unplotted(VG, ["Volume grows 32% in cake"], VOLUMES) == ["32%"]
 
 
 def test_an_unlabelled_chart_is_still_held_to_its_text():
+    """The line of 0.0.37 itself. With the figures of the files the code stops it; without them the reader gets it with the chart."""
+    from engines.forge.chart_text import tables
     plain = [{"series": [{"name": "Series 1", "values": [13, 12]}], "categories": ["A", "B"], "formats": ["0%"]}]
-    assert V.unplotted(plain, ["Revenue grew 32.6%"]) == ["32.6%"]
+    assert V.unplotted(plain, ["Revenue grew 32.6%"], known("Revenue grew 13% in A and 12% in B")) == ["32.6%"]
+    assert V.unplotted(plain, ["Revenue grew 13%"], known("Revenue grew 13% in A and 12% in B")) == []
+    assert tables(plain, ["Revenue grew 32.6%"]) == [[["in %", "A", "B"], ["Series 1", "13", "12"], ["look at", "32.6%: not on the chart", "Revenue grew 32.6%"]]]
 
 
 def test_a_share_of_value_beside_a_chart_in_egp_per_share_is_another_measure():
-    tor = {"series": [{"name": "Low case", "values": [35.25, 37.85]}, {"name": "High case", "values": [47.96, 44.12]}],
-           "categories": ["WACC", "Terminal growth"], "formats": []}
-    s = {"charts": [tor], "shapes": [{"name": "role_subtitle_Subtitle", "text": "Value per share, EGP, low and high case"}]}
-    assert V.unplotted(V._with_unit(s), ["The terminal value carries 48.3% of enterprise value"]) == []
-    assert V.unplotted(V._with_unit(s), ["The WACC case reaches EGP 52.10"]) == ["52.10"]
+    tor = [{"series": [{"name": "Low case", "values": [35.25, 37.85]}, {"name": "High case", "values": [47.96, 44.12]}],
+            "categories": ["WACC", "Terminal growth"], "formats": []}]
+    about = "Value per share, EGP, low and high case"
+    files = known("WACC case EGP 35.25 to EGP 47.96, terminal growth case EGP 37.85 to EGP 44.12", "The terminal value carries 48.3% of enterprise value")
+    assert V.unplotted(tor, ["The terminal value carries 48.3% of enterprise value"], files, about) == []
+    assert V.unplotted(tor, ["The WACC case reaches EGP 52.10"], files, about) == ["EGP 52.10"]
 
 
 def test_a_panel_beside_the_chart_is_not_held_to_it():

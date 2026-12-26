@@ -117,10 +117,16 @@ _SUBJECTED = re.compile(r"(?i)^(?:[\w'\u2019-]+\s+){1,6}?(?:separate|need|help|l
                         r"play|work|open|use|carry|call|build|cross|wait|walk|look|mix|wash|count|release|split|pull|push|catch|touch|reach|"
                         r"visit|clean|measure|needs|causes|leaves|leads|uses|works|carries|calls|builds|crosses|releases|splits|shares|stores|returns|"
                         r"feeds|traps|counts|looks|turns|starts|ends)\s+(?:the|a|an|our|their|his|her|its|us|them|him|you|people|every|each|all|no|"
-                        r"more|less|back|together|away)\b")
+                        r"more|most|less|back|together|away)\b")
 # words of other languages that settle it: no English verb list can judge "El mercado crece rapido"
 _FOREIGN = {"el", "los", "las", "una", "que", "para", "por", "der", "das", "und", "ist", "les", "des", "est", "une", "dans", "della", "il", "het",
             "een", "og", "och", "ile", "dan", "yang"}
+
+
+_IRREGULAR = {"grew", "fell", "rose", "won", "lost", "made", "drove", "led", "took", "gave", "held", "paid", "spent",
+              "sold", "built", "brought", "came", "went", "cut", "hit", "beat", "split", "set", "kept", "left", "met",
+              "drew", "sank", "shrank", "swung", "stood", "began", "became", "outgrew", "overtook", "underwent",
+              "saw", "found", "got", "ran", "spun", "slid", "bore"}
 
 
 def names_a_topic(title) -> bool:
@@ -131,7 +137,16 @@ def names_a_topic(title) -> bool:
     latin = [w for w in words if re.fullmatch(r"[A-Za-z]+", w)]
     if not words or len(latin) < len(words) or _FOREIGN & {w.lower() for w in words}:   # a letter outside plain English: not this list's to judge
         return False
-    return not _has_verb(t)
+    return not _has_verb(re.sub(r"^\w+[^su\W]s\s", "", t))   # a first word in -s is the noun: "Risks and mitigations"
+
+
+def verb_forms(w: str) -> set:
+    """The dictionary words a written word may come from by -s, -es, -ies, -ed."""
+    out = {w}
+    for end, n in (("ies", 3), ("es", 2), ("s", 1), ("ed", 2), ("ed", 1), ("ed", 3)):
+        if w.endswith(end) and len(w) > n + 2:
+            out.add(w[:-n] + ("y" if end == "ies" else ""))
+    return out
 
 
 def _everyday(w: str) -> bool:
@@ -161,101 +176,7 @@ def _has_verb(title: str) -> bool:
                          ("led", "l"), ("ped", "p"), ("ted", "t"), ("ned", "n"), ("ged", "g"), ("ped", "")):
             if w.endswith(suf) and w[: -len(suf)] + cut in _VERBS:
                 return True
-    irregular = {"grew", "fell", "rose", "won", "lost", "made", "drove", "led", "took", "gave", "held", "paid", "spent",
-                 "sold", "built", "brought", "came", "went", "cut", "hit", "beat", "split", "set", "kept", "left", "met",
-                 "drew", "sank", "shrank", "swung", "stood", "began", "became", "outgrew", "overtook", "underwent",
-                 "saw", "found", "got", "ran", "spun", "slid", "bore"}
-    return any(w in irregular for w in re.findall(r"[a-z]+", title.lower()))
-
-
-def _rounded(raw: str, unit: str, c: float, d: float) -> bool:
-    """A percentage quoted as rounded ("+8% p.a." for 8.4%): it matches when the derived value rounds to it at the
-    decimals it shows."""
-    if unit not in ("%", "pp"):
-        return False
-    m = re.search(r"\d(?:[\d,]*)(?:\.(\d+))?", raw)
-    dec = len(m.group(1)) if m and m.group(1) else 0
-    return abs(d - c) <= 0.5 * 10 ** -dec + 1e-9 and (dec > 0 or c >= 1)
-
-
-def _years(cats: list, j0: int, j1: int) -> float:
-    """Periods between two columns: the years between two year labels (2025 to 2032 is 7), else the columns between.
-    The same rule as the CAGR arrow draws with (chartforms._years)."""
-    from .chartforms import _years as _y
-    return _y(list(cats), j0, j1)
-
-
-def _periods(cats: list, n: int) -> float:
-    return _years(cats, 0, n - 1) if len(cats) == n else float(n - 1)
-
-
-def _chart_derived(c: dict) -> set:
-    """Numbers a chart annotation computes from the chart's data (engines/forge/chartforms.py): each category's
-    total across series and each value's share of it, the growth rate between any two points of a series or of the
-    totals, and the sum of any run of consecutive values."""
-    out: set = set()
-    rows = [[v for v in se.get("values") or []] for se in c.get("series") or []]
-    rows = [r for r in rows if r and all(isinstance(v, (int, float)) for v in r)]
-    cats = c.get("categories") or []
-    if len(rows) >= 2 and len({len(r) for r in rows}) == 1:
-        tots = [sum(col) for col in zip(*rows)]
-        out.update(tots)
-        for col, t in zip(zip(*rows), tots):
-            if t:
-                out.update({v / t * 100 for v in col} | {v / t for v in col})
-        for a, b in itertools.permutations(tots, 2):
-            out.add(a - b)
-            if b:
-                out.update({(a - b) / b * 100, a / b})
-        rows = rows + [tots]
-    for r in rows:
-        if len(r) > 40:
-            continue
-        for i in range(len(r)):
-            run = 0.0
-            for j in range(i, len(r)):
-                run += r[j]
-                out.add(run)
-                if j > i and r[i] > 0 and r[j] > 0:
-                    g = (r[j] / r[i]) ** (1 / _years(cats, i, j)) - 1
-                    out.update({g, g * 100})
-    return out
-
-
-def _chart_holds(charts: list, allow_derived: bool, ignore=None) -> tuple[set, set]:
-    """(values, kinds): every figure a chart holds or a reader can read off it (its values; with derived, the
-    differences, changes, multiples, shares, totals, CAGRs and run sums of its values; the numbers its categories
-    name) and what it measures, read from its number formats (pct, amount, multiple, plain)."""
-    vals = [v for c in charts for se in c.get("series") or [] for v in se.get("values") or []
-            if isinstance(v, (int, float))]
-    derived = set(vals)
-    if allow_derived:
-        for a, b in itertools.permutations(vals, 2):
-            derived.add(a - b)
-            if b:
-                derived.update({(a - b) / b, (a - b) / b * 100, a / b, a / b * 100})
-        for c in charts:
-            for se in c.get("series") or []:
-                sv = [v for v in se.get("values") or [] if isinstance(v, (int, float))]
-                tot = sum(sv)
-                if len(sv) >= 3:      # totals and shares only for compositions, not 2-bar pairs
-                    derived.add(tot)
-                if tot and len(sv) >= 3:
-                    derived.update({v / tot * 100 for v in sv} | {v / tot for v in sv})
-                if len(sv) >= 2 and sv[0] > 0 and sv[-1] > 0:
-                    k = _periods(c.get("categories") or [], len(sv))   # years when the columns are
-                    cagr = (sv[-1] / sv[0]) ** (1 / k) - 1
-                    derived.update({cagr, cagr * 100})
-            derived |= _chart_derived(c)       # stack totals, shares, CAGRs and sums over any run
-    for c in charts:                           # a figure that names a category ("7.5x" exit multiple) is on
-        for cat in c.get("categories") or []:  # the chart: its axis says it
-            derived.update(v for _, v, _u in _numbers(str(cat), ignore))
-    kinds = set()                              # what the chart measures, read from its number formats
-    for c in charts:
-        for f in c.get("formats") or []:
-            kinds.add("pct" if "%" in f else "amount" if re.search(r"[$€£]|\[\$", f) else
-                      "multiple" if re.search(r'"x"|x$', f) else "plain")
-    return derived, kinds
+    return any(w in _IRREGULAR for w in re.findall(r"[a-z]+", title.lower()))
 
 
 # the renderer's labels written from a chart's own data (bar ends, reference lines): "(13.85 EGP)" at the end of a
@@ -285,143 +206,19 @@ def _in_chart_column(s: dict, sh: dict) -> bool:
     return True
 
 
-_AMOUNT_LABEL = re.compile(r"(?i)(?:[$€£]|\b(?:EGP|USD|EUR|GBP|SAR|AED|per share|value per share|price)\b)")
-
-
-def _with_unit(s: dict) -> list:
-    """The slide's charts, each with the unit its subtitle names when the chart carries no number format ("Value per
-    share, EGP"): a 48.3% share of enterprise value in the title is then another measure, not a misquote of a chart
-    in EGP. 0.0.37: the Edita deck was held as a draft for it."""
-    sub = " ".join(sh["text"] for sh in s["shapes"] if sh.get("text") and "subtitle" in str(sh.get("name") or "").lower())
-    out = []
-    for c in s["charts"]:
-        if not (c.get("formats") or []) and sub and "%" not in sub and _AMOUNT_LABEL.search(sub):
-            c = dict(c, formats=['"$"#,##0'])
-        out.append(c)
-    return out
-
-
 def know(rules: dict, facts: list) -> dict:
     """`rules` with every figure the facts state, so that the check of a slide's words against its chart can tell a figure of the
     user's file from one that is in neither."""
-    said = {float(n.replace(",", "")) for f in facts or [] if isinstance(f, dict) and not f.get("agent_asserted")
-            for n in re.findall(r"(?<![\w.])\d[\d,]*(?:\.\d+)?", str(f.get("text") or ""))}
-    rules.setdefault("pptx", {}).setdefault("agreement", {})["known"] = sorted(said)
+    from .quantity import read
+    rules.setdefault("pptx", {}).setdefault("agreement", {})["known"] = [
+        (v, q.kind, q.scale, str(f.get("id") or "")) for f in facts or [] if isinstance(f, dict) and not f.get("agent_asserted") for q in read(f.get("text")) if not q.year() for v in q.values]
     return rules
 
 
-def unplotted(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[str]:
-    """The figures quoted in texts (a slide's title and body) that its charts do not hold (P14): not a value, not a
-    figure read off the chart (_chart_holds), and not a quote of another measure (a "+$3.4B" beside a chart of shares is not a
-    quote of that chart). charts: [{"series": [{"values"}], "categories", "formats"}] as measure() reads them."""
-    return [raw for raw, _v, _u in unplotted_figures(charts, texts, ignore, agreement)]
-
-
-_BENCH = re.compile(r"(?i)\b(?:market|share|current|last|closing|traded|trading|spot|offer)\s+price\b|\bprice\s+of\b|"
-                    r"\btrades?\s+at\b|\bmarket\s+value\b")
-
-
-def _benchmark(text: str, raw: str) -> bool:
-    """The figure is the share or market price the chart is measured against ("above the EGP 21.20 market price"),
-    not a value the chart should plot. 0.0.37: the Edita deck's valuation page was held as a draft for quoting the
-    market price beside its football field, and the agent then rebuilt 14 of 15 slides to clear it."""
-    for m in re.finditer(re.escape(raw), text):
-        win = text[max(0, m.start() - 40):m.end() + 40]
-        cut = re.split(r"[.;:\n]", win[:m.start() - max(0, m.start() - 40)])[-1] + raw + \
-            re.split(r"[.;:\n]", win[m.start() - max(0, m.start() - 40) + len(raw):])[0]
-        if _BENCH.search(cut):
-            return True
-    return False
-
-
-_RANGE_LOW = re.compile(r"(?i)^(?:low|lower|min|minimum|start|from|offset|base)\b")
-_RANGE_SPAN = re.compile(r"(?i)^(?:range|spread|span|width)\b")
-_RANGE_HIGH = re.compile(r"(?i)^(?:high|upper|max|maximum|to)\b")
-
-
-def _ranges(charts: list) -> list[tuple]:
-    """The spans a range chart (football field) draws: an invisible "Low" bar with a "Range" bar stacked on it. A
-    figure inside a span is on the chart (the base value of EGP 40.78 sits in the 37.85-44.12 DCF bar). 0.0.37: the
-    Edita deck was held as a draft for quoting the DCF base value beside the range it brackets."""
-    out = []
-    for c in charts:
-        se = [x for x in c.get("series") or [] if x.get("values")]
-        if len(se) != 2 or not _RANGE_LOW.match(se[0].get("name") or ""):
-            continue
-        stacked = bool(_RANGE_SPAN.match(se[1].get("name") or ""))       # "Low" + "Range": an offset and a width
-        if not stacked and not _RANGE_HIGH.match(se[1].get("name") or ""):   # "Low" + "High": the two ends
-            continue
-        for lo, w in zip(se[0]["values"], se[1]["values"]):
-            if isinstance(lo, (int, float)) and isinstance(w, (int, float)):
-                hi = lo + w if stacked else w
-                if hi >= lo:
-                    out.append((lo, hi))
-    return out
-
-
-_MEASURES = ("revenue", "sales", "margin", "ebitda", "ebit", "profit", "income", "earnings", "eps", "price", "cost",
-             "capex", "debt", "cash", "volume", "users", "customers", "employees", "headcount", "dividend", "yield",
-             "inflation", "rate", "share", "valuation", "multiple", "return", "orders", "units", "assets")
-
-
-def _measures(text: str) -> set:
-    w = set(re.findall(r"[a-z]+", text.lower()))
-    return {m for m in _MEASURES if m in w or m + "s" in w}
-
-
-def _clause(text: str, raw: str) -> str:
-    i = text.find(raw)
-    if i < 0:
-        return text
-    a = max(text.rfind(ch, 0, i) for ch in ".;\n/") + 1
-    ends = [j for j in (text.find(ch, i + len(raw)) for ch in ".;\n/") if j >= 0]
-    return text[a:min(ends) if ends else len(text)]
-
-
-def _names_other_measure(charts: list, text: str, raw: str) -> bool:
-    """The figure's clause names a measure the chart does not plot ("reported revenue grew 32.6%" beside a chart of
-    volume growth by segment): context, not a quote of the chart. Only when the chart's own labels name a measure,
-    so a chart labelled "Series 1" is still held to its title."""
-    lab = " ".join(str(x) for c in charts for x in [*(se.get("name") or "" for se in c.get("series") or []),
-                                                     *(c.get("categories") or [])])
-    have = _measures(lab)
-    said = _measures(_clause(text, raw))
-    return bool(have) and bool(said) and not (said & have)
-
-
-def unplotted_figures(charts: list, texts: list, ignore=None, agreement: dict | None = None) -> list[tuple]:
-    """unplotted() as (figure as written, value, unit), so a message can set each beside the chart's own values."""
-    A = agreement or {}
-    spans = _ranges(charts)
-    derived, kinds = _chart_holds(charts, A.get("allow_derived", True), ignore)
-    tol = A.get("rel_tolerance", 0.006)
-
-    def other_measure(raw, u):                 # "+$3.4B" beside a chart of revenue shares is not a quote
-        k = "pct" if u in ("%", "pp") else "multiple" if u == "x" else \
-            "amount" if re.search(r"[$€£]", raw) or u in ("bn", "b", "mm", "m", "k", "million", "billion") \
-            else None
-        return bool(kinds) and k is not None and k not in kinds and not (k == "amount" and "plain" in kinds)
-    def agree(raw, v, u, c, d):                # the small-number leeway (3.45 shown as 3.4) is for the figure as
-        if u not in ("%", "pp") and c != v:    # written: "$282.3M" read as 0.2823bn is not "close" to a 0.26
-            return c == d or abs(c - d) <= tol * max(abs(c), abs(d))   # ratio of two bars (live run, Dec 2026)
-        return _close(c, d, tol) or _rounded(raw, u, c, d)
-    allq = [(str(t or ""), q) for t in texts for q in _numbers(str(t or ""), ignore)]
-    bench = {q[0] for t, q in allq if _benchmark(t, q[0])}        # the price named once is the price on every line
-    other = {q[0] for t, q in allq if _names_other_measure(charts, t, q[0])}
-    inside = {q[0] for _, q in allq if any(lo - 1e-9 <= c <= hi + 1e-9 for lo, hi in spans
-                                           for c in _candidates(abs(q[1]), q[2]))}
-    quoted = [q for _, q in allq if q[0] not in bench | other | inside]
-    held = {abs(x) for x in derived}
-    known = A.get("known") or ()
-    bars = [abs(d) for c in charts for se in c.get("series") or [] for d in se.get("values") or [] if isinstance(d, (int, float)) and d] if known else []
-
-    def stated(raw, v):                        # a figure of the user's own file, said beside a chart of another column: "14,200 homes" beside
-        x = abs(v)                             # the scores. Near a bar's value it may still be that bar misread (24 Dec 2026)
-        if "amount" in kinds and re.search(r"[$€£]", raw):      # net debt beside bars of revenue: read as one of them, so it goes under
-            return False                                        # the chart
-        return any(abs(k - x) <= 1e-9 * max(1.0, x) for k in known) and not any(abs(d - x) <= 0.15 * max(d, x) for d in bars)
-    return [(raw, v, u) for raw, v, u in quoted if not other_measure(raw, u) and not stated(raw, v)
-            and not any(agree(raw, abs(v), u, c, d) for c in _candidates(abs(v), u) for d in held)]
+def unplotted(charts: list, texts: list, agreement: dict | None = None, about: str = "") -> list[str]:
+    """The figures with which texts misquote the charts (P14, chart_text.misquotes), as written."""
+    from .chart_text import misquotes
+    return [raw for raw, _v, _u in misquotes(charts, texts, agreement, about)]
 
 
 def _shown(v: float, fmt: str) -> str:
@@ -429,7 +226,7 @@ def _shown(v: float, fmt: str) -> str:
     pct = "%" in fmt and abs(v) <= 1.5
     x = v * 100 if pct else v
     txt = f"{x:,.2f}".rstrip("0").rstrip(".")
-    return txt + ("%" if "%" in fmt else "x" if re.search(r'"x"|x$', fmt) else "")
+    return txt + ("%" if "%" in fmt else "x" if fmt.endswith(('"x"', "x")) else "")
 
 
 def plotted_values(charts: list) -> list[str]:
@@ -444,21 +241,14 @@ def plotted_values(charts: list) -> list[str]:
     return out
 
 
-def nearest_plotted(charts: list, v: float, u: str) -> str | None:
-    """The plotted value closest to a quoted figure, read at every scale the figure may be written in ($6.8M against a
-    chart in $M or in $bn), as the chart shows it: the value the text should have quoted, if it meant this chart."""
-    best = None
-    for c in charts:
-        fmt = (c.get("formats") or [""])[0] or ""
-        for se in c.get("series") or []:
-            for d in se.get("values") or []:
-                if not isinstance(d, (int, float)):
-                    continue
-                for cand in _candidates(abs(v), u):
-                    gap = abs(abs(d) - cand) / max(abs(d), cand, 1e-9)
-                    if best is None or gap < best[0]:
-                        best = (gap, _shown(d, fmt))
-    return best[1] if best else None
+def nearest_plotted(charts: list, raw: str) -> str | None:
+    """The plotted value closest to a quoted figure in the chart's own unit, as the chart shows it: the value the text should have
+    quoted, if it meant this chart."""
+    from .chart_text import Plot
+    from .quantity import read
+    gaps = [(abs(abs(d) - w) / max(abs(d), w, 1e-9), _shown(d, next(iter(c.get("formats") or []), "") or ""))
+            for c in charts for f in read(raw) for w, _h in Plot(c).ways(f) for se in c.get("series") or [] for d in se.get("values") or [] if isinstance(d, (int, float))]
+    return min(gaps)[1] if gaps else None
 
 
 _CELL_BOX = re.compile(r"(?:Column|Action|Detail|When)(\d+)$")   # text boxes the grids draw one per row or column
@@ -555,7 +345,9 @@ def plan_cell_gaps(path: str, plan: dict) -> list[dict]:
 def _close(a: float, b: float, tol: float) -> bool:
     if a == b:
         return True
-    return abs(a - b) <= tol * max(abs(a), abs(b)) or abs(a - b) < 0.051 and max(abs(a), abs(b)) < 10
+    # the leeway for a rounded small value belongs to a comparison that has one: at 1e-9 the two are the same figure or
+    # not ("$7.9M" passed beside "$2.4M": in billions both are nearly nothing)
+    return abs(a - b) <= tol * max(abs(a), abs(b)) or tol > 1e-6 and abs(a - b) < 0.051 and max(abs(a), abs(b)) < 10
 
 
 def _tokens(t: str) -> Counter:
@@ -836,7 +628,9 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
         _drawn_page(str(pdf), m, master_text, failures, stats)
 
 
-_PILL = ("ov_CagrLabel", "ov_DeltaLabel", "ov_LevelLabel", "ov_TargetLabel", "ov_StackTotal")
+def _pill(name: str) -> bool:
+    """A label the renderer sets on a drawn line of its own (a growth arrow, a bracket, a difference), or a stack's total."""
+    return name.startswith("ov_StackTotal") or name.startswith("ov_") and "Label" in name and any(k in name for k in ("Cagr", "Bracket", "Level", "Target", "Delta", "Diff"))
 
 
 def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict):
@@ -848,9 +642,9 @@ def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict
         frames = [[(sh["x"], sh["y"], sh["w"], sh["h"], sh["role"]) for sh in s["shapes"]
                    if sh["x"] is not None and sh["role"] in ("chart", "table")] for s in m["slides"]]
         pills = {render_qa.label_key(sh["text"]) for s in m["slides"] for sh in s["shapes"]
-                 if sh["text"] and sh["name"].startswith(_PILL)} | {""}
+                 if sh["text"] and _pill(sh["name"])} | {""}
         pills |= {render_qa.label_key(w) for s in m["slides"] for sh in s["shapes"]     # an Arabic label is drawn word by word
-                  if sh["text"] and sh["name"].startswith(_PILL) and ARABIC.search(sh["text"]) for w in sh["text"].split()}
+                  if sh["text"] and _pill(sh["name"]) and ARABIC.search(sh["text"]) for w in sh["text"].split()}
         found = render_qa.analyse(pdf, frames, m["slide_size_in"][0], master_text, pills)
     except Exception as e:  # noqa: BLE001 - a check that could not run is said, never a pass
         failures.append(_unchecked(F("P1", "render_pixels", "Not checked: the drawn pages could not be measured for "
@@ -1117,7 +911,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
     title_exempt_arch = set(R["titles"]["exempt_archetypes"])
     exempt_layout = re.compile(R["titles"]["exempt_layouts"])
     ignore = re.compile(R["provenance"]["ignore_numbers"])
-    prov = (provenance or {}).get("slides", {})
+    from .sourced import Sources
+    sources = Sources(provenance)
     supplied = set((provenance or {}).get("supplied_images", []))
 
     # ---------------- P1 render
@@ -1388,18 +1183,12 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
 
         # ---------------- P13 provenance and source line
         P = R["provenance"]
-        sourced = {str(e.get("text")).strip() for e in prov.get(str(n), []) if e.get("prov")}
-        sourced_vals = []
-        for e in prov.get(str(n), []):
-            for _, v, u in _numbers(str(e.get("text", "")), ignore):
-                sourced_vals += _candidates(v, u)
         nums = []
         for sh in s["shapes"]:
             if sh["role"] in ("footer", "footnote") or not sh["text"]:
                 continue
             nums += _numbers(sh["text"], ignore)
-        unsourced = [raw for raw, v, u in nums if raw not in sourced and not any(
-            _close(c, sv, 1e-9) for c in _candidates(v, u) for sv in sourced_vals)]
+        unsourced = [raw for raw, v, u in nums if not sources.has(n, raw, v, u)]
         if nums and provenance is None:
             failures.append(F("P13", "no_provenance", f"Slide {n}: {len(nums)} numbers and no provenance map; every "
                               "number must trace to a source.", slide=n, status="not_run", severity="error"))
@@ -1411,7 +1200,9 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         if gaps:
             failures.append(F("P13", "gap_marker", f"Slide {n}: {gaps} blocked number(s) shown as gap markers; supply "
                               "a sourced value.", slide=n, measured=gaps))
-        is_data = bool(s["charts"] or s["tables"] or nums)
+        # a summary and the next steps restate what other pages source: they need a source line for a chart, a table or a figure of their own
+        restates = bool({s["archetype"], s.get("stands_for")} & set(P.get("restating_archetypes") or ()))
+        is_data = bool(s["charts"] or s["tables"] or nums and not (restates and all(sources.elsewhere(n, raw) for raw, _v, _u in nums)))
         if P["require_source_line"] and is_data and not is_title_exempt and not (brief or {}).get("no_source_lines"):
             sl = s["source_line"]
             if not sl["present"]:
@@ -1427,18 +1218,42 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                       if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]
                       and (sh["role"] in ("title", "title_inferred") or _in_chart_column(s, sh))
                       and not _CHART_OWN_LABEL.match(str(sh.get("name") or ""))]
-            mismatch = unplotted_figures(_with_unit(s), quoted, ignore, R["agreement"])
+            from .chart_text import misquotes
+            about = sources.about.get(str(n)) or " ".join(
+                sh["text"] for sh in s["shapes"] if sh.get("text") and "subtitle" in str(sh.get("name") or "").lower())
+            told = [ln for t_ in quoted for ln in t_.splitlines()]
+            charts = sources.named(n, s["charts"])
+            mismatch = misquotes(charts, told, R["agreement"], about, sources.ids.get(str(n)))
             if mismatch:
                 # each figure beside the chart value nearest to it, and what the chart plots: "Slide 5: 25M" alone did
                 # not say the chart counted companies (15, 13, 10) while the text quoted funding (live run, Dec 2026)
-                said = "; ".join(f"{raw} (nearest chart value {nearest_plotted(s['charts'], v, u)})"
-                                 for raw, v, u in mismatch[:5])
+                said = "; ".join(f"{raw} (nearest chart value {nearest_plotted(charts, raw)})" for raw, _v, _u in mismatch[:5])
                 vals = plotted_values(s["charts"])
-                failures.append(F("P14", "text_chart_mismatch", f"Slide {n}: the text quotes figures the chart does "
-                                  f"not plot: {said}. The chart plots {', '.join(vals[:8])}"
-                                  f"{' and more' if len(vals) > 8 else ''}. Quote the chart's values, rounded as shown; "
-                                  "a figure the chart does not plot moves to a footnote or to a slide without a chart, "
-                                  "or is dropped.", slide=n, measured=len(mismatch), limit=0))
+                failures.append(F("P14", "text_chart_mismatch", f"Slide {n}: the text says something of the chart that the "
+                                  f"chart does not show: {said}. The chart plots {', '.join(vals[:8])}"
+                                  f"{' and more' if len(vals) > 8 else ''}. Give the value the chart shows, rounded as "
+                                  "shown, or correct the chart; a figure of something else says what it is a figure of.", slide=n, measured=len(mismatch), limit=0))
+
+            from .chart_text import wrong_rates
+            rates = wrong_rates(s["charts"], [sh["text"] for sh in s["shapes"] if sh.get("text") and str(sh.get("name") or "").startswith("ov_") and "Cagr" in sh["name"]])
+            if rates:
+                failures.append(F("P14", "growth_rate", f"Slide {n}: " + "; ".join(
+                    f"the chart says '{lab}', which its columns do not give" + (f" (first to last is {g:+.1f}% a year)" if g is not None else "")
+                    for lab, g in rates[:3]) + ". Count the years between the columns, or take the label off.", slide=n,
+                    measured=len(rates), limit=0, fix_scope="renderer"))
+
+            from .page_faults import needless_decimals
+            idle = [q for c in s["charts"] for q in needless_decimals(c, f"{about} {' '.join(sources.units.get(str(n)) or [])}")]
+            if idle:
+                failures.append(F("P14", "needless_decimals", f"Slide {n}: the chart labels print a decimal on whole numbers "
+                                  f"({', '.join(idle[:3])}). Print them whole.", slide=n, measured=len(idle), limit=0, fix_scope="renderer"))
+
+        from .page_faults import false_time_scale
+        late = false_time_scale(s)
+        if late:
+            failures.append(F("P14", "time_scale", f"Slide {n}: the time line is not to scale: {'; '.join(repr(d) for d, _ in late[:3])} "
+                              "stand where another date belongs. Set each mark at its date.", slide=n, measured=round(late[0][1], 3),
+                              limit=0, fix_scope="renderer"))
 
         # ---------------- P20 aligned feet: blocks side by side share their top and bottom edges (house style).
         # A panel that stops short of the table or chart beside it leaves a block of white under it.
@@ -1561,7 +1376,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
             return set()                                   # a summary restates the deck's figures on purpose
         return {re.sub(r"\s+", " ", m_.group(0)).strip().lower() for sh in s_.get("shapes") or [] if sh.get("role") != "title"
                 for m_ in re.finditer(r"\d[\d,.]*\s*(%|years?|days?|months?|x\b|bn|billion|million|m\b)?",
-                                      str(sh.get("text") or "")) if len(m_.group(0).strip()) >= 3}
+                                      str(sh.get("text") or "")) if len(m_.group(0).strip()) >= 3
+                and not re.fullmatch(r"(?:19|20)\d\d[.,]?", m_.group(0).strip())}            # a year is when, not the point
     figs_ = {s_["n"]: _figs(s_) for s_ in content}
     for a, b in itertools.combinations(content, 2):
         same = figs_[a["n"]] & figs_[b["n"]]

@@ -77,7 +77,7 @@ _MEASURE_HEAD = re.compile(r"(?i)^\s*(?:metric|measure|kpi|indicator|item|line i
 # the same said in another form: one of these nouns anywhere in a short heading ("Key metrics", "KPIs (2025)", "Headline
 # figures", "مؤشر الأداء"). "Item" and "term" count only alone or beside "line", "key", "deal": menu items are one kind.
 _MEASURE_NOUN = re.compile(
-    r"(?i)\b(?:metrics?|measures?|kpis?|indicators?|statistics?|stats?|parameters?|assumptions?|figures|numbers|facts?)\b|"
+    r"(?i)\b(?:metrics?|measures?|kpis?|indicators?|statistics?|stats?|parameters?|assumptions?|figures|numbers|facts?|checks?|tests?|covenants?|ratios?|criteri(?:on|a))\b|"
     r"\bat a glance\b|^(?:(?:key|main|line|headline|other|p&l|balance sheet|income statement|deal|financial)\s+)*(?:items|terms|item)$|"
     r"(?<!\w)(?:ال)?(?:مؤشر|مؤشرات|مقياس|مقاييس|إحصائيات|احصائيات|إحصاءات|احصاءات|إحصائية|احصائية|أرقام|ارقام|حقائق|"
     r"افتراض|افتراضات)(?!\w)|"
@@ -282,10 +282,12 @@ def _lines(g: Grid):
     periods = [j for j in vals if _PERIOD.match(g.header[j])]
     cols = [j for j in vals if j not in periods] if len(periods) >= 2 else vals
     by_row = periods if len(periods) >= 2 else []
+    # "Area | Metric | Us | Others | Status": the second column names the measure of each row
+    second = len(g.header) >= 4 and bool(g.header[1]) and rows_are_measures(g.header[1]) and not any(parse(r[1]) for r in g.rows if len(r) > 1)
     figs = [j for j in vals if any(parse(r[j]) for r in g.rows if j < len(r))]   # a "Source" column holds no figure
     if len(figs) == 1 and (_VALUE_HEAD.match(g.header[figs[0]]) or rows_are_measures(g.header[0])):
         cols = []                                          # deal terms, key figures: one measure per row
-    elif not by_row and _MEASURE_HEAD.match(g.header[0]) and len(vals) >= 2 and g.header[0] != "":
+    elif not by_row and (second or _MEASURE_HEAD.match(g.header[0]) and g.header[0] != "") and len(vals) >= 2:
         by_row, cols = vals, []                            # "Metric | Gordon growth | Exit multiple"
     elif not by_row and len(vals) >= 2 and rows_are_measures(g.header[0]):
         # no heading, or one that may mean either ("Key figures by unit"): the figures decide. The rows are measures when

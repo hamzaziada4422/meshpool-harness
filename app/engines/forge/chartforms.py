@@ -53,7 +53,9 @@ from pptx.util import Inches, Pt
 
 from . import meaning as MG
 from . import render as R
-from .common import label_year, positive_axis_ids, rate_years
+from .chart_auto import growth_years
+from .common import is_rtl, label_year, positive_axis_ids
+from .label_decimals import asked, counted, whole_format
 
 # ------------------------------------------------------------------ kinds
 CHART_KINDS = ("bar", "column", "stacked_column", "stacked_bar", "pct_stacked_column", "pct_stacked_bar", "line",
@@ -240,7 +242,7 @@ def annotation_problems(c: dict) -> list[str]:
 
 # ------------------------------------------------------------------ small drawing helpers
 def _txt_w(text: str, size: float, bold: bool = False) -> float:
-    return R._need_w(text, size, bold)
+    return R._need_w(text, size, bold) * (1.15 if is_rtl(text) else 1)    # an Arabic face is measured by another one, which is narrower
 
 
 def _lh(size: float) -> float:
@@ -420,7 +422,7 @@ class Grid:
         self.lh = _lh(lsize)
         self.band = (self.ph if self.horizontal else self.pw) / max(1, self.k)
         self.L = self.pw if self.horizontal else self.ph
-        self._obs = []
+        self._obs, self.line, self.inside = [], None, set()  # a value line across the plot; the labels moved out of its way
         self.group = self.band / (1 + gap)
         self.bw = self.group if self.stacked or kind in ("line",) + AREAS else self.group / max(1, self.ns)
         self.totals_on = totals_on
@@ -538,6 +540,9 @@ class Grid:
                     continue
                 tw = _txt_w(fmt_num(val, self.dec, self.usfx), self.lsize) + 0.06
                 du, dv = self.text_du_dv(tw, self.lh)
+                if self.line is not None and vv < self.v(self.line) <= vv + 0.14 + dv and vv > dv + 0.1 and self.bw >= du - 0.04:
+                    self.inside.add((j, i))                # the line would run through this label: it goes inside the bar's end
+                    continue
                 out.append((c_ - du / 2, c_ + du / 2, vv + 0.03, vv + 0.03 + dv, "label"))
         return out
 
@@ -751,7 +756,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         _plan_elbow(P, G, obs, j0, j1, br.get("series"), lab, size, prov, dashed=False, arrow=False)
     # CAGR arrows (columns and lines: categories are periods)
     cg = c.get("cagr")
-    periods = cg is None and vert and rate_years(cats, [G.value_at(j, None) for j in range(G.k)])
+    periods = cg is None and vert and growth_years(c, None if G.stacked else 0)
     if cg is None and style == "focus" and G.ns == 1 and G.kind == "column" and periods:
         cg = True                                          # a run of periods gets its growth rate, as before
     if cg is None and G.stacked and G.totals_on and vert and G.ns >= 2 and G.kind not in AREAS + PCT and periods:
@@ -779,7 +784,11 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         st = "arrow" if st in ("arrow", "straight", "diagonal") else "elbow"
         dec = sp.get("decimals")
         dec = int(dec) if isinstance(dec, int) else (0 if st == "arrow" else 1)
-        lab = sp.get("label") or cagr_label(g, st, dec)
+        lab = str(sp.get("label") or cagr_label(g, st, dec))
+        i = G._series_index(which) if G.ns > 1 and which not in (None, "total") else None
+        name = str(G.series[i].get("name") or "") if i is not None and i < G.ns else ""
+        if name and name not in lab:                       # two lines or groups: the arrow says which one it is about
+            lab = f"{name} \u200e{lab}\u200e" if is_rtl(name) else f"{name} {lab}"
         _plan_cagr(P, G, obs, j0, j1, which, lab, st, size, prov)
         shown_rates.append(g * 100)
     lv = c.get("level_delta")
@@ -1310,9 +1319,8 @@ def _fmt(dec, usfx):
     return f'{f}"{usfx}";-{f}"{usfx}"' if usfx else f'{f};-{f}' if pf else f
 
 
-def _dec_usfx(c, allv):
-    dec = c.get("decimals")
-    dec = int(dec) if dec is not None else R._decimals(allv)
+def _dec_usfx(c, allv, series=None):
+    dec = asked(c, series or [se for se in c.get("series") or [] if isinstance(se, dict)], R._decimals(allv))
     u = str(c.get("unit", "")).strip()
     usfx = {"%": "%", "x": "x", "pp": " pp"}.get(u.lower(), "")
     if c.get("_unit_fmt"):                                 # ("$", "m"): the unit rides on every label
@@ -1341,6 +1349,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     series = [se for se in c["series"] if isinstance(se, dict)]
     allv = [float(v) for se in series for v in se["values"] if _num(v) is not None]
     dec, usfx, u = _dec_usfx(c, allv)
+    whole = counted(series, u, kind in STACKED or kind in AREAS)
     pal = palette(c)
     look = MG.read(dict(c, kind=kind), *R.head_of(ctx, c), theme=THEME.get())    # status words, losses, actual and plan
     if kind == "line" or kind in AREAS:
@@ -1494,6 +1503,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
         G = Grid(kind, cats, series, x, y, w, h, gapf, (fr_x, fr_y, fr_w, fr_h), M, mn, lsize, dec, usfx,
                  totals_on and kind not in AREAS)
         G.shares = bool(c.get("shares")) and G.stacked and not G.pct
+        G.line = _num(c["value_line"].get("value")) if isinstance(c.get("value_line"), dict) else _num(c.get("target"))
         P = plan_annotations(ctx, sl, n, c, G, prov)
         far = (G.base - P.reach) if not horizontal else (G.base + P.reach)
         over = (y + leg_top + 0.02 - far) if not horizontal else (far - (x + w - 0.02 - P.right))
@@ -1577,7 +1587,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     f.fill.fore_color.theme_color = c["_neg_color"]
         look.paint(s, i)
         _series_labels(s, i, kind, G, series, {"dark": TC.ACCENT_5, "light": TC.TEXT_2}.get(series[i].get("label_ink") or c.get("label_ink"), col),
-                       lsize, dec, usfx, fmt, hl, look.mark.get(i, ""))   # label_ink: a re-layout flips the label colour on a fill that hid it
+                       lsize, dec, usfx, whole_format(fmt) if whole[i] else fmt, hl, look.mark.get(i, ""))   # label_ink: a re-layout flips the label colour on a fill that hid it
     _draw_plan(ctx, sl, n, c, G, P, lsize)
     if beside:
         _names_beside(sl, G, [dict(se, name=look.name(i, se.get("name", ""))) for i, se in enumerate(series)], lsize)
@@ -1728,6 +1738,12 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl, mark="
             side = G.vlab.get((j, i))
             if side:
                 _side_label(s.points[j], fmt, lsize, side, ink(col) if side == "in" else TC.TEXT_1)
+            elif (j, i) in G.inside:
+                _point_label_pos(s.points[j], fmt, lsize, XL_LABEL_POSITION.INSIDE_END)
+                own = s.points[j].format.fill              # a bar picked out has a colour of its own
+                if own.type is None:                       # asking for it gives the bar an empty look: the series' one is said again
+                    MG.fill(own, col)
+                s.points[j].data_label.font.color.theme_color = ink(own.fore_color.theme_color if own.type == 1 and own.fore_color.type == 2 else col)
         return
     if kind == "line":
         dls.show_value = True
@@ -2014,11 +2030,10 @@ def combo(ctx, sl, n, c, x, y, w, h, name="Chart"):
     lines = [series[i] for i in line_i]
     bv = [float(v) for se in bars for v in se["values"] if _num(v) is not None]
     lv = [float(v) for se in lines for v in se["values"] if _num(v) is not None]
-    dec, usfx, u = _dec_usfx(c, bv)
+    dec, usfx, u = _dec_usfx(c, bv, bars)
     lunit = str(lines[0].get("unit") or "").strip()
     lsfx = {"%": "%", "x": "x", "pp": " pp"}.get(lunit.lower(), "")
-    ldec = lines[0].get("decimals")
-    ldec = int(ldec) if ldec is not None else R._decimals(lv)
+    ldec = asked(lines[0], lines, R._decimals(lv))
     lsize = R.T["label"] if style_of(c) != "focus" else 14
     cd = CategoryChartData()
     cd.categories = cats

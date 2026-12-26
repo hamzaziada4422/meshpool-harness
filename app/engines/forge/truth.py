@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from itertools import combinations
+from itertools import combinations, takewhile
 
 from . import data_claims as D
 from . import follows as FO
@@ -768,6 +768,7 @@ def _shorter(text: str, src: Sources, near, n: int = 0, stale: set = frozenset()
     return (head + sep if sep else "") + best[:1].upper() + best[1:]
 
 
+EARLIER = "an earlier version of this work: what it was drawn from counts, the deck itself is no source"
 _FILE_HEAD = re.compile(r"(?m)^--- (.+?)(?: \([^()]*\))? ---[ \t]*$")
 _NO_NAME = {"source", "sources", "data", "from", "with", "based", "analysis", "analyses", "file", "files", "table", "sheet", "rows", "page", "pages", "chart", "figure", "figures", "calculation",
             "calculations", "estimate", "estimates", "attached", "provided", "given", "user", "your", "accessed", "المصدر", "المصادر", "تحليل", "بيانات", "ملف", "الملف", "جدول", "الجدول", "بناء", "على"}
@@ -784,13 +785,48 @@ def _source_heard(piece: str, corpus: str) -> bool:
     return len(words) == 1 or any(re.search(rf"(?<!\w){re.escape(a)}(?:\W|_)+(?:(?:of|the|and|for|في|من)\W+)?{re.escape(b)}", corpus) for a, b in zip(words, words[1:]))
 
 
+def _earlier(brief: str) -> tuple[str, dict]:
+    """(the brief without the decks this app drew before, {the name of each: {slide number: what its source line names}})."""
+    cut = re.split(r"(?m)^(--- .+? ---)[ \t]*$", brief)
+    kept, old = cut[0], {}
+    for head, body in zip(cut[1::2], cut[2::2]):
+        if EARLIER not in head:
+            kept += head + body
+            continue
+        at = old[head[4:].partition(f" ({EARLIER})")[0]] = {}
+        page = 0
+        for line in body.splitlines():
+            if line.startswith("## Slide "):
+                page = int("".join(takewhile(str.isdigit, line[9:])) or 0)
+            label, sep, said = line.strip("- ").partition(":")
+            if page and sep and label.strip().lower() in ("source", "sources", "المصدر"):
+                at.setdefault(page, []).extend(q.strip() for q in said.split(";") if q.strip())
+    return kept, old
+
+
+def _drawn_from(piece: str, old: dict, files: list[str]) -> list[str]:
+    """What stood behind the slide of an earlier version that a source names; the piece itself when it names no such deck."""
+    page = re.search(r"(?i)(?:\bslides?|شريحة)\s*(\d+)", piece)
+    low, name = piece.lower(), piece[:page.start() if page else None].partition(",")[0].strip().lower()
+    given = [f.lower() for f in files]
+    if any(f in low for f in given) or name in [f.rpartition(".")[0] for f in given] and not page:
+        return [piece]                                     # the person's files first: "Alder credit.xlsx" is not the deck "Alder credit.pptx"
+    deck = next((n for n in old if n.lower() in low or n.lower().rpartition(".")[0] == name), None)
+    if deck is None and (not page or not old or any(f.rpartition(".")[0] in low for f in given)):
+        return [piece]
+    decks = [old[deck]] if deck else list(old.values())
+    return [q for d in decks for n, got in d.items() if not page or n == int(page[1]) for q in got]
+
+
 def right_sources(slides: list[dict], brief: str, facts: list[dict]) -> list[dict]:
     """A source line names what the deck was made from. One that nothing given or read speaks of ("Company accounts" under a table
-    of depots.csv) becomes the name of the file, or of the page its facts came from, or goes."""
-    brief = str(brief or "")
+    of depots.csv) becomes the name of the file, or of the page its facts came from, or goes. A slide of an earlier version of the
+    same work is no source either: the line names what that slide was drawn from."""
+    brief, versions = _earlier(str(brief or ""))
+    behind = "\n".join(q for d in versions.values() for got in d.values() for q in got)
     files = [x for x in dict.fromkeys(_FILE_HEAD.findall("\n" + brief.partition("\n--- ")[1].strip("\n") + brief.partition("\n--- ")[2]))]
     cited = {str(f.get("id")): f for f in facts or [] if isinstance(f, dict) and not f.get("agent_asserted") and (f.get("url") or f.get("research"))}
-    corpus = "\n".join([brief] + [" ".join(str(f.get(k) or "") for k in ("text", "source", "url", "company", "label", "title")) for f in cited.values()]).lower()
+    corpus = "\n".join([brief, behind] + [" ".join(str(f.get(k) or "") for k in ("text", "source", "url", "company", "label", "title")) for f in cited.values()]).lower()
     edits = []
 
     def name_of(f):
@@ -806,12 +842,12 @@ def right_sources(slides: list[dict], brief: str, facts: list[dict]) -> list[dic
         old = src.get("text") if isinstance(src, dict) else src
         if isinstance(old, str) and old.strip() and not re.search(r"(?i)illustrative|توضيحي", old):
             parts = [q.strip() for q in re.split(r"\s*[;؛|]\s*", old) if q.strip()]
-            good = [q for q in parts if _source_heard(q, corpus)]
-            if len(good) < len(parts):
+            good = list(dict.fromkeys(q for p in parts for q in _drawn_from(p, versions, files) if _source_heard(q, corpus)))
+            if good != parts:
                 if not good:
                     read = [name_of(cited[str(i)]) for i in (src.get("prov") or [] if isinstance(src, dict) else []) if str(i) in cited]
                     good = [q for q in dict.fromkeys(read) if q][:3] or (files if len(files) <= 3 else [])
-                new = ", ".join(good) if good and good[0] in files else "; ".join(good)
+                new = (", " if all(q in files for q in good) else "; ").join(good)
                 if not new:
                     x.pop("source", None)
                 elif isinstance(src, dict):

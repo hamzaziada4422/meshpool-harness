@@ -20,7 +20,8 @@ from __future__ import annotations
 import re
 from statistics import mean, median
 
-from .common import rate_years
+from . import quantity as Q
+from .common import label_year, rate_years
 
 PERIOD = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}[aefpb]?|fy\s?\d{2,4}[aefpb]?|q[1-4]|h[12])\b")
 COMPARE = re.compile(r"(?i)\b(vs\.?|versus|than|gap|premium|discount|above|below|higher|lower|more|less|ahead|behind|"
@@ -109,11 +110,130 @@ def _same_precision(chart: dict, slide: dict | None) -> dict:
     return dict(chart, cagr=dict(cg, decimals=dec))
 
 
+# ---- growth: an amount or a count, over whole and evenly read years
+def grows(chart: dict, se: dict, said: str = "") -> bool:
+    """Is this series known for an amount or a count? By its unit, by the currency in its name, by the chart's mark ("measure":
+    "count"), or by the page, which writes one of its values as money. A multiple, a share or a margin is said in turns or points,
+    never as growth a year, and what nothing says is not guessed from a name."""
+    kind = Q.unit(se.get("unit") or chart.get("unit"))[0]
+    if kind in ("", "scale") and Q.unit(se.get("name"))[0] in ("%", "money"):
+        kind = Q.unit(se.get("name"))[0]
+    if not kind:
+        kind = {"amount": "money", "count": "scale"}.get(str(se.get("measure") or chart.get("measure") or ""), "")
+    if not kind:
+        held = {v for v in map(_num, se.get("values") or []) if v is not None}
+        seen = {f.kind for f in Q.read(said) if f.kind and held & set(f.values)}
+        kind = "money" if seen and seen <= {"money", "scale"} else ""
+    return kind in ("money", "scale")
+
+
+def _whole_year(label: str) -> int | None:
+    """The year of a bar that stands for one whole year. Not of "2025 YTD", "2024 average" or "LTM"."""
+    words = label.split()
+    return None if any(ch.isdigit() for w in words[:-1] for ch in w) else label_year(label)
+
+
+def growth_years(chart: dict, series=0, said: str = "", j0: int = 0, j1: int | None = None, asked: bool = False) -> int | None:
+    """The years a growth rate over this series runs, or None when it may not be drawn: over anything but a known amount or count,
+    from or to a figure that is not above zero, over a bar that is no whole year and over years drawn as equal steps that are not."""
+    cats = [str(v) for v in chart.get("categories") or []]
+    all_ = [se for se in chart.get("series") or [] if isinstance(se, dict)]
+    j1 = len(cats) - 1 if j1 is None else j1
+    pick = next((se for i, se in enumerate(all_) if i == series or se.get("name") == series), None)
+    of = [pick] if pick else all_
+    if not of or any(len(se.get("values") or []) != len(cats) for se in of) or not all(grows(chart, se, said) for se in of):
+        return None
+    vals = [sum(v) if None not in v else None for v in zip(*([_num(x) for x in se["values"]] for se in of))][j0:j1 + 1]
+    years = [_whole_year(c) for c in cats[j0:j1 + 1]]
+    if len(years) < 2 or None in years or len({b - a for a, b in zip(years, years[1:])}) != 1 or years[1] <= years[0]:
+        return None
+    if not all(vals[k] and vals[k] > 0 for k in (0, -1)):
+        return None
+    return years[-1] - years[0] if asked else rate_years(cats[j0:j1 + 1], vals)
+
+
+_GROWS = ("column", "line", "stacked_column")                # the drawer adds a growth rate of its own to these
+
+
+def _growth_where_it_belongs(chart: dict, said: str) -> dict:
+    """Every growth rate asked for on the chart that may not stand there is taken off, and the drawer adds none of its own."""
+    cats, cg = [str(v) for v in chart.get("categories") or []], chart.get("cagr")
+
+    def at(v, other):
+        return cats.index(str(v)) if str(v) in cats else v if isinstance(v, int) and 0 <= v < len(cats) else other
+    stacked = str(chart.get("kind") or "").startswith("stacked")
+
+    def fits(sp) -> bool:
+        sp = sp if isinstance(sp, dict) else {}
+        of = sp.get("series", None if stacked else 0)
+        return growth_years(chart, of, said, at(sp.get("from"), 0), at(sp.get("to"), len(cats) - 1), asked=True) is not None
+    out = dict(chart)
+    if isinstance(cg, list):
+        out["cagr"] = [sp for sp in cg if fits(sp)] or False
+    elif cg and not fits(cg) or cg is None and chart.get("kind", "column") in _GROWS and growth_years(chart, None if stacked else 0, said) is None:
+        out["cagr"] = False
+    if out.get("segment_cagr") and not fits(dict(out["segment_cagr"], series=None) if isinstance(out["segment_cagr"], dict) else {"series": None}):
+        out.pop("segment_cagr")
+    if out.get("cagr") is not False and not (chart.get("unit") or chart.get("measure")) and series_known(chart, said):
+        out["measure"] = "amount"                          # the page said it: the drawer, which has only the chart, is told
+    return chart if out == chart else out
+
+
+def series_known(chart: dict, said: str) -> bool:
+    all_ = [se for se in chart.get("series") or [] if isinstance(se, dict)]
+    return bool(all_) and all(grows(chart, se, said) for se in all_)
+
+
+def _mean_of_the_rest(values: list, j: int) -> bool:
+    rest, v = [_num(x) for k, x in enumerate(values) if k != j], _num(values[j])
+    if v is None or None in rest or len(rest) < 3:         # between two years a steady line passes through their mean
+        return False
+    half = 0.5 * 10.0 ** -max(len(repr(x).partition(".")[2]) if x != int(x) else 0 for x in (v, *rest))
+    return abs(mean(rest) - v) <= half + 1e-9
+
+
+def average_apart(chart: dict) -> tuple[dict, str]:
+    """An average never stands in a row of years: a reader takes it for a period. It becomes a line across the bars, or, with
+    several series or a line there already, a note under the chart (the text returned). It is known by its value, in any language:
+    the one bar that is no year and shows the mean of the others."""
+    cats = [str(v) for v in chart.get("categories") or []]
+    means = [j for j, c in enumerate(cats) if _whole_year(c) is None]
+    series = [se for se in chart.get("series") or [] if isinstance(se, dict)]
+    if len(means) != 1 or len(cats) < 3 or any(len(se.get("values") or []) != len(cats) for se in series) or \
+            not series or not all(_mean_of_the_rest(se["values"], means[0]) for se in series) or \
+            all(se["values"].count(se["values"][means[0]]) > 1 for se in series):       # a value that a year has too says nothing
+        return chart, ""
+    j, name = means[0], cats[means[0]]
+
+    def without(row):
+        return row[:j] + row[j + 1:] if isinstance(row, list) and len(row) == len(cats) else row
+
+    def about(v) -> bool:
+        return isinstance(v, dict) and name in (str(v.get(k)) for k in ("from", "to", "at", "category"))
+    out = {k: v for k, v in chart.items() if not about(v)}
+    out.update(categories=without(chart["categories"]), series=[dict(se, values=without(se["values"])) for se in series])
+    for k in ("descriptors", "rows", "deltas", "brackets", "highlight_categories"):
+        if isinstance(chart.get(k), list):
+            out[k] = without(chart[k]) if k == "descriptors" else [dict(r, values=without(r["values"])) if isinstance(r, dict) and "values" in r else r
+                                                                    for r in chart[k] if not about(r) and r != name]
+    unit = str(chart.get("unit") or "")
+
+    def fig(v) -> str:
+        return _fmt(v, len(repr(v).partition(".")[2]) if v != int(v) else 0, unit)
+    got = [(se.get("name"), _num(se["values"][j])) for se in series]
+    if len(got) == 1 and got[0][1] is not None and "value_line" not in chart and "target" not in chart:
+        out["value_line"] = {"value": got[0][1], "label": f"{name} {fig(got[0][1])}"}
+        return out, ""
+    said = ", ".join(f"{n} {fig(v)}" for n, v in got if v is not None)
+    return out, f"{name}: {said}" + (f" ({unit})" if unit and unit.lower() not in NOT_PERCENT else "") if said else ""
+
+
 def auto_annotate(chart: dict, slide: dict | None = None) -> dict:
     """The chart with the annotations its data and the slide's wording call for (a new dict; the input is untouched)."""
-    if not isinstance(chart, dict) or chart.get("auto") is False:
+    if not isinstance(chart, dict):
         return chart
-    return _same_precision(_auto_annotate(chart, slide), slide)
+    chart = _growth_where_it_belongs(average_apart(chart)[0], _said(chart, slide))
+    return chart if chart.get("auto") is False else _same_precision(_auto_annotate(chart, slide), slide)
 
 
 def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
@@ -153,10 +273,9 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
         out["highlight_categories"] = [cats[j] for j in named]
         hl = out["highlight_categories"]
     # 3. growth over time: the CAGR arrow (single-series columns already get theirs from the renderer)
-    if (not have("cagr") and periods and k <= 10 and kind in ("column", "line") and ns >= 2
-            and unit.strip().lower() not in NOT_PERCENT):
+    if not have("cagr") and periods and k <= 10 and kind in ("column", "line") and ns >= 2:
         lead = next((i for i, row in enumerate(vals) if row[0] and row[-1] and row[0] > 0 and row[-1] > 0), None)
-        yrs = None if lead is None else rate_years(cats, vals[lead])
+        yrs = None if lead is None else growth_years(chart, lead, said)
         if yrs:
             g = (vals[lead][-1] / vals[lead][0]) ** (1 / yrs) - 1
             if abs(g) >= 0.01:
@@ -199,6 +318,10 @@ def annotate_slide(s: dict) -> dict:
     if not isinstance(s, dict):
         return s
     s = dict(s)
+    for c in [s.get("chart"), *(p.get("chart") for p in s.get("parts") or [] if isinstance(p, dict))]:
+        note = average_apart(c)[1] if isinstance(c, dict) else ""
+        if note:
+            s["footnotes"] = [*(s.get("footnotes") or []), {"text": note, "prov": c["prov"]} if c.get("prov") else note]
     if isinstance(s.get("chart"), dict):
         s["chart"] = auto_annotate(s["chart"], s)
     if isinstance(s.get("parts"), list):

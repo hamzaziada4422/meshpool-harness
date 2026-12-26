@@ -4,9 +4,9 @@ Three decks asked for in the app went back to the writer up to four times and st
 limit, 96 words where 45 fit, text overflowing its box, 10pt text where 12pt is the floor and boxes that overlap.
 A writer model does not cut to a number reliably. This does, mechanically, on the drawn .pptx:
 
-- a long title is cut at a sentence or clause break that fits (the full title goes to the speaker notes);
+- a long title is cut at a sentence or clause break that fits (the full title goes to the build's record, qa.json);
 - extra bullets and extra body words are cut: each paragraph to its first sentence, then each to its leading clauses,
-  then the last paragraphs, and what is cut goes to the speaker notes, so nothing the writer said is lost;
+  then the last paragraphs, and what is cut goes to the build's record, so nothing the writer said is lost;
 - text that overflows its box, grows off the slide or was shrunk below the floor is set at full size and cut to fit;
 - two boxes that overlap: the first is made to end before the second starts and its text is cut to the new size;
 - text the rendered page shows colliding: the longer of the two is cut by a third.
@@ -15,7 +15,7 @@ Numbers are never split, a cut never ends on "and", "of" or "the", and a box alw
 
 Since 0.0.33 a body text is never cut inside a sentence and never taken off the slide (the water cycle deck shipped
 "The same water has cycled for billions", an agenda with two blank rows and an issue tree with no labels: unfinished
-thoughts, not slides). Only whole sentences and whole points go to the notes; overflow and overlap are settled by
+thoughts, not slides). Only whole sentences and whole points come off; overflow and overlap are settled by
 layout (settle.py: moved, sized, scaled), not by cutting. MH_FIT_CUT=1 brings the old cutting back.
 """
 from __future__ import annotations
@@ -42,8 +42,7 @@ _TAIL = set(("and or of to the a an in on for with by at from as while because b
              "per vs versus its their our this these those is are was were be will so if when where").split())
 _CLAUSE = re.compile(r"(?<=[,;:])\s+|\s+(?=(?:while|whereas|because|but|which|although|though|despite|"
                      r"unless|whereby)\s)|\s+(?=[-\u2013]\s)", re.I)   # never at "and", "as", "before": half a clause
-NOTE_HEAD = "Cut from the slide to fit:"
-MIN_WORDS = 3          # a box is never left with fewer words: it goes, its text to the notes ("The" on a card, live)
+MIN_WORDS = 3          # a box is never left with fewer words: it goes, its text to the record ("The" on a card, live)
 TITLE_MIN = 6          # a title is never cut below this; a longer one that still does not fit is reported
 
 
@@ -158,15 +157,6 @@ def _drop(p) -> None:
     p._p.getparent().remove(p._p)
 
 
-def _note(slide, cut: list[str]) -> None:
-    cut = [c.strip() for c in cut if c and c.strip()]
-    if not cut:
-        return
-    tf = slide.notes_slide.notes_text_frame
-    para = tf.add_paragraph() if tf.text.strip() else tf.paragraphs[0]
-    para.text = NOTE_HEAD + " " + " ".join(c if c.endswith((".", "!", "?")) else c + "." for c in cut)
-
-
 def _cut_text(sh, keep: int, cut: list) -> bool:
     """Cut a box's text to `keep` words. In order: each paragraph to its first sentence; each trimmed at a clause break
     to no less than 60% of itself; then the last paragraphs go whole (a list of full points reads better than nine
@@ -219,7 +209,7 @@ def _cut_text(sh, keep: int, cut: list) -> bool:
 
 
 def _remove(sh, cut: list) -> str:
-    """The box goes (a placeholder is emptied instead) and its text to the notes. Returns "removed"."""
+    """The box goes (a placeholder is emptied instead) and its text to the record. Returns "removed"."""
     cut.extend(p.text for p in _paras(sh))
     if getattr(sh, "is_placeholder", False):
         ps = _paras(sh)
@@ -390,7 +380,7 @@ def apply(path: str, todo: list[dict], rules: dict | None = None) -> list[str]:
                                             else f"text cut from {w} to {_words(sh)} words") + " (it ran into other text)")
         except Exception as e:  # noqa: BLE001 - a slide that cannot be fitted is left as checked
             done.append(f"slide {n}: not fitted ({type(e).__name__})")
-        _note(slide, cut)
+        done += [f"slide {n}, cut to fit: {c.strip()}" for c in cut if c and c.strip()]     # the build's own record, never the notes
     if done:
         prs.save(path)
     return done
@@ -423,7 +413,7 @@ def _textboxes(slide):
 
 def _fit_title(title, fs: list[dict], m: dict, R: dict, cut: list) -> str:
     """A title over its word or line limit, or overflowing its box: first set smaller, down to the title floor, then
-    cut at a sentence or clause break that keeps a verb. The full title goes to the notes."""
+    cut at a sentence or clause break that keeps a verb. The full title goes to the record."""
     if not fs:
         return ""
     from .validate_pptx import _has_verb

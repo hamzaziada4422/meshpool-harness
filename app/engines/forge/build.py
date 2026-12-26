@@ -22,7 +22,8 @@ from meshpool_harness.core.swallowed import swallowed
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from engines.forge.common import a_check, load_rules, rate_years  # noqa: E402
+from engines.forge.chart_auto import growth_years  # noqa: E402
+from engines.forge.common import a_check, load_rules  # noqa: E402
 from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE, normalize as _density  # noqa: E402
 from engines.forge.render import _PERIOD, ARCHETYPES, firm_mode, render  # noqa: E402
 from engines.forge.common import numbers as _numbers  # noqa: E402
@@ -135,7 +136,9 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   axis; only when the request asks for a second axis), marimekko (columns as wide as their totals; "axis": "unit" with "x" widths for a cost-per-unit Mekko),
   pie and doughnut (one series, 2-6 slices, shares of one whole; doughnut "center" text), tornado (two series,
   left and right, e.g. low and high case), scatter ("points" [{x, y, label}]), bubble. Annotations, on any column,
-  bar or line form, computed from the data: "cagr": true or {"from", "to", "style": "arrow" for "+8% p.a."};
+  bar or line form, computed from the data: "cagr": true or {"from", "to", "style": "arrow" for "+8% p.a."}, only on an
+  amount over years one step apart, never on a multiple, a margin or a rate, and never write an average as one of the years; bars that count
+  things (stores, staff) say "measure": "count", in place of a unit;
   "deltas": [{"from", "to", "series", "format": "pct" | "abs" | "multiple", "implied": true for a dashed one}];
   "level_delta": {"at", "from_series", "to_series"} (the gap between two lines or bars); "value_line": {"value",
   "label"}; "brackets": [{"from", "to"}] (the sum over a run of columns); stacked columns of years:
@@ -223,6 +226,7 @@ SLIDE_SHAPE = """Slide JSON: {"id","node" (from the storyline),"archetype","titl
  ...archetype fields..., "source": {"text": the report's title or the file's name, "prov": [ids]}, "footnotes": [...],
  "tags": optional ["Non-exhaustive"] (a stamp such as "Preliminary" or "Draft" only when the brief asks for one),
  "notes": 40 to 120 words, plain sentences the presenter reads aloud}.
+The reader has only this file: no word on the page, in the notes or in a source about how it was made, an earlier version or what changed since.
 Notes are for the presenter only: no fact, calc or option ids, no "prov", no JSON, no remarks about the brief, the
 storyline, the facts or corrections, no instructions to yourself.
 Every text element that holds numbers carries "prov": [fact ids] (bullets as {"text","prov"}; cells as
@@ -1664,7 +1668,7 @@ def fill_checks(slides, density: str = "read", facts=None, more: bool = True) ->
                                ensure_ascii=False)          # under a plan that never mentions it)
             page = [v for _, v, _u in _numbers(body_, None)]
             page += [v for f_ in facts or [] for _, v, _u in _numbers(str(f_.get("text") or ""), None)]   # a fact
-            # quoted in a note is context (P14 sends a figure the chart does not plot there); a derived one is not
+            # quoted in a note is context; a derived one is not
             stray_ = [raw for t_ in notes_ for raw, v, u in _numbers(t_, None)
                       if (u or abs(v) >= 100 or "." in raw) and not any(abs(abs(v) - abs(pv)) <= 1e-6 + 0.006 * abs(v)
                                                                          for pv in page)]
@@ -2085,10 +2089,9 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
                         co = v.get("callout")
                         if isinstance(co, dict):
                             walk(co.get("text"), "the chart callout")
-                        cats = [str(x) for x in v.get("categories") or []]
                         ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
                         vals = (ser[0].get("values") or []) if ser else []
-                        yrs = rate_years(cats, vals)       # the renderer draws the arrow by the same rule
+                        yrs = growth_years(v)              # the renderer draws the arrow by the same rule
                         if v.get("cagr") is not False and yrs and len(ser) == 1 and v.get("kind", "column") in (
                                 "column", "line") and all(isinstance(x, (int, float)) and x > 0 for x in (vals[0], vals[-1])):
                             g = (vals[-1] / vals[0]) ** (1 / yrs) - 1
@@ -3277,6 +3280,14 @@ def _slide_score(msgs) -> tuple[int, int]:
     # a slide with no body has no figure that can fail, so it would score as the cleanest version of itself: an
     # empty slide is never kept over one that says something
     return sum(1 for m in msgs if str(m).startswith(tags)) + (100 if blank else 0), len(msgs)
+
+
+def _slide_worse(after, before) -> bool:
+    """A rewrite left the slide worse: more blockers, or as many with a figure among them that has no source and was not
+    there before (a rival's invented "$999m" in exchange for a missing source line)."""
+    loose = lambda msgs: {raw for m in msgs if str(m).startswith("[P13]") and "without a source: " in str(m)      # noqa: E731
+                          for raw, _v, _u in _numbers(str(m).split("without a source: ", 1)[1], None)}
+    return _slide_score(after)[0] > _slide_score(before)[0] or bool(loose(after) - loose(before))
 
 
 @a_check(dict)
@@ -5418,12 +5429,6 @@ built by the engine: do not write them.""",
             grounded_log.extend(drop_mislabelled_stats(slides, facts))
         except Exception as e:  # noqa: BLE001 - a check that cannot run changes nothing
             grounded_log.append(f"unit check skipped: {type(e).__name__}")
-        try:                                  # a bullet quoting a figure its chart does not plot goes to the footnotes
-            for n_, s_ in enumerate(slides, 1):   # before every draw (P14): a rewrite or the panel's revision that
-                for m_ in WR.move_unplotted(s_, rules):   # brought one back never reaches the page (live run, Dec 2026)
-                    grounded_log.append(f"slide {n_}: moved {m_}")
-        except Exception as e:  # noqa: BLE001 - the check after rendering still reports what is left
-            grounded_log.append(f"chart agreement skipped: {type(e).__name__}")
         from engines.forge import trace as _TRI   # labelled illustrative only when the user asked for it
         if not GR.has_sources(brief) and _TRI.asked_illustrative(GR.request_of(brief)):
             try:
@@ -6180,7 +6185,7 @@ slide JSON.
             fails = collect(r, res)
         same = len(slides) == len(pre_g[0]) and all(a.get("node") == b.get("node") for a, b in zip(slides, pre_g[0]))
         worse = [n for n in range(1, len(slides) + 1)
-                 if same and _slide_score(fails.get(n, []))[0] > _slide_score(pre_g[1].get(n, []))[0]]
+                 if same and _slide_worse(fails.get(n, []), pre_g[1].get(n, []))]
         if worse:                                            # a rework for the look never costs a page its facts:
             for n in worse:                                  # the live bank deck went from 18 failures to 30
                 slides[n - 1] = _cp.deepcopy(pre_g[0][n - 1])
@@ -6306,7 +6311,7 @@ slide JSON.
         fails2 = collect(r, res)
         if len(slides) == len(before):
             for n in range(1, len(slides) + 1):
-                if _slide_score(fails2.get(n, []))[0] > _slide_score(fails.get(n, []))[0]:
+                if _slide_worse(fails2.get(n, []), fails.get(n, [])):
                     slides[n - 1] = _copy.deepcopy(before[n - 1])
             r, res = draw()
             fails2 = collect(r, res)
@@ -6362,7 +6367,7 @@ slide JSON.
         TLN.lost("The last check of every statement against the file", f"{type(_tx).__name__}: {_tx}")
     # fit: what the writer still could not bring inside a limit (a title, words, bullets, text that overflows or was
     # shrunk below the floor, boxes that overlap or text that collides on the page) is cut in the drawn file itself,
-    # the cut text kept in the speaker notes (engines/forge/fit.py). Nothing redraws the deck after this point.
+    # the cut text kept in qa.json (engines/forge/fit.py). Nothing redraws the deck after this point.
     fit_max = 0 if os.environ.get("MH_FIT", "1") == "0" else 3
     fit_ran = False
     for k in range(fit_max):

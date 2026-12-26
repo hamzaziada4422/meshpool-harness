@@ -60,34 +60,35 @@ def test_sizing_render_has_no_schema_error_and_stays_on_page(tmp_path):
     assert "14.2" in _text(out) and "0.42" in _text(out) or "420" in _text(out)
 
 
-def test_two_point_growth_percent_is_rewritten_from_the_series():
-    from engines.forge.claims import reconcile_growth_claims
-    s = {"title": "Revenue grew 40%", "chart": {"kind": "line", "categories": ["2024", "2025"], "unit": "$m",
-         "series": [{"name": "Revenue", "values": [10, 12]}]}, "bullets": ["Sales rose 40% in 2025", "Margin 40% x"]}
-    r = reconcile_growth_claims(s)
-    assert "20%" in r["title"] and "40%" not in r["title"]
-    assert r["bullets"][0] == "Sales rose 20% in 2025"
-    assert r["bullets"][1] == "Margin 40% x"          # no growth word: not a growth claim
+GROWING = {"archetype": "column_trend", "subtitle": "Revenue, $m", "source": {"text": "Company accounts", "prov": ["F1"]},
+           "chart": {"kind": "column", "categories": ["2024", "2025"], "unit": "$m", "series": [{"name": "Revenue", "values": [10, 12.98]}], "prov": ["F1"]}}
 
 
-def test_matching_percent_is_untouched():
-    from engines.forge.claims import reconcile_growth_claims
-    s = {"title": "Revenue grew 20%", "chart": {"kind": "column", "categories": ["2024", "2025"],
-         "series": [{"name": "Revenue", "values": [10, 12]}]}}
-    assert reconcile_growth_claims(s) is s
+@pytest.mark.parametrize("line", [
+    "Revenue growth is funded at 8.0% a year", "Operating margin rose to 21.5% on the same sites", "Discounted at 9.5%, the growth is worth $4m",
+    "The rise leaves the group with 14% of the market", "Interest rises to 6.25% if the covenant is missed",
+    "La croissance est financée à 8,0 % par an", "La marge augmente à 21,5 %", "Au taux de 9,5 %, un CAGR plus faible suffit", "Le groupe gagne 14 % du marché",
+    "تمويل النمو بفائدة 8.0% سنويا", "ارتفع هامش التشغيل إلى 21.5%", "بمعدل خصم 9.5% يبقى المشروع مجديا", "تبلغ الحصة السوقية 14%"])
+def test_the_app_never_writes_another_figure_into_a_sentence(line, tmp_path):
+    """"Funded at 8.0%" became "at 29.8%", because a word for growth stood in the clause and the two bars grow by 29.8%."""
+    from engines.forge.render import render
+    from engines.forge.validate_pptx import know, load_rules
+    from engines.forge.writer_rules import unplotted
+    slide = dict(GROWING, title=line, takeaway={"text": line, "prov": ["F2"]}, bullets=[{"text": line, "prov": ["F2"]}])
+    render([slide], str(tmp_path / "g.pptx"), carry=False, fix_labels=False)
+    assert _text(tmp_path / "g.pptx").count(line) == 3
+    assert unplotted(slide, know(load_rules(), [{"id": "F1", "text": "Revenue $10m in 2024 and $12.98m in 2025"}, {"id": "F2", "text": line}])) == []
 
 
-def test_long_series_is_left_alone_a_bullet_may_quote_any_period():
-    from engines.forge.claims import reconcile_growth_claims
-    s = {"title": "Sales", "chart": {"kind": "column", "categories": list("abcd"),
-         "series": [{"name": "Sales", "values": [100, 110, 121, 133.1]}]},
-         "bullets": ["Sales grew 10% a year", "Sales grew 90% in a year"]}
-    r = reconcile_growth_claims(s)
-    assert r["bullets"] == ["Sales grew 10% a year", "Sales grew 90% in a year"]    # not dropped: it may quote a segment
-
-
-def test_percent_unit_series_is_not_rechecked():
-    from engines.forge.claims import reconcile_growth_claims
-    s = {"title": "Growth rose 40%", "chart": {"kind": "column", "categories": ["a", "b"], "unit": "%",
-         "series": [{"name": "Growth", "values": [10, 12]}]}}
-    assert reconcile_growth_claims(s) is s
+def test_a_growth_rate_the_bars_do_not_give_is_asked_about_with_both_values(tmp_path):
+    from engines.forge.chart_text import slide_tables
+    from engines.forge.render import render
+    from engines.forge.validate_pptx import know, load_rules
+    from engines.forge.writer_rules import precheck
+    slide = dict(GROWING, title="Revenue grew 41% in 2025", bullets=[{"text": "Two sites opened", "prov": ["F1"]}])
+    asked = [m for m in precheck(slide, "read", know(load_rules(), [{"id": "F1", "text": "Revenue $10m in 2024 and $12.98m in 2025"}])) if m.startswith("[P14]")]
+    assert asked and "41%" in asked[0] and "the chart plots 10, 12.98" in asked[0]                   # the writer is asked, once
+    render([slide], str(tmp_path / "g.pptx"), carry=False, fix_labels=False)
+    assert "Revenue grew 41% in 2025" in _text(tmp_path / "g.pptx")
+    (_where, _about, rows), = slide_tables(tmp_path / "g.pptx")                                       # and the reader is told
+    assert ["look at", "41%: not on the chart; from 2024 to 2025 it changes by +29.8%", "Revenue grew 41% in 2025"] in rows

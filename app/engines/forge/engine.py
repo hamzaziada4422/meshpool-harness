@@ -80,6 +80,14 @@ def _long_table(p: Path) -> str:
         return ""
 
 
+def _headed(p: Path, what: str = "") -> str:
+    """The file's name over its text; a deck this app drew is said to be an earlier version, so it is never cited as a source."""
+    from engines.forge.brand_guard import made_by_us
+    from engines.forge.truth import EARLIER
+    what = EARLIER if p.suffix.lower() == ".pptx" and made_by_us(p) else what
+    return f"{p.name} ({what})" if what else p.name
+
+
 def _brief(task: str, workdir: str, files: list[str] | None) -> str:
     import time
     # the model does not know the date: without this a cover reads "March 2026" in November
@@ -98,7 +106,7 @@ def _brief(task: str, workdir: str, files: list[str] | None) -> str:
         if len(text) > BRIEF_CHARS:                           # said, not hidden: the writer took a part for the whole
             text = text[:BRIEF_CHARS].rsplit("\n", 1)[0] + (f"\n[{p.name} goes on: only its first part is here. State no total, count, \"only\" or "
                                                              "\"none\" of the whole file, and say on the slide that it covers the first part]")
-        parts.append(f"\n--- {p.name} ---\n{text}")
+        parts.append(f"\n--- {_headed(p)} ---\n{text}")
     return "\n".join(parts)
 
 
@@ -1005,7 +1013,7 @@ def redesign_deck(task: str, deck: str, *, workdir: str, task_id: str, client=No
              "table, whichever proves the title), an icon on every step, stage, card and pillar, native charts for "
              "numbers, short labels, generous even spacing and nothing crowded. Never a slide of plain bullets.")
     others = [f for f in files or [] if Path(f).resolve() != src.resolve()]
-    brief_text = _brief(f"{task}\n\n{guide}", workdir, others) + f"\n--- {src.name} (the deck to redesign) ---\n{text[:30000]}"
+    brief_text = _brief(f"{task}\n\n{guide}", workdir, others) + f"\n--- {_headed(src, 'the deck to redesign')} ---\n{text[:30000]}"
     look, _prof = brand_from(task, [])                    # the house look or the request's; never the old deck's
     from engines.forge import requested as RQ
     look = RQ.merge(look, RQ.parse(task))
