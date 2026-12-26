@@ -346,7 +346,7 @@ def test_a_deck_with_a_result_card_has_no_second_card(rig, cards_first):
         rig.say(pg, "Say hello")
         got = pg.evaluate("""first => { const cur = S.cur, foot = [...document.querySelectorAll('.turnfoot')].pop(); cur.ready = false; cur.tpaths = ['Report.pptx', 'Report.xlsx']; foot._ct = cur.turn;
           const card = () => pvTurnCards(cur, foot, 0), deck = () => deckResult010({type: 'deck_preview', deck: 'Report.pptx', path: '/w/Report.pptx', rel: 'Report.pptx', slides: 1, images: [], checks: 'ok', failed: 0, details: []});
-          if (first) { card(); document.querySelector('.pvcards').after(...document.querySelectorAll('.after010')); deck(); } else { deck(); card(); }
+          if (first) { card(); deck(); } else { deck(); card(); }
           return [...document.querySelectorAll('.pvcards .pvcard')].map(b => b.dataset.pv); }""", cards_first)
         assert got == ["Report.xlsx"] and pg.errors == []
 

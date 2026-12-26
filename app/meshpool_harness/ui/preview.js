@@ -736,6 +736,11 @@ function pvExpectNote(cur, foot, turn, paths) {
   if (!n) { n = document.createElement("div"); n.className = "pvmiss note"; n.setAttribute("role", "status"); foot.after(n); }
   n.dataset.k = want.key; n.textContent = T(want.key);
 }
+// A reply's file cards: they belong to the answer, so they stand over its row of icons, with the large pictures under them.
+function pvRowOf(foot) {
+  for (let n = foot?.previousElementSibling; n?.matches(".pvcards, .pvbigs"); n = n.previousElementSibling) if (n.classList.contains("pvcards")) return n;
+  return null;
+}
 function pvTurnCards(cur, foot, turn) {
   if (!foot || !cur) return;
   const root = typeof curRoot === "function" ? curRoot() : "";
@@ -758,15 +763,11 @@ function pvTurnCards(cur, foot, turn) {
   const groups = pvGroupFormats(pack.rest), alts = new Map(groups.map(g => [g.main, g.alts]));
   const paths = groups.map(g => g.main);
   if (now) pvExpectNote(cur, foot, turn, inOrder);
-  // The turn's row, wherever it is under its footer: the receipt line and the chips (.after010) go in right after the
-  // footer, so the row drawn at turn end was no longer next to it when the checkpoint came, and a second row was
-  // added (Sara: the PDF card twice). One turn, one row.
-  let row = null;
-  for (let n = foot.nextElementSibling; n && !n.classList.contains("turnfoot"); n = n.nextElementSibling) if (n.classList.contains("pvcards")) { row = n; break; }
+  let row = pvRowOf(foot);                       // one turn, one row (Sara: the PDF card twice)
   const last = now && foot === cur.lastFoot, gone = last ? jobMissing(cur) : [];       // asked for and not made: a card in its place
   if (!(paths.length || packs.length || pack.all || gone.length) || !root) {      // code and settings have no card, but they are downloaded too
     if (row?.nextElementSibling?.classList.contains("pvbigs")) row.nextElementSibling.remove(); if (row) jobAbove(cur, row, false); row?.remove(); return; }
-  if (!row) { row = document.createElement("div"); row.className = "pvcards"; foot.after(row); }
+  if (!row) { row = document.createElement("div"); row.className = "pvcards"; foot.before(row); }
   row._redraw = () => { if (row.isConnected) pvTurnCards(cur, foot, turn); };   // a large picture that did not load: its card
   // A picture shown large in the reply is not also a card in the row under it (the chart was there twice).
   const bigs = pvBigImages(row, root, paths, cur.pics || {});

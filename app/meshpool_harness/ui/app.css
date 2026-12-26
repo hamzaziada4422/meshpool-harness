@@ -1160,7 +1160,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pvfull.still{cursor:none}
 
 /* cards under a reply */
-.pvcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px;margin:-12px 0 16px}.pvcards>*{min-width:0}.pvcards>.pvoffice{grid-column:1/-1}
+.pvcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px;margin:12px 0 8px}.pvcards>*{min-width:0}.pvcards>.pvoffice{grid-column:1/-1}
 .pvcards .pvwrap{display:flex;width:100%}
 .pvcard{display:flex;align-items:stretch;gap:0;text-align:start;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-m);padding:0;overflow:hidden;width:100%;color:var(--ink);transition:background-color var(--t-hover) var(--ease),border-color var(--t-hover) var(--ease)}
 .pvcard:hover{background:var(--hover);border-color:var(--line-3)}
@@ -1405,7 +1405,7 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .pvcard.none{border-style:dashed;background:none;cursor:default}
 .upd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);padding:12px 16px;margin:0 0 12px;font-size:var(--fs-s)}
 .upd p{margin:0;flex:1;min-width:220px}.upd p small{display:block;color:var(--ink-3);font-size:var(--fs-xs)}
-.turnfoot~.upd{margin-top:-12px}.turnfoot~.upd~.pvcards{margin-top:0}.turnfoot~.upd~.upd{margin-top:0}
+.upd + .pvcards{margin-top:0}
 /* A job of several files while it runs, and what the person asked for: one row for each file (job.js). */
 .job{border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);margin:8px 0 16px;overflow:hidden}
 .job>header{display:flex;align-items:baseline;gap:8px;padding:12px 16px 4px}.job>header b{font-size:var(--fs-m);font-weight:600}
