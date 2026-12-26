@@ -27,7 +27,8 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter, ran
 from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
-from .plain_budget import counted_word, is_plain_budget, literals, verdict
+from . import check_words as CW
+from .plain_budget import is_plain_budget, literals, verdict
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
 
@@ -87,13 +88,40 @@ def _is_num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-_UNIT_LINE = re.compile(r"(?i)[$€£]|thousand|million|billion|'?\b000s?\b|\b(?:pounds|dollars|euros|USD|EUR|GBP|SAR|AED|EGP)\b|\bunits?\b")
+class _Narrow:
+    """The first columns of a wide sheet: enough to find the unit of a row, and a model of 30 years by month stays quick."""
+    def __init__(self, ws, cols: int = 16):
+        self._ws, self.max_column = ws, min(ws.max_column or 0, cols)
+
+    def __getattr__(self, name):
+        return getattr(self._ws, name)
+
+    def __getitem__(self, key):
+        return self._ws[key]
 
 
-def _sheet_unit(ws, first: int) -> bool:
-    """Do the lines above the sheet's first figures say its unit ("Thousands of pounds, after tax"), or head a column with it?"""
-    return any(isinstance(c.value, str) and not c.value.startswith("=") and _UNIT_LINE.search(c.value)
-               for row in ws.iter_rows(min_row=1, max_row=min(max(first - 1, 0), 10)) for c in row) if first > 1 else False
+def _units_known(wb, v) -> set:
+    """The rows (sheet, row) with a figure whose unit the figure book finds: in its row, its column, its block or its number format, or because it
+    counts something. Rows further down than the book reads count as known. A formula without a value stands in as a number."""
+    from engines.sheets import book as FB
+    out: set = set()
+    for full in wb.worksheets:
+        ws, name = _Narrow(full), full.title
+        given = {(name, c.coordinate): 1.0 if (x := v(name, c.coordinate)) is None else x
+                 for row in full.iter_rows(max_row=FB.MOST_ROWS, max_col=ws.max_column) for c in row if isinstance(c.value, str) and c.value.startswith("=")}
+        sh = FB._Sheet(ws, given, None)
+        figs = FB._read(sh, "")
+        out |= {(name, int(re.sub(r"\D", "", f["cell"]))) for f in figs if f["unit"] or f.get("counted")}
+        if len(figs) >= FB.MOST:                                                                              # it stopped in the middle
+            last = max(int(re.sub(r"\D", "", f["cell"])) for f in figs)
+            out |= {(name, r) for r in sh.at if r >= last}
+        out |= {(name, r) for r in sh.at if not any(sh.kind[r, c] == "n" for c in sh.rows[r])}                # a row of years over a second table
+        out |= {(name, r) for r in range(FB.MOST_ROWS + 1, (full.max_row or 0) + 1)}
+        for r, row in enumerate(full.iter_rows(max_row=30)):                                                  # whatever its Unit column says
+            for h in row:
+                if isinstance(h.value, str) and FB._UNIT_HEAD.whole(h.value):
+                    out |= {(name, c.row) for c in full[h.column_letter][r + 1:] if c.value}
+    return out
 
 
 def _label(ws, row: int) -> str:
@@ -415,6 +443,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
 
     roles = {ws.title: _role(ws.title, wb, R) for ws in wb.worksheets}
     plain_budget = is_plain_budget(wb)
+    with_unit = _units_known(wb, v)
     allowed_lit = {float(x) for x in R["literals"]["allowed"]}
     in_colors = {str(c).upper()[-6:] for c in R["formatting"]["input_font_colors"] if c}
     link_colors = {str(c).upper()[-6:] for c in R["formatting"]["link_font_colors"] if c}
@@ -547,7 +576,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         if Fm["require_frozen_panes"] and role in ("calc", "output", "input") and numeric > 20 and not ws.freeze_panes:
             failures.append(F("X10", "no_frozen_panes", f"{ws.title}: header panes are not frozen.", sheet=ws.title,
                               fix_scope="renderer"))
-        unit_said, no_unit = _sheet_unit(ws, min(row_formats, default=1)), []
+        no_unit = []
         for r, fm in row_formats.items():
             if len(fm) > 1:
                 failures.append(F("X10", "mixed_number_formats", f"{ws.title} row {r} ({_label(ws, r)}): {len(fm)} number "
@@ -562,8 +591,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                   "negatives in parentheses.", sheet=ws.title, cell=f"A{r}", fix_scope="renderer",
                                   severity="warning"))
             lab = _label(ws, r)
-            if lab and not unit_said and "%" not in fmt and "$" not in fmt and not any(
-                    isinstance(c.value, str) and not c.value.startswith("=") and re.search(Fm["unit_regex"], c.value) for c in ws[r]):
+            if lab and (ws.title, r) not in with_unit and "%" not in fmt and "$" not in fmt and not re.search(Fm["unit_regex"], lab):
                 no_unit.append(r)
         if no_unit:
             many = len(no_unit) > 1
@@ -881,15 +909,6 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             # flags below it, which are FALSE by design and explained on the Cover (0.0.36: "Master flag is True but
             # the AND of 10 checks is False" on a workbook whose eight checks all held)
             covered = _master_cells(wb, master[0]) if master else set()
-            word = counted_word(_formula_at(wb, master[0])) if master else None
-            if word:                                 # "yes" and "no", or words of another language: the master knows
-                known = {loc for loc, _ in flags}
-                flags += [(loc, (str(v(*loc)).strip().casefold() == word[0]) == word[1]) for loc in sorted(covered - known)
-                          if isinstance(v(*loc), str) and isinstance(_formula_at(wb, loc), str)]
-            held = {loc for loc, _ in flags}
-            for _ in range(2):                       # a master that counts reads the counts, and they read the checks
-                if covered and not covered & held:
-                    covered = set().union(*(_master_cells(wb, loc) for loc in covered)) or covered
             judged: set = set()
             try:
                 from engines.sheets.qa import judgement_rows
@@ -897,18 +916,26 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                           for c_ in "ABCDEFGHIJ"}
             except Exception as _swx:  # noqa: BLE001 - the guard must never stop the other workbook rules
                 swallowed(_swx, "forge.validate_xlsx.judgement_rows")
+            said = CW.read(wb, vals, master[0], covered, judged) if master and master[0][0] in wb.sheetnames else CW.Said()
+            held = {loc for loc, _ in flags} | said.seen
+            for _ in range(2):                       # a master that counts reads the counts, and they read the checks
+                if covered and not covered & held:
+                    covered = set().union(*(_master_cells(wb, loc) for loc in covered)) or covered
             if master and not covered:               # a typed master: only the plain answers are known to be checks
                 flags = [(loc, val) for loc, val in flags if verdict(v(*loc)) is not None or loc == master[0]]
             flags = [(loc, val) for loc, val in flags if (loc in covered if covered else loc not in judged)
-                     or master and loc == master[0]]
+                     or master and loc == master[0]] + sorted(said.rows.items())
             others = [val for loc, val in flags if not master or loc != master[0]]
             expect = all(others) if others else None
             mv = master[1] if master else expect
             mv_b = mv if isinstance(mv, bool) else (bool(mv) if _is_num(mv) else str(mv).upper() == "TRUE"
                                                     or bool(master and verdict(mv, _formula_at(wb, master[0])))
-                                                    or bool(word) and str(mv).strip().casefold() == word[2])
-            if expect is None and master is None:
-                pass                                 # a budget with a checks tab of figures to read
+                                                    or bool(said.master))
+            if said.rows and said.master is None and verdict(mv, _formula_at(wb, master[0])) is None:
+                mv_b = expect                        # what the master says can't be told: the rows speak for themselves
+            if expect is None and (master is None or said.seen):
+                if said.note:                        # nothing is said about passing or failing
+                    failures.append(F("X12", "master_unclear", said.note, sheet=master[0][0], cell=master[0][1], severity="warning"))
             elif expect is None:
                 failures.append(F("X12", "no_check_rows", "The checks sheet has no TRUE/FALSE check cells.",
                                   fix_scope="renderer"))

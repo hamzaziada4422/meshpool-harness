@@ -88,6 +88,37 @@ def test_the_workbooks_own_checks_are_said_to_fail_only_when_one_does(tmp_path, 
     assert SAID not in recorder.summary("r")["line"]
 
 
+ANY_BAD = '=IF(OR(C2="{1}",C3="{1}"),"stop","ready")'
+
+
+@pytest.mark.parametrize("master", [ANY_BAD, '=IF(COUNTIF(C2:C3,"{1}")>0,"stop","ready")', '=IF(COUNTIF(C2:C3,"{0}")=0,"stop","ready")', '=SUMPRODUCT(--(C2:C3="{1}"))=0'])
+@pytest.mark.parametrize("answers", [("yes", "no"), ("oui", "non"), ("نعم", "لا")])
+def test_what_a_master_says_is_seen_by_letting_a_row_fail(tmp_path, recorder, answers, master):
+    """The words of its formula used to be read, and OR(...="no") came out backwards: a right workbook was told that its checks fail."""
+    from engines.forge.validate_xlsx import validate
+    x12 = lambda **k: [f["check"] for f in validate(_kiln_book(tmp_path / "Kiln.xlsx", answers=answers, master=master, **k))["failures"] if f["rule"] == "X12"]  # noqa: E731
+    assert x12() == [] and SAID not in recorder.summary("r")["line"]
+    assert x12(limit=200) and SAID in recorder.summary("r")["line"]
+
+
+def _breach_book(path, limit):
+    """A sheet that asks the question the other way round: yes is the bad answer, and no row allows for rounding."""
+    from openpyxl import load_workbook
+    _kiln_book(path, limit=limit, master='=IF(COUNTIF(C2:C3,"yes")>0,"stop","go")')
+    wb = load_workbook(path)
+    wb["Checks"]["C1"], wb["Checks"]["C2"], wb["Checks"]["C3"] = "Breached?", '=IF(B2<0,"yes","no")', '=IF(Plan!B3<0,"yes","no")'
+    wb.save(path)
+    return str(path)
+
+
+@pytest.mark.parametrize("limit", [500, 200])
+def test_when_it_cannot_be_told_which_word_is_the_good_one_nothing_is_said_to_pass_or_fail(tmp_path, recorder, limit):
+    from engines.forge.validate_xlsx import validate
+    got = [f for f in validate(_breach_book(tmp_path / "Kiln.xlsx", limit))["failures"] if f["rule"] == "X12"]
+    assert [(f["check"], f["severity"]) for f in got if f["severity"] != "warning"] == [], got                       # nothing that stops the file
+    assert not any("FALSE" in f["message"] for f in got) and SAID not in recorder.summary("r")["line"]
+
+
 def test_a_missing_check_row_is_not_told_as_a_failing_check(tmp_path, recorder):
     from openpyxl import load_workbook
 
@@ -589,7 +620,7 @@ def test_one_file_is_not_looked_at_for_ever_whatever_changes(tmp_path, monkeypat
 
 
 # ---- row 12: a unit said once for the sheet, a source said once for the memo, and a memo is a memo ---------------------
-def _units(tmp_path, second_line, notes=("", "")):
+def _units(tmp_path, second_line, notes=("", ""), more=()):
     from openpyxl import Workbook
     from engines.forge.validate_xlsx import validate
     wb = Workbook()
@@ -602,6 +633,8 @@ def _units(tmp_path, second_line, notes=("", "")):
     ws.append(["Rent saved", 310, 320, 330, notes[0]])
     ws.append(["Running costs of the kiln", 120, 125, 130, notes[1]])
     ws.append(["Gain", "=B5-B6", "=C5-C6", "=D5-D6"])
+    for r in more:
+        ws.append(r)
     wb.save(tmp_path / "k.xlsx")
     return [f["message"] for f in validate(str(tmp_path / "k.xlsx"))["failures"] if f["check"] == "no_unit"]
 
@@ -609,6 +642,18 @@ def _units(tmp_path, second_line, notes=("", "")):
 def test_a_unit_said_once_for_the_sheet_or_in_the_row_counts(tmp_path):
     assert _units(tmp_path, "Thousands of pounds, at the end of each year.") == []
     assert _units(tmp_path, "Gain from buying, in $m") == []
+    assert _units(tmp_path, "Thousands of pounds", more=[[], ["North hall", 2027, 2028, 2029], ["Rent", 700, 710, 720]]) == []        # years over a second table
+
+
+@pytest.mark.parametrize("line", ["En milliers d'euros", "بآلاف الريالات", "In KWD m"])
+def test_the_unit_line_of_a_sheet_may_be_in_any_language_or_currency(tmp_path, line):
+    assert _units(tmp_path, line) == []
+
+
+@pytest.mark.parametrize("line,note", [("Business unit: Leith", ""), ("Holders of units, by class", ""), ("Orsa owes more than it did a million years ago", ""),
+                                       ("Every figure is a link.", "(see letter)"), ("Every figure is a link.", "paid 30 days late")])
+def test_a_line_or_a_note_that_gives_no_unit_does_not_count_as_one(tmp_path, line, note):
+    assert len(_units(tmp_path, line, notes=(note, note))) == 1
 
 
 def test_labels_with_no_unit_anywhere_are_one_finding_for_the_sheet(tmp_path):

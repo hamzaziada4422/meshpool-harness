@@ -187,21 +187,3 @@ def verdict(value, formula=None) -> bool | None:
         return False
     clean = {t for t in good if not _FAILS.search(t)}
     return True if len(good) == 1 or mine in clean else None      # "OK" beside "OK, but review": the second is no clear answer
-
-
-def counted_word(master) -> tuple[str, bool, str] | None:
-    """The word a master flag looks for in the checks, whether it is the good one, and what the master says when all hold:
-    ("yes", True, "ready") for =IF(COUNTIF(C5:C9,"yes")=ROWS(C5:C9),"ready","stop"), ("no", False, "") for
-    =COUNTIF(C5:C9,"no")=0. A check that says yes or no, or anything in another language, is no verdict by itself: its own
-    master says what passes."""
-    toks = _tokens(master) if isinstance(master, str) and master.startswith("=") else []
-    said = next((t.casefold() for t, whole in _answers(toks) if whole), "")
-    for k, t in enumerate(toks):
-        if t.type != Token.OPERAND or t.subtype != Token.TEXT or not k:
-            continue
-        word, before, after = t.value[1:-1].casefold(), toks[k - 1], toks[k + 1:k + 4]
-        if before.type == Token.OP_IN and before.value == "=":
-            return word, True, said
-        if before.type == Token.SEP and len(after) == 3 and after[0].subtype == Token.CLOSE and after[1].value == "=":
-            return word, after[2].value != "0", said
-    return None
