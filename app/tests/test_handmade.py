@@ -47,10 +47,10 @@ def test_what_is_gone_is_named_with_what_stands_there(base, person, new, want):
 
 def test_ten_thousand_equal_rows_take_no_time():
     base = "yes,no,Paper\n" * 10_000
-    t0 = time.time()
+    t0 = time.process_time()
     assert _gone(base, base + "no,no,Ink\n", "a,b,c\n" + base + "no,no,Ink\n", ".csv") == []
     assert [x[1] for x in _gone(base, base + "no,no,Ink\n", "a,b,c\n" + base, ".csv")] == ["no,no,Ink"]
-    assert time.time() - t0 < 3
+    assert time.process_time() - t0 < 3
 
 
 @pytest.fixture()
@@ -305,6 +305,6 @@ def test_a_name_in_the_arguments_is_found_in_a_moment(agent):
     f = Path(agent.root) / "\u062e\u0637\u0627\u0628.md"
     f.write_text(BASE)
     assert HM.named(agent.root, json.dumps({"path": f.name})) == [f.resolve()]
-    t0 = time.time()
+    t0 = time.process_time()
     HM.named(agent.root, "a" * 20_000 + ".md" + "x." * 60_000)
-    assert time.time() - t0 < 0.3
+    assert time.process_time() - t0 < 0.3
