@@ -201,9 +201,6 @@ def _shown(s: dict) -> str:
     return "\n".join(parts)
 
 
-_SOURCED = re.compile(r"https?://|\(Source:|\bSource:|\bsourced? from\b|\baccording to\b", re.I)
-
-
 def _nums(text: str) -> set[float]:
     out = set()
     # "40,46,52,60,70" is five figures, "10,000" one (p3 battery)
