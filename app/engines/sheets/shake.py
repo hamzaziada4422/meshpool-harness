@@ -357,7 +357,7 @@ class Shake(Logic):
         if self.m.why:
             self.note = f"the inputs were not moved to see how the model answers: {self.m.why}"
             return []
-        for fn in (self.checks, self.verdicts, self.moves):
+        for fn in (self.checks, self.verdicts):
             n = len(self.out)
             try:
                 fn()
@@ -366,7 +366,7 @@ class Shake(Logic):
                 swallowed(e, f"sheets.shake.{fn.__name__}")
                 del self.out[n:]
         n = len(self.m.lost)
-        if n and not self.note and n > 0.02 * len(self.b.formulas):
+        if n:
             self.note = f"{n} of {len(self.b.formulas)} formulas could not be worked out here ({', '.join(sorted(self.m.odd)[:3])}), so nothing was moved through them"
         return self.out
 
@@ -518,133 +518,6 @@ class Shake(Logic):
                          f"{b.name(y)[:30]} has to be {'at least' if good > 0 else 'at most'} {show(at)}", "Turn the comparison around")
 
     # ---- move an input, look at the results
-    def _driver(self, x: Cell) -> str:
-        b = self.b
-        lab = b.named(x)[0]
-        k = b.kind(x)
-        if W._has(lab, _SHOCK) or W.base(lab) or W.actual(lab) or W.shock(lab) or k in ("price", "rent", "volume", "revenue", "debt", "invested", "entry_price", "shares") and b.unit(x)[0] == "pct" or (
-                k in ("growth", "margin", "tax_rate", "discount", "rate", "vacancy", "occupancy", "churn") and x.v in (0, 1, 2, 3) and b.unit(x)[0] != "pct"):
-            return ""                                              # a change to a figure, not the figure
-        if k == "growth":
-            s = next((kk for kk in ("cost", "price", "rent", "volume", "capex", "nwc") if W._has(lab, dict(W._KINDS)[kk])), "")
-            return "cost" if s in ("cost", "rent") and not W._has(lab, dict(W._KINDS)["revenue"]) else s if s in ("capex", "nwc") else "growth"
-        if k in ("margin", "price") and W._has(lab, dict(W._KINDS)["cost"]):
-            return "cost"
-        return k
-
-    def moves(self) -> None:
-        b, m = self.b, self.m
-        todo = [(self._driver(x), x) for x in self.inputs()]
-        has_elastic = any(k == "elasticity" for k, _ in todo)
-        todo = [(k, x) for k, x in todo if k in W.MOVES and not W.limit(b.name(x)) and not W._has(b.name(x), _NEITHER) and not (k == "price" and has_elastic)
-                and x.v and (x.v > 0 or k in ("cost", "capex", "debt") and not any(y.num and y.v > 0 for y in b.by_sheet[x.sheet][x.r].values()))]
-        rank = {k: i for i, k in enumerate(W.MOVES)}
-        turn = defaultdict(int)                                        # the first input of each kind goes before the second of any
-        order = []
-        for k, x in todo:
-            order.append((turn[k], rank[k], len(order), k, x))
-            turn[k] += 1
-        done = 0
-        said: set = set()
-        by = defaultdict(set)
-        for y in b.formulas:
-            if y.num and not is_check(y):
-                by[b.kind(y)].add(y.key)
-        for _, _, _, k, x in sorted(order, key=lambda t: t[:3]):
-            if time.monotonic() > m.end:
-                break
-            done += 1
-            v = float(x.v)
-            up = v * 1.1 if k in ("cost", "capex", "debt", "cost_price", "price", "volume", "invested", "entry_price", "shares", "revenue", "rent") or abs(v) > 1 else v + 0.1 * abs(v)
-            try:
-                new = m.move({x.key: up}, set().union(*(by[kk] for kk in W.MOVES[k])))
-            except TimeoutError:
-                break
-            self._judge(k, x, up, new, said)
-        if done < len(order):
-            self.note = f"{done} of {len(order)} inputs were moved to see how the model answers; the model is too large to move the rest in time"
-
-    def _judge(self, k: str, x: Cell, up: float, new: dict, said: set) -> None:
-        b, m = self.b, self.m
-        want = W.MOVES[k]
-        lines: dict = defaultdict(list)
-        for key, v in new.items():
-            y = b.cells[key]
-            if not isinstance(v, float) or not y.num or is_check(y) or W._has(y.sheet, W.CHECK):
-                continue
-            kk = b.kind(y)
-            if kk not in want:
-                continue
-            spot = b.place.get(key)
-            lab = b.named(y)[0]
-            if W._has(lab, _NEITHER) or W.limit(lab) or (kk in W.RATIOS) != b.is_ratio(y) and kk in W.RATIOS or kk in W.MONEY and b.is_ratio(y):
-                continue
-            lines[(kk, id(spot[0][1])) if spot else (kk, key)].append((m.at[key], y, v))
-        for (kk, _), hits in lines.items():
-            sign = want[kk]
-            old = [(i, y, v) for i, y, v in hits if abs(v - y.v) > 1e-7 * max(1e-6, abs(y.v))]
-            size = kk in ("interest", "tax", "cost", "debt_service")       # shown with a minus in some models
-            if not old or any(((abs(v) - abs(y.v)) if size else v - y.v) * sign > 0 for _, y, v in old):
-                continue
-            if any(y.v < 0 for _, y, _ in old) and not size and kk in ("leverage", "icr", "dscr", "ltv", "margin", "tv", "ev", "equity_value", "per_share", "revenue", "irr", "npv", "net_income", "ebt"):
-                continue
-            _, y, v = min(old, key=lambda t: t[0])
-            if y.key in said or f"{y.where}" in self.known or self._explained(y) or self._mixed(k, kk, x, y, new) or not self._one_way(x, up, y, new):
-                continue
-            said.update(z.key for _, z, _ in old)
-            said.update(z for z in m.reach(y.key))
-            self.say("moves_wrong", y, f"when {b.called(x)} ({x.where}) goes from {show(x.v, x)} to {show(up, x)}, it goes from {show(y.v, y)} to {show(v, y)}",
-                     f"More {_NAME.get(k, k.replace('_', ' '))} has to give {'more' if sign > 0 else 'less'} {_NAME.get(kk, kk.replace('_', ' '))}",
-                     f"Look for a turned sign or division in {(y.f or '')[:50]}")
-
-    def _one_way(self, x: Cell, up: float, y: Cell, new: dict) -> bool:
-        """Every way in which the input reaches a result pushes it to the same side. Two that pull against each other (a margin that raises the
-        profit and the loan that was sized on it) can end up either side, and nothing is said of that."""
-        m = self.m
-        moved = {**{k: v for k, v in new.items() if isinstance(v, float)}, x.key: up}
-        todo, seen, steps = [y.key], set(), 0
-        while todo and steps < 400:
-            k = todo.pop()
-            if k in seen or k == x.key:
-                continue
-            seen.add(k)
-            steps += 1
-            was, sides = m.v.get(k), set()
-            for z in self.b.reads(self.b.cells[k]):
-                v = moved.get(z.key)
-                if v is None or not z.num or abs(v - z.v) <= 1e-9 * max(1e-6, abs(z.v)):
-                    continue
-                got = m.alone(self.b.cells[k], {z.key: v})
-                if not isinstance(got, float) or not isinstance(was, float):
-                    return False
-                if abs(got - was) > 1e-9 * max(1e-6, abs(was)):
-                    sides.add(got > was)
-                    todo.append(z.key)
-            if len(sides) > 1:
-                return False
-        return steps < 400
-
-    def _explained(self, y: Cell) -> bool:
-        """A finding already names a cell that this result is worked out from."""
-        return any(f"{k[0]}!{self.b.cells[k].at}" in self.known for k in self._behind(y, 25))
-
-    def _mixed(self, k: str, kk: str, x: Cell, y: Cell, new: dict) -> bool:
-        """The input also acts in a way that explains the move: a lower tax with a higher rate on a loss, a price that also sets the debt."""
-        b = self.b
-        kinds = {b.kind(b.cells[z]) for z in new}
-        if k in ("discount", "tax_rate") and kk in ("ev", "equity_value", "per_share", "npv") and "tax_rate" == k:
-            return True
-        if k == "tax_rate" and any(b.kind(b.cells[z]) in ("ebt", "ebit") and (b.cells[z].v or 0) < 0 for z in self._behind(y, 4) if b.cells[z].num):
-            return True
-        if k in ("debt", "entry_multiple", "entry_price") and kk in ("irr", "moic", "equity_value") and "invested" in kinds and k == "debt":
-            return True
-        if k == "shares" and "equity_value" in kinds or k == "revenue" and kk not in ("revenue", "gross_profit"):
-            return True
-        return k == "rate" and kk in ("net_income", "ebt", "dscr", "icr") and any(b.kind(b.cells[z]) in ("base_rate", "interest_income") for z in new)
-
-
-_NEITHER = W._phrases("after tax|net of tax|apres impot|بعد الضريبة|gap|v|versus|change|variance|difference|growth of|per cent of|% of|as % of|days|check|saving|shield|income on|received|loss|headroom|sensitivity|ecart|variation|التغير|الفرق|income")
-_SHOCK = W._phrases("shock|stress|sensitivity|delta|change|fall|drop|cut|step|choc|صدمة|تغير|اختبار الضغط")
 _WITHIN = W._phrases("within|range|close to|reasonable|proche|dans la fourchette|ضمن")
 _BREACH = W._phrases("breach|shortfall|fail|default|trap|lock up|lockup|below|exceed|violation|rupture|depassement|اخلال|خرق|مخالفة")
 _MEETS = W._phrases("met|meet|comply|complies|compliance|pass|covenant ok|within|respecte|conforme|ملتزم|الالتزام|مستوفى")
@@ -670,6 +543,18 @@ def findings(b: Book, known: list = (), seconds: float = SECONDS) -> tuple:
         return [], "the inputs were not moved to see how the model answers: the workbook holds too many cells"
     s = Shake(b, known, seconds)
     return s.run(), s.note
+
+
+def questions(b: Book) -> list:
+    """What looks wrong by the names of the rows and can't be proven from the formulas: findings in the same form, for a reader that knows
+    finance to confirm or drop. Never for a person as they stand."""
+    from engines.sheets.logic import Logic as Structure
+    if b.too_big:
+        return []
+    one = Structure(b)
+    two = Shake(b, one.run())
+    two.run()
+    return one.asked + two.asked
 
 
 def check(path: str) -> tuple:

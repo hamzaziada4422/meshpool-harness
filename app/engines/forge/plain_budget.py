@@ -9,6 +9,8 @@ import re
 
 from openpyxl.formula.tokenizer import Token, Tokenizer
 
+from engines.sheets.words import period
+
 _BUDGET = re.compile(r"(?i)\bbudgets?\b|\bexpenses\b|ميزاني[ةه]|مصروفات|موازن[ةه]")
 _BANK_TABS = re.compile(
     r"(?i)calc|model|driver|forecast|scenario|valuation|\bdcf\b|\blbo\b|\bwacc\b|p ?& ?l|pnl|\bprofit\b|balance ?sheet|cash ?flow|"
@@ -25,7 +27,6 @@ _BANK_LINE = re.compile(r"(?i)^\W*(?:adjusted )?(?:ebitda?|ebit|gross profit|cos
                         r"(?:net )?working capital|wacc|npv|irr|moic|terminal value|"
                         r"(?:[اإ]جمالي|مجموع) (?:ال)?(?:[اأ]صول|خصوم)|حقوق (?:ال)?(?:ملكي[ةه]|مساهمين)|مجمل (?:ال)?ربح|"
                         r"(?:ال)?[اأ]رباح (?:ال)?(?:محتجز[ةه]|مبقا[ةه]))(?![\w])")
-_YEAR = re.compile(r"(?i)^(?:(?:fy|cy)?\s*'?(?:19|20)\d\d|(?:fy|cy)\s*'?\d\d)\s*[a-z]?$")
 
 
 def bank_tabs(names) -> bool:
@@ -54,7 +55,7 @@ def _bank_lines(ws) -> bool:
 
 
 def _by_year(ws) -> bool:
-    return any(sum(v is not None and not isinstance(v, bool) and bool(_YEAR.match(str(v).strip())) for v in row) >= 3
+    return any(sum(v is not None and not isinstance(v, bool) and (period(v) or "?")[0] == "Y" for v in row) >= 3
                for row in ws.iter_rows(max_row=12, max_col=40, values_only=True))
 
 

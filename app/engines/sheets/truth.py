@@ -27,6 +27,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.utils.cell import range_boundaries
 
 from engines.sheets.graph import assumed as _assumed
+from engines.sheets.words import names_check
 
 REL_TOL = 1e-6                     # a recomputed figure must match the workbook to about six significant digits
 ABS_TOL = 1e-9
@@ -37,7 +38,6 @@ _CHECKISH = re.compile(r"(?i)\b(check|checks|differ\w*|variance|imbalance|out of
                        r"balanced|reconcil\w*)\b")
 _INPUT_SHEET = re.compile(r"(?i)input|assumption|driver|source|raw|data|hist|spread")   # a spread: figures as reported
 _COVERISH = re.compile(r"(?i)cover|readme|notes?$|about|index|toc|contents")
-_CHECK_SHEET = re.compile(r"(?i)\bchecks?\b|control|integrity")
 # a figure the model is meant to calculate, never to be typed
 _OUTPUT_NAME = re.compile(r"(?i)(^|_)(ev|ev_exit|equity|per_share|per_share_exit|wacc|irr|moic|tv|pv_tv|npv|"
                           r"tv_share|weighted_value_per_share|max_ev_at_hurdle_\w+|exit_ev|exit_equity|"
@@ -726,7 +726,7 @@ def _scale(wb, vals: _Values, B) -> tuple[float | None, float | None]:
     """(largest total assets, largest figure anywhere outside the checks tabs)."""
     assets, biggest = None, None
     for ws in wb.worksheets:
-        if _CHECK_SHEET.search(ws.title):
+        if names_check(ws.title):
             continue
         rows = _bs_rows(ws, B)
         for r in ([rows["assets"]] if "assets" in rows else []):
@@ -749,7 +749,7 @@ def check_findings(wb, vals: _Values, B, plug_cells: set) -> list[dict]:
     assets, biggest = _scale(wb, vals, B)
     seen_tol: set = set()
     for ws in wb.worksheets:
-        if not _CHECK_SHEET.search(ws.title):
+        if not names_check(ws.title):
             continue
         for row in ws.iter_rows(max_row=min(_mr(ws), 600)):
             for c in row:
@@ -782,8 +782,7 @@ def check_findings(wb, vals: _Values, B, plug_cells: set) -> list[dict]:
                                 tol = _operand_value(wb, vals, names, ws.title, nb.value)
                                 if not _num(tol):
                                     continue
-                                if not re.search(r"(?i)tol", nb.value) and not (nb.value.lower() in names and
-                                        re.search(r"(?i)tol", nb.value)):
+                                if "tol" not in nb.value.lower():
                                     continue
                             else:
                                 continue
@@ -875,7 +874,7 @@ def hardcode_findings(wb, names: dict) -> list[dict]:
     belongs, heads = _assumed(wb), _assumed(wb, heads=True)
     named_out = {v: k for k, v in names.items() if _OUTPUT_NAME.search(k)}
     for ws in wb.worksheets:
-        if _CHECK_SHEET.search(ws.title) or _COVERISH.search(ws.title):
+        if names_check(ws.title) or _COVERISH.search(ws.title):
             continue
         is_input_tab = bool(_INPUT_SHEET.search(ws.title)) and not re.search(r"(?i)output|calc|model", ws.title)
         n = 0

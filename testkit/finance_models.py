@@ -456,7 +456,12 @@ if __name__ == "__main__":
     for n, (_, _, wb) in enumerate(jobs):
         wb.save(root / f"Model_{n:02d}.xlsx")
     subprocess.run(["soffice", "--headless", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(root / "calc"), *map(str, sorted(root.glob("*.xlsx")))], capture_output=True, check=True)
-    good, noise, caught = {}, 0, 0
+    from openpyxl import load_workbook
+
+    from engines.sheets import shake
+    from engines.sheets.graph import Book
+
+    good, noise, caught, asked = {}, 0, 0, 0
     for n, (m, f, _) in enumerate(jobs):
         r = O.check_file(root / "calc", f"Model_{n:02d}.xlsx", render=False, request="Build the model")
         said = [x["message"] for x in r["fails"] if x["scope"] == "content"]
@@ -469,5 +474,11 @@ if __name__ == "__main__":
             continue
         hit = any(w in x for x in said if x not in good[m] for w in FAULTS[f][2])
         caught += hit
-        print("caught" if hit else "MISSED", "|", f, "" if hit else [x[:200] for x in said if x not in good[m]])
-    print(f"caught {caught} of {len(FAULTS)}, complaints about {len(MODELS)} good models: {noise}")
+        if not hit:                                                # what the formulas can't prove goes to the second reader as a question
+            p = root / "calc" / f"Model_{n:02d}.xlsx"
+            ask = any(w in q["message"] for q in shake.questions(Book(load_workbook(p), load_workbook(p, data_only=True))) for w in FAULTS[f][2])
+            asked += ask
+            print("asked " if ask else "MISSED", "|", f)
+            continue
+        print("caught |", f)
+    print(f"proven {caught} of {len(FAULTS)}, put to the reader as a question {asked}, complaints about {len(MODELS)} good models: {noise}")

@@ -164,21 +164,6 @@ GOOD = {**dict.fromkeys(("revenue", "gross_profit", "ebitda", "ebit", "ebt", "ne
                          "equity_value", "per_share", "npv", "recovery"), 1), **dict.fromkeys(("leverage", "ltv", "lgd"), -1)}
 WORSE = {**dict.fromkeys(("price", "rent", "volume", "occupancy", "revenue", "margin", "growth", "ebitda", "collateral", "value", "recovery", "exit_multiple"), -1),
          **dict.fromkeys(("rate", "base_rate", "cost", "cost_price", "vacancy", "delay", "churn"), 1)}
-# what each input does to the results it reaches: more of it gives more (1) or less (-1). Only what holds whatever the model; where it depends
-# (more debt and the IRR, growth and the cash of the same year) nothing is written.
-MOVES = {
-    "rate": {"interest": 1, "debt_service": 1, "dscr": -1, "icr": -1, "net_income": -1, "ebt": -1}, "base_rate": {"interest": 1},
-    "price": {"revenue": 1, "ebitda": 1, "gross_profit": 1}, "rent": {"revenue": 1}, "volume": {"revenue": 1}, "occupancy": {"revenue": 1, "ebitda": 1},
-    "vacancy": {"revenue": -1, "ebitda": -1}, "churn": {"revenue": -1, "volume": -1}, "growth": {"revenue": 1, "tv": 1}, "revenue": {"revenue": 1, "gross_profit": 1},
-    "margin": {"ebitda": 1, "gross_profit": 1, "ebit": 1, "ebt": 1, "net_income": 1, "irr": 1, "moic": 1, "npv": 1, "equity_value": 1},
-    "cost": {"cost": 1, "ebitda": -1, "gross_profit": -1, "ebit": -1, "ebt": -1, "net_income": -1, "margin": -1, "dscr": -1, "npv": -1, "irr": -1},
-    "cost_price": {"cost": 1, "ebitda": -1, "gross_profit": -1, "margin": -1}, "capex": {"fcf": -1, "cfads": -1, "npv": -1, "irr": -1}, "tax_rate": {"tax": 1, "net_income": -1, "nopat": -1, "fcf": -1},
-    "exit_multiple": {"irr": 1, "moic": 1, "equity_value": 1, "ev": 1, "tv": 1, "per_share": 1, "npv": 1}, "entry_multiple": {"irr": -1, "moic": -1, "entry_price": 1},
-    "entry_price": {"irr": -1, "moic": -1, "npv": -1, "yield": -1}, "discount": {"npv": -1, "ev": -1, "tv": -1, "tv_pv": -1, "pv": -1, "per_share": -1, "equity_value": -1, "discount_factor": -1},
-    "yield": {"pv": -1, "price": -1}, "shares": {"per_share": -1, "eps": -1}, "haircut": {"collateral": -1}, "lgd": {"recovery": -1}, "recovery": {"lgd": -1}, "delay": {"irr": -1, "npv": -1},
-    "debt": {"interest": 1, "leverage": 1, "ltv": 1, "net_debt": 1, "equity_value": -1, "dscr": -1, "icr": -1}, "invested": {"irr": -1, "moic": -1},
-    "probability_default": {"npv": -1},
-}
 _OPENING = _phrases("opening|beginning|brought forward|b / f|start of|ouverture|debut|initial|initiale|رصيد اول|اول المدة|الافتتاحي|افتتاحي|بداية")
 _CLOSING = _phrases("closing|ending|carried forward|c / f|end of|cloture|fin de|final|finale|رصيد اخر|اخر المدة|الختامي|ختامي|نهاية")
 _TOTAL = _phrases("total|subtotal|sum of|cumulative|cumulated|aggregate|somme|cumul|الاجمالي|اجمالي|المجموع|مجموع")
@@ -195,9 +180,6 @@ _CASE = _phrases("case|scenario|cas|سيناريو|حالة|الحالة")
 _FALL = _phrases("fall|falls|fell|drop|decline|decrease|lower|down|cut|reduction|reduced|loss of|lose|lost|baisse|recul|chute|diminution|انخفاض|تراجع|هبوط|نقص|ينخفض|تنخفض")
 _RISE = _phrases("rise|rises|increase|higher|up|jump|hike|hausse|augmentation|ارتفاع|زيادة|صعود|يرتفع|ترتفع")
 PAYABLE = _phrases("payable|creditor|supplier|dpo|fournisseur|الدائنين|الموردين|دائنون|deferred")
-_PENDING = _phrases("not closed|not yet closed|unsigned|not signed|not yet signed|term sheet|pending|proposed|uncommitted|not yet received|subject to closing|expected round|"
-                    "planned round|unclosed|non signe|non encore recu|en cours de negociation|غير موقع|لم يغلق|لم يستلم|قيد التفاوض|مقترح")
-_IF = _phrases("pro forma|if|including|assuming|proforma|after closing|y compris|بافتراض|liquidity|sources|uses|total")
 _TERMINAL = _phrases("terminal|normalised|normalized|perpetuity|n 1|normatif|steady state|final year|after forecast|next year|following year|year after|annee suivante|السنة التالية")
 
 
@@ -211,8 +193,8 @@ def kind(text) -> str:
     """The measure a label names ("" when it names none): 'Interest rate on the term loan' is a rate. What stands in brackets
     ("EBITDA (operating profit + depreciation)") counts only when the rest names nothing."""
     t = str(text)
-    bare = re.sub(r"\([^()]*\)", " ", t).strip(" :-,")
-    head = _HEAD.split(bare, maxsplit=1)[0].strip(" ,")             # "Final-year NOPAT: EBIT less tax on EBIT" is a NOPAT
+    bare = _bare(t, 0).strip(" :-,")
+    head = _head(bare).strip(" ,)")                                 # "Final-year NOPAT: EBIT less tax on EBIT" is a NOPAT
     if head and head != bare:
         return _kind(head) or ("" if ":" not in bare and "=" not in bare else _kind(bare))
     if bare and bare != t:
@@ -220,7 +202,11 @@ def kind(text) -> str:
     return _kind(t)
 
 
-_HEAD = re.compile(r"(?<=\w)\)?[\s,]*(?::|=|\b(?:less|excluding|excl|net of|hors)\b)", re.I)
+def _head(t: str) -> str:
+    """A label up to what it is worked out from: ':', '=', 'less', 'net of'."""
+    low = f"{t.lower()} "
+    at = [low.find(p) for p in (":", "=", " less ", " excluding ", " excl ", " excl. ", " net of ", " hors ")]
+    return t[:min((k for k in at if k > 0), default=len(t))]
 
 
 def _kind(text) -> str:
@@ -237,9 +223,13 @@ def _kind(text) -> str:
 
 
 @lru_cache(maxsize=20000)
-def _bare(t) -> str:
+def _bare(t, keep: int = 2) -> str:
     """A label without what it explains in brackets; "Debt (opening)" keeps its one word."""
-    return re.sub(r"\(([^()]*)\)", lambda m: m.group(0) if len(m.group(1).split()) <= 2 else " ", str(t))
+    out, *parts = str(t).split("(")
+    for p in parts:
+        said, end, after = p.partition(")")
+        out += f"({p}" if not end or keep and len(said.split()) <= keep else f" {after}"
+    return out
 
 
 def opening(t) -> bool:
@@ -267,14 +257,6 @@ def base(t) -> bool:
     return bool(_has(t, _BASE))
 
 
-def pending(t) -> bool:
-    return bool(_has(t, _PENDING))
-
-
-def conditional(t) -> bool:
-    return bool(_has(t, _IF))
-
-
 def terminal(t) -> bool:
     return bool(_has(t, _TERMINAL))
 
@@ -291,17 +273,23 @@ _PLAIN = frozenset(" ".join(_phrases("the|of|a|and|in|for|per|to|by|on|at|from|w
 # ------------------------------------------------------------------------------------------------ cases
 def _amount(text) -> tuple | None:
     """(size, unit) of the change a case is named after: 'Rents fall 30%' -> (0.3, '%'); '+200bps' -> (0.02, 'pt')."""
-    t = str(text).translate(_DIGITS).translate(_SAME).lower()
-    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(%|bps|bp|pb|points?|pts?|pp|نقطة|months?|mois|شهر|weeks?|days?)?", t)
-    if not m or not m.group(2):
+    ws = norm("".join("." if c == "," else c for c in str(text).replace("(%)", ""))).split()
+    k = next((k for k, w in enumerate(ws) if _cut(w)[1]), None)
+    if k is None:
         return None
-    n, u = float(m.group(1).replace(",", ".")), m.group(2)
+    a, num, u = _cut(ws[k])
+    if u.startswith(".") and _cut(u[1:])[1]:                       # 7.5%
+        _, more, u = _cut(u[1:])
+        num += "." + more
+    n, u = float(num), u or next(iter(ws[k + 1:]), "")
     if u == "%":
         return n / 100, "%"
-    if u in ("bps", "bp", "pb", "نقطة"):
+    if u in ("bps", "bp", "pb", "نقطه"):
         return n / 1e4, "pt"
-    if u.startswith(("p",)):
+    if u in ("point", "pt", "pp"):
         return n / 100, "pt"
+    if _STEP.get(u) not in ("M", "W") and u not in ("day", "days"):
+        return None
     return n, "time"
 
 
@@ -316,10 +304,10 @@ def shock(text) -> dict | None:
     amount = _amount(t)
     down, up = any(p in n for p in _FALL), any(p in n for p in _RISE)
     if not down and not up:
-        s = re.search(r"([-+\u2212])\s*\d", t)
+        s = next((c for k, c in enumerate(t) if c in "-+\u2212" and t[k + 1:].lstrip()[:1].isdigit()), "")
         if not (s and amount and (k or " rate " in n)):
             return {"driver": k, "sign": 1, "size": amount[0] if amount else None, "unit": amount[1] if amount else ""} if k == "delay" else None
-        down, up = s.group(1) != "+", s.group(1) == "+"
+        down, up = s != "+", s == "+"
     if k == "growth" and up and not down:                          # "price increase": the driver is the price
         k = next((kk for kk, ph in _KINDS if kk in ("price", "rent", "cost", "volume") and any(p in n for p in ph)), k)
     if down == up:
@@ -360,6 +348,17 @@ _FILL = frozenset(norm("a|e|f|b|p|act|actual|actuals|bud|budget|budgeted|fc|fore
                        "ended|ending|end|year|to|ytd|ltm|fy|cy|exercice|clos|le|au|فعلي|متوقع|موازنه|منتهيه|في|سنه|عام|السنه|ميزانيه|تقدير|توقعات|31|30|28|29|q|m|h1|h2").split())
 
 
+def _cut(w: str) -> tuple:
+    """A word at its digits: 'fy27e' -> ('fy', '27', 'e'), '1q26' -> ('', '1', 'q26')."""
+    i = next((k for k, c in enumerate(w) if c.isdigit()), len(w))
+    j = next((k for k in range(i, len(w)) if not w[k].isdigit()), len(w))
+    return w[:i], w[i:j], w[j:]
+
+
+_YEAR_IS = ("fy", "cy", "fye")                                     # before the digits of a year, and after them
+_YEAR_AS = ("a", "e", "f", "b", "p", "act", "est", "bud")
+
+
 @lru_cache(maxsize=20000)
 def _period_text(t: str) -> tuple | None:
     words = norm(t).split()
@@ -367,36 +366,33 @@ def _period_text(t: str) -> tuple | None:
         return None
     y = m = q = half = step = n = None
     rest = []
-    d = re.fullmatch(r"(\d{1,4}) / (\d{1,2})(?: / (\d{2,4}))?", " ".join(words))
-    if d and d.group(3):                                           # 30/06/2027, 6/30/2027
-        a, b, y = int(d.group(1)), int(d.group(2)), int(d.group(3)) % 2000 + 2000
-        return ("M", y * 12 + (b if b <= 12 else a)) if min(a, b) <= 12 and a <= 31 and b <= 31 else None
-    if d and 1950 <= int(d.group(1)) <= 2100 and int(d.group(2)) == (int(d.group(1)) + 1) % 100:
-        return ("Y", int(d.group(1)))                              # 2026/27
+    if "/" in words:
+        d = [int(w) if w.isdigit() and len(w) <= 4 else -1 for w in words[::2]]
+        if set(words[1::2]) != {"/"} or min(d) < 0:
+            d = []
+        if len(d) == 3 and max(d[:2]) <= 31 and min(d[:2]) <= 12:  # 30/06/2027, 6/30/2027
+            return "M", (d[2] % 2000 + 2000) * 12 + (d[1] if d[1] <= 12 else d[0])
+        if len(d) == 2 and 1950 <= d[0] <= 2100 and d[1] == (d[0] + 1) % 100:
+            return "Y", d[0]                                       # 2026/27
     for w in words:
-        g = re.fullmatch(r"(fy|cy|fye|y|ex)?(\d{4}|\d{2})(a|e|f|b|p|act|est|bud)?", w)
-        if g and (len(g.group(2)) == 4 and 1950 <= int(g.group(2)) <= 2100):
-            if y is None:
-                y = int(g.group(2))
-            continue
-        if g and len(g.group(2)) == 2 and (g.group(1) in ("fy", "cy", "fye") or (g.group(3) and int(g.group(2)) > 15) or m or q or "fy" in words):
-            y = y or 2000 + int(g.group(2))
-            continue
-        g = re.fullmatch(r"(?:q|t)([1-4])|([1-4])(?:q|t)(\d\d)?", w)
-        if g:
-            q = int(g.group(1) or g.group(2))
-            y = y or (2000 + int(g.group(3)) if g.group(3) else None)
-            continue
-        g = re.fullmatch(r"(y|yr|m|w|wk|s|sem)(\d{1,2})", w)
-        if g:
-            step, n = {"y": "Y", "yr": "Y", "m": "M"}.get(g.group(1), "W"), int(g.group(2))
-            continue
-        g = re.fullmatch(r"(?:h|hy)([12])(\d\d)?|([12])h(\d\d)?", w)
-        if g:
-            half = int(g.group(1) or g.group(3))
-            y = y or (2000 + int(g.group(2) or g.group(4)) if g.group(2) or g.group(4) else None)
-            continue
-        if w in _MONTHS:
+        a, num, z = _cut(w)
+        v = int(num) if num else -1
+        whole = a in ("", "y", "ex", *_YEAR_IS) and z in ("", *_YEAR_AS)
+        if whole and len(num) == 4 and 1950 <= v <= 2100:
+            y = y or v
+        elif whole and len(num) == 2 and (a in _YEAR_IS or z and v > 15 or m or q or "fy" in words):
+            y = y or 2000 + v
+        elif a in ("q", "t") and 1 <= v <= 4 and not z:
+            q = v
+        elif not a and 1 <= v <= 4 and z[:1] in ("q", "t") and (len(z) == 1 or len(z) == 3 and z[1:].isdigit()):
+            q, y = v, y or (2000 + int(z[1:]) if z[1:] else None)
+        elif a in ("y", "yr", "m", "w", "wk", "s", "sem") and len(num) in (1, 2) and not z:
+            step, n = {"y": "Y", "yr": "Y", "m": "M"}.get(a, "W"), v
+        elif a in ("h", "hy") and num[0] in "12" and len(num) in (1, 3) and not z:
+            half, y = int(num[0]), y or (2000 + int(num[1:]) if num[1:] else None)
+        elif not a and v in (1, 2) and z[:1] == "h" and (len(z) == 1 or len(z) == 3 and z[1:].isdigit()):
+            half, y = v, y or (2000 + int(z[1:]) if z[1:] else None)
+        elif w in _MONTHS:
             m = _MONTHS[w]
         elif w in _STEP and step is None:
             step = _STEP[w]
@@ -407,16 +403,14 @@ def _period_text(t: str) -> tuple | None:
     if rest:
         return None
     if q:
-        return ("Q", (y or 0) * 4 + q)
+        return "Q", (y or 0) * 4 + q
     if half and y:
-        return ("M", y * 12 + 6 * half)
+        return "M", y * 12 + 6 * half
     if m:
-        return ("M", (y or 0) * 12 + m)
+        return "M", (y or 0) * 12 + m
     if y is not None:
-        return ("Y", y)
-    if step and n is not None:
-        return (step if step != "Q" else "Q", n)
-    return None
+        return "Y", y
+    return (step, n) if step and n is not None else None
 
 
 def period(v) -> tuple | None:
@@ -440,11 +434,17 @@ def step(text) -> bool:
 def years(text) -> tuple:
     """The years a label names: 'Total EBITDA 2027-2029' -> (2027, 2029)."""
     t = str(text).translate(_DIGITS)
-    out = []
-    for m in re.finditer(r"(?<![\d.,])(?:fy|cy)?'?((?:19|20)\d\d)(?:\s*[-/\u2013]\s*(\d{2})(?!\d))?(?![\d.,]\d)|\bfy\s?(\d{2})\b", t, re.I):
-        out.append(int(m.group(1)) if m.group(1) else 2000 + int(m.group(3)))
-        if m.group(2) and int(m.group(2)) > out[-1] % 100:
-            out.append(out[-1] // 100 * 100 + int(m.group(2)))
+    words, out = norm(t).split(), []
+    for k, w in enumerate(words):
+        a, num, _ = _cut(w)
+        num = next((r for r in "".join(c if c.isdigit() else " " for c in w).split() if len(r) == 4), num)     # 3Q2026
+        if len(num) == 4 and num[:2] in ("19", "20") and "." not in w:
+            out.append(int(num))
+            after = [x for x in words[k + 1:k + 3] if x != "/"][:1]
+            if after and len(after[0]) == 2 and after[0].isdigit() and int(after[0]) > out[-1] % 100 and any(f"{num}{c}{after[0]}" in t.replace(" ", "") for c in "-/\u2013"):
+                out.append(out[-1] // 100 * 100 + int(after[0]))
+        elif len(num) == 2 and w == num and words[k - 1:k] == ["fy"] or a == "fy" and w == f"fy{num}" and len(num) == 2:
+            out.append(2000 + int(num))
     return tuple(out)
 
 
@@ -454,8 +454,12 @@ BUDGET = _phrases("budget|budgeted|plan|prevu|budgete|الموازنة|مواز�
 
 
 def actual(t) -> bool:
-    n = norm(t)
-    return any(p in n for p in ACTUAL) or bool(re.search(r"\b(?:19|20)?\d\d ?a\b", n))
+    ws = norm(t).split()
+    return bool(_has(t, ACTUAL)) or any(len(_cut(w)[1]) in (2, 4) and (_cut(w)[::2] == ("", "a") or w.isdigit() and ws[k + 1:k + 2] == ["a"]) for k, w in enumerate(ws))
+
+
+def names_check(t) -> bool:
+    return bool(_has(t, CHECK))
 
 
 def names_source(t) -> bool:
@@ -475,9 +479,10 @@ _CODE = "|".join(sorted((re.escape(c) for c in _CUR), key=len, reverse=True))
 _SCALE = {**dict.fromkeys(("k", "'000", "’000", "000", "000s", "'000s", "thousand", "thousands", "thousand of", "thousands of", "milliers", "milliers de", "milliers d'", "الف", "آلاف"), 1e3),
           **dict.fromkeys(("m", "mn", "mm", "mio", "million", "millions", "millions of", "million of", "millions de", "millions d'", "مليون", "ملايين"), 1e6),
           **dict.fromkeys(("bn", "b", "billion", "billions", "md", "mds", "milliard", "milliards", "milliards de", "milliards d'", "مليار"), 1e9)}
+_SPELT = {k: v for k, v in _SCALE.items() if len(k) > 2 and k.isalpha()}
 _SC = "|".join(sorted((re.escape(c) for c in _SCALE), key=len, reverse=True))
+_APART = str.maketrans("(),;.", "     ")
 _UNIT = re.compile(rf"(?<![a-z])(?:(?P<c1>{_CODE})\s*(?P<s1>{_SC})?|(?P<s2>{_SC})\s*(?P<c2>{_CODE}))(?![a-z\u0621-\u064a])")
-_BARE = re.compile(r"(?:in|en|amounts in|figures in|بال|ب)\s*(?P<s>thousands?|millions?|billions?|milliers|milliards|الالف|الاف|مليون|مليار|ملايين)(?![a-z])")
 
 
 @lru_cache(maxsize=20000)
@@ -488,10 +493,11 @@ def money_unit(text) -> tuple | None:
     if m:
         s = m.group("s1") or m.group("s2")
         return _CUR[m.group("c1") or m.group("c2")], _SCALE[s] if s else 1.0
-    m = _BARE.search(t)
-    if m:
-        w = m.group("s")
-        return "", 1e9 if w.startswith(("bill", "milliard", "مليار")) else 1e6 if w.startswith(("million", "مل")) else 1e3
+    ws = t.translate(_SAME).translate(_APART).split()
+    for a, w in zip(["", *ws], ws):                                # "in thousands", "بالمليون"
+        w = w if a in ("in", "en") else next((w[len(p):] for p in ("بال", "ب") if w.startswith(p)), "")
+        if w in _SPELT:
+            return "", _SPELT[w]
     return None
 
 
@@ -513,6 +519,5 @@ def unit(text) -> str:
              "m", "k", "mn", "bn", "million", "millions", "thousand", "thousands", "fte", "sqm", "m2", "tonnes", "kt", "mt", "mwh", "gwh", "mw", "unit", "unites", "عدد", "وحدة"):
         return "count"
     m = _UNIT.search(t)                                           # "$m", "SAR '000", not "Revenue ($m)"
-    if m and not re.sub(r"\W|\b(?:in|en|of|de)\b", "", t[:m.start()] + t[m.end():]):
-        return "money"
-    return "money" if _BARE.fullmatch(t) else ""
+    left = (t[:m.start()] + " " + t[m.end():] if m else t).translate(_APART).split()
+    return "money" if (m or money_unit(t)) and not set(left) - {"in", "en", "of", "de"} - (set() if m else set(_SPELT) | {"amounts", "figures"} | set(left[-1:])) else ""

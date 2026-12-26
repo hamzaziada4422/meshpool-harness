@@ -785,12 +785,12 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             return None
         sh, bang, coord = ref.rpartition("!")
         sh = sh.strip("'").replace("''", "'") if bang else host
-        if re.fullmatch(r"[A-Z]{1,3}\d+", coord.upper()):
+        if CELL_RE.match(coord.upper()):
             return sh, coord.upper()
         d = up.get(coord.upper())                       # a (sheet-qualified) defined name
         if d and "!" in str(d):
             dsh, _, dc = str(d).replace("$", "").rpartition("!")
-            if re.fullmatch(r"[A-Z]{1,3}\d+", dc.upper()):
+            if CELL_RE.match(dc.upper()):
                 return dsh.strip("'").replace("''", "'"), dc.upper()
         return None
     from engines.sheets.words import kind as kind_of
