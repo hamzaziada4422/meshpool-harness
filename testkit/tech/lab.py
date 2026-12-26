@@ -5,7 +5,7 @@ The model answers a message that holds a tag, "(ref qabz)", with the steps writt
   {"calls": [["write_file", {...}], ...]}   tool calls, by their short name in whatever tool set the chat has
   {"text": "...", "wps": 40}                words, 40 a second (no "wps": at once)
   {"fault": "drop" | "half" | "empty" | "nonsense" | "html" | "slow:8" | "429" | "500" | "hang"}
-Any step may have "wait": "name": it is held until go("name"). A script in a browser reaches the same two over HTTP
+Any step may have "wait": "name": it is held until go("name"); with "hold": "name" it is held after its last word. A script in a browser reaches the same two over HTTP
 (POST /lab/case, POST /lab/go), so that it can make something happen at the moment it is looking.
 A call that is not the chat itself (a title, a review, a summary) gets a short plain answer."""
 from __future__ import annotations
@@ -217,6 +217,8 @@ class Script:
                 time.sleep(1 / step["wps"])
             if fault == "half" and i >= len(parts) // 2:
                 return
+        if step.get("hold"):                              # all is written, and the answer isn't over
+            self.gate(step["hold"]).wait(300)
         for i, c in enumerate(tc):
             a = c["function"]["arguments"]
             ev({"tool_calls": [{"index": i, **c, "function": {"name": c["function"]["name"], "arguments": ""}}]})
