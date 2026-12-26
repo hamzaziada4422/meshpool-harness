@@ -97,6 +97,14 @@ def test_a_row_without_a_name_and_the_other_texts_count_too(figs):
     assert one("York lost \u00a314k of sales.", [], texts)["worked"][0]["how"] == "B3 - C3"
 
 
+def test_a_cell_of_a_csv_with_its_own_unit_is_a_figure():
+    texts = [("Terms.csv", "Term,Value\nInterest rate,8%\nFee,\"$1,250\"\nCover,1.25x\nLoan,€3.2m\nLoss,(300)\nSigned,12 May 2026\nYears,5\n")]
+    f = [B.facts(t, [], texts)[0]["at"][0] for t in ("The rate is 8%.", "The fee is $1,250.", "Cover is 1.25x.", "We borrow €3.2 million.", "It lost 300.")]
+    assert [(p["cell"], p["row"], p["case"], p["shown"]) for p in f] == [
+        ("B2", "Interest rate", "Value", "8%"), ("B3", "Fee", "Value", "$1,250"), ("B4", "Cover", "Value", "1.25x"), ("B5", "Loan", "Value", "€3.2m"), ("B6", "Loss", "Value", "-300")]
+    assert not B.facts("There are 12 of them.", [], texts)[0]["at"]
+
+
 def test_two_readings_of_one_number(figs):
     f = one("Es gibt 6.880 Bestellungen.", figs)
     assert f["value"] == 6.88 and f["other"] == 6880 and "C2" in cells(f["at"])
