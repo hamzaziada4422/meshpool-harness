@@ -204,14 +204,15 @@ def _sha(t: str) -> str:
 
 
 def test_code_chats_keep_their_instructions_byte_for_byte():
-    """The texts of 23 Dec 2026 (6e7d52ae; the rules with the CSV line of 2c4d90619). A change here is a change to Code, with its own benchmark."""
+    """The texts of 23 Dec 2026 (6e7d52ae; the rules with the CSV line of 2c4d90619; the note on files of 26 Dec 2026, which no longer says
+    which kind of file is asked for). A change here is a change to Code, with its own benchmark."""
     assert {"codex171": _sha(core._c171_prompt()), "lean": _sha(core._codex_prompt(lean=True)),
             "full": _sha(core._codex_prompt()), "system": _sha(core.SYSTEM), "rules": _sha(CAP.WORK_RULES),
             "notes": _sha(AS._notes("all", True, True, False)), "edit": _sha(CAP.note(["edit"])),
             "files": _sha("".join(CAP.note([c]) for c in ("document", "presentation", "spreadsheet", "pdf")))} == {
         "codex171": "fb28f72633f86d72", "lean": "32eaf53cdb502add", "full": "948ad2c487f4548b",
         "system": "17138b54b17feacd", "rules": "3de207e921651bb4", "notes": "c3e126f6c1ccb229",
-        "edit": "4e6b4069c45adbd2", "files": "0ba78f41bbf3ce73"}
+        "edit": "4e6b4069c45adbd2", "files": "161835a5f1d7f2c7"}
 
 
 @pytest.mark.parametrize("how", ["imported", "from before the mark"])

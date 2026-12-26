@@ -22,12 +22,12 @@ _COUNT = ("one two three four five six seven eight nine ten eleven twelve thirte
           "\u0648\u0627\u062d\u062f\u0629 \u0627\u062b\u0646\u062a\u064a\u0646 \u062b\u0644\u0627\u062b \u0623\u0631\u0628\u0639 \u062e\u0645\u0633 \u0633\u062a \u0633\u0628\u0639 \u062b\u0645\u0627\u0646\u064a \u062a\u0633\u0639 \u0639\u0634\u0631")
 NUMBERS = {w: i for row in _COUNT for i, w in enumerate(row.split(), 1)} | {"single": 1, "couple": 3, "few": 4, "handful": 5, "several": 6, "une": 1, "eine": 1, "\u062b\u0644\u0627\u062b\u0629": 3, "\u0623\u0631\u0628\u0639\u0629": 4, "\u062e\u0645\u0633\u0629": 5}
 _NUM = r"(?:\d{1,3}(?:,\d{3})+|\d{1,5}|" + "|".join(sorted(NUMBERS, key=len, reverse=True)) + r")"
-_UNITS = {"slide": r"slides?|diapositives?|diapos?|diapositivas?|folien?|\u0634\u0631\u0627\u0626\u062d|\u0634\u0631\u064a\u062d\u0629",
-          "page": r"pages?|pagers?|pp|sides?(?= of (?:a4|paper)\b)|p\u00e1ginas?|seiten?|\u0635\u0641\u062d\u0627\u062a|\u0635\u0641\u062d\u0629", "word": r"words?|mots|palabras|w\u00f6rter|\u0643\u0644\u0645\u0629"}
+_UNITS = {"slide": r"slides?|diapositiv\w*|diapos?|folien?|\u5e7b\u706f\u7247|\u30b9\u30e9\u30a4\u30c9|\uc7a5|\u0634\u0631\u0627\u0626\u062d|\u0634\u0631\u064a\u062d\u0629",
+          "page": r"pages?|pagers?|pp|sides?(?= of (?:a4|paper)\b)|p[a\u00e1]ginas?|seiten?|\u9875|\u9801|\u0635\u0641\u062d\u0627\u062a|\u0635\u0641\u062d\u0629", "word": r"words?|mots|palabras|w\u00f6rter|\u0643\u0644\u0645\u0629"}
 _DUAL = {"slide": "\u0634\u0631\u064a\u062d\u062a(?:\u064a\u0646|\u0627\u0646)", "page": "\u0635\u0641\u062d\u062a(?:\u064a\u0646|\u0627\u0646)"}               # Arabic says "two pages" in one word
-_LEN = re.compile(rf"(?i)(?<![\w.,$\u20ac\u00a3])(?:(?:(?P<lo>{_NUM})\s*(?:-|\u2013|to|or)\s*)?(?P<n>{_NUM})(?:\s*\(\d+\))?(?: of(?= slides))?(?:\s*[- \u2010\u2011]\s*|\s*)(?P<unit>{'|'.join(_UNITS.values())})|(?P<dual>{'|'.join(_DUAL.values())}))\b|(?i:\b(?P<label>slides?|pages?)\s*[:=]\s*(?P<of>\d{{1,3}})\b)")
+_LEN = re.compile(rf"(?i)(?<![\w.,$\u20ac\u00a3])(?:(?:(?P<lo>{_NUM})\s*(?:-|\u2013|to|or)\s*)?(?P<n>{_NUM})(?:\s*\(\d+\))?(?: of(?= slides))?(?:\s*[- \u2010\u2011]\s*|\s*)(?P<unit>{'|'.join(_UNITS.values())})|(?P<dual>{'|'.join(_DUAL.values())}))(?:\b|(?<=[\u3040-\u9fff\uac00-\ud7a3]))|(?i:\b(?P<label>slides?|pages?)\s*[:=]\s*(?P<of>\d{{1,3}})\b)")
 KIND = {
-    "deck": re.compile(r"(?i)\b(?:pr[e\u00e9]sentations?|decks?|slides?|slideshows?|power ?points?|pptx?)\b|\u0639\u0631\u0636|\u0634\u0631\u0627\u0626\u062d"),
+    "deck": re.compile(r"(?i)\b(?:pr[e\u00e9]sentations?|decks?|slides?|slideshows?|power ?points?|pptx?)\b|\u5e7b\u706f\u7247|\u30b9\u30e9\u30a4\u30c9|\u0639\u0631\u0636|\u0634\u0631\u0627\u0626\u062d"),
     "document": re.compile(r"(?i)\b(?:memos?|memorand(?:um|a)|reports?|papers?|documents?|briefings?|letters?|proposals?|essays?|summar(?:y|ies)|write-?ups?|articles?|notes?|statements?|one[- ]pagers?)\b|\u0645\u0630\u0643\u0631\u0629|\u062a\u0642\u0631\u064a\u0631|\u062e\u0637\u0627\u0628"),
     "model": re.compile(r"(?i)\b(?:models?|workbooks?|spreadsheets?|excel|xlsx)\b|\u0646\u0645\u0648\u0630\u062c"),
 }
@@ -36,7 +36,7 @@ _MOST = re.compile(r"(?i)(?:\bmax(?:imum)?\.?(?: of| length)?|\bup to|\bat most|
 _MOST_AFTER = re.compile(r"(?i)^\s*\)?\s*(?:max(?:imum)?\b|at most|or (?:fewer|less)|limit\b)")
 # what stands right before a length that is said of something else than the file to be made: of a thing that exists ("the 14-slide deck", "our
 # 40-page report"), of a change to it ("add 2 slides"), of its parts ("a note with a one-page summary")
-_NOT_NEW = re.compile(r"(?i)\b(?:the|this|that|these|those|our|my|your|their|its|his|her|first|last|next|other|more|extra|attached|existing|current|previous|old|with|add|insert|remove|delete|drop|cut|"
+_NOT_NEW = re.compile(r"(?i)\b(?:the|this|that|these|those|die|den|der|unsere|los|las|our|my|your|their|its|his|her|first|last|next|other|more|extra|attached|existing|current|previous|old|with|add|insert|remove|delete|drop|cut|"
                       r"of the|du|des|les|le|la)\s+(?:a\s+|an\s+)?$|\b(?:slides?|pages?)\s*$|(?:^|\s)\u0639\u0646\s*$")     # "slide 3"; Arabic "about 3 ...": what it is about
 _EACH = re.compile(r"(?i)\b(?:each|every|per|chaque|par)\b|\bon an? (?:slide|page)\b|(?<!\w)\u0643\u0644(?!\w)")       # so much for every line or slide
 # the length begins its part of the sentence ("..., 3 pages", "and 4 slides"), or something is made, kept or told in that length
@@ -67,7 +67,7 @@ def _int(s: str) -> int:
 
 
 def _unit(u: str) -> str:
-    u = u.lower() + (" of a4" if u.lower().startswith("side") else "")
+    u = u.lower() + (" of a4" if u.lower().startswith("side") else "")                 # (how "a side" stands in the pattern)
     return next(k for k in _UNITS if re.match(rf"(?:{_UNITS[k]}|{_DUAL.get(k, 'x')})(?!\w)", u))
 
 
@@ -90,14 +90,17 @@ def read(text: str, source: str = "") -> list[Ask]:
             most = bool(m.group("lo") or _MOST.search(before) or _MOST_AFTER.search(item[m.end():]))
             if m.group("label"):                           # "slides: 6"
                 before = ""
-            if not n or _NOT_NEW.search(before) :
+            words = before.split()
+            holds = unit == "slide" and words[-1:] == ["with"] and kind("".join(words[-2:-1])) == "deck"          # "a deck with 10 slides": its own length, not that of a part
+            if not n or _NOT_NEW.search(before) and not holds:
                 continue
             ahead = kind(" ".join(re.split(r"[^\w\s&'\u2019/-]|\b(?:and|plus|with|from|on|about|for|to|in|of|et|sur|pour)\b", after)[0].split()[:4]))       # "2-page investment memo"
             noun = max(((x.end(), k) for k, rx in KIND.items() for x in rx.finditer(before)), default=(0, ""))
             gap = _MOST.sub("", before[noun[0]:]) if noun[1] else "-"
             joined = noun[1] and re.fullmatch(r"(?i)(?:\W*[^\W\d]+(?=\W+(?:of|de|von|\u0645\u0646)\W*$))?\W*(?:of|de|von|\u0645\u0646|\u0641\u064a)?\W*|.*\b(?:must|should|shall|may|can)\b[\w ]{0,20}", gap)                 # "memo of two", "Memo: 2", "it should be 2"
+            other = not re.match(r"(?i)slide|page|pp|side|word|[\u0600-\u06ff]", m.group("unit") or "page")       # another language's word for slides or pages: what may stand around it is not listed here
             single = n > 1 and not (m.group("unit") or "s").lower().endswith("s") and after.strip(" -")[:1].isalpha()
-            if single and not ahead and unit != "slide" or not (ahead or joined or most or _BEGINS.search(before)):
+            if not (other or holds) and (single and not ahead and unit != "slide" or not (ahead or joined or most or _BEGINS.search(before))):
                 continue                                   # "a 3-page term sheet", "it had 30 slides"
             k = "deck" if unit == "slide" else ahead or noun[1]
             if k or not source:

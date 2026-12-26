@@ -271,7 +271,7 @@ def note(caps, harness: dict | None = None, asked: str = "") -> str:
     how = "; ".join(f"{CAPS[c][0]}: {CAPS[c][1]}" for c in caps)
     # (which kind is asked for is the job sheet's to say, engines/review/job.py: the words behind caps can be wrong)
     return (SEP + f"[meshpool] You can make the file the user asks for. Use the office tools ({how}), save it in the project folder "
-            "under the name the user gave, check it, and say where it is. Which kind of file it is stands in the user's message, not in this note. Do not answer that you cannot, or hand over code to paste. For open details use "
+            "under the name the user gave, check it, and say where it is. The user's words say which kind, not this note. Do not answer that you cannot, or hand over code to paste. For open details use "
             "the recommended defaults (make_deck: brief_ok=true and save_as with the "
             "user's file name) and say which; ask at most one question, only if "
             "it changes the whole file. Fix real defects only; rebuild at most once." + pic

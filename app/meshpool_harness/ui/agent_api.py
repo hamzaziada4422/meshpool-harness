@@ -864,6 +864,15 @@ UNATTENDED_NOTE = ("This is an unattended scheduled run, so nothing can be appro
                    "and say in your summary what needed the user.")
 
 
+def _job_stop(chat: str) -> None:
+    """The chat's job sheet takes nothing more from a reader that is still at work. Stop and Delete never fail because of it."""
+    try:
+        from engines.review import job
+        job.stop(chat)
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "ui.agent_api._job_stop")
+
+
 class Session:
     scheduled = None           # class default: the scheduled task that started this thread
     incognito = False          # class defaults: tests and old callers build a Session without __init__
@@ -2002,7 +2011,7 @@ class Session:
         file. With a job sheet of several files only the sheet says how to go about them; core.Agent.send sees to that for meshpool's own agent."""
         from meshpool_harness import capabilities as CAP
         deck, brief, lead = self._deck_followup(text), self._brief_note(text), False
-        if self.harness.get("type") in ("acp", "pi") and not self.plan:
+        if self.harness.get("type") in ("acp", "pi") and not getattr(self, "plan", False):
             from engines.review import job
             lead = job.leads(job.load(self.id))
         out = ("" if lead else deck) + brief
@@ -2022,9 +2031,9 @@ class Session:
     def _brief_note(self, text: str, during: bool = False) -> str:
         """The message goes to the chat's job sheet (engines/review/job.py): the hidden note for an outside agent, with what is known at once. What
         the reader finds later comes with the next result of a meshpool tool. meshpool's own agent has the same in core.Agent.send."""
-        if self.harness.get("type") not in ("acp", "pi") or self.plan or self._goal_mode() == "code":
-            return ""
         try:
+            if self.harness.get("type") not in ("acp", "pi") or self.plan or self._goal_mode() == "code":
+                return ""
             from engines.review import job
             now = str(text or "").split("\n\n\u200b")[0]
             every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
@@ -2033,13 +2042,6 @@ class Session:
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "ui.agent_api.Session._brief_note")
             return ""
-
-    def _job_stop(self) -> None:
-        try:
-            from engines.review import job
-            job.stop(self.id)
-        except Exception as e:  # noqa: BLE001 - Stop never fails
-            swallowed(e, "ui.agent_api.Session._job_stop")
 
     def _chat_text(self) -> bool:
         """The agent runs on meshpool's Chat instructions (chat_text.py): its messages carry only what is about them."""
@@ -4765,7 +4767,6 @@ class Session:
             self.set_goal("", resend=False)          # Stop before an automatic goal started: it does not start
         with self.lock:
             self._stop_req = True                    # checked before the agent starts: its own flag resets then
-            self._job_stop()
             if getattr(self, "state", "idle") in _BUSY:
                 self._was_stopped = True             # a request really was cut short
             had = bool(self.queue)
@@ -4782,6 +4783,7 @@ class Session:
             OJ.stop_scope(self.id)                   # a build taken up when the chat was opened runs in this process
         for p in pend:
             p["ev"].set()
+        _job_stop(self.id)                           # last: nothing of Stop waits for it
 
     def set_mode(self, mode: str, save: bool = True):
         """Change the access mode. save=False is for this run only: the chat's stored mode stays as it was."""

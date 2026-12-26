@@ -466,7 +466,7 @@ class Gate:
         self.note = ""
 
     def _look(self) -> dict:
-        return review(self.root, self.since, self.render, self.request, self.before, self.scope, _sheet(self.session_dir) if self.session_dir else None)
+        return review(self.root, self.since, self.render, self.request, self.before, self.scope, sheet=_sheet(self.session_dir) if self.session_dir else None)
 
     def _open(self) -> list[dict]:
         """What the chat's job sheet still wants (engines/review/job.py), when this turn is about that work. A file an engine is still
@@ -593,7 +593,7 @@ class Gate:
     def step(self, reply: str | None = None) -> str:
         if self.done:
             return ""
-        self.reply = reply
+        self.reply = reply if reply is not None else self.reply
         self.settle()
         miss = self._open()
         if not self.asked and any(m["back"] for m in miss):
@@ -642,9 +642,11 @@ class Gate:
             p = self.remarks.get(f["file"])
             if p and str(self.root / f["file"]) in self.report.get("kept", ()):
                 f["fails"].append(dict(_fail("md:review", (f"{p['where']}: " if p["where"] else "") + p["what"]), issue=p["what"]))
+        if not (self.report["files"] or self.report.get("missing") or self.report.get("closed")):
+            return ""
         self.note = answer_note(self.report, self.lang)
         to_footer(self.report)
-        if self.session_dir and (self.report["files"] or self.report.get("missing") or self.report.get("closed")):
+        if self.session_dir:
             record(self.session_dir, self.report, self.rounds)
         return ""
 

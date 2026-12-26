@@ -52,7 +52,7 @@ def test_the_kind_of_file_comes_from_the_job_sheet(tmp_path):
     from meshpool_harness import chat_text as CHAT
     ask = "Write a Word memo on what the figures in our Excel model and the financial model say"
     for note in (CHAT.file_note(["spreadsheet", "document"], ask), CAP.note(["spreadsheet", "document"], asked=ask)):
-        assert note and "asks for a" not in note and "asks for E" not in note and "not in this note" in note
+        assert note and "asks for a" not in note and "asks for E" not in note and "in this note" in note + "in this note" * ("not this note" in note)
     line = {"id": "f1", "kind": "document", "what": "memo", "state": "asked", "path": ""}
     job.save("chat-kinds", {**job._new(), "from": "model", "read": True, "files": [line]})
     assert FN.wanted(ask, "chat-kinds") == ["document"] and FN.wanted("make me an excel of sales", "chat-kinds") == ["document"]

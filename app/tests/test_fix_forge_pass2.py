@@ -40,6 +40,8 @@ def test_slide_count_other_languages():
     assert f("12 diapositives") == 12
     assert f("10页的幻灯片") == 10
     assert f("deck with 100 slides") == 60
+    assert f("8\u30b9\u30e9\u30a4\u30c9") == 8 and f("\uc2ac\ub77c\uc774\ub4dc 8\uc7a5") == 8 and f("6 p\u00e1ginas") == 6
+    assert f("K\u00fcrze die 14 Folien") is None and f("\u0639\u0631\u0636 \u0639\u0646 3 \u0634\u0631\u0627\u0626\u062d \u0645\u0646 \u0627\u0644\u0639\u0645\u0644\u0627\u0621") is None
     assert f("80-page report into 10 slide deck") == 10
 
 
