@@ -275,6 +275,17 @@ def test_an_edit_that_was_refused_is_told_beside_the_reply(chat, asked, reply, l
     assert out.startswith(reply + "\n\n") and out.endswith(line) and out.count("letter.md") == 1, out
 
 
+def test_a_file_left_as_it_is_with_a_reason_is_told_once(chat):
+    """The agent closed the line after a step that failed: the reason stands under the reply and says it already."""
+    from types import SimpleNamespace as NS
+    chat.ask(FIX, FAILS, "The date is right.")
+    chat._asked_text = FIX
+    gate = NS(report={"missing": [{"rule": "asked:closed", "was": "kept", "file": "Memo.docx", "why": "The date is right as it is.", "sure": True, "back": False, "message": ""}]})
+    first = next(i for i, m in enumerate(chat.messages) if m.get("tool_calls"))
+    assert "Memo.docx" in chat._outcome({"msg0": first}, "The date is right.")
+    assert "Memo.docx" not in chat._outcome({"msg0": first, "office_gate": gate}, "The date is right.")
+
+
 @pytest.mark.parametrize("asked,reply", [
     ("What is the price in letter.md?", "letter.md gives a price of 4,200 EUR."),
     ("Check letter.md and tell me what you think", "letter.md is clear and short. The price is 4,200 EUR."),

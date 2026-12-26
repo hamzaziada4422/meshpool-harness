@@ -1151,7 +1151,7 @@ class GuardsMixin:
         from meshpool_harness.office_finish import answer_note
         note = answer_note(getattr(g.get("office_gate"), "report", None) or {}, language(self._user_texts()), final)      # said after this one
         lines = OC.of_files(did, final, lang, self.root, INT.not_listed(self, sheet, did, asked), f"{line}\n{note}") if did else []
-        tried = INT.tried(self, g, did)
+        tried = [n for n in INT.tried(self, g, did) if n not in note]      # the reason it was left as it is stands there
         if did:
             lines += [OC.say("kept", lang, f=n) for n in tried[:3]]
         else:
