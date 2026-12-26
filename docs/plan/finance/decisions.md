@@ -83,3 +83,4 @@
 - finance/w-U0 (the test users and their tool, no code of the app) joins first, on its own tests and six played sessions.
 - Steps keep their network access in this release. Cutting it until the person says yes would stop price downloads, installs and git in the middle of ordinary work, and it can't be enforced equally on Windows. The questions before something private leaves the computer stay as they are.
 - The scratch folder meshpool gives a chat needs no question for saving, changing or deleting; links out of it, ".." and another chat's scratch folder still ask.
+- No file is written over, deleted or moved when its copy for Undo can't be kept, unless the person says yes to that file. In a mode that never asks, the step stops and says why.
