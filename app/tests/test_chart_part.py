@@ -68,7 +68,7 @@ def test_a_row_written_for_the_reader_is_no_text_of_the_file(tmp_path, kind):
     integrity.seal(p)
     shown = []
     T.read(lambda _s, u: shown.append(u) or '{"problems": []}', [p])
-    notes = [x.split("): ", 1)[1] for x in shown[0].splitlines() if "): look at | " in x or "): the files say | " in x]
+    notes = [f"{n} | {x.split(n + '> ', 1)[1]}" for x in shown[0].splitlines() for n in CT.NOTES if f"] {n}> " in x]
     assert len(notes) == 2
     for quote in [x for n in notes for x in (n, n.split(" | ")[1])]:
         assert found(p, kind=kind, quote=quote, against="Capex | 30 | 42 | 55 | 48", values=["48"], fix="") == [], quote
