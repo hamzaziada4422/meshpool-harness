@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ sys.path.insert(0, str(KIT))
 try:
     import by_hand as BH
     import user_session as US
+    from ui_token import token
 finally:
     sys.path.remove(str(KIT))
 
@@ -448,8 +450,16 @@ def test_the_real_app_from_the_first_screen_to_an_answer(tmp_path, user):
         cli("wait", out, "--most", 20)
         cfg = (out / "home/meshpool.config").read_text()
         assert "MESHPOOL_API_KEY=" in cfg and "127.0.0.1" in cfg
+        # what a new installation starts with is the app's to say: only the address and the key are ours
+        first = {x for x in (KIT.parent / "app/defaults/meshpool.config").read_text().splitlines() if re.match(r"MH_\w+=.", x)}
+        assert first and first <= set(cfg.splitlines())
         cli("click", out, 596, 810)                           # start using meshpool
         cli("wait", out, "--most", 5, "--settled")
+        # the first screen has the mode the app ships with, not one that the tool brought along
+        shipped = re.search(r"(?m)^MH_AGENT_PERMISSIONS=(\w+)", (KIT.parent / "app/defaults/meshpool.config").read_text())[1]
+        base = f"http://127.0.0.1:{port}"
+        ask = urllib.request.Request(base + "/api/settings", headers={"X-Meshpool-Token": token(base)})
+        assert json.loads(US.OPEN.open(ask, timeout=20).read())["new_chat_mode"] == shipped
         cli("attach", out, "ledger.csv", "--at", 860, 340)
         cli("click", out, 800, 357)                           # the box is lower now, under the file
         cli("type", out, "hello there")

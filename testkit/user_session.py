@@ -303,7 +303,10 @@ class Session:
         signin = ThreadingHTTPServer(("127.0.0.1", self.port + 2), mock_signin.H)
         threading.Thread(target=signin.serve_forever, daemon=True).start()
         self.model = self.model_url or f"http://127.0.0.1:{self.port + 1}/v1"
-        (self.home / "meshpool.config").write_text(f"MESHPOOL_BASE_URL={self.model}\n")    # no key: the person signs in
+        first = self.app_dir / "app" / "defaults" / "meshpool.config"      # what a new installation starts with, as the app ships it
+        ours = f"MESHPOOL_BASE_URL={self.model}"                           # only the address is ours; no key: the person signs in
+        text, n = re.subn(r"(?m)^MESHPOOL_BASE_URL=.*$", lambda _: ours, first.read_text(encoding="utf-8") if first.exists() else "")
+        (self.home / "meshpool.config").write_text(text if n else f"{text.rstrip()}\n{ours}\n".lstrip(), encoding="utf-8")
         self.env = app_env(self.out, self.port, {} if self.model_url else AM.PATIENT)
         self.start_app()
         threading.Thread(target=self.watch_app, daemon=True).start()
