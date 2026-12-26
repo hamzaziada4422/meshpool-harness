@@ -74,22 +74,19 @@ SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache_
              "Pods", ".terraform", ".tox", "coverage"}
 SKIP_FILES = {".DS_Store"}
 # Of those names, the ones that are ordinary words too: a deal folder has a "target" and a "build" with the person's own
-# files in it. Such a folder is skipped only when a tool made it: (what stands beside it, what stands in it).
+# files in it. Such a folder is a build's output only when a tool made it: (what stands beside it, what stands in it).
 _JS, _PY = ("package.json",), ("pyproject.toml", "setup.py", "setup.cfg")
 _GRADLE = ("build.gradle", "build.gradle.kts")
 MADE_BY = {"target": (("Cargo.toml", "pom.xml", "build.sbt", "project.clj"), (".rustc_info.json", "maven-status")),
            "build": ((*_JS, *_PY, *_GRADLE, "CMakeLists.txt", "Makefile", "meson.build", "pubspec.yaml"),
                      ("CMakeCache.txt", "build.ninja")),
            "dist": ((*_JS, *_PY, "Makefile", ".goreleaser.yml", ".goreleaser.yaml"), ()),
-           "coverage": ((*_JS, *_PY, ".nycrc"), ("lcov.info", "lcov-report", "clover.xml", "coverage-final.json")),
-           "htmlcov": (_PY, ("status.json", "coverage_html.js")),
-           "node_modules": (_JS, (".bin", ".package-lock.json", ".modules.yaml", ".yarn-integrity")),
-           "venv": ((), ("pyvenv.cfg",)), "Pods": (("Podfile",), ("Manifest.lock",))}
+           "coverage": ((*_JS, *_PY, ".nycrc"), ("lcov.info", "lcov-report", "clover.xml", "coverage-final.json"))}
 # The person's documents: Undo keeps them also where .gitignore lists them, up to IGNORED_BYTES of them in one folder.
 DOCUMENTS = frozenset(".xlsx .xlsm .xlsb .xls .xltx .docx .docm .doc .dotx .pptx .pptm .ppt .potx .odt .ods .odp .rtf "
                       ".pdf .csv .tsv .pages .numbers .key".split())
 IGNORED_BYTES = 200_000_000
-IGNORED_LOOK = 20_000            # entries looked at in ignored folders in one scan; a bigger one is not walked to its end
+IGNORED_LOOK, BUILD_LOOK = 20_000, 5_000     # entries looked at in one ignored folder, or a build's, in a scan
 NOT_KEPT: dict = {}              # folder -> what the last scan found there and did not keep ("data/" for a whole folder)
 
 
@@ -100,6 +97,12 @@ def made_by_tool(d) -> bool:
         return d.name in SKIP_DIRS or d.name.startswith(".meshpool")
     beside, inside = MADE_BY[d.name]
     return any((d.parent / x).exists() for x in beside) or any((d / x).exists() for x in (*inside, "CACHEDIR.TAG"))
+
+
+def left_out(d) -> bool:
+    """Undo does not look into the folder d at all. A build's output is looked at for documents: a workbook in it may be
+    the person's."""
+    return Path(d).name not in MADE_BY and made_by_tool(d)
 
 
 def is_document(path) -> bool:
@@ -795,7 +798,7 @@ class Checkpoints:
         rules = _ignore_rules(self.root)
         files, count, new_cache, hashed = {}, 0, {}, False
         racy = time.time_ns() - RACY_NS
-        within, looked, ignored_bytes, not_kept = {}, 0, 0, set()     # within: ignored folder -> the outermost one
+        within, looked, ignored_bytes, not_kept = {}, {}, 0, set()     # within: ignored folder -> the outermost one
 
         def note(rel: str, marker: str) -> bool:
             nonlocal count
@@ -813,21 +816,21 @@ class Checkpoints:
             keep = []
             top = within.get(rel_d)
             if top is not None:
-                looked += len(dirnames) + len(filenames)
-                if looked > IGNORED_LOOK:
+                looked[top] = looked.get(top, 0) + len(dirnames) + len(filenames)
+                if looked[top] > (BUILD_LOOK if os.path.basename(top) in MADE_BY else IGNORED_LOOK):
                     files[top + "/"] = "!ignored"
                     not_kept.add(top + "/")
                     dirnames[:] = []
                     continue
             for n in dirnames:
                 rel = f"{rel_d}/{n}" if rel_d else n
-                if made_by_tool(d / n):
+                if left_out(d / n):
                     continue
                 if (d / n).is_symlink():
                     if not note(rel + "/", "!link"):
                         return None
                     continue
-                if top is not None or _ignored(rel, True, rules):
+                if top is not None or _ignored(rel, True, rules) or made_by_tool(d / n):
                     if top is None and not note(rel + "/", "!documents"):
                         return None
                     within[rel] = top if top is not None else rel
@@ -885,7 +888,7 @@ class Checkpoints:
     def _value_of(self, rel: str, rules=None, store: bool = True, durable: bool = False):
         """The recorded value of one path now, the way a scan would see it."""
         parts = rel.split("/")
-        if any(made_by_tool(self.root.joinpath(*parts[:i])) for i in range(1, len(parts))) or parts[-1] in SKIP_FILES:
+        if any((left_out if is_document(rel) else made_by_tool)(self.root.joinpath(*parts[:i])) for i in range(1, len(parts))) or parts[-1] in SKIP_FILES:
             return None
         rules = _ignore_rules(self.root) if rules is None else rules
         cur = self.root

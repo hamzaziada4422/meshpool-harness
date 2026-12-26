@@ -721,7 +721,7 @@ def test_the_same_command_with_other_looks_in_between_is_still_stopped(tmp_path)
     a._run_tool = lambda c, cut=False: "answer to " + c["function"]["arguments"]
     g = {}
     outs = [a._repeat_guard(_shell(c), g) for n in range(4) for c in ("python3 t.py", f"python3 a{n}.py", f"python3 b{n}.py")]
-    assert [i for i, o in enumerate(outs) if "Not run" in o] == [9] and "unchanged" in outs[9]
+    assert [i for i, o in enumerate(outs) if "Not run" in o] == [9] and "the same result" in outs[9]
 
 
 def test_different_checks_giving_the_same_result_get_a_note_and_are_not_stopped(tmp_path):

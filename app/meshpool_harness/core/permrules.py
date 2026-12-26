@@ -1525,7 +1525,7 @@ def undo_covers(path, root) -> str:
     except (OSError, ValueError):
         return "it is outside the folder"
     parts = rel.as_posix().split("/")
-    if any(CK.made_by_tool(r.joinpath(*parts[:i])) for i in range(1, len(parts))):
+    if any((CK.left_out if CK.is_document(p) else CK.made_by_tool)(r.joinpath(*parts[:i])) for i in range(1, len(parts))):
         return "Undo does not keep files in that folder"
     try:
         lost = CK.NOT_KEPT.get(str(r))                          # None: the folder was not looked at yet

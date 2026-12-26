@@ -130,6 +130,16 @@ def test_a_folder_is_a_builds_output_by_what_stands_beside_it(tmp_path):
     assert CK.made_by_tool(tmp_path / "target") and not CK.made_by_tool(tmp_path / "dist")
 
 
+@pytest.mark.parametrize("mode", desk.MODES)
+def test_a_workbook_in_a_builds_folder_comes_back_too(mode, d):
+    (d.root / "Cargo.toml").write_text("")
+    (d.root / "target/app.o").write_bytes(b"made by the build")
+    change = "import openpyxl\nw=openpyxl.load_workbook('target/target model.xlsx')\nw.active['A1']='x'\nw.save('target/target model.xlsx')"
+    d.run("Update the target model", [py(change), sh("rm target/accounts.xlsx; echo y > target/app.o")], mode=mode)
+    assert "Calder/target/target model.xlsx" in d.changed and "Calder/target/accounts.xlsx" in d.changed
+    assert d.left == ["Calder/target/app.o"]                       # what the build makes again is left as it is
+
+
 def test_a_program_in_another_language_that_names_a_file_outside_is_asked_about(d):
     (d.base / "Private/fund.xlsx").write_bytes((d.root / "model.xlsx").read_bytes())
     for mode in desk.MODES:

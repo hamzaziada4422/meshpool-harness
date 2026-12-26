@@ -41,7 +41,7 @@ class FakeAgent:
         self.answers = answers or {}
         root = tmp_path / "proj"
         root.mkdir(exist_ok=True)
-        self.ws = types.SimpleNamespace(root=root, run_dir=tmp_path / "run", get_mode=lambda: "auto",
+        self.ws = types.SimpleNamespace(root=root, _scratch=lambda env: None, run_dir=tmp_path / "run", get_mode=lambda: "auto",
                                         _py_env=lambda env: env)
 
     def _run_tool(self, call):
