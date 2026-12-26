@@ -23,7 +23,7 @@ BOOKS = (".xlsx", ".xlsm")
 @dataclass
 class Sources:
     items: list = field(default_factory=list)              # (name, text, the file or None), the person's messages first
-    whole: bool = True                                     # no file was left out, cut or without a text that can be read
+    whole: bool = True                                     # nothing the chat was given or has opened was left out, cut or without a text that can be read
 
     @property
     def texts(self) -> list:
@@ -41,18 +41,79 @@ class Sources:
 
 def attached(text: str, root=None) -> list[Path]:
     """The files that came with a message, by the note the app writes for each and by the line that names them."""
+    return _there(_named_in(text), root)[0]
+
+
+def _named_in(text: str) -> list[str]:
     t = str(text or "")
-    names = [m.group(2).strip() for m in SAVED.finditer(t)] + [n for ln in _NAMED.findall(t) for n in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", ln.strip())]
-    out: list[Path] = []
+    return [m.group(2).strip() for m in SAVED.finditer(t)] + [n for ln in _NAMED.findall(t) for n in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", ln.strip())]
+
+
+def _there(names, root) -> tuple[list[Path], bool]:
+    """(the files of these names, is one of them gone?)"""
+    out, gone = [], False
     for n in names:
         try:
             p = Path(n).expanduser()
             p = p if p.is_absolute() else Path(root or ".") / p
-            if p.is_file() and p not in out:
+            if not p.is_file():
+                gone = True
+            elif p not in out:
                 out.append(p)
         except (OSError, RuntimeError):
-            continue
-    return out
+            gone = True
+    return out, gone
+
+
+def opened(messages, root) -> list[Path]:
+    """The files that the steps of this chat opened, wherever they lie: by the path a tool was given, and by the names in a command, also when
+    it puts the folder before them ("u + 'October.xlsx'")."""
+    from meshpool_harness.agent import honesty as H
+    ends = tuple(H.SOURCE_EXT)
+    out: dict[Path, None] = {}
+    for _, args, _ in H._calls(messages):
+        for v in _strings(args):
+            bits = [v] if "\n" not in v and len(v) < 1000 else []
+            bits += [x for q in re.findall(r"\"([^\"\n]{1,400})\"|'([^'\n]{1,400})'", v) for x in q if x] + re.findall(r"[^\s'\"=()]{1,400}", v)
+            names = [b for b in dict.fromkeys(bits) if b.lower().endswith(ends)][:60]
+            folders = [Path(root), *(Path(b).expanduser() for b in dict.fromkeys(bits) if b[:1] in "/~" and "/" in b[1:] + b[:1])][:40] if names else []
+            for n in names:
+                for folder in folders:
+                    try:
+                        p = folder / Path(n).expanduser()
+                        if p.is_file():
+                            out[p.resolve()] = None
+                            break
+                    except (OSError, RuntimeError, ValueError):
+                        continue
+    return list(out)
+
+
+def kept(chat: str) -> list[Path]:
+    """Every file that was dropped into this chat, also with a message that is no longer kept."""
+    from meshpool_harness import config as C
+    try:
+        return sorted(p for p in (C.runs_dir() / "_uploads" / f"chat-{chat}").iterdir() if p.is_file() and p.name[:1] != ".") if chat else []
+    except OSError:
+        return []
+
+
+# what docread writes itself where it left something out
+_PARTLY = re.compile(r"(?m)^\[(?:\.\.\. cut at|only the first|No text read from)|have no text layer|^No text layer and no|^Only the first \d+ pages|\(scanned, not read")
+_ROWS = re.compile(r"(?m)^\[first \d[\d,]*(?: of \d[\d,]*)? rows")
+
+
+def _read_whole(p: Path, text: str) -> bool:
+    """Does this text hold all that the file says? The figures of a workbook are read from its cells, however many rows the text shows."""
+    from meshpool_harness import docread as D
+    return bool(text.strip()) and not text.startswith(D._NOT_CACHED) and type(text).__name__ != "Unread" and not _PARTLY.search(text) \
+        and (p.suffix.lower() in BOOKS or not _ROWS.search(text))
+
+
+def _strings(v) -> list[str]:
+    if isinstance(v, str):
+        return [v]
+    return [s for x in (v.values() if isinstance(v, dict) else v if isinstance(v, list) else ()) for s in _strings(x)]
 
 
 def own_words(text: str) -> str:
@@ -102,10 +163,12 @@ def _text_of(data: bytes, rel: str) -> str:
         return H.read_text(q, 40000)
 
 
-def listed(root, words=(), skip=(), made=(), pages=(), hand=()) -> Sources:
+def listed(root, words=(), skip=(), made=(), pages=(), hand=(), opened=(), since: float = 0.0, kept=()) -> Sources:
     """words: the person's messages as they were sent, with their notes. skip: the files that are being checked. made: what the app made in
     this chat (made_here). pages: (name, text) of what was read from the web.
-    hand: (name, text) that the person wrote into the app's files (by_hand)."""
+    hand: (name, text) that the person wrote into the app's files (by_hand). opened: the files that steps of the chat opened (opened). One
+    outside the folder that was written since the chat began (since) may be the app's own: it proves nothing, and it may hold what is looked for.
+    kept: the files that were dropped into the chat (kept)."""
     from meshpool_harness.agent import honesty as H
     root = Path(root)
     out, used = Sources(), 0
@@ -113,7 +176,21 @@ def listed(root, words=(), skip=(), made=(), pages=(), hand=()) -> Sources:
     if said:
         out.items.append(("your messages", said[:MAX_CHARS], None))
     skip_names, made = {Path(p).name for p in skip}, set(made)
-    files = [p for w in words for p in attached(w, root)]
+    files = []
+    for w in words:
+        found, gone = _there(_named_in(w), root)
+        files += found
+        out.whole = out.whole and not gone
+    files += kept
+    skipped = {str(Path(p).resolve()) for p in skip}
+    for p in opened:
+        key = str(p.resolve())
+        if key in made or key in skipped or p in files:
+            continue
+        if root.resolve() not in p.resolve().parents and since and p.stat().st_mtime >= since:
+            out.whole = False
+        else:
+            files.append(p)
     files += [p for p in H._candidates(root) if p.name not in skip_names and str(p.resolve()) not in made]
     seen = set()
     for p in files:
@@ -125,7 +202,7 @@ def listed(root, words=(), skip=(), made=(), pages=(), hand=()) -> Sources:
             out.whole = False
             break
         t = H.read_text(p, 40000)
-        out.whole = out.whole and bool(t.strip()) and len(t) < 40000 and used < MAX_CHARS
+        out.whole = out.whole and _read_whole(p, t) and len(t) < 40000 and used < MAX_CHARS
         if t.strip() and used < MAX_CHARS:
             out.items.append((p.name, t, p))
             used += len(t)
@@ -134,6 +211,7 @@ def listed(root, words=(), skip=(), made=(), pages=(), hand=()) -> Sources:
         if text.strip() and used < MAX_CHARS:
             out.items.append((name, text[:15000], None))
             used += min(len(text), 15000)
+        out.whole = out.whole and len(text) <= 15000 and used < MAX_CHARS
     return out
 
 

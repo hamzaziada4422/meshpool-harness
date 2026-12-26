@@ -111,7 +111,7 @@ def play(case, tmp_path, monkeypatch, *, stubborn=False):
     same reply again). Returns what the person ends up with and what the app did in the last turn."""
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
     monkeypatch.setenv("MESHPOOL_API_KEY", "k")
-    monkeypatch.setattr(honesty, "_chat", _verifier)
+    monkeypatch.setattr(honesty, "_chat", case.get("verifier") or _verifier)
     root = tmp_path / "proj"
     root.mkdir()
     for name, make in (case.get("files") or {}).items():

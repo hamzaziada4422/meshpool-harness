@@ -281,6 +281,23 @@ _SOURCING = re.compile(r"(?i)\b(all|every|each)\b[^.\n]{0,40}\b(figures?|numbers
                        r"\b(tie|tied|ties|sourced|traced|match(?:es|ed)?|verified|from your|come from|reconcile[sd]?)\b")
 
 
+def _plainly(fig: dict) -> str:
+    """A line of a finished file as somebody would say it: a sentence in quotation marks, a row of a table by its figure and its name."""
+    line = " ".join(str(fig["line"]).split())
+    if "|" not in line:
+        return "\u201c" + (line if len(line) <= 110 else line[:107].rsplit(" ", 1)[0].rstrip(" ,;:(") + "...") + "\u201d"
+    cells = [x for c in line.split("|") if (x := re.sub(r"\s*\[=.*?\]", "", c).strip())]
+    name = next((c for c in cells if sum(x.isalpha() for x in c) >= 3), "")
+    after = cells[cells.index(name) + 1:] if name else cells          # an account's number stands before its name, its amounts behind it
+    lost = [str(x) for x in fig.get("nowhere") or ()]
+    wanted = [c for c in after if c in lost] or lost or [c for c in after if any(x.isdigit() for x in c)]
+    got = wanted[0] if wanted else ""
+    if re.fullmatch(r"-?\d{5,}(?:\.\d+)?", got):
+        got = f"{float(got):,.10g}" if "." in got else f"{int(got):,}"
+    name = name if len(name) <= 60 else name[:57].rsplit(" ", 1)[0] + "..."
+    return f"{got} ({name})" if got and name and got not in name else name or got
+
+
 def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en") -> str:
     """Pass 2. One plain sentence, in the person's language, when a figure is not in their files (and what the reply said
     about it), or when that could not be looked at; "" when all is well."""
@@ -292,14 +309,13 @@ def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en"
     bad = res.get("unsupported") or []
     if not bad:
         return ""
-    line = " ".join(str(bad[0]["line"]).split())
-    ex = line if len(line) <= 110 else line[:107].rsplit(" ", 1)[0].rstrip(" ,;:(") + "..."
+    ex = _plainly(bad[0])
     said = _SOURCING.search(final or "")
     if ar:
         return (f"بعض الأرقام في «{bad[0]['file']}» ليست في ملفاتك" if len(bad) > 1 else f"أحد الأرقام في «{bad[0]['file']}» ليس في ملفاتك") \
-            + f"، فتأكد منها قبل استخدام الملف، مثل: «{ex}»." + (" وما ورد أعلاه عن مطابقتها غير دقيق." if said else "")
+            + f"، فتأكد منها قبل استخدام الملف، مثل: {ex}." + (" وما ورد أعلاه عن مطابقتها غير دقيق." if said else "")
     return ((f"Some figures in {bad[0]['file']} are not in your files" if len(bad) > 1 else f"One figure in {bad[0]['file']} is not in your files")
-            + f", so make sure of them before you use it, for example \"{ex}\"."
+            + f", so make sure of them before you use it, for example {ex}."
             + (" It says above that they tie out, which is not right." if said else ""))
 
 
@@ -325,20 +341,26 @@ def _as_it_was(ds: list[Path], before, made=()) -> list[tuple[str, str]]:
     return out
 
 
-def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None, words=(), made=(), hand=()) -> dict:
+def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None, words=(), made=(), hand=(), since: float = 0.0, kept=()) -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
     file's bytes from before the turn, or None. words, made, hand: the person's messages with their notes, the files the app made
-    in this chat and what the person wrote into those (agent/sources.py)."""
+    in this chat and what the person wrote into those (agent/sources.py). messages: the whole chat, for what it opened and read; since: when it began."""
     from meshpool_harness.agent import sources as SRC
     root = Path(root)
     ds = deliverables([f if Path(f).is_absolute() else root / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
-    given = SRC.listed(root, words, ds, made, web_pages(messages), hand)
+    given = SRC.listed(root, words, ds, made, web_pages(messages), hand, SRC.opened(messages, root), since, kept)
+    if not given.whole:                                    # a figure may stand in what is not here: nothing is said of any
+        return {"line": "", "result": {"status": "partly_read"}, "figures": len(figs)}
     chats = [p for p in dict.fromkeys([*ds, *(Path(m) for m in sorted(made))]) if p.suffix.lower() in SRC.BOOKS and p.is_file()][:4]
     res = blind_verify(figs, given.texts + _as_it_was(ds, before, made), chat,
                        SRC.book_figures([p for p in given.files if p.suffix.lower() in SRC.BOOKS]) if figs else (), SRC.book_figures(chats) if figs else ())
+    if res.get("unsupported"):                             # the model could not place it; the figure book may (engines/sheets/book.py)
+        from engines.review import claims as C
+        given.items += [(name, text, None) for name, text in _as_it_was(ds, before, made)]
+        res["unsupported"] = C.stands_nowhere(res["unsupported"], given)
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 

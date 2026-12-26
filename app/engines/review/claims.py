@@ -60,11 +60,11 @@ class Given:
 
 
 # ---- the files, once for a reading ------------------------------------------------------------------------------------------------
-def rests_on(root, words=(), made=(), hand=(), pages=(), steps=(), skip=()):
+def rests_on(root, words=(), made=(), hand=(), pages=(), steps=(), skip=(), opened=(), since: float = 0.0, kept=()):
     """The one list of sources (agent/sources.py) with what an answer may rest on besides: the workbooks this chat made, and what the steps
     of the turn gave back. steps: (name, text)."""
     from meshpool_harness.agent import sources as SRC
-    out = SRC.listed(root, words, skip, made, pages, hand)
+    out = SRC.listed(root, words, skip, made, pages, hand, opened, since, kept)
     out.items += [(Path(m).name, "", Path(m)) for m in sorted(made) if Path(m).suffix.lower() in BOOKS and Path(m).is_file()][:6]
     out.items += [(name, text[:12000], None) for name, text in steps if text.strip()][-8:]
     return out
@@ -86,10 +86,22 @@ def given(job) -> Given:
     """The person's files and words, and the workbooks of this job: the answer and the memo rest on those too."""
     if (kept := getattr(job, "claims_given", None)) is not None:
         return kept
-    src = _sources(job)
-    out = Given(whole=src.whole)
-    books = [f.path for f in job.files if f.kind == "model"]
-    for name, text, path in src.without([f.path for f in job.files]).items:
+    job.claims_given = _gather(_sources(job).without([f.path for f in job.files]), [f.path for f in job.files if f.kind == "model"])
+    return job.claims_given
+
+
+def stands_nowhere(lines: list[dict], src) -> list[dict]:
+    """Those of the lines, {"line": text}, with a figure that stands nowhere in these sources and that no simple sum of their figures gives:
+    "nowhere" names them."""
+    from engines.sheets import book as B
+    g = _gather(src)
+    lost = [(x, [f["text"] for f in B.facts(x["line"], g.figs, g.texts) if not (f["at"] or f["digits"] or f["worked"])]) for x in lines] if g.whole else []
+    return [dict(x, nowhere=figs) for x, figs in lost if figs]
+
+
+def _gather(src, books=()) -> Given:
+    out, books = Given(whole=src.whole), list(books)
+    for name, text, path in src.items:
         if path is not None and path.suffix.lower() in BOOKS:
             books.append(path)
         elif path is not None and path.suffix.lower() == ".csv":
@@ -99,7 +111,6 @@ def given(job) -> Given:
     for p in dict.fromkeys(Path(b) for b in books):
         _workbook(out, p)
     _versions(out)
-    job.claims_given = out
     return out
 
 
@@ -544,7 +555,7 @@ def _in_words(other: str, file: str, s, figure: str, right: str, quote: str, g: 
     home = next((n for n, text in sorted(g.texts, key=lambda x: x[0] != file) if T._there(other, T._plain(text))), "")
     if not home:
         return False
-    line = f"\u201c{other[:200]}\u201d"
+    line = "\u201c" + ", ".join(x for c in other[:200].split("|") if (x := c.strip())) + "\u201d"        # a row of a table without its bars
     if s is None:
         days = [x for x in S.U.dates(other) if x[2] != "name"]
         if S.U.dates(figure):

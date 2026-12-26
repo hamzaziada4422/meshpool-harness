@@ -746,7 +746,15 @@ class Gate:
 
     def _tell_answer(self, points: list) -> None:
         from engines.review import claims as C
-        self.answer_line = C.told(points, self.lang)
+        from engines.sheets import scanned as _SN
+        from meshpool_harness.agent import voice
+        from meshpool_harness.core.models import kept_here, second_reader
+
+        def ask(system: str, user: str) -> str:            # who read the answer a moment ago
+            if kept_here(self.writer, self.service, self.scope, Path(self.session_dir or "").name) or not (model := second_reader(self.writer)):
+                raise RuntimeError("no model may see this chat")
+            return _one_call(_SN._review_client(), model, system, user, voice.WAIT_S)
+        self.answer_line = voice.add(C.told(points, self.lang), self.reply or "", self.request, ask)
 
     def _what_stays_open(self) -> None:
         """After the one repair: the points of the joint reading whose words still stand are told; a reading that was due and did not
