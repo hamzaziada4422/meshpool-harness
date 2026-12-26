@@ -210,10 +210,14 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             if model:
                 from engines.sheets import qa
                 r = qa.check(str(p), allow_hardcoded=True, truth=False)      # validate() above has said both already
+                said = [x["message"] for x in out["fails"] if x["rule"] == "X5"]      # "Model!B5:C5: 2 cell(s) evaluate to #DIV/0!"
                 for i in r.get("issues") or []:
                     if i.get("check") == "recalc_failed":
                         out["unchecked"].append(str(i.get("detail")))
                         continue
+                    if i.get("check") == "formula_error" and any(
+                            m.startswith(str(i.get("cell")).rpartition("!")[0] + "!") and str(i.get("detail")).split(" ")[0] in m for m in said):
+                        continue                               # the rule above names this error on this sheet, with its cells
                     where = f" ({i['cell']})" if i.get("cell") else ""
                     out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
                 _dcf_substance(p, out)
@@ -272,10 +276,12 @@ def _logic(p: Path, out: dict, sent=()) -> None:
         own = [f for f in found if (f["where"].rpartition("!")[0].strip("'"), f["where"].rpartition("!")[2]) in kept]
         found = [f for f in found if f not in own]
         out["tell"] = {f["where"]: f["message"] for f in own}
+    def row(f):                                            # (sheet, row) of a cell
+        sheet, _, at = f["where"].rpartition("!")
+        return sheet, re.sub(r"\D", "", at) if at.isalnum() else at
     kinds, rows = {}, {}
     for f in found:
-        sheet, _, at = f["where"].rpartition("!")
-        rows.setdefault((f["rule"], sheet, re.sub(r"\D", "", at) if at.isalnum() else at, f["said"], f["why"]), []).append(f)
+        rows.setdefault((f["rule"], *row(f), f["said"], f["why"]), []).append(f)
     for (rule, *_), fs in rows.items():
         also = ", ".join(x["where"].rpartition("!")[2] for x in fs[1:9]) + (" and more" if len(fs) > 9 else "")
         kinds.setdefault(rule, []).append({**fs[0], "message": f"{fs[0]['message']} The same in {also}."} if also else fs[0])
@@ -286,7 +292,7 @@ def _logic(p: Path, out: dict, sent=()) -> None:
             new.append({**_fail(f"logic:{rule}", f["message"], n=len(fs) - 2 if more else 1), **{q: f[q] for q in ("where", "said", "should", "why")},
                         "message": " ".join((f["message"] + more).split())[:600]})
     # the pattern check of the workbook rules (X8) names a whole row; the finding above says which cell and what is wrong with it
-    rows = {(f["where"].rpartition("!")[0], re.sub(r"\D", "", f["where"].rpartition("!")[2])) for f in found if f["rule"] in ("odd_one", "typed")}
+    rows = {row(f) for f in found if f["rule"] in ("odd_one", "typed")}
     out["fails"] = [x for x in out["fails"] if not (x["rule"] == "X8" and any(x["message"].startswith(f"{s} row {r} ") for s, r in rows))] + new
 
 
@@ -339,10 +345,10 @@ def proved(x: dict) -> bool:
     """The finding is wrong in the file whoever reads it: it does not open, a formula gives an error, a total or a balance
     is off, words lie over each other, a limit the person set is broken. The rest is an opinion (agent/app_notes.py)."""
     rule, check = x["rule"], x.get("check")
-    if re.fullmatch(r"P\d+", rule):
+    if rule[0] == "P" and rule[1:].isdigit():
         from engines.forge import own_layout as OWN
         return OWN.wrong(x)
-    if re.fullmatch(r"X\d+", rule):
+    if rule[0] == "X" and rule[1:].isdigit():
         return rule in _PROVED_X and (_PROVED_X[rule] is None or check in _PROVED_X[rule])
     return rule not in _GUESSED and (not rule.startswith("dcf:") or rule in _PROVED_DCF)
 
@@ -516,7 +522,7 @@ def to_footer(report: dict) -> None:
     that does not open (the light look at an edit books nothing: "all good" stood under a broken deck)."""
     from meshpool_harness import checks as CK
     for f in report.get("files") or []:
-        left = [plain(x["message"], x["rule"]) for x in f["fails"] if not re.fullmatch(r"[XP]\d+", x["rule"])]
+        left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit())]
         if left:
             name = Path(f["file"]).name
             CK.failed("file_points", "points in the file", len(left), name)

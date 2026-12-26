@@ -3,8 +3,10 @@ import shutil
 import subprocess
 import zipfile
 
+import pytest
 
 from meshpool_harness.agent.core import Agent
+from tests.test_app_gets_out_of_the_way_0055 import BOOK, _turn, chat  # noqa: F401
 
 
 def _agent(asked):
@@ -65,7 +67,11 @@ def test_layout_rework_rounds_default_to_zero():
     assert r["quality"]["gate"]["max_rounds"] == 0
 
 
-def test_every_route_scans_workbooks_for_errors():
-    import inspect
-    src = inspect.getsource(Agent)
-    assert "MH_XLSX_ERROR_SCAN" in src and "_formula_result_miss(getattr(self, \"_asked_text\"" in src
+@pytest.mark.parametrize("direct", [True, False])
+def test_every_route_scans_workbooks_for_errors(chat, monkeypatch, direct):  # noqa: F811
+    """A workbook that comes out with #REF! goes back, on both routes. The file gate, which finds it too, is off here."""
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "0")
+    monkeypatch.setattr(Agent, "_office_direct", lambda self: direct)
+    broken = BOOK.replace("RATENUM", "0.085").replace("=C4/(1+B6)", "=C4/(1+#REF!)")
+    said, _ = _turn(chat, "Make me a small workbook of the budget", [broken], "The budget is in model.xlsx.", ["I looked again."])
+    assert 1 <= len(said) <= 2 and all("#REF!" in x for x in said), said       # the second time because it is still broken

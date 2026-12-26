@@ -30,6 +30,29 @@ written to the turn's log with its kind and its name (`app_note`).
 | "Shall I proceed?" in Full access, with `meshpool -p` or in CI, and nothing else is asked | carry on, once | the person gave leave beforehand | test_auto_mode_ci, test_nudge_budget |
 | The reply announces a step, and nothing was made | carry on, once | the reply's last sentence | test_e2e_autonomy, test_nudge_budget |
 
+## The 13 played cases
+
+Each turn's files as the turn left them, its request and its reply, through the end-of-turn check of a file and the footer.
+35 turns. These are finished files, so the table shows false alarms; what is caught in a broken file is `testkit/planted_faults.py`
+and `testkit/bad_models.py`. "Then" is the different messages
+the app of that evening sent the model during the play.
+
+| Case | Turns | Files checked | Then | Fault messages now | Wrong ones now | Opinions, log only |
+|---|---|---|---|---|---|---|
+| Board pack (first play) | 3 | 3 | 1 | 0 | 0 | 0 |
+| Board pack (second play) | 3 | 3 | 0 | 0 | 0 | 0 |
+| Find the mistakes in this model | 2 | 2 | 0 | 0 | 0 | 0 |
+| Credit: covenant reset | 2 | 4 | 0 | 0 | 0 | 0 |
+| Budget against actual | 3 | 4 | 0 | 0 | 0 | 1 |
+| Currency cover | 3 | 2 | 0 | 0 | 0 | 1 |
+| Sector page | 3 | 3 | 0 | 0 | 0 | 0 |
+| LBO | 3 | 3 | 3 | 0 | 0 | 0 |
+| New quarter in somebody else's model | 3 | 1 | 1 | 0 | 0 | 8 |
+| Results update | 3 | 2 | 0 | 0 | 0 | 0 |
+| Month-end reconciliation | 3 | 2 | 0 | 0 | 0 | 0 |
+| A few slides | 2 | 2 | 0 | 0 | 0 | 0 |
+| Teaser and buyer list, with Arabic | 2 | 3 | 3 | 0 | 0 | 0 |
+
 ## Taken out: these were opinions
 
 | Message | Why |

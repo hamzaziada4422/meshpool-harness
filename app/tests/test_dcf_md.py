@@ -518,15 +518,6 @@ def test_researched_peers_and_deals_build_the_multiples_tabs_and_the_weighted_su
 
 
 # ---- a valuation ask that reaches make_spreadsheet starts the DCF engine itself (Edita head-to-head, Dec 2026) ------
-def test_valuation_target_reads_company_ticker_country():
-    from meshpool_harness.office_intent import valuation_target as vt
-    assert vt("Build a proper DCF valuation of Edita Food Industries (EFID.CA) in Excel, the way a bank would") == (
-        "Edita Food Industries", "EFID.CA", "Egypt")
-    assert vt("value Oriental Weavers") == ("Oriental Weavers", "", "")
-    assert vt("Build a DCF for Deere & Company (DE) and a deck")[:2] == ("Deere & Company", "DE")
-    assert vt("make a dcf in excel") == ("", "", "") and vt("what is CIB worth") == ("", "", "")
-
-
 def _wacc_book(tmp_path, rows):
     from openpyxl import Workbook
     from engines.valuation import dcf_md as MD

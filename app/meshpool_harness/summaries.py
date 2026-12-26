@@ -242,20 +242,6 @@ def refresh_idle(limit: int = 12, idle_secs: float = 300.0) -> int:
     return n
 
 
-def search_boost(query: str) -> dict:
-    """chat id -> score for chats whose summary matches the query's words (for the search ranking)."""
-    toks = [t for t in re.findall(r"[a-z0-9]+", (query or "").lower()) if len(t) > 2]
-    if not toks:
-        return {}
-    out = {}
-    for sid, r in _all().items():
-        low = r.get("summary", "").lower()
-        hit = sum(1 for t in toks if t in low)
-        if hit:
-            out[sid] = hit / len(toks)
-    return out
-
-
 # ---------- project briefs ------------------------------------------------------------------------------------------
 def _pdir() -> Path:
     d = sdir() / "projects"

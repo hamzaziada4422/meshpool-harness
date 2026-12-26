@@ -165,13 +165,21 @@ _OFFER_Q = re.compile(r"(?i)\b(?:(?:shall|should|can|could|may) (?:I|we)|(?:want
                       r"would you prefer|do you prefer|is that (?:ok|okay|fine|what you want)|ok(?:ay)? to)\b")
 
 
+def paragraphs(text: str) -> list[str]:
+    return [p for p in re.split(r"\n\s*\n", str(text or "").strip()) if p.strip()]
+
+
+def closing_sentences(final: str) -> list[str]:
+    """The sentences of a reply's last two paragraphs, with the marks of Markdown out."""
+    tail = " ".join(" ".join(re.sub(r"[*_`#>]", "", p).split()) for p in paragraphs(final)[-2:])
+    return re.split(r"(?<=[.!?])\s+", tail)
+
+
 def hands_back(final: str) -> str:
     """The sentence of a reply's last two paragraphs that asks the user to choose or offers a next step ("Which do you
     want?", "Want me to add a second valuation case ...?", "Say the word ..."), or "". Such a reply ends the turn."""
-    paras = [p for p in re.split(r"\n\s*\n", str(final or "").strip()) if p.strip()]
-    tail = " ".join(" ".join(re.sub(r"[*_`#>]", "", p).split()) for p in paras[-2:])
     go_on = False
-    for sent in re.split(r"(?<=[.!?])\s+", tail):
+    for sent in closing_sentences(final):
         s = sent.strip()
         if not s.endswith(("?", "؟")):
             continue

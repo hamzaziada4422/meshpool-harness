@@ -79,14 +79,18 @@ def _one_line(text: str, n: int = 220) -> str:
     return (cut[:sp] if sp > n // 2 else cut).rstrip(" ,;:") + "…"
 
 
+def _untagged(t: str) -> str:
+    return re.sub(r"<[^>]+>", " ", t).strip()
+
+
 def _html_text(body: str) -> str:
     """The title of an HTML page, else its first heading, else its visible text."""
     for rx in (r"<title[^>]*>(.*?)</title>", r"<h1[^>]*>(.*?)</h1>"):
         m = re.search(rx, body, re.I | re.S)
-        if m and re.sub(r"<[^>]+>", " ", m.group(1)).strip():
-            return html.unescape(re.sub(r"<[^>]+>", " ", m.group(1)).strip())
+        if m and _untagged(m.group(1)):
+            return html.unescape(_untagged(m.group(1)))
     text = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", body, flags=re.I | re.S)
-    return html.unescape(re.sub(r"<[^>]+>", " ", text)).strip()
+    return html.unescape(_untagged(text)).strip()
 
 
 def is_html(body: str) -> bool:

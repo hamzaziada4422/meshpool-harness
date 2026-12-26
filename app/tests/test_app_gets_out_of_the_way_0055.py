@@ -332,3 +332,16 @@ def test_a_growth_rate_on_the_checks_tab_is_no_check_that_checks_nothing(tmp_pat
     wb.save(tmp_path / "m.xlsx")
     got = OF.review(tmp_path, 0, render=False)["files"][0]
     assert not got["fails"] and any("only reads typed values" in x["message"] for x in got["opinions"]), got
+
+
+def test_a_broken_cell_is_named_by_one_check_only(tmp_path):
+    from openpyxl import Workbook
+
+    from meshpool_harness import office_finish as OF
+    w = Workbook()
+    for r in (["EUR", 2025, 2026], ["Revenue", 420, 430], ["Costs", 300, 310], ["Profit", "=B2-B3", "=C2-C3"], ["Value", "=B4/B9", "=C4/B9"]):
+        w.active.append(r)
+    w.active.title = "Model"
+    w.save(tmp_path / "m.xlsx")
+    fails = OF.review(tmp_path, 0, render=False)["files"][0]["fails"]
+    assert [x["rule"] for x in fails if "#DIV/0!" in x["message"]] == ["X5"], fails

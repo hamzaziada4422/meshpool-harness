@@ -159,13 +159,9 @@ GOOD = [
 
 
 def run(app: Path) -> list[dict]:
-    """[{"name", "fault", "code": found by a check in code, "says", "models": who would read it}] with the app at `app`."""
+    """[{"name", "fault", "code": found by a check in code, "says"}] with the app at `app`."""
     from meshpool_harness import office_finish as OF
     from meshpool_harness.agent import look as L
-    try:
-        from meshpool_harness import one_review as ONE
-    except ImportError:
-        ONE = None
     out = []
     for name, fault, ask, file, make, want in FAULTY + [(n, "", a, f, m, "") for n, a, f, m in GOOD]:
         with tempfile.TemporaryDirectory() as tmp:
@@ -176,14 +172,7 @@ def run(app: Path) -> list[dict]:
             seen = L.render_doc(str(p), Path(tmp) / "look", request=ask)
             says += L.finding_lines(seen) + ([seen["error"]] if seen.get("error") else [])
             hit = next((x for x in says if want and re.search(want, x)), "")
-            if ONE:
-                r = ONE.decide(ask, p)
-                models = [r.who] if r.needed else []
-            else:
-                models = (["proofreader"] if file.endswith(".docx") and OF.full_check(ask, file) else []) \
-                    + (["banker"] if OF.full_check(ask, file) and not f["fails"] else []) + ["reviewer"]
-            out.append({"name": name, "fault": fault, "code": bool(hit), "says": hit or "; ".join(says), "models": models,
-                        "all": says})
+            out.append({"name": name, "fault": fault, "code": bool(hit), "says": hit or "; ".join(says), "all": says})
     return out
 
 
@@ -193,9 +182,8 @@ if __name__ == "__main__":
     a = ap.parse_args()
     sys.path.insert(0, a.app)
     rows = run(Path(a.app))
-    print("| File | Fault | Found by a check in code | A model reads it |\n| --- | --- | --- | --- |")
+    print("| File | Fault | Found by a check in code |\n| --- | --- | --- |")
     for r in rows:
-        print(f"| {r['name']} | {r['fault'] or 'none'} | {('yes: ' if r['code'] else 'NO: ' if r['fault'] else 'says: ') + r['says'][:150]} "
-              f"| {', '.join(r['models']) or 'no'} |")
+        print(f"| {r['name']} | {r['fault'] or 'none'} | {('yes: ' if r['code'] else 'NO: ' if r['fault'] else 'says: ') + r['says'][:150]} |")
     bad = [r for r in rows if r["fault"]]
-    print(f"\n{sum(r['code'] for r in bad)} of {len(bad)} found in code; {sum(len(r['models']) for r in rows)} model calls for {len(rows)} files")
+    print(f"\n{sum(r['code'] for r in bad)} of {len(bad)} found in code, {len(rows)} files")

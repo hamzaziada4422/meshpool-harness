@@ -199,12 +199,12 @@ def test_fetch_financials_keeps_its_sec_cache_out_of_the_users_folder():
 
 def test_a_monthly_input_row_and_a_basis_header_carry_their_source(tmp_path):
     """0.0.36 stress (budget): check_workbook passed, then the end-of-turn check sent the workbook back twice: it read
-    neither a "Basis, source or note" header nor a note after a row of twelve monthly inputs. check_workbook now names
-    the same finding."""
+    neither a "Basis, source or note" header nor a note after a row of twelve monthly inputs. check_workbook names no
+    missing source since 0.0.55: it is an opinion, for the log."""
     from openpyxl import Workbook
     from openpyxl.styles import Font
     from engines.sheets.qa import missing_sources
-    from engines.forge.tools import _source_note
+    from engines.forge.tools import check_workbook
     blue = Font(color="FF0000FF")
     wb = Workbook()
     ws = wb.active
@@ -218,11 +218,11 @@ def test_a_monthly_input_row_and_a_basis_header_carry_their_source(tmp_path):
     ws.cell(row=8, column=16, value="From the owner's 2026 till data, by month")
     p = tmp_path / "budget.xlsx"
     wb.save(p)
-    assert missing_sources(str(p)) == [] and _source_note(str(p)) == ""
+    assert missing_sources(str(p)) == []
     ws.cell(row=8, column=16, value=None)
     ws["D5"] = None
     wb.save(p)
-    assert missing_sources(str(p)) and "Source" in _source_note(str(p))
+    assert missing_sources(str(p)) and "Nothing to put right." in check_workbook(str(p))[0]
 
 
 def test_a_d_and_a_fade_explained_on_its_last_year_row_is_explained(tmp_path):

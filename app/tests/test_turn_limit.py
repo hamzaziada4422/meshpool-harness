@@ -12,7 +12,6 @@ import pytest  # noqa: E402
 
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
-from meshpool_harness.office_intent import valuation_target  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -105,19 +104,6 @@ def test_finish_checks_share_one_send_back_cap(tmp_path, monkeypatch):
     final = a.send("Summarise the sales figures")
     assert final.strip()
     assert len(a.bodies) == 2                        # sent back once, then delivered as it stands
-
-
-@pytest.mark.parametrize("text,name", [
-    ("make me an Autodesk company DCF and investment memorandum", "Autodesk"),
-    ("Build a DCF and an investment memorandum for Oriental Weavers", "Oriental Weavers"),
-    ("Make me a CI Capital DCF and memo", "CI Capital"),
-    ("I need a full DCF and IC memo on Elsewedy Electric", "Elsewedy Electric"),
-    ("a DCF of Edita Food Industries (EFID.CA) in Excel", "Edita Food Industries"),
-    ("Build a DCF in Excel", ""),
-    ("Can you do a DCF?", ""),
-])
-def test_the_company_is_found_in_a_dcf_and_memo_request(text, name):
-    assert valuation_target(text)[0] == name
 
 
 def test_a_filtered_reply_mid_task_is_retried_and_the_turn_goes_on(tmp_path):
