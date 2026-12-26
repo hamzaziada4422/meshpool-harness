@@ -70,6 +70,8 @@ _MEASURE += "; " + _SIZE
 _MEASURES = Words(_MEASURE)
 TIME = Words("day(s); week(s); month(s); quarter(s); year(s); yr(s); annum; an(s); jour(s); semaine(s); mois; trimestre(s); ann\u00e9e(s); يوم; شهر; سنة; عام; ليوم; لشهر; لسنة; لعام")
 _THINGS = Words("share; action; unit; room; key; " + _MEASURE)                                # after a stroke: "rent/sq ft", not "USD/EUR"
+AMOUNT = Words("cost(s); revenue(s); sales; value; price(s); pay; paid; payment(s); payroll; wage(s); salary; salaries; fee(s); expense(s); charge(s); tax(es); income; profit(s); spend; spending; "
+                "bonus(es); capex; opex; rent(s); capital; proceeds; benefits; loan(s); debt; co\u00fbt(s); charges; ventes; chiffre")
 _EACH = Words({"/; per; par; for each; each; لكل": "each", "لل*": "glued", "per cent": None, "a; an; في": "a"})
 
 

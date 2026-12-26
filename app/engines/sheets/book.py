@@ -48,8 +48,6 @@ _COUNT = Words("day(s); month(s); year(s); selector; switch; flag; check(s); tog
 _NUMBER_OF = Words("number; count; headcount; fte(s); nombre; effectif(s); *\u0639\u062f\u062f*")          # whatever stands beside it, this is a count
 _THINGS = Words("shares; units; employees; rooms; stores; sites")
 _PEOPLE = Words("staff; people; persons; workers; workforce; customers; subscribers; patients; salari\u00e9(s); \u0645\u0648\u0638\u0641*")
-_AMOUNT = Words("cost(s); revenue(s); sales; value; price(s); pay; paid; payment(s); payroll; wage(s); salary; salaries; fee(s); expense(s); charge(s); tax(es); income; profit(s); spend; spending; "
-                "bonus(es); capex; opex; rent(s); capital; proceeds; benefits; loan(s); debt; co\u00fbt(s); charges; ventes; chiffre")
 _OF = Words("of; to; from; for; per; by; with; on; and; de; des; du; par; pour")
 _PER = Words("per share*; per unit*; per room*; per sq*; /share*; share price; price per; par action; nav/s*; \u0644\u0644\u0633\u0647\u0645")
 _SPAN = Words("day(s); week(s); month(s); quarter(s); year(s); jour(s); mois; ans; ann\u00e9e(s)")
@@ -68,13 +66,13 @@ def _counts(name: str) -> bool:
             return True
     if _COUNT.find(name) or _NUMBER_OF.find(name):
         return True
-    return _THINGS.find(name) is not None and not _AMOUNT.find(name)
+    return _THINGS.find(name) is not None and not U.AMOUNT.find(name)
 
 
 def _people(name: str) -> bool:
     """ "Full-time staff", "Staff at year end": how many there are, or what they are paid. "Staff costs" and "Payments to staff" are money."""
     who = _PEOPLE.find(name)
-    if not who or _AMOUNT.find(name) or _OF.find(name[:who.start]):
+    if not who or U.AMOUNT.find(name) or _OF.find(name[:who.start]):
         return False
     after = next((w for w, a, _ in cut(name) if a >= who.end), "")
     return not after.isalpha() or after in ("at", "in", "employed")

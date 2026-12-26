@@ -152,3 +152,17 @@ def test_staff_that_is_added_up_with_money_is_money(tmp_path):
 def test_a_rate_of_exchange_by_its_unit_keeps_the_money_worked_out_with_it(tmp_path):
     got = built(tmp_path, [["Item", "Value", "Unit"], ["Price", 200, "$k"], ["Exchange rate", .3845, "\u0631\u064a\u0627\u0644/\u062f\u0648\u0644\u0627\u0631"], ["Life", 7, "seasons"]], title="Inputs SAR k")
     assert [got[n]["unit"] for n in ("Price", "Exchange rate", "Life")] == ["$k", "", ""] and got["Exchange rate"]["exchange"]
+
+
+@pytest.mark.parametrize("text, wrong", [
+    ("Copley charges \u00a32.53 a case.", []), ("Total cases at \u00a32.53 a case come to \u00a34.0m.", []), ("On total cases the fee is \u00a32.53 per case.", []), ("Rooms are let at \u00a37.10 a room.", []),
+    ("Total cases cost \u00a32.61 each.", [("\u00a32.61", "")]), ("Rooms are let at \u00a39 a room.", [("\u00a39", "")]),                   # in no model, but not a wrong count either
+    ("The average price per case is \u00a32.61.", [("\u00a32.61", "\u00a32.53")]), ("Total cases are 1.7 million.", [("1.7 million", "1,580k")]), ("Total cases are 1.58 million.", []),
+])
+def test_a_price_for_one_is_not_the_count_of_them(tmp_path, text, wrong):
+    from docx import Document
+    built(tmp_path, [["Thousands of pounds", "2027"], ["Total cases (thousand)", 1580], ["Revenue", 3997.4], ["Rooms", 120], ["Average price per case (\u00a3)", 2.53], ["Rent per room (\u00a3)", 7.1]])
+    d = Document()
+    d.add_paragraph(text)
+    d.save(tmp_path / "Memo.docx")
+    assert [(f["said"], f["should"]) for f in B.check([tmp_path / "Memo.docx"], B.build(tmp_path / "Plan.xlsx", recalc=False), root=tmp_path)] == wrong
