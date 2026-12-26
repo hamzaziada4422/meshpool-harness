@@ -196,7 +196,9 @@ def _three(good, bad, holds, first="good"):
     (_three('"سليم"', '"راجع"', True, "bad"), '=IF(COUNTIF(C2:C4,"راجع")=0,"جاهز","راجع")'),
     (_three('"level"', '"out by "&B2', True), '=IF(COUNTIF(C2:C4,"level")=3,"ready","not ready")'),
     (_three("1", "0", True), "=MIN(C2:C4)"), (_three("0", "1", True), "=SUM(C2:C4)"), (_three("0", "1", True), "=MAX(C2:C4)=0"),
-    (_three("FALSE", "TRUE", True), "=NOT(OR(C2:C4))"), (_three('"ja"', '"nej"', True), '=IF(C2="nej","stop","ready")')])
+    (_three("FALSE", "TRUE", True), "=NOT(OR(C2:C4))"), (_three('"ja"', '"nej"', True), '=IF(C2="nej","stop","ready")'),
+    # a change that stands on both sides of the difference takes itself away: it tells nothing of the answer
+    (["=ABS(SUM(Plan!B2:B3)-SUM(Plan!B2:B3))<0.01", None, None], "=TRUE")])
 def test_a_checks_sheet_that_holds_is_told_nothing_whatever_way_it_answers(tmp_path, recorder, rows, master):
     from engines.forge.validate_xlsx import validate
     got = validate(_kiln_checks(tmp_path / "Kiln.xlsx", rows, master))

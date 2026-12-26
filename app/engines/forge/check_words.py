@@ -122,12 +122,12 @@ class _Book:
         read = self.refs(loc)
         return any(self.says(x) for x in read) and all(self.says(x) or not self.formula(x) for x in read)
 
-    def run(self, loc, changes: dict):
+    def run(self, loc, changes: dict, formula: str = ""):
         from meshpool_harness.xl_eval import Unsupported, XlError
         self.calc.reset()
         self.calc.over.update(changes)
         try:
-            return _plain(self.calc.run(self.formula(loc)[1:], loc[0]))
+            return _plain(self.calc.run(formula or self.formula(loc)[1:], loc[0]))
         except (Unsupported, XlError, RecursionError, TypeError, ValueError, KeyError, IndexError, OverflowError):
             return None
 
@@ -163,14 +163,15 @@ def _left_out(b: _Book, rows: list, master, judged: set) -> list:
 
 
 def _by_a_difference(b: _Book, loc) -> Answer | None:
-    """The good answer of a check that allows a small difference: with a huge one, either way, it gives the other."""
+    """The good answer of a check that allows a small difference: with a huge one, either way, it gives the other. The difference has to be huge
+    then: a change that stands on both sides of it takes itself away."""
     from engines.forge.validate_xlsx import _master_cells
-    answers, toks, size = b.answers(loc), _tokens(b.formula(loc)), ""
+    answers, toks, size = b.answers(loc), _tokens(b.formula(loc)), []
     for i, t in enumerate(toks):
         if t.type == Token.FUNC and t.value.upper() == "ABS(":
-            size += "+" + "+".join(x.value for arg in _args(toks[i:]) for x in arg if x.type == Token.OPERAND and x.subtype == Token.RANGE)
-    for y in sorted(_master_cells(b.wb, loc, depth=9, formula="=" + size)) if size and len(answers) == 2 else ():
-        if isinstance(b.now(y), float):
+            size += ["ABS(" + "".join(x.value for x in arg) + ")" for arg in _args(toks[i:])[:1]]
+    for y, gap in [(y, gap) for gap in size for y in sorted(_master_cells(b.wb, loc, depth=9, formula="=" + gap))] if len(answers) == 2 else ():
+        if isinstance(b.now(y), float) and isinstance(far := b.run(loc, {y: HUGE}, gap), float) and far > HUGE / 1000:
             far = [next((a for a in answers if a.is_(v)), None) for v in (b.run(loc, {y: HUGE}), b.run(loc, {y: -HUGE}))]
             if far[0] and far[0] == far[1]:
                 return next(a for a in answers if a != far[0])
