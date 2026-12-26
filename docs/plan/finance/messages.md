@@ -50,7 +50,7 @@ the app of that evening sent the model during the play.
 | New quarter in somebody else's model | 3 | 1 | 1 | 0 | 0 | 8 |
 | Results update | 3 | 2 | 0 | 0 | 0 | 0 |
 | Month-end reconciliation | 3 | 2 | 0 | 0 | 0 | 0 |
-| Slides for a bank | 2 | 2 | 0 | 0 | 0 | 0 |
+| A few slides | 2 | 2 | 0 | 0 | 0 | 0 |
 | Teaser and buyer list, with Arabic | 2 | 3 | 3 | 0 | 0 | 0 |
 
 ## Taken out: these were opinions

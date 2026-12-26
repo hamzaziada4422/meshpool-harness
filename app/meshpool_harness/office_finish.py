@@ -210,10 +210,14 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             if model:
                 from engines.sheets import qa
                 r = qa.check(str(p), allow_hardcoded=True, truth=False)      # validate() above has said both already
+                said = [x["message"] for x in out["fails"] if x["rule"] == "X5"]      # "Model!B5:C5: 2 cell(s) evaluate to #DIV/0!"
                 for i in r.get("issues") or []:
                     if i.get("check") == "recalc_failed":
                         out["unchecked"].append(str(i.get("detail")))
                         continue
+                    if i.get("check") == "formula_error" and any(
+                            m.startswith(str(i.get("cell")).rpartition("!")[0] + "!") and str(i.get("detail")).split(" ")[0] in m for m in said):
+                        continue                               # the rule above names this error on this sheet, with its cells
                     where = f" ({i['cell']})" if i.get("cell") else ""
                     out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
                 _dcf_substance(p, out)
