@@ -804,10 +804,13 @@ def _earlier(brief: str) -> tuple[str, dict]:
 
 def _drawn_from(piece: str, old: dict, files: list[str]) -> list[str]:
     """What stood behind the slide of an earlier version that a source names; the piece itself when it names no such deck."""
-    low = piece.lower()
     page = re.search(r"(?i)(?:\bslides?|شريحة)\s*(\d+)", piece)
-    deck = next((n for n in old if n.lower().rpartition(".")[0] in low), None)
-    if deck is None and (not page or not old or any(f.lower().rpartition(".")[0] in low for f in files)):
+    low, name = piece.lower(), piece[:page.start() if page else None].partition(",")[0].strip().lower()
+    given = [f.lower() for f in files]
+    if any(f in low for f in given) or name in [f.rpartition(".")[0] for f in given] and not page:
+        return [piece]                                     # the person's files first: "Alder credit.xlsx" is not the deck "Alder credit.pptx"
+    deck = next((n for n in old if n.lower() in low or n.lower().rpartition(".")[0] == name), None)
+    if deck is None and (not page or not old or any(f.rpartition(".")[0] in low for f in given)):
         return [piece]
     decks = [old[deck]] if deck else list(old.values())
     return [q for d in decks for n, got in d.items() if not page or n == int(page[1]) for q in got]

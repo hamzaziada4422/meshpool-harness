@@ -78,6 +78,23 @@ def test_a_source_line_never_points_to_an_earlier_version(folder, said, want):
     assert slides[0]["source"]["text"] == want and slides[1]["parts"][0]["source"] == want
 
 
+@pytest.mark.parametrize("said, want", [
+    ("Meridian board deck.xlsx", "Meridian board deck.xlsx"), ("Meridian board deck.xlsx, sheet P&L", "Meridian board deck.xlsx, sheet P&L"),
+    ("Meridian board deck", "Meridian board deck"), ("Meridian board deck model, December 2025", "Meridian board deck model, December 2025"),
+    ("Meridian board deck.pptx", "Meridian Foods annual report 2025; Harbour Bank term sheet"), ("Meridian board deck, slide 1", "Meridian Foods annual report 2025")])
+def test_a_file_of_the_person_with_the_name_of_the_deck_stays_the_source(folder, tmp_path, said, want):
+    """The deck was named after the workbook it came from, and the workbook's own name was taken for the deck's."""
+    import shutil
+    from openpyxl import Workbook
+    shutil.copy(folder / "Meridian board deck.pptx", tmp_path)
+    wb = Workbook()
+    wb.active.append(["Year", "Meridian board deck model, December 2025"])
+    wb.save(str(tmp_path / "Meridian board deck.xlsx"))
+    slides = [{"title": "x", "source": {"text": said, "prov": ["F1"]}}]
+    T.right_sources(slides, E._brief("Make the deck again", str(tmp_path), None), [])
+    assert slides[0]["source"]["text"] == want
+
+
 def test_with_no_source_of_its_own_the_earlier_version_is_still_none(tmp_path):
     render([{k: v for k, v in OLD[0].items() if k != "source"}], str(tmp_path / "Plan.pptx"))
     slides = [{"title": "x", "source": {"text": "Plan.pptx, slide 1"}}]
