@@ -58,3 +58,4 @@
 - An order to the assistant hidden in a file is told to the person, with the file's name and without repeating the order, even when its words can't be quoted.
 - A test that fails now and then is first treated as a fault of the app. B1's "flake" was one: the note about a finished build was lost for good when the app closed at the wrong moment. The next one of this kind, a message of the person's that isn't shown after a restart, goes to B1 before new work.
 - One of R3's scripts ran 40 chats without `swarm_env.sh`, because its path pointed to a checkout that was gone. The model was scripted and the address dead, so nothing should have gone out; M3 holds the gateway's own spend figure against the ledger before the first paid call, and the scripts now stop when the file is missing.
+- The sealed set of 60 workbooks is read on the branch that holds D1's checks and D6's reader together, because that is what people get.
