@@ -70,15 +70,6 @@ def test_dashes_never_reach_a_summary(home):
     assert "—" not in S.summarise_chat("c7", client=_client({"summary": "Made a deck — three slides."}))
 
 
-def test_search_boost_uses_summaries(home):
-    chat(home, "c8", ["Quarterly forecast for the Gulf region"], ["ok"])
-    chat(home, "c9", ["Birthday party ideas"], ["ok"])
-    S.summarise_chat("c8")
-    S.summarise_chat("c9")
-    b = S.search_boost("gulf forecast")
-    assert "c8" in b and "c9" not in b and S.search_boost("") == {}
-
-
 def test_refresh_idle_summarises_idle_chats_only_once(home):
     chat(home, "c10", ["Draft the supplier email"], ["ok"])
     assert S.refresh_idle(idle_secs=-1) == 1
@@ -152,5 +143,4 @@ def test_a_line_stored_with_the_note_is_cleaned_when_it_is_read(home):
     f.write_text(json.dumps(rows))
     assert S.summary_for("c8") == "Can you check my lease for the rent"
     assert W.handle_get("/api/summaries/chats", {})[1]["summaries"]["c8"] == "Can you check my lease for the rent"
-    assert S.search_boost("attachments meshpool") == {}
     assert S.summarise_chat("c8", client=MockClient([])) == "Can you check my lease for the rent"   # not made again

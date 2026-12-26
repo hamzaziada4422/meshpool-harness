@@ -778,11 +778,16 @@ def _yahoo(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
 WIKI_UA = "meshpool/1.0 (https://meshpool.ai; desktop research tool)"
 
 
+def _no_site(q: str) -> str:
+    """The query without a site: filter, for the engines that would search for its words."""
+    return re.sub(r"\bsite:\S+", " ", q).strip()
+
+
 def _wikipedia(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
     """Wikipedia's own search API: always free and rarely blocked, the last resort when every engine fails."""
     lang = (region.split("-")[-1] if region and "-" in region else "en") or "en"
     lang = lang if re.fullmatch(r"[a-z]{2,3}", lang) and lang not in ("wt", "us", "uk", "gb") else "en"
-    q = re.sub(r"\bsite:\S+", " ", q).strip()
+    q = _no_site(q)
     if len(q.split()) > 6:                            # its full-text search ANDs words: a whole question finds noise
         q = " ".join(_terms(q)[:6]) or q
     p = {"action": "query", "list": "search", "format": "json", "srlimit": str(min(n, 20)), "srsearch": q}
@@ -828,7 +833,7 @@ def _hosted_json(url: str, name: str, data: dict | None = None, headers: dict | 
 
 def _you(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
     """You.com's keyless search endpoint (the one LiteLLM and RAGFlow use): web and news rows with passages."""
-    q = re.sub(r"\bsite:\S+", " ", q).strip()
+    q = _no_site(q)
     j = _hosted_json("https://api.you.com/v1/agents/search?" + urllib.parse.urlencode({"query": q, "count": min(n, 20)}),
                      "You.com")
     res = j.get("results") or {}
@@ -843,7 +848,7 @@ def _you(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
 
 def _tavily_keyless(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
     """Tavily's keyless mode (header X-Tavily-Access-Mode: keyless): ranked, cleaned passages."""
-    d = {"query": re.sub(r"\bsite:\S+", " ", q).strip(), "max_results": min(n, 10)}
+    d = {"query": _no_site(q), "max_results": min(n, 10)}
     if recency in RECENCY:
         d["time_range"] = recency
     j = _hosted_json("https://api.tavily.com/search", "Tavily", d, {"X-Tavily-Access-Mode": "keyless"})
@@ -854,7 +859,7 @@ def _tavily_keyless(q: str, n: int, recency: str = "", region: str = "") -> list
 def _context(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
     """Context.dev's keyless web search: title, URL and description per result."""
     j = _hosted_json("https://api.context.dev/v1/web/search", "Context.dev",
-                     {"query": re.sub(r"\bsite:\S+", " ", q).strip(), "numResults": min(n, 10)})
+                     {"query": _no_site(q), "numResults": min(n, 10)})
     return [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": _strip(r.get("description", ""))[:400],
              "date": ""} for r in j.get("results", []) if r.get("url")][:n]
 
@@ -890,7 +895,7 @@ def _mcp_text(j: dict) -> str:
 
 def _parallel(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
     """Parallel's hosted search MCP, no key: ranked pages with excerpts (tried first: it was not throttled in 60 queries)."""
-    q = re.sub(r"\bsite:\S+", " ", q).strip()
+    q = _no_site(q)
     j = _mcp_call("https://search.parallel.ai/mcp", "Parallel", "web_search", {"objective": q, "search_queries": [q]})
     text = _mcp_text(j)
     try:
@@ -904,7 +909,7 @@ def _parallel(q: str, n: int, recency: str = "", region: str = "") -> list[dict]
 
 def _exa(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
     """Exa's hosted search MCP, no key: plain-text blocks 'Title / URL / Highlights'."""
-    q = re.sub(r"\bsite:\S+", " ", q).strip()
+    q = _no_site(q)
     j = _mcp_call("https://mcp.exa.ai/mcp", "Exa", "web_search_exa", {"query": q, "numResults": min(n, 10)})
     out = []
     for blk in re.split(r"\n\s*\n(?=Title:)", _mcp_text(j)):
@@ -920,7 +925,7 @@ def _exa(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
 
 def _mwmbl(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
     """Mwmbl's open index: weak on finance, useful as filler when everything else limits us."""
-    q = re.sub(r"\bsite:\S+", " ", q).strip()
+    q = _no_site(q)
     st, hdr, body, _ = _get("https://api.mwmbl.org/api/v1/search/?" + urllib.parse.urlencode({"s": q}), headers={"Accept": "application/json"}, timeout=12)
     if st != 200:
         raise WebError(f"Mwmbl answered {st}")

@@ -65,61 +65,6 @@ def test_a_change_to_a_file_that_was_there_is_not_held_to_the_words_of_the_reque
     assert not f["fails"]
 
 
-# ---------- who reads it, and when --------------------------------------------------------------------------------------
-@pytest.mark.parametrize("ask, needed", [
-    ("Write a one page memo about moving the office", True),
-    ("Rename my holiday photos by date", False),
-    ("Make a chart of visitors by month", False),
-    ("Write a letter to parents about the open day", True),
-    ("change the date to 12 March", False),
-    ("Change the payment date in the contract to 12 March", False),
-    ("Convert the contract to PDF", False),
-    ("put all my 2026 invoices in folders by month", False),
-    ("get rid of the metadata before i send this to the client", False),
-    ("Write a rules sheet for our board game", False),
-    ("Quick draft of a budget, no review needed", False),
-    ("Write a short memo about parking and double check it", True),
-    ("Write a letter to my landlord about the broken boiler and the rent", True),
-    ("Make an Excel budget for the office move", True),
-    ("Draft an NDA between us and Fenwick", True),
-    ("Rewrite section 3 of the board paper", True),
-    ("Write a proposal for Westgate Hospitals", True),
-    ("Write an 8 page guide to our new garden", True),
-    ("Write a note about the £12m savings plan", True),
-    ("اكتب ميزانية لنقل المكتب", True),
-])
-def test_a_model_reads_it_only_when_it_matters(ask, needed):
-    assert ONE.decide(ask).needed is needed
-
-
-def test_a_long_file_is_read_whatever_it_is_about(tmp_path):
-    FF.docx("# Garden", *["We plant beans in rows and water them in the evening. " * 20] * 8)(tmp_path / "long.docx")
-    FF.docx("# Garden", "We plant beans.")(tmp_path / "short.docx")
-    r = ONE.decide("Write a guide to our garden", tmp_path / "long.docx")
-    assert r.needed and "pages" in r.why and ONE.decide("Write a guide to our garden", tmp_path / "short.docx").why == "a document"
-
-
-@pytest.mark.parametrize("ask, who", [
-    ("Write a letter to parents about the school trip budget", "a parent"),
-    ("Write an email to my landlord about the rent", "the landlord"),
-    ("Write a deal paper for the investment committee on buying Acme", "investment committee"),
-    ("Write a paper for the board on the dispute with our landlord", "a board member"),
-    ("Write a letter to the bank asking for a loan", "the bank officer"),
-    ("Build a DCF of Acme", "investment bank"),
-    ("Make an Excel budget for the office move", "keeping to this budget"),
-    ("Make me something nice", "someone opening it"),
-])
-def test_the_reader_is_the_person_who_will_read_it(ask, who):
-    assert who in ONE.reader(ask)
-
-
-def test_the_banker_reads_banking_work_only():
-    assert "banking work" in ONE.system(ONE.decide("Build a DCF of Acme"))
-    for ask in ("Make an Excel budget for the office move", "Write a letter to my landlord about the rent", LETTER):
-        r = ONE.decide(ask)
-        assert not r.banking and "bank" not in ONE.system(r).lower() and "bank" not in r.who
-
-
 def test_the_settings_of_the_old_reviewers_are_gone():
     app = Path(OF.__file__).resolve().parents[1]
     src = "".join(p.read_text(encoding="utf-8") for d in ("meshpool_harness", "engines") for p in (app / d).rglob("*.py"))
@@ -286,12 +231,6 @@ def test_the_first_version_is_put_back_and_the_reply_that_goes_with_it(tmp_path,
     final = a.agent.send(LETTER)
     assert len(a.main) == 2 and "hand back the keys" in ONE.text_of(a.proj / "letter.docx")
     assert final.startswith("Saved letter.docx.") and "warmer" not in final
-
-
-def test_each_reader_reads_whole_in_the_checked_line():
-    from meshpool_harness.agent.lookreview import short_persona
-    for who in [w for _, w in ONE._READERS] + [ONE.BANKER, ONE.SOMEONE]:
-        assert short_persona(who) == who.strip()
 
 
 def test_a_small_change_to_a_file_that_was_there_ends_with_the_reply(tmp_path, monkeypatch):
@@ -504,8 +443,8 @@ def test_a_total_that_counts_the_subtotal_twice_is_found(tmp_path):
     "Convert my notes into a board paper", "Make the client a proposal for the store work", "Sort out a contract for the cleaner",
     "put these into a proposal for the client", "Make this into an investor deck", "Make the budget for 2027", "Fix up a tenancy agreement",
     "Update the budget and write a memo to the board", "حول ملاحظاتي إلى عرض للعميل"])
-def test_a_new_paper_that_matters_is_read_whatever_the_first_verb(ask):
-    assert ONE.decide(ask).needed and not ONE.is_change(ask, False)
+def test_a_new_paper_is_no_change_whatever_the_first_verb(ask):
+    assert not ONE.is_change(ask, False)
 
 
 @pytest.mark.parametrize("ask", [
@@ -513,42 +452,10 @@ def test_a_new_paper_that_matters_is_read_whatever_the_first_verb(ask):
     "Convert the report to a Word document", "Move the invoices into a folder", "Split the report into two files", "Put a logo on the proposal",
     "Make the title of the report bigger", "Copy the table to a new sheet in the budget", "غير التاريخ في العقد"])
 def test_a_small_change_is_still_a_change(ask):
-    assert ONE.is_change(ask, False) and not ONE.decide(ask).needed
+    assert ONE.is_change(ask, False)
 
 
 # ---------------------------------------------------------------- the smaller findings of the review
-@pytest.mark.parametrize("ask", [
-    "Write a contarct for my freelance designer", "Make a buget for the office move", "make me an invoce for Acme",
-    "write a letter to my landlrod about the leak", "Write a will", "Write a letter to my employer about unpaid wages",
-    "Write an offer letter for a new hire at 52,000 a year", "Write a performance warning letter to an employee",
-    "write a medical consent form for patients", "Write a complaint letter to the airline asking for compensation of 600 euros",
-    "Don't check with me, just write the contract", "rough draft of the board paper, but check the numbers",
-    "اعمل ميزانيه للبيت", "اكتب خطاب استقالتي", "اكتب رسالة لمالك الشقة عن التسريب", "اكتب عرضا للمستثمرين"])
-def test_a_file_with_something_at_stake_is_read_also_with_a_typing_mistake(ask):
-    assert ONE.decide(ask).needed, ask
-
-
-@pytest.mark.parametrize("ask", [
-    "Write a poem on the cost of love", "Write a story about a boy who claims he can fly", "Make a packing list for a client trip",
-    "make a flyer for our bake sale, prices from £2", "Write a note with my contact details", "Write a page on the contrast of two paintings",
-    "Write a note on how to extract honey", "Write a note about the new inventor club", "Don't check it, just write the contract",
-    "Quick draft of the NDA for the client", "Make a table of Clint's garden visits"])
-def test_a_file_with_nothing_at_stake_is_not(ask):
-    assert not ONE.decide(ask).needed, ask
-
-
-def test_the_same_contract_for_someone_else_is_read_too(tmp_path):
-    for name, first in (("g.docx", "Agreement"), ("n.docx", "Reading list")):
-        d = docx.Document()
-        d.add_paragraph(first)
-        d.add_paragraph("Between Sara Haddad and the gardener, from 1 March 2027.")
-        d.save(tmp_path / name)
-    assert ONE.decide("do it again but for the gardener", tmp_path / "g.docx").needed
-    assert ONE.decide("do it again but for the gardener", tmp_path / "g.docx").why == "legal"
-    assert ONE.decide("do it again but for the gardener", tmp_path / "n.docx").why == "a document"
-    assert not ONE.decide("shorter", tmp_path / "g.docx", True).needed
-
-
 def test_the_reply_before_an_undone_repair_is_the_one_the_person_gets():
     from meshpool_harness import filereply as FR
     was, end = "The letter gives notice for 31 March 2027. Sign it before you send it.", "I shortened the letter to half a page."

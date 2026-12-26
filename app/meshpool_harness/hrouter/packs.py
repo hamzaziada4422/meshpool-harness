@@ -428,10 +428,6 @@ SCHEMA = {"type": "function", "function": {
         "required": [], "additionalProperties": False}}}
 
 
-def strip_ansi(s: str) -> str:
-    return re.sub(r"\x1b\[[0-9;]*m", "", s)
-
-
 # ---------- zero-call checks: after an edit, and before the first turn of a debug task ---------------------------------
 QUICK_EXTS = (".py", ".pyi", ".js", ".mjs", ".cjs", ".json", ".toml", ".yml", ".yaml", ".sh", ".bash")
 

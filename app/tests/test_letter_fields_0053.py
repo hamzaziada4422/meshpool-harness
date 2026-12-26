@@ -10,7 +10,6 @@ import pytest
 from engines.review import doc_kinds as K
 from engines.review import doc_md as D
 from meshpool_harness import office_finish as OF
-from meshpool_harness import one_review as ONE
 
 ASK = "Write a letter to our landlord to say we are leaving 18 Farringdon Lane when the lease ends on 31 March 2027"
 TEXT = ["24 December 2026", "[Landlord's name]", "[Landlord's address]", "Dear [Landlord's name],",
@@ -46,27 +45,13 @@ def test_a_memo_with_a_name_field_is_still_sent_back(tmp_path):
 
 
 class Reads:
-    """The one reader (one_review.py), with what it was sent."""
+    """A model that would read the file, with what it was sent."""
     def __init__(self):
         self.seen = []
 
     def chat(self, messages=(), **k):
         self.seen.append([m["content"] for m in messages])
         return {"choices": [{"message": {"content": '{"persona": "x", "can_do_the_job": true, "pass": true, "problems": []}'}}]}
-
-
-def _read(path, ask):
-    c, r = Reads(), ONE.decide(ask, path)
-    assert r.needed
-    ONE.read_file(c, "m", path, ask, r)
-    return c.seen[0]
-
-
-def test_the_second_reader_sees_the_request_and_judges_a_letter_as_a_letter(tmp_path):
-    system, user = _read(doc(tmp_path, TEXT), ASK)
-    assert "investment" not in system and "field in square brackets is right" in system and ASK in user
-    system, _ = _read(doc(tmp_path, TEXT), "write a report for our board on the European battery market")
-    assert "field in square brackets is right" not in system
 
 
 def test_no_model_reads_the_file_when_the_turn_ends(tmp_path, monkeypatch):

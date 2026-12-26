@@ -85,14 +85,30 @@ def test_a_conversion_that_does_not_open_says_so(proj, monkeypatch):
     assert final.rstrip().endswith("Checked: Board_Update_Q3.pdf is empty or does not open."), final
 
 
-def test_a_pdf_that_is_new_content_is_still_reviewed(proj, monkeypatch):
-    """Only a conversion of an existing file skips the review: a PDF the turn wrote is the turn's own work."""
+def test_a_pdf_that_is_new_content_is_measured_and_no_second_model_reads_it(proj, monkeypatch):
+    """0.0.55: a second model's view of a finished document is an opinion, for a PDF as for a memo. What the drawn pages
+    prove is a fault, whoever reads it (next test)."""
     _doc_render(monkeypatch)
     both = Both(monkeypatch, [write("summary.pdf", PDF), "Made it."], [verdict(persona=BOARD)])
     a, _ = agent(proj)
     journal(a, proj)
     a.send("write a one page PDF summary of our Q3 results")
-    assert len(both.r_bodies) == 1
+    assert both.r_bodies == [] and reviews(a) == [] and len(both.b_bodies) == 2
+
+
+@pytest.mark.parametrize("res, back, said", [
+    ({"findings": [{"rule": "placeholder", "msg": 'page 1: placeholder or error text "TBD"', "sel": "", "views": []}]}, True, "TBD"),
+    ({"findings": [{"rule": "layout", "msg": "page 1: the table runs off the page", "sel": "", "views": []}]}, True, "runs off"),
+    ({"error": "summary.pdf does not open"}, False, "Checked: summary.pdf does not open."),
+])
+def test_what_the_drawn_pages_of_a_pdf_prove_needs_no_second_model(proj, monkeypatch, res, back, said):
+    monkeypatch.setattr(L, "render_doc", lambda path, out_dir, tag="r1": {"findings": [], "shots": [], "text": "", **res})
+    both = Both(monkeypatch, [write("summary.pdf", PDF), "Made it.", "I looked again."], [verdict(persona=BOARD)])
+    a, _ = agent(proj)
+    journal(a, proj)
+    final = a.send("write a one page PDF summary of our Q3 results")
+    assert both.r_bodies == [] and len(reviews(a)) == back
+    assert said in (text_of(reviews(a)[0]) if back else final)
 
 
 def test_the_reviewer_and_the_builder_are_told_what_this_turn_asked_for():

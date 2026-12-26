@@ -1884,9 +1884,7 @@ _OFFER_RX = re.compile(
 def offers_instead(final: str) -> str:
     """The sentence of a reply's last two paragraphs that offers the user more work instead of doing it ("Say the word
     and I will adjust either", "want me to fix it?"), or "". """
-    paras = [p for p in re.split(r"\n\s*\n", str(final or "").strip()) if p.strip()]
-    tail = " ".join(" ".join(re.sub(r"[*_`#>]", "", p).split()) for p in paras[-2:])
-    for sent in re.split(r"(?<=[.!?])\s+", tail):
+    for sent in closing_sentences(final):
         if _OFFER_RX.search(sent) and not _NEEDS_USER_FACTS.search(sent):
             return sent.strip()[:200]
     return ""
@@ -1960,7 +1958,7 @@ def _announces_action(final: str, offers_wait: bool = True) -> bool:
     """True when the reply that ended the turn says what the agent will do next with a tool ("I'll check the folder
     and read the deck...") instead of doing it. An offer to the user ("If you want, I'll add a chart") is not one.
     Daniel, 0.0.18: two turns ended on "I'll check..." after a malformed tool call, and nothing ran."""
-    paras = [p for p in re.split(r"\n\s*\n", str(final or "").strip()) if p.strip()]
+    paras = paragraphs(final)
     if not paras:
         return False
     last = " ".join(re.sub(r"[*_`#>]", "", paras[-1]).split())[-500:]
@@ -4130,7 +4128,7 @@ from meshpool_harness.agent.agent_guards import GuardsMixin  # noqa: E402
 
 
 from meshpool_harness.agent.finish_faults import FinishFaultsMixin  # noqa: E402
-from meshpool_harness.agent.review_loop import ReviewLoopMixin  # noqa: E402
+from meshpool_harness.agent.review_loop import ReviewLoopMixin, closing_sentences, paragraphs  # noqa: E402
 
 
 class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):

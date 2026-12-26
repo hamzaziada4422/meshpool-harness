@@ -235,30 +235,6 @@ def bridge_ties(pages: list[str]) -> list[tuple[int, str]]:
     return out
 
 
-def stale_price(pages: list[str], today=None) -> list[tuple[int, str]]:
-    """A market price quoted with a date older than 10 days (or no date at all on the page that quotes it)."""
-    import datetime as dt
-    today = today or dt.date.today()
-    months = {m: i for i, m in enumerate("january february march april may june july august september october november december".split(), 1)}
-    out = []
-    for n, t in enumerate(pages, 1):
-        if not re.search(r"(?i)\b(market price|share price|closed? at|close)\b[^.\n]{0,40}(?:EUR|\$|€|USD)?\s?\d", t):
-            continue
-        ds = []
-        for m in re.finditer(r"(\d{1,2})\s+([A-Za-z]+)\s+(20\d\d)", t):
-            mo = months.get(m.group(2).lower())
-            if mo:
-                try:
-                    ds.append(dt.date(int(m.group(3)), mo, int(m.group(1))))
-                except ValueError:
-                    pass
-        if not ds:
-            out.append((n, "a market price is quoted with no date: say the close it is from"))
-        elif max(ds) < today - dt.timedelta(days=10):
-            out.append((n, f"the market price is from {max(ds).isoformat()}, more than 10 days old"))
-    return out
-
-
 def check(prs, ask: str = "") -> list[tuple[int, str]]:
     """All gates on a deck, blocking findings first."""
     pages = texts(prs)

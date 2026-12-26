@@ -159,12 +159,3 @@ def test_the_bridge_and_the_per_share_value_must_tie():
     bad = ["Enterprise value 5,977; net debt 2,595; equity value 3,900; shares outstanding 1,000; value per share 5.94"]
     msgs = " ".join(m for _, m in G.bridge_ties(bad))
     assert "not the equity value" in msgs and "per share shown" in msgs
-
-
-def test_a_stale_or_undated_price_is_flagged():
-    import datetime as dt
-    from engines.forge import gates as G
-    today = dt.date(2026, 12, 8)
-    assert G.stale_price(["Market price EUR 5.65 on 8 December 2026"], today) == []
-    assert "no date" in G.stale_price(["The market price is EUR 5.65"], today)[0][1]
-    assert "old" in G.stale_price(["Close at EUR 5.65 on 20 October 2026"], today)[0][1]
