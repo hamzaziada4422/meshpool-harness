@@ -472,7 +472,6 @@ class Gate:
         self.service = service   # where an outside agent's calls go, "" for an account of its own (core/models.py kept_here)
         self.stop = stop         # stop() -> bool: the person pressed Stop
         self.found, self.paths, self.job = {}, [], None      # what the reading of all the files objected to, {path: [finding]}, and what it read
-        self.reply = ""          # the answer of this turn, set before each step(): a part of the reading may judge it (together.Job)
         self.reader: dict | None = None      # that reading: {"read": did it happen, "model", "files", "found"} or {"read": False, "why"}
         self.remarks: dict = {}  # file -> what the one reader found wrong with it, for a repair that is put back
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
@@ -638,7 +637,7 @@ class Gate:
 
         def work():
             try:
-                got.append(T.read(ask, paths, self.words or self.request, self.root, self._sheet(), note, self.reply, self.lang))
+                got.append(T.read(ask, paths, self.words or self.request, self.root, self._sheet(), note, self.reply or "", self.lang))
             except Exception as e:  # noqa: BLE001 - the reader is advice; the free checks stand
                 from meshpool_harness.core.swallowed import swallowed
                 swallowed(e, "office_finish.read_together")
@@ -681,7 +680,7 @@ class Gate:
             for name in self.reader.get(key, ()):
                 from meshpool_harness import checks as CK
                 CK.not_checked("job_reader", ("all of " if key == "part" else "") + name + " by a second model", why)
-        left = T.still(self.paths, self.found, replace(self.job, reply=self.reply) if self.job else None) if self.found else {}
+        left = T.still(self.paths, self.found, replace(self.job, reply=self.reply or "") if self.job else None) if self.found else {}
         said = [x for path, fails in left.items() if path not in self.paths for x in fails]
         self.reader.update({"reply": said} if said else {})      # open points on the answer itself, for whoever writes its end
         self.reader["open"] = sum(map(len, left.values()))
@@ -758,7 +757,7 @@ class Gate:
     def step(self, reply: str | None = None) -> str:
         if self.done:
             return ""
-        self.reply = reply
+        self.reply = self.reply if reply is None else reply
         self.settle()
         miss = self._open()
         if not self.asked and any(m["back"] for m in miss):
