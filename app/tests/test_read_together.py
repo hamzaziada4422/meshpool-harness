@@ -510,6 +510,33 @@ def test_the_reply_is_read_with_the_files_and_a_long_part_gives_way_to_them(job)
         del __import__("sys").modules["tests_reply"]
 
 
+def test_an_answer_without_a_file_is_read_by_the_questions_of_its_part(job):
+    seen = []
+
+    def ask(system, user):
+        seen.append(system)
+        return json.dumps({"problems": [{"kind": "reply", "file": "Your answer", "quote": "It is 1.45 times"}]})
+    parts = [_part(asks={"reply": "wrong"}, facts="", texts={"Your answer": "It is 1.45 times."})]
+    assert [str(x) for x in T.read(ask, [], ASK, job, parts=parts)] == ["Your answer"]
+    assert "- reply: wrong" in seen[0] and "- decision:" not in seen[0]
+    assert T.read(ask, [], ASK, job, parts=[]) is None and len(seen) == 1           # nothing to read, no call
+
+
+def test_the_reader_gets_every_attached_text_also_a_brief_of_two_lines(job):
+    (job / "Brief.md").write_text("Memo to the partners. Should we buy the Whitcombe clinic in June?", encoding="utf-8")
+    (job / "Offer.txt").write_text("The seller asks $12m. " + "Terms follow. " * 4000, encoding="utf-8")
+    seen = []
+    p = {"kind": "unanswered", "file": "Memo.docx", "quote": "", "against": "Should we buy the Whitcombe clinic in June?", "fix": "Say whether to buy."}
+
+    def ask(system, user):
+        seen.append(user)
+        return json.dumps({"problems": [p]})
+    words = f"Please do what the attached brief asks.\n\nAttached files (in {job}): Brief.md, Offer.txt, Memo.docx"
+    got = T.read(ask, [job / "Memo.docx"], words, job)
+    assert "=== attached: Brief.md ===" in seen[0] and "The seller asks $12m." in seen[0] and "left out" in seen[0]
+    assert "=== attached: Memo.docx" not in seen[0] and got[job / "Memo.docx"]
+
+
 def test_the_agent_hears_that_a_point_is_about_its_answer(gate, monkeypatch):
     import types
     m = types.ModuleType("m_reply")
@@ -525,10 +552,99 @@ def test_the_agent_hears_that_a_point_is_about_its_answer(gate, monkeypatch):
     assert g.step() == "" and "reply" not in g.reader
 
 
-@pytest.mark.parametrize("kind", ["cut", "source"])
-def test_a_text_cut_off_and_a_memo_without_a_source_need_their_quote(job, kind):
-    p = {"kind": kind, "file": "Memo.docx", "quote": "Cover is 1.31x in the base case", "against": "", "fix": "Finish it."}
+def test_a_text_cut_off_needs_its_quote(job):
+    p = {"kind": "cut", "file": "Memo.docx", "quote": "Cover is 1.31x in the base case", "against": "", "fix": "Finish it."}
     assert _read(job, p)[0] and not _read(job, dict(p, quote="Cover is good and"))[0]
+
+
+def test_what_would_only_be_nicer_is_no_objection(job):
+    """14 of 30 right memos were sent back for a line about their source, which nobody had asked for."""
+    assert "source" not in T.FAULTS and "abbreviation" not in T.system()
+    assert _read(job, {"kind": "source", "file": "Memo.docx", "quote": "Cover is 1.31x in the base case", "fix": "Name the accounts."})[0] == {}
+
+
+# ---------------------------------------------------------------- the whole workbook
+def test_the_reader_gets_every_row_of_a_workbook(tmp_path):
+    import datetime as dt
+
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Assumptions"
+    for r in (["All amounts in $m"], [], ["Assumption", "Value", "Note"], ["Rent", 0.5, "Offer of 3 March"], ["Rent increase a year", "2%", "Our assumption, not agreed"],
+              [2025, 196.0, 27.8], [dt.datetime(2026, 3, 31), 210.0, None], ["Status", "n/a", None], [12, 14]):
+        ws.append(r)
+    ws = wb.create_sheet("Risks")
+    ws.append(["Risk", "Who acts"])
+    ws.append(["The licence ends in May", "Ms Aziz"])
+    wb.save(str(tmp_path / "M.xlsx"))
+    text = T.lines(tmp_path / "M.xlsx")
+    for x in ("All amounts in $m", "Rent increase a year", "Our assumption, not agreed", "2025", "27.8", "2026-03-31", "210", "n/a", "12", "The licence ends in May", "Ms Aziz"):
+        assert x in text, x
+    assert "[Assumptions] Rent: Value 0.5" in text
+    ws = wb["Risks"]
+    for i in range(700):
+        ws.append([f"Line {i}", i])
+    wb.save(str(tmp_path / "M.xlsx"))
+    note = {}
+    T.read(lambda s, u: "{}" , [tmp_path / "M.xlsx"], note=note)
+    assert note["part"] == ["M.xlsx"]
+
+
+# ---------------------------------------------------------------- the person's own file
+def _own(job, *problems, before=None, **kw):
+    text = T.lines(job / "Model.xlsx") if before is None else before
+    return _read(job, *problems, theirs={job / "Model.xlsx": text}, **kw)
+
+
+def test_the_words_of_the_persons_own_file_are_not_ours_to_put_right(job):
+    row = next(x for x in T.lines(job / "Model.xlsx").splitlines() if "0.74" in x)
+    p = {"kind": "making", "file": "Model.xlsx", "quote": row, "fix": "Delete it."}
+    assert _read(job, p)[0]                                                         # we made it: it is a fault
+    got, (seen,) = _own(job, p)
+    assert got == {} and "=== Model.xlsx (model, the person's own file) ===" in seen
+    assert _own(job, p, before="something else")[0]                                 # the file is the person's, these words are ours
+
+
+def test_a_clash_with_the_persons_own_file_is_put_right_in_ours(job):
+    row = next(x for x in T.lines(job / "Model.xlsx").splitlines() if "1.31" in x)
+    memo = "Cover is 1.31x in the base case"
+    got, _ = _own(job, {"kind": "figure", "file": "Model.xlsx", "quote": row, "against": memo, "fix": "Change the model."})
+    (f,), = got.values()
+    assert f["file"] == "Memo.docx" and f["said"] == memo and f["against_file"] == "Model.xlsx" and f["should"] == ""
+
+
+def test_what_our_change_made_wrong_in_the_persons_file_is_a_fault(job):
+    now = T.lines(job / "Model.xlsx")
+    p = {"kind": "chart", "file": "Model.xlsx", "quote": "Volumes fall 30%", "values": [0.74], "fix": ""}
+    assert _own(job, p, before=now.replace("0.74", "1.02"))[0]                       # their words, our figure
+    assert not _own(job, p)[0] and not _own(job, dict(p, values=[9.87]))[0]
+
+
+def test_the_gate_knows_whose_file_it_is(tmp_path, monkeypatch):
+    from meshpool_harness import office_finish as OF
+    from meshpool_harness.checkpoints import Checkpoints
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    root, chat = tmp_path / "work", tmp_path / "chat"
+    root.mkdir()
+    for n in ("Theirs.docx", "Untouched.docx"):
+        _memo(root / n, ("The old words of the person.",))
+    for mode in ("journal", "scan"):
+        cp = Checkpoints(str(root), chat / mode / "checkpoints", mode=mode)
+        cp.begin_turn("one")
+        with cp.tool("write_file", {"path": "Ours.docx"}):
+            _memo(root / "Ours.docx", ("Our words.",))
+        with cp.tool("edit", {"path": "Theirs.docx"}):
+            _memo(root / "Theirs.docx", ("Our words too.",))
+        g = OF.Gate(root, 0, chat / mode)
+        got = g._theirs([root / n for n in ("Ours.docx", "Theirs.docx", "Untouched.docx")])
+        assert set(got) == {root / "Theirs.docx", root / "Untouched.docx"} and "old words of the person" in got[root / "Theirs.docx"], mode
+        cp.end_turn()
+        cp.begin_turn("two")                                                          # a file of an earlier turn is ours too
+        assert root / "Ours.docx" not in OF.Gate(root, 0, chat / mode)._theirs([root / "Ours.docx"])
+        (root / "Ours.docx").unlink()
+        _memo(root / "Theirs.docx", ("The old words of the person.",))
+    assert OF.Gate(root, 0)._theirs([root / "Theirs.docx"]) == {}                    # nothing known: as before
 
 
 def test_the_look_does_not_read_again_what_was_read_together(gate, job):

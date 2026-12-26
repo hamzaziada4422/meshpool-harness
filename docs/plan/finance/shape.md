@@ -115,5 +115,6 @@ What this module does for every part, so that nobody does it again:
 - Length: all facts together get 12,000 characters, 3,000 when the files are very long. A short part passes on what it does not need. The files are never cut for facts. What was cut is said in the footer, by `name`.
 - After the repair a point is open when its words, and what it was held against, still stand. The gate's `reply` is set by its caller before each `step()`; open points on the reply are in `Gate.reader["reply"]`.
 - A part that fails is left out, and the others are read.
+- `read(ask, [], ..., reply=...)` for a turn that made no file: only the questions of the parts are asked, about their `texts`. With no `texts` there is no call.
 
 Measure a change of `asks` blind, with `T.system(parts)` as the instructions, before it is joined.
