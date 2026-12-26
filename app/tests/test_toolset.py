@@ -146,13 +146,15 @@ def test_each_job_gets_its_tools_and_the_first_part_never_moves(tmp_path):
     assert head[:6] == BASE and head[-1] == MA.FIND and "mcp__crm__close_ticket" in head and O + "read_document" in head
 
 
-def test_the_list_shrinks_at_the_next_question_and_an_edit_after_it_works(tmp_path):
+def test_the_list_stays_at_the_next_question_and_an_edit_after_it_works(tmp_path):
+    """It went back to a new chat's list at a plain question. The tools stand before the chat in every request, so each
+    change made the provider read the whole chat again, and "should we?" about the paper had no file tools (26 Dec 2026)."""
     a = chat(tmp_path)
-    new = say(chat(tmp_path), "What is 12 times 9?")[0]
+    assert job(say(chat(tmp_path), "What is 12 times 9?")[0]) == []                 # nothing made: no file tools
     memo = say(a, "Write a memo about the move", (O + "make_document", {"markdown": "# M\n\ntext", "filename": "Move memo.docx"}))
     assert "make_document" in job(memo[0]) and memo[0] == memo[-1]              # the same through the turn
-    assert say(a, "What is 12 times 9?")[0] == new                                # as in a new chat
-    assert say(a, "thanks!")[0] == new
+    assert say(a, "What is 12 times 9?")[0] == memo[-1]
+    assert say(a, "thanks!")[0] == memo[-1]
     edit = say(a, "change the date to 12 March", ("edit_office_file", {"path": "Move memo.docx", "in_place": True, "operations": [
         {"op": "replace_text", "find": "a", "replace": "b"}]}))
     assert {"edit_office_file", "check_document"} <= set(job(edit[0]))
@@ -295,7 +297,7 @@ def test_a_chat_goes_from_a_memo_to_a_workbook_to_a_question_and_back(tmp_path):
     a = chat(tmp_path)
     say(a, "Write a memo about the move", (O + "make_document", {"markdown": "x", "filename": "Memo.docx"}))
     assert "recalc_and_read" in job(say(a, "Make an Excel budget from it", (O + "edit_office_file", {"path": "Budget.xlsx", "operations": []}))[0])
-    assert job(say(a, "What is 12 times 9?")[0]) == []
+    assert "check_workbook" in job(say(a, "What is 12 times 9?")[0])
     assert "check_workbook" in job(say(a, "shorter")[0])                           # the file it worked on last
     assert "check_document" in job(say(a, "in the memo change the date")[0])
     deck = job(say(a, "and now as a deck")[0])

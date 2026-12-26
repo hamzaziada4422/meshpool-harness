@@ -12,7 +12,7 @@ it from the next step on, and a call to a tool that is there but not listed simp
                            letters, CVs, speeches, plans and the like, in English and Arabic, with typing mistakes).
 
 Words decide, not a model. Too many tools cost a few hundred tokens, too few can cost the job, so in doubt the tools stay:
-only a plain question, a thank you or a picture lets them go. What a chat works on is read from its own messages, so it
+a plain question, a thank you or a picture brings none, and leaves those of a file the chat made where they are. What a chat works on is read from its own messages, so it
 is the same after a restart, and "change the date" after three other questions still gets the edit tool, as does the
 answer to a question meshpool asked before it began. agent/core.py asks this module only on the lean Work route."""
 from __future__ import annotations
@@ -370,7 +370,7 @@ def _follows(own: str, said, waits: bool) -> bool:
 def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
     """deck: the finished deck this chat has (how: built by the "engine", "made" by a script of this chat, or "sent" in). Its slides go to the model with the message, so its tools
     do too, whatever the words are and whether or not the chat was closed since. A new message: the tools it gets. A follow-up ("change the date", "shorter", "investors") keeps those of the file
-    the chat works on; a plain question or a picture does not need them, and the list goes back to what every chat has."""
+    the chat works on, and so does a question about it; a chat that made no file yet has what every chat has."""
     from meshpool_harness.agent.core import _WEB_ASK
     own, said = str(asked or "").split(SEP)[0], getattr(agent, "messages", None)
     jobs, want = kinds(own), set()
@@ -390,6 +390,8 @@ def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
         # "update the budget section" may be about the memo: only a new file, or one named, is surely another job
         if not office or not _EXT.search(own) and all(j.endswith(" edit") for j in office):
             want = {n for j in ({kind + " edit"} if kind else set()) | then for n in JOBS.get(j, ())} | used
+    elif kind and not waits:                       # "should we?" about the paper it made: the list stays as it was
+        want = {n for j in {kind + " edit"} | then for n in JOBS.get(j, ())} | used
     want |= {n for j in jobs for n in JOBS.get(j, ())}
     if deck and (follows or any(j.startswith("deck") for j in jobs)):
         want |= set(JOBS["deck here" if how == "engine" else "deck sent"])
