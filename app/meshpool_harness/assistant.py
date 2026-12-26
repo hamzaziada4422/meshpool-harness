@@ -46,13 +46,12 @@ LEAN_RULES = ("Never invent facts or sources: say \"I don't know\". Never claim 
               "Answer first, in the user's language: no preamble, closing offers or emoji. "
               "Address the user as \"you\".")
 # The office rules for Pi, only in a chat that asked for an office file.
-ENGINES_LEAN = ("Slides: make_deck, add_slides, revise_slides (a change to a deck the engine built), "
-                "never python-pptx by hand. Workbooks: a script with live formulas (skill excel-model), then "
+ENGINES_LEAN = ("A new deck: one script with the page parts of the skill slides (make_deck only for a company look set up in "
+                "Settings). Workbooks: a script with live formulas (skill excel-model), then "
                 "recalc_and_read. To change a file the user has (.docx, .xlsx, .pptx), use "
                 "edit_office_file: it keeps their formatting and formulas.")
-ENGINES = ("Slides come from the meshpool office tools: make_deck for a deck, add_slides to add to a deck "
-           "the user has, revise_slides to change a deck the slides engine built in this chat. Never write a .pptx by "
-           "hand with python-pptx or pptxgenjs; pass the user's facts and files in the request. A workbook or model is "
+ENGINES = ("A new deck is written by one script with the page parts of the skill slides, and looked at page by page; "
+           "make_deck is for a company look set up in Settings, revise_slides for a deck it built. A workbook or model is "
            "written by a script with live formulas (skill excel-model) and checked with recalc_and_read. "
            "To change a file the user already has (.docx, .xlsx, .pptx), use edit_office_file: it keeps their "
            "formatting and formulas.")

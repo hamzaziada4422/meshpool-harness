@@ -203,3 +203,23 @@ def test_an_arabic_page_reads_from_the_right_here_and_in_powerpoint(tmp_path):
     shot = tmp_path / "p.png"
     view._own_text(f, [("page 1 of 1", shot)])
     assert "التوزيعات أعلى من النقد في شركة واحدة" in view.texts[shot] and "القصر | 6.3%" in view.texts[shot] and "العائد: 6.3, 6.1" in view.texts[shot]
+
+
+def test_the_other_agents_make_a_deck_the_same_way_and_their_script_runs(tmp_path, monkeypatch):
+    """Codex, Pi and Hermes were still sent to the slides engine. Their first lines are run as they stand, outside our folder."""
+    from meshpool_harness import capabilities as CAP
+    from meshpool_harness import dcf_agent as DCFA
+    from meshpool_harness.harnesses import pi_rpc
+    monkeypatch.setattr(CHAT, "company_look", lambda: False)
+    for note in (CAP.note(["presentation"], {"type": "acp"}, asked=ASK), DCFA.deck_note(ASK)):
+        assert "make_deck" not in note and "never a picture" in note and "p.bridge(" in note
+        line = next(x for x in note.splitlines() if "from deck import Deck" in x)
+        code, python = line.split("     # run the script with ")
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        r = subprocess.run([python, "-c", code + "\nd = Deck()\nd.page('Sales held').slide\nd.save('x.pptx')"], cwd=tmp_path, env=env,
+                           capture_output=True, text=True)
+        assert r.returncode == 0 and (tmp_path / "x.pptx").is_file(), r.stderr
+        (tmp_path / "x.pptx").unlink()
+    assert "make_deck straight away" not in CAP.WORK_RULES and "make_deck" not in pi_rpc.office_direct(ASK)
+    monkeypatch.setattr(CHAT, "company_look", lambda: True)
+    assert "make_deck" in CAP.note(["presentation"]) and "slides engine" in DCFA.deck_note(ASK) and pi_rpc.office_direct(ASK)["make_deck"]

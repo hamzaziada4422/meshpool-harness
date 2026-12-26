@@ -437,10 +437,10 @@ def test_outside_agents_get_revise_slides_and_the_note(tmp_path, monkeypatch):
     assert {"make_deck", "revise_slides"} <= set(OS.tools())
     spec = acp.lean_mcp([], True, str(tmp_path), True, True)[0]
     assert {"name": "MH_OFFICE_TOOLS", "value": "edit"} in spec["env"]
-    assert "make_deck" in CAP.note(["presentation"], {"type": "acp"}) and \
+    assert "from deck import Deck" in CAP.note(["presentation"], {"type": "acp"}) and \
         "never a picture" in CAP.note(["presentation"], {"type": "acp"})
     pi = pi_rpc.office_direct(ASK)
-    assert pi.get("make_deck") == "direct" and pi.get("revise_slides") == "direct"
+    assert "make_deck" not in pi and pi.get("revise_slides") == "direct"      # a new deck is one script (26 Dec 2026)
     assert "make_deck" not in pi_rpc.office_direct("Sort data.xlsx by date")
     s = A.Session.__new__(A.Session)
     s.id, s.workdir, s.lock = "20261130-130000-acp", str(tmp_path), th.RLock()
