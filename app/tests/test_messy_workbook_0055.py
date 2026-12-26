@@ -169,3 +169,11 @@ def test_an_effect_in_money_is_no_ratio_and_a_named_rate_is_no_currency(tmp_path
     done = recalc(str(p), str(tmp_path / "out"))
     found = L.findings(openpyxl.load_workbook(p), openpyxl.load_workbook(done, data_only=True))
     assert not [f for f in found if "ratio" in str(f) or "currency" in str(f)], found
+
+
+def test_the_name_of_an_attached_file_does_not_say_who_reads_the_work():
+    from meshpool_harness import one_review as ONE
+    ask = "Need the committee paper on Orlik and the model behind it. Do we lend"
+    files = "\n\nAttached files (in meshpool's attachments for this chat): /a/Lease summary.pdf, /a/Rent roll.xlsx"
+    assert ONE.reader(ask + files) == ONE.reader(ask) and "landlord" not in ONE.reader(ask + files)
+    assert "landlord" in ONE.reader("Write to our landlord about the broken lift" + files)
