@@ -201,3 +201,15 @@ def test_a_block_without_a_source_line_still_needs_one(tmp_path):
 def test_repaying_more_and_waiting_longer_are_no_faults(tmp_path):
     _habit(tmp_path, "longer_terms")
     assert _asked(tmp_path) == []
+
+
+def test_a_row_of_inputs_that_drives_nothing_is_told_once(tmp_path):
+    units = ("North", "South", "East", "West", "Export")
+    wb = _kit("finance_habits").book(
+        Inputs=[("Assumption", *units, "Source"), ("Revenue growth", 0.04, 0.05, 0.05, 0.04, 0.03, "Plan"), ("EBITDA margin", 0.2, 0.21, 0.22, 0.22, 0.23, "Plan"), ("Cost ratio", 0.79, 0.78, 0.77, 0.77, 0.76, "Plan"),
+                ("Capex / revenue", 0.04, 0.04, 0.05, 0.05, 0.05, "Plan"), ("Revenue 2026 ($m)", 640, 210, 95, 130, 77, "Accounts")],
+        Model=[("$m, 2027", *units), ("Revenue", *[f"=Inputs!{k}6*(1+Inputs!{k}2)" for k in "BCDEF"]), ("EBITDA", *[f"={k}2*(1-Inputs!{k}4)" for k in "BCDEF"]),
+               ("Capex", *[f"=-{k}2*Inputs!{k}5" for k in "BCDEF"]), ("Free cash flow", *[f"={k}3+{k}4" for k in "BCDEF"])])
+    said, _ = _said(tmp_path, wb)
+    told = [x for x in said if "no formula reads" in x]
+    assert len(told) == 1 and "Inputs!B3" in told[0] and "F3" in told[0], said

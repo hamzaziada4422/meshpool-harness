@@ -222,14 +222,19 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
 
 def _logic(p: Path, out: dict) -> None:
     """What the model means, whoever built it and whatever its tabs are called: its structure (engines/sheets/logic.py) and what happens when an
-    input moves (shake.py). At most three findings of a kind; the fourth and later are counted in the third."""
+    input moves (shake.py). The same said about several cells of one row is one finding. At most three findings of a kind; the fourth and later are
+    counted in the third."""
     from engines.sheets import shake
     found, note = shake.check(str(p))
     if note:
         out["unchecked"].append(note)
-    kinds: dict = {}
+    kinds, rows = {}, {}
     for f in found:
-        kinds.setdefault(f["rule"], []).append(f)
+        sheet, _, at = f["where"].rpartition("!")
+        rows.setdefault((f["rule"], sheet, re.sub(r"\D", "", at) if at.isalnum() else at, f["said"], f["why"]), []).append(f)
+    for (rule, *_), fs in rows.items():
+        also = ", ".join(x["where"].rpartition("!")[2] for x in fs[1:9]) + (" and more" if len(fs) > 9 else "")
+        kinds.setdefault(rule, []).append({**fs[0], "message": f"{fs[0]['message']} The same in {also}."} if also else fs[0])
     new = []
     for rule, fs in kinds.items():
         for k, f in enumerate(fs[:3]):
