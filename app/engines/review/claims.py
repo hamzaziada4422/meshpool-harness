@@ -14,9 +14,10 @@ import csv
 import io
 import itertools
 import re
+from calendar import monthrange
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 REPLY = "the reply"
@@ -390,6 +391,8 @@ def holds(problem: dict, job) -> str | bool:
     said = _said(figure, clear)
     if at.lower().strip(". ") == "nowhere":
         return _nowhere(said, quote, other, g, job, clear)
+    if said is None and (end := _term(f"{quote} {calc} {other}", figure, right, g, job.lang)) is not None:
+        return end
     if said is None and at and (name := _name(at, calc, figure, right, quote, g, job.lang)) is not None:
         return name
     if calc:
@@ -397,7 +400,7 @@ def holds(problem: dict, job) -> str | bool:
     if at:
         return _in_cell(at, said, figure, right, g, job.lang)
     if other:
-        return _in_words(other, T._line(problem.get("against_file")), said, figure, right, g, job.lang)
+        return _in_words(other, T._line(problem.get("against_file")), said, figure, right, quote, g, job.lang)
     return False
 
 
@@ -535,7 +538,7 @@ def _labels(t: Table, r: int, c: int) -> list:
     return [str(v) for (y, x), v in t.cells.items() if isinstance(v, str) and (y == r or x == c)]
 
 
-def _in_words(other: str, file: str, s, figure: str, right: str, g: Given, lang: str):
+def _in_words(other: str, file: str, s, figure: str, right: str, quote: str, g: Given, lang: str):
     from engines.review import together as T
     from engines.sheets import said as S
     home = next((n for n, text in sorted(g.texts, key=lambda x: x[0] != file) if T._there(other, T._plain(text))), "")
@@ -545,6 +548,8 @@ def _in_words(other: str, file: str, s, figure: str, right: str, g: Given, lang:
     if s is None:
         days = [x for x in S.U.dates(other) if x[2] != "name"]
         if S.U.dates(figure):
+            if {_date(x[3]) for x in days} & {d for x in S.U.dates(quote) if not T._there(x[3], T._plain(figure)) and (d := _date(x[3]))}:
+                return False                               # the sentence gives that date too, for something else than this one
             return _say(lang, home, line, figure) if days and all(_other_day(figure, x[3]) for x in days) else False
         words, other = T._plain(figure), T._plain(other)
         return _ask(lang, home, line, figure) if words not in other and (b := T._plain(right)) and (b in other or not any(c.isdigit() for c in b) and b != words) else False
@@ -618,6 +623,37 @@ def _span(quote: str, wants: list, lang: str) -> tuple[str, str] | None:
         for b, y in days[i + 1:]:
             if any(w.kind == "num" and w.n == abs((x - y).days) for w in wants):
                 return f"{a} \u2013 {b}", _SAY["days"].get(lang, _SAY["days"]["en"]).format(n=abs((x - y).days))
+    return None
+
+
+def _term(words: str, figure: str, right: str, g: Given, lang: str):
+    """A date that lies so many days, weeks, months or years after another: both the date and the number stand in one file and are named in the
+    objection. Which of the four it is shows in the date the reader gives, so no word is needed. None when this is no such date."""
+    from engines.sheets import said as S
+    if not S.U.dates(figure) or not S.U.dates(right) or not all(_day(x)[0] and _day(x)[1] for x in (figure, right)):
+        return None
+    def is_it(d: date, x: str) -> bool:
+        whole = _date(x)
+        return abs((d - whole).days) <= 1 if whole else (d.year, d.month) == _day(x)[:2]
+    def named(text: str) -> tuple:
+        return {d: x[3] for x in S.U.dates(text) if (d := _date(x[3]))}, {int(m.n): m for m in S.mentions(S.U.undated(text)) if m.kind == "num" and m.n == int(m.n) and 1 <= m.n <= 600}
+    starts, spans = named(words)
+    rows = [(t.name, " | ".join(_shown(t, *k) for k in sorted(t.cells) if k[0] == r)) for t in g.tables for r in sorted({r for r, _ in t.cells})] if starts and spans else []
+    for name, text in [*g.texts, *rows] if starts and spans else ():
+        there, many = named(text)
+        for d in starts.keys() & there.keys():
+            for n in spans.keys() & many.keys():
+                ends = []
+                for months, days in ((0, n), (0, 7 * n), (n, 0), (12 * n, 0)):
+                    y, m = divmod(d.month - 1 + months, 12)
+                    try:
+                        ends.append(date(d.year + y, m + 1, min(d.day, monthrange(d.year + y, m + 1)[1])) + timedelta(days))
+                    except (ValueError, OverflowError):
+                        continue
+                if any(is_it(e, figure) for e in ends):
+                    return False
+                if any(is_it(e, right) for e in ends):
+                    return _ask(lang, name, f"{there[d]} + {n} = {right}", figure)
     return None
 
 

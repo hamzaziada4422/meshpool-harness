@@ -267,3 +267,18 @@ def test_a_name_of_the_files_ends_before_the_figure(tmp_path, quote, figure, wro
     job = T.Job([], "?", tmp_path, None, quote)
     cell = C.given(job).tables[0].id + "!B3"
     assert bool(C.holds({"kind": "claim", "quote": quote, "figure": figure, "at": cell, "right": "88.4"}, job)) is wrong
+
+
+# ---- the end of a term: a date plus so many days, weeks, months or years ------------------------------------------------------------
+@pytest.mark.parametrize("lang, quote, figure, right, objects", [
+    ("en", "24 months from 3 April 2026 ends in April 2029.", "April 2029", "April 2028", True),
+    ("en", "The lease runs 24 months from 3 April 2026, until 3 April 2029.", "3 April 2029", "2 April 2028", True),        # its last day
+    ("de", "Die Laufzeit von 24 Monaten ab dem 3. April 2026 endet im April 2029.", "April 2029", "April 2028", True),
+    ("ar", "تنتهي مدة ٢٤ شهرًا من 3 أبريل 2026 في أبريل 2029.", "أبريل 2029", "أبريل 2028", True),
+    ("en", "24 months from 3 April 2026 ends in April 2028.", "April 2028", "April 2029", False),       # a right one, objected to
+    ("en", "24 months from 3 April 2026 ends in April 2029.", "April 2029", "June 2028", False)])       # what the reader proposes does not come out
+def test_the_end_of_a_term_is_worked_out(tmp_path, lang, quote, figure, right, objects):
+    (tmp_path / "Lease.txt").write_text("The lease starts on 3 April 2026.\nIts term is 24 months.\n", encoding="utf-8")
+    got = C.holds({"kind": "claim", "quote": quote, "figure": figure, "right": right, "against": "The lease starts on 3 April 2026.", "against_file": "Lease.txt"},
+                  T.Job([], "When does the lease end?", tmp_path, None, quote, lang))
+    assert isinstance(got, C.Ask) and "Lease.txt" in got and "24" in got and figure in got if objects else got is False
