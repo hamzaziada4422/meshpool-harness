@@ -282,9 +282,22 @@ def test_the_footer_line_is_short_with_the_sentence_in_its_fold(look, checks, sh
     assert got == short and full and "Checked" in full, (got, full)
 
 
+def _really_made(monkeypatch, proj):
+    """The workbook the scripted reply speaks of is there: a reply that is not true gets the fact under it (test_outcome.py)."""
+    post = core.Agent._post
+
+    def made(*a):
+        wb = openpyxl.Workbook()
+        wb.active.append(["Room", "Area"])
+        wb.save(proj / "rooms-summary.xlsx")
+        return post(*a)
+    monkeypatch.setattr(core.Agent, "_post", made)
+
+
 def test_the_turn_footer_carries_the_look_and_the_reply_has_no_checked_sentence(chat, monkeypatch):
     A, proj, made = chat
-    _model(monkeypatch, [WORK, {"role": "assistant", "content": "I made rooms-summary.xlsx with the areas and a total."}])
+    _model(monkeypatch, [{"role": "assistant", "content": "I made rooms-summary.xlsx with the areas and a total."}])
+    _really_made(monkeypatch, proj)
     v = A.create({"kind": "cowork", "harness": "meshpool-work", "task": "rooms", "workdir": str(proj)})
     made.append(v["id"])
     s = A.LIVE[v["id"]]
@@ -340,21 +353,17 @@ def test_a_chart_saved_in_the_folder_is_said_to_be_shown_in_the_chat(tmp_path, m
 
 
 # ============================================================ 8: a command instead of an answer
-# a call before the reply: "I made it" with no call behind it is sent back to do the work (agent/intent.py)
-WORK = {"role": "assistant", "content": "", "tool_calls": [{"id": "w1", "type": "function", "function": {
-    "name": "bash", "arguments": json.dumps({"command": "echo ok"})}}]}
-
-
 def test_a_raw_command_as_the_final_answer_is_nudged_once(chat, monkeypatch):
     A, proj, made = chat
-    seen = _model(monkeypatch, [WORK, {"role": "assistant", "content": PRIYA_RAW},
+    seen = _model(monkeypatch, [{"role": "assistant", "content": PRIYA_RAW},
                                 {"role": "assistant", "content": "I made rooms-summary.xlsx with a total of 24 m²."}])
+    _really_made(monkeypatch, proj)
     v = A.create({"kind": "code", "harness": "meshpool-code", "task": "rooms", "workdir": str(proj)})
     made.append(v["id"])
     s = A.LIVE[v["id"]]
     s.send("make rooms-summary.xlsx")
     _idle(s)
-    assert len(seen) == 3 and "Your last message was a command, not an answer" in json.dumps(seen[2]["messages"][-1])
+    assert len(seen) == 2 and "Your last message was a command, not an answer" in json.dumps(seen[1]["messages"][-1])
     evs = [(e["type"], e.get("text"), e.get("malformed")) for e in s.events if e.get("type") in ("assistant",
                                                                                                   "review_round")]
     assert evs[-2:] == [("review_round", None, True),

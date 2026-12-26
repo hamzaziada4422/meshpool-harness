@@ -3499,8 +3499,6 @@ function progressUpdate() {
   const hd = $("#pgState", body);
   const stateHTML = busy ? `<span class="cwbusy">${v.state === "waiting" ? T("panel.waiting") : T("panel.working")}</span>` : v.state === "idle" && pr.items.length ? (threadLog().slice(-12).some(e => e.type === "interrupted") ? `<span class="cwstop">${T("panel.stopped")}</span>` : `<span class="cwdone">${T("panel.done")}</span>`) : "";
   if (hd._h !== stateHTML) { hd._h = stateHTML; hd.innerHTML = stateHTML; }
-  const asked = v.asked || [];                                        // what the person asked for, ticked when it is there (agent/asked.py)
-  setHTML($("#pgAsked", body), asked.length ? `<h4>${T("panel.asked")} <span>${T("panel.asked_n", {i: asked.filter(x => x.done).length, n: asked.length})}</span></h4><ol class="stepl">${asked.map(x => `<li class="${x.done ? "completed" : ""}">${icon(x.done ? "completed" : "")}<span dir="auto">${esc(x.text)}</span></li>`).join("")}</ol>` : "");
   const box = $("#pgSteps", body); let ol = $("ol", box);
   if (box.classList.contains("live") !== busy) box.classList.toggle("live", busy);
   if (!pr.items.length) { ol?.remove(); setHTML(box, `<div class="pnote" style="padding:4px 0">${T(busy ? "panel.starting" : "panel.no_steps")}</div>`); }
@@ -3523,7 +3521,6 @@ function panelProgress(body) {
   const users = threadLog().filter(e => e.type === "user");
   const skills = [...new Set(users.flatMap(u => (String(u.text).match(/\$[\w-]+/g) || [])))].filter(x => S.skills.some(k => "$" + k.name === x));
   body.innerHTML = `<div class="cw">
-    <section id="pgAsked"></section>
     <section><h4>${T("shell.progress")} <span id="pgState"></span></h4><div id="pgSteps"></div></section>
     <section><h4>${chat ? T("panel.files_outputs") : "Files made"}</h4><div id="pgFiles"></div></section>
     <section><h4>${chat ? T("panel.where") : "Context"}</h4><ul class="ctxl">

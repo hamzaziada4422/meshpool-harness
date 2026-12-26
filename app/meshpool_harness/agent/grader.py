@@ -349,31 +349,11 @@ def _balanced(text: str) -> str:
     return text[i:]                              # cut off: repair() closes it
 
 
-def _repair(s: str) -> str:
-    s = re.sub(r",\s*([}\]])", r"\1", s)                                     # trailing commas
-    s = s.replace("“", '"').replace("”", '"')                      # curly quotes
-    s = re.sub(r"(?<=[{,])\s*'([\w ]+)'\s*:", r' "\1":', s)                  # 'key': value
-    s = re.sub(r":\s*'([^'\"]*)'(?=\s*[,}\]])", r': "\1"', s)               # 'value'
-    s = re.sub(r"\bTrue\b", "true", s)
-    s = re.sub(r"\bNone\b", "null", s)
-    stack, instr, esc = [], False, False                                      # a reply cut off mid-way: close it
-    for ch in s:
-        if instr:
-            if esc:
-                esc = False
-            elif ch == "\\":
-                esc = True
-            elif ch == '"':
-                instr = False
-        elif ch == '"':
-            instr = True
-        elif ch in "{[":
-            stack.append("}" if ch == "{" else "]")
-        elif ch in "}]" and stack:
-            stack.pop()
-    if instr:
-        s += '"'
-    return re.sub(r",\s*$", "", s) + "".join(reversed(stack))
+def _repair(s: str) -> dict | None:
+    """The object in almost-JSON (core/callfix.py reads it for tool calls too), its cut-off tail closed."""
+    from meshpool_harness.core import callfix
+    s = s.replace("\u201c", '"').replace("\u201d", '"').rstrip().rstrip(",")
+    return callfix.arguments(s, finished=True) or callfix.arguments(s + '"', finished=True)
 
 
 def parse(text: str) -> dict | None:
@@ -383,14 +363,11 @@ def parse(text: str) -> dict | None:
     body = _balanced(t)
     if not body:
         return None
-    for cand in (body, _repair(body)):
-        try:
-            v = json.loads(cand)
-        except ValueError:
-            continue
-        if isinstance(v, dict):
-            return v
-    return None
+    try:
+        v = json.loads(body)
+    except ValueError:
+        v = _repair(body)
+    return v if isinstance(v, dict) else None
 
 
 def _strs(v, n: int = 12, cap: int = 400) -> list[str]:

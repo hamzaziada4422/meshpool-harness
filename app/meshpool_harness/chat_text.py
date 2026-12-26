@@ -53,19 +53,22 @@ EDIT = (SEP + "[meshpool] This message changes a file that exists. Change that f
         "edit_office_file.")
 
 
+NOTE = "[meshpool] Which file to make, if any, stands in the person's message and not in this note."
+
+
 def file_note(caps, asked: str = "") -> str:
-    """The note for a message that asks for a file; "" for any other. The last sentence is for a request that was read
-    wrong (Maya, round 4: "it's the PDF in this folder, how much do I owe?")."""
+    """What is special about a kind of file, for a message whose words sound like one; "" for any other. It never says which kind is asked for:
+    that is the job sheet's to say (engines/review/job.py). "This message asks for an Excel workbook" went with a request for a memo."""
     if list(caps or []) == ["edit"]:
         return EDIT
     kinds = [c for c in caps or [] if c in KIND]
     if not kinds:
         return ""
-    how = " ".join(KIND[c][1] for c in kinds if KIND[c][1])
+    how = " ".join(f"For {KIND[c][0]}: {KIND[c][1]}" for c in kinds if KIND[c][1])
     if "spreadsheet" in kinds:
         from meshpool_harness import dcf_agent as DCFA
         how += DCF if DCFA.asks(asked) else ""
-    return (SEP + f"[meshpool] This message asks for {' and '.join(KIND[c][0] for c in kinds)}. " + (how + " " if how else "")
+    return (SEP + NOTE + " " + (how + " " if how else "")
             + (one_slide_note(asked).strip() + " " if "presentation" in kinds else "").lstrip()
             + "If it does not ask for a new file, ignore this note.")
 
@@ -74,7 +77,7 @@ def beside_job(body: str, asked: str = "") -> str:
     """The message without file_note: its job sheet (engines/review/job.py) says what to make and in which order, and two notes that each say
     how to begin contradict each other (25 Dec 2026: "call make_deck at once", before there was a model). The steps of the DCF kit stay."""
     parts = body.split(SEP)
-    kept = [p for p in parts if not p.startswith("[meshpool] This message asks for ")]
+    kept = [p for p in parts if not p.startswith(NOTE)]
     if len(kept) == len(parts):
         return body
     from meshpool_harness import dcf_agent as DCFA

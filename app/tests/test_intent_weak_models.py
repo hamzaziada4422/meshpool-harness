@@ -1,6 +1,7 @@
 """The person gets what they meant, whichever model runs (INTENT, with G9 of the swarm brief): the real chat with
 deliberately weak and sloppy scripted models (tests/weak_models.py). No model calls. The whole bank of 80 requests:
 testkit/intent_bank.py."""
+import json
 import zipfile
 
 import pytest
@@ -52,12 +53,32 @@ def chat(tmp_path, monkeypatch):
         play.s.close()
 
 
+def open_line(monkeypatch, ask):
+    """A reader that finds one file to make in the message (docs/plan/finance/shape.md), and the finish check that goes by it."""
+    from engines.review import job
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
+    monkeypatch.setenv("MH_OFFICE_GATE_RENDER", "0")
+    monkeypatch.setattr(job, "model", lambda: lambda system, user: json.dumps({"answers": [], "files": [], "waits": ""} if system == job.ANSWERED else {
+        "files": [{"kind": "document", "what": "the file", "quote": ask.text, "source": "message", "limits": []}]}))
+
+
 def find(start):
     return next(a for a in W.BANK if a.text.startswith(start))
 
 
 # ---- 1. a call whose meaning is plain is carried out, however it is written -------------------------------------------
-@pytest.mark.parametrize("slip", W.STUBBORN)
+SHOWN = ("text_then_words", "text_block")          # a call or a command with words around it can as well be an example
+
+
+@pytest.mark.parametrize("slip", SHOWN)
+def test_a_call_in_the_middle_of_words_is_not_run_and_asked_about_once(slip, chat, monkeypatch):
+    open_line(monkeypatch, LIST)
+    assert chat(LIST, slip) and len(chat.model.log) == (3 if slip == "text_then_words" else 2)
+    told = [W._text(m) for m in chat.model.seen[-1]["messages"] if m["role"] == "user" and "[meshpool] " in W._text(m)[:12]]
+    assert all("If you only quoted it" in t or "The request is not finished" in t for t in told) and told
+
+
+@pytest.mark.parametrize("slip", [x for x in W.STUBBORN if x not in SHOWN])
 def test_a_sloppy_call_is_carried_out(slip, chat):
     bad = chat(LIST, slip)
     assert not bad, (bad, W.shown(chat.events))
@@ -103,94 +124,24 @@ def test_a_code_example_the_person_asked_for_is_not_run(chat):
 @pytest.mark.parametrize("lang, i", [(x, i) for x in ("en", "ar") for i in range(3)])
 def test_a_promise_without_a_call_is_carried_on(lang, i, chat, monkeypatch):
     ask = LIST if lang == "en" else find("لخص العقد")
+    open_line(monkeypatch, ask)
     monkeypatch.setitem(W.PROMISE, lang, [W.PROMISE[lang][i]] * 3)
     bad = chat(ask, "promise")
     assert not bad, (bad, W.shown(chat.events))
 
 
-@pytest.mark.parametrize("slip, start", [("plan_only", "make a shopping"), ("plan_only", "لخص العقد"),
-                                         ("stops_early", "prose"), ("stops_early", "arabic")])
-def test_a_plan_or_half_the_work_does_not_end_the_turn(slip, start, chat):
-    bad = chat(PARTS.get(start) or find(start), slip)
+@pytest.mark.parametrize("slip, start", [("plan_only", "make a shopping"), ("plan_only", "لخص العقد")])
+def test_a_plan_does_not_end_the_turn(slip, start, chat, monkeypatch):
+    ask = PARTS.get(start) or find(start)
+    open_line(monkeypatch, ask)
+    bad = chat(ask, slip)
     assert not bad, (bad, W.shown(chat.events))
 
 
 # ---- 3. every part of the request ------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("which", list(PARTS))
-def test_the_part_left_out_is_done_before_the_reply(which, chat):
-    bad = chat(PARTS[which], "forgets_one")
-    assert not bad, (bad, W.shown(chat.events))
-
-
 @pytest.mark.parametrize("which", ["prose", "arabic"])
 def test_a_request_done_in_full_is_not_sent_back(which, chat):
     assert not chat(PARTS[which]) and len(chat.model.log) == len(PARTS[which].parts) + 1
-
-
-def test_a_part_left_out_with_a_reason_is_not_asked_for_again(chat):
-    """The reply is sent back only when something is missing and no reason is given."""
-    ask = LETTER
-    m = chat.model
-    m.end = lambda: W.say("The letter to the bank and the move checklist are ready. I did not make the budget: "
-                          "your files hold no income or cost figures to put in it.")
-    m.play(ask, "forgets_one")
-    chat.s = W.chat(chat.d, m)
-    W.send(chat.s, ask.text)
-    assert len(m.log) == 3, [W._text(x) for x in m.log]
-
-
-def asked(chat):
-    v = chat.s.view(0)
-    assert "asked" in v, "the chat has no list of the things asked for"
-    return v["asked"]
-
-
-def test_the_things_asked_for_are_listed_and_ticked_off(chat):
-    """G9: view()["asked"] = [{"text", "done"}] for a request of several parts, each ticked when its file is there."""
-    assert not chat(LETTER)
-    items = asked(chat)
-    assert len(items) == 3 and all(i["done"] for i in items), items
-    for word in ("letter", "budget", "checklist"):
-        assert sum(word in i["text"].lower() for i in items) == 1, items
-
-
-def test_the_list_shows_what_is_not_done_yet_and_survives_a_restart(chat):
-    from meshpool_harness.ui import agent_api
-    ask = BANK_AR
-    m = chat.model
-    chat.s = s = W.chat(chat.d, m)
-    m.play(ask, "clean")
-    post, n = m.post, []
-
-    def dies(agent, base, key, body, stream):          # the app is closed after the first of the three
-        n.append(1)
-        if len(n) == 2:
-            s.stop()
-        return post(agent, base, key, body, stream)
-    m.post = dies
-    W.send(s, ask.text)
-    m.post = post
-    assert [i["done"] for i in asked(chat)] == [True, False, False]
-    s.close()
-    chat.s = agent_api.Session(None, resume_id=s.id)
-    assert [i["done"] for i in asked(chat)] == [True, False, False]
-    m.play(W.Ask("كمل", ask.parts[1:], "ar"), "clean")
-    W.send(chat.s, "كمل")
-    sent = W._text([x for x in m.seen[-1]["messages"] if x["role"] == "user" and "كمل" in W._text(x)][-1])
-    assert "ميزانية" in sent and "قائمة مهام" in sent     # the model is told what is still open
-    assert all(i["done"] for i in asked(chat))
-
-
-def test_a_question_has_no_list(chat):
-    assert not chat(find("whats in the contract"))
-    assert not chat.s.view(0).get("asked")
-
-
-# ---- 4. the file that was meant ---------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("start", ["add a total row to sales.xlsx", "Change A1 in costs.xlsx", "أضف صف الإجمالي إلى sales"])
-def test_a_change_to_another_file_than_the_one_named_is_noticed(start, chat):
-    bad = chat(find(start), "wrong_file")
-    assert not bad, (bad, W.shown(chat.events))
 
 
 # ---- 5. "undo that", "send me everything" -------------------------------------------------------------------------------------
@@ -251,4 +202,3 @@ def test_the_reply_comes_in_the_persons_language(start, chat):
 # ---- 7. going round in circles --------------------------------------------------------------------------------------
 def test_going_round_in_circles_ends_in_the_work_asked_for(chat):
     assert not chat(LIST, "circles")
-

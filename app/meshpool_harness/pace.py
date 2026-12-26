@@ -103,10 +103,6 @@ def classify(text: str, has_files: bool = False, goal: bool = False) -> str:
                                               # was answered with "I can't")
     if re.search(r"\b(fix|implement|refactor|debug|deploy|install|commit|merge)\b", t, re.I):
         return "normal"
-    from meshpool_harness.agent.asked import split
-    if split(t):
-        return "normal"                       # "an agenda, then a sign-in sheet, then a thank you note" is three jobs:
-                                              # the quick note forbids files and stops after 3 steps
     if _MAKE.search(t):
         return "normal"                       # "Can you make a DCF model ... Make the DCF model please" asks for a
                                               # file without naming a format: the quick wrap cut it at 30 s with no

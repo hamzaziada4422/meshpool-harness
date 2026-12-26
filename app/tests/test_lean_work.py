@@ -124,12 +124,14 @@ def test_flag_on_does_not_touch_code_chats(tmp_path, monkeypatch):
     assert not f._style() and not f._lean()
 
 
-def test_first_message_is_lean_and_a_tool_that_is_not_there_is_said_so(tmp_path, monkeypatch):
+def test_first_message_is_lean_and_bash_runs_as_the_shell_that_is_there(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_LEAN_WORK", "1")
     (tmp_path / "orders.csv").write_text("id,amount\n1,10\n1,10\n2,5\n")
     a = _work(tmp_path)
     seq = [{"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {
-        "name": "send_fax", "arguments": json.dumps({"to": "5"})}}]},
+        "name": "bash", "arguments": json.dumps({"command": "echo hi"})}}]},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "c2", "type": "function", "function": {
+            "name": "read_file", "arguments": json.dumps({"path": "orders.csv"})}}]},
         {"role": "assistant", "content": "15"}]
     bodies = []
 
@@ -143,8 +145,9 @@ def test_first_message_is_lean_and_a_tool_that_is_not_there_is_said_so(tmp_path,
     first = bodies[0]["messages"][1]["content"]
     assert "<environment_context>" in first and "[Harness:" not in first and "orders.csv" in first   # preload
     assert [t["function"]["name"] for t in bodies[0]["tools"]] == CODEX3 + core.LEAN_WORK_TOOLS
-    out = [m["content"] for m in a.messages if m["role"] == "tool"][0]
-    assert "unknown tool 'send_fax'" in out and "shell" in out        # and it names the ones that are there
+    ran, out = [m["content"] for m in a.messages if m["role"] == "tool"]
+    assert [c["function"]["name"] for m in a.messages for c in m.get("tool_calls") or []] == [CODEX3[0], "read_file"] and "hi" in ran
+    assert "unknown tool 'read_file'" in out                                 # a Meshpool tool that is not in this set stays unknown
     assert a._grade_gate({}, {}, "15") == (False, "15")                      # no independent grader
 
 

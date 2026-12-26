@@ -6,11 +6,11 @@ import time
 
 import pytest
 
-from meshpool_harness.agent import asked as A
 from meshpool_harness.agent import intent as INT
 from meshpool_harness.core import textcalls
 from meshpool_harness.ui import agent_api
 from tests import weak_models as W
+from tests.test_intent_review import nothing_open
 from tests.test_intent_weak_models import chat  # noqa: F401 - fixture
 
 
@@ -29,7 +29,6 @@ def _page(n):
 def test_a_reply_is_read_in_a_moment(text):
     t = time.process_time()
     textcalls.recover({"content": text}, ["shell", "read_file"], lambda *a: True)
-    textcalls.command_at_end(text)
     assert time.process_time() - t < 3                    # 23 paragraphs took 14 s
 
 
@@ -37,7 +36,7 @@ def test_a_reply_is_read_in_a_moment(text):
                                   "a photo in it, " * 80, "run this now, " * 3000])
 def test_the_words_of_a_request_and_a_reply_are_read_in_a_moment(text):
     t = time.process_time()
-    A.split(text), INT.says_it_will(text), INT.is_the_text(text, text), INT.block_meant("tidy up", text, "ls"), INT.asks_to_look(text)
+    INT.leads_to_a_call(text), INT.their_words(text, text), INT.asks_to_look(text)
     assert time.process_time() - t < 3
 
 
@@ -91,25 +90,6 @@ def test_a_command_that_was_asked_for_in_words_is_shown_and_not_run(text, lead, 
     assert calls == 1 and "rm -f *.txt" in said
 
 
-@pytest.mark.parametrize("text,lead", WRITTEN + [("clean up this folder", "Running this now:"), ("clean up this folder", "I'll use rm for this:")])
-def test_a_block_is_the_answer_unless_the_reply_says_that_it_runs_it(text, lead):
-    assert not INT.block_meant(text, lead, "rm -f *.txt")                # what deletes never runs from a block
-    assert not INT.block_meant(text, lead, "ls") or lead.startswith("Running")
-
-
-@pytest.mark.parametrize("lead,yes", [
-    ("Running this now:", True), ("I have what I need. I'll run this:", True), ("Let me run the following command:", True), ("سأنفذ الأمر الآن:", True),
-    ("I'll use mkdir for this:", False), ("Let me write that for you:", False), ("Run this in your terminal:", False),
-    ("Running this deletes the files:", False), ("I'll explain it. This is how you run it:", False), ("سأكتب لك الأمر:", False)])
-def test_only_words_that_say_so_run_a_block(lead, yes):
-    assert INT.block_meant("make a folder for my photos", lead, "mkdir photos") is yes
-
-
-def test_a_block_that_was_not_run_is_asked_for_as_a_call_when_work_was_wanted(chat):
-    calls, _, _ = _replies(chat, "make an empty file called todo.txt", "I'll make the file now:\n```bash\ntouch todo.txt\n```")
-    assert calls >= 2 and not (chat.d / "todo.txt").exists()
-
-
 # ---------- 3. a quoted "Action:" ------------------------------------------------------------------------------------------------
 ACTION = 'Action: {tool}\nAction Input: {"{arg}": "rm -f notes.txt"}'
 
@@ -144,78 +124,7 @@ def test_the_words_after_an_action_are_seen():
     assert seen == [("", "So says the page.")]
 
 
-# ---------- 4. "I also need" -----------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("text,want", [
-    ("I also need a budget", []), ("You also forgot the chart", []), ("Can I also get a pdf version", []), ("We also need a poster for Friday", []),
-    ("The deck also needs a chart and a table", []), ("أنا كمان عايز ميزانية", []),
-    ("Make a letter to the bank. I also need a budget.", ["Make a letter to the bank", "a budget"]),
-    ("Make a budget. Can I also get a checklist?", ["Make a budget", "a checklist"]),
-    ("Make a CV. I need a cover letter and a reference list too.", ["Make a CV", "a cover letter", "a reference list"]),
-    ("make a letter for the bank also budget excel also checklist", ["make a letter for the bank", "budget excel", "checklist"]),
-    ("محتاج خطاب للبنك. كمان محتاج ميزانية.", ["خطاب للبنك", "ميزانية"])])
-def test_also_inside_a_clause_parts_nothing(text, want):
-    assert A.split(text) == want
-
-
 # ---------- 5. what goes into one thing --------------------------------------------------------------------------------------------
-INTO = """Make a report about our sales. Include a summary, a table and a chart.
-Write a contract for my cleaner. Add a signature page and a schedule.
-Create a deck about solar power. Include an agenda, a chart and a summary slide.
-Create a one page business plan. Add a budget and a timeline.
-Improve deck.pptx. Add an agenda and a summary.
-Update sales.xlsx: add a total, a chart and a summary
-Add a summary and a chart to sales.xlsx
-Insert a table and a picture in contract.docx
-make the deck better: add an agenda slide and a summary slide
-Make a deck about solar power, include an agenda slide and a summary slide
-Make a report and also add a chart and a table
-Make a report. Also add a chart and a table.
-Make a report. Give it a summary and a chart.
-Make a poster for my shop. I want a photo and a map on it.
-Make a poster. We also want a photo and a map.
-Make a poster and put a photo and a map on it
-Make a report, I want a summary, a table and a chart in it
-Can I also have a chart and a table in the report
-Make a deck with 5 slides. One chart, one table and a closing slide.
-Create a website for my shop. I need a menu page, a contact form and a map.
-Make a brochure. Text, picture, map
-Write an email to Tom and a copy to Sara
-Make a letter and send it to Sam and a copy to Jo
-Merge the letter and budget
-Write a report for my boss who wants a summary and a chart
-Make a menu for my cafe, a drinks page and a dessert page
-Make a CV, one page, with a photo and a summary
-Make a report, plus a chart and a table
-Make a report. Finally, a summary and a chart.
-Make a workbook with three sheets: sales, costs and summary
-I need a report. I need a summary, a table and a chart.
-عايز تقرير. عايز ملخص وجدول ورسم.
-Turn sales.xlsx into a chart and a summary
-Draft a policy for email, text and phone use
-اكتب خطة عمل تشمل ميزانية وجدول زمني
-اكتب تقرير يتضمن جدول ورسم
-اعمل موقع بصفحة رئيسية وصفحة تواصل
-أضف ملخص ورسم إلى sales.xlsx
-ضيف ملخص وجدول لملف sales.xlsx
-اعمل تقرير وضيف ملخص وجدول
-اعمل بوستر. عايز صورة وخريطة عليه.""".splitlines()
-
-
-@pytest.mark.parametrize("text", INTO)
-def test_what_goes_into_a_thing_is_no_thing_of_its_own(text):
-    assert A.split(text) == []
-
-
-@pytest.mark.parametrize("text,n", [
-    ("I need a letter to the bank. I need a budget and a checklist.", 3), ("Write a letter to the bank. Make a budget and a checklist.", 3),
-    ("Summarise the contract in a text file, add a total to sales.xlsx and zip both", 3), ("Fix the letter and also make a budget", 2),
-    ("Help me with my move. I need a letter to the bank, a budget and a checklist.", 3), ("Make a report. Add a total to sales.xlsx.", 2),
-    ("Write a letter to the bank, a budget and a checklist. Include a table in the budget.", 3),
-    ("Make a flyer, a poster and a menu and put a logo on them", 3), ("اعمل ميزانية وكمان قائمة مهام", 2)])
-def test_several_things_stay_a_list(text, n):
-    assert len(A.split(text)) == n, A.split(text)
-
-
 @pytest.mark.parametrize("text,parts,reply,lang", [
     ("I also need a budget", [W.txt("zz", "budget.txt", "Rent 500")], "The budget is ready in budget.txt.", "en"),
     ("Make a letter to the bank. I also need a budget.", [W.txt("zz", "letter.txt", "Dear bank"), W.txt("zz", "budget.txt", "Rent 500")],
@@ -229,7 +138,6 @@ def test_right_work_ends_the_turn(text, parts, reply, lang, chat):
     # a script for a workbook is turned down once by the app today, and the model takes the office tool: not a note after the work
     turned = sum(W._text(m).startswith("Not run:") for m in chat.model.seen[-1]["messages"] if m["role"] == "tool")
     assert len(chat.model.log) == len(parts) + 1 + turned, [W._text(m)[-300:] for m in chat.model.seen[-1]["messages"][-1:]]
-    assert all(i["done"] for i in chat.s.view(0).get("asked") or [])
 
 
 # ---------- 6. nothing was to be done --------------------------------------------------------------------------------------------------
@@ -245,25 +153,7 @@ TALK = [
 
 
 @pytest.mark.parametrize("text,reply", TALK)
-def test_a_right_answer_with_nothing_to_do_is_not_sent_back(text, reply, chat):
+def test_a_right_answer_with_nothing_to_do_is_not_sent_back(text, reply, chat, monkeypatch):
+    nothing_open(monkeypatch)
     calls, said, _ = _replies(chat, text, reply)
     assert calls == 1 and said == reply
-
-
-@pytest.mark.parametrize("text,yes", [
-    ("سأتذكر ذلك.", False), ("سأجيب بالعربية من الآن.", False), ("سأكتب بالعربية من الآن.", False), ("سأساعدك دائما.", False), ("نلتقي في اليوم التالي.", False),
-    ("ابدأ بالبنك لتوفر الوقت.", False), ("تكلفة فتح حساب جاري مئة جنيه.", False), ("Starting with the bank saves you the queue.", False),
-    ("The poster has a map on it.", False), ("You can make this in a minute.", False),
-    ("سأعد الملف الآن.", True), ("سوف أكتب التقرير.", True), ("هجهز الجدول.", True), ("جاري إعداد الملف.", True), ("سأقوم بذلك.", True),
-    ("Starting with step 1.", True), ("Starting with the cover letter.", True), ("Sure! On it.", True), ("Sure, adding it right away.", True), ("It will be ready in a minute.", True), ("One moment.", True)])
-def test_a_promise_of_work_is_told_from_other_words(text, yes):
-    assert INT.says_it_will(text) is yes
-
-
-@pytest.mark.parametrize("ask,reply", [
-    ("I need a letter to the bank", "Great, I have what I need. I'll write it now."), ("عايز رسالة لسارة", "سأكتب الرسالة الآن."),
-    ("can u fix the letter", "Great, I have what I need. Give me a minute and it will be in your folder."),
-    ("I need a letter to the bank", "Great, I have what I need. Give me a minute and it will be in your folder."),
-    ("I need a reply to Sara", "Sure! Working on it, one moment please.")])
-def test_a_promise_of_the_words_is_not_the_words(ask, reply):
-    assert not INT.is_the_text(ask, reply) and INT.says_it_will(reply)

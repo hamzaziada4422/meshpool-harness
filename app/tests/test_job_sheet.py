@@ -97,13 +97,20 @@ def test_a_quote_that_is_nowhere_takes_its_line_with_it(tmp_path):
     assert [f["what"] for f in s["files"]] == ["note"] and not s["decisions"] and J.limit(s, "deck") is None
 
 
-@pytest.mark.parametrize("words,n,unit", [("1.200 W\u00f6rter", 1200, "word"), ("2k words", 2000, "word"), ("1\u00bd pages", 1.5, "page"), ("1 sheet, both sides", 2, "page"), ("a couple of pages", 2, "page")])
+@pytest.mark.parametrize("words,n,unit", [("1.200 W\u00f6rter", 1200, "word"), ("2k words", 2000, "word"), ("1\u00bd pages", 1.5, "page"), ("4 slides and 1 cover", 5, "slide"), ("2 pages for each of the 3 funds", 6, "page"), ("under 15 pages", 14, "page"), ("two (2) pages", 2, "page"), ("a couple of pages", 2, "page")])
 def test_the_reader_says_what_number_the_words_give(tmp_path, words, n, unit):
     """Code compared the digits, and a limit written any other way was lost."""
     s = J.read_request(f"Write a note on Acme, {words}", tmp_path, says({"files": [file("document", "note", "a note on Acme", (n, unit, words, "message"))]}))
     assert (s["files"][0]["limit"], s["files"][0]["unit"], s["files"][0]["limit_quote"]) == (n, unit, words)
     s = J.read_request("Write a note on Acme", tmp_path, says({"files": [file("document", "note", "a note on Acme", (n, unit, words, "message"))]}))
     assert s["files"][0]["limit"] is None              # the words have to be there
+
+
+@pytest.mark.parametrize("words,n,unit", [("at most 3 pages", 5, "page"), ("2 slides", 12, "slide"), ("1,500 words", 150, "word"), ("1 sheet, both sides", 2, "page")])
+def test_a_number_that_its_own_quote_speaks_against_is_not_known(tmp_path, words, n, unit):
+    """Taken as it came, a slip of the reader was held against the file. The last one is right and is asked about all the same: code cannot tell."""
+    s = J.read_request(f"Write a note on Acme, {words}", tmp_path, says({"files": [file("document", "note", "a note on Acme", (n, unit, words, "message"))]}))
+    assert s["files"][0]["limit"] is None and s["files"][0]["unclear"] == words
 
 
 @pytest.mark.parametrize("below,most,said,lang", [(True, 14, "asks for under 15 pages", "en"), (False, 15, "asks for at most 15 pages", "en"), (True, 14, "moins de 15", "fr")])
@@ -580,7 +587,7 @@ def test_a_term_that_changes_marks_the_files_that_hold_the_old_value_and_no_othe
     got = J.read_request("Take 4% growth", tmp_path, term("4%", "4% growth"), s)
     assert [(t["id"], t["value"]) for t in got["terms"]] == [("k1", "4%")] and [f["state"] for f in got["files"]] == ["stale", "stale", "made"]
     assert "no longer 3%" in got["files"][0]["behind"]["k1"]
-    assert [m["file"] for m in J.missing(got, tmp_path) if m["rule"] == "asked:stale"] == ["Model.xlsx", "Memo.docx"] and J.told(J.missing(got, tmp_path)) == ""
+    assert [m["file"] for m in J.missing(got, tmp_path) if m["rule"] == "asked:stale"] == ["Model.xlsx", "Memo.docx"] and "Memo.docx still has an old value (growth: 3%)." in J.told(J.missing(got, tmp_path))
     same = J.read_request("Yes, 3% growth", tmp_path, term("3%", "3% growth"), s)
     assert same["files"][0]["state"] == "made"                                              # nothing changed
     none = J.read_request("Forget the tax", tmp_path, says({"terms": [{"id": "k9", "what": "tax", "value": "none", "drop": True, "quote": "Forget the tax", "source": "message"}]}), s)

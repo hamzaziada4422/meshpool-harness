@@ -283,7 +283,7 @@ def test_with_several_files_no_other_note_says_how_to_begin(tmp_path, monkeypatc
     answers(a, "Done.")
     a.send(ASK + note)
     said = last(a)
-    assert "Call make_deck at once" not in said and "This message asks for" not in said
+    assert "Call make_deck at once" not in said and CHAT.NOTE not in said
     how = said.split("How to work from it")[1]
     assert 0 < how.index("The model first") < how.index("settle each decision") < how.index("Then the pages")
     assert said.index("model (workbook)") < said.index("credit memo (document)") < said.index("deck (deck)")
@@ -311,7 +311,7 @@ def test_a_new_rate_goes_to_the_workbook_first_and_then_to_every_file(tmp_path, 
     if reader:
         assert "discount rate: 10%" in said and "says 10%" in said and [t["value"] for t in J.load(a.dir)["terms"]] == ["10%"]
         assert len(nudges(a)) == 1 and nudges(a)[0].index("Acme model.xlsx") < nudges(a)[0].index("Credit memo.docx")
-        assert "Not finished" not in final                        # a figure may mean something else in a file: the agent looks, the person is told nothing unsure
+        assert final.count("still has an old value (discount rate for the loan: 9%)") == 3, final       # it used to end there without a word
 
 
 def test_files_brought_up_to_date_need_no_word(tmp_path, monkeypatch):
@@ -350,7 +350,7 @@ def test_an_outside_agent_hears_only_the_job_sheet_too(tmp_path, monkeypatch):
         def _deck_followup(self, text):
             return DS.note(str(tmp_path / "Acme deck.pptx"), tmp_path, text)
     said = S()._file_notes(ASK, ["presentation", "document", "spreadsheet"], False, ASK)
-    assert J.HEAD in said and DS.HEAD not in said and "The user asks for" not in said and "call make_deck straight away" not in said
+    assert J.HEAD in said and DS.HEAD not in said and "You can make the file" not in said and "call make_deck straight away" not in said
     assert "Never search the disk" in said and not DS.says_change(J.note(J.load("c1"), again=True))      # the rules for working stay; the sheet does not lift the slide guard
     monkeypatch.setattr(J, "model", lambda: says({"files": [READ["files"][1]]}))
     J.home("c1").joinpath("job.json").unlink()
@@ -584,6 +584,56 @@ def test_a_file_that_stays_as_it_is_is_closed_too(tmp_path, monkeypatch):
     assert "The formula is right as it is, so the model stays." in final and "Not finished" not in final
 
 
+def test_a_file_closed_with_its_old_value_is_looked_at_once_more_and_the_person_knows(tmp_path, monkeypatch):
+    a, _ = made_at_nine(tmp_path, monkeypatch)
+    memo = next(f for f in J.load(a.dir)["files"] if f["kind"] == "document")
+    monkeypatch.setattr(J, "model", lambda: says(NEW_RATE))
+    got = []
+    answers(a, "The rate is 10% in the model.", makes=lambda n: n == 1 and got.append(tool(a, memo["id"], why_not="I did not have the time to change it.")))
+    final = a.send(RATE)
+    assert "still has the old value" in got[0][0] and not got[0][1]
+    assert len(nudges(a)) == 1 and "Credit memo.docx" in nudges(a)[0]
+    assert "Credit memo.docx still has an old value (discount rate for the loan: 9%). Reason: I did not have the time to change it." in final
+
+
+@pytest.mark.parametrize("reply", ["Everything else is ready. There was no time for a chart in the memo.", "Done."])
+def test_a_closed_line_is_always_told(tmp_path, monkeypatch, reply):
+    """It was left out when the letters of the reason stood anywhere in the reply, for something else too."""
+    a = own(tmp_path, monkeypatch, {"files": READ["files"][:1]})
+    answers(a, reply, makes=lambda n: n == 1 and tool(a, "f1", why_not="There was no time."))
+    assert "was not made. Reason: There was no time." in a.send(ASK)
+
+
+@pytest.mark.parametrize("why", [".", "-", "done", "ready", "Not needed.", "See the reply"])
+def test_a_reason_is_a_sentence(tmp_path, monkeypatch, why):
+    a = own(tmp_path, monkeypatch, {"files": READ["files"][:1]})
+    got = []
+    answers(a, "Everything is done.", makes=lambda n: n == 1 and got.append(tool(a, "f1", why_not=why)))
+    assert "was not made" in a.send(ASK) and got[0][1] and "one full sentence" in got[0][0]
+
+
+@pytest.mark.parametrize("said,taken", [("Left open", False), ("The committee has to decide this", False), ("Lend 30m, not 40m", True), ("Declining is right", True)])
+def test_an_answer_names_one_of_the_choices(tmp_path, monkeypatch, said, taken):
+    a = own(tmp_path, monkeypatch, {"files": [], "decisions": READ["decisions"]})
+    J.begin(a.dir, [ASK], tmp_path, says({"files": [], "decisions": READ["decisions"]}))
+    text, failed = tool(a, "d1", said)
+    assert failed != taken and (taken or "lend / decline" in text) and bool(J.load(a.dir)["decisions"][0]["answer"]) == taken
+
+
+@pytest.mark.parametrize("reply,back", [("Which Acme do you mean, Acme Pumps or Acme Foods?", 0), ("Acme makes pumps. Shall I go on?", 1), ("Acme makes pumps.", 1)])
+def test_a_reply_that_is_one_question_is_not_sent_back_when_nobody_could_read_it(tmp_path, monkeypatch, reply, back):
+    a = own(tmp_path, monkeypatch, {"files": READ["files"][:1]})
+    ask = says({"files": READ["files"][:1]})
+
+    def away(system, user):
+        if system == J.ANSWERED:
+            raise TimeoutError
+        return ask(system, user)
+    monkeypatch.setattr(J, "model", lambda: away)
+    seen = answers(a, reply)
+    assert a.send(ASK).startswith(reply) and len(seen) == 1 + back
+
+
 def test_what_the_app_says_itself_is_no_request(tmp_path):
     ask = says(READ)
     J.begin(tmp_path / "chat", [ASK], tmp_path, ask)
@@ -627,7 +677,7 @@ def test_a_closed_line_opens_again_when_it_should(tmp_path):
     assert [m["rule"] for m in J.missing(J.load(chat), root, "Done.")] == ["asked:length"]
 
 
-def test_a_reason_is_told_once_and_in_the_persons_language(tmp_path):
+def test_a_reason_is_told_in_its_turn_and_in_the_persons_language(tmp_path):
     root, chat = tmp_path / "work", tmp_path / "chat"
     root.mkdir()
     first = "Pr\u00e9pare une note et une pr\u00e9sentation sur Acme"
@@ -637,7 +687,7 @@ def test_a_reason_is_told_once_and_in_the_persons_language(tmp_path):
     doc(root / "note.docx", "Acme fabrique des pompes.")
     said = J.told(J.missing(J.load(chat), root, "Voici la note."), "fr")
     assert said == "Pas encore fait : Pr\u00e9sentation. Raison : Aucun chiffre n'est disponible."
-    assert J.told(J.missing(J.load(chat), root, "Voici la note. Aucun chiffre n'est disponible."), "fr") == ""       # the reply has it already
+    assert J.told(J.missing(J.load(chat), root, "Voici la note. Aucun chiffre n'est disponible."), "fr") == said     # whatever the reply says: the same words may be about something else
     J.begin(chat, [first, "Ajoute un paragraphe sur la dette dans la note"], root, says({"lang": "fr", "files": [{"id": "f1", "quote": "la note", "source": "message"}], "work": True}))
     time.sleep(0.2)
     s = J.load(chat)
