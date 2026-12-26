@@ -611,6 +611,7 @@ def gate_report(records: list[dict], slides: list[dict] | None = None) -> dict:
 # the same figure given differently on two slides, a calculation that does not hold, a target nobody set, and a figure
 # said three or more times on one slide (the reader is told it once in the exhibit and once in the commentary)
 CONTENT_BLOCKERS = {"[P13]": "a figure on the page has no source", "[P14]": "the text and the chart give different figures",
+                    "[truth]": "a statement the file and the request do not bear out",
                     "[tie]": "a figure is given differently on another slide", "[calc]": "a calculation on the page does not hold",
                     "[P29]": "the page states a target the sources do not set",
                     "[P38]": "a table total does not add up to its rows",

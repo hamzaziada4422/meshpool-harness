@@ -117,8 +117,8 @@ def test_model_service_down_is_one_line_and_the_status_says_so(page):  # noqa: F
                 back: [...document.querySelectorAll('#col .note')].filter(x => /answering again/.test(x.textContent)).length,
                 down: [...document.querySelectorAll('#col .note')].filter(x => /not answering/.test(x.textContent)).length}; }""")
     assert got["n"] == 1 and "Trying again in 30 s" in got["last"] and "attempt" not in got["last"], got   # plain words since the persona pass (test_ui_persona019)
-    assert got["status"] == "Waiting for the model service", got
-    assert got["after"] != "Waiting for the model service" and got["back"] == 1 and got["down"] == 0, got   # the same line
+    assert got["status"] == "Waiting for the AI service", got
+    assert got["after"] != "Waiting for the AI service" and got["back"] == 1 and got["down"] == 0, got   # the same line
     assert page.errors == [], page.errors
 
 

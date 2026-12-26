@@ -133,9 +133,12 @@ def test_check_deck_says_the_render_did_not_run_and_to_say_so(tmp_path, monkeypa
     assert "some slides did not draw" not in sm["line"]             # the file is not blamed for LibreOffice
 
 
-def test_a_failure_that_matters_to_the_user_is_theirs_to_know(tmp_path):
+def test_a_failure_that_matters_to_the_user_is_theirs_to_know(tmp_path, monkeypatch):
     """What the layout caused is in the report too, and what the user needs before they use the file is said (item QR)."""
     from engines.forge import tools as FT
+    from engines.forge import own_layout
+    # as a deck the engine drew: one from a script has no layout of ours to report on (26 Dec 2026)
+    monkeypatch.setattr(own_layout, "not_engine_made", lambda *a, **k: False)
     out, _ = FT.check_deck(str(_deck(tmp_path / "deck.pptx")), render=False)
     assert "a rebuild does not change these:\n- " in out and "they need before they use the file is said there" in out, out
 

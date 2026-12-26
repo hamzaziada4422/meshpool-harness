@@ -39,7 +39,7 @@ def latest_first(messages: list) -> str:
     out = "Latest message:\n" + ms[-1]
     if len(ms) > 1:
         out += "\n\nEarlier messages:\n" + "\n\n".join(reversed(ms[:-1]))
-    return out[:3000]
+    return out[:6000]
 
 
 def latest_of(words: str) -> str:

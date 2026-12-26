@@ -15,7 +15,8 @@ was EGP 19.4 to 20.8 in one message and EGP 11.9 in another. Three rules, no mod
    figure while the workbook has not changed is flagged (<session>/keyfigures.json keeps what was said).
 
 gate() runs them on the final reply: one targeted send-back naming the cell and its value, within the turn's shared
-send-back cap (MH_SENDBACKS); once that is used, a correction line under the reply. MH_FIGURE_CHECK=0 turns it off.
+send-back cap (MH_SENDBACKS). After that the reply stands and the trace keeps the mismatch: a correction meshpool wrote under it told
+people that a right equity value was wrong (blind pairs, Dec 2026). MH_FIGURE_CHECK=0 turns it off.
 """
 from __future__ import annotations
 
@@ -478,23 +479,9 @@ def sendback(bad: list[dict], drift: list[dict], docs: list[dict]) -> str:
                      f"says {d['now']}, and the workbook has not changed since." +
                      (f" The workbook has {_show(d['cell'])}." if d.get("cell") else ""))
     return ("[meshpool] Figures in your reply do not match the workbook (" + names + ", " + calc + "):\n" +
-            "\n".join(lines) + "\nUse the workbook's values and its labels (WACC and cost of equity are different "
-            "cells; a sensitivity value is not the base case). Write the reply again with the figures as the cells "
-            "show them. The user has not seen this draft, so write it as if it were the first one.")
-
-
-def correction(bad: list[dict], drift: list[dict]) -> str:
-    out = []
-    for b in bad:
-        f = b["base"][0]
-        out.append(f"Correction from the workbook: the {LABELS.get(b['key'], b['key'])} is "
-                   f"{fmt(_KIND.get(f['key'], b['kind']), f['cells'][0][1])} ({_where(f)}, {f['label']}), not {b['text']}.")
-    for d in drift:
-        out.append(f"Note: earlier in this chat the {LABELS.get(d['key'], d['key'])} was given as {d['before']}, here as "
-                   f"{d['now']}; the workbook has not changed in between" +
-                   (f" and its cell {_where(d['cell'])} holds {fmt(_KIND.get(d['cell']['key'], 'amt'), d['cell']['cells'][0][1])}."
-                    if d.get("cell") else "."))
-    return "\n".join(out)
+            "\n".join(lines) + "\nWhere the reply is wrong, use the workbook's values and its labels (WACC and cost of "
+            "equity are different cells; a sensitivity value is not the base case). A figure that is right, because it "
+            "is rounded, a target or another quantity, stays. Write the reply again. The user has not seen this draft, so write it as if it were the first one.")
 
 
 # ---------------------------------------------------------------- the chat's ledger: one value per named figure
@@ -534,7 +521,7 @@ def drift(said: list[dict], led: dict, state: str, figs: list[dict]) -> list[dic
 
 
 def remember(said: list[dict], led: dict, state: str, turn: int, bad: list[dict] | None = None) -> dict:
-    """Keep what the reply said (a corrected figure is kept as the cell's value)."""
+    """Keep what the reply said (a figure that did not match is kept as the cell's value)."""
     fixed = {id(b): b for b in bad or []}
     for c in said:
         b = next((x for x in fixed.values() if x["key"] == c["key"] and x["text"] == c["text"]), None)
@@ -591,7 +578,7 @@ def session_values(agent, g: dict) -> list[dict]:
 
 def gate(agent, g: dict, final: str, cap_left: bool) -> tuple[str, str]:
     """(send-back note, reply). A note is returned once per turn while the shared cap has room; otherwise the reply
-    comes back with correction lines under it. The result is attached to the reply's step in the run trace."""
+    comes back as it is. The result is attached to the reply's step in the run trace."""
     said = claims(final)
     changed = _changed_workbooks(agent, g)
     if not said and not changed:
@@ -617,13 +604,6 @@ def gate(agent, g: dict, final: str, cap_left: bool) -> tuple[str, str]:
         g["figures_sent"] = True
         RT.check(agent, "figures", False, "sent back: " + summary)
         return sendback(bad, dr, docs), final
-    out = final.rstrip() + "\n\n" + correction(bad, dr)
-    RT.check(agent, "figures", False, "correction line: " + summary)
+    RT.check(agent, "figures", False, "left as written: " + summary)
     ledger_save(agent.dir, remember(said, led, state, getattr(agent, "_turn_no", 0), bad))
-    for m in reversed(agent.messages):
-        if m.get("role") == "assistant" and not m.get("tool_calls"):
-            if isinstance(m.get("content"), str) and m["content"].strip() == str(final).strip():
-                m["content"] = out
-            break
-    agent.emit({"type": "reply_trim", "text": out})
-    return "", out
+    return "", final

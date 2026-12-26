@@ -32,7 +32,7 @@ def columns(b, room: float, font: str | None = "Calibri") -> tuple[list[float], 
 
     def width_of(text: str, size: float, thick: bool) -> float:
         return stringWidth(text, "Helvetica-Bold" if thick else "Helvetica", size) * k + 0.8
-    return M.fit_columns(b.rows, room, width_of, CELL_PAD, (11, 10, 9, 8, 7.5), b.head)
+    return M.fit_columns(M.data_rows(b), room, width_of, CELL_PAD, (11, 10, 9, 8, 7.5), b.head)
 
 
 def needs_landscape(blocks: list, room: float, font: str | None = "Calibri") -> bool:
@@ -492,6 +492,10 @@ class Writer:
                 p.paragraph_format.space_after = Pt(0)
                 if ri < 1 and len(b.rows) > 2:
                     p.paragraph_format.keep_with_next = True         # the header is never alone at the foot of a page
+        for ri in M.group_rows(b):
+            row = t.rows[ri].cells
+            row[0].merge(row[-1])
+            row[0].paragraphs[0].paragraph_format.keep_with_next = True
         if self.DS:
             self.DS.table(t, header=b.head)
             if self.house:

@@ -133,9 +133,10 @@ def test_not_questions(text):
 def test_each_job_gets_its_tools_and_the_first_part_never_moves(tmp_path):
     lists = {}
     for i, (text, want) in enumerate([
-            ("What is a lease?", []), ("Write a letter to our landlord", ["make_document", "edit_office_file", "check_document"]),
-            ("Make an Excel budget for the move", ["edit_office_file", "recalc_and_read", "check_workbook"]),
-            ("Make a 10-slide pitch deck", ["make_deck", "office_job_status", "check_deck"]),
+            ("What is a lease?", []), ("Write a letter to our landlord", ["make_document", "edit_office_file", "check_document", "convert_document"]),
+            ("Make an Excel budget for the move", ["make_document", "edit_office_file", "recalc_and_read", "check_workbook", "convert_document"]),
+            # the Word tool stands beside every file job: the CFO's voice note asked for a board paper with the pack (26 Dec 2026)
+            ("Make a 10-slide pitch deck", ["make_document", "edit_office_file", "convert_document"]),   # written by the model (owner, 26 Dec 2026)
             ("Turn notes.docx into a PDF", ["convert_document"])]):
         (tmp_path / str(i)).mkdir()
         lists[text] = say(chat(tmp_path / str(i)), text)[0]
@@ -146,13 +147,15 @@ def test_each_job_gets_its_tools_and_the_first_part_never_moves(tmp_path):
     assert head[:6] == BASE and head[-1] == MA.FIND and "mcp__crm__close_ticket" in head and O + "read_document" in head
 
 
-def test_the_list_shrinks_at_the_next_question_and_an_edit_after_it_works(tmp_path):
+def test_the_list_stays_at_the_next_question_and_an_edit_after_it_works(tmp_path):
+    """It went back to a new chat's list at a plain question. The tools stand before the chat in every request, so each
+    change made the provider read the whole chat again, and "should we?" about the paper had no file tools (26 Dec 2026)."""
     a = chat(tmp_path)
-    new = say(chat(tmp_path), "What is 12 times 9?")[0]
+    assert job(say(chat(tmp_path), "What is 12 times 9?")[0]) == []                 # nothing made: no file tools
     memo = say(a, "Write a memo about the move", (O + "make_document", {"markdown": "# M\n\ntext", "filename": "Move memo.docx"}))
     assert "make_document" in job(memo[0]) and memo[0] == memo[-1]              # the same through the turn
-    assert say(a, "What is 12 times 9?")[0] == new                                # as in a new chat
-    assert say(a, "thanks!")[0] == new
+    assert say(a, "What is 12 times 9?")[0] == memo[-1]
+    assert say(a, "thanks!")[0] == memo[-1]
     edit = say(a, "change the date to 12 March", ("edit_office_file", {"path": "Move memo.docx", "in_place": True, "operations": [
         {"op": "replace_text", "find": "a", "replace": "b"}]}))
     assert {"edit_office_file", "check_document"} <= set(job(edit[0]))
@@ -248,7 +251,7 @@ def test_something_added_while_it_works_brings_its_tools(tmp_path):
     before = [t["function"]["name"] for t in a.tool_schemas()]
     TS.add(a, "also make a deck for the board")
     after = [t["function"]["name"] for t in a.tool_schemas()]
-    assert after[:len(before)] == before and O + "make_deck" in after
+    assert after[:len(before)] == before and "edit_office_file" in job(after)
 
 
 def test_a_conversion_is_told_to_convert_and_nothing_else():
@@ -267,14 +270,13 @@ def test_a_long_text_with_a_correction_further_down_is_not_the_same_call(tmp_pat
     assert MA.REPEAT.strip() not in second and MA.REPEAT.strip() in third
 
 
-def test_a_corrected_save_under_a_name_used_elsewhere_replaces_the_first_one(tmp_path, monkeypatch):
-    """Fault 8: "Office move memo.docx" was made in another chat, so this one is "v2"; its correction went to "v3"."""
-    from meshpool_harness import outname as ON
+def test_a_corrected_save_under_a_taken_name_replaces_the_first_one(tmp_path, monkeypatch):
+    """Fault 8: the folder has an "Office move memo.docx" already, so this one is "v2"; its correction went to "v3"."""
     from meshpool_harness.agent import office_mcp_server as S
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(S, "_project", lambda: tmp_path / "work")
     (tmp_path / "work").mkdir()
-    ON.remember(tmp_path / "elsewhere" / "Office move memo.docx")
+    (tmp_path / "work" / "Office move memo.docx").write_text("the person's own")
     monkeypatch.setattr(S, "_WROTE", {})
     S._CALL.asked = "Write a one page memo about moving the office"
     try:
@@ -296,10 +298,11 @@ def test_a_chat_goes_from_a_memo_to_a_workbook_to_a_question_and_back(tmp_path):
     a = chat(tmp_path)
     say(a, "Write a memo about the move", (O + "make_document", {"markdown": "x", "filename": "Memo.docx"}))
     assert "recalc_and_read" in job(say(a, "Make an Excel budget from it", (O + "edit_office_file", {"path": "Budget.xlsx", "operations": []}))[0])
-    assert job(say(a, "What is 12 times 9?")[0]) == []
+    assert "check_workbook" in job(say(a, "What is 12 times 9?")[0])
     assert "check_workbook" in job(say(a, "shorter")[0])                           # the file it worked on last
     assert "check_document" in job(say(a, "in the memo change the date")[0])
-    assert "make_deck" in job(say(a, "and now as a deck")[0])
+    deck = job(say(a, "and now as a deck")[0])
+    assert "edit_office_file" in deck and "make_deck" not in deck                   # the model writes it (26 Dec 2026)
 
 
 def test_plan_mode_does_not_run_a_document_tool_called_by_its_short_name(tmp_path):
@@ -346,10 +349,10 @@ def test_without_the_office_server_the_engine_is_listed(tmp_path, ask):
 
 
 @pytest.mark.parametrize("ask, back, answer, tool", [
-    ("Make a pitch deck for our coffee shop", "Who will see it?", "investors", "make_deck"),
-    ("Make a pitch deck for our coffee shop", "How many slides?", "10", "make_deck"),
-    ("Make a pitch deck for our coffee shop", "Who will see it?", "What do you suggest?", "make_deck"),
-    ("Make a pitch deck for our coffee shop", "I made a start.", "continue", "make_deck"),
+    ("Make a pitch deck for our coffee shop", "Who will see it?", "investors", "edit_office_file"),
+    ("Make a pitch deck for our coffee shop", "How many slides?", "10", "edit_office_file"),
+    ("Make a pitch deck for our coffee shop", "Who will see it?", "What do you suggest?", "edit_office_file"),
+    ("Make a pitch deck for our coffee shop", "I made a start.", "continue", "edit_office_file"),
     ("Write a letter to my landlord", "What is it about?", "the heating is broken", "make_document"),
     ("Make an Excel budget for the move", "Which months?", "January to March", "recalc_and_read"),
     ("Write a memo about the move", "Shall I go ahead?", "yes", "make_document"),
@@ -366,7 +369,7 @@ def test_two_questions_later_the_job_is_still_known(tmp_path):
     a = chat(tmp_path)
     say(a, "Make a pitch deck for our coffee shop", "Who will see it?")
     say(a, "What do you suggest?", "Investors. Is that fine?")
-    assert "make_deck" in job(say(a, "ok fine")[0])
+    assert "edit_office_file" in job(say(a, "ok fine")[0])
 
 
 @pytest.mark.parametrize("text", [
@@ -383,7 +386,7 @@ def test_a_follow_up_in_the_form_of_a_question_keeps_the_editor(tmp_path, text):
 def test_the_last_slide_again(tmp_path):
     a = chat(tmp_path)
     say(a, "Make a pitch deck", (O + "make_deck", {"brief": "x"}))
-    assert {"revise_slides", "make_deck"} <= set(job(say(a, "do the last slide again")[0]))
+    assert {"edit_office_file", "make_deck"} <= set(job(say(a, "do the last slide again")[0]))
 
 
 @pytest.mark.parametrize("text", [

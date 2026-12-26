@@ -94,22 +94,23 @@ def _attached(text: str, root: Path) -> list[dict]:
 
 
 def replies(evs: list, root) -> list[dict]:
-    """[{n, at: (first, last event), files: {path: row}, dropped, zips, wrote, attached, unsure}] for each reply of a chat,
-    oldest first. zips: the ones its cards were checked for. wrote: other files it wrote (hidden, an engine's own). unsure:
+    """[{ns: {number of a turn: its last event}, at: (first, last event), files: {path: row}, dropped, zips, wrote, attached, unsure}] for each reply of a chat,
+    oldest first. A message has more than one turn when another was added to it as it ended. zips: the ones its cards were checked for. wrote: other files it wrote (hidden, an engine's own). unsure:
     {file: {with, both}} for the files it cannot be told to have made (bundle_whose.py)."""
     root, out = Path(root), []
     for a, part in _steps(evs):
-        r = {"n": 0, "at": (a, a + len(part)), "files": {}, "dropped": set(), "zips": [], "wrote": [],
+        r = {"ns": {}, "at": (a, a + len(part)), "files": {}, "dropped": set(), "zips": [], "wrote": [],
              "attached": _attached(part[0].get("text"), root), "unsure": {}}
         shared = next((e["shared"] for e in part if e.get("type") == "files" and e.get("shared")), None)
-        for e in part:
+        for i, e in enumerate(part, a):
             if e.get("type") == "files":
                 _add(r["files"], e.get("files") or [], part, root)
                 r["zips"] += [str(z["path"]) for z in (e.get("bundle") or {}).get("zips") or []]
                 _not_ours(r, e.get("shared"))
             elif e.get("type") == "checkpoint":
                 for t in e.get("turns") or []:
-                    r["n"] = int(t.get("n") or 0) or r["n"]
+                    if int(t.get("n") or 0):
+                        r["ns"][int(t["n"])] = i
                     for c in t.get("changed") or []:
                         rel = str(c.get("path") or "").replace("\\", "/")
                         if c.get("status") == "deleted":
@@ -121,7 +122,7 @@ def replies(evs: list, root) -> list[dict]:
                             r["files"].setdefault(rel, _row(root / rel, rel, root))
                         else:
                             r["wrote"].append(_row(root / rel, rel, root))
-                for rel in e.get("gone") or []:
+                for rel in e.get("removed_files") or []:
                     r["files"].pop(str(rel), None)
         out.append(r)
     return out
@@ -247,16 +248,36 @@ def _up(items: list, folder: str) -> list:
     return items
 
 
+class _NoReply(Exception):
+    pass
+
+
+def _reply_of(b: dict, evs: list, rs: list[dict], root) -> list[dict]:
+    """The reply a button is under. turn: the number of its turn, with what the message had made until that turn ended, as
+    its cards show it. at and t: the place and the time of one of its events, for a reply without a number. The time
+    decides: places move when a chat is closed and read back from disk."""
+    if b.get("turn"):
+        n = int(b["turn"])
+        return [replies(evs[:r["ns"][n] + 1], root)[-1] for r in rs if n in r["ns"]]
+    at = int(b["at"]) if b.get("at") is not None else -1
+    if b.get("t") is not None:
+        same = [i for i, e in enumerate(evs) if e.get("type") == "files" and abs(float(e.get("t") or 0) - float(b["t"])) < 1e-3]
+        at = min(same, key=lambda i: abs(i - at), default=-1)
+    if not any(r["at"][0] <= at < r["at"][1] for r in rs):
+        return []
+    end = next((i for i, e in enumerate(evs) if i > at and e.get("type") in ("user", "files")), len(evs))     # what was added after it
+    return replies(evs[:end], root)[-1:]
+
+
 def _chat_items(b: dict) -> tuple[list, str, list]:
     """(items for the zip, its name, what is left out)."""
     cid = str(b.get("chat") or "")
     evs, root = _chat_events(cid)
     rs = replies(evs, root)
     if b.get("turn") is not None or b.get("at") is not None:
-        n, at = int(b.get("turn") or 0), int(b.get("at") if b.get("at") is not None else -1)
-        mine = [r for r in rs if (r["n"] == n if n else r["at"][0] <= at < r["at"][1])]
+        mine = _reply_of(b, evs, rs, root)
         if not mine:
-            raise ValueError("That reply is no longer in this chat. Open the chat again and try once more.")
+            raise _NoReply
     else:
         mine = rs
     files = _together(mine)
@@ -354,6 +375,8 @@ def save(b: dict) -> tuple[int, dict]:
         items, name, left = _project_items(str(b["project"]), bool(b.get("unsure"))) if b.get("project") else _chat_items(b)
     except _NoChat:
         return 404, {"error": "That project is gone." if b.get("project") else "That chat is gone."}
+    except _NoReply:                                 # undone in another window: the page offers the whole chat instead
+        return 400, {"error": "This reply was undone or is too old to be found. You can download all files of this chat.", "gone": "reply"}
     except DL.SaveError as e:
         raise ValueError(str(e)) from e
     except OSError as e:

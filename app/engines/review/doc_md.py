@@ -361,6 +361,14 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     return {"kind": kind, "fails": fails, "notes": notes, "passed": not fails, "stats": stats, "fields": fields}
 
 
+def wrong(res: dict) -> list[dict]:
+    """The failures that are wrong in the file whoever reads it: a placeholder, an empty section, two values for one
+    figure, a total that does not add up, a sentence twice, a table referred to that is not there. The rest is how one
+    house writes (a purpose, a source beside each figure, next steps at the end) and is not sent back: a sound one-page
+    proposal got "Purpose" and "Source:" lines added for it (26 Dec 2026, the currency case)."""
+    return [f for f in res.get("fails") or [] if f["rule"] in ("W3", "W6", "W7", "W12", "W16") or "is empty" in f["message"]]
+
+
 def fix_text(res: dict, limit: int = 8) -> str:
     """The failures as instructions for the builder ("" when it passes)."""
     if not res.get("fails"):

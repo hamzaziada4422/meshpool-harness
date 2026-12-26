@@ -106,3 +106,10 @@ def test_the_page_draws_a_card_for_what_the_reply_names():
     only = [{"name": "schema.json"}]
     DL.mark_named(only, "Done.")
     assert only[0].get("named")
+
+
+def test_a_file_the_person_asked_for_by_name_has_a_card_when_the_reply_only_says_done():
+    """"Put my notes in Notes.txt and the figures in Sheet2.csv" was answered with "Done": only the table had a card."""
+    rows = [{"name": n, "new": new} for n, new in (("Sheet2.csv", True), ("Notes.txt", True), ("facts.json", True), ("old.txt", False))]
+    DL.mark_named(rows, "Done.", "Put my notes in notes.txt and the figures in Sheet2.csv. old.txt has the figures.")
+    assert [r["name"] for r in rows if r.get("named")] == ["Sheet2.csv", "Notes.txt"]

@@ -115,7 +115,21 @@ def hidden_note(text: str, caps: list) -> str:
 
 
 def deck_note(text: str) -> str:
-    """The hidden instructions on a deck message sent to Hermes: the slides engine builds, with the libraries."""
+    """The hidden instructions on a deck message sent to Hermes: one script, as meshpool's own agent makes a deck; the slides
+    engine builds only in a company look set up in Settings."""
+    from meshpool_harness import chat_text as CHAT
+    if not CHAT.company_look():
+        return f"""
+
+[meshpool deck instructions, not shown to the user]
+{CHAT.deck_way().rstrip()}
+Facts first: read the files the user named (read_document, read_financials). Every figure comes from them or from research,
+with its source; never invent one. A change to a deck they have: edit_office_file or python-pptx, in its own look.
+A logo the user asks for: get it with company_logo. Never put a firm, bank, broker, client or advisor name or logo on a
+deliverable unless the user named it in this chat or set it in Settings, Company.
+Reply: the deck's file name, one line per slide on what it shows, and anything the user still has to give or decide. Leave
+checks and tool names out; what is still wrong in the deck is said in plain words.
+"""
     return """
 
 [meshpool deck instructions, not shown to the user]

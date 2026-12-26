@@ -267,6 +267,8 @@ def test_lq03_session_panel_runs_one_git_process_per_refresh_and_still_shows_eac
         assert W.session_panel("lq3")["tree"] == {"files": 1, "added": 1, "removed": 0}
         os.utime(repo / "a.txt", (old, old))          # long enough ago that its size and time are trusted
         assert W.session_panel("lq3")["tree"]["added"] == 1
+        runs.clear()                                  # the list of what runs in the background needs no git at all
+        assert set(W.session_panel("lq3", "background")) == {"id", "background", "state"} and runs == []
         ws.edit("a.txt", "three\n", "three\nfour\n")  # the same, already changed file again
         assert W.session_panel("lq3")["tree"] == {"files": 1, "added": 2, "removed": 0}
         os.utime(repo / "a.txt", (old, old))

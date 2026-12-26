@@ -101,6 +101,34 @@ def full_check(request: str, rel: str, before: set | None = None) -> bool:
     return styled_deliverable(request)
 
 
+def _broken_pages(p: Path, out: dict, render: bool, sent=(), was=None, there: bool = False) -> None:
+    """Words over words, cut off, off the slide, a chart without its data: broken whatever the message was called. "board
+    pack for the 19th, october numbers. same as last time" was read as a small edit, only whether the file opens was
+    looked at, and a page with a line printed over the last row of its table went out (26 Dec 2026). What the file held
+    before this chat wrote it, or the person's own file it was made from, has too is no fault of this work."""
+    import tempfile
+    from engines.forge import own_layout as OWN
+    from meshpool_harness.checks import off_record
+    from engines.forge.validate_pptx import validate
+
+    def look(q) -> list:
+        return [f for f in validate(str(q), render=render, any_maker=True)["failures"] if f.get("status") == "fail" and OWN.wrong(f)]
+    old, had = was(p) if was else None, OWN.base_of(p, sent)
+    if there and old is None and not had:
+        return                                          # the person's own file, and nothing to tell its faults from ours
+    found = look(p)
+    if found and (old or had):
+        with tempfile.TemporaryDirectory(prefix="meshpool-was-") as d:
+            q = Path(d) / p.name
+            if old:
+                q.write_bytes(old)
+            with off_record():
+                same = {OWN._key(f) for f in look(q if old else had)}
+        found = [f for f in found if OWN._key(f) not in same]
+    for f in found:
+        out["fails"].append(_fail(f["rule"], " ".join(str(f.get("message") or "").split()), scope=f.get("fix_scope") or "content"))
+
+
 def _light(p: Path, ext: str, out: dict) -> None:
     """Breakage only: the file opens without a repair prompt; a workbook recalculates without error values."""
     from engines.forge.ooxml_check import check
@@ -137,7 +165,7 @@ def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
 
 
 def check_file(root, rel: str, render: bool | None = None, light: bool = False, request: str = "",
-               new: bool = False) -> dict:
+               new: bool = False, sent=(), was=None, there: bool = False) -> dict:
     """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str, "light": bool} for one
     file. light: an edit or derivation, checked for breakage only (full_check). new: made in this turn on this request."""
     _engines()
@@ -149,16 +177,24 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
     try:
         if light:
             _light(p, ext, out)
+            if ext == ".pptx" and not out["fails"]:
+                _broken_pages(p, out, bool(render), sent, was, there)
         elif ext == ".pptx":
+            from engines.forge.own_layout import leave_out, not_engine_made
             from engines.forge.tools import _sidecar
             from engines.forge.validate_pptx import validate
-            _forge(validate(str(p), brief=_sidecar(p, "brief"), provenance=_sidecar(p, "provenance"),
-                            storyline=_sidecar(p, "storyline"), render=render), out)
+            res = validate(str(p), brief=_sidecar(p, "brief"), provenance=_sidecar(p, "provenance"),
+                           storyline=_sidecar(p, "storyline"), render=render, any_maker=not_engine_made(p))
+            leave_out(p, res, sent, lambda q: validate(q, render=render), bool(render))   # the look of the person's own deck
+            _forge(res, out)
         elif ext in (".xlsx", ".xlsm"):
             from engines.forge.tools import _sidecar
             from engines.forge.plain_budget import wants_sources
             from engines.forge.validate_xlsx import is_model, validate
-            _forge(validate(str(p), recompute=_sidecar(p, "recompute")), out)
+            from engines.forge.own_layout import leave_out
+            res = validate(str(p), recompute=_sidecar(p, "recompute"))
+            leave_out(p, res, sent, validate)
+            _forge(res, out)
             from openpyxl import load_workbook
             wb = load_workbook(str(p), read_only=True)
             try:
@@ -174,7 +210,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                                               f"{'; '.join(gaps[:3])}. Add a Source column (name, date) or mark each as an assumption.", n=len(gaps)))
             if model:
                 from engines.sheets import qa
-                r = qa.check(str(p))
+                r = qa.check(str(p), allow_hardcoded=True, truth=False)      # validate() above has said both already
                 for i in r.get("issues") or []:
                     if i.get("check") == "recalc_failed":
                         out["unchecked"].append(str(i.get("detail")))
@@ -182,6 +218,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                     where = f" ({i['cell']})" if i.get("cell") else ""
                     out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
                 _dcf_substance(p, out)
+            _logic(p, out)
         elif ext == ".docx":
             from engines.forge.ooxml_check import check
             from engines.forge.tools import _problem_words
@@ -194,7 +231,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                 # the user's words decide the kind: from the text alone a staff memo on a policy was graded as an
                 # agreement and sent back for parties and a signature (0.0.36 stress)
                 g = doc_md.grade(str(p), request=str(request or "").split("\n\n\u200b")[0])
-                for x in g["fails"]:
+                for x in doc_md.wrong(g):
                     out["fails"].append(_fail(f"md:{x['rule']}", f"{x['message']} {x['fix']}"))
                 if g.get("unchecked"):
                     out["unchecked"].append("the MD's document checks could not read the file")
@@ -219,6 +256,32 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
     return out
 
 
+def _logic(p: Path, out: dict) -> None:
+    """What the model means, whoever built it and whatever its tabs are called: its structure (engines/sheets/logic.py) and what happens when an
+    input moves (shake.py). The same said about several cells of one row is one finding. At most three findings of a kind; the fourth and later are
+    counted in the third."""
+    from engines.sheets import shake
+    found, note = shake.check(str(p))
+    if note:
+        out["unchecked"].append(note)
+    kinds, rows = {}, {}
+    for f in found:
+        sheet, _, at = f["where"].rpartition("!")
+        rows.setdefault((f["rule"], sheet, re.sub(r"\D", "", at) if at.isalnum() else at, f["said"], f["why"]), []).append(f)
+    for (rule, *_), fs in rows.items():
+        also = ", ".join(x["where"].rpartition("!")[2] for x in fs[1:9]) + (" and more" if len(fs) > 9 else "")
+        kinds.setdefault(rule, []).append({**fs[0], "message": f"{fs[0]['message']} The same in {also}."} if also else fs[0])
+    new = []
+    for rule, fs in kinds.items():
+        for k, f in enumerate(fs[:3]):
+            more = f" The same in {len(fs) - 3} more: {', '.join(x['where'] for x in fs[3:8])}." if k == 2 and len(fs) > 3 else ""
+            new.append({**_fail(f"logic:{rule}", f["message"], n=len(fs) - 2 if more else 1), **{q: f[q] for q in ("where", "said", "should", "why")},
+                        "message": " ".join((f["message"] + more).split())[:600]})
+    # the pattern check of the workbook rules (X8) names a whole row; the finding above says which cell and what is wrong with it
+    rows = {(f["where"].rpartition("!")[0], re.sub(r"\D", "", f["where"].rpartition("!")[2])) for f in found if f["rule"] in ("odd_one", "typed")}
+    out["fails"] = [x for x in out["fails"] if not (x["rule"] == "X8" and any(x["message"].startswith(f"{s} row {r} ") for s, r in rows))] + new
+
+
 def _dcf_substance(p: Path, out: dict) -> None:
     """A DCF built by hand (no valuation-engine sidecar): the MD rubric's blocking items that say whether the valuation
     makes sense (sanity, the market gap, the WACC build, terminal values, the bridge, ...), as substance-stage fails.
@@ -241,14 +304,35 @@ def _dcf_substance(p: Path, out: dict) -> None:
         swallowed(e, "office_finish.dcf_substance")
 
 
+def _words(scope: str, request: str) -> str:
+    """The person's recent messages with the files they attached, as the chat wrote them for the office tools (harnesses/acp.py asked_file)."""
+    try:
+        from meshpool_harness.harnesses.acp import asked_file
+        got = asked_file(scope).read_text(encoding="utf-8") if scope else ""
+    except Exception:  # noqa: BLE001 - no such chat: this turn's words
+        got = ""
+    return got or str(request or "")
+
+
 def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
-           scope: str = "") -> dict:
+           scope: str = "", words: str = "", sent=(), was=None) -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
     this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
+    from engines.forge.own_layout import named_in
     from meshpool_harness.one_review import is_change
     rels = changed(root, since)
+    words = words or _words(scope, request)
     files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
-                        new=not is_change(request, before is not None and rel in before)) for rel in rels]
+                        new=not is_change(request, before is not None and rel in before), sent=sent or named_in(words), was=was,
+                        there=before is not None and rel in before) for rel in rels]
+    for f in files:                                    # its length against the message and the brief attached to it
+        try:
+            from engines.review.asks import too_long
+            long_ = too_long(Path(root) / f["file"], words, root)
+        except Exception:  # noqa: BLE001 - the other checks stand
+            long_ = None
+        if long_:
+            f["fails"].append(_fail(long_["rule"], long_["message"], n=long_["n"]))
     if len(rels) > 1:                                  # a part the request lists may be in the other file
         for f in files:
             f["fails"] = [x for x in f["fails"] if x["rule"] != "asked:section"]
@@ -279,14 +363,24 @@ def _engine_built(root, rel: str, scope: str, since: float) -> bool:
         return False
 
 
+_MEANING = ("logic:", "asked:")
+
+
+def ours(f: dict, x: dict) -> bool:
+    """A finding the author of the file can put right. "renderer" is words over words, cut off or too pale: in a deck the
+    slides engine drew that is the engine's own to mend; one the model wrote itself has nobody else, and these were
+    dropped without a word (26 Dec 2026)."""
+    return x["scope"] == "content" or x["scope"] == "renderer" and str(f["file"]).lower().endswith(".pptx") and not f.get("engine_built")
+
+
 def fixable(report: dict, all_files: bool = False) -> list[dict]:
-    """[(file, failures the author can fix)] that still fail. A deck the engine built this turn is left out unless
-    all_files (the answer's note still reports it)."""
+    """[(file, failures the author can fix)] that still fail. For a file an engine built this turn: what it says (the logic of the model,
+    what the person asked for), not how it is laid out, unless all_files (the answer's note still reports that)."""
     out = []
     for f in report.get("files") or []:
-        bad = [x for x in f["fails"] if x["scope"] == "content"]
-        if f.get("engine_built") and not all_files:      # a hand edit after the engine's build is still the author's
-            bad = [x for x in bad if x["rule"] == ASSUMPTION_RULE]
+        bad = [x for x in f["fails"] if ours(f, x)]
+        if f.get("engine_built") and not all_files:      # its look is the engine's; what it says is the author's, whoever built it
+            bad = [x for x in bad if x["rule"] == ASSUMPTION_RULE or x["rule"].startswith(_MEANING)]
         if bad:
             out.append({"file": f["file"], "tool": f["tool"], "fails": bad})
     return out
@@ -294,6 +388,8 @@ def fixable(report: dict, all_files: bool = False) -> list[dict]:
 
 def stage_of(fail: dict) -> str:
     from meshpool_harness.agent.review_loop import stage_of as _stage
+    if str(fail.get("rule", "")).startswith("logic:"):
+        return "integrity"
     return _stage(fail.get("rule", ""), fail.get("message", ""),
                   "substance" if str(fail.get("rule", "")).startswith("asked:") else "hygiene")
 
@@ -334,14 +430,14 @@ def score(f: dict) -> tuple:
     """How much of a checked file fails: the serious findings, all findings, and in how many places. Lower is better."""
     if f.get("error"):
         return (99, 99, 99)
-    bad = [x for x in f["fails"] if x["scope"] == "content"]
+    bad = [x for x in f["fails"] if ours(f, x)]        # what a repair is asked for is what it is measured by
     return (sum(stage_of(x) in ("substance", "integrity") for x in bad), len(bad), sum(x.get("n", 1) for x in bad))
 
 
 def said(f: dict) -> list[str]:
     """What the checks say of a file, for one_review.Kept: is a finding after a repair a new one, or one that stood
     behind the one that is gone?"""
-    return [x["message"] for x in f["fails"] if x["scope"] == "content"]
+    return [x["message"] for x in f["fails"] if ours(f, x)]
 
 
 # What the person reads after a repair is the whole answer again, not an account of the repair (real runs, 23 Dec 2026: "Fixed
@@ -363,7 +459,7 @@ def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
     recalculated, in one plain sentence each and in their language ("" for none). Small points, and every detail, are under
     "Checked" in the turn's footer (to_footer). said: the reply, so nothing is said twice."""
     from meshpool_harness.filereply import problems
-    return problems({"files": [dict(f, fails=[x for x in f["fails"] if x["scope"] == "content"]) for f in report.get("files") or []]},
+    return problems({"files": [dict(f, fails=[dict(x, scope="content") for x in f["fails"] if ours(f, x)]) for f in report.get("files") or []]},
                     lang, said)
 
 
@@ -407,13 +503,16 @@ def record(session_dir, report: dict, rounds: int) -> dict:
 
 class Gate:
     """One turn's gate. step() after each finished reply: a fix message to send back (then the agent works and
-    replies again), or "" when the turn may end; note is then what to add to the answer. At most two messages: what the
-    free checks found, once, and what the one reader found, once. read: the reader runs here (an outside agent's file, or
+    replies again), or "" when the turn may end; note is then what to add to the answer. What the free checks found goes
+    back once, and a second time only for a slide with words over or cut off by something; what the one reader found, once. read: the reader runs here (an outside agent's file, or
     the look is off); meshpool's own agent has it in the look."""
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None, read: bool = True,
-                 told=lambda name: False, own=None):
+                 told=lambda name: False, own=None, words: str = "", sent=(), was=None):
+        self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
+        self.sent = sent                   # the files the person sent in this chat
+        self.words = str(words or "")      # the person's recent messages, with the files they attached
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
@@ -426,12 +525,30 @@ class Gate:
         self.rounds = 0
         self.report: dict | None = None
         self.checked = False     # the free checks had their round
+        self.again = True        # a page that is still broken after it goes back once more
         self.keep = None         # the files before the repair that is being made (one_review.Kept)
         self.done = False
         self.note = ""
 
+    def _mend(self) -> None:
+        """What needs no judgement is put right here, not sent back to the model (ooxml_check.mend)."""
+        import contextlib
+        _engines()
+        from engines.forge.ooxml_check import mend
+        from meshpool_harness.xl_values import _open_elsewhere
+        for rel in changed(self.root, self.since):
+            p = self.root / rel
+            if p.suffix.lower() in (".pptx", ".xlsx") and not _open_elsewhere(p):
+                try:
+                    with (self.own or (lambda _p: contextlib.nullcontext()))([p]):
+                        mend(p)
+                except Exception as e:  # noqa: BLE001 - a file that cannot be mended is reported by the check
+                    from meshpool_harness.core.swallowed import swallowed
+                    swallowed(e, "office_finish.mend")
+
     def _look(self) -> dict:
-        return review(self.root, self.since, self.render, self.request, self.before, self.scope)
+        self._mend()
+        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent, self.was)
 
     def hold(self, must: list, asked: str) -> None:
         """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files
@@ -525,8 +642,16 @@ class Gate:
                 return msg
             if self.allow is not None and not first:
                 self.allow("substance", [], by_stage(self.report))     # nothing to send
-        elif self.allow is not None:
-            self.allow("substance", [], by_stage(self.report))    # what still fails is known to the agent
+        else:
+            if self.allow is not None:
+                self.allow("substance", [], by_stage(self.report))    # what still fails is known to the agent
+            left = {"files": [dict(f, fails=[x for x in f["fails"] if x["rule"] == "P1"]) for f in self.report["files"]]}
+            if self.again and self.rounds == 1 and fixable(left):
+                self.again = False                      # words over words are never sent out on one try
+                msg = fix_message(left).replace("are not right yet.", "are still not right after your last change.", 1)
+                self.hold([f["file"] for f in fixable(left)], msg)
+                self.rounds += 1
+                return msg
         if self.read:
             msg = self._read()
             if msg:

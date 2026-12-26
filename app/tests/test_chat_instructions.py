@@ -77,6 +77,8 @@ def test_rules_that_a_failure_put_there_are_kept(rule):
                                   "delegate_task", "run_subtasks", "build-ui", "excel-model", "apply_patch"])
 def test_what_contradicted_the_chat_is_gone_from_it(gone):
     notes = "".join(CHAT.file_note([c], "x") for c in [*CAP.CAPS, "edit"])
+    if gone == "view_output":            # a deck's note names it since 26 Dec 2026: the author looks at the pages it drew, and
+        notes = "".join(CHAT.file_note([c], "x") for c in [*CAP.CAPS, "edit"] if c != "presentation")      # has the tool
     assert gone not in TEXT + notes
 
 
@@ -147,7 +149,8 @@ def test_every_kind_of_message_in_a_chat_has_the_same_instructions(talk):
 def test_the_hidden_notes_are_about_this_message_only(talk, ask):
     body = talk.say(talk.start(folder=False), ask)
     note = _hidden(body)
-    assert len(note) < 2000, note                                    # under 500 tokens
+    # under 500 tokens; a deck's holds the page parts of its script (26 Dec 2026), in place of the engine's 40 calls
+    assert len(note) < (3000 if "deck" in ask else 2000), len(note)
     for line in TEXT.splitlines():                                   # nothing of the instructions is said again
         assert len(line) < 40 or line not in note
     root = next(re.finditer(r"<cwd>(.+?)</cwd>", json.dumps(body["messages"]))).group(1)
@@ -159,6 +162,7 @@ def test_a_tool_is_named_only_when_it_is_there_or_with_a_way_without_it(talk, as
     body = talk.say(talk.start(folder=False), ask)
     names = set(re.findall(r"\b(?:[a-z]+_)+[a-z]+\b", _hidden(body))) - {"brief_ok", "save_as", "environment_context",
                                                                           "approval_policy"}
+    names -= set(re.findall(r"\((\w+); without it, ", _hidden(body)))     # view_output in a deck's note says what to do without it
     assert not names & {"view_output", "ui_audit", "delegate_task", "run_subtasks"}, names
 
 
@@ -177,8 +181,9 @@ def test_an_incognito_chat_is_told_so_and_no_other_chat_is():
 
 
 def test_the_note_for_a_file_says_what_is_special_about_it():
-    assert "make_deck" in CHAT.file_note(["presentation"]) and "never a picture" in CHAT.file_note(["presentation"])
-    assert "slides 1" in CHAT.file_note(["presentation"], "Make a timeline slide of a 12-month product launch")
+    # a deck is written by the model in one script (owner, 26 Dec 2026); make_deck only draws in a company look
+    assert "from deck import Deck" in CHAT.file_note(["presentation"]) and "never a picture" in CHAT.file_note(["presentation"])
+    assert "one slide is the whole file" in CHAT.file_note(["presentation"], "Make a timeline slide of a 12-month product launch")
     assert "live formula" in CHAT.file_note(["spreadsheet"]) and "DCF" not in CHAT.file_note(["spreadsheet"], "a budget")
     assert "fetch the financials" in CHAT.file_note(["spreadsheet"], "Build a DCF of Acme Foods in Excel")
     assert "TODAY()" in CHAT.file_note(["edit"]) and "edit_office_file" in CHAT.file_note(["edit"])
@@ -204,14 +209,15 @@ def _sha(t: str) -> str:
 
 
 def test_code_chats_keep_their_instructions_byte_for_byte():
-    """The texts of 23 Dec 2026 (6e7d52ae; the rules with the CSV line of 2c4d90619). A change here is a change to Code, with its own benchmark."""
+    """The texts of 23 Dec 2026 (6e7d52ae; the rules with the CSV line of 2c4d90619). A change here is a change to Code, with its own benchmark.
+    26 Dec 2026: only what they say about slides changed (one script instead of the slides engine): notes, files, rules, edit."""
     assert {"codex171": _sha(core._c171_prompt()), "lean": _sha(core._codex_prompt(lean=True)),
             "full": _sha(core._codex_prompt()), "system": _sha(core.SYSTEM), "rules": _sha(CAP.WORK_RULES),
             "notes": _sha(AS._notes("all", True, True, False)), "edit": _sha(CAP.note(["edit"])),
-            "files": _sha("".join(CAP.note([c]) for c in ("document", "presentation", "spreadsheet", "pdf")))} == {
+            "files": _sha("".join(CAP.note([c]) for c in ("document", "spreadsheet", "pdf")))} == {
         "codex171": "fb28f72633f86d72", "lean": "32eaf53cdb502add", "full": "948ad2c487f4548b",
-        "system": "17138b54b17feacd", "rules": "3de207e921651bb4", "notes": "c3e126f6c1ccb229",
-        "edit": "4e6b4069c45adbd2", "files": "0ba78f41bbf3ce73"}
+        "system": "17138b54b17feacd", "rules": "7d967b627d4aa373", "notes": "62a035efd416b46b",
+        "edit": "5ab0eb9c8631fda3", "files": "3b6590e3e0b937f4"}
 
 
 @pytest.mark.parametrize("how", ["imported", "from before the mark"])

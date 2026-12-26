@@ -153,11 +153,11 @@ def test_calm_ux_hides_machinery_for_chat_users_and_home_is_only_the_prompt_bar(
         assert k in en and k in ar and ar[k] != en[k], k
 
 
-def test_model_pill_shows_the_model_name_with_recommended_only_as_a_small_tag():
+def test_model_pill_shows_the_model_name_with_automatic_only_as_a_small_tag():
     comp = _src("composer.js")
     assert 'auto && mid && plainChat ? modelName(mid)' in comp                       # the label is the model, not the word "Recommended"
-    assert 'class="rectag"' in comp and 'composer.recommended_tag' in comp
-    assert "composer.recommended_tag" in _strings("en") and "composer.recommended_tag" in _strings("ar")
+    assert 'class="rectag"' in comp and 'composer.auto_tag' in comp
+    assert "composer.auto_tag" in _strings("en") and "composer.auto_tag" in _strings("ar")
 
 
 def test_only_the_meshpool_agent_is_offered_and_old_picks_move_to_it():

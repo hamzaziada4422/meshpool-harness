@@ -721,7 +721,42 @@ def _call(client, model, system, user, task_id, max_tokens=12000) -> dict:
     if "{" not in txt:                  # a reasoning model can spend the whole budget thinking: say so, never "{}"
         raise RuntimeError(f"{model} returned no JSON (finish_reason {ch.get('finish_reason')!r}, "
                            f"{len(txt)} chars of content)")
-    return _settled(loads_lenient(txt[txt.find("{"): txt.rfind("}") + 1]))
+    return read_json(txt)
+
+
+class Mended(dict):
+    """An answer that could only be read by dropping what was broken in it: something may be missing."""
+
+
+def read_json(txt: str) -> dict:
+    cut = txt[txt.find("{"): txt.rfind("}") + 1]
+    got = _settled(loads_lenient(cut))
+    try:
+        json.loads(cut)
+    except ValueError:
+        return Mended(got) if isinstance(got, dict) else got
+    return got
+
+
+def plan_slides(story) -> list:
+    return [x for x in story.get("slides") or [] if isinstance(x, dict)] if isinstance(story, dict) else []
+
+
+def whole_plan(ask, tries: list, wanted: int) -> dict:
+    """The storyline from the first of `tries` that gives one. `ask(how, budget)`. A plan that broke off and came back short of the count
+    asked for is asked for again, with more room; the fullest is kept. Four slides of a six slide deck were made from one (25 Dec 2026)."""
+    best: dict = {}
+    while tries:
+        how, budget = tries.pop(0)
+        story = ask(how, budget)
+        if story is None:
+            continue
+        n = len(plan_slides(story))
+        if n > len(plan_slides(best)) or not best:
+            best = story
+        if n and (n >= wanted or not isinstance(story, Mended)):
+            break
+    return best
 
 
 _wait = time.sleep                     # tests make the outage waits instant
@@ -1063,6 +1098,8 @@ def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
         f = {"id": f"F{len(facts) + 1}", "text": line}
         if known and of_request and not _in_sources(line, pool):
             _tag(f, line, pool, research)
+        elif of_request and words is not None and " ".join(line.split()).lower() not in " ".join(words.split()).lower():
+            f["agent_said"] = True                       # the assistant's own words about the job: no source of anything
         facts.append(f)
     if len(part) > 1:                                    # the ask above the Facts heading states figures too: "set the
         for line in part[0].splitlines():                # price guide at $1.1B to $1.3B" failed P13 on every slide
@@ -3910,6 +3947,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         if said_ != head_:
             brief = said_ + sep_ + files_
             facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
+        from engines.forge import truth as TT
+        TT.bear_out(facts, brief.partition("\n--- ")[2], _user_words())      # the assistant's own sums, when the table bears them out
     except Exception as _rt:  # noqa: BLE001 - the request as it was written
         swallowed(_rt, "forge.build.right_totals")
     start = Path(os.environ["FORGE_START_FROM"]) if os.environ.get("FORGE_START_FROM") else None
@@ -4226,7 +4265,6 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         findings = (findings + "\n\n" if findings else "") + (
             "The company's template comes with house rules. Write every slide so it follows them:\n"
             + house_rules.strip()[:4000])
-    fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)
 
     # ---- stage 1b+: DEEP RESEARCH (MH_DECK_AUTHOR=md|vp). First principles: the deck that scored 8.0 stood on 205 sourced
     # facts, ours on 9 to 18. The model lists what a 10 needs (from the request and the MD playbook), and every question is
@@ -4404,27 +4442,33 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     tries = [] if start or kept_st else [("full", b_) for b_ in ((min(32000, 10000 + 2000 * narrative_n),) * 2 if author_md
                                                                  else (8000, 16000))] + [("short", 6000)]
     down = None
-    while tries:
-        how, budget = tries.pop(0)
+
+    def ask_plan(how, budget):
+        nonlocal why, down, calls, tries
+        got = None
         try:
             fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)       # the facts as they are NOW: the deep research came after the first list
             if how == "short":
                 s_sys, s_user = PB.short_request(brief, narrative_n - div_room, frame_txt, facts, opening, closing)
-                story = _call(client, STORY_MODEL, s_sys + fixed_txt, s_user, task_id + "-story-short", budget)
+                got = _call(client, STORY_MODEL, s_sys + fixed_txt, s_user, task_id + "-story-short", budget)
             else:
-                story = _call(                # an outage is waited out by the guard, as for every stage
+                got = _call(                # an outage is waited out by the guard, as for every stage
                 client, STORY_MODEL, story_sys, f"{frame_txt}\n\n{intent_txt}\n\nBrief:\n{brief[:14000]}\n\nFacts (cite by id):\n{fact_txt}\n\n{answer_hyp}"
                 + (f"\n\n{findings}" if findings else "")
                 + (f"\n\nTHE ANALYSIS:\n{syn_txt}" if syn_txt else ""), task_id + "-story", budget)
         except (RuntimeError, ValueError, OSError) as e:
             why, down = str(e), e if _model_down(e) else None
             if down is not None or isinstance(e, TLN.BudgetSpent):
-                break                         # nothing answers: asking in other words would only wait it out again
+                tries.clear()                 # nothing answers: asking in other words would only wait it out again
+                return None
             if isinstance(e, TLN.TimedOut) or "returned no JSON" in why:
-                tries = [t_ for t_ in tries if t_[0] == "short"]
+                tries[:] = [t_ for t_ in tries if t_[0] == "short"]
         calls += 1
-        if [x for x in (story.get("slides") or []) if isinstance(x, dict)] if isinstance(story, dict) else []:
-            break
+        return got
+    if tries:
+        story = whole_plan(ask_plan, tries, 0 if at_most or insert else narrative_n - div_room)
+        if plan_slides(story):
+            down = None                       # an earlier answer holds, whatever became of the next one
     if not (isinstance(story, dict) and [x for x in story.get("slides") or [] if isinstance(x, dict)]):
         if down is not None or start:                   # the service itself is down, or a resumed run lost its storyline
             raise RuntimeError(f"storyline came back empty from {STORY_MODEL}: {why or 'no slides'}")
@@ -4452,7 +4496,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
                           f"thought, {keep_txt}the order of the argument and the evidence; change archetypes, "
                           "visuals and, where needed, titles so every point below is fixed. Return the same JSON shape.\n"
                           + (OC.VISUALS if plain_deck else VISUALS) + "\n" + help_, "Fix:\n- " + "\n- ".join(notes) + "\n\nStoryboard:\n"
-                          + json.dumps(story), task_id + "-story2", 6000)
+                          + json.dumps(story), task_id + "-story2", 12000)   # 6000 cut a plan of six slides short
             calls += 1
             n_again = len([x for x in again.get("slides") or [] if isinstance(x, dict)
                            and x.get("archetype") != "agenda"]) if isinstance(again.get("slides"), list) else 0
@@ -5124,11 +5168,40 @@ built by the engine: do not write them.""",
     from engines.forge import clarity                          # a second, smaller model reads every line once
     from engines.forge import data_claims                      # and what the lines say about the user's table, against it
     clear = []
+    from engines.forge import truth as TRU
+    doubted: set[str] = set()                                  # lines both readers call false that no correction could put right
+
+    from engines.forge import workings as WK                   # every line with its working shown, run on the table in code
+    worked: dict = {}
+    wk_errors: list[str] = []
+
+    def known_true():
+        src_ = TRU.sources(facts, brief.partition("\n--- ")[2], _user_words())
+        src_.proved = worked
+        return src_
+
+    def work_out(slides_):
+        """The lines not worked out yet: nothing to do, and no call, when the files hold no table."""
+        nonlocal calls
+        src_ = known_true()
+        if src_:
+            had = len(worked)
+            WK.judge(slides_, src_, WK.asker(client, MODEL, task_id + "-workings", wk_errors), worked)
+            calls += len(worked) > had
+
+    def work_quietly(slides_):
+        try:
+            work_out(slides_)
+        except Exception as _wx:  # noqa: BLE001 - the rules in code still read every line
+            swallowed(_wx, "forge.build.workings")
+            wk_errors.append(type(_wx).__name__)
 
     def true_to_table(only, tag):
         """The lines read against the user's table (nothing to do, and no call, when the files hold none)."""
         nonlocal calls
-        got_ = data_claims.review(slides, facts, client, only=only, main_model=MODEL, task_id=f"{task_id}-claims{tag}")
+        got_ = data_claims.review(slides, facts, client, only=only, main_model=MODEL, task_id=f"{task_id}-claims{tag}",
+                                  files_text=brief.partition("\n--- ")[2])
+        doubted.update(got_.get("doubted") or ())
         if got_["checked"]:
             clear.append(got_)
             calls += 1
@@ -5148,6 +5221,8 @@ built by the engine: do not write them.""",
         ck("clarity", {"slides": slides, "report": _cl})
         if _cl.get("status") == "not_run" and not any("no reviewer model" in str(e) for e in _cl.get("errors") or []):
             TLN.lost("The clarity read of every line", "; ".join(str(e) for e in (_cl.get("errors") or [])[:2]))
+    wk_ahead = _threading.Thread(target=lambda s_=json.loads(json.dumps(slides, default=str)): work_quietly(s_), daemon=True)      # while the pages are drawn and looked at
+    wk_ahead.start()
     gate_tries: dict[int, int] = {}                        # slide -> rework attempts by the quality gate (Q1)
 
     _gate_deep = [False]                                   # the rendered-text check runs in the close-out rounds only (one more render each)
@@ -5165,6 +5240,12 @@ built by the engine: do not write them.""",
             fails.setdefault(n, []).extend(f"[chart] {m}" for m in msgs)
         for n, msgs in data_claims.not_the_top(slides, facts).items():      # "the five best" that are not, a row left out unsaid
             fails.setdefault(n, []).extend(f"[P14] {m}" if m.startswith("the slide says") else f"[chart] {m}" for m in msgs)
+        try:
+            for b_ in TRU.problems(slides, known_true(), doubted):
+                if not is_fixed(b_.slide - 1):
+                    fails.setdefault(b_.slide, []).append(f'[truth] "{b_.text[:140]}": {b_.why}. Say only what the table and the request say, or leave it out')
+        except Exception as _swx:  # noqa: BLE001 - the last check before the file is written runs again
+            swallowed(_swx, "forge.build.truth")
         for n, msgs in restated_figures(slides).items():
             fails.setdefault(n, []).extend(f"[restated] {m}" for m in msgs)
         for n, msgs in lone_exhibits(slides).items():
@@ -5284,7 +5365,12 @@ built by the engine: do not write them.""",
                                images=design_images, task_id=task_id)
 
     def designed():
-        specs = designer.specs(slides) if designer else {}
+        seen = slides
+        if designer:                                         # with the source lines the deck will be handed over with: put right
+            seen = _copy.deepcopy(slides)                    # only at the end (truth.py), each picture was drawn, and paid, twice
+            TRU.right_sources(seen, brief, facts)
+            seen = [slides[i] if is_fixed(i) else x for i, x in enumerate(seen)]
+        specs = designer.specs(seen) if designer else {}
         return specs, [dict(s_, _design=specs[i]) if i in specs else s_ for i, s_ in enumerate(slides)]
 
     unified: list[str] = []
@@ -6242,6 +6328,37 @@ slide JSON.
         (out / "blockers.json").write_text(json.dumps(bl_hist, indent=1))
     if bl_max:
         save_state("blockers")
+    # the last word on the facts: what the rewrites left, or brought in, that nothing bears out is put right from the user's own
+    # table or taken out. In code, after every rewrite, so no round, time limit or silent model can let it through (truth.py)
+    truth_rep = None
+    try:
+        for k in range(2):                                   # drawing again may touch the text once more (one value per figure)
+            before = _copy.deepcopy(slides)
+            wk_ahead.join(240)
+            work_quietly(slides)                            # what the rewrites changed since
+            got_ = TRU.gate(slides, known_true(), doubted)
+            got_["edits"] = got_["edits"] + TRU.right_sources(slides, brief, facts)        # no figure put right: not counted in what the person is told
+            for i_, s_ in enumerate(before):
+                if is_fixed(i_):                             # the user's own page
+                    slides[i_] = s_
+            truth_rep = got_ if truth_rep is None else dict(got_, edits=truth_rep["edits"] + got_["edits"], changed=truth_rep["changed"] + got_["changed"],
+                                                            removed=truth_rep["removed"] + got_["removed"])
+            if slides == before:
+                break
+            _stage("taking out what the file does not bear out")
+            r, res = draw()
+        if wk_errors and not worked and known_true():
+            TLN.lost("The working out of every statement on the table", "; ".join(dict.fromkeys(wk_errors[:3])))
+        if worked:
+            (out / "workings.json").write_text(json.dumps([{"slide": n_, "line": t_, "says": v_.says or "open", "why": v_.why} for (n_, t_), v_ in worked.items()], indent=1, ensure_ascii=False))
+        if truth_rep and truth_rep["edits"]:
+            (out / "truth.json").write_text(json.dumps(truth_rep, indent=1, ensure_ascii=False))
+        fails = {n: [m for m in v if not str(m).startswith("[truth]")] for n, v in fails.items()}
+        for x_ in (truth_rep or {}).get("left") or []:
+            fails.setdefault(int(x_["id"][1:]), []).append(f'[truth] "{x_["text"][:140]}": {x_["issue"]}')
+    except Exception as _tx:  # noqa: BLE001 - said in the reply: the deck was not read one last time
+        swallowed(_tx, "forge.build.truth_gate")
+        TLN.lost("The last check of every statement against the file", f"{type(_tx).__name__}: {_tx}")
     # fit: what the writer still could not bring inside a limit (a title, words, bullets, text that overflows or was
     # shrunk below the floor, boxes that overlap or text that collides on the page) is cut in the drawn file itself,
     # the cut text kept in the speaker notes (engines/forge/fit.py). Nothing redraws the deck after this point.
@@ -6348,7 +6465,7 @@ slide JSON.
     return {"timeline": timeline_rep, "pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
             "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel, "trace": trace_rep,
-            "quality": quality,
+            "quality": quality, "truth": {k: truth_rep[k] for k in ("changed", "removed")} if truth_rep else None,
             "slides": len(slides), "design": dz, "illustrative": list(illustrative), "illustrative_some": list(illus_some), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),

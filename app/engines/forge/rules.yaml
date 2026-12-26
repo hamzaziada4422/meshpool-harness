@@ -324,7 +324,7 @@ xlsx:
     timeout_s: 240
   sheet_roles:                  # by sheet name; the engine can also set roles with a defined name _role_<Sheet>
     input: "(?i)input|assumption|driver|data|source|raw|hist|spread"   # a spread holds the figures as reported
-    calc: "(?i)calc|model|build|schedule|forecast|p&l|pnl|income|balance|cash|bs$|is$|cf$|valuation|dcf"
+    calc: "(?i)calc|model|build|schedule|forecast|p&l|pnl|income|(?<!trial )balance|cash|bs$|is$|cf$|valuation|dcf"
     output: "(?i)output|summary|dashboard|report|cover|kpi"
     checks: "(?i)^(?!market check)(.*(check|control|integrity))"   # Market check compares the model with the market
   constants:                    # X1, X9

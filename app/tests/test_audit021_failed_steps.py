@@ -104,6 +104,7 @@ def test_turn_finish_flags_the_claim_instead_of_all_good(monkeypatch):
     out = []
     s.emit, s.incognito, s._ck_run = out.append, False, ""
     s._turn_steps_all_failed = lambda: A.Session._turn_steps_all_failed(s)
+    s._last_step_error = lambda: A.Session._last_step_error(s)
     A.Session._turn_finish(s)
     kinds = [e["type"] for e in out]
     assert kinds == ["steps_failed"], out                    # U2 (0.0.23 audit): said once, no checks line as well

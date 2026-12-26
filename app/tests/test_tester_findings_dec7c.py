@@ -2,6 +2,7 @@
 change), quiet connections, and the remaining usability findings. No network, no model."""
 from __future__ import annotations
 
+import json
 import sys
 import time as _time
 import types
@@ -287,8 +288,9 @@ def test_the_undo_dialog_knows_which_files_stay(tmp_path):
 def test_the_undo_dialog_asks_for_the_plan_first():
     app = (UI / "app.js").read_text(encoding="utf-8")
     body = app[app.index("async function undoTurn(n)"):][:3000]
-    assert "/undo_plan`" in body and "stays as it is, it changed after this reply" in body
-    assert body.index("/undo_plan`") < body.index('title: "Undo this reply?"')
+    words = json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))      # the words live with the other words
+    assert "/undo_plan`" in body and '"undo.stays"' in body and "changed after this reply" in words["undo.stays"]
+    assert body.index("/undo_plan`") < body.index('title: T("undo.title")')
 
 
 # ---- A source that could not be read is flagged -----------------------------------------------------------------------

@@ -1,0 +1,69 @@
+10 good models agree with a separate calculation; 40 faults planted, none shown by the workbook's own checks
+
+  not checked:  25 of 82 formulas could not be worked out here (COUPDAYBS, MDURATION, YIELD), so nothing was moved through them
+good model, loan: no complaints
+good model, buyout: 1 complaint
+    Checks!B4: formula =MIN(Model!C32:H32)>=Min_cash-0.01 contains the number(s) 0.01. Move each to a labelled input cell and reference it.
+good model, dcf: no complaints
+good model, merger: 1 complaint
+    Merger model!G8 adds 'Deal costs, US$ m, paid with new debt' (45, positive) in =G5-G6+B15. A loss or cost must reduce the total: store it as a negative number (and say so
+good model, cap table: 1 complaint
+    Cap table!G5, 'All holders': =SUM(G6:G13) is not worked out like the cells beside it. G6 is =SUM(C6:F6). Use the same formula in both.
+good model, statements: no complaints
+good model, budget: no complaints
+good model, 13 weeks: 2 complaints
+    1 typed input(s) have no Source, for example Payments rows 5-18: 14 typed inputs and no Source column: add one (where each figure comes from) or write the figures as form
+    13 weeks!M18, 'Quarter, Total payments': =SUM(M5:M17) is not worked out like the cells beside it. M17 is =SUM(H17:L17). Use the same formula in both.
+good model, group: no complaints
+good model, bonds: no complaints
+
+MISSED | loan | downside leverage tested on the EBITDA of the year before
+caught | loan | downside case keeps the margin of the base case
+    by: Terms!D31, 'EBITDA margin' (Downside): no formula reads this assumption. Changing it changes nothing in the model, which reads Terms!C31 instead. Link it to the figure it
+MISSED | loan | yield after discount and fee leaves both out
+MISSED | loan | debt service cover counts interest but no repayment
+MISSED | loan | claims that rank ahead left out of the recovery
+MISSED | buyout | financing fees left out of total uses
+MISSED | buyout | senior notes not taken off the exit value
+MISSED | buyout | exit priced on the EBITDA of the year before the exit
+MISSED | buyout | IRR worked out over the life of the loan, not the holding period
+caught | buyout | one year of the running case fixed to the downside
+    by: Assumptions!F30, '2029' (Case that is running): =F29 is not worked out like the years around it. E30 is =CHOOSE(Case_no,E27,E28,E29). Use the same formula in every year, 
+MISSED | dcf | rise in working capital added to the cash flow
+MISSED | dcf | weights of debt and equity swapped in the cost of capital
+MISSED | dcf | value per share taken from enterprise value
+MISSED | dcf | options left out of the diluted share count
+MISSED | merger | accretion worked out on the buyer's old share count
+MISSED | merger | first year takes the synergies of the third
+MISSED | merger | interest on the new debt added to profit
+MISSED | merger | new shares issued at the target's offer price
+MISSED | cap table | Series B priced on the post-money value
+MISSED | cap table | options and pool left out of the Series A price
+MISSED | cap table | Series A paid before Series B
+caught | statements | cash is a plug and the dividends miss from the cash flow
+    by: 'Cash and cash equivalents' on Balance sheet is calculated from the gap between assets and liabilities plus equity, so it absorbs whatever the balance sheet is off by, wh
+MISSED | statements | interest on the opening balance, not the average
+MISSED | statements | new loan typed in millions in a model in thousands
+MISSED | statements | cash added to net debt
+MISSED | budget | variance of the cost lines has the sign of revenue
+MISSED | budget | twelve months of cost budget against nine months of cost
+MISSED | budget | transport left out of total costs
+MISSED | budget | September counted as actual and again as budget
+caught | 13 weeks | a round that is not signed counted as cash
+    by: 13 weeks!G13, 'Total receipts' (Mar 2027): =E13+F13+Assumptions!B12 is not worked out like the years around it. G12 is =E12+F12. Use the same formula in every year, or sh
+MISSED | 13 weeks | invoices due on a Monday collected in two weeks
+MISSED | 13 weeks | VAT payment outside the range that is added
+MISSED | 13 weeks | whole bank facility shown as undrawn
+MISSED | group | Polish income statement at the closing rate
+MISSED | group | sales between group companies not eliminated
+MISSED | group | the minority gets the majority's share of profit
+MISSED | group | stock of the US company translated at the zloty rate
+  not checked:  25 of 82 formulas could not be worked out here (COUPDAYBS, MDURATION, YIELD), so nothing was moved through them
+MISSED | bonds | futures bought where they must be sold
+  not checked:  25 of 82 formulas could not be worked out here (COUPDAYBS, MDURATION, YIELD), so nothing was moved through them
+MISSED | bonds | a euro bond counted as dollars
+  not checked:  25 of 82 formulas could not be worked out here (COUPDAYBS, MDURATION, YIELD), so nothing was moved through them
+MISSED | bonds | limit on the largest bond tests the smallest
+
+loan 1 of 5, buyout 1 of 5, dcf 0 of 4, merger 0 of 4, cap table 0 of 3, statements 1 of 4, budget 0 of 4, 13 weeks 1 of 4, group 0 of 4, bonds 0 of 3
+caught 4 of 40, complaints about the good models: 5 in 4 of 10, 317 seconds

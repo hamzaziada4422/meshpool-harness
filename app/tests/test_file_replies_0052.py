@@ -173,7 +173,8 @@ def test_the_checkers_say_what_is_wrong_and_where_without_codes(tmp_path):
     s.shapes.title.text, s.placeholders[1].text = "Overview", "word " * 300
     prs.save(str(tmp_path / "d.pptx"))
     text, _ = tools.check_deck(str(tmp_path / "d.pptx"), render=False)
-    assert not CODES.search(text) and findings.counts(text)["failed"] >= 1 and "Slide 1" in text and "300 words" in text
+    assert not CODES.search(text) and findings.counts(text)["failed"] >= 1 and "Slide 1" in text and \
+        "text overflows" in text                     # what is wrong whoever made it; the 300 words are style (26 Dec 2026)
     from docx import Document
     Document().save(str(tmp_path / "m.docx"))
     text, _ = tools.check_document(str(tmp_path / "m.docx"))

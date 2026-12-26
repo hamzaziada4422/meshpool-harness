@@ -28,6 +28,8 @@ from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
 from meshpool_harness.ui import carry_on as CARRY
+from meshpool_harness.ui import figure_api as FIG
+from meshpool_harness.ui import job_api as JOB
 from meshpool_harness.ui import message_files as MF
 from meshpool_harness.ui import waiting as WAIT
 
@@ -198,7 +200,7 @@ _CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|ti
 _REPLY = ("assistant", "reply_trim")        # the words of an answer, and the same answer corrected
 _KEEP = {"user", "assistant", "reply_trim", "reply_superseded", "reply_continues", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files"}
+         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files", "job", "changed"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 # The ending is looked for first and the name is read back from it: one pattern for both took minutes on a page with a
 # picture inside it (300 KB without a blank), and every other chat stood still meanwhile.
@@ -613,7 +615,7 @@ def _apps_own(text) -> bool:
     0.0.53, where Bypass permissions answered a question for the person."""
     from meshpool_harness import dcf_net as NET
     from meshpool_harness import file_net as FN
-    return str(text or "").strip().startswith((FN.WRITE_NEXT[:40], FN.GO_ON, NET.FILL_TAG))
+    return str(text or "").strip().startswith((FN.WRITE_NEXT[:40], FN.GO_ON, NET.FILL_TAG, JOB.TAG))
 
 
 def _carries_on(text: str) -> bool:
@@ -1285,6 +1287,9 @@ class Session:
     def emit(self, ev: dict):
         self._question_state(ev)
         t = ev.get("type")
+        if t == "turn_end":
+            JOB.ended(self)                          # with no page open the sheet's place in the chat is kept here
+            FIG.ended(self)                          # what this turn changed in the figures, under its answer
         if t == "user" and _apps_own(ev.get("text")):
             ev["own"] = True                         # a next step of the app's: the page never shows it as the person's words
         if "down" not in ev:
@@ -1492,7 +1497,7 @@ class Session:
             DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
             if getattr(self, "kind", "") != "code":
                 good = DL.without_side_files(good, reply, asked)
-                DL.mark_named(good, reply)
+                DL.mark_named(good, reply, asked)
             t0 = float(self.__dict__.get("_turn_t0") or 0)
             old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
             before = {str(f.get("name") or "").lower() for f in old}
@@ -1563,6 +1568,14 @@ class Session:
         if not ends or any(e.get("ok") or e.get("denied") or e.get("id") in retried for e in ends):
             return 0
         return len(ends)
+
+    def _last_step_error(self) -> str:
+        """The first line of what the last step of this turn answered, without "ERROR:": why it did not work."""
+        with self.lock:
+            last = next((e for e in reversed(self.events) if e.get("type") == "tool_end"), None) or {}
+        text = str(last.get("output") or last.get("out") or last.get("text") or "")
+        line = next((x.strip() for x in text.splitlines() if x.strip() and not x.startswith(("[exit", "Traceback"))), "")
+        return re.sub(r"^(?:ERROR|Error)\s*:\s*", "", line)[:200]
 
     def _mark_retried_steps(self):
         """Before a turn_end: the failed steps of this turn that a later step redid (the same file worked on and the
@@ -1997,6 +2010,23 @@ class Session:
         except Exception:  # noqa: BLE001 - a note never blocks a message
             return ""
 
+    def _brief_note(self, text: str) -> str:
+        """What an attached brief asks for (engines/review/asks.py), hidden on the message it came with; on a later message of that chat,
+        the lengths that still hold."""
+        try:
+            from engines.forge.units import latest_first
+            from engines.review import asks as AK
+            now = str(text or "").split("\n\n\u200b")[0]
+            if got := AK.note(now, self.workdir):
+                return got
+            if len(now) < 4 or not AK.ABOUT_FILES.search(now):
+                return ""
+            every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user" and str(e.get("text") or "").strip() != now.strip()]
+            return AK.again(latest_first([x for x in every if "Attached files (in " in x][-2:] + [now]), self.workdir)
+        except Exception as e:  # noqa: BLE001 - a note never blocks a message
+            swallowed(e, "ui.agent_api.Session._brief_note")
+            return ""
+
     def _chat_text(self) -> bool:
         """The agent runs on meshpool's Chat instructions (chat_text.py): its messages carry only what is about them."""
         f = getattr(self.agent, "chat_text", None)
@@ -2178,6 +2208,17 @@ class Session:
         """Where files dropped into this chat from outside its folder are kept: meshpool's data, not the user's folder
         (runs/_uploads, which the agent, the office tools and outside agents may read)."""
         return C.runs_dir() / "_uploads" / f"chat-{self.id}"
+
+    def _about_files(self) -> bool:
+        """This chat has files, attached or made in it, so a short question is about that work and gets the full time and
+        tools: "lindiwe says cover everything. should we?" on a hedge of 60 million was a 30-second answer with the file
+        tools taken away (26 Dec 2026)."""
+        from meshpool_harness import project_store as PS
+        at = [self.attachments_dir()] + ([Path(self.workdir)] if self.workdir and PS.is_scratch(self.workdir) else [])
+        try:
+            return any(not p.name.startswith(".") for d in at if d.is_dir() for p in d.iterdir())
+        except OSError:
+            return False
 
     def _save_files(self, text: str, files: list, shown_before: int = 0) -> str:
         """Attached files: one already in this chat's folder (same name, same bytes) is used where it is (WF-02);
@@ -2733,7 +2774,7 @@ class Session:
             # answer and opens the steps; the done check below says it instead of "all good".
             # U2 (0.0.23 audit): said once, by this warning; no "Checked · none of the steps worked" line as well.
             n = all_failed
-            self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked",
+            self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked", "why": self._last_step_error(),
                        "summary": (f"{'The step' if n == 1 else f'All {n} steps'} in this turn failed, so anything the "
                                    "answer says was done did not happen. The steps above show what went wrong.")})
         if run:
@@ -3053,6 +3094,7 @@ class Session:
                 from meshpool_harness.ui import bundle_api as BA
                 body += BA.note(self, text)             # "zip these": hidden, the app makes the zip
                 body += self._deck_followup(text)       # the chat's deck as it is now, and its tools
+                body += self._brief_note(text)          # what the attached brief asks for, and its lengths
                 own_text = self._chat_text()
                 from meshpool_harness import dcf_agent as DCFA
                 asked_for = self._ask_behind(text)      # "resume" keeps the request's own notes
@@ -3071,7 +3113,8 @@ class Session:
                     body += CAP.work_rules(chat=self._goal_mode() != "code")   # an imported Code chat has no code_mode mark
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
-                         and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work
+                         and PACE.classify(text, bool(images), goal=goal_on) == "quick"    # goal turns: deep work
+                         and not self._about_files())
                 self._turn_route = None
                 try:                                    # per message: the lane (and, on Auto, the fast model)
                     from meshpool_harness import hrouter as HRR
@@ -3244,7 +3287,7 @@ class Session:
                 return None
         again = guard(self._dcf_net, ev0) or None    # a DCF asked for and no workbook written: meshpool builds it,
         # then the agent gets one short turn to research the open inputs and rebuild (dcf_net.fill_next)
-        again = again or guard(self._file_net, ev0)  # a file asked for and none saved: once more, then meshpool saves it
+        again = again or guard(self._file_net, ev0)  # a file asked for and none saved: once more, then it is said
         if not again:
             guard(self._job_failed, ev0)             # a deck or workbook build that ended without its file says so
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn
@@ -3365,8 +3408,8 @@ class Session:
 
     def _file_net(self, ev0: int):
         """A message that asked for a workbook, Word document, deck or PDF, and a turn that saved none (file_net.py):
-        the agent is sent back once to save it (returns the follow-up turn); if it still saves nothing, meshpool saves
-        the agent's reply as the file and says so. None when nothing is missing."""
+        an outside agent is sent back once to save it (returns the follow-up turn); if it still saves nothing, the user
+        is told so. None when nothing is missing."""
         from meshpool_harness import file_net as FN
         if not FN.on() or getattr(self.agent, "_stop", False) or self._stop_req or self.goal or (
                 self.gs is not None and self.gs.get("status") in ("working", "checking")):
@@ -3392,7 +3435,7 @@ class Session:
         if not gone:
             return None
         # meshpool's own agent already sends a turn back in its loop (a file named but not on disk, a command for an
-        # answer, a deliverable not written) and says what it could not confirm: here it only gets the last resort
+        # answer, a deliverable not written) and says what it could not confirm: nothing more is done about it here
         inside = isinstance(self.agent, Agent)
         if not retry and not inside:
             twice = {self._JOB_KIND.get(r["engine"]) for r in self._failed_jobs() if r.get("retried")}
@@ -3402,17 +3445,7 @@ class Session:
                 return None                          # each at the user's cost; _job_failed says why there is no file
             self.emit({"type": "status", "text": "No file was saved for this request: asking the agent to save it."})
             return (FN.WRITE_NEXT, None)
-        own = self.cp.own_write if self.cp else None
-        title = FN._title(ask, out["reply"])
-        targets = [folder / f"{title}{ext}" for ext in (".docx", ".pdf", ".xlsx")]
-        import contextlib
-        with (own(targets) if own is not None else contextlib.nullcontext()):
-            saved = FN.save_reply(folder, gone, ask, out["reply"])
-        names = ", ".join(p.name for p in saved)
-        left = [FN.WORDS[k] for k in gone if not any(p.suffix.lower() in FN.KINDS[k] for p in saved)]
-        if saved:
-            self.emit({"type": "status", "text": f"The agent did not save the file, so meshpool saved its reply as "
-                                                 f"{names}."})
+        left = [FN.WORDS[k] for k in gone]
         if left and not inside and not self._failed_jobs():     # a build that failed is said by _job_failed, with why
             self.emit({"type": "error", "text": f"No {' or '.join(left)} was saved for this request. Send it again, "
                                                 "or switch the model or agent and send it again."})
@@ -3537,8 +3570,8 @@ class Session:
                 with self.lock:
                     evs = list(self.events[int((turns[-1] if turns else {}).get("event_index") or 0):])
                 gone = W.gone_files(evs, self.cp.root)
-                if gone:
-                    ev["gone"] = gone
+                if gone:                           # never "gone": view(), the stream and the transcript leave events with that out,
+                    ev["removed_files"] = gone     # and the reply lost its Undo (UXFILES 2)
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.Session._end_cp_turn")
             self.emit(ev)
@@ -4569,7 +4602,11 @@ class Session:
         except Exception as _e:
             swallowed(_e, "ui.agent_api.Session._revert")
         msg, detail = undo_message(r)
-        self.emit({"type": "status", "text": msg, **({"detail": detail} if detail else {}),
+        copies = str(r.get("backup") or "") if Path(str(r.get("backup") or "/nowhere")).is_dir() else ""
+        if copies:                                    # "Show the copies" may open this folder
+            from meshpool_harness.core import deliver as DL
+            DL.register([{"abs": str(Path(copies).resolve())}])
+        self.emit({"type": "status", "text": msg, **({"detail": detail} if detail else {}), **({"copies": copies} if copies else {}),
                    "undo_files": {"deleted": list(r.get("deleted") or []), "restored": list(r.get("restored") or [])}})
         if r.get("conversation") is not False or r.get("restored") or r.get("deleted"):
             self.note_undo(undo_note(r, undone))
@@ -4761,6 +4798,7 @@ class Session:
 
     def view(self, since: int) -> dict:
         self.touched = time.time()
+        JOB.seen(self)                               # before the events are read: its own event is one of them
         with self.lock:
             n = len(self.events)
             raw = self.events[since:]
@@ -4802,7 +4840,8 @@ class Session:
                 "epoch": self.epoch, "turns": _own_turns(self.cp),
                 "checkpoints_note": self.cp.disabled if self.cp else "",
                 "events": evs, "total": since + len(raw) if since <= n else n,
-                "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir)}
+                "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir), "job": JOB.view(self),
+                "book": FIG.view(self)}
 
     def quitting(self):
         """meshpool closes: said on disk before anything ends, so the next start goes on from the finished steps of a
@@ -5395,6 +5434,10 @@ def session_action(sid: str, act: str, b: dict) -> dict:
     effort) routes do; the terminal's slash commands and `meshpool chats` call it too. Returns the chat's view."""
     s = get(sid)
     since = int(b.get("since", 10 ** 9))
+    home = str(getattr(s.agent, "root", "") or "")
+    if act in ("send", "retry") and home and not Path(home).is_dir():      # moved while the chat was open: nothing could be read or saved
+        raise ValueError(f"This chat's folder {Path(home).name} was moved or deleted, so the message was not sent. "
+                         "Put the folder back, or start a new chat in the folder you use now.")
     if act == "send":
         s._attached = []
         r = s.send(b.get("text", ""), images=b.get("images") or None, interrupt=bool(b.get("interrupt")),
@@ -5448,6 +5491,11 @@ def session_action(sid: str, act: str, b: dict) -> dict:
             s.goal_action(str(b["op"]), b)
         else:
             s.set_goal(b.get("text", ""), bar=b.get("bar"))
+    elif act == "job":                               # a line of the job sheet changed on the screen
+        said = JOB.change(s, b)
+        return dict(s.view(since), **said)
+    elif act == "figures":                           # a figure on the screen and its cell (figure_api.py)
+        return FIG.answer(s, b)
     elif act == "style":
         s.set_style(b.get("style", ""))
     elif act == "effort":
@@ -5470,7 +5518,7 @@ def session_action(sid: str, act: str, b: dict) -> dict:
             s.note_undo(undo_note({}, n, files=False))
         else:
             u = s.revert(turn)
-            undone = {"deleted": list(u.get("deleted") or []), "restored": list(u.get("restored") or [])}
+            undone = {**{k: list(u.get(k) or []) for k in ("deleted", "restored", "kept")}, "said": undo_message(u)[0]}
         if not b.get("keep_versions"):               # Undo or Edit: the earlier answers belonged to that message
             vs = {k: v for k, v in (read_meta(s.id).get("versions") or {}).items() if k.isdigit() and int(k) < turn}
             write_meta(s.id, versions=vs)
@@ -5615,6 +5663,7 @@ def _disk_rows() -> tuple:
             m = read_meta(sid)
             if not m.get("deleted"):
                 base[sid] = _decorate(r, m, legacy, live_pids)
+                base[sid]["cut"] = SS.TranscriptLog(SESSIONS / sid).cut_off()   # its job ended with the app (opening it says so and clears this)
         res = (base, legacy, live_pids)
         _LIST_CACHE[:] = [time.monotonic(), res, str(SESSIONS)]
         return res
@@ -5788,10 +5837,31 @@ def purge_due() -> list:
     return out
 
 
+def _files_of(sid: str) -> dict:
+    """The files a chat made or changed that are still there, for the question before it is deleted. own: they are in the
+    chat's private folder, so they go with it (_purge); else they stay in the folder it works in."""
+    from meshpool_harness import project_store as PS
+    from meshpool_harness.checkpoints import Checkpoints
+    from meshpool_harness.ui import workbench as W
+    m = read_meta(sid)
+    with LOCK:
+        s = LIVE.get(sid)
+    root = s.workdir if s else (_saved(sid) or {}).get("workdir") or ""
+    out = {"own": bool(m.get("scratch")) and PS.is_scratch(root), "folder": Path(root).name if root else "", "names": []}
+    if root and Path(root).is_dir():
+        with s.lock if s else contextlib.nullcontext():
+            evs = list(s.events) if s else (_transcript(sid) or {}).get("events") or []
+        turns = s.cp.turns() if s and s.cp else Checkpoints(root, SESSIONS / sid / "checkpoints").turns()
+        out["names"] = [Path(o["path"]).name for o in W.outputs_from(evs, turns, Path(root).resolve())]
+    return out
+
+
 def thread_action(sid: str, body: dict) -> dict:
     act = body.get("action")
     if not exists(sid):
         raise KeyError("That chat no longer exists. Refresh the list.")
+    if act == "files":                                # what Delete would take with it, touching nothing
+        return _files_of(sid)
     if act == "rename":
         write_meta(sid, title=(body.get("title") or "").strip()[:120], renamed=True)    # the user's own name is never replaced
     elif act in ("pin", "unpin"):

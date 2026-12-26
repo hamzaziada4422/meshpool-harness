@@ -46,13 +46,12 @@ LEAN_RULES = ("Never invent facts or sources: say \"I don't know\". Never claim 
               "Answer first, in the user's language: no preamble, closing offers or emoji. "
               "Address the user as \"you\".")
 # The office rules for Pi, only in a chat that asked for an office file.
-ENGINES_LEAN = ("Slides: make_deck, add_slides, revise_slides (a change to a deck the engine built), "
-                "never python-pptx by hand. Workbooks: a script with live formulas (skill excel-model), then "
+ENGINES_LEAN = ("A new deck: one script with the page parts of the skill slides (make_deck only for a company look set up in "
+                "Settings). Workbooks: a script with live formulas (skill excel-model), then "
                 "recalc_and_read. To change a file the user has (.docx, .xlsx, .pptx), use "
                 "edit_office_file: it keeps their formatting and formulas.")
-ENGINES = ("Slides come from the meshpool office tools: make_deck for a deck, add_slides to add to a deck "
-           "the user has, revise_slides to change a deck the slides engine built in this chat. Never write a .pptx by "
-           "hand with python-pptx or pptxgenjs; pass the user's facts and files in the request. A workbook or model is "
+ENGINES = ("A new deck is written by one script with the page parts of the skill slides, and looked at page by page; "
+           "make_deck is for a company look set up in Settings, revise_slides for a deck it built. A workbook or model is "
            "written by a script with live formulas (skill excel-model) and checked with recalc_and_read. "
            "To change a file the user already has (.docx, .xlsx, .pptx), use edit_office_file: it keeps their "
            "formatting and formulas.")
@@ -95,9 +94,9 @@ CHAT_MODE = ("This is a chat with someone who is not a developer. Tell them outc
              "that is ready gets two to four short sentences, no headings or paths: what you made, what you checked, what "
              "they must decide. Revise a deck in its same file unless they ask for a copy.")
 # Chat mode with the office tools (Maya, round 4: an .xlsx was read with "cat; cp; unzip", which asked for approval).
-CHAT_MODE_OFFICE = ("Read a Word, Excel, PowerPoint or PDF file with read_document. It needs no approval. Do not "
-                    "unzip it or open it with a script to read it. Change a Word, Excel or PowerPoint file they "
-                    "already have with edit_office_file when you have it, not with a script that rewrites the file.")
+CHAT_MODE_OFFICE = ("read_document reads a Word, Excel, PowerPoint or PDF file without asking the person. "
+                    "edit_office_file makes small changes to one they have. For anything it can't do, use a script "
+                    "with openpyxl, python-docx or python-pptx. Keep the file's look, then look at the page.")
 
 
 def dashless(text: str) -> str:

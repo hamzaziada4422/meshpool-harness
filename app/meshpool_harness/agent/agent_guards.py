@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import time
 
+from meshpool_harness import config
 from meshpool_harness.agent import mcp_assist as MA
 from meshpool_harness.agent import repeats as RP
 from meshpool_harness.core import usage
@@ -395,25 +396,36 @@ class GuardsMixin:
             self._grade_gate(g, turn, final, force=True)
         return getattr(self, "last_review", None) or {}
 
+    _tree_own = None
+
     def _tree_sig(self):
         """A fingerprint of the project's files except the ones the agent makes only to probe with (_probe.py, check_*.py,
-        scratch files): None for a very large tree. Equal fingerprints mean no task file changed in between."""
-        h, n = 0, 0
+        scratch files): None for a very large tree. Equal fingerprints mean no task file changed in between.
+        _tree_own is the same without the chats' own folder: inside the project, that one changes with every call. The app's
+        own data folder is no project file either: with a whole home folder open it changed all the time, and a model that
+        repeated itself was never told."""
+        h, n, own = 0, 0, 0
+        self._tree_own = None
+        chats = str(self.dir.parent) + os.sep
+        home = str(config.home())
         skip = {".git", "node_modules", "__pycache__", ".run", ".meshpool", ".venv", "venv", ".pytest_cache", ".mypy_cache"}
         try:
             for dp, dn, fn in os.walk(self.root):
-                dn[:] = [d for d in dn if d not in skip]
+                dn[:] = [d for d in dn if d not in skip and os.path.join(dp, d) != home]
                 for f in fn:
                     rel = os.path.relpath(os.path.join(dp, f), self.root).replace("\\", "/")
                     if self._SCRATCH.search(rel):
                         continue
                     st = os.stat(os.path.join(dp, f))
-                    h ^= hash((rel, st.st_mtime_ns, st.st_size))
+                    one = hash((rel, st.st_mtime_ns, st.st_size))
+                    h ^= one
+                    own ^= 0 if os.path.join(dp, f).startswith(chats) else one
                     n += 1
                     if n > 4000:
                         return None
         except OSError:
             return None
+        self._tree_own = own
         return h
 
     @staticmethod
@@ -442,6 +454,8 @@ class GuardsMixin:
         key = str(f.get("name", "")) + ":" + str(f.get("arguments", ""))[:2000]
         if os.environ.get("MH_REPEAT_SHAPE") == "1" and f.get("name") in ("shell", "exec_command", "bash", "bash_many"):
             key = re.sub(r"\d+", "#", key)
+        if f.get("name") in ("shell", "exec_command", "bash", "bash_many"):
+            key += RP.outside_state(self.root, str(f.get("arguments", "")))
         runs = g.setdefault("same", [])
         edits = self.ws.edits
         nm = str(f.get("name", ""))
@@ -461,7 +475,7 @@ class GuardsMixin:
                     a_ = {}
                 st["n"] += RP.goes_over_it_again(st, *RP.tiny_edit(nm, a_))
                 st["all"] = st.get("all", 0) + 1
-                if st["n"] > 8 or st["all"] > RP.MANY:
+                if st["n"] > 8 or st["all"] > RP.many(getattr(self, "_asked_text", "")):
                     return (f"[meshpool] Not done: you have changed the same words in {wf[0]} {max(st['n'], st['all']) - 1} times and nothing "
                             "else changed. Run the real check or answer; no more edits of these words this turn.")
             else:
@@ -470,20 +484,24 @@ class GuardsMixin:
                 self._inspection(nm, str(f.get("arguments", ""))) or look):
             bg = self.ws.__dict__.get("_bg") or {}
             prev = [r for r in runs if r[0] == key and r[2] == edits]
+            at = 5
             if len(prev) >= 2 and nm in ("bash", "bash_many", "shell", "exec_command"):
-                seen0 = self._tree_sig()
+                self._tree_sig()
+                seen0, at = self._tree_own, 9
             news = (look and len(prev) < 10 and time.time() - prev[-1][7] > RP.LATER_S if prev else False) or \
-                any(r[5] is not None and r[5] != seen0 for r in prev[-2:])     # changed by the person or by time
+                any(r[at] is not None and r[at] != seen0 for r in prev[-2:])     # changed by the person or by time
             if not news and not wanted and (not prev or RP.still_there(self.messages, prev[-1][4])) and not any(e["p"].poll() is None for e in list(bg.values())) and len(prev) >= 2 and \
-                    len({r[1] for r in prev}) == 1:
+                    len({r[8] for r in prev}) == 1:      # [8]: every answer of exec_command has its own number and time
                 # the same look, nothing changed since, the same result twice already: a third run says nothing new
                 g["refused"] = g.get("refused", 0) + 1
-                runs.append((key, prev[-1][1], edits, False, prev[-1][4], seen0, False, prev[-1][7]))   # counts toward the 5th ask
+                runs.append((key, prev[-1][1], edits, False, prev[-1][4], prev[-1][5], False, prev[-1][7],
+                             prev[-1][8], prev[-1][9]))   # counts toward the 5th ask
                 del runs[:-12]
                 more = (" You have asked this " + str(len(prev) + 1) + " times. Change your approach: edit, run the "
                         "tests, or answer with what you have." if len(prev) >= 4 else "")
-                return ("[meshpool] Not run: you already ran this; the result is unchanged and no file changed since. "
-                        "It was: " + str(prev[-1][4])[:200].replace("\n", " ") + more)
+                return ("[meshpool] Not run: you already ran this twice with the same result, and no file changed since. "
+                        "This is what " + ("the command printed" if at == 9 else "it showed") + ", with no hidden "
+                        "characters: " + str(prev[-1][4])[:200].replace("\n", " ") + more)
         if nm in ("shell", "exec_command", "bash", "bash_many") and os.environ.get("MH_REPEAT_SHELL", "1") != "0" \
                 and not self._POLL.search(str(f.get("arguments", ""))):
             # the same command three times in a row with no file changed between them and the same answer but for its
@@ -509,7 +527,8 @@ class GuardsMixin:
                 g["refused"] = g.get("refused", 0) + 1
                 return ("[meshpool] Not run: you are repeating yourself. This command (or this pair of commands) "
                         "has just run again and again, and no file changed in between. Running it once more changes "
-                        "nothing. Do something different, or answer with what you have.")
+                        "nothing. Do something different, or answer with what you have. It last printed: "
+                        + str(tail[-1][4])[:200].replace("\n", " "))
         cycle = "" if wanted else self._stuck_cycle(nm, key, runs, edits)
         if cycle:
             g["refused"] = g.get("refused", 0) + 1
@@ -530,21 +549,19 @@ class GuardsMixin:
         pre = g.pop("_sig0", None)
         sig = (pre[1] if pre and pre[0] == id(c) else self._tree_sig()) if sh else None
         if sh and sig is not None:
-            bg = self.ws.__dict__.get("_bg") or {}
             # killed with no project file changed since: a changed input or fixed code may well run now
             killed = [r for r in runs if r[0] == key and len(r) > 6 and r[6] and r[5] == sig]
             if len(killed) >= 2 and not any(e["p"].poll() is None for e in list((self.ws.__dict__.get("_bg") or {}).values())):
                 return ("[meshpool] Not run: this command was killed twice already (exit 137 or 124: it ran out of memory "
                         "or time). Running it again will not change that. Use a smaller input, a shorter timeout, or "
                         "another approach.")
-            same = [r for r in runs if r[0] == key and len(r) > 5 and r[5] == sig]
-            if not any(e["p"].poll() is None for e in list(bg.values())):
-                if len(same) >= 2 and len({r[1] for r in same}) == 1 and not wanted and \
-                        RP.still_there(self.messages, same[-1][4]):
-                    return ("[meshpool] Not run: you already ran this command; the result is unchanged and no project file "
-                            "changed since. It was: " + str(same[-1][4])[:200].replace("\n", " "))
+            same = [r for r in runs if r[0] == key and r[5] == sig]
+            if len(same) >= 3 and len({r[8] for r in same}) == 1 and not wanted and RP.still_there(self.messages, same[-1][4]) and \
+                    not any(e["p"].poll() is None for e in list((self.ws.__dict__.get("_bg") or {}).values())):
+                return ("[meshpool] Not run: you already ran this command three times with the same result, and no project file "
+                        "changed since. It was: " + str(same[-1][4])[:200].replace("\n", " "))
         if sh and not wanted:
-            why = RP.long_run(g.get("long"), key, (edits, sig))
+            why = RP.long_run(g.get("long"), key, (edits, self._tree_own), RP.many(getattr(self, "_asked_text", "")))
             if why:
                 g["refused"] = g.get("refused", 0) + 1
                 return "[meshpool] Not run: " + why
@@ -589,7 +606,7 @@ class GuardsMixin:
             sq = {"sig": sig2, "h": h, "n": sq["n"] + 1} if sq and sq.get("sig") == sig2 and sq.get("h") == h and sig2 is not None \
                 else {"sig": sig2, "h": h, "n": 1}
             g["sseq"] = sq
-            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, sig2), out)
+            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, self._tree_own), out)
             if sq["n"] in (6, 12, 24) and RP.says_something(out):     # a note only: ten files converted all say "Done"
                 wnote += ("\n[meshpool] Your last " + str(sq["n"]) + " commands gave the same result. If they are checks, they "
                           "keep giving the same result: change approach or answer. If each did its own part of the work, go on.")
@@ -599,7 +616,8 @@ class GuardsMixin:
         # words "timed out" or "Killed" anywhere in a log (a passing test_request_timed_out)
         oom = bool(re.search(r"\[exit (137|124)\]|\brc=(137|124)\b|exit(?:ed with)? code (137|124)\b|"
                              r"(?m:^|\d\s+)Killed\b|\[timed out after \d+s\]", str(out)))
-        runs.append((key, h, edits, failed, str(out)[:240], sig if sh else seen0, oom, time.time(), RP.same_but_for_time(out)))   # a failed call counts for the failure breaker; a read for the read breaker
+        runs.append((key, h, edits, failed, str(out)[:240], sig if sh else seen0, oom, time.time(), RP.same_but_for_time(out),
+                     self._tree_own if sh else None))   # a failed call counts for the failure breaker; a read for the read breaker
         del runs[:-12]
         return out
 
@@ -778,8 +796,10 @@ class GuardsMixin:
     def _scratch_rewrite_note(self, c: dict, g: dict) -> str:
         """Eval (4530fc66): 3.3 run calls and 0.8 failed runs a task against Codex's 2.1 and 0.2, mostly the same
         check script written again and again (7 rewrites of /tmp/check.py in a row on one task) while the project
-        code stayed as it was. From the 3rd write of one scratch path with no project change, the result says so."""
-        if os.environ.get("MH_SCRATCH_NOTE", "1") == "0":
+        code stayed as it was. From the 3rd write of one scratch path with no project change, the result says so. For code
+        only: a script that makes a file is the work itself, and "fix the project code it tests" came while a chat was
+        still getting its slide script to run (26 Dec 2026)."""
+        if os.environ.get("MH_SCRATCH_NOTE", "1") == "0" or getattr(self, "chat_mode", False) or self._deliverable_task(g):
             return ""
         f = c.get("function", {})
         args = str(f.get("arguments", ""))
@@ -908,6 +928,9 @@ class GuardsMixin:
                     raw = "\n".join(str(v) for v in vals.values()) if isinstance(vals, dict) else raw
                 except ValueError:
                     pass
+                if self._SAVES.search(raw):              # a script that writes the file, also one that stopped half way: that is
+                    g["looks"] = {}                         # work ("you looked in 6 steps" came for a deck that was not made yet)
+                    continue
                 named |= {m.group(1).strip().lower() for m in self._LOOKED_FILE.finditer(raw)}
             now = tuple(sorted((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in Path(self.root).iterdir()
                                if p.suffix.lower() in (".pptx", ".docx", ".xlsx", ".xlsm") and not p.name.startswith("~$")))
@@ -1104,11 +1127,14 @@ class GuardsMixin:
             t0_ = g.get("t0", self.created)
             blind = [f for f in files if not (str(f).lower().endswith(".pptx") and self._engine_built(
                 Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f), t0_))]
+            from meshpool_harness.agent import look as LK
+            blind = [] if LK.seen(self, g, blind) else blind     # its author read it after the last change: no second reader
             from meshpool_harness.filereply import language
             from meshpool_harness import xl_keep as XK
             cp = getattr(self, "checkpoint", None)
             res = CL.verify_turn(self.root, blind, msgs, out, lang=language(self._user_texts()),
-                                 before=(lambda p: XK.before_turn(cp, p)) if cp else None)
+                                 before=(lambda p: XK.before_turn(cp, p)) if cp else None,
+                                 sent=CL.attached(self.messages), said="\n".join(str(x) for x in self._user_texts()))
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
                 from engines.forge import trace as TR
                 nf = [TR.not_finished(TR.read_report(f if os.path.isabs(str(f)) else os.path.join(self.root, str(f))))

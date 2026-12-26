@@ -427,7 +427,9 @@ def test_no_second_render_when_engine_qa_already_ran(proj):
     a = _A(proj)
     a.trace = [{"tool": "bash", "ok": True}, {"tool": "mcp__meshpool-office__check_deck", "ok": True}]
     assert L.doc_target(a, {"t0": time.time() - 5, "trace0": 0}, [proj / "deck.docx"]) is None
-    a.trace.append({"tool": "edit", "ok": True})                         # changed after the check: look again
+    a.trace.append({"tool": "edit", "ok": True})      # a repair after the check: no reader for it (owner, 26 Dec 2026)
+    assert L.doc_target(a, {"t0": time.time() - 5, "trace0": 0}, [proj / "deck.docx"]) is None
+    a.trace = a.trace[:1]                                                # nobody looked at it: it is looked at once
     assert L.doc_target(a, {"t0": time.time() - 5, "trace0": 0}, [proj / "deck.docx"])["file"].endswith("deck.docx")
 
 

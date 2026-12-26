@@ -698,7 +698,6 @@ def trimmed(values) -> list:
 
 def list_for(ws, filled: dict, values: list):
     """The list or the Excel table a row belongs to: (list or None, table or None)."""
-    from openpyxl.utils.cell import range_boundaries
     tab = _table_for(ws, len(values))
     if tab is None:
         return _find_list(ws, filled, values), None

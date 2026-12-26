@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import functools
 import re
+import sys
 
 from meshpool_harness import config as C
 from meshpool_harness.capabilities import SEP, one_slide_note
@@ -29,15 +30,15 @@ def instructions() -> str:
 
 
 # Per kind of file: only what the tools' own descriptions and the instructions do not say. Each line was put there by a
-# real failure: a slide drawn as a PNG (release report, Nov 2026), research before make_deck and three rebuilds (owner,
-# 15 Dec 2026, 29 minutes for one slide), typed totals and a home-made Checks sheet reported as the check (Edita).
+# real failure: a slide drawn as a PNG (release report, Nov 2026), typed totals and a home-made Checks sheet reported as
+# the check (Edita). A new deck is written by the model itself, in one script, and looked at by it (owner, 26 Dec 2026:
+# work as Claude Cowork and ChatGPT Work do); the slides engine only draws in a company look set up in Settings.
 KIND = {
     "presentation": ("a PowerPoint deck",
-                     "Call make_deck at once with the person's words and facts (never a decision, limit, target or date they did "
-                     "not give), brief_ok=true and save_as the file name: it "
-                     "does its own research and layout. Slides for a deck they have: add_slides, once. Without these "
-                     "tools: python-pptx with native charts. A slide is a .pptx, never a picture drawn with code; "
-                     "for an image of it, export the .pptx with convert_document."),
+                     "When they have a deck like it (last month's, a template), copy that file and change its "
+                     "words, figures and charts with edit_office_file or python-pptx. Else write "
+                     "one Python script with the page parts below. A slide is a .pptx, never a picture drawn with code; "
+                     "a picture they want is made from it with convert_document."),
     "document": ("a Word document", ""),
     "spreadsheet": ("an Excel workbook",
                     "Write it in one script: inputs in their own cells, every total a live formula, no number typed "
@@ -46,6 +47,8 @@ KIND = {
                     "not replace meshpool's check."),
     "pdf": ("a PDF", "Use make_pdf when you have it."),
 }
+# The page parts of a new deck: what the model needs to write the script in one go. Written once, in the skill.
+PAGES = "\n" + (C.APP / "defaults" / "skills" / "slides" / "SKILL.md").read_text(encoding="utf-8").split("## Write it\n\n", 1)[1]
 DCF = (" For a DCF follow the kit in order: fetch the financials, init and build, fill the open inputs from one research "
        "pass, build again, recalculate and read once. research_pack is for a DCF or comps workbook only.")
 # SpreadsheetBench sb-374-31 and the volatile dates (tests/test_volatile_date_check.py): the request's own year stays.
@@ -53,6 +56,31 @@ EDIT = (SEP + "[meshpool] This message changes a file that exists. Change that f
         "label the message names stays as written in a formula, never TODAY() or NOW(). Check a changed formula by "
         "reading it, and recalculate only when computed values are asked for. Tracked changes and comments in Word: "
         "edit_office_file.")
+
+
+LOOK = ("Their company look is set up in meshpool and make_deck draws in it: call it at once with the person's words and "
+        "facts, brief_ok=true and save_as the file name. Slides for a deck they have: add_slides, once.")
+
+
+def company_look() -> bool:
+    """The person set up their company's slide look in Settings: make_deck draws in it, a script of the model does not."""
+    try:
+        from engines.forge import brand as BRAND
+        return bool(BRAND.active())
+    except Exception:  # noqa: BLE001 - no look that can be read is no look
+        return False
+
+
+def deck_way() -> str:
+    """How an agent other than meshpool's own makes a deck: the same way, with the page parts where it can read them (their
+    skills folder) and a Python that has python-pptx. Its shell has no throwaway folder of ours."""
+    if company_look():
+        return LOOK
+    from meshpool_harness import skills as SK
+    at = next((d for d in (SK.folder() / "slides", C.APP / "defaults" / "skills" / "slides") if (d / "deck.py").is_file()))
+    first, rest = PAGES.split("from deck import Deck", 1)
+    return (KIND["presentation"][1] + first + f"import sys; sys.path.insert(0, {str(at)!r}); from deck import Deck"
+            f"     # run the script with {sys.executable or 'python3'}\n" + rest.split("\n", 1)[1])
 
 
 def file_note(caps, asked: str = "") -> str:
@@ -64,10 +92,14 @@ def file_note(caps, asked: str = "") -> str:
     if not kinds:
         return ""
     how = " ".join(KIND[c][1] for c in kinds if KIND[c][1])
+    if "presentation" in kinds and not company_look():
+        how += PAGES
+    elif "presentation" in kinds:
+        how = how.replace(KIND["presentation"][1], LOOK)
     if "spreadsheet" in kinds:
         from meshpool_harness import dcf_agent as DCFA
         how += DCF if DCFA.asks(asked) else ""
-    return (SEP + f"[meshpool] This message asks for {' and '.join(KIND[c][0] for c in kinds)}. " + (how + " " if how else "")
+    return (SEP + f"[meshpool] This may ask for a new file ({', '.join(KIND[c][0] for c in kinds)}): the message itself decides. " + (how + " " if how else "")
             + (one_slide_note(asked).strip() + " " if "presentation" in kinds else "").lstrip()
             + "If it does not ask for a new file, ignore this note.")
 

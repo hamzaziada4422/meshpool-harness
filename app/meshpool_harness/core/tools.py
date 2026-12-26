@@ -612,7 +612,9 @@ def shell_script(argv) -> str:
         return ""
     argv = [str(a) for a in argv]
     if len(argv) >= 3 and os.path.basename(argv[0]) in ("bash", "sh", "zsh") and argv[1] in ("-c", "-lc"):
-        return argv[2]
+        # ["bash", "-c", 'wc -l "$1"', "x", "a.csv"]: what comes after $0 is $1, $2...; it was dropped, so "$1" ran empty.
+        # Said in the script itself, so the permission rules read the same values that run.
+        return (f"set -- {shlex.join(argv[4:])}\n" if len(argv) > 4 else "") + argv[2]
     if not argv:
         return ""
     if len(argv) == 1:
@@ -2573,6 +2575,10 @@ class Workspace:
             _prune_scratch(tempfile.gettempdir())
             try:
                 d = self.__dict__["_scratch_dir"] = tempfile.mkdtemp(prefix="meshpool-scratch-")
+                # the page parts of a deck, beside the script that uses them (chat_text.PAGES)
+                from meshpool_harness import config as _C
+                shutil.copy(_C.APP / "defaults" / "skills" / "slides" / "deck.py", d)
+                shutil.copy(_C.APP / "defaults" / "skills" / "slides" / "SKILL.md", Path(d) / "slides.md")
             except OSError:
                 return env
             import weakref                              # removed with the workspace, or at exit at the latest

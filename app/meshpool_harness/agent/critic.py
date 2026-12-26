@@ -9,8 +9,10 @@ It is on for long tasks (the ones planning.py says need a plan). MH_FINISH_CRITI
 MH_FINISH_CRITIC=0 (or MH_FINISH_CHECK=0) turns it off."""
 from __future__ import annotations
 
+import itertools
 import os
 import re
+from pathlib import Path
 
 _CHANGE = re.compile(
     r"\b(fix|implement|add|build|create|write|refactor|rewrite|rename|remove|delete|change|update|modify|patch|port|"
@@ -64,7 +66,6 @@ def enabled_verify() -> bool:
 def has_check(root) -> bool:
     """The project has something to run that checks code: a test folder or a test runner's config. Reads a few small
     files, starts no process."""
-    from pathlib import Path
     r = Path(str(root))
 
     def text(name):
@@ -115,6 +116,27 @@ _FAILING_TESTS = re.compile(r"\b(?:failing|failed|broken|red)\s+(?:\w+\s+)?(?:te
                             r"\btests?\s+(?:that\s+)?(?:fail|are failing)\b", re.I)
 _PLAIN_ASK = re.compile(r"^\s*(?:what|which|can you explain|could you explain|explain|is there|are there|tell me|show me|"
                         r"review|summari[sz]e|describe)\b", re.I)
+
+
+_CODE_EXT = {".py", ".js", ".ts", ".tsx", ".jsx", ".mjs", ".go", ".rs", ".java", ".kt", ".swift", ".c", ".cc", ".cpp",
+             ".h", ".cs", ".rb", ".php", ".sh", ".vue", ".html", ".css", ".sql"}
+
+
+def has_code(root) -> bool:
+    """The folder holds a program: a repository, a test setup, or a source file at the top or one folder down. "How far
+    can EBITDA fall before they break the covenant" is no bug report when the folder holds a mail and a contract."""
+    r = Path(str(root))
+    try:
+        if (r / ".git").exists() or has_check(r):
+            return True
+        for i, f in enumerate(itertools.chain(r.glob("*"), r.glob("[!.]*/*"))):
+            if f.suffix.lower() in _CODE_EXT:
+                return True
+            if i > 3000:
+                break
+    except OSError:
+        return True
+    return False
 
 
 def is_bug_report(text: str) -> bool:

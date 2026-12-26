@@ -61,7 +61,7 @@ def test_pick_keeps_a_capable_agent_and_moves_off_one_that_cannot():
 
 def test_the_note_says_it_can_and_names_the_tools():
     n = CAP.note(["presentation"])
-    assert n.startswith(CAP.SEP) and "make_deck" in n and "Do not answer that you cannot" in n
+    assert n.startswith(CAP.SEP) and "from deck import Deck" in n and "Do not answer that you cannot" in n
     assert CAP.note([]) == ""
 
 

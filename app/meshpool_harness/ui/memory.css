@@ -39,7 +39,8 @@
 .mem-main{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
 .mem-text{color:var(--ink);font-size:var(--fs-m);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:text}
 .mem-pin{display:inline-grid;vertical-align:-3px;margin-right:4px;color:var(--ink-3)}
-.mem-edit{width:100%;height:28px;border:1px solid var(--pool);border-radius:var(--r-s);background:var(--surface);color:var(--ink);padding:0 8px;font:inherit}
+.mem-row:has(.mem-edit){padding-block:4px}
+.mem-edit{width:100%;box-sizing:border-box;flex:none;height:28px;border:1px solid var(--pool);border-radius:var(--r-s);background:var(--surface);color:var(--ink);padding:0 8px;font:inherit}
 .mem-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:var(--fs-xs);color:var(--ink-3);min-width:0;height:18px;overflow:hidden}
 .mem-scope{border:1px solid var(--line);border-radius:var(--r-s);padding:0 8px;height:20px;font-size:var(--fs-xs)}
 .mem-kind{font-weight:500}.mem-kind.k-learned{color:var(--ink-2)}.mem-kind.k-noticed{color:var(--ink-3)}
@@ -88,7 +89,7 @@
 .chkline summary svg{width:16px;height:16px;color:var(--ink-3)}
 .chkline.warn summary,.chkline.warn summary svg{color:var(--warn)}
 .stepwarn{display:inline-flex;gap:8px;align-items:center;margin:8px 0 0;padding:4px 8px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn);font-size:var(--fs-s);font-weight:500}
-.stepwarn svg{width:16px;height:16px;flex:none}
+.stepwarn svg{width:16px;height:16px;flex:none}.stepwarn small{font-size:inherit;color:var(--ink-2);overflow-wrap:anywhere}
 .chkline ul{margin:4px 0 0 20px;padding:0;color:var(--ink-3);font-size:var(--fs-xs)}
 .chkline .chksum{margin:4px 0 0 24px;color:var(--ink-3);font-size:var(--fs-xs);max-width:560px}
 .chk010{display:flex;gap:8px;align-items:center;color:var(--ink-3);font-size:var(--fs-xs);padding:2px 0}.chk010 svg{width:16px;height:16px}.chk010.ok svg{color:var(--ink-3)}.chk010.bad svg{color:var(--warn)}
@@ -391,7 +392,7 @@
 
 .firstcards.confirm{grid-template-columns:1fr}
 .firstcards .fcacts{display:flex;gap:8px;margin-top:8px}
-.pvmiss{margin:8px 0;font-size:13px}.pvmiss + .pvcards{margin-top:0}   /* the cards go up under a footer, not over this line */
+.pvmiss{margin:8px 0;font-size:13px}
 
 body.calm .chkwrap,body.calm .chk010,body.calm .goalcheck,body.calm .rev010,body.calm details.notedet.fold:not(.keep),body.calm .note.receipt{display:none}
 .dropzone{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:640px;margin:16px auto;padding:32px 24px;border:2px dashed var(--line);border-radius:var(--r-l);background:var(--surface);color:var(--ink-2);text-align:center;cursor:pointer}

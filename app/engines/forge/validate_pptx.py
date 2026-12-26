@@ -761,7 +761,15 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                 in_chart = any(f["role"] == "chart" and f["x"] - tol <= cx_ <= f["x"] + f["w"] + tol and
                                f["y"] - tol <= cy_ <= f["y"] + f["h"] + tol for f in frames)
                 if in_table:
-                    tspans.append((bx0, by0, bx1, by1, text))
+                    # words of a text box that stands on the table: they were taken for the table's own, and a line printed
+                    # over its last row was not seen (26 Dec 2026). The drawn page gives such lines back joined.
+                    pieces = [norm(t) for t in text.splitlines() if norm(t)]
+                    other = [t for t in pieces if len(t) >= 5 and not any(t in norm(f["text"] or "").replace("|", "") for f in frames)
+                             and any(t[:14] in norm(sh["text"]) and sh["role"] != "table" and sh["y"] - tol <= cy_ <= sh["y"] + sh["h"] + tol
+                                     and sh["x"] - tol <= cx_ <= sh["x"] + sh["w"] + tol for sh in texts)]
+                    if other and len(pieces) > 1 and len(other) < len(pieces):
+                        collide.append(f"'{other[0][:20]}' x table '{next(t for t in pieces if t not in other)[:20]}'")
+                    (boxes if other else tspans).append((bx0, by0, bx1, by1, text))
                     continue
                 if in_chart:
                     continue                          # chart labels are laid out by their frame
@@ -1075,8 +1083,9 @@ def _statement_slide(s: dict) -> bool:
 
 def validate(path: str, rules: dict | None = None, brief: dict | None = None, provenance: dict | None = None,
              storyline: dict | None = None, render: bool | None = None, density: str | None = None,
-             follow: dict | None = None) -> dict:
-    """density: check every slide against this mode's P10 caps and P20 threshold ("present", "balanced", "read");
+             follow: dict | None = None, any_maker: bool = False) -> dict:
+    """any_maker (own_layout.not_engine_made): a deck the slides engine did not draw is held to what is wrong whoever drew it (own_layout.WRONG), never
+    to the engine's own house style. density: check every slide against this mode's P10 caps and P20 threshold ("present", "balanced", "read");
     by default each slide's own density tag decides."""
     rules = rules or load_rules()
     R = rules["pptx"]
@@ -1744,7 +1753,12 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                     (f["rule"] == "P19" and re.search(r"left edge|left margin|Titles use \d+ sizes|Source line sits", msg)) or
                     (f["rule"] == "P5" and re.search(r"text is (?:9|10)pt, below", msg)))
         failures = [f for f in failures if not _template_owned(f)]
-    rules_status = summarize(failures, RULES + _VRULES + _TRULES + (["P30"] if follows else []))
+    ran = RULES + _VRULES + _TRULES + (["P30"] if follows else [])
+    if any_maker and provenance is None and storyline is None:
+        from .own_layout import WRONG, past_edge, wrong
+        failures += [F("P1", "off_slide", said, slide=n, shape=name) for n, name, said in past_edge(m)]
+        failures, ran = [f for f in failures if wrong(f)], [r for r in ran if r in WRONG]
+    rules_status = summarize(failures, ran)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
         checks.rules_ran("deck_rules", "design rules", rules_status, subject=os.path.basename(str(path)),

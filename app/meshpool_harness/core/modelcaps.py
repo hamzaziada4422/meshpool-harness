@@ -36,7 +36,7 @@ _LOCK = threading.Lock()
 _CACHE: dict[tuple, "ModelCaps"] = {}
 _LEARNED: dict[tuple, dict] = {}            # (host, model) -> fields learned from replies
 _PERSIST = ("refused", "no_tools", "strict_roles", "tool_id_style", "schema_subset", "max_tokens_param", "first_byte_s",
-            "window", "max_output", "reasoning", "thinks_long")      # usage_cached / usage_reasoning change every reply: memory only
+            "window", "max_output", "reasoning", "thinks_long", "keep_reasoning")      # usage_cached / usage_reasoning change every reply: memory only
 _DISK = {"path": None, "mtime": None}       # what was last read from model_caps_learned.json (None path: not loaded)
 
 
@@ -54,7 +54,7 @@ class ModelCaps:
     reliability: str = "medium"
     usage_cached: bool = False
     usage_reasoning: bool = False
-    keep_reasoning: bool = False                     # send reasoning_content back inside a tool-call turn (DeepSeek, Kimi thinking)
+    keep_reasoning: bool | str = False               # send reasoning_content back inside a tool-call turn (Kimi thinking); "all": in every later request (DeepSeek)
     refused: tuple = ()               # body fields this endpoint+model refused (dropped from every request)
     no_tools: bool = False            # cannot take tools: tool use goes through a text protocol
     strict_roles: bool = False        # needs strictly alternating roles / one leading system message
@@ -74,13 +74,20 @@ class ModelCaps:
         want = (override or os.environ.get("MH_REASONING_EFFORT", "")).strip().lower()
         if want in ("off", "none", "default"):
             return ""
-        if want in self.efforts:
+        if want in self.efforts and "max" not in self.efforts:
             return want
+        if want in _TO_MAX and "max" in self.efforts:
+            return _TO_MAX[want]
         if os.environ.get("MH_AUTO_EFFORT", "0") != "1":
             return ""                  # MH_AUTO_EFFORT=1: pick low/medium by lane (unmeasured, so off by default)
         if lane == "chat":
             return "low" if "low" in self.efforts else self.efforts[0]
         return "medium" if "medium" in self.efforts else self.efforts[len(self.efforts) // 2]
+
+
+# A model whose levels end in "max" and that thinks at "high" when nothing is said (DeepSeek): the person's Low, Medium
+# and High are its three levels, so that High is more than the default.
+_TO_MAX = {"minimal": "low", "low": "low", "medium": "high", "high": "max", "xhigh": "max", "max": "max"}
 
 
 def _hint_rows(raw: bytes):
@@ -104,14 +111,13 @@ def _hints() -> list[dict]:
 
 
 def hint_max_output(model: str) -> int | None:
-    """The model's own output limit from the name-pattern table (max_output of the first row that matches, as resolve
-    reads it), or None when the table does not say."""
+    """The model's own output limit from the name-pattern table (the first matching row that has one, as resolve reads
+    it), or None when the table does not say."""
     bare = _bare(str(model or "")).lower()
     for row in _hints():
         try:
-            if re.search(row["match"], bare):
-                v = row.get("max_output")
-                return int(v) if v else None
+            if row.get("max_output") and re.search(row["match"], bare):
+                return int(row["max_output"])
         except (re.error, TypeError, ValueError):
             continue
     return None
@@ -302,14 +308,15 @@ THINK_ROOM = 24000                   # reply tokens for the thinking of a model 
 
 
 def output_room(base: str, model: str, max_tokens: int) -> int:
-    """The reply limit to send. A model seen to spend a whole limit thinking (learned, kept on disk) gets THINK_ROOM on
-    top of the caller's limit (seen on slides: 9,000 to 22,000): only what it writes is billed, while a limit that ends inside the thinking is a
+    """The reply limit to send. A model known to think before it answers (its hints), or seen to spend a whole limit
+    thinking (learned, kept on disk), gets THINK_ROOM on top of the caller's limit (seen on slides: 9,000 to 22,000): only what it writes is billed, while a limit that ends inside the thinking is a
     whole call paid and waited for with nothing in it. A limit under 100 is a probe and stays as it is."""
     if not 100 <= max_tokens < 24000:
         return max_tokens
     _ensure_loaded()
     with _LOCK:
         long_ = (_LEARNED.get((_hostkey(base), _bare(str(model)))) or {}).get("thinks_long")
+    long_ = long_ or "max" in resolve(base, model).efforts
     return min(32000, max(max_tokens * 3, max_tokens + THINK_ROOM)) if long_ else max_tokens
 
 
@@ -372,12 +379,9 @@ def resolve(base: str, model: str, profile: dict | None = None) -> ModelCaps:
     # 1. conservative defaults (above), then the name-pattern table
     for row in _hints():
         if re.search(row["match"], bare.lower()):
-            for f in ("reasoning", "parallel_tools", "reliability", "max_output", "keep_reasoning", "late_system"):
-                if f in row:
-                    put(f, row[f], "name")
-            if "efforts" in row:
-                put("efforts", tuple(row["efforts"]), "name")
-            break
+            for f in ("reasoning", "efforts", "parallel_tools", "reliability", "max_output", "keep_reasoning", "late_system"):
+                if f in row and f not in src:       # each field from its first row: a row that only says "takes pictures"
+                    put(f, tuple(row[f]) if f == "efforts" else row[f], "name")     # must not hide the rest
     # 2. the kind of endpoint
     h = _host(base)
     if h.endswith("anthropic.com"):

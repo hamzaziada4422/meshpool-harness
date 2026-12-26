@@ -579,10 +579,22 @@ def _deliverable(body: dict) -> Path:
     from meshpool_harness.core import deliver as DL
     ab = str(body.get("abs") or "")
     if ab:
-        if not DL.is_delivered(ab):
+        if not DL.is_delivered(ab) and not _in_record(ab):
             raise ValueError(say("read.not_delivered", "That file is not one this chat made."))
         return Path(ab).resolve()
     return safe(body.get("root", ""), body.get("path", ""))[1]
+
+
+def _in_record(ab: str) -> bool:
+    """The chat on the screen has a card for this file outside its folder. What was delivered is kept in memory only, so
+    after a restart the chat's own saved record says it (a file the reply only named has no card and is not in it)."""
+    from meshpool_harness.ui import bundle_api as BA
+    try:
+        evs, want = BA._chat_events(CHAT.get())[0], str(Path(ab).resolve())
+        return any(not f.get("inside") and str(f.get("abs") or "") == want
+                   for e in evs if e.get("type") == "files" for f in e.get("files") or [])
+    except (BA._NoChat, OSError):
+        return False
 
 
 def save_downloads(body: dict) -> dict:
@@ -590,6 +602,8 @@ def save_downloads(body: dict) -> dict:
     macOS privacy block, a full disk, a missing file) is one plain sentence; the page then offers the browser save."""
     from meshpool_harness.core import deliver as DL
     p = _deliverable(body)
+    if not os.path.lexists(p):
+        return {"error": f"{p.name} is no longer in its folder. It was moved, renamed or deleted.", "gone": "file"}
     try:
         r = DL.save_to_downloads(p)
     except DL.SaveError as e:
@@ -643,5 +657,6 @@ def handle(method: str, u, body: bytes = b""):
     if p == "/api/fs/open_in_office":
         return 200, open_in_office(b)
     if p == "/api/fs/save_downloads":
-        return 200, save_downloads(b)
+        r = save_downloads(b)
+        return (200 if r.get("ok") else 400), r
     return 404, {"error": "Not found."}

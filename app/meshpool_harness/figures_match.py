@@ -3,8 +3,8 @@
 A turn that writes a workbook and a document from it (a memo, a report, a deck) used to end with "Checked the totals
 and formulas" even when the memo's total, or a deck's chart value, no longer matched the workbook: the checks looked at
 each file alone. This compares them. Every amount written in the documents (a number with a thousands separator, a
-decimal part, a currency mark or a percent sign) must be one of the workbook's own values,
-within rounding. A figure that matches none is named under the reply ("1 to look at: a figure in memo.docx does not
+decimal part, a currency mark or a percent sign) must be one of the workbook's own values
+or stand in a file the person gave, within rounding. A figure that matches none is named under the reply ("1 to look at: a figure in memo.docx does not
 match the workbook: 12,450.00"), and the footer never says "all good" over it.
 
 It cannot say which of the two is right, only that they disagree, and it says no more than that. A document with no
@@ -112,8 +112,18 @@ def _matches(val: float, pct: bool, pool: set[float]) -> bool:
     return False
 
 
-def compare(workbooks: list[Path], docs: list[Path]) -> list[dict]:
-    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts."""
+def _numbers(path: Path) -> set[float]:
+    """Every number in a file the person gave (a release, a mail, their own workbook)."""
+    if path.suffix.lower() in (".xlsx", ".xlsm"):
+        return workbook_values(path)
+    return {round(float(x.replace(",", "")), 2) for x in re.findall(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?",
+                                                                    text_of(path)[:2_000_000])}
+
+
+def compare(workbooks: list[Path], docs: list[Path], given: list[Path] | None = None) -> list[dict]:
+    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts. A figure that
+    stands in a file the person gave is right too: a note beside a model quotes the company's release (blind pairs,
+    Dec 2026: the check called a release's revenue wrong because the model holds no such cell)."""
     pool: set[float] = set()
     for w in workbooks:
         try:
@@ -122,6 +132,11 @@ def compare(workbooks: list[Path], docs: list[Path]) -> list[dict]:
             continue
     if not pool:
         return []
+    for f in given or []:
+        try:
+            pool |= _numbers(f)
+        except Exception:  # noqa: BLE001 - a file that cannot be read gives nothing to compare with
+            continue
     out = []
     for d in docs:
         try:
@@ -298,12 +313,13 @@ def empty_series(docs: list[Path]) -> list[dict]:
     return out
 
 
-def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None = None) -> list[dict]:
+def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None = None,
+           given: list[Path] | None = None) -> list[dict]:
     """Compare and record the result in the turn's checks (checks.py): a pass per matching document, a failure with
     the figures that match nothing; then the workbook against its source data, PDFs against their documents and
     charts for empty series. Returns what compare() found, the other findings after it."""
     from meshpool_harness import checks as CK
-    res = compare(workbooks, docs)
+    res = compare(workbooks, docs, [*(sources or []), *(given or [])])
     extra = []
     for kind, rule, rows, what in (("figures_rows", RULE_ROWS, reconcile(workbooks, list(sources or [])),
                                     "the workbook matches its source data"),

@@ -12,7 +12,7 @@ it from the next step on, and a call to a tool that is there but not listed simp
                            letters, CVs, speeches, plans and the like, in English and Arabic, with typing mistakes).
 
 Words decide, not a model. Too many tools cost a few hundred tokens, too few can cost the job, so in doubt the tools stay:
-only a plain question, a thank you or a picture lets them go. What a chat works on is read from its own messages, so it
+a plain question, a thank you or a picture brings none, and leaves those of a file the chat made where they are. What a chat works on is read from its own messages, so it
 is the same after a restart, and "change the date" after three other questions still gets the edit tool, as does the
 answer to a question meshpool asked before it began. agent/core.py asks this module only on the lean Work route."""
 from __future__ import annotations
@@ -29,17 +29,22 @@ FIND = MA.FIND
 OFFICE, HELPER = "mcp__meshpool_office__", "mcp__meshpool_assistant__"
 ALWAYS = {"memory_save", "project_note", "search_chats", "read_document"}    # of meshpool's own servers
 NEVER = {"run_subtasks"}                                    # delegate_task's old form
+# Whoever makes a file looks at its pages, and can hand it over as a PDF: with every file job, as in Claude Cowork. An Arabic
+# "one page with a chart" from a workbook came without them, so nobody saw the page (26 Dec 2026).
+LOOK = ("view_output", "convert_document")
 # The tools of each job, by short name, in the order they are listed. A job is "document", "document edit" and so on.
 JOBS = {
-    "document": ("make_document", "edit_office_file", "check_document"),
-    "document edit": ("edit_office_file", "check_document"),
-    "deck": ("make_deck", "office_job_status", "check_deck"),
-    "deck edit": ("revise_slides", "edit_office_file", "check_deck"),
-    "deck add": ("add_slides", "office_job_status", "check_deck"),
+    "document": ("make_document", "edit_office_file", "check_document", *LOOK),
+    "document edit": ("edit_office_file", "check_document", *LOOK),
+    "deck": ("edit_office_file", *LOOK),            # written by the model and looked at by it (chat_text.PAGES)
+    "deck look": ("make_deck", "add_slides", "office_job_status", "check_deck"),     # in the company look of Settings
+    "deck edit": ("edit_office_file", *LOOK),
+    "deck add": ("add_slides", "edit_office_file", *LOOK),
     "deck here": ("revise_slides", "add_slides", "edit_office_file", "convert_document", "check_deck"),   # the chat has a finished deck
+    "deck sent": ("edit_office_file", *LOOK),     # the person's own deck: changed in place, never redrawn
     "template": ("house_template", "deck_profile", "deck_idmap", "deck_structure", "deck_fill", "deck_check"),
-    "workbook": ("edit_office_file", "recalc_and_read", "check_workbook"),
-    "workbook edit": ("edit_office_file", "recalc_and_read", "check_workbook"),
+    "workbook": ("edit_office_file", "recalc_and_read", "check_workbook", *LOOK),
+    "workbook edit": ("edit_office_file", "recalc_and_read", "check_workbook", *LOOK),
     "study": ("excel_map", "excel_trace", "excel_whatif", "excel_diff", "excel_audit"),
     "finance": ("office_task", "fetch_financials", "read_financials", "research_pack", "office_find", "edit_office_file",
                 "recalc_and_read", "check_workbook"),
@@ -362,10 +367,10 @@ def _follows(own: str, said, waits: bool) -> bool:
     return not MI.asks(own) or bool(_ITS.search(p))
 
 
-def start(agent, asked: str, deck: str = "") -> None:
-    """deck: the finished deck this chat has (built here or sent in). Its slides go to the model with the message, so its tools
+def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
+    """deck: the finished deck this chat has (how: built by the "engine", "made" by a script of this chat, or "sent" in). Its slides go to the model with the message, so its tools
     do too, whatever the words are and whether or not the chat was closed since. A new message: the tools it gets. A follow-up ("change the date", "shorter", "investors") keeps those of the file
-    the chat works on; a plain question or a picture does not need them, and the list goes back to what every chat has."""
+    the chat works on, and so does a question about it; a chat that made no file yet has what every chat has."""
     from meshpool_harness.agent.core import _WEB_ASK
     own, said = str(asked or "").split(SEP)[0], getattr(agent, "messages", None)
     jobs, want = kinds(own), set()
@@ -375,6 +380,9 @@ def start(agent, asked: str, deck: str = "") -> None:
         jobs.add("document edit")
     if getattr(agent, "deck_followup", ""):
         jobs = {j for j in jobs if j != "deck"} | {"deck edit"}
+    if "deck" in jobs:
+        from meshpool_harness.chat_text import company_look
+        jobs = jobs | {"deck look"} if company_look() else jobs
     office = _office(jobs)
     if follows:
         if not kind and _acts(_plain(own))[1] and not question(own):
@@ -382,9 +390,15 @@ def start(agent, asked: str, deck: str = "") -> None:
         # "update the budget section" may be about the memo: only a new file, or one named, is surely another job
         if not office or not _EXT.search(own) and all(j.endswith(" edit") for j in office):
             want = {n for j in ({kind + " edit"} if kind else set()) | then for n in JOBS.get(j, ())} | used
+    elif kind and not waits:                       # "should we?" about the paper it made: the list stays as it was
+        want = {n for j in {kind + " edit"} | then for n in JOBS.get(j, ())} | used
     want |= {n for j in jobs for n in JOBS.get(j, ())}
+    if kind and not waits:                         # nothing leaves the list of a chat with a file: a shorter list costs more
+        want |= getattr(agent, "_tools_for", None) or set()
+    if office or deck:                             # the note beside the pack: what else is wanted often stands in a file of theirs
+        want.add("make_document")
     if deck and (follows or any(j.startswith("deck") for j in jobs)):
-        want |= set(JOBS["deck here"])
+        want |= set(JOBS["deck here" if how == "engine" else "deck sent"])
     if not office and (re.search(_WEB_ASK, own, re.I) or follows and _on_the_web(said)):
         want.add("browser")
     agent._tools_for, agent._tools_found = want, []

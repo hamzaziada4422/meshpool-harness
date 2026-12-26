@@ -4,6 +4,7 @@ the agent as fix instructions for up to two rounds, then what still fails (and w
 to install LibreOffice) goes into the answer and the session's qa.json."""
 import json
 import re
+import shutil
 import os
 import sys
 import time
@@ -52,7 +53,8 @@ def _wordy_deck(path: Path) -> Path:
     p = Presentation()
     s = p.slides.add_slide(p.slide_layouts[5])
     s.shapes.title.text = "Revenue"
-    s.shapes.add_textbox(Inches(1), Inches(2), Inches(8), Inches(4)).text_frame.text = "word " * 300
+    box = s.shapes.add_textbox(Inches(1), Inches(2), Inches(8), Inches(4)).text_frame
+    box.word_wrap, box.text = True, "word " * 300
     p.save(str(path))
     return path
 
@@ -72,12 +74,13 @@ def test_a_broken_document_fails_and_a_clean_one_passes(tmp_path):
 
 
 def test_a_deck_gets_the_same_failures_check_deck_reports(tmp_path):
-    """No rule of its own: the gate's list is check_deck's error failures (P10 for 300 words, P11 for a topic title)."""
+    """No rule of its own: the gate's list is check_deck's error failures. A deck no engine made is held to what is wrong
+    whoever made it, here text that runs out of its box; the engine's own style (P10, P11) is not asked of it (26 Dec 2026)."""
     from engines.forge.tools import check_deck
     deck = _wordy_deck(tmp_path / "deck.pptx")
     rep = OF.check_file(tmp_path, "deck.pptx", render=False)
     rules = {x["rule"] for x in rep["fails"]}
-    assert {"P10", "P11"} <= rules
+    assert "P5" in rules and not {"P10", "P11"} & rules
     text, _ = check_deck(str(deck), render=False)
     for x in rep["fails"]:
         assert OF.plain(x["message"], x["rule"])[:120] in text and f"[{x['rule']}" not in text      # the same words, no code
@@ -331,3 +334,202 @@ def test_the_users_request_decides_the_document_kind(tmp_path):
     f = OF.check_file(tmp_path, "memo.docx", render=False,
                       request="Write a one-page memo to staff announcing our new hybrid work policy, as a Word document.")
     assert not any("agreement" in x["message"] for x in f["fails"])
+
+
+def test_a_copied_table_gets_its_own_number_without_another_round(tmp_path):
+    """A model that copies a table with python-pptx leaves two shapes with one number. It was sent back for that and wrote
+    its whole answer twice; the app now puts it right itself."""
+    import copy
+
+    from pptx import Presentation
+
+    from engines.forge.ooxml_check import check, mend
+    prs = Presentation()
+    a, b = (prs.slides.add_slide(prs.slide_layouts[5]) for _ in range(2))
+    a.shapes.title.text = b.shapes.title.text = "Costs rose in May"
+    t = a.shapes.add_table(2, 2, 914400, 1828800, 4572000, 914400)
+    b.shapes.add_textbox(914400, 1828800, 4572000, 457200).text_frame.text = "Staff cost more than planned"
+    b.shapes._spTree.append(copy.deepcopy(t._element))
+    f = tmp_path / "Costs.pptx"
+    prs.save(str(f))
+    assert [p["check"] for p in check(str(f))["problems"]] == ["duplicate_shape_id"]
+    g = OF.Gate(tmp_path, 0, render=False, request="make it", read=False)
+    g._mend()
+    assert not check(str(f))["problems"] and not mend(f) and [p.name for p in tmp_path.iterdir() if p.is_file()] == ["Costs.pptx"]
+    back = Presentation(str(f)).slides[1].shapes
+    assert [s.name for s in back] == [s.name for s in b.shapes] and len({s.shape_id for s in back}) == len(back)
+
+
+def test_a_workbook_has_one_font_and_its_blue_figures_are_inputs(tmp_path):
+    """The dairy case, 26 Dec 2026: Font(bold=True) names no font, so titles stood in a serif beside Calibri."""
+    import openpyxl
+    from openpyxl.styles import Font
+    from engines.forge.ooxml_check import mend
+    from engines.forge.validate_xlsx import _blue
+    wb = openpyxl.Workbook()
+    wb.active["A1"], wb.active["A2"], wb.active["A3"] = "Title", 5, "Note"
+    wb.active["A1"].font, wb.active["A2"].font = Font(bold=True, size=14), Font(color="1F4FBF")
+    wb.active["A3"].font = Font(name="Georgia", size=9)
+    f = tmp_path / "Outlook.xlsx"
+    wb.save(f)
+    assert mend(f) and not mend(f)
+    ws = openpyxl.load_workbook(f).active
+    assert [(ws[c].font.name, ws[c].font.sz) for c in ("A1", "A2", "A3")] == [("Calibri", 14), ("Calibri", 11), ("Georgia", 9)]
+    assert ws["A1"].font.b and ws["A2"].font.color.rgb.endswith("1F4FBF") and ws["A2"].value == 5
+    assert _blue("1F4FBF") and _blue("0070C0") and not any(map(_blue, ("1F3864", "000000", "008000", "theme:1", None)))
+
+
+def test_no_checks_sheet_is_not_a_check_that_fails():
+    from meshpool_harness.checks import _REAL_X12
+    assert not _REAL_X12.search("No checks sheet. Add one row per integrity check and a master flag on the cover sheet.")
+    assert _REAL_X12.search("Master flag Cover!B9 is True but the rows below it are FALSE")
+    assert _REAL_X12.search("2 integrity checks are FALSE: Checks!C4, Checks!C9.")
+
+
+def test_one_line_on_top_says_where_the_typed_figures_come_from(tmp_path):
+    """26 Dec 2026, the currency case: eight inputs "have no Source" under a line that named the policy and the quote."""
+    from engines.sheets import qa
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Inputs"
+    for r in (["Inputs"], ["Blue: typed in from your files. Policy 5.2, bank quote of 1 December 2026."], [], ["Rate", "Dollar"], ["Spot", 17.85]):
+        ws.append(r)
+    ws["B5"].font = Font(color="0000FF")
+    wb.save(tmp_path / "a.xlsx")
+    assert qa.missing_sources(str(tmp_path / "a.xlsx")) == []
+    ws["A2"] = "All figures in rand unless stated otherwise."
+    wb.save(tmp_path / "a.xlsx")
+    assert len(qa.missing_sources(str(tmp_path / "a.xlsx"))) == 1
+
+
+@pytest.mark.skipif(not shutil.which("soffice"), reason="the page has to be drawn")
+def test_words_printed_over_a_table_go_back_whatever_the_message_was_called(tmp_path, monkeypatch):
+    """26 Dec 2026, the board pack: "same as last time" was read as a small edit and only "does it open" was looked at."""
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    from pptx import Presentation
+    from pptx.util import Pt
+
+    def deck(name, over, more=""):
+        p = Presentation()
+        s = p.slides.add_slide(p.slide_layouts[6])
+        t = s.shapes.add_table(8, 3, Pt(50), Pt(110), Pt(600), Pt(280)).table
+        for r in range(8):
+            for c in range(3):
+                t.cell(r, c).text = f"Line {r}{more}" if not c else str(100 * r + c)
+        b = s.shapes.add_textbox(Pt(50), Pt(355 if over else 420), Pt(600), Pt(30))
+        b.text_frame.text = "September is restated for claims that were refused by the insurer"
+        p.save(tmp_path / name)
+        return (tmp_path / name).read_bytes()
+    ask = "board pack for the 19th, october numbers. same as last time"
+    assert not OF.full_check(ask, "new.pptx", set())
+    old = deck("Pack.pptx", True)
+    def fails(**kw):
+        return [f["rule"] for f in OF.check_file(tmp_path, "Pack.pptx", render=True, light=True, request=ask, **kw)["fails"]]
+    assert "P1" in fails()
+    assert fails(there=True) == []                                  # their own file, no copy of before: not ours to judge
+    assert fails(there=True, was=lambda p: old) == []               # it stood like that before this turn
+    clean = deck("Pack.pptx", False)
+    assert fails() == []
+    deck("Pack.pptx", True)
+    assert "P1" in fails(there=True, was=lambda p: clean)           # this turn broke it
+
+
+@pytest.mark.parametrize("mode", ["scan", "journal"])
+def test_what_a_file_held_before_this_chat_wrote_it(tmp_path, mode):
+    """A page this chat broke two messages ago is still this chat's work: the next message took it for the person's own."""
+    from meshpool_harness.checkpoints import Checkpoints
+    root = tmp_path / "w"
+    root.mkdir()
+    (root / "a.txt").write_text("old")
+    c = Checkpoints(str(root), tmp_path / "store", mode=mode)
+    for n in range(2):
+        c.begin_turn("x")
+        with c.own_write([root / "a.txt", root / "b.txt"]):
+            (root / "a.txt").write_text(f"new {n}")
+            (root / "b.txt").write_text(f"made {n}")
+        assert c.was(root / "a.txt") == b"old" and c.was(root / "b.txt") == b"" and c.was(root / "c.txt") in (None, b"")
+        c.end_turn()
+
+
+def test_a_table_is_as_high_as_its_rows(tmp_path):
+    import copy
+    from engines.forge.ooxml_check import mend
+    from pptx import Presentation
+    from pptx.util import Pt
+    p = Presentation()
+    g = p.slides.add_slide(p.slide_layouts[6]).shapes.add_table(3, 2, Pt(50), Pt(100), Pt(400), Pt(90))
+    g.table._tbl.append(copy.deepcopy(g.table._tbl.tr_lst[-1]))
+    p.save(tmp_path / "a.pptx")
+    assert mend(tmp_path / "a.pptx") and not mend(tmp_path / "a.pptx")
+    assert Presentation(tmp_path / "a.pptx").slides[0].shapes[0].height == Pt(120)
+
+
+def test_words_over_words_go_back_to_the_one_who_wrote_the_deck():
+    f = {"file": "Pack.pptx", "tool": "check_deck", "fails": [OF._fail("P1", "Slide 2: rendered text overlaps other text.", "renderer")]}
+    assert "overlaps other text" in OF.fix_message({"files": [f]})
+    assert OF.fix_message({"files": [dict(f, engine_built=True)]}) == ""       # drawn by the slides engine: its own to put right
+
+
+def test_a_page_still_broken_goes_back_once_more_and_then_the_person_is_told(tmp_path, monkeypatch):
+    """26 Dec 2026, the board pack: the page went out broken after one round and the reply said nothing of it."""
+    (tmp_path / "Pack.pptx").write_bytes(b"x")
+    bad = {"file": "Pack.pptx", "tool": "check_deck", "unchecked": [], "error": "",
+           "fails": [OF._fail("P1", "Slide 2: rendered text overlaps other text: 'a' x 'b'.", "renderer"), OF._fail("P38", "A name.", "content")]}
+    monkeypatch.setattr(OF.Gate, "_look", lambda self: {"at": "", "files": [dict(bad, fails=list(bad["fails"]))]})
+    g = OF.Gate(tmp_path, 0, read=False, request="make the pack")
+    assert "overlaps other text" in g.step()
+    again = g.step()
+    assert "still not right" in again and "overlaps" in again and "A name" not in again       # only what is broken
+    assert g.step() == "" and g.rounds == 2
+    assert "words are printed over others" in g.note
+
+
+def test_the_footer_does_not_say_passed_over_a_broken_page(tmp_path):
+    from meshpool_harness.agent.core import Agent
+    from pptx import Presentation
+    p = Presentation()
+    p.slides.add_slide(p.slide_layouts[5]).shapes.title.text = "Costs rose by a tenth"
+    f = tmp_path / "Pack.pptx"
+    p.save(f)
+    a = Agent.__new__(Agent)
+    a.messages, a.dir = [], None
+    clean = a._final_gate_line([str(f)], "")
+    a._office_left = [{"file": "Pack.pptx", "fails": [OF._fail("P1", "Slide 2: rendered text overlaps other text: 'a' x '25.2 m'.", "renderer")]}]
+    said = a._final_gate_line([str(f)], "")
+    assert "passed" not in said and (clean != said or "Not verified" in clean)
+
+
+def test_a_repair_that_moves_words_apart_is_kept(tmp_path, monkeypatch):
+    """26 Dec 2026, the board pack: the model moved the line below the table, and the app put the broken page back, because
+    the measure of a repair left out the very fault it had asked for."""
+    from pptx import Presentation
+    f = tmp_path / "Pack.pptx"
+
+    def save(word):
+        p = Presentation()
+        p.slides.add_slide(p.slide_layouts[5]).shapes.title.text = word
+        p.save(f)
+        return f.read_bytes()
+    save("over")
+
+    def look(self):
+        over = Presentation(f).slides[0].shapes.title.text == "over"
+        return {"at": "", "files": [{"file": "Pack.pptx", "tool": "check_deck", "unchecked": [], "error": "", "fails": [
+            OF._fail("P1", "Slide 2: rendered text overlaps other text: 'a' x 'b'.", "renderer")] if over else []}]}
+    monkeypatch.setattr(OF.Gate, "_look", look)
+    g = OF.Gate(tmp_path, 0, read=False, request="make the pack")
+    assert g.step()
+    good = save("apart")
+    assert g.step() == "" and f.read_bytes() == good and not g.report["kept"] and g.note == ""
+
+
+def test_the_faults_of_the_persons_own_file_are_not_booked_as_ours(tmp_path, monkeypatch):
+    from meshpool_harness import checks as CK
+    monkeypatch.setenv("MH_CHECK_RUN", "r1")
+    monkeypatch.delenv("MH_CHECK_CHAT", raising=False)
+    assert CK.current() == "r1"
+    with CK.off_record():
+        assert CK.current() == ""
+    assert CK.current() == "r1"

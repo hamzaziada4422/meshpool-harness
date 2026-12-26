@@ -10,6 +10,8 @@ write next to the user's files, so the agent can run them without asking.
 """
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import os
 import re
@@ -78,20 +80,22 @@ def rules_for(deck: Path, jobs) -> dict | None:
 
 
 def check_deck(path: str, slide_count: int | None = None, render: bool = True, data_files=None,
-               request: str | None = None, jobs: str | None = None) -> tuple[str, bool]:
+               request: str | None = None, jobs: str | None = None, sent=()) -> tuple[str, bool]:
+    from .own_layout import leave_out, not_engine_made
     from .validate_pptx import report_text, validate
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
     brief = {"slide_count": int(slide_count)} if slide_count else _sidecar(p, "brief")
     res = validate(str(p), rules_for(p, jobs), brief=brief, provenance=_sidecar(p, "provenance"), storyline=_sidecar(p, "storyline"),
-                   render=render)
+                   render=render, any_maker=not_engine_made(p, jobs))
     p22 = _p22(str(p), data_files, request)
     _untrusted_note(res, "P13", "provenance", p)
     res["failures"] += p22
     if p22:
         res["rules"]["P22"] = "fail"
-    return report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_deck") + _for_you(), False
+    theirs = leave_out(p, res, sent, lambda q: validate(q, render=render), render)
+    return report_text(res, 30) + theirs + _scope_note(res) + _unchecked_note(res, "check_deck") + _for_you(), False
 
 
 def _for_you() -> str:
@@ -139,6 +143,9 @@ def rounds_note(p, tool: str = "") -> str:
     """The note on the third check of one file in 30 minutes, or "": stop checking, deliver and list what is open. The
     call itself still runs. check_workbook, recalc_and_read and excel_audit each keep their own count (0.0.36 DCF run:
     recalc_and_read 31 times and excel_audit again and again on one workbook). MH_CHECK_ROUNDS=0 turns it off."""
+    if tool == "recalc_and_read":                    # reading a file after a change is the work, not a round of checks
+        with contextlib.suppress(OSError):
+            tool += ":" + hashlib.sha256(Path(p).read_bytes()).hexdigest()
     n = _count_check(Path(p), tool)
     if n >= 3 and os.environ.get("MH_CHECK_ROUNDS", "1") != "0":
         return ("\nYou have looked at this file often enough. Stop now and deliver it. Do not change figures or add lines "
@@ -146,13 +153,15 @@ def rounds_note(p, tool: str = "") -> str:
     return ""
 
 
-def check_workbook(path: str) -> tuple[str, bool]:
+def check_workbook(path: str, sent=()) -> tuple[str, bool]:
+    from .own_layout import leave_out
     from .validate_xlsx import report_text, validate
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
     res = validate(str(p), recompute=_sidecar(p, "recompute"))
     _untrusted_note(res, "X7", "recompute", p)
+    theirs = leave_out(p, res, sent, validate)
     errs = any(f.get("status") == "fail" and f.get("severity") == "error" and f.get("fix_scope", "content") == "content"
                for f in res.get("failures", []))
     # Deere in the app (Dec 2026): the model called the remaining errors "style preferences" and delivered
@@ -160,7 +169,7 @@ def check_workbook(path: str) -> tuple[str, bool]:
             "deliver." if errs else "")
     # 0.0.36 DCF: check_workbook four times and three rebuilds of a tab, solving for a score (14 minutes)
     must = rounds_note(p) or must
-    return (report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
+    return (report_text(res, 30) + theirs + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
             + _dcf_note(str(p)) + _assumption_note(str(p)) + _source_note(str(p)) + _for_you()), False
 
 
@@ -354,7 +363,6 @@ LAYOUT_RULES = [
 
 def suggest_layouts(message: str, limit: int = 3) -> list[dict]:
     """Archetypes for a slide's message, best first: [{"archetype", "why"}]. Falls back to the exhibit argument."""
-    import re
     out = []
     for pat, arch, why in LAYOUT_RULES:
         if re.search(pat, message or "", re.I) and all(o["archetype"] != arch or o["why"] != why for o in out):

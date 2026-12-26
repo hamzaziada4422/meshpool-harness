@@ -91,7 +91,7 @@ def test_a_plain_list_added_up_elsewhere(tmp_path):
 def test_the_total_is_renamed_and_not_the_new_line(tmp_path):
     p = book(tmp_path, COSTS)
     msg = edit(p, row("Coffee", 30), cell("A4", "Total spent"))
-    assert rows(p)[3:] == [["Coffee", 30], ["Total spent", "=SUM(B2:B4)"]] and "S!A5 set (A4 before the new row)" in msg
+    assert rows(p)[3:] == [["Coffee", 30], ["Total spent", "=SUM(B2:B4)"]] and "S!A5 set" in msg and "(A4 before the new row)" in msg
 
 
 def test_the_total_is_deleted_and_not_the_new_line(tmp_path):

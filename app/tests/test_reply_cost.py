@@ -129,7 +129,7 @@ def test_the_usage_tile_is_short_and_says_why_calls_are_not_priced(page):  # noq
         page.set_viewport_size({"width": w, "height": 700})
         assert page.evaluate("() => [...document.querySelectorAll('.statgrid b')].every(b => b.offsetHeight < 40 && b.scrollWidth <= b.clientWidth)")
     page.unroute("**/api/usage")
-    page.evaluate("() => { closeSettings(); newThread(); }")
+    page.evaluate("() => { closeSettings(); newThread(); S.mode = 'code'; renderBar(); }")      # the total stands under the box in Code only
     page.wait_for_function("() => document.querySelector('#spendTxt')?.textContent === 'Today at least $1.57'")
     assert "no known price" in page.get_attribute("#spendTxt", "title")
     assert page.errors == [], page.errors

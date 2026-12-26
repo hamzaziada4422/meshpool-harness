@@ -4,8 +4,8 @@
 // Usage: node overlap_audit.js PORT OUT.json [FRESH_PORT]     (ENGINE=webkit for the engine of the Mac app's window)
 // The app must hold the heavy test data: seed_heavy.py, synth_long_session.py, seed_memory.py and seed_overlap.py, and
 // run with MH_UI_OPEN_PAGE=1. FRESH_PORT is a second app with no key, for the sign-in screen.
-// The language is the app's own (MH_UI_LANG=ar for Arabic): run it once per language.
-// SIZES=1440x900,800x600  THEMES=light,dark  STATES=regex  SHOTS=folder  narrow a run or keep a picture of every state.
+// The language is the app's own (MH_TEST_UI_LANG=ar for the parked Arabic page): run it once per language.
+// SIZES=1440x900,800x600  THEMES=light,dark  TEXT=large  STATES=regex  SHOTS=folder  narrow a run, set the text size, or keep a picture of every state.
 // SELFTEST=1 checks the audit itself: it puts one fault of each kind on the page and fails if a rule misses its own.
 // Prints a FIND line per finding and "N/M passed" (M views looked at, N without a finding); exits 1 on any finding.
 const pw = require("playwright");
@@ -129,7 +129,7 @@ const MEASURE = () => {
     if (s.display === "inline" && [...e.parentElement.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim())) continue;      // a link in a sentence
     const lb = e.closest("label"); if (lb && lb !== e) { const r = lb.getBoundingClientRect(); w = Math.max(w, r.width); h = Math.max(h, r.height); }
     if (w >= 23.5 && h >= 23.5) continue;
-    const cx = (c.full.l + c.full.r) / 2, cy = (c.full.t + c.full.b) / 2, mine = (x, y) => { const q = at(x, y); return q && (q === e || e.contains(q) || lb && lb.contains(q)); };
+    const cx = (c.full.l + c.full.r) / 2, cy = (c.full.t + c.full.b) / 2, mine = (x, y) => { const q = at(x, y); return q && (q === e || e.contains(q) || lb && lb.contains(q) || layerOf(q) && layerOf(q) !== c.layer); };      // under the edge of an open menu is not small
     if ((w >= 23.5 || mine(cx - 11.5, cy) && mine(cx + 11.5, cy)) && (h >= 23.5 || mine(cx, cy - 11.5) && mine(cx, cy + 11.5))) continue;
     out.push({rule: "f small", sel: name(e), msg: `"${words(e)}" is ${Math.round(w * 10) / 10}x${Math.round(h * 10) / 10} [${box(c.full)}]`});
   }
@@ -279,7 +279,7 @@ const hover = (p, sel) => p.locator(sel).first().hover({timeout: 4000});
 const showSide = async p => { if (await p.evaluate(() => !document.querySelector("#side").getBoundingClientRect().width || document.querySelector("#app").matches(".noside, .autoside"))) { await click(p, "#showSide"); await wait(p, 400); } };
 const sub = async (p, label) => { await p.locator("#ctx .mi, #ctx [role=menuitem]").filter({hasText: label}).first().click({timeout: 4000}); await wait(p, 250); };
 const settle = async p => { for (let i = 0; i < 20 && await p.evaluate(() => /(^|\n)\s*Loading(\.\.\.|…)\s*(\n|$)/.test(document.body.innerText)); i++) await wait(p, 400); };
-const inject = (p, evs) => p.evaluate(l => { for (const e of l) applyEv(e); scrollConv(true); }, evs);
+const inject = (p, evs) => p.evaluate(l => { for (const e of l) applyEv(e); scrollConv(S.cur, true); }, evs);
 
 async function states(p) {
   const s = [], add = (name, fn) => s.push([name, fn]);
@@ -433,7 +433,7 @@ const selftest = async (b, base) => {
   const p = await (await b.newContext({viewport: {width: 1440, height: 900}, reducedMotion: "reduce"})).newPage(); let bad = 0;
   await p.goto(base + "/"); await p.waitForSelector("#input", {timeout: 40000}); await wait(p, 1500);
   for (const [rule, html] of Object.entries(FAULTS)) {
-    await p.evaluate(h => { window.MEASURE_CV = document.createElement("canvas"); document.querySelector("#faulty")?.remove(); const d = document.createElement("div"); d.id = "faulty"; d.style.cssText = "position:fixed;z-index:999;left:500px;top:300px;width:400px;height:200px;background:#fff;border:1px solid #888;font-size:14px;line-height:20px"; d.innerHTML = h; document.body.appendChild(d); }, html);
+    await p.evaluate(h => { window.MEASURE_CV = document.createElement("canvas"); document.querySelector("#faulty")?.remove(); for (const x of document.body.children) x.style.display = "none"; const d = document.createElement("div"); d.id = "faulty"; d.style.cssText = "position:fixed;z-index:999;left:500px;top:300px;width:400px;height:200px;background:#fff;border:1px solid #888;font-size:14px;line-height:20px"; d.innerHTML = h; document.body.appendChild(d); }, html);
     const got = (await p.evaluate(MEASURE)).filter(f => /faulty/.test(f.sel + f.msg)), want = rule.split("/")[0];
     const ok = want ? got.some(f => f.rule === want) : !got.length;
     if (!ok) bad++;
@@ -468,7 +468,7 @@ const selftest = async (b, base) => {
     const ctx = await b.newContext({viewport: {width: w, height: h}, reducedMotion: "reduce", colorScheme: theme});
     const p = await ctx.newPage(); const errs = [];
     p.on("pageerror", e => errs.push(e.message)); p.on("dialog", d => d.dismiss());
-    await p.addInitScript(t => { try { localStorage.setItem("mp_permsAsked", "1"); localStorage.setItem("mp_theme", JSON.stringify(t)); if (!localStorage.getItem("mp_seen_audit")) { localStorage.setItem("mp_seen_audit", "1"); } } catch (e) { /* no storage */ } }, theme);
+    await p.addInitScript(([t, size]) => { try { localStorage.setItem("mp_permsAsked", "1"); localStorage.setItem("mp_theme", JSON.stringify(t)); if (size) localStorage.setItem("mp_size", JSON.stringify(size)); if (!localStorage.getItem("mp_seen_audit")) { localStorage.setItem("mp_seen_audit", "1"); } } catch (e) { /* no storage */ } }, [theme, process.env.TEXT || ""]);
     await p.goto(base + "/"); await p.waitForSelector("#input, #onb", {state: "attached", timeout: 40000}); await wait(p, 2500);
     lang = await p.evaluate(() => document.documentElement.lang || "en");
     let n = 0;

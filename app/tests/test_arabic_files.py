@@ -164,7 +164,7 @@ def test_every_key_has_a_string_with_the_same_values_in_both_languages():
 def test_the_model_reads_the_same_english(folder, monkeypatch):
     d, names = folder
     monkeypatch.setenv("MH_DOC_CACHE", "0")
-    monkeypatch.setenv("MH_UI_LANG", "ar")
+    monkeypatch.setenv("MH_TEST_UI_LANG", "ar")
     for n in names:
         try:
             out = str(MORE.for_model(docread.extract(d / n)))
@@ -255,7 +255,7 @@ def test_a_text_and_its_parts_never_drift_apart():
 @pytest.fixture(scope="module", params=["ar", "en"])
 def app(request, tmp_path_factory, folder):
     a = App(tmp_path_factory.mktemp("app-" + request.param), 20710 if request.param == "ar" else 20712,
-            20711 if request.param == "ar" else 20713, extra_env={"MH_UI_LANG": request.param})
+            20711 if request.param == "ar" else 20713, extra_env={"MH_TEST_UI_LANG": request.param})
     try:
         root = a.api("/api/projects", {"action": "add", "path": str(folder[0])})["projects"][0]["path"]
         pid = a.api("/api/pj", {"action": "create", "name": "Files"})["id"]
@@ -389,7 +389,7 @@ def test_without_the_converter_a_healthy_document_says_what_is_missing(lang, tmp
     doc = Document()
     doc.add_paragraph("Total 4711")
     doc.save(tmp_path / "d" / "good.docx")
-    a = App(tmp_path, 20714, 20715, extra_env={"MH_UI_LANG": lang, "MH_SOFFICE": "", "MH_ALLOW_SYSTEM_SOFFICE": "0"})
+    a = App(tmp_path, 20714, 20715, extra_env={"MH_TEST_UI_LANG": lang, "MH_SOFFICE": "", "MH_ALLOW_SYSTEM_SOFFICE": "0"})
     try:
         root = a.api("/api/projects", {"action": "add", "path": str(tmp_path / "d")})["projects"][0]["path"]
         with sync_api.sync_playwright() as pw:

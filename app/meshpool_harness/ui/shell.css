@@ -72,6 +72,8 @@
 .th .tt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .th:is(:hover,:focus-within,.on) .tt{--fade:linear-gradient(90deg,#000 calc(100% - 36px),transparent calc(100% - 24px));mask-image:var(--fade);-webkit-mask-image:var(--fade)}
 [dir=rtl] .th:is(:hover,:focus-within,.on) .tt{--fade:linear-gradient(270deg,#000 calc(100% - 36px),transparent calc(100% - 24px))}
+/* a name in Arabic begins where the menu button is: it moves over instead of fading its first word (0.0.54) */
+:root:not([dir=rtl]) .th:is(:hover,:focus-within,.on) .tt:dir(rtl){mask-image:none;-webkit-mask-image:none;padding-right:32px}
 .th:has(.rn) .tt{mask-image:none;-webkit-mask-image:none}.th:has(.rn) .end{display:none}
 .th .tt small.tf{display:block;font-size:var(--fs-xs);color:var(--ink-3);line-height:1.2}
 .th .pi{display:inline-grid;color:var(--ink-2);flex:none}.th .pi svg{width:16px;height:16px}
@@ -89,7 +91,7 @@
 .th .end .si.pr{margin-inline-end:16px}
 .th .end .tm{display:none}
 .dot{width:7px;height:7px;border-radius:50%;flex:none;background:transparent}
-.dot.run{background:var(--pool-text);animation:mp-breathe 2s var(--ease) infinite alternate}   /* running: fades in and out, nothing moves */
+.dot.run{width:8px;height:8px;border:2px solid var(--pool-text);animation:mp-breathe 2s var(--ease) infinite alternate}   /* running: a ring that fades in and out, nothing moves; done is the full dot */
 .dot.done{background:var(--pool-text);animation:mp-fade var(--t-menu) var(--ease) both}
 .dot.wait{background:var(--warn)}
 .si{display:inline-grid;color:var(--ink-3)}.si svg{width:16px;height:16px}.si.warn{color:var(--warn)}.si.pr{color:var(--ink-2)}
@@ -158,7 +160,7 @@
 .homebelow .setupcard,.homebelow .firstcards,.homebelow .away010,.homebelow .tipbar{box-sizing:border-box;width:100%;margin-block:12px 0}
 .homebelow .starters{margin-block:12px 0}.homebelow .starters:empty{display:none}
 .examples{padding-top:32px;text-align:start}.examples h2{font-size:var(--fs-m);font-weight:600;margin:0 0 16px}.examples>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
-.examples button{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;border:0;background:none;padding:0;text-align:start;color:var(--ink);border-radius:var(--r-m)}.examples img{display:block;width:100%;height:auto;border-radius:var(--r-m);box-shadow:var(--page);filter:brightness(var(--dim));transition:transform var(--t-med) var(--ease)}.examples button:hover img{transform:translateY(-2px)}
+.examples button{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;border:0;background:none;padding:0;text-align:start;color:var(--ink);border-radius:var(--r-m)}.examples img{display:block;width:100%;height:auto;border-radius:var(--r-m);box-shadow:var(--page);filter:brightness(var(--dim));outline:2px solid transparent;outline-offset:2px;transition:outline-color var(--t-med) var(--ease)}.examples button:hover img{outline-color:var(--line-2)}   /* nothing moves: pictures bobbed as the page scrolled under the pointer */
 .examples b{display:block;font-weight:500;margin-top:12px}.examples span{color:var(--ink-3);font-size:var(--fs-xs)}
 @media (max-width:620px){.examples>div{grid-template-columns:repeat(2,minmax(0,1fr))}.examples button:last-child{display:none}}
 @media (max-height:620px){.homeview .conv{flex-basis:26%;min-height:88px}}
@@ -257,12 +259,14 @@
 .sgrp{padding:12px 12px 4px;font-size:var(--fs-xs);color:var(--ink-3)}
 .sres{display:flex;align-items:center;gap:12px;height:36px;padding:0 12px;border-radius:var(--r-m);cursor:pointer;font-size:var(--fs-m)}
 .sres.act{background:var(--hover)}
+.sres:has(.sbody) .sic{top:2px}.sres:has(.sbody) .stt{line-height:20px}
 .sic{position:relative;display:inline-grid;color:var(--ink-2);flex:none}.sic svg{width:16px;height:16px}
 .sic .bdot{position:absolute;top:-3px;right:-4px;box-shadow:0 0 0 2px var(--raise)}.sres.act .sic .bdot{box-shadow:0 0 0 2px var(--hover)}
 .stt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ssub{color:var(--ink-3);font-size:var(--fs-s);white-space:nowrap;max-width:40%;overflow:hidden;text-overflow:ellipsis}
 .sres .smore,.sres .sret{display:none;color:var(--ink-3)}
 .sres.act .smore,.sres.act .sret{display:inline-grid}.sres.act .ssub{display:none}
+.sres:has(.sbody) .smore{position:relative;top:-4px}
 .sres:has(.sbody){align-items:flex-start;height:auto;min-height:52px;padding-top:8px;padding-bottom:8px}
 .sbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ssn{color:var(--ink-3);font-size:var(--fs-s);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
@@ -386,6 +390,7 @@
 .mhead2{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:0 16px 0 20px;border-bottom:1px solid var(--line-2)}
 .mhead2 h2{font:500 var(--fs-l)/1 var(--body);margin:0}
 .mnav{background:var(--side);border-right:1px solid var(--line-2);padding:16px 12px;gap:0}
+@media (min-width:761px){:root[data-size="large"] .modal{grid-template-columns:276px minmax(0,1fr)}}
 .msearch{display:flex;align-items:center;gap:8px;background:var(--btn);border-radius:var(--r-m);padding:0 12px;height:32px;color:var(--ink-3);margin-bottom:8px}
 .kbdnav .msearch:focus-within{box-shadow:0 0 0 2px var(--focus)}.msearch input{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--ink);font-size:var(--fs-m)}
 .msearch svg{width:16px;height:16px}
@@ -418,7 +423,7 @@
 .of-steps li.now .of-n{border-color:var(--pool);background:var(--pool);color:var(--pool-ink)}
 .of-steps li.done .of-n{position:relative;border-color:var(--add);background:var(--add-bg);color:transparent}
 .of-steps li.done .of-n::after{content:"";position:absolute;width:10px;height:5px;border-left:2px solid var(--add);border-bottom:2px solid var(--add);transform:rotate(-45deg);margin-top:-2px}
-.of-txt{padding-top:4px}.of-txt b{display:block;font-weight:600;font-size:var(--fs-l);line-height:1.35}
+.of-txt{padding-top:4px}.of-txt b{display:block;font-weight:600;font-size:var(--fs-l);line-height:1.5}
 .of-txt p{margin:4px 0 0;color:var(--ink-2);font-size:var(--fs-m);line-height:1.5}
 .of-txt a{color:var(--pool-text)}.of-txt code{font-size:var(--fs-xs)}
 .of-act{display:flex;align-items:center;gap:12px;margin-top:12px}
@@ -460,7 +465,8 @@
 .ofp-h{padding:4px 8px 0;color:var(--ink-3);font-weight:600}.ofp-list .ofp-btn{margin:0 0 4px;align-self:flex-start;padding:4px 8px;color:var(--pool-text)}
 .ofp-browser .ofp-url{margin:8px;padding:4px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
 .ofp-files{display:flex;align-items:center;gap:8px;padding:4px 12px 12px}.ofp-files small{margin-left:4px}
-@media (max-width:760px){.of-steps li{grid-template-columns:32px minmax(0,1fr)}.of-pic{grid-column:2}}
+/* by the room the steps have, not the window: beside the Settings menu the text was a strip 90px wide */
+.of-steps{container:ofsteps/inline-size}@container ofsteps (max-width:560px){.of-steps li{grid-template-columns:32px minmax(0,1fr)}.of-pic{grid-column:2}}
 .mbody .card[style*="max-width"]{max-width:none!important}
 .mbody .card+.card{margin-top:12px}.mbody .card>.pvact:last-child{margin-bottom:0}
 /* a fold's line, and a link that stands alone, are at least 24 px tall to click */
@@ -548,7 +554,7 @@
 .topbar .stepbtn #stepLbl{display:inline}
 #mPill .lbl{display:inline!important}
 .gcard .gchip{position:absolute;right:14px;bottom:12px;max-width:50%}
-.selrow .sl{flex:1 1 auto;min-width:0;overflow:hidden}.selrow .sr2{flex:none}.selrow:has(#aPill) .rectag{display:none}      /* two chips: the tag gives its room to the sentence beside them */
+.selrow .sl{flex:1 1 auto;min-width:0;overflow:hidden}.selrow .sr2{flex:none}
 .sel>span{overflow:hidden;text-overflow:ellipsis}
 /* "Auto" and the full model name stay while the side panel is open (a 580 px column at 1280 px); they give way only
    on a column under 520 px */
@@ -601,7 +607,7 @@
 
 /* ---- persona fixes (0.0.19) ---- */
 /* a picture the reply was asked to show: large, never wider than the column, a placeholder height until it loads */
-.pvbigs{display:flex;flex-direction:column;gap:8px;margin:0 0 16px;max-width:100%}
+.pvbigs{display:flex;flex-direction:column;gap:8px;margin:0 0 8px;max-width:100%}
 .pvbig{display:block;padding:0;border:1px solid var(--line-3);border-radius:var(--r-m);overflow:hidden;background:#fff;max-width:100%;cursor:zoom-in}
 .pvbig img{display:block;max-width:100%;height:auto;max-height:520px;margin:0 auto}
 .pvbig.wait{min-height:200px}
@@ -705,3 +711,14 @@ summary::-webkit-details-marker{display:none}
 .mw-brief .btn:not([hidden]){margin-bottom:8px}
 .note.opening{display:flex;flex-direction:column;gap:12px;margin:0;animation:mp-fade .24s var(--ease) both}
 .opening .sk-bar.mine{align-self:flex-end;height:40px;border-radius:var(--r-l)}
+/* A low window (a laptop with large text, half a screen): the message box is one line beside its buttons and grows to a third
+   of the window, then scrolls inside, and the small lines under it go. At least half the window stays for the chat. */
+@media (max-height:520px){
+  html:not([data-quick]) :is(.selrow,.hintline){display:none}
+  html:not([data-quick]) .composer{display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px;padding:4px 8px}
+  html:not([data-quick]) .composer>:is(.attach-row,[id="attachRow"]){flex:1 0 100%}
+  html:not([data-quick]) .attach-row:empty{display:none}
+  html:not([data-quick]) .cbar{display:contents}.cbar>*{order:3}.cbar>#attBtn{order:1}html:not([data-quick]) .cbar>.sp{display:none}
+  html:not([data-quick]) .composer textarea{order:2;flex:1 1 0;width:auto;min-width:120px;min-height:36px;max-height:33vh;padding:8px}
+  html:not([data-quick]) .composer-wrap{padding-bottom:8px}
+}

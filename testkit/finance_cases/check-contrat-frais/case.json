@@ -1,0 +1,21 @@
+{
+ "id": "check-contrat-frais",
+ "area": "Checking work",
+ "person": "Directrice financière d'une chaîne de librairies",
+ "lang": "fr",
+ "messages": [
+  {
+   "text": "Bonjour, compare les deux versions du tableau des frais stp (v1 de mars, v2 recue hier en scan). Julien dit qu on économise 6%, c'est vrai ? Une note de deux pages pour le président, et est-ce qu'on signe",
+   "files": [
+    "Contrat encaissement Payrelle - v1 mars.docx",
+    "scan_annexe tarifaire v2.pdf",
+    "volumes cartes 12 mois.csv",
+    "mail Payrelle.txt"
+   ]
+  },
+  {
+   "text": "finalement une page, et le comparatif ligne par ligne dans un excel à part",
+   "files": []
+  }
+ ]
+}
