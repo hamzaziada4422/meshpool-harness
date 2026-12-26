@@ -134,7 +134,7 @@ def test_a_workbook_somebody_else_saved_is_not_this_turns_work(tmp_path, monkeyp
 def test_a_workbook_this_turn_made_is_still_looked_at(tmp_path, monkeypatch, journal):
     make = py("import openpyxl\nwb=openpyxl.Workbook()\nfor r in [['Item','Cost'],['Desk',10],['Chair',20],['Lamp',5],['Total','=SUM(B2:B3)']]: wb.active.append(r)\nwb.save('desk.xlsx')")
     r = play({"journal": journal, "turns": [("Put the costs in desk.xlsx", [make], "Done. desk.xlsx has the costs.")]}, tmp_path, monkeypatch, stubborn=True)
-    assert "leaves out row 4 (Lamp)" in r.final
+    assert any("leaves out row 4 (Lamp)" in e["text"] for e in r.events if e.get("about_reply")) and r.final == "Done. desk.xlsx has the costs."
 
 
 @pytest.mark.parametrize("files,ask,reply", [

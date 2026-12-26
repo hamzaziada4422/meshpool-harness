@@ -233,4 +233,4 @@ def test_a_reading_that_takes_long_lets_the_reply_go(folder, monkeypatch):
     monkeypatch.setattr(reader, "chat", lambda **k: time.sleep(20))
     t = time.monotonic()
     g = OF.Gate(folder, time.time() + 60, session_dir=None, request="What is the late fee? loan.pdf", words="What is the late fee? loan.pdf")
-    assert g.step("The late fee is USD 15.") == "" and time.monotonic() - t < 15 and not g.answer_line and g.answer is not None
+    assert g.step("The late fee is USD 15.") == "" and time.monotonic() - t < 15 and not g.beside and g.answer is not None

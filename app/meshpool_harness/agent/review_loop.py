@@ -510,8 +510,6 @@ class ReviewLoopMixin:
             if note:
                 note = g["office_gate"].closing_note(lang if (lang := g["office_gate"].lang) != "en" else FR.language(asks), out)
                 out = (out.rstrip() + "\n\n" + note).strip() if note else out
-            if line := str(getattr(g.get("office_gate"), "answer_line", "") or ""):
-                out = out.rstrip() + "\n\n" + line             # a figure of the answer that still goes against the files
             from meshpool_harness.agent import figures as FG      # the files follow a changed workbook, and one line says so
             cp = getattr(self, "checkpoint", None)
             out = FG.closing(self.id, self.root, out, (cp.turn_written() if cp is not None else None) or files, g.get("t0", 0),

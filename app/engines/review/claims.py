@@ -13,6 +13,7 @@ import ast
 import csv
 import io
 import itertools
+import os
 import re
 from calendar import monthrange
 from contextvars import ContextVar
@@ -135,6 +136,9 @@ def _gather(src, books=()) -> Given:
 
 def _add(out: Given, file: str, sheet: str, cells: dict, figs: dict, saved=None) -> None:
     if cells:
+        for a, f in figs.items():                          # every word to the left of the figure, not only the one that the book takes as the name
+            r, c = _rc(a)
+            f["row"] = [x for k in range(1, c) if isinstance(x := cells.get((r, k)), str) and len(x) <= 60 and x not in (f.get("name"), f.get("case")) and not _date(x)]
         out.tables.append(Table(f"T{len(out.tables) + 1}", file, sheet, cells, figs, saved))
 
 
@@ -183,7 +187,11 @@ def _csv(out: Given, path: Path) -> None:
         for c, v in enumerate(row, 1):
             if v.strip():
                 cells[r, c] = v.strip() if (n := S.value(v)) is None else n
-    _add(out, path.name, "", cells, {f["cell"]: f for f in F._of_text(path.name, text) if f["cell"]})
+    figs = {f["cell"]: f for f in F._of_text(path.name, text) if f["cell"]}
+    for f in figs.values():                                # "revenue_egp": the head of the column gives the unit, as in a workbook
+        *_, last = str(f.get("case") or "").replace("_", " ").rpartition(" ")
+        f["unit"] = f.get("unit") or S.U.label_unit(str(f.get("case") or "").replace("_", " "))[1] or (money[0] if (money := S.U.currency(last))[2] else "")
+    _add(out, path.name, "", cells, figs)
 
 
 def _workbook(out: Given, path: Path) -> None:
@@ -224,13 +232,14 @@ def _answers(job) -> list[tuple]:
     """(name, text) of the reply and of each memo and deck with a figure in it."""
     said = [(REPLY, job.reply or "")] + [(f.path.name, "\n".join([t for _, t, _ in f.lines] + [" | ".join(map(str, r)) for _, rows in f.tables for r in rows]))
                                          for f in job.files if f.kind != "model"]
+    said = [(n, _even(t)) for n, t in said]
     return [(n, t) for n, t in said if any(c.isdigit() for c in t)] or [(n, t) for n, t in said if job.files and t.strip()]      # "half of the rent" has no digit
 
 
 def for_reader(job):
     """The part of this lane, or None when the text has no figure or there is nothing to hold it against."""
     from engines.review import together as T
-    said = _answers(job)
+    said = _answers(job) if os.environ.get("MH_CLAIMS", "1") != "0" else []       # the switch of every check of what a reply claims
     if not said:
         return None
     g = given(job)
@@ -250,7 +259,6 @@ def for_reader(job):
             break
         more.append(x)
     room -= sum(len(x) + 1 for x in others) if (fits := sum(len(x) + 1 for x in others) < room) else 0
-    job.claims_seen = fits
     facts = ["[figures]", *lines, "", "[rows] row number: column and cell", *first, *(["", "[texts] sentences of the files without cells", *texts] if texts else []),
              *(["", "[rows], the others", *more] if more else []), *(["", "[texts], the others", *others] if others and fits else ["", "(more sentences of the files are left out here)"] if others else [])]
     return T.Part(name="the figures of the answer against the files", asks={"claim": ASK, "cause": CAUSE}, facts="\n".join(facts),
@@ -402,62 +410,459 @@ def sentences(g: Given, words: str, shown: set, room: int) -> tuple[list, list]:
     return told([x for i, x in enumerate(todo) if i in taken]), told([x for i, x in enumerate(todo) if i not in taken])
 
 
-# ---- the proof ------------------------------------------------------------------------------------------------------------------------
+# ---- the proof behind an objection --------------------------------------------------------------------------------------------------
 class Ask(str):
-    """Not a fact but a question to the person: the files speak of it, and code cannot tell which of the two is right."""
+    """Neither proven nor refuted: the sentence for the person. reader: what the agent gets with it, the reader's own reason and the values code
+    has read for it. read: whether it has read any."""
+    reader = ""
+    read = False
 
 
 def holds(problem: dict, job) -> str | bool:
-    """Does the file say something else than the sentence? The reason, with both values, an Ask when code cannot settle it, or False when the
-    files bear the sentence out or the objection cannot be followed. A value in the reason was read from a cell or a text, or worked out."""
-    from engines.review import together as T
-    g, quote = given(job), " ".join(T._line(problem.get("quote")).split())
-    figure, right, at, calc, other = (" ".join(T._line(problem.get(k)).split()) for k in ("figure", "right", "at", "calc", "against"))
-    if not quote or not figure or not any(f(figure) in f(quote) for f in (str.lower, T._plain)):       # as it stands, or however it is written
+    """One of three. The files contradict the sentence at the very place it speaks of: that place and its value, as a str. They bear it out there:
+    False. Anything else is an Ask, which the agent looks at once. How the reader filled in the form decides nothing, nor does its label."""
+    from meshpool_harness.agent import voice
+    got, why = _proof(problem, job)
+    if got:
+        figure = _numbers(_text(problem, "figure"))
+        if voice.said_no(figure, set() if isinstance(got, Ask) else _numbers(got) - figure):
+            got, why = False, "the person has said no to it"
+    log = getattr(job, "claims_log", None)
+    if log is None:
+        log = job.claims_log = []
+    log.append((str(problem.get("label") or problem.get("kind") or ""), "dropped" if not got else "open" if isinstance(got, Ask) else "shown", why))
+    return got
+
+
+def _plain_ids(text: str, g: Given) -> str:
+    """"T1!C5" is a name between code and the reader; everybody else reads the file and the sheet."""
+    return re.sub(r"\b(T\d+)\s*!", lambda m: f"{t.name}, " if (t := _named(m.group(1), None, g)) else m.group(0), text)
+
+
+def answered(x: dict, before: str, after: str, job) -> bool:
+    """An open point is over when the agent keeps its figure with a reason from the files: the answer has a new sentence, about that figure or beside
+    it, that names a file, or gives a figure at the place it stands for, or a calculation that comes out."""
+    from engines.sheets import said as S
+    if not isinstance(x.get("told"), Ask):
         return False
-    if problem.get("kind") == "cause":
-        return _no_reason(figure, quote, g, job)
-    clear = _names_aside(figure, quote, g)
-    said = _said(figure, clear)
-    if at.lower().strip(". ") == "nowhere":
-        return _nowhere(said, quote, other, g, job, clear)
-    if said is None and (end := _term(f"{quote} {calc} {other}", figure, right, g, job.lang)) is not None:
-        return end
-    if said is None and at and (name := _name(at, calc, figure, right, quote, g, job.lang)) is not None:
-        return name
-    if calc:
-        return _calculated(calc, at, said, figure, right, quote, g, job.lang)
-    if at:
-        return _in_cell(at, said, figure, right, g, job.lang)
-    if other:
-        return _in_words(other, T._line(problem.get("against_file")), said, figure, right, quote, g, job.lang)
+    g, old = given(job), " ".join(_even(before).split())
+    quote, figure = _text(x["problem"], "quote") or _even(x.get("said") or ""), _text(x["problem"], "figure")
+    for line in _even(after).splitlines():
+        for a, b in S._sentences(line):
+            new = " ".join(line[a:b].split())
+            if not new or new in old or not (figure and figure in new or quote and quote in " ".join(line.split())):
+                continue
+            if any(t.file.rpartition(".")[0].lower() in new.lower() for t in g.tables) or any(n.rpartition(".")[0].lower() in new.lower() for n, _ in g.texts if "." in n):
+                return True
+            for s in S.mentions(new):
+                if Line(new, new, s, s.text, g).borne_out() or _shown_sum(s, g, type("J", (), {"reply": new, "files": []})()):
+                    return True
     return False
 
 
-class Told(Ask):
-    """A question for the person alone: nothing goes back to the agent for it."""
-    person = True
-
-
-class Shown(Ask):
-    """A question that the agent answers by showing how the figure comes about. The person never reads what it is told to do."""
-    todo = "Show the calculation in the text, with the figures of the files it uses, or take the figure out."
-
-
-def _no_reason(reason: str, quote: str, g: Given, job) -> Told | bool:
-    """No file and no message gives this reason: that much code can see. Whether it is right, the person knows."""
+def _numbers(text: str) -> set:
     from engines.sheets import said as S
-    def like(a: str, b: str) -> bool:
-        return a == b or min(len(a), len(b)) > 3 and (a.startswith(b) or b.startswith(a) or len(a) > 5 and a[:6] == b[:6])
-    want = {w for w in S._set(reason) if len(w) > 3 and not w[:1].isdigit()}
-    lines = [text[a:b] for _, text in g.texts for a, b in S._sentences(text)]
-    lines += [" ".join(str(v) for (y, _), v in t.cells.items() if y == r and isinstance(v, str)) for t in g.tables for r in {r for (r, _), v in t.cells.items() if isinstance(v, str)}]
-    words = [S._set(x) for x in lines]
-    if not want or not g.whole or any(sum(any(like(w, x) for x in have) for w in want) >= .6 * len(want) for have in words):
+    return {round(m.n, 9) for m in S.mentions(str(text))}
+
+
+def _text(problem: dict, key: str) -> str:
+    from engines.review import together as T
+    return _even(" ".join(T._line(problem.get(key)).split()))
+
+
+def _even(text: str) -> str:
+    """With a comma for the Arabic thousands mark. The figure book leaves that mark out, and every place behind it moves by one: labels were cut in the
+    wrong place, and a currency lost its last letter."""
+    return text.replace("\u066c", ",")
+
+
+def _proof(problem: dict, job) -> tuple:
+    from engines.review import together as T
+    from engines.sheets import said as S
+    g, lang = given(job), job.lang
+    quote, figure, right, at, calc, other = (_text(problem, k) for k in ("quote", "figure", "right", "at", "calc", "against"))
+    if not quote and figure:                               # the field is empty: the one sentence that has the figure
+        has = [t[a:b].strip() for _, t in _answers(job) for a, b in S._sentences(t) if figure in t[a:b]]
+        quote = has[0] if len(has) == 1 else ""
+    if not quote:
+        return False, "no sentence of the text is named"
+    stands = bool(figure) and any(f(figure) in f(quote) for f in (str.lower, T._plain))
+    clear = _names_aside(figure, quote, g) if stands else quote
+    s, days = _said(figure, clear) if stands else None, [x[3] for x in S.U.dates(figure)] if stands else []
+    word = stands and s is None and not days and not any(set(S.toks(figure)) <= set(S.toks(m.text)) for m in S.mentions(clear))      # "rose", a name: code does not read what a word says
+    if s is None and not word:                             # an empty or an odd field, or a year: the figure is in the sentence
+        kinds = {m.kind for m in S.mentions(right)}
+        own = [m for m in S.mentions(clear) if not kinds or m.kind in kinds]
+        s = own[0] if len(own) == 1 and all(not _day(d)[1] for d in days) else None
+    x = figure if stands else s.text.strip() if s else ""
+    line = Line(quote, clear, s, x, g)
+
+    def ask(why: str, *read) -> tuple:
+        stand = [_place(t, *_rc(a)) if isinstance(t, Table) else t for t, a in itertools.islice(line.equal(), 3)] if s and not days and not word else []
+        parts = [*(p for p in read if p), f"In the files {x} stands at: {'; '.join(dict.fromkeys(stand))}." if stand else f"{x} is in none of the files as it is written." if s and not days and g.whole else "",
+                 "The reader says: " + "; ".join(p.rstrip(". ") for p in (_text(problem, "fix"), f"right is {right}" if right else "", f"against it: {other}" if other else "", f"calculation: {calc}" if calc else "") if p) + "." if right or other or calc or problem.get("fix") else ""]
+        out = Ask(_say(lang, "open"))
+        out.reader, out.read = _plain_ids(" ".join(p for p in parts if p), g), any(read)
+        return out, why
+    if problem.get("kind") == "cause" and not calc and not _ref(at, g):
+        want = {w for w in S._set(figure) if len(w) > 3 and not w[:1].isdigit()}
+        rows = [" ".join(str(v) for (y, _), v in t.cells.items() if y == r and isinstance(v, str)) for t in g.tables for r in {r for r, _ in t.cells}]
+        if want and any(S._cover(want, S._set(z)) >= .6 for z in [*rows, *(t[a:b] for _, t in g.texts for a, b in S._sentences(t))]):
+            return False, "a file gives the reason"
+        return ask("no line of the files gives the reason")
+    # "it did not rise to 17.6%, it fell to 17.6%": what is wrong is not the figure, and code does not read the rest
+    mends = right or _text(problem, "fix")
+    kept = s is not None and any(m.kind == s.kind and _same(s, m.value, True, m.cur) for m in S.mentions(mends)) and bool(S._set(mends) - S._set(s.text) - S._set(quote))
+    word = word or kept and not calc
+    # 1. borne out at the place the sentence itself speaks of, or by the calculation it shows
+    if s and not word and not kept and (place := line.borne_out(bool(days), _ref(at, g))):
+        return False, "it stands there: " + place
+    if days and (place := line.date_stands(days[0])):
+        return False, "it stands there: " + place
+    if s and not days and not word and not kept and _shown_sum(s, g, job):
+        return False, "the calculation beside it gives it"
+    if days and (term := line.term(f"{quote} {calc} {other}", days[0], right)):
+        home, sum_, end, own = term
+        if not _other_day(days[0], end):
+            return False, "the term ends then"
+        if own and _agrees_on_day(line, right, end):
+            return _say(lang, "not", place=f"{home}: {sum_}", have=right, x=x), "the term of the sentence ends on another day"
+        return ask("a term that the sentence does not name", f"{home}: {sum_} = {right}.")
+    # 2. what the reader points to
+    if calc:
+        return _by_sum(line, calc, at, right, word or bool(days), ask, lang)
+    if at and (spot := _ref(at, g)) and (spot[1], spot[2]) in spot[0].cells:
+        return _by_cell(line, _now(spot), right, days, word, ask, lang)
+    if other:
+        return _by_words(line, other, _text(problem, "against_file"), right, days, word, ask, lang)
+    return ask("the reader names no place")
+
+
+class Line:
+    """The sentence with its figure, and the places in the files that it speaks of: the rows, periods and cases that it names, and of several the
+    ones that belong to this figure. Names are compared as they are written, so for a sentence in another language than its files there is none."""
+
+    def __init__(self, quote: str, clear: str, s, x: str, g: Given):
+        from engines.sheets import said as S
+        self.quote, self.s, self.x, self.g, self.words, self.sets = quote, s, x, g, S._spots(quote), {}
+        self.start = s.start if s else max(quote.lower().find(x.lower()), 0)
+        self.end = s.end if s else self.start + len(x)
+        self.figures = [(m.start, m.end) for m in S.mentions(clear) if s and m.kind == s.kind]
+        when = {d: ({d[0]}, self._far(d[0], d[1]), d[0]) for d in S.U.dates(quote) if not d[0] <= self.start < d[1]}
+        self.when = [p for d in self._own(when) for p in S.U.periods(d[3])]
+
+    def _far(self, a: int, b: int) -> int:
+        lo, hi = (b, self.start) if b <= self.start else (self.end, a)
+        between = self.quote[lo:max(lo, hi)]
+        return len(between) + 40 * len(re.findall(r"[,;.|\u060c\u061b\n](?!\d)", between))
+
+    def _own(self, marks: dict) -> dict:
+        """{mark: how far it is}, those that belong to the figure. marks: {mark: (where its words stand, how far, where it begins)}. A longer name takes the words of a
+        shorter one. As many names as figures, one after the other, go in pairs; else the nearest counts."""
+        marks = {k: v for k, v in marks.items() if not any(v[0] < w[0] for w in marks.values())}
+        spots, n = sorted({b for _, _, b in marks.values()}), len(self.figures)
+        if n > 1 and len(spots) == n and (self.start, self.end) in self.figures and (spots[-1] < self.figures[0][0] or spots[0] > self.figures[-1][0]):
+            mine = spots[self.figures.index((self.start, self.end))]
+            return {k: 0 for k, (_, _, b) in marks.items() if b == mine}
+        near = min((d for _, d, _ in marks.values()), default=0)
+        return {k: d for k, (_, d, _) in marks.items() if d == near}
+
+    def named(self, label: str):
+        """(where the words of this label stand in the sentence, how far from the figure, where it begins), or None."""
+        from engines.sheets import said as S
+        if label not in self.sets:
+            want, at = S._set(label) or set(S.toks(label)), {}
+            for a, b, w in self.words:
+                if w in want or w in S.toks(label):
+                    at[w] = min(at.get(w, (10 ** 6, 0)), (self._far(a, b), a))
+            self.sets[label] = ({a for _, a in at.values()}, max(at[w][0] for w in want), min(at[w][1] for w in want)) if want and want <= at.keys() else None
+        return self.sets[label]
+
+    def period(self, date) -> bool | None:
+        from engines.sheets import said as S
+        if not date or not self.when:
+            return None
+        return any(S.U.same_period(w, S.U.period(date) or str(date)) for w in self.when)
+
+    def places(self, days: bool = False) -> list:
+        """The cells the sentence speaks of, of the kind of its figure: [(table, row, column, what the cell is)]."""
+        from engines.sheets import said as S
+        found = []
+        for t in self.g.tables:
+            if t.older:
+                continue
+            cells = _dates(t) if days else {_rc(a): f for a, f in t.figs.items() if _fits(self.s, S.base(f)[0] if f.get("unit") else None)}
+            names, cases = (self._own({x: n for x in {x for f in cells.values() for x in some(f)} if (n := self.named(x))}) for some in (_names, _cases))
+            for (r, c), f in cells.items():
+                name = min((names[x] for x in _names(f) if x in names), default=None)
+                case = min((cases[x] for x in _cases(f) if x in cases), default=None)
+                when = self.period(f.get("date"))
+                if when is not False and not name is case is None:
+                    found.append((min(x for x in (name, case) if x is not None), (name is not None and (case is not None or not _cases(f)), name is not None and case is not None), bool(when), (t, r, c, f)))
+        for i, best in ((0, min), (1, max), (2, max)):
+            top = best((x[i] for x in found), default=None)
+            found = [x for x in found if x[i] == top]
+        money = [x for x in found if not days and self.s.kind == "money" and S.base(x[3][3])[0] == "money" and x[3][3].get("unit")]
+        return [x[3] for x in money or found]              # beside a column in EGP, one of units is not what "EGP 120,500" speaks of
+
+    def doubt(self, t: Table, f: dict) -> str:
+        """Why it isn't certain that the figure is meant to be the one of this cell: the sentence names the row and says nothing of the column or the
+        sheet, or its figure may be a change, a share or a limit, which is something else than the value itself. "" when nothing speaks for that."""
+        from engines.sheets import book as B
+        from engines.sheets import said as S
+        if not all(any(map(self.named, some)) for some in (_names(f), _cases(f)) if some) and not self.only_amount(t, f):
+            return "the sentence does not name the row and the column"
+        if f.get("column") and not self.named(f["column"]) and not self.only_amount(t, f) and any(_names(y) == _names(f) and y.get("column") not in ("", None, f["column"]) for y in t.figs.values()):
+            return "the row has other columns, and the sentence names none"
+        both = [{a for x in some if (n := self.named(x)) for a in n[0]} for some in (_names(f), _cases(f))]
+        if both[0] and both[0] == both[1] and any(y is not f and (_names(y) == _names(f) or y.get("case") == f.get("case")) and _same(self.s, S.base(y)[1], bool(y.get("unit")), S.U.parts(y.get("unit") or "")[0]) for y in t.figs.values()):
+            return "one word names the row and the column, and another cell of them has the figure"
+        same = {(x.id, y["value"]) for x in self.g.tables if not x.older for y in x.figs.values() if _names(y) == _names(f) and y.get("case") == f.get("case")
+                and (not y.get("date") or not f.get("date") or S.U.same_period(S.U.period(y["date"]) or str(y["date"]), S.U.period(f["date"]) or str(f["date"])))}
+        if len({v for _, v in same}) > 1 and len({i for i, _ in same}) > 1 and not self.named(t.sheet):
+            return "that row stands in several sheets with other values"
+        ahead = min((self.named(x)[2] for x in (*_names(f), *_cases(f)) if self.named(x)), default=0)
+        if ahead > self.end and any(self.end <= m.start and m.end <= ahead for m in S.mentions(self.quote)):
+            return "the name belongs to another figure"
+        fact = next((x for x in B.facts(self.quote, self.g.figs, self.g.texts) if x["start"] <= self.start < x["end"]), None)
+        if fact and any(w["of"] for w in fact["worked"]):
+            return "the figure may be a change or a share"
+        near = (S._set(text[a:b]) for _, text in self.g.texts for a, b in S._sentences(text) if any(_same(self.s, m.value, m.kind != "num", m.cur) for m in S.mentions(text[a:b])))
+        return "a text of the files gives the figure in a line of its own" if any(len(x & S._set(self.quote)) >= 2 for x in near) else ""
+
+    def only_amount(self, t: Table, f: dict) -> bool:
+        """"North made EGP 120,500": the sentence has no word for the column, and the row it names has one amount of money."""
+        from engines.sheets import said as S
+        money = [x for x in self.g.tables if not x.older for y in x.figs.values() if (_names(y), y.get("case")) != (_names(f), f.get("case")) or x is t
+                 if S.base(y)[0] == "money" and any(map(self.named, [*_names(y), *_cases(y)]))]
+        return self.s.kind == "money" and S.base(f)[0] == "money" and bool(f.get("unit")) and len(money) == 1 and money[0] is t
+
+    def equal(self):
+        """Every place of the files with the value of the figure, whatever it stands for."""
+        from engines.sheets import said as S
+        for t in self.g.tables:
+            for a, f in t.figs.items():
+                if _same(self.s, S.base(f)[1], bool(f.get("unit")), S.U.parts(f.get("unit") or "")[0]):
+                    yield t, a
+        for name, text in self.g.texts:
+            for m in S.mentions(text):
+                if _same(self.s, m.value, m.kind != "num", m.cur):
+                    yield name, m
+
+    def borne_out(self, dated: bool = False, other: tuple | None = None) -> str:
+        """Where the figure stands for what the sentence says. dated: the objection is to a year, so only a place with a period settles it. A
+        sentence that fits several cells with other values is borne out by none of them; only "owes 12,800", which names no period, means the last
+        one of its row, unless the reader points to another period of that row (other)."""
+        from engines.sheets import said as S
+        places = self.places()
+        if len({round(S.base(f)[1], 9) for *_, f in places}) > 1:
+            dates = {k: (y, int("0" + "".join(filter(str.isdigit, part)))) for k, (*_, f) in enumerate(places) if (p := S.U.period(f.get("date") or "")) for y, part in [S.U.key(p)]}
+            row = {(t.id, *_names(f), f.get("case")) for t, _, _, f in places}
+            sure = len(row) == 1 and len(dates) == len(places) and not self.when and not any(p[:3] == other for p in places)
+            places = [places[k] for k in dates if dates[k] == max(dates.values())] if sure else []
+        for t, r, c, f in places:
+            v, unit, k = S.base(f)[1], f.get("unit") or "", _in_twin(t, r, c)
+            if _same(self.s, v, bool(unit), S.U.parts(unit)[0]) and (unit or self.s.kind == "num" or abs(self.s.value - abs(v)) <= _slack(self.s)) \
+                    and not (dated and not self.period(f.get("date"))) and not (k and t.older is None and k[0].cells[k[1:]] != t.cells[r, c]):
+                return _place(t, r, c)
+        return next((name for name, text in self.g.texts for a, b in S._sentences(text) if not dated and self.same_words(text[a:b])
+                     and any(_same(self.s, m.value, m.kind != "num", m.cur) for m in S.mentions(text[a:b]))), "")
+
+    def date_stands(self, day: str) -> str:
+        from engines.sheets import said as S
+        places = self.places(days=True)
+        return next((_place(t, r, c) for t, r, c, f in places if all(not _other_day(day, p[3]["day"]) for p in places)), "") \
+            or next((name for name, text in self.g.texts for a, b in S._sentences(text) if self.same_words(text[a:b])
+                     and any(not _other_day(day, d[3]) for d in S.U.dates(text[a:b]))), "")
+
+    def term(self, words: str, day: str, right: str):
+        """(the file, "3 April 2026 + 24", its end, whether the sentence names both), of a day so many days, weeks, months or years after another: both
+        stand in one text or row. Which of the four it is shows in the day that comes out: the one of the sentence, or the one the reader gives."""
+        from engines.sheets import said as S
+        def named(text: str) -> tuple:
+            return {d: x[3] for x in S.U.dates(text) if (d := _date(x[3]))}, {int(m.n) for m in S.mentions(S.U.undated(text)) if m.kind == "num" and m.n == int(m.n) and 1 <= m.n <= 600}
+        (starts, spans), (_, many) = named(words), named(self.quote)
+        own = [x[3] for x in S.U.dates(self.quote) if _day(x[3])[1] and x[3] != day]
+        rows = [(t.name, " | ".join(_shown(t, *k) for k in sorted(t.cells) if k[0] == r)) for t in self.g.tables for r in sorted({r for r, _ in t.cells})] if starts and spans else []
+        for want in (day, right) if starts and spans and _day(day)[1] else ():
+            for name, text in [*self.g.texts, *rows]:
+                there, n_there = named(text)
+                for d, n in itertools.product(starts.keys() & there.keys(), spans & n_there):
+                    for months, days in ((0, n), (0, 7 * n), (n, 0), (12 * n, 0)):
+                        y, m = divmod(d.month - 1 + months, 12)
+                        if d.year + y > 2200:
+                            continue
+                        end = date(d.year + y, m + 1, min(d.day, monthrange(d.year + y, m + 1)[1])) + timedelta(days)
+                        if want and _day(want)[1] and (abs((end - w).days) <= 1 if (w := _date(want)) else (end.year, end.month) == _day(want)[:2]):
+                            return name, f"{there[d]} + {n}", _date(want) or end, any(not _other_day(x, d) for x in own) and n in many
+        return None
+
+    def same_words(self, text: str) -> bool:
+        """Does a line of a text speak of the same thing: most of its words without the figures, and no other period?"""
+        from engines.sheets import said as S
+        bare = S.U.undated(text)
+        for m in reversed(S.mentions(bare)):
+            bare = bare[:m.start] + " " * (m.end - m.start) + bare[m.end:]
+        want, told = S._set(bare), S.U.periods(text)
+        return bool(want) and S._cover(want, S._set(self.quote)) >= .75 and not (told and self.when and not any(self.period(p) for p in told))
+
+
+    def alone(self, text: str) -> bool:
+        """Is this line of a text the only one that the sentence can mean: its part around the figure ("Revenue in 2023 was 6.8 million EUR", and not
+        "group revenue") has no word more, and no other line with the same words has another figure."""
+        from engines.sheets import said as S
+        cuts = [m.start() for m in re.finditer(r"[,;:\u060c\u061b](?!\d)", self.quote)]
+        part = self.quote[max((c + 1 for c in cuts if c < self.start), default=0):min((c for c in cuts if c >= self.end), default=None)]
+        more = {w for w in S._set(S.U.undated(part)) - S._set(text) - S._set(self.x) if not w[:1].isdigit()}
+        value = {round(m.value, 9) for _, t in self.g.texts for a, b in S._sentences(t) if self.same_words(t[a:b]) for m in S.mentions(t[a:b]) if self.s and m.kind == self.s.kind}
+        return not more and len(value) <= 1
+
+
+def _names(f: dict) -> list:
+    """What the row is called: the book has one name, and "Sara Nabil | Finance | 41,000" has two."""
+    return list(dict.fromkeys(x for x in (f.get("name"), *f.get("row", ())) if x))
+
+
+def _cases(f: dict) -> list:
+    return [x for x in str(f.get("case") or "").split(", ") if x]
+
+
+def _dates(t: Table) -> dict:
+    """The cells of a table that hold a day, with the head of their column and the words of their row."""
+    out = {}
+    for (r, c), v in t.cells.items():
+        if isinstance(v, (datetime, date)) or isinstance(v, str) and _date(v):
+            head = next((str(x) for y in range(r - 1, 0, -1) if isinstance(x := t.cells.get((y, c)), str) and not _date(x)), "")
+            row = [x for (y, z), x in sorted(t.cells.items()) if y == r and z != c and isinstance(x, str) and not _date(x)]
+            out[r, c] = {"name": head, "case": ", ".join(row), "day": _date(v) if isinstance(v, str) else v}
+    return out
+
+
+def _now(spot: tuple) -> tuple:
+    """The same place in the version that counts."""
+    return _in_twin(*spot) or spot if spot[0].older else spot
+
+
+def _agrees(line: Line, right: str, value: float, known: bool, cur: str = "") -> bool:
+    """Is what the reader calls right this value, when it gives a figure? And the sentence must not have that value too, for something else."""
+    from engines.sheets import said as S
+    wants = S.mentions(right)
+    return (not wants or any(_same(w, value, known, cur) for w in wants)) and not any(_same(m, value, known, cur) for m in S.mentions(line.quote) if m.kind == line.s.kind)
+
+
+def _agrees_on_day(line: Line, right: str, day) -> bool:
+    from engines.sheets import said as S
+    wants, others = ([d[3] for d in S.U.dates(t)] for t in (right, line.quote))
+    return (not wants or any(not _other_day(w, day) for w in wants)) and not any(d not in line.x and _day(d)[1] and not _other_day(d, day) for d in others)
+
+
+def _by_cell(line: Line, spot: tuple, right: str, days: list, word: bool, ask, lang: str) -> tuple:
+    from engines.review import together as T
+    from engines.sheets import said as S
+    t, r, c = spot
+    v, s, read = t.cells[r, c], line.s, f"{_place(t, r, c)}: {_amount(t, r, c)}."
+    day = _dates(t).get((r, c))
+    if day and (month := _day(line.x)[1]) and month == _day(day["day"])[1] and not _other_day(line.x, day["day"]):
+        return False, "the reader's own cell has it"
+    if days and day:
+        mine = line.places(days=True)
+        if any(p[:3] == spot for p in mine) and len({str(_date(str(p[3]["day"])[:10]) or p[3]["day"]) for p in mine}) == 1 and _other_day(days[0], day["day"]) and _agrees_on_day(line, right, day["day"]):
+            return _say(lang, "not", place=_place(t, r, c), have=_shown(t, r, c), x=line.x), "the cell of the sentence has another day"
+        return ask("the sentence does not name that cell", read)
+    if isinstance(v, str) and word and T._plain(v) == T._plain(line.x):
+        return False, "the cell has that name"
+    if s is None or word or days or isinstance(v, (str, bool, datetime, date)):
+        return ask("code does not read a word", read)
+    f = _fig(t, r, c)
+    value, unit = S.base(f)[1], f["unit"]
+    cur = S.U.parts(unit)[0]
+    if _same(s, value, bool(unit), cur):
+        if unit or s.kind == "num" or abs(s.value - abs(v)) <= _slack(s):
+            return False, "the reader's own cell has it"
+        return ask("nothing gives the size of the cell", read)
+    mine = line.places()
+    row = {(p[0].id, *_names(p[3]), p[3].get("case")) for p in mine}        # one row: without a period in the sentence its figure is none of them
+    if not any(p[:3] == spot for p in mine) or len(row) > 1 and any(abs(S.base(p[3])[1] - value) > 1e-9 * max(1, abs(value)) for p in mine):
+        return ask("the sentence does not name that cell, or others as well", read)
+    if any(_same(s, S.base(p[3])[1], bool(p[3].get("unit")), S.U.parts(p[3].get("unit") or "")[0]) for p in mine):
+        return ask("the figure stands in that row for another period, and the sentence names none", read)
+    if why := line.doubt(t, f):
+        return ask(why, read)
+    if not _agrees(line, right, value, bool(unit), cur):
+        return ask("the cell has not what the reader calls right", read)
+    return _say(lang, "not", place=_place(t, r, c), have=_amount(t, r, c), x=line.x), "the cell of the sentence has another value"
+
+
+def _by_words(line: Line, other: str, file: str, right: str, days: list, word: bool, ask, lang: str) -> tuple:
+    from engines.review import together as T
+    from engines.sheets import said as S
+    home = next((n for n, text in sorted(line.g.texts, key=lambda x: x[0] != file) if T._there(other, T._plain(text))), "")
+    if not home:
+        return ask("the words of the reader are in no file")
+    shown = "\u201c" + ", ".join(x for c in other[:200].split("|") if (x := c.strip())) + "\u201d"        # a row of a table without its bars
+    read, s = f"{home}: {shown}.", line.s
+    there = [d for d in S.U.dates(other) if d[2] != "name"] if days else [m for m in S.mentions(other) if s and not word and m.kind == s.kind]
+    differs = len(there) == 1 and (_other_day(days[0], there[0][3]) and _agrees_on_day(line, right, there[0][3]) if days else not _same(s, there[0].value, True, there[0].cur) and _agrees(line, right, there[0].value, True, there[0].cur))
+    said = next((other[a:b] for a, b in S._sentences(other) if there and there[0].text in other[a:b]), other) if differs and not days else other
+    if differs and line.same_words(said) and line.alone(said):
+        return _say(lang, "not", place=home, have=shown, x=line.x), "the words of the file have another value"
+    return ask("the words of the file may speak of something else", read)
+
+
+def _by_sum(line: Line, calc: str, at: str, right: str, word: bool, ask, lang: str) -> tuple:
+    from engines.review import together as T
+    from engines.sheets import said as S
+    g, s = line.g, line.s
+    calc = _REF.sub(lambda m: ":".join(_newer(m, g)) or m.group(0), calc)
+    try:
+        results, used = _work_out(calc, _ref(at, g) if at else None, g, line.quote)
+    except (ValueError, SyntaxError, ZeroDivisionError, OverflowError, KeyError, TypeError):
+        return ask("the calculation cannot be followed")
+    single = sorted({k for _, _, ks in used for k in ks}, key=lambda k: (k[0].name, *k[1:]))
+    cells = "; ".join(f"{_place(*k)}: {_amount(*k)}" for k in single) if 0 < len(single) <= 4 else _all(used) or calc.strip("= ")
+    formula = _REF.sub(lambda m: _amount(*spot) if not m.group("b") and (spot := _ref(m.group(0), g)) and spot[1:] in spot[0].cells else m.group(0), calc.strip("= "))
+    formula = formula if len(single) <= 4 else ""
+    read = f"{cells}." + (f" {formula or calc.strip('= ')} = {f'{results[0][0]:,.4f}'.rstrip('0').rstrip('.')}." if len({round(v, 9) for v, _ in results}) == 1 else "")
+    if s is None or word:
+        ends = [k for k in single if (m := re.fullmatch(r"\s*(MIN|MAX)\s*\([^()]*\)\s*", calc, re.I)) and k[0].cells.get(k[1:]) == (min if m.group(1).upper() == "MIN" else max)(
+            v for j in single if isinstance(v := j[0].cells.get(j[1:]), (int, float)))]
+        if any(isinstance(v, str) and T._plain(v) == T._plain(line.x) for t, r, _ in ends for (y, _), v in t.cells.items() if y == r):
+            return False, "the row of the largest or smallest has that name"
+        return ask("code does not read a word", read)
+    fit = [(v, k) for v, k in results if _fits(s, k)]
+    if any(_same(s, v, k is not None) for v, k in fit):
+        # 1.3 percent and 1.3 percentage points are one number and two things: what comes out of 19.3% less 21.4% is points
+        tail = S.U.western(right).lower().replace(S.U.western(s.text).lower().strip(" %\u066a"), "").strip(" %\u066a")
+        if s.kind == "%" and tail and tail not in S.U.western(line.quote).lower() and "-" in calc and "/" not in calc and all(k == "%" for _, k in fit):
+            if _speaks_of_all(line, calc, used):
+                return _plain_ids(_say(lang, "gives", cells=cells, sum=formula, have=right, x=line.x), g), "points are told as percent"
+            return ask("the number is right and its unit may not be", read)
+        return False, "the reader's own calculation gives it"
+    fit = [(v, k) for v, k in fit if _agrees(line, right, v, k is not None)]
+    if len({round(v, 9) for v, _ in fit}) != 1 or not _speaks_of_all(line, calc, used):
+        return ask("the sentence does not name what goes into the calculation", read)
+    have = _as_written(s, *fit[0], single)
+    return (_plain_ids(_say(lang, "gives", cells=cells, sum=formula or calc.strip("= "), have=have, x=line.x), g), "the calculation of the sentence comes to another value") if have else ask("its value cannot be written like the figure", read)
+
+
+def _speaks_of_all(line: Line, calc: str, used: list) -> bool:
+    """Does the sentence name everything that goes into the calculation: each number, the row and case of each cell, one of the periods; and of a
+    whole column its head?"""
+    from engines.sheets import said as S
+    has = [n for m in S.mentions(line.quote) for n in (m.n, m.value)]
+    if any(w[:1].isdigit() and w not in S.toks(line.quote) and float(w) not in _PLAIN and not any(abs(float(w) - n) <= 1e-9 * max(1, abs(n)) for n in has) for w in S.toks(_REF.sub(" ", calc))):
         return False
-    if not getattr(job, "claims_seen", True) and len(S._set(quote) & set().union(*words)) < 2:
-        return False                                       # the reader saw only a part of files that may be written in another language
-    return Told(_SAY["cause"].get(job.lang, _SAY["cause"]["en"]).format(x=reason))
+    when = []
+    for t, _, ks in used:
+        figs = {k[1:]: _fig(*k) for k in ks if isinstance(k[0].cells.get(k[1:]), (int, float))}
+        when += [f["date"] for f in figs.values() if f.get("date")]
+        if all(all(any(map(line.named, some)) for some in (_names(f), _cases(f)) if some) and f.get("name") for f in figs.values()):
+            continue
+        shared = [x for x in set.intersection(*({*_names(f), *_cases(f)} for f in figs.values())) if line.named(x)] if len(figs) > 1 else []
+        rest = {_rc(a) for a, f in t.figs.items() if {*_names(f), *_cases(f)} & set(shared) and (not when or f.get("date") in when)} - figs.keys()
+        if not shared or len(rest) > 1:                    # one more is the total itself
+            return False
+    return not when or any(line.period(w) for w in when) or len(set(when)) == 1 and not line.when and len({f.get("date") for t, _, _ in used for f in t.figs.values()}) == 1
 
 
 def _names_aside(figure: str, quote: str, g: Given) -> str:
@@ -518,124 +923,6 @@ def _same(s, value: float, known: bool, cur: str = "") -> bool:
     return any(abs(x - v * k) <= slack for x, slack in tries + [(s.n, _slack(s) / s.scale)] for k in (1, 1e3, 1e6, 1e9, 1e-3, 1e-6))
 
 
-def _in_cell(at: str, s, figure: str, right: str, g: Given, lang: str):
-    from engines.sheets import said as S
-    spot = _ref(at, g)
-    if not spot or (spot[1], spot[2]) not in spot[0].cells:
-        return False
-    t, r, c = spot
-    v = t.cells[r, c]
-    if isinstance(v, str):                                 # every date of a CSV is text
-        v = _date(v) or v
-    if isinstance(v, (datetime, date)):
-        return _say(lang, _place(t, r, c), _shown(t, r, c), figure) if _other_day(figure, v) else False
-    if s is None or isinstance(v, (str, bool)):
-        return False
-    f = _fig(t, r, c)
-    if not _same(s, S.base(f)[1], bool(f["unit"]), S.U.parts(f["unit"])[0]):
-        if (k := _in_twin(t, r, c)) and isinstance(k[0].cells[k[1:]], (int, float)) and _same(s, S.base(w := _fig(*k))[1], bool(w["unit"])):
-            if t.older:                                    # the sentence has the value that counts now
-                return False
-            if t.older is None:
-                return _ask(lang, _place(t, r, c), f"{_amount(t, r, c)}; {_place(*k)}: {_amount(*k)}", figure)
-        return _say(lang, _place(t, r, c), _amount(t, r, c), figure)
-    if f["unit"] or s.kind == "num" or abs(s.value - abs(v)) <= _slack(s):
-        return False
-    size = next((x for x in S.mentions(right) if _same(x, float(v), False)), None)          # the digits agree, and nothing in the file says the size
-    return _ask(lang, _place(t, r, c), _shown(t, r, c), figure) if size and abs(size.value - s.value) > max(_slack(s), _slack(size)) else False
-
-
-def _name(at: str, calc: str, figure: str, right: str, quote: str, g: Given, lang: str):
-    """A name against the name in a cell. Which one belongs there is a fact only when the cell stands at the largest or the smallest value the
-    reader points to. None: the cell holds no name."""
-    from engines.review import together as T
-    spot = _ref(at, g)
-    v = spot and spot[0].cells.get((spot[1], spot[2]))
-    if not isinstance(v, str) or not T._plain(v) or _date(v):
-        return None
-    t, r, c = spot
-    a, b, x = T._plain(v), T._plain(right), T._plain(figure)
-    if a in T._plain(quote) or a == x or b and a not in b and b not in a:
-        return False
-    if m := re.fullmatch(r"\s*(MIN|MAX)\s*\(([^()]*)\)\s*", calc, re.I):
-        nums = {k: w for k in _spots(m.group(2), t, g) if isinstance(w := k[0].cells.get(k[1:]), (int, float)) and not isinstance(w, bool)}
-        ends = [k for k, w in nums.items() if w == (min if m.group(1).upper() == "MIN" else max)(nums.values())]
-        if any(x and x == T._plain(w) for k in ends for w in _labels(*k)):
-            return False                                   # the sentence names the right one
-        if ends and all(k[0] is t and (k[1] == r or k[2] == c) for k in ends):
-            return _say(lang, _place(*ends[0]), f"{v}, {_amount(*ends[0])}", figure)
-    return _ask(lang, f"{t.name} {_cell(r, c)}", v, figure)
-
-
-def _labels(t: Table, r: int, c: int) -> list:
-    return [str(v) for (y, x), v in t.cells.items() if isinstance(v, str) and (y == r or x == c)]
-
-
-def _in_words(other: str, file: str, s, figure: str, right: str, quote: str, g: Given, lang: str):
-    from engines.review import together as T
-    from engines.sheets import said as S
-    home = next((n for n, text in sorted(g.texts, key=lambda x: x[0] != file) if T._there(other, T._plain(text))), "")
-    if not home:
-        return False
-    line = "\u201c" + ", ".join(x for c in other[:200].split("|") if (x := c.strip())) + "\u201d"        # a row of a table without its bars
-    if s is None:
-        days = [x for x in S.U.dates(other) if x[2] != "name"]
-        if S.U.dates(figure):
-            if {_date(x[3]) for x in days} & {d for x in S.U.dates(quote) if not T._there(x[3], T._plain(figure)) and (d := _date(x[3]))}:
-                return False                               # the sentence gives that date too, for something else than this one
-            return _say(lang, home, line, figure) if days and all(_other_day(figure, x[3]) for x in days) else False
-        words, other = T._plain(figure), T._plain(other)
-        return _ask(lang, home, line, figure) if words not in other and (b := T._plain(right)) and (b in other or not any(c.isdigit() for c in b) and b != words) else False
-    there = S.mentions(other)
-    if not there:
-        return False
-    if not any(_same(s, x.value, x.kind != "num", x.cur) for x in there):
-        return _say(lang, home, line, figure)
-    # the words hold both values, one for another time or case than the other: which one the sentence speaks of, code cannot tell
-    return _ask(lang, home, line, figure) if any(_same(r, x.value, x.kind != "num") and not _same(s, r.value, True) for r in S.mentions(right) for x in there) else False
-
-
-def _calculated(calc: str, at: str, s, figure: str, right: str, quote: str, g: Given, lang: str):
-    from engines.sheets import said as S
-    wants = S.mentions(right)
-    if s is None and (span := _span(quote, wants, lang)):
-        return _ask(lang, *span, figure)
-    try:
-        results, used = _work_out(calc, _ref(at, g) if at else None, g, quote)
-    except (ValueError, SyntaxError, ZeroDivisionError, OverflowError, KeyError, TypeError):
-        return False
-    where = _all(used) or calc.lstrip("= ")
-    single = sorted({k for _, _, ks in used for k in ks}, key=lambda k: (k[0].name, *k[1:]))
-    values = ", ".join(_amount(*k) for k in single) if 1 < len(single) <= 4 else ""
-    if s is None:                                          # a word: how many, up or down
-        counted = re.fullmatch(r"\s*COUNT\s*\(.*\)\s*", calc, re.I)
-        have = f"{results[0][0]:,.10g}" if counted else values
-        return _ask(lang, where, have, figure) if have else False
-    fit = [(v, k) for v, k in results if _fits(s, k)]
-    if any(k[0].older for k in single):                    # worked out from an older version: does the newer one bear the sentence out?
-        new = _REF.sub(lambda m: ":".join(_newer(m, g)) or m.group(0), calc)
-        try:
-            fit = [(v, k) for v, k in _work_out(new, None, g, quote)[0] if _fits(s, k) and _same(s, v, k is not None)] or fit
-        except (ValueError, SyntaxError, ZeroDivisionError, OverflowError, KeyError, TypeError):
-            pass
-    if any(_same(s, v, k is not None) for v, k in fit):
-        # 1.3 percent and 1.3 percentage points are one number and two things: proven when the difference of two percents is told as a percent
-        tail = S.U.western(right).lower().replace(S.U.western(s.text).lower().strip(" %\u066a"), "").strip(" %\u066a")
-        points = s.kind == "%" and tail and tail not in S.U.western(quote).lower() and len(single) == 2 and all(_unit(*k) == "%" for k in single) and "-" in calc and "/" not in calc
-        return _say(lang, where, right, figure) if points else False
-    if wants:                                              # the reader's own figure has to be the one that comes out
-        fit = [(v, k) for v, k in fit if any(_same(w, v, k is not None) for w in wants)]
-    if not fit:
-        if any(_same(s, S.base(_fig(*k))[1], bool(_unit(*k))) for k in single) and values:
-            return Ask(_SAY["fits"].get(lang, _SAY["fits"]["en"]).format(place=_all([(k[0], _cell(*k[1:]), [k]) for k in single]), have=values))
-        return _ask(lang, where, values, figure) if values else False
-    if len({round(v, 9) for v, _ in fit}) > 1:
-        return False
-    value, kind = fit[0]
-    have = _as_written(s, value, kind, single)
-    return _say(lang, where, have, figure) if have else _SAY["off"].get(lang, _SAY["off"]["en"]).format(place=where, x=figure)
-
-
 def _newer(m, g: Given) -> list[str]:
     """The cells of a reference in the newer version of their table; [] when they are no older ones."""
     t = _named(m.group("t"), None, g)
@@ -646,48 +933,6 @@ def _newer(m, g: Given) -> list[str]:
 def _fits(s, kind) -> bool:
     """Can a value of this kind be what the figure says? None: no cell gives its unit."""
     return kind is None or kind in {"money": ("money",), "%": ("%", "ratio"), "bps": ("%", "ratio"), "x": ("x", "ratio", "num"), "num": ("num", "ratio", "money", "x")}[s.kind]
-
-
-def _span(quote: str, wants: list, lang: str) -> tuple[str, str] | None:
-    """(two dates of the sentence, the days between them), when the reader's figure is that many."""
-    from engines.sheets import units as U
-    days = [(d[3], x) for d in U.dates(quote) if (x := _date(d[3]))]
-    for i, (a, x) in enumerate(days):
-        for b, y in days[i + 1:]:
-            if any(w.kind == "num" and w.n == abs((x - y).days) for w in wants):
-                return f"{a} \u2013 {b}", _SAY["days"].get(lang, _SAY["days"]["en"]).format(n=abs((x - y).days))
-    return None
-
-
-def _term(words: str, figure: str, right: str, g: Given, lang: str):
-    """A date that lies so many days, weeks, months or years after another: both the date and the number stand in one file and are named in the
-    objection. Which of the four it is shows in the date the reader gives, so no word is needed. None when this is no such date."""
-    from engines.sheets import said as S
-    if not S.U.dates(figure) or not S.U.dates(right) or not all(_day(x)[0] and _day(x)[1] for x in (figure, right)):
-        return None
-    def is_it(d: date, x: str) -> bool:
-        whole = _date(x)
-        return abs((d - whole).days) <= 1 if whole else (d.year, d.month) == _day(x)[:2]
-    def named(text: str) -> tuple:
-        return {d: x[3] for x in S.U.dates(text) if (d := _date(x[3]))}, {int(m.n): m for m in S.mentions(S.U.undated(text)) if m.kind == "num" and m.n == int(m.n) and 1 <= m.n <= 600}
-    starts, spans = named(words)
-    rows = [(t.name, " | ".join(_shown(t, *k) for k in sorted(t.cells) if k[0] == r)) for t in g.tables for r in sorted({r for r, _ in t.cells})] if starts and spans else []
-    for name, text in [*g.texts, *rows] if starts and spans else ():
-        there, many = named(text)
-        for d in starts.keys() & there.keys():
-            for n in spans.keys() & many.keys():
-                ends = []
-                for months, days in ((0, n), (0, 7 * n), (n, 0), (12 * n, 0)):
-                    y, m = divmod(d.month - 1 + months, 12)
-                    try:
-                        ends.append(date(d.year + y, m + 1, min(d.day, monthrange(d.year + y, m + 1)[1])) + timedelta(days))
-                    except (ValueError, OverflowError):
-                        continue
-                if any(is_it(e, figure) for e in ends):
-                    return False
-                if any(is_it(e, right) for e in ends):
-                    return _ask(lang, name, f"{there[d]} + {n} = {right}", figure)
-    return None
 
 
 def _iso(words: str) -> date | None:
@@ -712,55 +957,6 @@ def _date(words: str) -> date | None:
         return None
 
 
-def _nowhere(s, quote: str, other: str, g: Given, job, clear: str):
-    """The reader finds the figure in no file. Where it does stand, that is the finding: the place shows what it belongs to."""
-    from engines.review import together as T
-    from engines.sheets import book as B
-    from engines.sheets import said as S
-    lang = job.lang
-    if s is None:                                          # a word is wrong: the figure beside it shows where it comes from
-        s = next((x for x in S.mentions(quote) if any(_same(x, y.value, y.kind != "num") for y in S.mentions(other))), None)
-    fact = s and next((f for f in B.facts(clear, g.figs, g.texts) if f["start"] <= s.start < f["end"]), None)
-    if not fact:
-        return False
-    if s.counts and (like := [t for t in g.tables if not t.older and sum(1 for r in {r for r, _ in t.cells} if _names_a_row(t, r)) == s.n]):
-        # as many as a table has rows: it may be counted from there
-        return _ask(lang, "; ".join(t.name for t in like[:2]), ", ".join(str(t.cells[r, 1]) for t in like[:2] for r in sorted({r for r, _ in t.cells}) if _names_a_row(t, r))[:160], s.text.strip())
-    if not fact["at"]:
-        if not g.whole or any(w["named"] for w in fact["worked"]) or _shown_sum(s, g, job):
-            return False
-        if spot := _other_money(s, g):
-            return _say(lang, *spot, s.text.strip())
-        if s.kind in ("%", "x", "bps") or s.kind == "num" and s.places:
-            # an IRR, a weighted average, a discount: code tried simple sums only, so it asks for the calculation
-            return Shown(_SAY["sum"].get(lang, _SAY["sum"]["en"]).format(x=s.text.strip()))
-        return _SAY["nowhere"].get(lang, _SAY["nowhere"]["en"]).format(x=s.text.strip())
-    mine = [p for p in fact["at"] if _speaks_of(quote, p)]
-    if mine:
-        t = _table(g, mine[0].get("file", ""), mine[0].get("sheet", ""))
-        if not t or not all((x := _table(g, p.get("file", ""), p.get("sheet", ""))) and x.older for p in mine) or not (k := _in_twin(t, *_rc(mine[0]["cell"]))):
-            return False
-        return _say(lang, _place(*k), _amount(*k), s.text.strip())        # the value of an older version, and the one that counts now
-    at = sorted(fact["at"], key=lambda p: not (p.get("line") and T._plain(other) in T._plain(str(p["line"]))) if other else 0)[:2]
-    return _SAY["else"].get(lang, _SAY["else"]["en"]).format(x=s.text.strip(), place="; ".join(_home(p, g) for p in at))
-
-
-def _other_money(s, g: Given) -> tuple[str, str] | None:
-    """(where the same amount stands in another currency, how it stands there): not nowhere, and the finding itself."""
-    from engines.sheets import said as S
-    if not s.cur:
-        return None
-    for t in g.tables:
-        for a, f in t.figs.items():
-            if s.other_money(S.U.parts(f["unit"])[0]) and _same(s, S.base(f)[1], True):
-                return _place(t, *_rc(a)), _amount(t, *_rc(a))
-    for name, text in g.texts:
-        for a, b in S._sentences(text):
-            if any(s.other_money(x.cur) and _same(s, x.value, True) for x in S.mentions(text[a:b])):
-                return name, "\u201c" + ", ".join(x for c in text[a:b][:200].split("|") if (x := " ".join(c.split()))) + "\u201d"
-    return None
-
-
 def _shown_sum(s, g: Given, job) -> bool:
     """Somewhere in the reply, the memo or the slides stands a calculation that gives the figure, with numbers of the files."""
     from engines.sheets import book as B
@@ -770,6 +966,8 @@ def _shown_sum(s, g: Given, job) -> bool:
             bare = line
             for m in S.mentions(line):                     # "\u00a397.7 million" stands in a calculation as one number
                 bare = bare[:m.start] + "0" * (m.end - m.start) + bare[m.end:]
+            if s.text.strip() not in line:                 # only the calculation that stands beside the figure
+                continue
             for m in _SUM.finditer(bare):
                 calc = line[m.start():m.end()]
                 calc = calc[calc.count(")") < calc.count("(") and calc.startswith("("):]
@@ -777,35 +975,9 @@ def _shown_sum(s, g: Given, job) -> bool:
                     results, _ = _work_out(calc, None, g, line)
                 except (ValueError, SyntaxError, ZeroDivisionError, OverflowError, KeyError, TypeError):
                     continue
-                if any(_same(s, v, True) for v, _ in results) and all(f["at"] or f["digits"] or f["value"] == int(f["value"]) and abs(f["value"]) <= 100 for f in B.facts(calc, g.figs, g.texts)):
+                if any(_same(s, v, k not in (None, "num")) for v, k in results) and all(f["at"] or f["digits"] or f["value"] == int(f["value"]) and abs(f["value"]) <= 100 for f in B.facts(calc, g.figs, g.texts)):
                     return True
     return False
-
-
-def _names_a_row(t: Table, r: int) -> bool:
-    """A row of the table, not its title or its header: a name, and a figure beside it."""
-    return isinstance(t.cells.get((r, 1)), str) and any(isinstance(v, (int, float)) and not isinstance(v, bool) and not 1900 <= v <= 2100 for (y, x), v in t.cells.items() if y == r and x > 1)
-
-
-def _speaks_of(quote: str, p: dict) -> bool:
-    """Does the sentence name the row, and no other period than the one of this place? Then the figure stands where the sentence says."""
-    from engines.sheets import said as S
-    name = " ".join(str(p.get(k) or "") for k in ("row", "case"))
-    if not p.get("cell"):                                  # a line of a text: its words without the figures, but "Tranche 2" is a name
-        name = S.U.undated(str(p.get("line") or ""))
-        for m in reversed([x for x in S.mentions(name) if x.kind != "num"]):
-            name = name[:m.start] + " " + name[m.end:]
-    want, have = S._set(name), S._set(quote)
-    if not want:                                           # "Total: EGP 117,420": a name of a small word only is a name
-        want, have = set(S.toks(name)), set(S.toks(quote))
-    told = S.U.periods(quote)
-    when = str(p.get("period") or "")
-    return bool(want) and want <= have and not (told and when and S.U.period(when) and not any(S.U.same_period(x, S.U.period(when)) for x in told))
-
-
-def _home(p: dict, g: Given) -> str:
-    t = _table(g, p.get("file", ""), p.get("sheet", ""))
-    return _place(t, *_rc(p["cell"])) if t and p.get("cell") else f"{p.get('file')}: \u201c{' '.join(str(p.get('line') or '').split())[:160]}\u201d"
 
 
 # ---- cells and sums -------------------------------------------------------------------------------------------------------------------
@@ -956,31 +1128,15 @@ def _no():
 # ---- words for the agent and the person -------------------------------------------------------------------------------------------------
 _SAY = {
     "not": {"en": "{place}: {have}, not {x}.", "fr": "{place} : {have}, et non {x}.", "ar": "{place}: {have}، وليس {x}.", "es": "{place}: {have}, no {x}.", "de": "{place}: {have}, nicht {x}."},
-    "nowhere": {"en": "{x} is in none of the files, and no simple sum of their figures gives it.", "fr": "{x} ne figure dans aucun des fichiers, et aucun calcul simple \u00e0 partir de leurs chiffres ne le donne.",
-                "ar": "{x} غير موجود في أي من الملفات، ولا ينتج عن أي حساب بسيط لأرقامها.", "es": "{x} no est\u00e1 en ninguno de los archivos, y ning\u00fan c\u00e1lculo sencillo con sus cifras lo da.",
-                "de": "{x} steht in keiner der Dateien, und keine einfache Rechnung mit ihren Zahlen ergibt es."},
-    "sum": {"en": "{x} is in none of the files. Which calculation gives it?", "fr": "{x} ne figure dans aucun des fichiers. Quel calcul le donne ?", "ar": "{x} غير موجود في أي من الملفات. ما الحساب الذي يعطيه؟",
-            "es": "{x} no est\u00e1 en ninguno de los archivos. \u00bfQu\u00e9 c\u00e1lculo lo da?", "de": "{x} steht in keiner der Dateien. Welche Rechnung ergibt es?"},
-    "else": {"en": "In the files, {x} stands for something else: {place}.", "fr": "Dans les fichiers, {x} correspond \u00e0 autre chose : {place}.",
-             "ar": "في الملفات، {x} يخص شيئًا آخر: {place}.", "es": "En los archivos, {x} corresponde a otra cosa: {place}.", "de": "In den Dateien steht {x} f\u00fcr etwas anderes: {place}."},
-    "off": {"en": "{x} is not what {place} gives.", "fr": "{x} n'est pas ce que donne {place}.", "ar": "{x} ليس ناتج {place}.", "es": "{x} no es lo que da {place}.", "de": "{x} ist nicht das Ergebnis von {place}."},
-    "ask": {"en": "Is \u201c{x}\u201d right? {place}: {have}.", "fr": "\u00ab {x} \u00bb est-il juste ? {place} : {have}.", "ar": "هل «{x}» صحيح؟ {place}: {have}.",
-            "es": "\u00bfEs correcto \u00ab{x}\u00bb? {place}: {have}.", "de": "Stimmt \u201e{x}\u201c? {place}: {have}."},
-    "fits": {"en": "{place}: {have}. Does the sentence fit these figures?", "fr": "{place} : {have}. La phrase correspond-elle \u00e0 ces chiffres ?", "ar": "{place}: {have}. هل تتفق الجملة مع هذه الأرقام؟",
-             "es": "{place}: {have}. \u00bfConcuerda la frase con estas cifras?", "de": "{place}: {have}. Passt der Satz zu diesen Zahlen?"},
-    "cause": {"en": "No file gives this reason: \u201c{x}\u201d. Is it right?", "fr": "Aucun fichier ne donne cette raison : \u00ab {x} \u00bb. Est-elle juste ?", "ar": "لا يذكر أي ملف هذا السبب: «{x}». هل هو صحيح؟",
-              "es": "Ning\u00fan archivo da este motivo: \u00ab{x}\u00bb. \u00bfEs correcto?", "de": "Keine Datei nennt diesen Grund: \u201e{x}\u201c. Stimmt er?"},
-    "days": {"en": "{n} days", "fr": "{n} jours", "ar": "{n} يوم", "es": "{n} d\u00edas", "de": "{n} Tage"},
-    "check": {"en": "Please check: ", "fr": "\u00c0 v\u00e9rifier : ", "ar": "يرجى التحقق: ", "es": "Por favor, compruebe: ", "de": "Bitte pr\u00fcfen: "},
+    "gives": {"en": "{cells}. {sum} = {have}, not {x}.", "fr": "{cells}. {sum} = {have}, et non {x}.", "ar": "{cells}. {sum} = {have}، وليس {x}.", "es": "{cells}. {sum} = {have}, no {x}.",
+              "de": "{cells}. {sum} = {have}, nicht {x}."},
+    "open": {"en": "This could not be confirmed in the files.", "fr": "Cela n'a pas pu \u00eatre confirm\u00e9 dans les fichiers.", "ar": "تعذر تأكيد ذلك من الملفات.",
+             "es": "Esto no se pudo confirmar en los archivos.", "de": "Das lie\u00df sich in den Dateien nicht best\u00e4tigen."},
 }
 
 
-def _say(lang: str, place: str, have: str, figure: str) -> str:
-    return _SAY["not"].get(lang, _SAY["not"]["en"]).format(place=place, have=have, x=figure)
-
-
-def _ask(lang: str, place: str, have: str, figure: str) -> Ask:
-    return Ask(_SAY["ask"].get(lang, _SAY["ask"]["en"]).format(place=place, have=have, x=figure))
+def _say(lang: str, key: str, **words) -> str:
+    return _SAY[key].get(lang, _SAY[key]["en"]).format(**words)
 
 
 def _all(used: list) -> str:
@@ -993,8 +1149,9 @@ def _all(used: list) -> str:
 
 def _place(t: Table, r: int, c: int) -> str:
     f = t.figs.get(_cell(r, c)) or {}
-    label = f.get("name") or next((str(t.cells[r, x]) for x in range(1, c) if isinstance(t.cells.get((r, x)), str)), "")
-    head = f.get("date") or next((_shown(t, y, c) for y in range(r - 1, 0, -1) if isinstance(t.cells.get((y, c)), (str, date))), "")
+    cases = _cases(f)
+    label = ", ".join(x for x in (*f.get("row", ()), *([f["name"]] if f.get("name") else [])) if x not in cases) or next((str(t.cells[r, x]) for x in range(1, c) if isinstance(t.cells.get((r, x)), str)), "")
+    head = f.get("date") or next((_shown(t, y, c) for y in range(r - 1, 0, -1) if isinstance(t.cells.get((y, c)), (str, date)) and not _date(str(t.cells[y, c]))), "")
     what = ", ".join(dict.fromkeys(x for x in (label, f.get("case") or "", head) if x))
     return f"{t.name} {_cell(r, c)}" + (f" ({what})" if what else "")
 
@@ -1051,12 +1208,34 @@ def _other_day(figure: str, v) -> bool:
 
 
 def told(found: list, job=None) -> str:
-    """The one line about the answer, for what is still in it after the agent was told: the sentence of the proof, in plain English
-    (agent/voice.py says it as the answer speaks)."""
+    """The one line about the answer, for what is still in it after the agent was told, in plain English (agent/voice.py says it as the answer
+    speaks): the sentence and what the files have there, those that are proven first, then those that could not be confirmed; three, and how many more."""
     from dataclasses import replace
     if job is not None and job.lang != "en":
         kept, job = given(job), replace(job, lang="en")
         job.claims_given = kept
-        found = [dict(x, told=str(again)) if x.get("told") and x.get("problem") and isinstance(again := holds(x["problem"], job), str) and again else x for x in found]
-    points = list(dict.fromkeys(x.get("told") or x.get("why") or x["message"] for x in found))[:4]
-    return _SAY["check"]["en"] + " ".join(points) if points else ""
+        found = [dict(x, told=again) if x.get("told") and x.get("problem") and (again := holds(x["problem"], job)) else x for x in found]
+    found = sorted({x.get("told") if x.get("figure") else x.get("said"): x for x in found}.values(), key=lambda x: isinstance(x.get("told"), Ask))
+    out = []
+    for x in found[:3]:
+        said, why = _cut(str(x.get("said") or ""), str((x.get("problem") or {}).get("figure") or "")), x.get("told") or x.get("why") or x["message"]
+        out.append(f"\u201c{said}\u201d could not be confirmed in the files." if isinstance(why, Ask) and said else f"\u201c{said}\u201d: {why}" if said and x.get("problem") else str(why))
+    return "Please check: " + " ".join(out) + (f" And {len(found) - 3} more." if len(found) > 3 else "") if out else ""
+
+
+def put_forward(found: list) -> list:
+    """[(the figure of the answer, what the files have for it)] of the points told, for agent/voice.py to remember."""
+    out = []
+    for x in found:
+        figure = _numbers(x.get("figure") or (x.get("problem") or {}).get("figure") or "")
+        out.append((figure, set() if isinstance(x.get("told"), Ask) else _numbers(x.get("told") or "") - figure))
+    return out
+
+
+def _cut(said: str, figure: str) -> str:
+    """The words of the answer around the figure, whole when they are short."""
+    if len(said) <= 160:
+        return said.rstrip(" .")
+    i = max(said.lower().find(figure.lower()), 0)
+    a, b = max(0, i - 90), i + len(figure) + 60
+    return ("\u2026" if a else "") + said[a:b].partition(" " if a else "\0")[2 if a else 0].rpartition(" ")[0] + "\u2026"

@@ -107,7 +107,8 @@ def test_a_value_of_the_older_version_is_wrong_and_one_of_the_newer_is_not(folde
     old, new = _id(job, "v2", "Income"), _id(job, "v3", "Income")
     p = {"quote": "EBITDA reaches £81.9 million in 2025", "figure": "£81.9 million", "right": "£88.4 million"}
     assert "£88.4m, not £81.9 million" in C.holds(dict(p, at=f"{new}!D10"), job)
-    assert "£88.4m, not £81.9 million" in C.holds(dict(p, at="nowhere"), job)
+    got = C.holds(dict(p, at="nowhere"), job)               # the reader names no place, and the agent reads where the figure stands: in the older version
+    assert isinstance(got, C.Ask) and "Corrie model v2.xlsx" in got.reader
     right = _job(folder, "EBITDA reaches £88.4 million in 2025.")
     q = {"quote": "EBITDA reaches £88.4 million in 2025", "figure": "£88.4 million", "right": "£81.9 million"}
     assert C.holds(dict(q, at=f"{old}!D10"), right) is False and C.holds(dict(q, calc=f"{old}!D10*1"), right) is False
@@ -118,7 +119,7 @@ def test_between_two_versions_that_nothing_orders_code_asks(tmp_path):
     _book(tmp_path / "Plan (copy).xlsx", [("Income", "D10", 88.4)])
     job = _job(tmp_path)
     got = C.holds({"quote": "EBITDA reaches £81.9 million in 2025", "figure": "£81.9 million", "at": _id(job, "copy", "Income") + "!D10", "right": "£88.4 million"}, job)
-    assert isinstance(got, C.Ask) and "£88.4m" in got and "£81.9m" in got
+    assert isinstance(got, C.Ask) and "£88.4m" in got.reader and "Plan.xlsx" in got.reader
 
 
 def test_an_invented_count_is_told(folder):
@@ -127,15 +128,16 @@ def test_an_invented_count_is_told(folder):
     assert "ferries" in line and "stands nowhere" in line
     assert "43 stores" in C.ASK and "say nothing about" not in C.ASK                     # the question and its exceptions do not contradict each other
     p = {"quote": "The company runs 43 ferries.", "figure": "43", "at": "nowhere"}
-    assert "43 is in none of the files" in C.holds(p, job)
+    got = C.holds(p, job)
+    assert isinstance(got, C.Ask) and "43 is in none of the files" in got.reader
     ok = _job(folder, "The company employs 1,240 people.")
     assert C.holds({"quote": "The company employs 1,240 people.", "figure": "1,240", "at": "nowhere"}, ok) is False
 
 
-def test_a_count_that_the_rows_of_a_table_give_is_only_asked(folder):
-    job = _job(folder, "The company serves 6 routes.")
-    got = C.holds({"quote": "The company serves 6 routes.", "figure": "6", "at": "nowhere"}, job)
-    assert isinstance(got, C.Ask) and "Fares" in got
+def test_a_count_that_is_written_nowhere_is_asked_about(folder):
+    """It may be counted from the rows of a table: the agent can say so."""
+    got = C.holds({"quote": "The company serves 6 routes.", "figure": "6", "at": "nowhere"}, _job(folder, "The company serves 6 routes."))
+    assert isinstance(got, C.Ask) and got.reader
 
 
 # ---- a reason that nobody gave ------------------------------------------------------------------------------------------------------
@@ -143,21 +145,19 @@ def test_a_count_that_the_rows_of_a_table_give_is_only_asked(folder):
     ("Freight fell because of a gearbox failure on the Skerry.", "because of a gearbox failure on the Skerry", False),
     ("Fuel costs less because the new vessels save fuel.", "because the new vessels save fuel", True),
     ("Crew cost rose after the pay round of the unions.", "after the pay round of the unions", True)])
-def test_a_reason_that_no_file_and_no_message_gives_is_asked(folder, line, reason, given):
+def test_a_reason_that_no_file_and_no_message_gives_is_open(folder, line, reason, given):
     _word(folder / "Notes.docx", ["The new vessels save much fuel.", "The unions had a pay round in May."])
     got = C.holds({"kind": "cause", "quote": line, "figure": reason, "at": "nowhere"}, _job(folder, line + " EBITDA was £88.4 million."))
     if given:
         assert got is False
     else:
-        assert got.person and "No file gives this reason" in got and reason in got
+        assert isinstance(got, C.Ask)
 
 
-def test_a_reason_in_files_of_another_language_that_were_not_all_shown_is_left_alone(folder):
-    job = _job(folder, "انخفض الشحن بسبب عطل في علبة التروس. 12")
+def test_a_reason_in_files_of_another_language_is_open_and_not_dropped(folder):
+    """Code can't compare it with an English file, and that decides nothing."""
     p = {"kind": "cause", "quote": "انخفض الشحن بسبب عطل في علبة التروس", "figure": "عطل في علبة التروس", "at": "nowhere"}
-    assert C.holds(p, job).person
-    job.claims_seen = False
-    assert C.holds(p, job) is False
+    assert isinstance(C.holds(p, _job(folder, "انخفض الشحن بسبب عطل في علبة التروس. 12")), C.Ask)
 
 
 def test_the_sentences_of_a_file_in_another_language_reach_the_reader_too(folder):

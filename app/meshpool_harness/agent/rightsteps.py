@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from engines.sheets import said as F
 from meshpool_harness.agent import evidence as E, rightacts as RA, saidnum as S
 from meshpool_harness.agent.rightcheck import _AT_ONCE, _NOT_ADDED, _TIME, Finding, _short, _slip, added_up
 
@@ -159,10 +160,10 @@ def links_check(ev: E.Evidence, final: str) -> list[Finding]:
         for s in re.split(r"(?<=[.!?])\s+(?=[A-Z])", line):
             for u in _LINK.findall(s):
                 a = _addr(u)
-                if "/" not in a or _NOT_OPENED.search(s) or not (_CITES.search(s) or S.numbers(s)):
+                if "/" not in a or _NOT_OPENED.search(s) or not (_CITES.search(s) or F.mentions(s)):
                     continue
                 if a in failed and a not in opened:
-                    if S.numbers(s) or re.search(r"(?i)\b(?:according to|says|states|source)\b", s):
+                    if F.mentions(s) or re.search(r"(?i)\b(?:according to|says|states|source)\b", s):
                         out.append(Finding(f"link:{a}", f'"{_short(s)}": {a} could not be opened in this chat ({_why(failed[a])}), so nothing can be said from it.',
                                            f"{a} could not be opened, so what is said from it is not confirmed."))
                 elif a not in seen and web:
@@ -186,8 +187,8 @@ def pages_check(ev: E.Evidence, sents: list[str]) -> list[Finding]:
             continue
         page = int(next(x for x in marks[0].groups() if x))
         printed = {i + 1 for i, x in enumerate(d.pages) if re.search(rf"^\W*(?:page\s*)?{page}\b|\b{page}\W*(?:of \d+)?\W*$", x.strip(), re.I)}
-        says = [n for n in S.numbers(t) if n.cur or n.pct or n.step < 1 or n.value >= 100]
-        spots = [{i + 1 for i, x in enumerate(d.pages) if any(m.is_(n.value) for m in S.numbers(x))} for n in says]
+        says = [n for n in F.mentions(t) if not n.counts or n.value >= 100]
+        spots = [{i + 1 for i, x in enumerate(d.pages) if any(abs(m.value - n.value) <= max(m.half, n.half) for m in F.mentions(x))} for n in says]
         where = set.intersection(*spots) if spots else set()
         if page <= len(d.pages) and page in where or printed & where or not where and (page <= len(d.pages) or printed):
             continue

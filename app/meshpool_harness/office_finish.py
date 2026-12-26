@@ -441,6 +441,11 @@ def record(session_dir, report: dict, rounds: int) -> dict:
             **({"missing": [m["message"] for m in report["missing"]]} if report.get("missing") else {}),
             **({"closed": [f"{m['message']} {m['why']}".strip() for m in report["closed"]]} if report.get("closed") else {}),
             "passed": not fixable(report) and not report.get("missing") and not any(f["unchecked"] or f["error"] for f in report.get("files") or [])}
+    _keep(session_dir, "office_gate", gate)
+    return gate
+
+
+def _keep(session_dir, key: str, value) -> None:
     try:
         d = Path(session_dir)
         d.mkdir(parents=True, exist_ok=True)
@@ -450,11 +455,10 @@ def record(session_dir, report: dict, rounds: int) -> dict:
         except (OSError, ValueError):
             data = {}
         data = data if isinstance(data, dict) else {}
-        data["office_gate"] = gate
+        data[key] = value
         qa.write_text(json.dumps(data, indent=2), encoding="utf-8")
     except OSError:
         pass
-    return gate
 
 
 class Gate:
@@ -484,8 +488,9 @@ class Gate:
         self.points: list = []   # those points, until the end of the turn
         self.by_hand: list | None = None     # the workbooks the person changed since the app wrote them, as they were and as they are
         self.asked_old = False   # the agent was told of a figure from before such a change
-        self.answer_line = ""    # what still does not agree in the answer, for the person
-        self.beside: list[str] = []      # the same where no model could say it in the voice of the answer: meshpool's own note beside it
+        self.beside: list[str] = []      # what still does not agree in the answer, for the person: meshpool's own note beside it, never in it
+        from meshpool_harness.agent import voice
+        voice.listen(session_dir, self.request)
         self.remarks: dict = {}  # file -> what the one reader found wrong with it, for a repair that is put back
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
         self.own = own           # the chat's checkpoints.own_write: a version put back is this turn's work, for Undo
@@ -681,7 +686,7 @@ class Gate:
             return ""
         self.found, self.paths, self.job = got[0], paths, note.pop("job", None)
         found = {str(p.relative_to(self.root) if p in paths else p): v for p, fails in got[0].items() if (v := [x for x in fails if not x["person"]])}
-        self.reader = {"read": True, "model": model, **({"same": True} if same else {}), "files": [p.name for p in paths if p.name not in note["unread"]], "found": sum(map(len, found.values())),
+        self.reader = {"read": True, "model": model, **({"same": True} if same else {}), "files": [p.name for p in paths if p.name not in note["unread"]], "found": sum(map(len, found.values())), "dropped": note.get("dropped", []),
                        **{k: v for k, v in note.items() if v}}
         if not found:
             return ""
@@ -711,7 +716,7 @@ class Gate:
         from meshpool_harness.agent.look import reviewer_on
         if self.answer is not None or self.reader is not None or not str(self.reply or "").strip() or not reviewer_on() or os.environ.get("MH_NO_INTERNET") == "1":
             return ""
-        self.answer = {"found": {}, "job": None}
+        self.answer = {"found": {}, "job": None, "dropped": []}
         try:
             _engines()
             from engines.review import claims as C
@@ -724,17 +729,19 @@ class Gate:
             client = _SN._review_client()
             if client is None:
                 return ""
-            got: list = []
+            got, note = [], {}
 
             def work():                                    # with the facts: those of a folder full of files take time too
                 try:
                     if (part := C.for_reader(job)) is None:
                         return
-                    got.append(T.read(lambda s, u: _one_call(client, model, s, u, ANSWER_READ_WAIT_S), [], job.words, self.root, job.sheet, None, self.reply, self.lang, [part]))
+                    got.append(T.read(lambda s, u: _one_call(client, model, s, u, ANSWER_READ_WAIT_S), [], job.words, self.root, job.sheet, note, self.reply, self.lang, [part]))
                 except Exception as e:  # noqa: BLE001 - the answer goes out as it is
                     from meshpool_harness.core.swallowed import swallowed
                     swallowed(e, "office_finish.read_answer")
-            if not self._wait(work, ANSWER_READ_WAIT_S) or not got or not got[0]:
+            ended = self._wait(work, ANSWER_READ_WAIT_S)
+            self.answer["dropped"] = list(note.get("dropped", ()))
+            if not ended or not got or not got[0]:
                 return ""
             self.answer["found"] = got[0]
             points = [x["message"] for v in got[0].values() for x in v if not x["person"]]
@@ -787,13 +794,25 @@ class Gate:
         """After the one correction: what an answer read on its own still says against the files is told in one plain line."""
         if self.answer and self.answer["found"]:
             from engines.review import together as T
-            self.points += [x for v in T.still([], self.answer["found"], replace(self.answer["job"], reply=self.reply or "")).values() for x in v]
+            before = self.answer["job"]
+            self._keep_open([x for v in T.still([], self.answer["found"], replace(before, reply=self.reply or "")).values() for x in v], before)
+
+    def _keep_open(self, left: list, before) -> list:
+        """The points on the answer that are not over: one that could not be confirmed is, when the agent gave a reason from the files for it."""
+        from engines.review import claims as C
+        left = [x for x in left if not C.answered(x, before.reply or "", self.reply or "", before)]
+        self.points += left
+        return left
 
     def _say_answer(self) -> None:
-        old = self._outdated()
+        from engines.review import claims as C
+        from meshpool_harness.agent import voice
+        old = [x for x in self._outdated() if not voice.said_no(C._numbers(x["figure"]), C._numbers(x["told"]) - C._numbers(x["figure"]))]
         points = [*old, *(x for x in self.points if not any(o["figure"] and o["figure"] == str((x.get("problem") or {}).get("figure")) for o in old))]
         if points:
             self._tell_answer(points, self.job or (self.answer or {}).get("job"))
+        if self.session_dir and self.answer:
+            _keep(self.session_dir, "answer", {"found": [x["message"] for v in self.answer["found"].values() for x in v], "dropped": self.answer["dropped"], "told": self.beside})
 
     def _tell_answer(self, points: list, job) -> None:
         from engines.review import claims as C
@@ -805,8 +824,9 @@ class Gate:
             if kept_here(self.writer, self.service, self.scope, Path(self.session_dir or "").name) or not (model := second_reader(self.writer)):
                 raise RuntimeError("no model may see this chat")
             return _one_call(_SN._review_client(), model, system, user, voice.WAIT_S)
-        self.answer_line, beside = voice.add(C.told(points, job), self.reply or "", self.request, ask)
-        self.beside = [beside] if beside else []
+        self.beside = [x for x in [voice.say(C.told(points, job), self.reply or "", self.request, ask)] if x]
+        for figure, have in C.put_forward(points):
+            voice.tell(self.session_dir, figure, have)
 
     def _what_stays_open(self) -> None:
         """After the one repair: the points of the joint reading whose words still stand are told; a reading that was due and did not
@@ -835,9 +855,8 @@ class Gate:
         self.reader["orders"] = [n for n in self.reader.get("orders") or [] if n not in taken_out]
         left = {p: v for p, fails in left.items() if (v := [x for x in fails if x["rule"] != "together:order"])}       # told by reader_note()
         said = [x for path, fails in left.items() if path not in self.paths for x in fails]
-        if said:                                                  # open points on the answer itself
+        if said and (said := self._keep_open(said, self.job)):     # open points on the answer itself
             self.reader["reply"] = said
-            self.points += said
         self.reader["open"] = sum(map(len, left.values()))
         for path, fails in left.items():
             for f in self.report["files"]:
@@ -1020,7 +1039,7 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
         beside += g.beside
     if undone is not None:
         undone += (g.report or {}).get("kept") or []
-    return "\n\n".join(x for x in (g.note, g.answer_line) if x)
+    return g.note
 
 
 def draft(text: str, root, since: float) -> tuple:

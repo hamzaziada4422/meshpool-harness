@@ -642,13 +642,13 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
     part can prove it. theirs: the person's own files, as Job has them: what stood there before is not ours to change. seconds: what one part may
     take (PART_S). {path: [finding]}; the path of a part's own text is its name. note gets "unread", the files that did not
     open; "part", those that were not read whole, and "left", what of them; "attached", {an attached file: all, part or none of it was shown};
-    "facts", the names of the parts whose facts were cut; "parts", those that were left out; "orders", the files that tell an assistant what to do; and "job"."""
+    "facts", the names of the parts whose facts were cut; "parts", those that were left out; "dropped", each objection that was not kept, with its label and why; "orders", the files that tell an assistant what to do; and "job"."""
     from engines.review import asks as K
     from meshpool_harness.agent import sources as SRC
     note = {} if note is None else note
     got = {Path(p): load(p) for p in paths}
     files = [r for r in got.values() if r and (r.lines or r.rows or r.tables)]
-    note.update(unread=[p.name for p, r in got.items() if r not in files], part=[], left={}, facts=[], parts=[], orders=[], attached={})
+    note.update(unread=[p.name for p, r in got.items() if r not in files], part=[], left={}, facts=[], parts=[], orders=[], attached={}, dropped=[])
     made = bool(files)
     for f in files:                                        # once, before each part gets its own copy
         _charts(f)
@@ -708,9 +708,20 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
             if found := _an_order(p, files, texts, note["attached"], note):
                 out.setdefault(next(f.path for f in files if f.path.name == found["file"]), []).append(found)
             continue
-        part = next((x for x in parts if _kind(p) in x.asks), None)
-        found = _finding(p, files, texts, request, pool, part, job, seconds) if kept.get(id(part), 0) < EACH and seen < _most(parts) else None
+        label, part = _kind(p), next((x for x in parts if _kind(p) in x.asks), None)
+        if (figures := next((x for x in parts if "claim" in x.asks), None)) and label not in figures.asks and any(_line(p.get(k)).strip() for k in ("figure", "at", "calc")):
+            p, part = dict(p, kind="claim", label=label), figures      # it names a figure and its place: the label is the reader's, and the proof is the same
+        tried = len(getattr(part.job, "claims_log", ())) if part else 0
+        full = kept.get(id(part), 0) >= EACH or seen >= _most(parts)
+        found = None if full else _finding(p, files, texts, request, pool, part, job, seconds)
+        if not found and not full and figures and figures is not part and not p.get("against") and (p.get("values") or F.numbers(_line(p.get("quote")))):
+            part = figures                                 # its own part bears nothing out, and the line has a figure: whatever the label, the figures decide
+            tried = len(getattr(part.job, "claims_log", ()))
+            full = kept.get(id(part), 0) >= EACH
+            found = None if full else _finding(dict(p, kind="claim", label=label), files, texts, request, pool, part, job, seconds)
         if not found:
+            log = getattr(part.job, "claims_log", ()) if part else ()
+            note["dropped"].append(f"{label}: " + ("there were too many" if full else log[-1][2] if len(log) > tried else "its words are not there, or nothing bears it out"))
             continue
         mine = out.setdefault(next(f.path for f in files if f.path.name == found["file"]), [])
         if (i := next((i for i, x in enumerate(mine) if _same_fault(x, found)), None)) is not None:      # told once, by the one with the proof
@@ -816,6 +827,9 @@ def _proposal(fix: str, near: str, said: str, pool: list) -> tuple[str, bool]:
     return (fix, True) if whole else (text, False)
 
 
+ASK_AGENT = "Look it up in the files. If the figure is wrong, put it right. If it is right, keep it and say beside it which file and row it comes from, or how it is worked out."
+
+
 def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, part: Part | None, job: Job, seconds: float = 0) -> dict | None:
     """The finding this objection makes, None when words it quotes are not there or its part does not bear it out. How the form was
     filled in does not matter."""
@@ -864,6 +878,7 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
             return None
         if not told:
             return None
+    todo = f"{told.reader} {ASK_AGENT}".strip() if getattr(told, "reader", None) is not None else ""      # neither proven nor refuted: what only the agent reads
     fix, whole = _proposal(fix, f"{other}\n{shown}", said, pool)
     person = bool(getattr(told, "person", False))          # a question that only the person can answer: it is told, and not sent back
     held = [n.raw for n in F.numbers(shown) if F.counts(n) and F.known(n, pool)]
@@ -879,7 +894,7 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
         raw, other = other, row(other) or other
     told = told if isinstance(told, str) else ""
     why = told or (f"Against it, in {ground or 'the request'}: {_q(other, 160)}." if other else f"The figures there are {shown}." if shown else "")
-    return dict(_fail(kind, " ".join(x for x in (_q(said, 200) + "." if quote else "", why, f"The reader proposes: {_q(fix, 300)}" if fix else "") if x)),
+    return dict(_fail(kind, " ".join(x for x in (_q(said, 200) + "." if quote else "", why, todo, f"The reader proposes: {_q(fix, 300)}" if fix and not todo else "") if x)),
                 file=f.path.name, where=where, said=said, should=fix[:300] if whole else "", why=why, scope="content", against=other, against_file=ground,
                 shown=shown, told=told, problem=problem, person=person,
                 stands={"kind": kind, "quote": said, "against": raw, "adds": kind in (*_ADDS, *(part.adds if part else ())), "again": bool(part and part.again)},

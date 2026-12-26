@@ -76,13 +76,13 @@ def test_an_answer_from_before_the_persons_change_goes_back_once_and_is_then_tol
     _form(chat.root / "Prévisionnel.xlsx", 46500)
     g, notes = chat([STALE, NOW])
     assert "Prévisionnel.xlsx, Trésorerie, E4 (Solde de fin de mois, Avril) now says -16,716, not -16 680 €, since your change." in notes[0]
-    assert "F4 (Solde de fin de mois, Mai) now says 20,892, not 20 928 €" in notes[0] and notes[1] == "" and not g.answer_line and not g.beside
+    assert "F4 (Solde de fin de mois, Mai) now says 20,892, not 20 928 €" in notes[0] and notes[1] == "" and not g.beside
 
 
 def test_what_the_agent_leaves_is_told_with_both_values(chat):
     _form(chat.root / "Prévisionnel.xlsx", 46500)
     g, notes = chat([STALE, STALE])
-    line = g.answer_line + " ".join(g.beside)
+    line = " ".join(g.beside)
     assert notes[1] == "" and "now says -16,716, not -16 680 €, since your change." in line
 
 
@@ -92,7 +92,7 @@ def test_what_the_agent_leaves_is_told_with_both_values(chat):
 def test_a_right_answer_after_a_change_goes_out(chat, reply):
     _form(chat.root / "Prévisionnel.xlsx", 46500)
     g, notes = chat([reply])
-    assert notes == [""] and not g.answer_line and not g.beside
+    assert notes == [""] and not g.beside
 
 
 def test_nothing_is_said_when_the_person_changed_no_value(chat):

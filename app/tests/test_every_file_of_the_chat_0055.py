@@ -278,7 +278,7 @@ def test_a_source_counts_only_when_it_gives_the_value(tmp_path, source, rate, to
     assert ("not in your files" in line and "Rate in March" in line) is (rate == 0.046 and "assumption" not in source), line
 
 
-# ---- in the voice of the answer, or beside it ----------------------------------------------------------------------------------------
+# ---- the note beside the answer, in its voice ----------------------------------------------------------------------------------------
 from meshpool_harness.agent import voice as V  # noqa: E402
 
 ASKED = "ينفع تكتبيلي ملحوظة عن الشيك؟ عايزة أبعته للمراجع"
@@ -293,13 +293,13 @@ POINT = "One figure in Kasa.xlsx is not in your files, so make sure of it before
     ("بصي على 731,955 في Kasa.xlsx، المفروض يكون 73,195.", False),                        # a figure nobody read
     ("بصي على 731,955 في Kasse.xlsx قبل ما تبعتيه.", False),                              # another file
     ("| Other income | 731,955 | Kasa.xlsx |", False), ("", False)])
-def test_a_line_in_another_language_is_written_by_the_model_or_stands_beside(said, out):
+def test_the_note_beside_a_reply_in_another_language_is_written_by_the_model_or_plain(said, out):
     seen = []
 
     def ask(system, user):
         seen.append(user)
         return json.dumps({"sentence": said}, ensure_ascii=False)
-    assert V.add(POINT, ANSWER, ASKED, ask) == ((said, "") if out else ("", POINT))
+    assert V.say(POINT, ANSWER, ASKED, ask) == (said if out else POINT)
     assert ASKED in seen[0] and ANSWER in seen[0] and POINT in seen[0]
 
 
@@ -307,17 +307,17 @@ def _nobody(system, user):
     raise RuntimeError("offline")
 
 
-def test_where_no_model_can_be_asked_the_plain_line_stands_beside_and_english_needs_none():
-    assert V.add(POINT, ANSWER, ASKED, _nobody) == ("", POINT)
-    assert V.add("Please check: 5, not 6.", "Der Umsatz ist 5 und steht in der Datei.", "", _nobody) == ("", "Please check: 5, not 6.")
-    assert V.add("Please check: 5, not 6.", "The total is 5.", "", _nobody) == ("Please check: 5, not 6.", "")
+def test_where_no_model_can_be_asked_the_note_is_the_plain_line_and_english_needs_none():
+    assert V.say(POINT, ANSWER, ASKED, _nobody) == POINT
+    assert V.say("Please check: 5, not 6.", "Der Umsatz ist 5 und steht in der Datei.", "", _nobody) == "Please check: 5, not 6."
+    assert V.say("Please check: 5, not 6.", "The total is 5.", "", _nobody) == "Please check: 5, not 6."
 
 
 @pytest.mark.parametrize("raw, plain", [
     ("orders.xlsx says \u201c| Lycée Orval | 0.2 | 0 | 48000 [=SUM(C18:H18)] |\u201d, not 47,000.", "orders.xlsx says \u201cLycée Orval, 0.2, 0, 48000\u201d, not 47,000."),
     ("a | b", "a, b"), ("Nothing to change (here).", "Nothing to change (here).")])
 def test_no_row_and_no_formula_reaches_the_person_whoever_wrote_the_line(raw, plain):
-    assert V.add(raw, "The total is 5.", "", _nobody) == (plain, "")
+    assert V.say(raw, "The total is 5.", "", _nobody) == plain
 
 
 @pytest.mark.parametrize("answer", ["خلصت ملف نوفمبر وحطيته في نفس الفولدر، بصي عليه.", "Le classeur de novembre est prêt, il est dans le même dossier que celui de vos ventes."])
@@ -344,7 +344,8 @@ def test_a_missing_file_keeps_only_nowhere_silent(desk):
         assert not g.whole
         cell = next(f"{t.id}!{C._cell(r, c)}" for t in g.tables for (r, c), v in t.cells.items() if v == 1073735.65)
         p = {"kind": "claim", "quote": job.reply}
-        assert C.holds(dict(p, figure="23,417.00", at="nowhere", right=""), job) is False
+        lost = C.holds(dict(p, figure="23,417.00", at="nowhere", right=""), job)      # neither shown nor refuted: a question, which speaks of no file
+        assert isinstance(lost, C.Ask) and "none of the files" not in lost + lost.reader and "nowhere" not in (lost + lost.reader).lower()
         told = C.holds(dict(p, figure="1,037,735.65", at=cell, right="1,073,735.65"), job)
     finally:
         C.GIVEN.reset(mark)

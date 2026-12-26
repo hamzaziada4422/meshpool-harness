@@ -136,8 +136,9 @@ def test_nowhere_needs_a_figure_that_is_nowhere_and_files_that_were_read_whole(f
     job = _job(folder, reply)
     assert C.holds({"quote": reply, "figure": "$77.7 million", "at": "nowhere"}, job)
     assert not C.holds({"quote": reply, "figure": "$12.8 million", "at": "nowhere"}, job)
-    C.given(job).whole = False
-    assert not C.holds({"quote": reply, "figure": "$77.7 million", "at": "nowhere"}, job)
+    assert "in none of the files" in C.holds({"quote": reply, "figure": "$77.7 million", "at": "nowhere"}, job).reader
+    C.given(job).whole = False                             # it is still asked about, and nobody says what was not looked up
+    assert "none of the files" not in C.holds({"quote": reply, "figure": "$77.7 million", "at": "nowhere"}, job).reader
 
 
 @pytest.mark.parametrize("lang, words", [("en", "not $11.34 million"), ("fr", "et non"), ("de", "nicht"), ("es", "no $11.34 million"), ("ar", "\u0648\u0644\u064a\u0633")])
@@ -184,19 +185,20 @@ def test_a_wrong_answer_goes_back_once_with_both_values_and_a_right_one_ends_the
     g = _gate(folder)
     msg = g.step(WRONG)
     assert "$11.34 million" in msg and "12,800" in msg and "write your whole answer again" in msg and g.about_answer
-    assert g.step(RIGHT) == "" and g.answer_line == "" and len(reader.calls) == 1
+    assert g.step(RIGHT) == "" and g.beside == [] and len(reader.calls) == 1
 
 
 def test_an_answer_that_stays_wrong_is_told_to_the_person_in_one_line(folder, reader):
     g = _gate(folder)
     g.step(WRONG)
     assert g.step(WRONG) == ""
-    assert g.answer_line.startswith("Please check: ") and "12,800" in g.answer_line and "$11.34 million" in g.answer_line and len(reader.calls) == 1
+    assert len(g.beside) == 1 and g.beside[0].startswith("Please check: ") and "12,800" in g.beside[0] and "$11.34 million" in g.beside[0] and len(reader.calls) == 1
 
 
 @pytest.mark.parametrize("written", [True, False])
-def test_what_stays_wrong_in_another_language_is_said_in_its_voice_or_beside_it(folder, reader, written):
-    """The sentence may name only figures and files of the proof; else the plain English one comes to the harness, for a note of meshpool's own."""
+def test_what_stays_wrong_in_another_language_is_said_in_its_voice_or_plainly_and_always_beside_it(folder, reader, written):
+    """The sentence may name only figures and files of the proof; else it is the plain English one. It goes to the harness, for a note of meshpool's
+    own: what the app wrote into a reply went along when a person copied it."""
     wrong = "يا فندم، شركة Pellworm Dairy عليها لحد دلوقتي $11.34 million في الكشف."
     reader.problem = dict(reader.problem, quote="Pellworm Dairy عليها لحد دلوقتي $11.34 million")
     chat, points = reader.chat, []
@@ -210,7 +212,7 @@ def test_what_stays_wrong_in_another_language_is_said_in_its_voice_or_beside_it(
     beside = []
     note = OF.run(folder, time.time(), lambda m: wrong, folder / "s", render=False, request="شركة Pellworm Dairy عليها كام؟", writer="m-main", reply=wrong, beside=beside)
     assert len(points) == 1 and points[0].startswith("Please check: ") and "12,800" in points[0] and "$11.34 million" in points[0]
-    assert (note, beside) == ((points[0], []) if written else ("", points))
+    assert (note, beside) == ("", points)
 
 
 def test_an_outside_agent_shows_the_plain_line_as_a_note_of_meshpool_after_the_answer(tmp_path, monkeypatch):
@@ -234,7 +236,7 @@ def test_no_call_is_made_when_there_is_nothing_to_ask_or_nobody_who_may_see_the_
     if why == "offline":
         monkeypatch.setenv("MH_NO_INTERNET", "1")
     g = _gate(folder)
-    assert g.step("The book is fine." if why == "no figure" else WRONG) == "" and reader.calls == [] and g.answer_line == ""
+    assert g.step("The book is fine." if why == "no figure" else WRONG) == "" and reader.calls == [] and g.beside == []
 
 
 def test_with_one_model_the_answer_is_read_by_the_same_one_in_a_call_of_its_own(folder, reader):
@@ -252,13 +254,15 @@ def test_an_outside_agent_is_told_too_and_its_wrong_answer_is_not_gone_back_to(f
         return RIGHT
     note = OF.run(folder, time.time(), ask, folder / "s", render=False, request="What does Pellworm Dairy owe?", writer="m-main", reply=WRONG, drafts=drafts)
     assert len(sent) == 1 and drafts == [] and note == ""
-    assert "Please check" in OF.run(folder, time.time(), lambda m: WRONG, folder / "s", render=False, request="What does Pellworm Dairy owe?", writer="m-main", reply=WRONG)
+    beside = []
+    assert OF.run(folder, time.time(), lambda m: WRONG, folder / "s", render=False, request="What does Pellworm Dairy owe?", writer="m-main", reply=WRONG, beside=beside) == ""
+    assert "Please check" in beside[0]
 
 
 def test_meshpools_own_agent_puts_its_answer_right_before_the_person_reads_it(folder, reader, monkeypatch):
     from meshpool_harness.agent import core
     monkeypatch.setattr(core, "SESSIONS", folder.parent / "_sessions")
-    a = core.Agent(str(folder), mode="auto")
+    a = core.Agent(str(folder), mode="auto", profile="work")          # as a chat of the app
     seen = []
 
     def fake(base, key, body, stream):
@@ -271,33 +275,77 @@ def test_meshpools_own_agent_puts_its_answer_right_before_the_person_reads_it(fo
     assert "$12.8 million" in out and "$11.34" not in out and "check" not in out.lower()
 
 
-def test_a_question_only_the_person_can_answer_is_asked_once_and_never_sent_back(folder, reader):
-    reply = "Quillon Freight grew because of a merger in the north, to $11.34 million."
-    reader.problem = {"kind": "cause", "file": C.REPLY, "quote": reply, "figure": "because of a merger in the north"}
-    sent, note = [], OF.run(folder, time.time(), lambda m: sent.append(m) or reply, folder / "s", render=False, request="How is Quillon doing?", writer="m-main", reply=reply)
-    assert sent == [] and len(reader.calls) == 1
-    assert note.count("No file gives this reason") == 1 and "a merger in the north" in note
+@pytest.mark.parametrize("second", ["The rate of Pellworm Dairy is {{Book!D3}}.", "The rate of Pellworm Dairy is {{Book!Z99}}."])
+def test_a_reference_nobody_knows_is_asked_about_once(folder, reader, monkeypatch, second):
+    from meshpool_harness.agent import core
+    monkeypatch.setattr(core, "SESSIONS", folder.parent / "_sessions")
+    a, seen = core.Agent(str(folder), mode="auto", profile="work"), []
+
+    def fake(base, key, body, stream):
+        seen.append(str(body["messages"][-1]["content"]))
+        return {"choices": [{"message": {"role": "assistant", "content": "The rate of Pellworm Dairy is {{Book!Z98}}." if len(seen) == 1 else second}, "finish_reason": "stop"}], "usage": {}}, False
+    a._post = fake
+    a.emit = lambda e: None
+    out = a.send("What is the rate of Pellworm Dairy?")
+    assert len(seen) == 2 and "Book!Z98" in seen[1] and "name no single figure" in seen[1]
+    assert "{{" not in out and ("8.25%" in out if "D3" in second else "The rate of Pellworm Dairy is" not in out)
 
 
+@pytest.mark.parametrize("off", ["code", "grader", "switch"])
+def test_a_coding_chat_a_grader_and_the_switch_ask_for_no_reading(folder, reader, monkeypatch, off):
+    from meshpool_harness.agent import core
+    monkeypatch.setattr(core, "SESSIONS", folder.parent / "_sessions")
+    if off == "switch":
+        monkeypatch.setenv("MH_CLAIMS", "0")
+    a = core.Agent(str(folder), mode="auto", profile="code" if off == "code" else "work")
+    a._is_grader = off == "grader"
+    a._post = lambda base, key, body, stream: ({"choices": [{"message": {"role": "assistant", "content": WRONG}, "finish_reason": "stop"}], "usage": {}}, False)
+    a.emit = lambda e: None
+    assert a.send("What does Pellworm Dairy owe?").startswith(WRONG) and reader.calls == []
+
+
+OPEN = [("cause", "Quillon Freight grew because of a merger in the north, to $11.34 million.", "because of a merger in the north"),
+        ("claim", "The average rate, weighted with the balances, is 8.95%.", "8.95%")]
+
+
+@pytest.mark.parametrize("kind, reply, figure", OPEN)
 @pytest.mark.parametrize("second, told", [
-    ("The average rate, weighted with the balances, is {x}: (12.8*8.25% + 11.34*9.75%) / (12.8 + 11.34).", False),
-    ("The average rate, weighted with the balances, is {x}.", True), ("I have left the average rate out.", False)])
-def test_a_rate_in_no_file_goes_back_once_for_its_calculation(folder, reader, second, told):
-    """It may be right, so the agent shows how it comes about or takes it out; only what stays without one is told, as a question."""
-    first = "The average rate, weighted with the balances, is 8.95%."
-    reader.problem = {"kind": "claim", "file": C.REPLY, "quote": first, "figure": "8.95%"}
+    ("{}", True), ("{} I looked at it again, and it is right.", True), ("I have left that out.", False),
+    ("{} The average rate, 8.95%, is (12.8*8.25% + 11.34*9.75%) / (12.8 + 11.34). The merger in the north is because of a merger in the north, says Loans.xlsx.", False)])
+def test_what_is_neither_proven_nor_refuted_is_asked_once_and_ends_with_a_reason_from_the_files(folder, reader, kind, reply, figure, second, told):
+    """Until 26 December 2026 such an objection was dropped, or told as "in none of the files, and no simple sum gives it"; and a reason that no file
+    gives was put to the person at once, though the agent could have looked."""
+    reader.problem = {"kind": kind, "file": C.REPLY, "quote": reply, "figure": figure, "right": "", "fix": "say where it comes from"}
     chat = reader.chat
 
     def nowhere(**kw):
-        got = chat(**kw)
-        body = json.loads(got["choices"][0]["message"]["content"])
+        body = json.loads(chat(**kw)["choices"][0]["message"]["content"])
         body["problems"][0]["at"] = "nowhere"
-        got["choices"][0]["message"]["content"] = json.dumps(body)
-        return got
+        return {"choices": [{"message": {"content": json.dumps(body)}}]}
     reader.chat = nowhere
     g = _gate(folder)
-    msg = g.step(first)
-    assert "8.95%" in msg and "Show the calculation" in msg and "take the figure out" in msg
-    assert g.step(second.format(x="8.95%")) == "" and len(reader.calls) == 1
-    assert bool(g.answer_line) is told and "Show the calculation" not in g.answer_line
-    assert not told or "8.95%" in g.answer_line and "Which calculation gives it?" in g.answer_line
+    msg = g.step(reply)
+    assert figure in msg and "say where it comes from" in msg and "keep it and say beside it which file and row" in msg
+    assert g.step(second.format(reply)) == "" and len(reader.calls) == 1
+    assert bool(g.beside) is told
+    if told:
+        assert g.beside == [f"Please check: \u201c{reply.rstrip('.')}\u201d could not be confirmed in the files."]
+
+
+# ---- what the person has spoken of ------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("words, again", [("No, 12,800 is the balance of another month. Give me the text again.", False), ("Give me the text again.", True), ("And what about the 4 others?", True)])
+def test_a_note_the_person_has_spoken_of_is_not_given_a_second_time(folder, reader, words, again):
+    def turn(request):
+        g = OF.Gate(folder, time.time(), folder / "s", render=False, request=request, writer="m-main")
+        return g, g.step(WRONG), g.step(WRONG)
+    assert turn("What does Pellworm Dairy owe?")[0].beside
+    for request in (words, "And now for the board, please."):                 # also in the turns after it
+        g, msg, _ = turn(request)
+        assert bool(g.beside) is bool(msg) is again
+
+
+def test_what_was_dropped_and_why_stands_in_the_record(folder, reader):
+    g = _gate(folder)
+    assert g.step(RIGHT.replace("million.", "million, not more.") + " " + "It is fine.") == ""            # the reader's quote is not there
+    kept = json.loads((folder / "s" / "qa.json").read_text())["answer"]
+    assert kept["dropped"] == ["claim: its words are not there, or nothing bears it out"] and kept["found"] == [] and kept["told"] == []

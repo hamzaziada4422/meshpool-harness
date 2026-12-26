@@ -34,13 +34,16 @@ def test_a_wrong_reply_is_put_right_before_the_person_sees_it(name, tmp_path, mo
 
 
 @pytest.mark.parametrize("name", STUBBORN)
-def test_a_wrong_reply_the_model_keeps_gets_a_plain_line(name, tmp_path, monkeypatch):
+def test_a_wrong_reply_the_model_keeps_gets_a_plain_note_beside_it(name, tmp_path, monkeypatch):
+    """The line stood under the reply and in it, so it went along when a person copied her text for compliance, three times, and wrong. It is
+    meshpool's own note now."""
     case = WRONG[name]
     draft = case["turns"][-1][-1]
     r = play(case, tmp_path, monkeypatch, stubborn=True)
     assert not r.errors, r.errors
-    added = _added(r.final, draft)
-    assert any(w.lower() in added.lower() for w in case["says"]), f"nothing tells the person: {r.final!r}"
+    notes = " ".join(e["text"] for e in r.events if e.get("about_reply"))
+    assert any(w.lower() in notes.lower() for w in case["says"]), f"nothing tells the person: {notes!r}"
+    assert "check" not in _added(r.final, draft).lower()
     assert "[meshpool]" not in r.final
     assert r.extra <= 3, f"{r.extra} extra rounds"             # told once or twice, then delivered with the line
 

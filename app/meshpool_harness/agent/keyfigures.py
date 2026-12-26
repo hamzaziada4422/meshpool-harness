@@ -14,8 +14,9 @@ was EGP 19.4 to 20.8 in one message and EGP 11.9 in another. Three rules, no mod
 3. drift(): one name, one value per key figure for the whole chat. A later reply that gives another value for the same
    figure while the workbook has not changed is flagged (<session>/keyfigures.json keeps what was said).
 
-gate() runs them on the final reply: one targeted send-back naming the cell and its value, within the turn's shared
-send-back cap (MH_SENDBACKS); once that is used, a correction line under the reply. MH_FIGURE_CHECK=0 turns it off.
+gate() runs them on the final reply, and only what the workbook contradicts at the row, column and case of the sentence counts (proven): one
+send-back naming the cell and its value, within the turn's shared send-back cap (MH_SENDBACKS); once that is used, a note beside the reply, never
+a line in it. MH_FIGURE_CHECK=0 turns it off.
 """
 from __future__ import annotations
 
@@ -488,18 +489,24 @@ def sendback(bad: list[dict], drift: list[dict], docs: list[dict]) -> str:
             "show them. The user has not seen this draft, so write it as if it were the first one.")
 
 
-def correction(bad: list[dict], drift: list[dict]) -> str:
+def proven(bad: list[dict], docs: list[dict], reply: str) -> list[tuple[dict, str]]:
+    """Those that the workbook contradicts at the very row, column and case the sentence speaks of, with the sentence that says so: the same proof
+    as for an objection of the reader (engines/review/claims.py). A name alone chose the low end of another case, and an analyst read three times
+    that her value per share of 19.78 was 19.68."""
+    from engines.review import claims as C
+    from engines.review import together as T
+    from meshpool_harness.agent import sources as SRC
+    job = T.Job([], "", None, None, reply, "en")
+    job.claims_given = g = C._gather(SRC.Sources([(Path(d["workbook"]).name, "", Path(d["workbook"])) for d in docs if d.get("workbook")], True))
     out = []
     for b in bad:
-        f = b["base"][0]
-        out.append(f"Correction from the workbook: the {LABELS.get(b['key'], b['key'])} is "
-                   f"{fmt(_KIND.get(f['key'], b['kind']), f['cells'][0][1])} ({_where(f)}, {f['label']}), not {b['text']}.")
-    for d in drift:
-        out.append(f"Note: earlier in this chat the {LABELS.get(d['key'], d['key'])} was given as {d['before']}, here as "
-                   f"{d['now']}; the workbook has not changed in between" +
-                   (f" and its cell {_where(d['cell'])} holds {fmt(_KIND.get(d['cell']['key'], 'amt'), d['cell']['cells'][0][1])}."
-                    if d.get("cell") else "."))
-    return "\n".join(out)
+        for f in b["base"]:
+            t = next((t for t in g.tables if t.sheet == f["sheet"] and (t.file == f.get("file", t.file))), None)
+            got = t and C.holds({"kind": "claim", "label": "key figure", "quote": b["sentence"], "figure": b["text"], "at": f"{t.id}!{f['cells'][0][0]}"}, job)
+            if got and not isinstance(got, C.Ask):
+                out.append((b, got))
+                break
+    return out
 
 
 # ---------------------------------------------------------------- the chat's ledger: one value per named figure
@@ -608,8 +615,9 @@ def gate(agent, g: dict, final: str, cap_left: bool) -> tuple[str, str]:
     state = "|".join(sorted(str(d.get("sha256", "")) for d in docs))
     led = ledger_load(agent.dir)
     bad, n = check(said, figs)
-    dr = drift([c for c in said if not any(b["key"] == c["key"] and b["text"] == c["text"] for b in bad)], led, state,
-               figs)
+    shown = proven(bad, docs, final)
+    off, bad = {(b["key"], b["text"]) for b in bad}, [b for b, _ in shown]
+    dr = drift([c for c in said if (c["key"], c["text"]) not in off], led, state, figs)
     from meshpool_harness.core import runtrace as RT
     if not bad and not dr:
         if n:
@@ -622,13 +630,12 @@ def gate(agent, g: dict, final: str, cap_left: bool) -> tuple[str, str]:
         g["figures_sent"] = True
         RT.check(agent, "figures", False, "sent back: " + summary)
         return sendback(bad, dr, docs), final
-    out = final.rstrip() + "\n\n" + correction(bad, dr)
-    RT.check(agent, "figures", False, "correction line: " + summary)
+    RT.check(agent, "figures", False, "told beside the reply: " + summary)
     ledger_save(agent.dir, remember(said, led, state, getattr(agent, "_turn_no", 0), bad))
-    for m in reversed(agent.messages):
-        if m.get("role") == "assistant" and not m.get("tool_calls"):
-            if isinstance(m.get("content"), str) and m["content"].strip() == str(final).strip():
-                m["content"] = out
-            break
-    agent.emit({"type": "reply_trim", "text": out})
-    return "", out
+    if shown:
+        from engines.review import claims as C
+        from meshpool_harness.agent import voice
+        agent._tell_beside(g, "Please check: " + " ".join(f"\u201c{b['text']}\u201d: {line}" for b, line in shown[:3]), final)
+        for figure, have in C.put_forward([{"figure": b["text"], "told": line} for b, line in shown[:3]]):
+            voice.tell(agent.dir, figure, have)
+    return "", final

@@ -150,7 +150,12 @@ def test_a_scenario_value_is_not_the_base_case(tmp_path):
     figs = _figs(tmp_path)
     bad, _ = KF.check(KF.claims("The base case uses a 20% WACC."), figs)
     assert len(bad) == 1 and bad[0]["other"]["label"] == "Scenario: base-case WACC"
-    assert "Correction from the workbook: the WACC is 29.4% ('Assumptions'!B2, WACC), not 20%." == KF.correction(bad, [])
+    # a row called "Scenario: base-case WACC" holds 20%, so code can't say which of the two the sentence means: the reader of the answer asks about it
+    docs = [{"workbook": str(tmp_path / "m.xlsx")}]
+    assert KF.proven(bad, docs, "The base case uses a 20% WACC.") == []
+    said = "The model discounts at a WACC of 32.4%."
+    (_, line), = KF.proven(KF.check(KF.claims(said), figs)[0], docs, said)
+    assert "Assumptions B2 (WACC): 29.4%, not 32.4%." in line
 
 
 def test_conditional_and_comparative_sentences_are_not_claims():
@@ -176,22 +181,25 @@ def _final_turn(tmp_path, monkeypatch, replies, sendbacks="8"):
     a, ev = agent(tmp_path)
     workbook(a.root / "Edita_PE_DCF.xlsx")                     # made in this turn: its mtime is the turn's
     m = Model(monkeypatch, replies)
+    m.events = ev
     out = a.send("Summarise the model")
     return a, m, out
 
 
-def test_a_wrong_figure_gets_one_targeted_sendback_then_a_correction_line(tmp_path, monkeypatch):
+def test_a_wrong_figure_gets_one_targeted_sendback_then_a_note_beside_the_reply(tmp_path, monkeypatch):
     a, m, out = _final_turn(tmp_path, monkeypatch, [
         "The WACC is 32.4% and the value per share is EGP 5.39.",
         "The WACC is 32.4%, built from a 22% risk-free rate."])
     sent = [x for x in m.bodies[1]["messages"] if x["role"] == "user"][-1]["content"]
     assert sent.startswith("[meshpool] Figures in your reply do not match the workbook")
     assert "'Assumptions'!B2" in sent and "Cost of equity" in sent
-    assert out.endswith("Correction from the workbook: the WACC is 29.4% ('Assumptions'!B2, WACC), not 32.4%.")
+    assert out == "The WACC is 32.4%, built from a 22% risk-free rate."         # the app writes nothing into a reply: what it wrote went along when it was copied
+    note, = [e["text"] for e in m.events if e.get("about_reply")]
+    assert note.startswith("Please check: ") and "29.4%, not 32.4%" in note and "Correction" not in note
     rows = RT.rows(a.dir)
     checks = [r for r in rows if r.get("ev") == "check" and r.get("kind") == "figures"]
     steps = {r["step_id"]: r for r in rows if r.get("ev") == "llm"}
-    assert [c["text"].split(":")[0] for c in checks] == ["sent back", "correction line"]
+    assert [c["text"].split(":")[0] for c in checks] == ["sent back", "told beside the reply"]
     assert all(c["step_id"] in steps for c in checks)          # each result is on the step that wrote the reply
     assert steps[checks[0]["step_id"]]["output_ref"]
     second = [r for r in rows if r.get("ev") == "llm"][1]
@@ -199,9 +207,34 @@ def test_a_wrong_figure_gets_one_targeted_sendback_then_a_correction_line(tmp_pa
     assert list((a.dir / "values").glob("*.json"))             # the values file of the turn's workbook
 
 
-def test_the_shared_cap_used_means_a_correction_line_not_a_sendback(tmp_path, monkeypatch):
+def test_the_shared_cap_used_means_a_note_not_a_sendback(tmp_path, monkeypatch):
     a, m, out = _final_turn(tmp_path, monkeypatch, ["The WACC is 32.4%."], sendbacks="1")
-    assert len(m.bodies) == 1 and "Correction from the workbook" in out
+    assert len(m.bodies) == 1 and out == "The WACC is 32.4%." and any("29.4%, not 32.4%" in e.get("text", "") for e in m.events if e.get("about_reply"))
+
+
+def _valuation(path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "DCF"
+    for r in [["Halden Optics, USD million unless stated"], ["Equity value", 993.4], ["Shares, million", 42], ["Per share, USD", 23.65]]:
+        ws.append(r)
+    ws = wb.create_sheet("Side case")
+    for r in [["2026 revenue", "Low", "Middle", "High"], ["Value per share, USD", 22.91, 23.71, 24.52]]:
+        ws.append(r)
+    wb.save(path)
+
+
+@pytest.mark.parametrize("reply", ["Value per share: USD 23.65, the equity value divided by 42 million shares.", "The model gives a value per share of USD 23.65.",
+                                   "The equity value is USD 993.4 million, and the value per share is USD 23.65."])
+def test_the_low_end_of_another_case_corrects_nothing(tmp_path, monkeypatch, reply):
+    """An equity analyst read three times under a text for compliance that her value per share was another one: it was the low end of a side case.
+    She said so, and the next answer had three such lines again, one with the equity value for the value per share."""
+    a, ev = agent(tmp_path)
+    _valuation(a.root / "Halden.xlsx")
+    m = Model(monkeypatch, [reply])
+    assert a.send("Give me the text for compliance") == reply
+    assert len(m.bodies) == 1 and not [e for e in ev if e.get("about_reply")]
 
 
 def test_a_reply_that_matches_the_cells_is_left_alone(tmp_path, monkeypatch):

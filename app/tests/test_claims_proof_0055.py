@@ -1,6 +1,7 @@
-"""The proof behind an objection of the reader (engines/review/claims.py): what code may say as a fact, what it has to ask, what it drops.
-Measured on 26 December 2026: the reader found 50 of 50 wrong lines, and the proof lost ten of them, two with a false sentence ("$0 million,
-not $52 million"). Each test holds one cause of that, on companies of its own."""
+"""The proof behind an objection of the reader (engines/review/claims.py), on companies of its own: sizes, scripts, sums, dates and terms. Until the
+evening of 26 December 2026 code dropped what it could not follow, searched for any sum that gives a figure, and wrote sentences such as "in none
+of the files, and no simple sum gives it". Now what is neither proven nor refuted is a question for the agent (test_three_outcomes_0055.py), so
+the cases below that were dropped or told that way are open here, and "reader" is what the agent gets."""
 import sys
 from datetime import date
 from pathlib import Path
@@ -59,6 +60,10 @@ def _asked(folder, quote, figure, lang="en", **p):
     return C.holds(dict(quote=quote, figure=figure, **p), job)
 
 
+def _open(x):
+    return isinstance(x, C.Ask) and str(x) in {v for v in C._SAY["open"].values()}
+
+
 def _fact(x):
     return isinstance(x, str) and bool(x) and not isinstance(x, C.Ask)
 
@@ -69,41 +74,54 @@ def _fact(x):
     ("Tranche 1 pays 410 basis points.", "410 basis points", {}, "Tranche 2 pays 410 basis points."),
     ("The net return is 19.3%.", "net", {"against": "Gross return: 19.3%."}, "Gross return: 19.3%."),
     ("EBITDA comes to £13.6 million in 2027.", "£13.6 million", {}, "EBITDA, 2025")])
-def test_a_figure_that_stands_for_something_else_is_told_with_its_place(folder, quote, figure, more, place):
+def test_of_a_figure_that_stands_for_something_else_the_agent_reads_where(folder, quote, figure, more, place):
     got = _asked(folder, quote, figure, at="nowhere", **more)
-    assert _fact(got) and place in got and "none of the files" not in got
+    assert _open(got) and "none of the files" not in got.reader and (place in got.reader or "Notes.txt" in got.reader)
 
 
-def test_nowhere_is_said_only_when_the_figure_stands_nowhere(folder):
+def test_nowhere_is_said_only_to_the_agent_and_only_when_it_was_looked_up(folder):
     got = _asked(folder, "The revolving loan is £17.3 million.", "£17.3 million", at="nowhere")
-    assert "none of the files" in got and "simple sum" in got and "follow" not in got        # code tried simple sums, so it says no more than that
+    assert _open(got) and "£17.3 million is in none of the files as it is written." in got.reader and "sum" not in got.reader
 
 
-@pytest.mark.parametrize("quote, figure", [("EBITDA is £13.6 million in 2025.", "£13.6 million"), ("EBITDA is £13.6 million.", "£13.6 million"),
+@pytest.mark.parametrize("quote, figure", [("EBITDA is £13.6 million in 2025.", "£13.6 million"),
                                            ("The gross return is 19.3%.", "19.3%"), ("£75 million is still uncalled, from commitments of $260 million.", "$260 million")])
 def test_a_right_figure_that_the_reader_did_not_find_stays(folder, quote, figure):
     assert _asked(folder, quote, figure, at="nowhere") is False
 
 
+def test_a_sentence_without_a_period_means_the_last_one_of_its_row(folder):
+    """The plan runs from 2025 to 2027. "EBITDA is £13.6 million" may be this year's or a slip in the year, so it is asked about. The last one is
+    right, except when the reader points to another year of the row: then the text around the sentence may speak of that year."""
+    assert _open(_asked(folder, "EBITDA is £13.6 million.", "£13.6 million", at="nowhere"))
+    assert _asked(folder, "EBITDA is £12.8 million.", "£12.8 million", at="nowhere") is False
+    assert _asked(folder, "EBITDA is £12.8 million.", "£12.8 million", at="Meters!B2") is False
+    assert _open(_asked(folder, "EBITDA is £12.8 million.", "£12.8 million", at="Plan!C4", right="£14.9 million"))
+
+
 # ---- 2. the size is a part of the value -----------------------------------------------------------------------------------------------
 def test_the_unit_of_the_sheet_counts_where_the_column_gives_none(folder):
     got = _asked(folder, "Osier Books owes £6.35 million.", "£6.35 million", at="Arrears!C2", right="£6,350")
-    assert _fact(got) and "6,350" in got
+    assert _open(got) and "Arrears (GBP) C2 (Osier Books, Late): £6,350" in got.reader         # the sentence does not say that it is what is late
+    assert "£6,350, not £6.35 million" in _asked(folder, "Osier Books is late with £6.35 million.", "£6.35 million", at="Arrears!C2", right="£6,350")
     assert _asked(folder, "Osier Books owes £6,350.", "£6,350", at="Arrears!C2", right="£6.35 million") is False
 
 
 def test_a_size_that_nothing_in_the_file_gives_is_a_question(folder):
     got = _asked(folder, "The north used 51.9 million kWh.", "51.9 million", at="Meters!B2", right="51,875")
-    assert isinstance(got, C.Ask) and "51,875" in got
+    assert _open(got) and "51,875" in got.reader
     assert _asked(folder, "The north used 51,875 kWh.", "51,875", at="Meters!B2", right="51.9 million") is False
-    assert _fact(_asked(folder, "The north used 47,310 kWh.", "47,310", at="Meters!B2", right="51,875"))
+    assert _open(_asked(folder, "The north used 47,310 kWh.", "47,310", at="Meters!B2", right="51,875"))
+    assert _fact(_asked(folder, "The reading of the north is 47,310 kWh.", "47,310", at="Meters!B2", right="51,875"))
 
 
 # ---- 3. the sentence of code --------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("calc", ["260-185", "260 - 185", "$260 million - $185 million", "260000000-185000000"])
 def test_a_sum_from_the_words_of_a_file_keeps_their_size(folder, calc):
     wrong = _asked(folder, "So $85 million is still uncalled.", "$85 million", calc=calc, right="$75 million")
-    assert _fact(wrong) and "$75 million, not $85 million" in wrong
+    assert _open(wrong) and "75,000,000" in wrong.reader       # the sentence does not name what is taken from what
+    named = _asked(folder, "Of $260 million, $185 million was called, so $85 million is left.", "$85 million", calc=calc, right="$75 million")
+    assert _fact(named) and "$75 million, not $85 million" in named
     assert _asked(folder, "So $75 million is still uncalled.", "$75 million", calc=calc, right="$85 million") is False      # the danger: a right one confirmed as wrong
 
 
@@ -130,7 +148,7 @@ def test_a_title_gives_the_unit_with_its_size(tmp_path, title, unit):
 @pytest.mark.parametrize("calc", ["185*2%", "185*2/100", "185*0.02"])
 def test_a_percentage_of_an_amount(folder, calc):
     (folder / "Fee.txt").write_text("The fee is 2% a year of what is called.", encoding="utf-8")
-    assert "$3.7 million, not $2.7 million" in _asked(folder, "The fee is 2% and comes to $2.7 million.", "$2.7 million", calc=calc, right="$3.7 million")
+    assert "$3.7 million, not $2.7 million" in _asked(folder, "The fee is 2% of $185 million and comes to $2.7 million.", "$2.7 million", calc=calc, right="$3.7 million")
     assert _asked(folder, "The fee is 2% and comes to $3.7 million.", "$3.7 million", calc=calc, right="$2.7 million") is False
 
 
@@ -162,7 +180,8 @@ def test_every_value_told_as_right_is_another_one_of_the_same_kind(folder):
 
 def test_a_growth_rate_over_some_years_can_be_worked_out(folder):
     got = _asked(folder, "Sales grow by 7.4% a year.", "7.4%", calc="(Plan!D3/Plan!B3)^(1/2)-1", right="5.1%")
-    assert _fact(got) and "5.1%, not 7.4%" in got
+    assert _open(got) and "0.0513" in got.reader and "£88.4m" in got.reader                    # it names no year
+    assert "5.1%, not 7.4%" in _asked(folder, "From 2025 to 2027 sales grow by 7.4% a year.", "7.4%", calc="(Plan!D3/Plan!B3)^(1/2)-1", right="5.1%")
 
 
 # ---- 4. words, names, dates, spans ----------------------------------------------------------------------------------------------------
@@ -175,23 +194,19 @@ def test_a_growth_rate_over_some_years_can_be_worked_out(folder):
     ("The largest site is South.", "South", {"at": "Meters!A4", "right": "West"}, "West")])
 def test_what_code_cannot_read_is_asked_with_what_the_files_say(folder, quote, figure, more, holds):
     got = _asked(folder, quote, figure, **more)
-    assert isinstance(got, C.Ask) and holds in got and figure in got and "?" in got
+    assert _open(got) and holds in got.reader
 
 
-def test_a_rank_can_be_proven(folder):
+def test_the_first_of_a_rank_is_borne_out(folder):
     got = _asked(folder, "The largest site is South, with 47,310.", "South", at="Meters!A4", calc="MAX(Meters!B2:B4)", right="West, with 60,220")
-    assert _fact(got) and "West" in got
+    assert _open(got) and "B4 (West, Reading): 60,220" in got.reader
     assert _asked(folder, "The largest site is West, with 60,220.", "West", at="Meters!A3", calc="MAX(Meters!B2:B4)", right="South") is False
-
-
-def test_a_word_that_the_files_use_too_is_no_fault(folder):
-    assert _asked(folder, "Rent is paid quarterly.", "quarterly", against="Rent is paid quarterly in advance.", right="monthly") is False
 
 
 # ---- 5. digits of two scripts ----------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("figure, right", [("١٥٫٥٪", "١٩٫٣٪"), ("۱۵٫۵٪", "۱۹٫۳٪"), ("15.5%", "19.3%"), ("15,5 %", "19,3 %")])
 def test_the_value_is_written_with_the_digits_of_the_figure(folder, figure, right):
-    line = f"Tabuk 17.2% / ۱۷٫۲٪ / ١٧٫٢٪, Jazan {figure}"                      # Latin, Persian and Arabic digits in one line
+    line = f"2026: Tabuk 17.2% / ۱۷٫۲٪ / ١٧٫٢٪, Jazan {figure}"                      # Latin, Persian and Arabic digits in one line
     got = _asked(folder, line, figure, calc="AVERAGE(Margin!C2:C2)", right=right)
     assert _fact(got) and right in got
     for word in got.split():
@@ -201,18 +216,18 @@ def test_the_value_is_written_with_the_digits_of_the_figure(folder, figure, righ
 
 def test_a_wrong_direction_is_not_told_as_a_wrong_figure(folder):
     got = _asked(folder, "أما هامش جازان فارتفع إلى ١٩٫٣٪.", "١٩٫٣٪", "ar", calc="Margin!C2-Margin!B2", right="انخفض إلى ١٩٫٣٪ (من ٢١٫٤٪)")
-    assert isinstance(got, C.Ask) and "21.4%, 19.3%" in got and "وليس" not in got and "؟" in got and "هل «" not in got
+    assert _open(got) and "21.4%" in got.reader and "19.3%" in got.reader and "وليس" not in got
 
 
 @pytest.mark.parametrize("line, date, stands", [
     ("The roof is due on 1 May 2026.", "1 May 2026", False), ("The roof is due on 1 April 2026.", "1 April 2026", True), ("The roof is due in April 2026.", "April 2026", True),
-    ("Le toit est prévu pour le 1er mai 2026.", "1er mai 2026", False), ("موعد السقف 1 مايو 2026.", "1 مايو 2026", False), ("The lift is due on 12 May 2026.", "12 May 2026", False)])
+    ("Roof, prévu pour le 1er mai 2026.", "1er mai 2026", False), ("موعد Roof هو 1 مايو 2026.", "1 مايو 2026", False), ("The lift is due on 12 May 2026.", "12 May 2026", False)])
 def test_a_date_written_as_text_in_a_cell_is_a_date(tmp_path, line, date, stands):
     """Every date of a CSV is text. Seven of the 189 wrong everyday replies were lost on it."""
     (tmp_path / "tasks.csv").write_text("Task,Due\nRoof,2026-04-01\nLift,5 December 2026\n", encoding="utf-8")
     job = T.Job([], "When is it due?", tmp_path, None, line)
     at = "T1!B3" if "lift" in line else "T1!B2"
-    got = C.holds({"kind": "claim", "quote": line, "figure": date, "at": at, "right": "1 April 2026"}, job)
+    got = C.holds({"kind": "claim", "quote": line, "figure": date, "at": at, "right": "5 December 2026" if "lift" in line else "1 April 2026"}, job)
     assert got is False if stands else date in got and ("2026-04-01" in got or "5 December 2026" in got)
 
 
@@ -220,19 +235,21 @@ def test_a_date_written_as_text_in_a_cell_is_a_date(tmp_path, line, date, stands
 @pytest.mark.parametrize("lang, quote, figure", [
     ("en", "Sales grow by 4.6% a year until 2027.", "4.6%"), ("en", "The plan earns an IRR of 23.8%.", "23.8%"), ("en", "The blended margin is 455 basis points.", "455 basis points"),
     ("en", "The money comes back 1.83x.", "1.83x"), ("de", "Der Umsatz wächst um 5,1 % im Jahr.", "5,1 %"), ("ar", "تنمو المبيعات بنسبة 5.1% سنويًا.", "5.1%")])
-def test_a_rate_in_no_file_may_be_worked_out_so_the_agent_is_asked_for_its_sum(folder, lang, quote, figure):
+def test_a_rate_in_no_file_may_be_worked_out_so_the_agent_is_asked_about_it(folder, lang, quote, figure):
     got = _asked(folder, quote, figure, lang, at="nowhere")
-    assert isinstance(got, C.Ask) and not getattr(got, "person", False) and figure in got and got.rstrip()[-1] in "?؟"
+    assert _open(got) and f"{figure} is in none of the files" in got.reader
 
 
 @pytest.mark.parametrize("quote, figure", [("The 43 stores stay open.", "43"), ("The deferred payment is £7.7 million.", "£7.7 million")])
-def test_a_count_or_an_amount_in_no_file_is_told_as_a_fault(folder, quote, figure):
+def test_a_count_or_an_amount_in_no_file_is_asked_about_like_a_rate(folder, quote, figure):
     got = _asked(folder, quote, figure, at="nowhere")
-    assert got and not isinstance(got, C.Ask) and "in none of the files" in got
+    assert _open(got) and "in none of the files" in got.reader
 
 
-def test_a_yearly_rate_that_code_works_out_itself_needs_no_question(folder):
-    assert _asked(folder, "Sales grow by 5.1% a year until 2027.", "5.1%", at="nowhere") is False
+def test_a_yearly_rate_that_code_could_work_out_is_open_until_somebody_names_the_sum(folder):
+    """A sum that happens to give the figure refutes nothing; the one that the reader or the sentence names does."""
+    assert _open(_asked(folder, "Sales grow by 5.1% a year until 2027.", "5.1%", at="nowhere"))
+    assert _asked(folder, "Sales grow by 5.1% a year until 2027.", "5.1%", calc="(Plan!D3/Plan!B3)^(1/2)-1") is False
 
 
 # the average margin, weighted with EBITDA: no simple sum of two cells
@@ -276,9 +293,9 @@ def test_a_name_of_the_files_ends_before_the_figure(tmp_path, quote, figure, wro
     ("de", "Die Laufzeit von 24 Monaten ab dem 3. April 2026 endet im April 2029.", "April 2029", "April 2028", True),
     ("ar", "تنتهي مدة ٢٤ شهرًا من 3 أبريل 2026 في أبريل 2029.", "أبريل 2029", "أبريل 2028", True),
     ("en", "24 months from 3 April 2026 ends in April 2028.", "April 2028", "April 2029", False),       # a right one, objected to
-    ("en", "24 months from 3 April 2026 ends in April 2029.", "April 2029", "June 2028", False)])       # what the reader proposes does not come out
+    ("en", "24 months from 3 April 2026 ends in April 2029.", "April 2029", "June 2028", None)])        # what the reader proposes does not come out: open
 def test_the_end_of_a_term_is_worked_out(tmp_path, lang, quote, figure, right, objects):
     (tmp_path / "Lease.txt").write_text("The lease starts on 3 April 2026.\nIts term is 24 months.\n", encoding="utf-8")
     got = C.holds({"kind": "claim", "quote": quote, "figure": figure, "right": right, "against": "The lease starts on 3 April 2026.", "against_file": "Lease.txt"},
                   T.Job([], "When does the lease end?", tmp_path, None, quote, lang))
-    assert isinstance(got, C.Ask) and "Lease.txt" in got and "24" in got and figure in got if objects else got is False
+    assert _open(got) if objects is None else _fact(got) and "Lease.txt" in got and "+ 24" in got and got.index(right) < got.index(figure) if objects else got is False

@@ -6544,6 +6544,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                         final = done
                         break
+                    if self._open_reference(g, final, tools_off):
+                        continue
                     again, final = self._office_finish_gate(g, final, tools_off)   # every office file of the turn
                     if again:
                         continue
@@ -7038,6 +7040,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                       m.get("role") == "tool" and OF.TOLD in str(m.get("content"))
                                                       and name in str(m.get("content")).split("\n")[0]
                                                       for m in self.messages[g.get("msg0", -60):]))
+                if self.profile == "code" or getattr(self, "_is_grader", False):      # no reading of an answer about code, nor of a verdict
+                    gate.answer = {"found": {}, "job": None, "dropped": []}
             msg = self._with_sources(g, lambda: gate.step(final))
             if msg:
                 g.pop("office_done", None)             # a finished file is open again: this asks for its repair
@@ -7247,10 +7251,26 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             n = 8
         return n if n > 0 else 10 ** 9
 
+    def _open_reference(self, g: dict, final: str, tools_off: bool = False) -> bool:
+        """A {{Sheet!Cell}} of the reply that names no figure is asked about once (agent/figures.py question)."""
+        if g.get("refs_asked") or tools_off or self.plan or "{{" not in str(final or "") or getattr(self, "_delegate_depth", 0) or getattr(self, "_is_grader", False):
+            return False
+        g["refs_asked"] = True
+        try:
+            from meshpool_harness.agent import figures as FG
+            note = FG.question(self.id, self.root, final)
+        except Exception as e:  # noqa: BLE001 - the reply is closed without it
+            swallowed(e, "agent.core._open_reference")
+            return False
+        if note:
+            self.emit({"type": "review_round", "figures": True})
+            self.messages.append({"role": "user", "content": note})
+        return bool(note)
+
     def _figures_gate(self, g: dict, final: str) -> tuple[bool, str]:
         """Key figures in the final reply against the recalculated workbook (agent/keyfigures.py): a value per share,
         WACC, cost of equity, IRR, multiple, growth or margin that matches no cell of its kind gets one targeted
-        send-back naming the cell, within the shared cap (MH_SENDBACKS); past it, a correction line. A figure the chat
+        send-back naming the cell, within the shared cap (MH_SENDBACKS); past it, a note beside the reply. A figure the chat
         gave differently before, with the workbook unchanged, is flagged. Returns (send back, reply)."""
         if (os.environ.get("MH_FIGURE_CHECK", "1") == "0" or getattr(self, "_is_grader", False)
                 or getattr(self, "_delegate_depth", 0) or not str(final or "").strip()):

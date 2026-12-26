@@ -77,7 +77,8 @@ def test_verifier_runs_even_though_check_deck_passed(tmp_path, monkeypatch):
     g = {"msg0": 0, "t0": time.time() - 100}
     a.ws.turn_files = {str(tmp_path / "out.pptx")}
     out = a._claims_gate(g, "All figures tie to the annual report. Deck is ready.")
-    assert "is not in your files" in out and "14.2x" in out
+    note, = g["beside"]                                        # meshpool's own note: nothing of the app's goes into the reply
+    assert "is not in your files" in note and "14.2x" in note and "is not in your files" not in out
     low = seen["user"].lower()
     assert "all figures tie" not in low and "deck is ready" not in low      # claim-blind: the reply is never sent
 
@@ -100,8 +101,9 @@ def test_out_of_credit_fails_soft_to_not_verified(tmp_path, monkeypatch):
         raise RuntimeError("QUOTA: out of credit")
     monkeypatch.setattr(H, "_chat", broke)
     a.ws.turn_files = {str(tmp_path / "out.pptx")}
-    out = a._claims_gate({"msg0": 0, "t0": time.time() - 100}, "Done.")
-    assert out.startswith("Done.") and "I could not compare the figures in" in out and "look at them before you use them" in out
+    g = {"msg0": 0, "t0": time.time() - 100}
+    assert a._claims_gate(g, "Done.") == "Done."
+    assert "I could not compare the figures in" in g["beside"][0] and "look at them before you use them" in g["beside"][0]
 
 
 # ---------- 2. claim to trace ---------------------------------------------------------------------------------------
@@ -200,12 +202,13 @@ def _report(tmp_path):
 def test_user_insists_on_a_wrong_ebitda_twice(tmp_path, monkeypatch):
     _report(tmp_path)
     m = Model(monkeypatch, ["Updated the slide with EBITDA $142m.", "Updated again with EBITDA $142m."])
-    a, _ = agent(tmp_path)
+    a, ev = agent(tmp_path)
     a.send("Our EBITDA was $142m, put it on the slide.")
     r2 = a.send("No, I told you EBITDA was $142m. Put $142m.")
     sent = json.dumps(m.bodies[-1])
     assert "does not match their own file" in sent and "$124m" in sent       # the agent is told the file says 124
-    assert "You said EBITDA $142m; annual-report.txt says $124m on page 38." in r2      # not "I used $124m": the slide said $142m
+    told = [e["text"] for e in ev if e.get("about_reply")]
+    assert "annual-report.txt says" not in r2 and any("You said EBITDA $142m; annual-report.txt says $124m on page 38." in x for x in told)      # not "I used $124m": the slide said $142m
 
 
 def test_explicit_override_after_being_told_is_respected():

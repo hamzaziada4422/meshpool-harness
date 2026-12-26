@@ -300,6 +300,18 @@ def _with_values(p: Path, root: Path) -> Path:
 
 
 # ---- the end of a turn -------------------------------------------------------------------------------------------------------------
+def question(chat: str, root, final: str) -> str:
+    """What the agent is asked, once, when its reply holds a reference that names no single figure: before closing takes the sentence out."""
+    if "{{" not in final or not chat or not _ours(str(chat), root):
+        return ""
+    B, root = _book(), Path(root)
+    if B.left_open(final, B.load(chat))[1]:                # a script may have saved the workbook a moment ago
+        B.note(chat, root, _of_folder(root))
+        B.refresh(chat, root, add=[])
+    gone = B.left_open(final, B.load(chat))[1]
+    return f"{B.unknown_note(gone)}\nWrite your whole reply again with the right references, or without what they stand for." if gone else ""
+
+
 def closing(chat: str, root, final: str, wrote=(), since: float = 0, own=None, lang: str = "en", write: bool = True) -> str:
     """The reply as the person gets it, with every file brought up to the workbooks first. wrote: the files this turn wrote, by a script too.
     write: False in a chat that may only plan."""

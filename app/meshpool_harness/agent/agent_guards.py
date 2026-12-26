@@ -1219,18 +1219,15 @@ class GuardsMixin:
         finally:
             C.GIVEN.reset(mark)
 
-    def _in_its_voice(self, g: dict, line: str, reply: str) -> str:
-        """The line the app wants to add below this reply, said as the reply speaks. Where nobody can say it so, it is "" and the plain line
-        is shown beside the reply when the turn ends (agent/voice.py, _beside)."""
+    def _tell_beside(self, g: dict, line: str, reply: str) -> None:
+        """What the app has to say of this reply, said as the reply speaks: a note of meshpool's own when the turn ends (_beside), never in it."""
         from meshpool_harness import providers as PV
         from meshpool_harness.agent import honesty as CL, voice
         nobody, own = self._figures_chat(), PV.split(self.current_model())[1]
-        below, beside = voice.add(line, reply, "\n".join(self._user_texts()[-1:]), nobody or (lambda s, u: CL._chat(s, u, own)))
-        g.setdefault("beside", []).extend([beside] if beside else [])
-        return below
+        g.setdefault("beside", []).append(voice.say(line, reply, "\n".join(self._user_texts()[-1:]), nobody or (lambda s, u: CL._chat(s, u, own))))
 
     def _beside(self, g: dict) -> None:
-        """What the app has to say of the reply and could not say in its voice: meshpool's own notes, below it."""
+        """What the app has to say of the reply: meshpool's own notes, below it."""
         for line in dict.fromkeys([*g.pop("beside", ()), *getattr(g.get("office_gate"), "beside", ())]):
             self.emit({"type": "status", "about_reply": True, "text": line})
 
@@ -1271,7 +1268,7 @@ class GuardsMixin:
                 out = CL.rewrite_unbacked(out, bad)
             cs = getattr(self, "_conflicts", None) or []
             if cs and not CL.reply_has_conflict_line(out, cs):
-                out = "\n\n".join(x for x in (out.rstrip(), self._in_its_voice(g, CL.conflict_line(cs), final)) if x)
+                self._tell_beside(g, CL.conflict_line(cs), final)
             from meshpool_harness.agent import grader as GR
             files = GR.files_changed(self.root, g.get("t0", self.created), getattr(self.ws, "turn_files", ()))
             # a deck an engine built this turn is checked by the engine's own trace below (every figure to the fact it
@@ -1298,8 +1295,8 @@ class GuardsMixin:
                     out = out.rstrip() + "\n\n" + nf[0] + ". Tell me which file and page it comes from, or say to take it out."
             except Exception as _swx:  # noqa: BLE001
                 swallowed(_swx, "agent.core.trace_line")
-            if res["line"] and (line := self._in_its_voice(g, res["line"], final)):
-                out = out.rstrip() + "\n\n" + line
+            if res["line"]:
+                self._tell_beside(g, res["line"], final)
             if out != final or res["line"]:
                 CL.log(self.ws.run_dir, {"unbacked": [w for _, w in bad], "conflicts": cs, "verify": {
                     k: v for k, v in res["result"].items() if k != "unsupported"} | {

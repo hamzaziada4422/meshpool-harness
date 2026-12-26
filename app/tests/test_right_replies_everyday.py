@@ -562,16 +562,16 @@ def test_a_wrong_number_is_no_evidence_for_itself_in_the_next_question(folder, t
     assert "41,000" in named(folder, ["hr.xlsx"], "Again, please?", wrong, "14,000", "41,000")
 
 
-def test_the_plain_line_is_said_as_the_reply_speaks_or_stands_beside_it(monkeypatch):
-    """A sum in the reply is still code's own to judge. Its line was put into formal Arabic by a table of patterns; agent/voice.py has that now."""
+def test_the_plain_line_is_said_as_the_reply_speaks_and_stands_beside_it(monkeypatch):
+    """A sum in the reply is still code's own to judge. Its line was put into formal Arabic by a table of patterns; agent/voice.py has that now. It
+    is a note beside the reply, never a part of it."""
     monkeypatch.delenv("MH_CLAIMS", raising=False)
     from meshpool_harness.agent import voice
-    for spoken, below in (("Please check: 300, not 310.", False), (None, True)):
-        def its_voice(g, line, reply):
-            out, beside = voice.add(line, reply, "", lambda s, u: json.dumps({"sentence": "" if spoken else line}))
-            g.setdefault("beside", []).extend([beside] if beside else [])
-            return out
-        agent, g = types.SimpleNamespace(profile="work", _in_its_voice=its_voice), {"right_n": 2}
+    plain, spoken = "Please check: 300, not 310.", "راجع: 300 مش 310."
+    for answer, note in ((spoken, spoken), ("", plain)):
+        def beside(g, line, reply, answer=answer):
+            g.setdefault("beside", []).append(voice.say(line, reply, "", lambda s, u: json.dumps({"sentence": answer})))
+        agent, g, reply = types.SimpleNamespace(profile="work", _tell_beside=beside), {"right_n": 2}, "المجموع 100 + 200 = 310 جنيه في الشهر."
         monkeypatch.setattr(R, "findings", lambda *a: [R.Finding("sum:1", "100 + 200 = 310 is 300.", "300, not 310.")])
-        _, out = R.gate(agent, g, "المجموع 100 + 200 = 310 جنيه في الشهر.")
-        assert (out.endswith("Please check: 300, not 310.") and not g["beside"]) if below else g["beside"] == ["Please check: 300, not 310."]
+        assert R.gate(agent, g, reply) == ("", reply) and g["beside"] == [note]
+

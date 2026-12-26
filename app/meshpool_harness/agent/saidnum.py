@@ -1,17 +1,11 @@
-"""The numbers of a calculation, full dates and words of a sentence (agent/rightcheck.py). The figures of a file and what the reply says of
-them are read by the figure book (engines/sheets), not here.
-
-"EGP 120.5k", "120,500", "١٢٠٬٥٠٠" and "12.500,00 EUR" are amounts with a value, a precision (how finely it was written,
-so 143.8k matches 143,750), a currency, a unit and a period. What is not an amount is left out first: a link, a file
-name, a date, a time, a year, a version, a page or step number, a list marker, code.
+"""Full dates with their weekday, and the words and the language of a sentence, for agent/rightcheck.py. The numbers of a reply and of a file are
+read by the figure book (engines/sheets/said.py), and only there.
 """
 from __future__ import annotations
 
 import calendar
 import datetime as dt
 import re
-from dataclasses import dataclass
-from functools import lru_cache
 
 _ASCII = {**{ord(c): str(i) for i, c in enumerate("٠١٢٣٤٥٦٧٨٩")}, **{ord(c): str(i) for i, c in enumerate("۰۱۲۳۴۵۶۷۸۹")},
           ord("٬"): ",", ord("٫"): ".", ord("٪"): "%", 0x2212: "-", 0x202f: "\u00a0", 0x2009: "\u00a0",
@@ -21,67 +15,6 @@ _ASCII = {**{ord(c): str(i) for i, c in enumerate("٠١٢٣٤٥٦٧٨٩")}, **{o
 def plain(text: str) -> str:
     """The text with ASCII digits, separators and quotes; every character stays at its place."""
     return str(text or "").translate(_ASCII)
-
-
-# ------------------------------------------------------------------------------------------------ currencies and units
-_DOLLARS = frozenset("USD CAD AUD NZD SGD HKD".split())
-_CUR = {"$": _DOLLARS, "us$": {"USD"}, "€": {"EUR"}, "£": {"GBP", "EGP"}, "e£": {"EGP"}, "le": {"EGP"}, "l.e.": {"EGP"},
-        "¥": {"JPY", "CNY"}, "₹": {"INR"}, "dollar": _DOLLARS, "euro": {"EUR"}, "pound": {"GBP", "EGP"},
-        "جنيه": {"EGP", "GBP"}, "جنيها": {"EGP", "GBP"}, "دولار": _DOLLARS, "يورو": {"EUR"},
-        "ريال": {"SAR", "QAR", "OMR", "YER"}, "درهم": {"AED", "MAD"}}
-_CODES = "USD EUR GBP EGP SAR AED QAR KWD BHD OMR JOD MAD CHF JPY CNY INR CAD AUD NZD SEK NOK DKK SGD HKD ZAR TRY PLN BRL".split()
-_CUR.update({c.lower(): {c} for c in _CODES})
-_PRE = r"(?:US\$|E£|[$€£¥₹]|L\.E\.|LE|" + "|".join(_CODES) + r")"
-_POST = (r"(?:[€£$]|L\.E\.|LE\b|(?:" + "|".join(_CODES) + r")\b|dollars?\b|euros?\b|pounds?\b|جنيها?|دولار|يورو|ريال|درهم)")
-
-UNITS = {}                                                    # word -> (what it measures, name, how many of the base)
-for _dim, _rows in {
-    "weight": (("kg", 1, "kg kgs kilo kilos kilogram kilograms كجم كيلو"), ("g", .001, "g gram grams جرام"),
-               ("mg", 1e-6, "mg"), ("tonnes", 1000, "t tonne tonnes ton tons طن"), ("lb", .45359237, "lb lbs"),
-               ("oz", .0283495, "oz ounce ounces")),
-    "time": (("seconds", 1, "second seconds sec secs ثانية"), ("minutes", 60, "minute minutes min mins دقيقة"),
-             ("hours", 3600, "hour hours hr hrs ساعة"), ("days", 86400, "day days يوم يوما أيام"),
-             ("weeks", 604800, "week weeks أسبوع أسابيع"), ("months", 2629800, "month months شهر شهرا أشهر"),
-             ("years", 31557600, "year years سنة سنوات عام")),
-    "length": (("km", 1000, "km kilometre kilometres kilometer kilometers"), ("m", 1, "m metre metres meter meters"),
-               ("cm", .01, "cm"), ("mm", .001, "mm"), ("miles", 1609.344, "mile miles"), ("feet", .3048, "ft feet")),
-    "volume": (("litres", 1, "l litre litres liter liters"), ("ml", .001, "ml"), ("gallons", 3.785, "gallon gallons")),
-    "energy": (("kWh", 1, "kwh"), ("MWh", 1000, "mwh"), ("GWh", 1e6, "gwh")),
-    "power": (("kW", 1, "kw"), ("MW", 1000, "mw"), ("GW", 1e6, "gw")),
-    "data": (("KB", 1, "kb"), ("MB", 1e3, "mb"), ("GB", 1e6, "gb"), ("TB", 1e9, "tb")),
-}.items():
-    for _name, _k, _words in _rows:
-        for _w in _words.split():
-            UNITS[_w] = (_dim, _name, _k)
-UNITS["°c"], UNITS["°f"] = ("temperature", "°C", 1.0), ("temperature", "°F", 1.0)
-
-_SCALE = {"k": 1e3, "thousand": 1e3, "ألف": 1e3, "الف": 1e3, "m": 1e6, "mn": 1e6, "mm": 1e6, "million": 1e6, "millions": 1e6,
-          "مليون": 1e6, "bn": 1e9, "b": 1e9, "billion": 1e9, "billions": 1e9, "مليار": 1e9, "tn": 1e12, "trillion": 1e12}
-
-
-@dataclass
-class Num:
-    raw: str
-    start: int
-    end: int
-    value: float
-    step: float                    # the smallest difference its digits show: 0.1 for 4.2, 100 for 120,500
-    cur: frozenset = frozenset()
-    scale: float = 1.0             # 1e6 when the text says million
-    pct: bool = False
-    unit: tuple = ()               # (what it measures, name, how many of the base)
-    alts: tuple = ()               # another reading of the same digits ("12.500" is 12.5 or 12,500)
-    noun: str = ""                 # the word after it
-    after: str = ""                # the text up to the next number: "a month"
-    fine: float = 0.0              # rounding its decimals allow, for sums: 0.05 for 33.3, none for a whole number
-
-    @property
-    def slack(self) -> float:
-        """How far the true value may be from what is written."""
-        return max(min(self.step / 2, abs(self.value) * 0.015), self.step / 2 if self.step <= 1 else 0) * 1.0001 + 1e-9
-
-    def is_(self, v: float, loose: float = 0.0) -> bool:
-        return any(abs(x - v) <= max(self.slack, loose * abs(v)) for x in (self.value, *self.alts))
 
 
 # ---------------------------------------------------------------------------------------------------------------- dates
@@ -94,7 +27,6 @@ _MON = "(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\b\.?"
 DATE = re.compile(rf"(?i)\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?{_MON},?\s+(\d{{4}})\b"
                   rf"|\b{_MON}\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})\b"
                   r"|\b(\d{4})-(\d{2})-(\d{2})\b|\b(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b")
-MONTH_YEAR = re.compile(rf"(?i)\b{_MON}\s+(\d{{4}})\b")
 _DAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6,
          "الاثنين": 0, "الإثنين": 0, "الثلاثاء": 1, "الأربعاء": 2, "الاربعاء": 2, "الخميس": 3, "الجمعة": 4, "السبت": 5,
          "الأحد": 6, "الاحد": 6}
@@ -149,104 +81,6 @@ def weekdays_off(text: str) -> list[tuple[str, dt.date]]:
 
 def says_date(d: dt.date) -> str:
     return f"{d.day} {calendar.month_name[d.month]} {d.year}"
-
-
-# -------------------------------------------------------------------------------------------------------------- numbers
-_EXT = r"(?:pdf|xlsx?|xlsm|docx?|csv|tsv|pptx?|txt|md|json|html?|png|jpe?g|gif|svg|zip|py|js|ts|log|xml|ya?ml)"
-_MASK = [re.compile(x) for x in (
-    r"```.*?(?:```|\Z)", r"`[^`\n]*`", r"\]\([^)\s]*\)", r"https?://\S+", r"\b[\w.+-]+@[\w-]+\.\w+",
-    r"(?i)[\w()./\\-]*[\w)]\." + _EXT + r"\b", DATE.pattern, MONTH_YEAR.pattern,
-    r"(?i)\b\d{1,2}(?:st|nd|rd|th)?\s+" + _MON + r"(?!\s*\d{4})", r"(?i)\b" + _MON + r"\s+\d{1,2}(?:st|nd|rd|th)?\b(?![,.]?\d)",
-    r"\b(?!(?:" + "|".join(_CODES) + r")-)[A-Za-z]{1,6}-\d+\b", r"\b\d{1,2}:\d{2}(?::\d{2})?\b", r"(?i)\b\d{1,2}\s?(?:am|pm)\b", r"(?m)^\s*(?:[-*>#]+\s+)*\d{1,3}[.)]\s",
-    r"(?i)\b(?:page|pages|p\.|pp\.|slide|section|sections|sec\.|clause|article|chapter|step|figure|fig\.|table|row|rows|"
-    r"column|line|lines|note|item|week|phase|part|level|version|v|no\.|nr|option|question|q|fy|h|day|year|month|python|"
-    r"windows|office|iphone|section §|§|#)\s?\d+(?:\.\d+)*\b(?!\s?%)", r"(?i)\b(?:q[1-4]|h[12])\s*[-/']?\s*\d{2,4}\b",
-    r"(?<![\w.,$€£])\+?\d{1,4}(?:[ -]\d{2,4}){3,}\b", r"\b\d+(?:\.\d+){2,}\b(?!,)", r"\b\d+(?:st|nd|rd|th)\b", r"\b\d{2,4}[/-]\d{2,4}\b")]
-_MASK[0] = re.compile(_MASK[0].pattern, re.S)
-_THOUSANDS_DOT = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?$")
-_NUM = re.compile(
-    rf"(?<![\w.,])(?P<neg>-|\()?(?P<cur>{_PRE})?\s?(?P<neg2>-)?"
-    r"(?P<n>\d{1,3}(?:[,\u00a0']\d{3})+(?:\.\d+)?|\d{1,2}(?:,\d{2})+,\d{3}|\d{1,3}(?:\.\d{3}){2,}(?:,\d+)?|\d{1,3}\.\d{3},\d+|"
-    r"\d+,\d{1,2}(?![\d,])|\d+(?:\.\d+)?)"
-    r"(?:(?P<k>[kKmM]|bn|mn|tn|[bB])(?![\w])|\s?(?P<sc>thousand|millions?|billions?|trillion|bn|mn|ألف|الف|مليون|مليار)(?!\w))?"
-    rf"(?:\s?(?P<pct>%)|\s?(?P<post>{_POST})|\s?(?P<deg>°\s?[CF])(?!\w))?(?!\d)")
-_BEFORE_MINUS = re.compile(rf"(?:[\d%)]|\d\s?(?:{_POST}|[A-Za-z]{{1,3}}\b))\s*$")
-_WORD = re.compile(r"\s?-?\s?([^\W\d_]+)")
-
-
-def mask(text: str) -> str:
-    """plain(text) with everything that is not an amount blanked out, at the same places."""
-    t = plain(text)
-    for rx in _MASK:
-        t = rx.sub(lambda m: " " * len(m.group(0)), t)
-    return re.sub(r"\*\*|__", "  ", t)
-
-
-def _values(raw: str) -> tuple[float, float, tuple]:
-    """(value, the step its digits show, other readings)."""
-    t = re.sub(r"[\u00a0']", "", raw)
-    alts = ()
-    if _THOUSANDS_DOT.match(t) and (t.count(".") > 1 or "," in t):          # 1.234.567,89
-        t = t.replace(".", "").replace(",", ".")
-    elif re.fullmatch(r"\d+,\d{1,2}", t):                                   # 4,2
-        t = t.replace(",", ".")
-    elif _THOUSANDS_DOT.match(t) and not t.startswith("0"):                 # 12.500: 12.5 or 12,500
-        alts = (float(t.replace(".", "")),)
-    t = t.replace(",", "")
-    if t.count(".") > 1:                                                    # 3.12.1
-        return -1.0, 1.0, ()
-    v = float(t)
-    if "." in t:
-        return v, 10.0 ** -len(t.split(".")[1]), alts
-    zeros = len(t) - len(t.rstrip("0")) if v else 0
-    return v, 10.0 ** zeros if v >= 1000 else 1.0, alts
-
-
-@lru_cache(maxsize=4096)
-def numbers(text: str) -> tuple:
-    """The amounts in a text, in order."""
-    t, out = mask(text), []
-    for m in _NUM.finditer(t):
-        raw = m.group("n")
-        value, step, alts = _values(raw)
-        cur = _CUR.get((m.group("cur") or "").lower()) or ()
-        post = (m.group("post") or "").lower()
-        if post:
-            cur = cur or _CUR.get(post) or _CUR.get(post.rstrip("s")) or ()
-        k, sc = m.group("k") or "", (m.group("sc") or "").lower()
-        scale, unit = 1.0, ()
-        end = m.end()
-        if sc:
-            scale = _SCALE[sc]
-        elif k:
-            scale = _SCALE[k.lower()]
-            if k == "m" and not cur and not post:                           # "5m" beside no money: metres or millions
-                unit = UNITS["m"]
-                scale, alts = 1.0, (*alts, value * 1e6)
-        if not cur and not unit and not k and not m.group("pct"):
-            if re.fullmatch(r"(?:19|20)\d\d", raw) and not sc:              # a year
-                continue
-        if scale != 1.0 and step == 1.0 and value >= 10:                    # "450 thousand"
-            digits = raw.rstrip("0")
-            step = 10.0 ** (len(raw) - len(digits))
-        w = _WORD.match(t, end)
-        noun = w.group(1) if w else ""
-        if m.group("deg"):
-            unit = UNITS[re.sub(r"\s", "", m.group("deg")).lower()]
-        elif not unit and not m.group("pct") and noun.lower() in UNITS and (len(noun) > 1 or noun in "tgml"):
-            unit = UNITS[noun.lower()]
-        # "fell to -5" and "EGP -200" are below zero; "(100 + 50) - 30", "5 kg - 2 kg" and "- 30 people" are not
-        sign = m.start("neg2") if m.group("neg2") else m.start() if m.group("neg") == "-" else -1
-        neg = sign >= 0 and not t[sign + 1].isspace() and (bool(m.group("cur") and m.group("neg2")) or not _BEFORE_MINUS.search(t[max(0, sign - 24):sign]))
-        s = -1.0 if neg else 1.0
-        dec = len(raw.replace(",", ".").rsplit(".", 1)[1]) if step < 1 else 0
-        out.append(Num(fine=(0.5 * 10.0 ** -dec if dec or scale != 1.0 else 0.0) * scale, raw=text[m.start():end].strip(" (") if len(text) == len(t) else m.group(0).strip(" ("),
-                       start=m.start("n"), end=end, value=s * value * scale, step=step * scale,
-                       cur=frozenset(cur), scale=scale, pct=bool(m.group("pct")), unit=unit,
-                       alts=tuple(s * a * scale if a < 1e5 or scale == 1.0 else s * a for a in alts), noun=noun))
-    for i, n in enumerate(out):
-        n.after = t[n.end: out[i + 1].start if i + 1 < len(out) else len(t)].split("\n")[0]
-    return tuple(out)
 
 
 # ---------------------------------------------------------------------------------------------------------------- words
