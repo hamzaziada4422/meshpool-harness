@@ -33,6 +33,8 @@ stay undoable; older turns keep their file list but not their contents (``pruned
 (``seq``; pass ``seq_floor=`` from chat metadata). ``turns.json`` is written atomically with a ``.bak`` copy and a
 damaged one is quarantined and recovered, never treated as empty.
 
+Seeing what a reply changed in the words of the file, and putting back one change of it: review_edits.py, built on this.
+
 Skipped: .git and other tool folders, dependency and build folders, anything the project's .gitignore lists (simple
 patterns), copies of files over 2 MB beyond MAX_BIG (200 MB) or BIG_BUDGET (1 GB a chat), whose hash alone is kept,
 and projects with more than 20,000 files. Ignored, too-big and unreadable files, links and
@@ -596,6 +598,8 @@ class Checkpoints:
         self._win = None
         self._begin = None
         self._legacy: dict = {}
+        self.windows: list = []        # the scan windows open now and
+        self.writing: set = set()      # the files a tool is writing now: review_edits puts nothing back under them
 
     @property
     def seq(self) -> int:
@@ -907,6 +911,7 @@ class Checkpoints:
         if w["before"] is None:
             _win_close(w)
             return None
+        self.windows.append(w)
         return w
 
     def _end_window(self, w) -> tuple:
@@ -914,6 +919,7 @@ class Checkpoints:
         booked when no other chat worked in the folder at the same time (it may have made them)."""
         if not w:
             return {}, {}, set(), set()
+        self.windows = [x for x in self.windows if x is not w]
         dirs = set()
         after = self._scan(dirs=dirs)
         over = _win_close(w) if "id" in w else w.get("over", False)
@@ -1065,7 +1071,7 @@ class Checkpoints:
         turns = self._load()["turns"]
         live = [t for t in turns if not t.get("pruned") and self._done(t)]
         for t in live[:max(0, len(live) - undo_turns())]:
-            for k in ("pre", "post", "before", "after", "dirs"):
+            for k in ("pre", "post", "before", "after", "dirs", "left", "back"):
                 t.pop(k, None)
             t["pruned"] = True
             t["done"] = True
@@ -1157,9 +1163,11 @@ class Checkpoints:
                 return "!unreadable"
         pre = {r: val(r, True) for r in rels if r not in (t.get("pre") or {})}
         missing = {d for r in rels for d in self._missing_parents(r)}     # folders the write may make
+        self.writing |= set(rels)
         try:
             yield
         finally:
+            self.writing -= set(rels)
             post = {r: val(r) for r in rels}
             made = {d for d in missing if (self.root / d).is_dir() and not (self.root / d).is_symlink()}
             self._book(t, pre, post, made=made)
@@ -1657,6 +1665,9 @@ class Checkpoints:
             for t in turns:
                 for k in ("pre", "post"):
                     for v in (t.get(k) or {}).values():
+                        add(v)
+                for pair in (t.get("left") or {}).values():        # as the reply left it (review_edits)
+                    for v in pair:
                         add(v)
 
         try:
