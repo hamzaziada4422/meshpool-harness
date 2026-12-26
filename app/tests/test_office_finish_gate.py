@@ -4,6 +4,7 @@ the agent as fix instructions for up to two rounds, then what still fails (and w
 to install LibreOffice) goes into the answer and the session's qa.json."""
 import json
 import re
+import shutil
 import os
 import sys
 import time
@@ -401,3 +402,60 @@ def test_one_line_on_top_says_where_the_typed_figures_come_from(tmp_path):
     ws["A2"] = "All figures in rand unless stated otherwise."
     wb.save(tmp_path / "a.xlsx")
     assert len(qa.missing_sources(str(tmp_path / "a.xlsx"))) == 1
+
+
+@pytest.mark.skipif(not shutil.which("soffice"), reason="the page has to be drawn")
+def test_words_printed_over_a_table_go_back_whatever_the_message_was_called(tmp_path, monkeypatch):
+    """26 Dec 2026, the board pack: "same as last time" was read as a small edit and only "does it open" was looked at."""
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    from pptx import Presentation
+    from pptx.util import Pt
+
+    def deck(name, over, more=""):
+        p = Presentation()
+        s = p.slides.add_slide(p.slide_layouts[6])
+        t = s.shapes.add_table(8, 3, Pt(50), Pt(110), Pt(600), Pt(280)).table
+        for r in range(8):
+            for c in range(3):
+                t.cell(r, c).text = f"Line {r}{more}" if not c else str(100 * r + c)
+        b = s.shapes.add_textbox(Pt(50), Pt(355 if over else 420), Pt(600), Pt(30))
+        b.text_frame.text = "September is restated for claims that were refused by the insurer"
+        p.save(tmp_path / name)
+        return (tmp_path / name).read_bytes()
+    ask = "board pack for the 19th, october numbers. same as last time"
+    assert not OF.full_check(ask, "new.pptx", set())
+    old = deck("Pack.pptx", True)
+    def fails(**kw):
+        return [f["rule"] for f in OF.check_file(tmp_path, "Pack.pptx", render=True, light=True, request=ask, **kw)["fails"]]
+    assert "P1" in fails()
+    assert fails(there=True) == []                                  # their own file, no copy of before: not ours to judge
+    assert fails(there=True, was=lambda p: old) == []               # it stood like that before this turn
+    clean = deck("Pack.pptx", False)
+    assert fails() == []
+    deck("Pack.pptx", True)
+    assert "P1" in fails(there=True, was=lambda p: clean)           # this turn broke it
+
+
+def test_the_copy_of_before_the_turn_can_be_read(tmp_path):
+    from meshpool_harness.checkpoints import Checkpoints
+    root = tmp_path / "w"
+    root.mkdir()
+    (root / "a.txt").write_text("old")
+    c = Checkpoints(str(root), tmp_path / "store")
+    c.begin_turn("x")
+    (root / "a.txt").write_text("new")
+    (root / "b.txt").write_text("made")
+    assert c.was(root / "a.txt") == b"old" and c.was(root / "b.txt") is None
+
+
+def test_a_table_is_as_high_as_its_rows(tmp_path):
+    import copy
+    from engines.forge.ooxml_check import mend
+    from pptx import Presentation
+    from pptx.util import Pt
+    p = Presentation()
+    g = p.slides.add_slide(p.slide_layouts[6]).shapes.add_table(3, 2, Pt(50), Pt(100), Pt(400), Pt(90))
+    g.table._tbl.append(copy.deepcopy(g.table._tbl.tr_lst[-1]))
+    p.save(tmp_path / "a.pptx")
+    assert mend(tmp_path / "a.pptx") and not mend(tmp_path / "a.pptx")
+    assert Presentation(tmp_path / "a.pptx").slides[0].shapes[0].height == Pt(120)

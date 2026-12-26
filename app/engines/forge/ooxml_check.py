@@ -300,7 +300,8 @@ def mend(path) -> bool:
     python-pptx keeps the number of the one it came from: PowerPoint may offer to repair the file, and the model was sent
     back for it and wrote its whole answer twice (26 Dec 2026). The first shape keeps the number, so what points at it
     (a connector, an animation) still does. In a workbook, a font without a name or a size (openpyxl's Font(bold=True))
-    takes those of the workbook's own font: each program picks another one for it, and the titles stood in a serif."""
+    takes those of the workbook's own font: each program picks another one for it, and the titles stood in a serif.
+    A table is as high as its rows, as PowerPoint makes it when the file opens."""
     path = Path(path)
     if path.suffix.lower() not in (".pptx", ".xlsx"):
         return False
@@ -330,6 +331,12 @@ def mend(path) -> bool:
                 top, twice = top + 1, True
                 el.set("id", str(top))
             seen.add(el.get("id"))
+        for frame in root.iter(_P + "graphicFrame"):       # rows put in or taken out by a script: the frame is as high as its rows
+            size = frame.find(f"{_P}xfrm/{A}ext")
+            rows = [int(r.get("h") or 0) for r in frame.iter(A + "tr")]
+            if size is not None and rows and all(rows) and abs(int(size.get("cy") or 0) - sum(rows)) > 12700:
+                size.set("cy", str(sum(rows)))
+                twice = True
         if twice:
             parts[name], changed = (info, etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)), True
     if changed:

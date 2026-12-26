@@ -101,6 +101,32 @@ def full_check(request: str, rel: str, before: set | None = None) -> bool:
     return styled_deliverable(request)
 
 
+def _broken_pages(p: Path, out: dict, render: bool, sent=(), was=None, there: bool = False) -> None:
+    """Words over words, cut off, off the slide, a chart without its data: broken whatever the message was called. "board
+    pack for the 19th, october numbers. same as last time" was read as a small edit, only whether the file opens was
+    looked at, and a page with a line printed over the last row of its table went out (26 Dec 2026). What the file held
+    before this turn, or the person's own file it was made from, has too is no fault of this work."""
+    import tempfile
+    from engines.forge import own_layout as OWN
+    from engines.forge.validate_pptx import validate
+
+    def look(q) -> list:
+        return [f for f in validate(str(q), render=render, any_maker=True)["failures"] if f.get("status") == "fail" and OWN.wrong(f)]
+    old, had = was(p) if was else None, OWN.base_of(p, sent)
+    if there and not old and not had:
+        return                                          # the person's own file, and nothing to tell its faults from ours
+    found = look(p)
+    if found and (old or had):
+        with tempfile.TemporaryDirectory(prefix="meshpool-was-") as d:
+            q = Path(d) / p.name
+            if old:
+                q.write_bytes(old)
+            same = {OWN._key(f) for f in look(q if old else had)}
+        found = [f for f in found if OWN._key(f) not in same]
+    for f in found:
+        out["fails"].append(_fail(f["rule"], " ".join(str(f.get("message") or "").split()), scope=f.get("fix_scope") or "content"))
+
+
 def _light(p: Path, ext: str, out: dict) -> None:
     """Breakage only: the file opens without a repair prompt; a workbook recalculates without error values."""
     from engines.forge.ooxml_check import check
@@ -137,7 +163,7 @@ def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
 
 
 def check_file(root, rel: str, render: bool | None = None, light: bool = False, request: str = "",
-               new: bool = False, sent=()) -> dict:
+               new: bool = False, sent=(), was=None, there: bool = False) -> dict:
     """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str, "light": bool} for one
     file. light: an edit or derivation, checked for breakage only (full_check). new: made in this turn on this request."""
     _engines()
@@ -149,6 +175,8 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
     try:
         if light:
             _light(p, ext, out)
+            if ext == ".pptx" and not out["fails"]:
+                _broken_pages(p, out, bool(render), sent, was, there)
         elif ext == ".pptx":
             from engines.forge.own_layout import leave_out, not_engine_made
             from engines.forge.tools import _sidecar
@@ -285,7 +313,7 @@ def _words(scope: str, request: str) -> str:
 
 
 def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
-           scope: str = "", words: str = "", sent=()) -> dict:
+           scope: str = "", words: str = "", sent=(), was=None) -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
     this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
     from engines.forge.own_layout import named_in
@@ -293,7 +321,8 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
     rels = changed(root, since)
     words = words or _words(scope, request)
     files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
-                        new=not is_change(request, before is not None and rel in before), sent=sent or named_in(words)) for rel in rels]
+                        new=not is_change(request, before is not None and rel in before), sent=sent or named_in(words), was=was,
+                        there=before is not None and rel in before) for rel in rels]
     for f in files:                                    # its length against the message and the brief attached to it
         try:
             from engines.review.asks import too_long
@@ -471,7 +500,8 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None, read: bool = True,
-                 told=lambda name: False, own=None, words: str = "", sent=()):
+                 told=lambda name: False, own=None, words: str = "", sent=(), was=None):
+        self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
         self.sent = sent                   # the files the person sent in this chat
         self.words = str(words or "")      # the person's recent messages, with the files they attached
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
@@ -508,7 +538,7 @@ class Gate:
 
     def _look(self) -> dict:
         self._mend()
-        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent)
+        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent, self.was)
 
     def hold(self, must: list, asked: str) -> None:
         """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files

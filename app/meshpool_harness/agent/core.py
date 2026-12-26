@@ -7035,6 +7035,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                   scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""),
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
                                                   own=getattr(getattr(self, "checkpoint", None), "own_write", None),
+                                                  was=getattr(getattr(self, "checkpoint", None), "was", None),
                                                   read=not _LOOK.enabled(),    # the look has the one reader
                                                   told=lambda name: any(
                                                       m.get("role") == "tool" and OF.TOLD in str(m.get("content"))

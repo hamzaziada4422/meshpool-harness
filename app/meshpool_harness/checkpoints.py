@@ -732,6 +732,16 @@ class Checkpoints:
                 return data
         raise MissingObject(f"the saved copy {sha[:8]} is missing or damaged")
 
+    def was(self, path) -> bytes | None:
+        """What a file of the folder held when the open turn began. None: it was not there, or no copy was kept."""
+        rel, t = _rel_in_root(self.root, path), self._open_turn()
+        kept = (self._begin if self.mode == "scan" else (t or {}).get("pre")) or {}
+        try:
+            sha = _sha(kept.get(rel)) if rel and t else None
+            return self._get(sha) if sha else None
+        except OSError:
+            return None
+
     def _has(self, sha: str) -> bool:
         return (self.objects / sha[:2] / sha[2:]).exists()
 

@@ -761,7 +761,15 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                 in_chart = any(f["role"] == "chart" and f["x"] - tol <= cx_ <= f["x"] + f["w"] + tol and
                                f["y"] - tol <= cy_ <= f["y"] + f["h"] + tol for f in frames)
                 if in_table:
-                    tspans.append((bx0, by0, bx1, by1, text))
+                    # words of a text box that stands on the table: they were taken for the table's own, and a line printed
+                    # over its last row was not seen (26 Dec 2026). The drawn page gives such lines back joined.
+                    pieces = [norm(t) for t in text.splitlines() if norm(t)]
+                    other = [t for t in pieces if len(t) >= 5 and not any(t in norm(f["text"] or "").replace("|", "") for f in frames)
+                             and any(t[:14] in norm(sh["text"]) and sh["role"] != "table" and sh["y"] - tol <= cy_ <= sh["y"] + sh["h"] + tol
+                                     and sh["x"] - tol <= cx_ <= sh["x"] + sh["w"] + tol for sh in texts)]
+                    if other and len(pieces) > 1 and len(other) < len(pieces):
+                        collide.append(f"'{other[0][:20]}' x table '{next(t for t in pieces if t not in other)[:20]}'")
+                    (boxes if other else tspans).append((bx0, by0, bx1, by1, text))
                     continue
                 if in_chart:
                     continue                          # chart labels are laid out by their frame
