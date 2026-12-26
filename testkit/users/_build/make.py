@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ukit as kit
-import abroad, baseline, desk, home  # noqa: E401, F401
+import abroad, baseline, desk, home, round2  # noqa: E401, F401
 
 names = sys.argv[1:] or list(kit.ALL)
 made = []
