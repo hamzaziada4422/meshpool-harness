@@ -2,6 +2,8 @@
 The cards of a job, a figure's card, "what changed" and the side panel are changed by the app while somebody reads: the line being read stays."""
 from __future__ import annotations
 
+import signal
+
 import pytest
 
 from tests.job_record import decision, figure, file, write_book, write_job
@@ -202,17 +204,24 @@ def test_a_long_answer_that_ends_leaves_the_line_being_read(rig):
         n = pg.locator(".turnfoot").count()
         rig.send(pg, "markdown demo")
         pg.wait_for_function("() => document.querySelector('#working') && S.cur.live && document.querySelector('#conv').getBoundingClientRect().top - document.querySelector('#working').getBoundingClientRect().bottom > 100", timeout=60000)
-        b = pg.locator("#conv").bounding_box()
-        pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
-        pg.mouse.wheel(0, -80)                             # the answer is 25 s long, and a slow computer shows it late: no long way up, no long wait
-        pg.wait_for_timeout(300)
-        got = pg.evaluate("""n => new Promise(done => { const c = document.querySelector('#conv'), box = c.getBoundingClientRect(), above = document.querySelector('#working').getBoundingClientRect().bottom < box.top;
-          let e = null; for (let y = box.top + 60; y < box.bottom && !e; y += 5) e = document.elementFromPoint(box.left + box.width / 2, y)?.closest('#col p, #col li, #col td, #col pre, #col h2, #col h3');
-          const live = !!S.cur.live, was = e.getBoundingClientRect().top; let far = 0, end = 0;
-          const go = () => { far = Math.max(far, Math.abs(e.getBoundingClientRect().top - was)); if (!end && document.querySelectorAll('.turnfoot').length > n && !document.querySelector('#working')) end = performance.now();
-            end && performance.now() - end > 2500 ? done({above, live, pinned: S.pinned, there: e.isConnected, far}) : requestAnimationFrame(go); }; go(); })""", n)
-        assert got["above"] and got["live"] and not got["pinned"] and got["there"], got
-        assert got["far"] <= 1 and pg.errors == [], got
+        rig.mock.send_signal(signal.SIGSTOP)              # half the answer is there, and no more comes until the reader is where they read
+        try:
+            b = pg.locator("#conv").bounding_box()
+            pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+            top = pg.evaluate(CONV)
+            pg.mouse.wheel(0, -80)
+            pg.wait_for_function("t => !S.pinned && Math.abs(document.querySelector('#conv').scrollTop - t + 80) < 2", arg=top)
+            got = pg.evaluate("""n => { const c = document.querySelector('#conv'), box = c.getBoundingClientRect(), above = document.querySelector('#working').getBoundingClientRect().bottom < box.top;
+              let e = null; for (let y = box.top + 60; y < box.bottom && !e; y += 5) e = document.elementFromPoint(box.left + box.width / 2, y)?.closest('#col p, #col li, #col td, #col pre, #col h2, #col h3');
+              const was = e.getBoundingClientRect().top; let far = 0, end = 0;
+              window._end = new Promise(done => { const go = () => { far = Math.max(far, Math.abs(e.getBoundingClientRect().top - was)); if (!end && document.querySelectorAll('.turnfoot').length > n && !document.querySelector('#working')) end = performance.now();
+                end && performance.now() - end > 2500 ? done({far, there: e.isConnected}) : requestAnimationFrame(go); }; go(); });
+              return {above, live: !!S.cur.live}; }""", n)
+        finally:
+            rig.mock.send_signal(signal.SIGCONT)
+        assert got == {"above": True, "live": True}
+        got = pg.evaluate("() => window._end")
+        assert got["there"] and got["far"] <= 1 and pg.errors == [], got
 
 
 def test_the_end_of_a_turn_goes_one_way_for_a_reader_who_follows(rig):
