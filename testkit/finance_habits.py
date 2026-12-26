@@ -13,9 +13,10 @@ def weeks_dates():
     c = "BCDEFGHI"
     return book(
         Inputs=[("Assumption", "Value", "Source"), ("Opening cash ($000)", 640, "Bank statement"), ("Sales a week ($000)", 210, "Order book"), ("Customers pay after (weeks)", 2, "Ledger, average of 2026"), ("Wages every second week ($000)", 150, "Payroll"),
-                ("Suppliers, share of sales", 0.45, "2026 accounts"), ("Overdraft limit ($000)", 250, "Bank letter")],
+                ("Suppliers, share of sales", 0.45, "2026 accounts"), ("Overdraft limit ($000)", 250, "Bank letter"),
+                ("Sales a week in December 2026, still unpaid ($000)", 195, "Ledger")],
         Cash_forecast=[["Week starting", dt.date(2027, 1, 4)] + [f"={p}1+7" for p in "BCDEFGH"], ["Week ending"] + [f"={k}1+6" for k in c], ["Week number", 1] + [f"={p}3+1" for p in "BCDEFGH"],
-                       ["Opening cash", "=Inputs!B2"] + [f"={p}9" for p in "BCDEFGH"], ["Receipts from customers"] + [f"=IF({k}3>Inputs!$B$4,Inputs!$B$3,0)" for k in c],
+                       ["Opening cash", "=Inputs!B2"] + [f"={p}9" for p in "BCDEFGH"], ["Receipts from customers"] + [f"=IF({k}3>Inputs!$B$4,Inputs!$B$3,Inputs!$B$8)" for k in c],
                        ["Wages"] + [f"=-IF(MOD({k}3,2)=0,Inputs!$B$5,0)" for k in c], ["Suppliers"] + [f"=-Inputs!$B$3*Inputs!$B$6" for _ in c], ["Net movement"] + [f"=SUM({k}5:{k}7)" for k in c], ["Closing cash"] + [f"={k}4+{k}8" for k in c],
                        ["Room under the overdraft"] + [f"={k}9+Inputs!$B$7" for k in c]],
         Checks=[("Check", "Result"), ("Closing cash rolls forward", "=IF(ABS('Cash forecast'!I9-Inputs!B2-SUM('Cash forecast'!B8:I8))<0.5,\"OK\",\"ERROR\")"), ("Cash stays within the overdraft", "=IF(MIN('Cash forecast'!B10:I10)>=0,\"OK\",\"ERROR\")")])

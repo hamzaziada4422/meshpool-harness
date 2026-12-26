@@ -160,7 +160,7 @@ def proof(out: Path, answers: Path | None, own: bool) -> dict:
         spent.append((R.tokens((out / f"{n}.txt").read_text(encoding="utf-8")), R.tokens(said)))
         if own:
             gaps = own_gaps(file, m, said)
-            result[Path(file).name] = gaps
+            result[n] = gaps
             print(f"{n} {Path(file).name}: " + ("no usable answer" if gaps is None else f"{len(gaps)} further apart than {GAP:.0%}"))
             for where, name, a_, z, took in gaps or []:
                 print(f"   {where} {name}: {R._figure(a_)} in the model, {R._figure(z)} worked out apart ({took})")
@@ -168,7 +168,7 @@ def proof(out: Path, answers: Path | None, own: bool) -> dict:
         got = R.answer(said)
         found = None if got is None else R.prove(m, got)
         if found is None:
-            result[Path(file).name] = None
+            result[n] = None
             count["answers that could not be read"] += 1
             print(f"{n} {Path(file).name}: no usable answer")
             continue
@@ -176,7 +176,7 @@ def proof(out: Path, answers: Path | None, own: bool) -> dict:
         cut = m.said - len(found) - len(m.dropped)
         count.update({"said by the readers": m.said, "hold, with both values": len(held), "asked as a question": len(asked), "past the most that is asked": cut})
         count.update(f"dropped: {why}" for _, why in m.dropped)
-        result[Path(file).name] = {"said": got, "found": found, "dropped": [{**p, "why": why} for p, why in m.dropped], "cut": cut}
+        result[n] = {"said": got, "found": found, "dropped": [{**p, "why": why} for p, why in m.dropped], "cut": cut}
         print(f"{n} {Path(file).name}: {m.said} said, {len(held)} hold, {len(asked)} asked as a question, {len(m.dropped)} dropped")
         for f in found:
             print("   HOLDS  " if f["proved"] else "   ASKED  ", f["message"])

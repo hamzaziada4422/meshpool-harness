@@ -286,7 +286,7 @@ def wacc():
         + [("Median", None, None, None, None, "=MEDIAN(F2:F5)", "=MEDIAN(G2:G5)")],
         WACC=[("Step", "Value", "Source"), ("Risk-free rate", 0.042, "Ten-year government bond"), ("Equity risk premium", 0.05, "Survey"), ("Relevered beta", "=Peers!G6*(1+(1-B5)*Peers!F6)", "From the peers"), ("Tax rate", 0.25, "Law"), ("Cost of equity", "=B2+B4*B3", None),
               ("Cost of debt before tax", 0.061, "Bank quote"), ("Cost of debt after tax", "=B7*(1-B5)", None), ("Debt share", "=Peers!F6/(1+Peers!F6)", None), ("Equity share", "=1-B9", None), ("WACC", "=B10*B6+B9*B8", None)],
-        Grid=[("Value per share ($)", 0.01, 0.015, 0.02, 0.025)] + [(w, *[f"=(Base!$B$2*(1+{c}$1)/($A{r}-{c}$1)-Base!$B$3)/Base!$B$4" for c in "BCDE"]) for r, w in enumerate((0.08, 0.085, 0.09, 0.095), 2)],
+        Grid=[("Value per share ($)", 0.01, 0.015, 0.02, 0.025)] + [(w, *[f"=(Base!$B$2/($A{r}-{c}$1)-Base!$B$3)/Base!$B$4" for c in "BCDE"]) for r, w in enumerate((0.08, 0.085, 0.09, 0.095), 2)],
         Base=[("Fact", "Value", "Source"), ("Free cash flow next year ($m)", 118, "Plan"), ("Net debt ($m)", 420, "Annual report"), ("Diluted shares (m)", 96, "Annual report")])
 
 
@@ -421,7 +421,7 @@ FAULTS = {
     "wacc: debt and equity shares swapped": ("wacc", [("WACC", "B11", "=B9*B6+B10*B8")], ("WACC!B11",)),
     "wacc: tax raises the cost of debt": ("wacc", [("WACC", "B8", "=B7*(1+B5)")], ("WACC!B8",)),
     "wacc: one peer unlevered twice": ("wacc", [("Peers", "G4", "=D4/(1+(1-E4)*F3)")], ("Peers!G4",)),
-    "wacc: grid adds the growth": ("wacc", [("Grid", f"{c}{r}", f"=(Base!$B$2*(1-{c}$1)/($A{r}+{c}$1)-Base!$B$3)/Base!$B$4") for c in "BCDE" for r in range(2, 6)], ("Grid!B2",)),
+    "wacc: grid adds the growth": ("wacc", [("Grid", f"{c}{r}", f"=(Base!$B$2/($A{r}+{c}$1)-Base!$B$3)/Base!$B$4") for c in "BCDE" for r in range(2, 6)], ("Grid!B2",)),
     # budget_fr
     "fr budget: one line on the actual": ("budget_fr", [("Budget", "E7", "=D7/C7")], ("Budget!E7",)),
     "fr budget: spending total misses a line": ("budget_fr", [("Budget", "C9", "=SUM(C6:C7)")], ("Budget!C9",)),
@@ -458,10 +458,10 @@ if __name__ == "__main__":
     subprocess.run(["soffice", "--headless", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(root / "calc"), *map(str, sorted(root.glob("*.xlsx")))], capture_output=True, check=True)
     from openpyxl import load_workbook
 
-    from engines.sheets import shake
+    from engines.sheets import logic
     from engines.sheets.graph import Book
 
-    good, noise, caught, asked = {}, 0, 0, 0
+    good, noise, caught, told = {}, 0, 0, 0
     for n, (m, f, _) in enumerate(jobs):
         r = O.check_file(root / "calc", f"Model_{n:02d}.xlsx", render=False, request="Build the model")
         said = [x["message"] for x in r["fails"] if x["scope"] == "content"]
@@ -474,11 +474,11 @@ if __name__ == "__main__":
             continue
         hit = any(w in x for x in said if x not in good[m] for w in FAULTS[f][2])
         caught += hit
-        if not hit:                                                # what the formulas can't prove goes to the second reader as a question
+        if not hit:                                                # what somebody can have meant goes to the second reader as a fact
             p = root / "calc" / f"Model_{n:02d}.xlsx"
-            ask = any(w in q["message"] for q in shake.questions(Book(load_workbook(p), load_workbook(p, data_only=True))) for w in FAULTS[f][2])
-            asked += ask
-            print("asked " if ask else "MISSED", "|", f)
+            seen = any(w in q["message"] for q in logic.noticed(Book(load_workbook(p), load_workbook(p, data_only=True))) for w in FAULTS[f][2])
+            told += seen
+            print("noticed" if seen else "reader ", "|", f)
             continue
-        print("caught |", f)
-    print(f"proven {caught} of {len(FAULTS)}, put to the reader as a question {asked}, complaints about {len(MODELS)} good models: {noise}")
+        print("caught  |", f)
+    print(f"proven {caught} of {len(FAULTS)}, noticed for the reader {told}, complaints about {len(MODELS)} good models: {noise}")
