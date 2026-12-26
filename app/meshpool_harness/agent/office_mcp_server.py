@@ -987,6 +987,7 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
 
 
 _WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
+_LEFT: dict = {}       # resolved path -> the hash of such a file as the last tool call left it (_touched)
 _RENAMED: dict = {}    # (that key, the path asked for) -> the path it got, when the name was taken (outname.choose)
 
 
@@ -1003,6 +1004,28 @@ def _mine_this_ask(p) -> bool:
         return str(Path(p).resolve()) in _WROTE.get(key, set()) and Path(p).is_file()
     except OSError:
         return False
+
+
+def _hash(p) -> str:
+    import hashlib
+    try:
+        return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def _left() -> None:
+    """After each tool call: how the files made for this ask look now."""
+    asked = str(getattr(_CALL, "asked", None) or "").strip()
+    for p in _WROTE.get((_scope(), asked), ()) if asked else ():
+        _LEFT[p] = _hash(p)
+    while len(_LEFT) > 500:
+        _LEFT.pop(next(iter(_LEFT)))
+
+
+def _touched(p) -> bool:
+    """The user changed this file after the last tool call left it."""
+    return str(p) in _LEFT and _LEFT[str(p)] != _hash(p)
 
 
 def _dest(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
@@ -1023,7 +1046,9 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
             d = (rel.parent if rel.is_absolute() else proj / rel.parent).resolve()
             p = _RENAMED.get((key, str((d / name).resolve()))) or (d / name).resolve()     # saved as "v2": still this file
             if (d == proj or proj in d.parents) and str(p) in mine and p.is_file():
-                return p
+                if not _touched(p):
+                    return p
+                _CALL.beside = p.name
     except (OSError, ValueError):
         pass
     path = _dest_new(filename, default, ext, named, subject, hint, exact)
@@ -4721,6 +4746,7 @@ def _as_mcp(fn, props: dict):
         _CALL.model = args.pop("_model", None) or priv.get("_model")    # and its model (else the engine uses MH_MODEL)
         _CALL.chat = args.pop("_chat", None) or priv.get("_chat")       # and the chat: builds and usage are per chat
         _CALL.asked = args.pop("_asked", None) or priv.get("_asked") or _asked_file()   # and the user's own words
+        _CALL.beside = ""                                # a file the user changed, which a new one was saved beside
         _CALL.dc_notes = None                            # what dcf_call read from those words, per call
         extra = sorted(k for k in args if k not in props) if props else []
         from meshpool_harness.core import usage as _U
@@ -4738,7 +4764,10 @@ def _as_mcp(fn, props: dict):
             from meshpool_harness import checks as CK   # its progress lines go to this chat's turn (Costco deck)
             with _U.bind_chat(_CALL.chat), CK.bind_chat(_CALL.chat or ""):
                 text, err = fn(**kw)
+            if _CALL.beside and not err:
+                text = f"{text}\n{_CALL.beside} was changed by the user after you made it, so it was left as it is and this is a file of its own. Tell the user."
         finally:
+            _left()
             _CALL.project = _CALL.model = _CALL.chat = _CALL.asked = None
         if extra:
             text = f"(Ignored unknown argument(s): {', '.join(extra)}.)\n{text}"
