@@ -15,3 +15,11 @@ Worst first. Found on 07d36e7c6 (0.0.54) unless it says otherwise. "Repeat" is a
 - **Repeat.** `python testkit/technical.py undo --app DIR --only "new time stamp" --scale 0.05 --seed 26`. In the run of 303 changes with seed 26 it happened in 7 rounds.
 - **Cause.** `checkpoints.py` (816, 874, and 407): a file counts as unchanged when length and time stamp are the same as in the cache. The time of the last change of the entry (`st_ctime_ns`), which a program can't set back on Linux and macOS, is not looked at.
 - **How often.** Rare: `cp -p`, `rsync -a`, `touch -r` or a script with `os.utime`, together with an equal length (a figure replaced by one with as many digits in a CSV or a fixed-width file).
+
+## Scrolling (gate 13)
+
+### 3. A page opened right after a chat is thrown to its end (WebKit)
+- **What a person sees.** They click a chat and at once Plugins or Memory, and the page stands at its last line.
+- **Measured** in WebKit, window 1440x560, the moment picked by a script: Plugins 954 px and Memory 1,740 px when opened 0 or 1 frame after the chat is drawn; with the side panel open also after 2 frames (Plugins). On finance/w-G1 at b6c722cd0: 0 px in all twelve cases. How often a hand hits the moment isn't measured; on a slow computer it lasts longer.
+- **Repeat.** `ENGINE=webkit ONLY="a page right after" SIZE=1440x560 node testkit/scroll_rows.js APP_PORT MODEL_PORT SETUP OUT`, or `python testkit/technical.py scrolling --app DIR --only "webkit.*rows"`.
+- **Cause.** `ui/app.js:1505`: two frames after a chat is drawn `scrollConv()` runs without a check that the chat is still open. And `readerAnchor()` (`ui/app.js:3153-3177`) writes the old position for 45 frames after the side panel or a preview comes or goes, also when another page has taken the box.

@@ -64,7 +64,10 @@ async function wheelAt(sel, dy, n = 1, pause = 60, fx = .5, fy = .5) {
 const openChat = async id => { await ev(id => openThread(id), id); await p.waitForFunction(id => S.cur && S.cur.id === id && S.cur.view && !S.cur.stage && !S.cur.slicing && !S.settling && document.querySelector("#col .msg-ai, #col .msg-user"), id, {timeout: 60000}); await sleep(500); await still(); };
 const idle = (id, ms = 90000) => p.waitForFunction(id => { const t = S.threads.find(t => t.id === id); return S.cur && S.cur.id === id ? S.cur.view && ["idle", "error"].includes(S.cur.view.state) && !S.cur.busy : t && ["idle", "error"].includes(t.state); }, id, {timeout: ms});
 // what a person types and sends, with what the model will do for it
-const send = async (id, text, steps) => { const tag = newTag(); await lab("/lab/case", {tag, steps}); await ev(([id, t]) => post(`/api/agent/${id}/send`, {text: t, images: [], files: []}).then(() => { if (S.cur && S.cur.id === id && typeof poll === "function") poll(); }), [id, `${text} ${tag}`]); };
+const send = async (id, text, steps) => { const tag = newTag(); await lab("/lab/case", {tag, steps}); if (await ev(id => !(S.cur && S.cur.id === id && S.view === "chat"), id)) throw new Error("the chat to write in is not open");
+  await p.click("#input"); await ev(t => { const i = document.querySelector("#input"); i.value = t; i.dispatchEvent(new Event("input", {bubbles: true})); }, `${text} ${tag}`); await p.keyboard.press("Enter"); await p.waitForFunction(t => document.querySelector("#col").textContent.includes(t), tag, {timeout: 20000}); };
+// the turn is over, whatever page is open
+const done = async (id, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const s = await ev(id => api(`/api/agent/${id}?since=1000000000`).then(v => v.state, () => ""), id); if (["idle", "error"].includes(s)) return true; await sleep(150); } return false; };
 const go = name => lab("/lab/go", {name});
 const text = (part, n, long = false) => Array.from({length: n}, (_, i) => `Line ${i + 1} of part ${part}: rent, margin and cash for the month${long ? ", with a remark that is long enough to need a second row on a narrow window and says nothing new about the case" : ""}.`).join("\n\n");
 const TABLE = (part, n) => `| Month of ${part} | Rent | Margin | Cash |\n|---|---|---|---|\n` + Array.from({length: n}, (_, i) => `| ${part} month ${i + 1} | ${1000 + i * 7} | ${20 + i} | ${3000 - i * 11} |`).join("\n");
@@ -79,6 +82,7 @@ const atEnd = (row, where, r) => { const late = r.ends.filter(x => x[1] > 40), b
 let G = 0;
 const happen = {
   "a reply is written": g => [{wait: g, text: `${text("reply" + G, 12, true)}\n\n${TABLE("reply" + G, 9)}\n\n\`\`\`python\n${Array.from({length: 14}, (_, i) => `rent_${i} = ${i} * margin`).join("\n")}\n\`\`\`\n\n${text("tail" + G, 10)}`, wps: 90}],
+  "a long reply is written to its end": g => [{wait: g, text: text("reply" + G, 40, true), wps: 55}],
   "steps open and close": g => [{wait: g, text: `Line 1 of part work${G}: I look at the files first.`, calls: [["shell", {command: "ls; sleep 1"}]]}, {text: `Line 2 of part work${G}: now the figures.`, calls: [["shell", {command: "cat notes.md; sleep 1"}], ["shell", {command: "wc -l notes.md; sleep 1"}]]}, {text: text("work" + G, 4)}],
   "a file card appears": g => [{wait: g, calls: [["shell", {command: `python3 -c "import docx; d=docx.Document(); d.add_paragraph('Rent rose.'); d.save('memo-${G}.docx')"`}]]}, {text: `Line 1 of part card${G}: the memo is ready, memo-${G}.docx.`}],
   "a question appears": g => [{wait: g, calls: [["ask_user", {questions: [{question: "Which months do you want?", header: "Months", options: [{label: "All twelve", recommended: true}, {label: "The last six"}]}]}]]}, {text: `Line 1 of part asked${G}: all twelve it is.`}],
@@ -95,14 +99,15 @@ const ROWS = {
   // rows 2 and 3 of the table
   "reading further up": async () => {
     for (const [name, steps] of events()) for (const spot of ["an earlier reply", "the reply being written"]) { const id = chatFor(name); await openChat(id);
-      if (spot === "the reply being written" && !/written|again/.test(name)) continue;
+      if (spot === "the reply being written" && !/written|again/.test(name)) continue; if (spot === "an earlier reply" && /to its end/.test(name)) continue;
       G++; const g = `g${run}${G}`; let sc;
       await ev(() => { S.pinned = true; const c = document.querySelector("#conv"); c.scrollTop = c.scrollHeight; }); await still();
       if (spot === "an earlier reply") { await send(id, `Row ${"abcdefghijklmnop"[G]}, please`, steps(g)); await sleep(900); await wheelAt("#conv", -300, 4); await still(); if (!await line(.4, "#conv", rx)) { say("reading further up", name, false, "no line to read"); continue; } await watch(); await go(g); }
       else { await send(id, `Row ${"abcdefghijklmnop"[G]}, please`, steps(g)); await go(g); await p.waitForFunction(k => document.querySelector("#conv").textContent.includes(`Line 9 of part ${k}`), (name.includes("again") ? "again" : "reply") + G, {timeout: 60000}); await wheelAt("#conv", -120, 4, 30); await still("#conv", 60); if (!await line(.4, "#conv", rx)) { say("reading further up", name + ", " + spot, false, "no line to read"); continue; } await watch(); }
+      const wk = await ev(() => { const w = document.querySelector("#working"), c = document.querySelector("#conv").getBoundingClientRect(); if (!w) return "is not there"; const r = w.getBoundingClientRect(); return `${Math.round(r.height)} px high, ${r.bottom < c.top ? "above the view" : "in view"}`; });
       if (/question|approval/.test(name)) await answer().catch(e => say("reading further up", name, false, "the card could not be answered: " + e.message.split("\n")[0]));
       await idle(id).catch(() => say("reading further up", name, false, "the turn did not end")); await sleep(1800);
-      verdict("reading further up", `${name}, reading ${spot}`, await stop());
+      const r = await stop(); r.text += wk ? ` (the working line ${wk})` : ""; verdict("reading further up", `${name}, reading ${spot}`, r);
     }
     if (process.env.EVENT && !/picture|step above/.test(process.env.EVENT)) return; const id = SET.reader;
     // a picture that comes late, above the line being read
@@ -114,7 +119,7 @@ const ROWS = {
   },
   "at the end": async () => {
     for (const [name, steps] of events()) { const id = chatFor(name); await openChat(id); G++; const g = `g${run}${G}`;
-      await ev(() => scrollConv(true)); await still(); await send(id, `End ${"abcdefghijklmnop"[G % 16]}, please`, steps(g)); await sleep(900); await watch("#conv", false); await go(g);
+      await ev(() => scrollConv.length > 1 ? scrollConv(S.cur, true) : scrollConv(true)); await still(); await send(id, `End ${"abcdefghijklmnop"[G % 16]}, please`, steps(g)); await sleep(900); await watch("#conv", false); await go(g);
       if (/question|approval/.test(name)) await answer().catch(e => say("at the end", name, false, "the card could not be answered: " + e.message.split("\n")[0]));
       await idle(id).catch(() => say("at the end", name, false, "the turn did not end")); await sleep(1500); atEnd("at the end", name, await stop());
     }
@@ -124,7 +129,7 @@ const ROWS = {
     const id = SET.reader, pages = ["projects", "artifacts", "scheduled", "plugins", "memory", "work"].map(x => [x, `goPage('${x}')`, "#conv"]);
     for (const s of ["appearance", "permissions", "memory", "models", "features"]) pages.push(["settings " + s, `openSettings('${s}')`, ""]);
     for (const [name, how, sel0] of pages) { if (process.env.PAGE && !new RegExp(process.env.PAGE).test(name)) continue; G++; const g = `g${run}${G}`;
-      await openChat(id); await ev(() => scrollConv(true)); await send(id, `Page ${"abcdefghijklmnop"[G % 16]}, please`, [{wait: g, calls: [["shell", {command: "ls; sleep 1"}]]}, {text: text("page" + G, 14, true), wps: 90}]); await sleep(500);
+      await openChat(id); await ev(() => scrollConv.length > 1 ? scrollConv(S.cur, true) : scrollConv(true)); await send(id, `Page ${"abcdefghijklmnop"[G % 16]}, please`, [{wait: g, calls: [["shell", {command: "ls; sleep 1"}]]}, {text: text("page" + G, 14, true), wps: 90}]); await sleep(500);
       await ev(new Function(`return ${how}`)); await sleep(1500);
       const sel = sel0 || await ev(() => { const e = [...document.querySelectorAll(".scrim *")].filter(e => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.clientHeight > 200).sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth)[0]; if (!e) return ""; e.id = e.id || "scr-under-test"; return "#" + e.id; });
       if (!sel) { say("a page while a chat works", name, false, "its scrolling part was not found"); await go(g); await idle(id).catch(() => {}); continue; }
@@ -132,10 +137,17 @@ const ROWS = {
       await ev(s => { const b = document.querySelector(s), c = s === "#conv" ? document.querySelector("#col") : b; if (b.scrollHeight < b.clientHeight * 2) { const e = document.createElement("div"); e.innerHTML = Array.from({length: 60}, (_, i) => `<p style="height:40px;margin:0">Line ${i + 1} of part filler: one more entry</p>`).join(""); c.append(e); } }, sel);
       await ev(s => { const b = document.querySelector(s); b.scrollTop = (b.scrollHeight - b.clientHeight) / 2; }, sel); await still(sel);
       if (!await line(.4, sel)) { say("a page while a chat works", name, false, "no line to read: " + await why(sel)); await go(g); await idle(id).catch(() => {}); continue; }
-      await watch(sel); await go(g); await p.waitForFunction(id => { const t = S.threads.find(t => t.id === id); return t && ["idle", "error"].includes(t.state); }, id, {timeout: 60000}).catch(() => {}); await sleep(1500);
-      verdict("a page while a chat works", name, await stop()); await ev(() => { document.querySelectorAll(".scrim").forEach(s => s.querySelector("[data-close], .x, .close")?.click()); }); await p.keyboard.press("Escape"); await sleep(300);
+      await watch(sel); await go(g); const ended = await done(id); await sleep(1500);      // the server is asked: the list in the window may lag
+      const r = await stop(); if (!ended) say("a page while a chat works", name, false, "the turn behind it did not end"); else verdict("a page while a chat works", name, r); await ev(() => { document.querySelectorAll(".scrim").forEach(s => s.querySelector("[data-close], .x, .close")?.click()); }); await p.keyboard.press("Escape"); await sleep(300);
     }
   },
+  // a page opened in the first frames after a chat was drawn (a quick click, a slow computer): what still runs for the chat leaves the page alone
+  "a page right after a chat": async () => { const k = "a page right after a chat";
+    await ev(() => { if (window.__race) return; window.__race = 1; const was = scrollConv; scrollConv = function (...f) { const r = was(...f), a = window.__at; if (a && f.includes(true) && S.settling && S.cur && S.cur.id === a.id) { window.__at = null; let n = a.frames; const step = () => { if (n-- > 0) return requestAnimationFrame(step); goPage(a.pg); let far = 0; const c = () => document.querySelector("#conv"), t = setInterval(() => { far = Math.max(far, c().scrollTop); }, 15); setTimeout(() => { clearInterval(t); a.done({top: Math.round(c().scrollTop), most: Math.round(far), end: c().scrollHeight - c().clientHeight}); }, 1500); }; setTimeout(step, 0); } return r; }; });
+    for (const panel of [false, true]) for (const frames of [0, 1, 2]) for (const pg of ["plugins", "memory"]) { await openChat(SET.other); if (panel) { await ev(() => togglePanel("files", true)); await sleep(900); }
+      const r = await ev(([id, pg, frames]) => new Promise(done => { window.__at = {id, pg, frames, done}; openThread(id); setTimeout(() => done(null), 9000); }), [SET.reader, pg, frames]), where = `${pg}, ${frames} frames after the chat${panel ? ", side panel open" : ""}`;
+      say(k, where, !!r && r.end > 100 && r.most <= 1, !r ? "the moment did not come" : r.end <= 100 ? "the page is too short to say" : r.most > 1 ? `the page was thrown to ${r.most} of ${r.end} px` : `stays at its top (${r.end} px to scroll)`);
+      if (panel) { await openChat(SET.other); await ev(() => { if (S.panel) togglePanel("files", false); }); await sleep(300); } } },
   "leaving and coming back": async () => {
     const id = SET.reader, k = "leaving and coming back"; const put = async () => { await openChat(id); await wheelAt("#conv", -350, 5); await sleep(300); const l = await line(.4, "#conv", rx); if (!l) throw new Error("no line to read"); return l; };
     const back = async (where, l, px = 1) => { await still("#conv", 600); const now = await ev(() => { const k = __L.key || window.__K; return __L.where({...k, node: null}); }); const d = now === null ? null : Math.round((now - l.top) * 10) / 10; say(k, where, d !== null && Math.abs(d) <= px, d === null ? `"${l.text.slice(0, 40)}" is not drawn` : `"${l.text.slice(0, 40)}" is ${d} px from where it was`); };

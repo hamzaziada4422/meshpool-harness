@@ -100,7 +100,8 @@ def judge(app: App, sid: str, d: Path, tag: str, name: str, before: dict, ended:
         now = snap(d)
         off = [p for p in sorted(set(now) | set(before)) if now.get(p) != before.get(p)]
         if off:
-            bad.append(f"LOST Undo did not bring back {off[:6]} {u.get('error') or ''}")
+            told = [str(e.get("text", "")) + " " + str(e.get("detail") or "") for e in u.get("events") or [] if e.get("type") == "status"][-1:]
+            bad.append(f"LOST Undo did not bring back {off[:6]} (now {[(d / p).stat().st_size if (d / p).is_file() else None for p in off[:6]]} bytes). It said: {u.get('error') or told}")
     return bad
 
 
