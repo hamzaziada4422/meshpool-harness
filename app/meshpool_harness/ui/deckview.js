@@ -90,7 +90,7 @@ async function dvOpen(m) {
     list.appendChild(dvSlide(i));
   }
   if (m.total > m.pages) list.appendChild(dvEl("p", "dv-cap", T("preview.first_slides", {n: m.pages, total: m.total})));
-  dvZoomDraw();
+  dvZoomDraw(); figPages();
   // the picture of each slide is asked for once the pane has its width (one frame after it is drawn), not before
   requestAnimationFrame(() => {
     if (tok !== DV.tok) return;
@@ -152,6 +152,7 @@ function dvSet(i, scrollRail) {
 }
 function dvGo(i, focus, now) {
   if (!DV.on) return; i = Math.max(0, Math.min(DV.n - 1, i));
+  clearTimeout(DV.clickT);                                 // the last one asked for counts: a slide clicked just before does not come back
   const sc = $(".dv-scroll"), s = $(`.dv-s[data-i="${i}"]`); if (!sc || !s) return;
   const fr = $(".dv-fr", s), room = sc.clientHeight, h = fr.offsetHeight + $(".dv-ft", s).offsetHeight;
   const top = Math.max(0, s.offsetTop - (h < room ? (room - h) / 2 : 16));
@@ -297,7 +298,7 @@ async function dvRefresh1(m, id) {
   });
   const cap = $(".dv-cap", list); if (cap) cap.textContent = m.total > m.pages ? T("preview.first_slides", {n: m.pages, total: m.total}) : "", cap.hidden = !(m.total > m.pages);
   if (sc) sc.scrollTop = top;
-  dvSet(Math.min(DV.cur, n - 1), false); dvFooters(); dvJump(redrawn); if (FV.el) fvShow(FV.i);
+  dvSet(Math.min(DV.cur, n - 1), false); dvFooters(); dvJump(redrawn); figPages(); if (FV.el) fvShow(FV.i);
 }
 // The place in the deck is the reader's: a change does not scroll it away. When no slide that changed is on the screen,
 // one button names the first and goes there.

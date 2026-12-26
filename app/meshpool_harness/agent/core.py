@@ -3027,7 +3027,6 @@ def _rename_generic_outputs(agent, since: float, pre: set) -> str:
                 continue
             dest, _n = outname.choose(p.parent, p.name, p.suffix, getattr(agent, "_asked_text", "") or "")
             os.replace(p, dest)
-            outname.remember(dest)
             notes.append(f"{p.name} is now {dest.name}")
     except OSError as e:
         swallowed(e, "core.rename_generic_outputs")

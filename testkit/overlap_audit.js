@@ -279,7 +279,7 @@ const hover = (p, sel) => p.locator(sel).first().hover({timeout: 4000});
 const showSide = async p => { if (await p.evaluate(() => !document.querySelector("#side").getBoundingClientRect().width || document.querySelector("#app").matches(".noside, .autoside"))) { await click(p, "#showSide"); await wait(p, 400); } };
 const sub = async (p, label) => { await p.locator("#ctx .mi, #ctx [role=menuitem]").filter({hasText: label}).first().click({timeout: 4000}); await wait(p, 250); };
 const settle = async p => { for (let i = 0; i < 20 && await p.evaluate(() => /(^|\n)\s*Loading(\.\.\.|…)\s*(\n|$)/.test(document.body.innerText)); i++) await wait(p, 400); };
-const inject = (p, evs) => p.evaluate(l => { for (const e of l) applyEv(e); scrollConv(true); }, evs);
+const inject = (p, evs) => p.evaluate(l => { for (const e of l) applyEv(e); scrollConv(S.cur, true); }, evs);
 
 async function states(p) {
   const s = [], add = (name, fn) => s.push([name, fn]);

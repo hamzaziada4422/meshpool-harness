@@ -1052,7 +1052,7 @@ def _dest_new(filename: str | None, default: str, ext: str, named: bool | None =
     asked = str(getattr(_CALL, "asked", None) or "") + " " + str(_asked_file() or "")
     if asked.strip() and not (given and Path(given).name.lower() in asked.lower()):     # a name the user typed is theirs, exactly
         # a name the tool or the model chose: descriptive (never model.xlsx or deck.pptx), in the folder's own style,
-        # and never one that is taken in the folder or was used for a recent file (meshpool_harness/outname.py)
+        # and never one that is taken in the folder (meshpool_harness/outname.py)
         from meshpool_harness import outname as ON
         try:
             proj = _project().resolve()
@@ -1062,7 +1062,6 @@ def _dest_new(filename: str | None, default: str, ext: str, named: bool | None =
                 d = proj
             d.mkdir(parents=True, exist_ok=True)
             path, _note = ON.choose(d, name, ext, subject or asked, hint, exact=exact)
-            ON.remember(path)
             return path
         except OSError:
             pass
@@ -4392,9 +4391,9 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
         try:
             from meshpool_harness import xl_values
             n = xl_values.fill(p, timeout=180)
-            lines.append(f"Saved: stored {n} computed value(s) in {p.name} (its formulas and styles are unchanged)."
-                         if n else f"Saved: nothing to store in {p.name} (its formulas already carry their values, "
-                         "or it is open in another app).")
+            lines.append(f"{n} computed value(s) are now stored in {p.name}; its formulas and styles are unchanged."
+                         if n else f"Nothing had to be stored in {p.name}: its formulas already carry their values, "
+                         "or it is open in another app.")
         except Exception as e:  # noqa: BLE001 - the values were read; only storing them failed
             lines.append(_err(e, "recalc_and_read", f"The values were not stored in {p.name}: "))
     return _capped("\n".join(lines), p, "recalc"), False
