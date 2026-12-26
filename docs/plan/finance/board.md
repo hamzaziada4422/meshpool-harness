@@ -21,7 +21,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | G desktop: old faults | G1 | in the wide run | 26 of 62 fixed, 4 gone, 13 still there | `finance/w-G1` |
 | G desktop: the ten tasks | G1 | drawings approved, being built | ten tasks, two testers each | |
 | K case bank | K1, K2 | merged | 28 cases here, 12 exam cases outside the repository | |
-| S1 false alarms of the checks | S1, attacked by R6 | review | rows 3, 4, 7 to 12 fixed; row 5 went to A5; 65 tests of its own pass | `finance/w-S1` |
+| S1 false alarms of the checks | S1, attacked by R6 | fixing, joins after C1 | wrong inputs held: 121 of 134 today, 31 on the branch; right ones stopped: 51 of 58 today, 26 on the branch | `finance/w-S1` |
 | Fewer rules (gate 8) | C1 for figures, then one owner after B and C merge | open | `rule_count.py`: start 2,741 compiled, 4,572 inline, 63 "Not run", 795 settings; the open branches add about 200 and 410 | |
 | The other side of the twelve pairs | twelve sets, made blind to the keys; three keys corrected and confirmed blind | done | three judges | outside the repository |
 | M3 live runs (door closed until the first case is ready) | lead | open | 19.50 USD at most | |
