@@ -201,5 +201,5 @@ def reading(shots: list) -> str:
         else:
             parts.append(f"[{label}] No text could be read from it.")
     if not ocr and parts:
-        parts.append("Note: the picture itself was not seen, only its text. Say so rather than claiming the look was checked.")
+        parts.append("Note: this is text, not a look. If no picture came with it, say that the look was not checked.")
     return "\n".join(parts)

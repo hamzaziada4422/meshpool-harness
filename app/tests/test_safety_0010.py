@@ -52,7 +52,7 @@ def test_a_text_only_model_gets_the_files_text_when_ocr_is_missing(tmp_path, mon
     f.write_bytes(b"x")
     V.texts[f] = "Quarterly revenue 12 percent"
     out = V.reading([("page 1", f)])
-    assert "Quarterly revenue" in out and "picture itself was not seen" in out
+    assert "Quarterly revenue" in out and "say that the look was not checked" in out     # the picture may come with it
 
 
 def test_saved_allow_and_deny_rules(tmp_path, monkeypatch):

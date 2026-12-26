@@ -67,6 +67,16 @@ def test_a_figure_the_workbook_lacks_is_named(home, text, bad):
     assert bad in FM.compare([book], [memo])[0]["off"]
 
 
+def test_a_figure_from_a_file_the_person_gave_is_right(home):
+    """A note beside a model quotes the company's release: the model holds no such cell, the release does."""
+    book = _book(home / "book.xlsx", INVOICES)
+    memo = _memo(home / "memo.docx", "Revenue was USD 158.2 million and the total billed $2,642.75. Not in any file: $7,777.10.")
+    release = home / "release.eml"
+    release.write_text("Third quarter revenue came to 158.2 million.")
+    assert FM.compare([book], [memo], [release])[0]["off"] == ["$7,777.10"]
+    assert FM.compare([book], [memo])[0]["off"] == ["USD 158.2", "$7,777.10"]
+
+
 def test_ids_years_and_counts_are_not_amounts():
     assert FM.amounts("INV-1001, order #20431, call 555-1234, in 2025, 14 customers, section 4.1, 1500 staff") == []
     got = [raw for raw, _, _ in FM.amounts("Revenue $1,200, margin 12.5%, cost 980.50 and EGP 3,400")]

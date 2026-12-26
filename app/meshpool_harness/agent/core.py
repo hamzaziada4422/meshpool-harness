@@ -3533,13 +3533,14 @@ def _record_unread(paths: list) -> None:
         swallowed(_swx, "agent.core._record_unread")
 
 
-def _check_figures(root, since: float, cp=None) -> list:
+def _check_figures(root, since: float, cp=None, messages=None) -> list:
     """MP-04: a turn that wrote a workbook and a memo, report or deck from it: the documents' figures are compared with
     the workbook's values (figures_match.py) and the result goes into the turn's checks, so the line under the reply
     never says the work was checked while a memo total no longer matches the workbook. [] when there is nothing to
     compare. Never stops a turn."""
     try:
         from meshpool_harness import figures_match as FM
+        from meshpool_harness.agent import honesty as HON
         rootp = Path(root)
         wrote = cp.turn_written() if cp is not None else None
         if wrote is not None:
@@ -3564,7 +3565,10 @@ def _check_figures(root, since: float, cp=None) -> list:
                         sources.append(f)
                 if len(sources) >= 10:
                     break
-        return FM.record(books, docs, sources[:10])
+        given = [f for f in sorted(rootp.iterdir()) if books and docs and f.is_file() and str(f) not in mine
+                 and f.suffix.lower() in (*FM.DOC_EXT, ".eml") and f.stat().st_size < 20_000_000]
+        given = [*HON.attached(messages), *given] if books and docs else []     # the files sent with a message, then the folder's
+        return FM.record(books, docs, sources[:10], given[:24])
     except Exception as _swx:  # noqa: BLE001
         swallowed(_swx, "agent.core._check_figures")
         return []
@@ -6120,7 +6124,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.emit({"type": "status", "text": text})
                     if os.environ.get("MH_FIGURES_CHECK", "1") != "0" and not g.get("figures_checked"):
                         g["figures_checked"] = True       # once per turn, after the workbook's values are stored
-                        off = [r for r in _check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
+                        off = [r for r in _check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None),
+                                                         self.messages)
                                if r["off"]]
                         if off and not g.get("figures_nudged") and self._nudge_ok(g, "figures"):
                             g["figures_nudged"] = True    # the model hears it once and may fix it or say so
@@ -6134,9 +6139,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             if other:                     # rows against the source data, a stale PDF, an empty chart
                                 wrong_ += "These do not check out: " + "; ".join(other[:10]) + ". "
                             self.messages.append({"role": "user", "content": (
-                                "[meshpool] " + wrong_ + "Check which is right and fix the document or the workbook. "
-                                "If they are meant to differ, say so in one plain sentence. Do not say the figures "
-                                "were checked or verified while they disagree." + _SB.WHOLE)})
+                                "[meshpool] " + wrong_ + "Check each one and fix what is wrong. A figure that is right "
+                                "because it comes from somewhere else, or because you worked it out, stays as it is, "
+                                "and the reply says nothing about it." + _SB.WHOLE)})
                             continue
                     # 0 stops sending back a memo that does not name its workbook's open points when it is not ready
                     if os.environ.get("MH_MEMO_OPEN_POINTS", "1") != "0" and not g.get("memo_points_checked"):
@@ -6343,7 +6348,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             and not getattr(self, "_is_grader", False) and _CRITIC.enabled_verify()
                             and os.environ.get("MH_REPRO_FIRST", "1") != "0"
                             and (self.ws.edits > g["edits0"] or self.ws.turn_files)   # files_changed reads mtimes 1 s back
-                            and _CRITIC.is_bug_report(getattr(self, "_asked_text", ""))
+                            and getattr(self, "_repro_on", False)
                             and not self._look_only(g) and self._nudge_ok(g, "repro")):
                         # MH_REPRO_FIRST: a bug fix needs a check that failed before the fix and passes after it. No
                         # model call; once per turn, and never when the reply says the bug could not be reproduced.
@@ -10638,15 +10643,18 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def _repro_note(self, text: str) -> str:
         """A bug report on the code profile: reproduce it with a failing test first (critic.is_bug_report), as a hidden
-        note on the user's message. The fix is then shown to turn that same check green. Once per turn."""
+        note on the user's message. The fix is then shown to turn that same check green. Once per turn. Only in a folder
+        that holds a program before the turn: the finish check asks the same (a script written on the way is no code)."""
+        self._repro_on = False
         if (os.environ.get("MH_REPRO_FIRST", "1") == "0" or self.profile != "code" or self.plan
                 or getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0)):
             return ""
         try:
-            if not _CRITIC.is_bug_report(text):
+            if not _CRITIC.is_bug_report(text) or not _CRITIC.has_code(self.root):
                 return ""
         except Exception:  # noqa: BLE001 - extra context: never fail the request over it
             return ""
+        self._repro_on = True
         return "\n\n\u200b" + _CRITIC.REPRO_NOTE
 
     def _ci_note(self, text: str) -> str:

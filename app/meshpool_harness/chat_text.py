@@ -35,8 +35,9 @@ KIND = {
     "presentation": ("a PowerPoint deck",
                      "Call make_deck at once with the person's words and facts (never a decision, limit, target or date they did "
                      "not give), brief_ok=true and save_as the file name: it "
-                     "does its own research and layout. Slides for a deck they have: add_slides, once. Without these "
-                     "tools: python-pptx with native charts. A slide is a .pptx, never a picture drawn with code; "
+                     "does its own research and layout. Slides for a deck they have: add_slides, once. Their "
+                     "own deck again for a new month or client: copy that file and change its words, figures and charts with "
+                     "edit_office_file, no make_deck. Without these tools: python-pptx with native charts. A slide is a .pptx, never a picture drawn with code; "
                      "for an image of it, export the .pptx with convert_document."),
     "document": ("a Word document", ""),
     "spreadsheet": ("an Excel workbook",
@@ -67,7 +68,7 @@ def file_note(caps, asked: str = "") -> str:
     if "spreadsheet" in kinds:
         from meshpool_harness import dcf_agent as DCFA
         how += DCF if DCFA.asks(asked) else ""
-    return (SEP + f"[meshpool] This message asks for {' and '.join(KIND[c][0] for c in kinds)}. " + (how + " " if how else "")
+    return (SEP + f"[meshpool] This may ask for a new file ({', '.join(KIND[c][0] for c in kinds)}): the message itself decides. " + (how + " " if how else "")
             + (one_slide_note(asked).strip() + " " if "presentation" in kinds else "").lstrip()
             + "If it does not ask for a new file, ignore this note.")
 

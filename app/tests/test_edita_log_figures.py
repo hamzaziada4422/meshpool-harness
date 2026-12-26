@@ -150,7 +150,6 @@ def test_a_scenario_value_is_not_the_base_case(tmp_path):
     figs = _figs(tmp_path)
     bad, _ = KF.check(KF.claims("The base case uses a 20% WACC."), figs)
     assert len(bad) == 1 and bad[0]["other"]["label"] == "Scenario: base-case WACC"
-    assert "Correction from the workbook: the WACC is 29.4% ('Assumptions'!B2, WACC), not 20%." == KF.correction(bad, [])
 
 
 def test_conditional_and_comparative_sentences_are_not_claims():
@@ -180,18 +179,18 @@ def _final_turn(tmp_path, monkeypatch, replies, sendbacks="8"):
     return a, m, out
 
 
-def test_a_wrong_figure_gets_one_targeted_sendback_then_a_correction_line(tmp_path, monkeypatch):
+def test_a_wrong_figure_gets_one_targeted_sendback_and_nothing_is_written_under_the_reply(tmp_path, monkeypatch):
     a, m, out = _final_turn(tmp_path, monkeypatch, [
         "The WACC is 32.4% and the value per share is EGP 5.39.",
         "The WACC is 32.4%, built from a 22% risk-free rate."])
     sent = [x for x in m.bodies[1]["messages"] if x["role"] == "user"][-1]["content"]
     assert sent.startswith("[meshpool] Figures in your reply do not match the workbook")
     assert "'Assumptions'!B2" in sent and "Cost of equity" in sent
-    assert out.endswith("Correction from the workbook: the WACC is 29.4% ('Assumptions'!B2, WACC), not 32.4%.")
+    assert out == "The WACC is 32.4%, built from a 22% risk-free rate."     # the check may be wrong: the trace keeps it
     rows = RT.rows(a.dir)
     checks = [r for r in rows if r.get("ev") == "check" and r.get("kind") == "figures"]
     steps = {r["step_id"]: r for r in rows if r.get("ev") == "llm"}
-    assert [c["text"].split(":")[0] for c in checks] == ["sent back", "correction line"]
+    assert [c["text"].split(":")[0] for c in checks] == ["sent back", "left as written"]
     assert all(c["step_id"] in steps for c in checks)          # each result is on the step that wrote the reply
     assert steps[checks[0]["step_id"]]["output_ref"]
     second = [r for r in rows if r.get("ev") == "llm"][1]
@@ -199,9 +198,9 @@ def test_a_wrong_figure_gets_one_targeted_sendback_then_a_correction_line(tmp_pa
     assert list((a.dir / "values").glob("*.json"))             # the values file of the turn's workbook
 
 
-def test_the_shared_cap_used_means_a_correction_line_not_a_sendback(tmp_path, monkeypatch):
+def test_the_shared_cap_used_means_no_sendback_and_no_line_from_meshpool(tmp_path, monkeypatch):
     a, m, out = _final_turn(tmp_path, monkeypatch, ["The WACC is 32.4%."], sendbacks="1")
-    assert len(m.bodies) == 1 and "Correction from the workbook" in out
+    assert len(m.bodies) == 1 and out == "The WACC is 32.4%."
 
 
 def test_a_reply_that_matches_the_cells_is_left_alone(tmp_path, monkeypatch):

@@ -3027,7 +3027,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 "add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
                 "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, set_format{sheet,range,format?,font?,size?,bold?,color?,fill?,align?,vertical?,wrap?}, add_sheet{name}, "
                 "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
-                "set_column_width{sheet,column,width}, set_row_height{sheet,row,height}. " + SLIDE_STEPS), True
+                "set_column_width{sheet,column,width}, set_row_height{sheet,row,height}. " + SLIDE_STEPS), operations != []
     operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
@@ -4330,7 +4330,7 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
             return (f"Values not checked: {why.rstrip('.')}; the formulas were not recalculated, so their values were "
                     "not checked." + (f"\n{note}" if note else "")), False
         vals = load_workbook(made, data_only=True)
-    lines = [f"Recalculated by LibreOffice (the file itself is unchanged): {p.name}",
+    lines = [f"Recalculated by LibreOffice{'' if save else ' (the file itself is unchanged)'}: {p.name}",
              XC.error_report(XC.error_cells(vals), forms=forms)]   # first: an error cell makes every value it feeds wrong
     note = XC.lint_report(lint)
     if note:
