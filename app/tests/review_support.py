@@ -116,6 +116,9 @@ _OVER = '''def _asked_tools(messages, names):
     if at is None or str(messages[0].get("content", "")).startswith("You are the INDEPENDENT"):
         return None
     done = [m for m in messages[at + 1:] if m["role"] == "tool"]
+    if len(done) < len(calls) and isinstance(calls[len(done)], list):              # [a tool of the app, its arguments]
+        name, args = calls[len(done)]
+        return ("tool", next((n for n in names if n.endswith("__" + name)), "mcp__meshpool-office__" + name), args)
     return ("text", "Done.") if len(done) >= len(calls) else (_run(names, calls[len(done)]) or ("text", "No tool."))
 
 
@@ -129,7 +132,7 @@ def free_port() -> int:
 
 
 class App(f1_support.App):
-    """The app on this computer with a scripted model: `ask(chat, text, [shell commands])`."""
+    """The app on this computer with a scripted model: `ask(chat, text, [a shell command, or [tool, arguments]])`."""
 
     def __init__(self, tmp: Path, port: int = 0):
         tmp.mkdir(parents=True, exist_ok=True)

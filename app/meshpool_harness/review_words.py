@@ -587,18 +587,32 @@ class Shape:
         return "title" if self.ph in ("title", "ctrTitle") else self.kind if self.kind in ("chart", "table", "picture") else ""
 
 
-def chart_words(pkg, part) -> str:
-    """The numbers of a chart, a line for each series: "Sales: 10, 20, 30"."""
+def _series(pkg, part) -> list:
+    """[(name, what stands under each figure, the figures)] of a chart."""
     out = []
-    if not pkg.has(part):
-        return ""
-    for ser in (x for x in pkg.tree(part).iter() if local(x) == "ser"):
+    for ser in (x for x in pkg.tree(part).iter() if local(x) == "ser") if pkg.has(part) else ():
         def of(name, ser=ser):
             box = next((x for x in ser if local(x) == name), None)
             return [(v.text or "") for v in box.iter() if local(v) == "v"] if box is not None else []
-        vals = of("val") or of("yVal")
-        out.append(" ".join(of("tx")) + ": " + ", ".join(_num(v) for v in vals))
-    return "\n".join(out)
+        out.append((" ".join(of("tx")), of("cat"), [_num(v) for v in of("val") or of("yVal")]))
+    return out
+
+
+def chart_words(pkg, part) -> str:
+    """The numbers of a chart, a line for each series: "Sales: 10, 20, 30"."""
+    return "\n".join(f"{name}: {', '.join(vals)}" for name, _cats, vals in _series(pkg, part))
+
+
+def one_figure(old: list, new: list) -> dict:
+    """The name and both sides of the only figure of a chart that changed ("Sales, 2027": 10 to 12), or nothing."""
+    if [(n, c, len(v)) for n, c, v in old] != [(n, c, len(v)) for n, c, v in new]:
+        return {}
+    hits = [(n, c, k, x, y) for (n, c, va), (_n, _c, vb) in zip(old, new) for k, (x, y) in enumerate(zip(va, vb)) if x != y]
+    if len(hits) != 1 or len(hits[0][1]) != len(old[0][2]):
+        return {}
+    from meshpool_harness.review_moved import joined
+    n, cats, k, x, y = hits[0]
+    return {"name": joined(n, cats[k]), "shown": [x, y]}
 
 
 def _num(v: str) -> str:
@@ -818,7 +832,8 @@ class Deck:
                 return
         elif y.kind == "chart":
             if x.text != y.text:
-                self.changes.append(Change(w, x.text, y.text, self._shape_swap(j, x, y)))
+                self.changes.append(Change(w, x.text, y.text, self._shape_swap(j, x, y),
+                                           **one_figure(_series(self.old, x.chart), _series(self.new, y.chart))))
                 return
             if x.chart and y.chart and self.old.has(x.chart) and self.new.has(y.chart) and canon(self.old.tree(x.chart)) != canon(self.new.tree(y.chart)):
                 self.looks.append((j + 1, self._shape_swap(j, x, y)))

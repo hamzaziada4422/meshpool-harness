@@ -78,6 +78,7 @@ def test_two_inputs_one_put_back_and_the_results_follow(model):
     assert only[w["ebitda"]] == [rent["id"]] and only["Net debt / EBITDA"] == [rent["id"], debt["id"]]
     r = RE.put_back(chat.cp, n, "Model.xlsx", rent["id"])
     assert r["put_back"] == ["Model.xlsx"] and not r["kept"], r
+    assert {m["after"] for m in chat.file(n)["moved"]} == {""}                 # its results are being worked out: none is made up
     RE.fill_values(chat.cp, n, ["Model.xlsx"])
     now = exact_book.shown(p)
     key = (w["model"], "E9")
@@ -85,6 +86,8 @@ def test_two_inputs_one_put_back_and_the_results_follow(model):
     assert len(now) == len(was)                                              # every result is there again
     f = chat.file(n)
     assert [c["state"] for c in f["changes"]] == ["put_back", "kept", "kept"]
+    assert all(m["name"].startswith("Net debt / EBITDA") for m in f["moved"]) and len(f["moved"]) == 1     # only what the debt moves
+    assert f["moved"][0]["after"] == f"{now[(w['model'], f['moved'][0]['ref'])]:.2f}x"
 
 
 def test_a_put_back_leaves_a_later_reply_and_the_persons_own_edit(model):

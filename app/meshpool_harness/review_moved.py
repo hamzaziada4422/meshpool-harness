@@ -10,6 +10,7 @@ from __future__ import annotations
 from meshpool_harness.review_ooxml import local
 
 MOST = 12                      # rows of results named for one file; the rest are counted
+ALL = 400
 FAR = 400                      # rows looked at above a cell for the heading of its column
 
 
@@ -114,7 +115,7 @@ def name(sheet, rc) -> str:
         if _words(v):
             label = " ".join(v.split())
         last = k
-    figures = sum(isinstance(value(sheet, (r, x)), (int, float)) for x in rows.get(r, ()))
+    figures = sum(sheet.values[(r, x)].kind == "f" or isinstance(value(sheet, (r, x)), (int, float)) for x in rows.get(r, ()))
     head = _heads(sheet, rc) if figures > 1 or not label else ""
     return joined(label, head)
 
@@ -131,7 +132,7 @@ def _moved(x, y) -> bool:
 
 
 def tell(cmp) -> dict:
-    """{"names": {change id: {"name", "shown": [before, after]}}, "moved": [...], "moved_more": n} of a compared workbook."""
+    """{"names": {change id: {"name", "shown": [before, after]}}, "moved": [...], "more": n} of a compared workbook."""
     if getattr(cmp, "told", None) is not None:
         return cmp.told
     from meshpool_harness.review_cells import ref_of
@@ -164,13 +165,34 @@ def tell(cmp) -> dict:
         rows.setdefault(k[:2], []).append(k)
     listed = sorted(rows.values(), key=lambda ks: any(k in read for k in ks))
     out = []
-    for ks in listed[:MOST]:
+    for ks in listed[:ALL]:
         o, p, s, rc = hits[ks[-1]]
         x, y = both(o, p, s, rc)
         out.append({"sheet": s.name, "ref": ref_of(rc), "name": name(s, rc), "before": x, "after": y, "more": len(ks) - 1,
                     "because": [i for i, reach in follows.items() if ks[-1] in reach]})
-    cmp.told = {"names": names, "moved": out, "moved_more": max(0, len(rows) - MOST)}
+    cmp.told = {"names": names, "moved": out, "more": max(0, len(rows) - ALL)}
     return cmp.told
+
+
+def since(moved: list, back: set, data: bytes | None) -> list:
+    """What still moved once the changes `back` were put back: the results that only they moved are gone, and the others
+    read as they stand in the file now (data); "" while they are being worked out."""
+    from meshpool_harness.review_cells import Book, at
+    out, book = [], None
+    for m in moved:
+        why = m["because"]
+        if why and all(i in back for i in why):
+            continue
+        if any(i in back for i in why):
+            book = book or (Book(data) if data else None)
+            sheet = book.sheet(m["sheet"]) if book else None
+            if sheet is None or name(sheet, at(m["ref"])) != m["name"]:
+                continue                                          # the sheet has other lines by now
+            m = {**m, "after": shown(sheet, at(m["ref"]))}
+            if m["after"] == m["before"]:
+                continue
+        out.append(m)
+    return out
 
 
 def _col(c: str) -> int:

@@ -302,8 +302,8 @@ def _entry(cp, path: str, a, b, back=(), ambiguous=False) -> dict:
     out["kind"] = cmp.kind
     told = {}
     if cmp.kind == "workbook":
+        from meshpool_harness import review_moved
         try:
-            from meshpool_harness import review_moved
             told = review_moved.tell(cmp)
         except Exception as e:  # noqa: BLE001 - the names of the cells and what followed: the list stands without them
             CP.swallowed(e, "review_edits._entry")
@@ -315,7 +315,8 @@ def _entry(cp, path: str, a, b, back=(), ambiguous=False) -> dict:
         out["changes"].append(e | {k: v for k, v in c.facts.items() if v} | (told.get("names") or {}).get(c.id, {}))
     out["more"] = max(0, len(cmp.changes) - SHOWN)
     if told.get("moved"):
-        out["moved"], out["moved_more"] = told["moved"], told["moved_more"]
+        rows = review_moved.since(told["moved"], set(back), _bytes(cp, cp._value_of(path, store=True))) if back else told["moved"]
+        out["moved"], out["moved_more"] = rows[:review_moved.MOST], max(0, len(rows) - review_moved.MOST) + told["more"]
     out["state"] = "put_back" if all(c.id in back for c in cmp.changes) else "kept"
     return out
 
