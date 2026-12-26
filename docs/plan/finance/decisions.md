@@ -93,3 +93,4 @@
 - A model's fault is stated as a fault only when something in the model itself contradicts the formula (a label, a note, the same figure elsewhere, its neighbours, an identity). A definition that a careful person may choose is asked as a question with both values, however sure the reader is.
 - The app never rewrites the text of a person's command. A guard on a program is set from outside it, loads nothing the program could load itself, and where it can't be set the app asks first.
 - A yes covers the files its question named and nothing else.
+- How that is decided: code compares the formula with the proposed one and states a fault only for the same cells with other arithmetic, a constant that its own quoted unit refutes, a check that fails now and then passes, or a neighbour in the same line worked out the proposed way. A line that nothing reads is told as that fact with both values, not as a fault.
