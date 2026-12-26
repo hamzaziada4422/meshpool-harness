@@ -1963,6 +1963,24 @@ def failed_jobs(scope: str, since: float) -> list[dict]:
             for r in rows if (r.get("outcome") or {}).get("error") and made.get(r.get("engine"), 0) < float(r["done"])]
 
 
+def _say_ended(jid: str) -> None:
+    """The call that started this build is gone: its end is told by a notice (job_notices), once."""
+    j = JOBS[jid]
+    with _REC_LOCK:
+        if j.get("told_end"):
+            return
+        j["told_end"] = True
+    try:
+        from meshpool_harness import job_notices as JN
+        res = j.get("result") or {}
+        made = [str(m) for m in _made(j)]
+        why = j.get("error") or ("" if res.get("ok") else (_outcome(j).get("reason") or ""))
+        JN.post(check_chat(j), jid, j.get("engine", ""), bool(res.get("ok")) and bool(made) and not j.get("stopped"),
+                ("stopped" if j.get("stopped") else why), made)
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_jobs.notice")
+
+
 def _finish(jid: str) -> None:
     """Deliver a job whose engine has ended, run its checks, make its previews and mark it done (on disk too)."""
     j = JOBS[jid]
@@ -1989,18 +2007,12 @@ def _finish(jid: str) -> None:
                        f"{_said(j)}"[:600], recovered=False)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "agent.office_jobs.why_no_file")
+    if j.get("bg"):                     # before the record says done: nothing looks at a done build again, so a note that
+        _say_ended(jid)                 # came after it was lost when meshpool closed in between
     j["done"] = time.time()
     _write_record(jid)
-    if j.get("bg"):                     # the call that started it is gone: say it ended (job_notices)
-        try:
-            from meshpool_harness import job_notices as JN
-            res = j.get("result") or {}
-            made = [str(m) for m in _made(j)]
-            why = j.get("error") or ("" if res.get("ok") else (_outcome(j).get("reason") or ""))
-            JN.post(check_chat(j), jid, j.get("engine", ""), bool(res.get("ok")) and bool(made) and not j.get("stopped"),
-                    ("stopped" if j.get("stopped") else why), made)
-        except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "agent.office_jobs.notice")
+    if j.get("bg"):                     # the call left while this ran (still_running)
+        _say_ended(jid)
     if j.get("event"):
         j["event"].set()
 
@@ -2138,6 +2150,8 @@ def still_running(jid: str) -> str:
     calls, three builds, the same build approved twice, 45 minutes)."""
     j = JOBS[jid]
     j["bg"] = True                                # its end is posted as a notice if no call is waiting (job_notices)
+    if j.get("done"):                             # it ended since the call looked
+        _say_ended(jid)
     sec = int(time.time() - j["started"])
     try:
         from meshpool_harness import heartbeat as HB

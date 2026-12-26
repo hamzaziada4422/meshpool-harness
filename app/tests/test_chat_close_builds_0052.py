@@ -274,6 +274,40 @@ def test_opening_the_chat_ends_or_goes_on_with_a_build_that_was_left(home, age, 
     assert len(JN.pending("chat-o")) == 1
 
 
+def _ended(home, monkeypatch):
+    """A build of chat-n whose engine has just ended without a file."""
+    jid = _build(home, "chat-n", 0)
+    monkeypatch.setattr(OJ, "deliver", lambda jid: None)
+    OJ.JOBS[jid].update(result={}, returncode=1, stderr="No space left on device")
+    return jid
+
+
+def test_a_build_is_not_on_record_as_done_before_its_note_is_written(home, monkeypatch):
+    """A build on record as done is never looked at again (settle). When the app closed between the two, nobody was ever told."""
+    jid, real, seen = _ended(home, monkeypatch), OJ._write_record, []
+
+    def write(j):
+        if OJ.JOBS[j].get("done"):
+            seen.append(len(JN.pending("chat-n")))
+        real(j)
+    monkeypatch.setattr(OJ, "_write_record", write)
+    OJ.JOBS[jid]["bg"] = True
+    OJ._finish(jid)
+    assert seen == [1] and len(JN.pending("chat-n")) == 1
+
+
+def test_a_build_that_ends_while_its_call_says_still_working_leaves_its_note(home, monkeypatch):
+    """The call saw it running, the build ended, and only then did the call hand it to the background."""
+    jid = _ended(home, monkeypatch)
+    OJ._finish(jid)
+    assert JN.pending("chat-n") == []                       # its call is there and tells it
+    OJ.still_running(jid)
+    OJ.still_running(jid)
+    assert len(JN.pending("chat-n")) == 1
+    OJ.report(jid)
+    assert JN.pending("chat-n") == []
+
+
 @pytest.mark.parametrize("deleted", [False, True])
 def test_stop_and_delete_end_a_build_that_was_taken_up_when_the_chat_was_opened(home, deleted):
     """It runs in the app itself, where the note to the office server does not reach it: it went on, with paid calls."""
