@@ -26,6 +26,7 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
 import datetime as dt
 import math
 import re
+from copy import copy
 
 from openpyxl import Workbook
 from openpyxl.formatting.rule import CellIsRule
@@ -288,15 +289,16 @@ def _by_hand(ws, rtl=False):
     if rtl:
         ws.sheet_view.rightToLeft = True
     side = "right" if ws.sheet_view.rightToLeft else "left"
-    words = lambda c: isinstance(c.value, str) and not c.value.startswith("=")
-    figure = lambda c: c.value not in (None, "") and _kind([c.value]) == "number"
+    says = re.compile(r'^=.*[,(]\s*"[^"]*[^\W\d_][^"]*"\s*[,)]')                     # =IF(A1>0,"ok","check") gives a word
+    words = lambda c: isinstance(c.value, str) and (not c.value.startswith("=") or bool(says.match(c.value)))
+    figure = lambda c: c.value not in (None, "") and not words(c) and _kind([c.value]) == "number"
     wide = {}
     for row in rows:
         full = [c for c in row if c.value not in (None, "")]
         for c in full:
             size = len(_shown(c.value, c.number_format)) * (1.1 if c.font.b else 1.0) + 2.5
             below = [x for r in range(c.row + 1, min(c.row + 9, ws.max_row + 1)) if (x := ws.cell(r, c.column)).value not in (None, "")][:3]
-            if words(c) and c.column > 1 and c.font.b and any(map(figure, below)) and _kind([x.value for x in below]) == "number":
+            if words(c) and c.font.b and below and all(map(figure, below)):
                 if c.alignment.horizontal in (None, "general", "left"):                    # a header stands over its figures
                     c.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True)
                 size = max(max(map(len, c.value.split())) * 1.1 + 2.5, min(size, 14))
@@ -307,14 +309,15 @@ def _by_hand(ws, rtl=False):
             if c in joined or words(c) and not c.alignment.wrap_text and len(full) == 1 and size > 30:
                 continue                                                                   # a title or a note runs over the empty cells beside it
             wide[c.column] = max(wide.get(c.column, 0), min(size, WIDEST))
-    for col, w in wide.items():
-        d = ws.column_dimensions[letter(col)]
-        if not d.hidden and d.width < w:
-            d.width = round(w, 1)
+    dims = {col: ws.column_dimensions[letter(col)] for col in wide}
+    crowded = sum(max(d.width, wide[c]) for c, d in dims.items() if not d.hidden) > PAGE           # too wide to read on paper: no spare width
+    for col, d in dims.items():
+        if not d.hidden and (d.width < wide[col] or crowded):
+            d.width = round(wide[col], 1)
     for row in rows:                                                           # words that would run into the next filled cell wrap
         for c, x in zip(row, row[1:]):
             if isinstance(c.value, str) and not c.value.startswith("=") and x.value not in (None, "") and c not in joined:
-                n = _rows(c.value, ws.column_dimensions[letter(c.column)].width - 1)
+                n = _rows(c.value, ws.column_dimensions[letter(c.column)].width)
                 if n > 1:
                     c.alignment = Alignment(horizontal=c.alignment.horizontal, vertical=c.alignment.vertical or "top", wrap_text=True, indent=c.alignment.indent)
                     ws.row_dimensions[c.row].height = max(ws.row_dimensions[c.row].height or 15, 15 * n + 1)
@@ -336,6 +339,13 @@ def _by_hand(ws, rtl=False):
                 ws.merge_cells(start_row=c.row, end_row=c.row, start_column=c.column, end_column=end)
             c.alignment = Alignment(horizontal=c.alignment.horizontal or side, vertical="top", wrap_text=True, indent=c.alignment.indent)
             ws.row_dimensions[c.row].height = max(ws.row_dimensions[c.row].height or 15, 15 * n + 1)
+    for row in rows:                                                           # beside words on two lines a figure stands at the first
+        if any(c.alignment.wrap_text and c.alignment.vertical == "top" for c in row):
+            for c in row:
+                if c.value not in (None, "") and c.alignment.vertical != "top":
+                    a = copy(c.alignment)
+                    a.vertical = "top"
+                    c.alignment = a
     _print(ws, room if notes else total, ws.max_row + 1)
 
 

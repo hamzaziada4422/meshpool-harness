@@ -163,3 +163,18 @@ def test_a_value_and_its_unit_stand_apart_and_a_percent_is_said_once():
     K.finish(wb)
     assert ws["C4"].value == "x" and ws["C4"].alignment.indent == ws["C1"].alignment.indent == 1
     assert ws["C5"].value is None and ws["B1"].alignment.horizontal == "right"
+
+
+def test_a_formula_that_gives_a_word_stands_apart_and_spare_width_goes_when_the_page_is_too_wide():
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Check"] + [f"FY28 accretion in case {i}" for i in range(9)] + ["Status"])
+    ws.append(["Uses equal sources"] + [0.0412] * 9 + ['=IF(ABS(B2)<0.01,"ok","check")'])
+    for c in ws[1]:
+        c.font = Font(bold=True)
+        ws.column_dimensions[c.column_letter].width = 30
+    K.finish(wb)
+    assert ws["K2"].alignment.indent == ws["K1"].alignment.indent == 1 and ws["K1"].alignment.horizontal == "left"
+    assert sum(ws.column_dimensions[c.column_letter].width for c in ws[1]) < K.PAGE + 20
