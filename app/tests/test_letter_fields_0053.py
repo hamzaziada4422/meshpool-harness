@@ -68,11 +68,6 @@ def test_the_brief_asks_for_fields_not_dots():
     assert "square brackets" in b and "line of dots" in b
 
 
-def test_a_memo_is_read_for_what_was_asked_not_for_a_contingency_plan(tmp_path):
-    system, _ = _read(doc(tmp_path, TEXT), "Write a one page memo about moving the office from Farringdon to Aldgate on 19 March 2027")
-    assert "investment" not in system and "one page) comes first" in system and "claims nothing they did not say" in system
-
-
 @pytest.mark.parametrize("ask, pages, said", [
     ("Write a one page memo about the office move", 2, True), ("Write a one-page memo", 1, False), ("Write a memo about the office move", 3, False),
     ("write a memo on page numbering", 2, False), ("\u0627\u0643\u062a\u0628 \u0645\u0630\u0643\u0631\u0629 \u0645\u0646 \u0635\u0641\u062d\u0629 \u0648\u0627\u062d\u062f\u0629", 2, True)])

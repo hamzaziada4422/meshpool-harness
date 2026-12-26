@@ -5930,7 +5930,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 if not calls and not content.strip() and not said and cut_off:
                     # every reply went on thinking until the room was full: said in words, never an empty reply
                     final = ("The model ran out of room before it could answer, several times in a row, so this is not "
-                             "done. Ask for one part at a time, or pick another model." + self._unfinished_note(g))
+                             "done. Ask for one part at a time, or pick another model.")
                     self.messages.append({"role": "assistant", "content": final})
                     self.emit({"type": "assistant", "text": final, "streamed": False, "has_tools": False})
                     break
