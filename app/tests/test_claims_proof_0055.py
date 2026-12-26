@@ -214,3 +214,56 @@ def test_a_date_written_as_text_in_a_cell_is_a_date(tmp_path, line, date, stands
     at = "T1!B3" if "lift" in line else "T1!B2"
     got = C.holds({"kind": "claim", "quote": line, "figure": date, "at": at, "right": "1 April 2026"}, job)
     assert got is False if stands else date in got and ("2026-04-01" in got or "5 December 2026" in got)
+
+
+# ---- a figure that was worked out in a way code does not know -----------------------------------------------------------------------
+@pytest.mark.parametrize("lang, quote, figure", [
+    ("en", "Sales grow by 4.6% a year until 2027.", "4.6%"), ("en", "The plan earns an IRR of 23.8%.", "23.8%"), ("en", "The blended margin is 455 basis points.", "455 basis points"),
+    ("en", "The money comes back 1.83x.", "1.83x"), ("de", "Der Umsatz wächst um 5,1 % im Jahr.", "5,1 %"), ("ar", "تنمو المبيعات بنسبة 5.1% سنويًا.", "5.1%")])
+def test_a_rate_in_no_file_may_be_worked_out_so_the_agent_is_asked_for_its_sum(folder, lang, quote, figure):
+    got = _asked(folder, quote, figure, lang, at="nowhere")
+    assert isinstance(got, C.Ask) and not getattr(got, "person", False) and figure in got and got.rstrip()[-1] in "?؟"
+
+
+@pytest.mark.parametrize("quote, figure", [("The 43 stores stay open.", "43"), ("The deferred payment is £7.7 million.", "£7.7 million")])
+def test_a_count_or_an_amount_in_no_file_is_told_as_a_fault(folder, quote, figure):
+    got = _asked(folder, quote, figure, at="nowhere")
+    assert got and not isinstance(got, C.Ask) and "in none of the files" in got
+
+
+def test_a_yearly_rate_that_code_works_out_itself_needs_no_question(folder):
+    assert _asked(folder, "Sales grow by 5.1% a year until 2027.", "5.1%", at="nowhere") is False
+
+
+# the average margin, weighted with EBITDA: no simple sum of two cells
+@pytest.mark.parametrize("figure, shown, settled", [
+    ("18.2%", "(14.9*19.3% + 12.8*17.2%) / (14.9 + 12.8)", False),                    # it comes to 18.3%
+    ("18.3%", "(14.9*19.3% + 12.8*17.2%) / (14.9 + 12.8)", True), ("18.3%", "(14.9 \u00d7 19.3% + 12.8 \u00d7 17.2%) \u00f7 (14.9 + 12.8) = 18.3%", True),
+    ("18.4%", "(15.9*19.3% + 12.8*17.2%) / (15.9 + 12.8)", False),                    # 15.9 is in no file
+    ("18.3%", "", False), ("18.3%", "18.3% * 1", False)])
+def test_a_calculation_that_the_answer_shows_settles_it_when_it_comes_out(folder, figure, shown, settled):
+    quote = f"The blended margin is {figure}."
+    job = T.Job([], "What is the blended margin?", folder, None, f"{quote} {shown}")
+    got = C.holds({"kind": "claim", "quote": quote, "figure": figure, "at": "nowhere"}, job)
+    assert got is False if settled else isinstance(got, C.Ask)
+
+
+# ---- where a name ends --------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("quote, figure", [
+    ("Sales P2 957,300.0 million", "957,300.0 million"), ("In 2025 957.300 Mio. EUR Umsatz", "957.300 Mio. EUR"),
+    ("Net debt of Werk B12 957,300 thousand", "957,300 thousand"), ("Tranche 2 410,000 thousand", "410,000 thousand")])
+def test_a_figure_directly_behind_a_name_that_ends_in_a_digit_is_found(folder, quote, figure):
+    assert _asked(folder, quote, figure, at="Plan!B3", right="88.4")
+
+
+@pytest.mark.parametrize("quote, figure, wrong", [
+    ("In 2025 sales of Line 7 88,400 thousand", "88,400 thousand", False), ("In 2025 sales of Line 7 957,300 thousand", "957,300 thousand", True),
+    ("بلغت مبيعات خط 7 957,300.0 مليون جنيه", "957,300.0 مليون جنيه", True), ("بلغت مبيعات خط ٧ ٩٥٧٬٣٠٠ ألف", "٩٥٧٬٣٠٠ ألف", True), ("Umsatz Linie 7 88.400 Tsd. im Jahr 2025", "88.400 Tsd.", False)])
+def test_a_name_of_the_files_ends_before_the_figure(tmp_path, quote, figure, wrong):
+    wb = openpyxl.Workbook()
+    for r in [["Tarrant Mills, plan, GBP million"], ["Line", "2025"], ["Line 7", 88.4], ["خط 7", 88.4], ["Linie 7", 88.4]]:
+        wb.active.append(r)
+    wb.save(tmp_path / "Lines.xlsx")
+    job = T.Job([], "?", tmp_path, None, quote)
+    cell = C.given(job).tables[0].id + "!B3"
+    assert bool(C.holds({"kind": "claim", "quote": quote, "figure": figure, "at": cell, "right": "88.4"}, job)) is wrong

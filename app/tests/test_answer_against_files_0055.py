@@ -240,3 +240,27 @@ def test_a_question_only_the_person_can_answer_is_asked_once_and_never_sent_back
     sent, note = [], OF.run(folder, time.time(), lambda m: sent.append(m) or reply, folder / "s", render=False, request="How is Quillon doing?", writer="m-main", reply=reply)
     assert sent == [] and len(reader.calls) == 1
     assert note.count("No file gives this reason") == 1 and "a merger in the north" in note
+
+
+@pytest.mark.parametrize("second, told", [
+    ("The average rate, weighted with the balances, is {x}: (12.8*8.25% + 11.34*9.75%) / (12.8 + 11.34).", False),
+    ("The average rate, weighted with the balances, is {x}.", True), ("I have left the average rate out.", False)])
+def test_a_rate_in_no_file_goes_back_once_for_its_calculation(folder, reader, second, told):
+    """It may be right, so the agent shows how it comes about or takes it out; only what stays without one is told, as a question."""
+    first = "The average rate, weighted with the balances, is 8.95%."
+    reader.problem = {"kind": "claim", "file": C.REPLY, "quote": first, "figure": "8.95%"}
+    chat = reader.chat
+
+    def nowhere(**kw):
+        got = chat(**kw)
+        body = json.loads(got["choices"][0]["message"]["content"])
+        body["problems"][0]["at"] = "nowhere"
+        got["choices"][0]["message"]["content"] = json.dumps(body)
+        return got
+    reader.chat = nowhere
+    g = _gate(folder)
+    msg = g.step(first)
+    assert "8.95%" in msg and "Show the calculation" in msg and "take the figure out" in msg
+    assert g.step(second.format(x="8.95%")) == "" and len(reader.calls) == 1
+    assert bool(g.answer_line) is told and "Show the calculation" not in g.answer_line
+    assert not told or "8.95%" in g.answer_line and "Which calculation gives it?" in g.answer_line

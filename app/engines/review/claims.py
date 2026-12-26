@@ -189,12 +189,17 @@ def _cell(r: int, c: int) -> str:
 
 
 # ---- what the reader gets -----------------------------------------------------------------------------------------------------------
+def _answers(job) -> list[tuple]:
+    """(name, text) of the reply and of each memo and deck with a figure in it."""
+    said = [(REPLY, job.reply or "")] + [(f.path.name, "\n".join([t for _, t, _ in f.lines] + [" | ".join(map(str, r)) for _, rows in f.tables for r in rows]))
+                                         for f in job.files if f.kind != "model"]
+    return [(n, t) for n, t in said if any(c.isdigit() for c in t)]
+
+
 def for_reader(job):
     """The part of this lane, or None when the text has no figure or there is nothing to hold it against."""
     from engines.review import together as T
-    said = [(REPLY, job.reply or "")] + [(f.path.name, "\n".join([t for _, t, _ in f.lines] + [" | ".join(map(str, r)) for _, rows in f.tables for r in rows]))
-                                         for f in job.files if f.kind != "model"]
-    said = [(n, t) for n, t in said if any(c.isdigit() for c in t)]
+    said = _answers(job)
     if not said:
         return None
     g = given(job)
@@ -377,13 +382,14 @@ def holds(problem: dict, job) -> str | bool:
     from engines.review import together as T
     g, quote = given(job), " ".join(T._line(problem.get("quote")).split())
     figure, right, at, calc, other = (" ".join(T._line(problem.get(k)).split()) for k in ("figure", "right", "at", "calc", "against"))
-    if not quote or not figure or T._plain(figure) not in T._plain(quote):
+    if not quote or not figure or not any(f(figure) in f(quote) for f in (str.lower, T._plain)):       # as it stands, or however it is written
         return False
     if problem.get("kind") == "cause":
         return _no_reason(figure, quote, g, job)
-    said = _said(figure, quote)
+    clear = _names_aside(figure, quote, g)
+    said = _said(figure, clear)
     if at.lower().strip(". ") == "nowhere":
-        return _nowhere(said, quote, other, g, job.lang)
+        return _nowhere(said, quote, other, g, job, clear)
     if said is None and at and (name := _name(at, calc, figure, right, quote, g, job.lang)) is not None:
         return name
     if calc:
@@ -400,6 +406,11 @@ class Told(Ask):
     person = True
 
 
+class Shown(Ask):
+    """A question that the agent answers by showing how the figure comes about. The person never reads what it is told to do."""
+    todo = "Show the calculation in the text, with the figures of the files it uses, or take the figure out."
+
+
 def _no_reason(reason: str, quote: str, g: Given, job) -> Told | bool:
     """No file and no message gives this reason: that much code can see. Whether it is right, the person knows."""
     from engines.sheets import said as S
@@ -414,6 +425,22 @@ def _no_reason(reason: str, quote: str, g: Given, job) -> Told | bool:
     if not getattr(job, "claims_seen", True) and len(S._set(quote) & set().union(*words)) < 2:
         return False                                       # the reader saw only a part of files that may be written in another language
     return Told(_SAY["cause"].get(job.lang, _SAY["cause"]["en"]).format(x=reason))
+
+
+def _names_aside(figure: str, quote: str, g: Given) -> str:
+    """The sentence with the digits masked in which a name of the files ends directly before the figure: "Line 7 957,300" is Line 7 and 957,300."""
+    from engines.sheets import said as S
+    text, x = S.U.western(quote), S.U.western(figure)
+    at = text.lower().find(x.lower())
+    head = text[:max(at, 0)].rstrip()
+    digits = len(head) - len(head.rstrip("0123456789"))
+    if len(text) != len(quote) or not digits:
+        return quote
+    names = {" ".join(S.U.western(str(v)).lower().split()) for t in g.tables for v in (t.sheet, *t.cells.values()) if isinstance(v, str)}
+    low = head.lower()
+    if not any(n[-1:].isdigit() and not n.isdigit() and low.endswith(n) and not low[:-len(n)][-1:].isalnum() for n in names):
+        return quote
+    return quote[:len(head) - digits] + "n" * digits + quote[len(head):]
 
 
 def _said(figure: str, quote: str):
@@ -616,21 +643,27 @@ def _date(words: str) -> date | None:
         return None
 
 
-def _nowhere(s, quote: str, other: str, g: Given, lang: str):
+def _nowhere(s, quote: str, other: str, g: Given, job, clear: str):
     """The reader finds the figure in no file. Where it does stand, that is the finding: the place shows what it belongs to."""
     from engines.review import together as T
     from engines.sheets import book as B
     from engines.sheets import said as S
+    lang = job.lang
     if s is None:                                          # a word is wrong: the figure beside it shows where it comes from
         s = next((x for x in S.mentions(quote) if any(_same(x, y.value, y.kind != "num") for y in S.mentions(other))), None)
-    fact = s and next((f for f in B.facts(quote, g.figs, g.texts) if f["start"] <= s.start < f["end"]), None)
+    fact = s and next((f for f in B.facts(clear, g.figs, g.texts) if f["start"] <= s.start < f["end"]), None)
     if not fact:
         return False
     if s.counts and (like := [t for t in g.tables if not t.older and sum(1 for r in {r for r, _ in t.cells} if _names_a_row(t, r)) == s.n]):
         # as many as a table has rows: it may be counted from there
         return _ask(lang, "; ".join(t.name for t in like[:2]), ", ".join(str(t.cells[r, 1]) for t in like[:2] for r in sorted({r for r, _ in t.cells}) if _names_a_row(t, r))[:160], s.text.strip())
     if not fact["at"]:
-        return _SAY["nowhere"].get(lang, _SAY["nowhere"]["en"]).format(x=s.text.strip()) if g.whole and not any(w["named"] for w in fact["worked"]) else False
+        if not g.whole or any(w["named"] for w in fact["worked"]) or _shown_sum(s, g, job):
+            return False
+        if s.kind in ("%", "x", "bps") or s.kind == "num" and s.places:
+            # an IRR, a weighted average, a discount: code tried simple sums only, so it asks for the calculation
+            return Shown(_SAY["sum"].get(lang, _SAY["sum"]["en"]).format(x=s.text.strip()))
+        return _SAY["nowhere"].get(lang, _SAY["nowhere"]["en"]).format(x=s.text.strip())
     mine = [p for p in fact["at"] if _speaks_of(quote, p)]
     if mine:
         t = _table(g, mine[0].get("file", ""), mine[0].get("sheet", ""))
@@ -639,6 +672,27 @@ def _nowhere(s, quote: str, other: str, g: Given, lang: str):
         return _say(lang, _place(*k), _amount(*k), s.text.strip())        # the value of an older version, and the one that counts now
     at = sorted(fact["at"], key=lambda p: not (p.get("line") and T._plain(other) in T._plain(str(p["line"]))) if other else 0)[:2]
     return _SAY["else"].get(lang, _SAY["else"]["en"]).format(x=s.text.strip(), place="; ".join(_home(p, g) for p in at))
+
+
+def _shown_sum(s, g: Given, job) -> bool:
+    """Somewhere in the reply, the memo or the slides stands a calculation that gives the figure, with numbers of the files."""
+    from engines.sheets import book as B
+    from engines.sheets import said as S
+    for _, text in _answers(job):
+        for line in S.U.western(text).translate({0xd7: "*", 0xf7: "/", 0x2212: "-"}).splitlines():       # "14.9 \u00d7" alone would be a multiple
+            bare = line
+            for m in S.mentions(line):                     # "\u00a397.7 million" stands in a calculation as one number
+                bare = bare[:m.start] + "0" * (m.end - m.start) + bare[m.end:]
+            for m in _SUM.finditer(bare):
+                calc = line[m.start():m.end()]
+                calc = calc[calc.count(")") < calc.count("(") and calc.startswith("("):]
+                try:
+                    results, _ = _work_out(calc, None, g, line)
+                except (ValueError, SyntaxError, ZeroDivisionError, OverflowError, KeyError, TypeError):
+                    continue
+                if any(_same(s, v, True) for v, _ in results) and all(f["at"] or f["digits"] or f["value"] == int(f["value"]) and abs(f["value"]) <= 100 for f in B.facts(calc, g.figs, g.texts)):
+                    return True
+    return False
 
 
 def _names_a_row(t: Table, r: int) -> bool:
@@ -697,6 +751,7 @@ def _spots(refs: str, last: Table | None, g: Given) -> list:
 
 
 _MORE = {"SUM": sum, "AVERAGE": lambda x: sum(x) / len(x), "MIN": min, "MAX": max, "COUNT": len}
+_SUM = re.compile(r"[(\d][\d()\s]*[-+*/^][-+*/^\d()\s]*[\d)]")          # numbers are masked whole, so a full stop ends it
 _PLAIN = {1, 2, 3, 4, 5, 10, 12, 52, 100, 360, 365, 1000, 10000, 1000000}
 
 
@@ -815,6 +870,8 @@ _SAY = {
     "nowhere": {"en": "{x} is in none of the files, and no simple sum of their figures gives it.", "fr": "{x} ne figure dans aucun des fichiers, et aucun calcul simple \u00e0 partir de leurs chiffres ne le donne.",
                 "ar": "{x} غير موجود في أي من الملفات، ولا ينتج عن أي حساب بسيط لأرقامها.", "es": "{x} no est\u00e1 en ninguno de los archivos, y ning\u00fan c\u00e1lculo sencillo con sus cifras lo da.",
                 "de": "{x} steht in keiner der Dateien, und keine einfache Rechnung mit ihren Zahlen ergibt es."},
+    "sum": {"en": "{x} is in none of the files. Which calculation gives it?", "fr": "{x} ne figure dans aucun des fichiers. Quel calcul le donne ?", "ar": "{x} غير موجود في أي من الملفات. ما الحساب الذي يعطيه؟",
+            "es": "{x} no est\u00e1 en ninguno de los archivos. \u00bfQu\u00e9 c\u00e1lculo lo da?", "de": "{x} steht in keiner der Dateien. Welche Rechnung ergibt es?"},
     "else": {"en": "In the files, {x} stands for something else: {place}.", "fr": "Dans les fichiers, {x} correspond \u00e0 autre chose : {place}.",
              "ar": "في الملفات، {x} يخص شيئًا آخر: {place}.", "es": "En los archivos, {x} corresponde a otra cosa: {place}.", "de": "In den Dateien steht {x} f\u00fcr etwas anderes: {place}."},
     "off": {"en": "{x} is not what {place} gives.", "fr": "{x} n'est pas ce que donne {place}.", "ar": "{x} ليس ناتج {place}.", "es": "{x} no es lo que da {place}.", "de": "{x} ist nicht das Ergebnis von {place}."},

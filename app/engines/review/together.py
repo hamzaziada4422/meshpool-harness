@@ -578,9 +578,10 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
     if new and not all(F.worked_out(n, F.numbers(f"{other}\n{shown}\n{said}") + [x for x in F.numbers(fix) if F.known(x, pool)]) for n in new):
         fix = ""                                           # a figure nobody has is not proposed to the one who mends the file
     person = bool(getattr(told, "person", False))          # a question that only the person can answer: it is told, and not sent back
+    todo = getattr(told, "todo", "")                       # what only the agent reads
     told = told if isinstance(told, str) else ""
     why = told or (f"Against it, in {ground or 'the request'}: {_q(other, 160)}." if other else f"The figures there are {shown}." if shown else "")
-    return dict(_fail(kind, " ".join(x for x in (_q(said, 200) + "." if quote else "", why, f"The reader proposes: {_q(fix, 300)}" if fix else "") if x)),
+    return dict(_fail(kind, " ".join(x for x in (_q(said, 200) + "." if quote else "", why, todo, f"The reader proposes: {_q(fix, 300)}" if fix else "") if x)),
                 file=f.path.name, where=_where(f, quote), said=said, should=fix[:300], why=why, scope="content", against=other, against_file=ground,
                 shown=shown, told=told, problem=problem, person=person, stands={"kind": kind, "quote": said, "against": other, "adds": kind in (*_ADDS, *(part.adds if part else ()))},
                 held=[str(n.value) for n in F.numbers(shown) if F.counts(n) and F.known(n, pool)], was=hash(texts[f.path]))
