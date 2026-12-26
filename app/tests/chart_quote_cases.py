@@ -728,10 +728,10 @@ SECOND = [
         'Plant D costs $6.60 more a unit than Plant C.', 'Plant A runs at 14 shifts a week.'], [
         'Plant B is the dearest of the four.', 'Plant C costs half as much as Plant D.'],
         ['Shift pattern: Plant A 14 a week, Plant D 9 a week']),
-    (C('Portfolio', ['Performing', 'Watch list', 'In default'], [78, 15, 7], '%', about='Portfolio by status, % of value'), [
-        'More than a fifth of the portfolio needs attention.', 'The watch list holds 7 names.'], [
+    (C('Portfolio', ['Performing', 'Watch list', 'In default'], [72, 20, 8], '%', about='Portfolio by status, % of value'), [
+        'More than a fifth of the portfolio needs attention.', 'The watch list holds 8 names.'], [
         'Loans in default outweigh the watch list.', 'Nine tenths of the portfolio performs.'],
-        ['Watch list at year end: 7 borrowers', 'In default: 3 borrowers']),
+        ['Watch list at year end: 8 borrowers', 'In default: 3 borrowers']),
     (C('Free float', ['Alder', 'Birch', 'Cedar'], [35, 62, 48], '%', about='Free float, %'), [
         'The founding family owns 48% of Alder.', 'Only Birch has more than half of its shares in free float.'], [
         'Alder has the largest free float.', 'Cedar has more shares in free float than Birch.'],

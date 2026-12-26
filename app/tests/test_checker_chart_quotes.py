@@ -99,5 +99,4 @@ def test_the_reader_sees_what_the_files_say_of_a_figure(tmp_path):
     out = tmp_path / "f.pptx"
     assert not render([page(c, s) for s in ("Services employ 190 people", "Devices contribute $420m", "Cloud leads")], str(out)).get("errors")
     shown = [[r[1] for r in rows if r[0] == "the files say"] for _w, _a, rows in T.slide_tables(out, facts)]
-    assert shown[0] == [facts[1]["text"]]                                                    # the line that shares the most words
-    assert shown[1] == [facts[0]["text"]] and shown[2] == []
+    assert shown == [[facts[1]["text"]], [], []]                    # not the line the chart was drawn from, and none that shares no word

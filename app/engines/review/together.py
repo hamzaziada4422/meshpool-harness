@@ -349,7 +349,7 @@ class Job:
 
 
 # one line for each part: "module:function", function(job) -> Part | None (None: it has nothing to ask of this job)
-PARTS: list[str] = []
+PARTS: list[str] = ["engines.forge.chart_text:for_reader"]
 
 FAULTS = {
     "decision": 'a sentence or a title goes against the decision given elsewhere.',
