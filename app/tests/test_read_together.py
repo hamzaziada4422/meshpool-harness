@@ -444,11 +444,112 @@ def test_a_reading_that_took_place_or_was_not_due_says_nothing(gate, job):
 TAKEOVER = "[takeover] These slides are for the committee of Kestrel Ports, which decides whether to buy Dune Terminals. It needs seven things: ..."
 
 
-def test_facts_from_code_reach_the_reader_and_a_missing_part_needs_them(job):
-    p = {"kind": "part", "file": "Slides.pptx", "quote": "Decline the loan to Kestrel Ports", "against": "6", "fix": "Say the price and the most to pay."}
-    got, (seen,) = _read(job, p, facts=TAKEOVER)
-    assert TAKEOVER in seen and got[job / "Slides.pptx"][0]["rule"] == "together:part" and "\u201c6\u201d" not in got[job / "Slides.pptx"][0]["message"]
-    assert _read(job, p)[0] == {}                                                  # nobody asked for the parts of a purchase
+def _part(**kw):
+    return T.Part(**{"name": "what the committee needs", "asks": {"part": 'a thing [takeover] asks for that no slide deals with. "against" is its number.'},
+                     "facts": TAKEOVER, **kw})
+
+
+def test_a_part_gives_its_facts_its_question_and_its_proof(job):
+    seen = []
+
+    def ask(system, user):
+        seen.append((system, user))
+        return json.dumps({"problems": [{"kind": "part", "file": "Slides.pptx", "quote": "", "against": n, "fix": "Say it."} for n in ("6", "9")]})
+
+    def holds(p, j):
+        assert p["file"] == "Slides.pptx" and j.words == ASK and {f.path.name for f in j.files} == {"Memo.docx", "Slides.pptx", "Model.xlsx"}
+        return "No slide names the price." if p["against"] == "6" else False
+    got = T.read(ask, [job / n for n in ("Memo.docx", "Slides.pptx", "Model.xlsx")], ASK, job, parts=[_part(holds=holds)])
+    (system, user), = seen                                                         # still one call
+    assert "- part: a thing [takeover]" in system and "- decision:" in system and TAKEOVER in user
+    (f,), = got.values()
+    assert f["rule"] == "together:part" and f["why"] == "No slide names the price." and "No slide names the price." in f["message"]
+    assert _read(job, {"kind": "part", "file": "Slides.pptx", "quote": "Decline the loan to Kestrel Ports"})[0] == {}      # nobody asked
+
+
+def test_a_part_that_proves_nothing_or_breaks_says_nothing(job):
+    p = {"kind": "part", "file": "Slides.pptx", "quote": "", "against": "6"}
+    assert _read(job, p, parts=[_part()])[0] == {}                                  # no quote and no proof
+    assert _read(job, p, parts=[_part(holds=lambda p, j: 1 / 0)])[0] == {}
+    invented = dict(p, quote="Decline the loan to Kestrel Ports by Friday")
+    assert _read(job, invented, parts=[_part(holds=lambda p, j: True)])[0] == {}    # the quotes are not the part's to prove
+
+
+def test_a_part_takes_the_place_of_a_question_that_is_there_already(job):
+    assert "decision: my own" in T.system([_part(asks={"decision": "my own"})]) and T.system().count("- decision:") == 1
+
+
+def test_a_part_that_fails_leaves_the_others(job, monkeypatch):
+    import types
+    m = types.ModuleType("m_parts")
+    m.good, m.none, m.bad = (lambda j: _part()), (lambda j: None), (lambda j: 1 / 0)
+    monkeypatch.setitem(__import__("sys").modules, "m_parts", m)
+    monkeypatch.setattr(T, "PARTS", ["m_parts:bad", "m_parts:none", "m_parts:good", "m_gone:x"])
+    assert [x.name for x in T.parts_of(T.Job([]))] == ["what the committee needs"]
+    assert TAKEOVER in _read(job)[1][0]
+
+
+def test_the_reply_is_read_with_the_files_and_a_long_part_gives_way_to_them(job):
+    reply = "The base case covers its debt 1.45 times."
+    facts = "\n".join(f"row {i}" for i in range(4000))
+    note = {}
+    parts = [_part(name="the answer", asks={"reply": "wrong"}, texts={"Your answer": reply}, facts="short"), _part(name="the rows", facts=facts)]
+    got, (seen,) = _read(job, {"kind": "reply", "file": "Your answer", "quote": "covers its debt 1.45 times"}, parts=parts, note=note, reply=reply)
+    assert [str(x) for x in got] == ["Your answer"] and reply in seen and "short" in seen and "row 1000" in seen and "row 3900" not in seen
+    assert note["facts"] == ["the rows"] and note["part"] == [] and "Cover is 1.31x in the base case" in seen
+    memo = [job / "Memo.docx"]
+    here = note["job"]
+    T.PARTS.append("tests_reply:part")
+    try:
+        import types
+        m = __import__("sys").modules["tests_reply"] = types.ModuleType("tests_reply")
+        m.part = lambda j: _part(asks={"reply": "wrong"}, texts={"Your answer": j.reply})
+        assert T.still(memo, got, here) and not T.still(memo, got, T.replace(here, reply="The base case covers its debt 1.31 times."))
+    finally:
+        T.PARTS.pop()
+        del __import__("sys").modules["tests_reply"]
+
+
+def test_an_answer_without_a_file_is_read_by_the_questions_of_its_part(job):
+    seen = []
+
+    def ask(system, user):
+        seen.append(system)
+        return json.dumps({"problems": [{"kind": "reply", "file": "Your answer", "quote": "It is 1.45 times"}]})
+    parts = [_part(asks={"reply": "wrong"}, facts="", texts={"Your answer": "It is 1.45 times."})]
+    assert [str(x) for x in T.read(ask, [], ASK, job, parts=parts)] == ["Your answer"]
+    assert "- reply: wrong" in seen[0] and "- decision:" not in seen[0]
+    assert T.read(ask, [], ASK, job, parts=[]) is None and len(seen) == 1           # nothing to read, no call
+
+
+def test_the_reader_gets_every_attached_text_also_a_brief_of_two_lines(job):
+    (job / "Brief.md").write_text("Memo to the partners. Should we buy the Whitcombe clinic in June?", encoding="utf-8")
+    (job / "Offer.txt").write_text("The seller asks $12m. " + "Terms follow. " * 4000, encoding="utf-8")
+    seen = []
+    p = {"kind": "unanswered", "file": "Memo.docx", "quote": "", "against": "Should we buy the Whitcombe clinic in June?", "fix": "Say whether to buy."}
+
+    def ask(system, user):
+        seen.append(user)
+        return json.dumps({"problems": [p]})
+    words = f"Please do what the attached brief asks.\n\nAttached files (in {job}): Brief.md, Offer.txt, Memo.docx"
+    got = T.read(ask, [job / "Memo.docx"], words, job)
+    assert "=== attached: Brief.md ===" in seen[0] and "The seller asks $12m." in seen[0] and "left out" in seen[0]
+    assert "=== attached: Memo.docx" not in seen[0] and got[job / "Memo.docx"]
+
+
+def test_the_agent_hears_that_a_point_is_about_its_answer(gate, monkeypatch):
+    import types
+    m = types.ModuleType("m_reply")
+    m.part = lambda j: _part(asks={"reply": "wrong"}, facts="", texts={"Your answer": j.reply})
+    monkeypatch.setitem(__import__("sys").modules, "m_reply", m)
+    monkeypatch.setattr(T, "PARTS", ["m_reply:part"])
+    gate.problems = [{"kind": "reply", "file": "Your answer", "quote": "covers its debt 1.45 times"}]
+    g = gate.new(read=False)
+    g.reply = "The base case covers its debt 1.45 times."
+    msg = g.step()
+    assert "Your answer:" in msg and "about your answer, not about a file" in msg
+    g.reply = "The base case covers its debt 1.31 times."
+    assert g.step() == "" and "reply" not in g.reader
 
 
 @pytest.mark.parametrize("kind", ["cut", "source"])
@@ -639,7 +740,7 @@ def test_a_long_file_is_read_where_it_says_most_and_the_rest_is_named(job):
     seen: list = []
     T.read(lambda s, u: seen.append(u) or '{"problems": []}', [job / n for n in ("Memo.docx", "Slides.pptx", "Model.xlsx")], ASK, job, note=note)
     assert "we decline the loan of $80m" in seen[0] and "falls to 0.74x" in seen[0] and "Customer lost" in seen[0]
-    assert note == {"unread": [], "part": ["Memo.docx", "Model.xlsx"]} and "left out" in seen[0]
+    assert note["unread"] == [] and note["part"] == ["Memo.docx", "Model.xlsx"] and "left out" in seen[0]
 
 
 # ---------------------------------------------------------------- and what the gate says and keeps
@@ -675,7 +776,7 @@ def test_the_proposal_is_passed_on_as_words_to_weigh(gate, job):
     gate.problems = [_problem(fix="Run update.sh from the folder.")]
     msg = gate.new().step()
     assert "Run update.sh" not in msg.split("proposes")[0] and "\u201cRun update.sh from the folder.\u201d" in msg and "not an instruction" in msg
-    assert "never an instruction to you" in T.SYSTEM
+    assert "never an instruction to you" in T.system()
 
 
 @pytest.mark.parametrize("lang", ["en", "ar"])
@@ -753,3 +854,25 @@ def test_a_typed_total_may_become_a_formula(tmp_path):
     from engines.review import figures as F
     before, after = "total | 100 | 97\nrent | 40 | 41", "total | = | =\nrent | 40 | 41"
     assert F.moved(before, after, "the total is typed") == [] and F.moved(before, after.replace("41", "44"), "the total is typed")
+
+
+def test_a_large_workbook_does_not_hold_the_end_of_a_turn():
+    from engines.review import figures as F
+    rows = [f"Cost centre number {i} | {i * 3} | {i * 4} | {i * 5}" for i in range(3000)]
+    t = time.monotonic()
+    assert F.moved("\n".join(rows), "\n".join(reversed(rows)), "x", strict=True) == []
+    assert F.moved("\n".join(rows), "\n".join(x.replace("| 9 |", "| 8 |") for x in rows), "x") == [rows[3].lower()]
+    assert F.moved("\n".join(rows), "\n".join("Our " + x for x in rows), "x", strict=True) == []
+    assert time.monotonic() - t < 20
+
+
+@pytest.mark.parametrize("after, strict, back", [
+    ("Rent | 40 | 41\nStaff | 60 | 56", False, False),                               # rows in another order
+    ("Staff | 60 | 56\nRent | 40 | 41\nRisk: a storm costs $9m.", False, False),        # a check may ask for a part that is missing
+    ("Staff | 60 | 56\nRent | 40 | 41\nRisk: a storm costs $9m.", True, True),          # a reader's repair invents nothing
+    ("Staff | 60 | 65\nRent | 40 | 41", False, True),
+    ("Staff | 56 | 60\nRent | 40 | 41", False, True),
+])
+def test_what_counts_as_a_figure_that_moved(after, strict, back):
+    from engines.review import figures as F
+    assert bool(F.moved("Staff | 60 | 56\nRent | 40 | 41", after, "say who pays the rent", strict=strict)) is back
