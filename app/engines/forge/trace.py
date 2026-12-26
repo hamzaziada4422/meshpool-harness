@@ -597,8 +597,6 @@ _RNG = re.compile(r"(\$?\s?\d[\d,]*(?:\.\d+)?)\s?(bn|billion|mm|million|thousand
 _RNGX = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?x?\s*(?:to|-|–|—)\s*(\d+(?:\.\d+)?)\s?x\b", re.I)
 _ROLE = re.compile(r"(?i)\b(methods?|comparables?|precedents?|dcf|discounted|trading|peers?|median|scenarios?|cases?|"
                    r"low|high|base|upside|downside|floor|bids?|offers?)\b")
-_NARROW = re.compile(r"(?i)\b(narrow|narrows|narrowed|narrowing|tighten\w*|refine\w*|revis\w*|updat\w*|raise[sd]?|"
-                     r"lower\w*)\b")
 
 
 def _rng_of(text: str) -> list[dict]:
@@ -644,9 +642,8 @@ def consistency(m: dict, slides_figs: dict[int, list[dict]], hay: str = "") -> l
     """The same quantity stated with different values on different slides (a price guide of $1.18B to $1.35B on the
     title, $1.1B to $1.3B in the summary, $1,100M to $1,300M on a chart page, $1.12B to $1.24B at the end). Ranges that
     sit near each other in value, with the same role words, are one quantity (never two ranges of one sentence: "methods
-    put it at A to B, so we set the guide at C to D"). The value kept is the traced one, else the most repeated, else the
-    first; the others come back as conflicts with the value to use. A change the slide explains ("we narrow to") stays
-    when both its ends are traced."""
+    put it at A to B, so we set the guide at C to D"). The value compared with is the traced one, else the most repeated,
+    else the first; the others come back as conflicts, a question to the writer. A range whose ends the sources give is right."""
     occ = []
     for s in m["slides"]:
         n = s["n"]
@@ -705,8 +702,8 @@ def consistency(m: dict, slides_figs: dict[int, list[dict]], hay: str = "") -> l
             if c is best:
                 continue
             for r in c:
-                if _NARROW.search(r["sentence"]) and traced(r):
-                    continue                                     # a narrowing the slide says and the sources give
+                if traced(r):
+                    continue                                     # the sources give this one too: a range of something else, or a later one
                 out.append({"slide": r["slide"], "raw": r["span"], "expected": canon["span"], "where": r["where"],
                             "context": r["sentence"][:150], "conflict": True, "kind": "range"})
     seen, uniq = set(), []
@@ -835,7 +832,7 @@ def sources_for_slide(prov: dict, n: int) -> list[dict]:
 
 # ------------------------------------------------------------------ the sentence for the user
 def missing_phrase(miss: list[dict], most: int = 3) -> str:
-    bits = [(f"slide {x['slide']} says {x['figure']} but the deck's value is {x['conflict']}" if x.get("conflict")
+    bits = [(f"slide {x['slide']} says {x['figure']} and another slide {x['conflict']}" if x.get("conflict")
              else f"slide {x['slide']} needs a source for {x['figure']}") for x in miss[:most]]
     s = "; ".join(bits)
     return s + (f" (and {len(miss) - most} more)" if len(miss) > most else "")
@@ -1023,32 +1020,6 @@ def drop_unbacked_source(slides: list, n: int, brief: str, facts: list) -> bool:
         return False
 
 
-def replace_text(slides: list, n: int, old: str, new: str) -> bool:
-    """Write the deck's one value where a slide has another: every string of the slide's spec that holds `old`."""
-    if not (0 < n <= len(slides)) or not isinstance(slides[n - 1], dict):
-        return False
-    hit = False
-
-    def walk(x):
-        nonlocal hit
-        if isinstance(x, dict):
-            for k, v in x.items():
-                if isinstance(v, str) and old in v and k not in ("id", "node", "archetype"):
-                    x[k] = v.replace(old, new)
-                    hit = True
-                else:
-                    walk(v)
-        elif isinstance(x, list):
-            for i, v in enumerate(x):
-                if isinstance(v, str) and old in v:
-                    x[i] = v.replace(old, new)
-                    hit = True
-                else:
-                    walk(v)
-    walk(slides[n - 1])
-    return hit
-
-
 def put_illustrative_line(slides: list, ns: list[int]) -> None:
     """The slides carrying figures traced to "illustrative, as you asked" get a visible "Illustrative" source line."""
     for n in ns:
@@ -1155,22 +1126,20 @@ def complete(pptx: str | Path, *, brief: str, facts: list, rules: dict, slides: 
             if rep["untraced"] and not changed and not [f for f in rep["untraced"] if not f["requested"]] \
                     and not rep.get("conflicts"):
                 break                                         # only figures the user asked for are left: ask
-        if rep.get("conflicts") and slides is not None:       # one value for one quantity: the traced one everywhere
+        if rep.get("conflicts") and slides is not None:       # one value for one quantity: the writer is asked, code never writes one
             asks2: dict = {}
             for c in rep["conflicts"]:
-                asks2.setdefault(c["slide"], []).append(f"\"{c['raw']}\" must read \"{c['expected']}\"")
+                asks2.setdefault(c["slide"], []).append(f"this slide says \"{c['raw']}\", another says \"{c['expected']}\"")
             if revise is not None:
                 try:
-                    done2 = revise({n: "The same quantity must have one value across the deck. On this slide, and in "
-                                       "its notes: " + "; ".join(v) + ". Change only those figures, keep the rest."
+                    done2 = revise({n: "One quantity has one value across the deck. Look at these: " + "; ".join(v) + ". If both are the "
+                                       "same quantity, write the value the facts give, here and in the notes. If they are two things, say in words "
+                                       "what this one is a range of and keep it. Change nothing else."
                                     for n, v in asks2.items()})
                 except Exception:  # noqa: BLE001
                     done2 = set()
                 changed = changed or bool(done2)
-            for c in rep["conflicts"]:                        # by code too: the slide's words stay, the value is the deck's
-                if replace_text(slides, c["slide"], c["raw"], c["expected"]):
-                    changed = True
-            notes.append(f"{len(rep['conflicts'])} figure(s) made consistent across slides")
+            notes.append(f"asked about {len(rep['conflicts'])} range(s) that differ between slides")
         if not changed or redraw is None:
             break
         redraw()

@@ -1207,6 +1207,17 @@ class GuardsMixin:
                 break
         self.emit({"type": "reply_trim", "text": out})
 
+    def _figures_chat(self):
+        """Who looks where a figure comes from: the check's own model (None), or nobody when this chat runs on a sign-in, because its
+        files go to no other service."""
+        from meshpool_harness import providers as PV
+        if PV.split(self.current_model())[0] == "key":
+            return None
+
+        def nobody(*_a, **_k):
+            raise RuntimeError("this chat runs on a sign-in")
+        return nobody
+
     def _claims_gate(self, g: dict, final: str) -> str:
         """The last look at the reply (agent/claims.py): the one plain line about a figure the user gave, sentences that
         say something was checked when no tool looked, and one sentence when a figure in a file made this turn could
@@ -1237,7 +1248,7 @@ class GuardsMixin:
             from meshpool_harness.agent import sources as SRC
             cp = getattr(self, "checkpoint", None)
             blind = [f for f in blind if " (your version" not in str(f)]          # a copy of the person's own file (handmade.py)
-            res = CL.verify_turn(self.root, blind, msgs, out, lang=language(self._user_texts()),
+            res = CL.verify_turn(self.root, blind, msgs, out, chat=self._figures_chat(), lang=language(self._user_texts()),
                                  before=(lambda p: XK.before_turn(cp, p)) if cp else None, words=self._user_raw(), made=SRC.made_here(cp), hand=SRC.by_hand(cp))
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
                 from engines.forge import trace as TR

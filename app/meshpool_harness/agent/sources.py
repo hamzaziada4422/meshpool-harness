@@ -174,6 +174,12 @@ def book_figures(paths) -> list[dict]:
     return out
 
 
+def _words_of(rows: str) -> str:
+    """The rows of a workbook without the cells that are a number alone: the figure book has those, with their unit."""
+    from engines.sheets import said as S
+    return "\n".join(" | ".join(c for c in row.split("|") if S.value(c.split("[=")[0]) is None) for row in rows.splitlines())
+
+
 class Held:
     """Is a written figure one that these texts and workbooks give, in any currency sign, scale or rounding?"""
 
@@ -181,7 +187,8 @@ class Held:
         from engines.sheets import said as S
         # a cell without a unit that holds 0.473 or 47.3 may be the 47.3% of a memo
         shares = [{**f, "unit": "%", "value": f["value"] / (1 if abs(f["value"]) < 1.5 else 100)} for f in figures if not f["unit"] and f["value"] != int(f["value"])]
-        self.all = S.Index([*figures, *shares, *(f for _, t in texts for f in _written(t))])
+        read = {f["file"] for f in figures if f["file"]}
+        self.all = S.Index([*figures, *shares, *(f for name, t in texts for f in _written(_words_of(t) if name in read else t))])
 
     def has(self, s) -> bool:
         return bool(self.all.fits(s))

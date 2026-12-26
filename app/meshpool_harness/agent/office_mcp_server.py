@@ -2662,7 +2662,7 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     try:                                          # the checklist's local-language names and English gloss: two short calls
         from engines.sheets import scanned as _SN
         from meshpool_harness.core.models import reviewer_models
-        ck_client, ck_models = _SN._review_client(), reviewer_models()
+        ck_client, ck_models = _SN._review_client(), reviewer_models(role="calculate")
     except Exception as e:  # noqa: BLE001 - without a model the checklist searches by the Latin name, untranslated
         swallowed(e, "office_mcp_server.research_pack.checklist_client")
     r = RPK.run(company, ticker=ticker, country=country, currency=currency, industry=industry, out_dir=str(out),

@@ -208,7 +208,7 @@ def _to_notes(slide, lines: list[str]) -> None:
     if lines:
         tf = slide.notes_slide.notes_text_frame
         if tf is not None:
-            tf.text = (tf.text.rstrip() + "\n\n" if tf.text.strip() else "") + "Taken off the slide:\n" + "\n".join(lines)
+            tf.text = (tf.text.rstrip() + "\n\n" if tf.text.strip() else "") + "\n".join(lines)
 
 
 def lighten(prs, n: int, said: str, client, model: str, task_id: str = "lighten") -> dict:

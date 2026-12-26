@@ -239,7 +239,8 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
 
 def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, books=(), own=()) -> dict:
     """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources", "unsupported": [...], "why": str, "checked": n}.
-    The model sees figures and sources only: never the reply, the request or the agent's reasoning."""
+    The model sees figures and sources only: never the reply, the request or the agent's reasoning. known: what the person wrote and
+    what the workbook's formulas give; code looks there first, and a figure it finds is not sent."""
     if not figs:
         return {"status": "ok", "unsupported": [], "checked": 0, "why": ""}
     if all(name == "your messages" for name, _ in sources):   # nothing was given to trace a figure to

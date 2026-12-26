@@ -392,7 +392,7 @@ def _title_block(ctx, s, sl, n, x, w, y_end, color, sub_color, size_opts=(44, 40
     tf = t.text_frame
     tf.word_wrap = True
     tf.vertical_anchor = MSO_ANCHOR.BOTTOM
-    tf.margin_left = tf.margin_right = Inches(0)
+    tf.margin_left, tf.margin_right = Inches(0), Inches(R.last_line_inset(title, edge - x, size, f, lines))
     tf.text = title
     ctx.track(n, title, s.get("title_prov"))
     for p in tf.paragraphs:

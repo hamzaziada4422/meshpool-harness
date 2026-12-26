@@ -89,8 +89,8 @@ def bare_headings(shapes) -> list[str]:
 
 def partial_icons(shapes) -> list[str]:
     rows: dict = {}
-    icons = [q for sh in shapes if _icon(sh) for q in [_box(sh)] if q]
-    if not icons:
+    icons = [q for sh in shapes if _icon(sh) and not (sh.name or "").startswith("ov_HeadIcon") for q in [_box(sh)] if q]
+    if not icons:                                          # (a panel's heading has its own icon: not the first item's)
         return []
     for sh in shapes:
         m, r = _PEER.match(sh.name or ""), _box(sh)

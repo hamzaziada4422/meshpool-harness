@@ -809,14 +809,15 @@ def user_content(text: str, shots: list):
 # ---------- running the review ---------------------------------------------------------------------------------------------
 def _call(agent, turn: dict, text: str, shots: list, stats: dict, system: str = "") -> str:
     """One reviewer call: a fresh context (the reviewer's instructions and this one message), the chat's own model and
-    endpoint. Adds its calls, tokens and seconds to stats."""
+    endpoint, or stats["model"] when finance work is read by a second one. Adds its calls, tokens and seconds to stats."""
     if stats.get("tried", 0) >= MAX_REVIEW_CALLS:
         raise RuntimeError(f"the reviewer's limit of {MAX_REVIEW_CALLS} calls for this turn was reached")
     stats["tried"] = stats.get("tried", 0) + 1
     t0 = time.time()
     b = {k: turn.get(k, 0) for k in ("in", "out", "calls", "cached")}
     try:
-        return agent._aux_complete(system or SYSTEM, user_content(text, shots), turn, max_tokens=900, source="look")
+        return agent._aux_complete(system or SYSTEM, user_content(text, shots), turn, max_tokens=900, source="look",
+                                   **({"model": stats["model"]} if stats.get("model") else {}))
     finally:
         stats["secs"] = round(stats.get("secs", 0) + time.time() - t0, 2)
         for k in ("in", "out", "calls", "cached"):
@@ -839,6 +840,22 @@ def _json_call(agent, turn: dict, text: str, shots: list, stats: dict, good, st:
     return d if good(d) else None
 
 
+def _second_reader(agent, pictures: bool) -> str:
+    """The model that reads finance work: not the chat's own ("" when there is none, or it cannot see the pictures)."""
+    try:
+        from meshpool_harness import providers as PV
+        from meshpool_harness.core import modelcaps as MC
+        from meshpool_harness.core.models import kept_here, second_reader
+        if kept_here(agent.current_model(), None, Path(getattr(agent, "dir", None) or "").name):
+            return ""
+        m = second_reader(agent.current_model())
+        return "" if m and pictures and MC.no_vision(PV.key_base(), m) else m
+    except Exception as e:  # noqa: BLE001 - the chat's own model looks at it, and no line names a reader
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "agent.lookreview.second_reader")
+        return ""
+
+
 def review(agent, turn: dict, kind: str, target: dict, res: dict, request: str, st: dict, *, blind: bool,
            finding_lines: list, hold: Hold | None = None, out_dir=None, tag: str = "r1", actions_fn=None,
            announce=None) -> dict | None:
@@ -850,8 +867,12 @@ def review(agent, turn: dict, kind: str, target: dict, res: dict, request: str, 
     read = st.get("read") if kind != "web" else None
     persona = st.get("persona", "") or (read.who if read else "")
     if read and not st.get("persona"):
+        from meshpool_harness import one_review as ONE
         st["persona"] = persona
-        if announce:
+        if ONE.finance(read):
+            stats["model"] = _second_reader(agent, bool(res.get("shots")) and not blind)
+            st["own_look"] = not stats["model"]            # the maker looks at its own work: no line may name a reader
+        if announce and not st.get("own_look"):
             announce(persona)
     system = ""
     if read:
@@ -1141,7 +1162,7 @@ def summary_line(kind: str, st: dict, extra: list | None = None, note: str = "")
     builder changed the page after the only verdict and no later verdict could be had, it says "changed ... after the
     check". What the reviewer noticed outside the request follows as one plain line of its own, never an offer."""
     evals = st.get("evals") or []
-    persona = short_persona(st.get("persona") or persona_fallback(kind))
+    persona = "" if st.get("own_look") else short_persona(st.get("persona") or persona_fallback(kind))
     first, last = evals[0], evals[-1]
     known = [p for p in first["problems"] if not unsure(p)]
     seen_last = [p for p in last["problems"] if not unsure(p)]

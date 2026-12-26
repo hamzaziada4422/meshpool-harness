@@ -29,6 +29,8 @@ from . import master_catalog as MC
 from . import meaning as MG
 from . import notes as NT
 from .common import font_file, is_rtl, open_pptx, positive_axis_ids, wrap_lines
+from .label_decimals import measured
+from .sourced import cites_of
 from .common import numbers as number_tokens
 
 EMU = 914400.0
@@ -1042,7 +1044,7 @@ KINDS = {"bar": XL_CHART_TYPE.BAR_CLUSTERED, "column": XL_CHART_TYPE.COLUMN_CLUS
 
 def _num_format(unit: str, vals) -> str:
     u = (unit or "").strip()
-    dec = "0" if all(abs(v - round(v)) < 1e-9 for v in vals) and max((abs(v) for v in vals), default=0) >= 100 else "0.0"
+    dec = "0" if all(abs(v - round(v)) < 1e-9 for v in vals) and (max((abs(v) for v in vals), default=0) >= 100 or not measured(u)) else "0.0"
     core = "#,##0" if dec == "0" else "#,##0.0"
     if u in ("$", "$m", "$mm", "$bn", "£", "€", "£m", "€m"):
         sym = u[0]
@@ -1254,6 +1256,7 @@ def render_strict(slides: list[dict], out_path: str, template: str, rules: str |
     deck = Deck(prs, cat, r, date)
     queue = [s for s in slides if isinstance(s, dict)]
     prov: dict = deck.prov
+    cites: dict = {}
     while queue:
         s = queue.pop(0)
         try:
@@ -1262,15 +1265,17 @@ def render_strict(slides: list[dict], out_path: str, template: str, rules: str |
             deck.errors.append(f"slide {deck.n}: could not be built ({type(e).__name__}: {e})")
             continue
         _track(prov, deck.n, s)
+        cites[str(deck.n)] = cites_of(s)
     try:
         from .docmeta import set_core
         first = next((s0 for s0 in slides if isinstance(s0, dict) and s0.get("title")), {})
         set_core(prs.core_properties, title=_clean(first.get("title")))
     except Exception as e:  # noqa: BLE001
         deck.errors.append(f"document properties skipped: {type(e).__name__}")
+    MG.light_forecasts(prs)
     prs.save(out_path)
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
-    Path(prov_path).write_text(json.dumps({"slides": prov}, indent=1))
+    Path(prov_path).write_text(json.dumps({"slides": prov, "cites": cites}, indent=1))
     from .integrity import sign as _sign
     _sign(prov_path, out_path)
     return {"slides": deck.n, "errors": deck.errors, "provenance": prov_path, "design": {}, "remarks": deck.remarks,

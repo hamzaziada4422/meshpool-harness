@@ -76,8 +76,7 @@ def ep(monkeypatch, tmp_path):
     monkeypatch.setenv("MESHPOOL_API_KEY", "x")
     monkeypatch.setenv("MH_MODEL", "m-main")
     monkeypatch.setenv("MH_STREAM", "0")
-    for k in ("MH_REVIEW_MODEL", "MH_REVIEWER_MODELS", "FORGE_CLARITY_MODEL", "MH_STORY_REVIEW_MODEL",
-              "MH_SHEETS_REVIEW_MODEL", "MH_DESIGN_VISION_MODEL", "MH_MODEL_MEMORY_TTL_S", "MH_PROFILE"):
+    for k in ("MH_MODEL_MEMORY_TTL_S", "MH_PROFILE"):
         monkeypatch.delenv(k, raising=False)
     MC.reset()
     CL._reset_probe()
@@ -124,20 +123,18 @@ def test_missing_model_is_called_once_then_never(ep):
     assert MD.reviewer_models("x-other") == ["m-main"]                    # and it leaves the reviewer list
 
 
-def test_reviewer_lists_have_no_builtin_names(ep, monkeypatch):
+def test_reviewer_lists_have_no_builtin_names(ep):
     from engines.forge import critics, review
     from engines.sheets.engine import WorkbookReview
     assert MD.reviewer_models() == ["m-main"] and MD.vision_reviewer_models() == ["m-main"]
     assert review.chain() == critics.deck_models({}) == critics.text_models({}) == ["m-main"]
     assert WorkbookReview(None, None, 5).models == ["m-main"]
-    monkeypatch.setenv("MH_REVIEW_MODEL", "my-vision")
-    monkeypatch.setenv("MH_STORY_REVIEW_MODEL", "my-text")
-    assert review.chain("explicit") == ["explicit", "my-vision", "m-main"]
-    assert critics.text_models({"text_models": ["t1"]}) == ["my-text", "t1", "m-main"]
-    assert critics.deck_models({"deck_models": ["d1"]}) == ["d1", "my-vision", "m-main"]
-    assert WorkbookReview(None, None, 5, model="sx").models == ["sx", "my-vision", "m-main"]
-    monkeypatch.setenv("MH_REVIEWER_MODELS", "a, b")
-    assert MD.reviewer_models("z") == ["z", "a", "b", "m-main"]
+    assert review.chain("explicit") == ["explicit", "m-main"]
+    assert critics.text_models({"text_models": ["t1"]}) == ["t1", "m-main"]
+    assert critics.deck_models({"deck_models": ["d1"]}) == ["d1", "m-main"]
+    assert WorkbookReview(None, None, 5, model="sx").models == ["sx", "m-main"]
+    assert MD.reviewer_models("z", "z", None, "") == ["z", "m-main"]
+    assert MD.role_model("plan") == "m-main" and MD.second_reader("m-main") == ""      # the shipped roles name models: not here
     for lst in (MD.reviewer_models(), review.chain(), critics.deck_models({})):
         assert not set(lst) & set(BUILTIN)
 

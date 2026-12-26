@@ -144,8 +144,7 @@ def test_mode_wording_options_env_and_rules(monkeypatch):
 
 def test_model_names_are_configurable(monkeypatch):
     monkeypatch.setenv("MH_DESIGN_IMAGE_MODEL", "cheap-image")
-    monkeypatch.setenv("MH_DESIGN_VISION_MODEL", "cheap-vision")
-    cfg = D.settings({"design": {"vision_models": ["v2"]}})
+    cfg = D.settings({"design": {"vision_models": ["cheap-vision", "v2"]}})
     assert cfg["image_model"] == "cheap-image"
     assert D.vision_models(cfg)[:2] == ["cheap-vision", "v2"]
 
@@ -360,7 +359,7 @@ def test_lost_content_finds_a_missing_bullet_and_chart_value(tmp_path):
 
 # ------------------------------------------------------------------ 5. the pipeline and the build
 def test_designer_saves_images_caps_and_rejects(tmp_path, monkeypatch):
-    monkeypatch.setenv("MH_DESIGN_VISION_MODEL", "vision")
+    monkeypatch.setitem(D.DEFAULTS, "vision_models", ["vision"])
     imgs = Images()
     d = D.Designer(Vision(lambda c: split_spec()), {"design": {"max_images": 1}}, str(tmp_path), mode="image",
                    images=imgs, density="balanced")
@@ -389,7 +388,7 @@ def test_build_with_design_records_the_path_and_keeps_images(tmp_path, monkeypat
     """A whole build, models stubbed: content slides are image-designed and rebuilt natively, the originals are kept
     in design/, and design.json / qa.json say which path drew each slide."""
     import engines.forge.build as B
-    monkeypatch.setenv("MH_DESIGN_VISION_MODEL", "vision")
+    monkeypatch.setattr(D, "vision_models", lambda cfg: ["vision"])      # the deck rules' own list is empty and wins over DEFAULTS
 
     class Stub(Vision):
         def chat(self, *, model, messages, **kw):

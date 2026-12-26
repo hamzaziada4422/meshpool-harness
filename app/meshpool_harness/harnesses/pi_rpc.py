@@ -854,6 +854,7 @@ class PiAgent:
         a real problem that is left, for the answer (the result is in the session's qa.json). drafts gets each finished
         answer that was sent back, undone the files whose last repair was put back."""
         from meshpool_harness import office_finish as OF
+        from meshpool_harness import providers as PV
         if not OF.enabled():
             return ""
         broke = []
@@ -883,7 +884,8 @@ class PiAgent:
 
         try:
             return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
-                          scope=str(getattr(self, "id", "") or ""),
+                          scope=str(getattr(self, "id", "") or ""), writer=str(self.model or ""),
+                          service=PV.price_base(self.manifest, self.model),
                           stopped=lambda: bool(self._stop or broke), undone=undone, reply=getattr(self, "_turn_reply", None) or "")
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return ""

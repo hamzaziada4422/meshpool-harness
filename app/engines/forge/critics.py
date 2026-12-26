@@ -11,8 +11,8 @@ build.py runs them twice:
    or an archetype instruction, storyline -> a re-plan of the affected slides, research -> a research step).
 
 Models (core/models.py; never a built-in name, so only models this endpoint serves are called): the deck review
-needs vision (rules deck_models, MH_REVIEW_MODEL, then the configured model); the storyboard review a text model
-(MH_STORY_REVIEW_MODEL, rules text_models, then the configured model). A model the endpoint does not deploy is skipped
+needs vision (rules deck_models, the writer's role, then the configured model); the storyboard review a text model
+(rules text_models, the writer's role, then the configured model). A model the endpoint does not deploy is skipped
 without counting as a failed try, and with no model left the reviewer is "not run" ("skipped: ..."). A
 reviewer whose model fails tries the next model; a refused key stops the chain (every model would be refused). A
 reviewer that never ran is reported as not run, never scored.
@@ -60,12 +60,12 @@ def personas_on(client, rules: dict | None) -> bool:
 
 def text_models(cfg: dict) -> list[str]:
     from meshpool_harness.core.models import reviewer_models
-    return reviewer_models(os.environ.get("MH_STORY_REVIEW_MODEL"), *cfg.get("text_models") or [])
+    return reviewer_models(*cfg.get("text_models") or [])
 
 
 def deck_models(cfg: dict) -> list[str]:
     from meshpool_harness.core.models import vision_reviewer_models
-    return vision_reviewer_models(*cfg.get("deck_models") or [], os.environ.get("MH_REVIEW_MODEL"))
+    return vision_reviewer_models(*cfg.get("deck_models") or [])
 
 
 # ------------------------------------------------------------------ calling the reviewers
