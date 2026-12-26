@@ -11,7 +11,7 @@ the Pirelli CIM, 8 Dec 2026; Autodesk MD reviews). They read the deck's text and
   identity          EV minus net debt must give equity value, equity value over shares the price per share
 
 Whether a deck on a takeover answers the question, and has the parts a buyer's committee needs, is asked of the reader of the
-finished files (intent.py for_reader): the words for it are different in every deck and every language.
+finished files (takeover.py for_reader): the words for it are different in every deck and every language.
 """
 from __future__ import annotations
 

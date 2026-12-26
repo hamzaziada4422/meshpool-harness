@@ -97,7 +97,7 @@ def test_continue_after_a_failed_turn_keeps_what_was_already_done(proj, model):
 def test_the_ferrari_pirelli_objections_are_caught_before_the_deck_is_returned(case, pages, expect):
     """Hamza's Ferrari/Pirelli run (8 Dec 2026): the deck answered a different question, repeated one company's figures
     for the other, mixed currencies and left exhibits unfinished. Each but the first is a blocking finding of the deck gates; whether
-    the deck answers the question is asked of the reader of the finished files (engines/forge/intent.py for_reader)."""
+    the deck answers the question is asked of the reader of the finished files (engines/forge/takeover.py for_reader)."""
     from engines.forge import gates
     found = gates.identical_figures(pages) + gates.currency(pages) + gates.unfinished(pages)
     assert any(expect in msg for _, msg in found), f"{case}: not caught ({found})"
