@@ -684,7 +684,6 @@ _OPPOSITE = [({"concise", "short", "brief", "terse", "shorter"}, {"detailed", "t
              ({"metric", "celsius"}, {"imperial", "fahrenheit"}),
              ({"dark"}, {"light"})]
 _POLARITY_NEG = re.compile(r"(?i)\b(never|don'?t|do not|doesn'?t|avoid|no)\b")
-_POLARITY_POS = re.compile(r"(?i)\b(always|prefers?|wants?|likes?|use|must)\b")
 _STOP = {"prefers", "wants", "never", "always", "the", "and", "for", "with", "that", "this", "user", "use", "not",
          "dont", "does", "like", "likes", "avoid", "must", "has", "have", "doesnt", "only"}
 

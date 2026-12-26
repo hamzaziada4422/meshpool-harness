@@ -274,6 +274,7 @@ function toast(text, ms = 5000, action, group) {
   box.appendChild(t); t._at = Date.now(); if (action) t.dataset.act = "1";
   { const on = [...box.children].filter(x => !x.classList.contains("out")); if (on.length > 2) dropToast(on.find(x => !x.dataset.act) || on[0]); }
   if (action) { const b = document.createElement("button"); b.className = "tact"; b.textContent = action.label; b.onclick = () => { t.remove(); action.fn(); }; t.appendChild(b); ms = Math.max(ms, 6000); }
+  placeToasts(box);
   const gone = () => { t.classList.add("out"); setTimeout(() => t.remove(), 160); };
   t._gone2 = m => { t._gone = setTimeout(gone, Math.max(m, 4000)); };
   if (store("popups") === "keep") { const x = document.createElement("button"); x.className = "tact tx"; x.setAttribute("aria-label", "Dismiss"); x.innerHTML = ICON.x; x.onclick = gone; t.appendChild(x); }
@@ -287,6 +288,11 @@ function placeToasts(box) {
   const jump = $(".jumpdown:not([hidden])");
   box.style.left = Math.round(r.left + r.width / 2) + "px"; box.style.maxWidth = Math.min(560, r.width - 32) + "px";      // never wider than the chat it stands in
   box.style.bottom = (c && c.height ? Math.round(innerHeight - c.top) + 12 + (jump && jump.offsetHeight ? 44 : 0) : 24) + "px";
+  // the buttons under a reply stay free: a note that would lie on them stands above them
+  if (!box.childElementCount) return;
+  const b = box.getBoundingClientRect(), hit = $$(".racts010").map(e => e.getBoundingClientRect()).filter(q => q.height && q.top < b.bottom && q.bottom > b.top && q.left < b.right && q.right > b.left);
+  const up = hit.length ? b.bottom - Math.min(...hit.map(q => q.top)) + 8 : 0;
+  if (up && b.top - up > 56) box.style.bottom = parseFloat(box.style.bottom) + Math.round(up) + "px";
 }
 function dropToast(t) { if (!t || t.classList.contains("out")) return; clearTimeout(t._gone); t.classList.add("out"); setTimeout(() => t.remove(), 160); }
 // A note about the chat being left does not follow into the next one; one with Undo stays its time.

@@ -369,6 +369,11 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                               fix_scope="renderer"))
         return {"file": str(path), "sha256": file_sha, "failures": failures, "stats": {}, "evidence": {},
                 "rules": {r: "not_run" if st == "pass" else st for r, st in summarize(failures, RULES).items()}}
+    for ws in wb.worksheets:                             # a formula written out as text (a list of changes) calculates nothing
+        for row in ws.iter_rows():
+            for c in row:
+                if c.data_type == "s" and str(c.value).startswith("="):
+                    c.value = "\u200b" + c.value
     sheets = set(wb.sheetnames)
     names_raw = _defined_names(wb)
     names = {}
@@ -522,7 +527,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             const_cells = []
         if const_cells:
             rule = "X9" if role == "output" else "X1"
-            failures.append(F(rule, "hardcoded_value", f"{ws.title}: {len(const_cells)} typed-in numbers on a {role} "
+            failures.append(F(rule, "hardcoded_value", f"{ws.title}: {len(const_cells)} typed-in numbers on a{'n' if role == 'output' else ''} {role} "
                               f"sheet ({XC.cell_list(const_cells, 16)}). Replace each with a formula that links to an "
                               "input cell.", sheet=ws.title, cell=const_cells[0], measured=len(const_cells), limit=0))
             failures[-1]["cells"] = list(const_cells)
@@ -848,6 +853,9 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 earns = {"revenue", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "cash_flow", "fcf", "cfads"}
                 if not any(not k[4] and kind_of(k[2] or "") in earns for k in kinds):
                     continue                                    # nothing earned in it: a sum of costs, money to raise, a loss to cover
+                name = _label(ws, c.row).lower()
+                if any(not k[4] and k[0] == "+" and len(k[2] or "") > 2 and k[2].lower() in name for k in kinds) and not any(k[4] and k[2].lower() in name for k in kinds):
+                    continue                                    # EBITDA to "Adjusted EBITDA": a cost counted in it is added back
                 for sign, ref, lab, val, cost in kinds:
                     if cost and sign == "+" and _is_num(val) and val > 0:
                         sign_hits.append((ws.title, c.coordinate,

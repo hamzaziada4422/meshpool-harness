@@ -7,7 +7,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
 from openpyxl.workbook.defined_name import DefinedName
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -552,3 +553,163 @@ def test_a_financial_model_keeps_its_strict_rules(tmp_path, checks):
     if checks:
         assert any("5000" in x or "5,000" in x for x in got), got     # a loose tolerance is a fault in a model
         assert any(re.search("master", x, re.I) for x in got), got
+
+
+# ------------------------------------------------------------------ a reconciliation played to its end (26 Dec 2026)
+def test_a_code_that_is_looked_up_is_a_label_not_an_assumption():
+    """=SUMIF(B4:B17,1310,E4:E17) adds the lines of account 1310. A right rec said "Not verified: 1 problem" for it."""
+    from engines.forge.plain_budget import literals
+    for f in ("='Rec 1310'!C5-SUMIF(B4:B17,1310,E4:E17)", "=COUNTIF(A2:A90, 8000)", "=SUMIFS(E:E,B:B,1310,C:C,4520)", "=COUNTIFS(B:B,1310)",
+              "=VLOOKUP(4520,A2:C40,3,FALSE)", "=INDEX(C2:C40,MATCH(8000,A2:A40,0))", "=XLOOKUP(1300,A2:A40,C2:C40)"):
+        assert not [x for x in literals(f) if x], f
+    for f, x in (("=SUMIF(B4:B17,1310,E4:E17)*1.21", 1.21), ("=SUMIF(B4:B17,B1+1310,E4:E17)", 1310), ("=SUMIFS(E:E,B:B,C1)+633.2", 633.2),
+                 ("=B4*1310", 1310), ("=IF(B4>1310,1,0)", 1310), ("=SUM(B4:B9,1310)", 1310)):
+        assert x in literals(f), f                                      # typed into the sum itself: still found
+
+
+def test_house_style_is_not_a_check_that_did_not_pass(tmp_path, monkeypatch):
+    """A rec in the person's own layout of last month was told "1 check on the file did not pass": its header was not frozen."""
+    from meshpool_harness import checks as K
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
+    monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    said = {}
+    for run, rules in (("style", {"X2": "pass", "X10": "fail"}), ("real", {"X2": "fail", "X10": "fail"})):
+        K.begin(run)
+        K.rules_ran("workbook_rules", "workbook rules", rules, "rec.xlsx", names={"X2": "E20: a number typed in", "X10": "header panes are not frozen."})
+        sm = K.summary(run)
+        said[run] = (sm["failed"], K.footer("", sm)[1], [e["text"] for e in K.events_for(run) if e["type"] == "check"])
+        K.end(run)
+    assert said["style"][0] == 0 and "did not pass" not in str(said["style"]), said
+    assert any("header panes" in d for d in sm["details"])             # beside a real fault the list still names it
+    assert said["real"][0] == 1 and "1 check on the workbook did not pass" in said["real"][2], said
+
+
+def test_the_axis_of_a_price_and_exit_table_is_typed_and_the_receipt_only_says_what_is_wrong(tmp_path):
+    """A script writes the same formula into every cell of a sensitivity table, no $ on what does not move: its exit multiples were
+    called typed-in numbers on an output sheet, and the person was told "Replace each with a formula" (buyout case, 26 Dec 2026)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    from engines.forge.integrity import final_gate
+    wb = Workbook()
+    s, i = wb.active, wb.create_sheet("Inputs")
+    s.title = "Summary"
+    for r, (name, v) in enumerate([("EBITDA at exit", 305), ("Net debt at exit", 420), ("Price", 2350)], 1):
+        i.cell(r, 1, name)
+        i.cell(r, 2, v).font = Font(color="0000FF")
+    s["A1"] = "Downside: money multiple"
+    for c, x in enumerate((9, 10, 11, 12), 2):
+        s.cell(1, c, x)
+        for r in (2, 3, 4):
+            s.cell(r, 1, f"=Inputs!B3*{1 if r == 2 else 0.9}" if r < 4 else "=Inputs!B3")
+            s.cell(r, c, f"=({s.cell(1, c).coordinate}*Inputs!B1-Inputs!B2)/$A{r}")
+    from engines.sheets.graph import assumed
+    assert {("Summary", 1, c) for c in (2, 3, 4, 5)} <= assumed(wb)
+    s["C3"] = 1.25
+    wb.save(tmp_path / "m.xlsx")
+    got = final_gate(tmp_path / "m.xlsx")
+    assert got["status"] == "fail" and "Replace" not in got["why"] and "Move" not in got["why"], got
+
+
+def test_a_document_that_is_not_about_the_workbook_is_not_held_against_it(tmp_path):
+    """A teaser and a list of buyers made in one turn: the income in the teaser "did not match" the cheque sizes in the list, and the
+    good answer was sent back (26 Dec 2026). A document that takes most of its figures from the workbook is still checked."""
+    from docx import Document
+
+    from meshpool_harness import figures_match as FM
+    wb = Workbook()
+    for v in (15, 25, 80, 35):
+        wb.active.append(["Buyer", v])
+    wb.save(tmp_path / "Buyers.xlsx")
+    d = Document()
+    d.add_paragraph("Income was EGP 745 million, EGP 560 million and EGP 415 million; profit EGP 115 million, or 15.4%, and EGP 75 million, or 13.4%.")
+    d.save(tmp_path / "Teaser.docx")
+    assert FM.compare([tmp_path / "Buyers.xlsx"], [tmp_path / "Teaser.docx"]) == []
+    for v in (745, 560, 415, 0.154, 0.134):
+        wb.active.append(["Line", v])
+    wb.save(tmp_path / "Model.xlsx")
+    got = FM.compare([tmp_path / "Model.xlsx"], [tmp_path / "Teaser.docx"])
+    assert got and [x for x in got[0]["off"] if "115" in x] == got[0]["off"], got
+
+
+def test_a_sentence_that_ends_on_a_small_word_is_not_cut_off():
+    """ "...goes out only when it comes in." was sent back as text that is cut off (26 Dec 2026)."""
+    from engines.forge.validate_pptx import _cut_text
+
+    def cut(text):
+        return _cut_text({"slides": [{"n": 1, "shapes": [{"text": text, "role": "body", "name": "Text"}]}]})
+    assert not cut("More than a third of income goes out only when it comes in. Profit rose to 15% in 2025.")
+    assert not cut("This is what the reserve is for.")
+    assert cut("The process runs from January to; bids close") and cut("The largest of the.") and cut("Costs rose because of fre…")
+
+
+def test_a_small_grey_source_line_in_arabic_is_not_called_faint(tmp_path):
+    """The same grey footer passed in English and "hardly stood out" in Arabic, whose thin letters are mostly soft edge (26 Dec 2026)."""
+    import shutil
+    import subprocess
+
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.util import Inches, Pt
+
+    from engines.forge import render_qa as RQ
+    if not shutil.which("soffice"):
+        pytest.skip("LibreOffice is not here")
+    got = {}
+    for grey in ("6B777B", "B4BBBE"):
+        prs = Presentation()
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        tf = s.shapes.add_textbox(Inches(1), Inches(3), Inches(7), Inches(0.5)).text_frame
+        r = tf.paragraphs[0].add_run()
+        r.text, r.font.size, r.font.color.rgb = "الأرقام من الشركة ولم تراجعها مرسى للاستشارات والإيجار", Pt(8), RGBColor.from_string(grey)
+        f = tmp_path / f"{grey}.pptx"
+        prs.save(f)
+        subprocess.run(["soffice", "--headless", f"-env:UserInstallation=file://{tmp_path}/lo", "--convert-to", "pdf", "--outdir", str(tmp_path), str(f)],
+                       check=True, capture_output=True, timeout=120)
+        got[grey] = [x["check"] for x in RQ.analyse(str(f.with_suffix(".pdf")))]
+    assert "render_low_contrast" not in got["6B777B"] and "render_low_contrast" in got["B4BBBE"], got
+
+
+def test_a_number_typed_in_a_formula_is_one_thing_to_look_at_not_a_file_that_is_not_verified(tmp_path):
+    """Under a results update with every figure right stood "Not verified: ... found problems", for the 15% of a rating rule typed in an IF
+    (26 Dec 2026). A formula that shows an error is still "Not verified"."""
+    from meshpool_harness.agent.core import Agent
+    line = {}
+    for name, formula in (("rule", '=IF(B2>15%,"Buy","Hold")'), ("broken", "=B2/0")):
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Rating"
+        for row in (["", "2026"], ["Upside", 0.02], ["Rating", formula]):
+            ws.append(row)
+        wb.save(tmp_path / f"{name}.xlsx")
+        line[name] = Agent._final_gate_line(type("A", (), {"_GATE_EXT": Agent._GATE_EXT})(), [str(tmp_path / f"{name}.xlsx")], "")
+    assert line["rule"].startswith("One thing to look at: rule.xlsx: Rating!B3"), line
+    assert "Not verified" in line["broken"] or line["broken"].startswith("Not verified"), line
+
+
+def test_a_list_of_changes_with_the_old_and_new_formulas_as_text_is_no_calculation_sheet(tmp_path):
+    """The corrected model carried a tab with each change, both formulas and its effect, and the reply was marked "Not verified: 9 typed-in
+    numbers on a calc sheet" (26 Dec 2026)."""
+    from engines.forge.integrity import final_gate
+    from meshpool_harness.xl_cells import range_text
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Model"
+    for row in (["", "2026"], ["Units", 10], ["Price", 4], ["Sales", "=B2*B3"]):
+        ws.append(row)
+    for c in ("B2", "B3"):
+        ws[c].font = Font(color="0000FF")
+    s = wb.create_sheet("Changes from v1")
+    s.append(["Sales now", "=Model!B4"])
+    s.append(["Cell", "Was", "Is", "Effect"])
+    for r, eff in enumerate((-12, 7, -3), 3):
+        s.append([f"Model B{r}", None, None, eff])
+        for col, f in (("B", f"=B{r}+1"), ("C", f"=B{r}*2")):
+            s[f"{col}{r}"].value = f
+            s[f"{col}{r}"].data_type = "s"
+    p = tmp_path / "model v2.xlsx"
+    wb.save(p)
+    assert final_gate(str(p))["status"] == "pass", final_gate(str(p))
+    back = load_workbook(p)["Changes from v1"]
+    text = range_text(back, None, "A1:D5")
+    assert "Formulas (1 cells" in text and "=B3+1" in text, text

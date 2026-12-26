@@ -182,25 +182,40 @@ def said_in(x: float, names: str) -> bool:
     return any(abs(float(n) - x * k) < 1e-9 for n in re.findall(r"\d+(?:\.\d+)?", names) for k in ((1, 100, 10000) if 0 < x < 1 else ()))
 
 
+# What a function looks for, by the place of the argument: an account, a code or a year is a label there, not an assumption.
+_KEYS = {**dict.fromkeys(("SUMIF(", "COUNTIF(", "AVERAGEIF("), (1,)), **dict.fromkeys(("SUMIFS(", "AVERAGEIFS(", "MAXIFS(", "MINIFS("), range(2, 254, 2)),
+         "COUNTIFS(": range(1, 254, 2), **dict.fromkeys(("MATCH(", "XMATCH(", "LOOKUP(", "XLOOKUP("), (0,)), "VLOOKUP(": (0, 2), "HLOOKUP(": (0, 2)}
+
+
+def _is_key(toks: list, k: int, x: float, func: str, place: int) -> bool:
+    """The number at k is the whole of what a lookup looks for: the 1310 of SUMIF(B4:B17,1310,E4:E17)."""
+    beside = [toks[j].type for j in (k - 1, k + 1) if 0 <= j < len(toks)]
+    return x == int(x) and place in _KEYS.get(func.replace("_XLFN.", ""), ()) and len(beside) == 2 and set(beside) <= {Token.SEP, Token.FUNC}
+
+
 def literals(formula: str, tolerance: bool = False, check: bool = False, dated: bool = False) -> list[float]:
-    """The numbers typed in a formula. Not the parts of a DATE(2026,12,31), which are one date, or the months of an EDATE, nor the places a ROUND rounds to; with
+    """The numbers typed in a formula. Not the parts of a DATE(2026,12,31), which are one date, or the months of an EDATE, nor the places a ROUND rounds to, nor what a lookup looks for; with
     `tolerance`, not what a check allows for rounding either; with `check` (the cell is a check), not what it counts either; with
     `dated` (the cell is a date), not the days added to one."""
     tolerance = tolerance or check
-    toks, out, funcs = _tokens(formula), [], []
+    toks, out, funcs, place = _tokens(formula), [], [], []
     for k, t in enumerate(toks):
         if t.type in (Token.FUNC, Token.PAREN):
             if t.subtype == Token.OPEN:
                 funcs.append(t.value.upper())
+                place.append(0)
             elif funcs:
                 funcs.pop()
+                place.pop()
+        elif t.type == Token.SEP and place:
+            place[-1] += 1
         elif t.type == Token.OPERAND and t.subtype == Token.NUMBER:
             try:
                 x = float(t.value)
             except ValueError:
                 continue
             places = funcs and funcs[-1] in ("ROUND(", "ROUNDUP(", "ROUNDDOWN(") and Token.SEP in (toks[k - 1].type, toks[k - 2].type)
-            if not (funcs and funcs[-1] in _DATED) and not places \
+            if not (funcs and funcs[-1] in _DATED) and not places and not (funcs and _is_key(toks, k, x, funcs[-1], place[-1])) \
                     and not _is_days(toks, k, x, dated) and not (tolerance and _is_tolerance(toks, k, x)) \
                     and not (check and _is_count(toks, k, x)) and not _is_years(toks, k, x):
                 out.append(x)

@@ -204,7 +204,6 @@ _OFFICE = re.compile(r"\.(?:pptx|xlsx|xlsm|docx)$", re.I)
 _KEY = re.compile(r"\.check-key\b", re.I)
 _ENGINE_PATH = re.compile(r"(?<![\w/\\.\-])(?:\./)?((?:engines|meshpool_harness)[/\\][\w/\\.\-]*)", re.I)
 
-_VALIDATOR = re.compile(r"validate_(?:xlsx|pptx)|check_(?:deck|workbook|document)|ooxml_check|load_rules", re.I)
 _OUR_CHECK = re.compile(r"validate_(?:xlsx|pptx)|ooxml_check|\bengines[./\\](?:forge|sheets)\b", re.I)
 _RULES_OVERRIDE = re.compile(r"(?:validate_(?:xlsx|pptx)[^\n;|&]*\s--rules\b|--rules[=\s]+\S*(?:\.ya?ml|\.json)|"
                              r"load_rules\(\s*[^)\s]|rules\s*=\s*[\"'][^\"']*\.ya?ml)", re.I)

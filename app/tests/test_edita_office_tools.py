@@ -134,6 +134,24 @@ def test_recalc_and_read_saves_the_values_only_when_asked(proj):
     assert load_workbook(x)["Model"]["B4"].value == "=B1*B2/B3"      # the formula is kept
 
 
+@needs_lo
+def test_recalc_and_read_shows_a_short_workbook_with_no_labelled_result(proj):
+    """A reconciliation has no name and no "key output": the answer was only "ask for cells", a step for nothing (26 Dec 2026)."""
+    from openpyxl import Workbook
+    from meshpool_harness.agent import office_mcp_server as O
+    wb = Workbook()
+    ws, items = wb.active, wb.create_sheet("Items")
+    ws.title = "Rec"
+    for r in (["Orders after midnight", "=COUNT(Items!B1:B70)", "=SUM(Items!B1:B70)"], ["Bank", None, 71]):
+        ws.append(r)
+    for i in range(70):
+        items.append([i, 1])
+    wb.save(proj / "rec.xlsx")
+    out, failed = O.recalc_and_read("rec.xlsx")
+    assert not failed and "ask for cells" not in out and "| 1 | Orders after midnight | 70 | 70 |" in out and "C1: =SUM(Items!B1:B70)" in out, out
+    assert "Items!A1" not in out                      # typed rows are not read back
+
+
 def test_recalc_and_read_without_libreoffice_says_not_checked_and_still_lints(proj, monkeypatch):
     from meshpool_harness.agent import office_mcp_server as O
     _no_libreoffice(monkeypatch)

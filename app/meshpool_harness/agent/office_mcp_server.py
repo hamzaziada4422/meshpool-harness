@@ -4384,7 +4384,14 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
                 key += _key_rows(ws, vals[ws.title])
         if key:
             lines.append("Key outputs (rows labelled as results):\n" + "\n".join(key[:60]))
-        if not shown and not key:
+        rows = 0                                          # nothing is labelled as a result: the calculated sheets themselves, while they are short
+        for ws in forms.worksheets if not shown and not key else ():
+            size = ws.max_row or 0
+            if rows + size <= 60 and (ws.max_column or 0) <= 14 and any(str(c.value).startswith("=") for r in ws.iter_rows() for c in r):
+                dim = f"A1:{XC.col_letter(ws.max_column)}{size}"
+                lines.append(f"\n## {XC.quote_sheet(ws.title)}!{dim}\n" + XC.range_text(ws, vals[ws.title], dim, formula_cap=240))
+                rows += size
+        if not shown and not key and not rows:
             lines.append("No defined names or labelled key outputs: ask for cells, e.g. cells=[\"'Sheet'!B4:F12\"].")
     vals.close()
     if save:

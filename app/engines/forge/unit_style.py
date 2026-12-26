@@ -13,7 +13,6 @@ import re
 SCALES = ((1e9, "bn"), (1e6, "m"))
 BIG = 1e6              # the largest value from which a label is scaled
 _CUR = r"(?:US\$|[$€£¥]|(?:USD|EUR|GBP|AED|SAR|EGP|CHF)\s?)"
-_SCALED = re.compile(r"(?i)\b(?:k|m|mn|mm|bn|b|tn|thousands?|millions?|billions?|trillions?)\b|(?<=[$€£¥])(?:k|m|mn|mm|bn|b|tn)\b|%")
 _FREE = re.compile(r"(?i)^(?:|US\$|[$€£¥]|USD|EUR|GBP|AED|SAR|EGP|CHF|units?|customers|users|people|requests|visits|orders|number)$")
 _KEEP = ("pie", "doughnut", "stats", "scatter", "bubble", "marimekko")   # drawn as shares, or with an axis of their own
 

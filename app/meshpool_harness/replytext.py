@@ -305,7 +305,6 @@ def language_nudge(user_lang: str, reply_lang: str) -> str:
 # A question the agent needs answered ("Which brand colours should the deck use, yours or the default navy?") stays,
 # and nothing in or after a code block is touched.
 _SENT = re.compile(r"(?<=[.!?])\s+(?=\S)")
-_CHOICE_Q = re.compile(r"(?i)^\W*(?:which|what|where|when|who|how|whose)\b|\bor\b|\beither\b")
 _CLAUSE = re.compile(r"[,;:]\s+")
 _SUBORDINATE = re.compile(r"(?i)^\W*(?:when|whenever|if|once|after|before|until|unless|as soon as|should|while|"
                           r"since you|in case)\b")       # "When the file tools are back, ask me ...": no finding

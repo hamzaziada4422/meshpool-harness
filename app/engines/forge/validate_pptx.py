@@ -876,7 +876,8 @@ def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict
     stats["drawn_findings"] = len(found) + len(cut)
 
 
-_DANGLING = re.compile(r"\b(?:to|of|the|a|an|in|on|for|with|by|at|from|than|as|between|and|or)\s*[;:.]|(?:\u2026|\.\.\.)\s*$|\w(?:\u2026|\.\.\.)")
+# "goes out only when it comes in." is a whole sentence: a preposition counts before a semicolon only, where the engine cuts (26 Dec 2026)
+_DANGLING = re.compile(r"\b(?:(?:the|a|an|than|as|between|and|or)\s*[;:.]|(?:to|of|in|on|for|with|by|at|from)\s*;)|(?:\u2026|\.\.\.)\s*$|\w(?:\u2026|\.\.\.)")
 
 
 def _cut_text(m: dict) -> dict[int, list[str]]:

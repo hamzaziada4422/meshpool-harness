@@ -653,7 +653,7 @@ class Book:
         reads = []
         for x in xs:
             mine = [y for y in self.readers(x.key) if y.sheet == x.sheet and y.tree is not None and (y.r == x.r and y.c > x.c if down else y.c == x.c and y.r > x.r)]
-            reads.append({_far(y) for y in mine})
+            reads.append({_build(y) for y in mine})
         return bool(set.intersection(*reads)) and all(len(r) <= 12 for r in reads)
 
     def _gap(self, x: Cell) -> bool:
@@ -705,6 +705,11 @@ def _far(x: Cell) -> str:
         out.append(f"{n[1] if n[1] != x.sheet else ''}{[v if fix else v - o for v, o, fix in zip(n[2:6], (x.r, x.c, x.r, x.c), n[6])]}" if n[0] == "r" else
                    f"{n[1]}" if n[0] in "nsbou" else f"{n[1]}{len(n[2])}" if n[0] == "f" else "x")
     return " ".join(out)
+
+
+def _build(x: Cell) -> str:
+    """What a formula does, whichever cells it reads: a script writes 'Our case'!B10 into every column of a table where a copy would say $B$10."""
+    return " ".join(n[1] or "." if n[0] == "r" else f"{n[1]}{len(n[2])}" if n[0] == "f" else f"{n[1]}" if n[0] in "nsbou" else "x" for n in walk(x.tree))
 
 
 def assumed(wb, heads: bool = False) -> frozenset:

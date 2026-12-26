@@ -25,11 +25,14 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 W, H, EDGE, GAP = 13.333, 7.5, 0.6, 0.35
-TITLE, BODY, MIN, TABLE, TABLE_MIN, LABEL, SOURCE = 28, 16, 14, 14, 12, 12, 10
+TITLE, HEAD, BODY, MIN, TABLE, TABLE_MIN, LABEL, SOURCE, FIGURE, COVER = 28, 18, 16, 14, 14, 12, 12, 10, 36, 40
+# A screen, and a sheet that is printed and read in the hand: a teaser, a fact sheet, a tear sheet.
+_SCREEN = dict(W=W, H=H, EDGE=EDGE, GAP=GAP, TITLE=TITLE, HEAD=HEAD, BODY=BODY, MIN=MIN, TABLE=TABLE, TABLE_MIN=TABLE_MIN, LABEL=LABEL, SOURCE=SOURCE, FIGURE=FIGURE, COVER=COVER)
+_SHEET = dict(W=8.27, H=11.69, EDGE=0.7, GAP=0.28, TITLE=20, HEAD=13, BODY=11, MIN=10, TABLE=10, TABLE_MIN=9, LABEL=9, SOURCE=8, FIGURE=26, COVER=30)
 INK, PAPER, DARK, TINT, MAIN, MARK, MUTED, GOOD, BAD = (TC.TEXT_1, TC.BACKGROUND_1, TC.TEXT_2, TC.BACKGROUND_2, TC.ACCENT_1,
                                                        TC.ACCENT_2, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_5)
 COLORS = {"ink": "22282B", "dark": "183A37", "tint": "EEF2F1", "main": "1F6F68", "mark": "C8553D", "muted": "A3ADB0",
-          "good": "4C8C5A", "bad": "B5473C", "soft": "6B777B"}
+          "good": "4C8C5A", "bad": "B5473C", "soft": "566166"}
 _SLOT = {"ink": "dk1", "dark": "dk2", "tint": "lt2", "main": "accent1", "mark": "accent2", "muted": "accent3",
          "good": "accent4", "bad": "accent5", "soft": "accent6"}
 # Widths of Calibri's letters in thousandths of the type size: text is measured here, on any computer, fonts or not.
@@ -104,9 +107,11 @@ class Box:
 
 
 class Deck:
-    """Deck(colors={"main": "7A3E2B"}, font="Calibri"): the look, set once in the theme. Right to left when rtl=True."""
+    """Deck(colors={"main": "7A3E2B"}, font="Calibri"): the look, set once in the theme. Right to left when rtl=True.
+    paper="A4" or "Letter": upright sheets to print, with type for reading in the hand."""
 
-    def __init__(self, colors=None, font="Calibri", rtl=False):
+    def __init__(self, colors=None, font="Calibri", rtl=False, paper=""):
+        globals().update({**_SHEET, **({"W": 8.5, "H": 11.0} if str(paper).lower() == "letter" else {})} if paper else _SCREEN)
         self.prs, self.rtl, self.font, self.pages, self.faults = Presentation(), rtl, font, [], []
         self.colors = {**COLORS, **{k: str(v).lstrip("#").upper() for k, v in (colors or {}).items() if k in COLORS}}
         self.prs.slide_width, self.prs.slide_height = Inches(W), Inches(H)
@@ -140,7 +145,7 @@ class Deck:
         for ph in master.placeholders:
             kind = ph.placeholder_format.type
             if "TITLE" in str(kind):
-                _place(ph, Box(EDGE, 0.45, W - 2 * EDGE, 1.0))
+                _place(ph, Box(EDGE, 0.45, W - 2 * EDGE, TITLE / 28))
                 body = ph._element.txBody.find(qn("a:bodyPr"))
                 for k, v in {"anchor": "t", "lIns": "0", "rIns": "0", "tIns": "0", "bIns": "0"}.items():
                     body.set(k, v)
@@ -157,7 +162,7 @@ class Deck:
             for ph in list(lay.placeholders):
                 kind = str(ph.placeholder_format.type)
                 if "SLIDE_NUMBER" in kind:
-                    _place(ph, Box(EDGE if self.rtl else W - EDGE - 0.6, 6.98, 0.6, 0.28))
+                    _place(ph, Box(EDGE if self.rtl else W - EDGE - 0.6, H - 0.52, 0.6, 0.28))
                     _style(ph, SOURCE, "accent6" if lay.name == "Page" else "bg1", "l" if self.rtl else "r", "ctr")
                 elif "DATE" in kind or "FOOTER" in kind:
                     ph._element.getparent().remove(ph._element)
@@ -166,10 +171,10 @@ class Deck:
                     if xfrm is not None:
                         ph._element.spPr.remove(xfrm)
                 elif "TITLE" in kind and "SUBTITLE" not in kind:
-                    _place(ph, Box(EDGE + 0.3, 2.3, W - 2 * EDGE - 1.2, 1.5))
-                    _style(ph, 40, "bg1", side, "b")
+                    _place(ph, Box(EDGE + 0.3, H * 0.31, W - 2 * EDGE - 1.2, 1.5))
+                    _style(ph, COVER, "bg1", side, "b")
                 else:
-                    _place(ph, Box(EDGE + 0.3, 3.95, W - 2 * EDGE - 1.2, 0.9))
+                    _place(ph, Box(EDGE + 0.3, H * 0.31 + 1.65, W - 2 * EDGE - 1.2, 0.9))
                     _style(ph, 18, "bg1", side, "t")
             if lay.name != "Page":
                 fill = lay.background.fill
@@ -193,14 +198,14 @@ class Deck:
                     ph._element.getparent().remove(ph._element)
         page = Page(self, sl, cover=True)
         full = w = W - 2 * EDGE - 1.2
-        n = _lines(title, 40, full, True)
+        n = _lines(title, COVER, full, True)
         if n > 2:
             page.fault("the title takes more than two lines")
         elif n == 2:                                    # two lines of about the same length, not one long line and a stray word
-            while w > 4 and _lines(title, 40, w - 0.1, True) == 2:
+            while w > 4 and _lines(title, COVER, w - 0.1, True) == 2:
                 w -= 0.1
             w = min(full, w + 0.25)
-            _place(sl.shapes.title, Box(EDGE + 0.3 + (full - w if self.rtl else 0), 2.3, w, 1.5))
+            _place(sl.shapes.title, Box(EDGE + 0.3 + (full - w if self.rtl else 0), H * 0.31, w, 1.5))
         return page
 
     def section(self, title, under=""):
@@ -220,16 +225,17 @@ class Deck:
             page.fault("the title takes more than two lines: shorten it")
         elif n == 2 and _wide(str(title), TITLE, True) < 1.2 * (W - 2 * EDGE):
             page.fault("only a word or two of the title stand on its second line: shorten it to one line")
-        top = 1.15 if n == 1 else 1.6
-        page.body = Box(EDGE, top, W - 2 * EDGE, 6.75 - top, self.rtl)
+        top = 0.7 + (0.45 if n == 1 else 0.9) * TITLE / 28
+        page.body = Box(EDGE, top, W - 2 * EDGE, H - 0.75 - top, self.rtl)
         if source:
-            page._text(Box(EDGE + (0.8 if self.rtl else 0), 6.95, W - 2 * EDGE - 0.8, 0.34, self.rtl), [str(source)], SOURCE, SOURCE,
+            page._text(Box(EDGE + (0.8 if self.rtl else 0), H - 0.55, W - 2 * EDGE - 0.8, 0.34, self.rtl), [str(source)], SOURCE, SOURCE,
                        color=TC.ACCENT_6, name="Source", anchor=MSO_ANCHOR.MIDDLE)
         return page
 
     def save(self, path):
         """Writes the file and prints the faults page by page. Fix those in the script, then look at the pages."""
         for p in self.pages:
+            p._one_size()
             p._close_gaps()
             p._layout_faults()
         self.prs.save(str(path))
@@ -243,7 +249,7 @@ class Deck:
 
 class Page:
     def __init__(self, deck, slide, cover=False):
-        self.deck, self.slide, self.cover, self.body, self.placed = deck, slide, cover, None, []
+        self.deck, self.slide, self.cover, self.body, self.placed, self.sized = deck, slide, cover, None, [], []
         deck.pages.append(self)
         self.n = len(deck.pages)
 
@@ -251,9 +257,20 @@ class Page:
         self.deck.faults.append((self.n, what))
 
     def _took(self, box, what):
-        if box.x < -0.01 or box.y < -0.01 or box.x + box.w > W + 0.01 or box.y + box.h > 6.95:
+        if box.x < -0.01 or box.y < -0.01 or box.x + box.w > W + 0.01 or box.y + box.h > H - 0.55:
             self.fault(f"{what} leaves the page or runs into the source line")
         self.placed.append((box, what))
+
+    def _one_size(self):
+        """Words of one kind have one size on a page: two lists side by side stood in 11 and 10 points."""
+        least = {}
+        for sh, first, size in self.sized:
+            least[sh.name, first] = min(size, least.get((sh.name, first), size))
+        for sh, first, size in self.sized:
+            if size > least[sh.name, first]:
+                for par in sh.text_frame.paragraphs:
+                    for run in par.runs:
+                        run.font.size = Pt(least[sh.name, first])
 
     def _close_gaps(self):
         """Words and panels are only as high as they need, so under them the page had a hole. What stands below moves up and
@@ -306,6 +323,7 @@ class Page:
         def high(s):
             wide = box.w - (0.25 if bullet else 0)
             return sum(_lines(p, s, wide, bold) * s * 1.2 for p in paras) / 72 + space * (len(paras) - 1) / 72
+        first = size
         while size > least and high(size) > box.h:
             size -= 1
         if high(size) > box.h + 0.04 and what:
@@ -326,6 +344,7 @@ class Page:
                 pr.set("indent", str(-Inches(0.25)))
                 etree.SubElement(pr, qn("a:buFont")).set("typeface", "Arial")
                 etree.SubElement(pr, qn("a:buChar")).set("char", "•")
+        self.sized.append((sh, first, size))
         return size, min(box.h, high(size))
 
     def _side(self, par, align=None):
@@ -333,18 +352,18 @@ class Page:
         if self.deck.rtl:
             par._p.get_or_add_pPr().set("rtl", "1")
 
-    def text(self, box, *paras, head="", size=BODY):
+    def text(self, box, *paras, head="", size=None):
         """Paragraphs; **bold** inside them works. head: a short heading above."""
-        self._words(box, _flat(paras), head, size, False)
+        self._words(box, _flat(paras), head, size or BODY, False)
 
-    def bullets(self, box, *items, head="", size=BODY):
+    def bullets(self, box, *items, head="", size=None):
         """Three to five short points."""
-        self._words(box, _flat(items), head, size, True)
+        self._words(box, _flat(items), head, size or BODY, True)
 
     def _words(self, box, paras, head, size, bullet):
         top = 0.0
         if head:
-            _, top = self._text(Box(box.x, box.y, box.w, 0.4, box.rtl), [head], 18, BODY, MAIN, True, name="Heading", what="the heading")
+            _, top = self._text(Box(box.x, box.y, box.w, 0.4, box.rtl), [head], HEAD, BODY, MAIN, True, name="Heading", what="the heading")
             top += 0.1
         room = Box(box.x, box.y + top, box.w, box.h - top, box.rtl)
         _, used = self._text(room, paras, size, min(size, MIN), bullet=bullet, what="the text", space=9 if bullet else 8)
@@ -362,7 +381,7 @@ class Page:
     def _need(self, width, paras, head):
         """The height words take at the usual size."""
         rows = sum(_lines(p, BODY, width) * BODY * 1.2 for p in paras) + 8 * (len(paras) - 1)
-        return rows / 72 + (_lines(head, 18, width, True) * 18 * 1.2 / 72 + 0.1 if head else 0)
+        return rows / 72 + (_lines(head, HEAD, width, True) * HEAD * 1.2 / 72 + 0.1 if head else 0)
 
     def _panel(self, box):
         sh = self.slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(box.x), Inches(box.y), Inches(box.w), Inches(box.h))
@@ -373,13 +392,15 @@ class Page:
         sh._element.remove(sh._element.find(qn("p:style")))         # no shadow and no outline from the theme
 
     def numbers(self, box, *items):
-        """Two to four headline figures side by side: ("9.1 million", "EBITDA in November", "budget 10.5")."""
-        for b, it in zip(box.cols(*[1] * len(items)), items):
+        """Two to four headline figures side by side, or one under the other in a narrow box: ("9.1 million", "EBITDA in November", "budget 10.5")."""
+        parts = [1] * len(items)
+        for b, it in zip(box.rows(*parts) if box.cols(*parts)[0].w < 1.5 <= box.h / len(items) + 0.4 else box.cols(*parts), items):
             big, label, *more = it
-            size, used = self._text(Box(b.x, b.y, b.w, 0.62, b.rtl), [str(big)], 36, 24, MAIN, True, name="Figure", what="a headline figure")
-            _, under = self._text(Box(b.x, b.y + 0.66, b.w, max(0.25, b.h - 0.66), b.rtl), [str(label), *map(str, more)], MIN, LABEL,
+            high = 0.62 * FIGURE / 36
+            self._text(Box(b.x, b.y, b.w, high, b.rtl), [str(big)], FIGURE, FIGURE * 2 // 3, MAIN, True, name="Figure", what="a headline figure")
+            _, under = self._text(Box(b.x, b.y + high + 0.04, b.w, max(0.25, b.h - high - 0.04), b.rtl), [str(label), *map(str, more)], MIN, LABEL,
                                   name="Figure label", space=2, what="the label of a figure")
-            self._took(Box(b.x, b.y, b.w, 0.66 + under, b.rtl), "a headline figure")
+            self._took(Box(b.x, b.y, b.w, high + 0.04 + under, b.rtl), "a headline figure")
 
     def steps(self, box, *items):
         """Dated steps, options or parts side by side on panels: ("By 15 December", "Freight", "Rebook the two invoices")."""
@@ -394,13 +415,14 @@ class Page:
             self.placed[n:] = [(b, f"the panel {head!r}")]
 
     # --------------------------------------------------------------------------------------------------- tables
-    def table(self, box, rows, widths=None, total=False, mark=(), size=TABLE):
+    def table(self, box, rows, widths=None, total=False, mark=(), size=None):
         """rows[0] is the header. Columns of figures are set right by themselves. total=True: the last row is the total.
         mark: numbers of the rows (header 0) to bring out. widths: shares, such as [3, 1, 1]."""
+        size = size or TABLE
         rows = [[("" if c is None else str(c)) for c in r] for r in rows]
         nc = max(map(len, rows))
         rows = [r + [""] * (nc - len(r)) for r in rows]
-        figs = [_figures([r[c] for r in rows[1:]]) for c in range(nc)]
+        figs = [c > 0 and _figures([r[c] for r in rows[1:]]) for c in range(nc)]             # the first column names the rows, also when it holds prices or years
         if not widths:
             widths = [max(1.0, min(4.5, max(_wide(_plain(r[c]), size) for r in rows) + 0.25)) for c in range(nc)]
         cw = [box.w * w / sum(widths) for w in widths]
@@ -593,7 +615,7 @@ class Page:
         cd = CategoryChartData()
         cd.categories = [str(n) for n in names]
         for n, v in series.items():
-            cd.add_series(str(n), [None if x is None else round(x, 4) for x in v])     # what opens under "edit data"
+            cd.add_series(str(n), [None if x is None else float(f"{x:.12g}") for x in v])     # whole, as 17.448% cut to 17.45% shows as 17.5%
         gf = self.slide.shapes.add_chart(kind, Inches(box.x), Inches(box.y + top), Inches(box.w), Inches(box.h - top), cd)
         gf.name, ch = "Chart", gf.chart
         gf._element.nvGraphicFramePr.cNvPr.set("descr", f"{title or 'Chart'}. " + "; ".join(     # read out to people who can't see it
@@ -653,6 +675,12 @@ def _style(ph, size, color, side, anchor):
     run.set("b", "1" if size > 20 else "0")
     run.set("cap", "none")
     etree.SubElement(etree.SubElement(run, qn("a:solidFill")), qn("a:schemeClr")).set("val", color)
+    for own in body.iterfind(".//" + qn("a:fld") + "/" + qn("a:rPr")):     # LibreOffice draws a page number in the master's pale grey
+        for old in list(own):
+            own.remove(old)
+        own.set("sz", str(size * 100))
+        etree.SubElement(etree.SubElement(own, qn("a:solidFill")), qn("a:schemeClr")).set("val", color)
+        etree.SubElement(own, qn("a:latin")).set("typeface", "+mn-lt")
 
 
 def _fill(par, text, size, color, bold):

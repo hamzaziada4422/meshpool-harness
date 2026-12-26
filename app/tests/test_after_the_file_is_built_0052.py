@@ -143,7 +143,7 @@ def test_a_fix_meshpool_itself_asks_for_is_not_refused(chat, monkeypatch):
     """The finish check sends the reply back to repair the deck: the repair was refused as "do not revise it again"."""
     monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")       # conftest turns it off
     assert _stopped(chat, REVISE, REVISE, REVISE) == [False, False, True]
-    chat.g["office_gate"] = SimpleNamespace(step=lambda: "[meshpool] tea.pptx: slide 2 runs past its box. Fix it.",
+    chat.g["office_gate"] = SimpleNamespace(step=lambda reply: "[meshpool] tea.pptx: slide 2 runs past its box. Fix it.",
                                             rounds=1, note="")
     again, _ = chat.a._office_finish_gate(chat.g, "The deck is ready.")
     assert again                                           # the reply went back to be repaired

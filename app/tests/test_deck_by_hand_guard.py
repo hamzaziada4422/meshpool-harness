@@ -46,7 +46,7 @@ def test_every_call_in_the_note_works_as_written(tmp_path):
     """What the note shows the model is run as it stands, so the two cannot drift apart."""
     note = CHAT.file_note(["presentation"], ASK)
     lines = [x for x in note.splitlines() if x.startswith(("from deck", "d = Deck", "d.cover", "Boxes", "p.", "p.bridge"))]
-    code = "\n".join(lines[:-1]).replace("Boxes, side by side or stacked: ", "").replace(", series, title=\"\", fmt=\"\"", ", series")
+    code = "\n".join(lines[:-1]).replace("Boxes: ", "").replace(", series, title=\"\", fmt=\"\"", ", series")
     code = code.replace('"Budget": [..]', '"Budget": [3, 4]').replace('"Actual": [..]', '"Actual": [2, 5]').replace(', ".."', ', "Costs"')
     code = code.replace(', ..)', ')').replace('"By 12 May"', '"By 12 May"').replace("; p.picture(b, file, about=\"\")", "")
     head = "title, under, names, series, rows = 'T', 'U', ['A', 'B'], {'Cash': [1, 2]}, [['Item', 'EUR'], ['Rent', '4.0']]\n"
@@ -311,3 +311,91 @@ def test_a_title_on_two_lines_is_known_before_it_covers_the_page(font):
     p = d.page("The fund lost money in two of seven quarters and is up 9.4% in all of the time since" if font == "Calibri" else
                "The fund lost money in two of seven quarters and is up 9.4% in all")
     assert p.body.y > 1.5 and any("second line" in what for _, what in d.faults)
+
+
+def test_headline_figures_in_a_narrow_column_stand_under_each_other():
+    """Three figures were squeezed into a quarter of the page and "capitalised" broke in two (buyout case, 26 Dec 2026)."""
+    items = [("15.9x", "price on reported EBITDA"), ("21.0x", "price after capitalised development"), ("14.0x", "exit in our case")]
+    at = {}
+    for shape, (chart, side) in (("narrow", (3, 1)), ("wide", (1, 9))):
+        d = Deck()
+        p = d.page("The gain has to come from growth")
+        p.numbers(p.body.cols(chart, side)[1], *items)
+        at[shape] = [(x.left, x.top) for x in p.slide.shapes if x.name == "Figure"]
+        assert not d.faults, d.faults
+    assert len({x for x, _ in at["narrow"]}) == 1 and len({y for _, y in at["narrow"]}) == 3
+    assert len({x for x, _ in at["wide"]}) == 3 and len({y for _, y in at["wide"]}) == 1
+
+
+def test_the_first_column_of_a_table_names_the_rows_also_when_it_holds_prices():
+    from pptx.enum.text import PP_ALIGN
+    d = Deck()
+    p = d.page("The price is our protection")
+    p.table(p.body, [["Price", "Exit 12x"], ["2,350", "13.8%"], ["2,170", "16.3%"]])
+    t = next(x for x in p.slide.shapes if x.has_table).table
+    assert t.cell(1, 0).text_frame.paragraphs[0].alignment != PP_ALIGN.RIGHT and t.cell(1, 1).text_frame.paragraphs[0].alignment == PP_ALIGN.RIGHT
+
+
+def test_a_chart_is_never_rounded_twice():
+    """17.448% was kept as 17.45% and then shown as 17.5%, beside a table that said 17.4% (buyout case, 26 Dec 2026)."""
+    d = Deck()
+    ch = d.page("The price earns 17.4%").bars(d.page("x").body, ["2,350", "2,170"], {"Return": [.174476, 0.1 + 0.2]}, fmt="0.0%")
+    assert [f"{v:.1%}" for v in ch.plots[0].series[0].values] == ["17.4%", "30.0%"] and ch.plots[0].series[0].values[1] == 0.3
+
+
+def test_a_bridge_is_checked_by_the_figures_a_reader_sees(tmp_path):
+    """The bars a bridge stands on have no fill, and a cost is -278 in the model and 278 on the page (buyout case, 26 Dec 2026)."""
+    from openpyxl import Workbook
+
+    from meshpool_harness import docread, figures_match as FM
+    wb = Workbook()
+    for v in (1693.0, 2368.4, -278.0, 3783.4):
+        wb.active.append([v])
+    wb.save(tmp_path / "model.xlsx")
+    steps = [("Equity in", 1693.0), ("Growth", 2368.4), ("Lower multiple", -278.0), ("We get", 3783.4)]
+    for growth, wrong in ((2368.4, []), (2400.4, ["2,400.40"])):
+        d = Deck()
+        p = d.page("The gain comes from growth")
+        p.bridge(p.body, [(n, growth if n == "Growth" else v) for n, v in steps])
+        d.save(tmp_path / "d.pptx")
+        assert FM.compare([tmp_path / "model.xlsx"], [tmp_path / "d.pptx"])[0]["off"] == wrong
+    assert "Below" not in docread.extract(tmp_path / "d.pptx") and "Change" in docread.extract(tmp_path / "d.pptx")
+
+
+def test_the_page_number_brings_its_own_colour_and_typeface():
+    """LibreOffice drew it in the master's pale grey, 2.4 to 1, and the model was sent back for every page (26 Dec 2026)."""
+    from pptx.oxml.ns import qn
+    d = Deck()
+    own = next(d.page("A page").slide.shapes._spTree.iter(qn("a:fld"))).find(qn("a:rPr"))
+    assert own.get("sz") == "1000" and own.find(qn("a:latin")).get("typeface") == "+mn-lt"
+    assert own.find(qn("a:solidFill")).find(qn("a:schemeClr")).get("val") == "accent6"
+
+
+def test_words_of_one_kind_have_one_size_on_a_page(tmp_path):
+    """Two lists side by side stood in 11 and 10 points: "not consistent" (owner, 26 Dec 2026)."""
+    d = Deck()
+    p = d.page("Costs rose in three places")
+    a, b = p.body.cols(1, 1)
+    top, low = a.rows(1, 3)
+    p.bullets(top, "Freight went up in May because the harbour was closed", "Wages went up in June with the new agreement", "Rent went up")
+    p.bullets(low, "Two lines are new and three lines were stopped")
+    p.text(b, "The board decides in July.")
+    d.save(tmp_path / "a.pptx")
+    sizes = {r.font.size.pt for sh in p.slide.shapes if sh.name == "Text" for par in sh.text_frame.paragraphs for r in par.runs}
+    assert len(sizes) == 1, sizes
+
+
+def test_a_sheet_to_print_is_upright_and_the_next_deck_is_wide_again(tmp_path):
+    """A teaser "printed on both sides" could only be made as wide screen pages (26 Dec 2026)."""
+    for paper, size in (("A4", (8.27, 11.69)), ("Letter", (8.5, 11.0)), ("", (13.333, 7.5))):
+        d = Deck(paper=paper)
+        p = d.page("A dental group that doubled its profit in two years and has no bank debt", source="Accounts 2023 to 2025")
+        top, mid, low = p.body.rows(1, 3, 3)
+        p.numbers(top, ("745m", "income"), ("115m", "profit"))
+        p.bars(mid, ["2023", "2024", "2025"], {"Income": [415, 560, 745]}, title="Income, EGP million")
+        p.table(low, [["", "2024", "2025"], ["Income", "560", "745"], ["Profit", "75", "115"], ["Share", "13%", "15%"], ["Visits", "270", "320"], ["Clinics", "24", "27"]])
+        assert not d.save(tmp_path / "a.pptx"), (paper, d.faults)
+        prs = Presentation(tmp_path / "a.pptx")
+        assert (round(prs.slide_width / 914400, 2), round(prs.slide_height / 914400, 2)) == (round(size[0], 2), size[1])
+        for sh in prs.slides[0].shapes:
+            assert sh.left >= 0 and sh.left + sh.width <= prs.slide_width and sh.top + sh.height <= prs.slide_height, sh.name
