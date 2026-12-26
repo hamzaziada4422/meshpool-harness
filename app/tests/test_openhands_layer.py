@@ -127,7 +127,7 @@ def _agent(tmp_path, steps, ask=ASK):
 
 def _nudges(a):
     return [m["content"] for m in a.messages if m.get("role") == "user"
-            and ("no file has changed" in str(m.get("content")) or "after the last test run" in str(m.get("content")))]
+            and ("no file has changed" in str(m.get("content")) or "nothing was read or changed" in str(m.get("content")) or "after the last test run" in str(m.get("content")))]
 
 
 def test_an_answer_with_no_change_to_a_request_for_one_is_sent_back_once(tmp_path, monkeypatch):
@@ -140,7 +140,8 @@ def test_an_answer_with_no_change_to_a_request_for_one_is_sent_back_once(tmp_pat
 def test_the_critic_is_silent_for_a_short_task_by_default(tmp_path):
     a, sent = _agent(tmp_path, [{"content": "Fixed it."}])
     a.send(ASK)
-    assert not _nudges(a) and len(sent) == 1                   # no extra call for a one-step request
+    # the critic itself says nothing; "Fixed it." without a single step goes back once, by the rule for every chat (work_rule.py)
+    assert ["nothing was read or changed" in n for n in _nudges(a)] == [True] and len(sent) == 2
     assert PL.RECHECK not in json.dumps(sent[0]["messages"])   # and no extra words on the request
 
 
@@ -148,7 +149,7 @@ def test_critic_off_switch(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_FINISH_CRITIC", "0")
     a, sent = _agent(tmp_path, [{"content": "Fixed it."}])
     a.send(ASK)
-    assert not _nudges(a)
+    assert not [n for n in _nudges(a) if "no file has changed" in n]       # the rule for every chat has its own switch
 
 
 def test_a_long_task_gets_the_critic_and_the_recheck_by_default(tmp_path, monkeypatch):

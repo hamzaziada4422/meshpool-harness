@@ -55,7 +55,8 @@ def untouched(agent, g: dict) -> list:
     if _off(agent) or _calls(agent, start) or not agent._turn_ask_is_own(g):
         return []
     before = " ".join(a for _, a in _calls(agent, 0)).lower()
-    names = _named(agent)
+    mine = own(agent).lower()
+    names = [n for n in _named(agent) if "@" + n.lower() not in mine]     # @name puts the file's text in the message
     try:
         if any(os.stat(os.path.join(agent.root, n)).st_mtime > g.get("t0", 0) for n in names):
             return []
@@ -110,6 +111,7 @@ def send_back(agent, g: dict, final: str, tools_off: bool) -> bool:
         return False
     names = untouched(agent, g)
     if names:
+        g["work_nothing"] = True                              # the code check (critic.py) does not ask for the same again
         note = NOTHING.format(names=", ".join(names[:5]))
     else:
         words, figures = left_out(agent, g)

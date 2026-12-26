@@ -6346,7 +6346,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                   self.ws.commands[g.get("cmds0", 0):], self.ws.edits, _is_test_cmd)
                         except Exception:  # noqa: BLE001 - a finish check never breaks a turn
                             why = ""
-                        if why:
+                        if why and (changed or not g.get("work_nothing")):
                             self._nudged(g, "critic")
                             self.messages.append({"role": "user", "content": why})
                             continue

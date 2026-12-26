@@ -84,3 +84,9 @@ def test_the_lines_are_there_in_arabic_too():
     for lang in ("en", "ar"):
         d = json.loads((Path(core.__file__).resolve().parents[1] / "ui" / "strings" / f"{lang}.json").read_text(encoding="utf-8"))
         assert all(d.get(k) for k in ("work.nothing", "work.part", "work.language")) and "{part}" in d["work.part"]
+
+
+def test_a_file_put_in_the_message_with_an_at_sign_needs_no_step(tmp_path):
+    a, seen, evs = _chat(tmp_path, [_say("It tells Mr Hill when the work starts.")] * 2)
+    a.send("Summarize @letter.md")
+    assert len(seen) == 1 and "No file was" not in _shown(evs)
