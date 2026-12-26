@@ -3471,17 +3471,24 @@ function fitPanel() {
 const panelGen = body => (body._gen || 0);
 const panelStale = (body, gen) => !body.isConnected || panelGen(body) !== gen;
 // The open panel lists files: drawn again when a turn ends and after Undo. It keeps its length until the new list is there, so the reader's place is
-// never lost and never put back: no jump for one who does nothing, and one who goes on scrolling is not thrown back.
+// never lost and never put back: no jump for one who does nothing, and one who goes on scrolling is not thrown back. A list with a scroll of its own
+// (Files, Changes) is made anew: its place is given to it once, when it has its height, unless the person has moved by then.
 function panelFresh() {
   if (!["session", "progress", "outputs", "diff", "files"].includes(S.panel) || S.cur?.stage) return;
   clearTimeout(S.pfT); S.pfT = setTimeout(() => {
-    const b = $("#pbody"); if (!b || !b.scrollTop) return renderPanel();
+    const b = $("#pbody"); if (!b) return;
+    if (S.panel === "session" && $(".spw", b) && S.spTick) return S.spTick(false);      // it draws only what changed, in place
+    const name = e => e.id ? "#" + CSS.escape(e.id) : e.tagName.toLowerCase() + [...e.classList].map(c => "." + CSS.escape(c)).join("");
+    let own = $$("*", b).filter(e => e.scrollTop).map(e => [name(e), e.scrollTop]);
+    if (!b.scrollTop && !own.length) return renderPanel();
+    for (const ev of ["wheel", "touchstart", "keydown", "mousedown"]) b.addEventListener(ev, () => { own = []; }, {once: true, passive: true});
     let held = b.scrollTop + b.clientHeight; b.style.setProperty("--held", held + "px");
     const t0 = Date.now(), fit = () => {
       if (!b.isConnected) return;
       const need = Date.now() - t0 > 3000 ? 0 : Math.max(0, Math.ceil(b.scrollTop + b.clientHeight - (b.scrollHeight - held)));
       if (need < held) { held = need; held ? b.style.setProperty("--held", held + "px") : b.style.removeProperty("--held"); }
-      if (held) requestAnimationFrame(fit);
+      own = need || Date.now() - t0 < 3000 ? own.filter(([k, top]) => { const e = $(k, b); if (!e || e.scrollHeight - e.clientHeight < top) return true; e.scrollTop = top; return false; }) : [];
+      if (held || own.length) requestAnimationFrame(fit);
     };
     renderPanel(); fit();
   }, 120);
@@ -4106,9 +4113,9 @@ function spDraw(sid, root, d) {
   if (body.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;   // never rebuild under the user's typing
   S.spLast = d; if (d.plan) S.spPlan = Object.assign({sid}, d.plan);
   const keep = $("#viewer", body); const vh = keep && !keep.hidden ? keep.innerHTML : "";
-  const sc = body.scrollTop;
-  body.innerHTML = spHTML(d, S.spPr?.data);
-  body.scrollTop = sc;
+  // The list that scrolls stays; what is in it is new.
+  const was = $(".spw", body), t = document.createElement("template"); t.innerHTML = spHTML(d, S.spPr?.data);
+  if (was) { const at = was.scrollTop; was.replaceChildren(...t.content.firstElementChild.childNodes); was.scrollTop = at; } else body.replaceChildren(t.content);
   if (vh) { const v = $("#viewer", body); v.hidden = false; v.innerHTML = vh; }
   $$("details.spsec", body).forEach(el => el.ontoggle = () => { const o = store("sp_open") || {}; o[el.dataset.k] = el.open; store("sp_open", o); });
   $$("[data-go]", body).forEach(b => b.onclick = () => togglePanel(b.dataset.go, true));

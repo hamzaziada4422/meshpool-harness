@@ -132,6 +132,35 @@ def test_the_side_panel_drawn_again_never_throws_the_reader_back(rig):
         assert pg.evaluate(at) == 220 and pg.errors == []
 
 
+@pytest.mark.parametrize("tab", ["session", "files", "diff"])
+def test_a_tab_that_loads_its_list_again_shows_the_same_line(rig, tab):
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1360, 420)
+        d = rig.folder("Lines " + tab)
+        for i in range(60):
+            (d / f"note{i:02}.txt").write_text("x")
+        pg.evaluate("async f => { await post('/api/projects', {action: 'add', path: f}); const v = await post('/api/agent', {workdir: f, kind: 'code', task: 'lines'}); await loadThreads(); openThread(v.id); }", str(d))
+        pg.wait_for_function("() => S.cur?.view && !S.cur.stage")
+        rig.say(pg, rig.tools([rig.sh("for i in $(seq 60); do echo line $i; done > new.txt")]))
+        pg.evaluate("t => togglePanel(t, true)", tab)
+        part = """() => [...document.querySelectorAll('#pbody, #pbody *')].filter(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 130).pop()"""
+        pg.wait_for_function(part)
+        pg.wait_for_timeout(500)
+        b = pg.evaluate(f"() => {{ const r = ({part})().getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }}")
+        pg.mouse.move(*b)
+        pg.mouse.wheel(0, 120)
+        at = f"() => ({part})()?.scrollTop"
+        pg.wait_for_function(f"() => ({part})().scrollTop === 120")
+        pg.evaluate("() => panelFresh()")
+        pg.wait_for_timeout(1800)
+        assert pg.evaluate(at) == 120
+        pg.evaluate("() => panelFresh()")
+        pg.wait_for_timeout(1800)
+        pg.mouse.wheel(0, 40)
+        pg.wait_for_timeout(900)
+        assert pg.evaluate(at) == 160 and pg.errors == []
+
+
 def _figures(rig, pg):
     rig.new(pg)
     cid = rig.say(pg, "markdown demo")
