@@ -4447,6 +4447,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     if plain_deck:
         story_sys = OC.story_prompt(deck_kind, count_txt, opening, closing, fixed_txt, density == "present",
                                     CONSULTING, wr_block(density, deck=True, rules=rules), VG.menu(viz_cons), help_)
+    story_sys += _DEC.LEFT_OPEN + 'Here "ask" stands beside "slides" in the JSON, and what a slide has to say of a corrected figure stands in its "needs".\n'
     from engines.forge.frame import frame_block, frame_brief   # the deck's shape, fixed before any model plans it
     frame = cp.get("frame")
     if not isinstance(frame, dict):
@@ -4906,6 +4907,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
                 got_ = None
             if got_:
                 lead.setdefault("proofs", {})[x.get("node")] = got_["left"]
+                lead.setdefault("ask", []).extend(got_["ask"])
                 return got_["slide"]
             x = dict(x, archetype="exhibit_argument")
         r = one(x)
@@ -5241,6 +5243,7 @@ built by the engine: do not write them.""",
         nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
         _DEC.number_exhibits(slides)
         (out / "decided.json").write_text(json.dumps(lead, indent=1, ensure_ascii=False), encoding="utf-8")
+    _DEC.say_rounding(slides, _DEC._tongue(_REC.sheet(_folder), brief) or "en")
     fill_agenda(slides, plan)
     if not insert:
         carry_answer(slides, (story or {}).get("governing_thought"))
@@ -6558,6 +6561,7 @@ slide JSON.
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
             "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel, "trace": trace_rep,
             "quality": quality, "truth": {k: truth_rep[k] for k in ("changed", "removed")} if truth_rep else None,
+            "asks": _DEC.asks(story, lead, *(lead or {}).get("pages") or []),
             "slides": len(slides), "design": dz, "illustrative": list(illustrative), "illustrative_some": list(illus_some), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),

@@ -157,3 +157,45 @@ def test_a_step_up_has_no_plus_on_an_arabic_page():
     b = {"kind": "bridge", "head": "h", "unit": "u", "start": {"label": "a", "value": 28.4}, "steps": [{"label": "b", "value": -9.2}, {"label": "c", "value": 1.3}], "end": {"label": "d", "value": 20.5}}
     said = lambda lang: [t.strip("\u200e") for s in X._series(X.settle({**b, "lang": lang}), X.SLIDE_LOOK)[1] if s["role"] == "words" for t in s["labels"]]     # noqa: E731
     assert said("en") == ["28.4", "\u22129.2", "+1.3", "20.5"] and said("ar") == ["28.4", "\u22129.2", "1.3", "20.5"]
+
+
+BAKERY = {"kind": "table", "head": "October by line", "unit": "€ million", "columns": ["", "Actual", "Budget", "Difference"],
+          "rows": [["Sales", 41.3, 42.0, -0.7], ["Flour and energy", 18.4, 18.5, 0.1], ["Wages", 12.2, 12.2, 0.0], ["Result", 10.7, 11.4, -0.7]]}
+
+
+def table(rows, columns=("", "Actual", "Budget", "Difference")):
+    return {**BAKERY, "columns": list(columns), "rows": rows}
+
+
+@pytest.mark.parametrize("rows,off", [
+    (BAKERY["rows"], True),                                                                     # 42.0 - 18.5 - 12.2 is 11.3, shown as 11.4
+    ([["Sales", 41.3, 42.0, -0.7], ["Flour", 18.4, 18.5, 0.1], ["Wages", 12.2, 12.2, 0.0], ["Result", 10.7, 11.3, -0.6]], False),      # to the last digit
+    ([["Sales", 41.3, 42.0, -0.7], ["Flour", 18.4, 18.5, 0.2], ["Wages", 12.2, 12.2, 0.0], ["Result", 10.7, 11.3, -0.6]], True),       # one row across
+    ([["Sales", 41.3, 42.0, -0.7], ["Flour", 18.4, 18.5, 0.1], ["Wages", 12.2, 12.2, 0.0], ["Result", 10.7, 14.1, -3.4]], False),      # wrong, not rounded
+    ([["North", 4.1, 4.0, 0.1], ["South", 9.3, 7.7, 1.6], ["West", 2.2, 5.0, -2.8]], False)])   # nothing is a sum here
+def test_a_table_that_does_not_add_up_because_it_is_rounded_says_so(rows, off):
+    assert X.rounded(table(rows)) is off
+
+
+def test_the_line_about_rounding_stands_once_in_the_pages_language():
+    page = {"title": "t", "exhibits": [BAKERY, {**BAKERY, "head": "Again"}], "source": "Ledger, October"}
+    assert DE.slides([page])[0]["source"]["text"] == "Ledger, October. Rounded: shown figures can differ from their sum by the last digit."
+    with A.speaks("fr"):
+        said = DE.slides([page])[0]["source"]["text"]
+        assert "Rounded" not in said and said.startswith("Ledger, October. Arrondi")
+    with A.speaks("sv"):                                            # a language this code has no words for gets no English ones
+        assert DE.slides([page])[0]["source"]["text"] == "Ledger, October"
+
+
+def test_a_bridge_whose_labels_are_rounded_says_so():
+    ex = {"kind": "bridge", "start": {"label": "Budget", "value": 11.4}, "steps": [{"label": "Sales", "value": -0.7}, {"label": "Flour", "value": 0.1}], "end": {"label": "Actual", "value": 10.7}}
+    assert X.rounded(ex)
+    assert not X.rounded({**ex, "end": {"label": "Actual", "value": 10.8}})
+
+
+def test_a_usual_slide_gets_the_same_line_as_a_footnote():
+    rows = [[str(c) for c in r] for r in BAKERY["rows"]]
+    sl = [{"archetype": "table", "table": {"columns": BAKERY["columns"], "rows": rows}, "footnotes": ["One"]}, {"archetype": "table", "table": {"columns": ["a", "b"], "rows": [["x", "1"]]}}]
+    DE.say_rounding(sl, "en")
+    DE.say_rounding(sl, "en")
+    assert sl[0]["footnotes"] == ["One", "Rounded: shown figures can differ from their sum by the last digit."] and "footnotes" not in sl[1]

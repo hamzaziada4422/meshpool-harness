@@ -210,3 +210,18 @@ def test_no_english_word_stands_on_a_french_page():
         F.add(wb, {**spec, "title": "Prêter : le rendement est de 6,75 %"})
     with pytest.raises(ValueError, match="own heads in its language"):
         F.add(wb, {**spec, "lang": "sv"})
+
+
+def test_a_formula_that_reads_the_first_row_of_a_list_with_room_is_named():
+    """Corrections stand in B5:B8 and one is filled today: a formula that takes B5 alone loses the second one next month."""
+    wb = Workbook()
+    ws, rp = wb.active, wb.create_sheet("Report")
+    ws.title = "Inputs"
+    ws["A5"], ws["B5"] = "Late invoice", 40
+    rp["A1"], rp["B1"], rp["C1"] = 100, "=A1+SUM(Inputs!B5:B8)", "=Inputs!$B$5/1000"
+    said = [t for t in F.faults(wb) if "Report!C1" in t]
+    assert len(said) == 1 and "Inputs!B5" in said[0] and "B5:B8" in said[0]
+    ws["B6"] = 12                                                    # a list that holds more than one: a row of it may be meant
+    assert not [t for t in F.faults(wb) if "Report!C1" in t]
+    ws["B6"], rp["C1"] = None, "=SUM(Inputs!B5:B8)/1000"
+    assert not [t for t in F.faults(wb) if "B5:B8" in t]

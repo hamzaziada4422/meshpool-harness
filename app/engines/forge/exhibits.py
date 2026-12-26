@@ -157,6 +157,55 @@ def cell(v, lang: str = "") -> str:
     return str(int(v)) if float(v).is_integer() and 1900 <= v <= 2100 else A.say(v, A.read(v).places, "", lang)
 
 
+_SIGNS = (lambda first, rest: first + rest, lambda first, rest: first - rest, lambda first, rest: rest - first)
+
+
+def _off(lines: list[list], least: int) -> bool:
+    """Do these lines of (figure, decimals, unit) hold a sum that is out by the last digit in one of them? The same place has to be the sum of the
+    same places before it in every line, within what rounding allows; a sum that is wrong, or none at all, is no matter of rounding."""
+    n = min((len(ln) for ln in lines), default=0)
+    for end in range(2, n):
+        best = None
+        for start in range(end - 1):
+            gaps, big = [], 0
+            for ln in lines:
+                part = ln[start:end + 1]
+                if None in part or len({u for _v, _d, u in part if u}) > 1:
+                    continue
+                unit, dec = 10.0 ** -max(d for _v, d, _u in part), max(d for _v, d, _u in part)
+                first, *mid, last = [v for v, _d, _u in part]
+                gap = min(abs(round(sign(first, sum(mid)) - last, dec + 3)) for sign in _SIGNS)
+                gaps.append(gap / unit if gap <= unit * (len(part) / 2 + 0.01) else None)
+                big += max(abs(first), abs(last)) > 10 * unit
+            if len(gaps) >= least and None not in gaps and big >= 2:
+                best = min(sum(gaps), best if best is not None else 1e9)
+        if best and best > 0.5:
+            return True
+    return False
+
+
+def rounded(ex: dict) -> bool:
+    """A table or a bridge whose shown figures miss their own sum by the last digit, because each was rounded by itself."""
+    def fig(v):
+        a = A.read(v)
+        return None if a.n is None else (a.n, a.places, a.unit)
+    if ex.get("kind") == "bridge":
+        ex = settle(ex)
+        got = [p.get("value") for p in [ex["start"], *ex["steps"], ex["end"]] if p]
+        if len(got) < 3 or None in got:
+            return False
+        got = [round(v, ex["decimals"]) for v in got]
+        return 0.5 < abs(got[0] + sum(got[1:-1]) - got[-1]) * 10 ** ex["decimals"] <= len(got) / 2 + 0.01
+    if ex.get("kind") != "table":
+        return False
+    rows = [[fig(c) for c in list(r)[1:]] for r in ex.get("rows") or [] if isinstance(r, (list, tuple)) and len(r) > 1]
+    if len(rows) < 2:
+        return False
+    wide = max(map(len, rows))
+    rows = [r + [None] * (wide - len(r)) for r in rows]
+    return _off([list(c) for c in zip(*rows)], 2) or _off(rows, 3)
+
+
 def period(label) -> bool:
     """A label that names a period: 2027, FY27E, Q3 26, March."""
     t = text(label)

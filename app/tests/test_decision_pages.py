@@ -481,3 +481,24 @@ def test_a_limit_never_runs_through_the_figures_of_a_range():
     assert up[0] < 0 and up[1] < up[0] and up[2] == 0 and {p.position for p in d} == {P.ABOVE}              # lifted over the line, as far as each needs
     high = {**ex, "rows": [{"label": "Cash flows", "low": 8, "high": 14.1}, {"label": "Comparable companies", "low": 9, "high": 14.2}]}
     assert {words(high).points[i].data_label.position for i in range(2)} == {P.BELOW}                        # in the bars where all of them have room
+
+
+def test_what_only_the_person_can_say_comes_back_as_a_question(tmp_path):
+    """The files give what moved and not why. The page says what moved; the question goes to the person, and never onto the page."""
+    from engines.forge import engine as E
+    res = make(B.REPORT, tmp_path, Writer({"pages": B.REPORT["pages"]}, settled={"d1": "Hold"}))
+    asked = B.REPORT["pages"][0]["ask"]
+    assert not res["unresolved"], res["unresolved"]
+    assert all(a in E.questions(res) for a in asked) and not any(a in E.open_points(res) for a in asked)
+    sl = list(Presentation(res["pptx"]).slides)
+    texts = [sh.text_frame.text for s in sl for sh in s.shapes if sh.has_text_frame] + [s.notes_slide.notes_text_frame.text for s in sl if s.has_notes_slide]
+    assert not any("hotel" in t or "head of shops" in t for t in texts)
+    assert sum("Rounded: shown figures" in t for t in texts) == 1                            # 42.0 - 18.5 - 12.2 is 11.3, shown as 11.4
+
+
+def test_every_planner_hears_what_to_do_with_what_the_files_leave_open():
+    """The writer of decision pages and the planner of every other deck: a cause that is not there, the points an earlier report left open, a corrected figure."""
+    from engines.forge import build as BU
+    assert DE.LEFT_OPEN in DE.SYSTEM.replace("{{", "{").replace("}}", "}") and '"ask"' in DE.LEFT_OPEN
+    src = Path(BU.__file__).read_text(encoding="utf-8")
+    assert "story_sys += _DEC.LEFT_OPEN" in src

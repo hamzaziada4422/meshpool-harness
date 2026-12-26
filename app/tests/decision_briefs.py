@@ -148,4 +148,27 @@ ARABIC = {
          "source": "نموذج الواحة، ورقتا التغطية والعائد؛ تقرير التقييم، نوفمبر 2026"}],
 }
 
+# A monthly report that continues an earlier one: a corrected figure, two points September left open, and a cause no file gives.
+REPORT = {
+    "ask": "One slide for the board on October, like September's. September's report said the second oven in Harl would open in October and that a new hotel contract would replace the lost one.",
+    "limit": 1,
+    "decisions": [{"id": "d1", "question": "Do we hold the full-year forecast of €131.0 million?", "options": ["Hold", "Lower the forecast"],
+                   "answer": "Hold it", "value": "Hold", "worst": "€129.6 million if November and December each fall as short as October"}],
+    "pages": [
+        {"decisions": ["d1"], "answers": {"d1": "Hold"},
+         "title": "Hold the forecast result of €131.0 million for the year: October fell €0.7 million short, and our own shops are the gap",
+         "exhibits": [
+             ex("table", "October's result is €0.7 million under budget", "€ million, October 2026", columns=["", "Actual", "Budget", "Difference"], mark="Result",
+                rows=[["Sales", "41.3", "42.0", "(0.7)"], ["Flour and energy, corrected", "18.4", "18.5", "0.1"], ["Wages", "12.2", "12.2", "0.0"], ["Result", "10.7", "11.4", "(0.7)"]]),
+             ex("bridge", "Own shops sold less; wholesale sold a little more", "Sales, € million, October 2026",
+                start=pt("Budget", 42.0), steps=[pt("Own shops", -0.9), pt("Wholesale", 0.2)], end=pt("Actual", 41.3))],
+         "side": [
+             {"head": "Corrected in October", "lines": ["Flour is €0.3 million lower than in the ledger: one delivery was booked twice, and accounts take it out in November"]},
+             {"head": "Open since September", "lines": ["The second oven in Harl opened on 6 October, as announced"]},
+             {"head": "The full-year result", "lines": ["€131.0 million, with October as it came in", "Worst case €129.6 million, if November and December each fall as short as October"]}],
+         "ask": ["Why did our own shops sell €0.9 million less than planned in October? The head of shops would know.",
+                 "September's report said a new hotel contract would replace the lost one. Was it signed? No file says."],
+         "source": "Ledger and budget, October 2026; report for September 2026"}],
+}
+
 ALL = {"lending": LENDING, "equity": EQUITY, "budget": BUDGET, "treasury": TREASURY, "arabic": ARABIC}

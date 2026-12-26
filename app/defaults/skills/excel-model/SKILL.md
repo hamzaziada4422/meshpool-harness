@@ -28,6 +28,7 @@ You are the Excel engine. You build the workbook yourself, with a Python script 
 - No typed number inside a formula (`=D10*1.05` is wrong; the 5% is an input). No hard-coded totals.
 - Functions that recalculate everywhere: SUM, SUMPRODUCT, INDEX/MATCH, IF, IFERROR, MIN, MAX, ROUND, NPV, XNPV, EOMONTH, YEARFRAC. Not XLOOKUP, LET, LAMBDA, FILTER, dynamic arrays or What-If data tables: they break in LibreOffice and older Excel.
 - Sensitivity grids are ordinary formulas: each cell recomputes the answer from the row of cash flows with its own rate and growth (SUMPRODUCT over discount factors), never a data table.
+- A list that will grow (corrections, invoices, loans) is read whole by every formula that uses it, with its empty rows (`=SUM(Inputs!D9:D12)`), never by the one row that is filled today.
 - No circular references. Where interest would depend on cash, take interest on the opening balance and say so.
 - Signs: costs negative or positive consistently on a tab, stated in column B; subtotals add with SUM, never with a mix of + and -.
 

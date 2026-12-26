@@ -662,8 +662,11 @@ def facts(wb, page: dict) -> list[str]:
 
 
 def faults(wb) -> list[str]:
-    """Typed figures the formulas read that are not in blue, or have neither a source column nor a word beside them."""
+    """Typed figures the formulas read that are not in blue, or have neither a source column nor a word beside them; and a formula that reads the
+    one filled cell of a list that has room for more, which another formula reads whole."""
     read: set = set()
+    alone: dict = {}                            # a cell read by itself -> who reads it
+    lists: set = set()                          # (sheet, x0, y0, x1, y1) of the lists read whole: one column or one row
     names = {n.lower(): str(d.attr_text) for n, d in wb.defined_names.items()}
     for ws in wb.worksheets:
         for c in list(ws._cells.values()):
@@ -677,6 +680,10 @@ def faults(wb) -> list[str]:
                     if sheet not in wb.sheetnames:
                         continue
                     x0, y0, x1, y1 = range_boundaries(f"{c0}{r0}:{c1 or c0}{r1 or r0}")
+                    if (x0, y0) == (x1, y1):
+                        alone.setdefault((sheet, y0, x0), []).append(f"{ws.title}!{c.coordinate}")
+                    elif x0 == x1 or y0 == y1:
+                        lists.add((sheet, x0, y0, x1, y1))
                     if (x1 - x0 + 1) * (y1 - y0 + 1) <= 5000:
                         read.update((sheet, y, x) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1))
     plain, bare = {}, {}
@@ -697,4 +704,10 @@ def faults(wb) -> list[str]:
         if found:
             spots = [f"{s}!{a}" for (s, _r), a in list(found.items())[:8]]
             out.append(f"{len(found)} row{'s' if len(found) != 1 else ''} where {what}: {', '.join(spots)}" + (f" and {len(found) - 8} more" if len(found) > 8 else ""))
+    for sheet, x0, y0, x1, y1 in sorted(lists):
+        full = [at for (r, k), c in wb[sheet]._cells.items() if x0 <= k <= x1 and y0 <= r <= y1 and c.value is not None for at in [(sheet, r, k)]]
+        if len(full) == 1 and (who := alone.get(full[0])):
+            one, span = f"{L(full[0][2])}{full[0][1]}", f"{L(x0)}{y0}:{L(x1)}{y1}"
+            out.append(f"{', '.join(who[:4])} reads {sheet}!{one} alone, the only filled row of the list {span} that another formula reads whole: read the whole list there too, "
+                       "or the next entry is left out")
     return out

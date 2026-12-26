@@ -27,6 +27,16 @@ from . import amount as A, decision_page as D, exhibits as X, record as REC
 MOST = 3                       # the longest deck that is all decision pages
 ROUNDS = 2                     # how often the pages go back to their writer
 
+LEFT_OPEN = """
+What the files leave open:
+- A heading says what stands under it. Where a page is to give causes or actions and the files give only what moved, the heading says what moved, and
+  the cause that is missing goes in "ask": ["the question to put, about which figure, and who would know"]. The person gets these questions with the
+  file. Never fill the place with a guess, and never with the same movement said again as if it were its cause.
+- When the files hold an earlier report that this one continues, whatever that one announced, promised or left open gets its answer here. Where the
+  files do not tell what became of it, that too goes in "ask".
+- A figure that was corrected, so that it differs from the books or the file it came from, says so where it stands: what was corrected and by how much.
+"""
+
 SYSTEM = """You write the pages a decision is taken from, for a reader who has two minutes and will be asked to defend the decision
 afterwards. You are the best person in the field the request is about: lending, equity, deals, planning, treasury, accounting, tax,
 insurance, audit or any other part of finance.
@@ -75,9 +85,9 @@ Rules for the figures:
   the answer turns on are on the page or in the notes, with what each counts and leaves out. Leave the worst modelled case on the page that recommends.
 - A row of years holds years: no average or total among them. One figure is a sentence, not a chart.
 - The title, the exhibits and the words beside them agree to the last digit.
-
+""" + LEFT_OPEN + """
 Write short plain words in the language of the request ({lang}). No jargon where a plain word does. Explain an abbreviation the first time.
-Return JSON only: {{"pages": [{{"decisions": ["d1"], "answers": {{}}, "title": "", "exhibits": [], "side": [], "source": "", "notes": "", "worked": []}}]}}"""
+Return JSON only: {{"pages": [{{"decisions": ["d1"], "answers": {{}}, "title": "", "exhibits": [], "side": [], "source": "", "notes": "", "worked": [], "ask": []}}]}}"""
 
 
 def wanted(slides: int, sh: dict | None, intent: dict | None, *, insert=False, start=None, fixed=None, named=False, plain=False) -> bool:
@@ -574,6 +584,30 @@ def _kept(p: dict) -> dict:
     return dict(p, exhibits=[_plain(X.settle(e)) for e in p["exhibits"]])
 
 
+def asks(*holders) -> list[str]:
+    """What the pages, or a plan, ask of the person: what no file says."""
+    return list(dict.fromkeys(t for h in holders if isinstance(h, dict) for q in (h["ask"] if isinstance(h.get("ask"), list) else [h.get("ask")]) if (t := X.text(q))))
+
+
+def _with_rounding(said: str, tables: list[dict]) -> str:
+    line = A.word("rounded") if any(X.rounded(t) for t in tables) else ""
+    return " ".join(t for t in (said + ("." if said and said[-1] not in ".!?\u061f" else ""), line) if t) if line and line not in said else said
+
+
+def say_rounding(sl: list[dict], lang: str = "en") -> None:
+    """A slide whose table misses its own sum by the last digit says so in a footnote; decision pages do it beside their source."""
+    with A.speaks(lang):
+        line = A.word("rounded")
+        for s in sl:
+            t = s.get("table") if isinstance(s, dict) and s.get("archetype") != "decision" else None
+            if not line or not isinstance(t, dict) or not isinstance(t.get("rows"), list):
+                continue
+            rows = [[c.get("text") if isinstance(c, dict) else c for c in r] for r in t["rows"] if isinstance(r, (list, tuple))]
+            notes = s.get("footnotes") if isinstance(s.get("footnotes"), list) else []
+            if line not in notes and X.rounded({"kind": "table", "rows": rows}):
+                s["footnotes"] = [*notes, line]
+
+
 def slides(pages: list[dict], rtl: bool = False) -> list[dict]:
     """The pages as the renderer takes them. Exhibits are numbered through the deck."""
     out, no = [], 1
@@ -581,7 +615,7 @@ def slides(pages: list[dict], rtl: bool = False) -> list[dict]:
         exs = D.order([X.settle(e) for e in p["exhibits"]])
         out.append({"node": str(i), "archetype": "decision", "title": X.text(p["title"]), "exhibits": [_plain(e) for e in exs], "side": [{**{k: v for k, v in x.items() if k != "points"}, "lines": D._points(x),
                     **({"terms": [[X.cell(c, A.lang()) for c in t] for t in x["terms"] if isinstance(t, (list, tuple))]} if isinstance(x.get("terms"), list) else {})} for x in p.get("side") or [] if isinstance(x, dict)],
-                    "source": {"text": X.text(p.get("source"))}, "notes": X.text(p.get("notes")), "first": no, "decisions": p.get("decisions") or [], "answers": p.get("answers") or {}, **({"lang": lang} if (lang := A.lang()) not in ("", "en") else {})})
+                    "source": {"text": _with_rounding(X.text(p.get("source")), exs)}, "notes": X.text(p.get("notes")), "first": no, "decisions": p.get("decisions") or [], "answers": p.get("answers") or {}, **({"lang": lang} if (lang := A.lang()) not in ("", "en") else {})})
         no += len(exs)
     return out
 
@@ -624,7 +658,7 @@ def proof(ask, x: dict, brief: str, facts: list, within: int, folder=None, inten
             return None
         s = slides(pages)[0]
         s.update(node=x.get("node"), section=x.get("section") or "", fixed=True, traced=traced(pages[0], _known(brief, facts, _record_txt(sh, REC.decisions(sh)), bk)))
-    return {"slide": s, "left": wrong, "calls": calls}
+    return {"slide": s, "left": wrong, "calls": calls, "ask": asks(pages[0])}
 
 
 def number_exhibits(sl: list[dict]) -> None:
@@ -948,4 +982,4 @@ def run(ask, brief: str, facts: list, out: Path, n: int, render, check=None, fol
     return {"pptx": str(path), "calls": calls, "rounds": max(0, calls - 1), "rules": qa["rules"], "density": None, "not_checked": qa.get("not_checked") or [], "unresolved": by, "review": None,
             "panel": None, "trace": None, "quality": None, "slides": len(sl), "design": None, "illustrative": [], "illustrative_some": [], "sizing": None,
             "source_files": bool(bk), "web_sources": any("http" in str(f.get("text") or "") for f in facts if isinstance(f, dict)), "content_failed": [],
-            "mode": "decision"}
+            "mode": "decision", "asks": asks(*pages)}

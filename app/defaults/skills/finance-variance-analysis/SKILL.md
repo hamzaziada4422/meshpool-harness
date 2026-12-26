@@ -149,6 +149,13 @@ Good variance narratives should be:
 - [ ] **Actionable:** Identifies any required follow-up or decision
 - [ ] **Concise:** 2-4 sentences, not a paragraph of filler
 
+### What the files leave open
+
+- The files often show what moved and not why. Then the heading says what moved, and the cause goes in your reply as the question to put, about which figure and to whom. Do not guess it, and do not say the movement again as its own cause.
+- A report that continues an earlier one answers what that one announced or left open. Read it for that first. Where the files do not tell what became of a point, say so in the reply and ask.
+- A figure that was corrected says so where it stands, in the table or the line under it: what was corrected and by how much against the books.
+- Where shown figures miss their own sum by the last digit because each is rounded, one small line under the table says so.
+
 ### Common Narrative Anti-Patterns to Avoid
 
 - "Revenue was higher than budget due to higher revenue" (circular — no actual explanation)

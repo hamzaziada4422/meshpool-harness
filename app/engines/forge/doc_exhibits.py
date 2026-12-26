@@ -186,11 +186,14 @@ def _write(doc, exs: list[dict], room: float, first: int, font: str | None, tabl
             table(rows)
             no += 1
     src = list(dict.fromkeys(e["source"] for e in exs if e.get("source")))
-    if src:
+    tongue = next((e["lang"] for e in exs if e.get("lang")), "")
+    line = A.word("rounded", tongue) if any(X.rounded(e) for e in exs) else ""
+    if src or line:
         p = doc.add_paragraph()
         p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(2), Pt(8)
-        word = A.word("source", next((e["lang"] for e in exs if e.get("lang")), ""))
-        r = p.add_run(("" if word and src[0].casefold().startswith(word.strip(" :\u00a0").casefold()) else word) + "; ".join(src))
+        word = A.word("source", tongue)
+        said = ("" if word and src[0].casefold().startswith(word.strip(" :\u00a0").casefold()) else word) + "; ".join(src) if src else ""
+        r = p.add_run(" ".join(t for t in (said + "." if said and line and said[-1] != "." else said, line) if t))
         r.font.size, r.font.color.rgb = Pt(10), RGBColor.from_string(LOOK["muted"])
     return no
 
