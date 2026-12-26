@@ -1,0 +1,299 @@
+"""Sheets that are ready to send: write the content, the look comes by itself (header, widths from the text, wrapped lines,
+number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet, for anything that is not here.
+
+    from sheet import Book
+    b = Book()                                                    # rtl=True for Arabic, colors=dict(main="24527A")
+    s = b.sheet("Inputs", "Inputs for the 2027 budget", "Blue figures may be changed.")
+    x = s.inputs([("Price rise", 0.03, "0.0%", "Offer of 4 December"), ("Rate, EGP per USD", 49.6, "0.0", "Central bank, 12 December")])
+    s = b.sheet("Budget", "Sales grow 9% in 2027, most of it from exports", "EGP million")
+    t = s.table(["Line", "2026", "2027", "Growth"],
+                [["Home", 410, "=[2026]*(1+" + x["Price rise"] + ")", "=[2027]/[2026]-1"], ["Export", 95, 128, "=[2027]/[2026]-1"]],
+                formats={"Growth": "0.0%"}, total="Total")
+    s.note("Export follows the two contracts signed in November.")
+    b.sheet("Checks", "Checks").checks([("Total ties to the ledger", "=" + t.at("2026", "Total"), 505)])
+    b.save("Budget 2027.xlsx")
+
+- One row for each thing: a list of buyers, risks or findings is a table, not lines of text in one cell.
+- "=[Name]*2" in a cell means the cell of that column in the same row. t.at("2027") is the column for a formula on any sheet,
+  t.at("2027", "Export") one cell. total="Total" adds a row of sums, and it leaves out columns shown as % or x.
+- formats: by column, as Excel writes them ("0.0%", "0.0x", "#,##0"). Without one, whole numbers and tenths are chosen.
+- mark=["Export"] brings out rows by their first cell. Put the rank or the answer in the first columns.
+- save() prints what a reader would trip over. Fix that in the script and run it again.
+"""
+import datetime as dt
+import math
+import re
+
+from openpyxl import Workbook
+from openpyxl.formatting.rule import CellIsRule
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter as letter
+
+PAGE = 142                     # characters that stand on an A4 page lying down in the size they have on screen
+WIDEST, LONG = 60, 22          # a column of words is at most this wide and then wraps; from here on it can give way
+
+
+def _ref(ws, cell):
+    return "'" + ws.title.replace("'", "''") + "'!" + cell
+
+
+def _whole(v, fmt):
+    """The format with as many places as the figure was typed with: 5.75% is not shown as 5.8%."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not re.search(r"0", fmt or ""):
+        return fmt
+    v, n = v * (100 if "%" in fmt else 1), next((len(m) for m in re.findall(r"0\.(0+)", fmt)), 0)
+    need = next((k for k in range(5) if abs(round(v, k) - v) < 1e-9), 4)
+    return fmt if need <= n else re.sub(r"0(?:\.0+)?(?![\d#,.0])", "0." + "0" * need, fmt)
+
+
+def _excel(fmt):
+    """"0.0x" as Excel has to be told it."""
+    return re.sub(r'(?<!["\w])((?:#,##)?0(?:\.0+)?)(x|m|bn|k)$', r'\1"\2"', fmt)
+
+
+class Book:
+    def __init__(self, colors=None, font="Calibri", rtl=False):
+        self.wb, self.rtl, self.font, self.sheets, self.faults = Workbook(), rtl, font, [], []
+        self.wb.remove(self.wb.active)
+        self.main = str((colors or {}).get("main", "1F6F68")).lstrip("#").upper()
+        r, g, b = (int(self.main[i:i + 2], 16) for i in (0, 2, 4))
+        self.tint = "".join(f"{round(255 - (255 - c) * 0.12):02X}" for c in (r, g, b))
+
+    def sheet(self, name, title, under=""):
+        """A sheet with its message in the first row and, under it, what it is, the unit and the date."""
+        clean = re.sub(r"[\[\]:*?/\\]", " ", str(name)).strip()[:31]
+        s = Sheet(self, self.wb.create_sheet(clean), str(title), str(under or ""))
+        self.sheets.append(s)
+        return s
+
+    def save(self, path):
+        for s in self.sheets:
+            s._finish()
+        self.wb.save(str(path))
+        print(f"{path}: {len(self.sheets)} sheets")
+        for f in dict.fromkeys(self.faults):
+            print(f)
+        if not self.faults:
+            print("Every column shows its text and each sheet prints one page wide. Now recalculate it and look at the pages.")
+        return self.faults
+
+
+class Table:
+    def __init__(self, sheet, header, first, last, total):
+        self.sheet, self.header, self.first, self.last, self.total = sheet, header, first, last, total
+
+    def _row(self, name):
+        rows = range(self.first, self.last + 1 + bool(self.total))
+        if isinstance(name, int):
+            return self.first + name
+        hit = next((r for r in rows if str(self.sheet.ws.cell(r, 1).value) == str(name)), None)
+        if hit is None:
+            raise KeyError(f"no row {name!r} in this table; its rows are {[self.sheet.ws.cell(r, 1).value for r in rows][:12]}")
+        return hit
+
+    def at(self, column, row=None):
+        """The column, or one cell of it, as a formula on any sheet writes it. row: the first cell's text, or its number from 0."""
+        if str(column) not in self.header:
+            raise KeyError(f"no column {column!r}; there are {self.header}")
+        c = letter(self.header.index(str(column)) + 1)
+        return _ref(self.sheet.ws, f"${c}${self.first}:${c}${self.last}" if row is None else f"${c}${self._row(row)}")
+
+
+class Sheet:
+    def __init__(self, book, ws, title, under):
+        self.book, self.ws, self.row, self.tables, self.wide = book, ws, 1, [], {}
+        self._say(title, 14, True)
+        if under:
+            self._say(under)
+        self.row += 1
+
+    # ------------------------------------------------------------------------------------------------- the parts
+    def _font(self, size=11, bold=False, color="222222"):
+        return Font(name=self.book.font, size=size, bold=bold, color=color)
+
+    def _side(self, right=False, **more):
+        return Alignment(horizontal="right" if right or self.book.rtl else "left", vertical="top", readingOrder=2 if self.book.rtl else 0, **more)
+
+    def _say(self, text, size=11, bold=False):
+        c = self.ws.cell(self.row, 1, str(text))
+        c.font, c.alignment = self._font(size, bold), self._side()
+        c.data_type = "s"
+        self.long = getattr(self, "long", []) + [c]
+        self.row += 1
+
+    def note(self, *lines, head=""):
+        """A few lines of text under or between tables: what was assumed, what is missing."""
+        if head:
+            self._say(head, bold=True)
+        for x in lines:
+            self._say(x)
+        self.row += 1
+
+    def inputs(self, items, title=""):
+        """Figures that may be changed, in blue: (name, value, format, source or note). Returns {name: its cell for a formula}."""
+        self.table(["Input", "Value", "Source"], [[it[0], it[1], it[3] if len(it) > 3 else ""] for it in items], title=title)
+        t, out = self.tables[-1], {}
+        for i, it in enumerate(items):
+            c = self.ws.cell(t.first + i, 2)
+            c.font = self._font(color="222222" if str(it[1]).startswith("=") else "0000FF")          # worked out, not typed
+            c.number_format = _whole(it[1], _excel(it[2]) if len(it) > 2 and it[2] else c.number_format)
+            out[it[0]] = t.at("Value", i)
+        return out
+
+    def checks(self, items, title=""):
+        """(what is checked, one side, the other side): both are formulas or figures. Each line says ok or check, and so does the
+        first one for all of them. Returns that cell, for the front sheet."""
+        rows = [["All checks", None, None, None, None]] + [[it[0], it[1], it[2] if len(it) > 2 else 0, "=[Found]-[Should be]", None] for it in items]
+        t = self.table(["Check", "Found", "Should be", "Difference", "Result"], rows, title=title, mark=["All checks"],
+                       formats=dict.fromkeys(("Found", "Should be", "Difference"), '#,##0.00;-#,##0.00;"-"'))
+        for r in range(t.first + 1, t.last + 1):
+            self.ws.cell(r, 5).value = f'=IF(ISNUMBER(D{r}),IF(ABS(D{r})<0.01,"ok","check"),"check")'
+        self.ws.cell(t.first, 5).value = f'=IF(COUNTIF(E{t.first + 1}:E{t.last},"ok")=ROWS(E{t.first + 1}:E{t.last}),"ok","check")'
+        for word, color in (("ok", "2E7D4F"), ("check", "B3261E")):
+            self.ws.conditional_formatting.add(f"E{t.first}:E{t.last}", CellIsRule(operator="equal", formula=[f'"{word}"'], font=Font(color=color, bold=True)))
+        return t.at("Result", 0)
+
+    def table(self, header, rows, title="", total="", formats=None, mark=()):
+        """header: the column names. rows: values and formulas. total: the name of a last row of sums, such as "Total"."""
+        ws, header = self.ws, [str(h) for h in header]
+        rows = [list(r) + [None] * (len(header) - len(r)) for r in rows]
+        if any(len(r) > len(header) for r in rows):
+            raise ValueError(f"a row has {max(map(len, rows))} cells for {len(header)} columns: {header}")
+        formats = {str(k): _excel(v) for k, v in (formats or {}).items()}
+        if set(formats) - set(header):
+            raise KeyError(f"formats names {sorted(set(formats) - set(header))}, the columns are {header}")
+        mark = [mark] if isinstance(mark, str) else [str(m) for m in mark]
+        if title:
+            self._say(title, bold=True)
+        top, first = self.row, self.row + 1
+        line, strong = Side(style="thin", color="D5DBDC"), Side(style="thin", color="222222")
+        kinds = [_kind([r[c] for r in rows]) for c in range(len(header))]
+        for c, name in enumerate(header):
+            x = ws.cell(top, c + 1, name)
+            x.font, x.fill = self._font(bold=True, color=self.book.main), PatternFill("solid", fgColor=self.book.tint)
+            x.alignment = Alignment(horizontal=self._way(kinds[c]), vertical="center", wrap_text=True, indent=self._in(kinds, c))
+            x.border = Border(bottom=strong)
+        body = rows + ([[total] + [None] * (len(header) - 1)] if total else [])
+        for i, r in enumerate(body):
+            at, last = first + i, bool(total) and i == len(body) - 1
+            for c, v in enumerate(r):
+                fmt = formats.get(header[c]) or _format([q[c] for q in rows], kinds[c])
+                if last and c and kinds[c] == "number" and "%" not in fmt and '"x"' not in fmt and rows:
+                    v = f"=SUM({letter(c + 1)}{first}:{letter(c + 1)}{at - 1})"
+                if isinstance(v, str) and v.startswith("="):
+                    v = re.sub(r"\[([^\[\]]+)\]", lambda m: f"{letter(header.index(m[1]) + 1)}{at}" if m[1] in header else m[0], v)
+                x = ws.cell(at, c + 1, v)
+                x.font = self._font(bold=last or str(r[0]) in mark, color=self.book.main if str(r[0]) in mark else "222222")
+                x.alignment = Alignment(horizontal=self._way(kinds[c]), vertical="top", wrap_text=kinds[c] == "words", indent=self._in(kinds, c),
+                                        readingOrder=2 if self.book.rtl else 0)
+                x.border = Border(top=strong if last else None, bottom=None if last else line)
+                if fmt and not isinstance(v, str) or isinstance(v, str) and v.startswith("="):
+                    x.number_format = fmt or "General"
+        for c, name in enumerate(header):
+            fmt = formats.get(name) or _format([q[c] for q in rows], kinds[c])
+            cells = [_shown(r[c], fmt) for r in rows]
+            lead = max((len(w) for w in re.split(r"\s+", name)), default=0) * 1.1 + 2
+            need = max([len(x) + 2.5 for x in cells] + [lead, min(len(name) * 1.1 + 2, 16), 11 if kinds[c] == "number" and total else 0])
+            self.wide[c] = max(self.wide.get(c, 0), min(200, need) + self._in(kinds, c))
+            shares = [r[c] for r in rows if isinstance(r[c], float)]
+            if name not in formats and shares and max(map(abs, shares)) < 1 and len(shares) == sum(r[c] not in (None, "", 0) for r in rows):
+                self.book.faults.append(f'{ws.title}: "{name}" holds figures under 1 such as {shares[0]:g}: when they are shares, give formats={{"{name}": "0.0%"}}')
+        t = Table(self, header, first, first + len(rows) - 1, total)
+        self.tables.append(t)
+        self.row = first + len(body) + 1
+        return t
+
+    def _way(self, kind):
+        return "right" if kind == "number" or self.book.rtl else "center" if kind == "mark" else "left"
+
+    def _in(self, kinds, c):
+        """Air between a figure and the words after it."""
+        return 1 if c and kinds[c] != "number" and kinds[c - 1] == "number" else 0
+
+    # -------------------------------------------------------------------------------------------------- the page
+    def _finish(self):
+        ws, wide = self.ws, dict(self.wide)
+        give = {c: math.sqrt(w) for c, w in wide.items() if w > LONG}           # columns of sentences share what the others leave
+        room = PAGE - sum(w for c, w in wide.items() if c not in give)
+        for c in sorted(give, key=give.get):
+            wide[c] = min(wide[c], WIDEST, max(LONG, room * give[c] / sum(v for k, v in give.items() if v >= give[c])))
+            room -= wide[c]
+        if sum(wide.values()) > 1.35 * PAGE:
+            self.book.faults.append(f"{ws.title}: {len(wide)} columns are too many for one printed page: leave out what the reader does not need, or split the table")
+        for c, w in wide.items():
+            ws.column_dimensions[letter(c + 1)].width = round(w, 1)
+        room = max(sum(wide.values()), 70)
+        for c in self.long:                                                    # a long line runs over the table's width and no further
+            n = _rows(c.value, room / (1.35 if c.font.size > 11 else 1.0))
+            if n > 1 and len(wide) > 1:
+                ws.merge_cells(start_row=c.row, end_row=c.row, start_column=1, end_column=len(wide))
+                c.alignment = self._side(wrap_text=True)
+                ws.row_dimensions[c.row].height = n * (19 if c.font.size > 11 else 15) + 1
+        for t in self.tables:
+            for r in range(t.first - 1, t.last + 1 + bool(t.total)):
+                n = max(1 if str(ws.cell(r, c + 1).value).startswith("=") else _rows(_shown(ws.cell(r, c + 1).value, ws.cell(r, c + 1).number_format), wide.get(c, 10) - 1 - (ws.cell(r, c + 1).alignment.indent or 0))
+                        if ws.cell(r, c + 1).alignment.wrap_text else 1 for c in range(len(t.header)))
+                ws.row_dimensions[r].height = 15 * n + 3
+        ws.sheet_view.showGridLines = False
+        ws.sheet_view.rightToLeft = self.book.rtl
+        if len(self.tables) == 1:
+            t = self.tables[0]
+            ws.freeze_panes = ws.cell(t.first, 2 if len(t.header) > 6 else 1)
+            ws.print_title_rows = f"{t.first - 1}:{t.first - 1}"
+            if t.last - t.first >= 12:
+                ws.auto_filter.ref = f"A{t.first - 1}:{letter(len(t.header))}{t.last}"
+        flat = sum(wide.values()) > 95
+        high = sum(ws.row_dimensions[r].height or 15 for r in range(1, self.row))
+        ws.page_setup.orientation = "landscape" if flat else "portrait"
+        ws.page_setup.paperSize, ws.page_setup.fitToWidth = 9, 1
+        ws.page_setup.fitToHeight = 1 if high < 1.25 * (490 if flat else 740) else 0          # no second page for the last two lines
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        m = ws.page_margins
+        m.left = m.right = 0.5
+        m.top, m.bottom, m.footer = 0.6, 0.75, 0.35
+        ws.oddFooter.left.text, ws.oddFooter.right.text = "&A", "&P / &N"
+
+
+# ------------------------------------------------------------------------------------------------------- small parts
+def _kind(cells):
+    full = [v for v in cells if v not in (None, "")]
+    if full and all(isinstance(v, (int, float, dt.date)) or isinstance(v, str) and (v.startswith("=") or re.fullmatch(r"[-\u2212+(]?[\d.,\s]+(?:%|x)?\)?", v)) for v in full):
+        return "number"
+    return "words"
+
+
+def _format(cells, kind):
+    nums = [v for v in cells if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    if any(isinstance(v, dt.date) for v in cells):
+        return "d mmm yyyy"
+    if kind != "number":
+        return ""
+    if nums and all(isinstance(v, int) and 1900 <= v <= 2100 for v in nums):
+        return "0"
+    return '#,##0.0;-#,##0.0;"-"' if any(isinstance(v, float) and v != int(v) for v in nums) or not nums and cells else '#,##0;-#,##0;"-"'
+
+
+def _shown(v, fmt):
+    if v is None:
+        return ""
+    if isinstance(v, dt.date):
+        return "30 Sep 2027"
+    if isinstance(v, str):
+        return "0,000,000" if v.startswith("=") else v
+    n = len(m[1]) if (m := re.search(r"0\.(0+)", fmt or "")) else 0
+    return f"{v * 100:.{n}f}%" if "%" in (fmt or "") else f"{v:,.{n}f}"
+
+
+def _rows(text, width):
+    """How many lines the text takes in a column this many characters wide."""
+    n = 0
+    for part in str(text).split("\n"):
+        at, n = 0, n + 1
+        for w in part.split():
+            size = len(w) * 0.92
+            if at and at + 0.7 + size > width:
+                n, at = n + 1, size
+            else:
+                at += size + 0.7 * bool(at)
+            n += max(0, math.ceil(size / max(4, width)) - 1)
+    return max(1, n)

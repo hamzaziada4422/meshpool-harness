@@ -1,0 +1,102 @@
+"""The table parts for a workbook the agent writes itself (0.0.55). A played case with the small model gave a buyer list with
+bare headers, text cut off by the next column, ranks against the names, reserves as lines with a dash, and inputs of 5.75% shown
+as 5.8%: the plain script has to come out well without the model thinking of design."""
+import importlib.util
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from openpyxl import load_workbook
+
+FILE = Path(__file__).resolve().parents[1] / "defaults" / "skills" / "excel-model" / "sheet.py"
+spec = importlib.util.spec_from_file_location("sheet", FILE)
+K = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(K)
+
+WHY = "A chain of 210 dental centres that already opened in Tunisia in 2024 and has a team for buying abroad."
+HEAD = ["Rank", "Buyer", "Based in", "Cheque from", "Cheque to", "Why call first", "Risk", "Last contact"]
+ROWS = [[1, "Safsaf Health", "Riyadh", 15, 80, WHY, "Will want control from the first day, and says so.", "Oct 26"],
+        [2, "Mistral Santé", "Lyon", 15, 50, "Fits.", "", "Jun 26"]]
+
+
+def _made(tmp_path, build):
+    b = K.Book()
+    build(b)
+    b.save(tmp_path / "a.xlsx")
+    return b, load_workbook(tmp_path / "a.xlsx")
+
+
+def test_every_text_of_a_wide_table_is_seen_in_full(tmp_path):
+    b, wb = _made(tmp_path, lambda b: b.sheet("Call first", "Call Safsaf first", "USD million").table(HEAD, ROWS))
+    ws = wb["Call first"]
+    assert not b.faults
+    head = next(r for r in range(1, 9) if ws.cell(r, 1).value == "Rank")
+    for c in range(1, len(HEAD) + 1):
+        cell, wide = ws.cell(head + 1, c), ws.column_dimensions[K.letter(c)].width
+        assert ws.cell(head, c).fill.fgColor.rgb[-6:] != "000000" and ws.cell(head, c).font.bold
+        if isinstance(cell.value, str):
+            lines = 1 if len(cell.value) <= wide else K._rows(cell.value, wide - 1)
+            assert cell.alignment.wrap_text and ws.row_dimensions[head + 1].height >= 15 * lines, cell.value
+    assert sum(ws.column_dimensions[K.letter(c)].width for c in range(1, len(HEAD) + 1)) <= K.PAGE + 1      # not shrunk on paper
+    assert ws.cell(head + 1, 2).alignment.indent == 1                                                       # air after the rank
+    assert ws.page_setup.fitToWidth == 1 and ws.page_setup.orientation == "landscape" and ws.sheet_properties.pageSetUpPr.fitToPage
+    assert ws.print_title_rows and ws.freeze_panes
+
+
+@pytest.mark.parametrize("value,fmt,shown", [(0.0575, "0.0%", "0.00%"), (0.0225, "0%", "0.00%"), (0.03, "0.0%", "0.0%"), (6.25, "0.0x", '0.00"x"'),
+                                             (49.6, "#,##0", "#,##0.0"), (1200, "#,##0", "#,##0"), (0.125, "0.0%", "0.0%"), (2350, "0.0", "0.0")])
+def test_an_input_is_shown_with_every_place_it_was_typed_with(tmp_path, value, fmt, shown):
+    _, wb = _made(tmp_path, lambda b: b.sheet("Inputs", "Inputs").inputs([("Margin", value, fmt, "Term sheet")]))
+    cell = next(c for r in wb["Inputs"].iter_rows() for c in r if c.value == value)
+    assert cell.number_format == shown and cell.font.color.rgb[-6:] == "0000FF"
+
+
+def test_a_figure_worked_out_among_the_inputs_is_not_blue(tmp_path):
+    _, wb = _made(tmp_path, lambda b: b.sheet("Inputs", "Inputs").inputs([("Loan", 560, "#,##0"), ("Fee", "=B5*2%", "0.0")]))
+    assert next(c for r in wb["Inputs"].iter_rows() for c in r if c.value == "=B5*2%").font.color.rgb[-6:] == "222222"
+
+
+def test_names_in_a_formula_become_cells_and_a_total_leaves_out_shares(tmp_path):
+    def build(b):
+        t = b.sheet("Budget's plan", "Sales grow", "EGP million").table(
+            ["Line", "2026", "2027", "Growth"], [["Home", 410, 422, "=[2027]/[2026]-1"], ["Export", 95, 128, "=[2027]/[2026]-1"]], formats={"Growth": "0.0%"}, total="Total")
+        assert t.at("2027", "Total") == "'Budget''s plan'!$C$7" and t.at("2026") == "'Budget''s plan'!$B$5:$B$6"
+        with pytest.raises(KeyError, match="there are"):
+            t.at("2028")
+    _, wb = _made(tmp_path, build)
+    ws = wb["Budget's plan"]
+    assert ws["D5"].value == "=C5/B5-1" and ws["D5"].number_format == "0.0%" and ws["B7"].value == "=SUM(B5:B6)" and ws["D7"].value is None
+
+
+def test_a_share_without_a_format_is_said(tmp_path):
+    b, _ = _made(tmp_path, lambda b: b.sheet("A", "Shares").table(["Name", "Share"], [["x", 0.31], ["y", 0.69]]))
+    assert len(b.faults) == 1 and 'formats={"Share": "0.0%"}' in b.faults[0]
+
+
+def test_the_checks_say_ok_or_check(tmp_path):
+    ref = []
+    _, wb = _made(tmp_path, lambda b: ref.append(b.sheet("Checks", "Checks").checks([("Sources and uses", "=5", "=5"), ("Balance", "=1/0")])))
+    ws = wb["Checks"]
+    assert ref == ["'Checks'!$E$4"] and "COUNTIF(E5:E6" in ws["E4"].value
+    assert '"ok"' in ws["E5"].value and "ISNUMBER(D5)" in ws["E5"].value and ws["D6"].value == "=B6-C6"
+    assert len(ws.conditional_formatting) == 1
+
+
+def test_an_arabic_book_reads_from_the_right(tmp_path):
+    b = K.Book(rtl=True)
+    b.sheet("المشترون", "نتصل أولا بصفصاف").table(["المشتري", "الشيك"], [["صفصاف", 15]])
+    b.save(tmp_path / "a.xlsx")
+    ws = load_workbook(tmp_path / "a.xlsx").active
+    assert ws.sheet_view.rightToLeft and ws["A1"].alignment.horizontal == "right" and ws["A4"].alignment.readingOrder == 2
+
+
+def test_the_example_at_the_top_runs_as_written_and_is_short(tmp_path):
+    lines = FILE.read_text(encoding="utf-8").split('"""')[1].splitlines()
+    assert len(lines) < 30
+    code = "\n".join(x[4:] for x in lines if x.startswith("    "))
+    done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, env={"PYTHONPATH": str(FILE.parent), "PYTHONDONTWRITEBYTECODE": "1"})
+    assert done.returncode == 0 and "one page wide" in done.stdout, done.stderr + done.stdout
+    wb = load_workbook(tmp_path / "Budget 2027.xlsx")
+    assert wb.sheetnames == ["Inputs", "Budget", "Checks"] and re.match(r"=B5\*\(1\+'Inputs'!\$B\$5\)", wb["Budget"]["C5"].value)

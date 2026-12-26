@@ -42,8 +42,8 @@ KIND = {
                      "a picture they want is made from it with convert_document."),
     "document": ("a Word document", ""),
     "spreadsheet": ("an Excel workbook",
-                    "Write it in one script: inputs in their own cells, every total a live formula, no number typed "
-                    "inside a formula. In a budget read every column of their table: what they own, give away or "
+                    "Write it in one script with $TMPDIR/sheet.py, which gives tables their look; read its first 30 lines. "
+                    "Inputs in their own cells, every total a live formula, no number typed inside a formula. In a budget read every column of their table: what they own, give away or "
                     "throw out is not bought, so it is not in the total; say which rows were priced. Then recalc_and_read when you have it. A checks sheet you made yourself does "
                     "not replace meshpool's check."),
     "pdf": ("a PDF", "Use make_pdf when you have it."),
@@ -67,6 +67,7 @@ def lay_out(folder) -> None:
     import shutil
     base = C.APP / "defaults" / "skills" / "slides"
     shutil.copy(base / "deck.py", folder)
+    shutil.copy(base.parent / "excel-model" / "sheet.py", folder)
     for name, f in {"slides": base / "SKILL.md", **guides()}.items():
         _, body = f.read_text(encoding="utf-8").split("\n---\n", 1)
         (Path(folder) / f"{name}.md").write_text(body.lstrip("\n"), encoding="utf-8")

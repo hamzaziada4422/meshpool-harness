@@ -17,7 +17,7 @@ Leave out: names of the company, brands, products, owners, managers, customers a
 
 ## The page
 
-One sheet to print unless they say otherwise. With the page parts: `Deck(paper="A4")`, two pages at most.
+One printed A4 page unless they say otherwise, with the figures and a chart in the first half: it has to sell. Make it with the page parts (`$TMPDIR/deck.py`), not as a Word page: `Deck(paper="A4")`, with `rtl=True` in Arabic, then `d.profile(...)`; `help(Deck.profile)` shows how. Hand over the .pptx and a PDF of it. A Word file only when they ask for one.
 
 1. Title: what it is and why a buyer should care, with a figure ("A clinic group that doubled its profit in two years and owes nothing to banks"). The project name, not a slogan.
 2. Three or four figures: sales, EBITDA and margin, growth, and one the sector looks at.
@@ -30,4 +30,4 @@ Say which figures are audited, which are adjusted and by what. A weak point that
 
 ## The buyer list
 
-Take out who may not be called, and duplicates. Rank by fit (why they would want this one), means (size, cash, past deals) and speed. Columns: buyer, type, why them, what they bought before, contact, risk, order of calls. The first three get a sentence each: why first, and the opening line. Beware the direct competitor who only wants to look: last, or never.
+Take out who may not be called, and duplicates. Rank by fit (why they would want this one), means (size, cash, past deals) and speed. Make it with `$TMPDIR/sheet.py`, one row for each buyer, the first calls in a table of their own at the top. Columns: rank, buyer, type, why them, what they bought before, contact, risk, order of calls. The first three get a sentence each: why first, and the opening line. Beware the direct competitor who only wants to look: last, or never.
