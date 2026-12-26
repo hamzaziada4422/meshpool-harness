@@ -242,7 +242,7 @@ def next_step(s: dict, tried: list[str], fails: list[dict]):
 
 def plain(n: int, fails: list[dict], tried: list[str]) -> str:
     """The sentence that says a slide could not be laid out cleanly (for the answer and qa.json)."""
-    what = "; ".join(dict.fromkeys(f["message"].split(": ", 1)[-1].rstrip(".") for f in fails))[:220]
+    what = "; ".join(dict.fromkeys(f["message"].split(": ", 1)[-1].rstrip(".") for f in fails))
     return (f"[layout] Slide {n} could not be laid out cleanly after {len(tried)} automatic "
             f"attempt{'s' if len(tried) != 1 else ''} ({what}). Check it by eye before it goes out.")
 

@@ -27,6 +27,13 @@ def plain(line: str, rule: str = "") -> str:
     return re.sub(r"\s\(" + _CODE + r"\)$", "", s)
 
 
+def for_reader(line: str) -> str:
+    """A finding without the names the code gives things: "ov_ArgumentPanel" is the argument panel."""
+    def words(m):
+        return re.sub(r"(?<=[a-z])(?=[A-Z])|_|\d+$", " ", m.group(0).removeprefix("ov_")).strip().lower()
+    return re.sub(r"\bov_\w+|(?<=archetype ')\w+", words, re.sub(r"\bnode \d[\d.]*(?= )", "this page", line))
+
+
 def counts(text: str) -> dict | None:
     """{"failed", "smaller", "unseen"} from the first line of a report; None when it is not one."""
     m = _HEAD.search(str(text or "")[:4000])

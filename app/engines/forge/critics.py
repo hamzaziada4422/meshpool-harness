@@ -637,6 +637,7 @@ SOFT_CONTENT = ("[restated]", "[read]", "[synthesis]")
 
 def gate_add_content(quality: dict, left: dict) -> dict:
     """quality (gate_report) with the slides that still carry a content blocker marked not ok and the summary redone."""
+    from .findings import for_reader
     q = {**quality, "slides": [dict(x) for x in quality.get("slides") or []]}
     by_n = {x["n"]: x for x in q["slides"]}
     for n, msgs in (left or {}).items():
@@ -646,8 +647,8 @@ def gate_add_content(quality: dict, left: dict) -> dict:
                 if tag in SOFT_CONTENT:
                     continue
                 if str(m).startswith(tag):
-                    said = re.search(r"\((.+?)(?:\. [A-Z][^()]*)?\)\. ", str(m) + " ") if tag == "[layout]" else None
-                    words = said.group(1) if said else words          # what was seen on the page, not the three things it may be
+                    seen = str(m).partition(" (")[2].rpartition("). Check it by eye")[0] if tag == "[layout]" else ""
+                    words = for_reader(seen) or words                 # what was seen on the page, not the three things it may be
                     why += [words] if words not in why else []
         if not why:
             continue

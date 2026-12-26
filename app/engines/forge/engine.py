@@ -1827,16 +1827,16 @@ def plain_rules(codes: list[str]) -> str:
 
 
 def plain_findings(fails: list[dict]) -> str:
-    """What the checks found, each in its own words ("slide 1: labels inside a chart overlap each other: ..."), not the name of
-    the rule: "still to do: nothing overlaps" told the reader the opposite of what was found (25 Dec 2026)."""
-    from engines.forge.findings import plain
+    """What the checks found, each finding once and whole, in its own words ("slide 1: labels inside a chart overlap each other: ..."),
+    not the name of the rule: "still to do: nothing overlaps" told the reader the opposite of what was found (25 Dec 2026).
+    A figure with no source comes first: it is what a reader must hear about before the file goes out."""
+    from engines.forge.findings import for_reader, plain
     said = []
-    for f in fails:
-        t = re.split(r"(?<=[a-z0-9)'\"%])\. (?=[A-Z])", plain(str(f.get("message") or ""), str(f.get("rule") or "")).strip(), maxsplit=1)[0]
-        t = "numbers the sources do not support: " + t if f.get("rule") == "P29" else t
-        said.append(re.sub(r"^Slide (?=\d)", "slide ", t).rstrip(". "))
-    said = list(dict.fromkeys(x for x in said if x))
-    return "; ".join(said[:4]) + (f"; and {len(said) - 4} more" if len(said) > 4 else "")
+    for f in sorted(fails, key=lambda f: f.get("rule") not in ("P13", "P29")):
+        t = for_reader(plain(str(f.get("message") or ""), str(f.get("rule") or ""))).strip().rstrip(".")
+        t = "s" + t[1:] if t.startswith("Slide ") else t
+        said.append("numbers the sources do not support: " + t if t and f.get("rule") in ("P13", "P29") else t)
+    return "; ".join(dict.fromkeys(x for x in said if x))
 
 
 def qa_after(qa_path: Path, kept) -> list | None:
