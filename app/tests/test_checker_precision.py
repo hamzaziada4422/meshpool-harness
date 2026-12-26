@@ -17,7 +17,7 @@ import checker_cases as K
 from engines.forge import table_check as TC
 from engines.forge.common import soffice_convert
 from engines.forge.render import render
-from engines.forge.validate_pptx import load_rules, names_a_topic, validate
+from engines.forge.validate_pptx import know, load_rules, names_a_topic, validate
 
 NEED = 0.95
 
@@ -28,9 +28,9 @@ def _draw(slides, path):
     return json.loads(Path(r["provenance"]).read_text())
 
 
-def _failed(path, prov, check, draw=False, storyline=None) -> dict:
+def _failed(path, prov, check, draw=False, storyline=None, facts=()) -> dict:
     """{slide number: [messages]} of one check."""
-    res = validate(str(path), load_rules(), provenance=prov, render=draw, density="balanced", storyline=storyline)
+    res = validate(str(path), know(load_rules(), list(facts)), provenance=prov, render=draw, density="balanced", storyline=storyline)
     out: dict = {}
     for f in res["failures"]:
         if f["check"] == check and f.get("status", "fail") == "fail":
@@ -190,26 +190,63 @@ def _drop_source(sl):
 
 
 def test_no_source_line(good, tmp_path):
-    """A summary and the next steps restate sourced figures: they need no source line. A chart, a table or a page of
-    figures does."""
-    ok = ["end_ward", "end_trip", "end_choir", "end_ar", "sum_club", "sum_ar", "sum_minus", "cover_figure", "words_only", "bar_library"]
-    _rule(good, tmp_path, "no_source_line", ok, dict.fromkeys(
-        ["bridge_energy", "bridge_staff", "bridge_clinic", "bar_library", "trend_farm", "arg_bus", "arg_blood", "grid_shop", "tiles_app", "table_ar"], _drop_source))
+    """A summary and the next steps restate figures that another page sources: they need no source line. A chart, a table or a page
+    of figures does, and so does a summary or a closing page whose figures stand nowhere else: "Sign the $64m facility at 412 bps"
+    passed, because the rule looked at the kind of page and never at the figures."""
+    restating = ["end_ward", "end_trip", "end_choir", "end_ar", "sum_club", "sum_ar", "sum_minus"]
+    figures = [t for k in restating for t in _lines(K.SLIDES[k]) if any(c.isdigit() for c in t)]
+    tables = [{"archetype": "table_focus", "title": "The figures behind the paper", "table": {"columns": ["Figure", "Page"], "rows": [[t, "1"] for t in part], "prov": ["F1"]},
+               "source": {"text": "Own records", "prov": ["F1"]}} for part in (figures[i:i + 8] for i in range(0, len(figures), 8))]
+    prov = _draw([copy.deepcopy(K.SLIDES[k]) for k in restating] + tables, tmp_path / "with.pptx")
+    f = _failed(tmp_path / "with.pptx", prov, "no_source_line")
+    false = {k: f[i][0][:140] for i, k in enumerate(restating, 1) if i in f}
+    p, prov, no = good
+    f = _failed(p, prov, "no_source_line")
+    false |= {k: f[no[k]][0][:140] for k in ("cover_figure", "words_only", "bar_library") if no[k] in f}
+    missed = [k for k in ("end_ward", "sum_club", "sum_minus") if no[k] not in f]                    # the same pages, their figures on no other page
+    how = dict.fromkeys(["bridge_energy", "bridge_staff", "bridge_clinic", "bar_library", "trend_farm", "arg_bus", "arg_blood", "grid_shop", "tiles_app", "table_ar"], _drop_source)
+    bad, prov = _spoil(good, tmp_path, how)
+    f = _failed(bad, prov, "no_source_line")
+    _score(false, missed + [k for k in how if no[k] not in f], 23)
+
+
+def _lines(node) -> list:
+    if isinstance(node, dict):
+        return [t for k, v in node.items() if k not in ("prov", "archetype", "title_prov") for t in _lines(v)]
+    return [t for v in node for t in _lines(v)] if isinstance(node, list) else [node] if isinstance(node, str) else []
+
+
+def test_figures_with_no_source_of_their_own():
+    """A title or a subtitle is not covered by the page's source line, and another page vouches only for the same figure in the
+    same unit. Before: "Net debt is $613m" in a subtitle passed, and the 455 stores of one page vouched for a $455m fine."""
+    from engines.forge.sourced import Sources, cites_of
+    chart = {"kind": "column", "categories": ["2023", "2024", "2025"], "unit": "$m", "series": [{"name": "Revenue", "values": [210, 228, 247]}], "prov": ["F1"]}
+    page = {"archetype": "bar_takeaway", "title": "Revenue rose to $247m, up 8% in a year", "subtitle": "Net debt is $613m", "chart": chart,
+            "bullets": [{"text": "The group has 455 stores", "prov": ["F1"]}], "source": {"text": "Company accounts", "prov": ["F1"]}}
+    end = {"archetype": "closing", "title": "Two steps remain", "steps": [{"action": "Accept a fine of $455m"}, {"action": "Keep the 455 stores and $247m of revenue"}]}
+    s = Sources({"cites": {"1": cites_of(page), "2": cites_of(end)}})
+    has = lambda n, raw, v, u: s.has(n, raw, v, u)                                                  # noqa: E731
+    assert has(1, "$247m", 247.0, "m") and has(1, "8%", 8.0, "%") and has(1, "455", 455.0, "") and not has(1, "$613m", 613.0, "m")
+    assert has(2, "$247m", 247.0, "m") and has(2, "455", 455.0, "") and not has(2, "$455m", 455.0, "m")
+    assert Sources({"cites": {"1": cites_of(dict(page, subtitle_prov=["F2"]))}}).has(1, "$613m", 613.0, "m")
 
 
 # ---------------------------------------------------------------------------------------------- P14 text against chart
 def test_text_chart_mismatch(good, tmp_path):
     """A figure from another fact (a cost, a count, a limit, a forecast) beside a chart is not a misquote of the chart.
-    A wrong value for a bar the text names is one, percentages too: "The depot causes 73%" passed beside a bar of 58%
-    because 73 is 58 plus 15."""
+    A wrong value for a bar the text names is one, percentages too. Six of ten stand out in code by the files' own figures; "The
+    depot causes 73%" beside a bar of 58% can be 58 and 15 together, so the reader is told what the bar is."""
     ok = ["bar_library", "trend_farm", "arg_bus", "arg_blood", "grid_shop", "bar_tram", "trend_gifts", "bridge_energy", "bridge_staff", "bridge_clinic"]
     p, prov, no = good
     f = _failed(p, prov, "text_chart_mismatch")
     false = {k: f[no[k]][0][:200] for k in ok if no[k] in f}
     bad = K.misquoting()
     prov2 = _draw(bad, tmp_path / "mis.pptx")
-    f = _failed(tmp_path / "mis.pptx", prov2, "text_chart_mismatch")
-    _score(false, [s["title"] for i, s in enumerate(bad, 1) if i not in f], 20)
+    f = _failed(tmp_path / "mis.pptx", prov2, "text_chart_mismatch", facts=K.misquote_facts())
+    assert not false and len(f) >= 6, (false, f)
+    from engines.forge.chart_text import slide_tables
+    told = {int(w.split()[1]) for w, _about, rows in slide_tables(tmp_path / "mis.pptx", K.misquote_facts()) if any(r[0] == "look at" for r in rows)}
+    _score(false, [s["title"] for i, s in enumerate(bad, 1) if i not in f and i not in told], 20)
 
 
 # ---------------------------------------------------------------------------------------------- P11 a title with no verb

@@ -10,9 +10,8 @@ from __future__ import annotations
 
 import re
 
-MEASURED = re.compile(r"(?i)[$€£¥%٪]|\b(?:EGP|USD|EUR|GBP|SAR|AED|CHF|JPY|INR|thousands?|millions?|billions?|bn|mn|m|k|b|x|pp|bps?|percent|per ?cent|index)\b|"
-                      r"ألف|مليون|مليار|ريال|دولار|درهم|جنيه")
-_AVERAGE = re.compile(r"(?i)\b(?:average|mean|median|avg|rate|ratio|per|score|index|rating|yield|time|multiple)\b|متوسط|معدل|نسبة")
+from .quantity import unit as unit_of
+
 FAR = 20                   # times: two series this far apart are not one measure when no unit says they are
 
 
@@ -28,22 +27,24 @@ def _other_measure(a: dict, b: dict) -> bool:
     ua, ub = (str(s.get("unit") or "").strip().lower() for s in (a, b))
     if ua and ub:
         return ua != ub
-    if bool(_AVERAGE.search(str(a.get("name") or ""))) != bool(_AVERAGE.search(str(b.get("name") or ""))):
-        return True
     big = [max(map(abs, _nums(s.get("values"))), default=0) for s in (a, b)]
     return min(big) > 0 and max(big) / min(big) >= FAR
+
+
+def measured(unit) -> bool:
+    """Is it an amount, a share or a multiple, so not a thing one counts?"""
+    return bool(unit_of(unit)[0])
 
 
 def counted(series: list, unit: str = "", one: bool = False) -> list[bool]:
     """For each series [{"name", "values", "unit"}] of a chart: does it count whole things, so that no label of it prints a
     decimal? unit: whatever says what the chart measures (its unit; for the checker, its heading and formats too). one: the series are parts of one stack."""
-    if MEASURED.search(str(unit or "")):
+    if measured(unit):
         return [False] * len(series)
     out = []
     for s in series:
         rest = [t for t in series if t is not s and any(not v.is_integer() for v in _nums(t.get("values")))]
-        out.append(_whole(s.get("values")) and not MEASURED.search(str(s.get("unit") or "")) and not _AVERAGE.search(str(s.get("name") or ""))
-                   and all(not one and _other_measure(s, t) for t in rest))
+        out.append(_whole(s.get("values")) and not measured(s.get("unit")) and all(not one and _other_measure(s, t) for t in rest))
     return out
 
 

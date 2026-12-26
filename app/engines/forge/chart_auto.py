@@ -129,7 +129,8 @@ def grows(chart: dict, se: dict, said: str = "") -> bool:
 
 def _whole_year(label: str) -> int | None:
     """The year of a bar that stands for one whole year. Not of "2025 YTD", "2024 average" or "LTM"."""
-    return None if re.search(r"\d\S*\s+\S", label.strip()) else label_year(label)
+    words = label.split()
+    return None if any(ch.isdigit() for w in words[:-1] for ch in w) else label_year(label)
 
 
 def growth_years(chart: dict, series=0, said: str = "", j0: int = 0, j1: int | None = None, asked: bool = False) -> int | None:

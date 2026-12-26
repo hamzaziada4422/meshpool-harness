@@ -29,7 +29,7 @@ from . import master_catalog as MC
 from . import meaning as MG
 from . import notes as NT
 from .common import font_file, is_rtl, open_pptx, positive_axis_ids, wrap_lines
-from .label_decimals import MEASURED
+from .label_decimals import measured
 from .sourced import cites_of
 from .common import numbers as number_tokens
 
@@ -1044,7 +1044,7 @@ KINDS = {"bar": XL_CHART_TYPE.BAR_CLUSTERED, "column": XL_CHART_TYPE.COLUMN_CLUS
 
 def _num_format(unit: str, vals) -> str:
     u = (unit or "").strip()
-    dec = "0" if all(abs(v - round(v)) < 1e-9 for v in vals) and (max((abs(v) for v in vals), default=0) >= 100 or not MEASURED.search(u)) else "0.0"
+    dec = "0" if all(abs(v - round(v)) < 1e-9 for v in vals) and (max((abs(v) for v in vals), default=0) >= 100 or not measured(u)) else "0.0"
     core = "#,##0" if dec == "0" else "#,##0.0"
     if u in ("$", "$m", "$mm", "$bn", "£", "€", "£m", "€m"):
         sym = u[0]

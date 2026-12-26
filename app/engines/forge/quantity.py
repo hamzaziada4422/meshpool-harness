@@ -16,6 +16,7 @@ _MONEY = ("usd eur gbp jpy chf cad aud nzd sek nok dkk sgd hkd cny inr egp sar a
 WORDS = {w: ("scale", k) for k, ws in _SCALE.items() for w in ws.split()} | {w: ("money", None) for w in _MONEY.split()} | {
     "x": ("x", None), "times": ("x", None), "pp": ("pp", None), "pts": ("pp", None), "bp": ("bp", None), "bps": ("bp", None), "percent": ("%", None), "pct": ("%", None)}
 _PLAIN = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬٪−×", "01234567890123456789.,%-x")      # one sign for one sign: places in the text stay
+_SPACES = str.maketrans("", "", " \u00a0\u202f'’")
 _NUMBER = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:[ \u00a0\u202f'’]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:[.,]\d+)*)")
 _WORD = re.compile(r"[^\W\d_]+")
 
@@ -33,7 +34,7 @@ class Figure:
     end: int
 
     def year(self) -> bool:
-        return not self.kind and re.fullmatch(r"(?:19|20)\d\d", self.raw) is not None
+        return not self.kind and len(self.raw) == 4 and self.raw.isdigit() and 1900 <= self.values[0] < 2100
 
 
 def _money(ch: str) -> bool:
@@ -57,14 +58,14 @@ def unit(*texts) -> tuple[str, float | None]:
 
 def _meanings(digits: str) -> list[tuple[float, int]]:
     """What the digits may mean: [(value, how many of them stand after the decimal sign)]."""
-    d = re.sub(r"[ \u00a0\u202f'’]", "", digits)
+    d = digits.translate(_SPACES)
     signs = [c for c in d if c in ".,"]
     if not signs:
         return [(float(d), 0)]
     if len(set(signs)) == 2 or len(signs) > 1:             # "1.234,5", "1,234,567"
         dec = signs[-1] if signs.count(signs[-1]) == 1 else ""
         whole, _s, part = d.rpartition(dec) if dec else (d, "", "")
-        return [(float(re.sub(r"[.,]", "", whole) + ("." + part if part else "")), len(part))]
+        return [(float(whole.replace(".", "").replace(",", "") + ("." + part if part else "")), len(part))]
     whole, _s, part = d.partition(signs[0])
     if len(part) == 3 and whole != "0":
         both = [(float(whole + part), 0), (float(f"{whole}.{part}"), 3)]
@@ -97,14 +98,13 @@ def read(text) -> list[Figure]:
         if kind is None and _WORD.match(t[b:]):
             continue                                       # "2nd", "3D"
         means = _meanings(m.group(0))
-        lead = t[:a].rstrip(" ") if t[:a].endswith("- ") else t[:a]
-        minus = bool(re.search(r"(?:^|[\s(])-$", lead)) and lead == t[:a]
+        minus = t[a - 1:a] == "-" and (t[a - 2:a - 1] in ("", "(") or t[a - 2].isspace())
         bracket = t[a - 1:a] == "(" and t[b:b + 1] == ")"
         zeros = len(m.group(0)) - len(m.group(0).rstrip("0")) if means[0][0] >= 100 else 0         # "1,200" is a round figure
         out.append(Figure(said[a:b].strip(), tuple(v for v, _d in means), kind or ("scale" if scale else ""), scale, tuple(0.5 * 10.0 ** (-d or zeros) for _v, d in means),
                           -1 if minus else 1 if t[a - 1:a] == "+" else 0, bracket, a, b))
     for i in range(len(out) - 2, -1, -1):                  # "10-12%": the first end takes the unit of the second
         p, q = out[i], out[i + 1]
-        if not p.kind and q.kind and re.fullmatch(r"\s?[-–—]\s?", t[p.end:q.start]):
+        if not p.kind and q.kind and t[p.end:q.start].strip() in ("-", "–", "—"):
             out[i] = Figure(p.raw, p.values, q.kind, q.scale, p.halves, p.sign, p.bracket, p.start, p.end)
     return out

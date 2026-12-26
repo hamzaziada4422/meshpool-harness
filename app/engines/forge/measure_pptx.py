@@ -255,7 +255,7 @@ def _chart_info(gf, slide_part) -> dict:
         except Exception:
             embedded = {"partname": None, "error": "externalData relationship does not resolve"}
     label_sizes = [int(s) / 100 for s in x.xpath(".//c:txPr//a:defRPr/@sz", namespaces=NS)]
-    return {"partname": str(part.partname), "types": types, "stacked": any(re.search(r":(?:stacked|percentStacked)$", t) for t in types), "series": series, "categories": cats, "embedded": embedded,
+    return {"partname": str(part.partname), "types": types, "stacked": any(t.endswith((":stacked", ":percentStacked")) for t in types), "series": series, "categories": cats, "embedded": embedded,
             "label_sizes": label_sizes, "formats": [f for f in x.xpath(".//c:numFmt/@formatCode", namespaces=NS)
                                                     if f and f != "General"],
             "srgb": len(x.findall(".//a:srgbClr", NS)),

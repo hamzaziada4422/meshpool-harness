@@ -27,7 +27,16 @@ from engines.forge import writer_rules as WR  # noqa: E402
 from engines.forge.common import load_rules  # noqa: E402
 
 R = load_rules()
-IGNORE = re.compile(R["pptx"]["provenance"]["ignore_numbers"])
+
+
+def files(*facts):
+    """The rules of a run that has read these facts."""
+    from engines.forge.validate_pptx import know
+    return know(copy.deepcopy(R), [{"id": f"F{i}", "text": t} for i, t in enumerate(facts, 1)])
+
+
+ROUNDS = ("Egyptian fintechs raised $282.3M in 2025 across 25 rounds, a median disclosed round of $6.8M", "MNT-Halan's $71.4M led by CIB; Khazna raised $16M", "A $10-25M ticket")
+LIST = files("Forbes list: UAE 150 companies, Saudi Arabia 130, Egypt 100", *ROUNDS)
 
 # slide 5 and slide 6 of the run, as the writer returned them (slides.json of the delivered draft)
 FUNDING = {
@@ -70,9 +79,9 @@ def _render(slides, path):
     return json.loads(Path(r["provenance"]).read_text())
 
 
-def _p14(path, prov) -> list[str]:
+def _p14(path, prov, rules=None) -> list[str]:
     from engines.forge.validate_pptx import validate
-    res = validate(str(path), provenance=prov, render=False)
+    res = validate(str(path), rules, provenance=prov, render=False)
     return [f["message"] for f in res["failures"] if f["rule"] == "P14" and f["status"] == "fail"]
 
 
@@ -94,7 +103,7 @@ MISQUOTED = dict(FUNDING, title="Egypt leads the region with 140 funded companie
 
 def test_a_figure_of_something_else_beside_a_chart_is_no_misquote(tmp_path):
     """Six paid rewrites were spent on this page: funding ($282.3M) beside a chart that counts companies."""
-    assert WR.unplotted(FUNDING) == [] and not [m for m in WR.precheck(FUNDING, "read") if m.startswith("[P14]")]
+    assert WR.unplotted(FUNDING) == [] and WR.unplotted(FUNDING, files("UAE 15, Saudi Arabia 13, Egypt 10", *ROUNDS)) == [] and not [m for m in WR.precheck(FUNDING, "read") if m.startswith("[P14]")]
     out = tmp_path / "s5.pptx"
     assert _p14(out, _render([FUNDING], out)) == []
     texts = " ".join(_texts(Presentation(str(out)).slides[0]).values())
@@ -102,15 +111,18 @@ def test_a_figure_of_something_else_beside_a_chart_is_no_misquote(tmp_path):
 
 
 def test_the_precheck_reads_p14_on_the_slide_json_as_the_checker_does_after_the_draw(tmp_path):
-    found = dict(WR.unplotted(MISQUOTED))
-    assert found == {("title",): ["140"], ("takeaway", "text"): ["131"]}
-    msgs = WR.precheck(MISQUOTED, "read")
+    found = dict(WR.unplotted(MISQUOTED, LIST))
+    assert found == {("takeaway", "text"): ["131"]}        # a round bare number may be anything ("in 100 cities"), so 140 goes to the reader:
+    from engines.forge.chart_text import tables
+    look = [r for r in tables(WR.exhibit_charts(MISQUOTED), [MISQUOTED["title"]], WR._about(MISQUOTED), LIST["pptx"]["agreement"])[0] if r[0] == "look at"]
+    assert look == [["look at", "140: neither the chart nor the files give it", MISQUOTED["title"]]]
+    msgs = WR.precheck(MISQUOTED, "read", rules=LIST)
     p14 = [m for m in msgs if m.startswith("[P14]")]
     assert p14 and WR.hard(p14) == p14                     # the checker's own rule: it triggers the one retry
-    assert "140" in p14[0] and "the chart plots 150, 130, 100" in p14[0]
+    assert "131" in p14[0] and "the chart plots 150, 130, 100" in p14[0]
     out = tmp_path / "s5.pptx"                             # the same figures as the check after rendering
-    msg = " ".join(_p14(out, _render([MISQUOTED], out)))
-    assert "140 (nearest chart value" in msg and "131 (nearest chart value 130)" in msg and "$282.3M" not in msg, msg
+    msg = " ".join(_p14(out, _render([MISQUOTED], out), LIST))
+    assert "131 (nearest chart value 130)" in msg and "$282.3M" not in msg, msg
     assert WR.unplotted(dict(MISQUOTED, fixed=True)) == []   # a model page is traced cell by cell instead
 
 
@@ -120,10 +132,10 @@ def test_a_misquote_is_asked_about_once_and_never_hidden_in_a_footnote():
     def stubborn(findings, slide):                         # corrects the title, keeps the wrong takeaway
         asked.append(findings)
         return dict(slide, title="Egypt has 100 funded companies on the Forbes list")
-    got, rep = WR.check_slide(copy.deepcopy(MISQUOTED), "read", R, "", retry=stubborn)
+    got, rep = WR.check_slide(copy.deepcopy(MISQUOTED), "read", LIST, "", retry=stubborn)
     assert len(asked) == 1 and any(f.startswith("[P14]") for f in asked[0]) and rep["retried"]
     left = [f for f in rep["left"] if f.startswith("[P14]")]
-    assert "131" in " ".join(left or WR.precheck(got, "read"))   # still told: a footnote would hide it from the check
+    assert "131" in " ".join(left or WR.precheck(got, "read", rules=LIST))   # still told: a footnote would hide it from the check
     assert got["footnotes"] == FUNDING["footnotes"] and len(got["bullets"]) == 3
 
 
@@ -132,24 +144,25 @@ def test_differences_shares_and_totals_are_on_the_chart():
                "chart": {"kind": "bar", "categories": ["North", "South", "East"], "unit": "$m",
                          "series": [{"name": "Revenue", "values": [420, 310, 220]}]},
                "bullets": [{"text": "North is $110m ahead of the South"}, {"text": "The three regions sum to $950m"}]}
-    assert WR.unplotted(plotted) == []
+    sold = files("Revenue: North $420m, South $310m, East $220m")
+    assert WR.unplotted(plotted) == [] and WR.unplotted(plotted, sold) == []
     wrong = dict(plotted, title="North leads with $510m of revenue", bullets=[{"text": "Revenue in the three regions totals $1,240m"}])
-    assert dict(WR.unplotted(wrong)) == {("title",): ["$510m"], ("bullets", 0, "text"): ["$1,240m"]}
+    assert dict(WR.unplotted(wrong, sold)) == {("title",): ["$510m"], ("bullets", 0, "text"): ["$1,240m"]}
 
 
 def test_p14_no_longer_reads_a_rescaled_amount_as_a_small_ratio_of_two_bars():
     """Bars are named: a figure that names no bar of a chart of something else ("$282.3M" beside a count) is no quote of it."""
     from engines.forge.validate_pptx import unplotted
     funds = [{"series": [{"values": [15.0, 13.0, 10.0]}], "categories": ["Gulf", "Levant", "Egypt"], "formats": ['"$"0'], "unit": "$bn"}]
-    A = R["pptx"]["agreement"]
+    A = files("Gulf $15bn, Levant $13bn, Egypt $10bn")["pptx"]["agreement"]
     # $1.3bn sat within the small-number leeway of the ratio 13 / 10: it passed beside a bar of 13
-    assert unplotted(funds, ["The Gulf raised $1.5bn", "Egypt raised $13.6bn", "The Levant raised $13.0bn"], IGNORE, A) == ["$1.5bn", "$13.6bn"]
+    assert unplotted(funds, ["The Gulf raised $1.5bn", "Egypt raised $13.6bn", "The Levant raised $13.0bn"], A) == ["$1.5bn", "$13.6bn"]
     money = [{"series": [{"values": [3400.0, 2950.0]}], "categories": ["2024", "2025"], "formats": ['"$"#,##0']}]
-    assert unplotted(money, ["$3.4B", "$3.40bn", "$2,950m"], IGNORE, A) == []                  # scaled quotes still match
+    assert unplotted(money, ["$3.4B", "$3.40bn", "$2,950m"]) == []                              # scaled quotes still match
     pct = [{"series": [{"values": [0.084, 0.12, 0.2]}], "categories": ["A", "B", "C"], "formats": ["0%"]}]
-    assert unplotted(pct, ["8%", "12.0%"], IGNORE, A) == []                                    # rounded shares still match
+    assert unplotted(pct, ["8%", "12.0%"]) == []                                                # rounded shares still match
     small = [{"series": [{"values": [3.45, 2.1, 1.0]}], "categories": ["A", "B", "C"], "formats": ['0.0"x"']}]
-    assert unplotted(small, ["3.4x"], IGNORE, A) == []                                         # as written, the leeway holds
+    assert unplotted(small, ["3.4x"]) == []                                                     # as written, the leeway holds
 
 
 def test_every_writer_is_told_what_may_be_said_of_a_chart():
@@ -308,7 +321,7 @@ def test_p14_names_the_slide_each_figure_and_the_chart_value_beside_it(tmp_path)
     out = tmp_path / "s3.pptx"                             # wallets, other estimates and a share: not quotes of this chart
     assert WR.unplotted(MARKET) == [] and _p14(out, _render([MARKET], out)) == []
     wrong = dict(MARKET, title="The market grows to $4,125.2M by 2034")
-    msgs = _p14(out, _render([wrong], out))
+    msgs = _p14(out, _render([wrong], out), files("Market size $886.4M in 2025, $3,125.2M in 2034, 14.58% a year", *(b["text"] for b in MARKET["bullets"])))
     assert len(msgs) == 1 and msgs[0].startswith("Slide 1: "), msgs
     for said in ("$4,125.2M (nearest chart value 3,125.2)", "The chart plots 886.4, 3,125.2"):
         assert said in msgs[0], (said, msgs[0])

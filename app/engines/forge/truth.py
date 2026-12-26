@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from itertools import combinations
+from itertools import combinations, takewhile
 
 from . import data_claims as D
 from . import follows as FO
@@ -794,11 +794,13 @@ def _earlier(brief: str) -> tuple[str, dict]:
             kept += head + body
             continue
         at = old[head[4:].partition(f" ({EARLIER})")[0]] = {}
-        for page in re.split(r"(?m)^## Slide (?=\d)", body)[1:]:
-            for line in page.split("\n"):
-                label, sep, said = line.strip("- ").partition(":")
-                if sep and label.strip().lower() in ("source", "sources", "المصدر"):
-                    at.setdefault(int(re.match(r"\d+", page)[0]), []).extend(q.strip() for q in said.split(";") if q.strip())
+        page = 0
+        for line in body.splitlines():
+            if line.startswith("## Slide "):
+                page = int("".join(takewhile(str.isdigit, line[9:])) or 0)
+            label, sep, said = line.strip("- ").partition(":")
+            if page and sep and label.strip().lower() in ("source", "sources", "المصدر"):
+                at.setdefault(page, []).extend(q.strip() for q in said.split(";") if q.strip())
     return kept, old
 
 

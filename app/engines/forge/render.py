@@ -5102,7 +5102,7 @@ def last_line_inset(title: str, w: float, size: float, f, lines: int) -> float:
         if w - 0.1 * k < 2.5:
             break
         laid = [_lines(title, w - 0.1 * k, size, f, z) for z in (0.93, 0.97, 1.0)]
-        if all(len(ls) <= lines and len(ls[-1].split()) > 1 and not any(re.search(r"\w[-\u2010\u2013]$", ln) for ln in ls) for ls in laid):
+        if all(len(ls) <= lines and len(ls[-1].split()) > 1 and not any(ln.endswith(("-", "\u2010", "\u2013")) for ln in ls) for ls in laid):
             return 0.1 * k
     return 0.0
 
@@ -7929,13 +7929,6 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             bad = None
         except Exception as e:                             # noqa: BLE001 - a wrong-typed field costs this slide only
             s, bad = dict(raw, tags=[]), f"{type(e).__name__}: {e}"
-        try:                                               # a growth percent must agree with the plotted series
-            from .claims import reconcile_growth_claims
-            _new = reconcile_growth_claims(s)
-            if _new is not s:                              # edit the slide in place: later steps write back into it
-                s.update(_new)
-        except Exception as _cx:                           # noqa: BLE001
-            swallowed(_cx, "forge.render.claims")
         spec = s.pop("_design", None)                      # a design-first layout spec (design.py), if any
         n += 1
         try:                                               # the cells as the writer filled them, before any reflow

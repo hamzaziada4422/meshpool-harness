@@ -5,6 +5,17 @@ with another figure and the title of an older chart are still caught. What a cha
 royalty, a loyer or a word in Arabic is as good as revenue."""
 import pytest
 
+from engines.forge.common import load_rules
+from engines.forge.validate_pptx import know
+
+
+def rules(*facts):
+    """The rules of a run that has read these facts: which figures its files hold."""
+    return know(load_rules(), [{"id": f"F{i}", "text": t} for i, t in enumerate(facts, 1)])
+
+
+FILES = ("Gain from buying £412 thousand on the plan and £161 thousand with orders a fifth lower", "Kiln price £5.38 million, paid at the end of 2026",
+         "Break even at a rent of £2.53 a piece or a kiln that costs £655,000 more", "Tarnow bills 700,000 pieces a year in any case")
 
 KILN = {"node": "1.1", "archetype": "exhibit_argument", "title": "Buying the kiln beats renting by £412,000 on the plan",
         "title_right": "The answer holds with fewer orders",
@@ -28,10 +39,10 @@ def test_the_amount_to_approve_stays_beside_a_chart_of_the_gain(tmp_path):
     from engines.forge import writer_rules as WR
     from engines.forge.render import render
     from engines.forge.validate_pptx import validate
-    assert WR.unplotted(KILN) == [] and not [m for m in WR.precheck(KILN, "read") if m.startswith("[P14]")]
+    assert WR.unplotted(KILN) == [] and WR.unplotted(KILN, rules(*FILES)) == [] and not [m for m in WR.precheck(KILN, "read") if m.startswith("[P14]")]
     out = tmp_path / "s.pptx"
     render([KILN], str(out), fix_labels=False)
-    p14 = lambda p: [f["message"] for f in validate(str(p), render=False)["failures"] if f["rule"] == "P14"]
+    p14 = lambda p: [f["message"] for f in validate(str(p), rules(*FILES), render=False)["failures"] if f["rule"] == "P14"]
     assert p14(out) == []
     wrong = _with(KILN, 0, "Buying still wins by **£175,000**.")                      # the bar says 161
     render([wrong], str(out), fix_labels=False)
@@ -44,12 +55,15 @@ def test_the_amount_to_approve_stays_beside_a_chart_of_the_gain(tmp_path):
     (dict(KILN, title="Buying the kiln beats renting by £612,000 on the plan"), ("title",), "612,000")])       # the title of an older chart
 def test_a_figure_that_reads_as_the_charts_and_is_not_is_still_caught(slide, where, figure):
     from engines.forge import writer_rules as WR
-    assert WR.unplotted(slide) == [(where, [figure])]
+    from engines.forge.chart_text import tables
+    assert WR.unplotted(slide, rules(*FILES)) == [(where, ["£" + figure])]
+    said = slide["title"] if where == ("title",) else slide["blocks"][0]["text"]
+    assert any(r[0] == "look at" and figure in r[1] for r in tables([slide["chart"]], [said])[0])         # no facts at hand: the reader is told
 
 
 def test_a_title_may_ask_for_the_amount_and_give_the_charts_figure():
     from engines.forge import writer_rules as WR
-    assert WR.unplotted(dict(KILN, title="Approve £5.38 million for the kiln: it leaves us £412,000 better off")) == []
+    assert WR.unplotted(dict(KILN, title="Approve £5.38 million for the kiln: it leaves us £412,000 better off"), rules(*FILES)) == []
 
 
 def _page(measure, unit, bars, said):
@@ -71,9 +85,14 @@ MUDUN = {"الرياض": 42, "جدة": 31, "الدمام": 18}
 ])
 def test_what_a_chart_measures_is_read_from_its_own_labels(measure, unit, bars, right, other, wrong):
     from engines.forge import writer_rules as WR
-    assert WR.unplotted(_page(measure, unit, bars, right)) == []
-    assert WR.unplotted(_page(measure, unit, bars, other)) == []
-    assert WR.unplotted(_page(measure, unit, bars, wrong)) != []
+    files = [f"{measure} {name} {v}" for name, v in bars.items()]
+    assert WR.unplotted(_page(measure, unit, bars, right), rules(*files)) == []
+    assert WR.unplotted(_page(measure, unit, bars, other), rules(*files, other)) == []
+    if measure == "Tonnage":                               # two bare digits may be anything: the reader sees 42 beside the name
+        from engines.forge.chart_text import tables
+        assert tables([_page(measure, unit, bars, wrong)["chart"]], [wrong])[0][:2] == [["in kt", "Salar", "Punta", "Loma"], ["Tonnage", "42", "31", "18"]]
+    else:
+        assert WR.unplotted(_page(measure, unit, bars, wrong), rules(*files)) != []
 
 
 @pytest.mark.parametrize("title", [
@@ -83,4 +102,4 @@ def test_what_a_chart_measures_is_read_from_its_own_labels(measure, unit, bars, 
 def test_what_the_gain_is_from_may_have_a_figure_of_its_own(title):
     """The chart measures a gain; buying and renting only say which one, so a rent or a loan is not a bar misread."""
     from engines.forge import writer_rules as WR
-    assert WR.unplotted(dict(KILN, title=title)) == []
+    assert WR.unplotted(dict(KILN, title=title), rules(*FILES, title)) == []

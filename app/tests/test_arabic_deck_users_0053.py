@@ -110,18 +110,20 @@ def test_a_table_shown_in_part_says_which_rows_are_left_out():
 
 # ---- a figure of the user's own file is not "in no file"
 def test_a_figure_of_the_users_file_beside_a_chart_of_something_else_is_not_a_fault():
-    """Homes beside a chart of scores are another fact, whether or not the check has the file. A figure that is in no fact is told
-    before the draw, by the check that holds the plan against the facts."""
+    """Homes beside a chart of scores are another fact. A figure that is in no file is a fault on the finished page and before the draw."""
     from engines.forge.build import number_checks
     from engines.forge.common import load_rules
     from engines.forge.validate_pptx import know, unplotted
     charts = [{"series": [{"values": [88, 84, 83]}], "categories": ["NR-01", "NR-02", "ER-01"], "formats": ["0"]}]
     a = know(load_rules(), facts())["pptx"]["agreement"]
-    assert not unplotted(charts, ["NR-01 serves 14,200 homes"]) and not unplotted(charts, ["NR-01 serves 14,200 homes"], None, a)
+    assert not unplotted(charts, ["NR-01 serves 14,200 homes"]) and not unplotted(charts, ["NR-01 serves 14,200 homes"], a)
+    assert unplotted(charts, ["NR-01 serves 17,350 homes"], a) == ["17,350"]          # in no file: still a fault
     ids = [f["id"] for f in facts()]
     said = lambda t: number_checks([{"bullets": [{"text": t, "prov": ids}]}], facts(), load_rules())      # noqa: E731
     assert said("NR-01 serves 17,350 homes") and not said("NR-01 serves 14,200 homes")            # in no file: still a fault
-    assert unplotted(charts, ["NR-01 scores 78"], None, a)                      # in the file, and near a bar: the bar misread
+    assert unplotted(charts, ["NR-01 scores 84"], a) == ["84"]                  # the chart gives 84 to NR-02: the bar misread
+    from engines.forge.chart_text import tables
+    assert tables(charts, ["NR-01 scores 78"], "", a) == [[["", "NR-01", "NR-02", "ER-01"], ["", "88", "84", "83"]]]      # 78 is another site's: the reader sees 88
 
 
 def test_the_steps_of_a_scoring_key_need_no_source(tmp_path):

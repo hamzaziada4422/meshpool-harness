@@ -163,13 +163,19 @@ MISQUOTES = [
 
 def misquoting() -> list[dict]:
     out = []
-    for hi, said, cats, vals, unit, name in MISQUOTES:
+    for i, (hi, said, cats, vals, unit, name) in enumerate(MISQUOTES, 1):
+        f = f"F{i}"
         dec = 1 if any(v != int(v) for v in vals) else 0
-        out.append({"archetype": "bar_takeaway", "title": said, "subtitle": name, "chart": chart("bar", cats, vals, unit, "F1", name=name, dec=dec, hi=hi),
-                    "title_prov": ["F1"], "takeaway": {"text": said, "prov": ["F1"]},
-                    "bullets": [{"text": "The order of the bars has not changed since last year", "prov": ["F1"]}],
-                    "source": src("Own records", "F1")})
+        out.append({"archetype": "bar_takeaway", "title": said, "subtitle": name, "chart": chart("bar", cats, vals, unit, f, name=name, dec=dec, hi=hi),
+                    "title_prov": [f], "takeaway": {"text": said, "prov": [f]},
+                    "bullets": [{"text": "The order of the bars has not changed since last year", "prov": [f]}],
+                    "source": src("Own records", f)})
     return out
+
+
+def misquote_facts() -> list[dict]:
+    """What the files of those pages say: the figures the charts were drawn from."""
+    return [{"id": f"F{i}", "text": "; ".join(f"{name} {c}: {v} {unit}" for c, v in zip(cats, vals))} for i, (_hi, _said, cats, vals, unit, name) in enumerate(MISQUOTES, 1)]
 
 
 def slides(*names) -> list[dict]:

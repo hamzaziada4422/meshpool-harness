@@ -363,7 +363,7 @@ def _lines(text: str, width: float, size: float, path, spare: float = 0.97) -> l
     for para in re.split(r"[\n\v\x0b]", text):
         cur = ""
         for word in re.findall(rf"\S+?{_HYPHEN}|\S+", para):              # a line may end on the hyphen of "solar-heated"
-            trial = (cur + ("" if re.search(r"[^\W\d_]{2}-$", cur) else " ") + word).strip()
+            trial = (cur + ("" if cur.endswith("-") and cur[-3:-1].isalpha() and len(cur) > 2 else " ") + word).strip()
             if not cur or text_width_in(trial, size, path) <= width * spare:
                 cur = trial
             else:

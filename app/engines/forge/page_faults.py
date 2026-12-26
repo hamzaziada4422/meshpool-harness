@@ -20,18 +20,23 @@ OFF = 0.035                   # of the line's length: how far a mark may stand f
 
 def _when(text: str) -> tuple[str, float] | None:
     """("count" | "date", months) of a date written as one point in time, None for anything else."""
-    t = re.sub(r"\s+", " ", str(text or "").translate(_DIGITS)).strip().lower().strip("()., :")
-    m = re.fullmatch(r"([^\W\d_]+) (\d{1,3})", t)
-    if m and m.group(1) in _COUNT:
-        return "count", int(m.group(2)) * _COUNT[m.group(1)]
-    m = re.fullmatch(r"(?:(\d{1,2}) )?([a-z]{3,9})\.? ((?:19|20)\d\d)", t)
-    if m and m.group(2)[:3] in _MON:
-        return "date", int(m.group(3)) * 12 + _MON[m.group(2)[:3]] + (int(m.group(1)) - 1 if m.group(1) else 14.5) / 30.4
-    m = re.fullmatch(r"q([1-4]) ?((?:19|20)\d\d)", t)
-    if m:
-        return "date", int(m.group(2)) * 12 + 3 * (int(m.group(1)) - 1) + 1.5
-    m = re.fullmatch(r"(?:19|20)\d\d", t)
-    return ("date", int(t) * 12 + 6.0) if m else None
+    t = " ".join(str(text or "").translate(_DIGITS).split()).lower().strip("()., :")
+    part = t.replace(".", "").split()
+    if len(part) == 2 and part[0] in _COUNT and part[1].isdigit() and len(part[1]) < 4:
+        return "count", int(part[1]) * _COUNT[part[0]]
+    if len(t) > 4 and t[0] == "q":
+        part = [t[:2], t[2:].strip()]
+    if not part or len(part[-1]) != 4 or not part[-1].isdigit() or part[-1][:2] not in ("19", "20"):
+        return None
+    year = int(part[-1]) * 12
+    if len(part) == 1:
+        return "date", year + 6.0
+    if part[0] in ("q1", "q2", "q3", "q4") and len(part) == 2:
+        return "date", year + 3 * int(part[0][1]) - 1.5
+    day = part.pop(0) if len(part) == 3 else ""
+    if part[0][:3] not in _MON or day and not day.isdigit():
+        return None
+    return "date", year + _MON[part[0][:3]] + (int(day) - 1 if day else 14.5) / 30.4
 
 
 def false_time_scale(slide: dict) -> list[tuple[str, float]]:
@@ -72,4 +77,4 @@ def needless_decimals(chart: dict, said: str = "") -> list[str]:
     series = [se for se in chart.get("series") or [] if se.get("field", "val") == "val" and str(se.get("name") or "") != "base"]
     unit = " ".join([said, *(str(f) for f in chart.get("formats") or [])])
     return [str(se.get("name") or "the series") for se, whole in zip(series, counted(series, unit, bool(chart.get("stacked"))))
-            if whole and re.search(r"0\.0", str(se.get("label_format") or ""))]
+            if whole and "0.0" in str(se.get("label_format") or "")]

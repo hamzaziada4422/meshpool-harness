@@ -326,9 +326,10 @@ def precheck(slide: dict, density: str | None = "read", rules: dict | None = Non
     if hedges:
         out.append("[clarity] no hedging: drop " + ", ".join(f'"{h}"' for h in sorted(hedges)))
     ch = slide.get("chart") if isinstance(slide.get("chart"), dict) else None
-    if ch and str(ch.get("kind") or "bar") in ("bar", "column", "stacked", "line", "bar_h", "clustered"):
-        if not ch.get("unit") and not ch.get("y_label") and not ch.get("axis_title"):
-            out.append("[chart] give the chart its unit (\"unit\": e.g. \"$m\", \"%\") so the axis is labelled")
+    if ch and str(ch.get("kind") or "bar") in ("bar", "column", "stacked", "stacked_column", "stacked_bar", "line", "bar_h", "clustered"):
+        if not ch.get("unit") and not ch.get("y_label") and not ch.get("axis_title") and ch.get("measure") != "count":
+            out.append("[chart] give the chart its unit (\"unit\": e.g. \"$m\", \"%\", \"x\"), or \"measure\": \"count\" when its bars count things: "
+                       "without it the axis has no label and no growth arrow is drawn")
         mn = ch.get("y_min", ch.get("axis_min"))
         if str(ch.get("kind") or "bar") != "line" and isinstance(mn, (int, float)) and mn > 0:
             out.append("[chart] bars start at zero: drop the axis minimum")
@@ -389,20 +390,13 @@ def check_slide(slide: dict, density: str | None, rules: dict | None, known: str
 
 # ---- text against the chart (P14) on the slide JSON ---------------------------------------------------------------
 _NOT_QUOTED = {"source", "footnotes", "section", "section_no", "tracker", "date", "firm", "tags"}
-_CUR = re.compile(r"[$€£]|\b(?:USD|EUR|GBP|EGP|SAR|AED|INR|CNY|JPY|CHF)\b", re.I)
 
 
 def _fmt_of(unit) -> str:
     """The number format a chart in this unit is drawn with, as far as the P14 rule reads it (pct, amount, multiple,
     plain)."""
-    u = str(unit or "").strip()
-    if "%" in u or u.lower() in ("pp", "percent", "percentage points"):
-        return "0%"
-    if _CUR.search(u):
-        return '"$"#,##0'
-    if u.lower() in ("x", "times") or u.lower().endswith(" x"):
-        return '0.0"x"'
-    return "#,##0"
+    from engines.forge.quantity import unit as unit_of
+    return {"%": "0%", "pp": "0%", "money": '"$"#,##0', "x": '0.0"x"'}.get(unit_of(unit)[0], "#,##0")
 
 
 def exhibit_charts(slide: dict) -> list[dict]:
@@ -432,22 +426,8 @@ def exhibit_charts(slide: dict) -> list[dict]:
             vals = [v for v in pn.get("values") or [] if isinstance(v, (int, float))]
             vals += [pn[k] for k in ("median", "p25", "p75") if isinstance(pn.get(k), (int, float))]
             if vals:
-                out.append({"series": [{"name": str(pn.get("title") or ""), "values": vals}], "categories": names, "formats": [_fmt_of(pn.get("unit"))]})
+                out.append({"series": [{"name": str(pn.get("title") or ""), "values": vals}], "categories": names, "formats": [_fmt_of(pn.get("unit"))], "unit": str(pn.get("unit") or "")})
     return out
-
-
-def _cited(slide: dict, path: tuple):
-    """The facts the text at this path cites: its own block's, else the page's source line's."""
-    ids, node = None, slide
-    if path and path[0] in ("title", "subtitle"):
-        ids = slide.get(f"{path[0]}_prov") or slide.get("title_prov")
-    else:
-        for k in path:
-            node = node[k] if isinstance(node, (dict, list)) else None
-            if isinstance(node, dict) and node.get("prov"):
-                ids = node["prov"]
-    src = slide.get("source")
-    return ids or (src.get("prov") if isinstance(src, dict) else None)
 
 
 def _about(slide: dict) -> str:
@@ -469,16 +449,14 @@ def unplotted(slide: dict, rules: dict | None = None) -> list[tuple[tuple, list[
     if not charts:
         return []
     from engines.forge.chart_text import misquotes
-    from engines.forge.sourced import _chart_ids
-    ids = _chart_ids(slide)
-    charts = [dict(c, ids=ids) for c in charts]
+    from engines.forge.sourced import cites_of, page_ids
+    ids = page_ids(cites_of(slide))
     R = _rules(rules)["pptx"]
-    ignore = re.compile(R["provenance"]["ignore_numbers"])
     out = []
     for path, _key, t in _walk(slide):
         if path and path[0] in _NOT_QUOTED:
             continue
-        bad = [q[0] for q in misquotes(charts, [(re.sub(r"\*\*", "", t), _cited(slide, path))], ignore, R["agreement"], _about(slide))]
+        bad = [q[0] for q in misquotes(charts, [t], R["agreement"], _about(slide), ids)]
         if bad:
             out.append((path, bad))
     return out
