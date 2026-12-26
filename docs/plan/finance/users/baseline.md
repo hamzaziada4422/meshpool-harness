@@ -8,6 +8,7 @@ The base commit `07d36e7c6`, an agent as the person, another as the model, a thi
 | accountant in Egypt, bank reconciliation in Arabic, then journal entries | yes | after about ten minutes of their own work | yes | 7 | 17 | 7 for the workbook, 6.5 with the replies |
 | planner in Czechia, monthly slides and workbook like October's | yes | after five minutes of their own work | yes | 8 | 33 | 8.4 for the slides, 8.4 for the workbook |
 | landlord of a few flats, who has paid the rent | yes | after rubbing out two lines, two minutes | yes | 8 | 17, six of them the test tool's | 7: the three replies about 9 each, held down by the PDF nobody asked for |
+| bookkeeper of a joinery in France, the bank's cash forecast form | yes | yes | yes | 8 | 37 | being read |
 
 ## What went wrong
 
@@ -65,3 +66,10 @@ The landlord's session:
 31. A PDF nobody asked for, made from the reply and named after their message; the app had told the model "this message asks for a PDF". The same as the Word file in 22. (A1)
 
 A third user, the joiner's bookkeeper, saw "not in your files" too, but for another reason than in 10 and 18: the check had read the order book, turned down the whole row because of a tax rate in it that stands in no file, and the app then named the right figure beside it. The verdict is per figure now. (A2)
+
+The bookkeeper's session:
+
+32. The comment in the bank's yellow box took three tries: one sentence, then cut off, then readable, but the box is no longer one yellow box. The tools can't wrap text. (A3)
+33. A question in English whether meshpool may write its own scratch file; no answer in time, eight minutes for a small wish. (A4)
+34. After the person had rounded a figure in the form, the next answer still gave the old one. (A2)
+35. "Nothing to store in ..." under nearly every answer, as in 22; three users of five. (A3)
