@@ -71,3 +71,8 @@ def test_the_drawn_page_gives_the_answer_the_plan_gave(tmp_path):
     assert [slides[i - 1]["bullets"][0]["text"] for i in sorted((plan ^ drawn) - lost)] == []
     shown = {w for w, _about, _rows in T.slide_tables(out)}
     assert shown == {f"slide {i}" for i in range(1, len(slides) + 1) if i not in lost}               # the reader gets every page's chart
+
+
+def test_a_large_value_is_written_out_for_the_reader():
+    rows = T.tables([{"kind": "bar", "categories": ["Alder", "Birch"], "series": [{"name": "Sales", "values": [1250000, 830000.5]}]}], [])[0]
+    assert rows[1] == ["Sales", "1,250,000", "830000"]

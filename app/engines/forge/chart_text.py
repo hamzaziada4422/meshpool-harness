@@ -354,7 +354,7 @@ def tables(charts: list, texts: list, about: str = "", agreement: dict | None = 
         marks = [when(c) for c in p.cats]
         unit = f"in {p.unit}" if p.unit else ""
         rows = [[unit, *(p.cats or map(str, range(1, max(len(r) for _n, r in p.rows) + 1)))]] + ([["", *marks]] if any(marks) else [])
-        out.append(rows + [[name, *("" if v is None else f"{v:.6g}" for v in r)] for name, r in p.rows])
+        out.append(rows + [[name, *("" if v is None else f"{v:,.0f}" if abs(v) >= 1e6 else f"{v:.6g}" for v in r)] for name, r in p.rows])
     known = Known((agreement or {}).get("known"), plots, ids)
     look = [["look at", f"{f.raw}: {why}", said.strip()] for t in texts for said in str(t or "").splitlines() for f, why, _sure in judge(plots, said, known)] if plots else []
     if out:
