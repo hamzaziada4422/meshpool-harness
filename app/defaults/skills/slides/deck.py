@@ -360,6 +360,7 @@ class Tree:
 class Page:
     def __init__(self, deck, slide, cover=False):
         self.deck, self.slide, self.cover, self.body, self.parts, self.source, self.lines = deck, slide, cover, None, [], "", 1
+        self.air = {}
         deck.pages.append(self)
         self.n = len(deck.pages)
 
@@ -415,7 +416,10 @@ class Page:
             longest = max(self.parts, key=lambda p: 0 if p.flex else p.high(step))
             self.fault(f"the page holds {over:.1f} inches more than fits: shorten {longest.what} by about {math.ceil(over / (MIN * 1.2 / 72))} lines, "
                        "or move a part to a page of its own")
+        self.air = {}
         used = tree.put(step, room.y, min(room.h, tree.most(step)))
+        for body, size, _ in self.air.values():                                     # points stand equally far apart on the whole page
+            _type(body, size, min(space for *_, space in self.air.values()))
         if used < (0.6 if W > H else 0.72) * room.h:
             self.fault("the lower part of the page is empty: add the chart, table or reasons that prove the title, or join this page with another")
         for side in tree.sides():
@@ -480,6 +484,8 @@ class Page:
         def put(step, y, h):
             space = max(8, min(14, 8 + (h - high(step)) * 72 / max(1, len(paras) - 1)))
             _type(body, sizes[step], space)
+            if len(paras) > 1:
+                self.air[id(body)] = (body, sizes[step], space)
             _down(heads, y)
             _down([body], y + top, high(step, space) - top)
             return high(step, space)
@@ -612,6 +618,8 @@ class Page:
                     par = t.cell(i, c).text_frame.paragraphs[0]
                     for run in par.runs:
                         run.font.size = Pt(sizes[step])
+                        if not run.text:
+                            par._p.remove(run._r)                               # LibreOffice gives a run without words 18 points
                     for end in par._p.findall(qn("a:endParaRPr")):              # an empty cell is as high as its size of type
                         par._p.remove(end)
                     etree.SubElement(par._p, qn("a:endParaRPr")).set("sz", str(sizes[step] * 100))

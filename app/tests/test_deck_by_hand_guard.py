@@ -529,3 +529,18 @@ def test_dates_and_names_keep_their_line_when_a_long_column_can_wrap():
     p.table(a, [["Decision", "Who and when"], ["Raise list prices by three percent from the first of March because two chains have agreed", "J. Peeters, 31 January"]])
     t = next(x for x in p.slide.shapes if x.name == "Table").table
     assert t.columns[1].width / 914400 > 2 and t.columns[0].width > t.columns[1].width
+
+
+def test_lists_side_by_side_keep_one_distance_and_an_empty_cell_does_not_open_its_row(tmp_path):
+    d = Deck(paper="A4")
+    p = d.page("A clinic group that doubled its profit", source="Accounts")
+    top, low = p.body.rows(1, 1)
+    p.table(top, [["EGP million", "2024", "2025"], ["Growth", "", "33%"], ["Margin", "13%", "15%"]])
+    a, b = low.cols(1, 1)
+    p.bullets(a, *["Doctors stay for more than three years and patients come back every single year"] * 5, head="Why")
+    p.bullets(b, "A majority", "One city", head="What")
+    d.save(tmp_path / "x.pptx")
+    lists = [x for x in p.slide.shapes if x.name == "Text" and len(x.text_frame.paragraphs) > 1]
+    assert len(lists) == 2 and len({x.text_frame.paragraphs[0].space_after for x in lists}) == 1
+    cell = next(x for x in p.slide.shapes if x.name == "Table").table.cell(1, 1).text_frame.paragraphs[0]
+    assert not cell.runs and cell._p[-1].get("sz") == "1000"
