@@ -123,7 +123,8 @@ def test_a_fault_in_the_logic_reaches_the_maker_whoever_built_the_file():
     assert [x["rule"] for r in kept for x in r["fails"]] == ["logic:sign"], kept
 
 
-def test_a_workbook_that_cannot_be_moved_says_so(tmp_path):
+def test_a_workbook_that_cannot_be_moved_says_so_in_the_log_only(tmp_path):
+    """Our test could not move an input. As "unchecked" it became "I could not recalculate the figures" under a right model (0.0.55)."""
     from openpyxl import load_workbook
     F = _kit("finance_models")
     wb = F.MODELS["bank"]()
@@ -131,7 +132,8 @@ def test_a_workbook_that_cannot_be_moved_says_so(tmp_path):
     for c in "CDE":
         ws[f"{c}20"] = "=WEBSERVICE(\"x\")+Assumptions!B2"
     _, r = _said(tmp_path, wb)
-    assert any("could not be worked out" in x for x in r["unchecked"]), r["unchecked"]
+    assert not any("could not be worked out" in x for x in r["unchecked"]), r["unchecked"]
+    assert [x["scope"] for x in r["fails"] if "could not be worked out" in x["message"]] == ["opinion"], r["fails"]
     assert load_workbook(tmp_path / "Model.xlsx")
 
 

@@ -616,6 +616,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                   "through linked flows instead.", sheet=ws.title, cell=f"A{r}"))
             if re.search(R["historicals"]["tieout_label_regex"], lab) and have_values:
                 for c in pcols:
+                    if "-" not in str(ws.cell(r, c).value or ""):      # the figure to tie to, not the difference
+                        continue
                     x = v(ws.title, f"{get_column_letter(c)}{r}")
                     if _is_num(x) and abs(x) > R["historicals"]["tolerance"]:
                         failures.append(F("X4", "tieout_nonzero", f"{ws.title}!{get_column_letter(c)}{r}: tie-out "
@@ -965,9 +967,9 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     digest = rule_digest(failures, rules_status)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
-        checks.rules_ran("workbook_rules", "workbook rules", rules_status, subject=os.path.basename(str(path)),
-                         names={**{f["rule"]: f.get("message", "") for f in failures if f.get("status") == "fail"},
-                                **{d.split(" ", 1)[0]: d.split(": ", 1)[-1] for d in digest}},
+        from .findings import proven
+        told, names_ = proven(failures, rules_status)
+        checks.rules_ran("workbook_rules", "workbook rules", told, subject=os.path.basename(str(path)), names=names_,
                          unchecked=unchecked_list(failures))
         has_total = has_formula = False                  # what the closing line may say it checked ("totals" needs one)
         for ws in wb.worksheets:
@@ -1051,9 +1053,9 @@ RULE_ORDER = ("X5", "X12", "X6", "X14", "X3", "X13", "X7", "X9", "X1", "X2", "X8
 
 
 def _rule_rank(rule) -> float:
-    """RULE_ORDER position; the DCF MD rubric's blocking items ("DCF M1") come right after error values and checks."""
+    """RULE_ORDER position; the DCF MD rubric's blocking items ("dcf:errors") come right after error values and checks."""
     r = str(rule or "")
-    if r.startswith("DCF"):
+    if r.startswith("dcf:"):
         return 1.5
     return RULE_ORDER.index(r) if r in RULE_ORDER else len(RULE_ORDER)
 

@@ -57,7 +57,7 @@ def test_a_success_claim_over_failed_steps_is_sent_back_once(tmp_path):
     a.emit = ev.append
     out = a.send("make hello.py and run it")
     assert out == "Neither step worked: those tools do not exist here."
-    assert any(m.get("content") == core.FAILED_STEPS_NUDGE for m in sent[-1])
+    assert sum(str(m.get("content")).startswith(core.FAILED_STEPS_NUDGE) for m in sent[-1]) == 1
     ends = [e for e in ev if e.get("type") == "tool_end"]
     assert len(ends) == 2 and not any(e["ok"] for e in ends)
 
@@ -69,7 +69,7 @@ def test_no_nudge_when_a_step_worked(tmp_path):
                        _call("read_file", {"path": "a.txt"}, "c2"),
                        {"role": "assistant", "content": "I created hello.py."}])
     assert a.send("go") == "I created hello.py."
-    assert not any(m.get("content") == core.FAILED_STEPS_NUDGE for msgs in sent for m in msgs)
+    assert not any(core.FAILED_STEPS_NUDGE in str(m.get("content")) for msgs in sent for m in msgs)
 
 
 class _Sess:

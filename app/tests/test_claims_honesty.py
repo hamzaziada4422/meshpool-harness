@@ -91,7 +91,7 @@ def test_clean_deck_adds_nothing(tmp_path, monkeypatch):
     assert a._claims_gate({"msg0": 0, "t0": time.time() - 100}, "Done.") == "Done."
 
 
-def test_out_of_credit_fails_soft_to_not_verified(tmp_path, monkeypatch):
+def test_out_of_credit_leaves_the_reply_as_it_is(tmp_path, monkeypatch):
     (tmp_path / "annual.txt").write_text("Revenue was $500m.")
     deck(tmp_path / "out.pptx", ["Peer median 14.2x EV/EBITDA"])
     a, _ = agent(tmp_path)
@@ -101,7 +101,7 @@ def test_out_of_credit_fails_soft_to_not_verified(tmp_path, monkeypatch):
     monkeypatch.setattr(H, "_chat", broke)
     a.ws.turn_files = {str(tmp_path / "out.pptx")}
     out = a._claims_gate({"msg0": 0, "t0": time.time() - 100}, "Done.")
-    assert out.startswith("Done.") and "I could not compare the figures in" in out and "look at them before you use them" in out
+    assert out == "Done."         # "I could not compare the figures ... look at them" said nothing of the file: it is in the log (0.0.55)
 
 
 # ---------- 2. claim to trace ---------------------------------------------------------------------------------------

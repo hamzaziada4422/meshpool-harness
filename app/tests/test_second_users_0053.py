@@ -122,13 +122,6 @@ def test_a_letter_has_no_headline(tmp_path, monkeypatch):
     assert Document(str(tmp_path / "p.docx")).paragraphs[0].text == "Move plan"
 
 
-def test_a_readers_remark_says_what_is_wrong():
-    fail = dict(OF._fail("md:review", 'Final paragraph: "The coffee machine is coming with us.": It stands under Open questions. Fix: move it.'),
-                issue="It stands under Open questions, where it is not a question. Move it.")
-    note = OF.answer_note({"files": [{"file": "memo.docx", "tool": "check_document", "fails": [fail], "unchecked": [], "error": ""}]})
-    assert note == "One thing to look at in memo.docx: it stands under Open questions, where it is not a question."
-
-
 def test_only_a_workbook_the_turn_made_has_its_charts_moved(tmp_path):
     from meshpool_harness import xl_keep
     from meshpool_harness.checkpoints import Checkpoints

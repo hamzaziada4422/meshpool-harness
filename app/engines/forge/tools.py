@@ -95,7 +95,13 @@ def check_deck(path: str, slide_count: int | None = None, render: bool = True, d
     if p22:
         res["rules"]["P22"] = "fail"
     theirs = leave_out(p, res, sent, lambda q: validate(q, render=render), render)
-    return report_text(res, 30) + theirs + _scope_note(res) + _unchecked_note(res, "check_deck") + _for_you(), False
+    return _reply(report_text(res, 30), theirs, _scope_note(res), _unchecked_note(res, "check_deck")), False
+
+
+def _reply(report: str, *notes: str) -> str:
+    """What a check answers. A file with nothing wrong gets that one sentence: no advice on how to repair it."""
+    said = report + "".join(notes)
+    return said if said == "Nothing to put right." else said + _for_you()
 
 
 def _for_you() -> str:
@@ -106,7 +112,8 @@ def _for_you() -> str:
 def _scope_note(res: dict) -> str:
     """Tell the agent which failures a rebuild can fix. Without it, renderer-scope failures (layout, type sizes,
     typefaces) sent agents into rebuild loops they could never win."""
-    fs = [f for f in res.get("failures", []) if f.get("status") == "fail"]
+    from meshpool_harness.office_finish import proved
+    fs = [f for f in res.get("failures", []) if f.get("status") == "fail" and proved(f)]
     if not fs:
         return ""
     if any(f.get("fix_scope") != "content" for f in fs):
@@ -162,63 +169,28 @@ def check_workbook(path: str, sent=()) -> tuple[str, bool]:
     res = validate(str(p), recompute=_sidecar(p, "recompute"))
     _untrusted_note(res, "X7", "recompute", p)
     theirs = leave_out(p, res, sent, validate)
-    errs = any(f.get("status") == "fail" and f.get("severity") == "error" and f.get("fix_scope", "content") == "content"
+    from meshpool_harness.office_finish import proved
+    errs = any(f.get("status") == "fail" and f.get("severity") == "error" and f.get("fix_scope", "content") == "content" and proved(f)
                for f in res.get("failures", []))
     # Deere in the app (Dec 2026): the model called the remaining errors "style preferences" and delivered
     must = ("\nEverything under \"Put right\" is a defect, not a style preference: fix each, then look again before you "
             "deliver." if errs else "")
     # 0.0.36 DCF: check_workbook four times and three rebuilds of a tab, solving for a score (14 minutes)
-    must = rounds_note(p) or must
-    return (report_text(res, 30) + theirs + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
-            + _dcf_note(str(p)) + _assumption_note(str(p)) + _source_note(str(p)) + _for_you()), False
-
-
-def _source_note(path: str) -> str:
-    """Typed inputs with no Source, the same finding meshpool's end-of-turn check (office_finish, md:source_missing)
-    sends a new workbook back for. 0.0.36 stress (budget): check_workbook passed, the end check then failed it twice
-    and the agent spent two rounds finding out what it wanted."""
-    # MH_DOC_MD=0 leaves out the MD's checks, this Source check among them
-    if os.environ.get("MH_DOC_MD", "1") == "0":
-        return ""
-    try:
-        from engines.sheets.qa import missing_sources
-
-        from openpyxl import load_workbook
-        from .plain_budget import wants_sources
-        gaps = missing_sources(path) if wants_sources(load_workbook(path)) else []   # a list (guests, stock, hours) needs none
-    except Exception as e:  # noqa: BLE001 - the source check never stops the workbook check
-        from meshpool_harness.core.swallowed import swallowed
-        swallowed(e, "forge.tools.source_note")
-        return ""
-    if not gaps:
-        return ""
-    return ("\nSources: in a workbook you built in this turn every typed input needs a Source, "
-            f"and {len(gaps)} have none: " + "; ".join(gaps[:5]) + ". Put a column headed Source beside "
-            "the inputs (where each figure comes from, or 'assumption' and why), with a note on every typed row.")
-
-
-def _assumption_note(path: str) -> str:
-    """A key assumption of a built DCF changed after the build with no source or reason: a failure, by cell."""
-    try:
-        from engines.sheets import assumption_log as AL
-        bad = AL.unexplained(path)
-    except Exception as e:  # noqa: BLE001 - the record check never stops the workbook check
-        from meshpool_harness.core.swallowed import swallowed
-        swallowed(e, "forge.tools.assumption_note")
-        return ""
-    if not bad:
-        return ""
-    return ("\nPut right too: assumptions changed after the build with no basis:\n"
-            + "\n".join(f"- {b['message']}" for b in bad))
+    note = rounds_note(p)
+    must = note if note and errs else must
+    return _reply(report_text(res, 30), theirs, _scope_note(res), _unchecked_note(res, "check_workbook"), must, _dcf_note(str(p))), False
 
 
 def _dcf_note(path: str) -> str:
-    """For a workbook carrying a DCF, the MD rubric's verdict and what to fix (docs/dcf/MD_RUBRIC.md)."""
+    """For a workbook carrying a DCF, what is wrong in it by the MD rubric (docs/dcf/MD_RUBRIC.md). The rest of the rubric is an opinion."""
     try:
         from engines.valuation import dcf_md
         if not dcf_md.is_dcf(path):
             return ""
-        note = dcf_md.tool_note(dcf_md.grade(path))
+        from meshpool_harness.office_finish import proved
+        res = dcf_md.grade(path)
+        note = dcf_md.tool_note(dict(res, items=[it for it in res["items"] if proved({"rule": f"dcf:{it['key']}"})])) \
+            if any(it["status"] == "fail" and proved({"rule": f"dcf:{it['key']}"}) for it in res["items"]) else ""
     except Exception as e:  # noqa: BLE001 - the rubric never stops the workbook check
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "forge.tools.dcf_note")

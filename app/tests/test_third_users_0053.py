@@ -281,17 +281,20 @@ def test_a_difference_of_two_figures_side_by_side_is_traced():
 
 
 def test_the_details_hold_nothing_only_we_can_see():
-    from meshpool_harness.checks import _OUR_OWN
-    for x in ("Slide 5: node D1 is not in the approved outline.", "Slide 2: 1 hardcoded colours (C02020); use theme colour slots."):
-        assert _OUR_OWN.search(x)
-    assert not _OUR_OWN.search("Slide 7, Shops: text runs outside its box")
+    """A list of words kept such findings out of the details; now only what is proven gets there (0.0.55)."""
+    from engines.forge.findings import proven
+    fs = [{"rule": "P20", "check": x, "status": "fail", "severity": "error", "message": m} for x, m in (
+        ("outline", "Slide 5: node D1 is not in the approved outline."), ("hex", "Slide 2: 1 hardcoded colours (C02020); use theme colour slots."))]
+    assert proven(fs, {"P20": "fail", "P0": "pass"}) == ({"P20": "warn", "P0": "pass"}, {})
+    fs = [{"rule": "X5", "check": "error_value", "status": "fail", "severity": "error", "message": "Rent!B4: evaluates to #REF! (X5)"}]
+    assert proven(fs, {"X5": "fail"}) == ({"X5": "fail"}, {"X5": "Rent!B4: evaluates to #REF!"})
 
 
 def test_every_phrase_of_the_checks_line_has_arabic():
     from meshpool_harness import checks as C
     en, ar = (json.loads((APP / "meshpool_harness" / "ui" / "strings" / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
     said = {v: k for k, v in en.items() if k.startswith("chk.")}
-    for x in {*C._WHAT.values(), *C._REAL.values(), *C._REAL_DECK.values(), "Things to look at:", "One thing to look at:"}:
+    for x in {*C._WHAT.values(), "Things to look at:", "One thing to look at:"}:
         assert x in said, x
         assert any("\u0600" <= ch <= "\u06ff" for ch in ar[said[x]]), x
 

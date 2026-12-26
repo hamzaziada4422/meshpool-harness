@@ -325,16 +325,16 @@ def test_a_good_workbook_passes(tmp_path, name):
     assert book_fails(str(p)) == []
 
 
-def test_a_list_is_not_told_that_the_end_check_wants_sources(tmp_path):
-    """check_workbook's note says the end check needs a Source for every typed figure. For a list it does not: the end
-    check reads a list for breakage only (office_finish.full_check)."""
-    from engines.forge.tools import _source_note
+def test_a_list_gets_no_remark_at_all(tmp_path):
+    """The note that asked for a source beside every typed figure is gone (0.0.55): for a list it was wrong, elsewhere an opinion."""
+    from engines.forge.tools import check_workbook
     for name in ("guest list", "timesheet", "stock list"):
         wb = Workbook()
         BOOKS[name][1](wb)
         p = tmp_path / "list.xlsx"
         wb.save(p)
-        assert _source_note(str(p)) == "", name
+        text = check_workbook(str(p))[0]
+        assert "Nothing to put right." in text and "Source" not in text, (name, text)
 
 
 def _broken(tmp_path, change, name="office move"):
@@ -493,8 +493,9 @@ def test_a_model_is_known_by_its_lines_whatever_its_tabs_are_called():
         assert is_plain_budget(wb) is plain, line
 
 
-def test_a_model_with_no_usual_tab_is_still_asked_for_its_sources(tmp_path):
-    from engines.forge.tools import _source_note
+def test_a_model_without_sources_is_not_sent_back_for_them(tmp_path):
+    """A typed input without a source is how the model is laid out, not a fault in it: an opinion, in the log only (0.0.55)."""
+    from engines.forge.tools import check_workbook
     wb = Workbook()
     wb.active.title = "Revenue"
     for r in (["Line", "2026 ($)"], ["Units", 100], ["Price", 10], ["Revenue", "=B2*B3"]):
@@ -503,7 +504,8 @@ def test_a_model_with_no_usual_tab_is_still_asked_for_its_sources(tmp_path):
     wb.create_sheet("Returns").append(["IRR", 0.21])
     p = tmp_path / "returns.xlsx"
     wb.save(p)
-    assert "Source" in _source_note(str(p))
+    text = check_workbook(str(p))[0]
+    assert "Nothing to put right." in text and "Source" not in text, text
 
 
 def test_a_model_with_a_budget_tab_is_still_a_model():
@@ -568,20 +570,24 @@ def test_a_code_that_is_looked_up_is_a_label_not_an_assumption():
 
 
 def test_house_style_is_not_a_check_that_did_not_pass(tmp_path, monkeypatch):
-    """A rec in the person's own layout of last month was told "1 check on the file did not pass": its header was not frozen."""
+    """A rec in the person's own layout of last month was told "1 check on the file did not pass": its header was not frozen.
+    What the footer gets has gone through findings.proven since 0.0.55, so the line names the fault and nothing beside it."""
+    from engines.forge.findings import proven
     from meshpool_harness import checks as K
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
     monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    style = {"rule": "X10", "status": "fail", "message": "header panes are not frozen."}
+    real = {"rule": "X5", "status": "fail", "message": "Rec!E20: #REF!"}
     said = {}
-    for run, rules in (("style", {"X2": "pass", "X10": "fail"}), ("real", {"X2": "fail", "X10": "fail"})):
+    for run, found in (("style", [style]), ("real", [real, style])):
         K.begin(run)
-        K.rules_ran("workbook_rules", "workbook rules", rules, "rec.xlsx", names={"X2": "E20: a number typed in", "X10": "header panes are not frozen."})
+        rules, names = proven(found, {"X5": "fail" if real in found else "pass", "X10": "fail"})
+        K.rules_ran("workbook_rules", "workbook rules", rules, "rec.xlsx", names=names)
         sm = K.summary(run)
-        said[run] = (sm["failed"], K.footer("", sm)[1], [e["text"] for e in K.events_for(run) if e["type"] == "check"])
+        said[run] = (sm["failed"], K.footer("", sm)[1], str(sm["details"]))
         K.end(run)
-    assert said["style"][0] == 0 and "did not pass" not in str(said["style"]), said
-    assert any("header panes" in d for d in sm["details"])             # beside a real fault the list still names it
-    assert said["real"][0] == 1 and "1 check on the workbook did not pass" in said["real"][2], said
+    assert said["style"][0] == 0 and "header panes" not in str(said["style"]) and "did not pass" not in str(said), said
+    assert said["real"][0] == 1 and "Rec!E20: #REF!" in said["real"][1] and "header panes" not in str(said["real"]), said
 
 
 def test_the_axis_of_a_price_and_exit_table_is_typed_and_the_receipt_only_says_what_is_wrong(tmp_path):
@@ -608,7 +614,7 @@ def test_the_axis_of_a_price_and_exit_table_is_typed_and_the_receipt_only_says_w
     s["C3"] = 1.25
     wb.save(tmp_path / "m.xlsx")
     got = final_gate(tmp_path / "m.xlsx")
-    assert got["status"] == "fail" and "Replace" not in got["why"] and "Move" not in got["why"], got
+    assert got["status"] == "pass", got            # a typed figure on an output sheet proves nothing (0.0.55); it used to be told
 
 
 def test_a_document_that_is_not_about_the_workbook_is_not_held_against_it(tmp_path):
@@ -670,8 +676,8 @@ def test_a_small_grey_source_line_in_arabic_is_not_called_faint(tmp_path):
     assert "render_low_contrast" not in got["6B777B"] and "render_low_contrast" in got["B4BBBE"], got
 
 
-def test_a_number_typed_in_a_formula_is_one_thing_to_look_at_not_a_file_that_is_not_verified(tmp_path):
-    """Under a results update with every figure right stood "Not verified: ... found problems", for the 15% of a rating rule typed in an IF
+def test_a_number_typed_in_a_formula_is_not_told_to_the_person(tmp_path):
+    """It was "one thing to look at" until 0.0.55: where a number is best kept is an opinion. Under a results update with every figure right stood "Not verified: ... found problems", for the 15% of a rating rule typed in an IF
     (26 Dec 2026). A formula that shows an error is still "Not verified"."""
     from meshpool_harness.agent.core import Agent
     line = {}
@@ -683,7 +689,7 @@ def test_a_number_typed_in_a_formula_is_one_thing_to_look_at_not_a_file_that_is_
             ws.append(row)
         wb.save(tmp_path / f"{name}.xlsx")
         line[name] = Agent._final_gate_line(type("A", (), {"_GATE_EXT": Agent._GATE_EXT})(), [str(tmp_path / f"{name}.xlsx")], "")
-    assert line["rule"].startswith("One thing to look at: rule.xlsx: Rating!B3"), line
+    assert not line["rule"], line
     assert "Not verified" in line["broken"] or line["broken"].startswith("Not verified"), line
 
 

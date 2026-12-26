@@ -146,8 +146,7 @@ def test_failed_checks_are_never_all_good():
     from meshpool_harness import checks as CK
     sm = {"line": "Checked the totals and formulas, and that the file opens cleanly.", "failed": 3, "not_checked": []}
     short, full = CK.footer("", sm, reply="Edita_DCF_PE_style.xlsx is not ready to send.")
-    assert "all good" not in short and "3 to look at" in short
-    assert "did not pass" in full
+    assert short == "Checked" and "did not pass" not in full          # none of the three is a proven fault with a place: no claim either way (0.0.55)
     ok = {"line": "Checked the totals and formulas, and that the file opens cleanly.", "failed": 0, "not_checked": []}
     assert CK.footer("", ok, reply="Done.")[0] == "Checked · all good"
 

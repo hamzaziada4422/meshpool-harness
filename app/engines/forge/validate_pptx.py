@@ -1762,31 +1762,14 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
     rules_status = summarize(failures, ran)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
-        checks.rules_ran("deck_rules", "design rules", rules_status, subject=os.path.basename(str(path)),
+        from .findings import proven
+        told, names_ = proven(failures, rules_status)
+        checks.rules_ran("deck_rules", "design rules", told, subject=os.path.basename(str(path)), names=names_,
                          unchecked=unchecked_list(failures))
-        lines = failing_names(failures, rules_status)
-        if lines and hasattr(checks, "_detail"):          # what did not pass, by name, in plain words
-            checks._detail("deck_rules", os.path.basename(str(path)), lines)
     except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
         pass
     return {"file": str(path), "sha256": m["sha256"], "rules": rules_status, "failures": failures, "stats": stats,
             "evidence": m["evidence"], "measurement": public(m)}
-
-
-def failing_names(failures: list[dict], statuses: dict, limit: int = 8) -> list[str]:
-    """One plain line per failing check: its name, then what is wrong where ("Chart labels clear of the bars: Slide 3:
-    a label sits on a bar of the chart: 'Target 47%' on the Germany bar.")."""
-    from .visual_check import NAMES as _VNAMES
-    from .table_check import NAMES as _TNAMES
-    names = {**RULE_NAMES, **_VNAMES, **_TNAMES}
-    out = []
-    for rule, st in statuses.items():
-        if st != "fail":
-            continue
-        msg = next((f.get("message", "") for f in failures if f["rule"] == rule and f.get("status") == "fail"
-                    and f.get("severity") == "error"), "")
-        out.append(f"{names.get(rule, rule)}: {msg}"[:220].rstrip())
-    return out[:limit]
 
 
 def _look(s: dict) -> str | None:

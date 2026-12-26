@@ -69,49 +69,17 @@ def _call(name, **args):
     "I couldn't fix the chart, because I can't run commands in this session. I only have a tool for reading files.",
     "The **tools I need to edit your page** wouldn't run just now, so `index.html` is unchanged.",
 ])
-def test_replies_that_say_the_tools_are_unavailable_are_recognised(reply):
-    assert A.claims_no_tools(reply), reply
-
-
-@pytest.mark.parametrize("reply", [
-    "I made the chart and saved it in your folder.",
-    "Your page is ready. The order form sends each order to your email.",
-    "The tool checked the page on a phone, a tablet and a desktop: all fine.",
-    "No change was needed: the file already has the 12 bouquets.",
-])
-def test_ordinary_replies_are_not_taken_for_a_missing_tool(reply):
-    assert not A.claims_no_tools(reply), reply
-
-
-def test_a_reply_that_says_its_tool_is_unavailable_is_sent_back_once_with_the_tools(tmp_path, monkeypatch):
-    """Maya: "Send the orders to maya@mayasflowers.example please" got "the tool I use to edit your page wasn't
-    available just now" twice, with no call, while 24 tools were offered."""
-    (tmp_path / "index.html").write_text("<form></form>")
+def test_the_words_of_a_reply_about_its_tools_send_nothing_back(tmp_path, monkeypatch, reply):
+    """0.0.18 matched these sentences and answered "Your tools are available". It read words, not files, and the same words are a
+    right answer when a tool really is missing: 0.0.55 lets the reply stand."""
     seen = []
-    _script(monkeypatch, [{"role": "assistant", "content": MAYA_NO_TOOL},
-                          _call("read_file", path="index.html"),
-                          {"role": "assistant", "content": "I connected the form to maya@mayasflowers.example."}], seen)
+    _script(monkeypatch, [{"role": "assistant", "content": reply}] * 3, seen)
     r = run_task("Send the orders to maya@mayasflowers.example please", workdir=str(tmp_path), engine="agent")
-    assert r["answer"].strip().endswith("I connected the form to maya@mayasflowers.example."), r
-    notes = [m["content"] for m in seen[-1]
-             if m.get("role") == "user" and "Your tools are available" in str(m.get("content"))]
-    assert len(notes) == 1, _text(seen[-1])[-800:]
-    assert notes[0].startswith("[meshpool] Your tools are available: ")
-    assert notes[0].endswith("Use them to do the change.")
-    assert "read_file" in notes[0], notes[0]
+    assert len(seen) == 1 and "[meshpool]" not in r["answer"], r
 
 
-def test_the_tools_note_is_given_once_per_turn(tmp_path, monkeypatch):
-    seen = []
-    no = {"role": "assistant", "content": "None of my file tools were available this turn."}
-    _script(monkeypatch, [no, dict(no), dict(no)], seen)
-    run_task("Freeze the top row", workdir=str(tmp_path), engine="agent")
-    assert sum("Your tools are available" in _text([m]) for m in seen[-1]) == 1
-
-
-def test_the_look_review_fix_round_runs_after_a_tool_unavailable_reply(tmp_path, monkeypatch):
-    """The chart's legend covered two bars. The fix round answered "the tool I need to re-run it isn't available"
-    and the turn ended: now that reply is sent back and the fix runs."""
+def test_the_look_review_fix_round_runs(tmp_path, monkeypatch):
+    """The chart's legend covered two bars: the look sends it back and the fix runs."""
     (tmp_path / "chart.py").write_text("print('chart')")
     from meshpool_harness.agent import look as L
     rounds = []
@@ -125,13 +93,10 @@ def test_the_look_review_fix_round_runs_after_a_tool_unavailable_reply(tmp_path,
     monkeypatch.setattr(L, "gate", gate)
     seen = []
     _script(monkeypatch, [{"role": "assistant", "content": "I made the chart."},
-                          {"role": "assistant", "content": "I couldn't fix the chart. The tool I need to re-run it "
-                                                           "isn't available in this session."},
                           _call("read_file", path="chart.py"),
                           {"role": "assistant", "content": "I moved the key below the chart."}], seen)
     r = run_task("Make a chart of my prices", workdir=str(tmp_path), engine="agent")
     assert r["answer"].strip().endswith("I moved the key below the chart."), r
-    assert any("Your tools are available" in _text([m]) for m in seen[-1])
     assert any(m.get("tool_calls") for m in seen[-1][-4:]), "the fix round made a call"
 
 
@@ -181,16 +146,16 @@ def test_a_web_chat_that_stops_on_work_under_way_is_nudged(chat, monkeypatch):
     assert replies[-1] == "I froze the top row of the Data sheet.", replies
 
 
-def test_a_web_chat_that_says_its_tools_are_missing_is_nudged(chat, monkeypatch):
+def test_a_web_chat_that_says_its_tools_are_missing_ends_there(chat, monkeypatch):
+    """It was pushed on the words alone (see above): the reply stands and the person can answer it."""
     S, proj, made = chat
-    seen = _model(monkeypatch, [{"role": "assistant", "content": MAYA_NO_TOOL},
-                                {"role": "assistant", "content": "I connected the form to your email."}])
+    seen = _model(monkeypatch, [{"role": "assistant", "content": MAYA_NO_TOOL}] * 3)
     v = S.create({"kind": "cowork", "harness": "meshpool-work", "task": "orders", "workdir": str(proj)})
     made.append(v["id"])
     s = S.LIVE[v["id"]]
     s.send("Send the orders to maya@mayasflowers.example please")
     _idle(s)
-    assert len(seen) >= 2 and "Your tools are available" in json.dumps(seen[1]), [json.dumps(b)[-400:] for b in seen]
+    assert len(seen) == 1, [json.dumps(b)[-400:] for b in seen]
 
 
 # ------------------------------------------------------------------------------------------ 2: office files in Chat

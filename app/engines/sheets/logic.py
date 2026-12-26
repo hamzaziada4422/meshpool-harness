@@ -123,10 +123,12 @@ class Logic(Parts):
                     self.say("odd_one", x, f"{x.f[:70]} is not worked out like the years around it", why, should)
 
     def _adds(self, x: Cell, y: Cell | None) -> bool:
-        """The formula of the year before, and something more."""
+        """The formula of the year before, and something more that comes from cells: an item of that year, not a typed plug."""
         if y is None or y.tree is None:
             return False
         a, c = terms(x.tree), terms(y.tree)
+        if sum(n[0] == "n" for _, n in a) > sum(n[0] == "n" for _, n in c):
+            return False
         return len(a) > len(c) and Counter(_shape(n) + str(s) for s, n in c) <= Counter(_shape(n) + str(s) for s, n in a)
 
     def _typed(self, ln: Line, order: list) -> None:
@@ -144,8 +146,9 @@ class Logic(Parts):
         if len(odd) == 1 and n >= 2:
             i, x = odd[0]
             a, b = near[i]
-            if b is None and self._adds(x, ln.cells.get(a)):
-                return out                                         # the sale at the end, added to the flow of the last year
+            before = ln.cells.get(a)
+            if self._adds(x, before) or before is not None and before.tree is not None and not before.refs:
+                return out                                         # the sale at the end, or the one inspection of 2029 in a row of =0
             if a in shapes and shapes[a] == top and ((b in shapes and shapes[b] == top) or (b is None and n >= 3)):
                 y = ln.cells[a]
                 out.append((x, i, f"{y.at} is {y.f[:60]}", "Use the same formula in every year, or show the one-off on a line of its own"))

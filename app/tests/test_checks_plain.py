@@ -25,30 +25,33 @@ def home(tmp_path, monkeypatch):
 
 
 def test_all_that_matters_passed_says_what_was_checked(home):
-    """Priya's rooms workbook: style rules failed (typed numbers, a frozen header, no checks sheet). Nothing in the
-    line about them, no counts; the details keep them."""
+    """Priya's rooms workbook: typed numbers, a frozen header, no checks sheet. Nothing in the line about them, no counts. The
+    details kept them until 0.0.55: how a workbook is best laid out is an opinion, and the person is told none."""
+    from engines.forge.findings import proven
+    told, names = proven([{"rule": r, "check": c, "status": "fail", "severity": "error", "message": m} for r, c, m in (
+        ("X1", "hardcoded_value", "Rooms: 16 typed-in numbers on a calc sheet"), ("X10", "no_freeze", "Rooms: header panes are not frozen."),
+        ("X12", "no_checks_sheet", "No checks sheet. Add one row per integrity check"))],
+        {f"X{i}": "pass" for i in range(9)} | {"X10": "fail", "X1": "fail", "X12": "fail"})
     K.begin("p")
     for name in ("rooms (edited).xlsx", "rooms summary.xlsx", "rooms summary.xlsx"):
         K.passed("office_structure", "the file opens and reads correctly", None, name)
-        K.rules_ran("workbook_rules", "workbook rules", {f"X{i}": "pass" for i in range(9)}
-                    | {"X10": "fail", "X1": "fail", "X12": "fail"}, name,
-                    names={"X1": "Rooms: 16 typed-in numbers on a calc sheet", "X10": "Rooms: header panes are not "
-                           "frozen.", "X12": "No checks sheet. Add one row per integrity check"})
+        K.rules_ran("workbook_rules", "workbook rules", told, name, names=names)
     K.fact("workbook_totals", True, "rooms summary.xlsx")
     sm = K.summary("p")
     assert sm["line"] == "Checked the totals and formulas, and that the file opens cleanly.", sm["line"]
     assert not any(w in sm["line"] for w in ("of", "flag", "rule", "pass", "fail", "36", "27")), sm["line"]
-    assert sm["failed"] and any("header panes" in d for d in sm["details"])      # the fold keeps the list
+    assert not sm["failed"] and not sm["details"]
 
 
-def test_a_real_problem_is_named_in_plain_words(home):
+def test_a_real_problem_is_named_in_its_own_words(home):
+    """It read "some formulas show errors", the name of the kind of check: now the cell and what stands in it (0.0.55)."""
     K.begin("q")
-    K.rules_ran("workbook_rules", "workbook rules", {"X1": "pass", "X5": "fail", "X10": "fail"}, "b.xlsx",
-                names={"X5": "Summary!C4: evaluates to #DIV/0!", "X10": "Data: 3 cells where..."})
+    K.rules_ran("workbook_rules", "workbook rules", {"X1": "pass", "X5": "fail"}, "b.xlsx",
+                names={"X5": "Summary!C4: evaluates to #DIV/0!"})
     K.fact("workbook_totals", True, "b.xlsx")
     sm = K.summary("q")
-    assert sm["line"] == "Checked the totals and formulas. One thing to look at: some formulas show errors.", sm["line"]
-    assert "#DIV/0!" not in sm["line"] and "X5" not in sm["line"]
+    assert sm["line"] == "Checked the totals and formulas. One thing to look at: b.xlsx: Summary!C4: evaluates to #DIV/0!.", sm["line"]
+    assert "X5" not in sm["line"]
 
 
 def test_a_list_workbook_is_not_checked_against_model_rules(home):
@@ -94,8 +97,11 @@ def test_the_engine_report_tells_the_agent_to_speak_plainly(home, tmp_path, monk
 
 def test_a_workbook_that_does_without_a_checks_tab_has_no_failed_check(home):
     """ "own check passed" stood above "1 check on the file did not pass": the workbook had no tab named Checks (26 Dec 2026)."""
+    from engines.forge.findings import proven
+    none = [{"rule": "X12", "status": "fail", "check": "no_checks_sheet", "message": "No checks sheet"}]
+    rules, names = proven(none, {"X5": "pass", "X12": "fail"})          # what the validator passes on (0.0.55)
     K.begin("t")
-    K.rules_ran("workbook_rules", "workbook rules", {"X5": "pass", "X12": "fail"}, "b.xlsx", names={"X12": "No checks sheet"})
+    K.rules_ran("workbook_rules", "workbook rules", rules, "b.xlsx", names=names)
     assert not K.summary("t")["failed"] and "did not pass" not in K.summary("t")["line"]
     K.begin("u")
     K.rules_ran("workbook_rules", "workbook rules", {"X5": "pass", "X12": "fail"}, "b.xlsx", names={"X12": "2 integrity checks are FALSE: Checks!B4."})

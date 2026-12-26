@@ -353,7 +353,7 @@ def test_a_copied_table_gets_its_own_number_without_another_round(tmp_path):
     f = tmp_path / "Costs.pptx"
     prs.save(str(f))
     assert [p["check"] for p in check(str(f))["problems"]] == ["duplicate_shape_id"]
-    g = OF.Gate(tmp_path, 0, render=False, request="make it", read=False)
+    g = OF.Gate(tmp_path, 0, render=False, request="make it")
     g._mend()
     assert not check(str(f))["problems"] and not mend(f) and [p.name for p in tmp_path.iterdir() if p.is_file()] == ["Costs.pptx"]
     back = Presentation(str(f)).slides[1].shapes
@@ -380,10 +380,8 @@ def test_a_workbook_has_one_font_and_its_blue_figures_are_inputs(tmp_path):
 
 
 def test_no_checks_sheet_is_not_a_check_that_fails():
-    from meshpool_harness.checks import _REAL_X12
-    assert not _REAL_X12.search("No checks sheet. Add one row per integrity check and a master flag on the cover sheet.")
-    assert _REAL_X12.search("Master flag Cover!B9 is True but the rows below it are FALSE")
-    assert _REAL_X12.search("2 integrity checks are FALSE: Checks!C4, Checks!C9.")
+    from meshpool_harness.office_finish import proved
+    assert not proved({"rule": "X12", "check": "no_checks_sheet"}) and proved({"rule": "X12", "check": "checks_failing"})
 
 
 def test_one_line_on_top_says_where_the_typed_figures_come_from(tmp_path):
@@ -478,7 +476,7 @@ def test_a_page_still_broken_goes_back_once_more_and_then_the_person_is_told(tmp
     bad = {"file": "Pack.pptx", "tool": "check_deck", "unchecked": [], "error": "",
            "fails": [OF._fail("P1", "Slide 2: rendered text overlaps other text: 'a' x 'b'.", "renderer"), OF._fail("P38", "A name.", "content")]}
     monkeypatch.setattr(OF.Gate, "_look", lambda self: {"at": "", "files": [dict(bad, fails=list(bad["fails"]))]})
-    g = OF.Gate(tmp_path, 0, read=False, request="make the pack")
+    g = OF.Gate(tmp_path, 0, request="make the pack")
     assert "overlaps other text" in g.step()
     again = g.step()
     assert "still not right" in again and "overlaps" in again and "A name" not in again       # only what is broken
@@ -519,7 +517,7 @@ def test_a_repair_that_moves_words_apart_is_kept(tmp_path, monkeypatch):
         return {"at": "", "files": [{"file": "Pack.pptx", "tool": "check_deck", "unchecked": [], "error": "", "fails": [
             OF._fail("P1", "Slide 2: rendered text overlaps other text: 'a' x 'b'.", "renderer")] if over else []}]}
     monkeypatch.setattr(OF.Gate, "_look", look)
-    g = OF.Gate(tmp_path, 0, read=False, request="make the pack")
+    g = OF.Gate(tmp_path, 0, request="make the pack")
     assert g.step()
     good = save("apart")
     assert g.step() == "" and f.read_bytes() == good and not g.report["kept"] and g.note == ""

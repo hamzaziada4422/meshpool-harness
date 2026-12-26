@@ -323,8 +323,7 @@ def test_an_unreadable_source_is_said_and_never_all_good(tmp_path, monkeypatch):
     a._post = post
     CK.begin("unread1")
     a.send("Summarise brief.docx.")
-    note = [m for m in seen[-1] if m.get("role") == "user" and "could not be read: brief.docx" in str(m.get("content"))]
-    assert note
+    assert len(seen) == 2        # the reply was sent back for the words it lacked; the line under it says it to the person (0.0.55)
     line = CK.summary("unread1")["line"]
     assert "could not read brief.docx" in line and "all good" not in line.lower()
 
@@ -429,7 +428,6 @@ def test_an_unreadable_source_opened_in_a_command_is_said(tmp_path, monkeypatch)
     a._post = post
     CK.begin("unread2")
     a.send("Summarise brief.docx.")
-    assert [m for m in seen[-1] if m.get("role") == "user" and "could not be read: brief.docx" in str(m.get("content"))], \
-        [(m.get("role"), str(m.get("content"))[:160]) for m in seen[-1] if m.get("role") in ("tool", "user")]
+    assert len(seen) == 2
     line = CK.summary("unread2")["line"]
     assert "could not read brief.docx" in line and "all good" not in line.lower()

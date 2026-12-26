@@ -224,7 +224,7 @@ def _dcf_fails(path) -> list:
     except Exception as e:  # noqa: BLE001 - the rubric never stops the gate
         swallowed(e, "engines.forge.integrity.dcf_fails")
         return []
-    return [{"rule": f"DCF {it['id']}", "status": "fail", "severity": "error", "fix_scope": "content",
+    return [{"rule": f"dcf:{it['key']}", "status": "fail", "severity": "error", "fix_scope": "content",
              "message": f"{it['key']}: {it['detail']}" + (f" ({it['where']})" if it.get("where") else "")}
             for it in g.get("items", []) if it["status"] == "fail" and it.get("severity") == "blocking"]
 
@@ -289,21 +289,27 @@ def final_gate(path: str | Path, jobs: str | Path | None = None, sent=()) -> dic
             leave_out(p, res, sent, validate)
     fails = [f for f in res.get("failures", []) if f.get("status") == "fail" and f.get("severity") == "error"
              and f.get("fix_scope", "content") == "content"]
+    from meshpool_harness.office_finish import proved       # what is an opinion is told to nobody
     if ext != ".pptx":
         from .validate_xlsx import ranked
         fails = ranked(fails + _dcf_fails(p))         # the copy is gone; the grader only reads
+    untraced = any(f.get("rule") == "P13" for f in fails)
+    fails = [f for f in fails if untraced or proved(f)]
     if fails:
         try:                                     # figures nothing traces: "Not finished", not a list of rule names
             from .trace import not_finished, read_report
             nf = not_finished(read_report(p))
-            if nf and any(f.get("rule") == "P13" for f in fails):
+            if nf and untraced:
                 return {"file": p.name, "status": "fail", "why": nf, "not_finished": True,
                         "problems": _problems(fails)}
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "engines.forge.integrity.final_gate")
+        fails = [f for f in fails if proved(f)]
+        if not fails:
+            return {"file": p.name, "status": "pass", "why": ""}
         first = str(fails[0].get("message", "")).replace(f" ({fails[0]['rule']})", "")   # the receipt shows it: no codes,
         first = re.split(r"\. (?=[A-Z])", first)[0]          # and not what to do about it, which is written for the model
-        return {"file": p.name, "status": "fail", "style": all(f.get("check") == "formula_literal" for f in fails),
+        return {"file": p.name, "status": "fail",
                 "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''}: {first[:160]}",
                 "problems": _problems(fails)}
     if ext == ".pptx" and _record_gone(p):

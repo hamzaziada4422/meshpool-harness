@@ -177,6 +177,7 @@ def test_every_failing_check_names_its_cells_and_what_is_wrong(tmp_path):
     ws["A1"], ws["B1"], ws["C1"], ws["D1"] = "Year", 2024, 2025, 2026
     ws["A2"], ws["B2"], ws["C2"], ws["D2"] = "Revenue", 100, "=B2*1.1", "=C2*1.1"
     ws["A3"], ws["B3"], ws["C3"], ws["D3"] = "Costs", "=B2*0.5", "=C2*0.5", "=D2*0.4+1"
+    ws["A4"], ws["D4"] = "Margin", "=#REF!/D2"
     c = wb.create_sheet("Checks")
     c["A1"], c["B1"] = "Balance", "=1=2"
     c["A2"], c["B2"] = "Cash", "=1=1"
@@ -189,8 +190,9 @@ def test_every_failing_check_names_its_cells_and_what_is_wrong(tmp_path):
     for rule, st in res["rules"].items():                     # every rule that did not pass has a digest line
         if st in ("fail", "warn"):
             assert rule in by_rule, (rule, digest)
-    text = V.report_text(res)
-    assert "Every place, by kind:" in text and "- " + by_rule["X2"].split(": ", 1)[1] in text and "X2" not in text
+    text = V.report_text(res)                                  # the model reads the proven one; the typed 0.5 is an opinion (0.0.55)
+    assert "Every place, by kind:" in text and "- " + by_rule["X5"].split(": ", 1)[1] in text and "X5" not in text
+    assert "a number typed inside a formula" not in text
 
 
 def test_x12_names_every_false_check_cell():

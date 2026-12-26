@@ -342,17 +342,6 @@ def _static_page(p: Path) -> bool:
                          t, re.I)
 
 
-def _read_for(agent, g: dict, path):
-    """Whether a model reads this file, and as whom (one_review.decide)."""
-    from meshpool_harness import one_review as ONE
-    before = getattr(agent, "_tidy_before", None)
-    try:
-        there = before is not None and os.path.relpath(path, agent.root) in before
-    except ValueError:                                     # on another drive
-        there = False
-    return ONE.decide(request_of(agent, g), path, there)
-
-
 def stage(g: dict) -> str:
     """The review stage of what the look just sent back: what the file's reader calls wrong is not polish."""
     v = ((g.get("look") or {}).get("evals") or [{}])[-1]
@@ -1406,6 +1395,16 @@ def drop_look_images(messages: list) -> None:
             _drop_images([m], keep=0)
 
 
+def kind_of(agent, g: dict) -> str:
+    """"web" for a page this turn made, "doc" for a file or nothing; the target stands with it."""
+    st = g.setdefault("look", {"rounds": 0})
+    if "kind" not in st:
+        changed = _changed(agent, g)
+        t = web_target(agent, g, changed)
+        st["kind"], st["target"] = ("web", t) if t else ("doc", doc_target(agent, g, changed))
+    return st["kind"]
+
+
 def gate(agent, g: dict, final: str, **kw) -> tuple[bool, str]:
     """The look (_gate), then once per turn: a reply that says a problem is gone while a check of this turn found it
     goes back to the agent (agent/claims.py)."""
@@ -1633,13 +1632,10 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         agent._look_st = st
         if st.get("done"):
             return False, final
-        if "kind" not in st:
-            changed = _changed(agent, g)
-            t = web_target(agent, g, changed)
-            st["kind"], st["target"] = ("web", t) if t else ("doc", doc_target(agent, g, changed))
-            if st["target"] is None:
-                st["done"] = True
-                return False, final
+        kind_of(agent, g)
+        if st["target"] is None:
+            st["done"] = True
+            return False, final
         kind, target = st["kind"], st["target"]
         if hand_over_now(agent, g):                   # "give me the file now": no more review rounds, it is delivered
             st["done"] = True
@@ -1676,9 +1672,7 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         agent.emit({"type": "status", "look": True, "text": "Looking at the result" + (" again" if st["rounds"] else "")
                     + " before finishing..."})
         req = request_of(agent, g)
-        if kind == "doc" and "read" not in st:
-            st["read"] = _read_for(agent, g, target["file"])       # once, by one reader, or by none (one_review.py)
-        wanted = kind == "web" or (st["read"].needed and not st["rounds"])
+        wanted = kind == "web"            # a file is measured, not read by a second model: its view is an opinion
         rounds = MAX_ROUNDS if kind == "web" else 1
         asking = (wanted and reviewer_on() and not st.get("measured_only") and st["rounds"] < rounds
                   and hasattr(agent, "_aux_complete"))
@@ -1712,6 +1706,9 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             if put:                                    # the slides add_slides put in the deck: those are looked at
                 kw["added"] = put
             res = fn(target["file"], out_dir(agent), tag, **kw)
+            if res.get("error") and not st["rounds"]:   # a cold LibreOffice often works the second time
+                agent._check_stop()
+                res = fn(target["file"], out_dir(agent), tag, **kw)
             if not res.get("error"):
                 try:
                     _measured_extra(agent, g, target, res)
@@ -1728,11 +1725,10 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.look._gate")
         if res.get("error") and not st["rounds"]:
-            # The look could not be made (LibreOffice did not draw the file, the browser did not start). Once, when
-            # the reply does not already say so: the builder is told it was not checked, may fix the cause, and must
-            # say it plainly; meshpool then tries once more (a cold LibreOffice often works the second time). Never a
-            # pass, never "ignore it" (0.0.23: LibreOffice failed on a Mac and the answers said to ignore it).
-            if not st.get("err_told") and not says_unchecked(final):
+            # The look could not be made (the browser did not start, the page did not answer). For a page, once, when the
+            # reply does not already say so: the builder is told, may fix the cause (its own server is down), and must say it
+            # plainly. A file was tried twice above, and the model can do nothing about it: the line says "Not checked".
+            if kind == "web" and not st.get("err_told") and not says_unchecked(final):
                 st["err_told"] = True
                 agent.messages.append({"role": "user", "content": not_looked_message(target, res["error"])})
                 agent.emit({"type": "review_round", "round": 0, "not_checked": True})

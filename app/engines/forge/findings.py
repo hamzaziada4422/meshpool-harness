@@ -36,9 +36,22 @@ def counts(text: str) -> dict | None:
     return {"failed": n[0] + n[1], "smaller": n[2], "unseen": n[3]}
 
 
+def proven(failures: list, statuses: dict) -> tuple[dict, dict]:
+    """(the statuses, {rule: what is wrong and where}) as the person may be told them: a rule whose findings are all opinions
+    (office_finish.proved) did not fail."""
+    from meshpool_harness.office_finish import proved
+    said: dict = {}
+    for f in failures:
+        if f.get("status") == "fail" and f.get("severity", "error") == "error" and proved(f):
+            said.setdefault(f["rule"], plain(f["message"], f["rule"]))
+    return {r: "warn" if s == "fail" and r not in said else s for r, s in statuses.items()}, said
+
+
 def report(res: dict, fails: list, limit: int = 40) -> str:
-    """The report of a validator. fails: its failures in the order to fix them."""
+    """The report of a validator: what is wrong in the file whoever reads it. fails: its failures in the order to fix them."""
     rules = res.get("rules") or {}
+    from meshpool_harness.office_finish import proved
+    fails = [f for f in fails if proved(f)]          # the rest is an opinion: in the validator's own result, not in this text
     hard = [f for f in fails if rules.get(f.get("rule"), "fail") == "fail" and f.get("severity", "error") == "error"]
     own = [f for f in hard if f.get("fix_scope", "content") == "content"]
     layout = [f for f in hard if f not in own]
@@ -50,7 +63,8 @@ def report(res: dict, fails: list, limit: int = 40) -> str:
     head += (f" {len(layout)} from the layout." if layout else "") + (f" {len(small)} smaller." if small else "") \
         + (f" {len(unseen)} not looked at." if unseen else "")
     lines = [head]
-    where = [re.sub(r"^\S+(?: M\d+)? (?:fail|warn): ", "", d) for d in res.get("digest") or []]
+    told = {f.get("rule") for f in fails}
+    where = [re.sub(r"^\S+(?: M\d+)? (?:fail|warn): ", "", d) for d in res.get("digest") or [] if d.split(" ")[0] in told] if told else []
     if where:
         lines += ["Every place, by kind:"] + [f"- {d}" for d in where]
     left = limit

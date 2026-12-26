@@ -128,6 +128,8 @@
 - `swarm_env.sh` shuts the network. A shell without it is used only for `git`, `gh` and fetching public material (logos, skills, documentation), never to start the app or a test.
 - The stand-in writers that play cases are not builders. They run a few at a time, on the smallest Claude model.
 - Test 2 of "Look here for trouble" (a messy workbook) belongs to the lead, 1, 3 and 5 to task 1, 4 to task 2.
+- A finished file is no longer read by a second model. Its view was an opinion, and what is provable is found by the checks in code.
+- A figure of a memo or deck that stands in no cell of the workbook goes to the log only. It can be the sum of two rows, and that can't be told from a wrong one.
 - People have 0.0.53: 0.0.54 was never published. So the update is tested from the published 0.0.53 and from the 0.0.54 commit.
 - The slides engine is offered only for a company look set in Settings. In a finance chat it was still listed, and it drew a buyout of its own beside the one that was worked out.
 - Connectors: market data comes first for everyone, not only for finance users. Slack and Notion left the first view of Plugins and stand under "Show more".

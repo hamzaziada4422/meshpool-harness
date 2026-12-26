@@ -74,7 +74,7 @@ def test_the_mode_has_a_name_a_warning_and_its_spellings(env):
     assert C.normalize_mode("auto") == "auto" and C.normalize_mode("nonsense") == "ask"
     help_text = next(f[3] for f in C.FIELDS if f[0] == "MH_AGENT_PERMISSIONS")
     assert C.MODE_INFO["skip"][1] in help_text
-    for text in (C.MODE_INFO["skip"][1], C.SKIP_WARNING, CORE.SKIP_NOTE, CORE.SKIP_GO):
+    for text in (C.MODE_INFO["skip"][1], C.SKIP_WARNING, CORE.SKIP_NOTE):
         assert "—" not in text                       # no em dashes
 
 
@@ -208,7 +208,8 @@ def test_the_agents_instructions_say_it_acts_without_asking():
     assert "do not apply in this mode" in note             # overrides the prompts' "ask before deleting" rules
     for words in ("database", "rm -rf", "force push", "uncommitted", "disk", "cloud"):
         assert words in note
-    assert CORE._ASKS_TO_GO_ON.search("I have the fix ready. Shall I proceed?")
+    # 0.0.55: a reply that asks to go on ends the turn also here. It was matched by its words and answered by the app; the
+    # note above tells the model not to ask, and a question of its ask tool is still answered (next test)
 
 
 def test_a_question_that_only_asks_leave_answers_itself(env):

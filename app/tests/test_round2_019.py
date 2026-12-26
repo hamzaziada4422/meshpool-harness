@@ -163,18 +163,10 @@ def test_a_failing_deck_rule_is_named_in_the_one_line(ckhome):
     from meshpool_harness import checks as K
     K.begin("d")
     K.passed("office_structure", "the file opens and reads correctly", None, "d.pptx")
-    K.rules_ran("deck_rules", "design rules", {"P1": "pass", "P23": "fail"}, "d.pptx")
-    K._detail("deck_rules", "d.pptx", ["Chart labels clear of the bars: Slide 1: a label sits on a bar of the chart: 'Target 47%'."])
+    K.rules_ran("deck_rules", "design rules", {"P1": "pass", "P23": "fail"}, "d.pptx",
+                names={"P23": "Slide 1: a label sits on a bar of the chart: 'Target 47%'."})
     line = K.summary("d")["line"]
-    assert line == "Checked that the file opens cleanly. One thing to look at: a chart label sits on a bar on slide 1.", line
-
-
-def test_deck_problem_names_match_the_validators():
-    from engines.forge.validate_pptx import RULE_NAMES
-    from engines.forge.visual_check import NAMES
-    from meshpool_harness import checks as K
-    for rule in ("P0", "P1", "P5", "P8", "P14", "P20", "P23", "P24", "P25", "P26", "P27", "P28"):
-        assert {**RULE_NAMES, **NAMES}[rule] in K._REAL_DECK, rule
+    assert line == "Checked that the file opens cleanly. One thing to look at: d.pptx: Slide 1: a label sits on a bar of the chart: 'Target 47%'.", line
 
 
 def test_one_line_when_both_the_look_and_the_checks_ran():

@@ -100,7 +100,12 @@ def _side(toks: list, k: int, step: int) -> list:
 def _is_tolerance(toks: list, k: int, x: float) -> bool:
     """The number at k is what a check allows for rounding: up to 5 against the size of a difference (ABS(a-b)<0.01,
     0.01>ABS(a-b), MAX(x)-MIN(x)<1, ABS(a/b-1)<0.001), a thousandth of a figure against it (ABS(a-b)<0.001*a), or a cent
-    against a difference (a-b<0.01, a-b>-0.01). Not a share or a limit (a/b<3.5)."""
+    against a difference (a-b<0.01, a-b>-0.01), or a thousandth added to a limit or taken from it (a>=b-0.001). Not a share or
+    a limit (a/b<3.5)."""
+    if x <= 0.001 and k > 1 and toks[k - 1].type == Token.OP_IN and toks[k - 1].value in ("+", "-"):
+        ends = (k + len(_side(toks, k, 1)), k - 1 - len(_side(toks, k - 1, -1)))
+        if any(0 <= e < len(toks) and toks[e].type == Token.OP_IN and toks[e].value in _COMPARES for e in ends):
+            return True
     sign = k and toks[k - 1].type == Token.OP_PRE
     first = k - 1 if sign else k
     if first and toks[first - 1].type == Token.OP_IN and toks[first - 1].value in _COMPARES:

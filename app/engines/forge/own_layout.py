@@ -79,7 +79,7 @@ _LOOK_CHECKS = {"font_below_minimum", "no_source_line", "source_position", "no_p
 # data, a total does not add up, it is not what was asked for. Everything else in the deck rules is the slides engine's own
 # house style (its grid, archetypes, outline nodes, "fill the empty block"). A finished deck the model had drawn itself was
 # sent back with 70 of those, none of them a fault (26 Dec 2026). None: every check of the rule.
-WRONG = {"P0": None, "P1": None, "P2": None, "P3": {"table_as_picture"}, "P5": {"text_overflow", "autogrow_off_slide"},
+WRONG = {"P0": None, "P1": None, "P2": None, "P3": {"table_as_picture"}, "P5": {"text_overflow", "autogrow_off_slide", "smaller_than_own"},
          "P13": {"gap_marker"}, "P14": {"football_field_empty"}, "P16": {"slide_count"}, "P22": None, "P24": {"empty_box"},
          "P25": {"cut_sentence"}, "P28": None, "P33": None, "P34": None, "P35": None, "P36": None, "P38": None}
 
