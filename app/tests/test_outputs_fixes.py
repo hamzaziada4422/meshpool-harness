@@ -130,7 +130,8 @@ def test_slides_and_workbooks_are_written_with_code(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_OFFICE_DIRECT", "0")          # the engine path (office direct lifts this guard)
     from meshpool_harness import assistant as A
     from meshpool_harness.agent.core import Agent
-    assert "make_deck" in A.context_block() and "python-pptx" in A.ENGINES       # every harness is told
+    # every harness is told: one script with the page parts (deck.py, on python-pptx) since 26 Dec 2026, not bare python-pptx
+    assert "make_deck" in A.context_block() and "written by one script with the page parts of the skill slides" in A.ENGINES
     w = Agent(str(tmp_path), profile="work")
     new = {"command": "python -c 'from pptx import Presentation; p=Presentation(); p.slides.add_slide(l).shapes.title.text = t'"}
     assert w._engine_only("bash", new) == ""                                     # no deck was asked for: free

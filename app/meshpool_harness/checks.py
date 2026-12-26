@@ -482,7 +482,9 @@ _REAL_DECK = {"The file opens and follows Office's format": "the file may not op
               "Titles wrap without a lone last word": "a title leaves one word alone on its last line",
               "No stamp the brief did not ask for": "there is a stamp you did not ask for",
               "The brand the request asks for (footer, colours, fonts)": "something the brand asks for is missing"}
-_REAL_X12 = re.compile(r"integrity checks are FALSE|Master flag", re.I)   # the workbook's own checks fail
+# the workbook's own checks fail. In this case: "No checks sheet. Add ... a master flag" is a tip on a workbook that has
+# no checks, and was told to the person as checks that fail (26 Dec 2026)
+_REAL_X12 = re.compile(r"integrity checks are FALSE|Master flag")
 
 
 def _problems(run_id: str, kinds: dict) -> list[str]:

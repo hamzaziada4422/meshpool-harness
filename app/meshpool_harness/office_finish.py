@@ -495,9 +495,10 @@ class Gate:
         import contextlib
         _engines()
         from engines.forge.ooxml_check import mend
+        from meshpool_harness.xl_values import _open_elsewhere
         for rel in changed(self.root, self.since):
             p = self.root / rel
-            if p.suffix.lower() == ".pptx":
+            if p.suffix.lower() in (".pptx", ".xlsx") and not _open_elsewhere(p):
                 try:
                     with (self.own or (lambda _p: contextlib.nullcontext()))([p]):
                         mend(p)

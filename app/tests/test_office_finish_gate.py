@@ -357,3 +357,29 @@ def test_a_copied_table_gets_its_own_number_without_another_round(tmp_path):
     assert not check(str(f))["problems"] and not mend(f) and [p.name for p in tmp_path.iterdir() if p.is_file()] == ["Costs.pptx"]
     back = Presentation(str(f)).slides[1].shapes
     assert [s.name for s in back] == [s.name for s in b.shapes] and len({s.shape_id for s in back}) == len(back)
+
+
+def test_a_workbook_has_one_font_and_its_blue_figures_are_inputs(tmp_path):
+    """The dairy case, 26 Dec 2026: Font(bold=True) names no font, so titles stood in a serif beside Calibri."""
+    import openpyxl
+    from openpyxl.styles import Font
+    from engines.forge.ooxml_check import mend
+    from engines.forge.validate_xlsx import _blue
+    wb = openpyxl.Workbook()
+    wb.active["A1"], wb.active["A2"], wb.active["A3"] = "Title", 5, "Note"
+    wb.active["A1"].font, wb.active["A2"].font = Font(bold=True, size=14), Font(color="1F4FBF")
+    wb.active["A3"].font = Font(name="Georgia", size=9)
+    f = tmp_path / "Outlook.xlsx"
+    wb.save(f)
+    assert mend(f) and not mend(f)
+    ws = openpyxl.load_workbook(f).active
+    assert [(ws[c].font.name, ws[c].font.sz) for c in ("A1", "A2", "A3")] == [("Calibri", 14), ("Calibri", 11), ("Georgia", 9)]
+    assert ws["A1"].font.b and ws["A2"].font.color.rgb.endswith("1F4FBF") and ws["A2"].value == 5
+    assert _blue("1F4FBF") and _blue("0070C0") and not any(map(_blue, ("1F3864", "000000", "008000", "theme:1", None)))
+
+
+def test_no_checks_sheet_is_not_a_check_that_fails():
+    from meshpool_harness.checks import _REAL_X12
+    assert not _REAL_X12.search("No checks sheet. Add one row per integrity check and a master flag on the cover sheet.")
+    assert _REAL_X12.search("Master flag Cover!B9 is True but the rows below it are FALSE")
+    assert _REAL_X12.search("2 integrity checks are FALSE: Checks!C4, Checks!C9.")

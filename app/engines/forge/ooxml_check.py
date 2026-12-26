@@ -27,6 +27,7 @@ What it checks:
 """
 from __future__ import annotations
 
+import copy
 import io
 import os
 import posixpath
@@ -298,14 +299,26 @@ def mend(path) -> bool:
     """Give every shape of a deck its own number, in the file itself; True when something was changed. A table copied with
     python-pptx keeps the number of the one it came from: PowerPoint may offer to repair the file, and the model was sent
     back for it and wrote its whole answer twice (26 Dec 2026). The first shape keeps the number, so what points at it
-    (a connector, an animation) still does."""
+    (a connector, an animation) still does. In a workbook, a font without a name or a size (openpyxl's Font(bold=True))
+    takes those of the workbook's own font: each program picks another one for it, and the titles stood in a serif."""
     path = Path(path)
-    if path.suffix.lower() != ".pptx":
+    if path.suffix.lower() not in (".pptx", ".xlsx"):
         return False
     with zipfile.ZipFile(path) as z:
         parts = {i.filename: (i, z.read(i.filename)) for i in z.infolist()}
     changed = False
     for name, (info, data) in parts.items():
+        if name == "xl/styles.xml":
+            root = etree.fromstring(data)
+            tag = re.match(r"\{[^}]*\}", root.tag).group(0)
+            fonts = root.findall(f"{tag}fonts/{tag}font")
+            own = [el for t in ("sz", "name") for el in fonts[:1] for el in el.findall(tag + t)]
+            gaps = [(f, el) for f in fonts[1:] for el in own if f.find(el.tag) is None]
+            for f, el in gaps:
+                f.append(copy.deepcopy(el))
+            if gaps:
+                parts[name], changed = (info, etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)), True
+            continue
         if not re.match(r"ppt/slides/[^/]+\.xml$", name):
             continue
         root = etree.fromstring(data)
