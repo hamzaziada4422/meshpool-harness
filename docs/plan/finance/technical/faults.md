@@ -16,6 +16,12 @@ Worst first. Found on 07d36e7c6 (0.0.54) unless it says otherwise. "Repeat" is a
 - **Cause.** `checkpoints.py` (816, 874, and 407): a file counts as unchanged when length and time stamp are the same as in the cache. The time of the last change of the entry (`st_ctime_ns`), which a program can't set back on Linux and macOS, is not looked at.
 - **How often.** Rare: `cp -p`, `rsync -a`, `touch -r` or a script with `os.utime`, together with an equal length (a figure replaced by one with as many digits in a CSV or a fixed-width file).
 
+### 2b. After an hour Undo no longer has the person's version
+- **What a person sees.** They work in a chat, close meshpool, open it later, let the chat change or delete files, press Undo, and for some files it says "its earlier copy is missing or damaged, so it was left as is". A deleted file stays gone. Found by R11.
+- **Measured** on 5923e856f (finance/w-A3), an hour later, seed 26: 5 of the person's files in one chat. 07d36e7c6 not measured yet.
+- **Repeat.** `python testkit/technical.py undolater --app DIR --only "an hour" --seed 26`.
+- **Likely cause** (R11's, not proved here). The tidying in `checkpoints.py` (`gc()`, `_marks()`) deletes copies older than an hour that only the list of unchanged files still refers to.
+
 ## Scrolling (gate 13)
 
 Measured is the line being read: its place on the screen before and after. "Repeat" means `node testkit/scroll_rows.js APP_PORT MODEL_PORT SETUP OUT` with ONLY and EVENT set, on an app that `testkit/tech/scrolling.py` filled, or `python testkit/technical.py scrolling --app DIR`.
@@ -34,7 +40,7 @@ Measured is the line being read: its place on the screen before and after. "Repe
 
 ### 5. The end of a long reply moves the text up by 33 px
 - **What a person sees.** They read further up in a reply while it is written; when it ends, every line jumps up by one row. Found by U0, who saw it in 5 of 5 turns.
-- **Measured** on 07d36e7c6, Chromium, 1440x900: 33 px, one jump.
+- **Measured** on 07d36e7c6, 1440x900: 33 px, one jump, in Chromium and in WebKit. finance/w-G1 at b6c722cd0: 0 px in both.
 - **Repeat.** ONLY=reading EVENT="to its end".
 - **Cause.** `setWorking(null)` (`ui/app.js:1967`) removes the line "Writing the answer" at the top of the reply; `steadyHistory()` makes up for messages that change their height, not for one that goes.
 
@@ -61,5 +67,5 @@ Measured is the line being read: its place on the screen before and after. "Repe
 - **Repeat.** ONLY=keyboard.
 
 ### 10. At the end of a chat a card gives a small jump back
-- **Measured** on 07d36e7c6, Chromium: a question 3 px three times, an approval 33 px once. finance/w-G1 at 3985a9239: the same, and a file card twice, up to 66 px; e056fcb01 says it corrects the file card, not measured yet.
+- **Measured** on 07d36e7c6, Chromium: a question 3 px three times, an approval 33 px once. finance/w-G1 at 3985a9239: the same, and a file card twice, up to 66 px; at b6c722cd0 a file card 29 px once, question 4 px, approval 33 px.
 - **Repeat.** ONLY="at the end".
