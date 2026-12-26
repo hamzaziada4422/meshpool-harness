@@ -73,3 +73,5 @@
 - Undo: faults where a person loses work or is told something false are mended before the join, also those that today's app has.
 - When no model could read a request, words don't decide in its place: meshpool saves no file out of a reply by itself. The agent is asked once whether a file it owes is missing; if that fails too, the person can save the reply as Word, PDF or Excel themselves.
 - What a person answered stands. A reading that doubts it asks beside it and never wipes it.
+- C1 ran one short script once without `swarm_env.sh`; it edited a small test workbook and has no model call in its path. As with the earlier cases, M3 compares the gateway's own spend with the ledger before the first paid call.
+- meshpool's own lines about files stand beside the reply, never in its text, which people copy and send on.
