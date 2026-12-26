@@ -5,15 +5,20 @@ nothing has changed after that, one true line stands below it. A reply is never 
               changed, whatever the reply says.
   left_out    a file was changed, and words the person put in quotation marks, or a figure, stand in nothing the turn wrote or read.
               Figures count in a short message only: a long brief is full of dates and limits that belong in no file.
+  not_there   the message asks about a named file, nothing was changed, and the answer gives a figure that nothing in the chat and no
+              named file holds, and that does not follow from the figures that are there (Figures).
   language    the reply went back for its language once and is still in another script than the person's.
 
-It does not read promises or claims in the reply. Known and accepted: an answer about a file's name costs one more request, and
-a missing part without quotation marks or a figure ("... and how many employees?") goes unseen."""
+It does not read promises or claims in the reply. Known and accepted: an answer about a file's name costs one more request, so does a
+ratio of two figures far apart when the answer names neither. In a file of thousands of figures most invented ones pass, because
+something there adds up to them. A missing part without quotation marks or a figure ("... and how many employees?") goes unseen."""
 from __future__ import annotations
 
+import bisect
 import json
 import os
 import re
+from pathlib import Path
 
 from meshpool_harness.agent.picture_rule import _asks_something, own, say
 
@@ -21,6 +26,8 @@ NOTHING = ("[meshpool] The message names {names}, and no tool ran in this turn, 
            "If the message needs no file, give the same answer again.")
 PARTS = ("[meshpool] This stands in the message and in nothing you wrote or read in this turn: {parts}. If it belongs in the work, do "
          "it now and answer again. If not, give the same answer again.")
+LOOSE = ("[meshpool] In your answer, and neither in {names} nor in anything you read: {parts}. Look it up in the file and put it right. "
+         "If you worked it out, show from which figures.")
 _QUOTED = re.compile(r"[\"\u201c\u201e\u00ab]([^\"\u201c\u201d\u201e\u00ab\u00bb\n]{4,160})[\"\u201c\u201d\u00bb]")
 _FIGURE = re.compile(r"(?<![\w.,/-])\d[\d.,]*(?![\w/-])")
 SHORT = 300
@@ -34,7 +41,7 @@ def _off(agent) -> bool:
 
 def _calls(agent, start: int) -> list:
     """(tool, arguments as text) of every call from message `start` on."""
-    return [(str((c.get("function") or {}).get("name") or "").split("__")[-1], str((c.get("function") or {}).get("arguments") or ""))
+    return [(str((c.get("function") or {}).get("name") or ""), str((c.get("function") or {}).get("arguments") or ""))
             for m in agent.messages[start:] if m.get("role") == "assistant" for c in m.get("tool_calls") or []]
 
 
@@ -73,8 +80,8 @@ def left_out(agent, g: dict) -> tuple[list, list]:
     """(quoted words, figures) of the message that no call of this turn holds and no result showed."""
     start = g.get("msg0", 0)
     calls = _calls(agent, start)
-    from meshpool_harness.agent.core import _changes_things
-    changed = [n for n, a in calls if _changes_things({"function": {"name": n, "arguments": a}})]
+    from meshpool_harness.agent.core import PLAN_MCP, _changes_things
+    changed = [n for n, a in calls if n.replace("-", "_") not in PLAN_MCP and _changes_things({"function": {"name": n, "arguments": a}})]
     if _off(agent) or not changed or not agent._turn_ask_is_own(g) or not _named(agent):
         return [], []
     ask = own(agent)
@@ -105,8 +112,98 @@ def left_out(agent, g: dict) -> tuple[list, list]:
     return words, figures
 
 
+def _near(want: float, tol: float, have: list) -> bool:
+    i = bisect.bisect_left(have, want - tol)
+    return i < len(have) and have[i] <= want + tol
+
+
+class Figures:
+    """The figures of a text, line by line, and what follows from them. A figure is held when it is one of these at any scale (4,200
+    in a table of thousands is 4.2 million; 0.14 is 14%), or worked out: the sum or mean of figures that stand in a run, along a line
+    or down a column, or a sum, difference, product, ratio, change or yearly growth of two that are next to each other or of which
+    the answer names one. Everything is worked out once, then looked up."""
+
+    def __init__(self, rows: list):
+        self.all = sorted({v for r in rows for v in r})
+        rows = [[v for v in r if not 1900 <= v <= 2100] for r in rows]              # nobody adds up years
+        self.have = sorted({v for r in rows for v in r})
+        runs = [*rows, *([r[i] for r in rows if len(r) > i] for i in range(min(12, max(map(len, rows), default=0))))]
+        self.made, self.ratios = [], []
+        for run in runs:
+            for i, first in enumerate(run):
+                total = first
+                for k, v in enumerate(run[i + 1:i + 60], 2):
+                    total += v
+                    self.made += (total, total / k)
+            for a, b in zip(run, run[1:]):
+                self._two(a, b)
+        self.made.sort()
+        self.ratios.sort()
+
+    def _two(self, a: float, b: float) -> None:
+        self.made += (a + b, abs(a - b), a * b)
+        if a and b:
+            self.made += (a / b, b / a)
+            self.ratios += (a / b, b / a)
+
+    def holds(self, n, named: list) -> bool:
+        tol = max(0.5 * 10 ** -n.decimals, 1e-9)
+        shown = abs(n.value / (n.scale or 1.0))
+        wants = [(shown * f, tol * f) for f in (1, 1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9, 1e-2, 1e2)]
+        if any(_near(w, t, self.all) for w, t in wants):
+            return True
+        wants = wants[:7]                                    # a figure worked out is in the same unit, or in thousands of it
+        share, st = shown / 100, tol / 100
+        grown = [((1 + d) ** y, st * y * (1 + d) ** (y - 1)) for d in (share, -share) if d > -1 for y in range(1, 11)] + [(share, st)]
+        if any(_near(w, t, self.made) for w, t in wants) or any(_near(w, t, self.ratios) for w, t in grown):
+            return True
+        for a in named:
+            if not a or 1900 <= a <= 2100:
+                continue
+            for w, t in wants:
+                if _near(w - a, t, self.have) or _near(a - w, t, self.have) or _near(a + w, t, self.have) or _near(w / a, t / a, self.have) \
+                        or w and (_near(a / w, a * t / w ** 2, self.have) or _near(a * w, a * t, self.have)):
+                    return True
+            if any(_near(a / q, a * t / q ** 2, self.have) or _near(a * q, a * t, self.have) for q, t in grown if q):
+                return True
+        return False
+
+
+def not_there(agent, g: dict, final: str) -> list:
+    """The figures of the answer, as written, that neither the chat nor the named files hold and that do not follow from them."""
+    start = g.get("msg0", 0)
+    from meshpool_harness.agent import honesty
+    if _off(agent) or not _calls(agent, start) or getattr(agent.ws, "turn_files", None) or not agent._turn_ask_is_own(g):
+        return []
+    names = _named(agent)
+    said = [n for n in honesty._numbers(final) if honesty._material(n) and abs(n.value) not in (0, 100)]
+    if not names or not said:
+        return []
+    texts = [str(m.get("content") or "") for m in agent.messages if m.get("role") in ("user", "tool")]
+    texts = [t for t in texts if not t.startswith("[meshpool]")]             # what the app sent back names the figure too
+    texts += [honesty.read_text(Path(agent.root) / n, 200000) for n in names[:5]]
+    rows = []
+    for line_ in "\n".join(texts).splitlines():
+        found = honesty._numbers(line_, keep_years=True)
+        if found:                                             # as written, and in full: "4.2 million" is 4.2 and 4,200,000
+            rows.append([abs(x.value / (x.scale or 1.0)) for x in found])
+            if any(x.scale != 1.0 for x in found):
+                rows.append([abs(x.value) for x in found])
+    if not rows or sum(map(len, rows)) > 8000:               # nothing to hold it against, or too much to hold it against while someone waits
+        return []
+    known = Figures(rows)
+    good = [abs(n.value / (n.scale or 1.0)) for n in honesty._numbers(final) if known.holds(n, [])]
+    out = []
+    for n in said:
+        if known.holds(n, good):
+            good.append(abs(n.value / (n.scale or 1.0)))      # what follows from a figure that follows is fine too
+        elif n.raw not in out:
+            out.append(n.raw)
+    return out
+
+
 def send_back(agent, g: dict, final: str, tools_off: bool) -> bool:
-    """Once in a turn, for one of the two."""
+    """Once in a turn, for one of the three."""
     if g.get("work_back") or tools_off or getattr(agent, "_pace_wrapped", False) or not final.strip() or _asks_something(final):
         return False
     names = untouched(agent, g)
@@ -115,9 +212,11 @@ def send_back(agent, g: dict, final: str, tools_off: bool) -> bool:
         note = NOTHING.format(names=", ".join(names[:5]))
     else:
         words, figures = left_out(agent, g)
-        if not words and not figures:
+        loose = [] if words or figures else not_there(agent, g, final)
+        if not words and not figures and not loose:
             return False
-        note = PARTS.format(parts=", ".join([f'"{w}"' for w in words[:5]] + figures[:5]))
+        note = LOOSE.format(names=", ".join(_named(agent)[:5]), parts=", ".join(loose[:6])) if loose else \
+            PARTS.format(parts=", ".join([f'"{w}"' for w in words[:5]] + figures[:5]))
     g["work_back"] = True
     agent.messages.append({"role": "user", "content": note})
     return True
@@ -136,4 +235,7 @@ def line(agent, g: dict, final: str) -> str:
     if untouched(agent, g):
         return say(agent, "work.nothing")
     words, figures = left_out(agent, g)
-    return say(agent, "work.part", part=", ".join((words + figures)[:3])) if words or figures else ""
+    if words or figures:
+        return say(agent, "work.part", part=", ".join((words + figures)[:3]))
+    loose = not_there(agent, g, final)
+    return say(agent, "work.not_there", part=", ".join(loose[:3]), names=", ".join(_named(agent)[:3])) if loose else ""

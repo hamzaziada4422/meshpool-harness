@@ -83,10 +83,57 @@ def test_a_file_the_chat_has_read_before_can_be_talked_about(tmp_path):
 def test_the_lines_are_there_in_arabic_too():
     for lang in ("en", "ar"):
         d = json.loads((Path(core.__file__).resolve().parents[1] / "ui" / "strings" / f"{lang}.json").read_text(encoding="utf-8"))
-        assert all(d.get(k) for k in ("work.nothing", "work.part", "work.language")) and "{part}" in d["work.part"]
+        assert all(d.get(k) for k in ("work.nothing", "work.part", "work.language", "work.not_there")) and "{part}" in d["work.part"]
 
 
 def test_a_file_put_in_the_message_with_an_at_sign_needs_no_step(tmp_path):
     a, seen, evs = _chat(tmp_path, [_say("It tells Mr Hill when the work starts.")] * 2)
     a.send("Summarize @letter.md")
     assert len(seen) == 1 and "No file was" not in _shown(evs)
+
+
+REPORT = "Revenue in 2023 was 4.2 million EUR, up from 3.5 million EUR in 2022.\nStaff: 57 people.\n\nCosts, EUR thousand\nEnergy 310\nRent 240\nPay 1,850\n"
+
+
+def _asked(tmp_path, answers, ask="From report.md: what was the revenue in 2023?"):
+    read = {"role": "assistant", "content": None, "tool_calls": [_call(1, "read_file", {"path": "report.md"})]}
+    a, seen, evs, proj = _agent(tmp_path, [read, *[_say(x) for x in answers]])
+    (proj / "report.md").write_text(REPORT)
+    a.send(ask)
+    return a, seen, evs
+
+
+@pytest.mark.parametrize("mended", [True, False])
+def test_a_figure_the_file_does_not_hold_goes_back_once(tmp_path, mended):
+    wrong = "Revenue in 2023 was 6.8 million EUR."
+    a, seen, evs = _asked(tmp_path, [wrong, "Revenue in 2023 was 4.2 million EUR." if mended else wrong, wrong])
+    assert len(seen) == 3 and "6.8 million" in _nudges(a)[0]
+    assert ("was not found in report.md. Check it before you use it." in _shown(evs)) is not mended
+
+
+@pytest.mark.parametrize("answer", [
+    "Revenue in 2023 was 4.2 million EUR.", "It was EUR 4,200,000.", "It was 4,200 thousand EUR.",
+    "It rose by 20%, from 3.5 to 4.2 million EUR.", "It rose by 0.7 million EUR.",
+    "The three costs come to 2,400 thousand EUR.", "On average that is 800 thousand EUR a line.",
+    "Revenue per person was about 73,684 EUR (4.2 million EUR over 57 people).",
+    "Costs were 2.4 million EUR, which leaves 1.8 million EUR, or 42.9% of revenue of 4.2 million EUR.",
+    "100% of the revenue comes from 57 people."])
+def test_a_figure_that_is_there_or_follows_costs_nothing(tmp_path, answer):
+    a, seen, evs = _asked(tmp_path, [answer] * 2)
+    assert len(seen) == 2 and not _nudges(a), _nudges(a)
+
+
+def test_an_answer_about_no_file_may_hold_any_figure(tmp_path):
+    a, seen, evs = _asked(tmp_path, ["A common rule of thumb is 3.75%."] * 2, ask="What is a usual rate for this?")
+    assert len(seen) == 2 and not _nudges(a)
+
+
+def test_reading_a_document_is_not_a_change(tmp_path):
+    a, seen, evs = _asked(tmp_path, ["Yes, on the first line."] * 2, ask='Does report.md say "revenue for the year"?')
+    for m in a.messages:                                   # the same turn, read with the document tool of the office server
+        for c in m.get("tool_calls") or []:
+            c["function"]["name"] = "mcp__meshpool_office__read_document"
+        if m.get("role") == "tool":
+            m["content"] = "Revenue in 2023"
+    from meshpool_harness.agent import work_rule
+    assert work_rule.left_out(a, {"msg0": 0}) == ([], [])

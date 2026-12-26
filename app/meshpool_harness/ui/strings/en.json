@@ -1607,6 +1607,7 @@
  "pic.none": "No picture was made. Ask for it again, or try another model.",
  "undo.show_copies": "Show the copies",
  "work.nothing": "No file was opened or changed for this answer.",
+ "work.not_there": "“{part}” was not found in {names}. Check it before you use it.",
  "work.part": "“{part}” was not found in what was changed.",
  "work.language": "This answer is not in your language, although it was asked for again. Ask once more, or try another model.",
  "pic.none_yet": "No picture has been made yet. Answer the question above, or ask for it again.",
