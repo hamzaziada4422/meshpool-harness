@@ -3149,9 +3149,10 @@ async function undoTurn(n) {
   let plan = null; try { plan = await post(`/api/agent/${S.cur.id}/undo_plan`, {turn: n}); } catch (e) { plan = null; }
   const turns = (S.cur.view?.turns || []).filter(x => x.n >= n), rel = p => String(p || "").replace(/\\/g, "/").replace(/^\.\//, ""), vis = p => p && !pvBuildFile(p);
   const last = p => turns.flatMap(x => x.changed || []).filter(c => rel(c.path) === rel(p)).pop()?.status;
-  const line = (k, p) => { const i = p.lastIndexOf("/"); return T(k, {name: i < 0 ? ltr(p) : T("undo.in_folder", {name: ltr(p.slice(i + 1)), folder: ltr(p.slice(0, i))})}); };
-  const lines = [...(plan?.delete || []).filter(vis).map(p => line("undo.goes", p)), ...(plan?.restore || []).filter(vis).map(p => line(last(p) === "deleted" ? "undo.returns" : "undo.back", p)), ...(plan?.kept || []).filter(vis).map(p => line("undo.stays", p))];
-  if (!await ask({title: T("undo.title"), text: T("undo.text") + " " + (!plan ? T("undo.no_plan") : lines.length ? T("undo.files") : T("undo.no_files")), list: lines, ok: T("undo.ok"), cancel: T("common.cancel"), danger: true})) return;
+  const name = p => { const i = p.lastIndexOf("/"); return i < 0 ? ltr(p) : T("undo.in_folder", {name: ltr(p.slice(i + 1)), folder: ltr(p.slice(0, i))}); }, line = (k, p) => T(k, {name: name(p)});
+  // Without the server's plan the files themselves are still known: what this reply and the later ones changed. Nobody says yes to an unseen list.
+  const lines = !plan ? turns.flatMap(x => x.changed || []).map(c => rel(c.path)).filter(vis).map(name) : [...(plan?.delete || []).filter(vis).map(p => line("undo.goes", p)), ...(plan?.restore || []).filter(vis).map(p => line(last(p) === "deleted" ? "undo.returns" : "undo.back", p)), ...(plan?.kept || []).filter(vis).map(p => line("undo.stays", p))];
+  if (!await ask({title: T("undo.title"), text: T("undo.text") + " " + (!plan ? T(lines.length ? "undo.no_plan_files" : "undo.no_plan") : lines.length ? T("undo.files") : T("undo.no_files")), list: lines, ok: T("undo.ok"), cancel: T("common.cancel"), danger: true})) return;
   const t = (S.cur.view?.turns || []).find(x => x.n === n) || {};
   const ue = threadLog().find(e => e.type === "user" && (t.message_index != null && e.mi === t.message_index)) ||
     threadLog().find(e => e.type === "user" && t.event_index != null && e.i === t.event_index);

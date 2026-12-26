@@ -891,6 +891,7 @@
  "undo.files": "What happens to each file:",
  "undo.no_files": "No files change.",
  "undo.no_plan": "meshpool could not read which files this changes. The chat will name them afterwards.",
+ "undo.no_plan_files": "meshpool could not check what happens to each file. These were changed:",
  "undo.goes": "{name} is removed",
  "undo.returns": "{name} comes back",
  "undo.back": "{name} goes back to how it was before",
