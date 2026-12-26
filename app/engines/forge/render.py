@@ -7263,10 +7263,6 @@ def apply_rtl(prs) -> int:
                         sh.left = int(sh.left + W - 2 * chart[0] - chart[2])
                         continue
                     sh.left = int(W - sh.left - sh.width)
-                if sh.has_text_frame and not sh.is_placeholder:    # and the words keep clear of what they were clear of
-                    tf_ = sh.text_frame
-                    if tf_.margin_left != tf_.margin_right:
-                        tf_.margin_left, tf_.margin_right = tf_.margin_right, tf_.margin_left
                 geom = sh._element.find(f".//{A}prstGeom")
                 from .chrome import mirrored_align
                 mirrored_align(sh)
