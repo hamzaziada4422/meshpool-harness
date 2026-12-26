@@ -208,6 +208,8 @@ def test_a_long_answer_that_ends_leaves_the_line_being_read(rig):
         try:
             b = pg.locator("#conv").bounding_box()
             pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+            pg.wait_for_function("""() => { const c = document.querySelector('#conv'), k = c.scrollTop + ',' + c.scrollHeight, w = window._rest; if (!w || w.k !== k) { window._rest = {k, t: performance.now()}; return false; }
+              return !S.cur.q.length && !S.cur.liveDirty && performance.now() - w.t > 400; }""")      # the last line has opened: until then the end goes on by a few px
             top = pg.evaluate(CONV)
             pg.mouse.wheel(0, -80)
             pg.wait_for_function("t => !S.pinned && Math.abs(document.querySelector('#conv').scrollTop - t + 80) < 2", arg=top)
