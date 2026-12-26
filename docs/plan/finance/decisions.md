@@ -95,3 +95,8 @@
 - A yes covers the files its question named and nothing else.
 - How that is decided: code compares the formula with the proposed one and states a fault only for the same cells with other arithmetic, a constant that its own quoted unit refutes, a check that fails now and then passes, or a neighbour in the same line worked out the proposed way. A line that nothing reads is told as that fact with both values, not as a fault.
 - 26 December 2026: the owner has no more budget for this run. No paid call is made at all, the 20 USD are not used, no new agents and no new test rounds. Every branch is saved as it stands; only what is finished and tested may still join finance/integration. Nothing goes into main, because the gates have not passed.
+- 26 December 2026, later: the owner asks for a way to test on this account, proven open-source parts and no more lowest scores. Agents of this account answer in place of the paid model, for the app and for a plain agent, with a blind judge. This replaces "no new test rounds" for unpaid tests only; still no paid call.
+- The loop stays. In fourteen kinds of failure it finished every time, and Pi once didn't. What lost the pairs was around it: refusals, checks and the slides engine.
+- Office files are written with openpyxl, python-docx, python-pptx and LibreOffice by the model itself. A file that follows the person's own is held to that file, not to our house style. Our slides engine is for a new deck or a new look.
+- Where finance/w-lighter and finance/w-A4, w-A5 or w-B1 change the same place, w-lighter goes first: it has pairs behind it, they don't.
+- Which model is the default is the owner's choice, because it is a question of cost. The numbers are in `research.md`.
