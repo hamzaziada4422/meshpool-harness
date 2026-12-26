@@ -72,8 +72,6 @@ def by_hand(deck):
     p.save(deck)
 
 
-# E1 changes this route on finance/w-E1 (revise_deck is E1's); the mark goes when that work and this file are together
-@pytest.mark.xfail(strict=False, reason="revise_deck draws the deck again from the old plan and loses hand edits; E1 has the fix")
 @pytest.mark.parametrize("words,slides", [("Fix the typo on slide 2", "2"), ("Make it shorter", ""), ("Raccourcis la présentation", ""),
                                           ("اجعل العرض أقصر", "")])
 def test_what_the_person_changed_by_hand_is_not_lost(built, words, slides):

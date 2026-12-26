@@ -6,6 +6,7 @@ The model writes the storyline and the slide content as JSON; the forge renderer
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -803,6 +804,69 @@ def _slides_since_built(run: Path, deck: Path):
     return (len(plan), now) if isinstance(plan, list) and plan and now != len(plan) else None
 
 
+def _plan_of(run) -> list:
+    import json as _json
+    try:
+        got = _json.loads((Path(run) / "slides.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return got.get("slides", got) if isinstance(got, dict) else got
+
+
+def _named_slides(task: str, given: str, deck) -> list[int]:
+    """The slides the person named, [] when they named none."""
+    from engines.forge.common import open_pptx
+    total = len(open_pptx(str(deck)).slides)
+    nums = sorted({int(x) for x in re.findall(r"\d+", given or "") if 0 < int(x) <= total})
+    if nums:
+        return nums
+    said = slides_asked(task, total)
+    return list(said.slides) if said.kind == "named" else []
+
+
+def _in_their_place(run, here, new, due: dict) -> dict:
+    """{slide of the person's file: page of the new plan} when only some pages were planned again, else {}: the whole deck is new."""
+    from engines.forge import touch as T
+    from engines.forge.common import open_pptx
+    try:
+        was, now = open_pptx(str(Path(run) / "deck.pptx")), open_pptx(str(here))
+        at = T.pairs(was, now)
+        if not due.get("pages") or len(open_pptx(str(new)).slides) != len(was.slides) or any(i not in at for i in due["pages"]):
+            return {}
+        return {at[i]: i for i in due["pages"]}
+    except Exception as e:  # noqa: BLE001 - no deck to compare with: the new version is whole
+        swallowed(e, "forge.engine.in_their_place")
+        return {}
+
+
+def _touched(task: str, deck: Path, want: dict | None, hand: list[dict], given: str, *, root=None) -> dict:
+    """A small change made by exact steps on the deck itself; everything else in it stays byte for byte as it is."""
+    from engines.forge import touch as T
+    from meshpool_harness.agent import slide_ops as SO
+    theirs = f" What was changed by hand is still there: {T.listed(hand)}." if hand else ""
+    named = _named_slides(task, given, deck)
+    steps, others = T.within((want or {}).get("edits") or [], named)
+    left = [*(want or {}).get("left", []), *([f"the change would also touch {slides_phrase(others)}, which you did not name, so {'it is' if len(others) == 1 else 'they are'} as before"] if others else [])]
+    rest = f" Tell the user: {'; '.join(x.rstrip('.') for x in left)}." if left else ""
+
+    def no_picture(name):
+        raise SO.NotDone("a picture is changed with edit_office_file")
+    done, errors, out, part = [], [], deck, None
+    if steps:
+        out, why = deck_target(deck, task, root)
+        part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
+        done, errors, _n = SO.run(str(deck), str(part), steps, no_picture, lambda t: t)
+    failed = f" Not done: {'; '.join(errors)}." if errors else ""
+    if not done:
+        reason = ("what is asked could not be read just now. Try again" if want is None else want["why"].rstrip(".") or "nothing in it was found to change. Ask the user which words or figures they mean")
+        return {"ok": False, "artifacts": [], "evidence": [], "turns": 1, "reason": "error", "answer": f"{deck.name} is unchanged: {reason}.{failed}{rest}{theirs}"}
+    asked, out = out, put_deck(part, out)
+    saved = (f"saved in place as {out.name} (Undo puts the earlier version back)" if why == "in_place" and out == asked
+             else f"saved as {out.name}; {deck.name} is unchanged" + beside_note(asked, out))
+    return {"ok": not errors, "artifacts": [str(out)], "evidence": [], "turns": 1, "reason": "done",
+            "answer": f"Changed only what was asked in {deck.name}: {'; '.join(done)}. Everything else in it is untouched. The deck was {saved}.{failed}{rest}{theirs}"}
+
+
 def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
                 model: str | None = None, density: str | None = None, root: str | None = None,
                 slides_given: str = "") -> dict:
@@ -833,11 +897,24 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
                                  root=root)
     run = next((r for r in (_whole_deck_run(d, j) for j in jobs_dirs for d in (user_deck, src)) if r is not None),
                None)
-    if (run is None or _slides_since_built(run, user_deck if user_deck.is_file() else src)) \
+    from engines.forge import decide as _DEC, record as _REC, touch as _TCH
+    here, due, hand = user_deck if user_deck.is_file() else src, None, []
+    if run is not None and not (run / "deck_best.py").is_file():
+        due, hand = _DEC.due(run, _plan_of(run), _REC.sheet(workdir)), _TCH.by_hand(run, here)
+        if (hand or due) and not (due and due["sure"]):         # changed only where the request says so, on the file as it is now
+            from meshpool_harness.core.models import role_model
+            from engines.forge.build import MODEL as _model
+            lim = f"The length asked for in this chat: {due['slides']}. {due['why']}.\n\n" if due and due["why"] else ""
+            want = _TCH.read(client, role_model("write", model or os.environ.get("FORGE_MODEL") or _model), task, here, task_id, lim)
+            if want is None or not want["again"]:
+                return _touched(task, here, want, hand, slides_given, root=root)
+            if not due and hand and _named_slides(task, slides_given, here):      # built again from their own words, in their place
+                return redraw_slides(task, here, slides_given, workdir=workdir, task_id=task_id, client=client, files=files, model=model, density=density, root=root)
+    if not due and (run is None or hand or _slides_since_built(run, here)) \
             and whole_deck_look(task, slides_given):     # the look of the whole deck: drawn again from its own words
         return redesign_deck(task, str(user_deck if user_deck.is_file() else src), workdir=workdir, task_id=task_id,
                              client=client, files=files, model=model, density=density, root=root)
-    if run is None or _slides_since_built(run, user_deck if user_deck.is_file() else src):
+    if run is None or not due and _slides_since_built(run, here):
         return redraw_slides(task, user_deck if user_deck.is_file() else src, slides_given, workdir=workdir,
                              task_id=task_id, client=client, files=files, model=model, density=density, root=root)
     if (run / "deck_best.py").is_file() and client is not None:      # a code-mode deck: edit its script in place
@@ -877,8 +954,6 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     from engines.forge.notes import QA_KEY
     slides = [{k: v for k, v in s.items() if k != QA_KEY} if isinstance(s, dict) else s for s in slides]
     which = revise_slides_asked(task, len(slides), slides, slides_given)
-    from engines.forge import decide as _DEC, record as _REC      # another limit or decision, or a deck that is all decision pages:
-    due = _DEC.due(run, slides, _REC.sheet(workdir))              # planned again from the record, never cut
     _learn_comment(task, client, model, str(user_deck))     # the user's comment teaches every later deck
     from engines.forge.diagrams.sizing import set_form       # "make the funnel look better" on a sizing slide:
     for n in which:                                          # nested circles, even if the rewrite does not come back
@@ -904,7 +979,7 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     try:
         if due:
             with _DEC.again(task, due["before"]):
-                res = build(_DEC.brief_again(run, task), workdir, due["slides"], client=client, task_id=task_id,
+                res = build(_DEC.brief_again(run, task, _TCH.listed(hand)), workdir, due["slides"], client=client, task_id=task_id,
                             density=density_from(task, None, density), **look)
         else:
             res = build(brief, workdir, len(slides), client=client, task_id=task_id,
@@ -925,7 +1000,18 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     # check stays the draft and says so first.
     out, why = deck_target(clean if clean is not None and not hard else user_deck, task, root)
     part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
-    shutil.copy2(res["pptx"], part)
+    put = _in_their_place(run, here, res["pptx"], due) if due else {}
+    if put:                                         # the other slides stay byte for byte as they are in the file
+        from engines.forge import merge as _MG
+        _MG.replace(str(here), res["pptx"], str(part), put)
+        _DEC.keep_pages(run, Path(res["pptx"]).parent, list(put.values()))
+    else:
+        shutil.copy2(res["pptx"], part)
+    lost = _TCH.missing(hand, part) if hand else []
+    if lost and why == "in_place":                  # never over what the person did by hand
+        beside = deck_target(user_deck, task, "/nowhere")[0].name
+        out, why = home / beside, "hand"
+        part = part.rename(out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}"))
     try:                                            # what the user's own deck and files carry stays theirs
         from engines.forge import brand_guard as _BG
         _keep = _BG.marks([deck, *(files or [])])
@@ -938,7 +1024,9 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
         _BG.scrub(str(out), task, keep=_keep)
     except Exception as _e9:  # noqa: BLE001
         swallowed(_e9, "forge.engine.revise.brand_guard")
-    if clean is not None and not hard and out == asked and named.is_file() and named != out:
+    with contextlib.suppress(OSError):
+        shutil.copy2(out, Path(workdir) / _TCH.BASE)
+    if clean is not None and not hard and out == asked and named.is_file() and named != out and not lost:
         named.unlink(missing_ok=True)               # the draft became the deck (the chat's Undo keeps the draft)
     left = sum(len(v) for v in (res.get("unresolved") or {}).values())
     fam = sorted({str(slides[n - 1].get("archetype") or "") for n in which if 0 < n <= len(slides)} - {""})
@@ -947,14 +1035,16 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
              if clean is not None and not hard and out == asked and not named.exists() else
              f"saved in place as {out.name} (Undo puts the earlier version back)" if why == "in_place" and out == asked
              else f"saved as {out.name}; {user_deck.name} is unchanged"
-             + (" because it is open in another app" if out != asked else ""))
+             + (" because it is open in another app" if out != asked else "")
+             + (f". Changed by hand in {user_deck.name} and not in the new version: {_TCH.listed(lost)}. Tell the user, and ask which file to go on with" if lost else ""))
+    again_ = f"slide{'s' if len(put) != 1 else ''} {', '.join(map(str, sorted(put)))} of {user_deck.name}" if put else user_deck.name
     lead = (f"NOT READY TO SEND: the revised deck still fails checks that must pass "
             f"({'; '.join(HARD_RULES[r] for r in hard)}). It is saved as {out.name} for you to look at, not as the "
             "finished deck; the details are in qa.json. " if hard else "")
     return {"ok": out.exists() and not hard, "artifacts": [str(out)], "evidence": [], "turns": res.get("calls"),
             "reason": None,
-            "answer": lead + ((f"Planned {user_deck.name} again" + (f", because {due['why']}" if due["why"] else ", as asked")
-                        + f": {res.get('slides') or due['slides']} slide{'s' if due['slides'] != 1 else ''} now. It is {saved}. It was " if due else
+            "answer": lead + ((f"Planned {again_} again" + (f", because {due['why']}" if due["why"] else ", as asked")
+                        + f": {res.get('slides') or due['slides']} slide{'s' if due['slides'] != 1 else ''} now{'; the other slides are untouched' if put else ''}. It is {saved}. It was " if due else
                         f"Rebuilt slide{'s' if len(which) != 1 else ''} {nums} of {user_deck.name} with the slides "
                        f"engine, as asked, in the same layout family ({', '.join(fam) or 'as before'}), and "
                        f"{saved}. It was ") + checked_phrase(res).rstrip(". ")

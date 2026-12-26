@@ -734,31 +734,50 @@ def planned(run_dir) -> dict:
 
 
 def due(run_dir, sl: list, sh: dict | None) -> dict | None:
-    """Does the record now ask for other pages than a deck was planned from? {"slides", "why", "before"}, or None: an ordinary change.
-    A shorter limit or another decision is a new plan, never the old pages with some taken out."""
+    """Does the record ask for other pages than a deck was planned from? {"slides", "why", "before", "pages", "sure"}, or None: an ordinary change.
+    sure: the limit or a decision is another one now, which is a new plan. A shorter limit is never the old pages with some taken out.
+    Not sure: only the person's words can say whether they want a new version (touch.read), and until they do the deck stays as it is.
+    pages: the only ones that carry a decision that changed; the others are left as they are in the file."""
     was, lim = planned(run_dir), REC.limit(sh, "deck")
     n = int(lim[0]) if lim and lim[1] in ("slide", "page", "") and lim[2] else 0
     now = settings(sh, 0)["decisions"]
-    if n and (len(sl) > n or was.get("limit") and int(was["limit"]) != n and len(sl) != n):
-        return {"slides": n, "why": f"the length asked for is {n} slide{'s' if n != 1 else ''} and the deck has {len(sl)}", "before": None}
-    key = lambda ds: [(X.text(d.get("question")), X.text(d.get("answer"))) for d in ds]               # noqa: E731
-    if was and now and key(now) != key(was.get("decisions") or []):
-        same = [X.text(d.get("question")) for d in now] == [X.text(d.get("question")) for d in was.get("decisions") or []]
-        return {"slides": len(sl), "why": "a decision it carries has changed", "before": was.get("pages") if same else None}
+    if n and len(sl) != n and (len(sl) > n or was.get("limit")) and int(was.get("limit") or 0) != n:
+        return {"slides": n, "why": f"the length asked for is {n} slide{'s' if n != 1 else ''} and the deck has {len(sl)}", "before": None, "pages": [], "sure": bool(was.get("limit"))}
+    old = was.get("decisions") or []
+    key = lambda d: (X.text(d.get("question")), X.text(d.get("answer")))               # noqa: E731
+    if was and now and [key(d) for d in now] != [key(d) for d in old]:
+        same = [X.text(d.get("question")) for d in now] == [X.text(d.get("question")) for d in old]
+        moved = {str(d.get("id")) for d, o in zip(now, old) if key(d) != key(o)}
+        on = [i for i, p in enumerate(was.get("pages") or [], 1) if isinstance(p, dict) and moved & {str(x) for x in p.get("decisions") or []}]
+        return {"slides": len(sl), "why": "a decision it carries has changed", "before": was.get("pages") if same else None, "pages": on if same else [], "sure": True}
     if was and sl and all(isinstance(s, dict) and s.get("archetype") == "decision" for s in sl):
-        return {"slides": len(sl), "why": "", "before": was.get("pages")}       # its pages are planned as a whole, for a small change too
+        return {"slides": len(sl), "why": "", "before": was.get("pages"), "pages": [], "sure": False}
     return None
 
 
-def brief_again(run_dir, task: str) -> str:
-    """The request a deck is planned again from: its own, what is asked now, and the facts its figures came from."""
+def keep_pages(run_dir, new_dir, pages: list[int]) -> None:
+    """The plan of a deck of which only these pages are new: the others are the ones it had."""
+    for name in ("decided.json", "slides.json"):
+        try:
+            old, new = (json.loads((Path(d) / name).read_text(encoding="utf-8")) for d in (run_dir, new_dir))
+            a, b = (old["pages"], new["pages"]) if name == "decided.json" else (old, new)
+            if len(a) == len(b):
+                b[:] = [y if i in pages else x for i, (x, y) in enumerate(zip(a, b), 1)]
+                (Path(new_dir) / name).write_text(json.dumps(new, indent=1, ensure_ascii=False), encoding="utf-8")
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+
+
+def brief_again(run_dir, task: str, hand: str = "") -> str:
+    """The request a deck is planned again from: its own, what is asked now, what the person changed by hand, and the facts its figures came from."""
     was = X.text(planned(run_dir).get("brief")) and planned(run_dir)["brief"]
     try:
         facts = json.loads((Path(run_dir) / "facts.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         facts = []
     known = "\n".join(f"- {f['text']}" for f in facts if isinstance(f, dict) and str(f.get("text") or "").strip())
-    return "\n\n".join(t for t in (task, f"What was asked at first:\n{was}" if was else "", f"The facts the deck rests on:\n{known[:20000]}" if known else "") if t)
+    return "\n\n".join(t for t in (task, f"What the person changed by hand in the deck since. It is theirs: keep it, word for word, unless the request changes it:\n{hand}" if hand else "",
+                                   f"What was asked at first:\n{was}" if was else "", f"The facts the deck rests on:\n{known[:20000]}" if known else "") if t)
 
 
 def _one_label(f: dict, sl: list[dict]) -> bool:

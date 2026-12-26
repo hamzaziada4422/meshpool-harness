@@ -15,8 +15,9 @@ class Writer:
     """A writer that hands in the given answers, one after the other. `settled` is what a reader says a settled answer comes to, `reads` what
     a second reader finds on the finished pages; those two calls are kept apart in `others`."""
 
-    def __init__(self, *answers, settled=None, reads=()):
+    def __init__(self, *answers, settled=None, reads=(), touch=None):
         self.answers, self.said, self.tasks, self.settled, self.reads, self.others = list(answers), [], [], settled, list(reads), []
+        self.touch, self.touched = touch or {"edits": []}, ""
 
     def chat(self, *, model, messages, **kw):
         tid = str(kw.get("task_id") or "")
@@ -25,6 +26,9 @@ class Writer:
             got = {"values": self.settled or {}} if tid.endswith("-decided") else {"problems": self.reads.pop(0) if self.reads else []}
             return {"choices": [{"message": {"content": json.dumps(got, ensure_ascii=False)}, "finish_reason": "stop"}], "usage": {}}
         self.tasks.append(tid)
+        if tid.endswith("-touch"):
+            self.touched = messages[1]["content"]
+            return {"choices": [{"message": {"content": json.dumps(self.touch, ensure_ascii=False)}, "finish_reason": "stop"}], "usage": {}}
         if not tid.endswith("-pages"):
             raise AssertionError(f"a call nobody planned: {tid}")
         self.said.append((messages[0]["content"], messages[1]["content"]))
