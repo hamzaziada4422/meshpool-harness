@@ -17,7 +17,7 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | D3 to D5 planted faults and good models | D3 | ready, closed to D1 | 36 of 40, ten good models; the first code finds 1 and complains 68 times | `finance/w-D3` |
 | D6 second pair of eyes | D6 | open | | |
 | E pages that carry a decision | E1, attacked by R5 | review | five briefs, three templates, 16 pictures looked at by the lead; content from a script, no live model yet | `finance/w-E1` |
-| F who does the thinking | F1 | working | | |
+| F who does the thinking | F1, attacked by R7 | built, under review | one joint reading by a second model; 18 to 19 calls for the scripted brief (20 before); 8 settings fewer; own score 32 of 32 doesn't count, the author was the reader | `finance/w-F1` |
 | G desktop: old faults | G1 | in the wide run | 26 of 62 fixed, 4 gone, 13 still there | `finance/w-G1` |
 | G desktop: the ten tasks | G1 | drawings approved, being built | ten tasks, two testers each | |
 | K case bank | K1, K2 | merged | 28 cases here, 12 exam cases outside the repository | |
