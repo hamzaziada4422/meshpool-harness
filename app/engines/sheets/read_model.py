@@ -571,7 +571,7 @@ def _place(model: Model, cell, formula) -> list:
     b, t = model.b, str(cell).strip().lstrip("=").replace("$", "")
     sh, _, area = t.rpartition("!")
     sh = sh.strip("'").replace("''", "'")
-    said = _bare(formula)
+    said = _bare("=" + str(formula).strip().strip("[]").strip().lstrip("="))
     try:
         n = G.ref(area.split(",")[0].strip(), "")
     except (ValueError, IndexError):
@@ -603,7 +603,7 @@ def _copies(model: Model, cells: list, right: str) -> dict:
     """{cell: the tree of the proposed formula, moved along the line as Excel copies it}"""
     from openpyxl.formula.translate import Translator
     b, x, out = model.b, cells[0], {}
-    right = "=" + str(right).strip().strip("[]").removeprefix("{").removesuffix("}").strip().lstrip("=")
+    right = "=" + str(right).replace(";", ",").strip().strip("[]").removeprefix("{").removesuffix("}").strip().lstrip("=")
     if _bare(right) == _bare(_raw(x)):
         raise _Not("the same formula")
     for y in cells:

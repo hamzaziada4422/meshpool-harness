@@ -241,3 +241,8 @@ def test_the_usual_formula_is_no_objection_where_the_model_names_its_own(tmp_pat
         p = {"cell": f"{at[0]}!{at[1]}", "formula": old, "wrong": "The usual basis is another one.", "right": P.ALL[model]()[at[0]][at[1]].value}
         m = R.Model(tmp_path / "m.xlsx")
         assert note in m.page() and R.prove(m, [dict(p, written=note)]) == [] and len(R.prove(m, [p])) == 1, name
+
+
+@pytest.mark.parametrize("cell, formula", [("'Rendement'!B3", "[=Projections!G14]"), ("rendement!$B$3", "= Projections!G14"), ("Rendement!B3:B3", "Projections!G14")])
+def test_the_way_a_reader_quotes_a_formula_does_not_matter(built, cell, formula):
+    assert len(_read(built("lbo_fr", GROSS), dict(OBJECTION, cell=cell, formula=formula, right="[=SUM(Projections!G14;-Projections!G19)]"))) == 1
