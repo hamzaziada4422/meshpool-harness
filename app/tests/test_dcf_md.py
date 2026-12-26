@@ -266,12 +266,15 @@ def test_the_scanned_dcf_passes_the_apps_own_final_gate(scanned):
     """The final gate sends any failure back to the model as a job to finish. The scanned-report DCF failed it with
     29 findings the model could not fix (a COLUMNS counter read as a circular reference, a roll-forward the truth
     recompute ignored, Market check read as a checks tab, MIN(x)=MAX(x) read as a self-compare, as-reported totals on
-    the Spread, magic numbers). With a driver build it passes; with one growth rate only the rubric's M1 remains."""
+    the Spread, magic numbers). With a driver build it passes. With one growth rate it passes too since 0.0.55: that revenue
+    should be built up from drivers is the rubric's opinion (M1), which stays in the rubric's own report."""
     from engines.forge import integrity
+    from engines.valuation import dcf_md
     g = integrity.final_gate(str(scanned["vp"]["path"]))
     assert g["status"] == "pass", g
     g = integrity.final_gate(str(scanned["one"]["path"]))
-    assert g["status"] == "fail" and len(g["problems"]) == 2 and "revenue_build" in g["problems"][0], g
+    assert g["status"] == "pass", g
+    assert _status(dcf_md.grade(str(scanned["one"]["path"])))["revenue_build"] == "fail"
 
 
 # ---- researched financials: the engine builds a company with no scanned report ----------------------------------------

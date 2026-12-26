@@ -258,7 +258,7 @@ def test_only_a_plain_fault_is_sent_back_when_nobody_reads_the_file(tmp_path, mo
     monkeypatch.setattr(L, "render_doc", lambda *x, **k: {"findings": [{"rule": rule, "msg": "page 1", "sel": "", "views": []}],
                                                           "shots": [], "text": ""})
     a.agent.send(ask)
-    assert len(a.main) == (3 if back else 1) and not a.reads     # a page that is still broken goes back once more (0.0.55), then no more
+    assert len(a.main) == (2 if back else 1) and not a.reads
 
 
 def test_what_is_sent_back_has_no_codes_and_asks_for_no_word_on_checks(tmp_path, monkeypatch):
