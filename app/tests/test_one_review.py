@@ -277,6 +277,15 @@ class _Agent:
             return {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}], "usage": {}}, False
         self.agent._post = fake
         self.agent.emit = self.events.append
+        # The second reading of the answer has a client of its own. It knocked at the dead address of the tests and waited 30 seconds by the clock;
+        # its last knock could fall into the next test, mark the address down there, and that agent's own call was never made (`main` was empty).
+        from engines.sheets import scanned
+        self.second = []
+        monkeypatch.setattr(scanned, "_review_client", lambda: self)
+
+    def chat(self, **k):
+        self.second.append(k["messages"])
+        return {"choices": [{"message": {"content": '{"problems": []}'}}]}
 
 
 def test_a_turn_with_nothing_at_stake_makes_no_extra_call(tmp_path, monkeypatch):
