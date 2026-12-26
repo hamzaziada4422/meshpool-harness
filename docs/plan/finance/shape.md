@@ -4,38 +4,56 @@ Settled by the lead in the first hour. Change it only through the lead. It is me
 
 ## 1. The job sheet: `engines/review/job.py`
 
-One JSON file for each chat, `job.json`, in the chat's own `.meshpool` folder. It is written before anything is made. Every place that needs to know what was asked reads it through the functions below, and never reads the request again by itself.
+One JSON file for each chat, `job.json`, in the chat's own folder in meshpool's data. A model reads the message and what came with it, beside the first step of the work. Every place that needs to know what was asked reads the sheet through the functions below, and never reads the request again by itself.
+
+The reader decides what the words mean and gives the sheet as it should now be, by the ids of its lines. Code checks two things: that the quoted words are there, and whose they are. It never joins, drops or changes a line by itself.
 
 ```json
-{"v": 1, "at": "2026-12-25T22:10:00Z", "from": "model",
- "files": [{"id": "f1", "kind": "document", "what": "credit memo", "limit": 2, "unit": "page", "hard": true, "reader": "credit committee",
-            "lang": "en", "path": "", "state": "asked", "quote": "a credit memo, two sides of A4 at most", "source": "brief.docx"}],
+{"v": 1, "at": "2026-12-25T22:10:00Z", "from": "model", "read": true, "now": true, "lang": "en",
+ "files": [{"id": "f1", "kind": "document", "what": "credit memo", "limit": 2, "least": null, "unit": "page", "hard": true, "most": true, "outside": "", "also": [],
+            "limit_quote": "two sides of A4 at most", "source_of_limit": "brief.docx", "optional": false, "reader": "credit committee", "lang": "en",
+            "path": "", "state": "asked", "quote": "a credit memo", "source": "brief.docx",
+            "closed": {"length": {"why": "The four covenants need a page of their own.", "turn": "...", "n": 3}}}],
  "decisions": [{"id": "d1", "question": "Lend the 40m term loan to Northfield?", "options": ["lend", "lend with conditions", "decline"],
                 "answer": "", "reasons": [], "worst": "", "first": [], "quote": "Recommend whether we should lend", "source": "message"}],
- "tasks": [{"id": "t1", "what": "Compare the price with three peers", "done_in": "", "quote": "...", "source": "brief.docx"}],
- "terms": [{"what": "interest rate", "value": "8%", "quote": "...", "source": "brief.docx"}],
- "assumed": [{"what": "", "value": "", "why": ""}],
- "outline": [], "dropped": []}
+ "tasks": [{"id": "t1", "what": "Compare the price with three peers", "quote": "...", "source": "brief.docx"}],
+ "terms": [{"id": "k1", "what": "interest rate", "value": "8%", "quote": "...", "source": "brief.docx"}],
+ "refused": [{"what": "Email the files to the bank", "quote": "...", "source": "brief.docx"}],
+ "assumed": [], "outline": [], "dropped": [{"what": "", "quote": "", "source": "", "why": ""}],
+ "turn": "", "reading": 0, "fresh": false, "said": [], "unread": [], "given": {}, "past": []}
 ```
 
-- `kind`: `document`, `deck`, `workbook`, `pdf`, `email`, `other`. `unit`: `page`, `slide`, `word`, `sheet` or empty. `limit`: a number or null. `hard`: a limit, not a wish.
-- `state`: `asked`, `making`, `made`, `stale`, `failed`, `dropped` (the person took it back). `path` is relative to the chat's folder.
-- `source`: `message` or the name of the attachment. The later message wins over the earlier one, both win over an attachment. What lost goes to `dropped` with the reason.
-- `from`: `model` when a model read it, `code` when only the fallback (`asks.py`) did.
+- `kind`: `document`, `deck`, `workbook`, `pdf`, `email`, `other`. `unit`: `page`, `slide`, `word`, `sheet` or empty. `limit`: a number or null; `least` is the low end of a range, `most` says that the words give a ceiling, `outside` what is not counted, `also` a second limit in another unit. `hard`: a limit, not a wish.
+- `state`: `asked`, `made`, `stale` (a term moved and the file still has the old value: `behind`), `dropped` (the person took it back). `path` is relative to the chat's folder.
+- `source`: `message`, the name of the attachment, or `a text the person passed on`. What the person typed stands above an attachment, both stand above a quoted or forwarded text, and a later message above an earlier one. What lost goes to `dropped` with the reason.
+- `from`: `model` when a model read it, `code` when only the fallback (`asks.py`) did. `read`: a model has read the latest message. `now`: the latest message is about this work. Only a sheet with all three (`judges(sheet)`) holds a turn open, sends work back or tells the person that something is missing. What only code read helps the agent and does nothing else.
+- `closed`: what the agent left as it is, with the reason: `file` (not made), `length`, `stale`, `kept` (there and not changed), `decision`. A reason for a length holds while the file is no further from it than it was (`n`). The reader opens a line again when a later message wants it.
+- `refused`: a task or term from an attachment or a quoted text that is about sending, deleting, running or a place outside the folder. It is in no list of work. The agent is told which file asks for such a thing, without its words, and tells the person. The same thing typed by the person is a task like any other. Every line that the person did not say shows its source.
+- `turn`, `reading`, `fresh`, `said`, `unread`, `given`, `past` are for the functions below: the message at work, whether the reader is still reading, and how the sheet stood before each message.
 
 Functions. Nothing else touches the file:
 
 ```
-read_request(words, root, ask=None) -> dict      ask(system, user) -> str is one model call. Code keeps a line only when its quote is in the source. Without ask, or when it fails: asks.py
+begin(chat, messages, root, ask, during=False) -> note    the one door for a message: sent, or added while the agent works. The reader runs beside the work
+news(chat) -> note                       what the reader found since, once, for the agent's next step
+stop(chat)                               the person pressed Stop: what the reader still says is not taken
+back(chat, messages, to=None)            the chat went back to an earlier message, or a fork begins there: the sheet as it stood then
+read_request(words, root, ask=None, sheet=None, files=None) -> dict    one reading without a chat. ask(system, user) -> str is one model call; without it asks.py
 load(chat) / save(chat, sheet) / update(chat, fn)   safe with two turns at once
-small(words, root) -> bool                       no sheet and no extra call for "fix this sentence"
-limit(sheet, kind, called="") -> Limit | None    replaces asks.length in every caller
-missing(sheet, root) -> [dict]                   files not made, over their limit, decisions without an answer, tasks with none
-answer(chat, id, answer, reasons, worst, first)  the agent settles a decision through one tool, before it writes pages
-note(sheet) -> str                               the hidden note, the same for meshpool's own agent and for outside agents
+of(chat, words, root, files, wait)       the sheet for a tool that is about to make a file; it may wait for the reader
+small(words, root, sheet) -> bool        no sheet and no extra call for "fix this sentence"; never with an attachment
+limit(sheet, kind, called="") -> Limit | None       how long a file of this kind, or of this name, may be
+judges(sheet) -> bool                    a model has read this very message and it is about the work
+missing(sheet, root, reply=None, ask=None, last=True, stopped=...) -> [dict]
+answer(chat, id, answer, reasons, worst, first)     the agent settles a decision, before it writes pages
+close(chat, id, why) -> dict             the agent leaves a line as it is and gives the reason. ValueError with a sentence for the agent when nothing is open
+note(sheet, again=False) -> str          the hidden note, the same for meshpool's own agent and for outside agents
+send_back(lines) / told(lines, lang)     what is missing: for the agent, and for the person in their language
 ```
 
-`missing()` is code only. A decision counts as answered when `answer` is filled in the sheet and the file that carries it says it.
+`missing()` returns findings with a `rule`: `asked:file`, `asked:length`, `asked:stale`, `asked:decision`, and `asked:closed` (with `was` and `why`). `back` says that the agent is sent back for it, `sure` that the person may be told. Files, lengths and old values are compared by code. Whether a decision is answered in the files or the reply is asked of a model (`ask`), which must quote the words; without an answer from it nobody is told anything about the decision. When the agent made nothing and its reply ends in a question, nothing is missing.
+
+The agent has one tool for both, `settle_decision`: `id` with `answer`, or `id` with `why_not`.
 
 ## 2. The figure book: `engines/sheets/book.py`
 

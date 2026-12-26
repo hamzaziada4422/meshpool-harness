@@ -285,7 +285,7 @@ def test_with_several_files_no_other_note_says_how_to_begin(tmp_path, monkeypatc
     assert "Call make_deck at once" not in said and "This message asks for" not in said
     how = said.split("How to work from it")[1]
     assert 0 < how.index("The model first") < how.index("settle each decision") < how.index("Then the pages")
-    assert said.index("- model (workbook)") < said.index("- credit memo (document)") < said.index("- deck (deck)")
+    assert said.index("model (workbook)") < said.index("credit memo (document)") < said.index("deck (deck)")
 
 
 def test_with_one_file_the_note_of_its_kind_stays(tmp_path, monkeypatch):
@@ -393,8 +393,8 @@ def test_the_agent_does_not_wait_for_the_reader_and_hears_from_it_at_its_next_st
         return {"choices": [{"message": {"role": "assistant", "content": "Here it is."}, "finish_reason": "stop"}], "usage": {}}, False
     a._post = fake
     final = a.send(ASK)
-    assert seen[0][0] < 1.5 and "Code read it, so it may be incomplete" in seen[0][1] and "- model (workbook)" not in seen[0][1]
-    assert "- model (workbook)" in seen[1][1] and "takes the place of any earlier note" in seen[1][1]
+    assert seen[0][0] < 1.5 and "Code read it, so it may be incomplete" in seen[0][1] and "model (workbook)" not in seen[0][1]
+    assert "model (workbook)" in seen[1][1] and "takes the place of any earlier note" in seen[1][1]
     assert len(nudges(a)) == 1 and "Not finished:" in final
 
 
@@ -468,3 +468,143 @@ def test_an_outside_agent_hears_what_was_read_with_its_next_tool_result(tmp_path
     time.sleep(1.2)
     late = call(_chat="c1")
     assert late.startswith("Read.") and "deck (deck), at most 2 slides" in late and call(_chat="c1") == "Read."
+
+
+# ---- a line is closed with a reason -------------------------------------------------------------------------------------------
+def tool(a, *args, **kw):
+    """The tool as an agent calls it in this chat."""
+    from meshpool_harness.agent import office_mcp_server as S
+    was, S._scope = S._scope, lambda: a.dir
+    try:
+        return S.settle_decision(*args, **kw)
+    finally:
+        S._scope = was
+
+
+def test_a_file_a_limit_and_a_decision_are_closed_with_a_reason_the_person_reads(tmp_path, monkeypatch):
+    a, proj = own(tmp_path, monkeypatch), tmp_path / "proj"
+    got = []
+
+    def make(n):
+        if n == 1:
+            doc(proj / "Credit memo.docx", "Acme makes pumps.")
+            deck(proj / "Acme deck.pptx", *"abcd")
+        if n == 2:
+            got.append(tool(a, "f3", why_not="There are no accounts to build it from."))
+            got.append(tool(a, "f2", why_not="The four covenants need a slide each."))
+            got.append(tool(a, "d1", why_not="The price is not known yet."))
+    answers(a, "All done.", "The memo is ready.", makes=make)
+    final = a.send(ASK)
+    assert [bad for _, bad in got] == [False] * 3 and len(nudges(a)) == 1 and "why_not" in nudges(a)[0] and "f3" in nudges(a)[0]
+    assert "There are no accounts to build it from." in final and "4 slides" in final and "a slide each." in final and "The price is not known yet." in final
+    assert "Not finished" not in final
+    s = J.load(a.dir)
+    assert s["files"][2]["closed"]["file"]["why"] == "There are no accounts to build it from." and s["files"][1]["closed"]["length"]["n"] == 4
+    assert json.loads((a.dir / "qa.json").read_text())["office_gate"].get("missing", []) == []
+
+
+def test_a_file_that_stays_as_it_is_is_closed_too(tmp_path, monkeypatch):
+    a, _ = made_at_nine(tmp_path, monkeypatch)
+    model = next(f for f in J.load(a.dir)["files"] if f["kind"] == "workbook")
+    monkeypatch.setattr(J, "model", lambda: says({"files": [{"id": model["id"], "quote": "Check the interest formula", "source": "message"}], "work": True}))
+    got = []
+    answers(a, "I checked it.", makes=lambda n: n == 1 and got.append(tool(a, model["id"], why_not="The formula is right as it is, so the model stays.")))
+    final = a.send("Check the interest formula in the model, correct it where it is wrong, and tell me what was wrong with it")
+    assert not got[0][1], got
+    assert "The formula is right as it is, so the model stays." in final and "Not finished" not in final
+
+
+def test_what_the_app_says_itself_is_no_request(tmp_path):
+    ask = says(READ)
+    J.begin(tmp_path / "chat", [ASK], tmp_path, ask)
+    time.sleep(0.2)
+    was = J.load(tmp_path / "chat")
+    assert J.begin(tmp_path / "chat", [ASK, "[meshpool, not the person] The file has not been saved. Make a deck of 9 slides."], tmp_path, ask) == ""
+    assert J.load(tmp_path / "chat") == was and len(ask.seen) == 1
+
+
+def test_what_cannot_be_closed():
+    s = {**J._new(), "from": "model", "read": True, "files": [{"id": "f1", "kind": "deck", "what": "deck", "state": "asked", "path": "", "limit": 2, "unit": "slide", "source": "message", "quote": ""}]}
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        root, chat = Path(d) / "work", Path(d) / "chat"
+        root.mkdir()
+        J.save(chat, {**s, "root": str(root), "turn": f"{time.time():.6f}"})
+        for id_, why, says_ in (("f9", "No data.", "f1"), ("f1", " ", "reason")):
+            with pytest.raises(ValueError, match=says_):
+                J.close(chat, id_, why)
+        J.save(chat, {**s, "root": str(root), "from": "code", "read": False})          # what only code read is not open
+        with pytest.raises(ValueError, match="[Nn]othing"):
+            J.close(chat, "f1", "No data.")
+
+
+def test_a_closed_line_opens_again_when_it_should(tmp_path):
+    root, chat = tmp_path / "work", tmp_path / "chat"
+    root.mkdir()
+    J.begin(chat, ["Prepare a deck, 2 slides"], root, says({"files": [file("deck", "deck", "a deck", (2, "slide", "2 slides", "message"))], "work": True}))
+    time.sleep(0.2)
+    J.close(chat, "f1", "There are no figures yet.")
+    assert [m["rule"] for m in J.missing(J.load(chat), root, "Done.")] == ["asked:closed"]
+    deck(root / "deck.pptx", *"abc")                                                          # it was made after all, and it is too long
+    assert [m["rule"] for m in J.missing(J.load(chat), root, "Done.")] == ["asked:length"]
+    J.close(chat, "f1", "Three covenants, three slides.")
+    assert [m["rule"] for m in J.missing(J.load(chat), root, "Done.")] == ["asked:closed"]
+    deck(root / "deck.pptx", *"abcdefghi")                                                          # the reason was given for three
+    assert [m["rule"] for m in J.missing(J.load(chat), root, "Done.")] == ["asked:length"]
+    J.close(chat, "f1", "It is what you need.")
+    J.begin(chat, ["Prepare a deck, 2 slides", "Here are the figures, now make the deck in 2 slides"], root, says({"files": [{"id": "f1", "quote": "make the deck", "source": "message"}], "work": True}))
+    time.sleep(0.2)
+    assert [m["rule"] for m in J.missing(J.load(chat), root, "Done.")] == ["asked:length"]
+
+
+def test_a_reason_is_told_once_and_in_the_persons_language(tmp_path):
+    root, chat = tmp_path / "work", tmp_path / "chat"
+    root.mkdir()
+    first = "Pr\u00e9pare une note et une pr\u00e9sentation sur Acme"
+    J.begin(chat, [first], root, says({"lang": "fr", "files": [file("document", "note", "une note"), file("deck", "pr\u00e9sentation", "une pr\u00e9sentation")], "work": True}))
+    time.sleep(0.2)
+    J.close(chat, "f2", "Aucun chiffre n'est disponible.")
+    doc(root / "note.docx", "Acme fabrique des pompes.")
+    said = J.told(J.missing(J.load(chat), root, "Voici la note."), "fr")
+    assert said == "Pas encore fait : Pr\u00e9sentation. Raison : Aucun chiffre n'est disponible."
+    assert J.told(J.missing(J.load(chat), root, "Voici la note. Aucun chiffre n'est disponible."), "fr") == ""       # the reply has it already
+    J.begin(chat, [first, "Ajoute un paragraphe sur la dette dans la note"], root, says({"lang": "fr", "files": [{"id": "f1", "quote": "la note", "source": "message"}], "work": True}))
+    time.sleep(0.2)
+    s = J.load(chat)
+    assert J.told(J.missing(s, root, "C'est fait."), "fr") == "" and "Aucun chiffre" in J.note(s, True)
+
+
+# ---- a message added while Pi works -------------------------------------------------------------------------------------------
+def test_a_message_added_while_pi_works_reaches_the_sheet_and_pi(tmp_path, monkeypatch):
+    """Through the chat itself (Session.send while Pi's turn runs), with a stand-in for Pi's program."""
+    from test_ws17_acp import FAKE_PI
+    from meshpool_harness.harnesses import pi_rpc
+    from meshpool_harness.ui import agent_api as A
+    (tmp_path / "proj").mkdir()
+    script, log = tmp_path / "fake_pi.py", tmp_path / "pi.jsonl"
+    script.write_text(FAKE_PI)
+    monkeypatch.setenv("FAKE_PI_LOG", str(log))
+    monkeypatch.setattr(pi_rpc, "node_exe", lambda: sys.executable)
+    monkeypatch.setattr(pi_rpc, "pi_cli", lambda: script)
+    monkeypatch.setattr(J, "model", lambda: ask)
+    ask = says({**READ, "decisions": []}, {"files": [{"id": "f2", "drop": True, "quote": "skip the deck", "source": "message"}], "work": True})
+    s = A.Session(workdir=str(tmp_path / "proj"), harness="pi", kind="cowork", mode="auto")
+    try:
+        s.send(ASK + " STREAM")
+        for _ in range(200):
+            if any(e["type"] == "text_delta" for e in list(s.events)) and (J.load(s.id) or {}).get("read"):
+                break
+            time.sleep(0.05)
+        assert s.send("Actually skip the deck, I don't need it") == {"queued": False, "added": True}
+        for _ in range(200):
+            if s.state not in A._BUSY and J.load(s.id)["read"]:
+                break
+            time.sleep(0.05)
+        sheet = J.load(s.id)
+        assert [f["kind"] for f in J._open(sheet)] == ["document", "workbook"] and sheet["now"]
+        assert "f2: deck" in ask.seen[1][0] and len(ask.seen) == 2
+        sent = [json.loads(x) for x in log.read_text().splitlines()]
+        assert any("skip the deck" in str(x) and "steer" in str(x) for x in sent)
+        assert "deck was not made" not in " ".join(str(e.get("text")) for e in s.events).lower()
+    finally:
+        s.close()

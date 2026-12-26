@@ -390,9 +390,9 @@ def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
     note = problems({"files": [dict(f, fails=[x for x in f["fails"] if x["scope"] == "content" and not (x["rule"] == "asked:length" and Path(f["file"]).name in counted)])
                                for f in report.get("files") or []]},
                     lang, said)
-    if report.get("missing"):                          # what the job sheet still wants: always said, whatever the reply says
+    if left := [*(report.get("missing") or []), *(report.get("closed") or [])]:      # what the job sheet still wants, and the reasons for what stays: always said
         from engines.review import job
-        note = "\n\n".join(x for x in (note, job.told(report["missing"], lang)) if x)
+        note = "\n\n".join(x for x in (note, job.told(left, lang)) if x)
     return note
 
 
@@ -418,6 +418,7 @@ def record(session_dir, report: dict, rounds: int) -> dict:
                        **({"error": f["error"]} if f["error"] else {})} for f in report.get("files") or []],
             "still_failing": sum(len(f["fails"]) for f in fixable(report, all_files=True)),
             **({"missing": [m["message"] for m in report["missing"]]} if report.get("missing") else {}),
+            **({"closed": [f"{m['message']} {m['why']}".strip() for m in report["closed"]]} if report.get("closed") else {}),
             "passed": not fixable(report) and not report.get("missing") and not any(f["unchecked"] or f["error"] for f in report.get("files") or [])}
     try:
         d = Path(session_dir)
@@ -591,7 +592,9 @@ class Gate:
             self.asked = True                          # sent back once, also when no file was made at all; then the person is told
         else:
             from engines.review import job
-            self.report["missing"] = [] if job.asks_back(reply) else [m for m in miss if m["sure"]]
+            sure = [m for m in miss if m["sure"]]
+            self.report["closed"] = [m for m in sure if m["rule"] == "asked:closed"]           # left as it is, with the agent's reason
+            self.report["missing"] = [] if job.asks_back(reply) else [m for m in sure if m["rule"] != "asked:closed"]
             miss = []
         if not self.report["files"]:
             if miss:
@@ -633,7 +636,7 @@ class Gate:
                 f["fails"].append(dict(_fail("md:review", (f"{p['where']}: " if p["where"] else "") + p["what"]), issue=p["what"]))
         self.note = answer_note(self.report, self.lang)
         to_footer(self.report)
-        if self.session_dir and (self.report["files"] or self.report.get("missing")):
+        if self.session_dir and (self.report["files"] or self.report.get("missing") or self.report.get("closed")):
             record(self.session_dir, self.report, self.rounds)
         return ""
 

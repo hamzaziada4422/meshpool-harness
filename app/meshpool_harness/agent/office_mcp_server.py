@@ -606,14 +606,18 @@ def _news(text):
         return text
 
 
-def settle_decision(id: str, answer: str, reasons: list | None = None, worst: str | None = None, first: list | None = None):
-    """The agent's answer to a decision of the job sheet, before it writes pages: the files and the end of the turn go by it."""
+def settle_decision(id: str, answer: str = "", reasons: list | None = None, worst: str | None = None, first: list | None = None, why_not: str | None = None):
+    """The agent's answer to a decision of the job sheet, before it writes pages: the files and the end of the turn go by it. With why_not a line (a
+    file, its length, a decision) is closed as it is, with the reason."""
     from engines.review import job
     try:
+        if why_not:
+            c = job.close(_scope(), id, why_not)
+            return f"Closed: {c.get('what') or c['question']}. The person reads your reason: {c['why']}", False
         d = job.answer(_scope(), id, answer, reasons or (), worst or "", first or ())
     except ValueError as e:
         return str(e), True
-    left = [x for x in (job.load(_scope()) or {}).get("decisions") or [] if not x["answer"]]
+    left = [x for x in (job.load(_scope()) or {}).get("decisions") or [] if not x["answer"] and not x.get("closed")]
     return (f"Settled: {d['question']} {d['answer']}\nEvery file that carries this decision says it in these terms, with the reasons"
             + (" and the worst case" if d["worst"] else "") + "." + (" Still open: " + "; ".join(f"{x['id']}: {x['question']}" for x in left) if left else "")), False
 
@@ -4391,8 +4395,9 @@ TOOLS = {
                    "save_as": {"type": "string", "description": "The file name the user asked for, or a short one in the language they write in, e.g. deck.pptx"}},
                   ["request"]),
     "settle_decision": (settle_decision, "Record your answer to a decision the request asks for (its id is in the note on the message), before you write "
-                        "the files. worst: the worst case, with its figure. first: what has to be true first.",
-                        {"id": S, "answer": S, "reasons": {"type": "array", "items": S}, "worst": S, "first": {"type": "array", "items": S}}, ["id", "answer"]),
+                        "the files. worst: the worst case, with its figure. first: what has to be true first. Or close a line of that note that stays as it is "
+                        "(a file, its length, a decision): id and why_not, the reason in one sentence in the person's language, which they read.",
+                        {"id": S, "answer": S, "reasons": {"type": "array", "items": S}, "worst": S, "first": {"type": "array", "items": S}, "why_not": S}, ["id"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
     "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer.",
