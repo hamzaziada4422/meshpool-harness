@@ -57,7 +57,7 @@ def untouched(agent, g: dict) -> list:
     before = " ".join(a for _, a in _calls(agent, 0)).lower()
     names = _named(agent)
     try:
-        if any(os.stat(os.path.join(agent.root, n)).st_mtime >= g.get("t0", 0) - 1 for n in names):
+        if any(os.stat(os.path.join(agent.root, n)).st_mtime > g.get("t0", 0) for n in names):
             return []
     except OSError:
         return []

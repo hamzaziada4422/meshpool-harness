@@ -321,7 +321,7 @@ function thHTML(t, o = {}) {
   const st = stateOf(t), code = isCodeThread(t);
   const pj = t.project_id && S.pj.find(p => p.id === t.project_id);
   const icons = code ? `${t.pr ? `<span class="si pr" data-prtip="${esc(t.id)}" aria-label="Pull request #${t.pr.number}">${ICON.pr}</span>` : ""}${isMgd(t.workdir) ? `<span class="si" title="GitHub workspace">${ICON.cloud}</span>` : ""}` : "";   // waiting shows as the row's one amber dot, not a second warning icon
-  return `<li class="th ${S.view === "chat" && S.cur?.id === t.id ? "on" : ""}" data-id="${esc(t.id)}" data-nav tabindex="0" title="${esc(t.title + (pj ? " · " + pj.name : ""))}">${t.scheduled ? `<span class="pi bolt" title="Started by a scheduled task">${ICON.scheduled}</span>` : ""}<span class="tt" dir="auto">${esc(t.title)}${false && pj ? `<small class="tf">${esc(pj.name)}</small>` : ""}</span><span class="end">${icons}${dotHTML(st, t.cut)}<button class="iconbtn more" data-tmenu="${esc(t.id)}" aria-label="Options for ${esc(t.title)}" aria-haspopup="menu">${ICON.more}</button></span></li>`;
+  return `<li class="th ${S.view === "chat" && S.cur?.id === t.id ? "on" : ""}" data-id="${esc(t.id)}" data-nav role="link" ${S.view === "chat" && S.cur?.id === t.id ? 'aria-current="page" ' : ""}tabindex="0" title="${esc(t.title + (pj ? " · " + pj.name : ""))}">${t.scheduled ? `<span class="pi bolt" title="Started by a scheduled task">${ICON.scheduled}</span>` : ""}<span class="tt" dir="auto">${esc(t.title)}${false && pj ? `<small class="tf">${esc(pj.name)}</small>` : ""}</span><span class="end">${icons}${dotHTML(st, t.cut)}<button class="iconbtn more" data-tmenu="${esc(t.id)}" aria-label="Options for ${esc(t.title)}" aria-haspopup="menu">${ICON.more}</button></span></li>`;
 }
 
 /* Code sessions grouped by folder: the folder with the newest activity first, pinned sessions on top, each folder
@@ -831,18 +831,18 @@ async function ciChip(root, fresh) {
   el.insertAdjacentHTML("beforeend", `<button class="chip ci ${esc(ci.summary)}" id="ciChip" title="${esc(ci.pr ? "#" + ci.pr.number + " " + ci.pr.title : ci.branch)}"><span class="cidot"></span>${CI_TEXT[ci.summary]}</button>`);
   $("#ciChip").onclick = () => togglePanel("git", true);
 }
-const PANELS = {cowork: ["session", "progress", "outputs", "browser"], code: ["session", "diff", "files", "term", "git", "browser", "preview"]};
+const PANELS = {cowork: ["progress", "outputs", "browser"], code: ["session", "diff", "files", "term", "git", "browser", "preview"]};
 function curMode() { return S.cur?.view?.kind || "cowork"; }
 // A chat with its own private folder has no repository, so it gets the simple tabs; a chat in a real folder gets
 // the developer tabs when it is a code chat.
 // Chat mode (a chat that was not started from the Code tab, even one in a folder) never gets the developer tabs
-// (Changes, Files, Terminal, Git and CI): it gets Session, Progress, Artifacts and Browser, in plain words.
+// (Changes, Files, Terminal, Git and CI): it gets Progress, Artifacts and Browser, in plain words.
 function chatMode() {
   const v = S.cur?.view; if (!v) return S.mode !== "code";
   const row = v.code_mode === undefined ? (S.threads || []).find(t => t.id === v.id) : null;     // an older view lacks the flag: the list has it
   return !isCodeThread(row ? Object.assign({}, v, {code_mode: row.code_mode}) : v);
 }
-function panelSet() { const v = S.cur?.view; return !v || v.scratch || chatMode() ? PANELS.cowork : v.worktree ? ["worktree", ...PANELS[curMode()]] : PANELS[curMode()]; }
+function panelSet() { const v = S.cur?.view; return !v || v.scratch || chatMode() ? chatMode() ? PANELS.cowork : ["session", ...PANELS.cowork] : v.worktree ? ["worktree", ...PANELS[curMode()]] : PANELS[curMode()]; }
 function linkOf(pid) { return (S.pj.find(p => p.id === pid) || {}).link || null; }
 function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.draft.pid)?.path || ""; }
 

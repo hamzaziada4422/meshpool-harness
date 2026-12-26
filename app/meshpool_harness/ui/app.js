@@ -1046,7 +1046,8 @@ const SLASH = [
 const CODE_CMDS = new Set(["/agent", "/review", "/simplify", "/qa", "/add-dir", "/log", "/diff", "/terminal", "/git", "/prs", "/steps"]);
 const plainChatNow = () => (S.cur ? chatMode() : S.mode !== "code") && !devOn();
 const slashShown = () => plainChatNow() ? SLASH.filter(s => !CODE_CMDS.has(s[0])) : SLASH;
-const skillsShown = () => (S.skills || []).filter(s => s.enabled && !(plainChatNow() && (/^anthropic-/.test(s.name) || skillKind(s) === "dev")));
+const NOT_FOR_CHAT = /^anthropic-/;      // the general skills, listed by kind of file in a chat
+const skillsShown = () => (S.skills || []).filter(s => s.enabled && !(plainChatNow() && (NOT_FOR_CHAT.test(s.name) || skillKind(s) === "dev")));
 // "analyse-data" is "Analyse data" in a chat; the word that goes into the box stays $analyse-data
 const skillLabel = s => plainChatNow() ? s.name.charAt(0).toUpperCase() + s.name.slice(1).replace(/[-_]+/g, " ") : "$" + s.name;
 const ARG_CMDS = new Set(["/goal", "/qa"]);         // these need words after them; /review works on its own
@@ -2225,6 +2226,7 @@ function setupScroll() {
     return last ? last.getBoundingClientRect().bottom - col.getBoundingClientRect().top + (seen ? 0 : parseFloat(getComputedStyle(last).marginBottom) + parseFloat(getComputedStyle(col).paddingBottom)) : 0; };
   const room = h => { hold.h = h; col.style.minHeight = h + "px"; easeNow(); };
   const release = () => { col.style.minHeight = ""; hold.h = col.offsetHeight; };
+  S.roomNow = () => { const h = hold.h, m = col.style.minHeight; return () => { hold.h = h; col.style.minHeight = m; }; };      // the room as it is now, and the way back to it
   const keep = () => {
     const h = col.offsetHeight, w = col.offsetWidth;
     if (hold.cur !== S.cur || hold.w !== w || S.settling) { release(); hold.cur = S.cur; hold.w = w; return; }
@@ -2418,6 +2420,7 @@ function stepsFailed(cur, ev) {
     if (n.classList.contains("msg-ai") && !n.previousElementSibling?.classList.contains("stepwarn")) {
       const w = document.createElement("div"); w.className = "stepwarn"; w.setAttribute("role", "note");
       w.innerHTML = `${ICON.warn}<span>${esc(!ev.text || ev.text === MP_STRINGS.en["chat.none_worked"] ? T("chat.none_worked") : ev.text)}</span>`;
+      if (ev.why) { const y = document.createElement("small"); y.dir = "auto"; y.textContent = plainStatus(ev.why); w.append(y); }      // why the last one did not work
       if (ev.summary) w.title = ev.summary;
       n.classList.add("allbad"); whenUnseen(n.previousElementSibling, () => { if (!n.previousElementSibling?.classList.contains("stepwarn")) n.before(w); }, true);
     }
@@ -2915,6 +2918,7 @@ function applyEvRaw(ev) {
         if (rl) { retryLine(rl, plainStatus(ev.text), ev); colEl().appendChild(rl); markStopped(cur); break; }
       }
       { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>${T("chat.details")}</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
+        if (ev.copies) { const c = document.createElement("button"); c.className = "linkbtn"; c.textContent = T("undo.show_copies"); c.onclick = () => post("/api/fs/reveal", {abs: ev.copies}).catch(e => toast(e.message)); nn.append(" ", c); }
         if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retried = true; cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
       if (cur.gateEl && !inCol(cur.gateEl)) { cur.gateEl.remove(); cur.gateEl = null; }
@@ -3365,7 +3369,7 @@ function togglePanel(name, force, auto) {
   if (S.panel && !was && !auto) panelHides();
   if (inTabs && S.panel) $(`#ptabs [data-t="${S.panel}"]`)?.focus({preventScroll: true});      // the row of tabs was drawn again
   syncOver(!S.panel);
-  if (!S.panel && was === "browser" && typeof endSignIn === "function" && BRW.src === "signin") endSignIn();
+  if (!S.panel && was === "browser" && BRW.src === "signin") endSignIn();
 }
 /* ---------- pane widths: the sidebar, the side panel and the preview, each resized by a handle on its edge ----------
    paneSizes works out the widths and paneLayout puts them on the page. The drag, the arrow keys, a window resize and a
@@ -3689,14 +3693,27 @@ function panelProgress(body) {
       ${chat ? "" : `<li>${ICON.cpu}<span><b id="pgHarness"></b><small id="pgModel"></small></span></li>
       <li>${ICON.plug}<span><b>Connectors</b><small id="cwConn">Loading...</small></span><button class="linkbtn" id="cwConnMgr">Manage</button></li>`}
       ${skills.length ? `<li>${ICON.skill}<span><b>Skills</b><small>${esc(skills.join(", "))}</small></span></li>` : ""}
-    </ul></section></div>`;
-  progressUpdate();
+    </ul></section>
+    <section id="pgBg" hidden><h4>${T("panel.background")}</h4><div></div></section></div>`;
+  progressUpdate(); if (chat) progressBg(S.cur.id);
   $("#cwOpen").onclick = () => openFolderInApp(curRoot(), "");
   if ($("#cwConnMgr")) $("#cwConnMgr").onclick = () => openSettings("connectors");
   if (!chat) (S.connCache ? Promise.resolve(S.connCache) : api("/api/connectors").then(r => (S.connCache = r.connectors))).then(cs => {
     const on = cs.filter(c => c.connected && c.enabled).map(c => c.name); const el = $("#cwConn"); if (el) el.textContent = on.length ? on.join(", ") : "None connected";
   }).catch(() => {});
 }
+// What still runs in the background, with a way to stop it: asked every 5 s while the tab is in sight, and shown only when there is something.
+async function progressBg(sid) {
+  const box = $("#pgBg"); if (!box || S.panel !== "progress" || S.cur?.id !== sid) return;
+  if (!document.hidden) try {
+    const {running} = (await api(`/api/session/${sid}/panel`)).background; if (!box.isConnected) return;
+    box.hidden = !running.length;
+    if (setHTML($("div", box), bgRows(running))) bgStops(box, sid, () => progressBg(sid));
+  } catch (e) { /* the list just stays as it was */ }
+  clearTimeout(S.pgBgT); S.pgBgT = setTimeout(() => progressBg(sid), 5000);
+}
+const bgStops = (box, sid, then) => $$("[data-stop]", box).forEach(b => b.onclick = async () => { const [kind, ...id] = b.dataset.stop.split(":"); try { await post(`/api/session/${sid}/bg/stop`, {kind, id: id.join(":")}); toast("Stopped"); then(); } catch (e) { toast(e.message); } });
+const bgRows = list => list.length ? `<ul class="spl">${list.map(t => `<li><span class="cidot run"></span><span class="cn" title="${esc(t.title)}">${esc(t.title)}</span><span class="cs">${esc({subagent: "Sub-agent", terminal: "Command", scheduled: "Scheduled"}[t.kind])} · ${spDur(t.elapsed)}</span><button class="linkbtn" data-stop="${esc(t.kind)}:${esc(t.id)}">Stop</button></li>`).join("")}</ul>` : "";
 function panelOutputs(body) {
   const outs = S.cur ? outputFiles() : [];
   const own = !!S.cur?.view?.scratch;
@@ -4135,7 +4152,7 @@ function spHTML(d, pr) {
       : `<div class="pnote spmini">No pull request for ${esc(pr.branch)} yet.</div><div class="row"><button class="btn" id="spDraft">Open a draft PR</button><button class="btn" id="spGit">Commit and push</button></div>`;
     if (pr.others.length) chg += `<div class="spsub">Other open pull requests</div><ul class="spl">${pr.others.map(o => `<li><a href="${esc(o.url)}" target="_blank" rel="noopener"><span class="cn">#${o.number} ${esc(o.title)}</span></a>${o.draft ? `<span class="spc">draft</span>` : ""}</li>`).join("")}</ul>`;
   }
-  const bgHTML = (bg.running.length ? `<ul class="spl">${bg.running.map(t => `<li><span class="cidot run"></span><span class="cn" title="${esc(t.title)}">${esc(t.title)}</span><span class="cs">${esc({subagent: "Sub-agent", terminal: "Command", scheduled: "Scheduled"}[t.kind])} · ${spDur(t.elapsed)}</span><button class="linkbtn" data-stop="${esc(t.kind)}:${esc(t.id)}">Stop</button></li>`).join("")}</ul>` : `<div class="pnote spmini">Nothing running in the background.</div>`) + (bg.finished ? `<div class="stat">${bg.finished} finished</div>` : "");
+  const bgHTML = (bgRows(bg.running) || `<div class="pnote spmini">Nothing running in the background.</div>`) + (bg.finished ? `<div class="stat">${bg.finished} finished</div>` : "");
   const cur = S.cur, pd = planData(), rc = [...(cur?.log || [])].reverse().find(e => e.type === "receipt"), mn = cur?.mcpNote || "";
   const mcpBad = /Failed|did not start/.test(mn);
   const planHTML = pd ? spSec("plan", "Plan", `${pd.items.filter(x => x.status === "completed").length}/${pd.items.length}`, `<ol class="stepl plan" id="spPlanList">${planRows(pd).map(r => `<li class="${r.st}" data-st="${r.st}" data-k="${r.key}">${planIcon(r.st, r.st === "current")}<span>${esc(r.text)}</span></li>`).join("")}</ol>`) : "";
@@ -4196,7 +4213,7 @@ function spDraw(sid, root, d) {
   $("#spPrView", body)?.addEventListener("click", () => openPRView(root, S.spPr.data.pr.number));
   $("#spReady", body)?.addEventListener("click", async () => { try { await post("/api/git/pr", {root, action: "ready", pr: S.spPr.data.pr.number}); toast("Marked ready for review"); S.spPr.data = null; S.spPr.t = 0; } catch (e) { toast(e.message, 5000); } });
   $("#spDraft", body)?.addEventListener("click", async () => { const t = await ask({title: "Open a draft pull request", text: "Pushes this branch and opens a draft on GitHub.", value: S.spPr.data.branch, ok: "Open draft"}); if (t) { try { const r = await post("/api/git", {root, action: "pr", title: t, draft: true}); toast("Draft pull request opened"); S.spPr.data = null; S.spPr.t = 0; if (r.pr) window.open?.(r.pr, "_blank", "noopener"); } catch (e) { toast(e.message, 5000); } } });
-  $$("[data-stop]", body).forEach(b => b.onclick = async () => { const [kind, ...id] = b.dataset.stop.split(":"); try { await post(`/api/session/${sid}/bg/stop`, {kind, id: id.join(":")}); toast("Stopped"); } catch (e) { toast(e.message); } });
+  bgStops(body, sid, () => S.spTick?.(false));
 }
 function openGithubPicker(opts = {}) {
   const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";

@@ -1569,6 +1569,14 @@ class Session:
             return 0
         return len(ends)
 
+    def _last_step_error(self) -> str:
+        """The first line of what the last step of this turn answered, without "ERROR:": why it did not work."""
+        with self.lock:
+            last = next((e for e in reversed(self.events) if e.get("type") == "tool_end"), None) or {}
+        text = str(last.get("output") or last.get("out") or last.get("text") or "")
+        line = next((x.strip() for x in text.splitlines() if x.strip() and not x.startswith(("[exit", "Traceback"))), "")
+        return re.sub(r"^(?:ERROR|Error)\s*:\s*", "", line)[:200]
+
     def _mark_retried_steps(self):
         """Before a turn_end: the failed steps of this turn that a later step redid (the same file worked on and the
         later step worked) are marked "retried" ({"type": "steps_retried", "ids": [...]}), so the step count does not
@@ -2755,7 +2763,7 @@ class Session:
             # answer and opens the steps; the done check below says it instead of "all good".
             # U2 (0.0.23 audit): said once, by this warning; no "Checked · none of the steps worked" line as well.
             n = all_failed
-            self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked",
+            self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked", "why": self._last_step_error(),
                        "summary": (f"{'The step' if n == 1 else f'All {n} steps'} in this turn failed, so anything the "
                                    "answer says was done did not happen. The steps above show what went wrong.")})
         if run:
@@ -4582,7 +4590,11 @@ class Session:
         except Exception as _e:
             swallowed(_e, "ui.agent_api.Session._revert")
         msg, detail = undo_message(r)
-        self.emit({"type": "status", "text": msg, **({"detail": detail} if detail else {}),
+        copies = str(r.get("backup") or "") if Path(str(r.get("backup") or "/nowhere")).is_dir() else ""
+        if copies:                                    # "Show the copies" may open this folder
+            from meshpool_harness.core import deliver as DL
+            DL.register([{"abs": str(Path(copies).resolve())}])
+        self.emit({"type": "status", "text": msg, **({"detail": detail} if detail else {}), **({"copies": copies} if copies else {}),
                    "undo_files": {"deleted": list(r.get("deleted") or []), "restored": list(r.get("restored") or [])}})
         if r.get("conversation") is not False or r.get("restored") or r.get("deleted"):
             self.note_undo(undo_note(r, undone))

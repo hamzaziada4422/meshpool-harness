@@ -900,6 +900,8 @@ function showSignIn() {
   if (settings) { BRW.back = $("#cnl") ? "connectors" : ""; closeSettings(); }
   BRW.src = "signin"; BRW.known = ""; togglePanel("browser", true);
 }
+// The sign-in panel is closed, with Done or with its X: its browser closes too, and the next chat does not bring it back.
+function endSignIn() { post("/api/browser/close", {src: "signin"}).catch(() => {}); BRW.src = "chat"; brwStop(); S.connCache = null; S.panelWas = null; }
 // The agent opened its first page in this chat: show the panel, once, without a toast or taking the keyboard.
 function browserAutoOpen(chat) {
   if (!chat || BRW.opened[chat.id]) return;
@@ -959,7 +961,7 @@ function panelBrowser(body) {
   $("#bReload").onclick = () => brwSend({type: "reload"});
   const go = () => { const v = $("#bUrl").value.trim(); if (v) brwSend({type: "goto", url: v}); };
   $("#bGo").onclick = go; $("#bUrl").onkeydown = e => { if (e.key === "Enter") go(); };
-  if ($("#bDone")) $("#bDone").onclick = () => { post("/api/browser/close", {src: "signin"}).catch(() => {}); BRW.src = "chat"; brwStop(); S.connCache = null; togglePanel("browser"); if (BRW.back) { const s = BRW.back; BRW.back = ""; openSettings(s); } else toast("Done. If you signed in to an app, check it under Settings."); };
+  if ($("#bDone")) $("#bDone").onclick = () => { togglePanel("browser"); if (BRW.back) { const s = BRW.back; BRW.back = ""; openSettings(s); } else toast("Done. If you signed in to an app, check it under Settings."); };
   $("#bSystem")?.addEventListener("click", () => post("/api/browser/system-open", {}).then(() => toast("Opened in your browser. Come back and press Done."), e => toast(e.message)));
   $("#bAgent")?.addEventListener("click", () => { BRW.src = "chat"; BRW.known = ""; renderPanel(); });
   img.addEventListener("click", e => { stage.focus({preventScroll: true}); brwSend({type: "click", count: Math.min(3, e.detail || 1), ...brwPoint(e)}); });

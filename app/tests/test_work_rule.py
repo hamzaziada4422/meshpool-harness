@@ -23,9 +23,7 @@ def _write(i, text):
 def _chat(tmp_path, replies):
     a, seen, evs, proj = _agent(tmp_path, replies)
     f = proj / "letter.md"
-    f.write_text(LETTER)
-    import os
-    os.utime(f, (1, 1))                                    # there long before the message
+    f.write_text(LETTER)                                   # saved just before the message, as people do
     return a, seen, evs
 
 

@@ -101,10 +101,10 @@ def test_chat_mode_side_panel_is_plain_and_code_mode_keeps_its_tabs(app, page):
     and a context percentage. In Chat mode the tabs and lines for developers are gone; Code mode keeps them."""
     _chat(page, app["work"], None, "chat mode panel")
     page.wait_for_function("() => S.cur && S.cur.view && S.cur.view.workdir")
-    page.evaluate("() => togglePanel('session', true)")
-    page.wait_for_selector("#pbody .spw")
+    page.evaluate("() => togglePanel('session', true)")      # Session said the same as Progress in Chat: its tab is gone
+    page.wait_for_selector("#pgSteps")                       # and what asked for it opens Progress (UXFILES 11)
     tabs = page.evaluate("() => [...document.querySelectorAll('#ptabs [data-t]')].map(b => b.textContent.trim())")
-    assert not {"Terminal", "Git and CI", "Changes", "Files"} & set(tabs), tabs
+    assert tabs == ["Progress", "Artifacts", "Browser"], tabs
     txt = page.inner_text("#pbody")
     for bad in ("Connectors", "Working as", "Not a Git repository", "Context", "used 5", "Terminal"):
         assert bad not in txt, (bad, txt)

@@ -533,12 +533,12 @@ function editHere(mine, ei, later) {
   };
   const end = () => { box.remove(); mine.classList.remove("editing"); mine._endEdit = null; };
   // The box is taller than the message: a chat that follows its end would scroll the field away.
-  const followed = S.pinned, c = $("#conv"); S.pinned = false;
+  const followed = S.pinned, c = $("#conv"), room = S.roomNow?.(); S.pinned = false;
   mine._endEdit = end; mine.classList.add("editing"); mine.appendChild(box);
   drawFiles(); ta.value = was.text; fit(); ta.focus({preventScroll: true}); ta.setSelectionRange(ta.value.length, ta.value.length);
   bringUp(box); bringUp(ta);                    // all of it, and the field in any case
   const at = c.scrollTop;
-  const cancel = () => { const back = followed && Math.abs(c.scrollTop - at) < 2; end(); if (back || convLen(c) - c.scrollTop < 8) scrollConv(cur, true); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
+  const cancel = () => { const back = followed && Math.abs(c.scrollTop - at) < 2; end(); room?.(); if (back || convLen(c) - c.scrollTop < 8) scrollConv(cur, true); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
   const send = async () => {
     if (go.disabled || S.cur !== cur) return;
     if (cur.busy) return toast(T("chat.wait_first"));

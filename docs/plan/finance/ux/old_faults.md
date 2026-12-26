@@ -17,21 +17,21 @@ Each fault of `docs/plan/swarm/ux/` UXFILES, UXFAIL, UXSIDEBAR, UXCOMPOSER, UXCO
 | 5 | Open panel not redrawn after a reply or Undo | fixed | old_faults_undo | `panelFresh` |
 | 6 | "A file you attached is a copy here", files listed twice | fixed | old_faults_small | `panelOutputs` |
 | 7 | "No slide file was made" after a delete | changed: quiet after a delete; after Stop not checked | old_faults_undo | `preview.js` `pvExpectNote` |
-| 8 | "meshpool kept a copy" without a way to it | there | code | `agent_api.undo_message` |
+| 8 | "meshpool kept a copy" without a way to it | fixed: "Show the copies" opens the folder | test_undo_copies | `Session._revert`, `case "status"` |
 | 9 | The chat's cost falls after Undo | gone: $0.0021 before and after | seen once in the app | `agent_api.revert` |
 | 10 | Icon row above the file card | there | `reply_order.png` | `preview.js` `pvTurnCards` |
-| 11 | Session and Progress show the same in Chat | there | `undo_dialog_before.png` | `panelSet` |
+| 11 | Session and Progress show the same in Chat | fixed: Chat has Progress, Artifacts and Browser; what runs in the background, with Stop, stands in Progress | test_ui_persona019, test_ui_signin_panel | `PANELS`, `progressBg` |
 
 ## UXFAIL
 
 | | Fault | Now | Shown by | Function |
 |---|---|---|---|---|
 | 1 | Cut connection | changed: said now, in two long sentences | seen in the app | `core.py`, end of turn (A1) |
-| 2 | "None of the steps worked", without why | there | seen in the app | `core.py`, end of turn (A1) |
+| 2 | "None of the steps worked", without why | fixed: the first line of the last error stands beside it | test_audit021_ui, test_undo_copies | `_last_step_error`, `stepsFailed` |
 | 3 | A reply that goes silent halfway shows nothing | fixed | old_faults_errors | `workTick` |
 | 4 | "A little longer than usual" while the model does not answer | fixed | old_faults_errors | string `calm.retrying` |
 | 5 | Blames the internet for a fault of the service | changed: "The model keeps failing" | seen in the app | `core.py` (A1) |
-| 6 | Chat too long: repeated lines, and advice that does not help on a first message | there | seen in the app | `core.py`, `errtext.py` (A1) |
+| 6 | Chat too long: repeated lines, and advice that does not help on a first message | fixed: one line, and "Send a shorter part, or attach it as a file." on a first message | test_undo_copies | `core.py` |
 | 7 | Model gone, no way to another | fixed | old_faults_errors | `evError` |
 | 8 | Empty reply or refused key without Try again | fixed | old_faults_errors | `evError` |
 | 9 | "Busy" said twice | gone | seen in the app | `applyEvRaw` |
@@ -52,7 +52,7 @@ Each fault of `docs/plan/swarm/ux/` UXFILES, UXFAIL, UXSIDEBAR, UXCOMPOSER, UXCO
 | 6 | New drawn as the current page | changed: never lit now; an old chat past the first 40 still has no row | old_faults_sidebar | `shell.js` `renderSide` |
 | 7 | New keeps an empty panel and hides the chat list | fixed | old_faults_sidebar | `newThread` |
 | 8 | Project page: no dates, "on the right" | changed: the words are gone, the dates are not there | code | `projects.js` |
-| 9 | Chat rows have no role | there | code | `shell.js` `thHTML` |
+| 9 | Chat rows have no role | fixed: a link, and the open one says so | test_ui_signin_panel | `shell.js` `thHTML` |
 
 ## UXCOMPOSER
 
@@ -61,11 +61,11 @@ Each fault of `docs/plan/swarm/ux/` UXFILES, UXFAIL, UXSIDEBAR, UXCOMPOSER, UXCO
 | 1 | Typing after a folder, plan first or Esc goes nowhere | fixed. Esc leaves the keyboard on the button, and typing there goes into the box | old_faults_box | `shutMenu`, `shell.js` `globalKeys` |
 | 2 | "Use $word-document" chips in Chat | not checked from Artifacts; none on a typed request in Chat | seen in the app | `composer.js` |
 | 3 | Chips of the old chat stay after New | gone in Chat; Code not checked | seen in the app | `composer.js` |
-| 4 | Code commands and "$anthropic-docx" in Chat | there | `slash_menu.png`, `skills_menu.png` | `SLASH`, the + menu |
+| 4 | Code commands and "$anthropic-docx" in Chat | fixed: typed in full they still work | test_ui_brand, seen in the app | `CODE_CMDS`, `skillsShown` |
 | 5 | The button names a model, the menu ticks Automatic; "General work." three times | there | `model_menu.png` | `renderBar`, `modelMenu` |
 | 6 | Low window: no room for the chat | fixed | old_faults_small, `low_window_after.png` | `shell.css`, last block |
-| 7 | Cost shown up to three times | there | `reply_order.png` | `renderBar` |
-| 8 | Two lines under the box | there | `reply_order.png` | `renderBar` |
+| 7 | Cost shown up to three times | fixed: in Chat under the reply and in Usage only | test_cxo_settings022 | `renderBar` |
+| 8 | Two lines under the box | fixed in Chat: the second line is empty unless a goal is set or a task runs | seen in the app | `renderBar` |
 | 9 | "Recommended" too faint | changed: the fading is removed; the contrast was not measured | code | `memory.css` |
 | 10 | Focus lost when a chip goes | fixed for plan first; other chips not checked | old_faults_box | `shell.js` `morphKids` |
 
@@ -75,7 +75,7 @@ Each fault of `docs/plan/swarm/ux/` UXFILES, UXFAIL, UXSIDEBAR, UXCOMPOSER, UXCO
 |---|---|---|---|---|
 | 1 | Outlook sign-in: the code is shown far up the page | not checked: needs a real sign-in | | `renderSection("connectors")` |
 | 2 | Google: "a few clicks" | changed: that sentence was not found; the order of services not checked | code | `pages.js` |
-| 3 | Sign-in panel comes back after it was closed | there: `togglePanel` calls `endSignIn` if it exists, and nobody wrote it. Not tried in the app | code | `togglePanel`, `preview.js` |
+| 3 | Sign-in panel comes back after it was closed | fixed: its X does what Done does | test_ui_signin_panel | `endSignIn` |
 | 4 | A task made in Chat runs as Code | not checked | | `agent_api._create` |
 | 5 | Scheduled page without the last run | not checked: no task had run | | `pages.js` |
 | 6 | "Open one to see it in its own app" | fixed. File names are still not buttons | code | `pages.js` |

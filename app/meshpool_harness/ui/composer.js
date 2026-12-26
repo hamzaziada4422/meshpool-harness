@@ -308,7 +308,7 @@ function renderBar() {
   renderSel();
   const goal = S.cur?.view?.goal;
   const touch = matchMedia("(pointer: coarse)").matches;
-  const spent = spendLine(), keys = c.busy && !touch ? T("composer.enter_adds") + (store("escstop") === "off" ? "" : " · " + T("composer.esc_stops")) : "";
+  const spent = S.mode === "code" ? spendLine() : "", keys = c.busy && !touch ? T("composer.enter_adds") + (store("escstop") === "off" ? "" : " · " + T("composer.esc_stops")) : "";
   const hintHTML = (goal ? `<span class="goalh" title="${esc(goal)}">${T('composer.goal')}<b>${esc(clip(goal, 70))}</b> <button class="linkbtn" id="goalClr">${T('composer.clear')}</button></span>${keys || spent ? " · " : ""}` : "")
     + (keys || spent);           // while a task runs the keys, then the cost again: one short line, never cut off (F16)
   if (setHTML($("#hintTxt"), hintHTML)) { const g = $("#goalClr"); if (g) g.onclick = () => setGoal(""); }

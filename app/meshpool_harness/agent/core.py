@@ -8697,6 +8697,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if kind == "context" and ctx_shrinks < 4:  # over the model's context: shrink hard, retry at once
                     ctx_shrinks += 1
                     shrunk = True
+                    if ctx_shrinks > 1 and not any(m.get("role") in ("assistant", "tool") for m in self.messages):
+                        raise RuntimeError("This is too long for the model. Send a shorter part, or attach it as a "
+                                           "file.")      # a first message: there is nothing older to shorten
                     try:
                         from meshpool_harness.core import context as CTX
                         said = CTX.parse_limit(msg)
@@ -8717,8 +8720,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     _shrink_context(self.messages, 0, hard=True, keep_images=2)
                     body = self._body()
                     body["model"] = PV.split(body["model"])[1]
-                    self.emit({"type": "status", "text": "The conversation was longer than the model can take; "
-                                                         "older tool outputs were shortened before trying again."})
+                    if ctx_shrinks == 1:                   # said once, however many times it is shortened
+                        self.emit({"type": "status", "text": "This chat was longer than the model can take, so its "
+                                                             "older steps were shortened."})
                     continue
                 if kind == "vision" and _has_images(body["messages"]):
                     # This model does not take images: leave them out of what it is sent, for this model only.

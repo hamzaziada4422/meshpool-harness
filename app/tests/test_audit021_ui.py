@@ -63,7 +63,7 @@ def test_all_steps_failed_puts_a_warning_on_the_answer_and_opens_the_steps(page)
          {type: 'tool_end', id: 'b', ok: false, output: "ERROR: unknown tool 'bash'", i: 4},
          {type: 'assistant', text: 'I created hello.py and ran it.', i: 5},
          {type: 'turn_end', i: 6},
-         {type: 'steps_failed', n: 2, text: 'None of the steps worked', i: 7},
+         {type: 'steps_failed', n: 2, text: 'None of the steps worked', why: 'There is no tool with that name.', i: 7},
          {type: 'checks_line', warn: true, text: 'Checked · none of the steps worked', summary: 'x', items: [], i: 8}].forEach(applyEv);
         const g = document.querySelector('#col .work'), ai = document.querySelector('#col .msg-ai');
         const w = ai.previousElementSibling;
@@ -72,6 +72,6 @@ def test_all_steps_failed_puts_a_warning_on_the_answer_and_opens_the_steps(page)
                 chk: document.querySelector('.chkline.warn summary')?.textContent || ''}; }""")
     assert got["open"] is True, got
     assert got["label"] == "2 steps", got                       # U2 (0.0.23 audit): the warning says it, once
-    assert got["warn"] == "None of the steps worked" and got["icon"], got
+    assert got["warn"] == "None of the steps workedThere is no tool with that name." and got["icon"], got      # and why (UXFAIL 2)
     assert got["chk"] == "", got                                # a 0.0.23 chat's extra line is not drawn again
     assert page.errors == [], page.errors
