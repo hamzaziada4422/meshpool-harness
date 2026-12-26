@@ -710,8 +710,9 @@ def _planning_extra(model: str, story: bool = False) -> dict:
     return extra
 
 
-def _call(client, model, system, user, task_id, max_tokens=12000) -> dict:
-    """One JSON answer. How long it may take is by what the call is for (timeline.CALL_CAPS)."""
+def _call(client, model, system, user, task_id, max_tokens=12000, as_said=False) -> dict:
+    """One JSON answer. How long it may take is by what the call is for (timeline.CALL_CAPS). as_said: an answer that is no plan of slides, whose
+    fields are never put into a slide's shape (shape.py made a list of one that is called "values")."""
     user += f"\n<run id=\"{uuid.uuid4().hex[:8]}\"/>"
     r = client.chat(model=model, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
                     max_tokens=max_tokens, temperature=0.2, task_id=task_id, role="worker",
@@ -721,7 +722,7 @@ def _call(client, model, system, user, task_id, max_tokens=12000) -> dict:
     if "{" not in txt:                  # a reasoning model can spend the whole budget thinking: say so, never "{}"
         raise RuntimeError(f"{model} returned no JSON (finish_reason {ch.get('finish_reason')!r}, "
                            f"{len(txt)} chars of content)")
-    return read_json(txt)
+    return loads_lenient(txt[txt.find("{"): txt.rfind("}") + 1]) if as_said else read_json(txt)
 
 
 class Mended(dict):
@@ -4325,7 +4326,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         from meshpool_harness.core.models import second_reader
         model_ = second_reader(STORY_MODEL) or (STORY_MODEL if what_ == "decided" else "")
         try:
-            return _call(client, model_, sy_, us_, f"{task_id}-{what_}", 4000) if model_ else None
+            return _call(client, model_, sy_, us_, f"{task_id}-{what_}", 4000, as_said=True) if model_ else None
         except Exception as _rx:  # noqa: BLE001 - nobody read it: the reply says so
             swallowed(_rx, "forge.build.reads")
             return None

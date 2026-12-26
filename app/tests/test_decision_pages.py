@@ -301,3 +301,112 @@ def test_a_mirrored_page_leaves_the_templates_own_lines_where_they_are():
     R.apply_rtl(prs)
     t = s.shapes.title
     assert (t.top, t.width, t.height) == was and t.top > 0
+
+
+# what the pages say against what was settled, and against their own charts
+def declined():
+    b = copy.deepcopy(B.LENDING)
+    b["limit"], b["pages"] = 1, b["pages"][:1]
+    b["decisions"] = [{"id": "d1", "question": "Do we lend €40 million to Talmere Cold Storage?", "options": ["Approve", "Decline"], "answer": "Decline the loan", "worst": "A loss of €7.5 million"}]
+    return b
+
+
+def test_a_settled_decline_never_goes_out_as_approve_in_silence(tmp_path):
+    b = declined()
+    w = Writer({"pages": b["pages"]}, settled={"d1": "Decline"})
+    res = make(b, tmp_path, w)
+    assert [k for k, _ in w.others][0] == "decided" and '"Decline"' in w.others[0][1]
+    assert len(w.said) >= 2 and "with \"Approve\", and the decision is \"Decline\"" in w.said[1][1]
+    assert any("the decision is \"Decline\"" in m for ms in res["unresolved"].values() for m in ms)
+
+
+def test_a_title_that_carries_the_settled_answer_passes(tmp_path):
+    b = declined()
+    good = copy.deepcopy(b["pages"])
+    good[0].update(title="Do not lend Talmere the €40 million: cash misses the covenant in 2030 and a loss of €7.5 million is possible", answers={"d1": "Decline"})
+    w = Writer({"pages": b["pages"]}, {"pages": good}, settled={"d1": "Decline"})
+    res = make(b, tmp_path, w)
+    assert len(w.said) == 2 and not any("the decision is" in m for ms in res["unresolved"].values() for m in ms)
+    assert Presentation(res["pptx"]).slides[0].shapes.title.text_frame.text.startswith("Do not lend")
+
+
+HEAD = "Cash stays above the covenant in every year"
+
+
+def contradicts(monkeypatch):
+    monkeypatch.setattr("meshpool_harness.core.models.second_reader", lambda _w: "a-reader")
+    b = copy.deepcopy(B.LENDING)
+    b["limit"], b["decisions"], b["pages"] = 1, b["decisions"][:1], b["pages"][:1]
+    b["pages"][0]["exhibits"][0]["head"] = HEAD
+    return b, {"kind": "chart", "file": "deck.pptx", "quote": HEAD, "against": "", "values": ["1.08"], "fix": "2030 is 1.08x, under the 1.20x covenant"}
+
+
+def test_a_heading_its_own_bars_deny_goes_back_and_is_put_right(tmp_path, monkeypatch):
+    b, found = contradicts(monkeypatch)
+    better = copy.deepcopy(b["pages"])
+    better[0]["exhibits"][0]["head"] = "Cash falls below the covenant in 2030"
+    w = Writer({"pages": b["pages"]}, {"pages": better}, settled={"d1": "Approve"}, reads=[[found]])
+    res = make(b, tmp_path, w)
+    seen = next(u for k, u in w.others if k == "read")
+    assert "under the line \"Covenant\": 1 of 5 (2030)" in seen and "lowest: 2030 1.08x" in seen
+    assert HEAD in w.said[1][1] and not any(HEAD in m for ms in res["unresolved"].values() for m in ms)
+    assert "below the covenant in 2030" in " ".join(sh.text_frame.text for sh in Presentation(res["pptx"]).slides[0].shapes if sh.has_text_frame)
+
+
+def test_a_heading_nobody_puts_right_is_told_to_the_person(tmp_path, monkeypatch):
+    b, found = contradicts(monkeypatch)
+    w = Writer({"pages": b["pages"]}, settled={"d1": "Approve"}, reads=[[found]])
+    res = make(b, tmp_path, w)
+    assert len(w.said) == 2 and any("covenant" in m for ms in res["unresolved"].values() for m in ms), res["unresolved"]
+
+
+# right to left
+def arrow_ends(sl):
+    """(x of the tail, x of the head) of each payment's arrow, as it is drawn."""
+    from pptx.oxml.ns import qn
+    out = []
+    for sh in sl.shapes:
+        ln = sh._element.find(".//" + qn("a:ln"))
+        if sh._element.tag.endswith("cxnSp") and ln is not None and (ln.find(qn("a:tailEnd")) is not None and ln.find(qn("a:tailEnd")).get("type") not in (None, "none")):
+            flip = sh._element.find(".//" + qn("a:xfrm")).get("flipH") in ("1", "true")
+            out.append((sh.left + sh.width, sh.left) if flip else (sh.left, sh.left + sh.width))
+    return out
+
+
+@pytest.mark.parametrize("lang", ["en", "ar"])
+def test_a_payment_points_at_the_one_who_is_paid(lang, tmp_path):
+    names = {"en": ("Lender", "Company", "Loan of 40"), "ar": ("البنك", "الشركة", "قرض 40")}[lang]
+    b = copy.deepcopy(B.ARABIC if lang == "ar" else B.LENDING)
+    b["limit"], b["decisions"], b["pages"] = 1, b["decisions"][:1], b["pages"][:1]
+    b["pages"][0]["exhibits"][-1] = {"kind": "flow", "head": "البنك يدفع القرض كاملا إلى الشركة" if lang == "ar" else "The lender pays the whole loan to the company", "unit": "", "parties": [{"name": names[0]}, {"name": names[1]}],
+                                     "payments": [{"from": names[0], "to": names[1], "what": names[2]}]}
+    sl = Presentation(make(b, tmp_path, Writer({"pages": b["pages"]}))["pptx"]).slides[0]
+    at = {sh.text_frame.text.split("\n")[0]: sh.left + sh.width / 2 for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.split("\n")[0] in names[:2]}
+    (tail, head), = arrow_ends(sl)
+    assert (tail < head) == (at[names[0]] < at[names[1]]) and at[names[0]] != at[names[1]]
+
+
+def test_a_long_arabic_title_stays_inside_its_box(tmp_path):
+    from engines.forge.common import wrap_lines
+    b = copy.deepcopy(B.ARABIC)
+    b["pages"][0]["title"] = "لا ننقل الملكية قبل رد الهيئة المكتوب: النقل الآن قد يكلف 47.5 مليون ريال ضريبة لا يغطيها توفير السنوات الثلاث"
+    t = Presentation(make(b, tmp_path, Writer({"pages": b["pages"]}))["pptx"]).slides[0].shapes.title
+    size = next(r.font.size.pt for p in t.text_frame.paragraphs for r in p.runs)
+    lines = wrap_lines(t.text_frame.text.replace("\x0b", "\n"), t.width / 914400, size, "bold", 0.84)      # joined letters set up to 18% wider than measured
+    assert lines * size * 1.2 / 72 <= t.height / 914400 + 0.02, (lines, size, t.height / 914400)
+
+
+def test_what_a_check_finds_goes_back_in_any_language(tmp_path, monkeypatch):
+    """A check that fails on the drawn page (P1: text over text) goes to the writer, and to the person when it stays."""
+    from engines.forge import build as BU
+    real, says = BU.validate, "Text overlaps on the page: 'x' x 'y'"
+
+    def check(*a, **kw):
+        qa = real(*a, **kw)
+        qa["failures"] = [*qa.get("failures", []), {"rule": "P1", "kind": "overlap", "status": "fail", "slide": 1, "message": says}]
+        qa["rules"]["P1"] = "fail"
+        return qa
+    monkeypatch.setattr(BU, "validate", check)
+    w = Writer({"pages": B.ARABIC["pages"]})
+    res = make(B.ARABIC, tmp_path, w)
+    assert says in w.said[1][1] and any(says in m for ms in res["unresolved"].values() for m in ms) and res["rules"]["P1"] == "fail"

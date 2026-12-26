@@ -915,6 +915,8 @@ def run(ask, brief: str, facts: list, out: Path, n: int, render, check=None, fol
     left = got["wrong"] + told(found)
     if found is None and ds:
         qa["not_checked"] = [*(qa.get("not_checked") or []), "whether each heading says what its chart shows, and each title what was decided: no second reader was there"]
+    if open_ := [X.text(d.get("question")) for d in ds if X.text(d.get("answer")) and not d.get("value")]:
+        qa["not_checked"] = [*(qa.get("not_checked") or []), f"whether the title gives the answer that was settled: {'; '.join(open_)}"]
     (out / "slides.json").write_text(json.dumps(sl, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "storyline.json").write_text(json.dumps({"governing_thought": sl[0]["title"], "slides": [{k: s[k] for k in ("node", "archetype", "title")} for s in sl]},
                                                    indent=1, ensure_ascii=False), encoding="utf-8")
