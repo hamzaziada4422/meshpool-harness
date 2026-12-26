@@ -31,7 +31,8 @@ REDIRECT = "http://127.0.0.1:8765/oauth/callback"
 LATER = "http://127.0.0.1:8766/oauth/callback"           # port 8765 was taken when the app started: it takes the next
 KEYS = {"google-gmail": "google", "google-calendar": "google", "google-drive": "google", "slack": "slack",
         "hubspot": "hubspot", "box": "box", "docusign": "docusign", "mailchimp": "mailchimp",
-        "crunchbase": "crunchbase", "salesforce": "salesforce"}
+        "crunchbase": "crunchbase", "salesforce": "salesforce", "lseg": "lseg",
+        "pitchbook": "pitchbook", "asana": "asana"}
 NEW = ["shopify", "odoo", "salesforce"]
 
 

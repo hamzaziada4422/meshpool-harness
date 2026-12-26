@@ -132,7 +132,10 @@ SOMEONE = "someone opening it for the first time"
 
 
 def ask_of(request: str) -> str:
-    return re.sub(r"\s+", " ", str(request or "").split(SEP)[0]).strip()
+    """What the person wrote, without the list of files that came with it: with "Lease summary.pdf" among them a credit paper
+    was read "as the landlord reading this letter" (27 Dec 2026)."""
+    from meshpool_harness.chat_titles import request_text
+    return re.sub(r"\s+", " ", request_text(str(request or "").split(SEP)[0], attached=False)).strip()
 
 
 def _spelled(t: str) -> str:

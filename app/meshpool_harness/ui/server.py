@@ -1041,7 +1041,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, (HERE / "favicon.svg").read_bytes(), "image/svg+xml")
         if u.path == "/brand/connectors.json":         # connector brand marks (simple-icons, CC0)
             return self._send(200, (HERE / "brand" / "connectors.json").read_bytes(), "application/json",
-                              {"Cache-Control": "max-age=86400"})
+                              {"Cache-Control": "no-cache"})       # it names the files below: both change with a release
+        m = re.fullmatch(r"/brand/connectors/([\w-]+\.(png|svg))", u.path)      # a service's own mark, as an image only
+        if m and (HERE / "brand" / "connectors" / m.group(1)).is_file():
+            return self._send(200, (HERE / "brand" / "connectors" / m.group(1)).read_bytes(),
+                              {"png": "image/png", "svg": "image/svg+xml"}[m.group(2)],
+                              {"Cache-Control": "max-age=86400", "X-Content-Type-Options": "nosniff",
+                               "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
         m = re.fullmatch(r"/brand/((?:fonts/)?[\w.-]+\.(png|woff2|css))", u.path)
         if m and (HERE / "brand" / m.group(1)).is_file():
             kind = {"png": "image/png", "woff2": "font/woff2", "css": "text/css; charset=utf-8"}[m.group(2)]

@@ -754,8 +754,9 @@ class Logic(Parts):
         y = self.b.source(y)
         if y.typed:
             return True
-        return y.tree is not None and any((n[0] == "o" and n[1] in "/^") or (n[0] == "f" and n[1] in ("IRR", "XIRR", "RATE")) for n in walk(y.tree)) or \
-            depth > 0 and y.tree is not None and bool(self.b.reads(y)) and all(self.b.is_ratio(z) for z in self.b.reads(y))
+        # divided by 1,000 is an amount in another unit, not a ratio
+        return y.tree is not None and any((n[0] == "o" and n[1] in "/^" and not (n[1] == "/" and n[3][0] == "n")) or (n[0] == "f" and n[1] in ("IRR", "XIRR", "RATE")) for n in walk(y.tree)) or \
+            depth > 0 and y.tree is not None and bool(self.b.reads(y)) and all(self.b.is_ratio(z) and self._derived_ratio(z, depth - 1) for z in self.b.reads(y))
 
     def scales(self) -> None:
         b = self.b
@@ -812,6 +813,13 @@ class Logic(Parts):
                          for y in users):
             self.say("percent", x, f"{show(x.v)} is typed for {show(x.v)}%", f"{users[0].where} uses it as {x.v * 100:,.0f}%", f"Type {x.v / 100:g}")
 
+    def _scale(self, y: Cell) -> tuple | None:
+        """The currency and scale of an amount. A difference of two amounts in one currency is in that currency, whatever its
+        name says: "Dollar rate effect", in EGP."""
+        parts = [self.b.cells.get(n[1:4]) for _, n in terms(y.tree) if n[0] == "r" and not n[7]] if y.tree is not None else []
+        of = {self.b.scale(z) for z in parts if z is not None and z.num} if len(parts) >= 2 else set()
+        return of.pop() if len(of) == 1 and None not in of else self.b.scale(y)
+
     def _mixed_units(self) -> None:
         """Amounts in two currencies or scales added up or linked as they stand."""
         b = self.b
@@ -821,11 +829,11 @@ class Logic(Parts):
                 continue
             if x.link is not None:
                 y = b.cells.get(x.link[1:4])
-                pair = [(x, b.scale(x)), (y, b.scale(y))] if y is not None and y.num else []
+                pair = [(x, b.scale(x)), (y, self._scale(y))] if y is not None and y.num else []
             else:
                 ys = [b.cells.get(n[1:4]) for _, n in terms(x.tree) if n[0] == "r" and not n[7]]
                 ys = [y for y in ys if y is not None and y.num and y.v]
-                pair = [(y, b.scale(y)) for y in ys] if len(ys) >= 2 else []
+                pair = [(y, self._scale(y)) for y in ys] if len(ys) >= 2 else []
             pair = [(y, s) for y, s in pair if s]
             for y, s in pair[1:]:
                 x0, s0 = pair[0]

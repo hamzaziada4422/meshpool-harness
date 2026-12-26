@@ -1,6 +1,6 @@
 """The vendors Meshpool can connect, how each connects, and what to tell the user about its terms.
 
-Facts below were checked on 2026-12-08 against each vendor's public pages; endpoints marked unverified could not be
+Facts below were checked on 2026-12-27 against each vendor's public pages; endpoints marked unverified could not be
 exercised without a licence. "connector" is the id in mcp_apps (Settings, Connectors); "source" is the id in
 engines/valuation/sources.yaml that a figure from this vendor is attributed to.
 """
@@ -38,9 +38,9 @@ VENDORS: dict[str, Vendor] = {v.id: v for v in (
            ("fundamentals", "estimates", "prices", "comps"),
            "A Bloomberg Terminal running and logged in on this computer (Desktop API on localhost:8194).",
            "Terminal data is for the licensed user's own use; do not pass it to others. " + _NO_STORE),
-    Vendor("lseg", "LSEG Workspace", "lseg", "lseg", "mcp",
+    Vendor("lseg", "LSEG", "lseg", "lseg", "mcp",
            ("fundamentals", "estimates", "prices"),
-           "An LSEG licence with the MCP service enabled; LSEG's account team gives the server address.",
+           "An LSEG licence with the MCP service turned on, and a client ID from LSEG's account team.",
            "LSEG enforces your entitlements. " + _NO_STORE, ("search", "fundamental", "estimate")),
     Vendor("pitchbook", "PitchBook", "pitchbook", "pitchbook", "mcp",
            ("comps", "transactions"),

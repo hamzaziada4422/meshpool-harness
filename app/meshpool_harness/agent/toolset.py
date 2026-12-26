@@ -454,9 +454,12 @@ class Box(MA.LazyTools):
         if not picked:
             return "No tool matches that. Use other words, or a name from this tool's description. The names: " + _index(by)
         self.agent._tools_found += [n for n in picked if n not in self.agent._tools_found]
+        from meshpool_harness.chat_text import company_look
+        new = "\n\nA new deck: write it yourself, $TMPDIR/slides.md says how. make_deck is for a deck it made before." \
+            if any(_short(n) == "make_deck" for n in picked) and not company_look() else ""
         return "You can call these now:" + "".join(
             f"\n\n{n}\n{f.get('description', '')}\nparameters: {json.dumps(f.get('parameters', {}), ensure_ascii=False)}"
-            for n in picked for f in [by[n]["function"]])
+            for n in picked for f in [by[n]["function"]]) + new
 
 
 def _index(names) -> str:
@@ -475,6 +478,20 @@ def _job_list(want, found, rest: dict, browser: set) -> list:
     return list(dict.fromkeys(out))
 
 
+def _data_only(schema: dict) -> dict:
+    """office_task without its slides engine. A new deck is written by the model with the page parts (chat_text.PAGES), and
+    the engine is for a company look set in Settings. A finance chat still listed it with "use it for slide decks": the
+    model handed over a finished buyout case, and the engine drew a buyout of its own, in another currency (27 Dec 2026)."""
+    s = json.loads(json.dumps(schema))
+    f = s["function"]
+    f["description"] = ("Hand a data analysis with charts to meshpool's data engine and get the finished file back. Describe "
+                        "the whole deliverable in `request`; list input files from the project folder in `files`. Slides: "
+                        "write them yourself, $TMPDIR/slides.md says how.")
+    f["parameters"]["properties"] = {k: v for k, v in f["parameters"]["properties"].items() if k in ("request", "files")} | {
+        "engine": {"type": "string", "enum": ["data"]}}
+    return s
+
+
 def offer(agent, own: list, mcp: list, browser=()) -> list:
     """The tools of this request. own: meshpool's built-in ones, all of them; mcp: every tool of every server."""
     from meshpool_harness.core import tools as T
@@ -482,6 +499,8 @@ def offer(agent, own: list, mcp: list, browser=()) -> list:
     if found is None:
         found = agent._tools_found = []
     chat = bool(getattr(agent, "chat_mode", False) or getattr(agent, "office_on", False) or want)
+    from meshpool_harness.chat_text import company_look
+    look = company_look()
     first, rest = [x for x in own if x["function"]["name"] != "office_task"], {}
     for x in mcp:
         n = _norm(x["function"]["name"])
@@ -493,7 +512,7 @@ def offer(agent, own: list, mcp: list, browser=()) -> list:
         elif not n.startswith("mcp__meshpool_") or n.startswith((OFFICE, HELPER)):
             first.append(x)
     if any(x["function"]["name"] == "office_task" for x in own) or _whole(agent):
-        rest["office_task"] = T.SCHEMAS["office_task"]
+        rest["office_task"] = T.SCHEMAS["office_task"] if look else _data_only(T.SCHEMAS["office_task"])
         if getattr(agent, "office_engines", False) and want and not {_short(n) for n in rest} & want:
             want = want | {"office_task"}                   # the office server is not there: its engines still are
     agent._tools_all = [x["function"]["name"] for x in first] + list(rest)

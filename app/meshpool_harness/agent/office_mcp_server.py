@@ -977,7 +977,7 @@ def _clean_md(text: str | None) -> str:
 def _safe_name(filename: str, default: str, ext: str) -> str:
     """A file name that every file system takes: unsafe characters replaced, at most 150 bytes (non-Latin names were
     over the 255-byte limit and the save failed), with its extension."""
-    name = re.sub(r"[^\w .-]", "_", Path(filename or "").name).strip() or default
+    name = re.sub(r"[^\w .,;()\[\]&+=@!'\u2019-]", "_", Path(filename or "").name).strip() or default
     stem = name[:-len(ext)] if name.lower().endswith(ext) else name
     while len(stem.encode("utf-8")) > 150:
         stem = stem[:-1]
