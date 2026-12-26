@@ -27,13 +27,14 @@ written to the turn's log with its kind and its name (`app_note`).
 | A figure in the reply that differs from its cell | fault | the cell and the reply | test_edita_log_figures |
 | A figure changed in one file still stands in another file of the chat | fault | the files before and after (`agent/left_behind.py`) | test_app_gets_out_of_the_way_0055 |
 | A page looks broken when drawn | fault | what is measured on the page | test_look_review |
+| "Shall I proceed?" in Full access, with `meshpool -p` or in CI, and nothing else is asked | carry on, once | the person gave leave beforehand | test_auto_mode_ci, test_nudge_budget |
 | The reply announces a step, and nothing was made | carry on, once | the reply's last sentence | test_e2e_autonomy, test_nudge_budget |
 
 ## Taken out: these were opinions
 
 | Message | Why |
 |---|---|
-| "Go on" after a question, "take up your own offer", "that tool does exist", "stop asking" | a question is the person's to answer; the words are no proof |
+| "Go on" after a real question or an offer, "take up your own offer", "that tool does exist", "stop asking" | a question is the person's to answer; the words are no proof |
 | A second model reads the memo, the letter or the contract | its view is an opinion |
 | "These points of the request are not addressed" | compares words |
 | "These figures are in no source" and "match no value in the workbook" | a figure can be worked out, or be the sum of two rows |

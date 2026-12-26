@@ -1,6 +1,6 @@
 """Until 0.0.54 a list of soft pushes ("go on", "do it now", "that tool exists") shared a budget of three a turn
 (MH_NUDGE_BUDGET). They were found by the words of the reply, so they are gone and so is their budget. What is left: one push
-a turn for a reply that announces a step and stops, a reply cut off at the output limit, and a check that failed."""
+a turn for a reply that announces a step and stops, a reply cut off at the output limit, and a check that failed; and in Full access leave to go on, given once."""
 import json
 import sys
 from pathlib import Path
@@ -49,7 +49,7 @@ def _bash(i, cmd):
 
 
 SOFT = [
-    "Step one is done. Shall I proceed with step two?",                      # a question: the person's to answer
+    "Step one is done. Shall I proceed with step two?",                      # leave to go on: given beforehand in Full access
     "Now I'll run the checks on it.",                                         # a step announced and not taken
     "The tool I need isn't available in this session.",
     "Next I'll go through the remaining files one by one.",                   # announced again
@@ -71,10 +71,16 @@ def _sent(a):
     return [str(m["content"]) for m in a.messages if m["role"] == "user" and str(m["content"]).startswith("[meshpool]")]
 
 
-@pytest.mark.parametrize("first", [0, 2])
-def test_a_question_or_a_missing_tool_ends_the_turn(repo, first):
-    a = _run(repo, SOFT[first:])
-    assert not _sent(a) and len(a.bodies) == 2 and a.messages[-1]["content"] == SOFT[first]
+@pytest.mark.parametrize("ends", [SOFT[2], "Step one is done. Shall I apply it to the budget or to the memo?",
+                                  "Step one is done. Which file is next? Shall I continue?"])
+def test_a_real_choice_or_a_missing_tool_ends_the_turn(repo, ends):
+    a = _run(repo, [ends])
+    assert not _sent(a) and len(a.bodies) == 2 and a.messages[-1]["content"] == ends
+
+
+def test_leave_to_go_on_is_answered_once_in_full_access(repo):
+    a = _run(repo, [SOFT[0], SOFT[0]])
+    assert _sent(a) == [core.AUTO_GO] and len(a.bodies) == 3 and a.messages[-1]["content"] == SOFT[0]
 
 
 def test_a_step_announced_and_not_taken_is_pushed_once(repo):
