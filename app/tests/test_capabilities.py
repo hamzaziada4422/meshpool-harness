@@ -233,6 +233,7 @@ def test_a_document_that_holds_the_task_is_not_the_file_to_make(ask, want):
     ("Larkhill, see Graham's voice note for what he wants. draft cert, letter and the SFA definitions attached", []),
     ("Do what the voice note says. Last year's report and the budget spreadsheet are attached.", []),
     ("Draft a letter to the bank, figures attached", ["document"]),
+    ("Need the teaser tonight. Rules in the mandate letter sched 2, pls read it", []), ("Write the terms down in a short letter", ["document"]),
     ("Make a deck. Report attached", ["presentation"]), ("Prepare a memo from the brief. Budget workbook enclosed", ["document"])])
 def test_what_is_sent_along_is_not_what_is_wanted(ask, want):
     """A lender sent a certificate, a letter and definitions, and the model was told the message might ask for a Word document (26 Dec 2026)."""

@@ -608,3 +608,35 @@ def test_the_axis_of_a_price_and_exit_table_is_typed_and_the_receipt_only_says_w
     wb.save(tmp_path / "m.xlsx")
     got = final_gate(tmp_path / "m.xlsx")
     assert got["status"] == "fail" and "Replace" not in got["why"] and "Move" not in got["why"], got
+
+
+def test_a_document_that_is_not_about_the_workbook_is_not_held_against_it(tmp_path):
+    """A teaser and a list of buyers made in one turn: the income in the teaser "did not match" the cheque sizes in the list, and the
+    good answer was sent back (26 Dec 2026). A document that takes most of its figures from the workbook is still checked."""
+    from docx import Document
+
+    from meshpool_harness import figures_match as FM
+    wb = Workbook()
+    for v in (15, 25, 80, 35):
+        wb.active.append(["Buyer", v])
+    wb.save(tmp_path / "Buyers.xlsx")
+    d = Document()
+    d.add_paragraph("Income was EGP 745 million, EGP 560 million and EGP 415 million; profit EGP 115 million, or 15.4%, and EGP 75 million, or 13.4%.")
+    d.save(tmp_path / "Teaser.docx")
+    assert FM.compare([tmp_path / "Buyers.xlsx"], [tmp_path / "Teaser.docx"]) == []
+    for v in (745, 560, 415, 0.154, 0.134):
+        wb.active.append(["Line", v])
+    wb.save(tmp_path / "Model.xlsx")
+    got = FM.compare([tmp_path / "Model.xlsx"], [tmp_path / "Teaser.docx"])
+    assert got and [x for x in got[0]["off"] if "115" in x] == got[0]["off"], got
+
+
+def test_a_sentence_that_ends_on_a_small_word_is_not_cut_off():
+    """ "...goes out only when it comes in." was sent back as text that is cut off (26 Dec 2026)."""
+    from engines.forge.validate_pptx import _cut_text
+
+    def cut(text):
+        return _cut_text({"slides": [{"n": 1, "shapes": [{"text": text, "role": "body", "name": "Text"}]}]})
+    assert not cut("More than a third of income goes out only when it comes in. Profit rose to 15% in 2025.")
+    assert not cut("This is what the reserve is for.")
+    assert cut("The process runs from January to; bids close") and cut("The largest of the.") and cut("Costs rose because of fre…")

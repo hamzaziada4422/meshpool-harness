@@ -141,6 +141,7 @@ def compare(workbooks: list[Path], docs: list[Path], given: list[Path] | None = 
     if not pool:
         return []
     pool |= {abs(v) for v in pool}                       # -278.0 in the model is "costs 278" in the words and a bar of 278
+    own = set(pool)
     for f in given or []:
         try:
             pool |= _numbers(f)
@@ -154,6 +155,9 @@ def compare(workbooks: list[Path], docs: list[Path], given: list[Path] | None = 
             continue
         if not found:
             continue
+        said = {raw: (val, pct) for raw, val, pct in found}
+        if len(said) >= 6 and 3 * sum(_matches(*x, own) for x in said.values()) < len(said):
+            continue                                     # not taken from this workbook: a teaser made beside a list of buyers (26 Dec 2026)
         off = list(dict.fromkeys(raw for raw, val, pct in found if not _matches(val, pct, pool)))
         out.append({"doc": d.name, "checked": len(found), "off": off})
     return out
