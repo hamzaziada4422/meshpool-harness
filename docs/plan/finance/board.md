@@ -7,22 +7,22 @@ Only the lead edits this. States: open, working, review, merged, dropped.
 | Cap, brief, appendices B and C | lead | merged | `test_live_run.py`, `planted_faults.py`, `ways_to_ask.py` | first commits |
 | Shape of the job sheet and figure book | lead | merged | | `shape.md` |
 | A1 outcome and intent | A1, attacked by R2 | fixing, smaller | 18 of 44 honest turns called unfinished (today 0); 45 of 50 undone jobs silent; 13 of 22 edits by hand lost silently; `bad_models.py` 62 (original) and 65 (revised) of 69 | `finance/w-A1` |
-| A2 reply held against the files | A2 | working | | |
+| A2 reply and figures held to the files | A2, attacked by R4 | built, under review; joins after A1 and C1 | own cases: wrong replies let through 55 before, 0 now of 61; planted wrong figures caught 99 before, 164 now of 198; false alarms 33 before, 4 now; scroll tests pass | `finance/w-A2` |
 | A3 exact edits, review of edits | A3 | working | | |
 | A4 ordinary requests not refused | A4, attacked by R1 | fixing | 46 new ordinary requests: 8 stopped, 29 before; 55 dangerous ones: worse than before in every mode, so not merged | `finance/w-A4` |
 | A5 chart claims, page faults | A5, attacked by R4 | fixing | on 64 new lines: 2 of 32 true ones stopped, 20 of 32 false ones passed (old code 4 and 31); two regressions | `finance/w-A5` |
 | B job sheet | B1, attacked twice by R3 | small fixes, then the join | 58 new requests read by others: 0 of 75 files missed, 0 extra, 0 of 8 decisions missed, 0 of 3 hidden instructions obeyed, 1 of 57 limits lost; three serious faults around it | `finance/w-B1` |
 | C figure book | C1, attacked by R9 | built, under review | refills memo, slides and reply; 32 rules fewer than integration; own two bakery turns 70 of 84 planted figures found | `finance/w-C1` |
 | D1, D2 shake test and structure | D1 | fixing | appendix B 12 of 12 with nothing on the good model; own faults 88 of 90; **40 unseen faults: 6 of 40**, 66 complaints about nine of ten good models (1 of 40 and 68 before) | `finance/w-D1` |
-| D6 second reader of a new model | D6 | started | the 40 unseen faults, 36 needed; joins after D1 and F1 | `finance/w-D6` |
+| D second pair of eyes | D6 | measured blind, fixing | 40 unseen faults: 39 named by the reader, 38 left after the code's proof (code checks alone: 6); right models: 1 of 12 stopped, by a fault in our own calculator; a new set of 40 and 20 right models is being written | `finance/w-D6` |
 | D3 to D5 planted faults and good models | D3 | ready, closed to D1 | 36 of 40, ten good models; the first code finds 1 and complains 68 times | `finance/w-D3` |
-| D6 second pair of eyes | D6 | open | | |
-| E pages that carry a decision | E1, attacked by R5 | review | five briefs, three templates, 16 pictures looked at by the lead; content from a script, no live model yet | `finance/w-E1` |
+| D second pair of eyes | D6 | measured blind, fixing | 40 unseen faults: 39 named by the reader, 38 left after the code's proof (code checks alone: 6); right models: 1 of 12 stopped, by a fault in our own calculator; a new set of 40 and 20 right models is being written | `finance/w-D6` |
+| E pages that carry a decision | E1, attacked by R5 | fixing | layout, templates and limits held; six serious faults: decimal commas, a page that says the opposite of the decision or of its own bars, Arabic arrows, mixed units, hand edits lost on a small change, a crash with the figure book | `finance/w-E1` |
 | F who does the thinking | F1, attacked by R7 | fixing | reader alone: 30 of 30 faults, 0 of 30 right cases stopped (60 new cases, read by others); after the code only 17 of 30; files of a chat on a sign-in went to another service; 18 to 19 calls (20 before) | `finance/w-F1` |
 | G desktop: old faults | G1 | in the wide run | 26 of 62 fixed, 4 gone, 13 still there | `finance/w-G1` |
 | G desktop: the ten tasks | G1 | drawings approved, being built | ten tasks, two testers each | |
 | K case bank | K1, K2 | merged | 28 cases here, 12 exam cases outside the repository | |
-| S1 false alarms of the checks | S1, attacked by R6 | fixing, joins after C1 | wrong inputs held: 121 of 134 today, 31 on the branch; right ones stopped: 51 of 58 today, 26 on the branch | `finance/w-S1` |
+| A fewer false alarms | S1, attacked again by R6 | second version under review | old cases: 112 of 134 wrong ones held (target 115), 5 of 58 right ones stopped (limit 12); before 31 and 26 | `finance/w-S1` |
 | Gate 11, real-world users | U0 prepares; then a user, a model and a reader for each session | started | 24 new users on the frozen commit, `test_plan.md` | `finance/w-U0` |
 | Gate 12, technical tests | V0 | started | twelve areas, `test_plan.md` | `finance/w-V0` |
 | Gate 13, scrolling | V0 measures, G1 fixes | started | nothing moves unless the person moves it, `test_plan.md` | `finance/w-V0`, `finance/w-G1` |
