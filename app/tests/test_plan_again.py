@@ -67,7 +67,7 @@ def test_a_shorter_limit_is_a_new_plan_never_the_old_pages_cut(tmp_path):
 
 
 def test_when_a_new_plan_is_due(tmp_path):
-    sh = {"files": [{"kind": "deck", "limit": 2, "unit": "slide", "hard": True}], "decisions": B.LENDING["decisions"]}
+    sh = {"files": [{"id": "f1", "kind": "deck", "what": "slides", "limit": 2, "unit": "slide", "hard": True}], "decisions": B.LENDING["decisions"]}
     plain = [{"archetype": "grid"}] * 12
     assert DE.due(tmp_path, plain, sh)["slides"] == 2
     assert DE.due(tmp_path, plain, None) is None and DE.due(tmp_path, plain[:2], sh) is None
