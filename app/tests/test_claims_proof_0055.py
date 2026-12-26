@@ -202,3 +202,15 @@ def test_the_value_is_written_with_the_digits_of_the_figure(folder, figure, righ
 def test_a_wrong_direction_is_not_told_as_a_wrong_figure(folder):
     got = _asked(folder, "أما هامش جازان فارتفع إلى ١٩٫٣٪.", "١٩٫٣٪", "ar", calc="Margin!C2-Margin!B2", right="انخفض إلى ١٩٫٣٪ (من ٢١٫٤٪)")
     assert isinstance(got, C.Ask) and "21.4%, 19.3%" in got and "وليس" not in got and "؟" in got and "هل «" not in got
+
+
+@pytest.mark.parametrize("line, date, stands", [
+    ("The roof is due on 1 May 2026.", "1 May 2026", False), ("The roof is due on 1 April 2026.", "1 April 2026", True), ("The roof is due in April 2026.", "April 2026", True),
+    ("Le toit est prévu pour le 1er mai 2026.", "1er mai 2026", False), ("موعد السقف 1 مايو 2026.", "1 مايو 2026", False), ("The lift is due on 12 May 2026.", "12 May 2026", False)])
+def test_a_date_written_as_text_in_a_cell_is_a_date(tmp_path, line, date, stands):
+    """Every date of a CSV is text. Seven of the 189 wrong everyday replies were lost on it."""
+    (tmp_path / "tasks.csv").write_text("Task,Due\nRoof,2026-04-01\nLift,5 December 2026\n", encoding="utf-8")
+    job = T.Job([], "When is it due?", tmp_path, None, line)
+    at = "T1!B3" if "lift" in line else "T1!B2"
+    got = C.holds({"kind": "claim", "quote": line, "figure": date, "at": at, "right": "1 April 2026"}, job)
+    assert got is False if stands else date in got and ("2026-04-01" in got or "5 December 2026" in got)

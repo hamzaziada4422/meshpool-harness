@@ -462,6 +462,8 @@ def _in_cell(at: str, s, figure: str, right: str, g: Given, lang: str):
         return False
     t, r, c = spot
     v = t.cells[r, c]
+    if isinstance(v, str):                                 # every date of a CSV is text
+        v = _date(v) or v
     if isinstance(v, (datetime, date)):
         return _say(lang, _place(t, r, c), _shown(t, r, c), figure) if _other_day(figure, v) else False
     if s is None or isinstance(v, (str, bool)):
@@ -486,7 +488,7 @@ def _name(at: str, calc: str, figure: str, right: str, quote: str, g: Given, lan
     from engines.review import together as T
     spot = _ref(at, g)
     v = spot and spot[0].cells.get((spot[1], spot[2]))
-    if not isinstance(v, str) or not T._plain(v):
+    if not isinstance(v, str) or not T._plain(v) or _date(v):
         return None
     t, r, c = spot
     a, b, x = T._plain(v), T._plain(right), T._plain(figure)
@@ -592,8 +594,20 @@ def _span(quote: str, wants: list, lang: str) -> tuple[str, str] | None:
     return None
 
 
+def _iso(words: str) -> date | None:
+    """2026-04-01, the way a table writes a date as text."""
+    from engines.sheets import units as U
+    t = U.western(words).strip()
+    try:
+        return date.fromisoformat(t) if len(t) == 10 and t[4::3] == "--" else None
+    except ValueError:
+        return None
+
+
 def _date(words: str) -> date | None:
     """A date that gives its day, month and year; None when a part is left out or could be read two ways."""
+    if d := _iso(words):
+        return d
     y, m, nums = _day(words)
     rest = nums - {y}
     try:
@@ -875,6 +889,8 @@ def _day(v) -> tuple:
     from engines.sheets import units as U
     if isinstance(v, (datetime, date)):
         return v.year, v.month, {v.day, v.month, v.year, v.year % 100}
+    if d := _iso(v):
+        return _day(d)
     t = U.western(v).lower()
     nums = {int(x) for x in re.findall(r"\d+", t)}
     year = next((n for n in nums if 1900 <= n <= 2100), 0)
