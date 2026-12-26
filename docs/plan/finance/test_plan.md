@@ -41,6 +41,13 @@ Each row has a command, a number to reach, and its output saved in `docs/plan/fi
 
 The owner, 25 December: "this screen the scroll is still broken ... check it across". 26 December: "the scroll mechanics can't be broken". It has been reported more than once, so it is a gate of its own and is run on every branch that touches the window, before the branch joins.
 
+The owner's words, collected from the earlier sessions and the code:
+- December, on chats: "I need to be able to swipe away without it constantly bringing me back" (app.js, above `answerWaiting`).
+- 24 December: "I want it to look more like Apple, where it's reliable, easy, smooth, easy to use".
+- 25 December, with a picture of the Plugins page: "this screen the scroll is stll broken I need you to check it across. It keeps jumping."
+
+What was fixed then (e6d1b416f, 3b51ba6a4) is in this branch and in no release. Never looked into: Settings headings cut off under the tab bar when scrolled (Appearance, Permissions, Memory and instructions), the title of the Memory page half off the top, and "scrolling is slow and uneven".
+
 **The rule.** The page moves when the person moves it, by as much as they moved it, and at no other time. The one exception: a chat whose reader is at the end follows the newest message.
 
 | What | Pass |
@@ -54,6 +61,11 @@ The owner, 25 December: "this screen the scroll is still broken ... check it acr
 | Keyboard: Page Up and Down, Home, End, space, arrows, Tab to something out of view | works without a click first; what has the focus is in view |
 | A chat of 500 messages | no jump on the way up, no frame gap over 250 ms with the processor slowed four times (`smooth_audit.js`) |
 | Everything new in this run: job card, figure card, "was and is now" table, open points, change review | in each row above |
+
+
+Also in the table: another page is opened while a chat goes on working in the background, and that page doesn't move. Pages and chats share one box, so anything that follows the newest message must first check that a chat is open.
+
+The audits need the heavy test data (`run_all.sh` puts it in); on an almost empty app most pages don't scroll and a pass means nothing. The tests skip without Chromium, and a skip is a failure here. `test_smooth_0052`, `test_chat_place_kept_0052` and `test_jitter018` belong to this gate as well.
 
 Tests: `test_page_scroll_0054`, `test_scroll_0035`, `test_steady_scroll_0043`, and a new one for each row that has none. A fault put in on purpose (the page set to its end after a redraw) must be found by each of them. WebKit here stands in for the Mac window; the trackpad of a real Mac and a real Windows PC is on the list in `pilot.md`.
 

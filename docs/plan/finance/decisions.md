@@ -25,3 +25,4 @@
 - The owner asked for real-world user testing and technical testing, done properly. Two gates are added to the ten (test_plan.md), with pass marks set before any result. No merge into main without them.
 - Scrolling is gate 13, after the owner's words of 25 and 26 December. A branch that touches the window joins only with the wheel audit clean in both engines.
 - The first version of test_plan.md asked for every screen in Arabic. The owner had dropped the Arabic interface on 25 December, so the row now says English interface, Arabic and French content.
+- Three of four earlier sessions answered about scrolling. The words of the owner, what was fixed and what nobody looked into are in test_plan.md, gate 13.
