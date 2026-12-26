@@ -250,7 +250,7 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                 if glyph.sum() >= 8:
                     g = reg_fx[glyph]
                     far = np.abs(g.astype(np.int16) - np.array(bg, dtype=np.int16)).sum(axis=1)
-                    top = g[far >= np.percentile(far, 60)]
+                    top = g[far >= np.percentile(far, 90)]     # the middle of a stroke: its soft edges made grey of 4.6 to 1 in 8 points read 2.8
                     tc = tuple(int(v) for v in np.median(top, axis=0))
                     if contrast(tc, bg) < CONTRAST_MIN and any(ch.isalnum() for ch in text):
                         faint.append(f"'{text[:24]}' ({contrast(tc, bg):.1f} to 1)")

@@ -640,3 +640,30 @@ def test_a_sentence_that_ends_on_a_small_word_is_not_cut_off():
     assert not cut("More than a third of income goes out only when it comes in. Profit rose to 15% in 2025.")
     assert not cut("This is what the reserve is for.")
     assert cut("The process runs from January to; bids close") and cut("The largest of the.") and cut("Costs rose because of fre…")
+
+
+def test_a_small_grey_source_line_in_arabic_is_not_called_faint(tmp_path):
+    """The same grey footer passed in English and "hardly stood out" in Arabic, whose thin letters are mostly soft edge (26 Dec 2026)."""
+    import shutil
+    import subprocess
+
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.util import Inches, Pt
+
+    from engines.forge import render_qa as RQ
+    if not shutil.which("soffice"):
+        pytest.skip("LibreOffice is not here")
+    got = {}
+    for grey in ("6B777B", "B4BBBE"):
+        prs = Presentation()
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        tf = s.shapes.add_textbox(Inches(1), Inches(3), Inches(7), Inches(0.5)).text_frame
+        r = tf.paragraphs[0].add_run()
+        r.text, r.font.size, r.font.color.rgb = "الأرقام من الشركة ولم تراجعها مرسى للاستشارات والإيجار", Pt(8), RGBColor.from_string(grey)
+        f = tmp_path / f"{grey}.pptx"
+        prs.save(f)
+        subprocess.run(["soffice", "--headless", f"-env:UserInstallation=file://{tmp_path}/lo", "--convert-to", "pdf", "--outdir", str(tmp_path), str(f)],
+                       check=True, capture_output=True, timeout=120)
+        got[grey] = [x["check"] for x in RQ.analyse(str(f.with_suffix(".pdf")))]
+    assert "render_low_contrast" not in got["6B777B"] and "render_low_contrast" in got["B4BBBE"], got
