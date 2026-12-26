@@ -28,7 +28,7 @@ SWITCH = """async ({a, b, to, n, ms}) => {
   for (let i = 0; i < n; i++) await frame();
   if (to === 'settings') openSettings('permissions'); else if (to === 'chat') { openThread(b); await shown(b); } else { goPage(to); document.body.classList.add('tallpage'); }
   const box = () => to === 'settings' ? [...document.querySelectorAll('.modal, .modal *')].find(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 60) : c;
-  if (to !== 'chat') { await frame(); if (!box()) await wait(600); if (box()) box().scrollTop = 200; want = [box() ? box().scrollTop : -1]; }
+  if (to !== 'chat') { await frame(); if (!box()) await wait(600); for (let i = 0; i < 150 && box() && box().scrollHeight - box().clientHeight < 200; i++) await wait(20); if (box()) box().scrollTop = 200; want = [box() ? box().scrollTop : -1]; }
   const at = [], t0 = performance.now();
   while (performance.now() - t0 < ms) { await painted(); const l = to === 'chat' ? line() : null; at.push(l ? [Math.round(c.scrollTop), l[0], Math.round(l[1])] : [box() ? Math.round(box().scrollTop) : -1]); }
   for (const t = performance.now(); S.settling && performance.now() - t < 8000;) await frame();             // a busy computer paints late
