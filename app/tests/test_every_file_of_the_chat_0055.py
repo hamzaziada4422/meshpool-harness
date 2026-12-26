@@ -254,6 +254,30 @@ def test_a_row_is_not_called_missing_for_one_of_its_figures(tmp_path, rate_said)
     assert (line == "") is bool(rate_said) and (rate_said or "0.2 (Lycée Orval (cladding))" in line)
 
 
+@pytest.mark.parametrize("source, rate, told", [
+    ("Bank letter.docx", 0.046, "names Bank letter.docx as the source of"),                      # the letter says 4.1%: it looks checked, and is wrong
+    ("Bank letter, page 2", 0.046, "names Bank letter.docx as the source of"),
+    ("Bank letter.docx", 0.041, ""), ("assumption, above the Bank letter", 0.046, ""), ("Bank letter plus 0.5% margin", 0.046, ""),
+    ("Loans.xlsx, C2", 0.046, "names Loans.xlsx, C2 as the source of"), ("Loans.xlsx, C2", 0.041, ""), ("Loans.xlsx, B2", 0.041, "but that cell says 250,000"),
+    ("Loans.xlsx", 0.041, "")])
+def test_a_source_counts_only_when_it_gives_the_value(tmp_path, source, rate, told):
+    """"Source: bank letter" over a rate the letter does not have is no explanation, for this row or for another one with the same rate."""
+    from correctness_play import docx
+    root = tmp_path / "chat"
+    root.mkdir()
+    docx(["Bank Orval, 3 November 2026.", "We lend you 250,000 euros at 4.1% a year."])(root / "Bank letter.docx")
+    _book(root / "Loans.xlsx", [["Loan", "Balance", "Rate"], ["Van", 250000, 0.041]])
+    plan = _book(root / "Plan.xlsx", [["Item", "Value", "Where from"], ["Loan rate", rate, source], ["Rate in March", rate, ""]])
+    H.new_turn()
+
+    def model(system, user):                               # it believes the row that names a source, and not the one without
+        figs = re.findall(r"(?m)^\[(\d+)\] (.*)$", user.split("Source documents:")[0])
+        return json.dumps({"items": [{"id": int(n), "status": "unsupported" if "March" in line else "assumption" if "assumption" in line else "sourced"} for n, line in figs]})
+    line = H.verify_turn(root, [plan], [], "Done.", model, words=["A plan, please."], made={str(plan.resolve())})["line"]
+    assert (told in line and "(Loan rate)" in line) if told else "Loan rate" not in line, line
+    assert ("not in your files" in line and "Rate in March" in line) is (rate == 0.046 and "assumption" not in source), line
+
+
 # ---- in the voice of the answer, or beside it ----------------------------------------------------------------------------------------
 from meshpool_harness.agent import voice as V  # noqa: E402
 

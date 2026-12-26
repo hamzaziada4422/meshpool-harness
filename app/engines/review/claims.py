@@ -101,6 +101,22 @@ def stands_nowhere(lines: list[dict], src, accounted=()) -> list[dict]:
     return [dict(x, nowhere=figs) for x, figs in lost if figs]
 
 
+def in_cell(src, place: str, col: str, row: str, nums: list) -> str | None:
+    """What the cell that a row names as its source says, when it is none of the figures of that row; "" when it is one of them, and None when
+    there is no such figure to be read. place: the words around the name of the cell, for the sheet."""
+    c, r = 0, int(row)
+    for x in col:
+        c = 26 * c + ord(x) - 64
+    tables = [t for t in _gather(src).tables if isinstance(t.cells.get((r, c)), (int, float)) and not isinstance(t.cells[r, c], bool)]
+    tables = [t for t in tables if t.sheet and t.sheet.casefold() in place.casefold()] or tables
+    if len(tables) != 1:
+        return None
+    v = tables[0].cells[r, c]
+    if any(_same(s, v * k, True) for s in nums for k in (1, 100, .01, 1e3, 1e-3, 1e6, 1e-6)):
+        return ""
+    return str(_shown(tables[0], r, c))
+
+
 def _gather(src, books=()) -> Given:
     out, books = Given(whole=src.whole), list(books)
     for name, text, path in src.items:

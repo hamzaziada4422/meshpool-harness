@@ -69,6 +69,8 @@ _ROW_SOURCED = re.compile(r"(?i)https?://|\b(?:statements?|10-?[KQ]|20-?F|annual
                           r"\b(?:19|20)\d\d-\d\d(?:-\d\d)?\b|given by the user|\bjudg(?:e)?ment\b|placeholder|"
                           r"\bassum(?:ption|ed)\b|\bconvention\b|research range")
 
+_OPENLY = re.compile(r"(?i)\bjudg(?:e)?ment\b|placeholder|\bassum(?:ption|ed)\b")          # what the row says of itself, and no source
+
 
 def _typed_cells(line: str) -> str:
     """A table row of a workbook without its formula cells (read as "value [=formula]"): what is left was typed."""
@@ -79,7 +81,7 @@ def _typed_cells(line: str) -> str:
 
 def figures(paths: list[Path], limit: int = MAX_FIGURES, named: list | None = None) -> list[dict]:
     """Lines of the deliverables that hold a material figure: {id, file, where, line, nums}. named gets the rows of a workbook that say
-    themselves where their figure comes from."""
+    themselves where their figure comes from: {file, line}."""
     out: list[dict] = []
     for p in paths:
         where = ""
@@ -97,7 +99,7 @@ def figures(paths: list[Path], limit: int = MAX_FIGURES, named: list | None = No
                 continue                 # the reader's own note ("[238 formulas shown ...]", "[... cut at 60000 ...]")
             if is_book and "|" in line and _ROW_SOURCED.search(line):
                 if named is not None:
-                    named.append(_typed_cells(line))
+                    named.append({"file": p.name, "line": line})
                 continue                 # an input row that names its source or says it is a judgement: sourced in the file
             nums = _stated(_typed_cells(line))
             if nums:
@@ -273,8 +275,8 @@ def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, bo
         seen = {int(it.get("id", -1)) for it in data.get("items") or []}
         if not seen:
             raise ValueError("no items")
-        fine = [f for it in data.get("items") or [] if str(it.get("status", "")).lower() in ("sourced", "derived", "assumption") and (f := by_id.get(int(it.get("id", -1))))]
-        return {"status": "ok", "unsupported": bad, "accounted": [_typed_cells(f["line"]) for f in fine], "checked": len(figs), "why": ""}
+        fine = [f for it in data.get("items") or [] if str(it.get("status", "")).lower() == "assumption" and (f := by_id.get(int(it.get("id", -1))))]
+        return {"status": "ok", "unsupported": bad, "accounted": [f["line"] for f in fine], "checked": len(figs), "why": ""}
     except Exception as e:  # noqa: BLE001 - out of credit, offline, bad reply: not verified, never blocked
         msg = str(e)
         why = "you are out of credit" if "QUOTA" in msg or "credit" in msg.lower() else "the check could not run"
@@ -315,6 +317,41 @@ def compare_reply(res: dict, final: str, deliverable: str = "") -> str:
             + (" It says above that they tie out, which is not right." if _SOURCING.search(final or "") else ""))
 
 
+def _false_sources(rows: list[dict], given, openly=()) -> list[dict]:
+    """The rows of a finished workbook that name a file of the person as their source, while that file, or the one cell they name in it, gives
+    another figure: the worst of all, for it looks checked. {file, line, source, says}. openly: rows that call themselves an assumption. A file
+    that was not read whole is not held against anybody, and neither is a row that shows a calculation beside its source."""
+    from engines.review import claims as C
+    from meshpool_harness.agent import sources as SRC
+    out = []
+    for r in rows:
+        cells = [c.strip() for c in _typed_cells(r["line"]).split("|")]
+        if len(cells) < 2 or not r["file"].lower().endswith(tuple(SRC.BOOKS)) or _OPENLY.search(r["line"]) or r["line"] in openly:
+            continue
+        for p in given.files:
+            name = re.compile(r"(?<!\w)" + re.escape(p.stem) + r"(?:" + re.escape(p.suffix) + r")?(?!\w)", re.I)
+            place = " ".join(c for c in cells if len(p.stem) >= 4 and name.search(c))
+            line = " | ".join(c for c in cells if not name.search(c))
+            nums = _stated(line)
+            if not place or not nums or _stated(name.sub(" ", place)):
+                continue
+            text = read_text(p, 40000)
+            if not SRC._read_whole(p, text) or len(text) >= 40000:
+                continue
+            only = SRC.Sources([(p.name, text, p)], True)
+            cell = re.findall(r"(?<![\w:])([A-Z]{1,3})(\d{1,6})(?![\w:])", name.sub(" ", place))
+            says = C.in_cell(only, name.sub(" ", place), *cell[0], nums) if len(cell) == 1 else None
+            lost = C.stands_nowhere([{"line": line}], only) if says is None else []
+            if says or lost and all(m.text.strip() in lost[0]["nowhere"] for m in nums):
+                out.append(dict(r, line=line, nowhere=[m.text.strip() for m in nums], source=p.name + (", " + "".join(cell[0]) if says else ""), says=says or ""))
+    return out
+
+
+def _false_source_line(wrong: list[dict]) -> str:
+    return " ".join(f"{x['file']} names {x['source']} as the source of {_plainly(x)}, but " + (f"that cell says {x['says']}." if x["says"] else "that file does not give it.")
+                    for x in wrong[:2])
+
+
 def _as_it_was(ds: list[Path], before, made=()) -> list[tuple[str, str]]:
     """The text of each of the person's files as it stood before this turn (a file the app made in this chat is not theirs): a figure
     the user's own deck already had is theirs (24 December
@@ -346,19 +383,23 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, before
     ds = deliverables([f if Path(f).is_absolute() else root / f for f in files or []])
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
-    named: list[str] = []
+    named: list[dict] = []
     figs = figures(ds, named=named)
     given = SRC.listed(root, words, ds, made, web_pages(messages), hand, SRC.opened(messages, root), since, kept)
-    if not given.whole:                                    # a figure may stand in what is not here: nothing is said of any
-        return {"line": "", "result": {"status": "partly_read"}, "figures": len(figs)}
+    if not given.whole:                                    # a figure may stand in what is not here: that it stands nowhere is said of none
+        wrong = _false_sources([*named, *figs], given)
+        return {"line": _false_source_line(wrong), "result": {"status": "partly_read", "false_sources": wrong}, "figures": len(figs)}
     chats = [p for p in dict.fromkeys([*ds, *(Path(m) for m in sorted(made))]) if p.suffix.lower() in SRC.BOOKS and p.is_file()][:4]
     res = blind_verify(figs, given.texts + _as_it_was(ds, before, made), chat,
                        SRC.book_figures([p for p in given.files if p.suffix.lower() in SRC.BOOKS]) if figs else (), SRC.book_figures(chats) if figs else ())
     if res.get("unsupported"):                             # the model could not place it; the figure book may (engines/sheets/book.py)
         from engines.review import claims as C
         given.items += [(name, text, None) for name, text in _as_it_was(ds, before, made)]
-        res["unsupported"] = C.stands_nowhere([dict(f, line=_typed_cells(f["line"])) for f in res["unsupported"]], given, [*named, *res.get("accounted", ())])
-    return {"line": compare_reply(res, final, ds[0].name), "result": res, "figures": len(figs)}
+        res["unsupported"] = C.stands_nowhere([dict(f, line=_typed_cells(f["line"])) for f in res["unsupported"]], given,
+                                               [_typed_cells(x) for x in (*(r["line"] for r in named if _OPENLY.search(r["line"])), *res.get("accounted", ()))])
+    wrong = _false_sources([*named, *figs], given, res.get("accounted", ()))
+    line = " ".join(x for x in (_false_source_line(wrong), compare_reply(res, final, ds[0].name)) if x)
+    return {"line": line, "result": dict(res, false_sources=wrong), "figures": len(figs)}
 
 
 # ---------- 2. claim to trace -----------------------------------------------------------------------------------------

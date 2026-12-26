@@ -44,6 +44,31 @@ def plainly(line) -> str:
     return " ".join(re.sub(r"\s*(?:\|\s*)+", ", ", line).split())
 
 
+def shown_beside(events, outside: bool = False) -> str:
+    """What meshpool told the person beside the last answer, for the agent of the next turn: "what does that note mean?" reached an agent that had
+    never seen it. It is neither the person's words nor the agent's, and it says so. "" when there was none. outside: another program is the
+    agent, which keeps its own history, so it doesn't know either what the app wrote below its answer on the page (reply_trim)."""
+    lines, over, page = [], False, None
+    for e in reversed(list(events or ())):
+        kind = e.get("type")
+        if kind == "turn_end":
+            if over:
+                break
+            over = True
+        elif kind == "user" and not e.get("steer") and over:
+            break
+        elif kind == "status" and e.get("about_reply") and over:
+            lines.append(str(e.get("text") or ""))
+        elif kind == "reply_trim" and over and page is None:
+            page = str(e.get("text") or "").strip()
+        elif kind == "assistant" and over and outside and page:
+            own = str(e.get("text") or "").strip()
+            lines += [" ".join(page[len(own):].split())] if own and page.startswith(own) and page != own else []
+            page = ""
+    return ("[meshpool] Below your last answer meshpool showed the user this note of its own. The user did not write it, and neither did you; it is "
+            "here so that you know what they may ask about:\n" + "\n".join("- " + x for x in reversed(lines))) if lines else ""
+
+
 def add(line: str, reply: str, asked: str, ask) -> tuple[str, str]:
     """(the sentence to put below the reply, the one to show beside it): one of them is empty. line: the plain English sentence.
     ask(system, user) -> str goes to a model that may see this chat; it may raise."""
