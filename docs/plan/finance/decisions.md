@@ -26,3 +26,4 @@
 - Scrolling is gate 13, after the owner's words of 25 and 26 December. A branch that touches the window joins only with the wheel audit clean in both engines.
 - The first version of test_plan.md asked for every screen in Arabic. The owner had dropped the Arabic interface on 25 December, so the row now says English interface, Arabic and French content.
 - Three of four earlier sessions answered about scrolling. The words of the owner, what was fixed and what nobody looked into are in test_plan.md, gate 13.
+- The joint reader is measured with three separate roles: R7 writes the cases and holds the key, another agent answers as the reader, R7 scores. The own score of F1 (32 of 32) is not used.
