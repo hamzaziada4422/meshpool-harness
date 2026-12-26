@@ -917,6 +917,10 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                            for sh in dict.fromkeys(s_ for s_, _ in locs))
             if said.note:                            # nothing is said about passing or failing
                 failures.append(F("X12", "master_unclear", said.note, sheet=at[0], cell=at[1], severity="warning"))
+            elif said.apart:
+                (one, some), (two, others) = sorted(said.apart.items(), key=lambda x: len(x[1]))
+                failures.append(F("X12", "checks_failing", f"The checks do not all hold: {where(some)} says '{one}' and {where(others)} '{two}'. The master flag {at[0]}!{at[1]} "
+                                  "reads only a part of them: let it read each check.", sheet=at[0], cell=at[1]))
             elif not said.seen:
                 failures.append(F("X12", "no_check_rows", "The checks sheet has no TRUE/FALSE check cells.",
                                   fix_scope="renderer"))

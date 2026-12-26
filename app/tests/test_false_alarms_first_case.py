@@ -196,7 +196,7 @@ def _three(good, bad, holds, first="good"):
     (_three('"سليم"', '"راجع"', True, "bad"), '=IF(COUNTIF(C2:C4,"راجع")=0,"جاهز","راجع")'),
     (_three('"level"', '"out by "&B2', True), '=IF(COUNTIF(C2:C4,"level")=3,"ready","not ready")'),
     (_three("1", "0", True), "=MIN(C2:C4)"), (_three("0", "1", True), "=SUM(C2:C4)"), (_three("0", "1", True), "=MAX(C2:C4)=0"),
-    (_three("FALSE", "TRUE", True), "=NOT(OR(C2:C4))")])
+    (_three("FALSE", "TRUE", True), "=NOT(OR(C2:C4))"), (_three('"ja"', '"nej"', True), '=IF(C2="nej","stop","ready")')])
 def test_a_checks_sheet_that_holds_is_told_nothing_whatever_way_it_answers(tmp_path, recorder, rows, master):
     from engines.forge.validate_xlsx import validate
     got = validate(_kiln_checks(tmp_path / "Kiln.xlsx", rows, master))
@@ -210,7 +210,9 @@ def test_a_checks_sheet_that_holds_is_told_nothing_whatever_way_it_answers(tmp_p
     # the master reads one row too few
     (_three("TRUE", "FALSE", False), "=AND(C3:C4)"), (_three('"OK"', '"ERROR"', False), '=IF(COUNTIF(C3:C4,"ERROR")=0,"OK","ERROR")'),
     (_three('"OK"', '"BREACH"', False), '=IF(COUNTIF(C3:C4,"BREACH")=0,"OK","BREACH")'), (_three("1", "0", False), "=MIN(C3:C4)"),
-    (_three('"level"', '"out by "&B2', False), '=IF(COUNTIF(C3:C4,"level")=2,"ready","not ready")')])
+    (_three('"level"', '"out by "&B2', False), '=IF(COUNTIF(C3:C4,"level")=2,"ready","not ready")'),
+    # it reads one row alone: which answer is the good one is not known, but alike checks that differ do not all hold
+    (_three('"ja"', '"nej"', False), '=IF(C2="nej","stop","ready")'), (_three('"نعم"', '"لا"', False), '=IF(C2="لا","توقف","جاهز")')])
 def test_a_row_that_fails_is_told_to_the_person_whatever_the_master_says_of_it(tmp_path, recorder, rows, master):
     from engines.forge.validate_xlsx import validate
     got = validate(_kiln_checks(tmp_path / "Kiln.xlsx", rows, master))

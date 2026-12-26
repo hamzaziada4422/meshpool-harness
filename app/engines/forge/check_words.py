@@ -27,6 +27,7 @@ class Said:
     master: bool | None = None                    # does the master say that all is well
     seen: set = field(default_factory=set)        # every cell that answers like a check
     note: str = ""                                # what the master does, when it can't be told which answer is the good one
+    apart: dict = field(default_factory=dict)     # {what they say: the checks}: they differ, so some fail, and the master reads only a part of them
 
 
 @dataclass(frozen=True)
@@ -258,6 +259,10 @@ def read(wb, vals, master, sheets: list, judged: set) -> Said:
         out.master = said == whole if whole is not None else verdict(vals[master[0]][master[1]].value, b.formula(master))
         if out.master is None and isinstance(said, str) and said == "true":
             out.master = True
+    if left and not out.rows and not out.left:     # which answer is the good one is not known, but alike checks that differ do not all hold
+        for x in [*asked, *left]:
+            out.apart.setdefault(str(vals[x[0]][x[1]].value), []).append(x)
+        out.apart = out.apart if len(out.apart) == 2 and {b.answers(x) for x in [*asked, *left]} == {b.answers(left[0])} else {}
     if only_master and out.rows and not any(out.rows.values()):     # every check fails at once: then the master may be the one that is the wrong way round
         x = asked[0]
         other = next(a.sample for a in b.answers(x) if a in good.get(b.answers(x), ()))
