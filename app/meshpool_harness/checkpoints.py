@@ -75,7 +75,7 @@ SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache_
 SKIP_FILES = {".DS_Store"}
 # Of those names, the ones that are ordinary words too: a deal folder has a "target" and a "build" with the person's own
 # files in it. Such a folder is a build's output only when a tool made it: (what stands beside it, what stands in it).
-_JS, _PY = ("package.json",), ("pyproject.toml", "setup.py", "setup.cfg")
+_JS, _PY = ("package.json", "node_modules"), ("pyproject.toml", "setup.py", "setup.cfg")
 _GRADLE = ("build.gradle", "build.gradle.kts")
 MADE_BY = {"target": (("Cargo.toml", "pom.xml", "build.sbt", "project.clj"), (".rustc_info.json", "maven-status")),
            "build": ((*_JS, *_PY, *_GRADLE, "CMakeLists.txt", "Makefile", "meson.build", "pubspec.yaml"),
@@ -84,7 +84,7 @@ MADE_BY = {"target": (("Cargo.toml", "pom.xml", "build.sbt", "project.clj"), (".
            "coverage": ((*_JS, *_PY, ".nycrc"), ("lcov.info", "lcov-report", "clover.xml", "coverage-final.json"))}
 # The person's documents: Undo keeps them also where .gitignore lists them, up to IGNORED_BYTES of them in one folder.
 DOCUMENTS = frozenset(".xlsx .xlsm .xlsb .xls .xltx .docx .docm .doc .dotx .pptx .pptm .ppt .potx .odt .ods .odp .rtf "
-                      ".pdf .csv .tsv .pages .numbers .key".split())
+                      ".pdf .csv .tsv .pages .numbers .key .txt .md .eml .msg".split())
 IGNORED_BYTES = 200_000_000
 IGNORED_LOOK, BUILD_LOOK = 20_000, 5_000     # entries looked at in one ignored folder, or a build's, in a scan
 NOT_KEPT: dict = {}              # folder -> what the last scan found there and did not keep ("data/" for a whole folder)
@@ -352,7 +352,7 @@ def _status(a, b) -> str:
 def _val(manifest: dict, path: str):
     """Value of `path` in a scan manifest: its entry, "!unknown" if it sat under a folder that was not walked."""
     v = manifest.get(path)
-    if v is not None:
+    if v is not None or path in manifest:
         return v
     return "!unknown" if _unknown(path, manifest) else None
 
@@ -631,6 +631,8 @@ class Checkpoints:
         self._win = None
         self._begin = None
         self._legacy: dict = {}
+        self._named: set = set()         # files a step named: kept whatever .gitignore says (keep)
+        self._counted = False
 
     @property
     def seq(self) -> int:
@@ -789,8 +791,35 @@ class Checkpoints:
             pass
 
     # ---------- reading the folder -----------------------------------------------------------------------------------
-    def _scan(self, store: bool = True, persist: bool = True, dirs: set | None = None) -> dict | None:
-        """Walk the folder (stat only; hash just the files whose size or mtime changed). -> manifest or None.
+    def keep(self, path) -> str:
+        """"" when Undo has this file as it is now, else why not, in words. Asked before a step that names the file, and nothing is
+        guessed: the copy is made here, also when .gitignore lists the file or no step has run yet, and the step's window records
+        the file before and after."""
+        if not self._counted and not self.disabled:
+            self._scan(read=False)
+        if self.disabled:
+            return "there are too many files in this folder, so Undo is off here"
+        real = os.path.realpath(path if os.path.isabs(path) else self.root / path)
+        rel = _rel_in_root(self.root, real)
+        if rel is None:
+            return "it is outside the folder"
+        if not os.path.isfile(real):
+            return ""
+        size, had = os.path.getsize(real), self._big_used if hasattr(self, "_big_used") else 0
+        v = self._value_of(rel, durable=True, named=True)
+        if _stored(v):
+            if rel not in self._named and size <= MAX_FILE:            # one room for all that is kept by name
+                if had + size > BIG_BUDGET:
+                    return "the files Undo keeps in this chat take up all its room"
+                self._big_used = had + size
+            self._named.add(rel)
+            return ""
+        return "it cannot be read" if v == "!unreadable" else f"Undo does not keep files over {MAX_BIG // 1_000_000} MB" if size > MAX_BIG \
+            else "the files Undo keeps in this chat take up all its room"
+
+    def _scan(self, store: bool = True, persist: bool = True, dirs: set | None = None, read: bool = True) -> dict | None:
+        """Walk the folder (stat only; hash just the files whose size or mtime changed). -> manifest or None. read: False only
+        looks whether there are too many files.
         `dirs`, when given, collects the folders walked (so a window can tell which ones a turn made)."""
         if self.disabled:
             return None
@@ -861,6 +890,10 @@ class Checkpoints:
                         return None
                     continue
                 mode = f":{stat.S_IMODE(st.st_mode):o}"
+                if not read:
+                    if not note(rel, "!unreadable"):
+                        return None
+                    continue
                 prev = cache.get(rel)
                 if prev and prev[0] == st.st_size and prev[1] == st.st_mtime_ns:
                     new_cache[rel] = prev
@@ -876,8 +909,16 @@ class Checkpoints:
                 if sha and st.st_mtime_ns < racy:
                     new_cache[rel] = [st.st_size, st.st_mtime_ns, sha]
                 hashed = True
+        self._counted = True
+        if not read:
+            return files
+        for rel in self._named:
+            files[rel] = self._value_of(rel, rules, store=store, named=True)      # None: it is gone, also from a folder not walked
+            if files[rel] and rel in cache:
+                new_cache[rel] = cache[rel]
+        not_kept -= {r for r in self._named if _stored(files[r])}
         if store:                                       # a big file past the chat's budget has only its hash kept
-            NOT_KEPT[str(self.root)] = not_kept | {r for r, v in files.items() if v.startswith(HASHED)}
+            NOT_KEPT[str(self.root)] = not_kept | {r for r, v in files.items() if v and v.startswith(HASHED)}
         if persist:
             if hashed or len(new_cache) != len(cache):
                 self._cache_dirty = True
@@ -885,10 +926,11 @@ class Checkpoints:
             self._save_cache()
         return files
 
-    def _value_of(self, rel: str, rules=None, store: bool = True, durable: bool = False):
-        """The recorded value of one path now, the way a scan would see it."""
+    def _value_of(self, rel: str, rules=None, store: bool = True, durable: bool = False, named: bool = False):
+        """The recorded value of one path now, the way a scan would see it. named: a step named it, so .gitignore does not count."""
+        named = named or rel in self._named
         parts = rel.split("/")
-        if any((left_out if is_document(rel) else made_by_tool)(self.root.joinpath(*parts[:i])) for i in range(1, len(parts))) or parts[-1] in SKIP_FILES:
+        if not named and any((left_out if is_document(rel) else made_by_tool)(self.root.joinpath(*parts[:i])) for i in range(1, len(parts))) or parts[-1] in SKIP_FILES:
             return None
         rules = _ignore_rules(self.root) if rules is None else rules
         cur = self.root
@@ -902,7 +944,7 @@ class Checkpoints:
                 return "!link"
             if not stat.S_ISDIR(st.st_mode):
                 return None
-            if not is_document(rel) and _ignored("/".join(parts[:i + 1]), True, rules):
+            if not named and not is_document(rel) and _ignored("/".join(parts[:i + 1]), True, rules):
                 return "!ignored"
         p = self.root / rel
         try:
@@ -915,7 +957,7 @@ class Checkpoints:
             return "!link"
         if not stat.S_ISREG(st.st_mode):
             return "!special"
-        if not is_document(rel) and _ignored(rel, False, rules):
+        if not named and not is_document(rel) and _ignored(rel, False, rules):
             return "!ignored"
         if st.st_size > MAX_HASH:
             return _big(st)
@@ -941,10 +983,12 @@ class Checkpoints:
         made was over 2 MB, untracked, and Undo kept it). Raises OSError when it cannot be read."""
         big = size > MAX_FILE
         if big and (not store or size > MAX_BIG or getattr(self, "_big_used", 0) + size > BIG_BUDGET):
-            return HASHED + _hash_file(p)
+            sha = _hash_file(p)                    # over the room, but the copy may be there already
+            return sha if store and self._has(sha) else HASHED + sha
         data = p.read_bytes()
         sha = hashlib.sha1(data).hexdigest()
         if store:
+            big = big and not self._has(sha)
             self._put(sha, data, durable=durable)
             if big:
                 self._big_used = getattr(self, "_big_used", 0) + size
@@ -1196,7 +1240,6 @@ class Checkpoints:
         finally:
             seen = self._end_window(w)
             self.step = None if self._blind else seen[:2]      # what this one call changed: value before, value after
-            self._step_shared = seen[2]                # of these, another chat may have written them
             self._book(t, *seen)
             self._flush()
             self._save_cache()
@@ -1253,7 +1296,7 @@ class Checkpoints:
         if after is None:
             return None
         return list(dict.fromkeys(out + [p for p, v in after.items()
-                                         if not p.endswith("/") and before.get(p) != v and not v.startswith("!")]))
+                                         if not p.endswith("/") and before.get(p) != v and v and not v.startswith("!")]))
 
     @contextlib.contextmanager
     def own_write(self, paths):
@@ -1273,30 +1316,6 @@ class Checkpoints:
             return
         with self._journal_paths(t, rels):
             yield
-
-    def put_back(self) -> tuple[list[str], list[str]] | None:
-        """What the last tool call changed goes back to what it was before it: (put back, could not be), or None when that is
-        not known. For a program that was stopped half way and is run again from the start (core._ask_held)."""
-        if not self.step:
-            return None
-        (pre, post), done, stuck = self.step, [], []
-        rels = [r for r in post if pre.get(r) != post[r]]
-        with self.own_write(rels):
-            for r in rels:
-                p, was = self.root / r, pre.get(r)
-                try:
-                    if r in self._step_shared or was is not None and not _stored(was) or self._value_of(r) != post[r]:
-                        raise OSError
-                    if was is None:
-                        p.unlink()
-                    else:
-                        p.parent.mkdir(parents=True, exist_ok=True)
-                        fsio.atomic_write_bytes(p, self._get(_sha(was)), fsync=False, mode=_mode(was), keep_links=True)
-                    done.append(r)
-                except (OSError, MissingObject):
-                    stuck.append(r)
-        self.step = ({r: pre.get(r) for r in stuck}, {r: post[r] for r in stuck})
-        return done, stuck
 
     def _note_outside(self, t: dict, name: str, args: dict) -> None:
         """A write to a file outside this folder: Undo cannot put it back, so the turn keeps its path and Undo names it
@@ -1493,7 +1512,7 @@ class Checkpoints:
                     notes.append(f"{path}: {why}")
 
             rules = _ignore_rules(self.root)
-            now = {p: self._value_of(p, rules, store=False) for p in agent_left}
+            now = {p: self._value_of(p, rules, store=False, named=_stored(agent_left[p]) or _stored(target.get(p))) for p in agent_left}
             if self._case_insensitive():
                 # a case-only rename (calc.py -> Calc.py): looked up by name, the old name finds the renamed file here,
                 # so it looked untouched; it is gone under its own name

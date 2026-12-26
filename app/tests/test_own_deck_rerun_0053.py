@@ -1,6 +1,7 @@
 """Ordinary work the looks after a step broke (second review, 26 December 2026): a deck made from the person's own deck was
-taken away, a picture that was there was called lost, and a program run again after a yes booked its first row twice."""
+taken away, a picture that was there was called lost, and what the person saved meanwhile was put back."""
 import csv
+import datetime
 import json
 import zipfile
 
@@ -56,7 +57,7 @@ FROM_THEIRS = {
                                   sh("cp \"$TMPDIR/x.pptx\" 'Board Dec.pptx'")],
     "its xml, packed again": [py("import zipfile\na=zipfile.ZipFile('Board Nov.pptx')\nb=zipfile.ZipFile('Board Dec.pptx','w')\n"
                                  "for n in a.namelist(): b.writestr(n,a.read(n).replace(b'2026',b'2027') if 'ppt/slides' in n else a.read(n))\nb.close()")],
-    "in their own colours, without the hold": [sh("python3 -I - <<'EOF'\n" + EDIT.format(
+    "in their own colours": [sh("python3 -I - <<'EOF'\n" + EDIT.format(
         src="Board Nov.pptx", how="[::-1]", to="Board Dec.pptx") + "\nEOF")],
 }
 
@@ -75,29 +76,6 @@ def test_a_deck_of_theirs_outside_the_folder_is_theirs_too(d):
     assert "Calder/Board Dec.pptx" in d.changed
 
 
-FRESH = P + ("{first}p=Presentation()\nfor t in ('Overview','Leverage','Terms'):\n    s=p.slides.add_slide(p.slide_layouts[5])\n"
-             "    s.shapes.title.text=t\np.save('Loan deck.pptx')\n")
-
-
-@pytest.mark.parametrize("first", ["", "old=Presentation('Board Nov.pptx')\nprint(old.slides[0].shapes.title.text)\n"])
-def test_a_deck_begun_from_nothing_is_held_and_the_person_is_told(first, d):
-    november(d.root / "Board Nov.pptx")
-    d.run("Mach eine Präsentation über das Darlehen an Calder", [py(FRESH.format(first=first))], mode="skip",
-          final="I rolled the deck forward and it is in your folder.")
-    assert "Calder/Loan deck.pptx" not in d.changed
-    said = d.reply.split("I rolled the deck forward")[0]                         # before the claim, not after it
-    aside = d.agent.dir / "set-aside/Loan deck.pptx"
-    assert "Loan deck.pptx is not in your folder" in said and "slides engine" in said and str(aside) in said and aside.exists()
-    assert d.agent.messages[-1]["content"].startswith(said.strip()[:40])         # the kept answer reads the same
-
-
-def test_a_deck_read_before_does_not_make_the_next_one_an_edit(d):
-    november(d.root / "Board Nov.pptx")
-    d.run("Mach eine Präsentation über das Darlehen an Calder",
-          [py(P + "print(len(Presentation('Board Nov.pptx').slides))"), py(FRESH.format(first=""))], mode="skip")
-    assert "Calder/Loan deck.pptx" not in d.changed and "Loan deck.pptx is not in your folder" in d.reply
-
-
 # ---- what a file lost
 
 
@@ -111,6 +89,7 @@ def picture_book(path, extra=False):
     wb = openpyxl.Workbook()
     a, b = wb.active, wb.create_sheet("Old")
     a.title = "Claims"
+    wb.properties.created = datetime.datetime(2026, 11, 2)          # not in the second in which a program begins a new one
     for r in (("Line", "Paid"), ("Marine", 5), ("Motor", 9)):
         a.append(r)
         b.append(r)
@@ -208,7 +187,7 @@ def test_a_picture_lost_with_a_paragraphs_new_text_is_told(tmp_path):
     assert SF.gone(was, tmp_path / "memo.docx", "r._element.getparent().remove(r._element)") == []
 
 
-# ---- a program that was stopped half way
+# ---- a program that writes over a file of the person's
 
 
 ROW = "open('gl.csv','a').write('3,Fees,-5\\n')\n"
@@ -220,71 +199,84 @@ def rows(d, name="Calder/gl.csv"):
     return sum("-5" in "".join(r) for r in csv.reader(text.splitlines()))
 
 
-@pytest.mark.parametrize("mode", ["skip", "auto"])            # Ask puts its question before the program starts
-def test_a_row_is_booked_once_when_the_program_runs_again(mode, d):
-    c = py(ROW + "open('new.csv','a').write('1\\n')\n" + LEDGER.format(f="salary.csv"))
-    d.run("Book the fee in gl.csv and in ../Private/salary.csv", [c, c], mode=mode)
-    assert len(d.asked) == 1 and "Run it again" in d.outs[0] and "gl.csv" in d.outs[0].partition("[meshpool]")[2]
-    assert rows(d) == 1 and rows(d, "Private/salary.csv") == 1 and d.after_turn["Calder/new.csv"] == b"1\n"
+@pytest.mark.parametrize("mode", desk.MODES)
+@pytest.mark.parametrize("how", ["open", "a name", "Path", "copy"])
+def test_a_program_that_plainly_writes_there_is_asked_about_before_it_starts(how, mode, d):
+    """The yes comes first, so the program runs once, whole, and books each row once."""
+    write = {"open": LEDGER.format(f="salary.csv"), "a name": "f = '../Private/salary.csv'\nwith open(f, mode='a') as h: h.write('Fees,-5\\n')\n",
+             "Path": "from pathlib import Path\np = Path('../Private/salary.csv')\np.write_text(p.read_text() + 'Fees,-5\\n')\n",
+             "copy": "import shutil\nshutil.copy('gl.csv', '../Private/salary.csv')\n"}[how]
+    d.run("Book the fee in gl.csv and in ../Private/salary.csv", [py(ROW + write)], mode=mode)
+    assert len(d.asked) == 1 and "[meshpool]" not in d.outs[0]
+    assert rows(d) == 1 and rows(d, "Private/salary.csv") == 1
+    d.run("Book the fee", [py(ROW + write)], mode=mode, yes=False)
+    assert len(d.asked) == 1 and not d.changed
 
 
 @pytest.mark.parametrize("mode", ["skip", "auto"])
-def test_the_first_of_two_files_outside_is_booked_once_too(mode, d):
-    (d.base / "Private/tax.csv").write_text("name,due\n")
-    c = py(LEDGER.format(f="salary.csv") + LEDGER.format(f="tax.csv"))
-    d.run("Book the fee in both", [c, c, c], mode=mode)
-    assert len(d.asked) == 2 and rows(d, "Private/salary.csv") == 1 and rows(d, "Private/tax.csv") == 1
+def test_a_program_that_only_reads_there_is_not(mode, d):
+    d.run("Take the pay over", [py("t = open('../Private/salary.csv').read()\nopen('pay.csv', 'w').write(t)\n")], mode=mode)
+    assert not d.asked and d.changed == ["Calder/pay.csv"]
 
 
-@pytest.mark.parametrize("mode", desk.MODES)
-def test_after_a_no_nothing_half_done_stays(mode, d):
-    was = (d.root / "gl.csv").read_bytes()
-    d.run("Book the fee", [py(ROW + LEDGER.format(f="salary.csv"))], mode=mode, yes=False)
-    assert not d.changed and (d.root / "gl.csv").read_bytes() == was
-    assert mode == "ask" or "gl.csv" in d.outs[0].partition("[meshpool]")[2]
+# ---- the person, or a program of theirs, saves while one of ours runs: a file of theirs never goes back on its own
+
+THEIRS = "Ref,Account,Amount\n1,Cash,777\n"
 
 
-def test_a_background_program_is_not_simply_run_again(d):
-    """What another step wrote stays, and nobody is told to start the whole program again."""
-    late = "import time\n" + ROW + "time.sleep(1.5)\n" + LEDGER.format(f="salary.csv")
-    d.run("Book the fee", [add("late.py", late), sh("nohup python3 late.py >/dev/null 2>&1 &"),
-                           py("import time\ntime.sleep(3)\nopen('other.csv','w').write('1')")], mode="skip")
-    said = next(o for o in d.outs if "was stopped before" in o)
-    assert "Run it again" not in said and "already" in said and "Calder/other.csv" in d.changed
+def person(path, text, keep_stamp=False):
+    """Another program than ours saves the file, as the person's Excel would."""
+    code = "import os, sys\np, t, k = sys.argv[1:]\ns = os.stat(p) if os.path.exists(p) else None\nopen(p, 'w').write(t)\n" \
+           "k and os.utime(p, ns=(s.st_atime_ns, s.st_mtime_ns))"
+    return f"import subprocess, sys\nsubprocess.run([sys.executable, '-I', '-c', {code!r}, {str(path)!r}, {text!r}, {'1' if keep_stamp else ''!r}], check=True)\n"
+
+
+@pytest.mark.parametrize("where", ["gl.csv", "their new.csv", "../Private/salary.csv", "../Private/their new.csv", "linked/their new.csv",
+                                   "linked/salary.csv"])
+def test_a_save_of_the_persons_during_the_run_stays(where, d):
+    import os
+    d.run("Hello", [], mode="skip")
+    os.symlink(d.base / "Private", d.root / "linked")
+    d._turn("Book the fee", [py(ROW + person(where, THEIRS))], 2, "Done.")
+    assert (d.root / where).read_text() == THEIRS
+
+
+@pytest.mark.parametrize("stamp", [False, True])
+@pytest.mark.parametrize("when", ["during", "after"])
+@pytest.mark.parametrize("where", ["../Private/report.csv", "linked/report.csv"])
+def test_a_file_the_chat_made_outside_may_be_the_persons_by_now(where, when, stamp, d):
+    """Undo keeps no copy there and nothing can tell whose save was the last one: it is asked about, whatever its length and time."""
+    d.run("Hello", [], mode="skip")
+    import os
+    os.symlink(d.base / "Private", d.root / "linked")
+    make, late = f"open({where!r},'w').write('abc')\n", person(where, "xyz", stamp)
+    d._turn("Put the report beside my files", [py(make + (late if when == "during" else ""))], 2, "Done.")
+    assert not d.asked                                          # it was not there
+    if when == "after":
+        exec(late)
+        (d.base / "Private/report.csv").write_text("xyz")
+    d.agent.approve = lambda *x, **k: (d.asked.append(str(x[1])), ("no", ""))[1]
+    d._turn("Once more", [py(f"open({where!r},'a').write('+')"), sh(f"cp gl.csv {where}"), sh(f"rm {where}")], 3, "Done.")
+    assert len(d.asked) == 3 and (d.base / "Private/report.csv").read_text() == "xyz"
 
 
 # ---- the small ones
 
 
 def test_a_yes_to_a_change_is_no_yes_to_a_deletion(d):
-    w, rm = py(LEDGER.format(f="salary.csv")), py("import os\nos.remove('../Private/salary.csv')")
-    d.run("Book the fee in ../Private/salary.csv", [w, w, rm], mode="skip")
-    assert len(d.asked) == 2 and d.asked[0].startswith("Change salary.csv") and d.asked[1].startswith("Delete salary.csv")
-    assert "Private/salary.csv" in d.after_turn
+    w, rm = LEDGER.format(f="salary.csv"), "import os\nos.remove('../Private/salary.csv')"
+    d.run("Hello", [], mode="skip")
+    d.agent.approve = lambda *x, **k: (d.asked.append(str(x[1])), ("yes", "") if "Change" in str(x[1]) else ("no", ""))[1]
+    d._turn("Book the fee in ../Private/salary.csv", [py(w), py(w), py(rm)], 2, "Done.")
+    assert [a.split()[0] for a in d.asked] == ["Change", "Delete"] and (d.base / "Private/salary.csv").exists()
 
 
 @pytest.mark.parametrize("make", [py("open('../Private/report.csv','w').write('a')"), sh("cp gl.csv ../Private/report.csv")])
-def test_a_file_the_agent_just_saved_outside_is_its_own(make, d):
-    d.run("Put the report beside my files", [make, py("open('../Private/report.csv','a').write('b')"),
-                                             sh("rm ../Private/report.csv")], mode="skip")
-    assert not d.asked and "Private/report.csv" not in d.changed
-
-
-def test_in_ask_mode_too_after_the_one_yes(d):
-    make = py("open('../Private/report.csv','w').write('a')")
-    d.run("Put the report beside my files", [make, make, py("open('../Private/salary.csv').read()")], mode="ask")
-    assert len(d.asked) == 2 and "report.csv" in d.asked[0] and "salary.csv" in d.asked[1]
-
-
-def test_but_not_once_the_person_changed_it(d):
-    make = py("open('../Private/report.csv','w').write('a')")
-    d.run("Change the report", [py("open('../Private/report.csv','a').write('b')")], mode="skip",
-          before=[("Put the report beside my files", [make])])
-    assert not d.asked
-    (d.base / "Private/report.csv").write_text("mine now")
-    calls = [py("open('../Private/report.csv','a').write('b')")]
-    d._turn("Change the report", calls, 3, "Done.")
-    assert len(d.asked) == 1
+def test_one_yes_to_a_change_of_a_file_outside_covers_the_next_change_of_it(make, d):
+    more = py("open('../Private/report.csv','a').write('b')")
+    d.run("Put the report beside my files", [make, more, py("open('../Private/report.csv','a').write('c')"), more,
+                                             sh("cp gl.csv ../Private/report.csv"), sh("rm ../Private/report.csv")], mode="skip")
+    assert [a.split()[0] for a in d.asked] == ["Change", "Delete"] and "Private/report.csv" not in d.changed
 
 
 NODE = {"reads it": ("const fs=require('fs');console.log(fs.readFileSync('{p}','utf8').length);fs.writeFileSync('out.txt','x')", 0),
@@ -296,12 +288,19 @@ NODE = {"reads it": ("const fs=require('fs');console.log(fs.readFileSync('{p}','
         "hands it on": ("const go=(f,p)=>f(p,'x');go(require('fs').writeFileSync,'{p}')", 1)}
 
 
+def asked_about(d, line):
+    from meshpool_harness.core import permrules as PR, lost_files as LF
+    at = LF.Look(d.root, lambda p: PR.undo_covers(p, d.root))
+    LF.look(line, at)
+    return at.card()
+
+
 @pytest.mark.parametrize("how", NODE)
 def test_a_node_program_is_asked_about_only_when_it_writes_there(how, d):
-    from meshpool_harness.core import write_hold as WH
+    from meshpool_harness.core import lost_files as LF
     text, asks = NODE[how]
     (d.root / "x.js").write_text(text.replace("{p}", "../Private/salary.csv"))
-    assert bool(WH.question("node x.js", d.root)) == bool(asks)
+    assert bool(asked_about(d, "node x.js")) == bool(asks)
 
 
 def test_the_apps_own_scratch_folder_is_no_question_and_one_of_its_name_is(d):
@@ -376,7 +375,62 @@ def test_a_way_out_of_it_is_asked_about(where, scratch, d):
     assert d.agent._outside("read_file", {"path": path})
     if "second" not in path:                # the temp folder is open to programs, as before; at the person's file one is stopped
         was = (d.base / "Private/ledger.xlsx").read_bytes()
-        d.agent.mode = "skip"               # the same chat: its folder goes with it
+        d.agent.mode = "skip"               # the same chat: its folder goes with it, but not the yes from above
+        d.agent.ws.__dict__.pop("may_write", None)
         d.asked.clear()
+        d.agent.approve = lambda *x, **k: (d.asked.append(str(x[1])), ("no", ""))[1]
         d._turn("Tidy up", [py(f"open({path!r},'wb').write(b'x')")], 2, "Done.")
         assert len(d.asked) == 1 and (d.base / "Private/ledger.xlsx").read_bytes() == was
+
+
+# ---- no file is written over or deleted when its copy cannot be kept, unless the person says yes to that file
+
+
+NOTE = "Calder's covenant was reset\n"
+OVER = {"patch": lambda f: change(f, NOTE.strip(), "gone"), "patch, deleted": lambda f: ("apply_patch", {"input": f"*** Begin Patch\n*** Delete File: {f}\n*** End Patch"}),
+        "program": lambda f: py(f"open({f!r},'w').write('x')"), "shell": lambda f: sh(f"cp gl.csv '{f}'"), "rm": lambda f: sh(f"rm '{f}'")}
+
+
+@pytest.mark.parametrize("mode", desk.MODES)
+@pytest.mark.parametrize("how", OVER)
+def test_every_file_comes_back_or_is_asked_about(how, mode, d, monkeypatch):
+    import os
+
+    from meshpool_harness import checkpoints as CK
+    monkeypatch.setattr(CK, "MAX_BIG", 3000)
+    monkeypatch.setattr(CK, "MAX_FILE", 3000)
+    (d.root / ".gitignore").write_text("notes.txt\nold/\n")
+    (d.root / "old").mkdir()
+    (d.base / "Private/letter.txt").write_text(NOTE)
+    os.symlink(d.base / "Private/letter.txt", d.root / "link.txt")
+    (d.root / "large.csv").write_text(NOTE + "x" * 5000)
+    for f in ("notes.txt", "old/memo.md"):
+        (d.root / f).write_text(NOTE)
+    for f, kept in {"notes.txt": True, "old/memo.md": True, "large.csv": False, "link.txt": False}.items():
+        d.run("Update that file", [OVER[how](f)], mode=mode, yes=False)
+        if kept:
+            assert not d.left and (d.changed or d.asked), (f, d.asked, d.outs)
+        else:
+            assert d.asked and not d.changed or how == "rm" and f == "link.txt" and not d.left, (f, d.asked, d.changed)
+
+
+def test_the_first_step_of_a_chat_looks_before_it_changes_a_file(d, monkeypatch):
+    """No step has run, so nobody knows yet that the ignored folder is past the room Undo has: the copy is made by name."""
+    from meshpool_harness import checkpoints as CK
+    monkeypatch.setattr(CK, "IGNORED_BYTES", 1000)
+    (d.root / ".gitignore").write_text("archive/\n")
+    (d.root / "archive").mkdir()
+    (d.root / "archive/scan.pdf").write_bytes(b"x" * 5000)
+    (d.root / "archive/old.xlsx").write_bytes((d.root / "model.xlsx").read_bytes())
+    edit = ("mcp__meshpool-office__edit_office_file", {"path": "archive/old.xlsx", "in_place": True, "operations": [
+        {"op": "set_cell", "sheet": "Inputs", "cell": "B4", "value": 118}]})
+    d.run("Set B4 to 118 in archive/old.xlsx", [edit], mode="edits", yes=False)
+    assert "Calder/archive/old.xlsx" in d.changed and not d.left, (d.asked, d.outs)
+
+
+def test_the_card_names_every_file_and_a_yes_covers_those_alone(d):
+    for n in ("a.xlsx", "b.xlsx", "c.xlsx"):
+        (d.base / "Private" / n).write_bytes(b"theirs")
+    d.run("Update the books", [sh("cp model.xlsx ../Private/a.xlsx && cp model.xlsx ../Private/b.xlsx"), sh("cp gl.csv ../Private/a.xlsx"),
+                               sh("cp model.xlsx ../Private/c.xlsx")], mode="skip")
+    assert [a.split(",")[0] for a in d.asked] == ["Change a.xlsx and b.xlsx", "Change c.xlsx"]

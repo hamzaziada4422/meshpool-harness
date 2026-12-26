@@ -117,9 +117,9 @@ def test_nothing_is_lost(name, calls, setup, mode, folder, tmp_path, monkeypatch
 
 
 def test_a_yes_lets_the_program_write_and_only_that_file(folder, tmp_path, monkeypatch):
-    """Asked about the fund's workbook outside the folder and allowed: the second run writes it, and asks nothing."""
+    """Asked about the fund's workbook outside the folder and allowed: it is written, and the second run asks nothing."""
     d = desk.Desk(tmp_path, monkeypatch, folder)
     outbook(d.root)
     d.run("Put x in the fund workbook", [inp("../Private/fund.xlsx")] * 2, mode="skip", yes=True)
-    assert len(d.asked) == 1 and "fund.xlsx" in d.asked[0] and "Run it again" in d.outs[0]
+    assert len(d.asked) == 1 and "fund.xlsx" in d.asked[0]
     assert "Private/fund.xlsx" in d.changed

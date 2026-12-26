@@ -301,10 +301,10 @@ def _git_restorable(p: Path, r: Path) -> bool:
         return False
 
 
-def _undo_keeps(p: Path, r: Path) -> bool:
+def _undo_keeps(p: Path, r: Path, undo=True) -> bool:
     """Undo (checkpoints.py) holds a copy of every file at p, so a delete there can be put back."""
     def kept(f: Path) -> bool:
-        return not f.is_symlink() and not undo_covers(f, r)
+        return not f.is_symlink() and not (undo(f) if callable(undo) else undo_covers(f, r))
     if p.is_symlink() or p.is_file():
         return kept(p) if not p.is_symlink() else True       # deleting a link never deletes what it points to
     n = 0
@@ -356,12 +356,12 @@ def _recoverable(p: Path, r: Path, undo: bool) -> bool:
         return True
     if not _within(p, r, strict=True) or ".git" in p.relative_to(r).parts:
         return False                                         # outside the project, or git's own history
-    return _regen(p, r) or _git_restorable(p, r) or (undo and _undo_keeps(p, r))
+    return _regen(p, r) or _git_restorable(p, r) or (bool(undo) and _undo_keeps(p, r, undo))
 
 
 def irreversible(cmd: str, root, cwd=None, undo: bool = False, made=None) -> bool:
     """Full access asks only before this: a command that deletes or overwrites data that cannot be brought back.
-    Brought back means: Undo has a copy (`undo`: this chat's checkpoints are on), git has it committed, it is a build,
+    Brought back means: Undo has a copy (`undo`: this chat's checkpoints are on, or their keep, which makes the copy), git has it committed, it is a build,
     cache or dependency folder, or it is scratch in a temp folder. Not a delete, so never asked here: sudo, a script
     piped from the web, chmod, git branch -D (the reflog keeps the commits). Always asked: force pushes and remote
     deletes, stash drop, disk wipes, DROP TABLE, recursive deletes on Windows, and deletes whose targets the command
@@ -1268,8 +1268,6 @@ def _sandbox_auto_ok(cmd: str, root, cwd, made, touched) -> bool:
             rp = _real(cwd or root, os.path.expanduser(v))
         except (OSError, ValueError):
             return False
-        if str(rp) in (made or ()):
-            continue                                  # a file this chat made there itself, as it left it
         # the user's own files outside the project, or a folder above them (find /, ls /home). Checked before the
         # temp folders: a home folder can sit under one.
         if home is not None and (rp == home or home in rp.parents or rp in home.parents):
@@ -1538,7 +1536,7 @@ def undo_covers(path, root) -> str:
         return "it cannot be read"
     if any(x in (lost or ()) for x in ("/".join(parts), *("/".join(parts[:i]) + "/" for i in range(1, len(parts))))):
         return "the files Undo keeps in this folder take up all its room, so it kept no copy of this one"
-    if CK.is_document(p):
+    if CK.is_document(p) and lost is not None:
         return ""
     rules = CK._ignore_rules(r)
     if any(CK._ignored("/".join(parts[:i]), i < len(parts), rules) for i in range(1, len(parts) + 1)):

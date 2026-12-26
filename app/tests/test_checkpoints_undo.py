@@ -221,13 +221,13 @@ def test_undo_of_a_case_only_rename_when_the_disk_ignores_case_for_real(tmp_path
     monkeypatch.setattr(cp, "_case_insensitive", lambda: True)
     orig = cp._value_of
 
-    def ci_value(rel, rules=None, store=True, durable=False):
+    def ci_value(rel, rules=None, store=True, durable=False, **more):
         folder, _, name = rel.rpartition("/")
         try:
             hit = [n for n in os.listdir(root / folder if folder else root) if n.lower() == name.lower()]
         except OSError:
             hit = []
-        return orig((folder + "/" if folder else "") + (hit[0] if hit else name), rules, store, durable)
+        return orig((folder + "/" if folder else "") + (hit[0] if hit else name), rules, store, durable, **more)
     cp.begin_turn("agent renames")
     (root / "calc.py").rename(root / "Calc.py")
     cp.end_turn()

@@ -132,9 +132,11 @@ def test_what_is_built_on_an_edit_that_failed_waits(ask, first, then, tmp_path, 
 
 
 def test_the_same_part_of_a_numbered_file_again_and_again_is_still_a_loop(tmp_path, monkeypatch):
-    looks = tuple(sh(f"sed -n '{i},{i + 9}p' leases/lease_1.txt") for i in range(1, 9))
+    at = [(i, i + 9) for i in range(1, 8)] + [(2, 12), (8, 17)]
+    looks = tuple(sh(f"sed -n '{a},{b}p' leases/lease_1.txt") for a, b in at)
     results = replay(Case("x", RENT, looks, files=LEASE, real=True), tmp_path, monkeypatch)
-    assert not stopped(results[:4]) and len(stopped(results[4:])) == 4
+    # the last look shows four lines nobody has seen (14 to 17), and new lines are never refused (a955e4b61)
+    assert not stopped(results[:4]) and len(stopped(results[4:8])) == 4 and not stopped(results[8:])
 
 
 def test_a_tracked_change_put_together_in_code_is_still_not_written_as_xml(tmp_path, monkeypatch):

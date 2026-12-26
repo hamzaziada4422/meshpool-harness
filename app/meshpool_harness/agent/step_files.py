@@ -21,14 +21,12 @@ from meshpool_harness.core.swallowed import swallowed
 
 _STEPS = ("shell", "bash", "bash_many", "exec_command", "write_stdin", "run_code")
 CODE = (".py", ".js", ".mjs", ".cjs", ".ts", ".rb", ".sh", ".ps1", ".r")
-_DRAWS = re.compile(r"\b(?:from|import)\s+pptx\b|pptxgen|ppt/slides|PowerPoint\.Application", re.I)
 # Sheet extensions (extLst ext uri) openpyxl drops on save, by what the user sees.
 _XLSX_EXT_NAMES = {"{78C0D931-6437-407D-A8EE-F0AAD7539E65}": "data bars or other Excel 2010 conditional formats",
                    "{05C60535-1F16-4FD2-B633-F4F36F0B64E0}": "sparklines",
                    "{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}": "Excel 2010 data validation lists",
                    "{A8765BA9-456A-4DAB-B4F3-ACF838C121DE}": "slicers",
                    "{3A4CF648-6AED-40F4-86FF-DC5316D8AED3}": "slicers"}
-_EMPTY = re.compile(r"\bPresentation\(\s*\)|pptxgen|Presentations\.Add", re.I)
 _SHAPE = re.compile(rb"<(?:\w+:)?(?:sp|grpSp|cxnSp)[\s>/]")
 _EXT_URI = re.compile(rb"<(?:\w+:)?ext\b[^>]*?\suri=\"(\{[^\"]+\})\"")
 _PART = re.compile(r"(?:xl|word|ppt)/(charts/chart(?:ex)?\d*\.xml|pivottables/|vbaproject\.bin|comments|footnotes\.xml)")
@@ -185,25 +183,6 @@ def gone(before: bytes, path, code: str = "") -> list[str]:
         return []
 
 
-def _slides(src) -> list[str]:
-    """The words on each slide."""
-    try:
-        with zipfile.ZipFile(src) as z:
-            return [re.sub(rb"\s+", b" ", b" ".join(re.findall(rb"<(?:\w+:)?t>([^<]*)</", z.read(n)))).decode("utf-8", "replace").strip()
-                    for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
-    except (OSError, zipfile.BadZipFile, KeyError):
-        return []
-
-
-def _themes(src) -> set[bytes]:
-    """The themes of a deck: a deck made from another one keeps them byte for byte."""
-    try:
-        with zipfile.ZipFile(src) as z:
-            return {z.read(n) for n in z.namelist() if n.startswith("ppt/theme/")}
-    except (OSError, zipfile.BadZipFile, KeyError):
-        return set()
-
-
 def after(agent, name: str, args: dict) -> str:
     """After a step that ran: what the agent has to know about the Office files it left, "" when all is well."""
     from meshpool_harness.agent import own_programs as OP
@@ -216,7 +195,9 @@ def after(agent, name: str, args: dict) -> str:
         pre, post = step
         command = str(args.get("code") or "") if name == "run_code" else "\n".join(PR.commands_of(name, args))
         code = command + "\n" + OP.code_run(command, agent._programs(), agent.root)
-        return _lost_parts(agent, cp, pre, post, code) + _drawn_decks(agent, cp, pre, post, code)
+        OP.note(agent._programs(), [r for r, v in post.items() if v and pre.get(r) is None and r.lower().endswith(CODE)],
+                str(getattr(agent, "_asked_text", "") or ""), agent.root)
+        return _lost_parts(agent, cp, pre, post, code)
     except Exception as e:  # noqa: BLE001 - a note, never a failed step
         swallowed(e, "agent.step_files.after")
         return ""
@@ -249,9 +230,8 @@ def _lost_parts(agent, cp, pre: dict, post: dict, code: str) -> str:
 
 
 def say_dropped(agent, final: str) -> str:
-    """What the person reads of it. Under the reply: what their own files lost in this turn, and where the file as it was is.
-    Before the reply: a deck that was held back, for the reply may say that it is there. A turn that ends without a reply
-    leaves both for the next one."""
+    """What the person reads of it, under the reply: what their own files lost in this turn, and where the file as it was is.
+    A turn that ends without a reply leaves it for the next one."""
     if not isinstance(final, str) or not agent.messages or agent.messages[-1].get("role") != "assistant":
         return final
     rows, note = agent.__dict__.pop("_dropped_parts", None) or {}, ""
@@ -262,110 +242,4 @@ def say_dropped(agent, final: str) -> str:
     if note:
         agent._add_note(final, note)
         final += note
-    held = agent.__dict__.pop("_held_decks", None) or {}
-    said = " ".join(f"{Path(rel).name} is not in your folder. A program drew it, and new decks here are built by the slides engine, so it "
-                    f"was held back. The file is at {at}." for rel, at in held.items() if not (Path(agent.root) / rel).exists())
-    if said:
-        final = f"{said}\n\n{final}".rstrip()
-        agent.messages[-1]["content"] = f"{said}\n\n{agent.messages[-1].get('content') or ''}".rstrip()
-        agent.emit({"type": "reply_trim", "text": final, "note": "\n\n" + said})
     return final
-
-
-def _made_from(agent, code: str, new: list) -> dict:
-    """What the decks of this turn's programs were made from, by the last step that drew or opened one. opened: the person's
-    decks it opened. fresh: it began an empty one. named: the program could not be watched, so its text has to say."""
-    from meshpool_harness.core import permrules as PR
-    asked = str(getattr(agent, "_asked_text", "") or "")
-    was = agent.__dict__.get("_deck_from") or {}
-    if was.get("asked") != asked:
-        was = {}
-    read = [p for p in agent.ws.__dict__.get("step_opened") or () if p.lower().endswith((".pptx", ".pptm", ".potx"))]
-    root = Path(agent.root).resolve()
-    empty = [p for p in read if p.replace("\\", "/").endswith("/pptx/templates/default.pptx")]
-    own = [Path(p) for p in PR._temp_roots()] + [Path(agent.dir).resolve()]
-
-    def theirs(p):
-        q = Path(p)
-        inside = root in q.parents
-        return p not in empty and (q.relative_to(root).as_posix() not in new if inside else not any(o in q.parents for o in own))
-    mine = [p for p in read if theirs(p)]
-    if read and not mine and not empty and was:                      # it only went on with what an earlier step had begun
-        return was
-    if read or _DRAWS.search(code):
-        was = {"asked": asked, "opened": mine, "fresh": bool(empty) or not read and bool(_EMPTY.search(code)),
-               "other": bool(re.search("pptxgen", code, re.I))}
-        agent.__dict__["_deck_from"] = was
-    return was
-
-
-def _comes_from_theirs(agent, cp, path: Path, new: list, pre: dict, made: dict) -> bool:
-    """The new deck comes out of one the person has: the program opened theirs and began no empty one, or it holds the theme of
-    one of theirs, or half its slides."""
-    if made.get("opened") and not made.get("fresh"):
-        return True
-    decks = [p for p in Path(agent.root).rglob("*.ppt[xm]") if p.relative_to(agent.root).as_posix() not in new][:50]
-    decks += [Path(p) for p in made.get("opened") or () if os.path.isfile(p)]
-    decks += [io.BytesIO(cp._get(v.split(":")[0])) for r, v in pre.items()
-              if v and not v.startswith("!") and r.lower().endswith((".pptx", ".pptm"))]
-    words, themes = set(_slides(path)) - {""}, _themes(path)
-    if made.get("fresh"):                                            # the library's own theme stands in every deck begun with it
-        import pptx
-        themes -= _themes(Path(pptx.__file__).parent / "templates/default.pptx")
-    for d in decks:
-        o = set(_slides(d)) - {""}
-        if o and words and len(o & words) * 2 >= min(len(o), len(words)) or not made.get("other") and themes & _themes(d):
-            return True
-    return False
-
-
-def _drawn_decks(agent, cp, pre: dict, post: dict, code: str) -> str:
-    from meshpool_harness.agent import own_programs as OP
-    from meshpool_harness.office_intent import program_asked
-    asked, programs = str(getattr(agent, "_asked_text", "") or ""), agent._programs()
-    if _DRAWS.search(code):
-        agent._deck_code_ran = asked
-    new = [r for r, v in post.items() if v and pre.get(r) is None and r.lower().endswith((".pptx", ".pptm"))]
-    made = _made_from(agent, code, new)
-    OP.note(programs, [r for r, v in post.items() if v and pre.get(r) is None and r.lower().endswith(CODE)], asked, agent.root)
-    if not new or getattr(agent, "_deck_code_ran", None) != asked or program_asked(asked) or not agent._offered_tool("make_deck") \
-            or os.environ.get("MH_SLIDE_GUARD", "1") == "0" or _their_program(agent.root, programs):
-        return ""
-    out = ""
-    for rel in new:
-        path = cp.root / rel
-        if not _slides(path) or _comes_from_theirs(agent, cp, path, new, pre, made):
-            continue
-        aside = Path(agent.dir) / "set-aside"
-        aside.mkdir(parents=True, exist_ok=True)
-        with cp.own_write(path):
-            shutil.move(str(path), str(aside / path.name))
-        agent.__dict__.setdefault("_held_decks", {})[rel] = str(aside / path.name)
-        out += (f"\n\n[meshpool] {path.name} was drawn by a program, so it is not handed over and no longer in the folder: decks are "
-                "built by the slides engine. Call make_deck with the user's request in their own words. If the user asked for the "
-                f"program itself, give them the program. The file it made is at {aside / path.name}, and the user is told so.")
-    return out
-
-
-def _their_program(root, made: dict) -> bool:
-    """The person has a program of their own here that builds slides."""
-    from meshpool_harness.checkpoints import made_by_tool
-    n = 0
-    for base, dirs, files in os.walk(root):
-        dirs[:] = [d for d in dirs if not made_by_tool(os.path.join(base, d))]
-        for f in files:
-            n += 1
-            if n > 5000:
-                return False
-            p = os.path.join(base, f)
-            if f.lower().endswith((*CODE, ".ipynb")) and os.path.realpath(p) not in made and _DRAWS.search(_head(p)):
-                return True
-    return False
-
-
-def _head(p: str) -> str:
-    try:
-        with open(p, encoding="utf-8", errors="replace") as f:
-            return f.read(200_000)
-    except OSError:
-        return ""

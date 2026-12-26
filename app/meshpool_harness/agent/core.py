@@ -46,7 +46,7 @@ from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import nocure as NC
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.core import permrules as PR
-from meshpool_harness.core import write_hold as WH
+from meshpool_harness.core import lost_files as LF
 from meshpool_harness.core import wincmd as WC
 from meshpool_harness.core import tools as T
 from meshpool_harness.core import usage
@@ -9561,22 +9561,24 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         n = name.replace("-", "_")
         return n == "office_task" or (n.startswith(self._OFFICE_MCP) and n not in SAFE_MCP)
 
+    def _office_targets(self, name: str, args: dict) -> list:
+        """The files an office tool writes over. make_*, convert and add_slides make a new file, never over an existing one."""
+        tool = name.replace("-", "_").rsplit("__", 1)[-1]
+        if not self._office_write(name):
+            return []
+        if tool in ("add_chart", "add_table", "write_cells"):
+            return [x for x in (str(args.get("deck") or args.get("path") or ""),) if x]     # the edit helpers change it in place
+        if tool != "edit_office_file":
+            return []
+        return [x for x in (str(args.get("path" if office_in_place(args, self.root) else "output") or ""),) if x]
+
     def _office_write_risk(self, name: str, args: dict) -> str:
         """"" when an office tool's write needs no question by the rule for shell edits in the folder: a new file in
         the folder, or a change to a file in the folder that Undo can put back. Else the card's question: a file
-        open in Office (its lock file is there), a result saved outside the folder, or a file Undo does not keep.
-        The office tools never delete a file and never use the network themselves."""
+        open in Office (its lock file is there) or a result saved outside the folder (_no_way_back asks about a file Undo
+        does not keep). The office tools never delete a file and never use the network themselves."""
         tool = name.replace("-", "_").rsplit("__", 1)[-1]
-        targets = []
-        if tool in ("add_chart", "add_table", "write_cells"):
-            targets.append(str(args.get("deck") or args.get("path") or ""))     # the edit helpers change it in place
-        elif tool != "edit_office_file":
-            return ""                          # make_*, convert, add_slides: a new file, never over an existing one
-        elif office_in_place(args, self.root):
-            targets.append(str(args.get("path") or ""))
-        elif args.get("output"):
-            targets.append(str(args.get("output")))
-        for t in filter(None, targets):
+        for t in self._office_targets(name, args):
             try:
                 t = T.expand_path(t)
             except ToolError:
@@ -9594,16 +9596,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 copy = f"{stem} (edited){ext}" if tool != "edit_office_file" or office_in_place(args, self.root) \
                     else f"{stem} (copy){ext}"
                 return f"{nm} is open in Office. Save your changes as a copy, {copy}?"
-            if os.path.exists(full):
-                why = PR.undo_covers(full, self.root)
-                if why:
-                    return f"Change {nm}? Undo cannot put it back: {why}."
         return ""
 
     def _chat_made(self) -> set:
         """Full paths of the files this chat made (its edits, and what Undo booked as added in its turns): the files
         it may delete without a question. Anything else in the folder is the user's."""
-        made = {str(x) for x in getattr(self.ws, "created", ()) or ()} | WH.made(self.ws)
+        made = {str(x) for x in getattr(self.ws, "created", ()) or ()}
         cp = getattr(self, "checkpoint", None)
         try:
             for t in (cp.turns() if cp is not None else []):
@@ -10022,50 +10020,34 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(e, "agent.core._skip_reason")
             return ""
 
+    def _keeps(self, path) -> str:
+        """"" when Undo has this file as it is now, else why not: the one answer every question about a file is built on. The copy
+        is made here if there is none yet. Without this chat's checkpoints (a command line, a sub-agent) the rules are read."""
+        cp = getattr(self, "checkpoint", None)
+        return cp.keep(path) if cp is not None else PR.undo_covers(path, self.root)
+
     def _no_way_back(self, name: str, args: dict) -> str:
-        """The question for a command that writes over or deletes a file Undo keeps no copy of (core/write_hold), or ""."""
+        """The question for a command or an edit that writes over or deletes files Undo has no copy of (core/lost_files), or ""."""
         try:
+            at = LF.Look(self.root, self._keeps, self._chat_made(), self.mode in ("ask", "edits") and not self._sandboxed(),
+                         self.ws.__dict__.get("may_write"))
+            if name in ("apply_patch", "write_file", "edit"):
+                gone = set(re.findall(r"^\*\*\* Delete File: (.+?)\s*$", str(args.get("input") or args.get("patch") or ""), re.M))
+                gone = {os.path.realpath(os.path.join(str(self.root), g)) for g in gone}
+                for p in self._edit_targets(name, args):
+                    p = os.path.realpath(os.path.join(str(self.root), p))
+                    at.judge(p, "delete" if p in gone else "write")
+                return at.card()
+            for t in self._office_targets(name, args):
+                at.judge(os.path.join(str(self.root), T.expand_path(t)))
             wd = os.path.join(str(self.root), args["workdir"]) if isinstance(args.get("workdir"), str) and args["workdir"] else None
-            made, new = self._chat_made(), self.ws.__dict__.setdefault("maybe_made", set())
-            return next((q for c in PR.commands_of(name, args) if (q := WH.question(
-                c, self.root, wd, made, self.mode in ("ask", "edits") and not self._sandboxed(), new=new))), "")
+            code = [f"python3 - <<'MESHPOOL_RUN_CODE'\n{args.get('code') or ''}\nMESHPOOL_RUN_CODE"] if name == "run_code" else []
+            for c in code or PR.commands_of(name, args):
+                LF.look(c, at, wd)
+            return at.card()
         except Exception as e:  # noqa: BLE001 - the other checks still stand
             swallowed(e, "agent.core._no_way_back")
             return ""
-
-    def _ask_held(self, name: str, out: str, cp) -> str:
-        """A program of the step that just ran was stopped before a write Undo could not take back: the person is asked
-        now, and a yes lets the agent run it again. What it had written by then is put back first, in the folder and
-        outside it: a row added before the stop would stand there twice. "" when nothing was stopped. cp: the Undo that
-        watched this step, or None."""
-        got = WH.settle(self.ws)
-        self.ws.__dict__["step_opened"] = got["opened"]                      # step_files: what a new deck was made from
-        said, back, stuck, whole = [], [], [], False
-        if got["held"] and got["ours"] and name not in ("bash_start", "write_stdin") and T.exec_session_id(out) is None:
-            if (inside := cp.put_back() if cp is not None else None) is not None:
-                b, s = WH.put_back(self.ws, got["kept"])
-                back, stuck = inside[0] + [os.path.basename(p) for p in b], inside[1] + [os.path.basename(p) for p in s]
-                whole = not stuck
-        WH.forget(got["kept"])
-        for kind, op, path in got["held"]:
-            n, does = os.path.basename(path), "deleted" if op == "delete" else "wrote"
-            decision, note = self._asked(PR.approve_with_scope, self.approve, "edit", WH.card(path, kind, self.root, op), path, "once") \
-                if self.approve else ("no", "Nobody can answer here: leave it to the user.")
-            if decision in ("yes", "always", "save"):
-                may = self.ws.__dict__.setdefault("may_write", {})
-                may[path] = "delete" if may.get(path) == "delete" else op
-                said.append(f"The program was stopped before it {does} {n}, and the user has now allowed it."
-                            + (" Run it again." if whole else "") + (f" Their note: {note}" if note else ""))
-            else:
-                said.append(f"The program was stopped before it {does} {n}, and the user did not allow it. Leave that file as it is, and "
-                            f"save the result in the project folder under another name. {note or ''}".rstrip())
-        if back:
-            said.append(f"What it had written before that was put back as it was, so that nothing is done twice: {', '.join(back[:20])}.")
-        if stuck or said and not whole:
-            said.append((f"It had already changed {', '.join(stuck[:20])}, and that could not be put back. " if stuck else
-                         "It may have changed other files already. ")
-                        + "Do not run the whole program again: look at those files, and do only what is still missing.")
-        return "".join(f"\n\n[meshpool] {x}" for x in said)
 
     def _leaves(self, name: str, args: dict) -> tuple[str, str]:
         """(question, what a yes for the chat covers) when a call in Skip permissions sends something private out: an
@@ -10087,7 +10069,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         once (no "always" for it), and something private leaving this computer (_leaves). Bypass permissions: nothing asks, not even that."""
         if self.mode == "bypass":
             return True, ""
-        why, scope = self._skip_reason(name, args) or self._no_way_back(name, args), "once"
+        back = self._no_way_back(name, args)
+        why, scope = " ".join(x for x in (self._skip_reason(name, args), back) if x), "once"
         if not why:
             why, scope = self._leaves(name, args)      # something private leaving this computer: a yes can cover the chat
         if not why or scope != "once" and scope in self.ws.__dict__.setdefault("may_leave", set()):
@@ -10104,6 +10087,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if decision in ("yes", "always", "save"):
             self.ws.__dict__.setdefault("asked_cmds", set()).update(
                 c.strip() for c in PR.commands_of(name, args) if c.strip())
+            LF.allow(self.ws, getattr(back, "about", ()))
             return True, note or ""
         return False, note or ""
 
@@ -10220,7 +10204,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if _allow_hit([r for r in rules["allow"] if r.startswith("bash:")], name, args, root=self.root):   # can bring back ...
                 return True, ""          # ... unless the user allowlisted this command ("bash:rm -rf build*"; a bare
             risky = risky or "destructive"                    # "bash" or --allowed-tools bash allows the tool, not this)
-        no_way_back = "" if risky or destr else self._no_way_back(name, args)
+        back = self._no_way_back(name, args)
+        no_way_back = "" if risky or destr else back
         risky = risky or no_way_back
         if name == "diagnostics" and self.mode != "auto" and not risky:
             from meshpool_harness import trust as TRD
@@ -10365,8 +10350,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if outside_edit:
             where = [os.path.relpath(p, str(self.root)) if not self._outside_path(p) else p
                      for p in self._edit_targets(name, args)]
-            title = ("Change " + (", ".join(where[:3]) + (" and more" if len(where) > 3 else "") or "files")
-                     + ", outside the project folder?")    # said plainly: the edit leaves the folder
+            title = "Change " + (", ".join(where) or "files") + ", outside the project folder?"    # said plainly: the edit leaves
+        elif back and not no_way_back:             # a yes covers the files the card names, so it names them all
+            title += " " + back
         try:
             from meshpool_harness.agent import extras as EXN
             EXN.run_hooks(self.root, "Notification", {"message": title, "kind": kind}, timeout=10)
@@ -10408,6 +10394,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             self.ws.__dict__.setdefault("asked_cmds", set()).update(
                 c.strip() for c in PR.commands_of(name, args) if c.strip())
             return True, note or ""
+        if decision in ("yes", "always"):
+            LF.allow(self.ws, getattr(back, "about", ()))
         if decision in ("yes", "always"):      # re-check on edit never runs a command again that needed this yes
             self.ws.__dict__.setdefault("asked_cmds", set()).update(
                 c.strip() for c in PR.commands_of(name, args) if c.strip())
@@ -10845,7 +10833,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         undo = bool(cp is not None and not getattr(cp, "disabled", "") and not getattr(self.ws, "container", None))
         try:
             made = self._chat_made()
-            return any(PR.irreversible(c, self.root, wd, undo=undo, made=made) for c in cmds)
+            return any(PR.irreversible(c, self.root, wd, undo=undo and self._keeps, made=made) for c in cmds)
         except Exception:  # noqa: BLE001 - when in doubt, ask as before
             return _destructive(args, self.root)
 
@@ -11353,7 +11341,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if ok and not denied and (name == "bash_start" or (
                         name == "exec_command" and T.exec_session_id(locals().get("out")) is not None)):
                     cp.window_open()                    # the background process may still change files
-        out = clean(str(out)) + self._ask_held(name, str(out), cp if cp_on else None) + (SF.after(self, name, args) if cp_on and isinstance(args, dict) else "")
+        out = clean(str(out)) + (SF.after(self, name, args) if cp_on and isinstance(args, dict) else "")
         if ci_note:
             out += "\n\n" + ci_note
         if name in ("bash", "shell", "exec_command") and not denied and not bad and len(self.ws.commands) > n_cmds0:

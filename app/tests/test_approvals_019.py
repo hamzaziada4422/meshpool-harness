@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from meshpool_harness import checkpoints as CK  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent import tui_session as TS  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
@@ -190,6 +191,7 @@ def test_2_without_a_sandbox_office_files_need_no_yes_and_one_yes_covers_shell_w
 def test_2_an_open_file_outside_or_unrestorable_still_asks(proj, tmp_path, monkeypatch):
     _office_files(proj)
     a, asked = _agent(proj, monkeypatch, sandbox=True)
+    a.checkpoint = CK.Checkpoints(str(proj), tmp_path / "store")
     edit = {"path": "Budget.xlsx", "in_place": True, "operations": [{"op": "set_cell", "cell": "A1", "value": 1}]}
     (proj / "~$Budget.xlsx").write_bytes(b"")                   # Excel has it open
     assert a._permit(OFFICE + "edit_office_file", edit)[0] is False
@@ -200,11 +202,42 @@ def test_2_an_open_file_outside_or_unrestorable_still_asks(proj, tmp_path, monke
     out.pop("in_place")
     assert a._permit(OFFICE + "edit_office_file", out)[0] is False
     assert "outside the project folder" in asked[-1]["title"]
-    (proj / ".gitignore").write_text("Budget.xlsx\n")           # Undo does not keep it: asks
+    (proj / ".gitignore").write_text("Budget.xlsx\n")           # a document is kept also where git leaves it out
+    assert a._permit(OFFICE + "edit_office_file", edit)[0]
+    monkeypatch.setattr(CK, "MAX_BIG", 0)                       # too large for a copy: Undo does not keep it, so it asks
+    monkeypatch.setattr(CK, "MAX_FILE", 0)
+    (proj / "Budget.xlsx").write_bytes(b"another state of it")
     assert a._permit(OFFICE + "edit_office_file", edit)[0] is False
     assert "Undo cannot put it back" in asked[-1]["title"]
     (proj / ".gitignore").unlink()
     assert a._permit(OFFICE + "read_document", {"path": str(tmp_path / "x.pdf")})[0] is False   # reading outside
+
+
+def test_2_undo_brings_an_ignored_workbook_back(proj, tmp_path, monkeypatch):
+    """Why the edit above needs no question: Undo has the file, byte for byte, also from an ignored folder and after a delete."""
+    import openpyxl
+
+    from meshpool_harness.agent import office_mcp_server as OS
+    book = openpyxl.Workbook()
+    book.active["A1"] = 7
+    book.save(proj / "Budget.xlsx")
+    (proj / "old").mkdir()
+    (proj / "old/Budget.xlsx").write_bytes((proj / "Budget.xlsx").read_bytes())
+    (proj / ".gitignore").write_text("Budget.xlsx\nold/\n")
+    was = (proj / "Budget.xlsx").read_bytes()
+    monkeypatch.chdir(proj)
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    cp = CK.Checkpoints(str(proj), tmp_path / "store", mode="journal")
+    cp.begin_turn("Change it", 1, 0)
+    edit = {"path": "Budget.xlsx", "in_place": True, "operations": [{"op": "set_cell", "cell": "A1", "value": 1}]}
+    with cp.tool(OFFICE + "edit_office_file", edit):
+        assert "Changed" in OS.edit_office_file(**edit)[0]
+    with cp.tool("bash", {"command": "rm old/Budget.xlsx"}):
+        (proj / "old/Budget.xlsx").unlink()
+    cp.end_turn()
+    assert (proj / "Budget.xlsx").read_bytes() != was
+    cp.revert_to_before(1)
+    assert (proj / "Budget.xlsx").read_bytes() == was == (proj / "old/Budget.xlsx").read_bytes()
 
 
 # ---------------------------------------------------------------------------------------- 3: URLs are not the network

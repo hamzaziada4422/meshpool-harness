@@ -26,8 +26,6 @@ import threading
 import time
 import uuid
 
-from meshpool_harness.core import write_hold as WH
-
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
@@ -202,8 +200,6 @@ def run(agent, code: str, timeout=None, shown: list | None = None) -> tuple[str,
     from meshpool_harness import config as _C
     env = _C.user_env() if _C.packaged() else ws._py_env(_C.scrub_env(dict(os.environ)))
     env.update(PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
-    ws._scratch(env)
-    WH.env(ws, env, code)
     argv = [sys.executable, str(script)]
     net_off = bool(getattr(ws, "net_off", None) and ws.net_off())
     if net_off:                                    # the internet is off for this chat (offline.py)
