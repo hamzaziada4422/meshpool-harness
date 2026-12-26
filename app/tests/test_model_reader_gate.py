@@ -1,5 +1,5 @@
 """The formulas of a finance model read by a second model at the end of a turn (office_finish.Gate._read_formulas, engines/sheets/read_model.look)."""
-import importlib.util
+import importlib
 import json
 import sys
 import time
@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.append(str(Path(__file__).resolve().parents[2] / "testkit"))
 
 from engines.sheets import read_model as R  # noqa: E402
 from meshpool_harness import office_finish as OF  # noqa: E402
@@ -61,7 +62,7 @@ def gate(tmp_path, monkeypatch):
         def chat(self, *, model, messages, **kw):
             me.calls.append((model, messages[-1]["content"]))
             time.sleep(me.wait)
-            return {"choices": [{"message": {"content": json.dumps({"headlines": [], "problems": me.problems})}}]}
+            return {"choices": [{"message": {"content": json.dumps({"headlines": [], "problems": [{"choice": False, **p} for p in me.problems]})}}]}
     from engines.sheets import scanned as SN
     monkeypatch.setattr(SN, "_review_client", lambda: Client())
     monkeypatch.setattr(MD, "second_reader", lambda writer="": me.second if writer in ("m-main", MD.configured_model()) else "")
@@ -245,43 +246,56 @@ def test_a_typed_input_put_right_as_asked_is_not_put_back(gate, right):
     assert load_workbook(gate.path)["Hypotheses"][f"B{row}"].value == 900 and "ten times" not in g.note
 
 
+def _kit(name):
+    return importlib.import_module(name)
+
+
 def _model(p: Path, name: str, *cells):
-    spec = importlib.util.spec_from_file_location("finance_models", Path(__file__).resolve().parents[2] / "testkit" / "finance_models.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    wb = mod.MODELS[name]()
+    wb = {**_kit("finance_models").MODELS, **_kit("finance_choices").MODELS}[name]()
     for sheet, ref, value in cells:
         wb[sheet][ref] = value
     wb.save(str(p))
 
 
-SHORT = [("Months", "B9", "=SUM(B3:B7)")]
-SAID = {"cell": "Months!B9", "formula": "=SUM(B3:B7)", "wrong": "The total leaves out the last month.", "right": "=SUM(B3:B8)"}
+# a check that compares a figure with itself, while the two sides of the balance sheet are apart
+BLIND = [("Statements", "E17", "=D17+E30+E7"), *[("Checks", f"{c}2", f"=ABS(Statements!{c}18-Statements!{c}18)<0.1") for c in "BCDE"]]
+SAID = {"cell": "Checks!B2", "formula": BLIND[-4][2], "wrong": "The check compares the assets with themselves.", "right": "=ABS(Statements!B18-Statements!B24)<0.1"}
+TENTH = {"cell": "Months!B9", "formula": "=SUM(B3:B7)*1.1", "wrong": "A tenth is put on top and the last month is left out.", "right": "=SUM(B3:B8)"}
 
 
 def test_what_the_checks_and_the_reader_both_find_is_told_once(gate):
-    _model(gate.path, "budget_rows", *SHORT)
+    _model(gate.path, "statements", *BLIND)
     gate.problems = [SAID]
     g = gate.new()
     g.checked = False
     first = g.step()
-    assert "Months!B9" in first and gate.calls == []                         # the checks, before the reader
+    assert "Checks!B2" in first and gate.calls == []                         # the checks, before the reader
     assert g.step() == "" and len(gate.calls) == 1                           # still wrong: the reader finds it too, and nobody is asked again
-    assert "leaves out the last month" not in g.note and g.note.count("B9") <= 1 and gate.qa()["model_reader"]["twice"] == 1
-    assert [x["rule"].partition(":")[0] for x in gate.qa()["files"][0]["fails"] if "B9" in x["message"]] == ["logic"]      # and by the checks once
+    assert "assets with themselves" not in g.note and gate.qa()["model_reader"]["twice"] == 1
+    assert [x["rule"].partition(":")[0] for x in gate.qa()["files"][0]["fails"] if "Checks!B2" in x["message"]] == ["logic"]
 
 
 def test_another_point_of_the_reader_is_still_asked_beside_what_the_checks_found(gate):
-    _model(gate.path, "budget_rows", *SHORT, ("Months", "F9", "=SUM(F3:F8)*1.1"))
-    gate.problems = [SAID, {"cell": "Months!F9", "formula": "=SUM(F3:F8)*1.1", "wrong": "A tenth is put on top.", "right": "=SUM(F3:F8)"}]
+    _model(gate.path, "statements", *BLIND, ("Statements", "C15", "=C3*Inputs!$B$8/365"))
+    gate.problems = [SAID, {"cell": "Statements!C15", "formula": "=C3*Inputs!$B$8/365", "wrong": "Receivable days run on revenue.", "right": "=C2*Inputs!$B$8/365"}]
     g = gate.new()
     g.checked = False
     g.step()
     msg = g.step()
-    assert "A tenth is put on top" in msg and "leaves out the last month" not in msg
+    assert "Receivable days run on revenue" in msg and "assets with themselves" not in msg
 
 
-@pytest.mark.parametrize("name", ["cash13", "group", "loan_ar", "budget_fr"])
+def test_what_a_program_noticed_goes_to_the_reader_and_to_nobody_else(gate):
+    _model(gate.path, "budget_rows", ("Months", "B9", "=SUM(B3:B7)"))
+    gate.problems = []
+    g = gate.new()
+    g.checked = False
+    assert g.step() == "" and g.note == "" and g.rounds == 0
+    ((_, page),) = gate.calls
+    assert "- Months!B9: " in page and "846 is left out" in page
+
+
+@pytest.mark.parametrize("name", ["cash13", "group", "loan_ar", "budget_fr", *_kit("finance_choices").MODELS])
 def test_a_good_model_is_silent_through_the_checks_and_the_reader(gate, name):
     _model(gate.path, name)
     gate.problems = []
@@ -292,14 +306,11 @@ def test_a_good_model_is_silent_through_the_checks_and_the_reader(gate, name):
 
 def test_two_faults_in_one_cell_go_out_as_one_point_with_both_reasons(gate):
     _model(gate.path, "budget_rows", ("Months", "B9", "=SUM(B3:B7)*1.1"))
-    gate.problems = [{"cell": "Months!B9", "formula": "=SUM(B3:B7)*1.1", "wrong": "A tenth is put on top.", "right": "=SUM(B3:B7)"}]
+    gate.problems = [TENTH]
     g = gate.new()
-    g.checked = False
-    assert "left out" in g.step()
     msg = g.step()
     point = [ln for ln in msg.split("\n") if ln.startswith("- ")]
-    assert len(point) == 1 and "A tenth is put on top" in point[0] and "left out" in point[0]
+    assert "846 is left out" in gate.calls[0][1] and len(point) == 1 and "A tenth is put on top and the last month is left out" in point[0]
     assert g.step() == ""
     (left,) = [x for x in gate.qa()["files"][0]["fails"] if x["rule"].partition(":")[0] in ("logic", "model")]
-    assert left["rule"] == "model:read"
-    assert g.note.count("Model.xlsx") == 1 and "tenth is put on top" in g.note and "left out" in g.note
+    assert left["rule"] == "model:read" and g.note.count("A tenth is put on top") == 1

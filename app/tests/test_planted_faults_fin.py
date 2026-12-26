@@ -28,6 +28,17 @@ def _said(tmp_path, wb, request="Build the model"):
     return [x["message"] for x in r["fails"] if x["scope"] == "content"], r
 
 
+def _noticed(folder):
+    """What code hands to the reader as a fact, and to nobody else."""
+    from openpyxl import load_workbook
+
+    from engines.sheets import logic, qa
+    from engines.sheets.graph import Book
+    vals, why = qa.values_or_why(str(folder / "Model.xlsx"))
+    assert vals is not None, why
+    return [x["message"] for x in logic.noticed(Book(load_workbook(folder / "Model.xlsx"), vals))]
+
+
 def test_a_tolerance_and_a_count_belong_in_a_check():
     from engines.forge.plain_budget import literals
     assert literals("=ABS(Model!E7-(Inputs!C5-3*Inputs!C7))<0.01", check=True) == []
@@ -39,17 +50,18 @@ def test_a_tolerance_and_a_count_belong_in_a_check():
 
 def test_the_twelve_planted_faults(tmp_path):
     P = _kit("planted_faults")
-    good, missed = set(), []
+    missed = []
     for n, (name, (plant, words)) in enumerate(P.FAULTS.items()):
         wb = P.base()
         plant(wb)
         d = tmp_path / str(n)
         d.mkdir()
         said, _ = _said(d, wb, "Build a three-year model with a downside case for Northfield Cold Storage")
+        seen = _noticed(d)
         if not n:
-            assert said == []
+            assert said + seen == []
             continue
-        if not any(w in x for x in said for w in words):
+        if not any(w in x for x in said + seen for w in words):
             missed.append(name)
     assert missed == [] or len(missed) <= 1, missed
 
@@ -59,7 +71,7 @@ MODELS = list(_kit("finance_models").MODELS)
 
 @pytest.mark.parametrize("group", range(4))
 def test_other_kinds_of_model_good_and_with_one_fault(group, tmp_path):
-    """The models of testkit/finance_models.py: no word and no question about a good one, and the fault found or asked about in the others."""
+    """The models of testkit/finance_models.py: no word about a good one and nothing noticed in it; the fault of the others said, noticed for the reader, or his alone to find."""
     from meshpool_harness import office_finish as O
     exe = shutil.which("soffice") or shutil.which("libreoffice")
     if not exe:
@@ -72,24 +84,25 @@ def test_other_kinds_of_model_good_and_with_one_fault(group, tmp_path):
                     *map(str, sorted(tmp_path.glob("*.xlsx")))], capture_output=True, check=True, timeout=240)
     from openpyxl import load_workbook
 
-    from engines.sheets import shake
+    from engines.sheets import logic
     from engines.sheets.graph import Book
-    out, asked = {}, {}
+    out, seen = {}, {}
     for n, (m, f, _) in enumerate(jobs):
         p = tmp_path / "calc" / f"Model_{n:03d}.xlsx"
         r = O.check_file(p.parent, p.name, render=False, request="Build the model")
         assert not r["error"], (m, f, r["error"])
         out[m, f] = [x["message"] for x in r["fails"] if x["scope"] == "content"]
-        if not f or f in ASKED:
-            asked[m, f] = [x["message"] for x in shake.questions(Book(load_workbook(p), load_workbook(p, data_only=True)))]
-    assert {m: out[m, ""] + asked[m, ""] for m in mine if out[m, ""] or asked[m, ""]} == {}
-    missed = [f for m, f in out if f and f not in NOT_BY_CODE and not any(w in x for x in (asked if f in ASKED else out)[m, f] for w in F.FAULTS[f][2])]
+        seen[m, f] = [x["message"] for x in logic.noticed(Book(load_workbook(p), load_workbook(p, data_only=True)))]
+    assert {m: out[m, ""] + seen[m, ""] for m in mine if out[m, ""] or seen[m, ""]} == {}
+    assert all(any(w in x for x in out[m, f] for w in F.FAULTS[f][2]) for m, f in out if f in SAID)
+    missed = [f for m, f in out if f and f not in NOT_BY_CODE and not any(w in x for x in out[m, f] + seen[m, f] for w in F.FAULTS[f][2])]
     assert missed == []
 
 
-# What the formulas alone can't prove: a cost that is added, a cover on interest alone, a downside better than the base. The second reader gets
-# these as a question with the cell and the reason (shake.questions); nothing of it is said to a person as it stands.
-ASKED = (
+# what nobody can have meant is said without asking a reader
+SAID = ("budget: a figure stored as text", "3s: balance checked against itself")
+# what needs somebody who knows finance: a cost that is added, a cover on interest alone, a factor turned round. The second reader finds it or nobody does
+NOT_BY_CODE = (
     "fr: tax added to profit", "fr: exit equity adds the debt", "fr: cover upside down", "13w: a yearly rate in a week",
     "13w: rent left out of payments", "budget: variance on the actual", "group: net debt adds the cash", "dcf: capex added back",
     "dcf: per share from the enterprise value", "3s: receivables growth added", "3s: interest left out", "ar: a yearly rate in a quarter",
@@ -97,9 +110,6 @@ ASKED = (
     "book: longer delay recovers more", "book: breach read as a pass", "re: vacancy adds rent", "re: downside better than base",
     "solar: a year's interest each half-year", "solar: cover ignores the repayment", "solar: limit compared the wrong way",
     "merger: interest raises the profit", "merger: synergies left out of the sum", "mine: royalty adds money", "fr cash: payments added",
-)
-# what needs somebody who knows finance: the second reader finds it or nobody does
-NOT_BY_CODE = (
     "group: Europe at the closing rate", "dcf: tax on EBITDA", "bond: factor turned round", "cap: the round counted as cash",
     "cap: proceeds paid twice", "cap: churn added", "bank: deposit cost added to income", "bank: dividends never leave the equity",
     "bank: loan losses left out", "mine: discount factor rises", "fund: DPI adds what was paid in", "fund: profit adds what was paid in",
@@ -110,17 +120,17 @@ NOT_BY_CODE = (
 
 def test_a_finding_names_the_cell_the_values_and_the_reason(tmp_path):
     F = _kit("finance_models")
-    said, r = _said(tmp_path, F.plant("bank: one year on another growth"))
+    said, r = _said(tmp_path, F.plant("3s: balance checked against itself"))
     x = next(x for x in r["fails"] if x["rule"].startswith("logic:"))
-    assert x["scope"] == "content" and x["where"].startswith("Bank!") and x["said"] and x["should"] and x["why"] and x["where"] in x["message"]
+    assert x["scope"] == "content" and x["where"].startswith("Checks!") and x["said"] and x["should"] and x["why"] and x["where"] in x["message"]
 
 
 def test_a_fault_in_the_logic_reaches_the_maker_whoever_built_the_file():
     from meshpool_harness import office_finish as O
-    logic = {"rule": "logic:sign", "message": "Model!C6: the cost is added", "scope": "content"}
+    logic = {"rule": "logic:text_number", "message": "Model!C6: '411' is text", "scope": "content"}
     look = {"rule": "X5", "message": "a column is narrow", "scope": "content"}
     kept = O.fixable({"files": [{"file": "Model.xlsx", "tool": "excel", "error": "", "fails": [logic, look], "unchecked": [], "engine_built": True}]})
-    assert [x["rule"] for r in kept for x in r["fails"]] == ["logic:sign"], kept
+    assert [x["rule"] for r in kept for x in r["fails"]] == ["logic:text_number"], kept
 
 
 def test_a_workbook_that_cannot_be_moved_says_so(tmp_path):
@@ -153,16 +163,6 @@ def test_a_harmless_habit_is_no_fault(group, tmp_path):
     assert {m: v for m, v in said.items() if v} == {}
 
 
-def _asked(tmp_path):
-    from openpyxl import load_workbook
-
-    from engines.sheets import qa, shake
-    from engines.sheets.graph import Book
-    vals, why = qa.values_or_why(str(tmp_path / "Model.xlsx"))
-    assert vals is not None, why
-    return [x["message"] for x in shake.questions(Book(load_workbook(tmp_path / "Model.xlsx"), vals))]
-
-
 def _habit(tmp_path, model, *cells):
     wb = _kit("finance_habits").MODELS[model]()
     for sheet, ref, value in cells:
@@ -177,9 +177,6 @@ def test_the_fault_that_looks_like_the_habit_is_still_found(tmp_path):
     # a result typed beside the axis it belongs to
     said, _ = _habit(tmp_path, "exit_table", ("Returns", "B5", 295))
     assert any(x.startswith("Returns: 1 typed-in") and "(B5)" in x for x in said), said
-    # interest added to a profit: a question for the second reader
-    _habit(tmp_path, "net_assets", *[("Model", f"{k}6", f"={k}3+{k}4-{k}5") for k in "CDE"])
-    assert any("Model!C6" in x and "'Interest'" in x for x in _asked(tmp_path))
 
 
 def test_a_fault_is_told_once_for_the_formula_and_its_copies(tmp_path):
@@ -200,10 +197,11 @@ def test_a_block_without_a_source_line_still_needs_one(tmp_path):
 
 def test_repaying_more_and_waiting_longer_are_no_faults(tmp_path):
     _habit(tmp_path, "longer_terms")
-    assert _asked(tmp_path) == []
+    assert _noticed(tmp_path) == []
 
 
-def test_a_row_of_inputs_that_drives_nothing_is_told_once(tmp_path):
+def test_a_row_of_inputs_that_drives_nothing_is_marked_once_for_the_reader(tmp_path):
+    from engines.sheets.read_model import Model
     units = ("North", "South", "East", "West", "Export")
     wb = _kit("finance_habits").book(
         Inputs=[("Assumption", *units, "Source"), ("Revenue growth", 0.04, 0.05, 0.05, 0.04, 0.03, "Plan"), ("EBITDA margin", 0.2, 0.21, 0.22, 0.22, 0.23, "Plan"), ("Cost ratio", 0.79, 0.78, 0.77, 0.77, 0.76, "Plan"),
@@ -211,15 +209,19 @@ def test_a_row_of_inputs_that_drives_nothing_is_told_once(tmp_path):
         Model=[("$m, 2027", *units), ("Revenue", *[f"=Inputs!{k}6*(1+Inputs!{k}2)" for k in "BCDEF"]), ("EBITDA", *[f"={k}2*(1-Inputs!{k}4)" for k in "BCDEF"]),
                ("Capex", *[f"=-{k}2*Inputs!{k}5" for k in "BCDEF"]), ("Free cash flow", *[f"={k}3+{k}4" for k in "BCDEF"])])
     said, _ = _said(tmp_path, wb)
-    told = [x for x in said if "no formula reads" in x]
-    assert len(told) == 1 and "Inputs!B3" in told[0] and "F3" in told[0], said
+    told = [x for x in Model(tmp_path / "Model.xlsx").page().splitlines() if "no formula reads" in x]
+    assert len(told) == 1 and told[0].startswith("B3:F3: EBITDA margin") and not any("no formula reads" in x for x in said)
 
 
 @pytest.mark.parametrize("model, cell, formula", [("budget_rows", "Months!B9", "=SUM(B3:B7)"), ("fund", "Flows!E5", "=B5-D5")])
-def test_the_checks_say_one_fault_of_a_cell_once(tmp_path, model, cell, formula):
-    from engines.sheets import shake
+def test_one_fault_of_a_cell_is_noticed_once_and_said_to_nobody(tmp_path, model, cell, formula):
+    from openpyxl import load_workbook
+
+    from engines.sheets import logic, qa, shake
+    from engines.sheets.graph import Book
     wb = _kit("finance_models").MODELS[model]()
     sheet, _, at = cell.rpartition("!")
     wb[sheet][at] = formula
-    wb.save(tmp_path / "m.xlsx")
-    assert [f["where"] for f in shake.check(str(tmp_path / "m.xlsx"))[0]] == [cell]
+    p = str(tmp_path / "m.xlsx")
+    wb.save(p)
+    assert [f["where"] for f in logic.noticed(Book(load_workbook(p), qa.values_or_why(p)[0]))] == [cell] and shake.check(p) == ([], "")

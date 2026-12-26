@@ -159,11 +159,6 @@ MONEY = frozenset(("npv", "tv_pv", "tv", "pv", "pre_money", "post_money", "ev", 
                    "cfads", "debt_service", "fcf", "nwc_change", "nwc", "cash_flow", "capex", "da", "gross_profit", "ebitda", "nopat", "ebt",
                    "net_income", "ebit", "tax", "interest", "drawdown", "repayment", "cost", "rent", "revenue", "asset", "collateral", "debt", "cash",
                    "equity", "entry_price", "inflow", "outflow"))
-# what more of it means for the one who reads the result: better (1) or worse (-1)
-GOOD = {**dict.fromkeys(("revenue", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "margin", "fcf", "cfads", "dscr", "icr", "irr", "moic",
-                         "equity_value", "per_share", "npv", "recovery"), 1), **dict.fromkeys(("leverage", "ltv", "lgd"), -1)}
-WORSE = {**dict.fromkeys(("price", "rent", "volume", "occupancy", "revenue", "margin", "growth", "ebitda", "collateral", "value", "recovery", "exit_multiple"), -1),
-         **dict.fromkeys(("rate", "base_rate", "cost", "cost_price", "vacancy", "delay", "churn"), 1)}
 _OPENING = _phrases("opening|beginning|brought forward|b / f|start of|ouverture|debut|initial|initiale|رصيد اول|اول المدة|الافتتاحي|افتتاحي|بداية")
 _CLOSING = _phrases("closing|ending|carried forward|c / f|end of|cloture|fin de|final|finale|رصيد اخر|اخر المدة|الختامي|ختامي|نهاية")
 _TOTAL = _phrases("total|subtotal|sum of|cumulative|cumulated|aggregate|somme|cumul|الاجمالي|اجمالي|المجموع|مجموع")
@@ -179,7 +174,6 @@ _UP = _phrases("upside|bull|bull case|high|high case|best|best case|optimistic|f
 _CASE = _phrases("case|scenario|cas|سيناريو|حالة|الحالة")
 _FALL = _phrases("fall|falls|fell|drop|decline|decrease|lower|down|cut|reduction|reduced|loss of|lose|lost|baisse|recul|chute|diminution|انخفاض|تراجع|هبوط|نقص|ينخفض|تنخفض")
 _RISE = _phrases("rise|rises|increase|higher|up|jump|hike|hausse|augmentation|ارتفاع|زيادة|صعود|يرتفع|ترتفع")
-PAYABLE = _phrases("payable|creditor|supplier|dpo|fournisseur|الدائنين|الموردين|دائنون|deferred")
 _TERMINAL = _phrases("terminal|normalised|normalized|perpetuity|n 1|normatif|steady state|final year|after forecast|next year|following year|year after|annee suivante|السنة التالية")
 
 

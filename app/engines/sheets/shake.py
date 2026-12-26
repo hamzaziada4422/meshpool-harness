@@ -1,10 +1,10 @@
-"""Shake a workbook: move one input, work the model out again in Python, and look at what happens. More interest that raises the cover, a higher
-price that lowers the sales, a check that says OK whatever the figures are: none of that shows while a model stands still.
+"""Shake a workbook: move one input, work the model out again in Python, and look at what happens. A check that says OK whatever the figures are
+does not show while a model stands still. What is found here nobody can have meant, so it is said without asking a reader.
 
 The evaluator is ours (LibreOffice takes a second for each start). It is trusted only where it gives the same figure as the recalculated
 workbook; every other cell is left out, with all that depends on it, and the note says so.
 
-    findings(book) -> ([finding...], "" or what could not be moved and why)"""
+    check(path) -> ([finding...], "" or what could not be moved and why)"""
 from __future__ import annotations
 
 import math
@@ -13,8 +13,8 @@ import time
 from collections import defaultdict
 
 from engines.sheets import words as W
-from engines.sheets.graph import Book, Cell, is_check, terms, verdict, walk
-from engines.sheets.logic import Logic, digits, show
+from engines.sheets.graph import Book, Cell, is_check, verdict, walk
+from engines.sheets.logic import Logic
 from meshpool_harness.xl_eval import _AGG, _SKIPS, _TAKES_ERRORS, Calc, Unsupported, XlError, _arith, _cmp, _each, _joined, _num, _plus, _Rng, _txt, _yes
 
 SECONDS = 8.0                             # for one workbook, all inputs together
@@ -388,17 +388,15 @@ def _one_zero(x: Cell) -> bool:
 
 
 class Shake(Logic):
-    def __init__(self, book: Book, known: list = (), seconds: float = SECONDS):
+    def __init__(self, book: Book, seconds: float = SECONDS):
         super().__init__(book)
-        self.known = {f["where"] for f in known}
         self.m = Machine(book, seconds)
         self.note = ""
 
     def run(self) -> list:
         if self.m.why:
             self.note = f"the inputs were not moved to see how the model answers: {self.m.why}"
-            return []
-        for fn in (self.checks, self.verdicts):
+        for fn in (self.text_numbers,) if self.m.why else (self.text_numbers, self.checks):
             n = len(self.out)
             try:
                 fn()
@@ -407,9 +405,25 @@ class Shake(Logic):
                 swallowed(e, f"sheets.shake.{fn.__name__}")
                 del self.out[n:]
         n = len(self.m.lost)
-        if n:
+        if n and not self.m.why:
             self.note = f"{n} of {len(self.b.formulas)} formulas could not be worked out here ({', '.join(sorted(self.m.odd)[:3])}), so nothing was moved through them"
         return self.out
+
+    # ---- a figure that is none
+    def text_numbers(self) -> None:
+        """Numbers stored as text, which a sum passes over in silence."""
+        b = self.b
+        for x in list(b.cells.values()):
+            if x.f or not isinstance(x.v, str) or len(x.v) > 24 or not any(ch.isdigit() for ch in x.v):
+                continue
+            t = x.v.strip().replace(",", "").replace("\u00a0", "").replace(" ", "").strip("$%()-")
+            if not t.replace(".", "", 1).isdigit() or W.period(x.v) or x.c == min(b.by_sheet[x.sheet][x.r]):
+                continue
+            use = next((y for y in b.readers(x.key) if y.tree is not None and any(n[0] == "f" and n[1] in ("SUM", "AVERAGE", "SUMPRODUCT", "NPV", "IRR") for n in walk(y.tree))), None)
+            near = [y for y in (b.cells.get((x.sheet, x.r, x.c + d)) for d in (-1, 1)) if y is not None and y.num] + [
+                y for y in (b.cells.get((x.sheet, x.r + d, x.c)) for d in (-1, 1)) if y is not None and y.num]
+            if use is not None and near:
+                self.say("text_number", x, f"'{x.v[:20]}' is text, not a number", f"{use.where} passes over it", "Type it as a number")
 
     # ---- can a check fail?
     def _check_cells(self) -> list:
@@ -424,10 +438,7 @@ class Shake(Logic):
 
     def checks(self) -> None:
         b, m = self.b, self.m
-        cells = self._check_cells()
-        self._found = cells
-        copies = []
-        for x, named in cells:
+        for x, named in self._check_cells():
             says = _says(x, x.v)
             reads = [y for y in b.reads(x)]
             if x.f is None or not any(n[0] == "r" for n in walk(x.tree)):
@@ -445,17 +456,6 @@ class Shake(Logic):
             if (named or isinstance(x.v, str)) and not self._can_fail(x, reads):
                 self.say("check_fixed", x, f"{x.f[:70]} says {str(x.v).upper()} whatever its figures are, so this check can never fail", "Every figure it reads was changed and the answer stayed",
                          "Compare two figures, with a small tolerance, and let the answer depend on it")
-                continue
-            loose = self._tolerance(x) if not W._has(b.name(x), _WITHIN) else None
-            if loose:
-                self.say("check_loose", x, f"{x.f[:70]} lets a difference of {show(loose[0])} pass", f"The figure it guards is {show(loose[1])}", "Allow a rounding difference and no more")
-            if named:
-                copies.append((x, self._restates(x)))
-        if len(copies) >= 1 and all(c for _, c in copies) and not self.out:
-            x, y = copies[0]
-            self.say("check_copy", x, f"{x.f[:70]} works out {y.where} again with the formula of that cell", "It repeats the formula, so a wrong formula passes it, and so does every check here",
-                     "Check it from the other side: the balance, the sum of the parts, the total of the statement")
-        self._master(cells)
 
     def _same_figure(self, x: Cell) -> Cell | None:
         b = self.b
@@ -480,91 +480,6 @@ class Shake(Logic):
                     return True
         return not reads
 
-    def _tolerance(self, x: Cell) -> tuple | None:
-        """(what it lets pass, the figure it guards) when that is more than 1%."""
-        b = self.b
-        for n in walk(x.tree):
-            if n[0] != "o" or n[1] not in ("<", "<=", ">", ">="):
-                continue
-            a, c = (n[2], n[3]) if n[1][0] == "<" else (n[3], n[2])
-            if a[0] != "f" or a[1] != "ABS":
-                continue
-            tol = c[1] if c[0] == "n" else b.cells[c[1:4]].v if c[0] == "r" and not c[7] and c[1:4] in b.cells else None
-            sides = [t for _, t in terms(a[2][0])] if a[2] else []
-            vals = []
-            for t in sides:
-                try:
-                    vals.append(abs(_num(self.m._one(self.m._ev(t, x)))))
-                except (Unsupported, _Unknown, XlError):
-                    return None
-            if not isinstance(tol, (int, float)) or len(vals) < 2 or not max(vals):
-                continue
-            if tol > 0.01 * max(vals) and (tol > 1 or tol > 0.1 * max(vals)) and min(vals) > 1:
-                return tol, max(vals)
-        return None
-
-    def _restates(self, x: Cell) -> Cell | None:
-        """The cell whose own formula a check repeats: =ABS(Model!C8-(Model!C2-Model!C5))<1 where Model!C8 is =C2-C5."""
-        b = self.b
-        for n in walk(x.tree):
-            if n[0] == "o" and n[1] in ("=", "-"):
-                for one, other in ((n[2], n[3]), (n[3], n[2])):
-                    y = b.cells.get(one[1:4]) if one[0] == "r" and not one[7] else None
-                    if y is not None and y.tree is not None and other[0] in "of" and _bare(y.tree) == _bare(other):
-                        return y
-        return None
-
-    def _master(self, cells: list) -> None:
-        """'All checks pass' that leaves one of the checks out."""
-        b = self.b
-        by = defaultdict(list)
-        for x, _ in cells:
-            by[x.sheet, x.c].append(x)
-        for (sh, c), xs in by.items():
-            keys = {x.key: x for x in xs}
-            for x in xs:
-                mine = {y.key for y in b.reads(x)} & set(keys)
-                if len(mine) < 2:
-                    continue
-                left = [y for y in xs if y.key != x.key and y.key not in mine and not ({z.key for z in b.reads(y)} & set(keys)) and x.key not in {z.key for z in b.reads(y)}]
-                rows = [k[1] for k in mine]
-                left = [y for y in left if min(rows) - 1 <= y.r <= max(rows) + 1 or len(left) == 1 and y.r < x.r]
-                if left and len(left) < len(mine):
-                    self.say("check_missed", x, f"{(x.f or '')[:70]} does not read {b.called(left[0])} ({left[0].at})", "The overall answer stays good when that check fails", "Take every check into it")
-
-    # ---- a verdict on a limit, the wrong way round
-    def verdicts(self) -> None:
-        b, m = self.b, self.m
-        for x in b.formulas:
-            if x.tree is None or x.key in m.lost or not is_check(x) or f"{x.where}" in self.known:
-                continue
-            reads = [y for y in b.reads(x) if y.num]
-            lim = [y for y in reads if W.limit(b.name(y)) or b.header(*y.key) is not None and W.limit(b.header(*y.key).text)]
-            meas = [y for y in reads if b.kind(y) in ("dscr", "icr", "leverage", "ltv") and y not in lim]
-            if not meas or len({b.name(y) for y in meas}) != 1 or len(lim) > 1 or len(reads) > len(meas) + len(lim):
-                continue
-            y = meas[0]
-            good = W.GOOD[b.kind(y)]
-            at = lim[0].v if lim else next((n[1] for n in walk(x.tree) if n[0] == "n" and n[1]), None)
-            if not at or at < 0:
-                continue
-            hi, lo = (m.alone(x, {z.key: at * k for z in meas}) for k in (10, 0.1))
-            if isinstance(hi, bool) and (W._has(b.name(x), _BREACH) or not (W._has(b.name(x), W.CHECK + _MEETS) or W._has(x.sheet, W.CHECK))):
-                continue
-            a, c = _says(x, hi), _says(x, lo)
-            if a is None or c is None or a == c:
-                continue
-            if a != (good > 0):
-                self.say("verdict_turned", x, f"{x.f[:70]} says '{hi if good > 0 else lo}' for a {'high' if good > 0 else 'low'} {b.name(y)[:30]}",
-                         f"{b.name(y)[:30]} has to be {'at least' if good > 0 else 'at most'} {show(at)}", "Turn the comparison around")
-
-    # ---- move an input, look at the results
-_WITHIN = W._phrases("within|range|close to|reasonable|proche|dans la fourchette|ضمن")
-_BREACH = W._phrases("breach|shortfall|fail|default|trap|lock up|lockup|below|exceed|violation|rupture|depassement|اخلال|خرق|مخالفة")
-_MEETS = W._phrases("met|meet|comply|complies|compliance|pass|covenant ok|within|respecte|conforme|ملتزم|الالتزام|مستوفى")
-_NAME = {"rate": "interest rate", "dscr": "debt service cover", "icr": "interest cover", "tv": "terminal value", "ev": "enterprise value", "irr": "IRR", "npv": "NPV", "ebitda": "EBITDA", "moic": "money multiple",
-         "fcf": "free cash flow", "cfads": "cash for debt service", "ebit": "EBIT", "ebt": "profit before tax", "price": "price", "discount": "discount rate", "cost_price": "input price", "per_share": "value per share",
-         "ltv": "loan to value", "tv_pv": "discounted terminal value", "pv": "present value", "eps": "earnings per share", "da": "depreciation", "lgd": "loss given default"}
 
 
 def _opposite(v: str) -> str:
@@ -579,31 +494,12 @@ def _bare(tree) -> str:
     return " ".join(out)
 
 
-def findings(b: Book, known: list = (), seconds: float = SECONDS) -> tuple:
-    if b.too_big:
-        return [], "the inputs were not moved to see how the model answers: the workbook holds too many cells"
-    s = Shake(b, known, seconds)
-    return s.run(), s.note
-
-
-def questions(b: Book) -> list:
-    """What looks wrong by the names of the rows and can't be proven from the formulas: findings in the same form, for a reader that knows
-    finance to confirm or drop. Never for a person as they stand."""
-    from engines.sheets.logic import Logic as Structure
-    if b.too_big:
-        return []
-    one = Structure(b)
-    two = Shake(b, one.run())
-    two.run()
-    return one.asked + two.asked
-
-
 def check(path: str) -> tuple:
-    """(findings, what could not be tested) for a workbook file: its structure (logic.py), then its inputs moved. A workbook without a model
-    in it (a list, a data extract, a few sums) has nothing to test: ([], "")."""
+    """(findings, what could not be tested) for a workbook file. A workbook without a model in it (a list, a data extract, a few sums) has nothing
+    to test: ([], "")."""
     from openpyxl import load_workbook
 
-    from engines.sheets import logic, qa
+    from engines.sheets import qa
     wb = load_workbook(path)
     n = 0
     for ws in wb.worksheets:
@@ -619,10 +515,8 @@ def check(path: str) -> tuple:
     b = Book(wb, vals)
     if b.too_big:
         return [], "the logic of the model was not tested: the workbook holds too many cells"
-    out = logic.findings(wb, vals, b)
-    more, note = findings(b, out)
-    return out + more, note
+    s = Shake(b)
+    return s.run(), s.note
 
 
 MIN_FORMULAS = 6
-__all__ = ["Machine", "Shake", "digits", "findings"]

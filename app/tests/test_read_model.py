@@ -40,7 +40,8 @@ def built(tmp_path_factory):
 
 
 def _says(*problems):
-    return lambda system, user: json.dumps({"problems": list(problems)})
+    """A reader that is sure: what it names contradicts the model, unless a test says that it can be meant."""
+    return lambda system, user: json.dumps({"problems": [{"choice": False, **p} for p in problems]})
 
 
 # ---------------------------------------------------------------- the page
@@ -102,7 +103,7 @@ def test_a_model_of_2500_formulas_stays_below_12000_tokens(tmp_path):
     m = R.Model(tmp_path / "big.xlsx")
     assert len(m.b.formulas) >= 2500
     whole = R.SYSTEM + R.question(m)
-    assert R.tokens(whole) < 12000 and "left out" not in whole
+    assert R.tokens(whole) < 12000 and "lines are left out" not in whole
 
 
 # ---------------------------------------------------------------- what the reader says, and what code proves
@@ -182,8 +183,8 @@ def test_the_cut_comes_after_the_proof(built):
 
 def test_a_model_stands_as_before_after_a_proof(built):
     m = R.Model(built("lbo_fr", GROSS))
-    first = R.prove(m, [dict(OBJECTION, right="=B4-Projections!G19"), OBJECTION])
-    assert [f["proved"] for f in first] == [True, False] and R.prove(m, [OBJECTION])[0]["message"] == first[0]["message"]
+    first = R.prove(m, [dict(OBJECTION, choice=False, right="=B4-Projections!G19"), dict(OBJECTION, choice=False)])
+    assert [f["proved"] for f in first] == [True, False] and R.prove(m, [dict(OBJECTION, choice=False)])[0]["message"] == first[0]["message"]
 
 
 def test_a_convention_that_is_written_in_the_model_is_not_asked(built):
@@ -317,7 +318,7 @@ def _cases(path, chosen=1, down="=C2*(1+CHOOSE(Inputs!$B$2,Inputs!$B$3,Inputs!$B
 
 def test_a_fault_that_sleeps_in_another_case_is_shown_in_that_case(tmp_path):
     m = _cases(tmp_path / "m.xlsx")
-    (f,) = R.prove(m, [{"cell": "Plan!C2", "formula": "=B2*(1+CHOOSE(Inputs!$B$2,Inputs!$B$3,Inputs!$B$3))", "wrong": "The downside takes the growth of the base case.",
+    (f,) = R.prove(m, [{"cell": "Plan!C2", "formula": "=B2*(1+CHOOSE(Inputs!$B$2,Inputs!$B$3,Inputs!$B$3))", "wrong": "The downside takes the growth of the base case.", "choice": False,
                         "right": "=B2*(1+CHOOSE(Inputs!$B$2,Inputs!$B$3,Inputs!$B$4))"}])
     assert f["proved"] and "'Case: 1 base, 2 downside' at 2" in f["message"] and "goes from" in f["message"]
     assert m.m.v["Inputs", 2, 2] == 1 and abs(m.m.v["Plan", 2, 3] - 945) < 1e-9          # the model stands as it was
@@ -585,3 +586,69 @@ def test_a_change_nobody_can_see_is_no_change(tmp_path):
         wb.save(p)
         found = _read(p, {"cell": "Sheet!B4", "formula": "=B1+B2", "wrong": "The late fee is left out.", "right": "=B1+B2+B3"})
         assert [f["message"].rpartition(" goes from ")[2].rstrip(".") for f in found] == told and all(f["proved"] for f in found)
+
+
+# ---------------------------------------------------------------- a fault, or a way of doing it
+def test_what_can_be_meant_is_a_question_with_both_values_and_never_a_fault(built):
+    p = built("lbo_fr", GROSS)
+    why = "Lenders often look at the debt before cash"
+    for said in ({"choice": True, "defence": why}, {"choice": "true"}, {"choice": None}):          # without a clear no it is a question
+        m = R.Model(p)
+        (f,) = R.read(_says({**OBJECTION, **said}), m)
+        assert not f["proved"] and "goes from" in f["message"] and R.still(m, [f]) == [], said
+        assert (why in f["message"]) == ("defence" in said)
+    assert _read(p, OBJECTION)[0]["proved"] and _read(p, {**OBJECTION, "choice": "false"})[0]["proved"]
+
+
+def test_the_reader_is_asked_whether_it_can_be_meant():
+    assert '"choice"' in R.SYSTEM and '"defence"' in R.SYSTEM
+
+
+# ---------------------------------------------------------------- an input that goes against the others
+@pytest.mark.parametrize("name, cell, seen", [("realestate", ("Assumptions", "C3", 105), "Equity IRR"), ("lending", ("Recovery", "D2", 58), "Recovery, present value")])
+def test_an_input_of_a_case_that_goes_against_all_the_others_is_asked(built, name, cell, seen):
+    m = R.Model(built(name, cell))
+    (f,) = R.read(_says(), m)
+    assert f["where"] == f"{cell[0]}!{cell[1]}" and not f["proved"] and str(cell[2]) in f["message"] and seen in f["message"] and "goes from" in f["message"]
+    assert R.still(m, [f]) == [] and R.read(_says(), R.Model(built(name, cell)), known=f["keys"]) == []          # nobody is told, nobody is asked twice
+    assert R.read(_says(), R.Model(built(name))) == []
+
+
+def test_a_case_that_costs_a_little_more_to_do_better_is_no_question(tmp_path):
+    p = tmp_path / "m.xlsx"
+    _kit("finance_habits").MODELS["chosen_case"]().save(p)
+    assert R.read(_says(), R.Model(p)) == []
+
+
+# ---------------------------------------------------------------- what a program noticed
+def test_the_reader_gets_what_a_program_noticed_as_a_fact_and_nobody_else_does(built):
+    from engines.sheets import shake
+    p = built("budget_rows", ("Months", "B9", "=SUM(B3:B7)"))
+    page = R.Model(p).page()
+    line = next(x for x in page.splitlines() if x.startswith("- Months!B9"))
+    assert "846" in line and "Take" not in line and page.index(line) < page.index("## ")
+    assert shake.check(str(p)) == ([], "")
+    assert "noticed" not in R.Model(built("budget_rows")).page()
+
+
+def test_formulas_that_only_a_bond_desk_knows_reach_the_reader(tmp_path):
+    p = _bond(tmp_path / "b.xlsx")
+    m = R.Model(p)
+    page = m.page()
+    assert m.wants() and all(f"={f}(" in page for f in ("COUPDAYBS", "MDURATION", "YIELD"))
+    said = {"cell": "Risk!B2", "formula": "=MDURATION(Bond!B5,Bond!B6,Bond!B3,Bond!B8,1,0)", "wrong": "The coupon is paid twice a year.", "right": "=MDURATION(Bond!B5,Bond!B6,Bond!B3,Bond!B8,2,0)"}
+    (f,) = R.read(_says(said), m)
+    assert not f["proved"] and "MDURATION" in f["message"] and "twice a year" in f["message"]
+
+
+def _bond(path):
+    import datetime as dt
+    return _table(path, {
+        "Bond": [["Item", "Value"], ["Face value ($)", 1000000], ["Coupon", 0.05], ["Clean price (% of face)", 97.5], ["Settlement", dt.date(2027, 4, 14)], ["Maturity", dt.date(2032, 9, 15)],
+                 ["Coupons a year", 2], ["Yield to maturity", "=YIELD(B5,B6,B3,B4,100,B7,0)"], ["Days since the last coupon", "=COUPDAYBS(B5,B6,B7,0)"], ["Days in the coupon period", "=COUPDAYS(B5,B6,B7,0)"],
+                 ["Accrued interest ($)", "=B2*B3/B7*B9/B10"], ["Clean value ($)", "=B2*B4/100"], ["Dirty value ($)", "=B12+B11"], ["Coupons left", "=COUPNUM(B5,B6,B7,0)"], ["Interest a year ($)", "=B2*B3"],
+                 ["Current yield", "=B15/B12"]],
+        "Risk": [["Measure", "Value"], ["Modified duration", "=MDURATION(Bond!B5,Bond!B6,Bond!B3,Bond!B8,1,0)"], ["Value of one basis point ($)", "=Bond!B13*B2*0.0001"], ["Rates rise by", 0.01],
+                 ["Loss ($)", "=-B2*B4*Bond!B13"], ["Value after the shock ($)", "=Bond!B13+B5"], ["Loss, share of value", "=B5/Bond!B13"], ["Price after the shock (% of face)", "=PRICE(Bond!B5,Bond!B6,Bond!B3,Bond!B8+B4,100,Bond!B7,0)"],
+                 ["Loss worked out from the price ($)", "=(B8-Bond!B4)/100*Bond!B2"], ["Convexity left out ($)", "=B9-B5"], ["Hedge, notional of the future ($)", "=B3/Hedge!B4*Hedge!B2"]],
+        "Hedge": [["Item", "Value"], ["Contract size ($)", 100000], ["Duration of the future", 6.4], ["Value of one basis point of a contract ($)", "=B2*B3*0.0001"], ["Contracts", "=Risk!B3/B4"]]})
