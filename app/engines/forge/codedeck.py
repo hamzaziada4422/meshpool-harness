@@ -272,7 +272,7 @@ def page_errors(stderr: str) -> list[tuple[int, str]]:
     return out
 
 
-def lint_file(path: Path, ask: str = "") -> list[tuple[int, str]]:
+def lint_file(path: Path, takeover: dict | None = None) -> list[tuple[int, str]]:
     """The kit's lint on a saved deck (in a clean process import: the script's own interpreter is not trusted)."""
     sys.path.insert(0, str(KIT.parent))
     try:
@@ -280,11 +280,20 @@ def lint_file(path: Path, ask: str = "") -> list[tuple[int, str]]:
         from pptx import Presentation
         from engines.forge import gates as G
         prs = Presentation(str(path))
-        return K.lint(prs) + G.check(prs, ask)
+        return K.lint(prs) + G.check(prs, takeover)
     except Exception as e:  # noqa: BLE001 - a lint that cannot run is no finding
         return [(0, f"lint could not run: {type(e).__name__}")]
     finally:
         sys.path.remove(str(KIT.parent))
+
+
+def _takeover(run: Path) -> dict | None:
+    """What the plan of this deck says about buying a whole company (intent.json, written by build.py)."""
+    from engines.forge import intent as IN
+    try:
+        return IN.takeover(json.loads((run / "intent.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
 
 
 def slide_dicts(path: Path) -> list[dict]:
@@ -588,7 +597,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         except Exception as e:  # noqa: BLE001
             log(f"code deck: could not strip effects: {e}")
         issues = [(n_, f"the page's code raised an error, so it is half drawn: {m_}. Fix the call that failed (check the K helper's arguments) and draw the whole page")
-                  for n_, m_ in PAGE_ERRORS] + lint_file(pptx, brief) + structured_checks(pptx, brief, lambda sy, us, mt: chat(sy, us, mt)) + numbers_unsupported(pptx, facts)
+                  for n_, m_ in PAGE_ERRORS] + lint_file(pptx, _takeover(out_dir)) + structured_checks(pptx, brief, lambda sy, us, mt: chat(sy, us, mt)) + numbers_unsupported(pptx, facts)
         try:
             from engines.forge import canon as _CN
             from pptx import Presentation as _P

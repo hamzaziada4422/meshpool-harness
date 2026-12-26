@@ -90,10 +90,10 @@ class Deck:
         lst.remove(sid)
 
     # --- verify and save
-    def verify(self, ask: str = "") -> list[tuple[int, str]]:
+    def verify(self) -> list[tuple[int, str]]:
         from engines.forge import codedeck
         self.save()
-        return codedeck.lint_file(self.path, ask)
+        return codedeck.lint_file(self.path)
 
     def save(self, to=None) -> Path:
         p = Path(to) if to else self.path

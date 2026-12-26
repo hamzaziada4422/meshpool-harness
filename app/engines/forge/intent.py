@@ -39,8 +39,12 @@ the questions they will ask. Return JSON only:
  "must_answer": ["3 to 5 questions the reader will ask, in the order they will ask them; each is answered by one slide"],
  "already_knows": "what this reader already knows and must not be explained to them, one sentence",
  "success": "what the reader must believe or do at the end for the deck to have worked, one sentence",
- "kind": "decision | diagnosis | results | update | pitch | sales | teaching | training | occasion | explainer"}
+ "kind": "decision | diagnosis | results | update | pitch | sales | teaching | training | occasion | explainer",
+ "takeover": {"buyer": "who would buy", "company": "the company bought"} or null}
 Rules:
+- "takeover" only when the reader decides whether a company or a fund buys a whole company, buys control of it, or merges with it, in
+  whatever words and language the request says so. null for everything else: a machine, a building, a licence, a lease, a business
+  service, shares or bonds held as an investment, teams or units inside one company.
 - kind "decision" when the reader must choose, approve, invest, buy, sell, fund or allocate, even if the request
   does not say "decide": a deck for an investment, credit or deal committee, a board approval, a go/no-go.
 - kind "results" for an earnings release or a period's results, unless the request itself asks for a decision.
@@ -87,6 +91,26 @@ def from_rules(brief: str, kind_guess: str = "") -> dict:
             "source": "rules"}
 
 
+def takeover(got) -> dict | None:
+    """{"buyer", "company"} when the model that read the request says a whole company is bought: the demands of a takeover hang on this alone."""
+    t = got.get("takeover") if isinstance(got, dict) else None
+    company = _clean(t.get("company"), 80) if isinstance(t, dict) else ""
+    return {"buyer": _clean(t.get("buyer"), 80) or "the buyer", "company": company} if company else None
+
+
+def takeover_block(t: dict) -> str:
+    """What a board expects of a deck on a takeover, for every writer of it."""
+    who, what = t["buyer"], t["company"]
+    return (f"THE DECISION (answer exactly this, on page one, before any evidence): should {who} buy {what}? Page one says acquire, partner or "
+            f"walk away, and why. The deck is written for {who}'s own board or CEO, never as a fund's position, a stock rating or a "
+            f"watch-list. Cover: the alternatives (full purchase, minority stake, joint venture, supply or development agreement); the effect "
+            f"on {who}'s own valuation, margins, multiple and shareholders; the target's other customers and what ownership does to them; the "
+            f"path to control (who sells, terms, approvals, timing); price and financing (standalone value that reconciles, a control premium, "
+            f"the walk-away price, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number ties to the "
+            f"company's own filing or a dated source, never an exchange, forum or aggregator; two companies never share a figure unless it is "
+            f"true of both; no page is left unfinished.")
+
+
 def _valid(got: dict) -> bool:
     return (isinstance(got, dict) and isinstance(got.get("question"), str) and len(got["question"].split()) >= 4
             and isinstance(got.get("must_answer"), list) and len([q for q in got["must_answer"] if str(q).strip()]) >= 2)
@@ -122,7 +146,7 @@ def read(call, brief: str, kind_guess: str = "") -> dict:
             "decision": _clean(got.get("decision")) if kind != "results" and not _plain(kind) else "",
             "question": _clean(got.get("question")), "must_answer": must,
             "already_knows": _clean(got.get("already_knows")), "success": _clean(got.get("success")),
-            "kind": kind, "valuation": base["valuation"], "source": "model"}
+            "kind": kind, "valuation": base["valuation"], "takeover": takeover(got), "source": "model"}
 
 
 _FOR = {

@@ -12,27 +12,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 # ---- row 3: a decision to buy a machine is not a takeover ------------------------------------------------------------
-@pytest.mark.parametrize("ask", [
-    "Board pack for Thursday. Should we buy the second kiln or renew with Tarnow? One slide.",
-    "Should Kelda Ceramics buy the second kiln?", "Should Kelda purchase Class A shares in Tarnow?",
-    "Should the fund buy Tarnow at 14 times earnings?", "Should Kelda buy Salesforce or build its own system?",
-    "Should we acquire the freehold of the Leith works?", "Should Kelda take over Tarnow's lease?",
-    "Should we sell the Leith works?", "Should the fund invest in Tarnow?"])
-def test_a_purchase_that_is_not_a_company_is_not_planned_as_a_takeover(ask):
-    from engines.forge import gates as G
-    assert G.decision_frame(ask) is None
-    assert not G.acquisition_asks(["Buy the kiln: it saves 350 a year"], ask)
-    assert not G.question_fit(["Buy the kiln: it saves 350 a year"], ask)
+# No pattern can tell "buy Tarnow Clay plc" from "buy the second kiln" in every language: the model that reads the request for the plan of the
+# deck says it in one field, and the demands of a takeover hang on that field. These tests held the pattern before; now they hold the field.
+def _plan(brief, **more):
+    from engines.forge import intent as IN
+    got = {"question": "Should the board say yes to this purchase now?", "must_answer": ["What does it cost?", "What does it bring?"], "kind": "decision", **more}
+    return IN.read(lambda system, user, n: got if '"takeover"' in system else {}, brief)
 
 
-@pytest.mark.parametrize("ask,actor", [("Should Kelda acquire Tarnow?", "Kelda"), ("should we acquire Tarnow Clay for cash?", "the buyer"),
-                                       ("Should Kelda Ceramics merge with Tarnow", "Kelda Ceramics"), ("Should the company take over Tarnow, and when?", "the company")])
-def test_a_takeover_of_a_named_company_is_still_held_to_its_parts(ask, actor):
-    from engines.forge import gates as G
-    fr = G.decision_frame(ask)
-    assert fr["actor"] == actor and fr["target"].startswith("Tarnow")
-    got = " ".join(m for _, m in G.question_fit(["Kelda had a good year"], ask) + G.acquisition_asks(["Kelda had a good year"], ask))
+@pytest.mark.parametrize("ask", ["Should we buy the second kiln or renew with Tarnow?", "Should Kelda acquire Tarnow?"])
+@pytest.mark.parametrize("field", [{}, {"takeover": None}, {"takeover": {}}, {"takeover": {"buyer": "Kelda", "company": " "}}, {"takeover": "yes"}])
+def test_without_a_whole_company_in_the_plan_nothing_of_a_takeover_is_asked(ask, field):
+    from engines.forge import gates as G, intent as IN
+    deal = IN.takeover(_plan(ask, **field))
+    pages = ["Buy the kiln: it saves 350 a year"]
+    assert deal is None and G.acquisition_asks(pages, deal) == [] == G.question_fit(pages, deal)
+
+
+@pytest.mark.parametrize("ask,company", [("buy tarnow clay plc?", "Tarnow Clay plc"), ("Kelda doit-elle acquérir Tarnow ?", "Tarnow"), ("هل ينبغي أن تستحوذ كيلدا على تارنو؟", "تارنو")])
+def test_a_takeover_in_the_plan_is_held_to_its_parts_in_whatever_words_it_was_asked(ask, company):
+    from engines.forge import gates as G, intent as IN
+    deal = IN.takeover(_plan(ask, takeover={"buyer": "", "company": company}))
+    assert deal == {"buyer": "the buyer", "company": company} and company in IN.takeover_block(deal)
+    pages = ["The year was good for Kelda and its clay"]
+    got = " ".join(m for _, m in G.question_fit(pages, deal) + G.acquisition_asks(pages, deal))
     assert "does not answer the question" in got and "path to control" in got
+
+
+def test_the_words_of_a_takeover_are_not_looked_for_in_a_deck_in_another_language():
+    from engines.forge import gates as G
+    pages = ["Recommandation : acquérir Tarnow au prix de douze euros, avec une prime de contrôle de vingt pour cent et un prix plafond. " * 4]
+    assert G.acquisition_asks(pages, {"buyer": "Kelda", "company": "Tarnow"}) == [] == G.question_fit(pages, {"buyer": "Kelda", "company": "Tarnow"})
 
 
 # ---- row 4: "some of the workbook's own checks fail" is said only when one does --------------------------------------

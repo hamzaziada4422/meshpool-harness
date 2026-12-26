@@ -20,20 +20,6 @@ import re
 
 WEAK = r"bingx|binance|bybit|okx|kucoin|coinbase|coinmarketcap|crypto|reddit|quora|medium\.com|stocktwits|investopedia|wikipedia|wikiwand|safekipedia|openwiki|open wiki|everybodywiki|britannica|blogspot|substack"
 WRONG_FRAME = r"watch-?list|\bBUY\b|position size|size (?:the )?position|upside to (?:blended )?value|price target|buy rating|entry point|stock tip"
-# A takeover, and only that: words that are said of whole companies, and a name that ends the phrase. "Should we buy the
-# second line" was planned with a control premium and a path to control (25 Dec 2026). "Buy", "sell" and "invest in" are
-# said of machines, licences, buildings and shares as well, so the storyline reads those itself.
-DECISION = re.compile(r"\b[Ss]hould\s+(\w[\w&.-]*(?:\s+\w[\w&.-]*)?)\s+(acquire|merge with|take over)\s+"
-                      r"([A-Z][\w&-]*(?:\s+[A-Z][\w&-]*)*)(?=\s*(?:[?.,;:!)]|$)|\s+(?:or|and|for|at|from|in|now|this|next)\b)")
-
-
-def decision_frame(ask: str) -> dict | None:
-    """The takeover the request asks about: {"actor", "verb", "target", "corporate": True}, or None when it is not one."""
-    m = DECISION.search(ask or "")
-    if not m:
-        return None
-    actor = "the buyer" if m.group(1).lower() in ("we", "i", "they") else m.group(1)
-    return {"actor": actor, "verb": m.group(2), "target": m.group(3), "corporate": True}
 
 
 def _text(slide) -> str:
@@ -51,14 +37,21 @@ def texts(prs) -> list[str]:
     return [_text(s) for s in prs.slides]
 
 
-def question_fit(pages: list[str], ask: str) -> list[tuple[int, str]]:
-    fr = decision_frame(ask)
-    if not fr or not pages:
+def _readable(pages: list[str]) -> bool:
+    """The words looked for below are English: a deck in another language is left to the reader of the files."""
+    from meshpool_harness.replytext import language_name, scripts
+    w = scripts("\n".join(pages))
+    return w.get("latin", 0) >= max(w.values(), default=0) and (len(" ".join(pages).split()) < 40 or language_name(pages, "latin") == "English")
+
+
+def question_fit(pages: list[str], takeover: dict | None) -> list[tuple[int, str]]:
+    """takeover: {"buyer", "company"} from the plan of the deck (intent.py), None when no whole company is bought."""
+    if not takeover or not pages or not _readable(pages):
         return []
     first = " ".join(pages[:3]).lower()
     bad = []
     if not re.search(r"\b(acquire|acquisition|walk away|partner|do not acquire|should not|proceed)\b", first):
-        bad.append((1, f"page one does not answer the question asked ({fr['actor']} {fr['verb']} {fr['target']}?): "
+        bad.append((1, f"page one does not answer the question asked (should {takeover['buyer']} buy {takeover['company']}?): "
                        "state acquire, partner or walk away, and why"))
     for n, t in enumerate(pages, 1):
         m = re.search(WRONG_FRAME, t)
@@ -83,9 +76,8 @@ ACQ_PARTS = {
 }
 
 
-def acquisition_asks(pages: list[str], ask: str) -> list[tuple[int, str]]:
-    fr = decision_frame(ask)
-    if not fr:
+def acquisition_asks(pages: list[str], takeover: dict | None) -> list[tuple[int, str]]:
+    if not takeover or not _readable(pages):
         return []
     body = "\n".join(pages)
     return [(0, f"the deck never covers {name}") for name, rx in ACQ_PARTS.items() if not re.search(rx, body, re.I)]
@@ -263,11 +255,11 @@ def stale_price(pages: list[str], today=None) -> list[tuple[int, str]]:
     return out
 
 
-def check(prs, ask: str = "") -> list[tuple[int, str]]:
+def check(prs, takeover: dict | None = None) -> list[tuple[int, str]]:
     """All gates on a deck, blocking findings first."""
     pages = texts(prs)
     out: list[tuple[int, str]] = []
-    for fn in (lambda: question_fit(pages, ask), lambda: acquisition_asks(pages, ask), lambda: weak_sources(pages),
+    for fn in (lambda: question_fit(pages, takeover), lambda: acquisition_asks(pages, takeover), lambda: weak_sources(pages),
                lambda: identical_figures(pages), lambda: figure_conflicts(pages), lambda: unfinished(pages), lambda: currency(pages),
                lambda: split_conflict(pages), lambda: invented_owners(pages),
                lambda: discount_as_share_of_price(pages)):

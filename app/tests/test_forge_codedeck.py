@@ -166,15 +166,14 @@ def _deck(pages):
 
 def test_gates_catch_the_ceo_s_rejection_points():
     from engines.forge import gates as G
-    ask = "Should Ferrari acquire Pirelli?"
+    deal = {"buyer": "Ferrari", "company": "Pirelli"}               # the field the plan of the deck gives (intent.py)
     prs = _deck([[["Measure", "Ferrari", "Pirelli"], ["EBITDA margin 2024A", "26.3% to 27.2%", "26.3% to 27.2%"]],
                  [["a", "b", "c"], ["BUY Pirelli at 5.94 watch-list", "x", "–"], ["c", "d", "–"]]])
-    got = " ".join(m for _, m in G.check(prs, ask))
+    got = " ".join(m for _, m in G.check(prs, deal))
     for needle in ("does not answer the question", "identical for every company", "minority stake", "path to control",
                    "different question"):
         assert needle in got, needle
-    assert G.decision_frame(ask)["target"] == "Pirelli"
-    assert G.decision_frame("make a deck on tyres") is None
+    assert "path to control" not in " ".join(m for _, m in G.check(prs))
 
 
 def test_weak_sources_and_split_conflicts_are_caught():
@@ -185,7 +184,11 @@ def test_weak_sources_and_split_conflicts_are_caught():
     assert not G.split_conflict(["terminal value 5,612 in 2024-2029", "5,612 of terminal value"])
 
 
-def test_a_decision_in_the_brief_leads_the_build(live, tmp_path):
+def test_a_takeover_in_the_plan_leads_the_build(live, tmp_path, monkeypatch):
+    from engines.forge import intent as IN
+    rules = IN.from_rules
+    monkeypatch.setattr(IN, "from_rules", lambda *a: {**rules(*a), "takeover": {"buyer": "Ferrari", "company": "Pirelli"}})
+
     class Seen(FP.Stub):
         text = ""
 
@@ -195,7 +198,7 @@ def test_a_decision_in_the_brief_leads_the_build(live, tmp_path):
     stub = Seen(lambda who, target, text, n: FP._signoff(who, target, text, n))
     B.build("Should Ferrari acquire Pirelli? Board paper.", str(tmp_path), slides_wanted=3, client=stub, rules=live,
             task_id="t", density="read")
-    assert "THE DECISION (answer exactly this, on page one" in Seen.text and "never as a fund's position" in Seen.text
+    assert "THE DECISION (answer exactly this, on page one, before any evidence): should Ferrari buy Pirelli?" in Seen.text and "never as a fund's position" in Seen.text
 
 
 def test_a_dropped_model_call_is_retried_once(tmp_path):

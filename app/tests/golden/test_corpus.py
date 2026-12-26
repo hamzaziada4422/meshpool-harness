@@ -87,7 +87,7 @@ def test_continue_after_a_failed_turn_keeps_what_was_already_done(proj, model):
     assert "mk.py" in last, "the history the model got after 'continue' no longer shows the work done"
 
 
-FERRARI_ASK = "Should Ferrari acquire Pirelli? Answer the CEO's eight demands and give a clear recommendation."
+FERRARI_DEAL = {"buyer": "Ferrari", "company": "Pirelli"}        # what the plan of the deck says of "Should Ferrari acquire Pirelli?" (intent.py)
 
 
 @pytest.mark.parametrize("case, pages, expect", [
@@ -103,7 +103,7 @@ def test_the_ferrari_pirelli_objections_are_caught_before_the_deck_is_returned(c
     """Hamza's Ferrari/Pirelli run (8 Dec 2026): the deck answered a different question, repeated one company's figures
     for the other, mixed currencies and left exhibits unfinished. Each is a blocking finding of the deck gates."""
     from engines.forge import gates
-    found = gates.question_fit(pages, FERRARI_ASK) + gates.identical_figures(pages) + gates.currency(pages) + gates.unfinished(pages)
+    found = gates.question_fit(pages, FERRARI_DEAL) + gates.identical_figures(pages) + gates.currency(pages) + gates.unfinished(pages)
     assert any(expect in msg for _, msg in found), f"{case}: not caught ({found})"
 
 
@@ -111,4 +111,4 @@ def test_a_deck_that_answers_the_acquisition_question_has_no_question_finding():
     from engines.forge import gates
     pages = ["Recommendation: acquire a minority stake in Pirelli now, do not buy control at today's price",
              "Alternatives: minority stake, joint venture, supply agreement; approvals: golden power and antitrust"]
-    assert gates.question_fit(pages, FERRARI_ASK) == []
+    assert gates.question_fit(pages, FERRARI_DEAL) == []
