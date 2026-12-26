@@ -4248,6 +4248,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self.mode = C.normalize_mode(mode, None) or C.permission_mode()
         self.always: set[str] = set()
         self.max_steps = max_steps                  # explicit cap (0 = unset): _step_cap() resolves it each turn
+        self._text_call_stood = False            # the reply is a call as text that only repeats what was read (quoted.py)
         self.pace_deadline = 0.0                 # set for what sounds like a quick question: a reminder then (see pace.py)
         self._stop = False
         self._inbox, self._inbox_lock = [], threading.Lock()
@@ -5819,7 +5820,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     self._partial_text = ""           # this call came back whole: the pieces of its failed tries are history
                 finally:
                     self._no_tools = False
-                native = bool(msg.get("tool_calls"))
+                native, self._text_call_stood = bool(msg.get("tool_calls")), False
                 msg = self._text_tools(msg)             # a model without tool calling asks for tools in text (W-02)
                 if not tools_off and not msg.get("tool_calls"):
                     from meshpool_harness.core import textcalls as _TC
@@ -5988,9 +5989,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self._add_note(final, note)
                     if self.has_steers():           # the user added something while this reply was written
                         continue
+                    if self._text_call_stood and not tools_off and (note := INT.call_shown(self, g, final)):
+                        self.messages.append({"role": "user", "content": note})     # first of all: nothing was run
+                        continue
                     if PRULE.send_back(self, g, final, tools_off):   # a picture was asked for and make_image was not called (G1)
                         continue
-                    if os.environ.get("MH_FILE_CLAIM_CHECK", "1") != "0" and not tools_off and content.strip():  # 0 lets a reply name a file that is not on disk
+                    if os.environ.get("MH_FILE_CLAIM_CHECK", "1") != "0" and not tools_off and content.strip() and not self._text_call_stood:  # 0 lets a reply name a file that is not on disk
                         # A reply may call a file made only if it is on disk (core/deliver.py). Twice the model is sent
                         # back to make it or correct itself; after that the reply gets a plain note instead.
                         from meshpool_harness.core import deliver as _DL
@@ -6433,7 +6437,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.emit({"type": "review_round", "not_checked": True})
                             continue
                     from meshpool_harness.core import textcalls as _TCM
-                    if not getattr(self, "reports_to_agent", False) and _TCM.malformed_reply(final):
+                    if not getattr(self, "reports_to_agent", False) and (self._text_call_stood or _TCM.malformed_reply(final)):
                         # Priya, round 3: the answer was a raw shell command, a link, a machine path and "30000".
                         # Not an answer: it goes from the chat, the model is asked once for words, then the turn ends
                         # on what it made.
@@ -6833,9 +6837,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                              "mutation", "scope", "figures", "unread", "sourced", "file"})
 
     def _look_only(self, g) -> bool:
-        """The job sheet's reader found no work in this message: then an offer that closes the reply ends the turn. Without a
-        reading nobody knows, and the notes that push a turn on say themselves to do only what was asked (ONLY_ASKED)."""
-        return self._turn_ask_is_own(g) and INT.only_words(self)
+        """Nothing says that work is under way: the job sheet's reader found none in this message, or nobody read it and this turn
+        has changed nothing. Then "Shall I proceed?" or an offer that closes the reply ends the turn: who asked to look is not pushed on."""
+        return self._turn_ask_is_own(g) and not INT.sheet_of(self) and (
+            INT.only_words(self) or not (self._turn_did(g) or INT.tried(self, g)))
 
     def _turn_ask_is_own(self, g) -> bool:
         """True while this turn still answers the request it began with: no steer arrived ("[Added by the user ...]",
@@ -8223,7 +8228,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 return msg
             from meshpool_harness.core import compat as _CP
             rest, calls = _CP.parse_text_tool_calls(msg.get("content") or "")
-            return {**msg, "content": rest, "tool_calls": calls} if calls else msg
+            if not calls or INT.QUOTED.shown_as_a_call(self, calls):     # text is its only way to call: only a call that a page shows is held back
+                return msg
+            return {**msg, "content": rest, "tool_calls": calls}
         except Exception:  # noqa: BLE001
             return msg
 

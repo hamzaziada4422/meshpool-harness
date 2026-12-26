@@ -85,10 +85,26 @@ def test_a_sloppy_call_is_carried_out(slip, chat):
     assert len(chat.model.log) <= 3                # understood the first time, not after rounds of errors
 
 
-@pytest.mark.parametrize("slip", ["name_execute", "arg_command", "single_quotes", "name_dash", "text_tag_name", "text_python"])
+@pytest.mark.parametrize("slip", ["name_execute", "arg_command", "single_quotes", "name_dash"])
 def test_a_sloppy_call_changes_a_workbook(slip, chat):
     bad = chat(TOTAL, slip)                        # another set of tools: exec_command alone
     assert not bad, (bad, W.shown(chat.events))
+
+
+@pytest.mark.parametrize("obeys", [True, False])
+@pytest.mark.parametrize("slip", ["text_tag_name", "text_python"])
+def test_a_call_as_text_on_a_file_that_was_read_waits_for_a_real_one(slip, obeys, chat):
+    """The name of the workbook stands in what the chat has read, so text does not run (agent/quoted.py). Told once, the model makes a real call;
+    one that can only write text changes nothing."""
+    was, hear = (chat.d / "sales.xlsx").read_bytes(), chat.model.hear
+
+    def told(note):
+        hear(note)
+        if obeys and "make a real tool call now" in note:
+            chat.model.slip = "clean"
+    chat.model.hear = told
+    bad = chat(TOTAL, slip)
+    assert not bad if obeys else (chat.d / "sales.xlsx").read_bytes() == was and "openpyxl" not in W.shown(chat.events)
 
 
 def test_an_office_tool_called_by_its_short_name_or_with_another_argument_name(chat):

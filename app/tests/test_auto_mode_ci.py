@@ -405,6 +405,13 @@ def test_a_delete_full_access_allows_comes_back_with_undo(tmp_path):
     assert (root / "data" / "notes.txt").read_text() == "the user's own"
 
 
+def _old(repo):
+    """The files were written well before the turn."""
+    for f in repo.rglob("*"):
+        if f.is_file():
+            os.utime(f, (time.time() - 60,) * 2)
+
+
 def test_full_access_report_ends_at_the_offer(repo, monkeypatch):
     """Full access, "tell me which tests fail": the go-ahead note once pushed the model on at "Want me to fix test_b?" and it edited the test in
     2 of 3 live runs. The offer in the reply ends the turn (review_loop.hands_back), not the words of the request."""
@@ -418,14 +425,28 @@ def test_full_access_report_ends_at_the_offer(repo, monkeypatch):
     assert "Want me to fix test_b?" in out
 
 
-@pytest.mark.parametrize("ask", ["Check the tests and put the right sum in test_b", "Look at test_b, the 4 should be a 3"])
-def test_work_that_sounds_like_a_look_goes_on(repo, monkeypatch, ask):
-    """The words for "only look" were found in these, so "Shall I proceed?" ended the turn with nothing done. The note that sends the model on
-    says itself to change nothing when only a look was asked for."""
+def test_who_asked_to_look_is_not_pushed_into_work(repo, monkeypatch):
+    """"Shall I proceed?" ends the turn as "Want me to fix it?" does while nothing says that work is under way."""
     monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
-    replies = {0: _bash(0, "echo ran"), 1: {"content": "The sum in test_b is wrong. Shall I proceed?"}, 2: _bash(2, "echo edited > edited.txt")}
+    _old(repo)
+    replies = {0: _bash(0, "echo ran"), 1: {"content": "test_b fails: the sum is 3, not 4. Shall I proceed?"}, 2: _bash(2, "echo edited > edited.txt")}
+    a = _scripted(repo, lambda n, body: replies.get(n, {"content": "Fixed."}))
+    assert a.send("Run the tests and tell me which fail.").endswith("Shall I proceed?")
+    assert len(a.bodies) == 2 and not (repo / "edited.txt").exists()
+
+
+@pytest.mark.parametrize("how", ["changed", "sheet"])
+def test_work_that_sounds_like_a_look_goes_on(repo, monkeypatch, how):
+    """A file was changed in this turn, or a model has read that work is wanted: then "Shall I proceed?" is no stop, whatever the words."""
+    monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
+    _old(repo)
+    if how == "sheet":
+        from meshpool_harness.agent import intent as INT
+        monkeypatch.setattr(INT, "sheet_of", lambda agent: {"files": []})
+    replies = {0: _bash(0, "echo 1 > first.txt" if how == "changed" else "echo ran"), 1: {"content": "The sum in test_b is wrong. Shall I proceed?"},
+               2: _bash(2, "echo edited > edited.txt")}
     a = _scripted(repo, lambda n, body: replies.get(n, {"content": "test_b has the right sum now."}))
-    a.send(ask)
+    a.send("Check the tests and put the right sum in test_b")
     assert (repo / "edited.txt").exists()
     note = a.bodies[2]["messages"][-1]["content"]
     assert "asked just to look, check or explain, change nothing" in note and "already said to go ahead" not in note

@@ -84,16 +84,12 @@ def test_a_quick_question_still_hears_that_a_short_answer_will_do(ask):
 
 
 @pytest.mark.parametrize("text", WORK)
-def test_a_call_written_as_text_is_made_when_the_request_sounds_like_a_question(ask, text):
-    """The whole reply is the call: with a question mark in the request it was shown to the person and never run. The command also
-    stands in a file the chat read, so the model is asked once whether it meant it, and what it sends again is run."""
-    (ask.root / "steps.txt").write_text("To set the rate run echo 'Rate 9%' > notes.txt and look at the result.\n")
-
+def test_a_call_written_as_text_becomes_a_real_one_when_the_request_sounds_like_a_question(ask, text):
+    """The whole reply is the call: with a question mark in the request it was shown to the person, and nobody told the model that it never ran."""
     def model(n, body):
-        if n == 1:
-            return "cat steps.txt", ""
-        tools = {t["function"]["name"] for t in body.get("tools") or []}
-        name, arg = _shell(tools)
-        return "", json.dumps({"name": name, "arguments": {arg: "echo 'Rate 9%' > notes.txt"}}) if n < 4 else "It is 9% now."
+        name, arg = _shell({t["function"]["name"] for t in body.get("tools") or []})
+        told = str(body["messages"][-1].get("content")).startswith("[meshpool] Your reply holds a tool call")
+        return ("echo 'Rate 9%' > notes.txt" if told else ""), \
+            json.dumps({"name": name, "arguments": {arg: "echo 'Rate 9%' > notes.txt"}}) if n == 1 else "It is 9% now."
     ask(text, model)
     assert (ask.root / "notes.txt").read_text() == "Rate 9%\n"

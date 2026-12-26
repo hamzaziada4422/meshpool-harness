@@ -491,7 +491,7 @@ def recover(msg: dict, tool_names, meant=None) -> bool:
 
     `meant(words before, words after, calls, form)` says whether the reply makes the call or only shows it (an example, a
     page that is quoted): what is shown must never run (INTENT review: "The page shows this block: ..." ran an rm). It
-    is asked for every form but a model's own call markup outside a code block; without it, `tool(x)`, <tool><x> and a
+    is asked for every form; of a model's own call markup outside a code block only the calls (a quoted page can hold it too). Without it, `tool(x)`, <tool><x> and a
     call followed by words are calls only when they are the whole reply."""
     try:
         if not isinstance(msg, dict) or msg.get("tool_calls"):
@@ -513,6 +513,8 @@ def recover(msg: dict, tool_names, meant=None) -> bool:
             a, b = spans[0][0], spans[-1][1]
             if meant and content[:a].count("```") % 2 and not meant(re.sub(r"```\w*\s*\Z", "", content[:a]).strip(),
                                                                    content[b:].strip().lstrip("`").strip(), calls, "tag"):
+                return False
+            if meant and not content[:a].count("```") % 2 and not meant("", "", calls, "tag"):
                 return False
             rest, pos = [], 0
             for a, b in spans:

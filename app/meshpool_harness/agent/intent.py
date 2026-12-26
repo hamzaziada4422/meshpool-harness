@@ -14,6 +14,7 @@ import os
 import re
 from pathlib import Path
 
+from meshpool_harness.agent import quoted as QUOTED
 from meshpool_harness.core.swallowed import swallowed
 
 SEP = "\u200b"                        # what follows it in a message is a note of the app
@@ -133,25 +134,6 @@ def before(agent) -> str:
 
 
 # ---------- a call written as text: made, or only shown? ---------------------------------------------------------------------
-_AS_CALL = re.compile(r"[\"']\w+\\?[\"']\s*:\s*\\?[\"']?$|\w\(\s*\w*\s*=?\s*[\"']$|<\w+>\s*$")      # `"command": "`, `shell(cmd="`, `<command>`
-
-
-def _stands_in(agent, calls, asked: str, anywhere: bool) -> bool:
-    """A command of the call stands as a call in something the chat read (a page, a file, the person's own message): then the reply can as well
-    repeat it, and what a page says is never run. anywhere: as a command is enough, because nobody knows yet that work is wanted."""
-    read = " ".join((asked + "\n" + "\n".join(str(m.get("content") or "") for m in agent.messages if m.get("role") == "tool" or m.get("role") == "user")).split())
-    for _, a in calls:
-        for v in (a.values() if isinstance(a, dict) else ()):
-            c = " ".join(v.split()) if isinstance(v, str) else ""
-            for form in {c, json.dumps(c, ensure_ascii=False)[1:-1]} if len(c) >= 6 and " " in c else ():
-                at = read.find(form)
-                while at >= 0:
-                    if anywhere or _AS_CALL.search(read[max(0, at - 40):at]):
-                        return True
-                    at = read.find(form, at + len(form))
-    return False
-
-
 def leads_to_a_call(before: str) -> bool:
     """The words right before a call say that it is being made: "I'll make it now:", "Let me look at the file."."""
     from meshpool_harness.agent.core import _announces_action
@@ -162,31 +144,33 @@ def leads_to_a_call(before: str) -> bool:
 
 def call_meant(agent, before: str, after: str, calls: list, form: str) -> bool:
     """A call that a reply holds as text is made when the reply is nothing else, or ends with it right after saying that it does it. Any other
-    can as well be an example, and so can one that stands in something the chat read: what is shown never runs, and the model is told
-    so (`_call_shown`). A command that the chat only read about ("to clean up, run ...") runs at once when the reader of the job sheet found work,
-    and else when the model sends it again after it was told."""
-    asked = str(getattr(agent, "_asked_text", "") or "").split(SEP)[0]
-    return not after and (not before or leads_to_a_call(before)) and not _stands_in(agent, calls, asked, not (sheet_of(agent) or _told(agent)))
+    can as well be an example. And one that only repeats what the chat has read never runs from the text (agent/quoted.py), whatever the
+    request or the job sheet says: the model is told so (`call_shown`) and has to make a real call."""
+    if after or before and not leads_to_a_call(before):
+        return False
+    try:
+        agent._text_call_stood = QUOTED.stands_in_what_was_read(agent, calls)
+    except Exception as e:  # noqa: BLE001 - not compared is not run
+        swallowed(e, "agent.intent.call_meant")
+        agent._text_call_stood = True
+    return not agent._text_call_stood
 
 
-SHOWN = "[meshpool] Your reply holds a tool call written as text, and it was not run: "
+SHOWN = "[meshpool] Your reply holds a tool call written as text, and nothing was run: "
 
 
-def _told(agent) -> bool:
-    """The model was told that its call did not run, and nobody has written since."""
-    last = next((m for m in reversed(agent.messages) if m.get("role") == "user"), {})
-    return str(last.get("content") or "").startswith(SHOWN) and not only_words(agent)
-
-
-def _call_shown(agent, g: dict, asked: str, final: str) -> str:
-    """The reply holds a call as text that was not run: the model hears of it, whatever the request sounds like, unless the reader of the job
-    sheet found that only words are wanted."""
+def call_shown(agent, g: dict, final: str) -> str:
+    """The reply holds a call as text that was not run: the model hears of it once, and again only when it has done something since. When the reader
+    of the job sheet found that only words are wanted, a call that is shown among words is an answer."""
     from meshpool_harness.core import textcalls as TC
-    if g.get("shown_n") or only_words(agent) or not TC.recover({"content": final}, [t["function"]["name"] for t in agent.tool_schemas()], lambda *a: True):
+    done = sum(m.get("role") == "tool" for m in agent.messages[g.get("msg0", 0):])
+    if g.get("shown_n", -1) >= done or not TC.recover({"content": final}, [t["function"]["name"] for t in agent.tool_schemas()], lambda *a: True):
         return ""
-    g["shown_n"] = 1
-    return (SHOWN + "it can as well be an example or something you read. If the user's request needs it, call the tool now. If you only quoted it, give your answer "
-            "again and say in words what the call is.")
+    if only_words(agent) and not getattr(agent, "_text_call_stood", False):
+        return ""
+    g["shown_n"] = done
+    return (SHOWN + "it can as well be an example or something you read. Text is never run when its command, path or address stands in what this chat has read. "
+            "If the user's request needs it, make a real tool call now. If you only quoted it, give your answer again and say in words what the call is.")
 
 
 def their_words(asked: str, final: str) -> bool:
@@ -295,7 +279,7 @@ def after(agent, g: dict, final: str) -> tuple:
     job sheet. Files that are missing, limits and decisions are the finish check's (office_finish.py)."""
     if not agent._turn_ask_is_own(g):
         return "", ""
-    note = _call_shown(agent, g, str(getattr(agent, "_asked_text", "") or "").split(SEP)[0].strip(), final)
+    note = call_shown(agent, g, final)
     if note:
         return "call", note
     note = _still_the_same(agent, g)
