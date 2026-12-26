@@ -83,11 +83,12 @@ def _blank_formulas(src, left: int) -> dict:
     return {f"{get_column_letter(c)}{r}": v for (r, c), v in found.items()}
 
 
-def _uncached(path) -> dict | None:
+def _uncached(path, most: int = 0) -> dict | None:
     """{(sheet, cell): formula} of the formula cells with no cached value; {} when none; None when unreadable or when
-    there are more than MAX_FORMULAS of them (skipped_reason says which). The sheets are read as a stream: opening the
+    there are more than MAX_FORMULAS (or `most`) of them (skipped_reason says which). The sheets are read as a stream: opening the
     whole workbook twice for this took 47 s and 567 MB on an export of 60,000 rows (hunt H12)."""
     out: dict = {}
+    most = max(most, MAX_FORMULAS)
     try:
         from openpyxl.reader.excel import ExcelReader
         book = ExcelReader(path, read_only=True, keep_links=False)
@@ -98,9 +99,9 @@ def _uncached(path) -> dict | None:
                 if rel.target not in book.valid_files or "chartsheet" in rel.Type:
                     continue
                 with book.archive.open(rel.target) as src:
-                    cells = _blank_formulas(src, MAX_FORMULAS - len(out))
+                    cells = _blank_formulas(src, most - len(out))
                 out.update({(sheet.name, c): f for c, f in cells.items()})
-                if len(out) > MAX_FORMULAS:
+                if len(out) > most:
                     k = _key(path)
                     if k is not None:
                         with _LOCK:
@@ -251,7 +252,7 @@ def _recalculated(path, timeout: float):
         return None
 
 
-def _compute(path, timeout: float, quick: bool = False) -> dict | None:
+def _compute(path, timeout: float, quick: bool = False, most: int = 0) -> dict | None:
     """quick=True (the preview): the everyday formulas are worked out in Python first. A file written back (fill)
     always gets LibreOffice's results, never this calculator's."""
     try:
@@ -260,7 +261,7 @@ def _compute(path, timeout: float, quick: bool = False) -> dict | None:
     except OSError:
         return None
     key = _key(path)
-    need = _uncached(path)
+    need = _uncached(path, most)
     if not need:
         if need == {}:
             _done(key)                                # nothing to fill in this version of the file
@@ -476,11 +477,12 @@ def _unescape(s: str) -> str:
     return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').replace("&apos;", "'").replace("&amp;", "&")
 
 
-def fill(path, timeout: float = 25, before: bytes | None = None, notes: list | None = None) -> int:
+def fill(path, timeout: float = 25, before: bytes | None = None, notes: list | None = None, most: int = 0) -> int:
     """Write the computed results into the formula cells of path that have none. Returns how many cells were filled;
     0 when nothing needed it or it could not be done (the file is then left as it was). before: the workbook as it was
     before the change; a result LibreOffice cannot calculate keeps its value from there, and `notes` gets the sentence
-    that says so (xl_keep.py)."""
+    that says so (xl_keep.py). most: how many formulas may be waiting, when that is more than MAX_FORMULAS: an edit of a big
+    model whose own results were there and are worked out again."""
     path = Path(path)
     # a workbook open in Excel or LibreOffice is never rewritten under it (its lock file sits next to it)
     if _open_elsewhere(path):
@@ -488,12 +490,12 @@ def fill(path, timeout: float = 25, before: bytes | None = None, notes: list | N
     key = _key(path)
     if key is not None and key in _DONE:            # this version was filled or needed nothing (the agent's loop
         return 0                                    # and the turn's end both ask)
-    vals = _compute(path, timeout)
+    vals = _compute(path, timeout, **({"most": most} if most else {}))
     if not vals:
         return 0
     if before:
         from meshpool_harness import xl_keep
-        vals, said = xl_keep.keep(path, _uncached(path) or {}, vals, before, timeout)
+        vals, said = xl_keep.keep(path, _uncached(path, most) or {}, vals, before, timeout)
         if said and notes is not None:
             notes.append(said)
     by_sheet: dict = {}

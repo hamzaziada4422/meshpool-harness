@@ -1284,6 +1284,10 @@ def _depends(wb, cells: dict, seeds: set) -> set:
         reads(text, me[0], me)
     todo += out
     out |= {s for s in seeds if s in cells}
+    by_column = defaultdict(list)                                 # a narrow range under each of its columns, a wide one under 0
+    for (s, r0, r1, c0, c1), us in many.items():
+        for col in range(c0, c1 + 1) if c1 - c0 < 64 else (0,):
+            by_column[(s, col)].append((r0, r1, c0, c1, us))
     done = set()
     while todo:
         k = todo.pop()
@@ -1292,8 +1296,8 @@ def _depends(wb, cells: dict, seeds: set) -> set:
         done.add(k)
         t, r, c = k
         hit = set(one.get(k, ()))
-        for (s, r0, r1, c0, c1), us in many.items():
-            if s == t and r0 <= r <= r1 and c0 <= c <= c1:
+        for r0, r1, c0, c1, us in (*by_column[(t, c)], *by_column[(t, 0)]):
+            if r0 <= r <= r1 and c0 <= c <= c1:
                 hit |= us
         for h in hit - out:
             out.add(h)

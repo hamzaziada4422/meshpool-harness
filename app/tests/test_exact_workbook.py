@@ -11,12 +11,19 @@ from tests.exact_book import WORDS, build, held, shown
 from tests.exact_parts import differs, parts, says
 
 
+_BUILT: dict = {}
+
+
 @pytest.fixture(params=["en", "fr", "ar"])
 def model(request, tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
     monkeypatch.setattr(O._CALL, "asked", None, raising=False)
     path = tmp_path / "Model.xlsx"
-    return path, build(path, request.param)
+    if request.param not in _BUILT:
+        build(path, request.param)
+        _BUILT[request.param] = path.read_bytes()
+    path.write_bytes(_BUILT[request.param])
+    return path, WORDS[request.param]
 
 
 def edit(path, *ops):
@@ -113,6 +120,55 @@ def test_a_sheet_and_a_note_are_added_and_nothing_else_moves(model):
     assert [ws.title for ws in wb] == [w["inputs"], w["model"], w["hidden"], "Bridge"] and wb[w["hidden"]].sheet_state == "hidden"
     assert wb[w["inputs"]]["B3"].comment.text == "From the broker's letter" and wb[w["inputs"]]["B4"].comment.text == "Check with the manager"
     assert shown(path)[("Bridge", "B1")] == shown(path)[(w["model"], "E9")]
+
+
+def test_a_column_put_in_before_the_months_takes_everything_with_it(model):
+    path, w = model
+    before = shown(path)
+    edit(path, {"op": "insert_columns", "sheet": w["model"], "column": "E"})
+    x = {k: v.decode("utf-8", "replace") for k, v in parts(path).items()}
+    assert "F7:AS7" in x["xl/worksheets/sheet1.xml"] and "$AS$9" in x["xl/charts/chart1.xml"] and "house style 7" in x["xl/charts/chart1.xml"]
+    now = shown(path)
+    assert now[(w["model"], "AS10")] == before[(w["model"], "AR10")] and now[(w["model"], "B7")] == before[(w["model"], "B7")]
+    import openpyxl
+    ws = openpyxl.load_workbook(path)[w["model"]]
+    assert ws["B7"].value == "=SUM(F7:AS7)" and ws["G5"].value == "=F5*(1+Rent_growth/12)" and ws.column_dimensions["C"].hidden
+    assert [str(c.sqref) for c in ws.conditional_formatting] == ["F10:AS10"] and str(ws.print_area).endswith("$AS$13")
+
+
+def test_a_column_and_a_row_taken_out(model):
+    path, w = model
+    edit(path, {"op": "delete_columns", "sheet": w["model"], "column": "C"}, {"op": "delete_rows", "sheet": w["model"], "row": 12, "count": 2})
+    import openpyxl
+    ws = openpyxl.load_workbook(path)[w["model"]]
+    assert ws["B7"].value == "=SUM(D7:AQ7)" and not ws.column_dimensions["C"].hidden and ws["A12"].value is None and [str(m) for m in ws.merged_cells.ranges] == ["A2:B2"]
+    assert "D7:AQ7" in parts(path)["xl/worksheets/sheet1.xml"].decode()
+
+
+def test_a_big_model_keeps_every_result_it_showed(tmp_path, monkeypatch):
+    """More formulas than meshpool works out for a file made here: the edit put them all in without their results."""
+    import openpyxl
+    from openpyxl.utils import get_column_letter as L
+
+    from meshpool_harness import xl_values
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
+    path = tmp_path / "Units.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active.title = "Inputs"
+    wb.active["A1"], wb.active["B1"] = "Growth", 0.03
+    for s in ("North", "South"):
+        ws = wb.create_sheet(s)
+        for r in range(1, 61):
+            ws.append([f"Unit {r}", 100 + r, *[f"={L(c - 1)}{r}*(1+Inputs!$B$1/12)" for c in range(3, 55)]])
+    wb.save(path)
+    xl_values.fill(path, most=10_000, timeout=80)
+    before = shown(path)
+    was, _ = edit(path, {"op": "set_cell", "sheet": "South", "cell": "B7", "value": 500})
+    after = shown(path)
+    assert differs(was, path, exact=True) <= {"xl/worksheets/sheet3.xml", "xl/workbook.xml"} and len(before) > 6000 and before.keys() == after.keys()
+    assert {(s, c[-1]) for s, c in before if before[(s, c)] != after[(s, c)]} == {("South", "7")}
+    edit(path, {"op": "set_cell", "sheet": "Inputs", "cell": "B1", "value": 0.04})
+    assert shown(path).keys() == before.keys() and shown(path)[("North", "C1")] == pytest.approx(101 * (1 + 0.04 / 12))
 
 
 def test_the_words_of_the_three_models_differ():

@@ -454,7 +454,8 @@ def _move_pivots(wb, ws, rows: RowMap) -> None:
 def grow_ranges(wb, ws, last: int, starts, cols, skip_rows, by: int = 1) -> tuple[int, list]:
     """Ranges over a list that ended on its last row, `last`, end `by` rows lower: the totals under it, names, charts,
     colours, drop-downs, the filter and the print area. starts: the rows such a range may begin on. cols: (first, last)
-    column of the list. A formula inside the list itself (rows skip_rows) is left alone: a running total stays one. Returns (ranges made longer, [(cell, its formula)] that end on that row
+    column of the list. A formula inside the list itself (rows skip_rows) is left alone, a running total stays one,
+    unless both rows of its range have a $. Returns (ranges made longer, [(cell, its formula)] that end on that row
     but begin elsewhere and so were left as they were)."""
     from openpyxl.utils import column_index_from_string as N
     count, left = [0], {}
@@ -465,16 +466,16 @@ def grow_ranges(wb, ws, last: int, starts, cols, skip_rows, by: int = 1) -> tupl
     def fn(text, host, cell, sqref):
         if sqref is not None:
             return text
-        if cell is not None and _same(host, ws.title) and cell.row in skip_rows and cols[0] <= cell.column <= cols[1]:
-            return text
+        own = cell is not None and _same(host, ws.title) and cell.row in skip_rows and cols[0] <= cell.column <= cols[1]
 
         def sub(m):
             if (m.group("skip") or not m.group("r2") or not last <= int(m.group("r2")) < last + by
                     or not _same(_sheet_of(m) or host or "", ws.title)
+                    or own and not (m.group("a1") and m.group("a2"))        # a share, =B2/SUM(B$2:B$9), reads the whole list
                     or not inside(m.group("c1").replace("$", ""), m.group("c2").replace("$", ""))):
                 return m.group(0)
             if int(m.group("r1")) not in starts:
-                if cell is not None:
+                if cell is not None and not own:
                     left[f"{host}!{cell.coordinate}"] = text
                 return m.group(0)
             count[0] += 1
