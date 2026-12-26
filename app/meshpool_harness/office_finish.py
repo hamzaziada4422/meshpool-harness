@@ -137,7 +137,7 @@ def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
 
 
 def check_file(root, rel: str, render: bool | None = None, light: bool = False, request: str = "",
-               new: bool = False, words: str = "") -> dict:
+               new: bool = False, sent=()) -> dict:
     """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str, "light": bool} for one
     file. light: an edit or derivation, checked for breakage only (full_check). new: made in this turn on this request."""
     _engines()
@@ -155,7 +155,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             from engines.forge.validate_pptx import validate
             res = validate(str(p), brief=_sidecar(p, "brief"), provenance=_sidecar(p, "provenance"),
                            storyline=_sidecar(p, "storyline"), render=render)
-            leave_out(p, res, words or request, lambda q: validate(q, render=render))   # the look of the person's own deck
+            leave_out(p, res, sent, lambda q: validate(q, render=render))   # the look of the person's own deck
             _forge(res, out)
         elif ext in (".xlsx", ".xlsm"):
             from engines.forge.tools import _sidecar
@@ -163,7 +163,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             from engines.forge.validate_xlsx import is_model, validate
             from engines.forge.own_layout import leave_out
             res = validate(str(p), recompute=_sidecar(p, "recompute"))
-            leave_out(p, res, words or request, validate)
+            leave_out(p, res, sent, validate)
             _forge(res, out)
             from openpyxl import load_workbook
             wb = load_workbook(str(p), read_only=True)
@@ -258,14 +258,15 @@ def _words(scope: str, request: str) -> str:
 
 
 def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
-           scope: str = "", words: str = "") -> dict:
+           scope: str = "", words: str = "", sent=()) -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
     this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
+    from engines.forge.own_layout import named_in
     from meshpool_harness.one_review import is_change
     rels = changed(root, since)
     words = words or _words(scope, request)
     files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
-                        new=not is_change(request, before is not None and rel in before), words=words) for rel in rels]
+                        new=not is_change(request, before is not None and rel in before), sent=sent or named_in(words)) for rel in rels]
     for f in files:                                    # its length against the message and the brief attached to it
         try:
             from engines.review.asks import too_long
@@ -438,7 +439,8 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None, read: bool = True,
-                 told=lambda name: False, own=None, words: str = ""):
+                 told=lambda name: False, own=None, words: str = "", sent=()):
+        self.sent = sent                   # the files the person sent in this chat
         self.words = str(words or "")      # the person's recent messages, with the files they attached
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
@@ -457,7 +459,7 @@ class Gate:
         self.note = ""
 
     def _look(self) -> dict:
-        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words)
+        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent)
 
     def hold(self, must: list, asked: str) -> None:
         """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files

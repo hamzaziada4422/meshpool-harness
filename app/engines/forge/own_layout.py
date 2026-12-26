@@ -35,7 +35,7 @@ def _parts(p: Path) -> set:
         wb.close()
 
 
-def base_of(path, words: str = "") -> Path | None:
+def base_of(path, sent=()) -> Path | None:
     """The person's file this one was made from: one they sent, or an older one beside it."""
     p = Path(path)
     ext = p.suffix.lower()
@@ -45,7 +45,7 @@ def base_of(path, words: str = "") -> Path | None:
     except OSError:
         return None
     mine, best = None, (0.0, None)
-    for q in [q for q in named_in(words) if q.suffix.lower() == ext] + near:
+    for q in [q for q in map(Path, sent or ()) if q.suffix.lower() == ext] + near:
         try:
             if q.resolve() == p.resolve() or not q.is_file() or q.stat().st_size > 30_000_000:
                 continue
@@ -72,11 +72,11 @@ _LOOK = {"P4", "P6", "P7", "P9", "P10", "P11", "P12", "P15", "P17", "P18", "P19"
 _LOOK_CHECKS = {"no_source_line", "source_position", "no_provenance", "left_edges", "outside_margin", "no_checks_sheet", "no_master_flag"}
 
 
-def leave_out(path, res: dict, words: str, look) -> str:
-    """Takes out of res["failures"] what the person's own file has too. look(path) -> the same check's result for that
+def leave_out(path, res: dict, sent, look) -> str:
+    """Takes out of res["failures"] what the person's own file has too. sent: the files they sent in this chat. look(path) -> the same check's result for that
     file. Returns the line that says so, "" when the file comes from none of theirs."""
     fails = [f for f in res.get("failures", []) if f.get("status") == "fail" and (f.get("rule") in _LOOK or f.get("check") in _LOOK_CHECKS)]
-    old = base_of(path, words) if fails else None
+    old = base_of(path, sent) if fails else None
     if old is None:
         return ""
     st = old.stat()

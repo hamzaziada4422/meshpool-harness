@@ -6987,6 +6987,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         and the result in the session's qa.json and the footer. A real problem that is left is said by _review_closing."""
         from meshpool_harness import office_finish as OF
         from meshpool_harness.agent import look as _LOOK
+        from meshpool_harness.agent.honesty import attached
         try:
             if (not OF.enabled() or self.plan or tools_off or g.get("budget_wrap") or getattr(self, "_delegate_depth", 0)
                     or getattr(self, "reports_to_agent", False)):
@@ -6995,7 +6996,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if gate is None:
                 gate = g["office_gate"] = OF.Gate(self.root, g.get("t0", 0), getattr(self, "dir", None),
                                                   request=getattr(self, "_asked_text", "") or "",   # this turn's ask
-                                                  words=self._said_words(),
+                                                  words=self._said_words(), sent=attached(self.messages),
                                                   before=getattr(self, "_tidy_before", None),
                                                   scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""),
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
@@ -11111,6 +11112,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     words = latest_first(self._user_texts()[-3:])
                     if words:
                         args = {**args, "_asked": words}
+                    from meshpool_harness.agent.honesty import attached
+                    sent = attached(self.messages) if name.endswith(("check_deck", "check_workbook")) else []
+                    if sent:
+                        args = {**args, "_sent": [str(f) for f in sent]}
                 with self._page_gate(name) as gate:
                     out, err = self._wait(self.mcp.call, name, {**args, "_gate": gate} if gate else args,
                                           on_stop=getattr(self.mcp, "abort_calls", None))

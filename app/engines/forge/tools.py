@@ -78,7 +78,7 @@ def rules_for(deck: Path, jobs) -> dict | None:
 
 
 def check_deck(path: str, slide_count: int | None = None, render: bool = True, data_files=None,
-               request: str | None = None, jobs: str | None = None, words: str = "") -> tuple[str, bool]:
+               request: str | None = None, jobs: str | None = None, sent=()) -> tuple[str, bool]:
     from .own_layout import leave_out
     from .validate_pptx import report_text, validate
     p = Path(path)
@@ -92,7 +92,7 @@ def check_deck(path: str, slide_count: int | None = None, render: bool = True, d
     res["failures"] += p22
     if p22:
         res["rules"]["P22"] = "fail"
-    theirs = leave_out(p, res, words, lambda q: validate(q, render=render))
+    theirs = leave_out(p, res, sent, lambda q: validate(q, render=render))
     return report_text(res, 30) + theirs + _scope_note(res) + _unchecked_note(res, "check_deck") + _for_you(), False
 
 
@@ -148,7 +148,7 @@ def rounds_note(p, tool: str = "") -> str:
     return ""
 
 
-def check_workbook(path: str, words: str = "") -> tuple[str, bool]:
+def check_workbook(path: str, sent=()) -> tuple[str, bool]:
     from .own_layout import leave_out
     from .validate_xlsx import report_text, validate
     p = Path(path)
@@ -156,7 +156,7 @@ def check_workbook(path: str, words: str = "") -> tuple[str, bool]:
         return f"File not found: {path}", True
     res = validate(str(p), recompute=_sidecar(p, "recompute"))
     _untrusted_note(res, "X7", "recompute", p)
-    theirs = leave_out(p, res, words, validate)
+    theirs = leave_out(p, res, sent, validate)
     errs = any(f.get("status") == "fail" and f.get("severity") == "error" and f.get("fix_scope", "content") == "content"
                for f in res.get("failures", []))
     # Deere in the app (Dec 2026): the model called the remaining errors "style preferences" and delivered

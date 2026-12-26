@@ -28,7 +28,7 @@ def test_next_month_s_slides_are_not_sent_back_for_the_person_s_own_layout(tmp_p
     old, new = _deck(sent / "October.pptx", "October"), _deck(tmp_path / "November.pptx", "November")
     alone = check_deck(str(new), render=False)[0]
     assert "to put right" in alone and "topic label" in alone
-    said = check_deck(str(new), render=False, words=f"Same for November.\n\n[The user sent a document: 'October.pptx' (30 KB). It is saved at: {old}. Its text is not inlined]")[0]
+    said = check_deck(str(new), render=False, sent=[str(old)])[0]
     assert "topic label" not in said and "This file follows October.pptx" in said
 
 
@@ -47,7 +47,7 @@ def test_figures_are_told_whoever_made_the_file(tmp_path, monkeypatch):
     wrong = {"rule": "P38", "check": "total", "status": "fail", "message": "Slide 2: the total is 9, its rows add to 8"}
     look = {"rule": "P20", "check": "dead_space", "status": "fail", "message": "Slide 2: 50% is empty", "slide": 2}
     res = {"failures": [wrong, look], "rules": {"P38": "fail", "P20": "fail"}}
-    OL.leave_out(p, res, "", lambda q: {"failures": [dict(wrong), dict(look, message="Slide 2: 61% is empty")]})
+    OL.leave_out(p, res, [], lambda q: {"failures": [dict(wrong), dict(look, message="Slide 2: 61% is empty")]})
     assert res["failures"] == [wrong] and res["rules"] == {"P38": "fail", "P20": "pass"}
 
 
@@ -57,7 +57,7 @@ def test_another_file_of_the_person_is_no_base(tmp_path):
     pr = Presentation()
     pr.slides.add_slide(pr.slide_layouts[0]).shapes.title.text = "A new deck"
     pr.save(str(tmp_path / "new.pptx"))
-    assert OL.base_of(tmp_path / "new.pptx", f"saved at: {old}. It is") is None
+    assert OL.base_of(tmp_path / "new.pptx", [old]) is None
 
 
 def test_the_places_of_a_round_are_no_typed_figure():
@@ -96,3 +96,71 @@ def test_the_edit_says_which_words_it_wrote_over(tmp_path):
     out = out[0] if isinstance(out, tuple) else out
     assert 'it said "Commentaire du client (5 lignes maximum) :" before' in out and out.count("it said") == 1
     assert load_workbook(p).active["B18"].value == 8
+
+
+def test_the_running_app_hands_the_check_the_files_that_were_sent(tmp_path, monkeypatch):
+    """A whole turn: the notes on a message are not part of the person's words, so a check given only the words never
+    found the file they sent. The call the model makes and the check at the end of the turn both get it."""
+    import json
+    from meshpool_harness import office_finish as OF
+    from meshpool_harness.agent import core
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    monkeypatch.setenv("MH_PROFILES_DEFAULTS", "none")
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")                # conftest turns it off
+    (tmp_path / "sent").mkdir()
+    chat = tmp_path / "chat"
+    chat.mkdir()
+    old = _deck(tmp_path / "sent" / "October.pptx", "October")
+    tool, got, gates = "mcp__meshpool-office__check_deck", [], []
+
+    class Servers:
+        last_images = None
+        def schemas(self):
+            return [{"type": "function", "function": {"name": tool, "description": "Check a deck", "parameters": {
+                "type": "object", "properties": {"path": {"type": "string"}}}}}]
+        def builtin_tool_names(self, module):
+            return set()
+        def has(self, n):
+            return n == tool
+        def annotations(self, n):
+            return {}
+        def online_names(self):
+            return set()
+        def call(self, name, args):
+            got.append(args)
+            _deck(chat / "November.pptx", "November")
+            return "Nothing to put right.", False
+
+    class Gate(OF.Gate):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            gates.append(self.sent)
+    monkeypatch.setattr(OF, "Gate", Gate)
+    a = core.Agent(str(chat), mode="auto", profile="work", emit=lambda e: None)
+    a.chat_mode, a.mcp = True, Servers()
+    calls = []
+
+    def post(base, key, body, stream):
+        calls.append(1)
+        m = {"role": "assistant", "content": "The November slides are done."}
+        if len(calls) == 1:
+            m = {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {
+                "name": tool, "arguments": json.dumps({"path": "November.pptx"})}}]}
+        return {"choices": [{"message": m, "finish_reason": "stop"}], "usage": {"prompt_tokens": 9, "completion_tokens": 9}}, True
+    a._post = post
+    a.send(f"Same for November.\n\n[The user sent a document: 'October.pptx' (30 KB). It is saved at: {old}. Its text is not inlined here]")
+    assert got and got[0].get("_sent") == [str(old)]
+    assert gates and [str(x) for x in gates[0]] == [str(old)]
+
+
+def test_the_end_of_turn_check_holds_the_new_deck_to_the_one_that_was_sent(tmp_path):
+    from meshpool_harness.office_finish import check_file
+    (tmp_path / "sent").mkdir()
+    chat = tmp_path / "chat"
+    chat.mkdir()
+    old = _deck(tmp_path / "sent" / "October.pptx", "October")
+    _deck(chat / "November.pptx", "November")
+    alone = [f["rule"] for f in check_file(chat, "November.pptx", render=False)["fails"]]
+    held = [f["rule"] for f in check_file(chat, "November.pptx", render=False, sent=[old])["fails"]]
+    assert "P11" in alone and "P11" not in held

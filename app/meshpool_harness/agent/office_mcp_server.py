@@ -4412,10 +4412,10 @@ TOOLS = {
                    "hand-write slides with python-pptx. 5-10 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
-    "revise_slides": (revise_slides, "Change slides of any .pptx: the asked ones are built again in their place, "
-                      "checked and saved; the others stay as they are. For any change edit_office_file cannot make; never "
-                      "patch shapes with python-pptx. Also restyles a whole deck (redesign, McKinsey style, icons): every "
-                      "slide is redrawn from its own words and figures, no question first. slides: numbers (optional). "
+    "revise_slides": (revise_slides, "Build slides of a .pptx again from their words, in meshpool's look; the others stay as they are. "
+                      "For a deck make_deck made, or when the user asks for a new look (redesign, McKinsey style, icons): then "
+                      "every slide, no question first. It does not keep the look of a deck the user has: new words, figures, "
+                      "rows or a chart there are edit_office_file or python-pptx. slides: numbers (optional). "
                       "5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
@@ -4549,7 +4549,8 @@ def _forge_tool(name):
         if name == "check_deck":                    # the facts of the build that made it: its own figures are not "in no file"
             kw["jobs"] = str(OJ.scratch_root(_scope()))
         if name in ("check_deck", "check_workbook"):    # with the files they sent: own_layout.py
-            kw["words"] = str(getattr(_CALL, "asked", None) or "")
+            from engines.forge.own_layout import named_in
+            kw["sent"] = getattr(_CALL, "sent", None) or named_in(getattr(_CALL, "asked", None) or "")
         out = fn(str(p), **kw)
         if name == "check_deck":
             _note_deck_check(p, out)
@@ -4743,6 +4744,7 @@ def _as_mcp(fn, props: dict):
         _CALL.model = args.pop("_model", None) or priv.get("_model")    # and its model (else the engine uses MH_MODEL)
         _CALL.chat = args.pop("_chat", None) or priv.get("_chat")       # and the chat: builds and usage are per chat
         _CALL.asked = args.pop("_asked", None) or priv.get("_asked") or _asked_file()   # and the user's own words
+        _CALL.sent = args.pop("_sent", None) or priv.get("_sent")       # and the files they sent in this chat
         _CALL.dc_notes = None                            # what dcf_call read from those words, per call
         extra = sorted(k for k in args if k not in props) if props else []
         from meshpool_harness.core import usage as _U
