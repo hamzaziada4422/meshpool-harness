@@ -18,9 +18,9 @@ Worst first. Found on 07d36e7c6 (0.0.54) unless it says otherwise. "Repeat" is a
 
 ### 2b. After an hour Undo no longer has the person's version
 - **What a person sees.** They work in a chat, close meshpool, open it later, let the chat change or delete files, press Undo, and for some files it says "its earlier copy is missing or damaged, so it was left as is". A deleted file stays gone. Found by R11.
-- **Measured** on 5923e856f (finance/w-A3), an hour later, seed 26: 5 of the person's files in one chat. 07d36e7c6 not measured yet.
+- **Measured** on 5923e856f (finance/w-A3), an hour later, seed 26: 5 of the person's files in one chat. 07d36e7c6 with the same seed and changes: every file came back, so the fault is the branch's own.
 - **Repeat.** `python testkit/technical.py undolater --app DIR --only "an hour" --seed 26`.
-- **Likely cause** (R11's, not proved here). The tidying in `checkpoints.py` (`gc()`, `_marks()`) deletes copies older than an hour that only the list of unchanged files still refers to.
+- **Cause** (read in the code of 5923e856f). `checkpoints.py:885` and `:967` write four parts for a file in the list of unchanged files; `_marks()` at `:1906` still looks for three, so `gc()` deletes every copy that only this list names, once it is an hour old.
 
 ## Scrolling (gate 13)
 
