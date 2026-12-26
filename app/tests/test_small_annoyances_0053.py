@@ -95,14 +95,12 @@ def test_a_temp_variable_in_a_file_name_makes_no_folder_among_the_users_files(tm
     assert O._resolve("$TMPDIRECTORY.pptx", find=False) == tmp_path / "$TMPDIRECTORY.pptx"
 
 
-def test_a_narrow_margin_is_not_called_a_collision(monkeypatch):
+def test_what_is_wrong_is_said_in_its_own_words(monkeypatch):
+    """The kind of check was named instead ("some things collide on slide 2"): a stronger claim than the finding (0.0.55)."""
     from meshpool_harness import checks as C
-    rows = []
+    rows = ["Q3.pptx: Slide 2: Title overlaps Chart (0.40in x 0.30in). Move one."]
     monkeypatch.setattr(C, "_latest_details", lambda run: [{"kind": "detail", "subject": json.dumps({"lines": rows})}])
-    rows[:] = ["Spacing is even and nothing collides: Slide 7, Shops: outside the safe margins."]
-    assert C._problems("r", {}) == []
-    rows[:] = ["Spacing is even and nothing collides: Slide 2: Title overlaps Chart (0.40in x 0.30in) without a declared overlay."]
-    assert C._problems("r", {}) == ["some things collide on slide 2"]
+    assert C._problems("r") == ["Q3.pptx: Slide 2: Title overlaps Chart (0.40in x 0.30in)"]
 
 
 def test_a_chart_python_pptx_drew_opens_without_repair(tmp_path):
@@ -183,9 +181,9 @@ def test_the_note_under_an_answer_does_not_speak_of_checks():
     rep = {"files": [{"file": "Memo.docx", "tool": "check_document", "fails": [{"rule": "W5", "message": "No source beside 65,000", "scope": "content"}, {"rule": "W9", "message": "x", "scope": "content"}],
                       "unchecked": [], "error": ""}]}
     assert OF.answer_note(rep) == ""                               # small points are under the answer's footer, not in it
-    rep["files"][0]["fails"].append({"rule": "md:review", "message": "Moving day: x", "issue": "The date differs from the one in the title", "scope": "content"})
+    rep["files"][0]["fails"].append({"rule": "md:W6", "message": "The rent is 65,000 in one place and 56,000 in another", "scope": "content"})
     note = OF.answer_note(rep)
-    assert "to look at in Memo.docx" in note and "check" not in note.lower()
+    assert "Memo.docx" in note and "check" not in note.lower()
 
 
 def test_a_copy_drawn_to_be_looked_at_is_put_away(tmp_path):

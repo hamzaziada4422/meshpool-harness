@@ -108,6 +108,8 @@ def test_a_deck_build_records_its_rules(home):
     prs.save(p)
     K.begin("d1")
     res = VP.validate(str(p), render=False)
+    from engines.forge.findings import proven
+    res["rules"] = proven(res["failures"], res["rules"])[0]     # a rule with opinions only did not fail (0.0.55)
     ran = [s for s in res["rules"].values() if s != "not_run"]
     ok = sum(1 for s in ran if s in ("pass", "warn"))
     bad = sum(1 for s in ran if s == "fail")

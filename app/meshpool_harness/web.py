@@ -2180,31 +2180,6 @@ def verify_numbers(answer: str, ledger: str = "", _leds: list | None = None, ext
             "or say they are your own estimate:\n- " + "\n- ".join(bad[:15]))
 
 
-def unsourced_figures(texts: list[str], since: float = 0.0, engine_text: str = "") -> str:
-    """The automatic check behind every final answer: when a deep-research run happened since `since` (an epoch time), every
-    figure of the answer and of the documents written this turn (deck, report, memo text) must appear in what it collected.
-    Returns the message to send back to the model, or '' when there is no ledger or every figure traces. The numbers the
-    user gave, the model's own arithmetic and any figure it labels as an estimate are the model's to mark, hence one
-    round back to it rather than a block."""
-    leds = [l for l in _LEDGERS.values() if l.get("ts", 0) >= since]
-    if not leds or not any(t and t.strip() for t in texts):
-        return ""
-    bad = []
-    for t in texts:
-        if not t or not t.strip():
-            continue
-        r = verify_numbers(t, "", leds, extra_ok=engine_text, labelled_ok=True)
-        if "NOT found" in r:
-            bad.append(r.split(":\n", 1)[1] if ":\n" in r else r)
-    if not bad:
-        return ""
-    return ("These figures are not in any source collected this turn:\n" + "\n".join(bad)[:2500]
-            + "\nFor each: find a source and cite it, remove it, or mark it plainly as your own estimate or the user's input. "
-            "Do not present an unsourced figure as sourced. Then write your whole answer again, as the user will read it: "
-            "lead with the result (what was made and the answer it gives), with each figure's source or label in it; "
-            "do not reply with only a list of where the figures came from.")
-
-
 _VENDOR_KINDS = (("estimates", r"consensus|estimates?|forecasts?|guidance|target price"), ("comps", r"peers?|comparables?|comps|multiples?"),
                  ("transactions", r"transactions?|deals?|m&a|acquisitions?|precedent"),
                  ("prices", r"share price|stock price|market cap|enterprise value|52-week"),

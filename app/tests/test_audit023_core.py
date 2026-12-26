@@ -203,7 +203,7 @@ def test_meshpool_notes_are_lowercase():
     from meshpool_harness.agent import core as K
     from meshpool_harness.agent import mcp_assist as MA
     from meshpool_harness.core import textcalls as TC
-    for note in (K.ACT_NUDGE, K.FAILED_STEPS_NUDGE, K.UNCHECKED_NUDGE, K.IGNORE_NUDGE, K.CAP_NUDGE, TC.MALFORMED_NUDGE,
+    for note in (K.ACT_NUDGE, K.FAILED_STEPS_NUDGE, K.UNCHECKED_NUDGE, K.FILE_NUDGE, TC.MALFORMED_NUDGE,
                  MA.FAIL_HINT.strip(), K.RESUME_NOTE.strip("\n​")):
         assert note.startswith("[meshpool] "), note[:40]
     src = "\n".join(p.read_text(encoding="utf-8") for p in (REPO / "app" / "meshpool_harness").rglob("*.py"))

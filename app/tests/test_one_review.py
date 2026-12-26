@@ -1,5 +1,6 @@
-"""Who reads a finished file, when, and how often (meshpool_harness/one_review.py): free checks in code every time, one
-reader only when stakes or size call for it, one repair, and never a worse file. The faulty files are testkit/faulty_files.py."""
+"""What is checked in a finished file: checks in code every time, one repair, and never a worse file. A second model read each
+memo, letter and contract until 0.0.54 and its view went back to the first one. That is an opinion (agent/app_notes.py), so
+since 0.0.55 no file is read by a second model and the tests below that asked for a reading say so. The faulty files are testkit/faulty_files.py."""
 import json
 import sys
 from pathlib import Path
@@ -43,7 +44,10 @@ def _says(tmp_path, ask, file, make):
 def test_a_fault_is_found_with_no_model(tmp_path, case):
     import re
     _, fault, ask, file, make, want = case
-    says, _ = _says(tmp_path, ask, file, make)
+    says, f = _says(tmp_path, ask, file, make)
+    if case[0] == "section-memo":                     # found by the words of the request: an opinion, kept in the log (0.0.55)
+        assert not any(re.search(want, x) for x in says)
+        says = [x["message"] for x in f["opinions"]]
     assert any(re.search(want, x) for x in says), (fault, says)
 
 
@@ -147,24 +151,12 @@ def _run(root, ask, fix):
     return sent, note
 
 
-def test_one_reader_once_and_one_repair(tmp_path, monkeypatch):
-    c = _reader(monkeypatch, _objects("it does not say who hands back the keys"), _objects("never asked"))
-    p = tmp_path / "letter.docx"
-    FF.docx(FF.LETTER)(p)
-    better = FF.docx(FF.LETTER[:4], "Tom Reed will hand you the keys on the last day.", FF.LETTER[4:])
-    sent, note = _run(tmp_path, LETTER, lambda n: better(p))
-    assert len(c.requests) == 1 and len(sent) == 1 and note == ""
-    system, user = (m["content"] for m in c.requests[0]["messages"])
-    assert "banking" not in system and "You are: the landlord reading this letter" in user and "hand back the keys" in user
-    assert "who hands back the keys" in sent[0] and "Tom Reed will hand you" in ONE.text_of(p)
-
-
-def test_a_memo_with_nothing_at_stake_is_read_once_for_what_it_invents(tmp_path, monkeypatch):
-    c = _reader(monkeypatch, _objects("the request gives no lease date"), _objects("never asked"))
-    FF.docx("# Move", FF.MOVE, FF.NEXT)(tmp_path / "memo.docx")
-    sent, note = _run(tmp_path, FF.ASK_MOVE, lambda n: None)
-    assert len(sent) == 1 and "no lease date" in sent[0] and note == "" and len(c.requests) == 1
-    assert "claims nothing they did not say" in c.requests[0]["messages"][0]["content"]
+@pytest.mark.parametrize("ask, make", [(LETTER, FF.docx(FF.LETTER)), (FF.ASK_MOVE, FF.docx("# Move", FF.MOVE, FF.NEXT))], ids=["letter", "memo"])
+def test_no_second_model_reads_a_file(tmp_path, monkeypatch, ask, make):
+    """A letter and a memo were read once by a model that played their reader, and its view was sent back."""
+    c = _reader(monkeypatch, _objects("it does not say who hands back the keys"))
+    make(tmp_path / "letter.docx")
+    assert _run(tmp_path, ask, lambda n: None) == ([], "") and not c.requests
 
 
 def test_nobody_reads_a_packing_list(tmp_path, monkeypatch):
@@ -184,19 +176,19 @@ def test_a_reader_that_answers_nonsense_changes_nothing(tmp_path, monkeypatch):
 # ---------- a repair never makes it worse --------------------------------------------------------------------------------
 @pytest.mark.parametrize("repair", ["a new fault", "half the text gone", "does not open", "deleted"])
 def test_a_repair_that_makes_it_worse_is_put_back(tmp_path, monkeypatch, repair):
-    _reader(monkeypatch, _objects("the tone is cold"))
     p = tmp_path / "letter.docx"
-    FF.docx(FF.LETTER)(p)
+    wrong = FF.swap(FF.LETTER, "Porter", "Portar")                    # a name that is not the one in the message
+    FF.docx(wrong)(p)
     first = p.read_bytes()
 
     def fix(n):
         if repair == "deleted":
             return p.unlink()
-        {"a new fault": FF.docx(FF.swap(FF.LETTER, "Porter", "Portar")), "half the text gone": FF.docx(FF.LETTER[:2]),
+        {"a new fault": FF.docx(FF.swap(wrong, "Sara Haddad", "[Insert name]")), "half the text gone": FF.docx(FF.LETTER[:2]),
          "does not open": FF.broken}[repair](p)
     sent, undone = [], []
     note = OF.run(tmp_path, 0, lambda m: (sent.append(m), fix(1)), request=LETTER, before=set(), undone=undone)
-    assert len(sent) == 1 and p.read_bytes() == first and note == "One thing to look at in letter.docx: the tone is cold."
+    assert len(sent) == 1 and p.read_bytes() == first and note.startswith("A name in letter.docx")
     assert [Path(u).name for u in undone] == ["letter.docx"]          # so the reply given before the repair stands
 
 
@@ -282,22 +274,17 @@ def test_a_turn_with_nothing_at_stake_makes_no_extra_call(tmp_path, monkeypatch)
     assert len(a.main) == 1 and not a.reads
 
 
-def test_a_letter_to_the_landlord_is_read_once_and_repaired_once(tmp_path, monkeypatch):
-    better = FF.docx(FF.LETTER[:4], "Tom Reed will hand you the keys on the last day.", FF.LETTER[4:])
-    a = _Agent(tmp_path, monkeypatch, [(FF.docx(FF.LETTER), "Saved letter.docx."), (better, "Added who brings the keys.")],
-               _objects("it does not say who hands back the keys"))
-    a.agent.send(LETTER)
-    assert len(a.reads) == 1 and len(a.main) == 2
-    assert "You are: the landlord" in str(a.reads[0]["messages"][1]["content"])
-    assert "Tom Reed" in ONE.text_of(a.proj / "letter.docx")
+def test_a_letter_to_the_landlord_makes_no_extra_call(tmp_path, monkeypatch):
+    a = _Agent(tmp_path, monkeypatch, [(FF.docx(FF.LETTER), "Saved letter.docx.")], _objects("it does not say who hands back the keys"))
+    assert a.agent.send(LETTER).startswith("Saved letter.docx.")
+    assert len(a.main) == 1 and not a.reads
 
 
-def test_the_look_puts_the_first_version_back_and_the_reply_that_goes_with_it(tmp_path, monkeypatch):
-    first = FF.docx(FF.LETTER)
-    a = _Agent(tmp_path, monkeypatch, [(first, "Saved letter.docx."), (FF.docx(FF.LETTER[:2]), "Made it warmer.")],
-               _objects("the tone is cold"))
+def test_the_first_version_is_put_back_and_the_reply_that_goes_with_it(tmp_path, monkeypatch):
+    first = FF.docx(FF.swap(FF.LETTER, "Porter", "Portar"))
+    a = _Agent(tmp_path, monkeypatch, [(first, "Saved letter.docx."), (FF.docx(FF.LETTER[:2]), "Made it warmer.")], None)
     final = a.agent.send(LETTER)
-    assert "hand back the keys" in ONE.text_of(a.proj / "letter.docx")
+    assert len(a.main) == 2 and "hand back the keys" in ONE.text_of(a.proj / "letter.docx")
     assert final.startswith("Saved letter.docx.") and "warmer" not in final
 
 
@@ -328,21 +315,20 @@ def test_a_real_fault_in_a_small_change_still_reaches_the_model(tmp_path, monkey
     ("Make a packing list for the open day", "placeholder", False),                                # TBD as a status
     ("Write a poem about the open day", "layout", True)])
 def test_only_a_plain_fault_is_sent_back_when_nobody_reads_the_file(tmp_path, monkeypatch, ask, rule, back):
-    a = _Agent(tmp_path, monkeypatch, [(FF.docx("The open day is on Thursday."), "Done.")] * 2, _objects("x"))
+    a = _Agent(tmp_path, monkeypatch, [(FF.docx("The open day is on Thursday."), "Done.")] * 4, _objects("x"))
     monkeypatch.setattr(L, "render_doc", lambda *x, **k: {"findings": [{"rule": rule, "msg": "page 1", "sel": "", "views": []}],
                                                           "shots": [], "text": ""})
     a.agent.send(ask)
-    assert len(a.main) == (2 if back else 1) and not a.reads
+    assert len(a.main) == (3 if back else 1) and not a.reads     # a page that is still broken goes back once more (0.0.55), then no more
 
 
 def test_what_is_sent_back_has_no_codes_and_asks_for_no_word_on_checks(tmp_path, monkeypatch):
     """11 of 12 finished live runs told the person about our checks: the messages had asked for it."""
     import re
-    _reader(monkeypatch, _objects("it does not say who hands back the keys"))
     p = tmp_path / "letter.docx"
     FF.docx(FF.swap(FF.LETTER, "Porter", "Portar"))(p)
     sent, _ = _run(tmp_path, LETTER, lambda n: FF.docx(FF.LETTER)(p))
-    assert len(sent) == 2
+    assert len(sent) == 1
     for m in sent:
         assert not re.search(r"\[(?!meshpool)[\w:]+\]|\bcheck|\breview", m), m
 
@@ -390,10 +376,8 @@ def _typed(*rows):
 
 @pytest.mark.parametrize("file, ask, first, fixed, told, kept", [
     ("letter.docx", LETTER, D(TWO_LEFT), D(FF.swap(TWO_LEFT, "[Date]", "23 December 2026")), ["[Date]", "[Insert name]"], "23 December 2026"),
-    ("letter.docx", LETTER, D(TWO_NAMES), D(FF.swap(TWO_NAMES, "Reid", "Reed")), ["Reid", "Portar"], "Harlow & Reed"),
-    ("budget.xlsx", "Make an Excel budget model for the office move", _typed(*SEVEN),
-     _typed(SEVEN[0], *[(a, b, "Quote" if i < 5 else "") for i, (a, b, _) in enumerate(SEVEN[1:])]), ["7 typed input"], "Quote")],
-    ids=["placeholders", "names", "sources"])
+    ("letter.docx", LETTER, D(TWO_NAMES), D(FF.swap(TWO_NAMES, "Reid", "Reed")), ["Reid", "Portar"], "Harlow & Reed")],
+    ids=["placeholders", "names"])
 def test_a_repair_of_some_of_the_faults_is_kept(tmp_path, monkeypatch, file, ask, first, fixed, told, kept):
     monkeypatch.setenv("MH_LOOK_REVIEWER", "0")
     p = tmp_path / file
@@ -402,6 +386,12 @@ def test_a_repair_of_some_of_the_faults_is_kept(tmp_path, monkeypatch, file, ask
     sent, note = _run(tmp_path, ask, lambda n: fixed(p))
     assert len(sent) == 1 and all(t in sent[0] for t in told)       # all of them are named at once
     assert kept in ONE._every_word(p) and p.read_bytes() != was
+
+
+def test_a_typed_input_without_a_source_is_not_sent_back(tmp_path):
+    """It went back as "7 typed inputs have no source": how a model is documented is the author's choice (0.0.55)."""
+    _typed(*SEVEN)(tmp_path / "budget.xlsx")
+    assert _run(tmp_path, "Make an Excel budget model for the office move", lambda n: None) == ([], "")
 
 
 def test_a_check_that_names_one_fault_at_a_time_shows_the_next_and_that_is_better(tmp_path):
@@ -419,29 +409,19 @@ LONG = [*FF.LETTER[:4], *["We have been very happy here and we remember the many
         *FF.LETTER[4:]]
 
 
-@pytest.mark.parametrize("what, short, stays", [
-    ("The letter is far too long: cut the repeated thanks so that it fits half a page", FF.LETTER, True),
-    ("The letter is far too long: cut the repeated thanks so that it fits half a page",
-     ["Dear Mr Porter,", "Harlow & Reed will leave 18 Farringdon Lane when the lease ends on 31 March 2027.", "Yours sincerely,", "Sara Haddad"], True),
-    ("The letter is far too long: cut the repeated thanks so that it fits half a page", FF.LETTER[:2], False),
-    ("The letter is far too long: cut the repeated thanks so that it fits half a page", FF.swap(FF.LETTER, "31 March 2027", "spring"), False),
-    ("The tone is cold", FF.LETTER, False)], ids=["asked", "asked, very short", "nothing left", "the date is gone", "not asked"])
-def test_a_shorter_file_is_kept_when_the_reader_asked_for_it(tmp_path, monkeypatch, what, short, stays):
-    _reader(monkeypatch, _objects(what))
+@pytest.mark.parametrize("short, stays", [
+    (FF.LETTER, True),
+    (["Dear Mr Porter,", "Harlow & Reed will leave 18 Farringdon Lane when the lease ends on 31 March 2027.", "Yours sincerely,", "Sara Haddad"], True),
+    (FF.LETTER[:2], False), (FF.swap(FF.LETTER, "31 March 2027", "spring"), False)],
+    ids=["shorter", "very short", "nothing left", "the date is gone"])
+def test_a_shorter_file_is_kept_when_the_finding_asked_for_it(tmp_path, short, stays):
+    """The finding came from a second model; the rule for keeping the repair is the same whoever says "too long"."""
     p = tmp_path / "letter.docx"
-    # (nothing in it is said twice when nobody asks for less: a repeated sentence is a fault the checks send back)
-    D(LONG if "long" in what else [*LONG[:4], *(f"{x} was a good year here and we thank you for it with all our heart, {x + 1} even more so." for x in range(2001, 2013)), *FF.LETTER[4:]])(p)
-    first = p.read_bytes()
-    undone = []
-    OF.run(tmp_path, 0, lambda m: D(short)(p), request=LETTER, before=set(), undone=undone)
-    assert (p.read_bytes() != first) is stays and bool(undone) is not stays
-
-
-def test_the_look_keeps_a_shorter_file_its_reader_asked_for(tmp_path, monkeypatch):
-    a = _Agent(tmp_path, monkeypatch, [(D(LONG), "Saved letter.docx."), (D(FF.LETTER), "Shortened it.")],
-               _objects("far too long, cut the repeated thanks so that it fits half a page"))
-    a.agent.send(LETTER)
-    assert ONE._words(a.proj / "letter.docx") < 80
+    D(LONG)(p)
+    keep = ONE.Kept([p], lambda q: (1,), [p], asked="The letter is far too long: cut the repeated thanks so that it fits half a page",
+                    request=LETTER)
+    D(short)(p)
+    assert (keep.settle(lambda q: (0,)) == []) is stays
 
 
 @pytest.mark.parametrize("ask, want", [

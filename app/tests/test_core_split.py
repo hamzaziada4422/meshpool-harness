@@ -14,7 +14,7 @@ APP = Path(__file__).resolve().parents[1]
 GUARDS = ["_step_cap", "_loop_tripped", "_track_progress", "_break_loop", "_repeat_note", "_repeat_guard", "_tree_sig",
           "_write_target", "_tool_error", "_stuck_cycle", "_inspection", "_shape_run_note", "_tree_fingerprint",
           "_cycle_note", "_scratch_rewrite_note", "_refusal_escalation", "_budget_escalation", "_step_budget",
-          "_failure_escalation", "_v3_notes", "_nudge_limit", "_nudge_ok", "_nudged", "_grade_info",
+          "_failure_escalation", "_v3_notes", "_grade_info",
           "_accepted_actions", "_local_check_passed", "_small_job", "_small_code_verified", "_grade_commands",
           "_grade_usage", "_grade_gate", "grade_now", "_claims_pre", "_claims_gate", "_blocker_stop",
           "_office_verify_note"]
@@ -28,10 +28,6 @@ def test_guards_moved_and_still_on_agent():
         fn = inspect.getattr_static(core.Agent, n)
         fn = getattr(fn, "__func__", fn)
         assert inspect.getsourcefile(fn).endswith("agent_guards.py"), n
-
-
-def test_nudge_limit_stays_a_staticmethod():
-    assert isinstance(inspect.getattr_static(core.Agent, "_nudge_limit"), staticmethod)
 
 
 def test_moved_code_reads_core_globals_at_call_time(monkeypatch):

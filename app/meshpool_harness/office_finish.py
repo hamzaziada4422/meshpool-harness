@@ -10,16 +10,13 @@ harnesses and Pi in harnesses/).
 
 - a new file of any kind: names, dates, amounts, parts and language against the request (engines/review/asked_for.py)
 
-A failure the author can fix (fix_scope "content", severity "error": the same failures check_deck and check_workbook
-put first, and that goal.chat_gates checks) goes back to the agent once, all of them in one message in review order:
-substance, integrity, hygiene, presentation (agent/review_loop.stage_of). A hand-built DCF also gets the MD rubric's
-blocking substance items (engines/valuation/dcf_md). When the repair does not make a file better, the version before it
-is put back (one_review.Kept). A file whose stakes or size call for it is then read once by one model
-(one_review.decide), here for an outside agent and in the look (agent/look.py) for meshpool's own. What
-still fails after that is recorded in the session's qa.json and stands under "Checked" in the footer; only a real problem
-for the person (a wrong total, a file that may not open, figures that could not be recalculated) is added to the answer, in
+What is proved wrong (proved() below) goes back to the agent once, all of it in one message in review order: substance,
+integrity, hygiene, presentation (agent/review_loop.stage_of); a page or a cell that is still broken, once more. When the
+repair does not make a file better, the version before it is put back (one_review.Kept). Opinions, such as how a model is
+best laid out or that an input has no Source, are sent to nobody: they stand in the session's qa.json. No second model reads
+the file. What still fails after that is in qa.json too and stands under "Checked" in the footer; only a real problem for
+the person (a wrong total, a file that may not open, figures that could not be recalculated) is added to the answer, in
 their words and language (filereply.problems).
-No threshold here: the validators decide, unchanged.
 
 MH_OFFICE_FINISH_GATE=0 turns it off (the test suite does, as for the grader; tests/test_office_finish_gate.py covers
 it). MH_OFFICE_GATE_RENDER=0 leaves out the deck render (it goes through the shared LibreOffice and the convert cache)."""
@@ -32,7 +29,6 @@ import sys
 import time
 from pathlib import Path
 
-READ_WAIT_S = 45.0                # the reader of a finished file may take this long; later the turn ends without it
 PER_FILE = 8                       # failures listed per file in one fix message (the rest are counted)
 OFFICE = (".pptx", ".xlsx", ".xlsm", ".docx")
 TOOL = {".pptx": "check_deck", ".xlsx": "check_workbook", ".xlsm": "check_workbook", ".docx": "check_document"}
@@ -64,11 +60,12 @@ ASSUMPTION_RULE = "dcf:assumption_unexplained"
 _COUNT = re.compile(r"(?:.{1,160}?: )?(\d{1,5}) [a-z]")
 
 
-def _fail(rule: str, message: str, scope: str = "content", n: int = 0) -> dict:
+def _fail(rule: str, message: str, scope: str = "content", n: int = 0, check: str = "") -> dict:
     """n: in how many places it is wrong; without it, the number the finding itself begins with, or 1."""
     text = " ".join(str(message or "").split())
     m = None if n else _COUNT.match(text)
-    return {"rule": str(rule), "message": text[:300], "scope": scope, "n": n or (int(m.group(1)) if m else 1)}
+    return {"rule": str(rule), "message": text[:300], "scope": scope, "n": n or (int(m.group(1)) if m else 1),
+            **({"check": check} if check else {})}
 
 
 def _forge(res: dict, out: dict) -> None:
@@ -77,7 +74,7 @@ def _forge(res: dict, out: dict) -> None:
         if f.get("status") == "fail" and f.get("severity", "error") == "error":
             # a file that does not open is the author's to put right whoever drew it, never a matter of layout
             scope = "content" if f.get("rule") in ("P0", "X0") and f.get("check") != "custom_rules" else f.get("fix_scope", "content")
-            out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), scope))
+            out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), scope, check=f.get("check") or ""))
     for what, why in unchecked_list(res.get("failures") or []):
         out["unchecked"].append(f"{what}: {why}" if why else str(what))
 
@@ -126,7 +123,7 @@ def _broken_pages(p: Path, out: dict, render: bool, sent=(), was=None, there: bo
                 same = {OWN._key(f) for f in look(q if old else had)}
         found = [f for f in found if OWN._key(f) not in same]
     for f in found:
-        out["fails"].append(_fail(f["rule"], " ".join(str(f.get("message") or "").split()), scope=f.get("fix_scope") or "content"))
+        out["fails"].append(_fail(f["rule"], " ".join(str(f.get("message") or "").split()), scope=f.get("fix_scope") or "content", check=f.get("check") or ""))
 
 
 def _light(p: Path, ext: str, out: dict) -> None:
@@ -267,8 +264,8 @@ def _logic(p: Path, out: dict, sent=()) -> None:
     counted in the third."""
     from engines.sheets import shake
     found, note = shake.check(str(p))
-    if note:
-        out["unchecked"].append(note)
+    if note:                                          # our test stopped, the figures did not: "I could not recalculate the figures" was untrue
+        out["fails"].append(_fail("logic:not_moved", note, "opinion"))
     from engines.forge.own_layout import theirs
     kept = theirs(p, sent)[1]
     if kept:                                               # in their own cells: told, not mended behind their back
@@ -325,6 +322,31 @@ def _words(scope: str, request: str) -> str:
     return got or str(request or "")
 
 
+# What the workbook rules prove. The others say how a model is best laid out (a colour for inputs, a Source column, frozen
+# panes, a checks tab), and a sound one-page budget was sent back for each of them. None: every check of the rule.
+_PROVED_X = {"X0": None, "X3": ("bs_imbalance",), "X4": ("tieout_nonzero",), "X5": None, "X6": ("circular_reference",),
+             "X7": ("recompute_mismatch",), "X12": ("master_flag_wrong", "checks_failing", "check_refs_empty", "check_refs_own_sheet")}
+_GUESSED = ("sheets:hardcoded_number", "sheets:missing_sheets", "sheets:no_formulas", "asked:section", "md:source_missing", "logic:not_moved",
+            ASSUMPTION_RULE)
+_PROVED_DCF = ("dcf:units", "dcf:sanity", "dcf:errors")
+
+
+# a page with words over each other or a cell with an error value: never sent out on one try
+_BROKEN = ("P1", "X5", "sheets:error_literal", "sheets:formula_error", "sheets:formula_no_value")
+
+
+def proved(x: dict) -> bool:
+    """The finding is wrong in the file whoever reads it: it does not open, a formula gives an error, a total or a balance
+    is off, words lie over each other, a limit the person set is broken. The rest is an opinion (agent/app_notes.py)."""
+    rule, check = x["rule"], x.get("check")
+    if re.fullmatch(r"P\d+", rule):
+        from engines.forge import own_layout as OWN
+        return OWN.wrong(x)
+    if re.fullmatch(r"X\d+", rule):
+        return rule in _PROVED_X and (_PROVED_X[rule] is None or check in _PROVED_X[rule])
+    return rule not in _GUESSED and (not rule.startswith("dcf:") or rule in _PROVED_DCF)
+
+
 def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
            scope: str = "", words: str = "", sent=(), was=None) -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
@@ -352,6 +374,9 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
             f["engine_built"] = True
         elif str(f["file"]).lower().endswith((".xlsx", ".xlsm")) and _dcf_built(root, f["file"], since):
             f["engine_built"] = True
+    for f in files:                                    # kept in qa.json and the turn's log, told to nobody
+        f["opinions"] = [x for x in f["fails"] if not proved(x)]
+        f["fails"] = [x for x in f["fails"] if proved(x)]
     return {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "files": files}
 
 
@@ -495,15 +520,15 @@ def to_footer(report: dict) -> None:
         if left:
             name = Path(f["file"]).name
             CK.failed("file_points", "points in the file", len(left), name)
-            CK._detail("file_points", name, [re.split(r"(?<=[.!?])\s", x)[0][:200] for x in left[:8]])
+            CK._detail("file_points", name, [f"{name}: {x}" for x in left[:8]])
         if f.get("error"):
-            CK.not_checked("file_points", "the file", f["error"], Path(f["file"]).name)
+            CK.not_checked("file_points", "some points", "", Path(f["file"]).name)     # what went wrong in the check is in qa.json
 
 
 def record(session_dir, report: dict, rounds: int) -> dict:
     """Put the gate's result under "office_gate" in <session_dir>/qa.json. Returns what was written for the gate."""
     gate = {"at": report.get("at"), "rounds": rounds,
-            "files": [{"file": f["file"], "tool": f["tool"], "fails": f["fails"], "unchecked": f["unchecked"],
+            "files": [{"file": f["file"], "tool": f["tool"], "fails": f["fails"], "opinions": f.get("opinions") or [], "unchecked": f["unchecked"],
                        **({"error": f["error"]} if f["error"] else {})} for f in report.get("files") or []],
             "still_failing": sum(len(f["fails"]) for f in fixable(report, all_files=True)),
             "passed": not fixable(report) and not any(f["unchecked"] or f["error"] for f in report.get("files") or [])}
@@ -526,11 +551,10 @@ def record(session_dir, report: dict, rounds: int) -> dict:
 class Gate:
     """One turn's gate. step() after each finished reply: a fix message to send back (then the agent works and
     replies again), or "" when the turn may end; note is then what to add to the answer. What the free checks found goes
-    back once, and a second time only for a slide with words over or cut off by something; what the one reader found, once. read: the reader runs here (an outside agent's file, or
-    the look is off); meshpool's own agent has it in the look."""
+    back once, and a second time only for a page or a cell that is still broken."""
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
-                 before: set | None = None, scope: str = "", allow=None, read: bool = True,
+                 before: set | None = None, scope: str = "", allow=None,
                  told=lambda name: False, own=None, words: str = "", sent=(), was=None):
         self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
         self.sent = sent                   # the files the person sent in this chat
@@ -538,8 +562,6 @@ class Gate:
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
-        self.read = read
-        self.remarks: dict = {}  # file -> what the one reader found wrong with it, for a repair that is put back
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
         self.own = own           # the chat's checkpoints.own_write: a version put back is this turn's work, for Undo
         from meshpool_harness.filereply import language
@@ -599,51 +621,6 @@ class Gate:
         self.report["kept"] = [k for k in kept if k not in {str(p) for p in back} and k in same] + [str(p) for p in back]
         return back
 
-    def _read(self) -> str:
-        """The one reader (one_review.decide says whether and as whom): what to send back, "" for nothing."""
-        self.read = False
-        if os.environ.get("MH_NO_INTERNET") == "1":
-            return ""
-        from meshpool_harness import one_review as ONE
-        from meshpool_harness.agent.look import reviewer_on
-        todo = []
-        for f in self.report["files"]:
-            if not f["tool"] or f.get("error") or f.get("engine_built") or not reviewer_on():
-                continue                               # an engine's file had its own review this turn
-            r = ONE.decide(self.request, self.root / f["file"], self.before is not None and f["file"] in self.before)
-            if r.needed:
-                todo.append((f, r))
-        if not todo:
-            return ""
-        lines: list = []
-        try:
-            _engines()
-            from engines.sheets import scanned as _SN
-            from meshpool_harness.core.models import reviewer_models
-            client = _SN._review_client()
-            if client is None:
-                return ""
-            import threading
-
-            def work():
-                f, r = max(todo, key=lambda x: (self.root / x[0]["file"]).stat().st_mtime)      # one reader, one file
-                v = ONE.read_file(client, reviewer_models()[0], self.root / f["file"], self.request, r,
-                                  [f"[{x['rule']}] {x['message']}" for x in f["fails"]])
-                bad = [p for p in (v or {}).get("problems") or [] if p["severity"] in ("blocker", "major")]
-                if bad:
-                    self.remarks[f["file"]] = bad[0]
-                    lines.append(f"[meshpool] This is what is wrong with {f['file']} for {r.who}. Fix it in the file and save "
-                                 "it under the same name. Change nothing else. If a point is mistaken, leave that part as it "
-                                 "is. Then answer as you would have.")
-                    lines.extend("- " + (f"{p['where']}: " if p["where"] else "") + p["what"] for p in bad)
-            t = threading.Thread(target=work, daemon=True)
-            t.start()
-            t.join(READ_WAIT_S)                        # an unreachable model never holds the end of a turn longer
-        except Exception as e:  # noqa: BLE001 - the reader is advice; a gate never breaks the turn
-            from meshpool_harness.core.swallowed import swallowed
-            swallowed(e, "office_finish.read")
-        return "\n".join(lines)
-
     def step(self, reply: str | None = None) -> str:
         if self.done:
             return ""
@@ -673,24 +650,14 @@ class Gate:
         else:
             if self.allow is not None:
                 self.allow("substance", [], by_stage(self.report))    # what still fails is known to the agent
-            left = {"files": [dict(f, fails=[x for x in f["fails"] if x["rule"] == "P1"]) for f in self.report["files"]]}
-            if self.again and self.rounds == 1 and fixable(left):
-                self.again = False                      # words over words are never sent out on one try
+            left = {"files": [dict(f, fails=[x for x in f["fails"] if x["rule"] in _BROKEN]) for f in self.report["files"]]}
+            if self.again and fixable(left):
+                self.again = False
                 msg = fix_message(left).replace("are not right yet.", "are still not right after your last change.", 1)
                 self.hold([f["file"] for f in fixable(left)], msg)
                 self.rounds += 1
                 return msg
-        if self.read:
-            msg = self._read()
-            if msg:
-                self.hold([], msg)
-                self.rounds += 1
-                return msg
         self.done = True
-        for f in self.report["files"]:                  # the repair the reader asked for did not help: its point still stands
-            p = self.remarks.get(f["file"])
-            if p and str(self.root / f["file"]) in self.report.get("kept", ()):
-                f["fails"].append(dict(_fail("md:review", (f"{p['where']}: " if p["where"] else "") + p["what"]), issue=p["what"]))
         self.note = answer_note(self.report, self.lang)
         to_footer(self.report)
         if self.session_dir:

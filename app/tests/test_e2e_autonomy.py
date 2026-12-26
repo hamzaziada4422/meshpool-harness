@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pytest  # noqa: E402
 
 from meshpool_harness.agent import core, mcp_assist as MA  # noqa: E402
-from meshpool_harness.agent.core import Agent, _stopped_early  # noqa: E402
+from meshpool_harness.agent.core import Agent, _announces_action  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -204,15 +204,15 @@ def test_lazy_can_be_turned_off(tmp_path, monkeypatch):
 @pytest.mark.parametrize("text,early", [
     ("Tests pass. Now I'll update the README.", True),
     ("Fixed the bug.\n\nNext I will check the docs.", True),
-    ("I've changed it. Shall I proceed with the refactor?", True),
+    ("I've changed it. Shall I proceed with the refactor?", False),     # a question to the person: theirs to answer (0.0.55)
     ("Let me look at the other files.", True),
     ("All done. Let me know if you want changes.", False),
     ("Done. The report is in out/report.md.", False),
     ("I will need your API key to continue.", False),
     ("", False),
 ])
-def test_stopped_early(text, early):
-    assert _stopped_early(text) is early
+def test_a_reply_that_announces_a_step(text, early):
+    assert bool(_announces_action(text)) is early
 
 
 def test_a_promise_without_a_tool_call_is_pushed_on(tmp_path):
@@ -223,7 +223,7 @@ def test_a_promise_without_a_tool_call_is_pushed_on(tmp_path):
         {"content": "Created a.txt."}])
     out = a.send("make a.txt")
     assert out == "Created a.txt." and (tmp_path / "a.txt").read_text() == "x"
-    pushes = [m for m in a.messages if m.get("role") == "user" and "no tool call came with it" in str(m.get("content"))]
+    pushes = [m for m in a.messages if m.get("role") == "user" and core.ACT_NUDGE in str(m.get("content"))]
     assert len(pushes) == 1
 
 
@@ -233,12 +233,13 @@ def test_a_pure_answer_is_not_pushed(tmp_path):
     assert len(seen) == 1                                  # no tool ran this turn: no nudge
 
 
-def test_the_push_happens_at_most_twice(tmp_path):
+def test_the_push_happens_once(tmp_path):
+    """Two lists of words each pushed once, one after the other. There is one message for work that was not started now."""
     a, seen = _agent(tmp_path, [
         {"content": "", "tool_calls": [_call(1, "glob", {"pattern": "*"})]},
         {"content": "Now I'll do it."}, {"content": "Now I'll do it."}, {"content": "Now I'll do it."}])
     a.send("do something")
-    assert len(seen) == 4 and a.messages[-1]["content"] == "Now I'll do it."
+    assert len(seen) == 3
 
 
 # ---------- the prompt --------------------------------------------------------------------------------------------------

@@ -449,37 +449,25 @@ def test_the_number_check_catches_a_wrong_figure_and_ignores_years():
     assert W.verify_numbers("In 2025 revenue was 21,400 million.", "t").startswith("All 1 figures")
 
 
-def test_unsourced_figures_go_back_only_when_a_research_ledger_exists(monkeypatch):
-    W._LEDGERS.clear()
-    assert W.unsourced_figures(["Revenue was 99 billion."], 0) == ""            # no research this turn: nothing to trace against
-    out = _ledger_run(monkeypatch)
-    assert W.unsourced_figures(["Revenue was EGP 21.4 billion, up 24%."], 0) == ""
-    msg = W.unsourced_figures(["Revenue was EGP 21.4 billion and net profit EGP 9.9 billion."], 0)
-    assert "9.9" in msg and "estimate" in msg
-    assert W.unsourced_figures(["Net profit 9.9 billion."], time.time() + 60) == ""   # an older turn's research does not count
-    assert out
-
-
-def test_the_agent_sends_unsourced_figures_back_once_before_the_reply_is_shown(tmp_path, monkeypatch):
+def test_a_figure_in_no_collected_page_ends_the_turn_and_the_tool_still_finds_it(tmp_path, monkeypatch):
+    """The reply went back to the model for each figure that stood in no page it had read. It may be worked out, or come from
+    the person: a figure in no page proves nothing, so 0.0.55 sends no message. verify_numbers still lists it when asked."""
     from meshpool_harness.agent import core
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
     monkeypatch.setenv("MESHPOOL_API_KEY", "k")
     monkeypatch.setenv("MH_AGENT_V3", "1")
     a = core.Agent(str(tmp_path), mode="auto")
-    seen = []
-    replies = [{"role": "assistant", "content": "Revenue was EGP 21.4 billion and net profit EGP 9.9 billion."},
-               {"role": "assistant", "content": "Revenue was EGP 21.4 billion. Net profit: I could not source it."}]
+    seen, reply = [], "Revenue was EGP 21.4 billion and net profit EGP 9.9 billion."
 
     def fake(base, key, body, stream):
-        seen.append([m for m in body["messages"] if m["role"] == "user"][-1]["content"])
-        return {"choices": [{"message": replies.pop(0), "finish_reason": "stop"}], "usage": {}}, False
+        seen.append(body)
+        return {"choices": [{"message": {"role": "assistant", "content": reply}, "finish_reason": "stop"}], "usage": {}}, False
     a._post = fake
     monkeypatch.setattr(W, "_LEDGERS", {"x": {"ts": time.time() + 3600, "sources": [
         {"passage": "Revenue reached EGP 21,400 million in 2025.", "title": "ar"}]}})
-    out = a.send("what was Edita revenue and profit")
-    assert "9.9" in seen[-1] and seen[-1].startswith("[meshpool] These figures are not in any source")
-    assert out == "Revenue was EGP 21.4 billion. Net profit: I could not source it."
-    assert len(seen) == 2                                  # once: the corrected reply is shown, not checked again
+    assert a.send("what was Edita revenue and profit") == reply and len(seen) == 1
+    said = W.verify_numbers(reply, "x")
+    assert "9.9" in said and "NOT found" in said
 
 
 def test_the_ground_truth_scorer_matches_to_the_rounding_in_any_unit():

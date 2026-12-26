@@ -60,10 +60,10 @@ def test_what_stands_in_their_own_file_is_told_and_never_sent_back_to_be_changed
     got = check_file(root, "model v8.xlsx", request="build the board model", new=True, sent=[theirs])
     assert not [f for f in got["fails"] if "D5" in f["message"] or f["rule"] in ("X14", "md:source_missing", "logic:odd_one")], got["fails"]
     assert list(got["tell"]) == ["Model!D5"] and "268" in got["tell"]["Model!D5"], got
-    gate = Gate(root, 0, request="pls roll q1 in", sent=[theirs], read=False)
+    gate = Gate(root, 0, request="pls roll q1 in", sent=[theirs])
     asked = gate.step("Q1 is in the model.")
     assert "Model!D5" in asked and "Leave it as it is" in asked and "Fix each one" not in asked, asked
     assert gate.step("Q1 is in.") == "" and gate.note == "", gate.note
-    assert Gate(root, 0, request="pls roll q1 in", sent=[theirs], read=False).step("The 268 in Model D5 is typed over the formula.") == ""
-    assert Gate(root, 0, request="pls roll q1 in", sent=[theirs], read=False).step() == ""      # the reply isn't known: nothing is asked
+    assert Gate(root, 0, request="pls roll q1 in", sent=[theirs]).step("The 268 in Model D5 is typed over the formula.") == ""
+    assert Gate(root, 0, request="pls roll q1 in", sent=[theirs]).step() == ""      # the reply isn't known: nothing is asked
     assert load_workbook(root / "model v8.xlsx")["Model"]["D5"].value == 268

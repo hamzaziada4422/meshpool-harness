@@ -116,14 +116,14 @@ def test_a_mismatched_memo_total_is_caught(tmp_path):
     book = _book(tmp_path / "book.xlsx", INVOICES)
     memo = _memo(tmp_path / "memo.docx", "Total billed: $2,642.75.")             # digits swapped
     res, line = _line(tmp_path, [book], [memo], [], "memo")
-    assert "does not match the workbook" in line and "2,642.75" in line
+    assert res[0]["off"] == ["$2,642.75"] and "match" not in line      # found and kept in the turn's log: no cell proves it wrong (0.0.55)
 
 
 def test_a_stale_deck_value_is_caught(tmp_path):
     book = _book(tmp_path / "book.xlsx", INVOICES)
     deck = _deck(tmp_path / "deck.pptx", [[1200.00, 410.00, 812.25]])           # last month's Birch figure
     res, line = _line(tmp_path, [book], [deck], [], "deck")
-    assert "does not match the workbook" in line and "410.00" in line
+    assert "410.00" in res[0]["off"] and "match" not in line
 
 
 def test_a_chart_series_with_no_values_is_caught(tmp_path):

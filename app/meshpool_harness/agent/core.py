@@ -35,6 +35,7 @@ from meshpool_harness import pace as PACE
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import after_build as AB
+from meshpool_harness.agent import app_notes as NOTE
 from meshpool_harness.agent import repeats as RP
 from meshpool_harness.agent import ask as ASK
 from meshpool_harness.agent import command_words as CW
@@ -789,9 +790,6 @@ AUTO_NOTE = ("\n\n\u200b[meshpool] Full access is on: the user wants this done w
              "say what you assumed, and keep going. Stop only to ask a question you truly cannot settle yourself "
              "(ask_user), or when the task is done. meshpool itself asks the user before a delete that cannot be "
              "undone.")
-AUTO_GO = ("[meshpool] Full access is on, so the user has already said to go ahead. Do not ask for permission or "
-           "confirmation: carry on with the remaining work now and finish the task. Ask (ask_user) only a question you "
-           "cannot settle yourself.")
 SKIP_NOTE = ("\n\n\u200b[meshpool] Skip permissions is on: the user wants this done without any check-ins or "
              "permission questions. Act without asking: run commands, edit, create, overwrite and delete files, install "
              "packages, use the internet and work outside the folder as the task needs. Never ask for permission or "
@@ -803,20 +801,6 @@ SKIP_NOTE = ("\n\n\u200b[meshpool] Skip permissions is on: the user wants this d
              "disk, deleting cloud resources) and before a file or something private it read goes to another computer, so just "
              "make the call and meshpool will ask. Use ask_user only for a "
              "fact only the user has (a secret, a choice no file or tool can settle).")
-SKIP_GO = ("[meshpool] Skip permissions is on, so the user has already said yes to everything except real "
-           "destruction, which meshpool asks about itself. Do not ask for permission or confirmation: carry on with "
-           "the remaining work now and finish the task.")
-# A reply that ends by asking leave to go on ("Shall I proceed?", "Want me to continue?"): in Full access that is not
-# a question for the user, and the turn carries on (at most twice a turn).
-_ASKS_TO_GO_ON = re.compile(
-    r"\b(?:shall|should|can|may) I (?:go ahead|proceed|continue|keep going|carry on|start|begin|implement|apply|"
-    r"make (?:these|the|those) changes|do (?:it|that|this))\b[^?\n]*\?"
-    r"|\b(?:do you )?want me to (?:go ahead|proceed|continue|keep going|carry on|start|implement|apply|fix)\b[^?\n]*\?"
-    r"|\bwould you like me to (?:go ahead|proceed|continue|keep going|carry on|start|implement|apply|fix)\b[^?\n]*\?"
-    r"|\b(?:let me know|tell me) (?:if|whether|when) (?:you(?:'d| would) like me to |I should |to )?"
-    r"(?:proceed|continue|go ahead|carry on)\b"
-    r"|\b(?:ready|ok|okay) to (?:proceed|continue)\?", re.I)
-
 RESUME_NOTE = ("\n\n\u200b[meshpool] Your previous turn was cut off by an error (such as a rate limit or a lost "
                "connection) before you finished. Unless this message asks for something else, pick the task up exactly "
                "where it stopped: the tool calls and results above are what was already done, so do not redo finished "
@@ -1840,29 +1824,8 @@ def _apply_refused(body: dict) -> dict:
     return body
 
 
-_PROMISE = re.compile(
-    r"(?:\b(?:I'll|I will|I am going to|I'm going to|let me|now I(?:'ll| will)|next,? I(?:'ll| will)|next up)\b"
-    r"|\b(?:shall|should) I (?:proceed|continue|go ahead|start|begin)\b"
-    r"|\b(?:want|like) me to (?:proceed|continue|go ahead|start|begin|keep going)\b"
-    r"|\bdo you want me to (?:proceed|continue|go ahead|keep going)\b)", re.I)
-
-
-def _stopped_early(final: str) -> bool:
-    """True when a reply that ended the turn ends with a promise of more work ("Now I'll run the tests.") or asks
-    leave to carry on ("Shall I proceed?"): the model stopped in the middle of the job (E2E-AUTONOMY)."""
-    tail = [p for p in re.split(r"\n\s*\n", str(final or "").strip()) if p.strip()]
-    if not tail:
-        return False
-    last = " ".join(tail[-1].split())[-400:]
-    if re.search(r"let me know|I'll need|I will need|I'll wait|I can't|I cannot|I'm unable|I am unable", last, re.I):
-        return False
-    last_sentence = re.split(r"(?<=[.!?])\s+", last)[-1]
-    return bool(_PROMISE.search(last_sentence))
-
-
-# Phase 2 (release report, Nov 2026): turns ended on "Two things worth deciding: ... Say the word and I will adjust
-# either." and "tell me a different share and I will redo that band", over work the agent could just do. A reply whose
-# last paragraphs offer more work instead of doing it is sent back once per turn (MH_FINISH_CHECK=0 turns it off).
+# A sentence that offers more work and leaves it to the user ("Say the word and I will adjust either."). It is read only to
+# hold a message back: such a reply is an answer, and the app does not push the model past it.
 _OFFER_RX = re.compile(
     r"\bsay the word\b"
     r"|\b(?:two|three|a few|some|couple of) (?:things?|choices|decisions|options) (?:worth|you may want to|you might "
@@ -1910,12 +1873,6 @@ _NEEDS_USER_FACTS = re.compile(r"\b(?:tell|send|give|share|provide|confirm|let m
                                r"current|specific)\b[^.!?\n]*\?|\b(?:which|what) (?:are|is|were) "
                                r"(?:they|your|the (?:real|actual))\b|\bwho owns\b", re.I)
 # ("Swapping in your real dates is a quick change if you want it" offers work: it asks for nothing)
-
-
-OFFER_NUDGE = ("[meshpool] Your reply ends by offering more work instead of doing it: \"{said}\". If the next step is "
-               "clear and part of what the user asked, do it now with the tools and say what you did. If it truly "
-               "needs the user's choice, ask one direct question. Otherwise end with the result and the assumptions "
-               "you made, with no offer.")
 
 
 _ACT_VERB = (r"(?:check|read|run|re-?run|open|look|inspect|verify|confirm|review|test|fix|update|change|edit|move|"
@@ -2006,29 +1963,16 @@ def _prose_before_call(text: str) -> str:
 
 OFFICE_WRITERS = {"make_deck", "add_slides", "revise_slides", "make_spreadsheet", "make_document", "make_pdf",
                   "edit_office_file", "convert_document", "office_task", "analyze_data"}
-ACT_NUDGE = "[meshpool] You said you would do that. Do it now with the tools, or say why you can't."
+ACT_NUDGE = ("[meshpool] Your reply ends with the next step instead of doing it, and nothing has been made yet. Do that step now with the "
+             "tools, or say plainly what stops you.")
 
 # A deck, paper, report, memo or model asked for, and the turn ends with the whole thing written in the chat and no
 # file. (Stress run on the staging gateway, Dec 2026: "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO,
 # at most 15 pages ..." was routed to the engines, but the model did its research and wrote the paper as a 9,000-
 # character chat reply; the turn ended in 56 seconds with no file.) Sent back once to build the file.
-FILE_NUDGE = ("[meshpool] The user asked for a file (a deck, paper, report, memo or model), and this turn made none: "
-              "your answer is only in the chat. Build the file now with the office tools ({tools}), from what you have "
-              "already found; do not repeat the research. A new file needs no template or existing deck: build a "
-              "new one. If you truly cannot, say why in one sentence.")
-# A reply that stops to ask for a base deck, template or existing file the request never mentioned ("there isn't an
-# existing PowerPoint deck to add the slides to. Please upload..." for "Turn sales.xlsx into a 6-slide board update",
-# staging, Dec 2026): a new deck needs none.
-_BASE_ASKED_FOR = re.compile(
-    r"(?i)\b(?:upload|provide|share|send|attach|give me)\b[^.?!\n]{0,80}\b(?:deck|template|presentation|powerpoint|"
-    r"master|base file|existing (?:file|document|workbook))\b|\bthere (?:isn.t|is no) (?:an? )?(?:existing|base)\b|"
-    r"\bno (?:existing|base) (?:deck|presentation|template|powerpoint)\b")
-_TEMPLATE_NAMED = re.compile(r"(?i)\b(?:template|master|theme|brand(?:ing)?|logo|our deck|my deck|the deck|existing|"
-                             r"this deck|that deck)\b|\.(?:pptx|potx|ppt)\b|قالب")
-
-
-def _asks_for_a_base(final: str, asked: str) -> bool:
-    return bool(_BASE_ASKED_FOR.search(final or "")) and not _TEMPLATE_NAMED.search(asked or "")
+FILE_NUDGE = ("[meshpool] The user asked for a file, and no file was made in this turn: your answer is only in the chat. Build the file "
+              "now with the office tools ({tools}), from what you have already found; do not repeat the research. If you truly "
+              "cannot, say why in one sentence.")
 _OFFICE_EXT = (".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xlsm", ".xls", ".pdf", ".odt", ".odp", ".ods")
 
 
@@ -2080,15 +2024,9 @@ def claims_done(final: str) -> bool:
 # A failed step or a check that could not run is never something to ignore: when the reply says the work is done (or
 # tells the user to ignore a failure) over such a step or check, the model is told once, in the same turn, to fix or
 # retry it, or to say plainly what did not run and why. MH_FINISH_CHECK=0 turns it off, like the other finish checks.
-UNCHECKED_NUDGE = ("[meshpool] Your reply says the work is done, but in this turn {what}:\n- {items}\nIf you can fix it "
+UNCHECKED_NUDGE = ("[meshpool] Your reply says the work is done, but in this turn a step failed and was not done again:\n- {items}\nIf you can fix it "
                    "or run it again, do that now. If not, say in your answer, in plain words, what that means for the user "
-                   "(\"I could not recalculate the figures, so look at the totals before you use it\"), with no tool names. Do "
-                   "not tell the user to ignore it, and do not say the file was checked. Your next reply takes the place of "
-                   "this one: give the whole answer again, with this in it.")
-IGNORE_NUDGE = ("[meshpool] Your reply tells the user to ignore a failure. A step that failed or a check that did not "
-                "run is never something to ignore. In this turn {what}:\n- {items}\nFix it or run it again if you can. "
-                "If not, say in plain words, with no tool names, what it means for the result and what the user should look at. "
-                "Your next reply takes the place of this one: give the whole answer again, with this in it.")
+                   "(\"I could not recalculate the figures, so look at the totals before you use it\"), with no tool names.")
 _OFFICE_STEP = re.compile(r"(?:^|__)(?:convert_document|check_deck|check_workbook|check_document|make_deck|add_slides|"
                           r"make_spreadsheet|make_document|make_pdf|edit_office_file|view_output|office_task|"
                           r"office_job_status|analyze_data)$")
@@ -2110,73 +2048,11 @@ def _note_office_step(fails, name: str, ok: bool, out) -> None:
         fails[name] = (first[:200] + ("..." if len(first) > 200 else ""))
 
 
-def says_ignore(final: str) -> bool:
-    """The reply tells the user to ignore a failure ("you can ignore the LibreOffice error", "it's safe to ignore")."""
-    from meshpool_harness.agent import look as _LK
-    return bool(_LK.IGNORE_RX.search(re.sub(r"[*_`]", "", str(final or ""))))
+def failed_steps(fails: dict | None) -> list:
+    """The office steps of this turn that failed and were not done again, in plain words."""
+    return list(dict.fromkeys(f"{str(name).split('__')[-1]} failed: {why}" for name, why in (fails or {}).items()))[:8]
 
 
-def unchecked_items(fails: dict | None, run_id: str = "") -> list:
-    """What failed or could not be checked in this turn, in plain words: the office steps that failed and were not
-    done again, and the checks the turn's record says did not run."""
-    out = []
-    for name, why in (fails or {}).items():
-        out.append(f"{str(name).split('__')[-1]} failed: {why}")
-    if run_id:
-        try:
-            from meshpool_harness import checks as _CK
-            out += ["not checked: " + x for x in _CK.unchecked(run_id)]
-        except Exception as _swx:  # noqa: BLE001
-            swallowed(_swx, "agent.core.unchecked_items")
-    return list(dict.fromkeys(out))[:8]
-
-
-def unchecked_nudge(items: list, final: str) -> str:
-    """The note for a reply that says done, or says to ignore it, over a failed step or a check that did not run; ""
-    when the reply already says so plainly."""
-    if not items:
-        return ""
-    fails = any(" failed: " in x for x in items)
-    skipped = any(x.startswith("not checked: ") for x in items)
-    what = ("a step failed and a check did not run" if fails and skipped else
-            "a step failed" if fails else "a check did not run")
-    if says_ignore(final):
-        return IGNORE_NUDGE.format(what=what, items="\n- ".join(items))
-    from meshpool_harness.agent import look as _LK
-    if not claims_done(final) or _LK.says_unchecked(final):
-        return ""
-    return UNCHECKED_NUDGE.format(what=what, items="\n- ".join(items))
-
-# Round 4 (Maya, Lina): follow-up turns ended on "the tool I use to edit your page wasn't available just now" and "none
-# of my file tools were available this turn", with no call, though the request offered 24 or 25 tools. The cause was
-# the test adapter, but a model can say it on its own too. Such a reply is sent back once, with the tools' names.
-_NO_TOOL = re.compile(
-    r"\b(?:tools?|commands?)\b[^.!?\n]{0,60}?\b(?:(?:is|are|was|were)(?:n't| not)|isn't|aren't|wasn't|weren't)\s+"
-    r"(?:(?:currently|really|actually|even)\s+)?(?:available|working|accessible|enabled|loaded|connected)\b"
-    r"|\b(?:tools?|commands?)\b[^.!?\n]{0,60}?\b(?:unavailable|not available|inaccessible|(?:would|could|did)(?:n't| not)"
-    r" run|(?:won't|will not|can't|cannot) run)\b"
-    r"|\b(?:none|neither) of my\b[^.!?\n]{0,30}\btools?\b"
-    r"|\bI (?:don't|do not|no longer) have (?:access to )?(?:the |my |any )?(?:\w+ ){0,2}tools?\b"
-    r"|\bI (?:can't|cannot|can not) run (?:commands|anything|code|tools)\b"
-    r"|\bI only have (?:a|one) tool\b|\bno tools? (?:is|are) available\b", re.I)
-
-
-def claims_no_tools(final: str) -> bool:
-    """True when a reply says its tools are unavailable ("The tool I need isn't available in this session")."""
-    return bool(_NO_TOOL.search(re.sub(r"[*_`]", "", str(final or ""))))
-
-
-def tools_nudge(names: list) -> str:
-    """The note that answers a "tool unavailable" reply: the tools offered, by name, and the job."""
-    names = list(dict.fromkeys(str(n) for n in names if n))
-    shown = ", ".join(names[:30]) + (f" and {len(names) - 30} more" if len(names) > 30 else "")
-    return f"[meshpool] Your tools are available: {shown}. Use them to do the change."
-
-CAP_NUDGE = ("[meshpool] You said a tool is missing for this. Call get_capability with the need in a few words: it "
-             "finds a connector, skill or tool that does it, adds one, or builds a small one. Then carry on with the task. "
-             "If nothing can do it, say so in one line.")
-
-from meshpool_harness.core import finishing as _FIN  # noqa: E402
 _DESTRUCTIVE = PR.DESTRUCTIVE                   # shared with re-check on edit (core/tools.py _recheckable)
 
 
@@ -4227,10 +4103,11 @@ def _write_place(head: str, tgt: str) -> tuple:
 from meshpool_harness.agent.agent_guards import GuardsMixin  # noqa: E402
 
 
+from meshpool_harness.agent.finish_faults import FinishFaultsMixin  # noqa: E402
 from meshpool_harness.agent.review_loop import ReviewLoopMixin  # noqa: E402
 
 
-class Agent(GuardsMixin, ReviewLoopMixin):
+class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
     _model_prog = 0.0
     no_internet = False    # "No internet for this chat" (or its project): no web tools, no online apps (offline.py)
     _rate_at = None        # (next try, give up, why) while a call waits out a rate limit (rate_wait)
@@ -5173,20 +5050,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             self.capability_on = True
         return hit
 
-    def _cap_missing_in_reply(self, final: str) -> str:
-        """The reply's missing-capability signal while the task is open, whether or not the capability tools are on
-        yet; turns them on (0.0.21: the loop then asks for get_capability in the same turn)."""
-        if _cap_mode() in ("0", "off", "false", "no"):
-            return ""
-        if not getattr(self, "capability_on", False):
-            return self._cap_signal(final, "reply")
-        try:
-            from meshpool_harness import capability_get as CG
-            todos = getattr(self, "_todos", None) or []
-            return CG.missing_signal(final, "reply", not todos or any(i.get("status") != "completed" for i in todos))
-        except Exception:  # noqa: BLE001 - never breaks a step
-            return ""
-
     def _saved_tool_result(self, name: str, ok: bool, out: str) -> None:
         """A saved MCP tool that fails is marked failing and the user is told; a later success clears it. Never
         removed."""
@@ -5955,7 +5818,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     # still filtered after two tries: the turn ends on what exists, never on an empty reply
                     g["turn_out"] = True
                     final = self._turn_out_final(g, "The model's provider stopped this reply part-way, more than "
-                                                     "once, so it ends here." + self._unfinished_note(g))
+                                                     "once, so it ends here.")
                     break
                 if refused:                            # the provider's safety system, not the agent, ended the reply
                     why = msg.get("refusal") if isinstance(msg.get("refusal"), str) else ""
@@ -6093,30 +5956,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         continue
                     if WRULE.send_back(self, g, final, tools_off):   # a file was named and no step ran, or a part of the message is left out
                         continue
-                    if os.environ.get("MH_FILE_CLAIM_CHECK", "1") != "0" and not tools_off and content.strip():  # 0 lets a reply name a file that is not on disk
-                        # A reply may call a file made only if it is on disk (core/deliver.py). Twice the model is sent
-                        # back to make it or correct itself; after that the reply gets a plain note instead.
-                        from meshpool_harness.core import deliver as _DL
-                        asked = next((str(m.get("content") or "") for m in reversed(self.messages) if m.get("role") == "user"
-                                      and not str(m.get("content") or "").startswith("[meshpool]")), "")
-                        wrote = sorted(getattr(self.ws, "turn_files", None) or set())
-                        wrote += Agent._office_made_by_script(self, wrote, Agent._GATE_EXT + (".pdf",))
-                        gone = _DL.claims_missing(content, self.root, _DL.verified(wrote, self.root)[0], asked)
-                        if PRULE.said(self, g, final, gone):
-                            gone = []                  # "fox.png" that was never made: it was sent back for that, and the line says it
-                        if gone and g.get("file_claim_nudges", 0) < 2:
-                            g["file_claim_nudges"] = g.get("file_claim_nudges", 0) + 1
-                            self.messages.append({"role": "user", "content": (
-                                "[meshpool] Your reply says " + ", ".join(gone[:5]) + (" was" if len(gone) == 1 else " were")
-                                + " made, but no such file exists on disk (checked). Do not say a file exists until you "
-                                "have checked it. Make it now with the right tool and check that it exists and is not "
-                                "empty, or say plainly that it was not made and why." + _SB.WHOLE)})
-                            continue
-                        if gone:
-                            note = ("\n\n(I could not confirm that " + ", ".join(gone[:5]) + (" exists" if len(gone) == 1 else " exist")
-                                    + " on your computer, so treat " + ("it" if len(gone) == 1 else "them") + " as not made.)")
-                            final += note
-                            self._add_note(final, note)
                     if g.get("cut_pending") and not tools_off and not self._pace_wrapped and g.get("cut_nudges", 0) < 3:
                         g["cut_nudges"] = g.get("cut_nudges", 0) + 1
                         what = g["cut_pending"]
@@ -6126,22 +5965,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             "file: write_file the first part, then write_file with "
                             "append=true for each next part of about 150 lines or fewer, then check the file exists.")})
                         continue
-                    if (self.mode in C.FULL_MODES and not self.plan and g.get("auto_go", 0) < 2
-                            and (self._turn_steps or self.mode in C.SKIP_MODES)
-                            and os.environ.get("MH_AUTO_CONTINUE", "1") != "0"
-                            and _ASKS_TO_GO_ON.search(content[-500:]) and not self._look_only(g)
-                            and self._nudge_ok(g, "auto_go")):
-                        self._nudged(g, "auto_go")
-                        g["auto_go"] = g.get("auto_go", 0) + 1   # Full access: "Shall I proceed?" is not a stop
-                        self.messages.append({"role": "user", "content": SKIP_GO if self.mode in C.SKIP_MODES else AUTO_GO})
-                        continue
                     if (os.environ.get("MH_SCOPE_CHECK") == "1" and self.profile == "code" and not self.plan and not cx
-                            and self.ws.edits > g["edits0"] and not g.get("scope_shown") and self._nudge_ok(g, "scope")):
+                            and self.ws.edits > g["edits0"] and not g.get("scope_shown")):
                         g["scope_shown"] = True     # once per request: the same check as the benchmark loop's finish
                         from meshpool_harness.core.finishing import scope_report
                         rep = scope_report(self.ws, done="reply")
                         if rep:
-                            self._nudged(g, "scope")
                             self.messages.append({"role": "user", "content": "[meshpool] " + rep})
                             continue
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
@@ -6149,141 +5978,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None), kept)
                         for text in kept:
                             self.emit({"type": "status", "text": text})
-                    if os.environ.get("MH_FIGURES_CHECK", "1") != "0" and not g.get("figures_checked"):
-                        g["figures_checked"] = True       # once per turn, after the workbook's values are stored
-                        off = [r for r in _check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None),
-                                                         self.messages)
-                               if r["off"]]
-                        if off and not g.get("figures_nudged") and self._nudge_ok(g, "figures"):
-                            g["figures_nudged"] = True    # the model hears it once and may fix it or say so
-                            self._nudged(g, "figures")
-                            figs = [r for r in off if r.get("kind", "figures_match") == "figures_match"]
-                            other = [x for r in off if r.get("kind", "figures_match") != "figures_match"
-                                     for x in r["off"][:6]]
-                            wrong_ = ("The figures in these documents do not match any value in the workbook this "
-                                    "turn wrote: " + "; ".join(f"{r['doc']}: {', '.join(r['off'][:8])}" for r in figs)
-                                    + ". ") if figs else ""
-                            if other:                     # rows against the source data, a stale PDF, an empty chart
-                                wrong_ += "These do not check out: " + "; ".join(other[:10]) + ". "
-                            self.messages.append({"role": "user", "content": (
-                                "[meshpool] " + wrong_ + "Check each one and fix what is wrong. A figure that is right "
-                                "because it comes from somewhere else, or because you worked it out, stays as it is, "
-                                "and the reply says nothing about it." + _SB.WHOLE)})
-                            continue
-                    # 0 stops sending back a memo that does not name its workbook's open points when it is not ready
-                    if os.environ.get("MH_MEMO_OPEN_POINTS", "1") != "0" and not g.get("memo_points_checked"):
-                        g["memo_points_checked"] = True    # 0.0.33: a memo beside a workbook that is not ready
-                        note_ = self._memo_open_points_note(g)   # names its open points (rm12 egx failed on it)
-                        if note_:
-                            self.messages.append({"role": "user", "content": "[meshpool] " + note_})
-                            continue
-                    if os.environ.get("MH_SOURCED_FIGURES", "1") != "0" and not g.get("sourced_checked"):
-                        g["sourced_checked"] = True       # once per turn: figures that trace to no collected source go back to the model
-                        try:
-                            from meshpool_harness import web as WEB
-                            _tools = "\n".join(                       # 0.0.33: what this turn's tools returned
-                                str(m.get("content") or "")[:40_000]          # (pages fetched, the DCF tool's values)
-                                for m in self.messages[g.get("msg0", 0):] if m.get("role") == "tool")[:400_000]
-                            rep = WEB.unsourced_figures([final] + self._turn_document_text(g.get("t0", 0)),
-                                                        g.get("t0", 0),
-                                                        engine_text=self._turn_engine_text(g.get("t0", 0)) + "\n" + _tools)
-                        except Exception as _e:           # noqa: BLE001 - a failing check must not block the reply
-                            rep = ""
-                            swallowed(_e, "core.sourced_figures")
-                        if rep:
-                            self._nudged(g, "sourced")
-                            self.messages.append({"role": "user", "content": "[meshpool] " + rep})
-                            continue
                     unread = list(getattr(self, "_turn_unread", None) or [])
                     if unread and not g.get("unread_checked"):
-                        g["unread_checked"] = True        # the line under the reply says it, and the model hears it once
+                        g["unread_checked"] = True        # the line under the reply says it to the person
                         _record_unread(unread)
-                        if self._nudge_ok(g, "unread"):
-                            self._nudged(g, "unread")
-                            self.messages.append({"role": "user", "content": (
-                                "[meshpool] These sources could not be read: " + ", ".join(unread[:8]) + ". Say so "
-                                "plainly in your answer, name each one, and do not present the work as complete or "
-                                "checked where it depends on them." + _SB.WHOLE)})
-                            continue
-                    if self._office_direct() and not g.get("office_check_nudged") \
-                            and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
-                        # SpreadsheetBench (38f57ffb), sb-374-31: the agent's own assert failed, it printed the rows
-                        # and answered "Done" without changing the file. A failed assertion this turn with no later
-                        # save is not a finished job: say so once.
-                        # a failed check counts until a later check passes: an earlier throwaway assert, then a fix
-                        # and a passing check, is a finished job (Office-7 on 1812e40d: 6 of 14 runs sent back, all
-                        # false alarms); a failed assert explained away with no passing check after it is not
-                        # (326cb618, invoices_fx: "my scratch assertion was wrong", and the file was wrong)
-                        cmds = self.ws.commands[g.get("cmds0", 0):]
-                        checks = lambda c: re.search(r"\bassert\b|\bcheck|\bverify|\bpytest\b",  # noqa: E731
-                                                     str(c.get("cmd", "")), re.I)
-                        bad = [i for i, c in enumerate(cmds) if c.get("code") not in (0, None)
-                               and ("AssertionError" in str(c.get("tail", "")) or re.search(r"\bassert\b",
-                                                                                         str(c.get("cmd", ""))))]
-                        if bad and not any(c.get("code") == 0 and checks(c) for c in cmds[bad[-1] + 1:]):
-                            g["office_check_nudged"] = True
-                            self.messages.append({"role": "user", "content": (
-                                "[meshpool] Your own check failed and no check has passed "
-                                "since. The job is not done: change the file so it does what the request asks, save "
-                                "it and check again. If the request really cannot be met, say exactly why in one line.")})
-                            continue
-                    if not self._office_direct() and os.environ.get("MH_XLSX_ERROR_SCAN", "1") != "0" \
-                            and g.get("xl_scan", 0) < 3:
-                        # zero Excel errors on every route (Hamza, 9 Dec 2026): a workbook any route wrote this turn is
-                        # recalculated and sent back while a formula comes out as an error value
-                        g["xl_scan"] = g.get("xl_scan", 0) + 1       # up to three send-backs, then it is delivered with the note
-                        miss = _formula_result_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0),
-                                                    getattr(self, "checkpoint", None))
-                        if miss:
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
-                            continue
-                    if self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
-                        # the request's own terms, checked on the files written this turn; each check speaks once
-                        ask, t0 = getattr(self, "_asked_text", ""), g.get("t0", 0)
-                        done = g.setdefault("office_checks", set())
-                        miss = ""
-                        from meshpool_harness.agent.honesty import attached
-                        for key, check in (("slides", lambda: _slide_count_miss(ask, self.root, t0)),
-                                           ("total", lambda: _total_row_miss(ask, self.root, t0)),
-                                           ("template", lambda: _template_format_miss(ask, self.root, t0)),
-                                           ("offslide", lambda: _off_slide_miss(
-                                               self.root, t0, str(getattr(getattr(self, "mcp", None), "chat", "")
-                                                                  or "") or str(getattr(self, "id", "") or ""),
-                                               attached(getattr(self, "messages", None) or []))),
-                                           ("unchanged", lambda: _unchanged_output_miss(ask, self.root, t0)),
-                                           ("volatile", lambda: _volatile_date_miss(ask, self.root, t0)),
-                                           ("formula", lambda: _formula_result_miss(ask, self.root, t0, getattr(self, "checkpoint", None)))):
-                            if key not in done:
-                                miss = check()
-                                if miss:
-                                    done.add(key)
-                                    break
-                        if miss:
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
-                            continue
-                    if (getattr(self, "office_c171", False) or self._office_direct()) \
-                            and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0" \
-                            and "hidden" not in g.setdefault("office_checks", set()):
-                        # on Codex's request too: it speaks only when the file is wrong for every reader that goes by
-                        # the document's paragraphs (OfficeBench ob-1-15-2, 4 of 12 runs)
-                        miss = _docx_hidden_text_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0))
-                        if miss:
-                            g["office_checks"].add("hidden")
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
-                            continue
-                    if (getattr(self, "office_c171", False) or self._office_direct()) \
-                            and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0" \
-                            and "orphan" not in g.setdefault("office_checks", set()):
-                        miss = _pptx_orphan_slides_miss(self.root, g.get("t0", 0))     # deleted slides left in the file
-                        if miss:
-                            g["office_checks"].add("orphan")
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
-                            continue
-                    back = Agent._gate_send_back(self, g)    # meshpool's own final check failed: back to the model
-                    if back and self._send_back_ok(g, back, "integrity"):   # in review order (agent/review_loop.py)
-                        self._keep_draft(g, final)
-                        self.messages.append({"role": "user", "content": back})
-                        continue
                     route = getattr(self, "route", None)
                     after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits]
                     # MH_VERIFY_FINISH: the same check on the c171 lane and when no route was chosen (profile code),
@@ -6294,9 +5992,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                          or (self.profile == "code" and _CRITIC.enabled_verify() and not self._look_only(g)
                              and (cx or route is None)))
                             and not self.plan and self.ws.edits > g["edits0"]
-                            and after and after[-1]["code"] not in (0, None) and not g.get("verify_nudged")
-                            and self._nudge_ok(g, "verify")):
-                        self._nudged(g, "verify")
+                            and after and after[-1]["code"] not in (0, None) and not g.get("verify_nudged")):
                         g["verify_nudged"] = True      # once per request: a failing check is not a finished fix
                         last = after[-1]
                         self.messages.append({"role": "user", "content": (
@@ -6308,14 +6004,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             and self.ws.edits > g["edits0"]):
                         # Codex style too: the profile decides (codex: review and mutation off; codex+review: review on).
                         # Eval: every Meshpool-only wrong answer was a short run whose own check passed, unreviewed.
-                        if not g.get("review_done") and self._nudge_ok(g, "review"):
+                        if not g.get("review_done"):
                             g["review_done"] = True    # once per request: a second reader checks it against the ask
                             found = self._review_change(g, turn)
                             if found:
-                                self._nudged(g, "review")
                                 self.messages.append({"role": "user", "content": found})
                                 continue
-                        if not g.get("autocheck_done") and self.ws.turn_files and self._nudge_ok(g, "autocheck"):
+                        if not g.get("autocheck_done") and self.ws.turn_files:
                             g["autocheck_done"] = True     # G-15: once per request, off unless MH_AUTO_CHECK is set
                             try:
                                 from meshpool_harness.core import autocheck as AC
@@ -6323,20 +6018,18 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             except Exception:  # noqa: BLE001
                                 bad = ""
                             if bad:
-                                self._nudged(g, "autocheck")
                                 self.messages.append({"role": "user", "content": bad})
                                 continue
-                        if not g.get("mutation_done") and self.hsettings()["mutation"] and self._nudge_ok(g, "mutation"):
+                        if not g.get("mutation_done") and self.hsettings()["mutation"]:
                             g["mutation_done"] = True  # once per request: do the tests notice deliberately broken code?
                             fb = self._mutation_feedback()
                             if fb:
-                                self._nudged(g, "mutation")
                                 self.messages.append({"role": "user", "content": fb})
                                 continue
                     if (route is not None and route.family == "code" and not self.plan and not tools_off
                             and not self._pace_wrapped and not g.get("critic_nudged") and self._turn_ask_is_own(g)
                             and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
-                            and _CRITIC.enabled(self._plan_needed) and self._nudge_ok(g, "critic")):
+                            and _CRITIC.enabled(self._plan_needed)):
                         # OpenHands' finish critics, rule-based and once per turn: no change after a request for one,
                         # or source edited after the last test run (agent/critic.py). No model call.
                         g["critic_nudged"] = True
@@ -6348,7 +6041,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         except Exception:  # noqa: BLE001 - a finish check never breaks a turn
                             why = ""
                         if why and (changed or not g.get("work_nothing")):
-                            self._nudged(g, "critic")
                             self.messages.append({"role": "user", "content": why})
                             continue
                     if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
@@ -6356,7 +6048,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
                             and not getattr(self, "_is_grader", False) and _CRITIC.enabled_verify()
                             and _CRITIC.asks_for_change(getattr(self, "_asked_text", ""))
-                            and not self._look_only(g) and self._nudge_ok(g, "check")):
+                            and not self._look_only(g)):
                         # MH_VERIFY_FINISH: source changed and nothing that checks it ran after the last edit (a
                         # model that says "Done" on code it never ran). No model call; twice per turn at most.
                         try:
@@ -6368,7 +6060,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             why = ""
                         if why:
                             g["check_nudged"] = g.get("check_nudged", 0) + 1
-                            self._nudged(g, "check")
                             self.messages.append({"role": "user", "content": why})
                             continue
                     if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
@@ -6378,7 +6069,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             and os.environ.get("MH_REPRO_FIRST", "1") != "0"
                             and (self.ws.edits > g["edits0"] or self.ws.turn_files)   # files_changed reads mtimes 1 s back
                             and getattr(self, "_repro_on", False)
-                            and not self._look_only(g) and self._nudge_ok(g, "repro")):
+                            and not self._look_only(g)):
                         # MH_REPRO_FIRST: a bug fix needs a check that failed before the fix and passes after it. No
                         # model call; once per turn, and never when the reply says the bug could not be reproduced.
                         try:
@@ -6390,14 +6081,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             why = ""
                         if why:
                             g["repro_nudged"] = True
-                            self._nudged(g, "repro")
                             self.messages.append({"role": "user", "content": why})
                             continue
                     left = [t["content"] for t in getattr(self, "_todos", []) if t.get("status") != "completed"]
                     if (V3 or self._plan_needed) and left and self._todo_touched and not g["todo_nudged"] \
-                            and not self.plan and not cx \
-                            and self._nudge_ok(g, "todo"):
-                        self._nudged(g, "todo")
+                            and not self.plan and not cx:
                         g["todo_nudged"] = True     # once per request: finish the list, or say why not
                         where = (_PLAN.reminder(self._todos) + "\n") if self._plan_needed else ""
                         self.messages.append({"role": "user", "content": (
@@ -6408,23 +6096,17 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         continue
                     if self.has_steers():           # added while the checks above ran
                         continue
-                    if (not g.get("lang_nudged") and not self._pace_wrapped and not getattr(self, "_is_grader", False)
-                            and os.environ.get("MH_FINISH_CHECK", "1") != "0" and self._nudge_ok(g, "lang")):
-                        # Phase 3: an English request got its final reply in Chinese (DeepSeek V4.1 Flash). Before
-                        # the turn ends, a reply mostly in another script than the user's messages is asked for
-                        # again in the user's language: once per turn, a character count, no model call. It runs
-                        # before the other finish checks, which read English.
-                        from meshpool_harness import replytext as _RT
-                        wrong = _RT.wrong_language(self._user_texts(), final)
-                        if wrong:
-                            g["lang_nudged"] = len(self.messages)
-                            self._nudged(g, "lang")
-                            self.messages.append({"role": "user", "content": _RT.language_nudge(*wrong)})
-                            continue
-                    pushed = g.get("act_nudged") or g.get("push_at")
-                    if pushed and self._tool_msgs_since(pushed) == 0 and g.get("made") \
-                            and (_announces_action(final) or not final.strip()):
-                        # the push produced no action either: end on what the job made, from its own result
+                    if (not self.plan and not tools_off and not self._pace_wrapped and not g.get("act_nudged")
+                            and _announces_action(_prose_before_call(final)) and self._tools_offered()
+                            and not g.get("handed_back") and not self._office_made(g)):
+                        # work announced and not started, in every wire style: "I'll check the folder and read the current
+                        # deck..." after a malformed call ended the turn (Daniel, 0.0.18). Once a file is there the turn is
+                        # done, whatever its last sentence says.
+                        g["act_nudged"] = len(self.messages)
+                        NOTE.send(self, NOTE.CARRY_ON, "work not started", ACT_NUDGE)
+                        continue
+                    if g.get("made") and _announces_action(final) and "\n\n" not in final.strip():
+                        # the file is there and the whole reply is what comes next: say what was made, from the job's own result
                         # (Daniel, 0.0.18: the deck turn ended on "The build finished, so I'll check which files...")
                         done = _made_summary(g["made"])
                         if done:
@@ -6432,130 +6114,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                             final = done
                             break
-                    if (not self.plan and not tools_off and not self._pace_wrapped and not g.get("tools_nudged")
-                            and not cx and not getattr(self, "goal_active", False) and self._turn_ask_is_own(g)
-                            and not _FIN.is_question(getattr(self, "_asked_text", ""))
-                            and "get_capability" not in self._turn_tools(g)
-                            and self._cap_missing_in_reply(final) and self._cap_offered() and self._nudge_ok(g, "tools")):
-                        # 0.0.21: "I don't have a tool for Jira" mid-task: find or add one now, in this turn, instead
-                        # of ending it and offering get_capability only from the next message
-                        g["tools_nudged"] = len(self.messages)    # one "missing tool" nudge per turn, of either kind
-                        self._nudged(g, "tools")
-                        self.messages.append({"role": "user", "content": CAP_NUDGE})
-                        continue
-                    if (not self.plan and not tools_off and not self._pace_wrapped and not g.get("tools_nudged")
-                            and claims_no_tools(final) and self._nudge_ok(g, "tools")):
-                        try:
-                            offered = [t["function"]["name"] for t in self.tool_schemas()]
-                        except Exception:  # noqa: BLE001
-                            offered = []
-                        if offered:                     # once per turn: "the tool I need isn't available" with tools
-                            g["tools_nudged"] = len(self.messages)
-                            self._nudged(g, "tools")
-                            self.messages.append({"role": "user", "content": tools_nudge(offered)})
-                            continue
-                    if (E2E and not self.plan and not cx and g.get("promise_n", 0) < 2 and not g.get("act_nudged")
-                            and _stopped_early(_prose_before_call(final)) and self._tool_msgs_since(g["msg0"])
-                            and not (self._look_only(g) and (_ASKS_TO_GO_ON.search(final[-500:]) or offers_instead(final)))
-                            and self._nudge_ok(g, "promise")):
-                        self._nudged(g, "promise")
-                        g["promise_n"] = g.get("promise_n", 0) + 1   # E2E-AUTONOMY: a promise or a permission question
-                        g["push_at"] = len(self.messages)
-                        self.messages.append({"role": "user", "content": (     # mid-task is not a finished turn
-                            "[meshpool] Your reply ends with what you will do next, or asks whether to go on, but "
-                            "no tool call came with it, so the turn ended. Do the next step now with a tool call; do "
-                            "not ask permission for work you were given. If you are truly finished or truly blocked, "
-                            "say so plainly, without promising more." + (" You were asked only to look and report: "
-                            "if that next step would change files, leave it out and end with what you found."
-                            if self._look_only(g) else ""))})
-                        continue
-                    # (every wire style: a Work chat runs in Codex's, and the Ferrari paper ended in the chat there)
-                    if (not self.plan and not tools_off and not self._pace_wrapped
-                            and not g.get("file_nudged") and not g.get("made")
-                            and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
-                            and not getattr(self, "reports_to_agent", False)
-                            and os.environ.get("MH_FINISH_CHECK", "1") != "0" and self._turn_ask_is_own(g)
-                            and self._nudge_ok(g, "file")
-                            and ((len(final) > 1200 and not final.rstrip().endswith(("?", "؟")))
-                                 or _asks_for_a_base(final, getattr(self, "_asked_text", "") or ""))):
-                        office = self._office_makers()
-                        if office and self._asks_styled_file() and not _office_written_since(self.root, g["t0"]):
-                            g["file_nudged"] = len(self.messages)     # once per turn
-                            self._nudged(g, "file")
-                            self.messages.append({"role": "user", "content": FILE_NUDGE.format(tools=", ".join(office))})
-                            continue
-                    if (E2E and not self.plan and not tools_off and not self._pace_wrapped and not pushed
-                            and not g.get("offer_nudged") and not g.get("promise_n") and not g.get("act_nudged")
-                            and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
-                            and not getattr(self, "reports_to_agent", False)
-                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"
-                            and self._tool_msgs_since(g["msg0"]) and offers_instead(final) and not self._look_only(g)
-                            and self._nudge_ok(g, "offer")):
-                        self._nudged(g, "offer")
-                        g["offer_nudged"] = len(self.messages)     # once per turn: act instead of offering
-                        self.messages.append({"role": "user", "content": OFFER_NUDGE.format(
-                            said=offers_instead(final).replace('"', "'"))})
-                        continue
-                    if (not self.plan and not tools_off and not self._pace_wrapped and not pushed
-                            and _announces_action(_prose_before_call(final)) and self._tools_offered()
-                            and self._nudge_ok(g, "act")):
-                        # the same in every wire style (Codex too) and before any tool ran: "I'll check the folder
-                        # and read the current deck..." after a malformed call ended the turn (Daniel, 0.0.18)
-                        g["act_nudged"] = len(self.messages)   # once per turn
-                        self._nudged(g, "act")
-                        self.messages.append({"role": "user", "content": ACT_NUDGE})
-                        continue
-                    if (tools_off or self._pace_wrapped or self.plan) and g.get("made") and _announces_action(final):
-                        done = _made_summary(g["made"])    # no push is possible now: say what was made
-                        if done:
-                            self.messages.append({"role": "assistant", "content": done})
-                            self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
-                            final = done
-                            break
-                    if (not self.plan and not tools_off and not cx and not self._pace_wrapped
-                            and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
-                            and not any(g.get(k) for k in ("finish_nudged", "todo_nudged", "tools_nudged", "act_nudged",
-                                                           "promise_n", "malformed_nudged"))
-                            and os.environ.get("MH_FINISH_CHECK", "1") != "0" and self._turn_ask_is_own(g)
-                            and self._nudge_ok(g, "finish")):
-                        missing = _FIN.unaddressed(getattr(self, "_asked_text", ""), self._turn_said(g), self.root)
-                        if missing:                     # 0.0.21: a reply that ends the turn with part of the ask
-                            g["finish_nudged"] = len(self.messages)    # untouched: once per turn, then it ends
-                            self._nudged(g, "finish")
-                            self.messages.append({"role": "user", "content": (
-                                "[meshpool] Part of the request has no trace in your work yet:\n- "
-                                + "\n- ".join(missing) + "\nDo it now. If it is done, not needed, or needs the "
-                                "user, say so in one line and end your turn.")})
-                            continue
-                    steps = list(getattr(self, "_turn_steps", None) or [])
-                    # B9's nudge is a finish check: MH_FINISH_CHECK=0 turns it off, and on the office route, whose own
-                    # finish check already answers a failed check, so does MH_OFFICE_FINISH_CHECK=0
-                    if (steps and not any(steps) and not g.get("fail_nudged") and not self.plan and not tools_off
-                            and not self._pace_wrapped and claims_done(final)
-                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"
-                            and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")
-                            and self._nudge_ok(g, "fail")):
-                        self._nudged(g, "fail")
-                        g["fail_nudged"] = len(self.messages)  # once per turn; the page flags a claim that stays
-                        self.messages.append({"role": "user", "content": FAILED_STEPS_NUDGE})
-                        continue
-                    if (not g.get("unchecked_nudged") and not g.get("fail_nudged") and not self.plan and not tools_off
-                            and not self._pace_wrapped and not getattr(self, "_is_grader", False)
-                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"
-                            and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")
-                            and self._nudge_ok(g, "unchecked")):
-                        try:
-                            from meshpool_harness import checks as _CK
-                            note = unchecked_nudge(unchecked_items(getattr(self, "_turn_office_fails", None),
-                                                                   _CK.current()), final)
-                        except Exception:  # noqa: BLE001 - a finish check never breaks a turn
-                            note = ""
-                        if note:                        # once per turn: done (or "ignore it") over a failed check
-                            g["unchecked_nudged"] = len(self.messages)
-                            self._nudged(g, "unchecked")
-                            self.messages.append({"role": "user", "content": note})
-                            self.emit({"type": "review_round", "not_checked": True})
-                            continue
                     from meshpool_harness.core import textcalls as _TCM
                     if not getattr(self, "reports_to_agent", False) and _TCM.malformed_reply(final):
                         # Priya, round 3: the answer was a raw shell command, a link, a machine path and "30000".
@@ -6571,33 +6129,22 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                         final = done
                         break
-                    again, final = self._office_finish_gate(g, final, tools_off)   # every office file of the turn
+                    again, final = self._finish_faults(g, final, turn, tools_off)     # everything provably wrong, in one message
                     if again:
                         continue
                     if not self._pace_wrapped:
-                        from meshpool_harness.agent import look as _LOOK   # look at a page or file it made (0.0.18)
-                        n0 = len(self.messages)
-                        rounds = (g.get("look") or {}).get("rounds", 0)
-                        again, final = _LOOK.gate(self, g, final, turn=turn, announce_round=False)
-                        if again and self._office_deliverable(g) and self._held_back(g, _LOOK.stage(g), n0):
-                            g.setdefault("look", {})["done"] = True
+                        from meshpool_harness.agent import look as _LOOK   # look at a web page it made (0.0.18)
+                        if _LOOK.kind_of(self, g) == "web":
                             again, final = _LOOK.gate(self, g, final, turn=turn)
-                        elif again and (g.get("look") or {}).get("rounds", 0) > rounds:
-                            # said only now (0.0.52): a round that was announced and then held back took the finished
-                            # reply off the screen, and no other reply came
-                            self.emit({"type": "review_round", "round": g["look"]["rounds"]})
-                        if again:
-                            self._keep_draft(g, final)
-                            continue
+                            if again:
+                                self._keep_draft(g, final)
+                                continue
                     n0 = len(self.messages)
                     again, final = self._grade_gate(g, turn, final)   # independent check of a big task (agent/grader.py)
                     if again and not self._held_back(g, "", n0, "substance"):
                         self._keep_draft(g, final)
                         continue
                     final = self._claims_gate(g, final)       # claim-blind figure check, claim-to-trace, user-figure conflicts
-                    again, final = self._figures_gate(g, final)   # key figures said against the workbook's cells
-                    if again:
-                        continue
                     self._cap_signal(final, "reply")          # "I don't have a tool for that": offered next step
                     if not PRULE.line(self, g, final) and not WRULE.line(self, g, final):        # with a line below it the reply stays word for word (G1)
                         final = self._without_trailing_promise(final)
@@ -6918,18 +6465,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     def _tool_msgs_since(self, start: int) -> int:
         return sum(1 for m in self.messages[start:] if m.get("role") == "tool")
 
-    def _turn_said(self, g) -> str:
-        """This turn's replies and tool-call arguments as one text (paths written included), for the finish check.
-        Every reply in full and each call's first 8000 characters: one big file written last must not push the
-        turn's earlier work out of the text (a 60,000-character tail did)."""
-        parts = []
-        for m in self.messages[g.get("msg0", 0) + 1:]:
-            if m.get("role") == "assistant":
-                c = m.get("content")
-                parts.append(c if isinstance(c, str) else json.dumps(c, ensure_ascii=False) if c else "")
-                parts += [str((tc.get("function") or {}).get("arguments") or "")[:8000] for tc in m.get("tool_calls") or []]
-        return "\n".join(parts)
-
     def _turn_tools(self, g) -> set:
         """Names of the tools this turn called."""
         return {str((tc.get("function") or {}).get("name") or "") for m in self.messages[g.get("msg0", 0) + 1:]
@@ -6954,12 +6489,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if t:
                 out.append(t)
         return out
-
-    # Checks of the work itself: a failed or missing check, a part of the request left undone, a review the user
-    # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
-    # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
-    _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
-                             "mutation", "scope", "repro", "figures", "unread", "sourced", "file"})
 
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
@@ -6995,6 +6524,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         # Ferrari board paper, staging rerun: no make_* tool was in the list, so this check never fired)
         return makers or [n for n in short if n == "office_task"]
 
+    def _office_made(self, g: dict) -> bool:
+        """This turn has made or changed an Office file or a PDF."""
+        return bool(g.get("made")) or _office_written_since(self.root, g.get("t0", 0))
+
     def _asks_styled_file(self) -> bool:
         """The turn's request asks for a new deck, paper, report, memo or model (office_intent.styled_deliverable)."""
         try:
@@ -7021,7 +6554,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         (True, final) after sending fix instructions back (once; the reader of the file is in the look); else (False, final),
         and the result in the session's qa.json and the footer. A real problem that is left is said by _review_closing."""
         from meshpool_harness import office_finish as OF
-        from meshpool_harness.agent import look as _LOOK
         from meshpool_harness.agent.honesty import attached
         try:
             if (not OF.enabled() or self.plan or tools_off or g.get("budget_wrap") or getattr(self, "_delegate_depth", 0)
@@ -7037,7 +6569,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
                                                   own=getattr(getattr(self, "checkpoint", None), "own_write", None),
                                                   was=getattr(getattr(self, "checkpoint", None), "was", None),
-                                                  read=not _LOOK.enabled(),    # the look has the one reader
                                                   told=lambda name: any(
                                                       m.get("role") == "tool" and OF.TOLD in str(m.get("content"))
                                                       and name in str(m.get("content")).split("\n")[0]
@@ -7304,16 +6835,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return True, final
         return False, out
 
-    def _unfinished_note(self, g: dict) -> str:
-        """" Not finished: ..." for the parts of the request with no trace in the turn's work (finish.unaddressed)."""
-        try:
-            miss = _FIN.unaddressed(getattr(self, "_asked_text", "") or "", self._turn_said(g), self.root)
-        except Exception as _e:  # noqa: BLE001 - the reply stands without the note
-            swallowed(_e, "agent.core._unfinished_note")
-            miss = []
-        return (" Not finished: " + "; ".join(str(m) for m in miss[:4]) + ".") if miss else ""
-
-
     def _valuation_chat(self) -> bool:
         """The last few user messages ask for a valuation: "make a DCF of Edita", then "5 years back, 5 forward"."""
         from meshpool_harness.office_intent import valuation_job
@@ -7351,40 +6872,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             self.emit({"type": "assistant", "text": extra, "streamed": False, "has_tools": False,
                        **({"append": True} if str(final or "").strip() else {})})
         return out
-
-    def _memo_open_points_note(self, g: dict) -> str:
-        """A document (.docx, .md) written this turn beside a workbook whose Cover says it is not ready to send must name
-        that and its open points: '' when it does (or there is no such pair), else the send-back."""
-        try:
-            from engines.sheets import scanned as SN
-            from meshpool_harness.agent import grader as GR
-            from meshpool_harness import docread
-            t0 = float(g.get("t0", 0) or getattr(self, "_tidy_t0", 0.0) or 0.0)
-            made = GR.files_changed(self.root, t0, getattr(self.ws, "turn_files", ()) or ())
-            paths = [Path(f) if os.path.isabs(str(f)) else Path(self.root) / f for f in made]
-            books = [p for p in paths if p.suffix.lower() in (".xlsx", ".xlsm") and p.exists()
-                     and ".meshpool" not in p.parts]
-            docs = [p for p in paths if p.suffix.lower() in (".docx", ".md") and p.exists() and ".meshpool" not in p.parts]
-            if not books or not docs:
-                return ""
-            for b in books:
-                head, pts = SN.cover_status(str(b))
-                if not head.startswith(("Not ready to send", "Draft")) or not pts:
-                    continue
-                for d in docs:
-                    txt = docread.extract(d, max_chars=80_000).lower()
-                    said = re.search(r"not ready|open points?|draft|to resolve|before (?:it is )?(?:sent|relied)", txt)
-                    keys = [w for t in pts[:5] for w in re.findall(r"[a-z]{6,}", str(t).lower())[:3]]
-                    hit = sum(1 for w in set(keys) if w in txt)
-                    if said and hit >= min(3, len(set(keys))):
-                        continue
-                    return (f"{d.name} does not say that {b.name} is not ready to send, or does not name its open "
-                            f"points. Add a short section to {d.name} that says so and lists them, in plain words:\n"
-                            + "\n".join(f"{i}. {t}" for i, t in enumerate(pts[:10], 1))
-                            + "\nEdit the document you made; do not rebuild the workbook. Then give your answer again.")
-        except Exception as _e:  # noqa: BLE001 - the check never breaks a turn
-            swallowed(_e, "agent.core._memo_open_points_note")
-        return ""
 
     def _not_ready_notice(self) -> None:
         """A workbook this turn made whose Cover says it is not ready to send: the reply says so and lists each open
@@ -7741,6 +7228,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             check += f" ({len(after)} command{'s' if len(after) > 1 else ''} after the last change)"
         else:
             check = "nothing was run after the last change, so it is not verified"
+        if (getattr(self, "profile", "") or "code") != "code":     # a finance person never reads a command: only what is wrong in a
+            left = Agent._final_gate_line(self, files, "", work=True)     # file, or nothing. What was checked stands in the footer.
+            return f"**Changed:** {', '.join(parts)}{more}" + (f"  \n**Checked:** {left}" if left else "")
         check = Agent._final_gate_line(self, files, check)       # meshpool's own check, run by meshpool, not the agent's
         lk = getattr(self, "last_look", None)              # the page or file was looked at (agent/look.py)
         if lk and lk.get("turn") == getattr(self, "_turn_no", 0):
@@ -7788,80 +7278,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             pass
         return sorted(out)
 
-    def _gate_send_back(self, g: dict) -> str:
-        """Before a turn that made or changed a deck, workbook or document ends, meshpool runs the same final check the
-        receipt reports (integrity.final_gate). A failure goes back to the model with every problem by slide, up to
-        MH_GATE_ROUNDS times (default 2), instead of reaching the user as "Not verified": three decks asked for in the
-        app shipped that way (titles over the limit, seven bullets, a slide repeating another). It stops when the model
-        changed nothing since it was told. MH_GATE_ROUNDS=0 or MH_FINISH_CHECK=0 turns it off."""
-        if os.environ.get("MH_FINISH_CHECK", "1") == "0" or getattr(self, "_is_grader", False):
-            return ""
-        try:
-            limit = max(0, int(os.environ.get("MH_GATE_ROUNDS") or 2))
-        except ValueError:
-            limit = 2
-        sent = g.setdefault("gate_sent", [])
-        if len(sent) >= limit:
-            return ""
-        root = str(getattr(self, "root", "") or "")
-        files = [f if os.path.isabs(str(f)) else os.path.join(root, str(f))
-                 for f in sorted(getattr(getattr(self, "ws", None), "turn_files", None) or set())]
-        try:
-            files += Agent._office_made_by_script(self, files)
-        except Exception as e:  # noqa: BLE001 - the send-back never breaks a turn
-            swallowed(e, "agent.gate_send_back")
-        office = list(dict.fromkeys(f for f in files if str(f).lower().endswith(Agent._GATE_EXT)
-                                    and not os.path.basename(f).startswith("~$") and os.path.isfile(f)))
-        # only what this turn made, or what an engine built: a user's own deck with nine bullets on slide 7 is not
-        # rewritten because they asked for one word on slide 2 (the receipt still reports its check)
-        new = {os.path.abspath(str(c)) for c in getattr(getattr(self, "ws", None), "turn_new", None) or set()}
-        try:
-            from meshpool_harness.agent.office_jobs import engine_made
-            chat = str(getattr(getattr(self, "mcp", None), "chat", "") or "")
-            office = [f for f in office if os.path.abspath(f) in new or engine_made(f, chat)]
-            # a deck the slides engine built in this turn: its review just ran and revise_slides refuses it until the
-            # user asks for a change, so a send-back only made the model rebuild it (stress "vague": 3 builds)
-            from meshpool_harness.agent.office_jobs import engine_built_since
-            t0 = float(g.get("t0") or getattr(self, "_turn_started", 0) or 0)
-            office = [f for f in office if not (str(f).lower().endswith(".pptx") and t0
-                                                and engine_built_since(f, chat, t0))]
-        except Exception as e:  # noqa: BLE001
-            swallowed(e, "agent.gate_send_back")
-            office = [f for f in office if os.path.abspath(f) in new]
-        bad, cache = [], self.__dict__.setdefault("_gate_cache", {})
-        for f in office[:6]:
-            try:
-                st = os.stat(f)
-                key = (f, st.st_mtime_ns, st.st_size)
-                if key not in cache:
-                    from engines.forge.integrity import final_gate
-                    from meshpool_harness.agent.honesty import attached
-                    cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None,
-                                            attached(getattr(self, "messages", None) or []))
-            except Exception as e:  # noqa: BLE001
-                swallowed(e, "agent.gate_send_back")
-                continue
-            if cache[key].get("status") == "fail":
-                bad.append((key, cache[key]))
-        if not bad:
-            return ""
-        stamp = tuple(k for k, _ in bad)
-        if sent and sent[-1] == stamp:          # nothing changed since the model was told: the receipt says what is left
-            return ""
-        sent.append(stamp)
-        lines = []
-        for _, r in bad:
-            probs = r.get("problems") or [r.get("why", "")]
-            lines.append(f"{r['file']}:\n" + "\n".join(f"  - {p}" for p in probs if p))
-        deck = any(str(r["file"]).lower().endswith(".pptx") for _, r in bad)
-        how = ("For a deck the slides engine made, call revise_slides on it with those slide numbers and the problems "
-               "above as the request, then look at it with check_deck. " if deck else "")
-        from meshpool_harness.office_finish import REPLY_AGAIN
-        return (f"[meshpool] The job is not finished: what you made still has something to put right (round {len(sent)} of "
-                f"{limit}). Put every point below right now.\n" + "\n".join(lines) + "\n" + how
-                + "For a workbook or document, fix the file and look at it again. " + REPLY_AGAIN)
-
-    def _final_gate_line(self, files: list, check: str) -> str:
+    def _final_gate_line(self, files: list, check: str, work: bool = False) -> str:
         """After a turn that made or changed a deck, workbook or document, meshpool itself runs the matching checker,
         with its own built-in rules, on a copy, and the receipt reports that result instead of the agent's last command
         (check_integrity.final_gate). A way round a check seen this turn marks the file not verified."""
@@ -7894,21 +7311,23 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             line = "Not verified: " + flags[0]
         elif any(r.get("not_finished") for r in bad):       # figures nothing traces: the deck is not done
             line = "; ".join(r["why"] for r in bad if r.get("not_finished"))
-        elif bad and all(r.get("style") for r in bad):      # right figures, a number typed in a formula: "Not verified" was too much
-            line = "One thing to look at: " + "; ".join(f"{r['file']}: {r['why'].split(': ', 1)[1]}" for r in bad[:3])
+        elif work:                                          # a fault that is left: the reply's own last sentence and the footer say it
+            return ""
         elif bad:
             line = "Not verified: meshpool's own check found problems: " + "; ".join(
                 f"{r['file']}: {r['why']}" for r in bad[:3])
         elif unk:
             line = "Not verified: " + "; ".join(f"{r['file']}: {r['why']}" for r in unk[:3])
+        elif results and not check:
+            return ""
         elif results:
             line = "meshpool's own check passed on " + ", ".join(r["file"] for r in results[:3])
         else:
             return check
         if office:
             nonoffice = [f for f in files if f not in office]
-            return line + (f"; {check}" if nonoffice else "")
-        return line + f"; {check}"
+            return line + (f"; {check}" if nonoffice and check else "")
+        return line + (f"; {check}" if check else "")
 
     def _without_false_sourcing(self, final: str, g: dict) -> str:
         """A deck or file built this turn holds figures that no file of the user's and no cited source gives (the
@@ -7947,7 +7366,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def _without_trailing_promise(self, final: str) -> str:
         """The turn ended with no tool call, and its last paragraph still promises an action ("I'll retry the commit
-        as before..."), after the promise nudge fired or when it did not apply. The answer above it says what
+        as before..."). The answer above it says what
         happened; the promise would contradict it. Drop that paragraph from what is shown (the chat, -p, the reply
         the run returns) and keep the full reply in the run's turn.log. A reply that is only the promise stays."""
         paras = re.split(r"\n\s*\n", str(final or "").rstrip())
@@ -7969,7 +7388,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         return kept
 
     def _without_trailing_offer(self, final: str, g: dict) -> str:
-        """The turn's last step, after its one nudge to act instead of offering (OFFER_NUDGE): sentences at the end of
+        """The turn's last step: sentences at the end of
         the reply that only offer more work ("one line back and I'll do it", "say the word and I will change it")
         go from what is shown, when the answer before them stands on its own (replytext.drop_trailing_offer). A
         question that needs the user's answer and anything in code stay; the full reply is kept in turn.log. Only

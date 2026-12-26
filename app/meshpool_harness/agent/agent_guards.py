@@ -7,7 +7,6 @@ core.NAME still reaches them."""
 from __future__ import annotations
 
 import json
-import logging
 import os
 from pathlib import Path
 import re
@@ -165,40 +164,6 @@ class GuardsMixin:
         done[key] = True
         return ""
 
-    # the end-of-turn nudges whose point is to make the model go on (act, build the file, do the rest): never after a
-    # reply that hands the turn back to the user
-    _GO_ON_NUDGES = frozenset({"auto_go", "promise", "offer", "act", "file", "finish"})
-
-    @staticmethod
-    def _nudge_limit() -> int:
-        """MH_NUDGE_BUDGET: how many soft end-of-turn nudges one turn may spend; 0 is unlimited."""
-        try:
-            return max(0, int(os.environ.get("MH_NUDGE_BUDGET", "3") or 0))
-        except ValueError:
-            return 3
-
-    def _nudge_ok(self, g, name: str = "") -> bool:
-        """True while this turn has soft nudges left. Hard checks (a reply cut off, a malformed call, a steer, an
-        office file that is wrong) never ask, nor do checks of the work (_NUDGE_WORK). A skip is logged at debug
-        level only. A reply that asks the user to choose or offers a next step (review_loop.hands_back) ends the
-        turn: the nudges that push a reply on (_GO_ON_NUDGES) never fire on it (the Edita run took up four of its own
-        offers: "Which do you want?" then "I'll build the standard-case model now")."""
-        if name in self._GO_ON_NUDGES and g.get("handed_back"):
-            return False
-        lim = self._nudge_limit()
-        if name in self._NUDGE_WORK or not lim or g.get("nudges", 0) < lim:
-            return True
-        skipped = g.setdefault("nudges_skipped", [])
-        if name and name not in skipped:
-            skipped.append(name)
-            logging.getLogger("meshpool.nudge").debug("nudge '%s' skipped: budget of %d used up", name, lim)
-        return False
-
-    def _nudged(self, g, name: str = "") -> None:
-        """Count one soft nudge against this turn's budget (checks of the work do not count)."""
-        if name not in self._NUDGE_WORK:
-            g["nudges"] = g.get("nudges", 0) + 1
-
     def _engine_built(self, p, since: float) -> bool:
         """A file an engine job of this chat delivered this turn: it ran its own sourcing and checks."""
         try:
@@ -208,36 +173,6 @@ class GuardsMixin:
                 OJ.engine_built_since(p, scope, since, engine="sheets")
         except Exception:  # noqa: BLE001
             return False
-
-    def _turn_engine_text(self, since: float) -> str:
-        """Text of the decks an engine built this turn: the figures in them are the engine's, traced to its sources."""
-        out = []
-        for f in sorted(getattr(self.ws, "turn_files", ()) or ())[:6]:
-            p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f)
-            if p.suffix.lower() == ".pptx" and p.is_file() and self._engine_built(p, since):
-                try:
-                    from meshpool_harness import docread
-                    out.append(docread.extract(p, max_chars=60_000))
-                except Exception:  # noqa: BLE001, S110 - an unreadable file adds no text to check
-                    pass
-        return "\n".join(out)
-
-    def _turn_document_text(self, since: float | None = None) -> list[str]:
-        """Text of the decks, reports and notes written this turn (pptx, docx, md, txt), for the sourced-figures check.
-        Workbooks are checked against their own sources elsewhere (figures_match, the MD rubric); a deck an engine
-        built this turn has its own sourcing (since given: those are left out)."""
-        out = []
-        for f in sorted(getattr(self.ws, "turn_files", ()) or ())[:6]:
-            p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f)
-            if since is not None and p.is_file() and self._engine_built(p, since):
-                continue
-            if p.suffix.lower() in (".pptx", ".docx", ".md", ".txt") and p.is_file():
-                try:
-                    from meshpool_harness import docread
-                    out.append(docread.extract(p, max_chars=60_000))
-                except Exception as e:                  # noqa: BLE001 - an unreadable file is skipped
-                    logging.getLogger("meshpool.nudge").debug("sourced check could not read %s: %s", p, e)
-        return out
 
     def _grade_info(self, g: dict, final: str) -> dict:
         from meshpool_harness.agent import grader as GR
@@ -308,6 +243,8 @@ class GuardsMixin:
         back to the agent to fix, else (False, final with the 'Independent check' section). Never raises, never blocks."""
         try:
             from meshpool_harness.agent import grader as GR
+            if not force and self._office_deliverable(g):
+                return False, final        # a deck, workbook or memo is held to what can be proved (finish_faults), not to a second model's view
             if not force and getattr(self, "goal_active", False):
                 return False, final        # goal mode: the goal's own checks score the work (agent/goal.py)
             if not force and (getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0) or self.plan

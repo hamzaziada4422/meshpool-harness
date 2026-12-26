@@ -506,12 +506,8 @@ def test_a_check_that_cannot_run_is_reported_not_passed(tmp_path, monkeypatch):
 def test_the_table_rules_have_plain_names_everywhere_a_failure_is_shown():
     from engines.forge import critics
     from engines.forge.engine import plain_rules
-    from engines.forge.validate_pptx import failing_names
     assert "table totals add up" in plain_rules(["P38"]).lower()
     assert "[P38]" in critics.CONTENT_BLOCKERS
-    line = failing_names([{"rule": "P38", "status": "fail", "severity": "error", "message": "Slide 2, table 'Table': x"}],
-                         {"P38": "fail"})
-    assert line == ["Table totals add up to their rows: Slide 2, table 'Table': x"]
 
 
 def test_office_find_routes_a_table_request_to_the_skill():

@@ -230,12 +230,16 @@ def test_error_values_and_failing_checks_lead_a_capped_workbook_report():
 
 
 @lo
-def test_check_workbook_and_the_final_gate_carry_the_dcf_rubric(scanned):
+def test_the_dcf_rubric_is_graded_and_only_a_proven_point_is_told(scanned):
+    """How deep the revenue build goes is a banker's view of the model: the grade holds it, neither the model nor the person
+    is told (0.0.55). Before, check_workbook listed it as something to put right and the closing line as a problem."""
     from engines.forge import integrity, tools
-    text, _ = tools.check_workbook(str(scanned["one"]["path"]))
-    assert "read as an experienced banker would: put these right" in text and "- revenue build:" in text and "M1" not in text
-    g = integrity.final_gate(str(scanned["one"]["path"]))
-    assert g["status"] == "fail" and any("revenue_build" in p for p in g["problems"])
+    from engines.valuation import dcf_md
+    path = str(scanned["one"]["path"])
+    assert "revenue_build" in {it["key"] for it in dcf_md.grade(path)["items"] if it["status"] == "fail"}
+    text, _ = tools.check_workbook(path)
+    assert "revenue build" not in text and "M1" not in text
+    assert not any("revenue_build" in p for p in integrity.final_gate(path).get("problems") or [])
 
 
 @lo

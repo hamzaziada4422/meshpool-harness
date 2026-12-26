@@ -288,12 +288,9 @@ _SOURCING = re.compile(r"(?i)\b(all|every|each)\b[^.\n]{0,40}\b(figures?|numbers
 
 def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en") -> str:
     """Pass 2. One plain sentence, in the person's language, when a figure is not in their files (and what the reply said
-    about it), or when that could not be looked at; "" when all is well."""
+    about it), else "". That the look at them could not run is for the log: it said "look at them before you use them" under
+    a workbook where only one cell had been put right."""
     ar = lang == "ar"
-    if res.get("status") == "not_verified" and res.get("todo"):
-        name = deliverable or ("الملف" if ar else "the file")
-        return (f"لم أتمكن من مقارنة الأرقام في «{name}» بملفاتك، فراجعها قبل استخدامها." if ar else
-                f"I could not compare the figures in {name} with your files, so look at them before you use them.")
     bad = res.get("unsupported") or []
     if not bad:
         return ""

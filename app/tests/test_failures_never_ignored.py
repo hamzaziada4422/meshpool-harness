@@ -139,7 +139,15 @@ def test_a_failure_that_matters_to_the_user_is_theirs_to_know(tmp_path, monkeypa
     from engines.forge import own_layout
     # as a deck the engine drew: one from a script has no layout of ours to report on (26 Dec 2026)
     monkeypatch.setattr(own_layout, "not_engine_made", lambda *a, **k: False)
-    out, _ = FT.check_deck(str(_deck(tmp_path / "deck.pptx")), render=False)
+    from engines.forge import validate_pptx as VP
+    deck = _deck(tmp_path / "deck.pptx")
+    out, _ = FT.check_deck(str(deck), render=False)
+    assert out == "Nothing to put right.", out                      # taste went back as "from the layout" until 0.0.55
+    real = VP.validate(str(deck), render=False)
+    real["failures"].append({"rule": "P0", "check": "zip", "status": "fail", "severity": "error", "fix_scope": "renderer", "message": "Slide 1 does not open."})
+    real["rules"]["P0"] = "fail"
+    monkeypatch.setattr(VP, "validate", lambda *a, **k: real)
+    out, _ = FT.check_deck(str(deck), render=False)
     assert "a rebuild does not change these:\n- " in out and "they need before they use the file is said there" in out, out
 
 
@@ -216,39 +224,23 @@ def _texts(msgs):
     return [m.get("content") for m in msgs if m.get("role") == "user" and isinstance(m.get("content"), str)]
 
 
-def test_a_done_reply_over_a_check_that_did_not_run_is_sent_back_once(tmp_path):
-    a = core.Agent(str(tmp_path), mode="auto")
-    CK.begin("r6")
-    CK.not_checked("deck_rules", "how the slides look when drawn", "LibreOffice did not start", "deck.pptx")
-    ev = []
-    a.emit = ev.append
-    sent = _script(a, [{"role": "assistant", "content": "I made deck.pptx and it is ready."},
-                       {"role": "assistant", "content": "I made deck.pptx. The slides were not checked as drawn: "
-                                                        "LibreOffice did not start."}])
-    out = a.send("make the deck")
-    assert out.startswith("I made deck.pptx. The slides were not checked")
-    notes = [t for t in _texts(sent[-1]) if t.startswith("[meshpool] Your reply says the work is done")]
-    assert len(notes) == 1, _texts(sent[-1])
-    assert "not checked: how the slides look when drawn in deck.pptx (slide pictures could not be made on this computer)" in notes[0]
-    assert "Do not tell the user to ignore it" in notes[0]
-    assert any(e.get("type") == "review_round" for e in ev)        # the first answer is folded away in the chat
-
-
 @pytest.mark.parametrize("reply", [
+    "I made deck.pptx and it is ready.",
     "The deck is ready. LibreOffice failed to render it, but you can safely ignore that.",
     "Done: deck.pptx. There was a LibreOffice error during the check; it is harmless.",
     "Done. Please ignore the LibreOffice render warning above.",
 ])
-def test_a_reply_that_says_to_ignore_a_failure_is_sent_back(tmp_path, reply):
+def test_a_check_that_did_not_run_is_said_by_the_app_and_not_argued_about(tmp_path, reply):
+    """These went back to the model, on its words ("tells the user to ignore a failure"). The missing check is the app's own and the
+    line under the reply says it whatever the reply says, so since 0.0.55 there is no round for it."""
     a = core.Agent(str(tmp_path), mode="auto")
-    CK.begin("r7")
+    CK.begin("r6")
     CK.not_checked("deck_rules", "how the slides look when drawn", "LibreOffice did not start", "deck.pptx")
-    sent = _script(a, [{"role": "assistant", "content": reply},
-                       {"role": "assistant", "content": "deck.pptx is made. Its slides were not checked as drawn, "
-                                                        "because LibreOffice did not start."}])
+    (tmp_path / "deck.pptx").write_bytes(b"x")
+    sent = _script(a, [{"role": "assistant", "content": reply}] * 3)
     a.send("make the deck")
-    notes = [t for t in _texts(sent[-1]) if t.startswith("[meshpool] Your reply tells the user to ignore a failure")]
-    assert len(notes) == 1, _texts(sent[-1])
+    assert len(sent) == 1 and not [t for t in _texts(sent[-1]) if t.startswith("[meshpool]")]
+    assert "Not checked: how the slides look when drawn in deck.pptx (slide pictures could not be made on this computer)" in CK.summary("r6")["line"]
 
 
 def test_an_honest_reply_or_a_clean_turn_is_not_sent_back(tmp_path):
@@ -273,11 +265,10 @@ def test_a_failed_office_step_counts_until_the_same_tool_works():
     core._note_office_step(fails, "read_file", False, "No such file")          # not an office step
     core._note_office_step(fails, "bash", False, "Error: soffice exited with code 1")
     assert set(fails) == {"mcp__meshpool-office__convert_document", "bash"}
-    items = core.unchecked_items(fails)
+    items = core.failed_steps(fails)
     assert items[0] == "convert_document failed: LibreOffice could not convert deck.pptx: source file could not be loaded"
-    assert core.unchecked_nudge(items, "I converted the deck to PDF and it is ready.").startswith(
-        "[meshpool] Your reply says the work is done, but in this turn a step failed")
-    assert core.unchecked_nudge(items, "The PDF could not be made: LibreOffice could not open the deck.") == ""
+    assert core.claims_done("I converted the deck to PDF and it is ready.")       # told once (finish_faults._failed_steps_fault)
+    assert not core.claims_done("The PDF could not be made: LibreOffice could not open the deck.")
     core._note_office_step(fails, "mcp__meshpool-office__convert_document", True, "Saved deck.pdf")
     assert "mcp__meshpool-office__convert_document" not in fails
 
@@ -317,24 +308,20 @@ def _look_ready(tmp_path):
     return a, g
 
 
-def test_the_look_tells_the_builder_when_it_could_not_look_and_tries_once_more(tmp_path, monkeypatch):
+def test_a_file_that_could_not_be_drawn_is_told_to_the_person_and_not_to_the_model(tmp_path, monkeypatch):
+    """The model was sent back to "say that it was not seen": it can do nothing about a LibreOffice that does not start. The
+    line under the reply says it."""
     monkeypatch.setenv("MH_LOOK_REVIEW", "1")
     monkeypatch.setenv("MH_LOOK_REVIEWER", "0")
     a, g = _look_ready(tmp_path)
+
     calls = []
 
     def fails(path, out_dir, tag="r1"):
         calls.append(tag)
-        return {"error": "could not draw deck.pptx: LibreOffice did not answer within 60 s", "findings": [],
-                "shots": []}
+        return {"error": "could not draw deck.pptx: LibreOffice did not answer within 60 s", "findings": [], "shots": []}
     again, final = L.gate(a, g, "I made deck.pptx. It is ready.", render_doc_fn=fails)
-    assert again and final == "I made deck.pptx. It is ready."
-    note = a.messages[-1]["content"]
-    assert "it could not draw deck.pptx: LibreOffice did not answer within 60 s" in note
-    assert "how it looks was not seen" in note and "not tell the user to ignore it" in note
-    again, final = L.gate(a, g, "I made deck.pptx. How the slides look was not checked: LibreOffice did not answer.",
-                          render_doc_fn=fails)
-    assert not again and len(calls) == 2                            # tried once more
+    assert not again and not a.messages and len(calls) == 2         # tried once more, without a word
     assert final.endswith("Checked: could not draw deck.pptx: LibreOffice did not answer within 60 s.")
     assert a.last_look["line"].startswith("Checked: could not draw")
     assert CK.footer(a.last_look["line"], {})[0] == "Not checked"
@@ -349,7 +336,6 @@ def test_the_second_try_that_works_is_the_look(tmp_path, monkeypatch):
 
     def render(path, out_dir, tag="r1"):
         return res.pop(0)
-    assert L.gate(a, g, "I made deck.pptx.", render_doc_fn=render)[0]
     again, final = L.gate(a, g, "I made deck.pptx.", render_doc_fn=render)
     assert not again and "Checked: looked at deck.pptx; no problems found." in final   # nothing wrong: no extra round
     assert not g["look"]["first"].get("error")
@@ -400,7 +386,7 @@ def test_no_text_sent_to_the_model_calls_a_failure_something_to_ignore():
     bad = [(p.name, s[:90]) for p, s in _strings_sent_to_the_model() if L.IGNORE_RX.search(s)
            and p.name not in ("test_failures_never_ignored.py",)]
     assert not bad, bad
-    for text in (core.UNCHECKED_NUDGE, core.IGNORE_NUDGE, L.not_looked_message({"label": "x"}, "could not draw x")):
+    for text in (core.UNCHECKED_NUDGE, core.FAILED_STEPS_NUDGE, L.not_looked_message({"label": "x"}, "could not draw x")):
         assert not L.IGNORE_RX.search(text), text
 
 

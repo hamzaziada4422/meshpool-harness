@@ -194,7 +194,8 @@ def test_overflow_and_console_error_reach_the_review_and_the_fix_is_checked(proj
     assert (Path(os.environ["MESHPOOL_HOME"]) / "look" / a.id / "t1-r1-desktop.jpg").is_file()
     assert (Path(os.environ["MESHPOOL_HOME"]) / "look" / a.id / "t1-r2-phone.jpg").is_file()   # looked again
     rec = [e for e in ev if e["type"] == "receipt"]
-    assert rec and "looked at the page at desktop and phone width" in rec[-1]["text"]
+    # a work chat says it once, in the line under the reply, and not in the receipt as well (0.0.55)
+    assert rec and ("looked at the page at desktop and phone width" in rec[-1]["text"]) is (profile == "code"), rec
 
 
 @needs_browser

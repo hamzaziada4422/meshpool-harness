@@ -60,7 +60,7 @@ def test_the_build_records_its_key_assumptions(tmp_path, monkeypatch):
     assert AL.unexplained(p) == []
 
 
-def test_an_unexplained_change_fails_the_check_by_cell_old_and_new(tmp_path, monkeypatch):
+def test_an_unexplained_change_is_recorded_by_cell_old_and_new_and_is_no_fault(tmp_path, monkeypatch):
     p = _built(tmp_path, monkeypatch)
     c = _tg(p)
     old = load_workbook(p)["Inputs"][c].value
@@ -70,13 +70,12 @@ def test_an_unexplained_change_fails_the_check_by_cell_old_and_new(tmp_path, mon
     assert [(b["ref"], b["old"], b["new"]) for b in bad] == [(f"Inputs!{c}", old, 0.06)]
     assert f"from {old:.4g} to 0.06" in bad[0]["message"]
     from engines.forge.tools import check_workbook
-    text, _ = check_workbook(str(p))
-    assert "Put right too: assumptions changed after the build" in text and f"Inputs!{c}" in text
+    text, _ = check_workbook(str(p))                    # who changed it and why is not in the file: an opinion, in the log (0.0.55)
+    assert "assumptions changed after the build" not in text
     rep = OF.check_file(tmp_path, p.name, render=False, light=True)
     fails = [f for f in rep["fails"] if f["rule"] == OF.ASSUMPTION_RULE]
     assert fails and f"Inputs!{c}" in fails[0]["message"]
-    rep["engine_built"] = True                         # built by the engine this turn, then edited by hand
-    assert OF.fixable({"files": [rep]}) and OF.fixable({"files": [rep]})[0]["fails"][0]["rule"] == OF.ASSUMPTION_RULE
+    assert not OF.proved(fails[0])
 
 
 def test_a_change_with_its_basis_is_recorded_and_stated(tmp_path, monkeypatch):

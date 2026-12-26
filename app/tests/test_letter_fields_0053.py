@@ -69,25 +69,13 @@ def test_the_second_reader_sees_the_request_and_judges_a_letter_as_a_letter(tmp_
     assert "field in square brackets is right" not in system
 
 
-def test_the_end_of_turn_check_passes_the_request_on(tmp_path, monkeypatch):
+def test_no_model_reads_the_file_when_the_turn_ends(tmp_path, monkeypatch):
+    """A second model read the letter with the request beside it and its view went back: an opinion (0.0.55)."""
     from engines.sheets import scanned
-    from meshpool_harness.core import models
     c = Reads()
-    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
     monkeypatch.setattr(scanned, "_review_client", lambda: c)
-    monkeypatch.setattr(models, "reviewer_models", lambda *a, **k: ["m"])
     doc(tmp_path, TEXT)
-    g = OF.Gate(tmp_path, 0, request=ASK + "\n\n\u200b[meshpool] a note of ours")
-    g.report = {"files": [{"file": "Notice.docx", "tool": "check_document", "fails": [], "error": "", "unchecked": []}]}
-    g._read()
-    assert len(c.seen) == 1 and ASK in c.seen[0][1] and "a note of ours" not in c.seen[0][1]
-
-
-def test_a_readers_remark_is_not_told_as_a_failed_check():
-    f = {"file": "Notice.docx", "tool": "check_document", "error": "", "unchecked": [], "scope": "content",
-         "fails": [{"rule": "md:review", "message": "Paragraph 2: the date differs from the subject line. Fix: use 31 March.", "scope": "content", "stage": "substance"}]}
-    note = OF.answer_note({"files": [f]})
-    assert "One thing to look at in Notice.docx" in note and "fails" not in note
+    assert OF.Gate(tmp_path, 0, request=ASK, before=set()).step("Saved Notice.docx.") == "" and not c.seen
 
 
 def test_the_brief_asks_for_fields_not_dots():

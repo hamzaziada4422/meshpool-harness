@@ -31,7 +31,7 @@ def _script(monkeypatch, msgs, seen):
 
 
 def _nudges(msgs):
-    return sum(m.get("role") == "user" and "this turn made none" in str(m.get("content")) for m in msgs)
+    return sum(m.get("role") == "user" and str(m.get("content")).startswith("[meshpool]") and A.FILE_NUDGE[11:60] in str(m.get("content")) for m in msgs)
 
 
 def test_a_paper_written_in_the_chat_is_sent_back_once_to_build_the_file(tmp_path, monkeypatch):
@@ -130,20 +130,14 @@ def test_the_check_runs_in_the_codex_wire_style_a_work_chat_uses(tmp_path, monke
     assert len(seen) == 2 and _nudges(seen[-1]) == 1
 
 
-def test_a_reply_asking_for_a_base_deck_nobody_mentioned_is_sent_back(tmp_path, monkeypatch):
-    ask = "Turn sales.xlsx into a 6-slide board update on how the year went."
+def test_a_reply_asking_for_a_base_deck_ends_the_turn(tmp_path, monkeypatch):
+    """It was found by its words and sent back. A question is the person's to answer: the turn ends on it (0.0.55)."""
     reply = ("I can create the 6-slide board update, but there isn't an existing PowerPoint deck to add the slides "
              "to. Please upload or provide the deck you want me to use as the base.")
     seen = []
     _script(monkeypatch, [{"role": "assistant", "content": reply}] * 3, seen)
-    run_task(ask, workdir=str(tmp_path), engine="agent")
-    assert len(seen) == 2 and _nudges(seen[-1]) == 1
-    assert "needs no template or existing deck" in str(seen[-1][-1].get("content"))
-
-
-def test_asking_for_the_template_the_user_named_is_not_sent_back():
-    assert not A._asks_for_a_base("Please upload the template you mentioned.", "Build the deck on our brand template.")
-    assert not A._asks_for_a_base("Which quarter should it cover?", "Make a 6-slide board update from sales.xlsx.")
+    run_task("Turn sales.xlsx into a 6-slide board update on how the year went.", workdir=str(tmp_path), engine="agent")
+    assert len(seen) == 1 and not _nudges(seen[-1])
 
 
 def test_a_sentence_ending_in_a_file_name_is_not_listed_as_a_file(tmp_path):

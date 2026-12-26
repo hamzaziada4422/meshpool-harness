@@ -1,7 +1,8 @@
-"""0.0.21 step 1: the loop finishes the whole ask and recovers instead of quitting.
+"""What ends a turn: a reply is the end, unless something provable is wrong.
 
-- A reply that ends the turn with part of the request untouched (an item of a list, a file asked for) gets one push.
-- "I don't have a tool for that" mid-task asks for get_capability in the same turn.
+0.0.21 compared the words of the reply with the words of the request ("Part of the request has no trace") and read "I don't have
+a tool for that" as a cue to push. 0.0.55 took both out: they were guesses, and they talked the model out of right answers. The
+same requests stay here and must now pass without a word from the app.
 No network: the transport is replaced by a script (as in test_e2e_autonomy.py)."""
 import json
 import sys
@@ -13,7 +14,6 @@ import pytest  # noqa: E402
 
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
-from meshpool_harness.core import finishing as F  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -49,34 +49,35 @@ def _nudges(a, mark="[meshpool]"):
     return [m["content"] for m in a.messages if m.get("role") == "user" and str(m.get("content", "")).startswith(mark)]
 
 
-# ---------- the pure checks ------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("ask,said,missing", [
+# ---------- no word check of the reply -------------------------------------------------------------------------------
+@pytest.mark.parametrize("ask,said", [
     # review of 0.0.21 step 1: none of these is a job left half done
-    ("Which should I pick? 1. Migrate everything to Kubernetes 2. Stay on bare metal servers", "Go with Kubernetes.", []),
+    ("Which should I pick? 1. Migrate everything to Kubernetes 2. Stay on bare metal servers", "Go with Kubernetes."),
     ("Summarize these notes in one sentence:\n- Revenue grew strongly\n- Hiring slowed down\n- Churn stayed flat",
-     "Revenue grew while hiring slowed.", []),
-    ("Apply this:\n```\n1. Rename the config loader\n2. Update the changelog\n```", "Applied.", []),
-    ("Apply this patch\ndiff --git a/x b/x\n--- a/x\n+++ b/x\n- removed line here\n- another removed line", "Done.", []),
+     "Revenue grew while hiring slowed."),
+    ("Apply this:\n```\n1. Rename the config loader\n2. Update the changelog\n```", "Applied."),
+    ("Apply this patch\ndiff --git a/x b/x\n--- a/x\n+++ b/x\n- removed line here\n- another removed line", "Done."),
     ("1. Rename the config loader\n2. Update the changelog\n3. Bump the version number",
-     "Renamed the config loader and updated the changelog.", ["Bump the version number"]),
-    ("1. Rename the config loader\n2. Update the changelog", "Renamed the loader. Changelog updated.", []),
-    ("What does this function return?", "It returns None.", []),
-    ("- Summarise the quarterly figures\n- Draft an email to finance", "I need your login to send it.", []),
-    ("1. Fix it\n2. Test it", "", []),                              # items without two content words: never judged
+     "Renamed the config loader and updated the changelog."),
+    ("1. Rename the config loader\n2. Update the changelog", "Renamed the loader. Changelog updated."),
+    ("What does this function return?", "It returns None."),
+    ("- Summarise the quarterly figures\n- Draft an email to finance", "I need your login to send it."),
+    ("1. Fix it\n2. Test it", ""),                              # items without two content words: never judged
     # second review of step 1: a reworded or inflected mention counts
     ("Please do these:\n- Optimize database queries\n- Improve error messages",
-     "Optimized the DB query and improved the errors.", []),
+     "Optimized the DB query and improved the errors."),
     # a list followed by the real instruction is context, not jobs
     ("Our stack:\n- PostgreSQL database\n- Redis caching layer\nSet up docker compose for it so it runs locally.",
-     "image: postgres:16", []),
+     "image: postgres:16"),
     # a closing line after the list keeps it a list of jobs
-    ("Do these:\n- Rename the config loader\n- Update the changelog entry\nThanks!", "Renamed the config loader.",
-     ["Update the changelog entry"]),
+    ("Do these:\n- Rename the config loader\n- Update the changelog entry\nThanks!", "Renamed the config loader."),
     # a full-width question mark is a question
-    ("这个能做吗？\n- Rename the config loader\n- Update the changelog entry", "", []),
+    ("这个能做吗？\n- Rename the config loader\n- Update the changelog entry", ""),
 ])
-def test_unaddressed_items(ask, said, missing):
-    assert F.unaddressed(ask, said) == missing
+def test_no_reply_is_judged_by_its_words_against_the_request(tmp_path, ask, said):
+    a, seen, _, _ = _agent(tmp_path, [_say(said or "Done.")] * 3)
+    a.send(ask)
+    assert len(seen) == 1 and not _nudges(a)
 
 
 @pytest.mark.parametrize("ask", [
@@ -85,40 +86,20 @@ def test_unaddressed_items(ask, said, missing):
     "check if create_report writes summary.txt",
 ])
 def test_a_question_about_a_file_never_asks_for_the_file(tmp_path, ask):
-    assert F.unaddressed(ask, "It is in build.py.", tmp_path) == []
-
-
-def test_the_finish_check_takes_text_only():
-    assert F.unaddressed([{"type": "text", "text": "1. Do a thing here\n2. Another thing there"}], "x") == []
-    assert F.unaddressed("1. Rename the config loader\n2. Update the changelog", None) != []
-
-
-def test_unaddressed_names_a_file_the_request_asked_for(tmp_path):
-    assert F.unaddressed("Write a summary to report.md", "Done.", tmp_path) == ["write report.md"]
-    (tmp_path / "report.md").write_text("x")
-    assert F.unaddressed("Write a summary to report.md", "Done.", tmp_path) == []
-
-
-def test_a_file_written_in_a_subfolder_counts(tmp_path):
-    ask = "Create a new React app in web/ and generate a package.json"
-    assert F.unaddressed(ask, "Done.", tmp_path) == ["write package.json"]
-    assert F.unaddressed(ask, '{"path": "web/package.json"}', tmp_path) == []      # the turn names it
-    (tmp_path / "web").mkdir()
-    (tmp_path / "web" / "package.json").write_text("{}")
-    assert F.unaddressed(ask, "Done.", tmp_path) == []                              # it is in the project
+    a, seen, _, _ = _agent(tmp_path, [_say("It is in build.py.")] * 3)
+    a.send(ask)
+    assert len(seen) == 1 and not _nudges(a)
 
 
 # ---------- the loop -------------------------------------------------------------------------------------------------
 ASK3 = "1. Rename the config loader\n2. Update the changelog\n3. Bump the version number"
 
 
-def test_a_list_item_left_out_gets_one_push_and_the_next_reply_ends_the_turn(tmp_path):
-    a, seen, _, _ = _agent(tmp_path, [_say("Renamed the config loader and updated the changelog."),
-                                      _say("Bumped the version number to 1.2.")])
+def test_a_list_item_the_reply_does_not_name_ends_the_turn(tmp_path):
+    """It was sent back ("no trace in this turn"): an item can be done and worded another way, so nothing here is proved."""
+    a, seen, _, _ = _agent(tmp_path, [_say("Renamed the config loader and updated the changelog.")] * 3)
     a.send(ASK3)
-    assert len(seen) == 2
-    (n,) = [x for x in _nudges(a) if "no trace" in x]
-    assert "Bump the version number" in n and "Rename" not in n
+    assert len(seen) == 1 and not _nudges(a)
 
 
 def test_a_fully_answered_list_is_not_pushed(tmp_path):
@@ -133,19 +114,15 @@ def test_a_short_question_is_not_pushed(tmp_path):
     assert len(seen) == 1
 
 
-def test_the_push_is_capped_at_one_per_turn(tmp_path):
-    a, seen, _, _ = _agent(tmp_path, [_say("Renamed the config loader and updated the changelog.")] * 3)
-    a.send(ASK3)
-    assert len(seen) == 2
-
-
-def test_a_missing_file_gets_a_push(tmp_path):
-    a, seen, _, proj = _agent(tmp_path, [_say("Here is the summary: all good."),
+def test_a_file_the_reply_says_it_saved_and_did_not_goes_back(tmp_path):
+    """The provable half of the old push: the reply claims a file and the folder has none."""
+    a, seen, _, proj = _agent(tmp_path, [{"role": "assistant", "content": "", "tool_calls": [_call(0, "list_dir", {"path": "."})]},
+                                         _say("I saved the summary as report.md."),
                                          {"role": "assistant", "content": "",
                                           "tool_calls": [_call(1, "write_file", {"path": "report.md", "content": "ok"})]},
                                          _say("Saved report.md.")])
     a.send("Write a short summary of this folder to report.md")
-    assert any("write report.md" in x for x in _nudges(a))
+    assert len([x for x in _nudges(a) if "report.md" in x]) == 1
     assert (proj / "report.md").exists()
 
 
@@ -164,14 +141,12 @@ def test_goal_mode_sub_agents_and_the_switch_are_not_pushed(tmp_path, monkeypatc
     assert len(seen_c) == 1
 
 
-def test_a_missing_tool_mid_task_asks_for_get_capability_in_the_same_turn(tmp_path):
-    a, seen, _, _ = _agent(tmp_path, [_say("I don't have a tool for Jira, so I can't create the ticket."),
-                                      _say("Nothing can reach Jira from here.")])
+def test_a_reply_that_names_a_missing_tool_is_an_answer(tmp_path):
+    """The words "I don't have a tool for" were read as quitting and pushed. The model has get_capability from the start of the
+    next step on (Agent._cap_signal), so nothing is lost when the reply stands."""
+    a, seen, _, _ = _agent(tmp_path, [_say("I don't have a tool for Jira, so I can't create the ticket."), _say("ok")])
     a.send("Create a Jira ticket for the login bug")
-    assert len(seen) == 2
-    assert any("get_capability" in x for x in _nudges(a))
-    names = [t["function"]["name"] for t in seen[1].get("tools") or []]
-    assert "get_capability" in names
+    assert len(seen) == 1 and not _nudges(a)
 
 
 def test_no_capability_push_when_get_capability_is_off(tmp_path, monkeypatch):
@@ -180,7 +155,7 @@ def test_no_capability_push_when_get_capability_is_off(tmp_path, monkeypatch):
                                       _say("ok")])
     a.send("Create a Jira ticket for the login bug")
     assert not any("get_capability" in x for x in _nudges(a))
-    assert all(x.startswith("[meshpool] Your tools are available") for x in _nudges(a))   # only the older nudge
+    assert not _nudges(a)
 
 
 JIRA_NO = "I don't have a tool for Jira, so I can't create the ticket."
@@ -259,8 +234,8 @@ def test_an_attached_files_bullets_are_not_items(tmp_path):
     assert len(seen) == 1
 
 
-def test_the_system_message_stays_byte_identical_across_pushes(tmp_path):
-    a, seen, _, _ = _agent(tmp_path, [_say("Renamed the config loader and updated the changelog."),
-                                      _say("Bumped the version number.")])
-    a.send(ASK3)
-    assert seen[0]["messages"][0] == seen[1]["messages"][0]
+def test_the_system_message_stays_byte_identical_across_a_send_back(tmp_path):
+    a, seen, _, _ = _agent(tmp_path, [{"role": "assistant", "content": "", "tool_calls": [_call(0, "list_dir", {"path": "."})]},
+                                      _say("I saved the summary as report.md."), _say("I could not save report.md.")])
+    a.send("Write a short summary of this folder to report.md")
+    assert len(seen) == 3 and seen[0]["messages"][0] == seen[2]["messages"][0]
