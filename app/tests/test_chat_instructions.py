@@ -1,5 +1,6 @@
 """The Chat tab's instructions (meshpool_harness/chat_text.py, defaults/chat/instructions.md): one short text for people
 who are not developers, no hidden note that says it again or against it, and Code chats exactly as they were."""
+import base64
 import hashlib
 import json
 import re
@@ -32,9 +33,9 @@ def talk(chat, monkeypatch):  # noqa: F811
             made.append(v["id"])
             return A.LIVE[v["id"]]
 
-        def say(self, s, text):
+        def say(self, s, text, images=None):
             n = len(seen)
-            s.send(text)
+            s.send(text, images=images) if images else s.send(text)
             _idle(s)
             return next(b for b in seen[n:] if b.get("tools"))
     return Talk()
@@ -42,7 +43,7 @@ def talk(chat, monkeypatch):  # noqa: F811
 
 def _hidden(body) -> str:
     """What the app put on the last message, with the environment block Codex's tools get as a message of its own."""
-    users = [m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])
+    users = [m["content"] if isinstance(m["content"], str) else "".join(p.get("text", "") for p in m["content"])
              for m in body["messages"] if m["role"] == "user"]
     return users[-1].split("\n\n\u200b", 1)[-1] if "\n\n\u200b" in users[-1] else ""
 
@@ -155,6 +156,19 @@ def test_the_hidden_notes_are_about_this_message_only(talk, ask):
         assert len(line) < 40 or line not in note
     root = next(re.finditer(r"<cwd>(.+?)</cwd>", json.dumps(body["messages"]))).group(1)
     assert json.dumps(body["messages"]).count(root) <= 2             # the folder: in the environment block, once
+
+
+def test_a_picture_with_figures_is_read_twice_and_a_message_without_one_says_nothing(talk):
+    """27 Dec 2026: two digits of a photographed balance sheet were read wrong the same way in three runs, and went into the
+    stock and the profit. The app's own reader had both right."""
+    from io import BytesIO
+    from PIL import Image
+    out = BytesIO()
+    Image.new("RGB", (40, 30), "white").save(out, "PNG")
+    s = talk.start(folder=False)
+    note = _hidden(talk.say(s, "Can you add these up?", [{"name": "sheet.png", "data": base64.b64encode(out.getvalue()).decode()}]))
+    assert "run read_document on the picture, if you have it" in note and "add up every total" in note
+    assert "on the picture" not in _hidden(talk.say(s, "Thank you, and what is a balance sheet?"))
 
 
 @pytest.mark.parametrize("ask", [MEMO, LETTER, "Make a deck about our office move"])

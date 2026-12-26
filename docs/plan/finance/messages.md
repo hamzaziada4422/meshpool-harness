@@ -85,4 +85,4 @@ One line: what was checked, and a fault that is left, in its own words with its 
 | `verify`, `critic.py`, `basecheck.py`, `stuck.py`, `flaky.py`, `envfail.py` | fault or fact, code chats only |
 | `core.py` time, spending and step limits; `goal.py` | fact |
 | `mcp_assist.py`: this call failed, there is a next page | fact |
-| `pace.py`, `nofolder.py`, `styles.py`, `chat_text.py`, `replytext.py`, `AUTO_NOTE`, `RESUME_NOTE`: sent with the request | context |
+| `pace.py`, `nofolder.py`, `styles.py`, `chat_text.py` (what kind of file is asked for; figures in a picture are read twice), `replytext.py`, `AUTO_NOTE`, `RESUME_NOTE`: sent with the request | context |

@@ -3106,6 +3106,9 @@ class Session:
                 elif caps and not agent_own:            # a file the agent can make: say so, with the tools
                     from meshpool_harness import capabilities as CAP
                     body += CAP.note(caps, self.harness, asked=text)
+                if images and own_text:                 # figures in a photo: read twice
+                    from meshpool_harness import chat_text as CHAT
+                    body += CHAT.PICTURE
                 if agent_own:                           # hidden: the DCF, deck, Word or Excel checklist for Hermes
                     body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
                 if caps and not own_text:               # every other agent, every office turn: the owner's working rules

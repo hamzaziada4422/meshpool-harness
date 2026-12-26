@@ -128,6 +128,14 @@ def file_note(caps, asked: str = "") -> str:
             + "If it does not ask for a new file, ignore this note.")
 
 
+# A digit read wrong in a photo of a balance sheet stays wrong in every file made from it, and no total shows it when the line
+# beside it is blurred (27 Dec 2026: the same two digits in three runs). The app's own reader is a second pair of eyes.
+PICTURE = (SEP + "[meshpool] If figures from an attached picture go into your answer or a file: digits in a photo are easily misread, "
+           "so also run read_document on the picture, if you have it. It is a second reader: it drops zeros and signs, but where it shows another "
+           "digit than you read, one of you is wrong. Compare every figure, and add up every total. What differs you cut out, "
+           "enlarge four times and look at again. Say which figure was not proved by a total.")
+
+
 def folder_note(root) -> str:
     """Said once, with the chat's first message: the chat works in a folder of its own (0.0.43), whose path is in the
     environment block. Nothing in a folder the person chose."""
