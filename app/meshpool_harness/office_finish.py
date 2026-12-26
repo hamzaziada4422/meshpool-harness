@@ -526,6 +526,19 @@ class Gate:
                 out.append(p)
         return [p for p in out if p.suffix.lower() in T.KINDS][:8]
 
+    def _worth_reading(self, paths: list[Path]) -> bool:
+        """Is there a second model, and does a file of this turn say something of its own? The files decide, not the words of the request."""
+        from engines.review import together as T
+        from meshpool_harness import one_review as ONE
+        from meshpool_harness.agent import honesty as HO
+        from meshpool_harness.core.models import second_reader
+        here = [self.root / f["file"] for f in self.report["files"]]
+        if ONE.unwanted(self.request) or not second_reader(self.writer):
+            return False
+        old = [p for p in HO._candidates(self.root) if p not in here and p.is_file() and p.stat().st_mtime < self.since][:24]
+        older = "\n".join(HO.read_text(p, 40000) for p in old)
+        return any(T.has_claims(p, older) for p in paths if p in here)
+
     def _sheet(self) -> dict | None:
         try:
             from engines.review import job
@@ -551,7 +564,7 @@ class Gate:
         from engines.review import together as T
         from engines.sheets import scanned as _SN
         from meshpool_harness.core.models import second_reader
-        self.reader = {"read": False, "why": "no second model is set up or allowed"}
+        self.reader = {"read": False, "of": len(paths), "why": "no second model is set up or allowed"}
         model = second_reader(self.writer)
         client = _SN._review_client() if model else None
         if client is None:
@@ -580,7 +593,8 @@ class Gate:
         self.reader = {"read": True, "model": model, "files": [p.name for p in paths], "found": sum(map(len, found.values()))}
         if not found:
             return ""
-        lines = ["[meshpool] These points came up when all the files of this job were read together. Put each one right in the file it names "
+        lines = ["[meshpool] These points came up when " + ("all the files of this job were read together" if len(paths) > 1 else
+                 "another model read the finished file") + ". Put each one right in the file it names "
                  "and save it under the same name. For a deck the slides engine built in this chat, use revise_slides; for a workbook it "
                  "built, call the engine again with the fix in the request. Change nothing else. If a point is mistaken, leave that part as "
                  "it is."]
@@ -666,7 +680,8 @@ class Gate:
             return
         if not self.reader["read"]:
             from meshpool_harness import checks as CK
-            CK.not_checked("job_reader", "these files read together by a second model", self.reader["why"])
+            CK.not_checked("job_reader", ("these files read together" if self.reader.get("of", 2) > 1 else "this file read") + " by a second model",
+                           self.reader["why"])
             return
         from engines.review import together as T
         left = T.still(self.paths, self.found) if self.found else {}
@@ -677,26 +692,30 @@ class Gate:
                     f["fails"] += [dict(_fail("md:review", (f"{x['where']}: " if x["where"] else "") + x["message"]), issue=x["message"]) for x in fails]
 
     def _read(self) -> str:
-        """The one reader (one_review.decide says whether and as whom): what to send back, "" for nothing. Two files or more are read
-        together; one file is read here only when the look does not have it (self.read)."""
+        """The one reader: what to send back, "" for nothing. The files of a job, one or more and whoever built them, are read together by
+        a second model when they have claims in them. Any other file is read here only when the look does not have it
+        (self.read)."""
         alone, together, self.read, self.whole = self.read, self.whole, False, False
         if os.environ.get("MH_NO_INTERNET") == "1":
             return ""
         from meshpool_harness import one_review as ONE
         from meshpool_harness.agent.look import reviewer_on
-        todo = []
+        todo, new = [], False
         for f in self.report["files"]:
             if not f["tool"] or f.get("error") or not reviewer_on():
                 continue
-            r = ONE.decide(self.request, self.root / f["file"], self.before is not None and f["file"] in self.before)
+            there = self.before is not None and f["file"] in self.before
+            r = ONE.decide(self.request, self.root / f["file"], there)
+            new = new or not there
             if r.needed:
                 todo.append((f, r))
-        if not todo:
+        if not todo and not new:
             return ""
         lines: list = []
         try:
             _engines()
-            if together and len(paths := self._job_files()) > 1:
+            paths = self._job_files() if together else []
+            if len(paths) > 1 and todo or paths and self._worth_reading(paths):
                 return self._read_together(paths)
             todo = [x for x in todo if alone and not x[0].get("engine_built")]       # an engine's file had its own review this turn
             if not todo:

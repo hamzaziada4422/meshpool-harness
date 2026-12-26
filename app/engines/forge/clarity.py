@@ -97,12 +97,13 @@ def acceptable(old: str, new: str) -> str | None:
         return "bold markup changed"
     if len(new.split()) > max(len(old.split()) * 1.1, len(old.split()) + 2):
         return "longer than the original"
-    if re.search(r"\b(?:is|are|was|were|the|a|an|of|to|and|or|with|for|by|in|on|at|from|that|which)\W*$", new.strip(),
-                 re.I) and not re.search(r"\b(?:is|are|was|were|the|a|an|of|to|and|or|with|for|by|in|on|at|from|that|"
-                                         r"which)\W*$", old.strip(), re.I):
+    def wrong(t: str) -> tuple[bool, bool]:
+        return (bool(re.search(r"\b(?:is|are|was|were|the|a|an|of|to|and|or|with|for|by|in|on|at|from|that|which)\W*$", t.strip(), re.I)),
+                bool(re.search(r"\b(?:is|are) (?:shown|displayed|presented|depicted)\b", t, re.I)))
+    (dangled, told), (dangles, tells) = wrong(old), wrong(new)
+    if dangles and not dangled:
         return "the rewrite ends on a dangling word"
-    if re.search(r"\b(?:is|are) (?:shown|displayed|presented|depicted)\b", new, re.I) and not \
-            re.search(r"\b(?:is|are) (?:shown|displayed|presented|depicted)\b", old, re.I):
+    if tells and not told:
         return "a label was turned into a sentence"
     return None
 

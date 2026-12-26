@@ -273,8 +273,8 @@ def worked_out_here(paths: list[Path]) -> str:
     for p in paths:
         for line in read_text(p).splitlines() if p.suffix.lower() in (".xlsx", ".xlsm") else []:
             if "[=" in line:
-                cells = line.split("|")
-                out.append(in_its_unit("|".join(c for c in cells if "[=" in c or not re.fullmatch(r"\s*-?[\d.,]+%?\s*", c))))
+                typed = [c for c in line.split("|") if "[=" not in c and c.strip().lstrip("-").rstrip("%").replace(",", "").replace(".", "").isdigit()]
+                out.append(in_its_unit("|".join(c for c in line.split("|") if c not in typed)))
     return "\n".join(out)
 
 
