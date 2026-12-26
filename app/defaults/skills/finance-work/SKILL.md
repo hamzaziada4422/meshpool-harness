@@ -21,6 +21,7 @@ A line without a figure means the work is not done yet. Then write the page titl
 
 - Read every attachment to the end first. Length, format, template, policy limits and definitions often stand in a term sheet or an email, not in the message. The newest instruction wins.
 - Model first. Every figure on a page, in a memo and in your reply is read by code from the recalculated workbook, never typed again: one figure, one value, one rounding, one date, one case.
+- A new workbook gets its look from `sheet.py`, which lies in `$TMPDIR` in a chat: `import os, sys; sys.path.insert(0, os.environ["TMPDIR"]); from sheet import Book, finish`. Write tables with `Book` (its first 30 lines say how), or write plain openpyxl and call `finish(wb)` just before `wb.save()`: widths, gaps between a value and its source, print set-up. Never on a file the person gave.
 - What a seller, sponsor or manager says is a claim. Test it against the rows. If their figure differs from yours, show the step between the two: other top, other bottom, or other date.
 - Beside a recommendation stand the downside you modelled and what it does to the money.
 - Mark each assumption of yours as one, on the page and in the workbook. Tests read "passes" or "fails", not in capitals.
