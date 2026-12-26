@@ -138,6 +138,31 @@ def test_figures_that_stand_nowhere_in_the_workbook_are_still_refused(tmp_path, 
     assert len(got) == 1 and "not in any row or column" in got[0]
 
 
+def _two_companies(path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.remove(wb.active)
+    for name, rows in {"Kelda": [["Revenue", 8110, 9020, 9630, 10440], ["Costs", 6200, 6510, 6900, 7350], ["Debt", 4600, 4100, 3500, 2800], ["Staff", 412, 431, 440, 452]],
+                       "Tarnow": [["Revenue", 3110, 3220, 3330, 3440], ["Costs", 2500, 2610, 2720, 2830]]}.items():
+        ws = wb.create_sheet(name)
+        for r in [[f"{name} accounts"], ["Thousands of pounds"], [], ["Line", 2027, 2028, 2029, 2030], *rows]:
+            ws.append(r)
+    wb.save(path)
+    return path
+
+
+@pytest.mark.parametrize("line,right", [
+    ("Kelda revenue 8,110 9,020 9,630 10,440", True), ("Kelda revenue, £: 8,110,000 9,020,000 9,630,000 10,440,000", True),
+    ("Kelda debt: 4,600 in 2027, 4,100 in 2028, 3,500 in 2029 and 2,800 in 2030", True), ("Kelda in 2027: revenue 8,110, costs 6,200, debt 4,600, staff 412", True),
+    ("Kelda revenue, £ thousand: 8,110,000 9,020,000 9,630,000 10,440,000", False),                  # a thousand times too large
+    ("Kelda debt in pounds: 4,600,000,000 4,100,000,000 3,500,000,000 2,800,000,000", False),
+    ("Kelda revenue 8,110 6,510 9,630 7,350", False), ("Kelda dette 4,600 6,510 440 10,440", False),   # pieced together from two rows
+    ("Kelda revenue by year: 8,110 6,200 4,600 412", False), ("Tarnow revenue 3,110 9,020 3,330 10,440", False)])   # a column; half of it Kelda's
+def test_a_list_of_figures_is_one_line_of_the_workbook_in_its_own_unit(tmp_path, line, right):
+    from meshpool_harness.agent import series_check as SC
+    assert (SC.audit(line, [_two_companies(tmp_path / "two.xlsx")]) == []) is right
+
+
 def test_the_wrong_companys_column_is_still_named(tmp_path):
     from openpyxl import Workbook
 
