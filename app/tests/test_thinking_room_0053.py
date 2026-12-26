@@ -151,3 +151,12 @@ def test_a_reply_that_ran_out_while_thinking_goes_on_from_its_thinking(monkeypat
     assert "so 4.3x" in sent[1]["messages"][-1]["content"] and "the limit is 4.0x" in sent[2]["messages"][-1]["content"]
     assert any("It breaches." in str(e.get("text")) for e in s.view(0)["events"])
     assert not [e for e in s.view(0)["events"] if e["type"] in ("error", "user") and "4.3x" in str(e.get("text"))]
+
+
+@pytest.mark.parametrize("ask,want", [
+    ("oct actuals vs budget pls. ehab wants ONE slide with the bridge, plus the excel behind", ["presentation", "spreadsheet"]),
+    ("my boss asked for a deck on this", ["presentation"]), ("IC needs a memo by tuesday", ["document"]),
+    ("the CFO wants to know why the slide says 4.1", []), ("what does the slide say about margins?", [])])
+def test_what_somebody_else_wants_is_heard(ask, want):
+    from meshpool_harness import capabilities as CAP
+    assert CAP.needs(ask) == want

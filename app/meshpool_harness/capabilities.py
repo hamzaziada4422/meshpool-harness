@@ -43,7 +43,7 @@ _WEAK = {
     "pdf": r"",
 }
 _MAKE = re.compile(r"\b(make|makes|making|create|creating|build|building|generate|produce|prepare|put together|draft|"
-                   r"write|design|turn (?:this|it|that|these|them|[\w().-]+(?: [\w().-]+){0,3}) into|convert|export|save (?:it )?as|need|want|"
+                   r"write|design|turn (?:this|it|that|these|them|[\w().-]+(?: [\w().-]+){0,3}) into|convert|export|save (?:it )?as|needs?|wants?(?! to know)|asked for|"
                    r"give me|send me|can you do|could you do|help me (?:make|build|create|with))\b", re.I)
 _READ_ONLY = re.compile(r"\b(read|open|summari[sz]e|what(?:'s| is) in|explain|review|look at|check) (?:this|the|my|"
                         r"attached|that)\b", re.I)
