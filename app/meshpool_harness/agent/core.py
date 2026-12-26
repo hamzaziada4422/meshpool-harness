@@ -48,7 +48,6 @@ from meshpool_harness.core import tools as T
 from meshpool_harness.core import usage
 from meshpool_harness.core.client import (_plain_notes, _replace_notes, _reply_chars, _trailing_notes,
                                           _withhold_latest_output, classify_error, rate_limit_wait, stated_wait)
-from meshpool_harness.agent import asked as ASKED
 from meshpool_harness.agent import intent as INT
 from meshpool_harness.agent import undo_tool as UNDO
 from meshpool_harness.core import callfix as CF
@@ -4330,7 +4329,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self._effort_noted = ""
         self.lane = "task"                     # per message: chat (answer fast, fast model if set), task, deep
         self._own_prompt = os.environ.pop("MH_SYSTEM_PROMPT", "")    # --system-prompt: this run's agent only
-        self.asked = ASKED.Asked()                     # the things the person asked for, ticked off (agent/asked.py)
         self.messages = [{"role": "system", "content": self.system_prompt()}]
         self.title = ""
 
@@ -5369,7 +5367,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self.created = time.time()
         self.usage = {"in": 0, "cached": 0, "out": 0, "calls": 0}
         self._todos = []
-        self.asked = ASKED.Asked()
         self.unfinished = False
         self.__dict__.pop("_origin_led", None)         # what the last chat read stays with it
         self.messages = [{"role": "system", "content": self.system_prompt()}]
@@ -5573,7 +5570,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             body += language_note(asked)             # once, on the chat's first message
         body += self._ci_note(text)
         body += self._repro_note(text)
-        body += INT.before(self, str(asked or "").split("\n\n\u200b")[0], len(self.messages))   # this chat's files, what is still open
+        body += INT.before(self)                     # the files this chat made and changed
         body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
         if getattr(self, "unfinished", False):
             self.unfinished = False
@@ -5908,7 +5905,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         offered = [t["function"]["name"] for t in self.tool_schemas()] + TS.known(self)
                     except Exception:  # noqa: BLE001
                         offered = []
-                    found = _TC.recover(msg, offered, functools.partial(INT.call_meant, self)) or self._command_meant(msg, offered)
+                    found = _TC.recover(msg, offered, functools.partial(INT.call_meant, self))
                     if (PCALL.receive(self, msg) or found) and streamed:
                         self.emit({"type": "stream_reset"})   # the raw call text was shown as it streamed: drop it
                         streamed = False
@@ -6481,8 +6478,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             said=offers_instead(final).replace('"', "'"))})
                         continue
                     if (not self.plan and not tools_off and not self._pace_wrapped and not pushed
+                            and not INT.nothing_left(self, final)
                             and _announces_action(_prose_before_call(final)) and self._tools_offered()
-                            and not (INT.is_the_text(self._own_words(), final) and not self._tool_msgs_since(g["msg0"]))
                             and self._nudge_ok(g, "act")):
                         # the same in every wire style (Codex too) and before any tool ran: "I'll check the folder
                         # and read the current deck..." after a malformed call ended the turn (Daniel, 0.0.18)
@@ -6500,8 +6497,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if (not self.plan and not tools_off and not self._pace_wrapped and not getattr(self, "goal_active", False)
                             and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
                             and not getattr(self, "_is_grader", False) and os.environ.get("MH_FINISH_CHECK", "1") != "0"):
-                        name, note = INT.after(self, g, final)    # nothing done yet, another file than the one named,
-                        if note:                                  # a part of the request missing: in every wire style
+                        name, note = INT.after(self, g, final)    # a call that was only written down, a line of the
+                        if note:                                  # job sheet still open: in every wire style
                             g[name + "_nudged"] = len(self.messages)
                             self._nudged(g, name)
                             self.messages.append({"role": "user", "content": note})
@@ -6676,7 +6673,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     pages = sum(1 for _, im in shots if im.get("label"))
                     self._attach_images(shots, lim=max(2, min(pages, int(os.environ.get("MH_MAX_IMAGES", "4") or 4))))
                 self._track_progress(calls, step_out, g)
-                INT.step(self, g)                       # the things asked for that are there now are ticked off
                 self._watch_rebuilds(calls, g)          # EDITA_RUN_PLAN 1.1: rebuilds that change nothing stop the build
                 step_note = self._step_budget(g)        # counts every step, so it runs even when another guard speaks
                 looked = self._same_file_looks(calls, g)     # counts every step too
@@ -10993,23 +10989,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self._origin_note(f.get("name", ""), a, out)
         return out
 
-    def _own_words(self) -> str:
-        """What the user wrote, without the notes that follow it."""
-        return str(getattr(self, "_asked_text", "") or "").split("\n\n\u200b")[0]
-
-    def _command_meant(self, msg: dict, offered: list) -> bool:
-        """"Running this now:" and a shell block, with no call: the block is the call (intent.block_meant)."""
-        from meshpool_harness.core import textcalls as TC
-        said, cmd = TC.command_at_end(msg.get("content"))
-        tool = CF.name_of("bash", offered)
-        if not (cmd and tool and self._finish in CF.WHOLE) or self.plan or not INT.block_meant(self._own_words(), said, cmd):
-            return False
-        import uuid
-        msg["content"] = said
-        msg["tool_calls"] = [{"id": f"call_{uuid.uuid4().hex[:12]}", "type": "function", "function": {
-            "name": tool, "arguments": json.dumps({"cmd" if tool == "exec_command" else "command": cmd}, ensure_ascii=False)}}]
-        return True
-
     def _offered_params(self, calls=()) -> dict:
         """{tool: its parameters} of what this request offers the model (core/callfix.py). A connector's tool that is
         there but not on the list keeps its name when `calls` has it: it is not taken for another one."""
@@ -11686,7 +11665,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "plan": self.plan, "title": self.title, "usage": self.usage,
                         "unfinished": bool(getattr(self, "unfinished", False) or getattr(self, "_running", False)),
                         "route": self.route.to_dict() if getattr(self, "route", None) is not None else None,
-                        "route_text": getattr(self, "_route_text", ""), "asked": self.asked.dump() if getattr(self, "asked", None) is not None else {}}
+                        "route_text": getattr(self, "_route_text", "")}
                 pn, pfp = getattr(self, "_persist_n", None), getattr(self, "_persist_fp", None)
                 if getattr(self, "_persist_dir", None) != str(self.dir):     # /clear gave the chat a new id: start over
                     pn = None
@@ -11703,7 +11682,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "updated": meta["updated"], "model": meta["model"], "model_choice": self.model,
                         "plan": self.plan, "harness": "meshpool-work" if self.profile == "work" else "meshpool-code",
                         "kind": "cowork" if self.profile == "work" else "code", "usage": self.usage,
-                        "unfinished": meta["unfinished"], "route": meta["route"], "route_text": meta["route_text"], "asked": meta["asked"],
+                        "unfinished": meta["unfinished"], "route": meta["route"], "route_text": meta["route_text"],
                         "extra_roots": [str(x) for x in getattr(self.ws, "extra_roots", [])],
                         "messages": msgs})
                 else:
@@ -11771,7 +11750,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         a.plan = bool(best.get("plan"))
         a.effort = effort_choice(best.get("effort") or a.effort)
         a.unfinished = bool(best.get("unfinished"))
-        a.asked = ASKED.Asked.load(best.get("asked"))
         extra = []                                    # /add-dir folders, checked again: the rules may have changed
         for x in best.get("extra_roots") or []:
             try:

@@ -486,20 +486,6 @@ def _plain_call(text: str, names):
     return None
 
 
-_RUN_FENCE = re.compile(r"```(?:bash|sh|shell|zsh|console)[ \t]*\n(.*?)\n?[ \t]*```\s*\Z", re.S | re.I)
-
-
-def command_at_end(text: str) -> tuple:
-    """(the words before it, the command) of a reply that ends with its only code block, a shell command; ("", "")
-    otherwise. Whether it was meant to run is for the caller to say: it can as well be the answer."""
-    t = str(text or "")
-    m = _RUN_FENCE.search(t) if t.count("```") == 2 else None
-    if not m:
-        return "", ""
-    cmd = re.sub(r"(?m)^\$ ", "", m.group(1)).strip()
-    return t[:m.start()].strip(), cmd
-
-
 def recover(msg: dict, tool_names, meant=None) -> bool:
     """Convert tool calls written as text in msg["content"] into msg["tool_calls"]. True when it did.
 

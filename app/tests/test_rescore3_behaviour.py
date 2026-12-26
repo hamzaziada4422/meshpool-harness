@@ -284,18 +284,17 @@ def test_the_footer_line_is_short_with_the_sentence_in_its_fold(look, checks, sh
 
 def test_the_turn_footer_carries_the_look_and_the_reply_has_no_checked_sentence(chat, monkeypatch):
     A, proj, made = chat
-    (proj / "rooms.txt").write_text("Kitchen 14 m2, hall 10 m2, total 24 m2\n")
-    _model(monkeypatch, [_makes("txt"), {"role": "assistant", "content": "I made rooms-summary.txt with the areas and a total."}])
-    v = A.create({"kind": "cowork", "harness": "meshpool-work", "task": "rooms", "workdir": str(proj), "mode": "skip"})
+    _model(monkeypatch, [{"role": "assistant", "content": "I made rooms-summary.xlsx with the areas and a total."}])
+    v = A.create({"kind": "cowork", "harness": "meshpool-work", "task": "rooms", "workdir": str(proj)})
     made.append(v["id"])
     s = A.LIVE[v["id"]]
     line = "Checked as an office or facilities manager: found nothing to fix."
     from meshpool_harness.agent import look as L
     monkeypatch.setattr(L, "gate", lambda agent, g, final, **k: (False, L._close(agent, final, line)))
-    s.send("make rooms-summary.txt")
+    s.send("make rooms-summary.xlsx")
     _idle(s)
     replies = [e["text"] for e in s.events if e.get("type") == "assistant" and e.get("text")]
-    assert replies == ["I made rooms-summary.txt with the areas and a total."], replies
+    assert replies == ["I made rooms-summary.xlsx with the areas and a total."], replies
     foot = [e for e in s.events if e.get("type") == "checks_line"]
     assert len(foot) == 1 and foot[0]["text"] == "Checked · all good" and foot[0]["summary"] == line, foot
     assert "Checked as" not in json.dumps(s.agent.messages[-1])
@@ -341,23 +340,16 @@ def test_a_chart_saved_in_the_folder_is_said_to_be_shown_in_the_chat(tmp_path, m
 
 
 # ============================================================ 8: a command instead of an answer
-# "I made rooms-summary.xlsx" with no such file is said to the person (agent/outcome.py), so here the call makes it
-def _makes(ext):
-    return {"role": "assistant", "content": "", "tool_calls": [{"id": "w2", "type": "function", "function": {
-        "name": "bash", "arguments": json.dumps({"command": f"cp rooms.{ext} rooms-summary.{ext}"})}}]}
-
-
 def test_a_raw_command_as_the_final_answer_is_nudged_once(chat, monkeypatch):
     A, proj, made = chat
-    _rooms(proj / "rooms.xlsx")
-    seen = _model(monkeypatch, [_makes("xlsx"), {"role": "assistant", "content": PRIYA_RAW},
+    seen = _model(monkeypatch, [{"role": "assistant", "content": PRIYA_RAW},
                                 {"role": "assistant", "content": "I made rooms-summary.xlsx with a total of 24 m²."}])
-    v = A.create({"kind": "code", "harness": "meshpool-code", "task": "rooms", "workdir": str(proj), "mode": "skip"})
+    v = A.create({"kind": "code", "harness": "meshpool-code", "task": "rooms", "workdir": str(proj)})
     made.append(v["id"])
     s = A.LIVE[v["id"]]
     s.send("make rooms-summary.xlsx")
     _idle(s)
-    assert len(seen) == 3 and "Your last message was a command, not an answer" in json.dumps(seen[2]["messages"][-1])
+    assert len(seen) == 2 and "Your last message was a command, not an answer" in json.dumps(seen[1]["messages"][-1])
     evs = [(e["type"], e.get("text"), e.get("malformed")) for e in s.events if e.get("type") in ("assistant",
                                                                                                   "review_round")]
     assert evs[-2:] == [("review_round", None, True),

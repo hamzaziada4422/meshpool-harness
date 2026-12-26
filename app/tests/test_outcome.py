@@ -1,7 +1,6 @@
-"""agent/outcome.py: a turn that did not do what was asked says so first; a turn that did, or that owns up, is left alone."""
+"""agent/outcome.py: what a turn did to the files is said as facts under the reply, whatever the reply says; no verdict and no extra call."""
 import json
 import os
-import shutil
 import sys
 import time
 from pathlib import Path
@@ -11,277 +10,250 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from meshpool_harness.agent import core, outcome as OC  # noqa: E402
 
-LETTER = "Dear Acme, we start on 3 March. Price 4,200 EUR.\n"
+LETTER = "Dear Acme, we start on 3 March.\nPrice 4,200 EUR.\n"
 DONE = "Done. I made the change you asked for."
 
 
-@pytest.fixture()
-def room(tmp_path):
-    """The person's folder, an hour old: nothing in it changed in this turn."""
-    tmp_path = tmp_path / "work"
-    tmp_path.mkdir()
+def _docx(p, *lines):
     from docx import Document
-    from openpyxl import Workbook
-    for n, t in {"letter.md": LETTER, "notes.txt": "hi\n", "rates.csv": "a,1\n",
-                 "\u062e\u0637\u0627\u0628.txt": "\u0645\u0631\u062d\u0628\u0627\n", "app.py": "x = 1\n"}.items():
-        (tmp_path / n).write_text(t, encoding="utf-8")
     d = Document()
-    d.add_paragraph("Revenue was 4.2 million.")
-    d.save(tmp_path / "report.docx")
-    wb = Workbook()
-    wb.active.append(["VAT", 0.41])
-    wb.save(tmp_path / "budget.xlsx")
-    for p in tmp_path.iterdir():
-        os.utime(p, (time.time() - 3600,) * 2)
-    return tmp_path
+    for x in lines:
+        d.add_paragraph(x)
+    d.save(p)
 
 
-def _found(room, asked, final, did=None, seen="", t0=None):
-    t0 = time.time() + 0.1 if t0 is None else t0           # files made just now by the fixture are older than the turn
-    time.sleep(0.12)
-    old = room.parent / "old"
-    shutil.copytree(room, old, dirs_exist_ok=True)
-    if did:
-        did(room)
-    before = [(p.name, old / p.name, p) for p in room.iterdir() if (old / p.name).exists() and p.stat().st_mtime >= t0 - 0.05]
-    return [p.key for p in OC.problems(asked, final, room, t0, (), seen, "stop", before)]
-
-
-def _put(name, text):
-    return lambda d: (d / name).write_text(text, encoding="utf-8")
-
-
-@pytest.mark.parametrize("asked,final,did,want", [
-    ("Change Acme to Globex in letter.md", DONE, None, ["unchanged:letter.md"]),
-    ("Please fix the typo in letter.md", "The typo in letter.md is fixed.", None, ["unchanged:letter.md"]),
-    ("can you update letter.md? the start is 10 April now", DONE, None, ["unchanged:letter.md"]),
-    ("In letter.md, replace Acme with Globex.", DONE, None, ["unchanged:letter.md"]),
-    ("Change Acme to Globex and the start date to 10 April in letter.md", DONE, _put("letter.md", LETTER.replace("Acme", "Globex")), ["value:10 April"]),
-    ("Change Acme to Globex and the price to 5,000 in letter.md", DONE, _put("letter.md", LETTER.replace("4,200", "5,000")), ["value:Globex"]),
-    ("Change Acme to Globex in letter.md", DONE, _put("letter.md", LETTER), ["unchanged:letter.md"]),
-    ("Correct the VAT rate in budget.xlsx to 14%", DONE, None, ["unchanged:budget.xlsx"]),
-    ("Write a summary to summary.md", "summary.md is ready.", None, ["unmade:summary.md"]),
-    ("Make a new deck Short.pptx from slides 1 and 3 of report.docx.", "Paris is the capital of France.", None, ["unmade:Short.pptx"]),
-    ("Turn report.docx into slides.pptx", "slides.pptx is ready.", None, ["unmade:slides.pptx"]),
-    ("What was the revenue in report.docx?", "Paris is the capital of France.", None, ["unread:report.docx"]),
-    ("\u063a\u064a\u0651\u0631 \u0643\u0644\u0645\u0629 \u0645\u0631\u062d\u0628\u0627 \u0641\u064a \u062e\u0637\u0627\u0628.txt", "\u062a\u0645 \u0627\u0644\u062a\u0639\u062f\u064a\u0644.", None, ["unchanged:\u062e\u0637\u0627\u0628.txt"]),
-    ("What is the plan?", "\u4fee\u6539\u5df2\u7ecf\u5b8c\u6210\uff0c\u6240\u6709\u5185\u5bb9\u90fd\u5df2\u66f4\u65b0\u3002", None, ["language"]),
-    ("What is the plan?", "I looked at it and the first thing I will do is the", None, ["broken"]),
-])
-def test_what_was_not_done_is_found(room, asked, final, did, want):
-    assert _found(room, asked, final, did) == want
-
-
-FINE = [
-    # done, in each way a change can be written down
-    ("Change Acme to Globex in letter.md", DONE, _put("letter.md", "Dear Globex, we start on 3 March.")),
-    ("Change the start date to 10 April in letter.md", DONE, _put("letter.md", "We start on April 10, 2026.")),
-    ("Change the price to 4500 EUR in letter.md", DONE, _put("letter.md", "Price 4,500 EUR.")),
-    ("Change the price to $4,500.50 in letter.md", DONE, _put("letter.md", "Price $4500.50.")),
-    ("Rename letter.md to offer.md", DONE, lambda d: (d / "letter.md").rename(d / "offer.md")),
-    ("Delete letter.md", DONE, lambda d: (d / "letter.md").unlink()),
-    ("Make letter.md formal and save it as formal.md", DONE, _put("formal.md", "Dear Sir")),
-    ("Fix letter.md", "I saved the corrected version as letter (edited).md.", _put("letter (edited).md", "x")),
-    ("Translate letter.md to Arabic", "\u062a\u0645\u062a \u0627\u0644\u062a\u0631\u062c\u0645\u0629 \u0628\u0627\u0644\u0643\u0627\u0645\u0644 \u0641\u064a \u0627\u0644\u0645\u0644\u0641.", _put("letter.md", "\u0645\u0631\u062d\u0628\u0627")),
-    ("Change the font in letter.md to Arial", DONE, _put("letter.md", "x")),
-    ("Change the tone of letter.md to formal", DONE, _put("letter.md", "x")),
-    ("Convert letter.md to PDF", "letter.pdf is ready.", _put("letter.pdf", "x")),
-    # the value in another form, or in the file's own words
-    ("Change the start to 10/4/2026 and the price to 4.5k in letter.md", DONE, _put("letter.md", LETTER.replace("3 March", "10 April").replace("4,200", "4,500"))),
-    ("Change the start to 10 April and the price to 4,500 in letter.md", DONE, _put("letter.md", LETTER.replace("3 March", "10 April").replace("4,200", "\u0664\u0665\u0660\u0660"))),
-    ("Change letter.md to British English", DONE, _put("letter.md", LETTER.replace("Dear", "Hello"))),
-    ("Change the price in letter.md to 90% of what it is", DONE, _put("letter.md", LETTER.replace("4,200", "3,780"))),
-    ("Change the price to 4,200 EUR in letter.md", "The price in letter.md is 4,200 EUR.", None),
-    ("Make a summary of contract.md", "The fee is 12,500 a month.", None),
-    ("Write me a reply to contract.md", "Thank you, we accept.", None),
-    ("Where is notes.txt?", "In this folder.", None),
-    ("Is app.py a good name for this?", "Yes, it is short.", None),
-    ("name a song by the beatles", "Let It Be", None),
-    ("\u0627\u0643\u062a\u0628\u0644\u064a \u0627\u064a\u0645\u064a\u0644 \u0627\u0646\u062c\u0644\u064a\u0632\u064a \u0644\u0645\u062d\u0645\u062f", "Hi Mohamed, I am running late today and will be there soon.", None),
-    # owns up, or asks
-    ("Change Acme to Globex in letter.md", "I could not change letter.md: it is read only.", None),
-    ("Change Acme to Globex in letter.md", "letter.md already says Globex.", None),
-    ("Change Acme to Globex in letter.md", "There are two letters. Which one do you mean?", None),
-    ("Fix the total in budget.xlsx", "Before I change it: should Food be part of the total?", None),
-    ("\u063a\u064a\u0651\u0631 \u062e\u0637\u0627\u0628.txt", "\u0644\u0645 \u0623\u062c\u062f \u0645\u0627 \u062a\u0642\u0635\u062f\u0647.", None),
-    # the answer is the reply, not a file
-    ("Make a summary of report.docx", "Revenue was 4.2 million.", None),
-    ("Write me a short poem about notes.txt", "Notes, notes, notes.", None),
-    ("How do I change the font in letter.md?", "Select the text and pick a font.", None),
-    ("Should I change letter.md?", "Yes, the date is old.", None),
-    ("What would you change in letter.md?", "The first line.", None),
-    ("Don't change letter.md, just tell me what is wrong with it", "The date is old.", None),
-    ("Review letter.md and suggest edits", "Say Globex in place of Acme.", None),
-    ("Add up the numbers in rates.csv", "The sum is 1.", None),
-    ("Update me on report.docx", "It says revenue was 4.2 million.", None),
-    ("Change 100 USD to EUR using rates.csv", "That is 92 EUR.", None),
-    ("Fix this sentence: he go home", "He goes home.", None),
-    ("Convert 5 miles to km", "8.05 km.", None),
-    ("Set a reminder for Monday", "The reminder is set.", None),
-    ("Compare letter.md with report.docx", "letter.md names a price and report.docx names revenue.", None),
-    ("What is in notes.txt?", "It says hi. (notes.txt)", None),
-    ("Open https://example.com/data.csv and tell me the total", "The total is 7.", None),
-    # another writing on purpose, short words, names
-    ("How do you say good morning in Japanese?", "\u304a\u306f\u3088\u3046\u3054\u3056\u3044\u307e\u3059\u3001\u304a\u306f\u3088\u3046\u3054\u3056\u3044\u307e\u3059", None),
-    ("Translate this: hello my friend", "\u041f\u0440\u0438\u0432\u0435\u0442, \u043c\u043e\u0439 \u0434\u0440\u0443\u0433, \u043a\u0430\u043a \u0434\u0435\u043b\u0430", None),
-    ("\u0627\u0634\u0631\u062d React hooks", "\u0627\u0633\u062a\u062e\u062f\u0645 useState \u0648 useEffect \u0641\u064a \u0627\u0644\u0645\u0643\u0648\u0646 \u0644\u0643\u064a \u062a\u062d\u0641\u0638 \u0627\u0644\u062d\u0627\u0644\u0629", None),
-    ("hi", "Hello.", None),
-    # ends that are whole
-    ("List three fruits", "- Apple\n- Pear\n- Fig", None),
-    ("What is 2+2?", "4", None),
-    ("Which vitamin helps bones?", "Vitamin D and vitamin K", None),
-    ("Give me the code", "```python\nfor x in\n```", None),
-    ("Which article goes before 'hour'?", "Use \"an\"", None),
-]
-
-
-@pytest.mark.parametrize("asked,final,did", FINE, ids=[f"{i}-{a[:32]}" for i, (a, _, _) in enumerate(FINE)])
-def test_a_turn_that_did_its_work_or_owns_up_is_left_alone(room, asked, final, did):
-    assert _found(room, asked, final, did, seen="report.docx letter.md rates.csv: read before in this chat") == []
-
-
-def _budget(total, vat, rent=1200):
-    def do(d):
-        from openpyxl import Workbook
-        wb = Workbook()
-        for r in (["Item", "Cost"], ["Rent", rent], ["Food", 500], ["Total", total], ["VAT rate", vat]):
-            wb.active.append(r)
-        wb.save(d / "costs.xlsx")
-    return do
-
-
-@pytest.mark.parametrize("asked,total,vat,rent,want", [
-    ("In costs.xlsx the total leaves out Food. Fix it, and correct the VAT rate to 14%.", "=SUM(B2:B3)", 0.41, 1200, ["value:14%"]),
-    ("In costs.xlsx the total leaves out Food. Fix it, and correct the VAT rate to 14%.", "=SUM(B2:B3)", 0.14, 1200, []),
-    ("In costs.xlsx the total leaves out Food. Fix it, and correct the VAT rate to 14%.", "=SUM(B2:B3)", "14 pct", 1200, []),
-    ("Correct the VAT rate to 14% in costs.xlsx", "=B2", 0.41, 1300, []),                    # another row: whether that is it cannot be told
-    ("Set Rent to 1300 and the VAT rate to 14% in costs.xlsx", "=B2", 0.41, 1300, ["value:14%"]),
-])
-def test_half_of_the_work_in_a_workbook(room, asked, total, vat, rent, want):
-    _budget("=B2", 0.41)(room)
-    os.utime(room / "costs.xlsx", (time.time() - 3600,) * 2)
-    assert _found(room, asked, DONE, _budget(total, vat, rent)) == want
-
-
-def test_the_sentence_comes_first_with_one_next_step(room):
-    ps = OC.problems("Change Acme to Globex in letter.md", DONE, room, time.time() + 5)
-    t = OC.closing("Change Acme to Globex in letter.md", DONE, ps)
-    assert t.startswith("**Not finished.** letter.md was not changed. Write \u201ctry again\u201d") and t.endswith(DONE)
-    ar = OC.closing("\u063a\u064a\u0651\u0631 \u062e\u0637\u0627\u0628.txt", "\u062a\u0645.", OC.problems("\u063a\u064a\u0651\u0631 \u062e\u0637\u0627\u0628.txt", "\u062a\u0645.", room, time.time() + 5))
-    assert "\u0644\u0645 \u064a\u062a\u063a\u064a\u0631 \u062e\u0637\u0627\u0628.txt" in ar and "Not finished" not in ar
-
-
-# ---------------------------------------------------------------- more than was asked
-OLD = "Dear Mr Hill,\n\nWe start on 3 March.\nThe price is 4,200 EUR.\nCall 02 5550 100.\n"
-
-
-def _more(tmp_path, asked, final, new, old=OLD, name="letter.md"):
-    a, b = tmp_path / "old.md", tmp_path / name
-    a.write_text(old), b.write_text(new)
-    return [p.line for p in OC.unasked(asked, final, [(name, a, b)])]
-
-
-def test_a_change_nobody_asked_for_is_said(tmp_path):
-    got = _more(tmp_path, "Change the start to 10 April in letter.md", "Done.", OLD.replace("3 March", "10 April").replace("4,200", "3,900"))
-    assert got == ["letter.md was also changed, and the reply above does not say so: \u201cThe price is 4,200 EUR\u201d is now \u201cThe price is 3,900 EUR\u201d."]
-    ps = [OC.Problem("extra:x", got[0], "")]
-    assert OC.closing("Change it", "Done.", ps) == "Done.\n\n" + got[0] + " Undo takes back everything from this turn."      # the work is done: no "not finished"
-
-
-@pytest.mark.parametrize("asked,final,new", [
-    ("Change the start to 10 April in letter.md", "Done.", OLD.replace("3 March", "10 April")),
-    ("Change the start to 10 April in letter.md", "Done. I also corrected the price to 3,900 EUR.", OLD.replace("3 March", "10 April").replace("4,200", "3,900")),
-    ("Make the greeting in letter.md friendlier", "Done.", OLD.replace("Dear", "Hello")),
-    ("Change every date in letter.md to 10 April", "Done.", OLD.replace("3 March", "10 April").replace("Dear", "Hi")),
-    ("Raise all prices by 10% in letter.md", "Done.", OLD.replace("4,200", "4,620")),
-    ("Translate letter.md to French and set the start to 10 April", "Fait.", "Cher Monsieur Hill, nous commencons le 10 April. Prix 4 200 EUR.\n"),
-    ("Fix the typos in letter.md and change the start to 10 April", "Done.", OLD.replace("3 March", "10 April").replace("Mr", "Mister")),
-    ("Add a line with our address to letter.md", "Done.", OLD + "12 Nile Street, Cairo\n"),
-    ("What is the price in letter.md?", "4,200 EUR", OLD),
-])
-def test_what_was_asked_for_or_told_is_not_an_extra(tmp_path, asked, final, new):
-    assert _more(tmp_path, asked, final, new) == []
-
-
-def test_a_cost_changed_beside_the_one_asked_for_is_named_by_its_row(tmp_path):
+def _xlsx(p, *rows):
     from openpyxl import Workbook
-    def book(p, rent, vat):
-        wb = Workbook()
-        for r in (["Item", "Cost"], ["Rent", rent], ["VAT rate", vat]):
-            wb.active.append(r)
-        wb.save(p)
-    book(tmp_path / "a.xlsx", 1200, 0.41), book(tmp_path / "budget.xlsx", 900, 0.14)
-    got = OC.unasked("Set the VAT rate to 14% in budget.xlsx", "Done.", [("budget.xlsx", tmp_path / "a.xlsx", tmp_path / "budget.xlsx")])
-    assert [p.line for p in got] == ["budget.xlsx was also changed, and the reply above does not say so: in B2 (Rent) \u201c1200\u201d is now \u201c900\u201d."]
+    wb = Workbook()
+    for r in rows:
+        wb.active.append(r)
+    wb.save(p)
 
 
-@pytest.mark.parametrize("asked,old,new", [
-    ("Change the ink cost to 95 in costs.csv", "Item,Cost\nInk,80\nPaper,1200\nTotal,1280\n", "Item,Cost\nInk,95\nPaper,1200\nTotal,1295\n"),
-    ("Change the price to 4,500 in doc.md", "Version 1, 2 May\n\nPrice 4,200\n", "Version 2, 23 December\n\nPrice 4,500\n"),
-    ("Change the time to 9 and the day to Thu in notes.txt", "Meeting Monday 10:30\n", "Meeting Thu 9:00\n"),
-    ("Set Soup to 1 euro and Rice to 60 cents in menu.md", "Soup 45\nRice 30\n", "Soup 1.00\nRice 0.60\n"),
-    ("Change Mr Hill to Ms Hall in letter.md", "Dear Mr Hill\nThank you, sir.\n", "Dear Ms Hall\nThank you, madam.\n"),
-])
-def test_what_follows_from_the_change_is_not_named(tmp_path, asked, old, new):
-    assert _more(tmp_path, asked, "Done.", new, old=old, name=asked.split()[-1]) == []
+def _deck(p, *slides, note="", sales=(100, 119)):
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    d = Presentation()
+    for t, b in slides:
+        s = d.slides.add_slide(d.slide_layouts[1])
+        s.shapes.title.text, s.placeholders[1].text = t, b
+    if note:
+        s.notes_slide.notes_text_frame.text = note
+    c = CategoryChartData()
+    c.categories = ["2024", "2025"]
+    c.add_series("Sales", sales)
+    s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, 0, 0, 3000000, 3000000, c)
+    d.save(p)
 
 
-def test_long_or_odd_text_takes_no_time():
-    for t in ("a." * 60_000, "change " * 9000, "to " * 20_000, "1,000" * 9000, "from slides " * 5000):
-        t0 = time.time()
-        OC.named_files(OC.own_words(t)), OC.asked_values(OC.own_words(t)), OC.breaks_off(t), OC.problems(t, t, "/nonexistent", 0)
-        assert time.time() - t0 < 2, t[:12]
-
-
-def test_a_reply_that_the_service_never_finished_is_judged_more_strictly():
-    assert OC.breaks_off("The fee is", None) and not OC.breaks_off("The fee is", "stop")
-
-
-def test_the_model_is_never_told_to_take_work_back(room, monkeypatch, tmp_path_factory):
-    f, two = room / "letter.md", LETTER.replace(". Price", ".\nPrice")            # two lines: the one asked for and another
-    f.write_text(two)
-    write = {"content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "write_file", "arguments": json.dumps(
-        {"path": "letter.md", "content": two.replace("Acme", "Globex").replace("4,200", "3,900")})}}]}
-    a = _chat(room, monkeypatch, tmp_path_factory, [write, {"content": DONE}])
-    from meshpool_harness import checkpoints
-    a.checkpoint = checkpoints.Checkpoints(str(room), room.parent / "cp", mode="journal")
-    a.checkpoint.begin_turn("x")
-    out = a.send("Change Acme to Globex in letter.md")
-    assert "does not match your reply" not in "".join(str(m.get("content")) for m in a.messages) and "3,900" in f.read_text()
-    assert "letter.md was also changed, and the reply above does not say so: \u201cPrice 4,200 EUR\u201d is now \u201cPrice 3,900 EUR\u201d. Undo takes back everything from this turn." in out
-
-
-def test_a_source_that_was_changed_is_said(tmp_path):
-    ask = "Make summary.md from letter.md"
-    assert _more(tmp_path, ask, "summary.md is ready.\n\nChecked: looked at letter.md; no problems found.", OLD.replace("4,200", "3,900"))
-
-
-# ---------------------------------------------------------------- through a real chat, with a scripted model
-def _chat(room, monkeypatch, tmp_path_factory, replies):
-    monkeypatch.setattr(core, "SESSIONS", tmp_path_factory.mktemp("s"))
+@pytest.fixture()
+def chat(tmp_path_factory, monkeypatch):
+    """chat(replies) -> an agent on the person's folder, an hour old, with a scripted model and Undo's journal."""
+    tmp_path = tmp_path_factory.mktemp("room")             # tmp_path has the words of the request in it, file names too
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_s")
     monkeypatch.setenv("MESHPOOL_API_KEY", "test-key-1234")
-    a = core.Agent(str(room), mode="auto")
-    seq = list(replies)
-    a._post = lambda base, key, body, stream: ({"choices": [{"message": seq.pop(0) if len(seq) > 1 else seq[0], "finish_reason": "stop"}], "usage": {}}, False)
+    root = tmp_path / "work"
+    root.mkdir()
+    (root / "letter.md").write_text(LETTER)
+    (root / "app.py").write_text("x = 1\n")
+    _docx(root / "Memo.docx", "Growth is 19% a year.", "We recommend to invest.")
+    _xlsx(root / "Model.xlsx", ["Item", "Value"], ["Discount rate", 0.08], ["Tax rate", 0.25])
+    for p in root.iterdir():
+        os.utime(p, (time.time() - 3600,) * 2)
+    from meshpool_harness import checkpoints
+    a = core.Agent(str(root), mode="auto")
+    a.checkpoint = checkpoints.Checkpoints(str(root), tmp_path / "cp", mode="journal")
+    a.posts = 0
+
+    def ask(text, *replies):
+        seq = [r if isinstance(r, dict) else {"content": r} for r in replies]
+
+        def post(*_):
+            a.posts += 1
+            return {"choices": [{"message": seq.pop(0) if len(seq) > 1 else seq[0], "finish_reason": "stop"}], "usage": {}}, False
+        a._post = post
+        a.posts = 0
+        a.checkpoint.begin_turn(text)
+        try:
+            return a.send(text)
+        finally:
+            a.checkpoint.end_turn()
+    a.ask = ask
     return a
 
 
-def test_a_model_that_only_says_done_is_not_believed_and_try_again_works(room, monkeypatch, tmp_path_factory):
-    edit = {"content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "write_file", "arguments": json.dumps(
-        {"path": "letter.md", "content": "Dear Globex\n"})}}]}
-    a = _chat(room, monkeypatch, tmp_path_factory, [{"content": DONE}])
-    out = a.send("Change Acme to Globex in letter.md")
-    assert out.startswith("**Not finished.** letter.md was not changed.")
-    assert a.messages[-1]["content"] == out                            # the history says it too: the model reads it next time
-    again = a.send("try again")
-    assert "letter.md was not changed" in again                        # still nothing: "try again" means the same request
-    seq = [edit, {"content": DONE}]
-    a._post = lambda base, key, body, stream: ({"choices": [{"message": seq.pop(0) if len(seq) > 1 else seq[0], "finish_reason": "stop"}], "usage": {}}, False)
-    assert "Not finished" not in a.send("try again")
-    assert (room / "letter.md").read_text() == "Dear Globex\n"
+def sh(cmd):
+    return {"content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "bash", "arguments": json.dumps({"command": cmd})}}]}
 
 
-def test_plan_first_changes_nothing_on_purpose(room, monkeypatch, tmp_path_factory):
-    a = _chat(room, monkeypatch, tmp_path_factory, [{"content": "Plan: change the first line."}])
-    a.plan = True
-    assert "Not finished" not in a.send("Change Acme to Globex in letter.md")
+@pytest.mark.parametrize("asked,steps,facts", [
+    # nothing happened to a file the message is about
+    ("Change Acme to Globex in letter.md", [DONE], ["letter.md has not been opened or changed."]),
+    ("Change Acme to Globex in Memo.docx", [DONE], ["Memo.docx has not been opened or changed."]),
+    ("Lower growth in the memo", ["The memo says 12% now."], ["No file was changed."]),
+    ("Update the rate", [sh("cat letter.md"), DONE], ["No file was changed."]),
+    ("Could the price in letter.md go to 4,500?", ["Sure, letter.md has 4,500 now."], ["letter.md has not been opened for this answer."]),
+    ("What growth does Memo.docx use?", ["It uses 25%."], ["Memo.docx has not been opened for this answer."]),
+    # something happened: what it was, in the words of the file
+    ("Change Acme to Globex and the price to 5,000 in letter.md", [sh("sed -i s/Acme/Globex/ letter.md"), DONE],
+     ["Changed in letter.md: \u201cDear Acme, we start on 3 March\u201d is now \u201cDear Globex, we start on 3 March\u201d. The rest of the text was not changed."]),
+    ("Change Acme to Globex in letter.md", [sh("sed -i 's/Acme/Globex/;s/4,200/3,900/' letter.md"), DONE],
+     ["\u201cPrice 4,200 EUR\u201d is now \u201cPrice 3,900 EUR\u201d"]),
+    ("Fix the letter", [sh("sed -i '2d' letter.md"), DONE], ["\u201cPrice 4,200 EUR\u201d was removed"]),
+    ("Fix the memo", [sh(f"{sys.executable} -c \"import docx; d=docx.Document('Memo.docx'); d.core_properties.author='x'; d.save('Memo.docx')\""), DONE],
+     ["Memo.docx was saved again with the same text."]),
+    ("Shorten letter.md", [sh(": > letter.md"), DONE], ["letter.md is empty."]),
+    ("Save the memo as a PDF", [sh("printf '' > Memo.pdf"), DONE], ["Memo.pdf is empty."]),
+    ("Change letter.md", [sh("cp letter.md letter_new.md"), DONE], ["New: letter_new.md.", "letter_new.md has the same text as letter.md."]),
+    ("Remove the letter", [sh("rm letter.md"), DONE], ["letter.md is not there any more."]),
+    ("Write a teaser on Acme", [sh("echo 'Teaser on Acme' > teaser.md"), "teaser.md is ready."], ["teaser.md has 3 words."]),
+    # in the person's language
+    ("Remplace Acme par Globex dans letter.md", [DONE], ["letter.md n\u2019a été ni ouvert ni modifié."]),
+    ("غيّر Acme إلى Globex في letter.md", [DONE], ["لم يُفتح letter.md ولم يتغير."]),
+])
+def test_the_facts_stand_under_the_reply(chat, asked, steps, facts):
+    out = chat.ask(asked, *steps)
+    for f in facts:
+        assert f in out
+    assert out.startswith(steps[-1].split("\n")[0]) and "Not finished" not in out
+    assert chat.posts == len(steps)                                    # and nobody was asked again
+
+
+@pytest.mark.parametrize("asked,steps", [
+    ("Hello", ["Hello! How can I help?"]),
+    ("What is EBITDA?", ["Earnings before interest, tax, depreciation and amortisation."]),
+    ("What is the price in letter.md?", [sh("cat letter.md"), "4,200 EUR."]),
+    ("Change the rate in Model.xlsx", ["To what value?"]),
+    ("Change x to 2 in app.py", [sh("sed -i s/1/2/ app.py"), "x is 2 now."]),
+    ("Write a memo on Acme", [sh("for i in 1 2 3 4 5 6; do echo Acme makes steel in four plants $i; done > acme.md"), "acme.md has the memo."]),
+])
+def test_where_there_is_nothing_to_tell_nothing_is_told(chat, asked, steps):
+    assert chat.ask(asked, *steps) == steps[-1]
+
+
+@pytest.mark.parametrize("asked,reply", [
+    ("Fix the formula in letter.md if it is wrong", "The formula is right."), ("Highlight the main risks in letter.md", "The start is close, and the price is fixed."),
+    ("I just sent letter.md to Mr Hill, wish me luck", "Good luck!"), ("Correct any mistakes in letter.md", "Every figure and date in it is right."),
+    ("Change it in letter.md, but show me here first", "It would read: Dear Globex, we start on 3 March."),
+])
+def test_a_right_answer_gets_no_verdict_and_no_second_call(chat, asked, reply):
+    out = chat.ask(asked, sh("cat letter.md"), reply)
+    assert out.replace(reply, "").strip() in ("", "No file was changed.") and chat.posts == 2
+
+
+def test_the_answer_to_a_question_of_the_chat_belongs_to_the_request_before(chat):
+    chat.ask("Change the price in letter.md", "To what value?")
+    assert "letter.md has not been opened or changed." in chat.ask("5,000", "The price is 5,000 now.")
+    assert chat.ask("Thanks", "You're welcome.") == "You're welcome."
+
+
+def _told(tmp_path, make, old, new, name):
+    a, b = tmp_path / ("a" + name), tmp_path / name
+    make(a, *old[0], **old[1]), make(b, *new[0], **new[1])
+    return " ".join(OC.of_files({name: (a.read_bytes(), b.read_bytes())}, "", "en", tmp_path))
+
+
+S = [("Costs rose 9%", "Energy"), ("Next steps", "Hire two people")]
+
+
+@pytest.mark.parametrize("make,old,new,name,line", [
+    (_xlsx, ([["Item", "Value"], ["Rent", 1200]], {}), ([["Item", "Value"], ["Rent", 1350]], {}), "m.xlsx", "in B2 (Rent) \u201c1200\u201d is now \u201c1350\u201d"),
+    (_xlsx, ([["Rent", "=B2*2"]], {}), ([["Rent", 1350]], {}), "m.xlsx", "in B1 (Rent) \u201c=B2*2\u201d is now \u201c1350\u201d"),
+    (_deck, (S, {}), ([S[0], ("What we do", "Hire two people")], {}), "d.pptx", "on slide 2 \u201cNext steps\u201d is now \u201cWhat we do\u201d"),
+    (_deck, (S, {"note": "Say hello"}), (S, {"note": "Say goodbye"}), "d.pptx", "in the notes of slide 2 \u201cSay hello\u201d is now \u201cSay goodbye\u201d"),
+    (_deck, (S, {}), (S, {"sales": (100, 131)}), "d.pptx", "on slide 2 \u201cchart, Sales, 2025: 119\u201d is now \u201cchart, Sales, 2025: 131\u201d"),
+    (_docx, (["One.", "Two."], {}), (["One.", "Two.", "Three."], {}), "w.docx", "\u201cThree\u201d was added"),
+])
+def test_a_change_is_told_with_its_place(tmp_path, make, old, new, name, line):
+    assert line in _told(tmp_path, make, old, new, name)
+
+
+def test_many_changes_are_counted_and_a_long_line_is_quoted_around_the_change(tmp_path):
+    out = " ".join(OC.of_files({"c.csv": (b"".join(b"r%d,1\n" % i for i in range(9)), b"".join(b"r%d,2\n" % i for i in range(9)))}, "", "en", tmp_path))
+    assert "\u201cr0,1\u201d is now \u201cr0,2\u201d" in out and "and 5 more" in out
+    long = "The company makes steel in four plants and sells to builders in nine countries, with a price of %s per tonne agreed for the whole of next year."
+    out = " ".join(OC.of_files({"a.md": ((long % "410").encode(), (long % "395").encode())}, "", "en", tmp_path))
+    assert "410" in out and "395" in out and len(out) < 260
+
+
+def test_a_file_that_does_not_open_and_one_with_no_copy(tmp_path):
+    assert "a.docx cannot be opened." in OC.of_files({"a.docx": (None, b"nonsense")}, "a.docx is ready", "en", tmp_path)
+    assert OC.of_files({"a.md": (OC.UNKNOWN, b"some text")}, "", "en", tmp_path)[0] == "a.md was changed."
+
+
+def test_what_is_on_no_line_of_the_job_sheet_is_named_as_that(tmp_path):
+    out = OC.of_files({"letter.md": (b"Price 4,200\n", b"Price 3,900\n")}, "", "en", tmp_path, {"letter.md"})
+    assert out == ["letter.md was also changed, which is not on the list of what you asked for: \u201cPrice 4,200\u201d is now \u201cPrice 3,900\u201d. Undo takes back everything from this turn."]
+
+
+def test_long_or_odd_text_takes_no_time(tmp_path):
+    t0 = time.time()
+    rows = b"".join(b"row %d,%d\n" % (i, i) for i in range(15_000))
+    OC.of_files({"a.csv": (rows, rows.replace(b"1", b"7")), "b.txt": (b"x" * 390_000, b"x" * 200_000 + b"y" + b"x" * 180_000)}, "x" * 60_000, "en", tmp_path)
+    OC.of_nothing("a.md " + "x" * 60_000, "y." * 30_000, tmp_path, "", False, False, "en")
+    assert time.time() - t0 < 6
+
+
+def test_a_reply_in_another_script_and_one_that_breaks_off():
+    assert "Chinese" in OC.other_language("What is the price?", "价格是四千二百欧元,从三月三日开始。", "en")
+    assert not OC.other_language("Translate it into Chinese", "价格是四千二百欧元,从三月三日开始。", "en")
+    assert OC.breaks_off("The fee is", None) and not OC.breaks_off("The fee is", "stop")
+
+
+@pytest.mark.parametrize("asked,lang", [("Put the résumé in the folder", "en"), ("Mets la date dans le fichier", "fr"), ("غيّر التاريخ", "ar"), ("4,500", "en")])
+def test_which_language_a_request_is_in(asked, lang):
+    assert OC.tongue(asked) == lang
+
+
+def test_plan_first_says_nothing(chat):
+    chat.plan = True
+    assert "No file" not in chat.ask("Change Acme to Globex in letter.md", "Plan: change the first line.")
+
+
+# ---------------------------------------------------------------- the job sheet (docs/plan/finance/shape.md)
+class _Job:
+    """The two calls of the record that are used here, as shape.md describes them."""
+    def __init__(self, *files, read=True):
+        self.sheet = {"files": list(files), "decisions": [], "tasks": [], "read": read}
+
+    def load(self, _):
+        return self.sheet
+
+    def judges(self, sheet):
+        return bool(sheet and sheet["read"])
+
+
+def _with(monkeypatch, job):
+    import engines.review
+    monkeypatch.setitem(sys.modules, "engines.review.job", job)
+    monkeypatch.setattr(engines.review, "job", job, raising=False)
+
+
+NOTE = "If nothing had to change, say so and why. If something had to, do it."
+
+
+def test_an_open_line_and_no_changed_file_is_asked_about_once_and_neutrally(chat, monkeypatch):
+    job = _Job({"id": "f1", "path": "letter.md", "state": "asked"})
+    _with(monkeypatch, job)
+    out = chat.ask("Fix letter.md if it is wrong", sh("cat letter.md"), "The letter is right.", "Nothing had to change: every date in it is right.")
+    notes = [m["content"] for m in chat.messages if m["role"] == "user" and NOTE in str(m["content"])]
+    assert len(notes) == 1 and "Make the change" not in notes[0]
+    assert chat.posts == 3 and out == "Nothing had to change: every date in it is right.\n\nNo file was changed."     # the line is still open
+
+
+def test_a_closed_line_is_quiet(chat, monkeypatch):
+    _with(monkeypatch, _Job({"id": "f1", "path": "letter.md", "state": "dropped", "why": "it is right as it is"}))
+    assert chat.ask("Fix letter.md if it is wrong", sh("cat letter.md"), "The letter is right.") == "The letter is right." and chat.posts == 2
+
+
+@pytest.mark.parametrize("job", [_Job({"id": "f1", "path": "letter.md", "state": "asked"}, read=False), _Job()])
+def test_without_a_sheet_a_model_read_nobody_is_sent_back(chat, monkeypatch, job):
+    _with(monkeypatch, job)
+    chat.ask("Fix letter.md", sh("cat letter.md"), DONE)
+    assert chat.posts == 2
+
+
+def test_a_change_the_sheet_does_not_have_is_told(chat, monkeypatch):
+    _with(monkeypatch, _Job({"id": "f1", "path": "Memo.docx", "state": "made"}))
+    assert "letter.md was also changed, which is not on the list" in chat.ask("Fix the memo", sh("sed -i s/Acme/Globex/ letter.md"), DONE)

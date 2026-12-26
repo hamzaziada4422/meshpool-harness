@@ -100,8 +100,8 @@ def _python() -> str:
 
 
 def without_list(text: str) -> str:
-    """A message without the workspace block's list of names: a file that is only listed there has not been read."""
-    return re.sub(r"(?s)(<workspace>.*?\nFiles:\n).*?(?=\n\n)", r"\1", text, count=1)
+    """A message without the lists of names in the workspace block and the environment block: a file that is only listed there has not been read."""
+    return re.sub(r"(?s)(<workspace>.*?\nFiles:\n).*?(?=\n\n)|(?m:^Project folder: .*$)", r"\1", text)
 
 
 def is_large(root, budget: int | None = None) -> bool:

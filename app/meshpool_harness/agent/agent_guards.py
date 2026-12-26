@@ -12,7 +12,6 @@ import logging
 import os
 from pathlib import Path
 import re
-import tempfile
 import time
 
 from meshpool_harness.agent import mcp_assist as MA
@@ -617,23 +616,26 @@ class GuardsMixin:
             return None
         return RP.file_state(self.root, path) if name == "read_file" and path else self._tree_sig()
 
+    def _hand_state(self):
+        from meshpool_harness.agent import handmade as HM
+        st, cp = self.__dict__.setdefault("_hand", HM.State()), getattr(self, "checkpoint", None)
+        t = cp._open_turn() if cp is not None and cp.mode == "journal" else None
+        HM.begin(st, t["n"] if t else self.__dict__.get("_hand_turn", 0), cp)
+        return HM, st, cp
+
     def _hand_before(self) -> None:
-        """Files the person changed by hand since the model last saw them (agent/handmade.py)."""
+        """Files the person changed by hand since the app last wrote them (agent/handmade.py)."""
         try:
-            from meshpool_harness.agent import handmade as HM
-            st = self.__dict__.setdefault("_hand", HM.State())
+            HM, st, cp = self._hand_state()
             bg = self.ws.__dict__.get("_bg") or {}
-            HM.before(st, any(e["p"].poll() is None for e in list(bg.values())), getattr(getattr(self, "checkpoint", None), "own_stamps", None))
+            HM.before(st, any(e["p"].poll() is None for e in list(bg.values())), getattr(cp, "own_stamps", None))
         except Exception as e:  # noqa: BLE001 - never the reason a call does not run
             swallowed(e, "agent.handmade.before")
 
     def _hand_after(self, f: dict, out):
         try:
-            from meshpool_harness.agent import handmade as HM
-            st = self.__dict__.setdefault("_hand", HM.State())
-            known = "\n".join(str(m.get("content") or "") for m in self.messages[-60:] if m.get("role") in ("tool", "user")) if st.hand else ""
-            asked = str(getattr(self, "_asked_text", "") or "").split("\u200b")[0]
-            note = HM.after(st, self.root, str(f.get("arguments", "")), str(out), getattr(self.ws, "turn_files", ()), known, asked)
+            HM, st, _ = self._hand_state()
+            note = HM.after(st, self.root, str(f.get("arguments", "")), getattr(self.ws, "turn_files", ()))
             return str(out) + note if note else out
         except Exception as e:  # noqa: BLE001
             swallowed(e, "agent.handmade.after")
@@ -1105,64 +1107,57 @@ class GuardsMixin:
             swallowed(e, "agent.core._claims_pre")
             return ""
 
-    def _outcome_found(self, g: dict, final: str) -> tuple[str, list]:
-        """(the request, what this turn did not do of it or did beyond it), from the files on the disk (agent/outcome.py)."""
-        if self.plan or getattr(self, "goal_active", False) or getattr(self, "_delegate_depth", 0) or not self._turn_ask_is_own(g):
-            return "", []
-        from meshpool_harness.agent import outcome as OC, preload as PRELOAD
-        asked, t0 = getattr(self, "_asked_text", ""), g.get("t0", self.created)
-        kept = self.__dict__.get("_outcome_ask")
-        if kept and OC.goes_on(asked):                       # "try again", or the app's own "go ahead": the same request
-            asked, t0 = kept
-        elif not kept or kept != (asked, t0):
-            self._outcome_ask = (asked, t0)
-        seen = "\n".join(str(m.get("content") or "")[:4000] + json.dumps(m.get("tool_calls") or "", ensure_ascii=False)[:4000]
-                         for m in self.messages if m.get("role") == "tool" or m.get("tool_calls"))
-        seen += "\n".join(PRELOAD.without_list(str(m.get("content") or "").partition("\u200b")[2])[:20000]      # attached files
-                          for m in self.messages if m.get("role") == "user")
-        with tempfile.TemporaryDirectory(prefix="mp-before-") as tmp:
-            before = self._own_files_before(Path(tmp))
-            found = OC.problems(asked, final, self.root, t0, getattr(self.ws, "turn_files", ()), seen, getattr(self, "_finish", None) or "stop", before)
-            if not found:
-                hand = getattr(self.__dict__.get("_hand"), "ever", ())       # changed outside this chat: not this turn's work
-                found = OC.unasked(asked, final, [b for b in before if str(b[2]) not in hand and os.path.realpath(b[2]) not in hand])
-        if not found and g.get("empty_n"):                   # told that nothing was done, and it still is not
-            from meshpool_harness.agent import intent as INT
-            if INT.idle(self, g, OC.own_words(asked), final):
-                found = [OC.nothing(asked)]
-        return asked, found
+    def _turn_did(self, g: dict) -> dict:
+        """{path relative to the folder: (its bytes before this turn, or None when it is new, its bytes now, or None when it is gone)}."""
+        from meshpool_harness.agent import intent as INT, outcome as OC
+        root, cp, out = Path(self.root), getattr(self, "checkpoint", None), {}
+        mine = os.path.realpath(self.dir) + os.sep                  # the chat's own records, when they are kept inside the project
 
-    def _own_files_before(self, tmp: Path) -> list:
-        """(name, the file as it was before this turn, the file now) for the person's files this turn wrote."""
-        cp, out = getattr(self, "checkpoint", None), []
-        t = cp._open_turn() if cp is not None else None
-        if t is None or t.get("mode") != "journal":
-            return []
-        for i, (rel, v) in enumerate(sorted((t.get("pre") or {}).items())[:20]):
-            now = Path(self.root) / rel
-            if not v or str(v).startswith("!") or not now.is_file():
-                continue
-            old = tmp / f"{i}{now.suffix}"
-            old.write_bytes(cp._get(str(v).partition(":")[0]))
-            out.append((now.name, old, now))
+        def now(rel):
+            try:
+                return (root / rel).read_bytes() if (root / rel).stat().st_size <= 30_000_000 else None
+            except OSError:
+                return None
+        t = cp._open_turn() if cp is not None and cp.mode == "journal" else None
+        if t is not None:
+            for rel, v in sorted(kv for kv in (t.get("pre") or {}).items() if INT._own(kv[0]))[:60]:
+                if str(v or "").startswith("!") or os.path.realpath(root / rel).startswith(mine):
+                    continue
+                was, new = cp._get(v.partition(":")[0]) if v else None, now(rel)
+                if (was is not None or new is not None) and ((t.get("post") or {}).get(rel) != v or was != new):
+                    out[rel] = (was, new)
+            return out
+        from meshpool_harness.file_net import written_since     # Undo is off: what the files held before is not known
+        for rel in written_since(root, g.get("t0", self.created) + 1):
+            if INT._own(rel) and not os.path.realpath(root / rel).startswith(mine):
+                out[rel] = (OC.UNKNOWN, now(rel))
         return out
 
     def _outcome(self, g: dict, final: str) -> str:
-        """The reply with a plain line when the turn did not do what was asked, or did more (agent/outcome.py)."""
-        from meshpool_harness.agent import outcome as OC
-        asked, found = self._outcome_found(g, final)
-        t0 = (self.__dict__.get("_outcome_ask") or ("", 0))[1]
-        done = sorted({p.name for p in OC._changed(self.root, t0, getattr(self.ws, "turn_files", ())) if p.is_file()}) if found else []
-        out = OC.closing(asked, final, found, done)
-        hand = self.__dict__.get("_hand")
-        if hand is not None:
-            from meshpool_harness.agent import handmade as HM
-            where, cp = HM.copies(hand), getattr(self, "checkpoint", None)
-            with cp.own_write([c for _, _, c in where]) if where and cp is not None else contextlib.nullcontext():      # Undo takes the copy away too
-                HM.finish(hand, where)
-        if hand is not None and hand.kept:
-            out = out.rstrip() + "\n\n" + HM.line(hand, OC.tongue(asked))
-        return out
+        """The reply with what this turn did to the files, as facts (agent/outcome.py), and what of the person's own changes is not in them."""
+        if self.plan or getattr(self, "goal_active", False) or not self._turn_ask_is_own(g):
+            return final
+        from meshpool_harness.agent import intent as INT, outcome as OC, preload as PRELOAD
+        asked = INT.whole_ask(self, g)
+        lang, sheet = OC.tongue(asked), INT.sheet_of(self)
+        lead = OC.other_language(asked, final, lang)
+        out = f"{final.rstrip()} \u2026\n\n{OC.say('broken', lang)}" if OC.breaks_off(final, getattr(self, "_finish", None) or "stop") else final
+        out = f"{lead}\n\n{out.strip()}" if lead else out
+        HM, st, cp = self._hand_state()
+        HM.before(st, False, getattr(cp, "own_stamps", None))       # changed since the last call
+        did = self._turn_did(g)
+        lines = OC.of_files(did, final, lang, self.root, INT.not_listed(self, sheet, did, asked)) if did else []
+        if not did:
+            seen = "\n".join(str(m.get("content") or "")[:20000] + json.dumps(m.get("tool_calls") or "", ensure_ascii=False)[:20000]
+                             for m in self.messages if m.get("role") == "tool" or m.get("tool_calls"))
+            seen += "\n".join(PRELOAD.without_list(str(m.get("content") or "").partition("\u200b")[2])[:20000]      # attached files
+                              for m in self.messages if m.get("role") == "user")
+            lines = OC.of_nothing(asked, final, self.root, seen, bool(self._tool_msgs_since(g.get("msg0", 0))), sheet is not None and not INT.left_open(sheet), lang)
+        where = HM.copies(st)
+        with cp.own_write([c for *_, c in where]) if where and cp is not None else contextlib.nullcontext():      # Undo takes the copy away too
+            HM.finish(st, where)
+        self._hand_turn = self.__dict__.get("_hand_turn", 0) + 1
+        return "\n\n".join(x for x in (out if not lines and not st.lost else out.rstrip(), " ".join(lines), HM.line(st, lang)) if x)
 
     def _claims_gate(self, g: dict, final: str) -> str:
         """The last look at the reply (agent/claims.py): the one plain line about a figure the user gave, sentences that

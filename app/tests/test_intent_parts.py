@@ -1,12 +1,11 @@
 """The parts behind tests/test_intent_weak_models.py, one by one: a sloppy call read for what it means (core/callfix.py),
-the list of things a message asks for (agent/asked.py), the last change taken back by the model (agent/undo_tool.py), and
+the last change taken back by the model (agent/undo_tool.py), and
 the reply's language (replytext.py)."""
 import json
 
 import pytest
 
-from meshpool_harness.agent import asked as A
-from meshpool_harness.agent import core, intent, undo_tool
+from meshpool_harness.agent import core, undo_tool
 from meshpool_harness.core import callfix as CF
 from meshpool_harness.replytext import wrong_language
 
@@ -32,79 +31,6 @@ def test_a_right_call_is_left_as_it_is_and_an_unknown_one_names_the_tools():
     assert CF.understand("exec_command", raw, TOOLS) == ("exec_command", raw)
     assert CF.understand("send_fax", "{}", TOOLS)[0] == "send_fax"
     assert "exec_command" in CF.unknown_tool("send_fax", TOOLS)
-
-
-@pytest.mark.parametrize("text,n", [
-    ("Write a letter to the bank, a budget and a checklist for the move, as text files", 3),
-    ("I need 3 files: letter, budget, checklist", 3),
-    ("1. Copy notes.txt to backup.txt\n2. Write a summary of the notes", 2),
-    ("محتاج خطاب للبنك وميزانية وقائمة مهام", 3),
-    ("Plan a trip to Luxor: itinerary, packing list and costs", 3),
-    ("make a report about cats and dogs", 0),
-    ("make it short, clear and friendly", 0),
-    ("make a table. Columns: name, age and city", 0),
-    ("Page one answers: acquire, partner or walk away, and why", 0),
-    ("what is the difference between a letter, a memo and a note?", 0),
-    ("put sales.xlsx and costs.xlsx in one workbook", 0),
-    ("I went to the shop, the bank and the school", 0),
-])
-def test_only_a_list_of_things_is_a_list(text, n):
-    assert len(A.split(text)) == n, A.split(text)
-
-
-def test_the_list_ticks_what_is_there_and_opens_again_when_it_is_taken_back(tmp_path):
-    a = A.Asked()
-    a.hear("Write a letter to the bank, a budget and a checklist", 1)
-    (tmp_path / "budget.txt").write_text("x")
-    a.saw(["budget.txt"])
-    assert [i["done"] for i in a.public()] == [False, True, False]
-    a = A.Asked.load(json.loads(json.dumps(a.dump())))
-    assert "Done: a budget" in a.hear("go on", 5) and len(a.open()) == 2
-    a.heard("I left the letter out because I do not know which bank. Checklist done.", asked_again=True)
-    assert [i["why"] for i in a.open()] == [True, True]          # both have an answer, and a word is no checklist
-    (tmp_path / "budget.txt").unlink()
-    a.undone(tmp_path)
-    assert not a.public()[1]["done"]
-    a.undone(tmp_path, 1)
-    assert a.public() == []
-
-
-def test_a_list_that_is_all_there_makes_room_at_the_next_message():
-    a = A.Asked()
-    a.hear("Write a letter to the bank and a budget", 1)
-    a.saw(["letter.txt", "budget.txt"])
-    assert [i["done"] for i in a.public()] == [True, True]
-    assert a.hear("thanks, make the letter shorter", 5) == "" and a.public() == []
-
-
-@pytest.mark.parametrize("text,yes", [
-    ("Sure! I'll add the total row now.", True), ("Working on it.", True), ("Give me a minute.", True),
-    ("سأضيف الصف الآن.", True), ("Let me know if you want more.", False), ("The total is 45.", False),
-    ("I'll need the bank's name. Which one is it?", False), ("هذا هو المجموع.", False),
-    ("I can make it if you send the file.", False), ("هعمل الجدول حالا.", True), ("Running this now:", True),
-    ("تحتاج المهمة ساعة واحدة في سنة كاملة.", False), ("هدف الشركة هو النمو.", False), ("سألت العميل عن السعر.", False),
-    ("And so she knew: I will always remember the sea.", False), ("Hi mum, I'll be late tonight.", False),
-])
-def test_a_promise_is_told_from_an_answer(text, yes):
-    assert intent.says_it_will(text) is yes
-
-
-def _tried(root, asked, calls):
-    """The note for a turn that changed report.xlsx, in a folder that has the other files too."""
-    class Ag:
-        messages = [{"role": "user", "content": asked}] + [{"role": "assistant", "tool_calls": [
-            {"function": {"name": "bash", "arguments": json.dumps({"command": c})}}]} for c in calls]
-    Ag.root = str(root)
-    return intent._other_file(Ag(), {"msg0": 0}, asked, ["report.xlsx"], [])
-
-
-def test_only_a_file_of_the_same_kind_that_was_never_touched_is_the_wrong_file(tmp_path):
-    for f in ("report.xlsx", "costs.xlsx", "notes.txt"):
-        (tmp_path / f).write_text("x")
-    assert "names costs.xlsx" in _tried(tmp_path, "add a total row to costs.xlsx", ["edit report.xlsx"])
-    assert not _tried(tmp_path, "put the numbers of costs.xlsx in the summary", ["read costs.xlsx", "edit report.xlsx"])
-    assert not _tried(tmp_path, "use notes.txt for the workbook", ["edit report.xlsx"])
-    assert not _tried(tmp_path, "add a total row to the report", ["edit report.xlsx"])
 
 
 # ---------- the last change taken back --------------------------------------------------------------------------------------
