@@ -1622,6 +1622,7 @@ def _context_size(messages: list) -> int:
                      for p in c if isinstance(p, dict))
         for tc in m.get("tool_calls") or []:
             n += len(str((tc.get("function") or {}).get("arguments") or ""))
+        n += len(m.get("reasoning_content") or "")
     return n
 
 
@@ -1668,6 +1669,10 @@ def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images:
         _shrink_args(messages)
         _drop_images(messages, keep=keep_images)
         return
+    last_user = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=0)
+    for m in messages[:last_user]:                     # first the thinking behind earlier answers
+        if m.get("reasoning_content"):
+            m["reasoning_content"] = ""
     for keep in (12, 4, 1):
         _compact(messages, keep_recent=keep)
         if _context_size(messages) <= limit:
@@ -5993,12 +5998,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if "eshpool]" in content:              # N5: a note the model quoted back is not part of its reply
                     from meshpool_harness.assistant import strip_notes
                     content = strip_notes(content) or content    # a reply that is only the note stays a reply
-                if (not calls and not content.strip() and not said and cut_off and msg.get("reasoning_content")
-                        and not g.get("think_cont")):
-                    g["think_cont"] = True              # the output budget went on thinking: ask for the answer once
+                if calls or content.strip():
+                    g["think_cont"] = 0
+                elif not said and cut_off and msg.get("reasoning_content") and g.get("think_cont", 0) < 2:
+                    g["think_cont"] = g.get("think_cont", 0) + 1     # the room went on thinking: go on from it
                     self.messages.append({"role": "user", "content": (
-                        "[meshpool] Your reply ran out of output space while you were thinking, before any answer. "
-                        "Give your answer now, briefly, without more deliberation.")})
+                        "[meshpool] Your reply ran out of room while you were still thinking, before any answer or step. "
+                        "Do not start over: go on from the end of your thinking, below, and take the next step or answer "
+                        "now.\n\n" + str(msg["reasoning_content"])[-12000:])})
                     continue
                 if not calls and not content.strip() and not said and g.get("made"):
                     # Daniel, 0.0.19: the deck job finished and wrote its file, then the last model turn came back
@@ -6038,8 +6045,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 keep = {"role": "assistant", "content": content or ""}
                 if calls:
                     keep["tool_calls"] = calls
-                    if msg.get("reasoning_content") and self._keeps_reasoning():
-                        keep["reasoning_content"] = msg["reasoning_content"]   # thinking models want it back in the turn
+                if msg.get("reasoning_content") and (kept := self._keeps_reasoning()) and (calls or kept == "all"):
+                    keep["reasoning_content"] = msg["reasoning_content"]       # thinking models want it back in the turn
                 self.messages.append(keep)
                 self.emit({"type": "assistant", "text": _SB.glue(said, content), "streamed": streamed, "has_tools": bool(calls),
                            **({"whole": True} if goes_on else {}), **({"part": content} if goes_on and not streamed else {})})
@@ -8254,7 +8261,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             body["temperature"] = float(os.environ["MH_TEMPERATURE"])
         if self._model_is_blind() and _has_images(msgs):     # the history keeps the images; this model never gets them
             msgs = _blind_copy(msgs)
-        body["messages"] = ST.prepare_messages(msgs)       # reasoning_content only inside the tool loop in progress
+        kept = self._keeps_reasoning()                     # reasoning_content only inside the tool loop in progress, or
+        body["messages"] = ST.prepare_messages(msgs, kept == "all")     # all of it for a model that wants it back
+        if kept == "all" and getattr(self, "_fill_thinking", False):    # an older chat has steps without it
+            body["messages"] = [{**m, "reasoning_content": ""} if m.get("role") == "assistant" and "reasoning_content" not in m
+                                else m for m in body["messages"]]
         caps = self._caps(model, prof)
         asked = (self.effort or "").strip().lower()
         eff = caps.effort(getattr(self, "lane", "task"), asked or str(prof.get("reasoning_effort") or ""))
@@ -8262,7 +8273,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             self._effort_noted = asked + model            # said once per level and model, and never sent
             self.emit({"type": "status", "text": f"{model} does not take effort '{asked}'; using its default."})
         if eff and "reasoning_effort" not in body:
-            body["reasoning_effort"] = eff            # never the provider's default (high): hidden tokens cost money
+            body["reasoning_effort"] = eff            # only what the person chose; else the model's own default
         try:
             self._fit_body(body)
         except Exception as _swx:  # noqa: BLE001 - fitting is an optimisation: never stop the turn over it
@@ -8371,14 +8382,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 pass
         return True
 
-    def _keeps_reasoning(self) -> bool:
-        """Whether this model passes reasoning_content back inside a tool-call turn (caps.keep_reasoning) and has not
-        refused the field on this endpoint."""
+    def _keeps_reasoning(self) -> bool | str:
+        """Whether this model gets its reasoning_content back inside a tool-call turn ("all": in every later request,
+        caps.keep_reasoning), when it has not refused the field on this endpoint."""
         try:
             from meshpool_harness import providers as PV
             if "reasoning_content" in _REFUSED.get(PV.split(self.current_model())[1], ()):
                 return False
-            return bool(self._caps(self.current_model()).keep_reasoning)
+            return self._caps(self.current_model()).keep_reasoning
         except Exception:  # noqa: BLE001
             return False
 
@@ -8746,8 +8757,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         continue
                     if re.search(r"pass|missing|required|must", msg, re.I):
                         from meshpool_harness.core import modelcaps as _MC
-                        _MC.learn(base, bare, keep_reasoning=True)
-                        if any(m.get("reasoning_content") for m in self.messages if m.get("role") == "assistant"):
+                        _MC.learn(base, bare, keep_reasoning="all")
+                        self._fill_thinking = True          # steps whose thinking was not kept carry an empty one
+                        if any(m.get("role") == "assistant" for m in self.messages):
                             body = self._body()
                             body["model"] = bare
                             continue
@@ -9019,8 +9031,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         base, key = PV.endpoint(prov)
         if not key or PV.key_problem(key) or prov == "chatgpt" or os.environ.get("MH_WIRE", "chat") != "chat":
             raise RuntimeError("no plain chat endpoint for the reviewer")
-        body = {"model": model, "max_tokens": max_tokens, "temperature": 0,
+        from meshpool_harness.core import modelcaps as _MC
+        body = {"model": model, "max_tokens": _MC.output_room(base, model, max_tokens), "temperature": 0,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        if "low" in _MC.resolve(base, model).efforts:      # a short check beside the work: little thinking
+            body["reasoning_effort"] = "low"
         ulen = len(user) if isinstance(user, str) else sum(
             len(p.get("text", "")) if p.get("type") == "text" else IMAGE_EST_CHARS for p in user if isinstance(p, dict))
         _apply_refused(body)

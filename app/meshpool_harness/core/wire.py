@@ -721,7 +721,9 @@ class SimpleLedger:
         anthropic = PV.wire_for(base_url) == "anthropic"           # an Anthropic-style key endpoint: Messages API
         stream = os.environ.get("MH_STREAM", "1") == "1" and (wire == "chat" or anthropic)
         if wire == "chat":
-            body["messages"] = ST.prepare_messages(body.get("messages") or [])
+            from meshpool_harness.core import modelcaps as _MR
+            body["messages"] = ST.prepare_messages(body.get("messages") or [],
+                                                   _MR.resolve(self.base_url, body["model"]).keep_reasoning == "all")
         if stream:
             body["stream"] = True
             if not anthropic:

@@ -271,7 +271,9 @@ def test_body_carries_reasoning_effort_only_for_models_that_take_it(tmp_path, mo
     assert a._body().get("reasoning_effort") == "medium"
     a.lane = "chat"
     assert a._body().get("reasoning_effort") == "low"
-    a.model = "deepseek-v4.1-flash"
+    a.model = "deepseek-v4.1-flash"                  # takes low, high and max (its maker's docs, 26 Dec 2026)
+    assert a._body().get("reasoning_effort") == "low"
+    a.model = "glm-5.3"
     assert "reasoning_effort" not in a._body()
 
 

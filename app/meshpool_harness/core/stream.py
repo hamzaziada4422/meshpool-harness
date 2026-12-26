@@ -204,15 +204,15 @@ def retry_after_seconds(headers) -> float | None:
     return max(0.0, dt.timestamp() - time.time())
 
 
-def prepare_messages(messages) -> list:
+def prepare_messages(messages, all_thinking: bool = False) -> list:
     """reasoning_content stays only on assistant turns after the last user message (it belongs to the tool loop in
-    progress); older turns lose it. A "[meshpool]" tag past the start of a message is dropped (core.client.untag:
+    progress); older turns lose it, unless the model wants all of it back (all_thinking). A "[meshpool]" tag past the start of a message is dropped (core.client.untag:
     the gateway refuses it). The input is never changed."""
     from meshpool_harness.core.client import untag
     last_user = max((i for i, m in enumerate(messages) if isinstance(m, dict) and m.get("role") == "user"), default=-1)
     out = []
     for i, m in enumerate(messages):
-        if isinstance(m, dict) and "reasoning_content" in m and not (m.get("role") == "assistant" and i > last_user):
+        if isinstance(m, dict) and "reasoning_content" in m and not (m.get("role") == "assistant" and (all_thinking or i > last_user)):
             m = {k: v for k, v in m.items() if k != "reasoning_content"}
         if isinstance(m, dict) and isinstance(m.get("content"), str) and untag(m["content"]) != m["content"]:
             m = {**m, "content": untag(m["content"])}
