@@ -1,0 +1,104 @@
+"""One short guide for each finance job, chosen by the model after it has read the request and its attachments (0.0.55). The
+order of work before any page stands once, in finance-work, which the chat's instructions name."""
+import re
+from pathlib import Path
+
+import pytest
+
+from meshpool_harness import chat_text as CHAT
+from meshpool_harness import skills as SK
+
+APP = Path(__file__).resolve().parents[1]
+SKILLS = APP / "defaults" / "skills"
+GUIDES = CHAT.guides()
+
+
+def _body(name):
+    return GUIDES[name].read_text(encoding="utf-8")
+
+
+def test_every_chat_finds_the_guides_beside_its_scripts(tmp_path):
+    from meshpool_harness.core.tools import Workspace
+    out = str(Workspace(tmp_path, tmp_path / "run").bash('ls "$TMPDIR"; head -1 "$TMPDIR/finance-work.md" "$TMPDIR/slides.md"'))
+    for name in GUIDES:
+        assert f"{name}.md" in out, name
+    assert "deck.py" in out and "# Finance work" in out and "# Slides" in out                 # no front matter to read past
+    assert "read $TMPDIR/finance-work.md first" in CHAT.instructions()
+
+
+def test_the_order_of_work_stands_once_and_before_any_page():
+    text = _body("finance-work")
+    first = text.index("## Settle this first")
+    asked = ["**The answer.**", "**Two or three reasons**", "**The strongest case against**", "**What would change the answer**"]
+    at = [text.index(x) for x in asked]
+    assert at == sorted(at) and first < at[0] and at[-1] < text.index("## Then make the files")
+    assert "read them alone" in text
+    assert not [n for n in GUIDES if n != "finance-work" and "Settle this first" in _body(n)]
+
+
+@pytest.mark.parametrize("name", list(GUIDES))
+def test_a_guide_is_short_and_asks_the_person_nothing(name):
+    text = _body(name)
+    assert GUIDES[name].is_file() and len(text) < 4500, len(text)                              # one reading for a small model
+    assert not re.search(r"[\u2014\u2013]|\bask (?:the user|them|whether)|ask_user|approval|sign-off|MCP|FactSet|Bloomberg|Kensho", text), name
+    assert not re.search(r"\b(?:TODO|IMPORTANT|CRITICAL|MANDATORY)\b", text), name
+    meta, _ = SK.parse(text)
+    assert meta["name"] == name and len(meta["description"]) < 420
+
+
+def test_what_was_taken_from_anthropic_says_so():
+    third = (APP.parent / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    assert "https://github.com/anthropics/financial-services" in third
+    for name in GUIDES:
+        if name == "finance-work":                                                              # meshpool's own
+            continue
+        folder = SKILLS / name
+        assert "Apache License" in (folder / "LICENSE").read_text(encoding="utf-8"), name
+        notice = (folder / "NOTICE.md").read_text(encoding="utf-8")
+        assert "github.com/anthropics" in notice or "knowledge-work" in notice, name
+        assert "Changes made for meshpool" in notice, name
+
+
+@pytest.mark.parametrize("ask,want", [
+    ("Need the committee paper on this loan: do we lend and what's the most we should lend", "finance-credit-paper"),
+    ("Build the LBO model and the IC deck with IRR and MOIC", "finance-lbo"),
+    ("Merger model for the board, is it accretive and what exchange ratio would work", "finance-buy-side-deal-analysis"),
+    ("October actuals against budget, one slide with the bridge", "finance-variance-analysis"),
+    ("Do the bank reconciliation for account 1310, November doesn't tie", "finance-reconciliation"),
+    ("Find the mistakes in this model, one page", "finance-model-check"),
+    ("Trading comps for the peer set with multiples", "finance-trading-comps"),
+    ("Write the note on the quarterly results, hold or sell", "finance-results-note"),
+    ("I need the teaser and the buyer list tonight", "finance-teaser"),
+    ("Update last month's board deck with the new numbers", "finance-deck-refresh"),
+])
+def test_an_agent_with_a_skills_list_finds_the_same_guide(ask, want):
+    """Codex, Pi, Hermes and the Code tab choose by the descriptions: the right one is among the first three."""
+    rows = []
+    for d in sorted(SKILLS.iterdir()):
+        if (d / "SKILL.md").is_file():
+            meta, _ = SK.parse((d / "SKILL.md").read_text(encoding="utf-8"))
+            rows.append({"id": d.name, "name": meta["name"], "description": meta["description"]})
+    found = [s["name"] for s in SK.search(ask, k=3, rows=rows)]
+    assert want in found, found
+
+
+def test_the_split_of_a_variance_in_the_guide_adds_up():
+    """The formulas as the guide gives them: volume, mix and price make the whole difference."""
+    text = _body("finance-variance-analysis")
+    assert "(actual total units - budget total units) x budget average price" in text
+    assert "(actual units i - actual total x budget share i) x budget price i" in text
+    assert "(actual price i - budget price i) x actual units i" in text
+    units_b, units_a, price_b, price_a = [100, 50, 20], [90, 80, 5], [5, 8, 30], [5.5, 7.6, 29]
+    tb, ta = sum(units_b), sum(units_a)
+    sales = lambda u, p: sum(a * b for a, b in zip(u, p))  # noqa: E731
+    volume = (ta - tb) * sales(units_b, price_b) / tb
+    mix = sum((a - ta * b / tb) * p for a, b, p in zip(units_a, units_b, price_b))
+    price = sum((q - p) * a for q, p, a in zip(price_a, price_b, units_a))
+    assert abs(volume + mix + price - (sales(units_a, price_a) - sales(units_b, price_b))) < 1e-9
+
+
+def test_the_parts_of_a_buyouts_gain_in_the_guide_add_up():
+    assert "(exit - entry EBITDA) x entry multiple; multiple = (exit - entry multiple) x exit EBITDA" in _body("finance-lbo")
+    e0, e1, m0, m1, nd0, nd1, fees = 40, 61, 11.0, 10.5, 200, 120, 12
+    gain = (e1 * m1 - nd1) - (e0 * m0 + fees - nd0)
+    assert abs((e1 - e0) * m0 + (m1 - m0) * e1 + (nd0 - nd1) - fees - gain) < 1e-9

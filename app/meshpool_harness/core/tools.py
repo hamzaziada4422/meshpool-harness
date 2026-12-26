@@ -2575,10 +2575,8 @@ class Workspace:
             _prune_scratch(tempfile.gettempdir())
             try:
                 d = self.__dict__["_scratch_dir"] = tempfile.mkdtemp(prefix="meshpool-scratch-")
-                # the page parts of a deck, beside the script that uses them (chat_text.PAGES)
-                from meshpool_harness import config as _C
-                shutil.copy(_C.APP / "defaults" / "skills" / "slides" / "deck.py", d)
-                shutil.copy(_C.APP / "defaults" / "skills" / "slides" / "SKILL.md", Path(d) / "slides.md")
+                from meshpool_harness import chat_text as _CT
+                _CT.lay_out(d)                          # the page parts of a deck and the finance guides, beside its scripts
             except OSError:
                 return env
             import weakref                              # removed with the workspace, or at exit at the latest
