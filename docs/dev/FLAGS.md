@@ -216,7 +216,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_FIGURE_RECALC_S` | `90` | `agent/keyfigures.py` | Seconds the key-figure check waits for LibreOffice to recalculate the workbook before it uses the cached values (default 90). |
 | `MH_FILE_CLAIM_CHECK` | `1` | `agent/core.py` | 0 lets a reply name a file that is not on disk |
 | `MH_FILE_NET` | `1` | `file_net.py` | When a request for a workbook, document or PDF ends with no file saved, an outside agent is asked once more, then meshpool saves the reply as the file... |
-| `MH_FINISH_CHECK` | `0` | `agent/core.py`, `agent/critic.py`, `agent/planning.py` | MH_FINISH_CHECK=1: re-check each requirement before the answer |
+| `MH_FINISH_CHECK` | `0` | `agent/core.py`, `agent/critic.py`, `agent/planning.py` and 1 more | MH_FINISH_CHECK=1: re-check each requirement before the answer |
 | `MH_FINISH_CRITIC` | empty | `agent/critic.py` | 1: the finish check (no file changed, or code changed after the last test) runs on every code task. 0: never. Unset: long tasks. |
 | `MH_FLAKE_CHECK` | `1` | `agent/core.py`, `agent/flaky.py`, `cicd.py` | 0 turns off re-running failed tests once to tell a real failure from an unstable test. |
 | `MH_FOLLOW_EXAMPLE` | `1` | `engines/forge/follow.py`, `engines/sheets/follow.py` | 0: a deck or model attached as the example only lends its look (colours, fonts, master), as before 0.0.43. Default: it is followed to a T: its slides or... |
