@@ -21,6 +21,7 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import groupby
+from types import SimpleNamespace
 
 from engines.sheets import graph as G
 from engines.sheets import qa
@@ -43,6 +44,32 @@ def tokens(text: str) -> int:
         size = sum(1 for _ in g)
         n += {"d": (size + 2) // 3, "a": 1 + (size - 1) // 6, "u": size / 2, " ": 0 if size < 3 else 1, "s": 0.75 * size}[k]
     return int(n)
+
+
+def _powers(tree) -> tuple:
+    """The typed powers of a formula: the year number in 1/(1+r)^3."""
+    return tuple(n[3][1] for n in G.walk(tree) if n[0] == "o" and n[1] == "^" and n[3][0] == "n")
+
+
+def _power(tree, add):
+    """The formula with `add` on each of its typed powers; None takes them out."""
+    if tree[0] == "o":
+        p = tree[3]
+        if tree[1] == "^" and p[0] == "n":
+            p = ("n", "" if add is None else p[1] + add)
+        else:
+            p = _power(p, add)
+        return ("o", tree[1], _power(tree[2], add), p)
+    if tree[0] == "u":
+        return ("u", tree[1], _power(tree[2], add))
+    if tree[0] == "f":
+        return ("f", tree[1], tuple(_power(a, add) for a in tree[2]), *tree[3:])
+    return tree
+
+
+def _form(x) -> str:
+    """A formula by the distance of the cells it reads, whatever its typed powers are."""
+    return G._far(SimpleNamespace(tree=_power(x.tree, None), sheet=x.sheet, r=x.r, c=x.c)) if _powers(x.tree) else G._far(x)
 
 
 @dataclass
@@ -119,6 +146,7 @@ class Model:
         self.checks = [x for x, _ in self.shake._check_cells() if x.f]
         self._checks = {x.key for x in self.checks}
         self._comments = {(ws.title, c.row, c.column): c.comment.text for ws in wb.worksheets for c in getattr(ws, "_cells", {}).values() if c.comment}
+        self._inputs = {tuple(n[1:4]) for x in b.formulas for n in x.refs if n[2:4] == n[4:6]}
         self._hidden = {ws.title for ws in wb.worksheets if ws.sheet_state != "visible"}
         self._down = {x.key for t in b.tables if t.down for ln in t.lines for x in ln.cells.values()}
         self._find_blocks()
@@ -145,10 +173,10 @@ class Model:
         runs: dict = defaultdict(list)
         for x in sorted(self.b.formulas, key=lambda x: (x.r, x.c)):
             down = x.key in self._down
-            runs[x.sheet, down, x.c if down else x.r, G._far(x) if x.tree is not None else x.f].append(x)
-        self.run = {x.key: xs for xs in runs.values() for x in xs}         # a cell -> the copies of its formula along its line
+            runs[x.sheet, down, x.c if down else x.r, _form(x) if x.tree is not None else x.f].append(x)
+        self.run = {x.key: xs for _, xs in self._stepped(runs) for x in xs}         # a cell -> the copies of its formula along its line
         over: dict = {}
-        for (sh, down, at, sig), xs in runs.items():
+        for (sh, down, at, sig), xs in self._stepped(runs):
             old = over.get((sh, sig)) if not down and self._own_row(xs[0]) else None
             if old and {x.c for x in old.cells} == {x.c for x in xs} and at - max(x.r for x in old.cells) == 1:
                 old.cells += xs                                            # a list: each row does the same with its own figures
@@ -157,6 +185,19 @@ class Model:
             b = over[sh, sig] = Block(list(xs))
             self.blocks.append(b)
         self.of = {x.key: b for b in self.blocks for x in b.cells}
+
+    @staticmethod
+    def _stepped(runs: dict):
+        """Copies whose only difference is a typed power that goes on by the same step from cell to cell (^1, ^2, ^3) are one formula; else each
+        power is a formula of its own."""
+        for key, xs in runs.items():
+            powers = [_powers(x.tree) if x.tree is not None else () for x in xs]
+            step = [(b[0] - a[0]) / (y.r - x.r + y.c - x.c) for a, b, x, y in zip(powers, powers[1:], xs, xs[1:])] if powers[0] else []
+            if len(set(powers)) == 1 or len(xs) > 2 and len(set(step)) == 1 and all(len({p - q for p, q in zip(a, powers[0])}) == 1 for a in powers):
+                yield key, xs
+                continue
+            for p in dict.fromkeys(powers):
+                yield (*key[:3], f"{key[3]} {p}"), [x for x, q in zip(xs, powers) if q == p]
 
     @staticmethod
     def _own_row(x) -> bool:
@@ -333,7 +374,8 @@ class Model:
             values = self._values(block.cells, level)
         own = self.b.row_name(*x.key)[1]
         out = f"{_area(block.cells)}: {'same line' if name == last else name}" + (f" ({own})" if own not in ("", unit) else "") + (f" = {words}" if words else "") + f" [{_raw(x)}] {values}"
-        notes = [self._odd(block), _short(self._beside(x), 200)]
+        first, then = (_powers(y.tree) if y.tree is not None else () for y in (x, block.cells[-1]))
+        notes = [f"the power goes on by the same step, to ^{then[0]:g} in the last cell" if first != then else "", self._odd(block), _short(self._beside(x), 200)]
         return out + "".join(f" ({t})" for t in notes if t)
 
     def _typed(self, xs: list, level: int, unit: str) -> str:
@@ -367,13 +409,14 @@ class Model:
         plain: list = []                                                   # rows of typed figures one under another: a list
 
         def flush():
-            many = [r for r in plain if len(plain) > 12]
-            for k, r in enumerate(plain):
-                if k < 4 or not many or k == len(plain) - 1:
-                    typed = [x for x in rows[r].values() if x.typed and x.r == r]
-                    out.append(self._typed(typed, level, unit))
-                elif k == 4:
-                    out.append(f"({len(plain) - 5} more rows of the same kind, to row {plain[-2]})")
+            typed = {r: [x for x in rows[r].values() if x.typed and x.r == r] for r in plain}
+            named = [r for r in plain if any(x.key in self._inputs for x in typed[r])]             # a formula reads that very cell: an input, never left out
+            shown = set(plain) if len(plain) <= 12 else {*plain[:4], plain[-1], *named[:40 if level == 2 else 400]}
+            for r in plain:
+                if r in shown:
+                    out.append(self._typed(typed[r], level, unit))
+            if len(shown) < len(plain):
+                out.append(f"({len(plain) - len(shown)} more rows of the same kind among these)")
             plain.clear()
         for r, row in rows.items():
             own = {c: x for c, x in row.items() if x.r == r and x.c == c}
@@ -612,6 +655,9 @@ def _copies(model: Model, cells: list, right: str) -> dict:
             tree = G._Parser(f[1:], y.sheet, b.names).whole()
         except (Unsupported, RecursionError, ValueError, IndexError, KeyError):
             raise _Not("it does not calculate") from None
+        if y is not x and x.tree is not None and y.tree is not None:
+            a, z = _powers(x.tree), _powers(y.tree)
+            tree = _power(tree, z[0] - a[0] if a and z else 0)
         out[y.key] = (y, f, tree)
     old = {n[1:6] for n in G.walk(x.tree) if n[0] == "r"} if x.tree is not None else set()
     refs = [n for n in G.walk(out[x.key][2]) if n[0] == "r"]

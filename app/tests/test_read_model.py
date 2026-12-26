@@ -246,3 +246,30 @@ def test_the_usual_formula_is_no_objection_where_the_model_names_its_own(tmp_pat
 @pytest.mark.parametrize("cell, formula", [("'Rendement'!B3", "[=Projections!G14]"), ("rendement!$B$3", "= Projections!G14"), ("Rendement!B3:B3", "Projections!G14")])
 def test_the_way_a_reader_quotes_a_formula_does_not_matter(built, cell, formula):
     assert len(_read(built("lbo_fr", GROSS), dict(OBJECTION, cell=cell, formula=formula, right="[=SUM(Projections!G14;-Projections!G19)]"))) == 1
+
+
+def test_a_power_that_goes_on_by_one_is_one_line_and_is_copied_so(built, tmp_path):
+    late = [("Cash flows", f"J{k + 2}", f"=1/(1+Drivers!$C$10)^{k + 2}") for k in range(5)]
+    m = _model(built("dcf_june", *late))
+    line = [x for x in m.page().splitlines() if "Discount factor = " in x]
+    assert len(line) == 1 and line[0].startswith("J2:J6") and "to ^6 in the last cell" in line[0]
+    (f,) = R.prove(m, [{"cell": "Cash flows!J2", "formula": late[0][2], "wrong": "The first cash flow is a year away.", "right": "=1/(1+Drivers!$C$10)^1"}])
+    good = _model(built("dcf_june")).b.cells["Value", 8, 2].v
+    assert f"to {good:.4g}" in f["message"] or f"to {good:.2f}" in f["message"]             # every year was moved, each by its own power
+    broken = _model(built("dcf_june", late[1]))                                            # one year of five has the wrong power: each stands by itself
+    assert len([x for x in broken.page().splitlines() if "Discount factor = " in x]) >= 3
+
+
+def test_an_input_that_a_formula_reads_is_never_left_out(tmp_path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    a, b = wb.active, wb.create_sheet("Plan")
+    a.title = "Inputs"
+    a.append(["Driver", "Value"])
+    for k in range(30):
+        a.append([f"Driver {k}", 10 + k])
+        b.append([f"Line {k}", f"=Inputs!B{k + 2}*{k + 2}+Inputs!B2"])
+    b.append(["Total", "=SUM(B1:B30)"])
+    wb.save(tmp_path / "m.xlsx")
+    page = R.Model(tmp_path / "m.xlsx").page()
+    assert all(f"B{k + 2}: Driver {k} = {10 + k}" in page for k in range(30))
