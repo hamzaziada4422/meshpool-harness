@@ -164,7 +164,10 @@ function ev010(ev) {
   if (!S.cur) return;
   if (ev.type === "user" && !ev.steer) { $$(".after010 .chips010").forEach(c => c.remove()); return; }   // next-step chips expire on the next message
   if (ev.type === "check") {
-    const g = workGroup(); const r = $(".rows", g); if (!r) return;
+    // With the steps of this turn. After its end no group is opened for it: the line under the reply says it, and the group came and went (gate 13).
+    let g = S.cur.group?.isConnected || S.cur.stage?.contains(S.cur.group) ? S.cur.group : colEl().lastElementChild;
+    while (g && !g.matches(".work")) g = g.matches(".msg-user:not(.steer)") ? null : g.previousElementSibling;
+    const r = g && $(".rows", g); if (!r) return;
     const d = document.createElement("div"); d.className = "chk010 " + (ev.ok ? "ok" : "bad"); d.innerHTML = `${ev.ok ? ICON.check : ICON.warn}<span>${esc(ev.text)}</span>`; r.appendChild(d); return;
   }
   if (ev.type === "checks_line") {

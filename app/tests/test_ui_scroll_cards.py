@@ -161,6 +161,62 @@ def test_a_tab_that_loads_its_list_again_shows_the_same_line(rig, tab):
         assert pg.evaluate(at) == 160 and pg.errors == []
 
 
+def test_a_page_that_is_made_again_beside_the_chat_stays_on_its_line(rig):
+    """Page 2 of a file is read half way down, a step writes the file anew: the same page, the same line, in every frame."""
+    from reportlab.pdfgen.canvas import Canvas
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1360, 480)
+        d = rig.folder("Again")
+        for name, word in (("note.pdf", "first"), ("new.bin", "second")):
+            c = Canvas(str(d / name), pagesize=(600, 800))
+            for n in range(3):
+                for i in range(40):
+                    c.drawString(60, 740 - i * 17, f"Page {n + 1}, line {i}, {word} time.")
+                c.showPage()
+            c.save()
+        rig.new(pg, d)
+        rig.say(pg, rig.tools([rig.sh("echo ready")]))
+        pg.evaluate("() => { openPreview(curRoot(), 'note.pdf'); }")
+        pg.wait_for_function("() => document.querySelector('.pv-pg')?.naturalWidth > 0")
+        pg.click("#pvNext")
+        pg.wait_for_function("() => !document.querySelector('.pv-pg').classList.contains('loading')")
+        b = pg.locator(".pv-pagewrap").bounding_box()
+        pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + 100)
+        pg.mouse.wheel(0, 150)
+        pg.wait_for_function("() => document.querySelector('.pv-pagewrap').scrollTop === 150")
+        pg.evaluate("""() => { window._at = []; window._src = document.querySelector('.pv-pg').src; const go = () => { const w = document.querySelector('.pv-pagewrap'); _at.push(w ? w.scrollTop : -1); window._go = requestAnimationFrame(go); }; go(); }""")
+        rig.say(pg, rig.tools([rig.sh("cp new.bin note.pdf")]))
+        pg.wait_for_function("() => { const i = document.querySelector('.pv-pg'); return i && i.src !== window._src && i.complete && i.naturalWidth > 0 && !i.classList.contains('loading'); }")
+        pg.wait_for_timeout(600)
+        assert pg.evaluate("() => [...new Set(_at)]") == [150]
+        assert pg.inner_text("#pvCount") == "2 / 3" and pg.errors == []
+
+
+def test_the_end_of_a_turn_goes_one_way_for_a_reader_who_follows(rig):
+    """The checks of a workbook come in after the end of the turn. They opened a group of steps of their own, which their one line then emptied:
+    the chat went up 37 px and back down, at the end of every turn that made a file."""
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1360, 860)
+        d = rig.folder("Follow")
+        rig.new(pg, d)
+        for i in range(3):
+            rig.say(pg, f"show python code {i}")
+        back = []
+        for i in range(2):
+            pg.evaluate("n => { if (n) { $('#input').value = n; sendNow(); } }", rig.tools([rig.sh(f"python3 -c \"from openpyxl import Workbook as W; w=W(); w.active['A1']={i}; w.save('made{i}.xlsx')\"; sleep 1")]))
+            pg.wait_for_selector("#working")
+            pg.wait_for_timeout(400)
+            pg.evaluate("""() => { window._r = []; const el = [...document.querySelectorAll('#col .msg-user')].pop(); let last = el.getBoundingClientRect().top;
+              const go = () => { const y = el.getBoundingClientRect().top; if (y > last + 1) _r.push([Math.round(y - last), [...document.querySelector('#col').children].slice(-4).map(n => n.id || n.className)]); last = y; window._go = requestAnimationFrame(go); }; go(); }""")
+            pg.wait_for_function("n => document.querySelectorAll('.pvcards').length > n", arg=i)
+            pg.wait_for_function("() => S.cur.view.state === 'idle'")
+            pg.wait_for_function("n => document.querySelectorAll('.after010 .chkline').length > n", arg=i)
+            pg.wait_for_timeout(1500)
+            assert pg.locator("#working").count() == 0 and pg.evaluate("() => S.pinned")
+            back += pg.evaluate("() => { cancelAnimationFrame(window._go); return _r; }")
+        assert back == [] and pg.errors == []
+
+
 def _figures(rig, pg):
     rig.new(pg)
     cid = rig.say(pg, "markdown demo")

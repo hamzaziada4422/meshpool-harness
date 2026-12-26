@@ -273,8 +273,19 @@ async function pvRefresh(root, paths) {
   }
   if (m.kind === "pages" && was === "pages") {
     if (typeof DV !== "undefined" && DV.on) { PVX.m = m; dvRefresh(m, id); return; }      // only the slides that changed are drawn again
-    const at = $(".pv-pagewrap"), t = at ? at.scrollTop : 0;
-    PVX.m = m; pvPages(m, keep); { const w = $(".pv-pagewrap"); if (w) w.scrollTop = t; } if (FV.el) fvShow(FV.i); return;
+    // The new page is there before it takes the old one's place, and its box keeps the old height until it is drawn: the reader stays on the line, and the page
+    // is never empty in between. Where the reader is, is read at that moment: they may have turned the page or scrolled while it was loading.
+    const mine = PVX.again = {}, next = new Image(); next.src = pvPage(root, PVX.path, Math.min(keep, m.pages - 1), 1600, m.mtime);
+    await Promise.race([next.decode().catch(() => {}), new Promise(f => setTimeout(f, 8000))]);
+    if (id !== PVX.id || PVX.again !== mine || PVX.m?.kind !== "pages") return;      // closed, or made once more meanwhile
+    const at = $(".pv-pagewrap"), t = at?.scrollTop || 0, l = at?.scrollLeft || 0, tall = $(".pv-pg")?.offsetHeight || 0, page = PVX.page || 0;
+    PVX.m = m; pvPages(m, page);
+    const w = $(".pv-pagewrap"), box = $(".pv-pgbox"), img = $(".pv-pg");
+    if (w && box && img && page < m.pages) {
+      if (tall) { box.style.minHeight = tall + "px"; for (const ev of ["load", "error"]) img.addEventListener(ev, () => { box.style.minHeight = ""; }, {once: true}); }
+      w.scrollTop = t; w.scrollLeft = l;
+    }
+    if (FV.el) fvShow(FV.i); return;
   }
   if (sheet && (m.kind === "sheet" || m.sheets)) {              // a spreadsheet: the same sheet tab and the same place on it (the sort and filter stay in PVX.view)
     PVX.m = m; PVX.sheet = Math.min(tab, (m.sheets || []).length - 1); pvBody();
