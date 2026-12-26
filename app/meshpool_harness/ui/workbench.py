@@ -2073,12 +2073,14 @@ def session_plan(s) -> dict:
     return P.panel(todos)
 
 
-def session_panel(sid: str) -> dict:
+def session_panel(sid: str, only: str = "") -> dict:
     """Everything the session side panel shows that is local and quick: where it runs, the repository and branch,
     context fill, connectors (enabled and used), files made, background tasks and the working-tree summary. The
     pull request and other open PRs come from session_pr (network), so this answers at once."""
     s = _session_of(sid)
     root = s.workdir
+    if only == "background":                          # the Progress panel's list: no git, nothing else worked out
+        return {"id": sid, "background": session_background(s, root), "state": s.state}
     out = {"id": sid, "context": context_info(s), "connectors": session_connectors(s),
            "background": session_background(s, root), "state": s.state}
     managed = is_managed(root)

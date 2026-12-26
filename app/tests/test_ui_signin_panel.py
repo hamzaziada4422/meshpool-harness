@@ -43,7 +43,7 @@ def test_the_x_ends_the_sign_in(page):
 
 
 def test_progress_lists_what_runs_in_the_background(page):
-    page.route("**/api/session/*/panel", lambda r: r.fulfill(json={"background": {"running": [
+    page.route("**/api/session/*/panel?only=background", lambda r: r.fulfill(json={"background": {"running": [
         {"kind": "terminal", "id": "t1", "title": "npm run dev", "elapsed": 65}], "finished": 0}}))
     stopped = []
     page.route("**/bg/stop", lambda r: (stopped.append(r.request.post_data_json), r.fulfill(json={"ok": True})))
@@ -53,7 +53,7 @@ def test_progress_lists_what_runs_in_the_background(page):
     page.click("#pgBg [data-stop]")
     page.wait_for_timeout(300)
     assert stopped == [{"kind": "terminal", "id": "t1"}]
-    page.unroute("**/api/session/*/panel")
+    page.unroute("**/api/session/*/panel?only=background")
     page.evaluate("() => progressBg(S.cur.id)")
     page.wait_for_selector("#pgBg", state="hidden")
     assert page.errors == []

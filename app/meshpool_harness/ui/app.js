@@ -3702,15 +3702,18 @@ function panelProgress(body) {
     const on = cs.filter(c => c.connected && c.enabled).map(c => c.name); const el = $("#cwConn"); if (el) el.textContent = on.length ? on.join(", ") : "None connected";
   }).catch(() => {});
 }
-// What still runs in the background, with a way to stop it: asked every 5 s while the tab is in sight, and shown only when there is something.
+// What still runs in the background, with a way to stop it: asked every 5 s while something runs or the agent works, every 15 s
+// while the chat is idle, not at all while the tab is hidden (coming back asks at once), and shown only when there is something.
 async function progressBg(sid) {
   const box = $("#pgBg"); if (!box || S.panel !== "progress" || S.cur?.id !== sid) return;
-  if (!document.hidden) try {
-    const {running} = (await api(`/api/session/${sid}/panel`)).background; if (!box.isConnected) return;
+  clearTimeout(S.pgBgT); if (document.hidden) return;
+  let running = [];
+  try {
+    running = (await api(`/api/session/${sid}/panel?only=background`)).background.running; if (!box.isConnected) return;
     box.hidden = !running.length;
     if (setHTML($("div", box), bgRows(running))) bgStops(box, sid, () => progressBg(sid));
   } catch (e) { /* the list just stays as it was */ }
-  clearTimeout(S.pgBgT); S.pgBgT = setTimeout(() => progressBg(sid), 5000);
+  clearTimeout(S.pgBgT); S.pgBgT = setTimeout(() => progressBg(sid), running.length || S.cur?.busy ? 5000 : 15000);
 }
 const bgStops = (box, sid, then) => $$("[data-stop]", box).forEach(b => b.onclick = async () => { const [kind, ...id] = b.dataset.stop.split(":"); try { await post(`/api/session/${sid}/bg/stop`, {kind, id: id.join(":")}); toast("Stopped"); then(); } catch (e) { toast(e.message); } });
 const bgRows = list => list.length ? `<ul class="spl">${list.map(t => `<li><span class="cidot run"></span><span class="cn" title="${esc(t.title)}">${esc(t.title)}</span><span class="cs">${esc({subagent: "Sub-agent", terminal: "Command", scheduled: "Scheduled"}[t.kind])} · ${spDur(t.elapsed)}</span><button class="linkbtn" data-stop="${esc(t.kind)}:${esc(t.id)}">Stop</button></li>`).join("")}</ul>` : "";
@@ -5372,7 +5375,7 @@ async function restartApp(bootBefore) {
   setInterval(() => { if (S.officeOn) officePairs(); }, 4000);
   window.addEventListener("focus", officePairs);
   window.addEventListener("focus", () => { if (!document.hidden) S.spTick?.(); });     // back from an editor: the Session panel shows its edits
-  document.addEventListener("visibilitychange", () => { if (document.hidden) return; S.spTick?.(); thT = Date.now(); Promise.resolve(loadThreads()).catch(() => {}); wakeFrame(); const c = S.cur; if (c && !c.stage) { clearTimeout(c.pollT); c.quiet = 0; poll(); } });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) return; S.spTick?.(); if (S.cur) progressBg(S.cur.id); thT = Date.now(); Promise.resolve(loadThreads()).catch(() => {}); wakeFrame(); const c = S.cur; if (c && !c.stage) { clearTimeout(c.pollT); c.quiet = 0; poll(); } });
   loadToday();          // the running total under the message box (U-C3)
   S.booted = true;      // start-up is over: the first chat (or a new one) is open; the UI tests wait for this
   window.quickTake?.();                                // a chat the small window handed over while this one started
