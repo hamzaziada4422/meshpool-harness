@@ -275,3 +275,47 @@ def test_a_model_the_company_allows_still_hears_and_draws(service, monkeypatch, 
     POL.reload()
     ids = TR.endpoint_models(*TR._endpoint())
     assert TR.route() == ("stt", "whisper-1") and MI.models(ids) == ["gpt-image-2"]
+
+
+# ---------------------------------------------------------------- small jobs nobody waits for
+PRICES = {"m-main": (2.0, 8.0), "m-strong": (5.0, 25.0), "m-other": (0.2, 0.8), "m-nano": (0.05, 0.2)}
+
+
+@pytest.fixture
+def prices(monkeypatch):
+    from meshpool_harness.core import usage as U
+    monkeypatch.setattr(U, "price_for", lambda m, base="": dict(zip(("in", "out"), PRICES.get(m, (None, None)))))
+
+
+@pytest.mark.parametrize("allowed, chat, fast, want", [
+    ((), "m-main", "", "m-other"),                         # the cheapest of the app's own list that the account has
+    (("m-main", "m-strong", "m-other"), "m-main", "", "m-other"),
+    (("m-main", "m-strong"), "m-strong", "", "m-main"),    # the company's list holds
+    (("m-strong",), "m-strong", "", "m-strong"),
+    (("m-main", "m-nano"), "m-main", "", "m-main"),        # allowed, but the account does not have it
+    ((), "m-main", "m-strong", "m-strong"),                # the person named a model for small jobs
+    ((), "m-unpriced", "", "m-unpriced"),                  # nobody knows what is cheaper
+    ((), "chatgpt:gpt-6.1", "", "chatgpt:gpt-6.1"),        # what is said there stays there
+])
+def test_a_small_job_takes_the_cheapest_model_that_may_see_the_chat(account, prices, monkeypatch, allowed, chat, fast, want):
+    account.roles(read=["m-strong", "m-other"])
+    if allowed:
+        account.allow(*allowed)
+    if fast:
+        monkeypatch.setenv("MH_MODEL_FAST", fast)
+    else:
+        monkeypatch.delenv("MH_MODEL_FAST", raising=False)
+    assert MD.smallest_model(chat) == want
+
+
+def test_the_look_back_runs_on_it(account, prices, monkeypatch):
+    from meshpool_harness import providers as PV
+    from meshpool_harness import skill_learn as SL
+    from meshpool_harness.core.client import MockClient
+    account.roles(read=["m-other"])
+    for k in ("MH_MODEL_FAST", "MH_LEARN", "MH_SELF_LEARN"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(PV, "helper_model", lambda chat_id="", chat_model="": "m-main")
+    c = MockClient([{"role": "assistant", "content": '{"facts": [], "skills": []}'}])
+    SL.review("c1", [{"role": "user", "content": "Build me a budget."}], client=c)
+    assert [r["model"] for r in c.requests] == ["m-other"]

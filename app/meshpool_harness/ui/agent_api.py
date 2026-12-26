@@ -2884,13 +2884,6 @@ class Session:
                      "undo": {"ids": list(LRN.LAST_IDS.get(self.id, []))}}))
             except Exception as _e:  # noqa: BLE001 - learning never touches the turn
                 swallowed(_e, "ui.agent_api.Session._after_turn")
-            try:                                    # Hermes's review loop: facts and skills from the whole turn
-                from meshpool_harness import skill_learn as SL
-                SL.review_async(self.id, list(getattr(self.agent, "messages", None) or []), text0,
-                                on_learned=lambda lines: [self.emit({"type": "status", "text": x}) for x in lines
-                                                          if not x.startswith(("Learned a skill", "Improved a skill"))])   # Memory, Learned lists them
-            except Exception as _e:  # noqa: BLE001 - learning never touches the turn
-                swallowed(_e, "ui.agent_api.Session._after_turn")
         try:                                        # the receipt: time, cost and the agent Auto chose
             from meshpool_harness import receipts as RC
             r = RC.receipt_for(self.id)
@@ -2898,7 +2891,7 @@ class Session:
                 self.emit({"type": "task_receipt", **r})
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session._after_turn")
-        threading.Thread(target=self._post_turn, args=(ev0, stopped), daemon=True,
+        threading.Thread(target=self._post_turn, args=(ev0, stopped, text0), daemon=True,
                          name="meshpool-after-turn").start()
 
     def _recheck_footer(self, wait: float = 8.0) -> bool:
@@ -2927,7 +2920,7 @@ class Session:
                 return False
             time.sleep(0.5)
 
-    def _post_turn(self, ev0: int, stopped: bool = False):
+    def _post_turn(self, ev0: int, stopped: bool = False, text0: str = ""):
         """Off the turn's path: register files made, summarise an idle chat, look for an insight to show."""
         try:
             if not self.incognito:
@@ -2953,6 +2946,14 @@ class Session:
             if not self.incognito and not stopped:            # a summary is a model call: none after Stop
                 SU.on_idle_async(self.id)
         except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._post_turn")
+        try:                                        # Hermes's review loop: facts and skills from the whole chat, once in it
+            from meshpool_harness import skill_learn as SL
+            if not self.incognito and not stopped:
+                SL.review_async(self.id, list(getattr(self.agent, "messages", None) or []), text0,
+                                on_learned=lambda lines: [self.emit({"type": "status", "text": x}) for x in lines
+                                                          if not x.startswith(("Learned a skill", "Improved a skill"))])   # Memory, Learned lists them
+        except Exception as _e:  # noqa: BLE001 - learning never touches the turn
             swallowed(_e, "ui.agent_api.Session._post_turn")
         try:
             from meshpool_harness import insights as IN

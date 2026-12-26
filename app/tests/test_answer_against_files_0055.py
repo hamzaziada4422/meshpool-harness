@@ -204,6 +204,43 @@ def test_no_call_is_made_when_there_is_nothing_to_ask_or_nobody_who_may_see_the_
     assert g.step("The book is fine." if why == "no figure" else WRONG) == "" and reader.calls == [] and g.answer_line == ""
 
 
+@pytest.mark.parametrize("what", ["the facts", "a proof", "the proof after the correction", "the reader", "a broken reader"])
+def test_an_answer_that_was_not_compared_to_the_end_is_told_as_not_checked(folder, reader, monkeypatch, what):
+    """A part or a reader that ran out of time left no trace (F1, 26 December 2026): a check that did not take place, and nobody knew."""
+    from meshpool_harness import checks as CK
+    said, real, turns, chat = [], C.for_reader, [], reader.chat
+    monkeypatch.setattr(CK, "not_checked", lambda *a, **k: said.append(a))
+    monkeypatch.setattr(OF, "ANSWER_READ_WAIT_S", 1.0 if what == "the reader" else 9.0)
+    monkeypatch.setattr(T, "PART_S", 1.0)
+
+    def for_reader(job):
+        turns.append(1)
+        if what == "the facts":
+            time.sleep(20)
+        part = real(job)
+
+        def holds(*a):
+            if what == "a proof" or what == "the proof after the correction" and len(turns) > 1:
+                time.sleep(20)
+            return part.holds(*a)
+        return T.replace(part, holds=holds)
+
+    def slow(**kw):
+        if what == "a broken reader":
+            raise OSError("no line")
+        time.sleep(4)
+        return chat(**kw)
+    monkeypatch.setattr(C, "for_reader", for_reader)
+    if "reader" in what:
+        monkeypatch.setattr(reader, "chat", slow, raising=False)
+    g, t = _gate(folder), time.monotonic()
+    msg = g.step(WRONG)
+    assert bool(msg) is (what == "the proof after the correction")
+    if msg:                                                # the words still stand and nobody could look again: told, and named
+        assert g.step(WRONG) == "" and g.answer_line.startswith("Please check: ")
+    assert time.monotonic() - t < 18 and [a[1] for a in said if a[0] == "job_reader"] == ["the figures of the answer against the files"]
+
+
 def test_with_one_model_the_answer_is_read_by_the_same_one_in_a_call_of_its_own(folder, reader):
     """Until 26 December 2026 nobody read it then."""
     reader.second = ""

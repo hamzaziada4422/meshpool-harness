@@ -70,9 +70,11 @@ LIMITS = {
     "workbook": {"calls": 7, "after": 1, "fixed": 3609, "notes": 481, "all_fixed": 22090, "all_sent": 41030, "failing": 1},
     "report": {"calls": 4, "after": 1, "fixed": 3595, "notes": 387, "all_fixed": 11221, "all_sent": 19787, "failing": 0},
     "deck": {"calls": 28, "after": 1, "fixed": 3737, "notes": 475, "all_fixed": 254311, "all_sent": 280911, "failing": 0},
-    # after: the summary, and the look for something to learn that every turn of six or more steps ends with (skill_learn.should_review)
-    "brief": {"calls": 18, "after": 2, "fixed": 4557, "notes": 594, "all_fixed": 145812, "all_sent": 178964, "failing": 0},
+    "brief": {"calls": 18, "after": 1, "fixed": 4557, "notes": 594, "all_fixed": 145812, "all_sent": 178964, "failing": 0},
 }
+# The look back for something to learn (skill_learn.py) belongs to no answer: it is counted here, for all kinds together, and in no line above. A
+# chat gets one at most, after its reply. The calls of one chat, and what they send.
+LEARNING = {"calls": 1, "all_sent": 3400}
 SPARE = 1.02          # tool descriptions name counts of this install (layouts, icons), so a few characters may differ
 
 
@@ -378,7 +380,8 @@ def _tokens(chars: int) -> int:
     return round(chars / 4)
 
 
-AFTER = ("chat summary", "self-learning")       # these belong to the time after the answer, whenever they start
+AFTER = ("chat summary",)                       # this belongs to the time after the answer, whenever it starts
+LEARNS = "self-learning"                        # and this to no answer at all (LEARNING)
 WAITING = "the build is still running"
 
 
@@ -425,6 +428,7 @@ def measure(got: dict, ask: str, before: dict) -> dict:
     def first_at(*types):
         return next((round(e["t"] - t0, 3) for e in ev if e.get("type") in types and e.get("t", 0) >= t0
                      and not str(e.get("text") or "").startswith("context ")), None)
+    learns, rows = [r for r in rows if r["role"] == LEARNS], [r for r in rows if r["role"] != LEARNS]
     asked = [r for r in rows if not r["after_answer"]]
     waits = [r for r in rows if r["why"].startswith(WAITING)]
     main = [r for r in rows if r["role"].startswith("main")]
@@ -449,7 +453,7 @@ def measure(got: dict, ask: str, before: dict) -> dict:
         "first_sign_s": first_at("job_stage", "status", "text_delta", "tool_start", "approval", "assistant"),
         "first_word_or_step_s": first_at("text_delta", "tool_start", "approval", "assistant"),
         "total_s": round(total, 3), "app_s": round(total - model_s, 3), "approvals": got["approvals"],
-        "state": got["state"], "rows": rows}
+        "state": got["state"], "rows": rows, "learns": learns}
 
 
 def run_chat(app: App, files, says, kinds, dump: Path | None = None) -> dict:
@@ -468,11 +472,11 @@ def run_chat(app: App, files, says, kinds, dump: Path | None = None) -> dict:
     for i, (kind, ask, _, wanted) in enumerate(says[:last + 1]):
         got = app.ask(v["id"], ask)
         m = measure(got, ask, before)
-        m.update(kind=kind, ask=ask, agent=v["harness"]["id"], make_chat_s=made if i == 0 else 0.0,
+        m.update(kind=kind, ask=ask, chat=v["id"], agent=v["harness"]["id"], make_chat_s=made if i == 0 else 0.0,
                  wanted=wanted, file_ok=not wanted or (where / wanted).is_file())
         if dump:
             for n, c in enumerate(got["calls"], 1):
-                p = dump / kind.replace(" ", "-") / f"{n:02d}-{m['rows'][n - 1]['role'].replace(' ', '-')}.json"
+                p = dump / kind.replace(" ", "-") / f"{n:02d}-{_role(c['trace'], len(c['body'].get('tools') or [])).replace(' ', '-')}.json"
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(json.dumps(c["body"], indent=1, ensure_ascii=False), encoding="utf-8")
         if kind in kinds:
@@ -609,6 +613,17 @@ def causes(res: dict) -> str:
 LIMITED = ("calls", "after", "fixed", "notes", "all_fixed", "all_sent", "failing")
 
 
+def learning(runs: dict) -> dict:
+    """The look back over whole chats: how many, the most in one chat, the largest and what started it. runs: {kind: [numbers of each time]}."""
+    chats: dict[tuple, list] = {}
+    for ms in runs.values():
+        for i, m in enumerate(ms):
+            chats.setdefault((m["chat"], i), []).extend(m["learns"])
+    rows = [r for v in chats.values() for r in v]
+    return {"chats": len(chats), "calls": max(map(len, chats.values()), default=0), "all": len(rows), "all_sent": max((sum(r["all_tokens"] for r in v) for v in chats.values()), default=0),
+            "early": sum(not r["after_answer"] for r in rows), "models": sorted({str(r["model"]) for r in rows})}
+
+
 def over(k: str, m: dict) -> list[str]:
     lim = LIMITS.get(k)
     if not lim:
@@ -655,9 +670,15 @@ def main() -> int:
             more = run_all(again, 2)
             res.update({k: middle(runs[k] + more[k]) for k in again})
         bad += [x for k in kinds for x in over(k, res[k])]
+        now = learning(runs)
+        bad += [f"look back: {n} {now[n]}, the limit is {most}" for n, most in LEARNING.items() if now[n] > most * (1 if n == "calls" else SPARE)]
+        bad += [f"look back: {now['early']} before the reply had ended, the limit is 0"] if now["early"] else []
     ledger = _ledger()
     seen = real(ledger) if ledger else {}
     print(table(res, seen))
+    learnt = learning(runs)
+    print(f"\nLook back for something to learn: {learnt['all']} calls in {learnt['chats']} chats, at most {learnt['calls']} in one, {learnt['all_sent']} tokens sent at most, "
+          f"{learnt['early']} before the reply had ended, model {', '.join(learnt['models']) or '-'}")
     if a.causes:
         print(causes(res))
     if a.limits:

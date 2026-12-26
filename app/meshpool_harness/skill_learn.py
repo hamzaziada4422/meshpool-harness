@@ -1,7 +1,7 @@
 """Self-learning from whole turns, for every harness: the part of Hermes Agent's learning loop that learn.py did not have.
 
 learn.py reacts to a message that states a standing preference. Hermes (agent/background_review.py) also looks back at
-what the agent *did*: after a turn that was long, or every few turns, a background reviewer reads the conversation and
+what the agent *did*: once in a chat, after a turn that was long or after a few turns, a background reviewer reads the conversation and
 decides whether to (a) save a lasting fact about the user or their environment and (b) create or fix a *skill*, the
 procedure for a class of task written the way this user wants it. Hermes runs it as a forked agent with a tool
 whitelist; Meshpool runs it as one small helper-model call that returns JSON, and applies it with the same guards:
@@ -39,8 +39,7 @@ def swallowed(exc, where):
 
 
 MIN_TOOL_CALLS = 6          # a turn this busy is reviewed whatever was said (Hermes: skill nudge after N tool iterations)
-EVERY_N_TURNS = 8           # and every N turns of a chat (Hermes: memory nudge interval)
-COOLDOWN_S = 90.0           # never two reviews of one chat inside this
+EVERY_N_TURNS = 8           # and so is a chat that has come to N turns (Hermes: memory nudge interval)
 MAX_LEARNED_SKILLS = 30
 MAX_BODY = 6000
 MAX_FACTS = 3
@@ -80,25 +79,18 @@ def _is_tool_result(m: dict) -> bool:
     return isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c)
 
 
-def should_review(chat_id: str, messages: list, user_text: str = "", now: float | None = None) -> bool:
-    """Cheap gate, no model call: a standing-preference message, a busy turn, or every EVERY_N_TURNS turns."""
+def should_review(chat_id: str, messages: list, user_text: str = "") -> bool:
+    """Cheap gate, no model call: a standing-preference message, a busy turn, or the EVERY_N_TURNS-th turn, and then never again in this
+    chat (its meta.json keeps that): nobody asked for this call."""
     from meshpool_harness import learn as L
-    now = time.time() if now is None else now
+    from meshpool_harness.ui import agent_api as AG
     with _LOCK:
-        st = _STATE.setdefault(chat_id, {"turns": 0, "last": 0.0})
+        st = _STATE.setdefault(chat_id, {"turns": 0, "done": bool(AG.read_meta(chat_id).get("looked_back"))})
         st["turns"] += 1
-        if now - st["last"] < COOLDOWN_S:
+        if st["done"] or not (L.worth_a_look(user_text) or _tool_calls(messages) >= MIN_TOOL_CALLS or st["turns"] >= EVERY_N_TURNS):
             return False
-        why = ""
-        if L.worth_a_look(user_text):
-            why = "preference"
-        elif _tool_calls(messages) >= MIN_TOOL_CALLS:
-            why = "busy"
-        elif st["turns"] >= EVERY_N_TURNS:
-            why = "interval"
-        if not why:
-            return False
-        st["turns"], st["last"] = 0, now
+        st["done"] = True
+        AG.write_meta(chat_id, looked_back=True)
         return True
 
 
@@ -302,7 +294,8 @@ def review(chat_id: str, messages: list, client=None, model: str | None = None, 
             from meshpool_harness.core.client import LiveClient
             client = LiveClient("self_learn")
         from meshpool_harness import providers as PV
-        model = model or PV.helper_model(chat_id)
+        from meshpool_harness.core.models import smallest_model
+        model = model or smallest_model(PV.helper_model(chat_id))
         out = _ask(dg, client, model, _learned_skills(), hint)
         user_words = next((l[6:] for l in dg.splitlines() if l.startswith("USER: ")), "")
         lines: list[str] = []
@@ -321,7 +314,7 @@ def review(chat_id: str, messages: list, client=None, model: str | None = None, 
 
 
 def review_async(chat_id: str, messages: list, user_text: str = "", on_learned=None) -> threading.Thread | None:
-    """After a turn: when the gate says so, review in the background. None when nothing was started."""
+    """After the reply has ended: when the gate says so, review in the background. None when nothing was started."""
     if not _on() or not should_review(chat_id, messages, user_text):
         return None
     snap = list(messages or [])

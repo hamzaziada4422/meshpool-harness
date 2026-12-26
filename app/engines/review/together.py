@@ -293,6 +293,7 @@ class Part:
     job: object = None                                     # its own copy of the job, set here
     spent: float = 0.0                                     # seconds its proofs took; at PART_S nothing more is asked of it
     failed: bool = False                                   # one of its proofs broke or took too long
+    lost: str = ""                                         # what those objections held against the words, for the record
 
 
 @dataclass
@@ -310,6 +311,7 @@ class Job:
 # one line for each part: "module:function", function(job) -> Part | None (None: it has nothing to ask of this job). The module names the
 # kinds it owns in KINDS; owners() finds a kind that two of them claim
 PARTS: list[str] = ["engines.forge.chart_text:for_reader", "engines.review.claims:for_reader"]
+_CALLED = dict(zip(PARTS, ("the words beside the charts", "the figures of the answer against the files")))      # for one that breaks before it gives its name
 
 FAULTS = {
     "decision": 'a sentence or a title goes against the decision given elsewhere.',
@@ -428,15 +430,26 @@ def parts_of(job: Job, note: dict | None = None, given=None, seconds: float = 0)
                 if note is not None and len(v) > TEXT_MOST:
                     note.setdefault("part", []).append(k)
                     note.setdefault("left", {})[k] = f"it is too long, so only its first {TEXT_MOST:,} characters were read"
-            got = replace(got, job=mine, spent=0.0, failed=False, texts={k: v[:TEXT_MOST] for k, v in got.texts.items()})
+            got = replace(got, job=mine, spent=0.0, failed=False, lost="", texts={k: v[:TEXT_MOST] for k, v in got.texts.items()})
             owned.update(dict.fromkeys(got.asks, got.name))
             out.append(got)
         except Exception as e:  # noqa: BLE001
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, f"together.{x if isinstance(x, str) else 'part'}")
             if note is not None:
-                note.setdefault("parts", []).append(str(getattr(x, "name", "") or ""))
+                note.setdefault("parts", []).append(str(_CALLED.get(x, "") if isinstance(x, str) else getattr(x, "name", "") or ""))
     return out
+
+
+def _not_proved(parts: list[Part], note: dict) -> None:
+    """The parts that broke or ran out of time go on record: what they could not prove was dropped, so it is not checked. A file of the person that only
+    such a part looked at, or that a lost objection rests on, was not all checked either."""
+    for x in parts:
+        if x.failed:
+            note["parts"] = [*dict.fromkeys([*(note.get("parts") or []), x.name])]
+            for n, how in (note.get("attached") or {}).items():
+                if how == "all" and (n in x.lost or _seen(n, "\n" + x.facts + "\n") != "none"):
+                    note["attached"][n] = "part"
 
 
 def _charts(f: Read, notes: bool = True) -> list[tuple[str, str, list]]:
@@ -720,7 +733,7 @@ def read(ask, paths, words: str = "", root=None, sheet: dict | None = None, note
         seen += 1
         kept[id(part)] = kept.get(id(part), 0) + 1
         mine.append(found)
-    note["parts"] += [x.name for x in parts if x.failed]   # what it could not prove was dropped, and that is said
+    _not_proved(parts, note)
     return {p: v for p, v in out.items() if v}
 
 
@@ -860,7 +873,7 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
         except Exception as e:  # noqa: BLE001 - what cannot be proved is not said
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "together.holds." + kind)
-            part.failed = True
+            part.failed, part.lost = True, f"{part.lost}\n{_line(p.get('against_file'))}"
             return None
         if not told:
             return None
@@ -946,12 +959,13 @@ def _holds_again(part: Part, problem: dict, job: Job, seconds: float = 0) -> boo
     except Exception as e:  # noqa: BLE001 - the end of the turn does not hang on one part
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "together.still." + str(problem.get("kind")))
+        part.failed, part.lost = True, f"{part.lost}\n{_line(problem.get('against_file'))}"
         return True
 
 
-def still(paths, found: dict, job: Job | None = None, seconds: float = 0) -> dict:
+def still(paths, found: dict, job: Job | None = None, seconds: float = 0, note: dict | None = None) -> dict:
     """job: as it is now, with the new reply, for the texts of the parts. After the repair: the findings that rest on words the files still have. One that is mended by adding words is open only when its
-    file did not change, one about a chart only while the values it named are there."""
+    file did not change, one about a chart only while the values it named are there. note, of read(): gets the parts that could not look again."""
     files, out = [r for r in (load(p) for p in paths) if r], {}
     job = replace(job, files=list(files)) if job else None
     failed: dict = {}
@@ -971,4 +985,7 @@ def still(paths, found: dict, job: Job | None = None, seconds: float = 0) -> dic
             if hash(text) == x["was"] if s["adds"] else (_there(s["quote"], text) and (s["kind"] in ("chart", "making", "order") or not s["against"]
                                                                   or _there(s["against"], everything)) and all(F.known(F.numbers(v)[0], pool) for v in x["held"])):
                 out.setdefault(path, []).append(x)
+    if note is not None:
+        note["parts"] = [*dict.fromkeys([*(note.get("parts") or []), *(failed.get("parts") or [])])]
+        _not_proved(parts, note)
     return out

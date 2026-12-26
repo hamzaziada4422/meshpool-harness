@@ -93,6 +93,25 @@ def role_model(role: str, main: str = "") -> str:
     return next(iter([*_usable(_named(role)), *_usable([main], account=False)]), "") or configured_model()
 
 
+def smallest_model(chat: str = "") -> str:
+    """For a small job nobody waits for: the model the person named for those (MH_MODEL_FAST), else the cheapest with a known price among the
+    chat's own, those of roles.json and those of the company's list. chat: the model the chat runs on; on a sign-in it stays that one."""
+    from meshpool_harness import policy as POL
+    from meshpool_harness.core import usage as U
+    own = chat or configured_model()
+    if fast := next(iter(_usable([os.environ.get("MH_MODEL_FAST")], account=False)), ""):
+        return fast
+    base = _base()
+
+    def price(m: str) -> float | None:
+        p = U.price_for(m, base)
+        return None if p["in"] is None or p["out"] is None else p["in"] + p["out"]
+    if kept_here(own) or (most := price(own)) is None:
+        return own
+    others = _usable([*(m for r in ROLES for m in _named(r)), *(POL.get("allowed_models") or [])])
+    return min([own, *(m for m in others if (p := price(m)) is not None and p < most)], key=price)
+
+
 def _same(a: str, b: str) -> bool:
     """One model, whichever way in: "chatgpt:x", "key:x" and "vendor/x" are all x."""
     from meshpool_harness import providers as PV

@@ -1160,6 +1160,53 @@ def test_a_proof_that_breaks_drops_its_own_point_and_says_so(job, how):
     assert time.monotonic() - t < 25                       # one time for all its proofs, not one each
 
 
+# a part that runs out of its time is a check that did not take place, and the record shows it
+def _slow_claims(monkeypatch, when, late=30):
+    """The real part for figures against the files, with one step that takes longer than it has."""
+    from engines.review import claims as C
+    real, turns = C.for_reader, []
+
+    def for_reader(j):
+        turns.append(1)
+        if when == "facts":
+            time.sleep(late)
+        part = real(j)
+
+        def holds(problem, job):
+            if when == "proof" or when == "after the repair" and len(turns) > 1:
+                time.sleep(late)
+            return {"where": "", "why": "Rents.xlsx has 4,100."}
+        return part and T.replace(part, holds=holds)
+    monkeypatch.setattr(C, "for_reader", for_reader)
+    monkeypatch.setattr(T, "PART_S", 1.0)
+
+
+@pytest.mark.parametrize("when, how", [("never", "all"), ("facts", "none"), ("proof", "part"), ("after the repair", "part")])
+def test_a_part_that_runs_out_of_time_is_not_checked_and_the_record_says_so(gate, job, monkeypatch, when, how):
+    _only(job, "Memo.docx")
+    _memo(job / "Memo.docx", ("Rent in 2025 was 4,900 for the Harbour site.", "We recommend to renew the lease."))
+    import openpyxl
+    wb = openpyxl.Workbook()                               # a workbook reaches the reader through this part alone
+    for r in (("Item", "2024", "2025"), ("Harbour", 3900, 4100), ("Quay", 2100, 2300)):
+        wb.active.append(r)
+    wb.save(job / "Rents.xlsx")
+    os.utime(job / "Rents.xlsx", (1.7e9, 1.7e9))            # the person's, not made in this turn
+    words = f"Write the memo on the lease\n\nAttached files (in {job}): Rents.xlsx"
+    _slow_claims(monkeypatch, when)
+    said = _footer(monkeypatch)
+    gate.problems = [{"kind": "claim", "file": "Memo.docx", "quote": "Rent in 2025 was 4,900 for the Harbour site", "figure": "4,900", "right": "4,100"}]
+    g = _turn(gate, job, words, read=False)
+    msg = g.step()
+    assert bool("4,900" in msg) is (when in ("never", "after the repair"))
+    if msg:
+        g.step()
+    told = [a[1] for a in said if a[0] == "job_reader"]
+    late = [x for x in told if x.startswith("the figures of the answer against the files")]
+    assert bool(late) is (when != "never") and g.reader["attached"] == {"Rents.xlsx": how}
+    assert _qa(job)["reader"]["attached"] == {"Rents.xlsx": how} and bool(_qa(job)["reader"].get("parts")) is (when != "never")
+    assert bool([x for x in told if "Rents.xlsx" in x]) is (when != "never")
+
+
 def test_every_kind_has_one_owner(monkeypatch):
     kinds = T.owners()
     assert {"decision", "chart", "claim"} <= set(kinds)

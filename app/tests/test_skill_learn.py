@@ -38,21 +38,54 @@ def _skill(**kw):
 
 
 def test_gate_plain_short_turns_cost_nothing():
-    assert not SL.should_review("c1", MSGS, "Build me a DCF for Autodesk", now=1000.0)
+    assert not SL.should_review("c1", MSGS, "Build me a DCF for Autodesk")
+
+
+BUSY = MSGS + [{"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "x"}}] * 7}]
 
 
 def test_gate_preference_busy_turn_and_interval():
-    assert SL.should_review("c2", MSGS, "Always cite sources from now on", now=1000.0)
-    busy = MSGS + [{"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "x"}}] * 7}]
-    assert SL.should_review("c3", busy, "Build it", now=1000.0)
-    st = "c4"
-    got = [SL.should_review(st, MSGS, "hello there", now=1000.0 + i * 200) for i in range(SL.EVERY_N_TURNS)]
+    assert SL.should_review("c2", MSGS, "Always cite sources from now on")
+    assert SL.should_review("c3", BUSY, "Build it")
+    got = [SL.should_review("c4", MSGS, "hello there") for _ in range(SL.EVERY_N_TURNS)]
     assert got[:-1] == [False] * (SL.EVERY_N_TURNS - 1) and got[-1] is True
 
 
-def test_cooldown_blocks_a_second_review():
-    assert SL.should_review("c5", MSGS, "Always cite sources from now on", now=1000.0)
-    assert not SL.should_review("c5", MSGS, "Never use gray from now on", now=1010.0)
+def test_a_chat_is_looked_back_on_once_also_after_a_restart(tmp_path, monkeypatch):
+    """Every turn of six steps ended with a call that nobody asked for, and no chat we kept has got anything out of it (26 December 2026). Until
+    then the gate opened again after 90 seconds."""
+    from meshpool_harness.ui import agent_api as AG
+    monkeypatch.setattr(AG, "SESSIONS", tmp_path / "sessions")
+    (tmp_path / "sessions" / "c5").mkdir(parents=True)
+    for chat in ("c5", "no-folder"):
+        assert [SL.should_review(chat, BUSY, "Always cite sources from now on") for _ in range(20)] == [True] + [False] * 19
+    SL._STATE.clear()                                      # the app starts again
+    AG._METAS.clear()
+    assert not any(SL.should_review("c5", BUSY, "Never use gray from now on") for _ in range(20))
+    assert SL.should_review("c5b", BUSY, "Build it")
+
+
+def test_the_look_back_starts_after_the_turn_and_not_after_stop(monkeypatch, tmp_path):
+    import threading
+    from types import SimpleNamespace
+
+    from meshpool_harness import learn as LRN
+    from meshpool_harness import summaries as SU
+    from meshpool_harness.ui import agent_api as AG
+    order = []
+    monkeypatch.setattr(LRN, "after_turn_async", lambda *a, **k: None)
+    monkeypatch.setattr(SU, "on_idle_async", lambda *a, **k: order.append("summary"))
+    monkeypatch.setattr(SL, "review_async", lambda *a, **k: order.append(("look back", threading.current_thread().name, a[2])))
+    for stopped, off, want in ((False, False, ["summary", ("look back", "meshpool-after-turn", "go")]), (True, False, []), (False, True, [])):
+        order.clear()
+        s = SimpleNamespace(id="c", incognito=off, _stop_req=stopped, agent=SimpleNamespace(messages=MSGS), workdir=str(tmp_path), events=[], lock=threading.Lock(), emit=lambda e: None,
+                            _title_after_reply=lambda: "", _retitle=lambda *a: "", _missing_workbook=lambda *a: None)
+        for name in ("_stopped_turn", "_after_turn", "_post_turn"):
+            setattr(s, name, getattr(AG.Session, name).__get__(s))
+        s._after_turn("go", 0, 0.0)
+        for th in [x for x in threading.enumerate() if x.name == "meshpool-after-turn"]:
+            th.join(20)
+        assert order == want
 
 
 def test_review_saves_a_fact_and_a_learned_skill():

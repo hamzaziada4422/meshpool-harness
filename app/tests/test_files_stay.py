@@ -117,6 +117,35 @@ def test_an_outside_agents_files_stay_with_its_own_account(key, told, tmp_path, 
     assert any("two conditions" in x for x in key) is goes
 
 
+@pytest.mark.parametrize("who", ["own agent", "outside agent"])
+@pytest.mark.parametrize("why", ["sign-in", "incognito", "no internet"])
+def test_a_chat_that_shares_nothing_says_so_once_and_the_footer_every_time(key, told, tmp_path, monkeypatch, why, who):
+    """Under every reply it was noise (lead, 26 December 2026). A line that is down is news each time."""
+    from meshpool_harness import memstore as MS
+    monkeypatch.setattr(MS, "incognito_chat", lambda c: why == "incognito" and c == "c1")
+    if why == "no internet":
+        monkeypatch.setenv("MH_NO_INTERNET", "1")
+    writer, notes = "chatgpt:gpt-6.1" if why == "sign-in" else "m-main", []
+    d = tmp_path / "p"
+    d.mkdir()
+    for turn in range(3):                                  # each turn is a gate of its own, as after a restart of the app
+        _files(d, 2)
+        if who == "own agent":
+            g = _turn(d, writer=writer, scope="c1", read=False)
+            assert g.closing_note() == g.note              # the reply is put together from this one
+            notes.append(g.note)
+        else:
+            notes.append(OF.run(d, 0, lambda m: None, d / "s", render=False, request=ASK, writer=writer, service="" if why == "sign-in" else "https://k.example/v1", scope="c1"))
+    said = ["No second model has read" in n for n in notes]
+    assert said == ([True] * 3 if why == "no internet" else [True, False, False])
+    assert len([a for a in told if a[0] == "job_reader"]) == 3
+    if who == "own agent" and why == "sign-in":            # another chat is told too
+        g = OF.Gate(d, 0, d / "t", render=False, request=ASK, words=ASK, writer=writer, read=False)
+        g.checked = True
+        g.step()
+        assert "No second model has read" in g.note
+
+
 def test_both_kinds_of_outside_agent_say_where_they_run():
     for f in ("pi_rpc", "acp"):
         t = (Path(OF.__file__).parent / "harnesses" / f"{f}.py").read_text(encoding="utf-8")

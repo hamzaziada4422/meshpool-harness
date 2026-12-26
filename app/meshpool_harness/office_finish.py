@@ -35,6 +35,7 @@ from pathlib import Path
 
 JOB_READ_WAIT_S = 90.0     # all the files of a job at once, by a model that may think longer
 ANSWER_READ_WAIT_S = 30.0  # an answer on its own is short, and the person waits for it
+CLAIMS = "engines.review.claims:for_reader"     # the part that holds an answer against the files
 READ_WAIT_S = 45.0                # the reader of a finished file may take this long; later the turn ends without it
 PER_FILE = 8                       # failures listed per file in one fix message (the rest are counted)
 OFFICE = (".pptx", ".xlsx", ".xlsm", ".docx")
@@ -402,7 +403,7 @@ def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
 def reader_note(reader: dict | None, lang: str = "en") -> str:
     """What the person is told of the second reading of files with claims in them: that there was none and what is left for them to check (why
     is under "Checked" in the footer), that the model that wrote them read them, or that a file tells an assistant what to do."""
-    if not reader:
+    if not reader or reader.get("told"):                   # told: this chat heard it before, and it cannot be otherwise here
         return ""
     if reader["read"]:
         ar, names = lang == "ar", reader.get("orders") or []
@@ -451,10 +452,20 @@ def record(session_dir, report: dict, rounds: int) -> dict:
             data = {}
         data = data if isinstance(data, dict) else {}
         data["office_gate"] = gate
+        if (report.get("reader") or {}).get("kept"):
+            data["told_unread"] = True                     # the person knows that nothing of this chat goes to another model
         qa.write_text(json.dumps(data, indent=2), encoding="utf-8")
     except OSError:
         pass
     return gate
+
+
+def _told_unread(session_dir) -> bool:
+    """Has this chat said before that no second model reads its files?"""
+    try:
+        return json.loads((Path(session_dir or "") / "qa.json").read_text(encoding="utf-8")).get("told_unread") is True
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 class Gate:
@@ -696,10 +707,10 @@ class Gate:
         return "\n".join(lines + [REPLY_AGAIN])
 
     @staticmethod
-    def _part_s() -> float:
+    def _part_s(most: float = 0) -> float:
         """The seconds one part of the reading may take: a sixth of what the reading has."""
         from engines.review import together as T
-        return min(T.PART_S, JOB_READ_WAIT_S / 6)
+        return min(T.PART_S, most or JOB_READ_WAIT_S / 6)
 
     def _read_answer(self) -> str:
         """The answer on its own against the person's files (engines/review/claims.py), when no file of this turn was read with it: one
@@ -707,28 +718,38 @@ class Gate:
         from meshpool_harness.agent.look import reviewer_on
         if self.answer is not None or self.reader is not None or not str(self.reply or "").strip() or not reviewer_on() or os.environ.get("MH_NO_INTERNET") == "1":
             return ""
-        self.answer = {"found": {}, "job": None}
+        self.answer = {"found": {}, "job": None, "note": {}, "why": ""}
         try:
             _engines()
-            from engines.review import claims as C
             from engines.review import together as T
             from engines.sheets import scanned as _SN
             from meshpool_harness.core.models import kept_here, reads_again
             if kept_here(self.writer, self.service, self.scope, Path(self.session_dir or "").name) or not (model := reads_again(self.writer)[0]):
                 return ""
             job = self.answer["job"] = T.Job([], self.words or self.request, self.root, self._sheet(), self.reply, self.lang)
-            part, client = C.for_reader(job), _SN._review_client()
-            if part is None or client is None:
+            if (client := _SN._review_client()) is None:
                 return ""
             got: list = []
+            asked: list = []
+            note: dict = {}
+
+            def ask(system: str, user: str) -> str:        # not called when no figure can be held against a file
+                asked.append(1)
+                return _one_call(client, model, system, user, ANSWER_READ_WAIT_S)
 
             def work():
                 try:
-                    got.append(T.read(lambda s, u: _one_call(client, model, s, u, ANSWER_READ_WAIT_S), [], job.words, self.root, job.sheet, None, self.reply, self.lang, [part]))
+                    got.append(T.read(ask, [], job.words, self.root, job.sheet, note, self.reply, self.lang, [CLAIMS], seconds=self._part_s(ANSWER_READ_WAIT_S / 3)))
                 except Exception as e:  # noqa: BLE001 - the answer goes out as it is
                     from meshpool_harness.core.swallowed import swallowed
                     swallowed(e, "office_finish.read_answer")
-            if not self._wait(work, ANSWER_READ_WAIT_S) or not got or not got[0]:
+            ended = self._wait(work, ANSWER_READ_WAIT_S)
+            if ended:
+                self.answer["note"] = note
+            if not ended or asked and (not got or got[0] is None):
+                self.answer["why"] = "it was stopped" if self.stop() else "it gave no answer" if ended else "it did not answer in time"
+                return ""
+            if not got or not got[0]:
                 return ""
             self.answer["found"] = got[0]
             points = [x["message"] for v in got[0].values() for x in v if not x["person"]]
@@ -752,10 +773,18 @@ class Gate:
         return msg
 
     def _answer_left(self) -> None:
-        """After the one correction: what an answer read on its own still says against the files is told in one plain line."""
-        if self.answer and self.answer["found"]:
-            from engines.review import together as T
-            self._tell_answer([x for v in T.still([], self.answer["found"], replace(self.answer["job"], reply=self.reply or "")).values() for x in v])
+        """After the one correction: what an answer read on its own still says against the files is told in one plain line, and a comparison
+        that did not come to its end is named in the footer."""
+        if not self.answer:
+            return
+        from engines.review import together as T
+        from meshpool_harness import checks as CK
+        note = self.answer["note"]
+        if self.answer["found"]:
+            job = replace(self.answer["job"], reply=self.reply or "")
+            self._tell_answer([x for v in T.still([], self.answer["found"], job, self._part_s(ANSWER_READ_WAIT_S / 3), note).values() for x in v])
+        if self.answer["why"] or note.get("parts"):
+            CK.not_checked("job_reader", T._CALLED[CLAIMS], self.answer["why"] or "it took too long")
 
     def _tell_answer(self, points: list) -> None:
         from engines.review import claims as C
@@ -773,6 +802,8 @@ class Gate:
             return
         from engines.review import together as T
         from meshpool_harness import checks as CK
+        # first the look at what was put right: a part that cannot do that is named too
+        left = T.still(self.paths, self.found, replace(self.job, reply=self.reply or "") if self.job else None, self._part_s(), self.reader) if self.found else {}
         by, cut = "in the second reading", self.reader.get("left") or {}
         told = [(f"{n} {by}", "it could not be opened for that") for n in self.reader.get("unread", ())]
         told += [(f"{n} {by}", "there was too much for one reading, so only a part of it was") for n in self.reader.get("facts", ())]
@@ -780,10 +811,9 @@ class Gate:
         told += [(f"{n or 'one part of the check'} {by}", "it could not be done this time") for n in self.reader.get("parts", ())]
         for n, how in (self.reader.get("attached") or {}).items():
             told += [(f"the files against {n}", "it could not be shown in the second reading")] if how == "none" else \
-                [(f"the files against all of {n}", "it is long, so only a part of it was shown in the second reading")] if how == "part" else []
+                [(f"the files against all of {n}", "only a part of it was checked in the second reading")] if how == "part" else []
         for what, why in told:
             CK.not_checked("job_reader", what, why)
-        left = T.still(self.paths, self.found, replace(self.job, reply=self.reply or "") if self.job else None, self._part_s()) if self.found else {}
         taken_out = {x["file"] for v in self.found.values() for x in v if x["rule"] == "together:order"} - {x["file"] for v in left.values() for x in v if x["rule"] == "together:order"}
         self.reader["orders"] = [n for n in self.reader.get("orders") or [] if n not in taken_out]
         left = {p: v for p, fails in left.items() if (v := [x for x in fails if x["rule"] != "together:order"])}       # told by reader_note()
@@ -827,7 +857,7 @@ class Gate:
             model, same = ("", False) if kept else reads_again(self.writer)
             why = kept or ("" if model else "no model that may read them is set up")
             if due:
-                self.reader = {"read": False, "of": len(paths), "name": paths[0].name, "why": why}
+                self.reader = {"read": False, "of": len(paths), "name": paths[0].name, "why": why, **({"kept": True} if kept and not offline else {})}
                 if not why:
                     return self._read_together(paths, model, same)
             if kept or due and len(paths) > 1:              # nothing of this chat goes to another service
@@ -922,6 +952,8 @@ class Gate:
             if p and str(self.root / f["file"]) in self.report.get("kept", ()):
                 f["fails"].append(dict(_fail("md:review", (f"{p['where']}: " if p["where"] else "") + p["what"]), issue=p["what"]))
         self._what_stays_open()
+        if (self.reader or {}).get("kept"):
+            self.reader["told"] = _told_unread(self.session_dir)
         self.note = self.closing_note(self.lang)
         to_footer(self.report)
         if self.session_dir and (self.report["files"] or self.report.get("missing") or self.report.get("closed")):
