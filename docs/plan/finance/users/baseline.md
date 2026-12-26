@@ -6,6 +6,7 @@ The base commit `07d36e7c6`, an agent as the person, another as the model, a thi
 |---|---|---|---|---|---|---|
 | credit fund analyst, one-page quarterly note | yes | yes | yes | 8 | 30 | 7.8 for the note, 7.5 with the replies |
 | accountant in Egypt, bank reconciliation in Arabic, then journal entries | yes | after about ten minutes of their own work | yes | 7 | 17 | 7 for the workbook, 6.5 with the replies |
+| planner in Czechia, monthly slides and workbook like October's | yes | after five minutes of their own work | yes | 8 | 33 | being read |
 
 ## What went wrong
 
@@ -34,3 +35,14 @@ The accountant's session:
 15. Two files with the same name in Downloads, one with (2). (G1)
 
 The reader found every figure right and all four traps caught. What cost the marks: the second sheet doesn't look like the first (12), and the file never says that both balances meet at 1,188,235.65 once the cheque is settled; that stood only in the chat. (E1)
+
+The planner's session:
+
+16. A second question sent while the app was still at work: the finished reply disappeared, came back with the new answer inside, then a third time. The page jumped with it. (G1)
+17. After the work had ended the text moved by itself, 374 and 143 px, and a click meant for "Open in Excel" landed on thumbs down. (G1)
+18. The first line of their own trial balance was told as "not in your files", in a raw row with | signs. The same cause as 10. (A2)
+19. "A figure could not be traced" and "checks fail" without saying which; the workbook's own checks were all OK. (S1, G1)
+20. Renaming one line in the workbook gave #N/A: the budget was looked up by name, not by account number. (S1)
+21. "No slide file was made. Ask again", twice, after they had asked to leave the slides alone. (G1)
+22. Files nobody asked for: "nothing to store", `restyled_tmp.pdf`, an empty Word file named after their own message. (A3, G1)
+23. The new sheet came without the look of the others, as with 12. (A3)
