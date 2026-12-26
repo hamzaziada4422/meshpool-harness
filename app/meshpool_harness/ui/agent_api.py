@@ -28,6 +28,8 @@ from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
 from meshpool_harness.ui import carry_on as CARRY
+from meshpool_harness.ui import figure_api as FIG
+from meshpool_harness.ui import job_api as JOB
 from meshpool_harness.ui import message_files as MF
 from meshpool_harness.ui import waiting as WAIT
 
@@ -198,7 +200,7 @@ _CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|ti
 _REPLY = ("assistant", "reply_trim")        # the words of an answer, and the same answer corrected
 _KEEP = {"user", "assistant", "reply_trim", "reply_superseded", "reply_continues", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files"}
+         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files", "job", "changed"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 # The ending is looked for first and the name is read back from it: one pattern for both took minutes on a page with a
 # picture inside it (300 KB without a blank), and every other chat stood still meanwhile.
@@ -613,7 +615,7 @@ def _apps_own(text) -> bool:
     0.0.53, where Bypass permissions answered a question for the person."""
     from meshpool_harness import dcf_net as NET
     from meshpool_harness import file_net as FN
-    return str(text or "").strip().startswith((FN.WRITE_NEXT[:40], FN.GO_ON, NET.FILL_TAG))
+    return str(text or "").strip().startswith((FN.WRITE_NEXT[:40], FN.GO_ON, NET.FILL_TAG, JOB.TAG))
 
 
 def _carries_on(text: str) -> bool:
@@ -1285,6 +1287,9 @@ class Session:
     def emit(self, ev: dict):
         self._question_state(ev)
         t = ev.get("type")
+        if t == "turn_end":
+            JOB.ended(self)                          # with no page open the sheet's place in the chat is kept here
+            FIG.ended(self)                          # what this turn changed in the figures, under its answer
         if t == "user" and _apps_own(ev.get("text")):
             ev["own"] = True                         # a next step of the app's: the page never shows it as the person's words
         if "down" not in ev:
@@ -3555,8 +3560,8 @@ class Session:
                 with self.lock:
                     evs = list(self.events[int((turns[-1] if turns else {}).get("event_index") or 0):])
                 gone = W.gone_files(evs, self.cp.root)
-                if gone:
-                    ev["gone"] = gone
+                if gone:                           # never "gone": view(), the stream and the transcript leave events with that out,
+                    ev["removed_files"] = gone     # and the reply lost its Undo (UXFILES 2)
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.Session._end_cp_turn")
             self.emit(ev)
@@ -4779,6 +4784,7 @@ class Session:
 
     def view(self, since: int) -> dict:
         self.touched = time.time()
+        JOB.seen(self)                               # before the events are read: its own event is one of them
         with self.lock:
             n = len(self.events)
             raw = self.events[since:]
@@ -4820,7 +4826,8 @@ class Session:
                 "epoch": self.epoch, "turns": _own_turns(self.cp),
                 "checkpoints_note": self.cp.disabled if self.cp else "",
                 "events": evs, "total": since + len(raw) if since <= n else n,
-                "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir)}
+                "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir), "job": JOB.view(self),
+                "book": FIG.view(self)}
 
     def quitting(self):
         """meshpool closes: said on disk before anything ends, so the next start goes on from the finished steps of a
@@ -5413,6 +5420,10 @@ def session_action(sid: str, act: str, b: dict) -> dict:
     effort) routes do; the terminal's slash commands and `meshpool chats` call it too. Returns the chat's view."""
     s = get(sid)
     since = int(b.get("since", 10 ** 9))
+    home = str(getattr(s.agent, "root", "") or "")
+    if act in ("send", "retry") and home and not Path(home).is_dir():      # moved while the chat was open: nothing could be read or saved
+        raise ValueError(f"This chat's folder {Path(home).name} was moved or deleted, so the message was not sent. "
+                         "Put the folder back, or start a new chat in the folder you use now.")
     if act == "send":
         s._attached = []
         r = s.send(b.get("text", ""), images=b.get("images") or None, interrupt=bool(b.get("interrupt")),
@@ -5466,6 +5477,11 @@ def session_action(sid: str, act: str, b: dict) -> dict:
             s.goal_action(str(b["op"]), b)
         else:
             s.set_goal(b.get("text", ""), bar=b.get("bar"))
+    elif act == "job":                               # a line of the job sheet changed on the screen
+        said = JOB.change(s, b)
+        return dict(s.view(since), **said)
+    elif act == "figures":                           # a figure on the screen and its cell (figure_api.py)
+        return FIG.answer(s, b)
     elif act == "style":
         s.set_style(b.get("style", ""))
     elif act == "effort":
@@ -5488,7 +5504,7 @@ def session_action(sid: str, act: str, b: dict) -> dict:
             s.note_undo(undo_note({}, n, files=False))
         else:
             u = s.revert(turn)
-            undone = {"deleted": list(u.get("deleted") or []), "restored": list(u.get("restored") or [])}
+            undone = {**{k: list(u.get(k) or []) for k in ("deleted", "restored", "kept")}, "said": undo_message(u)[0]}
         if not b.get("keep_versions"):               # Undo or Edit: the earlier answers belonged to that message
             vs = {k: v for k, v in (read_meta(s.id).get("versions") or {}).items() if k.isdigit() and int(k) < turn}
             write_meta(s.id, versions=vs)
@@ -5633,6 +5649,7 @@ def _disk_rows() -> tuple:
             m = read_meta(sid)
             if not m.get("deleted"):
                 base[sid] = _decorate(r, m, legacy, live_pids)
+                base[sid]["cut"] = SS.TranscriptLog(SESSIONS / sid).cut_off()   # its job ended with the app (opening it says so and clears this)
         res = (base, legacy, live_pids)
         _LIST_CACHE[:] = [time.monotonic(), res, str(SESSIONS)]
         return res
@@ -5806,10 +5823,31 @@ def purge_due() -> list:
     return out
 
 
+def _files_of(sid: str) -> dict:
+    """The files a chat made or changed that are still there, for the question before it is deleted. own: they are in the
+    chat's private folder, so they go with it (_purge); else they stay in the folder it works in."""
+    from meshpool_harness import project_store as PS
+    from meshpool_harness.checkpoints import Checkpoints
+    from meshpool_harness.ui import workbench as W
+    m = read_meta(sid)
+    with LOCK:
+        s = LIVE.get(sid)
+    root = s.workdir if s else (_saved(sid) or {}).get("workdir") or ""
+    out = {"own": bool(m.get("scratch")) and PS.is_scratch(root), "folder": Path(root).name if root else "", "names": []}
+    if root and Path(root).is_dir():
+        with s.lock if s else contextlib.nullcontext():
+            evs = list(s.events) if s else (_transcript(sid) or {}).get("events") or []
+        turns = s.cp.turns() if s and s.cp else Checkpoints(root, SESSIONS / sid / "checkpoints").turns()
+        out["names"] = [Path(o["path"]).name for o in W.outputs_from(evs, turns, Path(root).resolve())]
+    return out
+
+
 def thread_action(sid: str, body: dict) -> dict:
     act = body.get("action")
     if not exists(sid):
         raise KeyError("That chat no longer exists. Refresh the list.")
+    if act == "files":                                # what Delete would take with it, touching nothing
+        return _files_of(sid)
     if act == "rename":
         write_meta(sid, title=(body.get("title") or "").strip()[:120], renamed=True)    # the user's own name is never replaced
     elif act in ("pin", "unpin"):

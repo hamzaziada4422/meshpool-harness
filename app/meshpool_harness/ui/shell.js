@@ -158,6 +158,9 @@ function globalKeys(e) {
     else if (escClose()) e.preventDefault();
     else if (stops) { e.preventDefault(); stopNow(); }
   }
+  // Typing on a button beside the message box (where Esc leaves the keyboard), or in a chat with the keyboard nowhere (a
+  // choice redrew its button), is writing: the letter goes into the box.
+  if (e.key.length === 1 && e.key !== " " && !m && !e.ctrlKey && !e.metaKey && !e.altKey && !e.defaultPrevented && (e.target.closest?.("#composer button") || (e.target === document.body && S.view === "chat")) && !$("#ctx, #pop, #srch, .scrim, .mem-pop, .routemenu, #onb:not([hidden])")) toBox();
   if (!m) return;
   if (!isMac && e.target?.closest?.(".xterm")) return;      // Ctrl+K, Ctrl+U, Ctrl+E... belong to the shell in the Terminal tab
   const k = keyOf(e);
@@ -178,6 +181,12 @@ async function loadSettings() { S.settings = await api("/api/settings"); accessW
 async function loadModels(refresh) {
   try { S.models = await api("/api/models" + (refresh ? "?refresh=1" : "")); } catch (e) { S.models = {models: [], favorites: [], default: "", error: e.message}; }
   if (!S.draft.model) S.draft.model = S.models.default;
+}
+// The Refresh button: a list that could not be read again stays as it was, and says so. (A new key or address reads it with
+// loadModels, where the old list would be another service's.)
+async function refreshModels() {
+  const was = S.models; await loadModels(true);
+  if (S.models.error && !S.models.models?.length && was?.models?.length) { S.models = was; toast(T("set.models_kept"), 6000); }
 }
 async function loadProjects() { const r = await api("/api/projects"); S.projects = r.projects; S.defaultProject = r.default; }
 async function loadPj() { try { S.pj = (await api("/api/pj")).projects; } catch (e) { S.pj = S.pj || []; } }
@@ -211,7 +220,7 @@ async function addFolderProject() {
   const r = await pickProject({project: true, noHome: true});
   if (!r || !r.pid) return;
   const p = S.pj.find(x => x.id === r.pid);
-  newThread();
+  newThread({last: true});
   toast(`${p ? p.name : "The folder"} is in the sidebar. New chats work in it.`, 4000);
 }
 async function loadThreads() {
@@ -260,7 +269,7 @@ const NAV = {
   code: [["new", T("shell.new"), "compose"], ["search", T("shell.search"), "search"], ["artifacts", T("shell.artifacts"), "cube"], ["plugins", T("shell.plugins"), "plug"], ["more", T("shell.more"), "more"]],
 };
 // A chat's state as the sidebar draws it: running (a pool blue dot that fades), waiting for you (amber), finished and unread (pool blue).
-const stateOf = t => t.state === "working" ? "run" : t.state === "waiting" ? "wait" : t.unread && !(S.cur?.id === t.id && S.view === "chat") ? "done" : "";
+const stateOf = t => t.state === "working" ? "run" : t.state === "waiting" || t.cut ? "wait" : t.unread && !(S.cur?.id === t.id && S.view === "chat") ? "done" : "";
 const pinnedPj = () => S.pj.filter(p => p.pinned).sort((a, z) => (z.updated || 0) - (a.updated || 0));
 const chatList = () => S.threads.filter(t => !t.archived && !S.pendingDelete?.has(t.id)).sort((a, z) => (Number(z.updated) || 0) - (Number(a.updated) || 0));
 // The fixed rows, and the open page's own row above More when it has none there: whatever opened the page (More, Settings,
@@ -312,7 +321,7 @@ function thHTML(t, o = {}) {
   const st = stateOf(t), code = isCodeThread(t);
   const pj = t.project_id && S.pj.find(p => p.id === t.project_id);
   const icons = code ? `${t.pr ? `<span class="si pr" data-prtip="${esc(t.id)}" aria-label="Pull request #${t.pr.number}">${ICON.pr}</span>` : ""}${isMgd(t.workdir) ? `<span class="si" title="GitHub workspace">${ICON.cloud}</span>` : ""}` : "";   // waiting shows as the row's one amber dot, not a second warning icon
-  return `<li class="th ${S.view === "chat" && S.cur?.id === t.id ? "on" : ""}" data-id="${esc(t.id)}" data-nav tabindex="0" title="${esc(t.title + (pj ? " · " + pj.name : ""))}">${t.scheduled ? `<span class="pi bolt" title="Started by a scheduled task">${ICON.scheduled}</span>` : ""}<span class="tt" dir="auto">${esc(t.title)}${false && pj ? `<small class="tf">${esc(pj.name)}</small>` : ""}</span><span class="end">${icons}<span class="dot ${st}"></span><button class="iconbtn more" data-tmenu="${esc(t.id)}" aria-label="Options for ${esc(t.title)}" aria-haspopup="menu">${ICON.more}</button></span></li>`;
+  return `<li class="th ${S.view === "chat" && S.cur?.id === t.id ? "on" : ""}" data-id="${esc(t.id)}" data-nav tabindex="0" title="${esc(t.title + (pj ? " · " + pj.name : ""))}">${t.scheduled ? `<span class="pi bolt" title="Started by a scheduled task">${ICON.scheduled}</span>` : ""}<span class="tt" dir="auto">${esc(t.title)}${false && pj ? `<small class="tf">${esc(pj.name)}</small>` : ""}</span><span class="end">${icons}${dotHTML(st, t.cut)}<button class="iconbtn more" data-tmenu="${esc(t.id)}" aria-label="Options for ${esc(t.title)}" aria-haspopup="menu">${ICON.more}</button></span></li>`;
 }
 
 /* Code sessions grouped by folder: the folder with the newest activity first, pinned sessions on top, each folder
@@ -334,6 +343,8 @@ function codeGroupsHTML(list) {
   }
   return out;
 }
+// The row's mark, with its meaning in words. A job that ended because the app closed waits for you like a question does.
+const dotHTML = (st, cut) => `<span class="dot ${st}"${st ? ` role="img" aria-label="${T(cut && st === "wait" ? "shell.dot_cut" : "shell.dot_" + st)}" title="${T(cut && st === "wait" ? "shell.dot_cut" : "shell.dot_" + st)}"` : ""}></span>`;
 // Chats that wait for an answer, by name of what they need, not only by the colour of a dot: a click opens the first.
 const waitRow = (ts, key) => ts.length ? `<button class="cwait" data-waits="${esc(ts[0].id)}" title="${esc(ts.map(t => t.title).join(", "))}"><span class="dot wait"></span>${T(key, {n: ts.length})}</button>` : "";
 // The list is one stop for Tab: the open chat, the row with the focus, or the first. The arrow keys move between the
@@ -386,16 +397,16 @@ function renderSide() {
   // Rewriting identical HTML drops hover, eats a click that lands mid-rewrite, and flickers: skip it. When only the status
   // dots changed, patch them in place.
   if (el._html === html) return;
-  const shape = html.replace(/class="dot[^"]*"/g, "").replace(/class="th[^"]*"/g, "").replace(/class="nv[^"]*"( aria-current="page")?/g, "");
+  const shape = html.replace(/<span class="dot[^>]*>/g, "").replace(/class="th[^"]*"/g, "").replace(/class="nv[^"]*"( aria-current="page")?/g, "");
   if (el._shape === shape) {
     el._html = html;
     for (const li of $$(".th[data-id]", el)) {
       const t = S.threads.find(x => x.id === li.dataset.id); if (!t) continue;
       li.classList.toggle("on", S.view === "chat" && S.cur?.id === t.id);
-      const d = $(".dot", li); if (d) d.className = "dot " + stateOf(t);
+      const d = $(".dot", li); const mark = dotHTML(stateOf(t), t.cut); if (d && d.outerHTML !== mark) d.outerHTML = mark;
     }
     for (const li of $$(".th[data-pid]", el)) li.classList.toggle("on", S.view === "project" && S.pjId === li.dataset.pid);
-    for (const b of $$(".nv[data-nv]", el)) { const at = S.view === "page" && S.page === b.dataset.nv; b.classList.toggle("on", at || b.dataset.nv === "new" && S.view === "chat" && !S.cur); at ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); }
+    for (const b of $$(".nv[data-nv]", el)) { const at = S.view === "page" && S.page === b.dataset.nv; b.classList.toggle("on", at); at ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); }
     return;
   }
   const had = document.activeElement?.closest?.("#sideList") ? (document.activeElement.dataset.id || document.activeElement.dataset.pid) : "";
@@ -854,7 +865,7 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
   const giveBack = n => { const o = n._toBox ? toBox : openers.get(n); if (o && (n._toBox || o.isConnected) && !top()) setTimeout(() => { const a = document.activeElement; if (!top() && (!a || a === document.body || n.contains(a))) n._toBox ? toBox() : o.focus?.({preventScroll: true}); }, 0); };
   const seen = x => !!x?.isConnected && x.getClientRects().length > 0;
   // Where typing goes: the message box, or the page when there is none.
-  const toBox = () => { const i = $("#input"); (seen(i) ? i : $("#conv"))?.focus({preventScroll: true}); };
+  const toBox = window.toBox = () => { const i = $("#input"); (seen(i) ? i : $("#conv"))?.focus({preventScroll: true}); };
   // A sidebar or side panel that lies over the chat (a small window) works like a window: the keyboard goes into it, the
   // chat behind is inert, and closing it (back) gives the keyboard to what opened it. A panel counts only where it leaves too
   // little of the chat to work in (300px, which is what the usual panel leaves at 760px); in half a screen the chat beside it stays in use.

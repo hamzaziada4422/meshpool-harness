@@ -205,7 +205,7 @@ def test_answering_again_shows_only_in_the_chat_that_saw_the_outage(app):
             texts = pg.evaluate("""() => { applyEv({type: 'status', down: true, text: "The model endpoint isn't answering (timed out). Checking again in 10 s.", i: 0});
                 applyEv({type: 'status', down: false, text: 'The model endpoint is answering again. Picking up where it left off.', i: 1});
                 return [...document.querySelectorAll('#col .note')].map(e => e.textContent); }""")
-            assert any("The model service is answering again" in t for t in texts), texts
+            assert any("The AI service is answering again" in t for t in texts), texts
             assert pg.errors == [], pg.errors
         finally:
             pg.browser_.close()

@@ -267,14 +267,13 @@ def test_a_long_text_with_a_correction_further_down_is_not_the_same_call(tmp_pat
     assert MA.REPEAT.strip() not in second and MA.REPEAT.strip() in third
 
 
-def test_a_corrected_save_under_a_name_used_elsewhere_replaces_the_first_one(tmp_path, monkeypatch):
-    """Fault 8: "Office move memo.docx" was made in another chat, so this one is "v2"; its correction went to "v3"."""
-    from meshpool_harness import outname as ON
+def test_a_corrected_save_under_a_taken_name_replaces_the_first_one(tmp_path, monkeypatch):
+    """Fault 8: the folder has an "Office move memo.docx" already, so this one is "v2"; its correction went to "v3"."""
     from meshpool_harness.agent import office_mcp_server as S
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(S, "_project", lambda: tmp_path / "work")
     (tmp_path / "work").mkdir()
-    ON.remember(tmp_path / "elsewhere" / "Office move memo.docx")
+    (tmp_path / "work" / "Office move memo.docx").write_text("the person's own")
     monkeypatch.setattr(S, "_WROTE", {})
     S._CALL.asked = "Write a one page memo about moving the office"
     try:

@@ -85,3 +85,18 @@ In the figure book:
 - `change`: the last "what if": `{"inputs": [{"id", "name", "old", "new"}], "moved": [{"id", "name", "case", "old", "new", "files"}], "words": [{"file", "place", "old", "new"}]}`. `refresh()` writes it, and putting back reads it.
 - `used[].box`: page and place in parts of the page, `{"page": 1, "x": 0.12, "y": 0.4, "w": 0.05, "h": 0.02}`, worked out when a preview asks for it and never before.
 - `made_from`: for a worked-out figure, the names and values of what its cell reads directly, at most four.
+
+## Proposed by G1: the event `changed` (for the lead, C1 and A3 to agree)
+
+At the end of a turn that changed something, one event in the chat. The page draws it as one table with "Before" and "Now", under the answer.
+
+```json
+{"type": "changed", "inputs": [{"id": "Inputs!B4", "name": "Interest rate", "old": "8%", "new": "9%"}],
+ "moved": [{"id": "Scenarios!C4", "name": "Debt service cover", "case": "Base", "old": "1.31x", "new": "1.40x", "files": ["Memo.docx"]}],
+ "words": [{"id": "", "file": "Memo.docx", "place": "Page 1", "old": "...", "new": "..."}]}
+```
+
+- `ui/figure_api.py` `ended()` sends it when `change` in `book.json` was written in this turn. C1 writes `change` in `refresh()`; `old` and `new` are written as a reader sees them.
+- A3 adds its rows to `change.words` before the turn ends, with an `id` for each change to a file that can be kept or put back alone.
+- The place for "Keep" and "Put back" is the row of that change in the second table of `figChanged` (`ui/figure.js`). A row without an `id` has no buttons.
+- Putting an input back is a message to the agent today ("Put this back: Interest rate (Inputs!B4) to 8%."). When the book can do it without the agent, `jobAsk` in `figChanged` is the one line to change.
