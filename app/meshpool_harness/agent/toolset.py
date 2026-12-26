@@ -29,19 +29,22 @@ FIND = MA.FIND
 OFFICE, HELPER = "mcp__meshpool_office__", "mcp__meshpool_assistant__"
 ALWAYS = {"memory_save", "project_note", "search_chats", "read_document"}    # of meshpool's own servers
 NEVER = {"run_subtasks"}                                    # delegate_task's old form
+# Whoever makes a file looks at its pages, and can hand it over as a PDF: with every file job, as in Claude Cowork. An Arabic
+# "one page with a chart" from a workbook came without them, so nobody saw the page (26 Dec 2026).
+LOOK = ("view_output", "convert_document")
 # The tools of each job, by short name, in the order they are listed. A job is "document", "document edit" and so on.
 JOBS = {
-    "document": ("make_document", "edit_office_file", "check_document"),
-    "document edit": ("edit_office_file", "check_document"),
-    "deck": ("edit_office_file", "view_output"),            # written by the model and looked at by it (chat_text.PAGES)
+    "document": ("make_document", "edit_office_file", "check_document", *LOOK),
+    "document edit": ("edit_office_file", "check_document", *LOOK),
+    "deck": ("edit_office_file", *LOOK),            # written by the model and looked at by it (chat_text.PAGES)
     "deck look": ("make_deck", "add_slides", "office_job_status", "check_deck"),     # in the company look of Settings
-    "deck edit": ("edit_office_file", "view_output"),
-    "deck add": ("add_slides", "edit_office_file", "view_output"),
+    "deck edit": ("edit_office_file", *LOOK),
+    "deck add": ("add_slides", "edit_office_file", *LOOK),
     "deck here": ("revise_slides", "add_slides", "edit_office_file", "convert_document", "check_deck"),   # the chat has a finished deck
-    "deck sent": ("edit_office_file", "view_output", "convert_document"),     # the person's own deck: changed in place, never redrawn
+    "deck sent": ("edit_office_file", *LOOK),     # the person's own deck: changed in place, never redrawn
     "template": ("house_template", "deck_profile", "deck_idmap", "deck_structure", "deck_fill", "deck_check"),
-    "workbook": ("edit_office_file", "recalc_and_read", "check_workbook"),
-    "workbook edit": ("edit_office_file", "recalc_and_read", "check_workbook"),
+    "workbook": ("edit_office_file", "recalc_and_read", "check_workbook", *LOOK),
+    "workbook edit": ("edit_office_file", "recalc_and_read", "check_workbook", *LOOK),
     "study": ("excel_map", "excel_trace", "excel_whatif", "excel_diff", "excel_audit"),
     "finance": ("office_task", "fetch_financials", "read_financials", "research_pack", "office_find", "edit_office_file",
                 "recalc_and_read", "check_workbook"),

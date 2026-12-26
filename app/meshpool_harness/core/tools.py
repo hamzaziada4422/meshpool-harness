@@ -2576,6 +2576,7 @@ class Workspace:
                 # the page parts of a deck, beside the script that uses them (chat_text.PAGES)
                 from meshpool_harness import config as _C
                 shutil.copy(_C.APP / "defaults" / "skills" / "slides" / "deck.py", d)
+                shutil.copy(_C.APP / "defaults" / "skills" / "slides" / "SKILL.md", Path(d) / "slides.md")
             except OSError:
                 return env
             import weakref                              # removed with the workspace, or at exit at the latest
