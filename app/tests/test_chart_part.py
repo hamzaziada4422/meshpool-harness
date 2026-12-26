@@ -168,7 +168,7 @@ def test_a_raw_row_is_told_in_words():
     assert CT.in_words(rows, "Net sales | 10 | 12 | 14 | 11") == "Net sales: 2022 10, 2023 12, 2024 14, 2025 11"
     assert CT.in_words(rows, "[slide 1] CHART (Net sales): Costs | 8 | 9 | 9 | 9") == "Costs: 2022 8, 2023 9, 2024 9, 2025 9"
     assert CT.in_words(rows, "Net sales rose every year") == "" and "|" not in CT.in_words(rows)
-    assert CT.proved(rows, ["2024 14", "2025 99", "Costs 2022 8"]) == "Net sales, 2024 14, Costs, 2022 8"
+    assert CT.proved(rows, ["2024 14", "2025 99", "Costs 2022 8"]) == "Net sales: 2024 14; Costs: 2022 8"
 
 
 def test_a_memo_is_held_against_its_own_table_and_the_model(tmp_path):
@@ -188,6 +188,12 @@ def test_a_memo_is_held_against_its_own_table_and_the_model(tmp_path):
     wb.save(tmp_path / "Rents.xlsx")
     job = T.Job([T.load(tmp_path / "m.docx"), T.load(tmp_path / "Rents.xlsx")])
     holds = lambda **k: CT.for_reader(job).holds({"kind": "chart", "file": "m.docx", "against": "", "fix": "", **k}, job)  # noqa: E731
-    assert holds(quote="Rent fell in every building.", values=["Tower 2024 20.1", "Tower 2025 24.3"])["shown"] == "Tower, 2024 20.1, Tower, 2025 24.3"
+    assert holds(quote="Rent fell in every building.", values=["Tower 2024 20.1", "Tower 2025 24.3"])["shown"] == "Tower: 2024 20.1, 2025 24.3"
     got = holds(quote="Half of the rent comes from the tower.", values=["Rent, all buildings 2025 63"])
     assert got["shown"] == "2025 63" and got["why"] == "Rents.xlsx has Rent, all buildings: 2024 66, 2025 63."
+
+
+def test_a_value_that_stands_twice_is_told_with_both_its_labels(tmp_path):
+    p = plain(tmp_path / "d.pptx", ("Sales have risen every year", [], [(["2021", *YEARS], {"Sales": (500, 540, 610, 640, 610)}, "0")]))
+    assert held(p, "Sales have risen every year", ["640", "610"])["shown"] == "2023 610, 2024 640, 2025 610"
+    assert held(p, "Sales have risen every year", ["500", "610 in 2025"])["shown"] == "2021 500, 2025 610"       # 540 is not 500 rounded

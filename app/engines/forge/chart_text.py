@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import itertools
 import re
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
+from collections import Counter
 from pathlib import Path
 from statistics import median
 
@@ -432,10 +433,13 @@ ASK = ("a sentence goes against the CHART or TABLE on its own page, or a memo's 
 def for_reader(job):
     """The question about the words beside charts and tables, and its proof. The charts themselves stand under their page's words."""
     from engines.review import together as T
-    charts = {f.path.name: [(w, "chart", rows) for w, _name, rows in T._charts(f, notes=False)] for f in job.files}
-    if not any(f.rows or f.tables or charts[f.path.name] for f in job.files):
+    own = {f.path.name: [(w, "chart", rows) for w, _name, rows in T._charts(f, notes=False)] + [(w, "table", rows) for w, rows in f.tables if rows] for f in job.files}
+    model = [(f.path.name, r) for f in job.files for r in f.rows]
+    if not model and not any(own.values()):
         return None
-    return T.Part(name="the words beside the charts", asks={"chart": ASK}, holds=lambda problem, job: _holds(problem, job, charts))
+    cells = [(abs(v), None) for tables in own.values() for _w, _k, rows in tables for c in _bars(rows) for q in Q.read(c[2]) for v in q.values]
+    cells = sorted(cells + [(abs(v), i) for i, (_n, r) in enumerate(model) for v in r[2].values() if _num(v)], key=lambda x: x[0])
+    return T.Part(name="the words beside the charts", asks={"chart": ASK}, holds=lambda problem, job: _holds(problem, job, own, model, cells))
 
 
 def _bars(rows: list) -> list[tuple[str, str, str]]:
@@ -470,14 +474,17 @@ def _quoted(rows: list, values) -> tuple[list, int]:
             line = next((n for a, _b, n in reversed(lines) if a < f.start), "") or (lines[0][2] if lines else "")
             hit = [c for c in cells if (not col or c[1].lower() == col.lower()) and (not line or c[0].lower() == line.lower())
                    and any(_near(v * k, w, h * k) for v, h in zip(f.values, f.halves) for q in Q.read(c[2]) for w in q.values for k in _STEPS)]
+            same = [c for c in hit if any(_near(v * k, w, 0) for v in f.values for q in Q.read(c[2]) for w in q.values for k in _STEPS)] or hit
             figs += 1
-            found += [c for c in hit if c not in found] if len(hit) == 1 else [("", "", hit[0][2])] if hit and ("", "", hit[0][2]) not in found else []
+            found += [c for c in (same if len(same) < 3 else [("", "", same[0][2])]) if c not in found]
         before = ""
-    return found, figs
+    return sorted(found, key=lambda c: cells.index(c) if c in cells else len(cells)), figs
 
 
 def _say(cells: list, many: bool) -> str:
-    return ", ".join(" ".join(x for x in (r + ("," if h else "") if many else "", h, c) if x) for r, h, c in cells)
+    """"2024 14, 2025 11"; with several rows "Sales: 2024 14; Costs: 2024 9"."""
+    rows = dict.fromkeys(r for r, _h, _c in cells)
+    return "; ".join((f"{n}: " if many and n else "") + ", ".join(f"{h} {c}".strip() for r, h, c in cells if r == n) for n in rows)
 
 
 def proved(rows: list, values) -> str:
@@ -490,39 +497,45 @@ def in_words(rows: list, row: str = "") -> str:
     no row of the table."""
     flat = lambda t: re.sub(r"[\s|]+", " ", str(t)).strip().lower()  # noqa: E731
     lines = [r for r in rows[1:] if str(r[0]).strip() and _bars([rows[0], r]) and (not row or flat(" ".join(map(str, r))) in flat(row) or len(flat(row)) > 5 and flat(row) in flat(" ".join(map(str, r))))]
-    return "; ".join((f"{r[0]}: " if row or len(rows) > 2 else "") + _say(_bars([rows[0], r]), False) for r in lines)
+    return "; ".join(_say(_bars([rows[0], r]), bool(row) or len(rows) > 2) for r in lines)
 
 
-def _holds(problem: dict, job, charts: dict) -> bool | dict:
+def _holds(problem: dict, job, tables: dict, model: list, cells: list) -> bool | dict:
     """Does an objection rest on what the files show? Its figures, wherever the form has them, have to be there: one that names only
     figures nobody shows falls. It is held against each page that has the quoted words, and told with what the chart, table or row
-    shows that it quotes; when nobody can say which one that is, without a value."""
+    shows that it quotes; when nobody can say which one that is, without a value. cells: (size of a figure, the row of `model` it is in)."""
     from engines.review import together as T
     quote, f = T._line(problem.get("quote")), next((x for x in job.files if x.path.name == problem["file"]), None)
     if not quote or f is None:
         return False
-    here = lambda x: charts.get(x.path.name, []) + [(w, "table", rows) for w, rows in x.tables if rows]  # noqa: E731
-    model = [(x.path.name, "row", [["", *map(str, r[2])], [r[1], *(f"{v:.6g}" if _num(v) else str(v) for v in r[2].values())]]) for x in job.files for r in x.rows]
-    shown = [v for x in job.files for _w, _k, rows in here(x) for c in _bars(rows) for q in Q.read(c[2]) for v in q.values] + \
-        [v for x in job.files for r in x.rows for v in r[2].values() if _num(v)]
     fields = [problem.get(k) for k in ("values", "against", "fix")]
     named = [q for x in fields for q in Q.read(T._line(x)) if not q.year()]
-    if named and not any(_near(v * k, s, h * k) for q in named for v, h in zip(q.values, q.halves) for s in shown for k in _STEPS):
+    there = [{i for v, h in zip(q.values, q.halves) for k in _STEPS for _v, i in _between(cells, abs(v * k), h * k)} for q in named]
+    if named and not any(there):
         return False
     pages = problem.get("places") or [T._where(f, quote)]
     first = next((x for x in fields if T._line(x).strip()), None)
-    where, best = _which([t for t in here(f) if t[0] in pages], fields, quote)
-    if not any(_quoted(t[2], x)[0] for t in best for x in fields):
-        best = _which(model, fields[:2], quote)[1] or best                                  # it goes against a row of the model
+    where, best = _which([t for t in tables[f.path.name] if t[0] in pages], fields, quote)
+    if not any(_quoted(t[2], x)[0] for t in best for x in fields):                          # it goes against a row of the model
+        fit, text = Counter(i for hit in there for i in hit if i is not None), T._line([quote, *fields]).lower()
+        rank = {i: (str(model[i][1][1]).lower() in text, n) for i, n in fit.items()}
+        rows = [model[i] for i, x in rank.items() if x == max(rank.values())][:2]
+        best = [(n, "row", [["", *map(str, r[2])], [r[1], *(f"{v:.6g}" if _num(v) else str(v) for v in r[2].values())]]) for n, r in rows] if len(rows) == 1 else best
     on = ", ".join(w for w in where or pages if w)
     if not best or len({in_words(t[2]) for t in best}) > 1:
         return {"where": on, "why": "", "shown": ""}
     name, kind, rows = best[0]
     whole, cells, figs = in_words(rows, " ".join(map(str, rows[1])) if kind == "row" else ""), *_quoted(rows, first)
-    part = _say(cells, len(rows) > 2) if cells and (len(cells) > 1 or figs == 1) else ""
-    tell = whole if len(_bars(rows)) <= 24 else part
+    part, size = _say(cells, len(rows) > 2), len(_bars(rows))
+    tell = whole if size <= 24 else part
     at = f"{name} has" if kind == "row" else f"The {kind} on {on} shows" if on else f"The {kind} shows"
-    return {"where": on, "why": f"{at} {tell}." if tell else "", "shown": part or (whole if len(_bars(rows)) <= 8 else "")}
+    return {"where": on, "why": f"{at} {tell}." if tell else "", "shown": whole if size <= 8 and (not cells or len(cells) == 1 < figs) else part}
+
+
+def _between(cells: list, v: float, half: float) -> list:
+    """The figures that this one can be, written with half a last digit to spare."""
+    half = max(half, 1e-9 * v)
+    return cells[bisect_left(cells, v - half, key=lambda x: x[0]):bisect_right(cells, v + half, key=lambda x: x[0])]
 
 
 def _which(tables: list, fields: list, quote: str) -> tuple[list, list]:
