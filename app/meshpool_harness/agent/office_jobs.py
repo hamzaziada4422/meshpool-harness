@@ -1987,8 +1987,7 @@ def _finish(jid: str) -> None:
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "agent.office_jobs.why_no_file")
     j["done"] = time.time()
-    _write_record(jid)
-    if j.get("bg"):                     # the call that started it is gone: say it ended (job_notices)
+    if j.get("bg"):                     # the call that started it is gone: say it ended (job_notices), before the record says so
         try:
             from meshpool_harness import job_notices as JN
             res = j.get("result") or {}
@@ -1998,6 +1997,7 @@ def _finish(jid: str) -> None:
                     ("stopped" if j.get("stopped") else why), made)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.office_jobs.notice")
+    _write_record(jid)
     if j.get("event"):
         j["event"].set()
 
