@@ -145,7 +145,7 @@ class Script:
         for i, m in enumerate(msgs):
             if m["role"] == "user":
                 for t in re.findall(r"\(ref q[a-z]+z\)", _text(m)):
-                    if t in self.cases:
+                    if t in self.cases and t != tag:      # a check at the end of a turn quotes the message: the first one counts
                         case, at, tag = self.cases[t], i, t
         main = case is not None and len(names) > 3
         row = {"t": time.time(), "tag": tag, "main": main, "tools": len(names), "last": _text(msgs[-1])[-self.last_len:] if msgs else "",

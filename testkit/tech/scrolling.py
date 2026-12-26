@@ -125,3 +125,87 @@ def node(script: str, *args, env=None, limit=1800) -> tuple[int, str]:
         return r.returncode, r.stdout + r.stderr
     except subprocess.TimeoutExpired as x:
         return 124, (x.stdout or b"").decode("utf-8", "replace") + f"\nstopped after {limit} s"
+
+
+FULL = [(e, s, z) for e in ("chromium", "webkit") for s in ("1000x560", "1440x900", "760x900") for z in ("1", "1.25", "2")]
+QUICK = [("chromium", "1440x900", "1"), ("webkit", "1440x900", "1"), ("chromium", "760x900", "1"), ("chromium", "1000x560", "1.25")]
+TESTS = ("test_page_scroll_0054 test_scroll_0035 test_steady_scroll_0043 test_smooth_0052 test_chat_place_kept_0052 test_jitter018 "
+         "test_polish_motion test_ui_deck_viewer").split()
+
+
+def finds(text: str) -> list[str]:
+    return [x[5:].strip()[:400] for x in text.splitlines() if x.startswith("FIND")]
+
+
+def verdict(code: int, text: str) -> tuple[str, str]:
+    """An audit that stopped, or looked at nothing, has not passed."""
+    import re
+    m = re.findall(r"(\d+)/(\d+) passed", text)
+    if not m or code not in (0, 1) or int(m[-1][1]) == 0:
+        return "NOT RUN", "it stopped: " + " ".join(text.split())[-300:]
+    return ("pass" if code == 0 and m[-1][0] == m[-1][1] else "FAIL"), f"{m[-1][0]} of {m[-1][1]}"
+
+
+def tests(app_dir: Path, names, only="") -> list[dict]:
+    """The app's own scroll tests, each file on its own. A skip is not a pass."""
+    import re
+    out = []
+    for n in names:
+        if not (app_dir / "tests" / f"{n}.py").exists():
+            out.append({"what": n, "state": "NOT RUN", "said": "this version has no such test"})
+            continue
+        r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", f"tests/{n}.py", *(["-k", only] if only else [])], cwd=app_dir, env=clean_env(Path("/nonexistent")) | {"HOME": os.environ["HOME"], "MESHPOOL_HOME": ""},
+                           capture_output=True, text=True, timeout=1800)
+        last = (r.stdout.strip().splitlines() or [""])[-1]
+        skip = re.search(r"(\d+) skipped", last)
+        out.append({"what": n, "state": "pass" if r.returncode == 0 and not skip else "NOT RUN" if r.returncode == 0 else "FAIL", "said": last.strip("= ") + ("" if r.returncode == 0 else " | " + " ".join(x for x in r.stdout.splitlines() if x.startswith(("FAILED", "E  ")))[:300])})
+    return out
+
+
+def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 1, only: str = "", say=print) -> dict:
+    """only: a regex over 'engine size zoom part'; the parts are wheel, rows, smooth, motion, tests. "quick" is four
+    windows in place of eighteen."""
+    import re
+    quick = only.startswith("quick")
+    rx = re.compile(only.removeprefix("quick").strip() or ".")
+    app, s = seed_(app_dir, work, say)
+    rows = []
+
+    def add(what, state, said, found=(), t0=None):
+        rows.append({"what": what, "state": state, "said": said, "found": list(found), "seconds": round(time.time() - t0) if t0 else None})
+        say(f"{state}: {what}: {said}" + "".join("\n     " + f for f in list(found)[:12]))
+    try:
+        for e, size, zoom in QUICK if quick else FULL:
+            env = {"ENGINE": e, "SIZE": size, "ZOOM": zoom, "JOBS": "1" if e == "webkit" else "4", "FILES": s["root"]}
+            for part, args in (("wheel", ("wheel_audit.js", app.port, work / "wheel.json")), ("rows", ("scroll_rows.js", app.port, app.model.port, work / "setup.json", work / "rows.json"))):
+                name = f"{e} {size} {zoom} {part}"
+                if rx.search(name):
+                    t0 = time.time()
+                    code, text = node(*args, env=env, limit=3600)
+                    add(name, *verdict(code, text), finds(text), t0)
+        if rx.search("smooth"):
+            t0 = time.time()
+            code, text = node("smooth_audit.js", app.port, work / "smooth.json", limit=1800)
+            add("smooth, processor slowed four times", *verdict(code, text), finds(text), t0)
+        if rx.search("motion"):
+            t0 = time.time()
+            code, text = node("motion_audit.js", work / "motion", app.port, limit=1200)
+            f = work / "motion" / "motion.json"
+            add("motion", "pass" if code == 0 and f.exists() else "NOT RUN", " ".join(text.split())[-300:], (), t0)
+        if rx.search("tests"):
+            for r in tests(app_dir, TESTS):
+                rows.append(r)
+                say(f"{r['state']}: {r['what']}: {r['said']}")
+    finally:
+        app.close()
+    n = {k: sum(r["state"] == k for r in rows) for k in ("pass", "FAIL", "NOT RUN")}
+    bad = [f"{r['what']}: {f}" for r in rows for f in r.get("found", [])]
+    return {"said": f"{n['pass']} parts pass, {n['FAIL']} fail, {n['NOT RUN']} NOT RUN; {len(bad)} findings" + (" (quick)" if quick else ""), "rows": rows, "faults": bad,
+            "pass": not only and n["FAIL"] == n["NOT RUN"] == 0}
+
+
+def seed_(app_dir, work, say):
+    t0 = time.time()
+    r = seed(app_dir, work)
+    say(f"a data folder of a year's work is made ({time.time() - t0:.0f} s)")
+    return r

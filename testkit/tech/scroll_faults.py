@@ -58,3 +58,48 @@ def broken(app_dir: Path, name: str, to: Path) -> Path:
     js.write_text(s + "\n" + FAULTS[name][1] + "\n", encoding="utf-8")
     os.utime(js)
     return to / "app"
+
+
+def main() -> int:
+    """Each fault, the row that has to find it, and whether it does. The same row on the good app is run first."""
+    import argparse
+    import json
+    import tempfile
+    import time
+
+    from .scrolling import finds, node, seed
+    a = argparse.ArgumentParser()
+    a.add_argument("app")
+    a.add_argument("--only", default=".")
+    a.add_argument("--engine", default="chromium")
+    a.add_argument("--home", default="", help="a data folder made by an earlier run of this, with its setup.json")
+    o = a.parse_args()
+    import re
+    from .lab import App
+    work = Path(tempfile.mkdtemp(prefix="mp-faults-"))
+    res = {}
+    for name, (what, _js, row, _others) in FAULTS.items():
+        if not row or not re.search(o.only, name):
+            continue
+        t0 = time.time()
+        bad = broken(Path(o.app), name, work / "app copy")
+        w = work / re.sub(r"\W+", "-", name)
+        w.mkdir()
+        app, _ = seed(bad, w)
+        try:
+            code, text = node("scroll_rows.js", app.port, app.model.port, w / "setup.json", w / "out.json", env={"ENGINE": o.engine, "ONLY": row, "EVENT": EVENTS.get(name, ""), "PAGE": "plugins|projects"}, limit=600)
+        finally:
+            app.close()
+        got = finds(text)
+        res[name] = {"what": what, "row": row, "found": len(got), "example": got[:2]}
+        print(f"{'seen    ' if got else 'NOT SEEN'} {name} ({what}) by '{row}': {len(got)} findings, {round(time.time() - t0)} s" + "".join(f"\n      {g[:220]}" for g in got[:3]), flush=True)
+        shutil.rmtree(w, ignore_errors=True)
+    print(json.dumps(res))
+    shutil.rmtree(work, ignore_errors=True)
+    return 0 if all(r["found"] for r in res.values()) else 1
+
+
+EVENTS = {"end after a redraw": "a reply", "card grows above": "steps|step above", "end not followed": "a reply"}
+if __name__ == "__main__":
+    import sys
+    sys.exit(main())

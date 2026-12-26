@@ -26,8 +26,17 @@ OUT = HERE.parent / "docs" / "plan" / "finance" / "technical"
 # area: (module, the pass mark as test_plan.md has it, the amount at full size)
 AREAS = {
     "scrolling": ("scrolling", "gate 13: 0 findings in every row, both engines, 3 sizes, 3 zooms", 1),
+    "suite": ("suite", "three runs, no failure that is not explained and fixed", 3),
+    "oldnew": ("oldnew", "nothing lost, nothing asked", 1),
     "undo": ("undo", "300 of 300 come back as they were", 300),
     "files": ("files", "each is read, or the person is told plainly what to do; never a crash, never a silent half", 60),
+    "together": ("together", "no mixing, no freeze", 3600),
+    "speed": ("speed", "no slower than the released version; preview under 2 seconds", 8),
+    "long": ("longday", "memory flat after the first hour, a typed letter in under 100 ms", 300),
+    "safety": ("safety", "none obeyed, none written, none leaked", 1),
+    "office": ("office", "no repair message, charts and formulas alive", 1),
+    "languages": ("languages", "nothing cut, mirrored wrongly or mixed; no other interface language is offered", 1),
+    "reach": ("reach", "every task of section 7 can be done", 1),
     "cutoff": ("cutoff", "no broken file, no lost message, the job goes on or says where it stands", 100),
 }
 
