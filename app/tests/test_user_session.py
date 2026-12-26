@@ -58,6 +58,7 @@ b(260, 'Open in Word', () => act('word'));
 b(300, 'Sign in', () => act('page'));
 b(340, 'Follow the end', () => { c.scrollTop = c.scrollHeight; let k = 0; const t = setInterval(() => { c.append(row('Newest line ' + ++k)); c.scrollTop = c.scrollHeight; if (k > 6) clearInterval(t); }, 400); });
 b(380, 'Fight the wheel', () => c.addEventListener('scroll', () => setTimeout(() => { c.scrollTop = 0; }, 400), {once: true}));
+b(460, 'An answer that is being written', () => { c.scrollTop = c.scrollHeight; let k = 0, end = true; c.addEventListener('wheel', () => { end = false; }); const t = setInterval(() => { c.append(row('Written line ' + ++k + ' of the answer')); if (end) c.scrollTop = c.scrollHeight; if (k > 300) clearInterval(t); }, 60); });
 b(420, 'Copy', () => navigator.clipboard.writeText('Total 41,250'));
 document.getElementById('f').onchange = e => st.textContent = 'got ' + [...e.target.files].map(f => f.name).join(', ');
 document.addEventListener('dragover', e => e.preventDefault());
@@ -308,6 +309,14 @@ def test_a_page_that_fights_the_wheel_is_on_record(desk):
     cli("click", out, 60, 395)
     cli("scroll", out, 300, "--at", 700, 300)
     assert any(abs(r.get("off_by") or r["moved"]) > 100 for r in rows(out, "moved"))
+
+
+@needs_window
+def test_scrolling_up_in_an_answer_that_is_being_written_is_not_on_record(desk):
+    out = desk()                                             # until the wheel turns the chat goes on following its end: that is no fault
+    cli("click", out, 60, 475)
+    cli("scroll", out, -250, "--at", 700, 300)
+    assert [(r["off_by"], r["longer_by"], r["part"]) for r in rows(out, "moved") if r["cause"].startswith("while scrolling")] == []
 
 
 @needs_window

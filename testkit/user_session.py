@@ -225,6 +225,8 @@ WATCH = r"""() => {
     const all = regions(), big = all.reduce((a, e) => !a || box(e).width * box(e).height > box(a).width * box(a).height ? e : a, null), read = all.includes(W.reg) ? W.reg : big;
     W.marks = all.map(e => ({e, top: e.scrollTop, max: e.scrollHeight - e.clientHeight, a: line(e, .35), b: line(e, .65), reading: e === read, name: name(e), pic}));
   };
+  // the marks a turn of the wheel is measured by are set as it begins: until then a chat may go on following its end
+  W.turn = pic => { if (W.turning) removeEventListener("wheel", W.turning, true); W.turning = () => W.mark(pic); addEventListener("wheel", W.turning, {capture: true, once: true, passive: false}); };
   W.check = () => W.marks.map(m => {
     const row = {part: m.name, reading: m.reading, scroll_before: m.top, from_end: Math.round(m.max - m.top), pic: m.pic};
     if (!seen(m.e)) { if (m.a) W.left = [...W.left.slice(-7), {name: m.name, text: m.a.text, off: m.a.off, y: m.a.y, w: innerWidth, end: m.max - m.top, pic: m.pic}]; return {...row, gone: true}; }
@@ -773,6 +775,8 @@ class Session:
             fx, fy, frame = fx - spot["left"], fy - spot["top"], inner
         self.put_marks()
         before = self.shot(self.main, "jpeg") if pg is self.main else None
+        if pg is self.main:
+            self.in_page(f"p => {W}.turn(p)", str(self.last_pic) if getattr(self, "last_pic", None) else "")
         for k in steps(by, self.wheel):
             pg.mouse.wheel(*((k, 0) if dx else (0, k)))
             pg.wait_for_timeout(14 if self.wheel == "trackpad" else 70)
