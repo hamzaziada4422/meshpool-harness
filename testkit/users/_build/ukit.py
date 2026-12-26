@@ -3,7 +3,7 @@
     . testkit/swarm_env.sh
     testkit/heavy.sh python testkit/users/_build/make.py [NAME ...]      writes the folders again and checks every sum
 
-Each user is one function in baseline.py, desk.py, abroad.py or home.py. The figures in truth.md are worked out from the script's own numbers
+Each user is one function in baseline.py, desk.py, abroad.py, home.py or round2.py. The figures in truth.md are worked out from the script's own numbers
 and compared with what the finished files say; make.py stops when two ways to the same figure disagree. Pictures and PDF pages
 come from testkit/finance_cases/_k1/kit.py.
 """
@@ -266,11 +266,11 @@ def paper(body, look, foot="", lang="en"):
     m = re.match(r"\s*<h1>(.*?)</h1>", body, re.S)
     name, rest = (m[1], body[m.end():]) if m else ("", body)
     side = "right" if lang == "ar" else "left"
-    mark = "" if lang == "ar" else f"<span class=lg>{''.join(w[0] for w in re.sub('<.*?>', '', name).split()[:2]).upper()}</span>"
+    mark = "" if lang == "ar" else f"<span class=lg>{''.join(w[0] for w in re.sub('<.*?>', '', name).split() if w[0].isalnum())[:2].upper()}</span>"
     top = f"<div class='top {kind}'>{mark}<b>{name}</b></div>"
     css = (f"body{{font-family:'{font}',Amiri,sans-serif;font-size:{9.6 if font.startswith('DejaVu') else 10.4}pt}}.top{{font-size:17pt;margin:0 0 14pt;color:{color}}}.lg{{display:inline-block;background:{color};color:#fff;font-size:12pt;padding:5pt 7pt;margin-right:9pt;letter-spacing:1pt}}"
            f".bar{{border-bottom:3pt solid {color};padding-bottom:7pt}}.rule{{border-top:1pt solid {color};border-bottom:1pt solid {color};padding:7pt 0;text-align:center}}.box{{background:{color};color:#fff;padding:9pt 12pt}}.box .lg{{background:#fff;color:{color}}}"
-           f"h2,h3{{color:{color}}}th{{border-bottom-color:{color}}}.ft{{margin-top:26pt;border-top:.5pt solid #999;padding-top:5pt;font-size:7.4pt;color:#555;text-align:{side}}}")
+           f"h2,h3{{color:{color};break-after:avoid}}th{{border-bottom-color:{color}}}.ft{{margin-top:26pt;border-top:.5pt solid #999;padding-top:5pt;font-size:7.4pt;color:#555;text-align:{side}}}")
     return f"<style>{css}</style>{top}{rest}" + (f"<div class=ft>{foot}</div>" if foot else "")
 
 

@@ -13,7 +13,7 @@ def marcus(u):
     wb = u.book("consensus_Hollowell.xlsx")
     sheet(wb, "Q3", [["USD million", "Consensus Q3", "Our estimate"], *[[k, b, round(b * 1.01, 1)] for k, (_, b, _) in act.items()], ["EPS", eps[1], .75], ["FY26 revenue", 3_505, 3_520], ["FY26 adjusted EBITDA", 512, 516]], {"A": 28, "B": 16, "C": 16}, fill=(1,), fmt=dict.fromkeys("BC", "#,##0.0#"))
     u.person("Marcus Obuya, equity analyst",
-             "33, New York, consumer brands. It is ten past seven in the morning, the results are ten minutes old and the market opens at half past nine. The sales people want something at a quarter to eight.",
+             "33, New York, consumer brands. It is ten past seven in the morning, the results are ten minutes old and the market opens at half past nine. The sales people want something at a quarter to eight. No time for questions: anything that wants a yes from you every minute gets switched off, if you can find where.",
              "Results, consensus, guidance. You type without looking. You never read instructions.",
              "English, telegram style: \"need flash note hollowell, actual vs cons, 150 words max\".",
              "A flash note of 150 words with a table of actual against consensus that goes straight into an email. The release and the consensus are in Documents. That's all, and fast.",

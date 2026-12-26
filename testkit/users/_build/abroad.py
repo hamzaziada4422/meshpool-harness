@@ -101,7 +101,7 @@ def tarek(u):
     sheet(wb, "نوفمبر", [["موازنة نوفمبر، ألف جنيه", None], ["الفرع", "المبيعات الصافية"], *[[b, x[1]] for b, x in br.items()], ["الإجمالي", "=SUM(B3:B8)"]], {"A": 24, "B": 20}, bold=(1, 9), fill=(2,), fmt={"B": "#,##0"}, rtl=True, font="Arial", merge=("A1:B1",))
     tot, bud = sum(x[0] for x in br.values()), sum(x[1] for x in br.values())
     u.person("طارق منصور, FP&A manager in a chain of pharmacies",
-             "40, Cairo, six branches in Egypt. Quick and jovial; you do ten things at once. The general manager rings when the numbers aren't there by ten.",
+             "40, Cairo, six branches in Egypt. Quick and jovial; you do ten things at once. The general manager rings when the numbers aren't there by ten. You can't bear a program that asks before every step; you want it to go ahead.",
              "Excel very well. You mix English words into Arabic: budget, variance, slide.",
              "Egyptian Arabic, informal: \"صباح الفل، عايز جدول مبيعات الفروع قصاد الـ budget عشان أبعته في إيميل\". Short messages, several in a row.",
              "The general manager wants the November sales by branch against the budget in the mail at ten: a small table that he can read on his telephone, and two lines on what stands out. The export from the till system and the budget are in Documents. Ten minutes.",
@@ -192,7 +192,7 @@ def camille(u):
     u.mail("Vente de mes actions.eml", ("Hélène Brisemont <h.brisemont@courriel.example>", "Camille Delvaux <c.delvaux@delvaux-marsan.example>", "Mon, 14 Dec 2026 19:22:00 +0100", "Vente de mes actions",
            f"Chère Maître,\n\nC'est fait, j'ai vendu mes 1 200 actions à 412,50 euros. Il y a eu {fr(fees_wrong)} euros de frais je crois. Une amie me dit que je paierai 30 % de tout, soit presque 150 000 euros ! Est-ce vrai ? Je voudrais aider ma fille à acheter en janvier et savoir combien je peux lui donner sans me retrouver à sec.\n\nPas trop compliqué s'il vous plaît, je n'ai jamais rien compris aux impôts.\n\nHélène Brisemont"))
     u.person("Camille Delvaux, tax adviser",
-             "45, Nîmes, your own practice with a partner. Private people and family companies. Precise, elegant, impatient with approximations.",
+             "45, Nîmes, your own practice with a partner. Private people and family companies. Precise, elegant, impatient with approximations. You don't want to be asked all the time whether it may; you want to say yes once and be done.",
              "Tax is your profession. You check everything that goes out. You use Word all day and Excel when you must.",
              "French, exact, courteous and rather formal: \"Bonjour. Je souhaite préparer une réponse à une cliente.\" You notice every badly chosen word.",
              "Your client Madame Brisemont has sold her shares and is frightened by the tax. You want a letter to her of at most one page that says what she will pay and what is left to her, in words she understands, and behind it a calculation for your file. The signed deed, the register of her shares, your firm's sheet and her mail are in Documents.",
