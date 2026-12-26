@@ -409,6 +409,18 @@ def test_a_person_who_opens_a_file_never_queues_and_the_watch_leaves_the_tools_o
     assert (s.minutes(1060.0), s.minutes(1000.0 + 1200)) == (1.0, 10.0)
 
 
+def test_the_record_of_a_jump_names_a_picture_that_is_there(tmp_path):
+    s = US.Session.__new__(US.Session)
+    s.log, s.day, s.busy, s.prev_jpg = tmp_path, 1, True, None        # the person has just done something: no look at the window yet
+    (tmp_path / "moved").mkdir()
+    (tmp_path / "0001.png").write_bytes(b"the last picture the person saw")
+    s.record_move("by itself", {"moved": 40, "pic": str(tmp_path / "0001.png")}, b"now")
+    s.record_move("by itself", {"moved": 40, "pic": ""}, b"now")
+    one, two = US.rows(tmp_path / "moved.jsonl")
+    assert (tmp_path / one["before"]).read_bytes() == b"the last picture the person saw" and (tmp_path / one["after"]).exists()
+    assert two["before"] is None and (tmp_path / two["after"]).exists()
+
+
 @needs_window
 def test_killed_hard_the_app_does_not_live_on(desk):
     out = desk()

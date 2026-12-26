@@ -591,9 +591,10 @@ class Session:
         if before:
             a.write_bytes(before)
         elif old and Path(old).exists():
-            shutil.copyfile(old, a.with_suffix(".png"))
+            a = a.with_suffix(".png")
+            shutil.copyfile(old, a)
         b.write_bytes(jpg or self.shot(self.main, "jpeg"))
-        append(self.log / "moved.jsonl", {"at": now(), "day": self.day, "cause": cause, "app_at_work": self.busy, **r, "before": f"moved/{a.name}", "after": f"moved/{b.name}"})
+        append(self.log / "moved.jsonl", {"at": now(), "day": self.day, "cause": cause, "app_at_work": self.busy, **r, "before": f"moved/{a.name}" if a.exists() else None, "after": f"moved/{b.name}"})
 
     @staticmethod
     def tiles(jpg: bytes):
