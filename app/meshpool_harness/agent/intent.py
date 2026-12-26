@@ -14,8 +14,6 @@ import os
 import re
 from pathlib import Path
 
-from meshpool_harness import pace as PACE
-from meshpool_harness.core import finishing as FIN
 from meshpool_harness.core.swallowed import swallowed
 
 SEP = "\u200b"                        # what follows it in a message is a note of the app
@@ -140,7 +138,7 @@ _AS_CALL = re.compile(r"[\"']\w+\\?[\"']\s*:\s*\\?[\"']?$|\w\(\s*\w*\s*=?\s*[\"'
 
 def _stands_in(agent, calls, asked: str, anywhere: bool) -> bool:
     """A command of the call stands as a call in something the chat read (a page, a file, the person's own message): then the reply can as well
-    repeat it, and what a page says is never run. anywhere: as a command is enough, because the request was only to say what is there."""
+    repeat it, and what a page says is never run. anywhere: as a command is enough, because nobody knows yet that work is wanted."""
     read = " ".join((asked + "\n" + "\n".join(str(m.get("content") or "") for m in agent.messages if m.get("role") == "tool" or m.get("role") == "user")).split())
     for _, a in calls:
         for v in (a.values() if isinstance(a, dict) else ()):
@@ -162,28 +160,33 @@ def leads_to_a_call(before: str) -> bool:
     return bool(last) and _announces_action(last)
 
 
-def asks_to_look(asked: str) -> bool:
-    """The request is for words: a question, or to look and tell ("check the letter", "list the files")."""
-    return bool(FIN.is_question(asked) or PACE.report_only(asked))
-
-
 def call_meant(agent, before: str, after: str, calls: list, form: str) -> bool:
     """A call that a reply holds as text is made when the reply is nothing else, or ends with it right after saying that it does it. Any other
     can as well be an example, and so can one that stands in something the chat read: what is shown never runs, and the model is told
-    so (`_call_shown`)."""
+    so (`_call_shown`). A command that the chat only read about ("to clean up, run ...") runs at once when the reader of the job sheet found work,
+    and else when the model sends it again after it was told."""
     asked = str(getattr(agent, "_asked_text", "") or "").split(SEP)[0]
-    return not after and (not before or leads_to_a_call(before)) and not _stands_in(agent, calls, asked, asks_to_look(asked))
+    return not after and (not before or leads_to_a_call(before)) and not _stands_in(agent, calls, asked, not (sheet_of(agent) or _told(agent)))
+
+
+SHOWN = "[meshpool] Your reply holds a tool call written as text, and it was not run: "
+
+
+def _told(agent) -> bool:
+    """The model was told that its call did not run, and nobody has written since."""
+    last = next((m for m in reversed(agent.messages) if m.get("role") == "user"), {})
+    return str(last.get("content") or "").startswith(SHOWN) and not only_words(agent)
 
 
 def _call_shown(agent, g: dict, asked: str, final: str) -> str:
-    """The reply holds a call as text that was not run, and the request was for work."""
+    """The reply holds a call as text that was not run: the model hears of it, whatever the request sounds like, unless the reader of the job
+    sheet found that only words are wanted."""
     from meshpool_harness.core import textcalls as TC
-    if g.get("shown_n") or asks_to_look(asked) or not TC.recover({"content": final}, [t["function"]["name"] for t in agent.tool_schemas()], lambda *a: True):
+    if g.get("shown_n") or only_words(agent) or not TC.recover({"content": final}, [t["function"]["name"] for t in agent.tool_schemas()], lambda *a: True):
         return ""
     g["shown_n"] = 1
-    return ("[meshpool] Your reply holds a tool call written as text, and it was not run: it can as well be an example or "
-            "something you read. If the user's request needs it, call the tool now. If you only quoted it, say in words what "
-            "it is, then finish.")
+    return (SHOWN + "it can as well be an example or something you read. If the user's request needs it, call the tool now. If you only quoted it, give your answer "
+            "again and say in words what the call is.")
 
 
 def their_words(asked: str, final: str) -> bool:
@@ -212,6 +215,14 @@ def sheet_of(agent):
     from engines.review import job
     sheet = job.load(getattr(agent, "dir", None))
     return sheet if job.judges(sheet) else None
+
+
+@_never_raises(False)
+def only_words(agent) -> bool:
+    """A model has read this very message and found no work in it. False without a reading: nobody knows, and nobody guesses."""
+    from engines.review import job
+    sheet = job.load(getattr(agent, "dir", None))
+    return bool(sheet and sheet["from"] == "model" and sheet["read"] and not sheet["now"] and len(sheet["said"]) == 1)
 
 
 def as_they_were(sheet: dict, root) -> list:
