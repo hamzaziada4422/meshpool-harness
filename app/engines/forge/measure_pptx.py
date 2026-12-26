@@ -243,7 +243,7 @@ def _chart_info(gf, slide_part) -> dict:
                        for i, p in enumerate(v.findall(".//c:pt", NS)) if _isnum(p.findtext("c:v", namespaces=NS))}
                 cnt = v.find(".//c:ptCount", NS)
                 series.append({"name": name, "field": key[2:], "ref": ref.text if ref is not None else None,
-                               "literal": lit, "label_format": lab.get("formatCode") if lab is not None else None, "values": [pts[i] for i in sorted(pts)],
+                               "literal": lit, "label_format": lab.get("formatCode") if lab is not None else None, "format": v.findtext(".//c:formatCode", namespaces=NS), "values": [pts[i] for i in sorted(pts)],
                                "points": pts,                  # by c:pt idx: a blank point is absent, not shifted
                                "count": int(cnt.get("val")) if cnt is not None else None})
     ext = x.find(".//c:externalData", NS)
@@ -258,6 +258,8 @@ def _chart_info(gf, slide_part) -> dict:
     return {"partname": str(part.partname), "types": types, "stacked": any(t.endswith((":stacked", ":percentStacked")) for t in types), "series": series, "categories": cats, "embedded": embedded,
             "label_sizes": label_sizes, "formats": [f for f in x.xpath(".//c:numFmt/@formatCode", namespaces=NS) + x.xpath(".//c:val//c:formatCode/text()", namespaces=NS)
                                                     if f and f != "General"],      # last the format of the data, which its labels may follow
+            "axis_titles": ["".join(t.xpath(".//a:t/text()", namespaces=NS)) for t in x.xpath(".//c:valAx/c:title", namespaces=NS)],
+            "title": "".join(x.xpath("c:chart/c:title//a:t/text()", namespaces=NS)),
             "srgb": len(x.findall(".//a:srgbClr", NS)),
             "scheme": len(x.findall(".//a:schemeClr", NS)), "srgb_values": x.xpath(".//a:srgbClr/@val", namespaces=NS)}
 

@@ -49,6 +49,59 @@ def _steps(rows: list) -> list | None:
     return out
 
 
+class Cell(str):
+    """A value in the rows of a chart; drawn: as the slide shows it, "$11m"."""
+    drawn = ""
+
+
+def _mark(fmt: str) -> str:
+    """What a number format writes beside the number: "$m", "%", "t"."""
+    from meshpool_harness.ui.previews import _number
+    return "".join(c for c in _number(1, fmt) if c.isalpha() or c == "%" or Q._money(c))
+
+
+def _unit_in(text: str) -> str:
+    """The unit that a heading or an axis names: "$m" of "Net sales, $m", "Mio. \u20ac" of "Umsatz in Mio. \u20ac". "" for a sentence."""
+    from engines.sheets import units as U
+    for piece in re.split(r"[,\u060c()|]", str(text or "")):
+        words = list(itertools.dropwhile(lambda w: not Q.unit(w)[0], piece.split()))
+        if words and not any(c.isdigit() for c in piece):
+            t = " ".join(words)
+            if len(words) > 1 and Q.unit(t)[0] == "money" and Q.unit(t)[1] and Q.unit(words[-1])[0] == "money":
+                return t                                   # "Mio. \u20ac" stands after its number
+            if got := U.parse_unit(t):
+                return got
+    return ""
+
+
+def _drawn(chart: dict, se: dict, about: str, values: list, scaled: bool) -> list[str]:
+    """The values of a series as the slide shows them: in the format of its labels or its data, else with the unit that the axis, the
+    title or the heading names. Two values that the format would draw alike get a place more."""
+    from engines.sheets import book as B
+    from engines.sheets import units as U
+    from meshpool_harness.ui.previews import _number
+    own = [f for f in (se.get("label_format"), se.get("format")) if f and f != "General"]
+    others = {_mark(f): f for f in chart.get("formats") or [] if _mark(f)}
+    fmt = next((f for f in own if _mark(f)), "") or (next(iter(others.values())) if len(others) == 1 else "")
+    axes = chart.get("axis_titles") or []
+    unit = "" if fmt else next((u for t in (chart.get("unit"), *(axes if len(axes) == 1 else ()), chart.get("title"), se.get("name"), about) if (u := _unit_in(t))), "") or str(chart.get("unit") or "")
+    first = fmt or next(iter(own), "")
+    div = U.format_unit(first)[2] if first else 1.0
+    have = [v for v in values if v is not None]
+    for more in range(4):
+        if fmt and not more:
+            quoted = "%" in _mark(fmt) and "%" not in "".join(fmt.split('"')[::2])
+            say = lambda v: _number(v / 100 if scaled or quoted else v, fmt)  # noqa: E731
+        else:
+            places = U.format_unit(first)[1] + more if first else None                         # no format: as many as the value has
+            u = U.format_unit(fmt)[0] if fmt else unit
+            say = lambda v, u=u, places=places: B.show({"value": v / (100 if u == "%" else div), "unit": u, "name": "", "format": "0." + "0" * (places if places is not None else len(f"{v:.6g}".partition(".")[2]))})  # noqa: E731
+        out = {v: say(v) for v in have}
+        if len(set(out.values())) == len(out) and all(any(c.isdigit() for c in t) for t in out.values()):
+            break
+    return ["" if v is None else out[v].strip() for v in values]
+
+
 class Plot:
     """What one chart gives a reader: the value of each bar, and all that follows from its values alone."""
 
@@ -59,7 +112,9 @@ class Plot:
             at = se.get("points") or dict(enumerate(se.get("values") or []))                        # a blank keeps its place
             self.rows.append((str(se.get("name") or ""), [at[j] if _num(at.get(j)) else None for j in range(max(at, default=-1) + 1)]))
         self.stacked = bool(chart.get("stacked")) or str(chart.get("kind") or "").startswith("stacked")
+        series = chart.get("series") or []
         if self.stacked and (steps := _steps([r for _n, r in self.rows])):
+            series = series[1:2]
             self.rows, self.stacked = [(self.rows[1][0], steps)], False
         formats = [str(f) for f in chart.get("formats") or [] if f]
         plain = " ".join(formats)
@@ -67,11 +122,11 @@ class Plot:
         if not self.kind:                                  # "Closing cash balance, €m"
             self.kind, self.scale = next((u for u in map(Q.unit, re.split(r"[,،()|]", str(about or ""))) if u[0] in ("money", "%")), ("", None))
         self.unit = str(chart.get("unit") or "") or {"scale": ""}.get(self.kind, self.kind) + (f" x {self.scale:,.0f}" if self.scale else "")
-        flat = [v for _n, r in self.rows for v in r if v is not None]
+        flat, scaled = [v for _n, r in self.rows for v in r if v is not None], False
         if not chart.get("unit") and any("%" in "".join(f.split('"')[::2]) for f in formats) and flat and max(map(abs, flat)) <= 1.5:
             self.rows = [(n, [v if v is None else v * 100 for v in r]) for n, r in self.rows]      # 0.46 under a percent format is drawn as 46%
-            flat = [v * 100 for v in flat]
-        self.flat = flat
+            flat, scaled = [v * 100 for v in flat], True
+        self.flat, self.drawn = flat, lambda: [_drawn(chart, se, about, r, scaled) for se, (_n, r) in zip(series, self.rows)]
         self.minus = any(f.partition(";")[2].lstrip().startswith("(") for f in formats)                                  # losses are drawn in brackets
         self.dated = any(d.isdigit() for c in self.cats for d in c)                                  # periods, so a run of bars has an average
         self.own, self.pct, self.times = self._gives()
@@ -376,7 +431,10 @@ def tables(charts: list, texts: list, about: str = "", agreement: dict | None = 
         marks = [when(c) for c in p.cats]
         unit = f"in {p.unit}" if p.unit else ""
         rows = [[unit, *(p.cats or map(str, range(1, max(len(r) for _n, r in p.rows) + 1)))]] + ([["", *marks]] if any(marks) else [])
-        out.append(rows + [[name, *("" if v is None else f"{v:,.0f}" if abs(v) >= 1e6 else f"{v:.6g}" for v in r)] for name, r in p.rows])
+        out.append(rows + [[name, *(Cell("" if v is None else f"{v:,.0f}" if abs(v) >= 1e6 else f"{v:.6g}") for v in r)] for name, r in p.rows])
+        for row, forms in zip(out[-1][len(rows):], p.drawn()):
+            for cell, form in zip(row[1:], forms):
+                cell.drawn = form
     known = Known((agreement or {}).get("known"), plots, ids)
     look = [["look at", f"{f.raw}: {why}", said.strip()] for t in texts for said in str(t or "").splitlines() for f, why, _sure in judge(plots, said, known)] if plots else []
     if out:
@@ -445,7 +503,7 @@ def for_reader(job):
 
 def _bars(rows: list) -> list[tuple[str, str, str]]:
     """(name of its row, label of its column, what stands there) of every cell with a figure; a last word on actual or forecast is none."""
-    return [(str(r[0]), str(h), str(c)) for r in rows[1:] for h, c in zip(rows[0][1:], r[1:]) if any(x.isdigit() for x in str(c))]
+    return [(str(r[0]), str(h), c if isinstance(c, str) else str(c)) for r in rows[1:] for h, c in zip(rows[0][1:], r[1:]) if any(x.isdigit() for x in str(c))]
 
 
 def _spans(names, text: str) -> list[tuple[int, int, str]]:
@@ -483,9 +541,9 @@ def _quoted(rows: list, values) -> tuple[list, int]:
 
 
 def _say(cells: list, many: bool) -> str:
-    """"2024 14, 2025 11"; with several rows "Sales: 2024 14; Costs: 2024 9"."""
+    """"2024: $14m, 2025: $11m"; with several rows "Sales 2024: $14m; Costs 2024: $9m". Each value as the slide shows it."""
     rows = dict.fromkeys(r for r, _h, _c in cells)
-    return "; ".join((f"{n}: " if many and n else "") + ", ".join(f"{h} {c}".strip() for r, h, c in cells if r == n) for n in rows)
+    return "; ".join((f"{n} " if many and n else "") + ", ".join((f"{h}: " if h else "") + (getattr(c, "drawn", "") or c) for r, h, c in cells if r == n) for n in rows)
 
 
 def proved(rows: list, values) -> str:
