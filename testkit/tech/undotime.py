@@ -2,15 +2,20 @@
 tidies up after its first reply; then the chat changes and deletes files that nobody had touched since, and Undo has to bring
 back the person's version. And a disk that is full while the copy for Undo is being kept.
 
-Time is made by moving the dates of meshpool's own data back; the person's files are left alone, as they would be.
+Time is made by moving the dates of meshpool's own data back; the person's files are left alone, as they would be. "left open
+over night" does the same without closing meshpool: its tidying comes every ten minutes at most, so that row waits for eleven.
+TECH_PLACE="path/heavy.sh --short": the program takes that place for its working parts and gives it back while it waits.
 python testkit/technical.py undolater --app DIR [--only "month"]"""
 from __future__ import annotations
 
+import contextlib
 import os
 import random
 import re
+import shlex
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -18,6 +23,26 @@ from .lab import App
 from .undo import fixture, py, snap, ways
 
 AGES = {"an hour": 2 * 3600, "a day": 26 * 3600, "a week": 8 * 86400, "a month": 35 * 86400}
+
+
+NIGHT = "left open over night"
+
+
+@contextlib.contextmanager
+def place():
+    cmd = os.environ.get("TECH_PLACE")
+    if not cmd:
+        yield
+        return
+    with tempfile.TemporaryDirectory() as t:
+        p = subprocess.Popen([*shlex.split(cmd), "sh", "-c", 'touch "$0/got"; while [ -d "$0" ] && [ ! -e "$0/done" ]; do sleep 0.3; done', t])
+        try:
+            while not Path(t, "got").exists() and p.poll() is None:
+                time.sleep(0.3)
+            yield
+        finally:
+            Path(t, "done").touch()
+            p.wait(20)
 
 
 def age(home: Path, secs: int) -> int:
@@ -46,46 +71,53 @@ def compare(want: dict, now: dict) -> dict:
 
 
 def later(app: App, work: Path, rng, name: str, say) -> dict:
+    """name: one of AGES, or NIGHT: eight hours with meshpool open."""
     d = work / f"after {name}"
     d.mkdir()
-    fixture(d, rng)
-    app.project(d)
-    kind, start, bad = rng.choice(["code", "cowork"]), snap(d), []
-    sid = app.chat(d, kind=kind)
-    app.send(sid, "A first look, please", [{"calls": [py("open('log.txt','a').write('first look\\n')")]}, {"text": "I looked at the folder."}])
-    app.wait(sid, 120)
-    one = snap(d)
-    app.stop()
-    n = age(app.home, AGES[name])
-    app.start()
-    app.send(sid, "Good morning", [{"text": "Good morning."}])        # the first reply after the start: meshpool tidies up
-    app.wait(sid, 120)
-    time.sleep(2)
-    files = sorted(k for k, v in snap(d).items() if not k.endswith("/") and not v.startswith("link"))
-    gone = rng.sample([f for f in files if f != "log.txt"], 4)
-    steps = [{"calls": [py(f"import os; os.remove({f!r})")]} for f in gone[:2]] + [{"calls": [py(f"open({f!r},'ab').write(b'!')")]} for f in gone[2:]]
-    names = [f"deleted {f}" for f in gone[:2]] + [f"added to {f}" for f in gone[2:]]
-    for i in range(4):
-        w, calls = ways(rng, [f for f in files if f not in gone], 900 + i, kind)
-        if not any(c[0] == "PATCH" for c in calls):
-            names.append(w)
-            steps.append({"calls": calls})
-    app.send(sid, "Bring the folder up to date, please", [*steps, {"text": "The folder is up to date."}])
-    v = app.wait(sid, 240)
-    if v.get("state") != "idle":
-        bad.append(f"the chat ended in {v.get('state')}")
-    if snap(d) == one:
-        bad.append("NOT RUN: nothing was changed, so there was nothing to undo")
-    for turn, want in ((3, one), (1, start)):
-        r = app.api(f"/api/agent/{sid}/revert", {"turn": turn, "since": 0})
-        off = compare(want, snap(d))
-        if off or r.get("error"):
-            lost = [p for p, (a, b) in off.items() if p in start]
-            bad.append(f"Undo to turn {turn}: {len(off)} not back, of them {len(lost)} of the person's: {lost[:6]}; it said: {told(r)[-400:]} {r.get('error') or ''}")
-            break
-    say(f"{name} later ({n} dates moved): {names}: " + ("; ".join(bad) or "all back"))
+    with place():
+        fixture(d, rng)
+        app.project(d)
+        kind, start, bad = rng.choice(["code", "cowork"]), snap(d), []
+        sid = app.chat(d, kind=kind)
+        app.send(sid, "A first look, please", [{"calls": [py("open('log.txt','a').write('first look\\n')")]}, {"text": "I looked at the folder."}])
+        app.wait(sid, 120)
+        one = snap(d)
+        if name != NIGHT:
+            app.stop()
+            n = age(app.home, AGES[name])
+            app.start()
+    if name == NIGHT:                                      # only the saved copies: what the app holds in its memory keeps its times
+        n = sum(age(o, 8 * 3600) for o in app.home.rglob("objects") if o.is_dir())
+        time.sleep(660)
+    with place():
+        app.send(sid, "Good morning", [{"text": "Good morning."}])        # after its end meshpool tidies up
+        app.wait(sid, 120)
+        time.sleep(2)
+        files = sorted(k for k, v in snap(d).items() if not k.endswith("/") and not v.startswith("link"))
+        gone = rng.sample([f for f in files if f != "log.txt"], 4)
+        steps = [{"calls": [py(f"import os; os.remove({f!r})")]} for f in gone[:2]] + [{"calls": [py(f"open({f!r},'ab').write(b'!')")]} for f in gone[2:]]
+        names = [f"deleted {f}" for f in gone[:2]] + [f"added to {f}" for f in gone[2:]]
+        for i in range(4):
+            w, calls = ways(rng, [f for f in files if f not in gone], 900 + i, kind)
+            if not any(c[0] == "PATCH" for c in calls):
+                names.append(w)
+                steps.append({"calls": calls})
+        app.send(sid, "Bring the folder up to date, please", [*steps, {"text": "The folder is up to date."}])
+        v = app.wait(sid, 240)
+        if v.get("state") != "idle":
+            bad.append(f"the chat ended in {v.get('state')}")
+        if snap(d) == one:
+            bad.append("NOT RUN: nothing was changed, so there was nothing to undo")
+        for turn, want in ((3, one), (1, start)):
+            r = app.api(f"/api/agent/{sid}/revert", {"turn": turn, "since": 0})
+            off = compare(want, snap(d))
+            if off or r.get("error"):
+                lost = [p for p, (a, b) in off.items() if p in start]
+                bad.append(f"Undo to turn {turn}: {len(off)} not back, of them {len(lost)} of the person's: {lost[:6]}; it said: {told(r)[-400:]} {r.get('error') or ''}")
+                break
+        say(f"{name}, ({n} dates moved): {names}: " + ("; ".join(bad) or "all back"))
     shutil.rmtree(d, ignore_errors=True)
-    return {"row": f"{name} later", "changes": names, "faults": bad}
+    return {"row": name if name == NIGHT else f"{name} later", "changes": names, "faults": bad}
 
 
 def full(app_dir: Path, work: Path, rng, say) -> dict:
@@ -129,11 +161,12 @@ def full(app_dir: Path, work: Path, rng, say) -> dict:
 
 
 def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 5, only: str = "", say=print) -> dict:
-    rows, want = [], [n for n in [*AGES, "full"] if re.search(only or ".", n)]
-    if set(want) & set(AGES):
-        app = App(app_dir, work)
+    rows, want = [], [n for n in [*AGES, NIGHT, "full"] if re.search(only or ".", n)]
+    if set(want) - {"full"}:
+        with place():
+            app = App(app_dir, work)
         try:
-            for n in [n for n in want if n in AGES]:
+            for n in [n for n in want if n != "full"]:
                 rows.append(later(app, work, random.Random(f"{seed} {n}"), n, say))
         finally:
             app.close()
@@ -142,4 +175,4 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 5, only: str = "
     bad = [f"{r['row']}: {f}" for r in rows for f in r["faults"]]
     skipped = [b for b in bad if "NOT RUN" in b]
     return {"said": f"{sum(not r['faults'] for r in rows)} of {len(rows)} rows come back" + (f"; {len(skipped)} NOT RUN" if skipped else "") + (f" (only {only})" if only else ""),
-            "rows": rows, "faults": bad, "pass": not bad and len(rows) == 5}
+            "rows": rows, "faults": bad, "pass": not bad and len(rows) == 6}
