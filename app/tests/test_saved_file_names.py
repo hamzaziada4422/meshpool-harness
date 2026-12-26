@@ -83,3 +83,16 @@ def test_the_page_draws_cards_for_files_only(page):
             return {cards: [...document.querySelectorAll('#col .pvcard .pvcm b')].map(b => b.title || b.textContent),
                     paths: S.cur.tpaths, outs: outputFiles().map(o => o.path)}; }""", evs)
         assert got["paths"] == [name] and got["outs"] == [name] and len(got["cards"]) == 1, got
+
+
+def test_a_file_that_a_later_reply_deleted_or_renamed_is_not_listed(page):
+    """The "files" event of the reply that made it stays in the chat; the newest thing that happened to the file counts."""
+    def step(*rows):
+        return {"changed": [{"path": p, "status": s} for p, s in rows]}
+    made = [("Old.xlsx", "added"), ("Draft.docx", "added"), ("Back.xlsx", "added")]
+    turns = [step(*made), step(("Old.xlsx", "deleted"), ("Draft.docx", "deleted"), ("Final.docx", "added"), ("Back.xlsx", "deleted")),
+             step(("Back.xlsx", "added"))]
+    _fake_chat(page, "t-later", view={"workdir": page.app["work"], "turns": [dict(t, n=n) for n, t in enumerate(turns, 1)]})
+    got = page.evaluate("""names => { S.cur.log.push({type: "files", files: names.map(n => ({path: n, name: n, inside: true, new: true}))});
+        return outputFiles().map(o => o.path).sort(); }""", [p for p, _ in made])
+    assert got == ["Back.xlsx", "Final.docx"], got

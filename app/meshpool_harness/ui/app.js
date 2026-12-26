@@ -3466,11 +3466,11 @@ function progressSteps() {
 }
 const relPath = p => { const n = String(p).replace(/\\/g, "/"), r = String(curRoot()).replace(/\\/g, "/").replace(/\/$/, ""); return n.startsWith(r + "/") ? n.slice(r.length + 1) : n; };
 function outputFiles() {
-  const seen = new Map(), rel = relPath;
-  for (const t of S.cur?.view?.turns || []) for (const c of t.changed || []) if (c.status !== "deleted") seen.set(rel(c.path), {path: rel(c.path), turn: t.n});
+  const seen = new Map(), last = new Map(), rel = relPath;   // last: what the newest reply that touched a file did to it
+  for (const t of S.cur?.view?.turns || []) for (const c of t.changed || []) { last.set(rel(c.path), c.status); if (c.status !== "deleted") seen.set(rel(c.path), {path: rel(c.path), turn: t.n}); }
   // the files the server found on disk (its "files" event): no sentence of a tool is read for a name ("nothing to store in X.xlsx" had a card)
   for (const e of threadLog()) if (e.type === "files") for (const f of e.files || []) if (f.inside && f.new !== false) seen.set(rel(f.path), {path: rel(f.path)});
-  return [...seen.values()].filter(o => !pvBuildFile(o.path) && !pvScratch(S.cur, o.path) && !S.cur?.gone?.has(o.path));   // the user's files, not an engine's build files or one since deleted
+  return [...seen.values()].filter(o => !pvBuildFile(o.path) && !pvScratch(S.cur, o.path) && !S.cur?.gone?.has(o.path) && last.get(o.path) !== "deleted");   // the user's files, not an engine's build files or one since deleted or renamed
 }
 function fileIcon(p) { return ICON.files; }
 // The chat's folder as people know it: a chat with its own folder is named after the chat, not its id ("dab817694f87").
