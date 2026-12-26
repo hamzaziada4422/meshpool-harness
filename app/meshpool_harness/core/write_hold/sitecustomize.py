@@ -59,6 +59,42 @@ def _hold(conf):
             for f in files:
                 check(os.path.join(base, f), False)
 
+    def command(words, cwd):
+        """A plain cp, mv, rm or the like that the program starts: what it writes over or removes."""
+        name = os.path.basename(str(words[0])) if words else ""
+        plain = [os.path.join(cwd, os.fsdecode(w)) for w in words[1:] if not os.fsdecode(w).startswith("-")]
+        if name in ("cp", "mv", "install", "rsync", "ln") and len(plain) > 1:
+            last = plain[-1]
+            for p in [os.path.join(last, os.path.basename(x)) for x in plain[:-1]] if os.path.isdir(last) else [last]:
+                check(p, False)
+        if name in ("rm", "unlink", "shred", "truncate", "tee", "mv"):
+            for p in plain:
+                tree(p) if os.path.isdir(p) and not os.path.islink(p) else check(p, False)
+
+    def shell(text, cwd):
+        import shlex
+        lex = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        words = []
+        for w in [*lex, ";"]:
+            if words and words[-1] in (">", ">>", ">|"):
+                check(os.path.join(cwd, w), False)
+            if w and not w.strip(";&|()"):
+                command(words, cwd)
+                words = []
+            else:
+                words.append(w)
+
+    def started(event, args):
+        words, cwd = (args[1], args[2]) if event == "subprocess.Popen" else (args[0], None)
+        cwd = os.fsdecode(cwd or os.getcwd())
+        if isinstance(words, (str, bytes)):
+            return shell(os.fsdecode(words), cwd)
+        words = [os.fsdecode(w) for w in words]
+        if len(words) > 2 and os.path.basename(words[0]) in ("sh", "bash", "zsh", "dash") and words[1].endswith("c"):
+            return shell(words[2], cwd)
+        command(words, cwd)
+
     def hook(event, args):
         if event == "open":
             if args[2] and args[2] & writes and isinstance(args[0], (str, bytes)) and "__pycache__" not in str(args[0]) \
@@ -72,6 +108,11 @@ def _hold(conf):
                 check(args[0], False)
             if not os.path.isdir(args[1]):
                 check(args[1])
+        elif event in ("subprocess.Popen", "os.system"):
+            try:
+                started(event, args)
+            except (ValueError, TypeError, UnicodeError):       # words that cannot be read: the program goes on
+                pass
         elif event == "os.truncate":
             check(args[0], False)
         elif event == "shutil.rmtree":

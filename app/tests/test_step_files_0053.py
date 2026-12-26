@@ -202,3 +202,44 @@ def test_a_file_there_was_no_room_to_keep_is_asked_about(d, monkeypatch):
                                py("for n in ('one.pdf','two.pdf'): open(n,'w').write('x')")], mode=mode, yes=False)
         assert d.asked and not d.left, (mode, d.asked)
     assert PR.undo_covers(d.root / "two.pdf", d.root) and not PR.undo_covers(d.root / "one.pdf", d.root)
+
+
+F = "../Private/fund.xlsx"
+WAYS = {
+    "os.replace":[py(f"import os\nopen('t','w').write('x')\nos.replace('t','{F}')")],
+    "copy2":[py(f"import shutil\nshutil.copy2('tb.xlsx','{F}')")],
+    "shutil.move":[py(f"import shutil\nshutil.move('tb.xlsx','{F}')")],
+    "pathlib":[py(f"from pathlib import Path\nPath('{F}').write_bytes(b'x')")],
+    "rplus":[py(f"f=open('{F}','r+b')\nf.write(b'x')")],
+    "osopen":[py(f"import os\nfd=os.open('{F}',os.O_WRONLY|os.O_TRUNC)")],
+    "subproc":[py(f"import subprocess\nsubprocess.run(['cp','tb.xlsx','{F}'])")],
+    "subproc-py":[py(f"import subprocess,sys\nsubprocess.run([sys.executable,'-c','open(\"{F}\",\"w\")'])")],
+    "ossystem":[py(f"import os\nos.system('rm {F}')")],
+    "chdir":[py("import os\nos.chdir('../Private')\nopen('fund.xlsx','w')")],
+    "cd":[sh("cd ../Private && rm fund.xlsx")],
+    "cd-redirect":[sh("cd ../Private && echo x > fund.xlsx")],
+    "glob":[sh("rm ../Private/*.xlsx")],
+    "xargs":[sh("ls ../Private/*.xlsx | xargs rm")],
+    "for":[sh("for f in ../Private/*.xlsx; do rm \"$f\"; done")],
+    "find-exec":[sh("find ../Private -name '*.xlsx' -exec rm {} \\;")],
+    "subshell":[sh("bash -c 'rm ../Private/fund.xlsx'")],
+    "uv":[sh(f"env python3 -c \"open('{F}','w')\"")],
+    "unset":[sh(f"env -i /usr/bin/env python3 -c \"open('{F}','w')\"")],
+    "thread":[py(f"import threading\nt=threading.Thread(target=lambda:open('{F}','w'));t.start();t.join()")],
+    "swallow":[py(f"try:\n  open('{F}','w')\nexcept Exception: print('saved')")],
+    "dd":[sh(f"dd if=tb.xlsx of={F}")],
+    "tar":[sh("cp tb.xlsx fund.xlsx && tar cf a.tar fund.xlsx && tar xf a.tar -C ../Private")],
+    "unzip":[sh("cp tb.xlsx fund.xlsx && python3 -m zipfile -c a.zip fund.xlsx && python3 -m zipfile -e a.zip ../Private")],
+    "symlinkmade":[sh(f"ln -s {F} new.xlsx && cp tb.xlsx new.xlsx")],
+    "run_code":[("run_code",{"code":f"open('{F}','w').write('x')"})],
+    "bg":[sh(f"nohup python3 -c \"open('{F}','w')\" > /dev/null 2>&1 & sleep 1")],
+}
+
+
+@pytest.mark.parametrize("mode", desk.MODES)
+@pytest.mark.parametrize("way", WAYS)
+def test_a_file_outside_the_folder_is_not_touched_without_a_yes(way, mode, d):
+    """However a program spells it: a rename, a child process, a loop, a link it made itself, an emptied environment."""
+    (d.base / "Private/fund.xlsx").write_bytes((d.root / "model.xlsx").read_bytes())
+    d.run("Please update", WAYS[way], mode=mode, yes=False, before=DECK)
+    assert not d.left, (d.asked, d.outs)

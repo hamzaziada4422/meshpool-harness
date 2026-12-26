@@ -15,7 +15,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 _OTHER = re.compile(r"(?:node|nodejs|deno|bun|tsx|ts-node|ruby|perl|php|rscript|julia|lua|osascript|pwsh|powershell|java|go)[\d.]*")
 _PY_ALONE = re.compile(r"-[a-zA-Z]*[IES][a-zA-Z]*")
+_BARE_ENV = re.compile(r"\benv\s+(?:-\S+\s+|\w+=\S*\s+)*(?:-i|-|--ignore-environment)\s|\bunset\b[^;&|\n]*\bPYTHONPATH\b")
 _PATH_WORDS = (re.compile(r"\"([^\"\n]{1,300})\""), re.compile(r"'([^'\n]{1,300})'"))     # apart: one stands inside the other
+_REMOVERS = ("rm", "unlink", "shred", "truncate", "tee", "trash")
 _WRITE_WORD = re.compile(r"write|save|unlink|remove|delete|rename|copy|move|truncate|append|out-file|open", re.I)
 
 
@@ -118,6 +120,8 @@ def _targets(w: list, redirects: list) -> tuple[list, list]:
         out += plain
     elif name == "find" and ("-delete" in args or "rm" in args):
         trees += plain[:1] or ["."]
+    elif name in ("tar", "bsdtar", "unzip", "7z", "ditto"):          # unpacked over what is in that folder
+        trees += [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-C", "-d", "--directory")]
     return out, trees
 
 
@@ -132,19 +136,28 @@ def question(cmd: str, root, cwd=None, made=(), everything: bool = False, depth:
         steps = PR._steps(PR.commit_message_inert(str(cmd or "")))
     except Exception:  # noqa: BLE001 - a command the splitter cannot read is judged by the other checks
         return ""
-    at, names = PR._Folders(here), {}
+    at, names, links, piped = PR._Folders(here), {}, {}, []
 
     def full(word: str, h: Path) -> list:
-        word = re.sub(r"\$\{?(\w+)\}?", lambda m: names.get(m.group(1), m.group(0)), word)
+        m = re.fullmatch(r"\$\{?(\w+)\}?", word)
+        if m and isinstance(names.get(m[1]), list):                  # the variable of a loop: each of its files
+            return [p for x in names[m[1]] for p in full(x, h)]
+        word = re.sub(r"\$\{?(\w+)\}?", lambda m: v if isinstance(v := names.get(m[1]), str) else m[0], word)
         p = DG._expand(word, h)
         if p is None:
             return []
+        p = links.get(os.path.normpath(p), p)                        # a link this command makes itself
         if any(c in p for c in "*?["):
             import glob
             return [Path(x) for x in glob.glob(p)[:500]]
         return [Path(p)]
     for seg, sep in steps:
         toks = [t for t in DG._tokens(seg) or [] if t not in ("(", ")", "{", "}")]
+        while toks and toks[0] in ("do", "then", "else"):
+            toks.pop(0)
+        if len(toks) > 3 and toks[0] == "for" and toks[2] == "in":
+            names[toks[1]] = toks[3:]
+            continue
         while toks and re.match(r"^[A-Za-z_]\w*=", toks[0]):
             k, v = toks.pop(0).split("=", 1)
             names[k] = v
@@ -156,12 +169,21 @@ def question(cmd: str, root, cwd=None, made=(), everything: bool = False, depth:
                 continue
             w.append(toks[i])
             i += 1
+        fed = w and os.path.basename(w[0]) == "xargs"            # its files are what the step before names
         w = DG._program(w)[0] or [":"]
         if sep.startswith(">"):                                  # the splitter ends a step at its redirect
             after = steps[steps.index((seg, sep)) + 1][0] if steps.index((seg, sep)) + 1 < len(steps) else ""
             redirects += (DG._tokens(after) or [])[:1]
         if not at.step(w, sep):
+            if fed:
+                verb = next((i for i, a in enumerate(w) if os.path.basename(a) in _REMOVERS), None)
+                w = w if verb is None else [*w[verb:], *piped]
+            piped = [t for t in w[1:] if not t.startswith("-")]
             out, trees = _targets(w, redirects)
+            if w[0] == "ln" and len(piped) == 2:
+                for h in at.now[:1]:
+                    if (a := DG._expand(piped[0], h)) and (b := DG._expand(piped[1], h)):
+                        links[os.path.normpath(b)] = a
             for h in at.now[:PR._Folders.MANY]:
                 for t in dict.fromkeys(out):
                     for p in full(t, h):
@@ -177,7 +199,8 @@ def question(cmd: str, root, cwd=None, made=(), everything: bool = False, depth:
                                     if why := _judge(Path(base, f), r, made, everything):
                                         return why
                 name = os.path.basename(w[0]).lower().removesuffix(".exe")
-                if _OTHER.fullmatch(name) or re.match(r"python|pypy", name) and any(_PY_ALONE.fullmatch(a) for a in w[1:]):
+                if _OTHER.fullmatch(name) or re.match(r"python|pypy", name) and (
+                        any(_PY_ALONE.fullmatch(a) for a in w[1:]) or _BARE_ENV.search(cmd)):
                     text = "\n".join([cmd, *(_text(p) for a in w[1:] if not a.startswith("-") for p in full(a, h))])
                     if why := _other_language(text, h, r, made, everything):
                         return why
