@@ -175,4 +175,4 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 5, only: str = "
     bad = [f"{r['row']}: {f}" for r in rows for f in r["faults"]]
     skipped = [b for b in bad if "NOT RUN" in b]
     return {"said": f"{sum(not r['faults'] for r in rows)} of {len(rows)} rows come back" + (f"; {len(skipped)} NOT RUN" if skipped else "") + (f" (only {only})" if only else ""),
-            "rows": rows, "faults": bad, "pass": not bad and len(rows) == 6}
+            "rows": rows, "faults": bad, "pass": not bad and len(rows) == len(want)}

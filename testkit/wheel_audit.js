@@ -103,7 +103,10 @@ async function turn(p, where) {
   const secs = await p0.evaluate(() => SECTIONS.map(x => x[0]));
   const work = [["home", null], ["code home", "() => setMode('code')"]];
   for (const g of ["projects", "artifacts", "scheduled", "plugins", "memory", "work"]) work.push(["page " + g, `() => goPage('${g}')`, "[data-gtab], .set-tabs button, [role=tab]"]);
-  for (const s of secs) work.push(["settings " + s, `() => openSettings('${s}')`, ".scrim [role=tab], .scrim .tabs button, .set-tabs button"]);
+  // sections that stand behind the same tabs are one place: each tab is looked at once, not once for every section
+  const tabset = await p0.evaluate(async secs => { const out = {}; for (const s of secs) { openSettings(s); await new Promise(r => setTimeout(r, 250)); out[s] = [...document.querySelectorAll(".scrim [role=tab], .scrim .tabs button, .set-tabs button")].filter(e => e.getClientRects().length).map(e => e.textContent.trim()).join("|") || s; } return out; }, secs);
+  const firsts = secs.filter((s, i) => secs.findIndex(x => tabset[x] === tabset[s]) === i); if (firsts.length < secs.length) console.log(`Settings: ${secs.length} sections behind ${firsts.length} sets of tabs: ${firsts.map(s => `${s} (${secs.filter(x => tabset[x] === tabset[s]).join(", ")})`).join("; ")}`);
+  for (const s of firsts) work.push(["settings " + s, `() => openSettings('${s}')`, ".scrim [role=tab], .scrim .tabs button, .set-tabs button"]);
   work.push(["long chat", "() => openThread('20261202-153914-0128')", null, 6000]);
   // beside the long chat: a file of each kind (FILES: a folder inside that chat's project), search, the menus
   const chat = "openThread('20261202-153914-0128')", wait = ms => `await new Promise(r => setTimeout(r, ${ms}))`;
@@ -111,6 +114,7 @@ async function turn(p, where) {
   work.push(["search", `async () => { openSearch(); ${wait(800)}; const i = document.querySelector(".scrim input, #srch input, .search-dlg input"); if (i) { i.value = "a"; i.dispatchEvent(new Event("input", {bubbles: true})); } }`, null, 2500]);
   for (const n of ["session", "files", "diff", "git"]) work.push(["panel " + n, `async () => { ${chat}; ${wait(3000)}; togglePanel("${n}", true); }`, null, 2500]);
   await ctx0.close();
+  const save = () => { if (outFile) fs.writeFileSync(outFile, JSON.stringify({finds, seen: [...seen], first, early: EARLY, bare: BARE}, null, 1)); };
   const todo = work.filter(w => !ONLY || ONLY.test(w[0])).filter((_, i) => i % PART[1] === PART[0] - 1), nothing = () => [...seen].filter(s => /nothing to scroll/.test(s)).length;
   await Promise.all(Array.from({length: Math.min(JOBS, todo.length)}, async () => {
     for (let w; (w = todo.shift());) {
@@ -127,7 +131,7 @@ async function turn(p, where) {
         }
         if (go && /^(page|settings)/.test(name)) { await p.evaluate(() => { try { document.querySelector(".scrim")?.remove(); goPage("home"); } catch (e) { /* the next line opens it anyway */ } }); await p.waitForTimeout(500); await goes(); await early(p, name); }
       } catch (e) { add(w[0], "stopped: " + e.message.split("\n")[0]); }
-      await ctx.close();
+      await ctx.close(); save();
     }
   }));
   // the control: a page without the app's code, the same way
