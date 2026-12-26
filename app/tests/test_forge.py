@@ -455,9 +455,10 @@ def test_table_cells_keep_their_detail():
 
 
 @pytest.mark.skipif(not HAS_LO, reason="LibreOffice needed for recalculation")
-def test_x14_catches_a_positive_loss_added_to_income(tmp_path):
+def test_x14_asks_about_a_positive_loss_added_to_income(tmp_path):
+    """A question for the builder, no fault: a loan and its interest or a price and its fees look the same to code (engines/forge/signs.py)."""
     from openpyxl import Workbook
-    for sign, expect in ((1, "fail"), (-1, "pass")):
+    for sign, expect in ((1, "warn"), (-1, "pass")):
         wb = Workbook()
         ws = wb.active
         ws.title = "Calc"

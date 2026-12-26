@@ -143,7 +143,7 @@ def test_the_workbooks_own_checks_are_said_to_fail_only_when_one_does(tmp_path, 
 ANY_BAD = '=IF(OR(C2="{1}",C3="{1}"),"stop","ready")'
 
 
-@pytest.mark.parametrize("master", [ANY_BAD, '=IF(COUNTIF(C2:C3,"{1}")>0,"stop","ready")', '=IF(COUNTIF(C2:C3,"{0}")=0,"stop","ready")', '=SUMPRODUCT(--(C2:C3="{1}"))=0'])
+@pytest.mark.parametrize("master", [ANY_BAD, '=IF(COUNTIF(C2:C3,"{1}")>0,"stop","ready")', '=SUMPRODUCT(--(C2:C3="{1}"))=0'])
 @pytest.mark.parametrize("answers", [("yes", "no"), ("oui", "non"), ("نعم", "لا")])
 def test_what_a_master_says_is_seen_by_letting_a_row_fail(tmp_path, recorder, answers, master):
     """The words of its formula used to be read, and OR(...="no") came out backwards: a right workbook was told that its checks fail."""
@@ -151,6 +151,14 @@ def test_what_a_master_says_is_seen_by_letting_a_row_fail(tmp_path, recorder, an
     x12 = lambda **k: [f["check"] for f in validate(_kiln_book(tmp_path / "Kiln.xlsx", answers=answers, master=master, **k))["failures"] if f["rule"] == "X12"]  # noqa: E731
     assert x12() == [] and SAID not in recorder.summary("r")["line"]
     assert x12(limit=200) and SAID in recorder.summary("r")["line"]
+
+
+@pytest.mark.parametrize("limit", [400, 200])
+def test_a_master_that_is_content_with_one_check_that_holds_is_a_question(tmp_path, recorder, limit):
+    """"stop" only when no check says yes: nobody can tell that from a master with yes and no the wrong way round. It used to count as right."""
+    from engines.forge.validate_xlsx import validate
+    got = [f for f in validate(_kiln_book(tmp_path / "Kiln.xlsx", limit=limit, master='=IF(COUNTIF(C2:C3,"{0}")=0,"stop","ready")'))["failures"] if f["rule"] == "X12"]
+    assert [(f["check"], f["severity"]) for f in got] == [("master_unclear", "warning")] and SAID not in recorder.summary("r")["line"]
 
 
 def _breach_book(path, limit):
@@ -209,17 +217,34 @@ def test_a_checks_sheet_that_holds_is_told_nothing_whatever_way_it_answers(tmp_p
     (_three('"fine"', '"look again"', False, "bad"), '=IF(COUNTIF(C2:C4,"look again")=0,"fine","look again")'),
     (_three('"level"', '"out by "&B2', False), '=IF(COUNTIF(C2:C4,"level")=3,"ready","not ready")'),
     (_three("1", "0", False), "=MIN(C2:C4)"), (_three("0", "1", False), "=SUM(C2:C4)"),
-    # the master reads one row too few
-    (_three("TRUE", "FALSE", False), "=AND(C3:C4)"), (_three('"OK"', '"ERROR"', False), '=IF(COUNTIF(C3:C4,"ERROR")=0,"OK","ERROR")'),
-    (_three('"OK"', '"BREACH"', False), '=IF(COUNTIF(C3:C4,"BREACH")=0,"OK","BREACH")'), (_three("1", "0", False), "=MIN(C3:C4)"),
-    (_three('"level"', '"out by "&B2', False), '=IF(COUNTIF(C3:C4,"level")=2,"ready","not ready")'),
-    # it reads one row alone: which answer is the good one is not known, but alike checks that differ do not all hold
+    # it reads one row alone, and a row beside it that compares two figures tells which answer is the good one
     (_three('"ja"', '"nej"', False), '=IF(C2="nej","stop","ready")'), (_three('"نعم"', '"لا"', False), '=IF(C2="لا","توقف","جاهز")')])
-def test_a_row_that_fails_is_told_to_the_person_whatever_the_master_says_of_it(tmp_path, recorder, rows, master):
+def test_a_row_that_makes_the_master_say_no_is_told_to_the_person(tmp_path, recorder, rows, master):
     from engines.forge.validate_xlsx import validate
     got = validate(_kiln_checks(tmp_path / "Kiln.xlsx", rows, master))
     assert ["Checks!C2" in f["message"] for f in got["failures"] if f["rule"] == "X12"] == [True], got["failures"]
     assert SAID in recorder.summary("r")["line"]
+
+
+@pytest.mark.parametrize("rows,master", [
+    (_three("TRUE", "FALSE", False), "=AND(C3:C4)"), (_three('"OK"', '"ERROR"', False), '=IF(COUNTIF(C3:C4,"ERROR")=0,"OK","ERROR")'),
+    (_three('"OK"', '"BREACH"', False), '=IF(COUNTIF(C3:C4,"BREACH")=0,"OK","BREACH")'), (_three("1", "0", False), "=MIN(C3:C4)"),
+    (_three('"level"', '"out by "&B2', False), '=IF(COUNTIF(C3:C4,"level")=2,"ready","not ready")'),
+    (['=IF(B2>=0,"fine","short")', *_three('"fine"', '"wrong"', True)[1:]], '=IF(COUNTIF(C2:C4,"wrong")=0,"go","stop")')])       # it reads the row and counts another word
+def test_a_row_that_the_master_does_not_count_is_a_question_and_told_as_that_while_it_is_open(tmp_path, recorder, rows, master):
+    """The master says that all is well, so no check is said to fail; it used to be."""
+    from engines.forge.validate_xlsx import validate
+    got = [f for f in validate(_kiln_checks(tmp_path / "Kiln.xlsx", rows, master))["failures"] if f["rule"] == "X12"]
+    assert [(f["check"], f["severity"], f["cell"]) for f in got] == [("not_counted", "warning", "C2")] and got[0]["message"].endswith("Is that meant?")
+    line = recorder.summary("r")["line"]
+    assert SAID not in line and "Checks!C2 says '" in line and "the summary in C9 doesn't count it" in line
+
+
+def test_a_row_with_an_answer_that_the_master_names_is_no_question(tmp_path, recorder):
+    from engines.forge.validate_xlsx import validate
+    rows = ['=IF(B2>=0,"fine","not used")', *_three('"fine"', '"wrong"', True)[1:]]
+    got = validate(_kiln_checks(tmp_path / "Kiln.xlsx", rows, '=IF(COUNTIF(C2:C4,"fine")+COUNTIF(C2:C4,"not used")=3,"go","stop")'))
+    assert [f["message"] for f in got["failures"] if f["rule"] == "X12"] == [] and "Checks!" not in recorder.summary("r")["line"]
 
 
 def test_a_second_total_beside_the_rows_is_no_row_the_master_leaves_out(tmp_path, recorder):
@@ -241,6 +266,18 @@ def test_a_count_of_the_true_answers_is_worked_out_as_excel_does():
     ws["A1"], ws["A2"], ws["A3"], ws["A4"] = True, True, False, 1
     calc = Calc(wb, wb)
     assert [calc.run(f, ws.title) for f in ("COUNTIF(A1:A4,TRUE)", "COUNTIF(A1:A4,FALSE)")] == [2, 1]        # it gave 0 and 0
+
+
+def test_a_text_is_looked_for_as_excel_does():
+    from openpyxl import Workbook
+
+    from meshpool_harness.xl_eval import Calc
+    ws = (wb := Workbook()).active
+    ws["A1"], ws["A2"], ws["A3"], ws["A4"] = "Off by 25", "Right, 900", "what?", 7
+    calc = Calc(wb, wb)
+    for f, want in {'COUNTIF(A1:A4,"off*")': 1, 'COUNTIF(A1:A4,"?ight*")': 1, 'COUNTIF(A1:A4,"*~?")': 1, 'COUNTIF(A1:A4,"<>*by*")': 3, 'SEARCH("BY",A1)': 5,
+                    'ISNUMBER(SEARCH("zz",A1))': False, 'SUMPRODUCT(--ISNUMBER(SEARCH("r?ght",A1:A4)))': 1, "ISNUMBER(A4)": True, 'LEFT(A1,3)&RIGHT(A2,3)': "Off900"}.items():
+        assert calc.run(f, ws.title) == want, f
 
 
 def test_a_missing_check_row_is_not_told_as_a_failing_check(tmp_path, recorder):
@@ -1069,21 +1106,208 @@ def _found(path, rule, check):
     return [f for f in validate(path)["failures"] if (f["rule"], f["check"]) == (rule, check)]
 
 
-def test_a_booking_taken_back_from_a_cost_below_zero_is_no_sign_error(tmp_path):
-    assert _found(_yard_book(tmp_path / "Yard.xlsx"), "X14", "sign_convention") == []
-    positive = {"D4": 704, "F4": 794, "G4": 654}                                         # the same line held above zero: the plus is wrong
-    assert _found(_yard_book(tmp_path / "Yard.xlsx", lines=positive), "X14", "sign_convention")
-
-
-def test_a_cost_that_lost_its_minus_in_one_month_is_still_a_sign_error(tmp_path):
+def _checked(path, rows, master, typed=((900, 300, 600),)):
+    """A plan and its checks: the sum, what the bank says, and a line that is not used. rows: [(name, formula)], master: over D2 to the last one."""
     from openpyxl import Workbook
+    from openpyxl.workbook.defined_name import DefinedName
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Budget"
+    ws.append(["Thousand euros", 2027])
+    for name, x in zip(("Berths let", "Dredging", "The bank says"), typed[0]):
+        ws.append([name, x])
+    ws.append(["Left", "=B2-B3"])
+    ws = wb.create_sheet("Checks")
+    ws.append(["Check", "Result"])
+    for name, f in rows:
+        ws.append([name, f])
+    ws.append(["All", master])
+    wb.defined_names["MasterCheck"] = DefinedName("MasterCheck", attr_text=f"Checks!$B${ws.max_row}")
+    wb.save(path)
+    return path
+
+
+BANK = "ABS(Budget!B5-Budget!B4)"
+OK_ROWS = [("Agrees with the bank", f'=IF({BANK}<0.01,"ok","error")'), ("Second berth", '=IF(Budget!B3>1000,"ok","not used")'), ("Berths let", '=IF(Budget!B2>0,"ok","error")')]
+MIXED = [("Agrees with the bank", f'=IF({BANK}<0.01,"yes","no")'), ("Any figure below zero", '=IF(MIN(Budget!B2:B4)<0,"yes","no")')]
+FLAGS = [("Differs from the bank", f"=--({BANK}>0.01)"), ("Below zero", "=--(MIN(Budget!B2:B4)<0)")]
+GAPS = [("Against the bank", "=Budget!B5-Budget!B4"), ("Berths and dredging", "=Budget!B2-Budget!B3-Budget!B5")]
+
+
+@pytest.mark.parametrize("rows,master", [
+    (OK_ROWS, '=IF(COUNTIF(B2:B4,"error")=0,"ok","error")'),               # what the master accepts goes before the words we know
+    (MIXED, '=IF(AND(B2="yes",B3="no"),"ready","stop")'),                  # yes is good in one row and no in the next
+    (FLAGS, '=IF(SUM(B2:B3)=0,"ok","error")'),                             # faults that are counted
+    (GAPS, '=IF(MAX(ABS(B2),ABS(B3))<0.01,"ok","error")')])                # nothing but differences
+def test_the_master_of_the_workbook_tells_which_answers_are_good(tmp_path, recorder, rows, master):
+    from engines.forge.validate_xlsx import validate
+    validate(_checked(tmp_path / "Quay.xlsx", rows, master))
+    assert SAID not in recorder.summary("r")["line"]
+    recorder.begin("r2")
+    validate(_checked(tmp_path / "Quay.xlsx", rows, master, typed=((900, 300, 575),)))          # the bank says 575
+    line = recorder.summary("r2")["line"]
+    assert SAID in line and rows[0][0] + " (Checks!B2)" in line and "(Checks!B3)" not in line and "(Checks!B4)" not in line
+
+
+TESTS = [("ABS(Budget!B5-Budget!B4)<0.01", "ABS(Budget!B5-Budget!B4)>=0.01"), ("Budget!B2>0", "Budget!B2<=0"), ("Budget!B3=Budget!B6", "Budget!B3<>Budget!B6")]
+FORMS = {"=--({0})": (1, 0), "=--({1})": (0, 1), "=N({0})": (1, 0), "=N({1})": (0, 1), "=({0})*1": (1, 0), "={0}": (True, False), "={1}": (False, True),
+         '=IF({0},"zut","kra")': ("zut", "kra"), '=IF({1},"look","")': ("", "look"), '=IF({0},"Right, "&Budget!B2,"Off by "&Budget!B3)': ("Right*", "Off*")}
+
+
+def _worked_out(rows, master, bank=600, count=300):
+    """The checks of a budget with their values, by the app's own calculator: no office program is started."""
+    from copy import deepcopy
+
+    from openpyxl import Workbook
+
+    from engines.forge import check_words as CW
+    from meshpool_harness.xl_eval import Calc
+    wb = Workbook()
+    wb.active.title = "Budget"
+    for c, x in {"B2": 900, "B3": 300, "B4": bank, "B5": 600, "B6": count}.items():
+        wb["Budget"][c] = x
+    ws = wb.create_sheet("Checks")
+    for i, f in enumerate([*rows, master], 2):
+        ws[f"B{i}"] = f
+    vals = deepcopy(wb)
+    for c in [f"B{i}" for i in range(2, len(rows) + 3)]:
+        vals["Checks"][c] = Calc(wb, vals).run(ws[c].value[1:], "Checks") if str(ws[c].value).startswith("=") else ws[c].value
+    return CW.read(wb, vals, ("Checks", f"B{len(rows) + 2}"), ["Checks"], set())
+
+
+@pytest.mark.parametrize("form", FORMS)
+def test_what_stands_for_good_is_worked_out_from_the_formula_of_the_master(form):
+    good, bad = (f'"{x}"' if isinstance(x, str) else str(x).upper() for x in FORMS[form])
+    masters = [f'=IF(COUNTIF(B2:B4,{good})=3,"ready","broken")', f'=IF(COUNTIF(B2:B4,{bad})=0,"ok","look")', f"=COUNTIF(B2:B4,{bad})>0", f"=COUNTIF(B2:B4,{bad})",
+               f'=IF(COUNTIF(B2:B4,{bad})>0,COUNTIF(B2:B4,{bad})&" open","none open")']
+    if "1" == good:
+        masters += ['=IF(SUM(B2:B4)=3,"ok","error")', "=MIN(B2:B4)", "=SUM(B2:B4)"]
+    if "1" == bad:
+        masters += ['=IF(SUM(B2:B4)=0,"ok","error")', "=MAX(B2:B4)", "=SUM(B2:B4)"]
+    rows = [form.format(*t) for t in TESTS]
+    for master in masters:
+        for kw, cells in (({}, []), ({"bank": 575}, ["B2"]), ({"bank": 575, "count": 310}, ["B2", "B4"])):
+            got = _worked_out(rows, master, **kw)
+            assert (got.master, [c for _, c in got.bad], got.uncounted, got.ask) == (not cells, cells, [], ""), (master, kw)
+
+
+@pytest.mark.parametrize("master", ["=AND(ABS(B2)<0.01,ABS(B3)<0.01)", '=IF(MAX(ABS(B2),ABS(B3))<0.01,"fine","broken")', "=SUMPRODUCT(ABS(B2:B3))>0.01"])
+def test_rows_that_only_show_a_difference_hold_at_nought(master):
+    rows = ["=Budget!B5-Budget!B4", "=Budget!B3-Budget!B6"]
+    assert _worked_out(rows, master).bad == [] and _worked_out(rows, master, bank=575).bad == [("Checks", "B2")]
+
+
+def test_a_master_that_shows_a_figure_like_its_rows_says_neither_well_nor_badly():
+    got = _worked_out(["=Budget!B2-Budget!B3", "=Budget!B3-100"], "=MIN(B2:B3)")                # the smallest room under two limits
+    assert got.bad == [] and got.master is None
+
+
+def test_a_sign_off_that_is_still_open_is_no_failing_check():
+    got = _worked_out([*("={0}".format(*t) for t in TESTS)], '=IF(Budget!A1="no","draft",IF(AND(B2:B4),"ready","broken"))')
+    assert got.bad == [] and got.master is True
+
+
+def test_a_draft_that_was_put_right_under_another_name_is_not_told(tmp_path, recorder):
+    from engines.forge.validate_xlsx import validate
+    master = '=IF(SUM(B2:B3)=0,"ok","error")'
+    draft = [("Differs from the bank", "=--(ABS(Budget!B2-Budget!B4)>0.01)"), FLAGS[1]]
+    validate(_checked(tmp_path / "try.xlsx", draft, master))
+    assert SAID in recorder.summary("r")["line"]
+    validate(_checked(tmp_path / "Quay.xlsx", FLAGS, master))
+    assert SAID not in recorder.summary("r")["line"]
+
+
+def test_a_fault_in_one_of_two_cases_of_a_plan_is_still_told(tmp_path, recorder):
+    from engines.forge.validate_xlsx import validate
+    master = '=IF(SUM(B2:B3)=0,"ok","error")'
+    validate(_checked(tmp_path / "Base.xlsx", FLAGS, master, typed=((900, 300, 575),)))
+    validate(_checked(tmp_path / "Low.xlsx", FLAGS, master, typed=((800, 300, 500),)))
+    assert SAID in recorder.summary("r")["line"]
+
+
+def test_a_size_over_a_table_is_its_unit_and_not_that_of_the_next_table(tmp_path):
+    from openpyxl import Workbook
+
+    from engines.forge.validate_xlsx import validate
+    for more, found in (([], 0), ([[], ["What it takes"], ["Rent", 410, 420, 430], ["Dredging", 75, 70, 65]], 1)):
+        wb = Workbook()
+        for r in [["Quays of the port"], ["Floor space in m\u00b2"], [], ["", 2027, 2028, 2029], ["Vigo", 4100, 4100, 4300], ["Lugo", 3900, 3900, 3900], *more]:
+            wb.active.append(r)
+        wb.active.title = "Plan"
+        wb.save(tmp_path / "q.xlsx")
+        got = [f["message"] for f in validate(str(tmp_path / "q.xlsx"))["failures"] if f["check"] == "no_unit"]
+        assert len(got) == found and "Vigo" not in str(got), got
+
+
+def test_the_list_for_a_takeover_says_that_the_answer_counts_only_on_the_first_three_slides(tmp_path):
+    deck, jobs = _deck_and_run(tmp_path, {"takeover": {"buyer": "Kelda", "company": "Tarnow"}})
+    got, asked = _read_with([{"kind": "part", "file": deck.name, "quote": "", "against": "1", "fix": "Say it on slide 1."}], deck, jobs)
+    assert "counts only on slide 1, 2 or 3" in asked and "None of the first three slides says whether to buy." in str(got)
+
+
+def _quarters(path, rows, checks=()):
+    from openpyxl import Workbook
+    from openpyxl.workbook.defined_name import DefinedName
     wb = Workbook()
     wb.active.title = "Forecast"
-    for r in [["Thousand euros", "Q1", "Q2", "Q3", "Q4"], ["Sales", 900, 910, 920, 930], ["Harbour costs", -300, -310, 320, -330],
-              ["Left", "=B2+B3", "=C2+C3", "=D2+D3", "=E2+E3"]]:
+    for r in [["Thousand euros", "Q1", "Q2", "Q3", "Q4"], *rows]:
         wb.active.append(r)
-    wb.save(tmp_path / "Q.xlsx")
-    assert [f["cell"] for f in _found(tmp_path / "Q.xlsx", "X14", "sign_convention")] == ["D4"]
+    if checks:
+        ws = wb.create_sheet("Checks")
+        for r in [["Check", "Difference", "Holds"], *checks]:
+            ws.append(r)
+        wb.defined_names["MasterCheck"] = DefinedName("MasterCheck", attr_text=f"Checks!$C${ws.max_row}")
+    wb.save(path)
+    return path
+
+
+def _each(f):
+    return [f.replace("#", c) for c in "BCDE"]
+
+
+def test_a_booking_taken_back_from_a_cost_below_zero_is_no_sign_error(tmp_path):
+    assert not any(_found(_yard_book(tmp_path / "Yard.xlsx"), "X14", c) for c in ("sign_convention", "sign_asked"))
+    positive = {"D4": 704, "F4": 794, "G4": 654}                                         # the same line held above zero: worth a question
+    assert _found(_yard_book(tmp_path / "Yard.xlsx", lines=positive), "X14", "sign_asked")
+
+
+@pytest.mark.parametrize("rows", [
+    [["Mortgage", 800, 800, 800, 800], ["Interest cost", 9, 9, 9, 9], ["To pay back", *_each("=#2+#3")]],
+    [["Material cost per boat", 31, 32, 33, 34], ["Margin per boat", 8, 8, 9, 9], ["Price per boat", *_each("=#2+#3")]],
+    [["Opening provision", 70, 72, 71, 75], ["Charge for losses", 6, 5, 9, 4], ["Used", -4, -6, -5, -8], ["Closing provision", *_each("=#2+#3+#4")]],
+    [["Sales", 900, 910, 920, 930], ["Harbour costs", -300, -310, 320, -330], ["Left", *_each("=#2+#3")]]])
+def test_whether_a_cost_is_added_or_taken_away_is_asked_of_the_builder_and_told_to_nobody_else(tmp_path, recorder, rows):
+    """Code can't know it from a label. The last one may be a minus lost or a refund."""
+    from engines.forge.validate_xlsx import validate
+    got = [f for f in validate(_quarters(tmp_path / "Q.xlsx", rows))["failures"] if f["rule"] == "X14"]
+    assert [(f["check"], f["severity"]) for f in got] == [("sign_asked", "warning")] and got[0]["message"].count("?") == 1
+    assert "line that it should" not in recorder.summary("r")["line"]
+
+
+def test_a_line_taken_away_in_one_column_and_added_in_the_next_is_a_fault_whatever_it_is_called(tmp_path, recorder):
+    from engines.forge.validate_xlsx import validate
+    rows = [["Umsatz", 900, 910, 920, 930], ["Hafen", 300, 310, 320, 330], ["Rest", "=B2-B3", "=C2-C3", "=D2+D3", "=E2-E3"]]
+    got = [f for f in validate(_quarters(tmp_path / "Q.xlsx", rows))["failures"] if f["rule"] == "X14"]
+    assert [(f["check"], f["severity"], f["cell"]) for f in got] == [("sign_convention", "error", "D4")] and "B4:C4, E4" in got[0]["message"]
+    assert "a total adds a line that it should take away" in recorder.summary("r")["line"]
+
+
+@pytest.mark.parametrize("rows", [
+    [["Income", 40, 44, 41, 47], ["Plan", 42, 42, 42, 42], ["Better by", "=B2-B3", "=C3-C2", "=D2-D3", "=E2-E3"]],            # a difference the other way round
+    [["Income", 40, 44, 41, 47], ["Wages", -20, 21, -20, -22], ["Left", "=B2+B3", "=C2-C3", "=D2+D3", "=E2+E3"]]])            # the line changes its sign, and the formula with it
+def test_a_difference_told_the_other_way_round_is_no_sign_error(tmp_path, rows):
+    assert _found(_quarters(tmp_path / "Q.xlsx", rows), "X14", "sign_convention") == []
+
+
+@pytest.mark.parametrize("bank,fault", [(600, True), (1200, False), (555, False)])
+def test_the_check_of_the_file_itself_tells_whether_a_cost_should_be_taken_away(tmp_path, bank, fault):
+    """900 and 300: the bank says 600, so the sum is wrong; it says 1200, so it is right; it says 555, so the sign is not what is wrong."""
+    rows = [["Sales", 900], ["Harbour costs", 300], ["Left", "=B2+B3"], ["The bank says", bank]]
+    checks = [["Agrees with the bank", "=Forecast!B4-Forecast!B5", '=IF(ABS(B2)<0.01,"stimmt","nein")'], ["Sales are there", "=Forecast!B2", '=IF(B3>0,"stimmt","nein")'],
+              ["All", None, '=IF(COUNTIF(C2:C3,"stimmt")=2,"gut","schlecht")']]
+    path = _quarters(tmp_path / "Q.xlsx", rows, checks)
+    assert bool(_found(path, "X14", "sign_convention")) == fault and bool(_found(path, "X14", "sign_asked")) == (not fault)
+    assert bool(_found(path, "X12", "checks_failing")) == (bank != 1200)
 
 
 @pytest.mark.parametrize("key,remarks", [("name", 1), ("number", 0), ("one list", 0)])

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from engines.forge.intent import takeover
 
-NEEDS = ("the answer, on one of the first three slides: buy, do not buy, or another way", "the other ways, such as a smaller holding or a contract",
+NEEDS = ("the answer whether to buy: buy, do not buy, or another way. It counts only on slide 1, 2 or 3, and a price or terms alone are no answer", "the other ways, such as a smaller holding or a contract",
          "what the purchase does to the buyer's own earnings, debt or value", "what the customers of the company will do",
          "who sells the company, and who has to approve", "the price, the most to pay, and how it is paid", "what similar companies were sold for")
 
@@ -40,9 +40,11 @@ def for_reader(job):
 
     def holds(problem, _job):
         n = int(m.group()) if (m := re.search(r"\d+", str(problem.get("against") or ""))) else 0
-        return f"No slide deals with this: {NEEDS[n - 1]}." if problem["file"] in decks and 0 < n <= len(NEEDS) else False
+        if problem["file"] not in decks or not 0 < n <= len(NEEDS):
+            return False
+        return "None of the first three slides says whether to buy." if n == 1 else f"No slide deals with this: {NEEDS[n - 1]}."
     return Part(name="what a buyer's committee needs", facts="\n".join(facts), holds=holds, adds=("part",), asks={
-        "part": 'something on the list under [takeover] that no slide of that file deals with, so that the committee could not vote before it had asked for it. A thing is there '
-                'when any slide, title, table or chart deals with it, however briefly, in any words and any language, or says that it is not known yet or does not apply. What the '
+        "part": 'go through the list under [takeover] one number after the other: something on it that no slide of that file deals with, so that the committee could not vote before it had asked for it. A thing is there '
+                'when any slide, title, table or chart deals with it, however briefly, in any words and any language, or says that it is not known yet or does not apply. Where the list names the slides, only those count. What the '
                 'person asked to leave out is no fault, nor is a missing thing when they named the slides they want. One problem for each missing thing: "file" is the '
                 'presentation, "against" the number on the list, "quote" the title of the slide that comes nearest to it or empty, "fix" what to add.'})

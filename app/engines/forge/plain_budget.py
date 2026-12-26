@@ -134,10 +134,6 @@ def literals(formula: str, tolerance: bool = False) -> list[float]:
 
 
 # ------------------------------------------------------------------ what a check cell says (X12)
-_HOLDS = re.compile(r"(?i)\b(?:ok|okay|pass(?:ed|es)?|true)\b")
-_FAILS = re.compile(r"(?i)\b(?:fail(?:s|ed|ure)?|errors?|false|wrong|check|review)\b")
-_NEVER = re.compile(r"(?i)\b(?:not|no|never|isn['’]t|doesn['’]t|does not|did not|didn['’]t)\b[^.,;:]*\b(?:ok|okay|pass(?:ed|es)?|true)\b")
-_OPEN = re.compile(r"(?i)^\W*(?:n/?a|not applicable|not (?:yet )?(?:run|checked)|pending|skip(?:ped)?)?\W*$")
 
 
 def _args(toks: list) -> list:
@@ -153,37 +149,3 @@ def _args(toks: list) -> list:
         else:
             out[-1].append(t)
     return out
-
-
-def _answers(toks: list) -> list:
-    """The answers an IF can give, those of an IF inside it too: (text, is it the whole answer). ("CHECK "&C4 is not.)"""
-    if not (toks and toks[0].type == Token.FUNC and toks[0].value.upper() == "IF(" and toks[-1].subtype == Token.CLOSE):
-        text = next((t.value[1:-1].replace('""', '"') for t in toks if t.type == Token.OPERAND and t.subtype == Token.TEXT), None)
-        return [] if text is None else [(text.strip(), len(toks) == 1)]
-    return [a for arg in _args(toks)[1:3] for a in _answers(arg)]
-
-
-def verdict(value, formula=None) -> bool | None:
-    """What a check cell says: True, False, or None for a cell that is no verdict. The words of a cell's own IF count too:
-    which of its answers is shown, and whether that is the one that says it holds. Its words are read beside each other,
-    since "Check OK", "All OK - no errors" and "Pass, nothing to review" are good answers with bad words in them."""
-    if isinstance(value, bool):
-        return value
-    if not isinstance(value, str):
-        return None
-    shown = value.strip().casefold()
-    if shown.upper() in ("OK", "PASS", "ERROR", "FAIL"):
-        return shown.upper() in ("OK", "PASS")
-    if not isinstance(formula, str) or not formula.startswith("=") or _OPEN.match(shown):
-        return None
-    toks = _tokens(formula)
-    answers = [a for a in _answers(toks) if not _OPEN.match(a[0])] if toks and toks[0].value.upper() == "IF(" else []
-    mine = next((t for t, whole in answers if whole and t.casefold() == shown), None) \
-        or next((t for t, whole in answers if not whole and shown.startswith(t.casefold())), None)
-    good = {t for t, _ in answers if _HOLDS.search(t) and not _NEVER.search(t)}
-    if mine is None or not good or len({t for t, _ in answers}) == len(good) == 1:
-        return None
-    if mine not in good:
-        return False
-    clean = {t for t in good if not _FAILS.search(t)}
-    return True if len(good) == 1 or mine in clean else None      # "OK" beside "OK, but review": the second is no clear answer

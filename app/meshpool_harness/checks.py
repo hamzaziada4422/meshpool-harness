@@ -465,7 +465,7 @@ _WHAT = {"workbook_rules": "the formulas", "deck_rules": "the slide layout and t
 _REAL = {"X0": "the file may not open cleanly in Excel", "X3": "the balance sheet does not balance",
          "X4": "a total does not tie out", "X5": "some formulas show errors",
          "X6": "a formula refers back to itself", "X13": "the file links to other workbooks or holds macros",
-         "X14": "a cost is added where it should be taken away",
+         "X14": "a total adds a line that it should take away, or the other way round",
          "P0": "the file may not open cleanly in PowerPoint", "P1": "some slides did not draw",
          "P5": "some text runs past the edge of its box", "P14": "a chart and its text do not agree"}
 # The deck rules that name a real problem, by the plain name the details carry (validate_pptx RULE_NAMES and
@@ -523,12 +523,16 @@ def _problems(run_id: str, kinds: dict) -> list[str]:
     for r in _rows(run_id):
         if r.get("kind") == "fact" and r.get("label") == "workbook_checks_fail":
             try:
-                name, names = json.loads(r.get("subject") or "")
+                name, names, typed, uncounted = json.loads(r.get("subject") or "")
             except (ValueError, TypeError):
                 continue                                 # written by an earlier version: it can't name the check, so nothing is said
-            failing[name] = names
-    if names := [n for names in failing.values() for n in names]:
+            failing[name] = names, set(typed), uncounted
+            for old in [k for k, (_, had, _) in failing.items() if k != name and had and had <= set(typed)]:
+                del failing[old]                         # the same typed figures under another name: a draft, and this is what became of it
+    if names := [n for names, _, _ in failing.values() for n in names]:
         add("some of the workbook's own checks fail: " + "; ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else ""))
+    for x in [x for _, _, uncounted in failing.values() for x in uncounted][:2]:      # a question that the builder left open
+        add(x)
     for kind in ("office_structure", "office_schema"):
         k = kinds.get(kind)
         if k and k["badrow"] and not k["okrow"]:
@@ -557,8 +561,9 @@ def summary(run_id: str) -> dict:
             k["bad"] += int(n or 1)
             k["badrow"] = True
     facts = {r.get("label"): bool(r.get("ok")) for r in _rows(run_id) if r.get("kind") == "fact"}
+    facts["workbook_checks_fail"] = any(r.get("ok") for r in _rows(run_id) if r.get("kind") == "fact" and r.get("label") == "workbook_checks_fail")
     nbad = sum(k["bad"] for k in kinds.values())
-    probs = _problems(run_id, kinds) if nbad else []
+    probs = _problems(run_id, kinds) if nbad or facts.get("workbook_checks_fail") else []
     what, sents = [], []
     for kind, k in sorted(kinds.items(), key=lambda kv: kv[0] not in _NOUN):      # what was checked in the file first
         if kind in _WHAT:

@@ -419,18 +419,21 @@ def test_the_answer_of_a_check_is_the_one_its_formula_shows(tmp_path, good, bad)
     def turned(wb):                                                   # the same answers the other way round
         wb["Checks"]["B5"] = f'=IF(COUNTIF(B2:B3,"OK")<2,"{bad}","{good}")'
 
-    def failing(wb):
-        wb["Checks"]["B5"] = f'=IF(COUNTIF(B2:B3,"OK")=1,"{good}","{bad}")'
+    def failing(wb):                                                  # not a master that is content with one of two: its words alone would tell
+        wb["Checks"]["B2"], wb["Checks"]["B5"] = '=IF(1>2,"OK","CHECK")', f'=IF(COUNTIF(B2:B3,"OK")=2,"{good}","{bad}")'
     assert _broken(tmp_path, status) == _broken(tmp_path, turned) == set()
     assert _broken(tmp_path, failing) == {"X12"}
 
 
-def test_a_check_cell_with_no_clear_answer_is_no_verdict():
-    from engines.forge.plain_budget import verdict
-    assert verdict("Review", '=IF(A1>100,"Review","OK")') is False
-    assert verdict("n/a", '=IF(A1="","n/a",IF(B1,"OK","CHECK"))') is None
-    assert verdict("CHECK 35", '=IF(A1,"OK","CHECK "&C4)') is False
-    assert verdict("Yes", '=IF(A1,"Yes","No")') is None and verdict("Check the bill") is None
+def test_what_a_check_says_in_words_is_no_certain_failure_without_a_master():
+    """Lists of words used to tell "Review" from "OK". Now the master's formula tells, and without one only FALSE and an error value count."""
+    from engines.forge import check_words as CW
+    wb, vals = Workbook(), Workbook()
+    for w, col in ((wb, 1), (vals, 2)):
+        w.active.title = "Checks"
+        for i, r in enumerate([('=IF(1>2,"OK","Review")', "Review"), ('=IF(1>2,"OK","CHECK "&35)', "CHECK 35"), ("=1>2", False), ("=1/0", "#DIV/0!"), ("=2>1", True)], 1):
+            w.active.cell(i, 2, r[col - 1])
+    assert CW.read(wb, vals, None, ["Checks"], set()).bad == [("Checks", "B3"), ("Checks", "B4")]
 
 
 @needs_lo

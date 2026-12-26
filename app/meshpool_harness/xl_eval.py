@@ -15,6 +15,7 @@ import datetime as _dt
 import math
 import re
 import statistics
+from fnmatch import fnmatchcase
 
 MAX_CELLS = 200_000
 _TOKEN = re.compile(r"""
@@ -244,6 +245,22 @@ def _text_fmt(v, fmt: str) -> str:
     return f"{m.group(1)}{body}{m.group(4)}{m.group(5)}"
 
 
+def _like(text: str, pat: str) -> bool:
+    """A text against Excel's * and ? ("OK*"); a tilde before one of them stands for the sign itself."""
+    return fnmatchcase(text.lower(), pat.lower().replace("[", "[[]").replace("~*", "[*]").replace("~?", "[?]"))
+
+
+def _search(what, text, start=1.0, exact=False) -> float:
+    what, text, at = _txt(what), _txt(text), int(_num(start)) - 1
+    if exact or not ("*" in what or "?" in what):
+        k = text.find(what, at) if exact else text.lower().find(what.lower(), at)
+    else:
+        k = next((i for i in range(max(at, 0), len(text)) if _like(text[i:], what + "*")), -1)
+    if at < 0 or k < 0:
+        raise XlError("#VALUE!")
+    return float(k + 1)
+
+
 def _crit(c):
     """COUNTIF/SUMIF criteria ("ERROR", ">0", "<>OK", 5, TRUE) as a test on one value."""
     if isinstance(c, bool):
@@ -263,7 +280,7 @@ def _crit(c):
             return isinstance(val, str) and op == "=" and v.code.lower() == val.lower()
         if isinstance(val, str):
             if op in ("=", "<>"):
-                hit = _txt(v).lower() == val.lower()
+                hit = _like(_txt(v), val) if isinstance(v, str) and ("*" in val or "?" in val) else _txt(v).lower() == val.lower()
                 return hit if op == "=" else not hit
             return False
         if isinstance(v, bool) or not isinstance(v, (int, float)):
@@ -476,7 +493,7 @@ class Calc:
             return self._lazy(name)
         if name in ("ROW", "COLUMN"):
             return self._rowcol(name)
-        if name in ("ISERROR", "ISERR", "ISNA"):
+        if name in ("ISERROR", "ISERR", "ISNA", "ISNUMBER"):
             return self._iserror(name)
         args = []
         if self._peek()[1] != ")":
@@ -520,9 +537,9 @@ class Calc:
             self.i = keep
             self._skip_arg()
             self._eat(")")
-            return name != "ISNA" or e.code == "#N/A"
+            return name != "ISNUMBER" and (name != "ISNA" or e.code == "#N/A")
         self._eat(")")
-        test = (lambda x: isinstance(x, XlError) and (name != "ISNA" or x.code == "#N/A")) if name != "ISERR" else \
+        test = (lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)) if name == "ISNUMBER" else (lambda x: isinstance(x, XlError) and (name != "ISNA" or x.code == "#N/A")) if name != "ISERR" else \
             (lambda x: isinstance(x, XlError) and x.code != "#N/A")
         return _each(test, v) if isinstance(v, _Rng) and len(v) != 1 else test(v[0] if isinstance(v, _Rng) else v)
 
@@ -654,10 +671,12 @@ class Calc:
         if name == "N":
             v = s(a[0])
             return float(v) if isinstance(v, (int, float)) else 0.0
-        if name in ("ISNUMBER", "ISTEXT", "ISBLANK"):
+        if name in ("LEFT", "RIGHT"):
+            return _each(lambda t, k=1.0: _txt(t)[:int(_num(k))] if name == "LEFT" else _txt(t)[max(len(_txt(t)) - int(_num(k)), 0):], *a)
+        if name in ("SEARCH", "FIND"):
+            return _each(lambda what, text, at=1.0: _search(what, text, at, name == "FIND"), *a)
+        if name in ("ISTEXT", "ISBLANK"):
             v = a[0][0] if isinstance(a[0], _Rng) and len(a[0]) == 1 else a[0]
-            if name == "ISNUMBER":
-                return isinstance(v, (int, float)) and not isinstance(v, bool)
             if name == "ISTEXT":
                 return isinstance(v, str)
             return v is None or v == ""
