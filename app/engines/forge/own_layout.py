@@ -73,6 +73,19 @@ _LOOK = {"P4", "P6", "P7", "P9", "P10", "P11", "P12", "P15", "P17", "P18", "P19"
 _LOOK_CHECKS = {"font_below_minimum", "no_source_line", "source_position", "no_provenance", "left_edges", "outside_margin", "no_checks_sheet", "no_master_flag"}
 
 
+# What is wrong with a deck whoever drew it: it does not open, text is cut off or cannot be read, a chart does not hold its
+# data, a total does not add up, it is not what was asked for. Everything else in the deck rules is the slides engine's own
+# house style (its grid, archetypes, outline nodes, "fill the empty block"). A finished deck the model had drawn itself was
+# sent back with 70 of those, none of them a fault (26 Dec 2026). None: every check of the rule.
+WRONG = {"P0": None, "P1": None, "P2": None, "P3": {"table_as_picture"}, "P5": {"text_overflow", "autogrow_off_slide"},
+         "P13": {"gap_marker"}, "P14": {"football_field_empty"}, "P16": {"slide_count"}, "P22": None, "P24": {"empty_box"},
+         "P25": {"cut_sentence"}, "P28": None, "P33": None, "P34": None, "P35": None, "P36": None, "P38": None}
+
+
+def wrong(f: dict) -> bool:
+    return f.get("rule") in WRONG and (WRONG[f["rule"]] is None or f.get("check") in WRONG[f["rule"]])
+
+
 def leave_out(path, res: dict, sent, look, drawn: bool = False) -> str:
     """Takes out of res["failures"] what the person's own file has too. sent: the files they sent in this chat. look(path) -> the same check's result for that
     file, drawn: with its pages drawn. Returns the line that says so, "" when the file comes from none of theirs."""

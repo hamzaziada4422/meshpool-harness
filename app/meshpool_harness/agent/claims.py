@@ -89,8 +89,7 @@ def wrong_kind(texts, made, root=None) -> str:
         return ""                                       # the deck is there; a picture beside it is an export
     names = ", ".join(p.name for p in pics[:3])
     return (f"The user asked for a slide, and this turn made a picture ({names}) and no PowerPoint file. A slide is a "
-            ".pptx: make it with make_deck (or office_task with the slides engine), which builds a real PowerPoint "
-            "file and checks it for overlaps, text that does not fit and gray text. Give a picture only if the user "
+            ".pptx with text and charts the person can edit: build that, and look at its pages. Give a picture only if the user "
             "asks for one, exported from the deck with convert_document. Delete the picture or keep it out of the "
             "reply.")
 

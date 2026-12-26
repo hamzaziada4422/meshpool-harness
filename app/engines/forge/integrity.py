@@ -280,7 +280,7 @@ def final_gate(path: str | Path, jobs: str | Path | None = None, sent=()) -> dic
         if ext == ".pptx":
             from .validate_pptx import validate
             res = validate(str(d), tools.rules_for(p, jobs), brief=tools._sidecar(d, "brief"), provenance=tools._sidecar(d, "provenance"),
-                           storyline=tools._sidecar(d, "storyline"), render=False)
+                           storyline=tools._sidecar(d, "storyline"), render=False, any_maker=True)
             leave_out(p, res, sent, lambda q: validate(q, render=False))
         else:
             from .validate_xlsx import validate

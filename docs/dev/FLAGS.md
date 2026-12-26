@@ -177,7 +177,6 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_DEBUG` |  | `cli.py`, `core/swallowed.py`, `core/toolerr.py` and 1 more | 1 keeps full tracebacks in the terminal and writes swallowed errors to the app log. |
 | `MH_DEBUG_MAXTOK` |  | `agent/core.py`, `core/client.py` | Developer diagnosis: print to stderr the output token limit each model request really sends (agent and client). Off unless set; the DCF bench script sets it. |
 | `MH_DECK_EDITS_PER_TURN` |  | `agent/core.py` | one turn (51 minutes for a deck the engine made in 14): a cap per turn, then the file is delivered |
-| `MH_DECK_ENGINE_ONLY` | `1` | `agent/core.py` | a new deck always goes through the engine (owner, 10 Dec 2026, on a python-pptx one-slider: "an absolute |
 | `MH_DECK_FIXES_AFTER_BUILD` |  | `agent/core.py` | a deck built in this very turn: the model checked it and revised it by itself, round after round, five minutes each (Dec 2026, water cycle); the build... |
 | `MH_DECK_PREVIEW` | `1` | `agent/office_jobs.py` | 0 turns off the slide thumbnails shown for a deck a slides job made. |
 | `MH_DECK_SMALL_FAST` | `1` | `engines/forge/build.py` | 0 keeps the analysis stage (synthesis and the MD consult) and the peer set in a one- or two-slide deck; by default they are skipped (the peer set unless the... |

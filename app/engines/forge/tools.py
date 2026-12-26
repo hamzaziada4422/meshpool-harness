@@ -86,7 +86,7 @@ def check_deck(path: str, slide_count: int | None = None, render: bool = True, d
         return f"File not found: {path}", True
     brief = {"slide_count": int(slide_count)} if slide_count else _sidecar(p, "brief")
     res = validate(str(p), rules_for(p, jobs), brief=brief, provenance=_sidecar(p, "provenance"), storyline=_sidecar(p, "storyline"),
-                   render=render)
+                   render=render, any_maker=True)
     p22 = _p22(str(p), data_files, request)
     _untrusted_note(res, "P13", "provenance", p)
     res["failures"] += p22

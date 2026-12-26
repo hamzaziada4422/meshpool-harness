@@ -1075,8 +1075,9 @@ def _statement_slide(s: dict) -> bool:
 
 def validate(path: str, rules: dict | None = None, brief: dict | None = None, provenance: dict | None = None,
              storyline: dict | None = None, render: bool | None = None, density: str | None = None,
-             follow: dict | None = None) -> dict:
-    """density: check every slide against this mode's P10 caps and P20 threshold ("present", "balanced", "read");
+             follow: dict | None = None, any_maker: bool = False) -> dict:
+    """any_maker: a deck the slides engine did not draw is held to what is wrong whoever drew it (own_layout.WRONG), never
+    to the engine's own house style. density: check every slide against this mode's P10 caps and P20 threshold ("present", "balanced", "read");
     by default each slide's own density tag decides."""
     rules = rules or load_rules()
     R = rules["pptx"]
@@ -1744,7 +1745,11 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                     (f["rule"] == "P19" and re.search(r"left edge|left margin|Titles use \d+ sizes|Source line sits", msg)) or
                     (f["rule"] == "P5" and re.search(r"text is (?:9|10)pt, below", msg)))
         failures = [f for f in failures if not _template_owned(f)]
-    rules_status = summarize(failures, RULES + _VRULES + _TRULES + (["P30"] if follows else []))
+    ran = RULES + _VRULES + _TRULES + (["P30"] if follows else [])
+    if any_maker and provenance is None and storyline is None:
+        from .own_layout import WRONG, wrong
+        failures, ran = [f for f in failures if wrong(f)], [r for r in ran if r in WRONG]
+    rules_status = summarize(failures, ran)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
         checks.rules_ran("deck_rules", "design rules", rules_status, subject=os.path.basename(str(path)),

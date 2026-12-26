@@ -15,16 +15,15 @@ def _agent(asked):
     return a
 
 
-def test_new_deck_written_in_code_goes_to_the_engine(monkeypatch):
-    # owner, 10 Dec 2026: a one-slider built with python-pptx was "an absolute no"
+def test_the_model_writes_a_new_deck_itself():
+    # owner, 26 Dec 2026: work as Claude Cowork and ChatGPT Work do. It replaces the rule of 10 December, which sent
+    # every new deck to the slides engine.
     code = "from pptx import Presentation\nprs = Presentation()\nprs.slides.add_slide(prs.slide_layouts[6])"
-    assert "make_deck" in Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code)
-    monkeypatch.setenv("MH_DECK_ENGINE_ONLY", "0")
     assert Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code) == ""
 
 
-def test_the_engine_takes_a_new_deck_by_default():
-    code = "from pptx import Presentation\nprs = Presentation()\nprs.slides.add_slide(prs.slide_layouts[6])"
+def test_a_slide_drawn_as_a_picture_is_still_not_run():
+    code = "from PIL import Image, ImageDraw\nim = Image.new('RGB', (1600, 900))\nim.save('slide.png')"
     assert "Not run" in Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code)
 
 

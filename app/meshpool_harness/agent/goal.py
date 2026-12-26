@@ -662,7 +662,7 @@ def chat_gates(root, files: list[str], seconds: int | None = None, render: bool 
         try:
             if low == ".pptx":
                 from engines.forge.validate_pptx import validate
-                res = validate(str(p), render=False)
+                res = validate(str(p), render=False, any_maker=True)
                 name = f"check_deck {rel}"
             elif low in (".xlsx", ".xlsm"):
                 from engines.forge.validate_xlsx import validate

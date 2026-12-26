@@ -382,10 +382,9 @@ def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None
             last_look = i
         elif _WROTE.match(n):
             last_write = i
+    if last_look > last_write:               # the engine's own check or the agent's own look came after the last write: no
+        return None                          # second model reads it too (the owner, 26 Dec 2026: no more reviewers)
     main = max(files, key=lambda p: (p.suffix.lower() in DOC_EXT, p.stat().st_mtime))
-    if last_look > last_write and (not _SELF_LOOK.search(str(steps[last_look].get("tool", "")).replace("-", "_"))
-                                   or not _read_for(agent, g, main).needed):
-        return None                          # the engine's own check or the agent's own look came after the last write
     return {"file": str(main), "label": os.path.relpath(main, agent.root) if Path(agent.root) in main.parents
             else main.name, "files": files}
 

@@ -33,9 +33,10 @@ NEVER = {"run_subtasks"}                                    # delegate_task's ol
 JOBS = {
     "document": ("make_document", "edit_office_file", "check_document"),
     "document edit": ("edit_office_file", "check_document"),
-    "deck": ("make_deck", "office_job_status", "check_deck"),
-    "deck edit": ("revise_slides", "edit_office_file", "check_deck"),
-    "deck add": ("add_slides", "office_job_status", "check_deck"),
+    "deck": ("edit_office_file", "view_output"),            # written by the model and looked at by it (chat_text.PAGES)
+    "deck look": ("make_deck", "add_slides", "office_job_status", "check_deck"),     # in the company look of Settings
+    "deck edit": ("edit_office_file", "view_output"),
+    "deck add": ("add_slides", "edit_office_file", "view_output"),
     "deck here": ("revise_slides", "add_slides", "edit_office_file", "convert_document", "check_deck"),   # the chat has a finished deck
     "template": ("house_template", "deck_profile", "deck_idmap", "deck_structure", "deck_fill", "deck_check"),
     "workbook": ("edit_office_file", "recalc_and_read", "check_workbook"),
@@ -375,6 +376,9 @@ def start(agent, asked: str, deck: str = "") -> None:
         jobs.add("document edit")
     if getattr(agent, "deck_followup", ""):
         jobs = {j for j in jobs if j != "deck"} | {"deck edit"}
+    if "deck" in jobs:
+        from meshpool_harness.chat_text import company_look
+        jobs = jobs | {"deck look"} if company_look() else jobs
     office = _office(jobs)
     if follows:
         if not kind and _acts(_plain(own))[1] and not question(own):

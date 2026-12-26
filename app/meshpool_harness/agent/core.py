@@ -6654,7 +6654,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             shots += self._doc_figure_shots(c, out)
                 if shots:
                     pages = sum(1 for _, im in shots if im.get("label"))
-                    self._attach_images(shots, lim=max(2, min(pages, int(os.environ.get("MH_MAX_IMAGES", "4") or 4))))
+                    viewed = sum(1 for n, _ in shots if str(n).endswith("view_output"))   # every page it asked to look at:
+                    self._attach_images(shots, lim=max(2, min(pages, int(os.environ.get("MH_MAX_IMAGES", "4") or 4)),   # it got
+                                                       min(viewed, 8)))                  # the last two of its own deck
                 self._track_progress(calls, step_out, g)
                 self._watch_rebuilds(calls, g)          # EDITA_RUN_PLAN 1.1: rebuilds that change nothing stop the build
                 step_note = self._step_budget(g)        # counts every step, so it runs even when another guard speaks
@@ -8214,10 +8216,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if os.environ.get("MH_ELIDE_OLD_CALLS", "0") == "1":      # measured: it cost solves, so off unless asked
             msgs = _elide_old_calls(msgs)
         keep = int(os.environ.get("MH_MAX_IMAGES", "4"))
-        last_user = next((m for m in reversed(msgs) if m.get("role") == "user"), None)
-        if last_user is not None and isinstance(last_user.get("content"), list):    # a question's pages with figures
-            keep = max(keep, min(6, sum(1 for p in last_user["content"]                # (up to 6) all go with it
-                                        if isinstance(p, dict) and p.get("type") == "image_url")))
+        newest = [sum(1 for p in m["content"] if isinstance(p, dict) and p.get("type") == "image_url")
+                  for m in msgs if m.get("role") == "user" and isinstance(m.get("content"), list)]
+        if newest:                       # a question's pages with figures, or the pages of a deck it looks at: all of them
+            keep = max(keep, min(8, newest[-1]))
         if sum(1 for m in msgs if isinstance(m.get("content"), list)
                for p in m["content"] if isinstance(p, dict) and p.get("type") == "image_url") > keep:
             # Only the latest images go with a request; the chat keeps all of them. A month-old chat full of
@@ -9868,19 +9870,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         asked = str(getattr(self, "_asked_text", "") or "")
         followup = bool(getattr(self, "deck_followup", ""))
         from meshpool_harness.office_intent import draws_slide_picture
-        from meshpool_harness.office_intent import builds_deck_by_hand
-        # a new deck always goes through the engine (owner, 10 Dec 2026, on a python-pptx one-slider: "an absolute
-        # no"); MH_DECK_ENGINE_ONLY=0 lets a new deck be written in code again
-        if not followup and os.environ.get("MH_DECK_ENGINE_ONLY", "1") != "0" and \
-                builds_deck_by_hand(text, asked):
-            return ("Not run: the user asked for slides, and slides are built by the slides engine, not with "
-                    "python-pptx or pptxgenjs. Call make_deck with the user's request in their own words (add_slides "
-                    "to add pages to a deck they have). It plans the storyline, draws the charts and tables, and "
-                    "checks every page.")
         if draws_slide_picture(text, asked, followup):
-            return ("Not run: a slide is a .pptx built by the slides engine, never a picture drawn with code. "
+            return ("Not run: a slide is a .pptx with text and charts the person can edit, never a picture drawn with "
+                    "code. "
                     + ("Use revise_slides to change the deck this chat built. " if followup else
-                       "Use make_deck (one slide: slides=1) with what the slide must show. ")
+                       "Build it with python-pptx and native charts. ")
                     + "If the user wants an image of it, make the .pptx first, then export it with convert_document.")
         return ""
 
